@@ -1698,11 +1698,14 @@ test(
                 args?: string[]
               }
 
-              if (losing && !losing.id && sent.name !== 'draft' && sent.args?.some(arg => arg.includes(losing!.text))) {
-                losing.id = sent.id
+              const target = losing
+              const carriesText = target && sent.args?.some(arg => arg.includes(target.text))
 
-                if (losing.part === 'message') {
-                  losing.lost = true
+              if (target && carriesText && !target.id && sent.name !== 'draft') {
+                target.id = sent.id
+
+                if (target.part === 'message') {
+                  target.lost = true
 
                   return
                 }

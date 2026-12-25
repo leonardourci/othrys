@@ -781,7 +781,15 @@ async function expectMenuAboveSendInside({
     menu,
     chat.locator('.composer-send'),
     chat,
-  ].map(async locator => (await locator.boundingBox())!))
+  ].map(async locator => {
+    const box = await locator.boundingBox()
+
+    if (!box) {
+      throw new Error('The send menu, send button or chat is not on screen')
+    }
+
+    return box
+  }))
   expect(opened.y + opened.height).toBeLessThanOrEqual(send.y)
   expect(opened.x).toBeGreaterThanOrEqual(region.x)
   expect(opened.y).toBeGreaterThanOrEqual(region.y)
