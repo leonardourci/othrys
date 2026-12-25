@@ -36,6 +36,7 @@ pub struct Asked {
     #[serde(flatten)]
     pub needs: Needs,
     pub now: bool,
+    /// The place it last heard, which gives it back when the saved line was lost.
     pub position: Option<usize>,
 }
 
@@ -468,6 +469,7 @@ impl Place {
         *self.process_started.get_or_insert(process.started) == process.started
     }
 
+    /// It started by itself while nobody answered, so its process lives but asks no more.
     fn is_silent(&mut self) -> bool {
         if !self.is(State::Waiting) {
             return false;

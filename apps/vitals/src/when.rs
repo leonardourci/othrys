@@ -10,6 +10,7 @@ use std::{
 };
 
 const ASK_EVERY: Duration = Duration::from_secs(5);
+/// Long enough for a restart of the service.
 const PATIENCE: Duration = Duration::from_secs(15);
 const BETWEEN_STARTS: Duration = Duration::from_secs(60);
 
