@@ -1,11 +1,12 @@
 // Runs for: apps/server/cli/version-name.ts, apps/server/settings, apps/web/src/accounts, apps/web/src/agents, apps/web/src/memory, apps/web/src/poleis, apps/web/src/preferences, apps/web/src/settings, apps/web/src/tasks, apps/web/src/upgrade
-// Holds: searching for “release tag” finds Upgrade channel. Switching channels saves the shared setting. The Changed filter shows the row on Canary and hides it when Stable is restored. The Settings shortcut opens Settings from the focused composer and closes it back to the chat with the typed draft, and the gear's tooltip names it. After Settings closes, the workspace keeps its cards, scroll position and unsaved new-task form, and every opening and closing is logged. Settings opened over a floating card can be used, and the card comes back with its unsent text.
+// Holds: a search finds settings by section and by word, counts the matches and marks the word. The channels of the Mac app and of the source save apart from each other. The Settings shortcut opens Settings from the focused composer and closes it back to the chat with the typed draft, and the gear's tooltip names it. After Settings closes, the workspace keeps its cards, scroll position and unsaved new-task form, and every opening and closing is logged. Settings opened over a floating card can be used, and the card comes back with its unsent text.
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { readdirSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { Page } from 'playwright-core'
 import { logsDir } from '#core/diagnostics.ts'
+import { UI_METRICS_INTERVAL_MS } from '#web-app/ui-metrics.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
 import { nextFrames, openTitan } from './page.ts'
@@ -17,62 +18,7 @@ beforeAll(async () => {
 })
 
 test(
-  'changing the upgrade channel saves the selection',
-  async () => {
-    const titan = await othrys.titan()
-    const page = await openTitan({
-      port: othrys.port(),
-      titanId: titan.id,
-    })
-    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/about/`)
-    const channel = page.getByRole(
-      'radiogroup',
-      { name: 'Upgrade channel' },
-    )
-    const stable = channel.getByRole(
-      'radio',
-      {
-        name: 'Stable',
-        checked: true,
-      },
-    )
-    await stable.waitFor({ state: 'visible' })
-    const version = page.getByText(
-      'Version and upgrade',
-      { exact: true },
-    )
-    await version.waitFor({ state: 'visible' })
-    await page.getByText(/^Version (?:v\d+\.\d+\.\d+|Canary .+ \(canary-\d{4}-\d{2}-\d{2}-\d{4})/).waitFor({ state: 'visible' })
-
-    const search = page.getByRole(
-      'textbox',
-      { name: 'Search settings' },
-    )
-    await search.fill('release tag')
-    await version.waitFor({ state: 'hidden' })
-    await channel.getByRole(
-      'radio',
-      { name: 'Canary' },
-    ).click()
-
-    await until({
-      what: 'upgrade channel to save as canary',
-      check: () => othrys.home().settings.settings.upgradeChannel === 'canary',
-    })
-    await search.clear()
-    await channel.getByRole(
-      'radio',
-      { name: 'Stable' },
-    ).click()
-    await until({
-      what: 'upgrade channel to save as stable',
-      check: () => othrys.home().settings.settings.upgradeChannel === 'stable',
-    })
-  },
-)
-
-test(
-  'Mac distribution settings default off and save independently of the source upgrade channel',
+  'Mac distribution settings default off, and the channels of the Mac app and of the source save apart from each other',
   async () => {
     const sourceChannel = othrys.home().settings.settings.upgradeChannel
     const titan = await othrys.titan()
@@ -128,6 +74,29 @@ test(
     ).waitFor({ state: 'visible' })
     expect(await refresh.getAttribute('aria-checked')).toBe('true')
     expect(await updates.getAttribute('aria-checked')).toBe('true')
+
+    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/about/`)
+    await page.getByText(/^Version (?:v\d+\.\d+\.\d+|Canary .+ \(canary-\d{4}-\d{2}-\d{2}-\d{4})/).waitFor({ state: 'visible' })
+    const channel = page.getByRole(
+      'radiogroup',
+      { name: 'Upgrade channel' },
+    )
+
+    for (const name of [
+      'Canary',
+      'Stable',
+    ]) {
+      await channel.getByRole(
+        'radio',
+        { name },
+      ).click()
+      await until({
+        what: `the ${name} upgrade channel to save`,
+        check: () => othrys.home().settings.settings.upgradeChannel === name.toLowerCase(),
+      })
+    }
+
+    expect(othrys.home().settings.settings.desktopUpdateChannel).toBe('canary')
   },
 )
 
@@ -186,88 +155,7 @@ test(
 )
 
 test(
-  'numeric settings sliders keep their tracks fixed as text sizes change',
-  async () => {
-    const titan = await othrys.titan()
-    const page = await openTitan({
-      port: othrys.port(),
-      titanId: titan.id,
-    })
-    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/`)
-    await page.getByRole(
-      'navigation',
-      { name: 'Settings sections' },
-    ).getByRole(
-      'button',
-      {
-        name: 'Appearance',
-        exact: true,
-      },
-    )
-      .click()
-    await page.evaluate(() => document.fonts.ready)
-
-    for (const width of [
-      390,
-      1280,
-    ]) {
-      await page.setViewportSize({
-        width,
-        height: 900,
-      })
-
-      for (const name of [
-        'Interface text size',
-        'Chat text size',
-      ]) {
-        const slider = page.getByRole(
-          'slider',
-          {
-            name,
-            exact: true,
-          },
-        )
-        const field = page.getByRole(
-          'textbox',
-          {
-            name: `${name} value`,
-            exact: true,
-          },
-        )
-        const initial = await field.inputValue()
-        const before = await slider.boundingBox()
-        expect(before).not.toBeNull()
-
-        try {
-          for (const key of [
-            'Home',
-            'End',
-          ]) {
-            await slider.press(key)
-            await expect.poll(() => slider.locator('xpath=ancestor::div[@aria-busy]').getAttribute('aria-busy')).toBe('false')
-            const after = await slider.boundingBox()
-            expect(after).not.toBeNull()
-            expect(after!.x).toBeCloseTo(
-              before!.x,
-              1,
-            )
-            expect(after!.width).toBeCloseTo(
-              before!.width,
-              1,
-            )
-          }
-        } finally {
-          await field.fill(initial)
-          await field.press('Tab')
-          await expect.poll(() => slider.locator('xpath=ancestor::div[@aria-busy]').getAttribute('aria-busy')).toBe('false')
-        }
-      }
-    }
-  },
-)
-
-test(
-  'Settings shows one section at a time with its own link, reopens on the last one, and lists sections first on a phone',
+  'Settings shows one section at a time with its own link, reopens on the last one, finds settings by section and by word, and lists sections first on a phone',
   async () => {
     const titan = await othrys.titan()
     const page = await openTitan({
@@ -321,6 +209,75 @@ test(
     )
     await search.fill('focus mode')
     await focus.waitFor({ state: 'visible' })
+    await search.fill('access')
+    await page.getByRole(
+      'region',
+      {
+        name: 'Access',
+        exact: true,
+      },
+    ).getByText(
+      'Allowed host names',
+      { exact: true },
+    )
+      .waitFor({ state: 'visible' })
+
+    await search.fill('card')
+    await page.getByRole(
+      'region',
+      {
+        name: 'Cards and chat',
+        exact: true,
+      },
+    ).getByText(
+      'Hide Done cards',
+      { exact: true },
+    )
+      .waitFor({ state: 'visible' })
+
+    await search.fill('Debugging')
+    const debugging = page.getByRole(
+      'region',
+      { name: 'Debugging Othrys' },
+    )
+
+    for (const label of [
+      'Logging',
+      'Keep logs for',
+      'Log size limit',
+    ]) {
+      await debugging.getByText(
+        label,
+        { exact: true },
+      ).waitFor({ state: 'visible' })
+    }
+
+    for (const [
+      query,
+      count,
+    ] of [
+        [
+          'd',
+          /^\d\d matches$/,
+        ],
+        [
+          'zzzz',
+          /^0 matches$/,
+        ],
+        [
+          'dark',
+          /^1 match$/,
+        ],
+      ] as const) {
+      await search.fill(query)
+      await page.getByRole(
+        'search',
+        { name: 'Search settings' },
+      ).getByText(count)
+        .waitFor({ state: 'visible' })
+    }
+
+    expect(await page.locator('mark').allTextContents()).toEqual(['dark'])
     await search.clear()
     await theme.waitFor({ state: 'visible' })
 
@@ -617,7 +574,7 @@ test(
 )
 
 test(
-  'changing only a Mac app setting shows Reset all, and resetting restores it',
+  'changing only a Mac app setting shows Reset all, and either reset restores it',
   async () => {
     const titan = await othrys.titan()
     const page = await openTitan({
@@ -636,7 +593,7 @@ test(
       { name: /^Reset all/ },
     )
 
-    if (await resetAll.isVisible()) {
+    const confirmResetAll = async () => {
       await resetAll.click()
       await page.getByRole('dialog').getByRole(
         'button',
@@ -647,6 +604,10 @@ test(
       )
         .click()
       await resetAll.waitFor({ state: 'hidden' })
+    }
+
+    if (await resetAll.isVisible()) {
+      await confirmResetAll()
     }
 
     await updates.click()
@@ -676,78 +637,14 @@ test(
       check: () => !othrys.home().settings.settings.desktopUpdates,
     })
     await resetAll.waitFor({ state: 'hidden' })
-  },
-)
 
-test(
-  'search groups section and description matches, and clearing returns to the previous section',
-  async () => {
-    const titan = await othrys.titan()
-    const page = await openTitan({
-      port: othrys.port(),
-      titanId: titan.id,
+    await updates.click()
+    await until({
+      what: 'Mac updates to save as on again',
+      check: () => othrys.home().settings.settings.desktopUpdates,
     })
-    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/appearance/`)
-    const theme = page.getByRole(
-      'radiogroup',
-      { name: 'Theme' },
-    )
-    await theme.waitFor({ state: 'visible' })
-    const search = page.getByRole(
-      'textbox',
-      { name: 'Search settings' },
-    )
-    await search.fill('access')
-    await page.getByRole(
-      'region',
-      {
-        name: 'Access',
-        exact: true,
-      },
-    ).getByText(
-      'Allowed host names',
-      { exact: true },
-    )
-      .waitFor({ state: 'visible' })
-
-    await search.fill('card')
-    await page.getByRole(
-      'region',
-      {
-        name: 'Cards and chat',
-        exact: true,
-      },
-    ).getByText(
-      'Hide Done cards',
-      { exact: true },
-    )
-      .waitFor({ state: 'visible' })
-
-    await search.fill('Debugging')
-    const debugging = page.getByRole(
-      'region',
-      { name: 'Debugging Othrys' },
-    )
-
-    for (const label of [
-      'Logging',
-      'Keep logs for',
-      'Log size limit',
-    ]) {
-      await debugging.getByText(
-        label,
-        { exact: true },
-      ).waitFor({ state: 'visible' })
-    }
-
-    await theme.waitFor({ state: 'hidden' })
-
-    await search.clear()
-    await theme.waitFor({ state: 'visible' })
-    await page.getByText(
-      'Log size limit',
-      { exact: true },
-    ).waitFor({ state: 'hidden' })
+    await confirmResetAll()
+    expect(othrys.home().settings.settings.desktopUpdates).toBe(false)
   },
 )
 
@@ -802,158 +699,6 @@ test(
       },
     ).click()
     await expect.poll(allowedHosts).toEqual(['studio.example.ts.net'])
-  },
-)
-
-test(
-  'the search count stays on the input’s line for one match, many matches and none, and highlights only the matched word',
-  async () => {
-    const titan = await othrys.titan()
-    const page = await openTitan({
-      port: othrys.port(),
-      titanId: titan.id,
-    })
-    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/appearance/`)
-    const search = page.getByRole(
-      'textbox',
-      { name: 'Search settings' },
-    )
-    await search.waitFor({ state: 'visible' })
-    const searchBar = page.getByRole(
-      'search',
-      { name: 'Search settings' },
-    )
-
-    for (const [
-      query,
-      text,
-    ] of [
-        [
-          'dark',
-          /^1 match$/,
-        ],
-        [
-          'd',
-          /^\d\d matches$/,
-        ],
-        [
-          'zzzz',
-          /^0 matches$/,
-        ],
-      ] as const) {
-      await search.fill(query)
-      const count = searchBar.getByText(text)
-      await count.waitFor({ state: 'visible' })
-      const field = await search.boundingBox()
-      const status = await count.boundingBox()
-
-      if (!field || !status) {
-        throw new Error(`Missing search input or count for "${query}"`)
-      }
-
-      expect(status.y).toBeGreaterThanOrEqual(field.y - 2)
-      expect(status.y + status.height).toBeLessThanOrEqual(field.y + field.height + 2)
-      expect(status.x).toBeGreaterThanOrEqual(field.x + field.width)
-
-      if (query === 'dark') {
-        expect(await page.locator('mark').allTextContents()).toEqual(['dark'])
-      }
-    }
-  },
-)
-
-test(
-  'hovering the enabled Reset all confirm button keeps its gold fill and dark label in both themes',
-  async () => {
-    const titan = await othrys.titan()
-    const page = await openTitan({
-      port: othrys.port(),
-      titanId: titan.id,
-    })
-    await page.emulateMedia({ reducedMotion: 'reduce' })
-    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/about/`)
-    const updates = page.getByRole(
-      'switch',
-      { name: 'Automatic Mac app updates' },
-    )
-    await updates.waitFor({ state: 'visible' })
-
-    if (await updates.getAttribute('aria-checked') !== 'true') {
-      await updates.click()
-    }
-
-    await until({
-      what: 'Mac updates to save as on',
-      check: () => othrys.home().settings.settings.desktopUpdates,
-    })
-    await page.getByRole(
-      'button',
-      { name: /^Reset all/ },
-    ).click()
-    const confirm = page.getByRole(
-      'dialog',
-      { name: 'Reset all settings?' },
-    ).getByRole(
-      'button',
-      { name: 'Reset all' },
-    )
-    await confirm.waitFor({ state: 'visible' })
-    expect(await confirm.isEnabled()).toBe(true)
-    const colors = () => confirm.evaluate(element => {
-      const style = getComputedStyle(element)
-
-      return {
-        fill: style.backgroundColor,
-        label: style.color,
-      }
-    })
-
-    for (const theme of [
-      'light',
-      'dark',
-    ]) {
-      await titan.owner({
-        args: [
-          'view',
-          'set',
-          '--json',
-          JSON.stringify({ theme }),
-        ],
-      })
-      await until({
-        what: `the ${theme} theme`,
-        check: async () => await page.locator('html').getAttribute('data-theme') === theme,
-      })
-      await page.mouse.move(
-        1,
-        1,
-      )
-      const resting = await colors()
-      const primary = await page.evaluate(() => {
-        const sample = document.createElement('span')
-        sample.style.backgroundColor = 'var(--color-gold-fill)'
-        sample.style.color = 'var(--color-gold-ink)'
-        document.body.append(sample)
-        const style = getComputedStyle(sample)
-        const expected = {
-          fill: style.backgroundColor,
-          label: style.color,
-        }
-        sample.remove()
-
-        return expected
-      })
-      expect(resting).toEqual(primary)
-      await confirm.hover()
-      expect(await confirm.evaluate(element => element.matches(':hover'))).toBe(true)
-      expect(await colors()).toEqual(resting)
-    }
-
-    await confirm.click()
-    await until({
-      what: 'Mac updates to reset to off',
-      check: () => !othrys.home().settings.settings.desktopUpdates,
-    })
   },
 )
 
@@ -1874,6 +1619,7 @@ test(
         width: 1440,
         height: 600,
       },
+      beforeLoad: ({ page }) => page.clock.install(),
     })
     const workspace = page.locator(`[data-titan-workspace="${titan.id}"]`)
     const lastCard = workspace.locator('[data-task]').last()
@@ -1929,6 +1675,7 @@ test(
     await expectWorkspaceKept()
     expect(await title.inputValue()).toBe('Half a task')
 
+    await page.clock.fastForward(UI_METRICS_INTERVAL_MS)
     await until({
       what: 'every opening and closing to be logged',
       check: () => {

@@ -1,5 +1,5 @@
 // Runs for: apps/server/projects, apps/web/src/chat, apps/web/src/projects
-// Holds: `@` matches every typed word ignoring case, accents and spaces, offers other Titans, renders only the rows in reach and reaches the last by arrowing, and keeps its rows through unrelated changes; `/` matches commands only; the model step shows its list at once when reopened, Reload changes only the rows that changed and keeps the list when it fails, and the step's trigger hint is an Othrys tooltip that a click hides; `@` offers project files, a typed path shows its folder's contents filtered as the name is typed without asking the server again, and the rows shown stay while the next folder loads instead of the parent folder's whole contents.
+// Holds: `@` matches every typed word ignoring case, accents and spaces, offers other Titans, renders only the rows in reach and reaches the last by arrowing, and keeps its rows through unrelated changes; `/` marks the typed letters of a command; the model step shows its list at once when reopened, Reload changes only the rows that changed and keeps the list when it fails, and the step's trigger hint is an Othrys tooltip that a click hides; `@` offers project files, a typed path shows its folder's contents filtered as the name is typed without asking the server again, and the rows shown stay while the next folder loads instead of the parent folder's whole contents.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
@@ -69,7 +69,7 @@ async function createTasks({ titan }: { titan: Titan }) {
 }
 
 test(
-  '@ matches every typed word ignoring case, accents and spaces, offers other Titans and reaches every row',
+  '@ matches every typed word ignoring case, accents and spaces, offers other Titans and reaches every row, and / marks the typed letters of a command',
   async () => {
     const titan = await othrys.titan()
     const other = await othrys.titan()
@@ -144,24 +144,13 @@ test(
       check: async () => await options.count() === RELEASE_TASKS
         && await options.last().getAttribute('aria-selected') === 'true',
     })
-  },
-)
 
-test(
-  '/ matches commands only and shows descriptions without highlights',
-  async () => {
-    const titan = await othrys.titan()
-    const page = await openTitan({
-      port: othrys.port(),
-      titanId: titan.id,
-    })
-    const composer = composerOf({ page })
     await composer.fill('/addproj')
-    const list = page.getByRole(
+    const addProject = page.getByRole(
       'listbox',
       { name: 'Skills and commands' },
-    )
-    const addProject = list.getByRole('option').filter({ hasText: '/add-project' })
+    ).getByRole('option')
+      .filter({ hasText: '/add-project' })
     await until({
       what: 'only the command letters of /add-project marked',
       check: async () => (await addProject.locator('mark').allTextContents()).join('') === 'addproj',

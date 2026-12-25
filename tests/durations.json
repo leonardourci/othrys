@@ -2,7 +2,6 @@
   "tests/access.test.ts": 3,
   "tests/agent-priority.test.ts": 1,
   "tests/android-updates.test.ts": 1,
-  "tests/browser/agent-icons.test.ts": 2,
   "tests/browser/cards.test.ts": 146,
   "tests/browser/chat-open.test.ts": 8,
   "tests/browser/chat-scroll.test.ts": 148,
