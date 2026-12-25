@@ -89,7 +89,7 @@ export async function serveGuardedCopy({
   const env = Object.fromEntries(Object.entries(process.env)
     .filter(([name]) => !name.startsWith('OTHRYS_')))
   const [
-    command,
+    command = process.execPath,
     ...args
   ] = [
     ...box({ copy }),
@@ -114,7 +114,7 @@ export async function serveGuardedCopy({
       reject,
     ) => {
       const server = spawn(
-        command!,
+        command,
         args,
         {
           stdio: 'inherit',
