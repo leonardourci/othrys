@@ -1,5 +1,5 @@
-import type { TitanState } from '#core/model.ts'
-import { background } from '#core/background.ts'
+import type { TitanState } from '#store/model.ts'
+import { background } from '#app/background.ts'
 import { polisFor, type PolisLimit } from '#poleis/poleis.service.ts'
 import { TitanError } from '#store/errors.ts'
 import { accountsVersion } from './usage.service.ts'

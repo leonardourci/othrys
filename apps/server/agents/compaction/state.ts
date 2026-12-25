@@ -1,5 +1,5 @@
 import { sessionId } from '#workers/session-attachments.ts'
-import type { TitanEvent, TitanState } from '#core/model.ts'
+import type { TitanEvent, TitanState } from '#store/model.ts'
 import type { Card } from '#tasks/model.ts'
 import { touch } from '#tasks/touch.ts'
 

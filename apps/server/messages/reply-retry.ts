@@ -1,14 +1,14 @@
 import { closeSync, fstatSync, openSync, readSync } from 'node:fs'
 import { decideReply } from './reply-rules.ts'
-import type { TitanEvent, TitanState } from '#core/model.ts'
+import type { TitanEvent, TitanState } from '#store/model.ts'
 import type { Card } from '#tasks/model.ts'
 import type { ReplyState } from '#workers/model.ts'
 import { liveTask } from '#tasks/select.ts'
 import { drainSpool } from '#hooks/ingest.ts'
 import { readTranscriptRecord } from '#agents/transcripts.ts'
-import { loadTitan } from '#core/store.ts'
-import { scanEvents } from '#core/event-log.ts'
-import { withWriter, type Writer } from '#core/writer.ts'
+import { loadTitan } from '#store/store.ts'
+import { scanEvents } from '#store/event-log.ts'
+import { withWriter, type Writer } from '#store/writer.ts'
 import { threadPath } from '#chat/transcripts-read.ts'
 
 // A resend's reply id is the original's with this and its try number.

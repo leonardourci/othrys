@@ -1,6 +1,6 @@
 import { Worker } from 'node:worker_threads'
-import { log } from '#core/diagnostics.ts'
-import { SOURCE_CONDITIONS } from '#core/source-conditions.ts'
+import { log } from './diagnostics.ts'
+import { SOURCE_CONDITIONS } from '#app/source-conditions.ts'
 import type { FreezeMessage, FreezeWorkerData } from './freeze-worker.ts'
 
 const WORKER = new URL(

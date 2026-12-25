@@ -1,4 +1,4 @@
-import { log } from '#core/diagnostics.ts'
+import { log } from '#diagnostics/diagnostics.ts'
 import { replaceFile, privateDir } from '#store/storage.ts'
 import { dirname } from 'node:path'
 import { githubQuery } from './api.ts'

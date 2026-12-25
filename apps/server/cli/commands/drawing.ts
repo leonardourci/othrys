@@ -1,7 +1,7 @@
 import { resolve } from 'node:path'
 import { defineCommand, UsageError } from '#cli/define-command.ts'
-import { meta } from '#core/cli-support.ts'
-import { requestCwd, requestEnv } from '#core/request-context.ts'
+import { meta } from '#cli/cli-support.ts'
+import { requestCwd, requestEnv } from '#cli/request-context.ts'
 import { showDrawing } from '#drawings/show.ts'
 import { workerIdentity } from '#workers/worker-identity.ts'
 

@@ -1,14 +1,14 @@
-import { nativeHome } from '#core/native-home.ts'
+import { nativeHome } from '#store/native-home.ts'
 import { workerIdentity } from '#workers/worker-identity.ts'
 import { pendingSteering, steeringClaim } from './steering.ts'
-import { readInput } from '#core/request-context.ts'
-import { integer, meta, parse, required, COMMON, type Options, type Output } from '#core/cli-support.ts'
+import { readInput } from '#cli/request-context.ts'
+import { integer, meta, parse, required, COMMON, type Options, type Output } from '#cli/cli-support.ts'
 import { TitanError } from '#store/errors.ts'
 import type { SteeringAck, SteeringAttempt, SteeringClaim } from '#workers/model.ts'
-import { loadTitan } from '#core/store.ts'
-import { withWriter, type Writer } from '#core/writer.ts'
+import { loadTitan } from '#store/store.ts'
+import { withWriter, type Writer } from '#store/writer.ts'
 import { acknowledgeSteering, enqueueSteering, inboxTask, recordSteeringAttempt, requireSteeringWorker } from './inbox.ts'
-import { requestEnv } from '#core/request-context.ts'
+import { requestEnv } from '#cli/request-context.ts'
 
 export const INBOX_OPTIONS: Options = {
   ...COMMON,

@@ -4,7 +4,7 @@ export const EVENT_VERSION = 1 as const
 
 export interface EventBase {
   derived?: true
-  notices?: import('#core/command-notices.ts').CommandNotice[]
+  notices?: import('#cli/command-notices.ts').CommandNotice[]
   transaction?: string
   labelColors?: SavedLabelColor[]
   v: typeof EVENT_VERSION

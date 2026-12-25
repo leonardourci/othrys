@@ -1,6 +1,6 @@
 import type { Harness } from '#agents/providers.ts'
 import type { EventBase } from '#store/events.ts'
-import type { SourceRef } from '#core/model.ts'
+import type { SourceRef } from '#store/model.ts'
 import type { TaskCopy } from '#projects/model.ts'
 
 // The characters a harness's model, effort or mode flag can take.

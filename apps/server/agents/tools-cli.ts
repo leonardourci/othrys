@@ -1,9 +1,9 @@
 import { BROWSER_TOOL, recordTools } from './tools.ts'
-import { loadTitan } from '#core/store.ts'
+import { loadTitan } from '#store/store.ts'
 import { findCard } from '#tasks/push-rules.ts'
-import { askHost } from '#core/server-state.ts'
-import { required } from '#core/cli-support.ts'
-import type { Meta } from '#core/command-meta.ts'
+import { askHost } from '#app/server-state.ts'
+import { required } from '#cli/cli-support.ts'
+import type { Meta } from '#cli/command-meta.ts'
 
 export async function toolsCommand({
   titanId,

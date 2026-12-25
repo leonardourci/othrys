@@ -1,7 +1,7 @@
-import { log } from '#core/diagnostics.ts'
-import type { TitanState } from '#core/model.ts'
+import { log } from '#diagnostics/diagnostics.ts'
+import type { TitanState } from '#store/model.ts'
 import { fireReminders } from '#tasks/fire-reminders.ts'
-import { background } from '#core/background.ts'
+import { background } from '#app/background.ts'
 
 const REMINDER_POLL_MS = 15_000
 

@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import type { TitanState } from '#core/model.ts'
+import type { TitanState } from '#store/model.ts'
 import { isSettingKey } from '#settings/model.ts'
 import { saveSharedSettings } from '#web-settings/shared-settings.ts'
 import type { Command } from '#web-connection/connection.ts'

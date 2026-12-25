@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { log } from '#core/diagnostics.ts'
-import { readBytes, reply } from '#core/server-http.ts'
+import { log } from '#diagnostics/diagnostics.ts'
+import { readBytes, reply } from '#connection/server-http.ts'
 import { readSettings } from '#settings/store.ts'
 import { isVoiceStatus } from './model.ts'
 import type { VoiceService } from './service.ts'

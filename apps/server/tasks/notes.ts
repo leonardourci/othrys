@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto'
-import type { TitanState, Decision } from '#core/model.ts'
+import type { TitanState, Decision } from '#store/model.ts'
 import { NOTE_KINDS, type Note } from './model.ts'
-import { base, type Meta } from '#core/command-meta.ts'
+import { base, type Meta } from '#cli/command-meta.ts'
 import { findCard } from './push-rules.ts'
-import { invalid, text } from '#core/command-validation.ts'
-import { applyDecision, decided } from '#core/decision.ts'
-import { withWriter } from '#core/writer.ts'
+import { invalid, text } from '#cli/command-validation.ts'
+import { applyDecision, decided } from '#store/decision.ts'
+import { withWriter } from '#store/writer.ts'
 
 // The event id of a harvested note: the same card and source record always give
 // the same id, so a note is appended once however often its source is read.

@@ -1,4 +1,4 @@
-import type { TitanState } from '#core/model.ts'
+import type { TitanState } from '#store/model.ts'
 import type { ContextNote } from './context-notes.ts'
 import { waitingOnOwner } from '#tasks/worker-wait.ts'
 import { TITAN_CARD } from './identity.ts'

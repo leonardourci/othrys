@@ -1,6 +1,6 @@
 import { liveTask } from '#tasks/select.ts'
 import { interactive } from './session-attachments.ts'
-import type { TitanEvent, TitanState } from '#core/model.ts'
+import type { TitanEvent, TitanState } from '#store/model.ts'
 import type { Card } from '#tasks/model.ts'
 import type { AgentSession } from './model.ts'
 import { touch } from '#tasks/touch.ts'

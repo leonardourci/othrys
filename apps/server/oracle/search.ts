@@ -3,7 +3,7 @@ import { liveTask } from '#tasks/select.ts'
 import { TitanError } from '#store/errors.ts'
 import type { Document, Hit, Match, Query, SearchSnapshot, SkipLog, Snippet } from './model.ts'
 import { queryTerms, fold, tokens, matches, type Term } from './query.ts'
-import { log } from '#core/diagnostics.ts'
+import { log } from '#diagnostics/diagnostics.ts'
 import { damagedIndex, openIndex, removeIndex } from './index.ts'
 import { redact } from './text.ts'
 

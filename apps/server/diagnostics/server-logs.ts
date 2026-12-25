@@ -1,5 +1,5 @@
-import { background } from '#core/background.ts'
-import { closeLogs, openLogs, setLogMode, type LogMode } from '#core/diagnostics.ts'
+import { background } from '#app/background.ts'
+import { closeLogs, openLogs, setLogMode, type LogMode } from './diagnostics.ts'
 import type { Settings } from '#settings/model.ts'
 import { cleanLogs, MB } from './log-files.ts'
 import { startFreezeWatch } from './freeze-watch.ts'

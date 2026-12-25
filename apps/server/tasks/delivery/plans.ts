@@ -1,5 +1,5 @@
-import type { TitanState } from '#core/model.ts'
-import type { Meta } from '#core/command-meta.ts'
+import type { TitanState } from '#store/model.ts'
+import type { Meta } from '#cli/command-meta.ts'
 import { TitanError } from '#store/errors.ts'
 import { OUTCOME_STATES, type Outcome } from './model.ts'
 import { parseLink, decideLink } from './links.ts'

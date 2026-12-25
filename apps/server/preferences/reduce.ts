@@ -1,4 +1,4 @@
-import type { TitanEvent, TitanState } from '#core/model.ts'
+import type { TitanEvent, TitanState } from '#store/model.ts'
 import { workspaceLayout } from './workspace.ts'
 
 export function applyView({

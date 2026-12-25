@@ -1,10 +1,10 @@
 import { matchesProject, sameProjectPath } from './identity.ts'
 import { titanEvent } from '#titan/titan.ts'
-import type { TitanState } from '#core/model.ts'
+import type { TitanState } from '#store/model.ts'
 import type { Card } from '#tasks/model.ts'
 import type { Link } from '#tasks/delivery/model.ts'
-import { loadTitan } from '#core/store.ts'
-import { withWriter } from '#core/writer.ts'
+import { loadTitan } from '#store/store.ts'
+import { withWriter } from '#store/writer.ts'
 import { projectsFor } from './read.ts'
 import { refreshProject } from './refresh.ts'
 

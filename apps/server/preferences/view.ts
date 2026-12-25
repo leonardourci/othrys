@@ -1,5 +1,5 @@
 import { DEFAULT_WORKSPACE, patchWorkspace, workspaceLayout } from './workspace.ts'
-import type { TitanState } from '#core/model.ts'
+import type { TitanState } from '#store/model.ts'
 import { TitanError } from '#store/errors.ts'
 import type { SavedView, ViewPreferences } from './model.ts'
 

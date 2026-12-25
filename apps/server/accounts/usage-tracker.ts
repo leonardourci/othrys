@@ -10,8 +10,8 @@ import { sessionId } from '#workers/session-attachments.ts'
 import { usageFor } from './usage.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { findCard } from '#tasks/push-rules.ts'
-import { loadTitan } from '#core/store.ts'
-import type { Host } from '#core/host-types.ts'
+import { loadTitan } from '#store/store.ts'
+import type { Host } from '#workers/hosting/host-types.ts'
 
 const plans = new Map<string, Awaited<ReturnType<typeof readUsage>>>()
 const planReads = new Map<string, number>()

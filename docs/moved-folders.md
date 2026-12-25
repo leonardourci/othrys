@@ -38,6 +38,7 @@ Here the files of one folder went to several, and the imports with them: `#web-t
 | `apps/server/workers/` | what drives Claude, Codex and Pi, `compaction/` included, to `apps/server/agents/`; accounts, limits, levels, dispatch and spend to `apps/server/accounts/`; replies, inboxes, steering and worker logs to `apps/server/messages/`; what starts, stops and queues a worker stays |
 | `apps/server/usage/` | `apps/server/accounts/` |
 | `apps/server/message-queue/` | `apps/server/messages/queue/` |
+| `apps/server/core/` | starting the server to `apps/server/app/`; the page's socket, requests and state to `apps/server/connection/`, where `server-commands/` is `commands/`; events, the writer, the reducer and undo to `apps/server/store/`; the command registry to `apps/server/cli/`; `hosting/` to `apps/server/workers/hosting/`; `diagnostics.ts` and `log-line.ts` to `apps/server/diagnostics/`; a few single files to `tasks/`, `titan/`, `workers/` and `agents/` |
 
 ## Open branches
 

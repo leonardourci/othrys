@@ -1,5 +1,5 @@
 import { afterHandoffSync } from '../handoff-sync.ts'
-import { startServer } from '#core/server-daemon.ts'
+import { startServer } from '#app/server-daemon.ts'
 import { fakeClaude, fakeCodex } from '../agents.ts'
 import { writeRecord } from './write-record.ts'
 

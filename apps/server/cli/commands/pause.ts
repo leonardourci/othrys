@@ -1,7 +1,7 @@
 import { checkPause } from '#pauses/check.ts'
-import { recordExitCode, requestEnv } from '#core/request-context.ts'
+import { recordExitCode, requestEnv } from '#cli/request-context.ts'
 import { defineCommand, UsageError } from '#cli/define-command.ts'
-import { meta } from '#core/cli-support.ts'
+import { meta } from '#cli/cli-support.ts'
 import { requestPause } from '#pauses/request.ts'
 import type { PauseScope } from '#pauses/model.ts'
 

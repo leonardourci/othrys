@@ -4,8 +4,8 @@ import {
   renameSync, rmSync, writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
-import { titanDir } from '#core/home-migration.ts'
-import { withWriter } from '#core/writer.ts'
+import { titanDir } from '#store/home-migration.ts'
+import { withWriter } from '#store/writer.ts'
 import { privateDir } from '#store/storage.ts'
 import type { ChildResult } from './child.ts'
 import { captureResult } from './sources.ts'

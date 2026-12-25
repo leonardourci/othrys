@@ -1,13 +1,13 @@
-import { keysWhere } from '#core/draft.ts'
-import { inform } from '#core/command-notices.ts'
-import type { TitanEvent, TitanState } from '#core/model.ts'
+import { keysWhere } from '#store/draft.ts'
+import { inform } from '#cli/command-notices.ts'
+import type { TitanEvent, TitanState } from '#store/model.ts'
 import { taskMention } from '#chat/mentions.ts'
 import type { Card, ReminderRepeat } from './model.ts'
 import { touch } from './touch.ts'
 import { taskDone } from './select.ts'
 import { TitanError } from '#store/errors.ts'
 import { reminderInterval } from './time.ts'
-import { cloneValue } from '#core/json-copy.ts'
+import { cloneValue } from '#store/json-copy.ts'
 
 const REMINDER_WORD_LIMIT = 30
 const TITLE_WORD_LIMIT = 10

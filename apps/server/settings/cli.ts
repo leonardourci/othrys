@@ -1,5 +1,5 @@
 import { TitanError } from '#store/errors.ts'
-import { guard, meta, parse, required, WRITE } from '#core/cli-support.ts'
+import { guard, meta, parse, required, WRITE } from '#cli/cli-support.ts'
 import { readSettings, saveSettings, settingsReceipt, shownSettings } from './store.ts'
 import { DEFAULT_SETTINGS } from './settings.ts'
 import { schemaFile } from './schema-file.ts'
@@ -7,7 +7,7 @@ import { HELPER_MODELS, type Settings } from './model.ts'
 import type { AgentConfig } from '#workers/model.ts'
 import { knownHarness } from '#agents/providers.ts'
 import { titanConfig } from '#titan/config.ts'
-import { loadTitan } from '#core/store.ts'
+import { loadTitan } from '#store/store.ts'
 
 const USE = 'use settings show, schema or set'
 

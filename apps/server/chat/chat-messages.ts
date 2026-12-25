@@ -1,4 +1,4 @@
-import { TITAN_ACTOR, ownerActor, localAgentName } from '#core/actors.ts'
+import { TITAN_ACTOR, ownerActor, localAgentName } from '#titan/actors.ts'
 import { titanDelivery,QUIET_REPLY,reportActor } from '#titan/titan.ts'
 import { taskMentions } from './mentions.ts'
 import type { TitanMessage } from '#titan/model.ts'

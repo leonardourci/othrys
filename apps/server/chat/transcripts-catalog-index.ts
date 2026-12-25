@@ -1,5 +1,5 @@
-import { pollPath, type PathWatch } from '#core/watch.ts'
-import { background } from '#core/background.ts'
+import { pollPath, type PathWatch } from '#store/watch.ts'
+import { background } from '#app/background.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { TitanProject } from '#projects/model.ts'
 import type { Card } from '#tasks/model.ts'

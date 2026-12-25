@@ -74,7 +74,7 @@ const HOT_PATH = [
   'apps/server/chat/log-read.ts',
   'apps/server/chat/log-rows.ts',
   'apps/server/chat/log-cli.ts',
-  'apps/server/core/server-state.ts',
+  'apps/server/app/server-state.ts',
 ]
 
 const STYLED_WEB = ['apps/web/**/*.{ts,tsx}']

@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { afterAll, expect, test } from 'vitest'
 import { loopPeakSince, startLoopDelayTicks } from '#diagnostics/loop-delay.ts'
-import { closeLogs, flushLogs, openLogs, setLogMode } from '#core/diagnostics.ts'
+import { closeLogs, flushLogs, openLogs, setLogMode } from '#diagnostics/diagnostics.ts'
 import { startFreezeWatch } from '#diagnostics/freeze-watch.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
 import { until } from './setup/until.ts'

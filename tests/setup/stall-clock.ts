@@ -1,4 +1,4 @@
-import { loadTitan } from '#core/store.ts'
+import { loadTitan } from '#store/store.ts'
 import { until, type Titan } from './othrys.ts'
 
 export function stallClock({ now }: { now(): number }) {

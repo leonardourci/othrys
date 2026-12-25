@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
-import { runProcess } from '#core/run-process.ts'
+import { runProcess } from '#app/run-process.ts'
 import { TitanError } from '#store/errors.ts'
 
 const LAVISH = 'lavish-axi'

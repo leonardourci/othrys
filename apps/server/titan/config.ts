@@ -1,4 +1,4 @@
-import type { TitanState } from '#core/model.ts'
+import type { TitanState } from '#store/model.ts'
 import type { TitanConfig } from './model.ts'
 
 export function titanConfig({

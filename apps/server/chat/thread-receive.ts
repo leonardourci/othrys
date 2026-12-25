@@ -1,4 +1,4 @@
-import type { ServerMessage } from '#core/server-transport.ts'
+import type { ServerMessage } from '#connection/server-transport.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { applyThreadDelta, receivedThread } from './thread-delta.ts'
 import type { ThreadPage } from './transcripts-read.ts'

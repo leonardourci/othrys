@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { TitanSummary } from '#core/server-titans.ts'
+import type { TitanSummary } from '#connection/server-titans.ts'
 import { TITAN_MARK } from '#titan/titan-names.ts'
 import { CommandFailure } from '#web-shared/pending-intents.ts'
 import type { Command } from '#web-connection/connection.ts'
-import { inListOrder } from '#core/titan-list-order.ts'
+import { inListOrder } from '#connection/titan-list-order.ts'
 
 type Edit = {
   name: string

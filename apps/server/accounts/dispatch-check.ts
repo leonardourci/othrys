@@ -1,6 +1,6 @@
 import type { Account, Harness, TitanDispatch } from './dispatch-config.ts'
 import { fallbackAccount, HARNESSES, providerIdOf } from '#agents/providers.ts'
-import { asRecord } from '#core/command-validation.ts'
+import { asRecord } from '#cli/command-validation.ts'
 import { harnessControls } from '#agents/controls.ts'
 import { AGENT_FLAG } from '#workers/model.ts'
 import { ACCOUNT_LABEL_MAX, homeFolderValid, LINE_BREAK } from './account-choice.ts'

@@ -1,7 +1,7 @@
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync, watch, type FSWatcher } from 'node:fs'
 import { basename, join } from 'node:path'
 import { isMainThread, parentPort, Worker } from 'node:worker_threads'
-import { log } from '#core/diagnostics.ts'
+import { log } from '#diagnostics/diagnostics.ts'
 import { othrysHome } from '#store/paths.ts'
 import { privateDir, writeDurably } from '#store/storage.ts'
 import { harnessOf } from '#agents/providers.ts'

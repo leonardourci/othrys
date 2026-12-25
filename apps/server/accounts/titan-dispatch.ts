@@ -1,4 +1,4 @@
-import type { TitanState } from '#core/model.ts'
+import type { TitanState } from '#store/model.ts'
 import { inPolis, onlyAccountOf, outsidePolis, polisFor, type PolisLimit } from '#poleis/poleis.service.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { harnessAccount } from './account-choice.ts'

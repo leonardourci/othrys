@@ -1,5 +1,5 @@
-import type { TitanEvent } from '#core/model.ts'
-import { eventPositions, eventTime, readEvents } from '#core/event-log.ts'
+import type { TitanEvent } from '#store/model.ts'
+import { eventPositions, eventTime, readEvents } from '#store/event-log.ts'
 import { positionKey } from './history.ts'
 import { nativeWindow, type NativeSource } from './native-window.ts'
 import type { SessionEntry } from './transcripts-read.ts'

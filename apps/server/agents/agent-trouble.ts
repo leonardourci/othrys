@@ -1,4 +1,4 @@
-import { findProgram } from '#core/find-program.ts'
+import { findProgram } from '#app/find-program.ts'
 import { accountLabel } from '#accounts/account-choice.ts'
 import { effectiveDispatch } from '#accounts/dispatch-config.ts'
 import { signInFor } from '#accounts/login-command.ts'

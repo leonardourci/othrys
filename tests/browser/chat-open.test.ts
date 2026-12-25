@@ -3,7 +3,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
-import { logsDir } from '#core/diagnostics.ts'
+import { logsDir } from '#diagnostics/diagnostics.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { nextFrames, openTitan } from './page.ts'
 

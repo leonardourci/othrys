@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import type { TitanSummary } from '#core/server-titans.ts'
+import type { TitanSummary } from '#connection/server-titans.ts'
 
 const LAST_TITAN_KEY = 'othrys:polis-last-titan'
 

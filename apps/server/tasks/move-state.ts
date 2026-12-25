@@ -1,6 +1,6 @@
 import { touch } from './touch.ts'
 import type { EventBase } from '#store/events.ts'
-import type { TitanEvent, TitanState } from '#core/model.ts'
+import type { TitanEvent, TitanState } from '#store/model.ts'
 import type { AgentSession } from '#workers/model.ts'
 import type { Card } from './model.ts'
 import { refreshTasks } from './refresh.ts'

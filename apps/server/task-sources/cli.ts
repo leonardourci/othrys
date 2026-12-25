@@ -1,9 +1,9 @@
-import { COMMON, integer, meta, parse, required, type Options, type Output } from '#core/cli-support.ts'
-import { loadTitan } from '#core/store.ts'
-import { withWriter } from '#core/writer.ts'
+import { COMMON, integer, meta, parse, required, type Options, type Output } from '#cli/cli-support.ts'
+import { loadTitan } from '#store/store.ts'
+import { withWriter } from '#store/writer.ts'
 import { steeringClaim } from '#messages/steering.ts'
 import { armLavish } from './lavish.ts'
-import { requestEnv } from '#core/request-context.ts'
+import { requestEnv } from '#cli/request-context.ts'
 import {
   captureResult, commandIdentity, handleResult, invalidSource, registerSource,
   SOURCE_MAX_BYTES, SOURCE_TIMEOUT_MS, sourceById, sourceTask,

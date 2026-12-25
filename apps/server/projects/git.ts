@@ -1,5 +1,5 @@
-import { runProcess } from '#core/run-process.ts'
-import { log } from '#core/diagnostics.ts'
+import { runProcess } from '#app/run-process.ts'
+import { log } from '#diagnostics/diagnostics.ts'
 import { TitanError } from '#store/errors.ts'
 import type { RepoProject } from './model.ts'
 

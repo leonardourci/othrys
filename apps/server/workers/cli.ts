@@ -1,13 +1,13 @@
 import { OVERRIDE_FIELDS, overrideOf, type Override } from '#accounts/dispatch.ts'
 import { TitanError } from '#store/errors.ts'
-import type { TitanEvent, TitanState } from '#core/model.ts'
-import type { Output } from '#core/cli-support.ts'
-import type { Meta } from '#core/command-meta.ts'
-import { loadTitan } from '#core/store.ts'
+import type { TitanEvent, TitanState } from '#store/model.ts'
+import type { Output } from '#cli/cli-support.ts'
+import type { Meta } from '#cli/command-meta.ts'
+import { loadTitan } from '#store/store.ts'
 import { sendReply } from '#messages/reply.ts'
 import { taskPrompt } from './worker-brief.ts'
 import { selfSession } from './session-attachments.ts'
-import { requestEnv } from '#core/request-context.ts'
+import { requestEnv } from '#cli/request-context.ts'
 
 export function startOverride({
   values,

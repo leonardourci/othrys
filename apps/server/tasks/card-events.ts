@@ -1,6 +1,6 @@
 import { applySessionFacts, endChildSessions, isSessionSource } from '#workers/session-facts.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
-import type { TitanEvent, TitanState } from '#core/model.ts'
+import type { TitanEvent, TitanState } from '#store/model.ts'
 import { observeSession, sessionByRef, sessionId } from '#workers/session-attachments.ts'
 import { applyReplyReceipt } from '#workers/reduce.ts'
 import { currentSettings } from '#workers/sessions.ts'

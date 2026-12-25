@@ -1,4 +1,4 @@
-import { inform } from '#core/command-notices.ts'
+import { inform } from '#cli/command-notices.ts'
 import { TitanError } from '#store/errors.ts'
 
 // RegExp captures are strings, though both parsers only accept these unit keys.

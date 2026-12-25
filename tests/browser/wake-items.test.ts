@@ -1,9 +1,9 @@
 // Runs for: apps/server/chat, apps/server/messages, apps/server/titan, apps/web/src/tasks
 import { readFileSync } from 'node:fs'
 import { beforeAll, expect, test } from 'vitest'
-import { flushLogs } from '#core/diagnostics.ts'
+import { flushLogs } from '#diagnostics/diagnostics.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
-import { loadTitan } from '#core/store.ts'
+import { loadTitan } from '#store/store.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { workerLine } from '../setup/worker-log.ts'
 import { openTitan } from './page.ts'

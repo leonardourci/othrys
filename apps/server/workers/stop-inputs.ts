@@ -1,8 +1,8 @@
-import type { Writer } from '#core/writer.ts'
+import type { Writer } from '#store/writer.ts'
 import type { Card } from '#tasks/model.ts'
 import type { SteeringMessage } from './model.ts'
-import { applyDecision } from '#core/decision.ts'
-import { ownerActor } from '#core/actors.ts'
+import { applyDecision } from '#store/decision.ts'
+import { ownerActor } from '#titan/actors.ts'
 import { decideReply } from '#messages/reply-rules.ts'
 
 // The owner's own steering the agent has not read; Titan's and Othrys's steering is not the owner's to cancel.

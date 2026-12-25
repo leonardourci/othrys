@@ -1,5 +1,5 @@
 import { isNode, LineCounter, parseDocument } from 'yaml'
-import type { Meta } from '#core/command-meta.ts'
+import type { Meta } from '#cli/command-meta.ts'
 import { recordProjectChanges } from '#projects/settings.ts'
 import { replaceSettingsText, settingIssues, settingsFileText } from './file.ts'
 import type { SettingIssue } from './schema-check.ts'

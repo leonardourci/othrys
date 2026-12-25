@@ -1,5 +1,5 @@
 import { voiceProgramFingerprint } from './voice-inputs.ts'
-import { runFile } from '#core/run-process.ts'
+import { runFile } from '#app/run-process.ts'
 import { readFileSync } from 'node:fs'
 import { OTHRYS_ROOT } from '#store/installation.ts'
 import { replaceFile } from '#store/storage.ts'

@@ -1,9 +1,9 @@
 // Runs for: apps/server/oracle, apps/web/src/oracle
 // Holds: search, its project and date filters and what it never reads.
-import { readEvents } from '#core/event-log.ts'
+import { readEvents } from '#store/event-log.ts'
 import { workerLine } from './setup/worker-log.ts'
 import { sqlite } from '#store/sqlite.ts'
-import { loadTitan } from '#core/store.ts'
+import { loadTitan } from '#store/store.ts'
 import type { CurrentAction } from '#chat/calls.ts'
 import { appendFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

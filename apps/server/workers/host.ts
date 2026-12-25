@@ -4,8 +4,8 @@ import { sessionId } from './session-attachments.ts'
 import type { AgentSettings, AgentRef } from './model.ts'
 import type { Card } from '#tasks/model.ts'
 import { taskDone } from '#tasks/select.ts'
-import type { TitanEvent, TitanState } from '#core/model.ts'
-import { readChanges, scanChanges } from '#core/event-log.ts'
+import type { TitanEvent, TitanState } from '#store/model.ts'
+import { readChanges, scanChanges } from '#store/event-log.ts'
 import { mayRun } from '#pauses/gate.ts'
 
 export const SETTINGS = [
@@ -44,7 +44,7 @@ export const resumeMessage = ({ text }: { text: string }) =>
     STOPPED_RESUME,
   ].includes(text.trim()) || TITAN_RESUME.test(text)
 
-export { WORKER_COMMANDS } from '#core/command-registry.ts'
+export { WORKER_COMMANDS } from '#cli/command-registry.ts'
 
 // The agent must not inherit the server's terminal, task or actor.
 export const INHERITED = /^(OTHRYS_|TMUX|HERDR_|PASEO_|TERM_PROGRAM|CLAUDECODE$|CLAUDE_CODE_ENTRYPOINT$|CODEX_THREAD_ID$|CODEX_PARENT_THREAD_ID$)/

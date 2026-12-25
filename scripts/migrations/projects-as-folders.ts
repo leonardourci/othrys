@@ -1,4 +1,4 @@
-import { claimServer } from '#core/server-state.ts'
+import { claimServer } from '#app/server-state.ts'
 import { othrysHome } from '#store/paths.ts'
 import { copyIntoNewLayout, removeOldLayout, switchHomeFormat, verifyNewLayout } from '#store/layout-migration.ts'
 

@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useKept } from '#web-shared/stable.ts'
-import type { TitanState } from '#core/model.ts'
+import type { TitanState } from '#store/model.ts'
 import { knownCards } from '#tasks/select.ts'
 import { firstLine, obj } from '#chat/calls.ts'
 import { commandOf } from '#agents/tool-input.ts'

@@ -1,10 +1,10 @@
 import { stopCause, type StopCause } from './activity.ts'
-import { keysWhere } from '#core/draft.ts'
+import { keysWhere } from '#store/draft.ts'
 import { statSync } from 'node:fs'
-import { decided } from '#core/decision.ts'
-import type { Decision, TitanEvent, TitanState, SourceRef, SessionRun } from '#core/model.ts'
+import { decided } from '#store/decision.ts'
+import type { Decision, TitanEvent, TitanState, SourceRef, SessionRun } from '#store/model.ts'
 import type { Card, PushFields } from '#tasks/model.ts'
-import { base, type Meta } from '#core/command-meta.ts'
+import { base, type Meta } from '#cli/command-meta.ts'
 import { isStaleSource, sameSource, offerTitle } from '#tasks/events.ts'
 import { refreshTasks } from '#tasks/refresh.ts'
 import { touch } from '#tasks/touch.ts'
@@ -350,7 +350,7 @@ export function applySessionFacts({
   event,
 }: {
   state: TitanState
-  event: Extract<import('#core/model.ts').TitanEvent, { type: 'session.observed' }>
+  event: Extract<import('#store/model.ts').TitanEvent, { type: 'session.observed' }>
 }): void {
   if ('session' in event.data) {
     const session = state.sessions?.[event.data.session]
@@ -638,7 +638,7 @@ export function sessionFields({
   event,
   state,
 }: {
-  event: import('#core/model.ts').TitanEvent
+  event: import('#store/model.ts').TitanEvent
   state?: TitanState
 }): PushFields | undefined {
   if (event.type === 'session.observed') {

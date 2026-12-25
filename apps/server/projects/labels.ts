@@ -1,5 +1,5 @@
-import { text, invalid } from '#core/command-validation.ts'
-import type { TitanState } from '#core/model.ts'
+import { text, invalid } from '#cli/command-validation.ts'
+import type { TitanState } from '#store/model.ts'
 import { matchesProject } from './identity.ts'
 
 export function projectLabel({

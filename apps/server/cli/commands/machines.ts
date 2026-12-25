@@ -1,6 +1,6 @@
 import { defineCommand, UsageError } from '#cli/define-command.ts'
-import { integer, meta } from '#core/cli-support.ts'
-import { requestEnv } from '#core/request-context.ts'
+import { integer, meta } from '#cli/cli-support.ts'
+import { requestEnv } from '#cli/request-context.ts'
 import { addMachine, findMachines, installOn, installProgram, machineHistory, ranOnMachine, readMachines, removeProgram, renameMachine } from '#machines/machines.service.ts'
 import { RANGE_MS } from '#machines/model.ts'
 import { timeOf } from '#tasks/times.ts'

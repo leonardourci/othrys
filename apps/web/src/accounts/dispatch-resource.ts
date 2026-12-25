@@ -1,4 +1,4 @@
-import type { HomePage } from '#core/socket-state.ts'
+import type { HomePage } from '#connection/socket-state.ts'
 import type { LevelNow } from '#accounts/dispatch.ts'
 import type { PageDispatch, PageDispatchDocument } from '#accounts/page-dispatch.ts'
 import { canonical, mergePatch, type DispatchDocument } from '#accounts/dispatch-check.ts'

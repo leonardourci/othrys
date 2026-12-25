@@ -4,7 +4,7 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { recordUIRender, setUIMetricsEnabled, startUIMetrics, timeUIFlow, trackUIDrag, UI_METRICS_INTERVAL_MS } from '../apps/web/src/app/ui-metrics.ts'
 import { useFakeClock } from './setup/clock.ts'
-import type { PageLine } from '#core/log-line.ts'
+import type { PageLine } from '#diagnostics/log-line.ts'
 
 class Observer {
   static supportedEntryTypes = [

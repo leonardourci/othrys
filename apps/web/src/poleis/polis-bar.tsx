@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode, type TouchEvent } from 'react'
-import type { TitanSummary } from '#core/server-titans.ts'
+import type { TitanSummary } from '#connection/server-titans.ts'
 import { DEFAULT_POLIS } from '#memory/owner-polis.ts'
 import type { Polis } from '#poleis/poleis.service.ts'
 import { TITAN_MARK } from '#titan/titan-names.ts'

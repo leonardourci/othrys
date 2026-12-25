@@ -4,7 +4,7 @@ import { createServer } from 'node:http'
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, test } from 'vitest'
-import { localToken } from '#core/server-state.ts'
+import { localToken } from '#app/server-state.ts'
 import { voiceAssetFilename } from '#voice/asset-source.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
 

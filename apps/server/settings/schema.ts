@@ -1,6 +1,6 @@
 import { DEFAULT_MACHINES } from '#machines/model.ts'
 import { DEFAULT_VOICE, VOICE_IDLE_OPTIONS } from '#voice/model.ts'
-import { LOG_MODES } from '#core/log-line.ts'
+import { LOG_MODES } from '#diagnostics/log-line.ts'
 import { POLIS_NAME } from '#memory/owner-polis.ts'
 import { POLEIS_SCHEMA } from '#poleis/schema.ts'
 import { DEFAULT_VIEW, VIEW_SIZE_LIMITS } from '#preferences/view.ts'

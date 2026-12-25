@@ -5,7 +5,7 @@ import { nativeIdle } from '#agents/native-work.ts'
 import { activeHelperBatches, coolingDown } from '#routine-helper/state.ts'
 import { spoolFiles } from '#store/storage.ts'
 import { recoveryCandidates } from './recovery-state.ts'
-import type { TitanEvent, TitanState } from '#core/model.ts'
+import type { TitanEvent, TitanState } from '#store/model.ts'
 
 export interface NativeHealth {
   sessionId: string

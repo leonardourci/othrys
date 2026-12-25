@@ -1,4 +1,4 @@
-import type { LogLine } from '#core/log-line.ts'
+import type { LogLine } from './log-line.ts'
 import { logFailure } from './log-failure.ts'
 
 const REPEAT_INTERVAL_MS = 60_000

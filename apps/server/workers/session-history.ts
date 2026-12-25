@@ -1,7 +1,7 @@
 import { sessionId } from './session-attachments.ts'
 import { sessionFields } from './session-facts.ts'
-import { scanEvents } from '#core/event-log.ts'
-import { loadTitan } from '#core/store.ts'
+import { scanEvents } from '#store/event-log.ts'
+import { loadTitan } from '#store/store.ts'
 
 export function taskSessions({
   titanId,

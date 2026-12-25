@@ -1,7 +1,7 @@
-// Runs for: apps/server/core, apps/server/diagnostics
+// Runs for: apps/server/app, apps/server/connection, apps/server/diagnostics, apps/server/store
 import { expect, test, vi } from 'vitest'
-import { emptyTitan } from '#core/reducer.ts'
-import type { Writer } from '#core/writer.ts'
+import { emptyTitan } from '#store/reducer.ts'
+import type { Writer } from '#store/writer.ts'
 import { createDiagnosticRecovery } from '#diagnostics/recovery.ts'
 
 const gate = vi.hoisted(() => ({
@@ -13,11 +13,11 @@ const gate = vi.hoisted(() => ({
 const state = emptyTitan()
 
 vi.mock(
-  '#core/store.ts',
+  '#store/store.ts',
   () => ({ loadTitan: () => ({ state }) }),
 )
 vi.mock(
-  '#core/event-log.ts',
+  '#store/event-log.ts',
   () => ({ scanEvents: () => [] }),
 )
 vi.mock(
@@ -69,7 +69,7 @@ vi.mock(
   }),
 )
 vi.mock(
-  '#core/writer.ts',
+  '#store/writer.ts',
   () => ({
     withWriter: async ({ fn }: { fn({ writer }: { writer: Writer }): unknown }) => {
       gate.entered.resolve()

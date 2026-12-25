@@ -1,13 +1,13 @@
 import { canonicalProjectPath, sameProjectPath } from './identity.ts'
 import { statSync } from 'node:fs'
 import { basename, isAbsolute, relative, sep } from 'node:path'
-import type { TitanState } from '#core/model.ts'
+import type { TitanState } from '#store/model.ts'
 import { TitanError } from '#store/errors.ts'
 import { repoProjects, type TitanProject } from './model.ts'
 import { landingRule } from '#tasks/delivery/model.ts'
 import { titanConfig } from '#titan/config.ts'
-import { titanIds } from '#core/home-migration.ts'
-import { loadTitan } from '#core/store.ts'
+import { titanIds } from '#store/home-migration.ts'
+import { loadTitan } from '#store/store.ts'
 import { ownerPolis } from '#memory/owner-polis.ts'
 
 export function projectsFor({ state }: { state: Pick<TitanState, 'projects'> }): TitanProject[] {

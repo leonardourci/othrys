@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { runFile } from '#core/run-process.ts'
+import { runFile } from '#app/run-process.ts'
 import { gh, githubErrorCode, githubApi } from '#github/api.ts'
 import { readBuildVersion } from '#cli/version.ts'
 import { installBuild } from './staged-build.ts'

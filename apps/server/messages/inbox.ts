@@ -1,14 +1,14 @@
-import { inform } from '#core/command-notices.ts'
+import { inform } from '#cli/command-notices.ts'
 import { randomUUID } from 'node:crypto'
-import type { Meta } from '#core/command-meta.ts'
+import type { Meta } from '#cli/command-meta.ts'
 import { findCard } from '#tasks/push-rules.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
-import type { TitanEvent, TitanState } from '#core/model.ts'
+import type { TitanEvent, TitanState } from '#store/model.ts'
 import { EVENT_VERSION } from '#store/events.ts'
 import { TitanError } from '#store/errors.ts'
 import type { Card } from '#tasks/model.ts'
 import type { SteeringAck, SteeringAttempt, SteeringClaim, SteeringMessage } from '#workers/model.ts'
-import type { Writer } from '#core/writer.ts'
+import type { Writer } from '#store/writer.ts'
 import { pendingSteering, sameClaim, steeringClaim, steeringWorkerIdentity } from './steering.ts'
 
 function invalid({ message }: { message: string }): never {

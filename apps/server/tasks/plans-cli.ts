@@ -1,9 +1,9 @@
 import { TitanError } from '#store/errors.ts'
 import { randomUUID } from 'node:crypto'
-import type { EventType } from '#core/model.ts'
-import { commit, required, type Output } from '#core/cli-support.ts'
-import type { Meta } from '#core/command-meta.ts'
-import { parseOperation, ApplyError, type Operation } from '#core/apply/schema.ts'
+import type { EventType } from '#store/model.ts'
+import { commit, required, type Output } from '#cli/cli-support.ts'
+import type { Meta } from '#cli/command-meta.ts'
+import { parseOperation, ApplyError, type Operation } from '#cli/apply/schema.ts'
 import { planTaskChange, type TaskOperation } from './plans.ts'
 import { START_FLAGS } from '#workers/cli.ts'
 

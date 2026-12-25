@@ -1,5 +1,5 @@
 import { mergeThreadPages } from './thread-history.ts'
-import type { TitanState } from '#core/model.ts'
+import type { TitanState } from '#store/model.ts'
 import type { ThreadPage } from './transcripts-read.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { joinMessageParts } from './history.ts'

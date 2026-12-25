@@ -1,4 +1,4 @@
-// Runs for: apps/server/accounts, apps/server/agents, apps/server/core/server-commands, apps/server/messages, apps/server/workers
+// Runs for: apps/server/accounts, apps/server/agents, apps/server/connection/commands, apps/server/messages, apps/server/workers
 // Holds: what Othrys says when an agent is not installed or its account is signed out: in Titan's chat, for a worker, and in place of the model list.
 import { existsSync } from 'node:fs'
 import { delimiter, join } from 'node:path'

@@ -1,4 +1,4 @@
-import { integer, type Output } from '#core/cli-support.ts'
+import { integer, type Output } from '#cli/cli-support.ts'
 import { TitanError } from '#store/errors.ts'
 import { CHAT_KINDS, type ChatKind, type ChatLine } from './log.ts'
 import { expandChat, readChat } from './log-read.ts'

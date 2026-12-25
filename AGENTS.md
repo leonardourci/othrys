@@ -50,11 +50,12 @@ Folders are moving to one folder per program in `apps/`. When a path from an old
 
 | Folder | Holds |
 |---|---|
-| `apps/server/cli/` | the `othrys` entry, its help and version, and the commands declared with `defineCommand` in `commands/` |
-| `apps/server/core/` | the app shell that composes the features: native event logs, in-memory state and the writer, the closed event unions and the pure reducer, the CLI registry, and the server and host, with the resumed home socket |
-| `apps/server/store/` | storage primitives: private folders, durable writes, spool files, native log headers, event ids and `TitanError` |
+| `apps/server/cli/` | the `othrys` entry, its help and version, and the commands declared with `defineCommand` in `commands/`; how commands are declared, checked and answered |
+| `apps/server/app/` | starting the server and its regular tick |
+| `apps/server/connection/` | what travels between the page and the server: the socket and its resume, requests, page state; the page's commands in `apps/server/connection/commands/` |
+| `apps/server/store/` | everything saved to disk: native event logs, in-memory state and the one writer, the closed event unions and the pure reducer, undo, home migrations, and the primitives below them (private folders, durable writes, spool files, event ids, `TitanError`) |
 | `apps/server/tasks/` | tasks, cards and columns, holds and dependencies, reminders and retention; delivery (links, outcomes, landing and merges) in `apps/server/tasks/delivery/` |
-| `apps/server/workers/` | a task's worker: starting, stopping, resuming and moving it, its queue and its brief |
+| `apps/server/workers/` | a task's worker: starting, stopping, resuming and moving it, its queue and its brief; the host that keeps agents running in `apps/server/workers/hosting/` |
 | `apps/server/titan/` | Titan's identity, configuration, turns and session, its wakes, stalls, digest and review, and its commands |
 | `apps/server/chat/` | reading a conversation: transcripts and their catalog, threads, mentions, attachments and drafts; the `log-*` files save Titan's chat, from open pages and at startup, and hold the pager and the `titan chat` command |
 | `apps/server/messages/` | messages to and from Titan and workers: sending, inboxes, replies, steering and worker logs; the owner's queued messages, with `titan queue` and `task queued`, in `apps/server/messages/queue/` |

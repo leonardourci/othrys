@@ -1,5 +1,5 @@
 import type { EventBase } from '#store/events.ts'
-import type { TitanEvent, TitanState } from '#core/model.ts'
+import type { TitanEvent, TitanState } from '#store/model.ts'
 import { sessionId } from '#workers/session-attachments.ts'
 import { liveTask, taskDone } from '#tasks/select.ts'
 import { steeringHeld } from '#messages/steering.ts'

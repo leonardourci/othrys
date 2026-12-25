@@ -1,6 +1,6 @@
 import { appendFileSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { log } from '#core/diagnostics.ts'
+import { log } from '#diagnostics/diagnostics.ts'
 import { othrysHome } from '#store/paths.ts'
 import { privateDir } from '#store/storage.ts'
 import { TITAN_CARD } from '#titan/identity.ts'

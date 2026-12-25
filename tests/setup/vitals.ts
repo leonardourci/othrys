@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { onTestFinished, vi } from 'vitest'
-import { readBody } from '#core/server-http.ts'
+import { readBody } from '#connection/server-http.ts'
 import type { MachineReading } from '#machines/model.ts'
 
 const recorded = ({ name }: { name: 'now' | 'now-disk-nearly-full' | 'points' | 'minutes' }) => JSON.parse(readFileSync(

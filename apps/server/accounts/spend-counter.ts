@@ -1,4 +1,4 @@
-import { log } from '#core/diagnostics.ts'
+import { log } from '#diagnostics/diagnostics.ts'
 import type { UsageReading } from '#agents/provider.ts'
 import { isMainThread, parentPort, Worker } from 'node:worker_threads'
 import { spendFor, sessionReadings, type SpendInputs, type TaskSpend } from './task-spend.ts'

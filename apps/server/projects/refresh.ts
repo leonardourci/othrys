@@ -1,4 +1,4 @@
-import { runFile } from '#core/run-process.ts'
+import { runFile } from '#app/run-process.ts'
 import { realpath, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'

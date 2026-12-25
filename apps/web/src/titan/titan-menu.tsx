@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { TitanSummary } from '#core/server-titans.ts'
+import type { TitanSummary } from '#connection/server-titans.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { ContextMenu } from '#web-shared/ui/menu.tsx'

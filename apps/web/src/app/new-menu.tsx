@@ -1,5 +1,5 @@
 import { useRef, useState, type KeyboardEvent } from 'react'
-import type { TitanSummary } from '#core/server-titans.ts'
+import type { TitanSummary } from '#connection/server-titans.ts'
 import { pickPolis } from '#poleis/looks.ts'
 import type { Polis } from '#poleis/poleis.service.ts'
 import { pickName } from '#titan/titan-names.ts'

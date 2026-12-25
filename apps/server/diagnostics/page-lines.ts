@@ -1,6 +1,6 @@
-import { asRecord } from '#core/command-validation.ts'
-import { log, logMode, writeLine, type LogLine } from '#core/diagnostics.ts'
-import { logged, PAGE_LINES_MAX, PAGE_NUMBER_FIELDS, PAGE_TEXT_FIELDS, STACK_MAX, TEXT_MAX } from '#core/log-line.ts'
+import { asRecord } from '#cli/command-validation.ts'
+import { log, logMode, writeLine, type LogLine } from './diagnostics.ts'
+import { logged, PAGE_LINES_MAX, PAGE_NUMBER_FIELDS, PAGE_TEXT_FIELDS, STACK_MAX, TEXT_MAX } from './log-line.ts'
 import { TITAN_ID } from '#titan/identity.ts'
 
 const PAGE_OPERATION = /^page\.[a-z][a-z-]{0,40}$/
