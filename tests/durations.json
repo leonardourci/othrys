@@ -129,7 +129,7 @@
   "tests/upgrade-check.test.ts": 1,
   "tests/upgrade-install.test.ts": 142,
   "tests/upgrade-retention.test.ts": 1,
-  "tests/upgrade.test.ts": 145,
+  "tests/upgrade.test.ts": 800,
   "tests/usage.test.ts": 8,
   "tests/verification.test.ts": 10,
   "tests/version.test.ts": 2,
