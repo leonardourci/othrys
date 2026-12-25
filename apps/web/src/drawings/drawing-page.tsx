@@ -111,9 +111,11 @@ export function DrawingPage({
   const tell = ({
     scrollTo,
     reveal,
+    coversBottom: covered,
   }: {
     scrollTo?: Scroll
     reveal?: string
+    coversBottom?: boolean
   } = {}) => {
     // KEEP: the page has no origin of its own, so it can only be reached with '*'.
     frame.current?.contentWindow?.postMessage(
@@ -122,6 +124,7 @@ export function DrawingPage({
           ...base,
           scrollTo,
           reveal,
+          coversBottom: covered,
         },
       },
       '*',
@@ -153,7 +156,10 @@ export function DrawingPage({
       onPlace?.({ place: said.place })
 
       if (coversBottom) {
-        tell({ reveal: said.place.selector })
+        tell({
+          reveal: said.place.selector,
+          coversBottom,
+        })
       }
     }
 
