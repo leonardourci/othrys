@@ -332,7 +332,7 @@ export function noteRoom({
   }
 }
 
-// The time since the first refusal gives the gap to the next try: 5 minutes, then 10, 20, 40 and at most an hour.
+// KEEP: the time since the first refusal gives the gap to the next try: 5 minutes, then 10, 20, 40 and at most an hour.
 export function quietTryDue({ account }: { account: string }): boolean {
   const current = accounts()
 

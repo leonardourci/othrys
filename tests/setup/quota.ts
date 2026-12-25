@@ -81,7 +81,7 @@ export function answerQuota({
   )
 }
 
-export const LINE_ENDING_EVERY_TRY = 'Othrys: Resumed after a pause.'
+export const TRY_MESSAGE_MARK = 'Othrys: Resumed after a pause.'
 
 export function refuseTries({
   claude,
@@ -97,7 +97,7 @@ export function refuseTries({
   const { stop } = claude.plan({
     titan: titanId,
     match: ({ text }) => {
-      const isTry = text.includes(LINE_ENDING_EVERY_TRY)
+      const isTry = text.includes(TRY_MESSAGE_MARK)
 
       if (isTry) {
         times.push(vi.getMockedSystemTime()!.toISOString().slice(
