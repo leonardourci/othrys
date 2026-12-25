@@ -1,6 +1,6 @@
 import type { ChildProcess } from 'node:child_process'
 import { EventEmitter } from 'node:events'
-import { readdirSync, readFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { flushLogs } from '#core/diagnostics.ts'
@@ -515,6 +515,58 @@ test(
 
     expect(vitals.asked.filter(url => url.startsWith('GET /v1/runs'))).toEqual([])
     expect(logLines({ operation: 'times.read' }).filter(line => line.count !== undefined && line.at > worked)).toEqual([])
+  },
+)
+
+test(
+  'a turn that cannot be written to the file of its day is told all the same, and the next start finds it',
+  async () => {
+    const vitals = await fakeVitals()
+    vitals.keepRuns({ runs: [] })
+    const titan = await useMachines({ here: vitals.address })
+
+    const turnOf = async ({ key }: { key: string }) => {
+      const task = await workedTask({
+        titan,
+        key,
+      })
+      await until({
+        what: `the turn of ${key} in othrys-vitals`,
+        check: () => vitals.keptRuns().some(run => run.ref === task.id && run.end),
+      })
+
+      return task
+    }
+
+    const { worked } = await turnOf({ key: 'before-the-full-disk' })
+    const today = join(
+      othrysHome(),
+      'ran',
+      `${worked.slice(
+        0,
+        10,
+      )}.jsonl`,
+    )
+    rmSync(today)
+    mkdirSync(today)
+    await turnOf({ key: 'on-the-full-disk' })
+    rmSync(
+      today,
+      { recursive: true },
+    )
+    const { worked: last } = await turnOf({ key: 'after-the-full-disk' })
+
+    await othrys.restart()
+    vitals.keepRuns({ runs: [] })
+    const { ran } = await titan.owner(ranInTheHourBefore({
+      address: vitals.address,
+      time: last,
+    }))
+    expect((ran as RanRow[]).map(row => row.title)).toEqual(expect.arrayContaining([
+      'Task before-the-full-disk',
+      'Task on-the-full-disk',
+      'Task after-the-full-disk',
+    ]))
   },
 )
 

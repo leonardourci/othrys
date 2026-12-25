@@ -1,6 +1,7 @@
 import { nativeHome } from '#core/native-home.ts'
 import { loadTitan } from '#core/store.ts'
-import { ranBetween } from '#tasks/times.ts'
+import { pointerOf, TITAN_POINTER } from '#tasks/ran-days.ts'
+import { stretchesBetween } from '#tasks/times.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { Machine, RanRow } from './model.ts'
 import { askRuns } from './vitals.ts'
@@ -11,16 +12,6 @@ interface Span {
 }
 
 type Subject = Pick<RanRow, 'id' | 'title' | 'opens'>
-
-const TITAN_POINTER = `${TITAN_CARD}/`
-
-export const pointerOf = ({
-  titan,
-  task,
-}: {
-  titan: string
-  task: string
-}) => task === TITAN_CARD ? `${TITAN_POINTER}${titan}` : task
 
 function titanSubject({ titan }: { titan: string }): Subject {
   const { state } = loadTitan({ titanId: titan })
@@ -144,6 +135,10 @@ export async function ranOn({
   parts?: number
 }): Promise<RanRow[]> {
   const here = reach === 'here'
+  const period = {
+    from: Date.parse(from),
+    to: Date.parse(to),
+  }
   const asked = askRuns({
     address,
     from,
@@ -154,58 +149,58 @@ export async function ranOn({
     own,
   ] = await Promise.all([
     here ? asked.catch(() => []) : asked,
-    here ? ranBetween({
-      period: {
-        from,
-        to,
-      },
-      now: timeText({ at: Date.now() }),
-    }) : undefined,
+    here ? stretchesBetween({ period }) : [],
   ])
   const rows = new Map<string, {
     subject: Subject
     spans: Span[]
   }>()
 
-  for (const row of own?.tasks ?? []) {
-    const subject = row.task === TITAN_CARD ? titanSubject(row) : taskSubject(row)
-    rows.set(
-      subject.id,
-      {
-        subject,
-        spans: row.spans.map(span => ({
-          from: Date.parse(span.from),
-          to: Date.parse(span.to),
-        })),
-      },
-    )
-  }
-
-  for (const run of runs) {
-    const pointer = run.ref ?? ''
-    const subject = rows.get(pointer)?.subject ?? pointedAt({ pointer }) ?? {
-      id: `${pointer} ${run.name}`,
-      title: run.name,
-    }
+  const add = ({
+    subject,
+    span,
+  }: {
+    subject: Subject
+    span: Span
+  }) => {
     const row = rows.get(subject.id)
 
     if (row) {
-      row.spans.push(run)
+      row.spans.push(span)
     } else {
       rows.set(
         subject.id,
         {
           subject,
-          spans: [run],
+          spans: [span],
         },
       )
     }
   }
 
-  const period = {
-    from: Date.parse(from),
-    to: Date.parse(to),
+  for (const stretch of own) {
+    const pointer = pointerOf(stretch)
+    const subject = rows.get(pointer)?.subject ?? pointedAt({ pointer })
+
+    if (subject) {
+      add({
+        subject,
+        span: stretch,
+      })
+    }
   }
+
+  for (const run of runs) {
+    const pointer = run.ref ?? ''
+    add({
+      subject: rows.get(pointer)?.subject ?? pointedAt({ pointer }) ?? {
+        id: `${pointer} ${run.name}`,
+        title: run.name,
+      },
+      span: run,
+    })
+  }
+
   const pauseMs = parts === undefined ? 0 : (period.to - period.from) / parts
 
   return [...rows.values()].map(({

@@ -2,11 +2,11 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { log } from '#core/diagnostics.ts'
 import { readSettings } from '#settings/store.ts'
 import { TitanError } from '#store/errors.ts'
-import { ranBetween } from '#tasks/times.ts'
+import { pointerOf } from '#tasks/ran-days.ts'
+import { stretchesBetween } from '#tasks/times.ts'
 import { agentPid } from '#workers/agent-memory.ts'
 import { machinesIn } from './model.ts'
 import { machineProgram } from './program.ts'
-import { pointerOf } from './ran.ts'
 import { askRuns, tellRun } from './vitals.ts'
 
 const NEUTRAL_NAME = 'Othrys task'
@@ -37,27 +37,25 @@ interface Turn {
   to?: string
 }
 
+const idOf = ({ turn }: { turn: Turn }) => `${pointerOf(turn)}@${turn.from}`
+
 const tellTo = ({
   address,
   turn,
 }: {
   address: string
   turn: Turn
-}) => {
-  const pointer = pointerOf(turn)
-
-  return tellRun({
-    address,
-    run: {
-      id: `${pointer}@${turn.from}`,
-      name: NEUTRAL_NAME,
-      kind: 'turn',
-      ref: pointer,
-      start: turn.from,
-      ...(turn.to === undefined ? { pid: agentPid(turn) } : { end: turn.to }),
-    },
-  })
-}
+}) => tellRun({
+  address,
+  run: {
+    id: idOf({ turn }),
+    name: NEUTRAL_NAME,
+    kind: 'turn',
+    ref: pointerOf(turn),
+    start: turn.from,
+    ...(turn.to === undefined ? { pid: agentPid(turn) } : { end: turn.to }),
+  },
+})
 
 async function tellSince({
   address,
@@ -76,44 +74,38 @@ async function tellSince({
     run.id,
     run,
   ]))
-  const { tasks } = await ranBetween({
+  const stretches = await stretchesBetween({
     period: {
-      from: windowStart,
-      to: windowEnd,
+      from: Date.parse(windowStart),
+      to: Date.parse(windowEnd),
     },
-    now: windowEnd,
+    canWait: true,
   })
 
-  for (const row of tasks) {
-    const pointer = pointerOf(row)
+  for (const stretch of stretches) {
+    const turn: Turn = {
+      ...stretch,
+      from: timeText({ at: stretch.from }),
+      to: stretch.open ? undefined : timeText({ at: stretch.to }),
+    }
+    const known = kept.get(idOf({ turn }))
+    const saysNothingNew = known !== undefined && (known.ended || stretch.open === true)
 
-    for (const span of row.spans) {
-      const id = `${pointer}@${span.from}`
-      const known = kept.get(id)
-      const saysNothingNew = known !== undefined && (known.ended || span.open === true)
+    if (stretch.from < Date.parse(windowStart) || saysNothingNew) {
+      continue
+    }
 
-      const beganBeforeWindow = span.from === windowStart
-
-      if (beganBeforeWindow || saysNothingNew) {
-        continue
+    try {
+      await tellTo({
+        address,
+        turn,
+      })
+    } catch (error) {
+      if (AWAY.includes(codeOf({ error }))) {
+        throw error
       }
 
-      try {
-        await tellTo({
-          address,
-          turn: {
-            ...row,
-            from: span.from,
-            to: span.open ? undefined : span.to,
-          },
-        })
-      } catch (error) {
-        if (AWAY.includes(codeOf({ error }))) {
-          throw error
-        }
-
-        logFailure({ error })
-      }
+      logFailure({ error })
     }
   }
 }
@@ -185,16 +177,16 @@ async function waitForProcessOpenedAfterRunningIsSaved({ turn }: { turn: Turn })
 }
 
 async function tellNow({ turn }: { turn: Turn }): Promise<void> {
+  if (turn.to === undefined) {
+    await waitForProcessOpenedAfterRunningIsSaved({ turn })
+  }
+
   const address = missingSince === undefined ? addressHere() : undefined
 
   if (address === undefined) {
     tellRuns({ since: turn.from })
 
     return
-  }
-
-  if (turn.to === undefined) {
-    await waitForProcessOpenedAfterRunningIsSaved({ turn })
   }
 
   try {

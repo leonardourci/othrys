@@ -13,6 +13,7 @@ import { ensureDocumentsFolder } from '#documents/folder.ts'
 import { othrysHome } from '#store/paths.ts'
 import { migrateOldLayout } from '#store/layout-migration.ts'
 import { serveAndroidUpdate } from '#upgrade/android.ts'
+import { fillRanDays } from '#tasks/times.ts'
 import { jsonCopyReusing } from './json-copy.ts'
 import { ownsDesktopProcess } from '#setup/desktop.ts'
 import { requestRestart } from '#upgrade/restart.ts'
@@ -1764,6 +1765,12 @@ export async function startServer({
     ms: performance.now() - starting,
   })
 
+  const startOver = Promise.withResolvers<void>()
+  fillRanDays({
+    startOver: startOver.promise,
+    stopped: () => closed,
+  })
+
   background({
     name: 'startup completion',
     run: async () => {
@@ -1773,6 +1780,7 @@ export async function startServer({
 
       startup.finish({ status: 'ready' })
       startingTitans.clear()
+      startOver.resolve()
     },
   })
 
