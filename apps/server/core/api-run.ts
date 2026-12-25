@@ -18,8 +18,7 @@ type RunRequest = {
 export type RunAnswer = {
   stdout: string
   exitCode: number
-  // Whether stdout holds an error; a setup check answers with exit code 1 and is no error.
-  refused?: boolean
+  stdoutHoldsError?: boolean
 }
 
 const strings = ({ value }: { value: unknown }) => Array.isArray(value) && value.every(item => typeof item === 'string')
@@ -77,7 +76,7 @@ export async function runForRequest({
   }
 
   let stdout = ''
-  let refused = false
+  let stdoutHoldsError = false
   const sink = ({ error }: { error: boolean }) => new Writable({
     // eslint-disable-next-line othrys/object-params -- Node's Writable owns the write signature.
     write(
@@ -86,7 +85,10 @@ export async function runForRequest({
       done,
     ) {
       stdout += String(chunk)
-      refused ||= error
+      if (error) {
+        stdoutHoldsError = true
+      }
+
       done()
     },
   })
@@ -122,7 +124,7 @@ export async function runForRequest({
       return {
         stdout,
         exitCode,
-        refused,
+        stdoutHoldsError,
       }
     },
   })

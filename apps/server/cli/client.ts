@@ -264,8 +264,8 @@ export async function forward({ argv }: { argv: string[] }): Promise<void> {
           argv,
           stdin,
         })
-        const refused = answer.refused ?? answer.exitCode !== 0
-        const stream = refused ? process.stderr : process.stdout
+        const stdoutHoldsError = answer.stdoutHoldsError ?? answer.exitCode !== 0
+        const stream = stdoutHoldsError ? process.stderr : process.stdout
         stream.write(answer.stdout)
         process.exitCode = answer.exitCode
 

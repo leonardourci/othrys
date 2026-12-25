@@ -84,8 +84,7 @@ async function selectBuild() {
   return active
 }
 
-// A second Othrys would read the whole home from its logs, so a running server answers the setup check.
-async function serverChecksSetup(): Promise<boolean> {
+async function runningServerAnswersSetupCheck(): Promise<boolean> {
   if (command !== 'setup' || argumentsToRun.argv[1] !== 'check') {
     return false
   }
@@ -140,7 +139,7 @@ async function launch() {
     const result = runPauseCheck({ args: argumentsToRun.argv.slice(1) })
     process.stdout.write(argumentsToRun.json ? `${JSON.stringify(result)}\n` : `${result.mayRun ? 'allowed' : `paused: ${result.reason}`}\n`)
     process.exitCode = result.mayRun ? 0 : 3
-  } else if (!command || argumentsToRun.help || command === 'help' || command === 'serve' || command === 'runner' || (command === 'setup' && !await serverChecksSetup())) {
+  } else if (!command || argumentsToRun.help || command === 'help' || command === 'serve' || command === 'runner' || (command === 'setup' && !await runningServerAnswersSetupCheck())) {
     await import('./main.ts')
   } else {
     const { forward } = await import('./client.ts')
