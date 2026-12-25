@@ -333,7 +333,6 @@ fn json_body<T: serde::de::DeserializeOwned>(request: &mut Request) -> Result<T,
         .map_err(|_| Refused::bad("The body is not the JSON of this address."))
 }
 
-/// `tailscale serve` passes on who asked, so what ran here is told only from here.
 fn refuse_other_computers(request: &Request) -> Result<(), Refused> {
     let passed_on = header(request, "X-Forwarded-For").is_some()
         || header(request, "Host").is_some_and(|host| host.contains(".ts.net"));

@@ -1,6 +1,6 @@
 # othrys-vitals
 
-Says how a computer is doing: cores in use, heat, memory, disk and battery. It is one small program without a window, needs no admin rights and uses nothing from Othrys. It only reads the computer; all it saves is its own history, log and the computer's name.
+Says how a computer is doing: cores in use, heat, memory, disk and battery. It is one small program without a window, needs no admin rights and uses nothing from Othrys. It only reads the computer and the processes of the runs it is told about; all it saves is its own history, log, runs and the computer's name.
 
 ## Use it
 
@@ -25,7 +25,7 @@ Disk     237 of 452 GB in use
 Battery  100%, plugged in
 ```
 
-`now` takes about a second, because core use is measured between two moments. `now`, `day`, `history` and `name` take `--json`.
+`now` takes about a second, because core use is measured between two moments. `now`, `day`, `history`, `runs` and `name` take `--json`.
 
 `day` and `history` show what `serve` watched. A row says how much was used on average and at most, in the time zone of the computer:
 
@@ -55,9 +55,9 @@ It runs at normal priority. With low priority a Mac under load read up to 20 sec
 `othrys-vitals run -- <command>` runs a command as if you had typed it alone, with its own input, output and exit code, and keeps how long it took and what it used. `--name` gives it a name, `--kind` a kind and `--ref` a pointer of yours, such as the ID of a ticket. When `serve` does not run, the command runs all the same and only the record is missing.
 
 ```text
-Started       Took       Cores           Memory                Name
-Dec 24 15:31  4 s so far 0.4 (most 1)    210 MB (most 230 MB)  Titan's turn
-Dec 24 15:02  18 min     6.1 (most 8)    9.0 GB (most 14.0 GB)  Android build, exit code 1
+Started       Took              Cores           Memory                  Name
+Dec 24 15:31  4 s so far        0.4 (most 1)    210 MB (most 230 MB)    Titan's turn
+Dec 24 15:02  18 min            6.1 (most 8)    9.0 GB (most 14.0 GB)   Android build, exit code 1
 ```
 
 Other programs on the computer can say what they run, too, with one call when it starts and one when it ends:

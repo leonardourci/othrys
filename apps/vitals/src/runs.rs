@@ -198,7 +198,6 @@ impl Runs {
         Ok(())
     }
 
-    /// The runs that touch the span, the newest start first.
     pub fn between(&self, home: &Home, from: DateTime<Utc>, to: DateTime<Utc>) -> Vec<Run> {
         let mut seen = HashSet::new();
         let days = home.day_files(FOLDER).into_iter();

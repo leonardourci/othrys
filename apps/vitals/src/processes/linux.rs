@@ -16,7 +16,6 @@ pub fn all() -> Vec<Process> {
         .collect()
 }
 
-/// The name in brackets may hold spaces and brackets, so the fields count from its end.
 fn process(id: u32, stat: &str, ticks_per_second: u64, page_bytes: u64) -> Option<Process> {
     let (_, after_name) = stat.rsplit_once(')')?;
     let fields: Vec<&str> = after_name.split_whitespace().collect();

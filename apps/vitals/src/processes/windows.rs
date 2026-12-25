@@ -2,7 +2,6 @@ use super::Process;
 use std::time::Duration;
 use sysinfo::{ProcessesToUpdate, System};
 
-/// Windows does not add up the time of children that are gone.
 pub fn all() -> Vec<Process> {
     let Ok(mut system) = System::new() else {
         return Vec::new();

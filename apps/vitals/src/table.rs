@@ -87,7 +87,7 @@ pub fn of_runs(runs: &[Run], now: DateTime<Utc>) -> String {
         return "Nothing is known to have run in this time.\n".to_owned();
     }
     let mut text =
-        "Started       Took       Cores           Memory                Name\n".to_owned();
+        "Started       Took              Cores           Memory                  Name\n".to_owned();
     for run in runs {
         let took = match run.end {
             Some(end) => length(end - run.start),
@@ -105,7 +105,7 @@ pub fn of_runs(runs: &[Run], now: DateTime<Utc>) -> String {
         let started = local(run.start);
         let _ = writeln!(
             text,
-            "{started}  {took:<9}  {cores:<14}  {memory:<20}  {}{failed}",
+            "{started}  {took:<16}  {cores:<14}  {memory:<22}  {}{failed}",
             run.name
         );
     }

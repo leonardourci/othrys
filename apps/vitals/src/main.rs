@@ -38,7 +38,7 @@ type Failure = Box<dyn std::error::Error>;
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().is_some_and(|command| command == "run") {
-        return match run_command(args) {
+        return match run_a_command(args) {
             Ok(code) => ExitCode::from(code as u8),
             Err(error) => {
                 eprintln!("{error}");
@@ -158,7 +158,7 @@ fn run(mut args: Vec<String>) -> Result<String, Failure> {
     }
 }
 
-fn run_command(mut args: Vec<String>) -> Result<i32, Failure> {
+fn run_a_command(mut args: Vec<String>) -> Result<i32, Failure> {
     let dashes = args.iter().position(|arg| arg == "--");
     let dashes = dashes.ok_or("Say what to run after two dashes: run -- <command>.")?;
     let command = args.split_off(dashes + 1);
