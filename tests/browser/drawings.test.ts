@@ -1,8 +1,8 @@
-import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { globSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, expect, test, vi } from 'vitest'
-import { chromium, type Page } from 'playwright-core'
+import type { Page } from 'playwright-core'
 import { loadTitan } from '#core/store.ts'
 import { fakeLavish } from '../setup/lavish.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
@@ -417,7 +417,10 @@ test.for([
       { name: 'Send to worker and Titan' },
     ).click()
     await inside.getByText('Second').waitFor()
-    await card.getByText('Limits of an account, version 1').waitFor()
+    await card.getByText(
+      'Limits of an account, version 1',
+      { exact: true },
+    ).waitFor()
     await card.getByRole(
       'button',
       { name: 'Show Pick A in the drawing' },
@@ -488,17 +491,19 @@ test(
       tmpdir(),
       'shell-',
     ))
-    const shell = join(
-      folder,
+    const shell = globSync(join(
+      process.env.PLAYWRIGHT_BROWSERS_PATH!,
+      'chromium_headless_shell-*',
+      '*',
       'chrome-headless-shell',
-    )
+    )).at(-1)
     writeFileSync(
-      shell,
-      `#!/bin/sh\nexec "${chromium.executablePath()}" --no-sandbox "$@"\n`,
-    )
-    chmodSync(
-      shell,
-      0o755,
+      join(
+        folder,
+        'chrome-headless-shell',
+      ),
+      `#!/bin/sh\nexec "${shell}" --no-sandbox "$@"\n`,
+      { mode: 0o755 },
     )
     vi.stubEnv(
       'PATH',
