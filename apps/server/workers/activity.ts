@@ -7,7 +7,6 @@ export const REFUSED_TURN = 'hook:turn-refused:'
 
 export type StopCause = 'owner' | 'titan' | 'failed' | 'died'
 
-// What cut a turn short, from the event that ended it; undefined when it ended by itself or nothing saved says more.
 export function stopCause({
   id,
   actor,
