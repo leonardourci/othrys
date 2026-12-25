@@ -24,8 +24,7 @@ const TIME_TO_TELL: TimeDelta = TimeDelta::seconds(60);
 const PAUSE: TimeDelta = TimeDelta::seconds(20);
 const SHORTEST_FOR_MOST: TimeDelta = TimeDelta::seconds(1);
 const BETWEEN_SAVES: TimeDelta = TimeDelta::minutes(1);
-/// Clocks of two programs may differ a little.
-const AHEAD: TimeDelta = TimeDelta::minutes(1);
+const CLOCK_DIFFERENCE_ALLOWED: TimeDelta = TimeDelta::minutes(1);
 const LONGEST: TimeDelta = TimeDelta::days(366);
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -368,7 +367,7 @@ fn check_times(
     end: DateTime<Utc>,
     now: DateTime<Utc>,
 ) -> Result<(), Refusal> {
-    if start > end || end > now + AHEAD {
+    if start > end || end > now + CLOCK_DIFFERENCE_ALLOWED {
         return Err(Refusal::Wrong(
             "A run starts before it ends, and neither is in the future.",
         ));
