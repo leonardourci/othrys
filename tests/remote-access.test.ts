@@ -135,7 +135,15 @@ test(
         document.global.allowedHosts = [NAME]
       },
     })
-    const issue = async () => remoteIssues({ remote: await remoteAccess({ port }) })[0]!
+    const issue = async () => {
+      const [first] = remoteIssues({ remote: await remoteAccess({ port }) })
+
+      if (!first) {
+        throw new Error('Expected setup to name a remote-access issue')
+      }
+
+      return first
+    }
     fakeTailscale({
       status: running,
       serve: { TCP: { 443: { HTTPS: true } } },
@@ -240,6 +248,7 @@ test(
       serve: {},
     })
     expect(await remoteAccess({ port })).toEqual({ tailscale: 'unknown' })
+    expect((await issue()).missing).toContain('Tailscale status')
   },
 )
 
