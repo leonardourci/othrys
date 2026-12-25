@@ -2438,7 +2438,9 @@ test(
     await page.reload()
     const title = card.locator('.card-open')
 
-    if (await title.getAttribute('aria-expanded') !== 'true') {
+    await title.waitFor()
+
+    if (await page.locator('[data-floating-card]').count() === 0) {
       await title.click()
     }
 
