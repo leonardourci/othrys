@@ -17,8 +17,7 @@ const oneLine = ({ lines }: { lines: string[] }) => lines.join(' ')
   )
   .trim()
 
-// A short quote's paragraph follows it as a nested quote after an empty line.
-function quoteOf({ lines }: { lines: string[] }): string {
+function quoteWithoutParagraph({ lines }: { lines: string[] }): string {
   const quoted = lines.filter(line => line.startsWith('>')).map(line => line.replace(
     /^> ?/,
     '',
@@ -80,7 +79,7 @@ export function sentComments({ text }: { text: string }): {
     ),
   }).map(lines => ({
     text: lines.join('\n').trim(),
-    quote: quoteOf({ lines }),
+    quote: quoteWithoutParagraph({ lines }),
     words: wordsOf({ lines }),
   }))
 
