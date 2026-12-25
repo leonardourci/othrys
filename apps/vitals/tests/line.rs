@@ -2,7 +2,7 @@ use chrono::{DateTime, TimeDelta, Utc};
 use othrys_vitals::{
     history::CoresUsed,
     home::Home,
-    line::{Alone, Asked, Job, Machine, Needs, Refusal, State, WaitingLine, WaitsFor},
+    line::{looks_in, Alone, Asked, Job, Machine, Needs, Refusal, State, WaitingLine, WaitsFor},
     log,
     processes::{Process, Processes},
     reading::Space,
@@ -20,6 +20,7 @@ struct Computer {
     line: WaitingLine,
     now: DateTime<Utc>,
     pids: Vec<u32>,
+    looks_in_one: u32,
     using: HashMap<String, Using>,
     cpu: HashMap<u32, Duration>,
     cores_in_use: f64,
@@ -53,6 +54,7 @@ impl Computer {
             line: WaitingLine::default(),
             now: "2026-12-25T10:00:00Z".parse().unwrap(),
             pids: Vec::new(),
+            looks_in_one: 1,
             using: HashMap::new(),
             cpu: HashMap::new(),
             cores_in_use: 2.0,
@@ -106,7 +108,9 @@ impl Computer {
         let processes = Processes::of(processes.collect());
         let (home, machine) = (self.home(), self.machine());
         let using = |id: &str| self.using.get(id).copied();
-        self.line.look(&processes, &machine, using, self.now, &home);
+        let looks = self.looks_in_one;
+        self.line
+            .look(&processes, &machine, using, looks, self.now, &home);
         self.now += TimeDelta::seconds(5);
     }
 
@@ -356,6 +360,34 @@ fn a_job_waits_ten_minutes_for_other_programs_and_then_starts() {
 }
 
 #[test]
+fn a_late_look_counts_for_those_it_missed() {
+    let seconds = |seconds| looks_in(Duration::from_secs(seconds));
+    assert_eq!([0, 5, 6, 11, 15, 3_600].map(seconds), [1, 1, 1, 2, 3, 4]);
+
+    let mut computer = Computer::new();
+    computer.cores_in_use = 15.0;
+    computer.looks_in_one = 3;
+    computer.ask(asked("a", 4.0, 1));
+    computer.looks(TEN_MINUTES / 3 - 1);
+    assert_eq!(computer.running(), [""; 0]);
+    computer.looks(1);
+    assert_eq!(computer.running(), ["a"]);
+}
+
+#[test]
+fn a_job_started_after_the_processes_were_read_keeps_its_place() {
+    let mut computer = Computer::new();
+    computer.ask(asked("a", 4.0, 20));
+    computer.kill("a");
+    computer.look();
+    assert_eq!(computer.running(), ["a"]);
+    for _ in 0..6 {
+        computer.look();
+    }
+    assert!(computer.line.is_empty());
+}
+
+#[test]
 fn a_job_that_hangs_keeps_no_room_until_it_works_again() {
     let mut computer = Computer::new();
     computer.ask(asked("hangs", 10.0, 20));
@@ -429,7 +461,7 @@ fn a_place_is_given_back_when_its_process_is_gone_or_another_took_its_id() {
     let processes = Processes::of(vec![other]);
     computer
         .line
-        .look(&processes, &machine, |_| None, computer.now, &home);
+        .look(&processes, &machine, |_| None, 1, computer.now, &home);
     assert!(computer.line.is_empty());
 }
 

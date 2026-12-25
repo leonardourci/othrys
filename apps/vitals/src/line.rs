@@ -18,11 +18,13 @@ const LONGEST_TEXT: usize = 200;
 const LONGEST_REF: usize = 1_000;
 const MOST_PASSES: u32 = 5;
 // Waiting is counted in looks, one every five seconds: a clock can jump, and goes on while the computer sleeps.
+// A late look counts for those it missed, up to four.
 const LOOKS_FOR_OTHERS_TO_STOP: u32 = 120;
 const LOOKS_UNTIL_STUCK: u32 = 360;
 const LOOKS_UNTIL_IDLE: u32 = 120;
 const LOOKS_WITHOUT_A_WORD: u32 = 6;
 const LOOKS_TO_COME_BACK: u32 = 3;
+const MOST_LOOKS_IN_ONE: f64 = 4.0;
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -145,6 +147,11 @@ struct Seen {
     cpu: Duration,
 }
 
+pub fn looks_in(passed: Duration) -> u32 {
+    let looks = passed.as_secs_f64() / EVERY.to_std().unwrap_or_default().as_secs_f64();
+    looks.round().clamp(1.0, MOST_LOOKS_IN_ONE) as u32
+}
+
 impl WaitingLine {
     pub fn open(home: &Home) -> Self {
         let saved = fs::read_to_string(home.path(FILE))
@@ -236,19 +243,22 @@ impl WaitingLine {
         processes: &Processes,
         machine: &Machine,
         using: impl Fn(&str) -> Option<Using>,
+        looks: u32,
         now: DateTime<Utc>,
         home: &Home,
     ) {
         self.let_go(processes, home);
         for place in &mut self.places {
             if place.is(State::Running) {
-                place.notice_idle(processes.tree(place.job.pid), home);
+                place.notice_idle(processes.tree(place.job.pid), looks, home);
+            } else {
+                place.looks += looks;
             }
         }
         self.looks_to_come_back = self.looks_to_come_back.map(|looks| looks.saturating_sub(1));
         self.decide(machine, &using, now, home);
-        self.stop_waiting_for_others(now, home);
-        self.notice_stuck(now, home);
+        self.stop_waiting_for_others(looks, now, home);
+        self.notice_stuck(looks, now, home);
         self.save(home);
     }
 
@@ -401,7 +411,7 @@ impl WaitingLine {
         self.moves_on(home);
     }
 
-    fn stop_waiting_for_others(&mut self, now: DateTime<Utc>, home: &Home) {
+    fn stop_waiting_for_others(&mut self, looks: u32, now: DateTime<Utc>, home: &Home) {
         if self.is_coming_back() || self.holding().next().is_some() {
             return;
         }
@@ -412,20 +422,21 @@ impl WaitingLine {
         let Some(at) = first else {
             return;
         };
-        self.places[at].looks_for_others += 1;
+        self.places[at].looks_for_others += looks;
         if self.places[at].looks_for_others >= LOOKS_FOR_OTHERS_TO_STOP {
             self.start(at, "waited_long_enough", now, home);
         }
     }
 
-    fn notice_stuck(&mut self, now: DateTime<Utc>, home: &Home) {
+    fn notice_stuck(&mut self, looks: u32, now: DateTime<Utc>, home: &Home) {
         if self.waiting().next().is_none() {
             self.moves_on(home);
             return;
         }
         self.waiting_since.get_or_insert(now);
-        self.looks_without_a_start += 1;
-        if self.looks_without_a_start == LOOKS_UNTIL_STUCK {
+        let was_stuck = self.looks_without_a_start >= LOOKS_UNTIL_STUCK;
+        self.looks_without_a_start += looks;
+        if !was_stuck && self.looks_without_a_start >= LOOKS_UNTIL_STUCK {
             Line::warn(LOGGED_AS).action("stuck").write(home);
         }
     }
@@ -486,31 +497,31 @@ impl Place {
 
     fn is_alive(&mut self, processes: &Processes) -> bool {
         let Some(Tree { started, cpu, .. }) = processes.tree(self.job.pid) else {
-            // A container may hide it. Then only silence says that nobody waits any more.
-            return self.process.is_none() && self.is(State::Waiting);
+            // A container may hide it, or it came after this reading. Then only silence says that it is gone.
+            return self.process.is_none();
         };
         self.process.get_or_insert(Seen { started, cpu }).started == started
     }
 
     /// It started by itself while nobody answered, so its process lives but asks no more.
     fn is_silent(&mut self) -> bool {
-        if !self.is(State::Waiting) {
+        let is_seen_running = self.is(State::Running) && self.process.is_some();
+        if is_seen_running {
             return false;
         }
-        self.looks += 1;
         self.looks_without_a_word += 1;
         self.looks_without_a_word > LOOKS_WITHOUT_A_WORD
     }
 
-    fn notice_idle(&mut self, tree: Option<Tree>, home: &Home) {
+    fn notice_idle(&mut self, tree: Option<Tree>, looks: u32, home: &Home) {
         let (Some(tree), Some(seen)) = (tree, &mut self.process) else {
             return;
         };
         let has_lost_a_child = tree.cpu < seen.cpu;
-        let works = has_lost_a_child || tree.cpu - seen.cpu >= IDLE_CPU;
+        let works = has_lost_a_child || tree.cpu - seen.cpu >= IDLE_CPU * looks;
         seen.cpu = tree.cpu;
         let was_idle = self.is_idle();
-        self.looks_idle = if works { 0 } else { self.looks_idle + 1 };
+        self.looks_idle = if works { 0 } else { self.looks_idle + looks };
         if self.is_idle() != was_idle {
             let action = if was_idle { "works_again" } else { "idle" };
             self.log(action).write(home);
