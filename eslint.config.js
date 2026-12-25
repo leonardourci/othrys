@@ -1,9 +1,9 @@
 import js from '@eslint/js'
-import appShortcuts from './eslint/app-shortcuts.js'
-import itemNewline from './eslint/item-newline.js'
-import nativeUi from './eslint/native-ui.js'
-import objectParams from './eslint/object-params.js'
-import testDeterminism from './eslint/test-determinism.js'
+import appShortcuts from './scripts/eslint/app-shortcuts.js'
+import itemNewline from './scripts/eslint/item-newline.js'
+import nativeUi from './scripts/eslint/native-ui.js'
+import objectParams from './scripts/eslint/object-params.js'
+import testDeterminism from './scripts/eslint/test-determinism.js'
 import stylistic from '@stylistic/eslint-plugin'
 import globals from 'globals'
 import tseslint from 'typescript-eslint'
@@ -46,7 +46,7 @@ const IMPORT_RESTRICTIONS = [
   },
 ]
 
-const GITHUB_API = 'apps/server/integrations/github/api.ts'
+const GITHUB_API = 'apps/server/github/api.ts'
 const RAW_GH_RESTRICTIONS = [
   {
     selector: ':matches(Property[key.name="command"] > Literal.value, CallExpression[callee.name=/^(?:exec|spawn)/] > Literal.arguments:first-child)[value=/^gh(?:-axi)?$/]',
@@ -216,9 +216,9 @@ export default tseslint.config(
       'dist.old/**',
       '.vitest/**',
       'node_modules/**',
-      'shells/mobile/android/**',
-      'shells/.build/**',
-      'shells/desktop/build/**',
+      'apps/mobile/android/**',
+      'apps/.build/**',
+      'apps/desktop/build/**',
     ],
   },
   js.configs.recommended,
@@ -226,9 +226,9 @@ export default tseslint.config(
   {
     files: [
       'apps/server/**',
-      'shells/**',
+      'apps/desktop/**',
+      'apps/mobile/**',
       'scripts/**',
-      'eslint/**',
       'tests/**',
       '*.js',
       '*.ts',

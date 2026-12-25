@@ -31,8 +31,8 @@ import type { Provider } from '#workers/provider.ts'
 import { createUsageTracker } from '#workers/usage-tracker.ts'
 import { terminalPresence, type Presence } from '#workers/presence.ts'
 import { MAX_RESENDS } from '#workers/reply-retry.ts'
-import { drainSpool } from '#integrations/hooks/ingest.ts'
-import { harvestTranscripts } from '#integrations/hooks/harvest.ts'
+import { drainSpool } from '#hooks/ingest.ts'
+import { harvestTranscripts } from '#hooks/harvest.ts'
 import { captureTaskChat } from '#chat/task-chat.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { titanHidden } from '#settings/store.ts'
@@ -45,6 +45,7 @@ import type { Card } from '#tasks/model.ts'
 import { waitingCardInput, type AgentRef, type AgentSession, type Attention, type SessionObservation } from '#workers/model.ts'
 import { decideSessionFacts } from '#workers/session-facts.ts'
 import { liveTask } from '#tasks/select.ts'
+import { taskTempEnvironment } from '#tasks/temp-folder.ts'
 import { INTERRUPTED, sessionId, sessionTask } from '#workers/session-attachments.ts'
 import { polisFor, taskPolis } from '#poleis/poleis.service.ts'
 import { loadTitan } from './store.ts'
@@ -95,7 +96,7 @@ export function holdRestarts({ busy }: { busy(): boolean }) {
   }
 }
 
-let idleRestartPending = false
+let idleRestart: PromiseWithResolvers<void> | undefined
 let workerStartsPending = 0
 
 function trackWorkerStart() {
@@ -107,14 +108,16 @@ function trackWorkerStart() {
 }
 
 export function reserveIdleRestart() {
-  if (idleRestartPending || workerStartsPending > 0 || agentsMidTurn()) {
+  if (idleRestart || workerStartsPending > 0 || agentsMidTurn()) {
     return undefined
   }
 
-  idleRestartPending = true
+  const reserved = Promise.withResolvers<void>()
+  idleRestart = reserved
 
   return () => {
-    idleRestartPending = false
+    idleRestart = undefined
+    reserved.resolve()
   }
 }
 
@@ -290,7 +293,7 @@ export function createHost({
   })
 
   let closed = false
-  const closing = () => closed || idleRestartPending
+  const closing = () => closed || idleRestart !== undefined
   const queuedTitan = new Set<string>()
 
   const write = async <T>({ fn }: { fn: ({ writer }: { writer: Writer }) => T }): Promise<T> => {
@@ -649,6 +652,7 @@ export function createHost({
       OTHRYS_WORKER_HOME: othrysHome(),
       OTHRYS_STEERING_WORKER: steeringWorker,
       ...untrackedBranches({ env: process.env }),
+      ...taskTempEnvironment({ task }),
     } : {}),
   })
 
@@ -981,6 +985,7 @@ export function createHost({
     queuedTitan,
     messageQueue,
     closing,
+    restartGivenUp: () => idleRestart?.promise,
     changed,
     queued,
     controller,

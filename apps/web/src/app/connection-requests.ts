@@ -1,7 +1,6 @@
-import { settleSavedCommand } from '#web-titan/outbox.ts'
+import { settleSavedCommand } from '#web-chat/outbox.ts'
 import type { ServerMessage } from '#core/server-transport.ts'
 import type { TitanSummary } from '#core/server-titans.ts'
-import { DISPATCH_CHANGED } from '#web-workers/heads-dispatch.ts'
 import { reminderTime } from '#tasks/time.ts'
 import { saveEventId, savedReply } from '#core/save-receipts.ts'
 import { commandTimeout, retryable } from './connection-protocol.ts'
@@ -13,7 +12,13 @@ import type { Receipt } from './connection.ts'
 import { turnTarget } from '#web-workers/pending-turns.ts'
 import type { SendTimings } from './send-timings.ts'
 
-const backgroundRequest = ({ request }: { request: { name: string } }) => request.name === 'draft' || request.name === 'thread'
+const REFUSED_IN_PLACE = new Set([
+  'draft',
+  'thread',
+  'machine',
+  'machines',
+  'usage',
+])
 
 export function createConnectionRequests({
   connection,
@@ -131,7 +136,7 @@ export function createConnectionRequests({
           requests.delete(request.id)
           request.reject({ error })
 
-          if (!backgroundRequest({ request })) {
+          if (!REFUSED_IN_PLACE.has(request.name)) {
             request.scope.error = error.message
           }
 
@@ -166,10 +171,7 @@ export function createConnectionRequests({
     onChecking?(): void
     savedId?: string
   }): Promise<Receipt> {
-    const startupRead = name === 'models' || (name === 'rule' && [
-      'list',
-      'show',
-    ].includes(args[0] ?? ''))
+    const startupRead = name === 'models'
 
     if (connection.starting && savedId === undefined && name !== 'page' && name !== 'thread' && !startupRead) {
       return Promise.reject(new CommandFailure({
@@ -471,7 +473,7 @@ export function createConnectionRequests({
 
       const cancelledSearch = request.name === 'oracle' && message.code === 'CANCELLED'
 
-      if (!cancelledSearch && !backgroundRequest({ request })) {
+      if (!cancelledSearch && !REFUSED_IN_PLACE.has(request.name)) {
         scope.error = message.error
       }
 
@@ -503,13 +505,6 @@ export function createConnectionRequests({
           id: request.id,
           receipt: message,
         })
-      }
-
-      if ([
-        'rule',
-        'account',
-      ].includes(request.name) && request.args[0] !== 'list') {
-        window.dispatchEvent(new Event(DISPATCH_CHANGED))
       }
 
       request.resolve({ receipt: message })

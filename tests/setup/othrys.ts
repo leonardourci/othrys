@@ -423,12 +423,14 @@ export async function startOthrys({
     return server
   }
 
-  const stop = async () => {
+  const close = async ({ restarting }: { restarting: boolean }) => {
     homePage?.close()
     homePage = undefined
-    await server?.close()
+    await server?.close({ restarting })
     server = undefined
   }
+
+  const stop = () => close({ restarting: false })
 
   try {
     await start()
@@ -481,7 +483,7 @@ export async function startOthrys({
       followDelay?: number
       restored?: { id: string }
     } = {}) => {
-      await stop()
+      await close({ restarting: true })
       await closeNativeHomes()
       forgetFinishedTitans()
       await whileStopped?.()

@@ -1,6 +1,12 @@
-use crate::sample::{Battery, CoreTimes, HeatSignal, HeatState, Sample};
-use serde::Serialize;
-use std::fmt;
+use crate::{
+    history,
+    home::Home,
+    name::{names, Names},
+    sample::{Battery, CoreTimes, HeatSignal, HeatState, Sample},
+};
+use chrono::{DateTime, SubsecRound, Utc};
+use serde::{Deserialize, Serialize};
+use std::{fmt, path::PathBuf};
 use sysinfo::{Disks, System};
 
 const HOT_SHARE: f64 = 0.1;
@@ -9,11 +15,12 @@ const HOT_SHARE: f64 = 0.1;
 #[serde(rename_all = "camelCase")]
 pub struct Reading {
     pub version: &'static str,
-    pub at: String,
+    pub at: DateTime<Utc>,
+    pub name: Option<String>,
     pub computer: Option<String>,
     pub system: Option<String>,
     pub cores: Cores,
-    pub heat: Heat,
+    pub heat: HeatNow,
     pub memory: Option<Space>,
     pub disk: Option<Space>,
     pub battery: Option<Battery>,
@@ -35,7 +42,7 @@ pub enum Unit {
     Threads,
 }
 
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Heat {
     pub celsius: Option<f64>,
@@ -45,36 +52,47 @@ pub struct Heat {
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct HeatNow {
+    #[serde(flatten)]
+    pub heat: Heat,
+    pub hot_since: Option<DateTime<Utc>>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Space {
     pub total_bytes: u64,
     pub used_bytes: u64,
 }
 
 impl Reading {
-    pub fn of(samples: &[Sample]) -> Self {
+    pub fn of(samples: &[Sample], home: &Home) -> Self {
+        let at = Utc::now().trunc_subsecs(0);
+        let Names { name, computer } = names(home);
+        let latest = &samples[samples.len().saturating_sub(2)..];
+        let heat = heat(samples);
+        let is_hot = heat.state == Some(HeatState::Hot);
         Self {
             version: env!("CARGO_PKG_VERSION"),
-            at: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
-            computer: System::host_name()
-                .ok()
-                .map(|name| name.trim_end_matches(".local").to_owned()),
+            at,
+            name,
+            computer,
             system: System::long_os_version().ok(),
-            cores: cores(samples, unit(samples)),
-            heat: heat(samples),
+            cores: cores(latest, unit(latest)),
+            heat: HeatNow {
+                hot_since: is_hot.then(|| history::hot_since(home, at)),
+                heat,
+            },
             memory: memory(),
             disk: home_disk(),
             battery: samples.last().and_then(|sample| sample.battery),
         }
     }
-
-    pub fn json(&self) -> String {
-        serde_json::to_string(self).expect("a reading has only plain values")
-    }
 }
 
 pub fn cores(samples: &[Sample], unit: Unit) -> Cores {
     let each: Vec<f64> = match samples {
-        [.., before, after] => before
+        [before, .., after] => before
             .cores
             .iter()
             .zip(&after.cores)
@@ -113,7 +131,7 @@ fn state(samples: &[Sample], celsius: Option<f64>, limit: Option<f64>) -> Option
         (HeatSignal::SlowedMs(before), HeatSignal::SlowedMs(after)) => (before, after),
         _ => return None,
     };
-    let window = (last.taken - first.taken).as_secs_f64() * 1000.0;
+    let window = (last.at - first.at).num_milliseconds() as f64;
     let slowed = after.saturating_sub(before) as f64;
     // Linux counts a slowdown only when it ends; one that goes on stays at the limit.
     let at_limit = celsius
@@ -143,7 +161,7 @@ fn unit(samples: &[Sample]) -> Unit {
     }
 }
 
-fn memory() -> Option<Space> {
+pub fn memory() -> Option<Space> {
     let mut system = System::new().ok()?;
     system.refresh_memory();
     Some(Space {
@@ -152,8 +170,8 @@ fn memory() -> Option<Space> {
     })
 }
 
-fn home_disk() -> Option<Space> {
-    let home = std::env::home_dir()?.canonicalize().ok()?;
+pub fn home_disk() -> Option<Space> {
+    let home = home_folder_to_match_mounts()?;
     let disks = Disks::new_with_refreshed_list().ok()?;
     let disk = disks
         .iter()
@@ -165,15 +183,23 @@ fn home_disk() -> Option<Space> {
     })
 }
 
-fn rounded(value: f64, digits: i32) -> f64 {
+fn home_folder_to_match_mounts() -> Option<PathBuf> {
+    let home = std::env::home_dir()?;
+    if cfg!(windows) {
+        return Some(home);
+    }
+    home.canonicalize().ok()
+}
+
+pub fn rounded(value: f64, digits: i32) -> f64 {
     let scale = 10_f64.powi(digits);
     (value * scale).round() / scale
 }
 
 impl fmt::Display for Reading {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if let Some(computer) = &self.computer {
-            writeln!(out, "{computer}")?;
+        if let Some(name) = &self.name {
+            writeln!(out, "{name}")?;
         }
         let unit = match self.cores.unit {
             Unit::Cores => "Cores",
@@ -181,7 +207,7 @@ impl fmt::Display for Reading {
         };
         let Cores { in_use, total, .. } = self.cores;
         writeln!(out, "{unit:<8} {in_use:.0} of {total} in use")?;
-        writeln!(out, "Heat     {}", self.heat)?;
+        writeln!(out, "Heat     {}", self.heat.heat)?;
         if let Some(memory) = &self.memory {
             writeln!(out, "Memory   {}", memory.in_use(1024))?;
         }

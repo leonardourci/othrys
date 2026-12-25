@@ -9,13 +9,12 @@ permissions:
   actions: read
 
 jobs:
-  missing:
-    name: Missing voice programs
+  inputs:
+    name: Voice inputs
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
-      fingerprint: ${{ steps.missing.outputs.fingerprint }}
-      runners: ${{ steps.missing.outputs.runners }}
+      fingerprint: ${{ steps.inputs.outputs.fingerprint }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -27,71 +26,13 @@ jobs:
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
       - name: Record voice inputs
+        id: inputs
         run: node --conditions=source scripts/voice/prepare.ts prepare
-      - name: Find the programs no main build has
-        id: missing
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node --conditions=source scripts/voice/prepare.ts missing
 
-  program:
-    name: Voice program ${{ matrix.runner }}
-    needs: missing
-    if: needs.missing.outputs.runners != '[]'
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
-    # A newer commit takes the place of a waiting one only when both need this same program.
+  programs:
+    name: Voice programs
+    needs: inputs
     concurrency:
-      group: voice-program-${{ needs.missing.outputs.fingerprint }}-${{ matrix.runner }}
+      group: voice-programs-${{ needs.inputs.outputs.fingerprint }}
       cancel-in-progress: false
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: ${{ fromJSON(needs.missing.outputs.runners) }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - run: corepack enable
-      - run: pnpm install --frozen-lockfile
-      - name: Record voice inputs
-        run: node --conditions=source scripts/voice/prepare.ts prepare
-      - name: Check for the existing program
-        id: reuse
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node --conditions=source scripts/voice/prepare.ts reuse
-      - uses: dtolnay/rust-toolchain@stable
-        if: steps.reuse.outputs.available != 'true'
-      - name: Set portable voice build options
-        if: steps.reuse.outputs.available != 'true'
-        shell: bash
-        run: cat scripts/voice/portable.env >> "$GITHUB_ENV"
-      - name: Set Windows static runtime
-        if: runner.os == 'Windows' && steps.reuse.outputs.available != 'true'
-        shell: bash
-        run: cat scripts/voice/windows.env >> "$GITHUB_ENV"
-      - run: pnpm voice:build
-        if: steps.reuse.outputs.available != 'true'
-      - name: Package program and checksum
-        id: package
-        if: steps.reuse.outputs.available != 'true'
-        run: node --conditions=source scripts/voice/assets.ts canary voice-assets
-      - uses: actions/upload-artifact@v4
-        if: steps.reuse.outputs.available != 'true'
-        with:
-          name: ${{ steps.package.outputs.artifact }}
-          path: voice-assets/${{ steps.package.outputs.file }}
-          retention-days: 90
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        if: steps.reuse.outputs.available != 'true'
-        with:
-          name: ${{ steps.package.outputs.artifact }}-manifest
-          path: voice-assets/${{ steps.package.outputs.manifest }}
-          retention-days: 90
-          if-no-files-found: error
+    uses: ./.github/workflows/voice-programs.yml

@@ -1,16 +1,39 @@
 use serde::Serialize;
-use std::io::Write;
+use std::{collections::VecDeque, io::Write, sync::Mutex, time::SystemTime};
 use tokio::sync::broadcast;
 
-const BACKLOG: usize = 64;
+const LIVE_LINES: usize = 64;
+const KEPT_LINES: usize = 1000;
+const SLOW_MS: f64 = 2000.0;
 
 #[derive(Serialize)]
 #[serde(tag = "operation")]
 pub enum Event {
-    #[serde(rename = "voice.model.load.start")]
-    LoadStart,
-    #[serde(rename = "voice.model.load.end")]
-    LoadEnd {
+    #[serde(rename = "voice.server.start")]
+    ServerStart {
+        #[serde(rename = "name")]
+        version: &'static str,
+    },
+    #[serde(rename = "voice.server.stop")]
+    ServerStop {
+        #[serde(rename = "action")]
+        reason: &'static str,
+        #[serde(rename = "ms")]
+        duration_ms: f64,
+    },
+    #[serde(rename = "voice.model.download")]
+    Download {
+        bytes: u64,
+        #[serde(rename = "ms")]
+        duration_ms: f64,
+    },
+    #[serde(rename = "voice.model.verify")]
+    Verify {
+        #[serde(rename = "ms")]
+        duration_ms: f64,
+    },
+    #[serde(rename = "voice.model.load")]
+    Load {
         #[serde(rename = "ms")]
         duration_ms: f64,
     },
@@ -27,31 +50,161 @@ pub enum Event {
         decode_ms: f64,
         #[serde(rename = "inferenceMs")]
         inference_ms: f64,
+        #[serde(rename = "ms")]
+        duration_ms: f64,
     },
     #[serde(rename = "voice.error")]
     Error {
         #[serde(rename = "action")]
         stage: &'static str,
+        code: String,
     },
 }
 
-pub struct Events(broadcast::Sender<String>);
+impl Event {
+    fn level(&self) -> &'static str {
+        match self {
+            Self::Error { .. } => "error",
+            Self::Transcription {
+                audio_seconds,
+                duration_ms,
+                ..
+            } if *duration_ms > SLOW_MS && *duration_ms > audio_seconds * 1000.0 => "warn",
+            _ => "info",
+        }
+    }
+}
+
+pub fn failure_code(error: &anyhow::Error) -> String {
+    for cause in error.chain() {
+        if let Some(error) = cause.downcast_ref::<reqwest::Error>() {
+            if error.is_timeout() {
+                return "TIMEOUT".into();
+            }
+            if let Some(status) = error.status() {
+                return format!("HTTP_{}", status.as_u16());
+            }
+            return "NETWORK".into();
+        }
+        if let Some(error) = cause.downcast_ref::<std::io::Error>() {
+            return format!("IO_{:?}", error.kind()).to_uppercase();
+        }
+        if cause.is::<tokio::time::error::Elapsed>() {
+            return "TIMEOUT".into();
+        }
+    }
+    "VOICE_ENGINE_FAILED".into()
+}
+
+#[derive(Serialize)]
+struct Line {
+    v: u8,
+    at: String,
+    level: &'static str,
+    source: &'static str,
+    pid: u32,
+    #[serde(flatten)]
+    event: Event,
+}
+
+pub struct Events {
+    live: broadcast::Sender<String>,
+    kept: Mutex<VecDeque<String>>,
+}
 
 impl Default for Events {
     fn default() -> Self {
-        Self(broadcast::channel(BACKLOG).0)
+        Self {
+            live: broadcast::channel(LIVE_LINES).0,
+            kept: Mutex::default(),
+        }
     }
 }
 
 impl Events {
     pub fn emit(&self, event: Event) {
-        if let Ok(line) = serde_json::to_string(&event) {
-            let _ = writeln!(std::io::stderr(), "{line}");
-            let _ = self.0.send(line);
+        let line = Line {
+            v: 1,
+            at: humantime::format_rfc3339_millis(SystemTime::now()).to_string(),
+            level: event.level(),
+            source: "voice-server",
+            pid: std::process::id(),
+            event,
+        };
+        let Ok(line) = serde_json::to_string(&line) else {
+            return;
+        };
+        let _ = writeln!(std::io::stderr(), "{line}");
+        let mut kept = self.kept.lock().unwrap();
+        if self.live.receiver_count() > 0 {
+            let _ = self.live.send(line);
+            return;
+        }
+        if kept.len() == KEPT_LINES {
+            kept.pop_front();
+        }
+        kept.push_back(line);
+    }
+
+    pub fn subscribe(&self) -> (VecDeque<String>, broadcast::Receiver<String>) {
+        let mut kept = self.kept.lock().unwrap();
+        (std::mem::take(&mut kept), self.live.subscribe())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use anyhow::Context;
+
+    fn transcription(audio_seconds: f64, duration_ms: f64) -> Event {
+        Event::Transcription {
+            audio_seconds,
+            decode_ms: 1.0,
+            inference_ms: duration_ms - 1.0,
+            duration_ms,
         }
     }
 
-    pub fn subscribe(&self) -> broadcast::Receiver<String> {
-        self.0.subscribe()
+    #[test]
+    fn lines_wait_for_a_client_in_order_and_then_arrive_live() {
+        let events = Events::default();
+        events.emit(Event::Load { duration_ms: 1.0 });
+        events.emit(Event::Unload {
+            reason: "idle_policy",
+        });
+        let (kept, mut live) = events.subscribe();
+        let kept: Vec<serde_json::Value> = kept
+            .iter()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert_eq!(kept[0]["operation"], "voice.model.load");
+        assert_eq!(kept[1]["action"], "idle_policy");
+        assert_eq!(kept[0]["pid"], std::process::id());
+        assert!(kept[0]["at"].as_str().unwrap() <= kept[1]["at"].as_str().unwrap());
+        events.emit(Event::Verify { duration_ms: 1.0 });
+        assert!(live.try_recv().unwrap().contains("voice.model.verify"));
+        drop(live);
+        events.emit(Event::Load { duration_ms: 1.0 });
+        assert_eq!(events.subscribe().0.len(), 1);
+    }
+
+    #[test]
+    fn a_transcription_slower_than_its_recording_is_a_warning() {
+        assert_eq!(transcription(10.0, 900.0).level(), "info");
+        assert_eq!(transcription(1.0, 1900.0).level(), "info");
+        assert_eq!(transcription(3.0, 3500.0).level(), "warn");
+    }
+
+    #[test]
+    fn a_failure_is_named_by_its_cause_and_never_by_its_message() {
+        let missing = std::fs::read("/private/recording.wav")
+            .context("/private/recording.wav could not be read")
+            .unwrap_err();
+        assert_eq!(failure_code(&missing), "IO_NOTFOUND");
+        assert_eq!(
+            failure_code(&anyhow::anyhow!("private words")),
+            "VOICE_ENGINE_FAILED"
+        );
     }
 }

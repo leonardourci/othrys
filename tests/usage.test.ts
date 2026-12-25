@@ -8,6 +8,7 @@ import { queueSpend } from '#usage/usage.service.ts'
 import { loadTitan } from '#core/store.ts'
 import { agentCli, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { useFakeClock } from './setup/clock.ts'
+import { openHomePage } from './setup/home-page.ts'
 import { loginClis } from './setup/login-clis.ts'
 import { removeScratch } from './setup/scratch.ts'
 import { workerLine } from './setup/worker-log.ts'
@@ -179,6 +180,56 @@ test(
     await usage({ refresh: true })
     expect(reads({ harness: 'claude' })).toBe(before.claude + 1)
     expect(reads({ harness: 'codex' })).toBe(before.codex + 1)
+  },
+)
+
+test(
+  'a new reading reaches every open page with its state, and asking for the last ones reads no account',
+  async () => {
+    const titan = await othrys.titan()
+    const percent = ({ left }: { left: string }) => mark({
+      harness: 'claude',
+      name: 'percent',
+      text: left,
+    })
+    percent({ left: '40' })
+    const page = await titan.page()
+    onTestFinished(() => page.close())
+    const other = await openHomePage({ port: othrys.port() })
+    onTestFinished(() => other.close())
+    const pages = [
+      () => othrys.home(),
+      () => other.read().home,
+    ]
+    const left = () => pages.map(home => home().accounts.list.find(account => account.name === 'claude:test')?.left)
+    const send = ({ args }: { args: string[] }) => page.send({
+      name: 'usage',
+      args,
+    })
+
+    await send({ args: ['--refresh'] })
+    await until({
+      what: 'both pages to show the first reading',
+      check: () => left().every(shown => shown === 40),
+    })
+
+    percent({ left: '20' })
+    const before = reads({ harness: 'claude' })
+    const kept = await send({ args: ['--kept'] }) as unknown as {
+      accounts: {
+        name: string
+        left?: number
+      }[]
+    }
+    expect(kept.accounts.find(account => account.name === 'claude:test')?.left).toBe(40)
+    expect(reads({ harness: 'claude' })).toBe(before)
+
+    await send({ args: ['--refresh'] })
+    await until({
+      what: 'both pages to show the new reading',
+      check: () => left().every(shown => shown === 20),
+    })
+    expect(reads({ harness: 'claude' })).toBe(before + 1)
   },
 )
 

@@ -1,6 +1,8 @@
 import { listenWhileStarting } from '#core/startup/http.ts'
-import { forgetReadings } from '#usage/usage.service.ts'
+import { pageDocument } from '#workers/page-dispatch.ts'
+import { forgetReadings, onAccountsChanged, pageAccounts } from '#usage/usage.service.ts'
 import type { VoiceProgramOptions } from '#voice/program.ts'
+import { updateProgram } from '#machines/machines.service.ts'
 import { createVoiceService } from '#voice/service.ts'
 import { voiceRoute } from '#voice/routes.ts'
 import { activatePendingBuild } from '#upgrade/pending.ts'
@@ -307,6 +309,8 @@ export async function startServer({
     settings: homeSettings(),
     upgrade: null,
     memory: [],
+    accounts: pageAccounts(),
+    dispatch: pageDocument(),
     scopes: {},
   }
 
@@ -320,6 +324,8 @@ export async function startServer({
         settings: homeSettings(),
         upgrade: upgradeStatus,
         memory: memory.files(),
+        accounts: pageAccounts(),
+        dispatch: pageDocument(),
         scopes: Object.fromEntries([...served].map(([
           id,
           mount,
@@ -1495,6 +1501,7 @@ export async function startServer({
     changed: syncSettings,
     interval: CREATION_POLL_MS,
   })
+  const stopAccounts = onAccountsChanged({ changed: titansChanged })
   const stopMemory = onMemoryChange({
     changed: () => {
       if (!closed) {
@@ -1521,7 +1528,7 @@ export async function startServer({
   ).unref()
   let upgradeTimer: NodeJS.Timeout | undefined
 
-  const close = async () => {
+  const close = async ({ restarting }: { restarting?: boolean } = {}) => {
     const stopping = performance.now()
     closed = true
     log({
@@ -1533,7 +1540,7 @@ export async function startServer({
     const deadline = Date.now() + BACKGROUND_STOP_MS
     await waitForWork({
       work: {
-        'voice server': voice.close(),
+        'voice server': voice.close({ restarting }),
         'runner connections': runnerHub?.close(),
       },
       deadline,
@@ -1547,6 +1554,7 @@ export async function startServer({
     stopHandEdits()
     memory.close()
     stopMemory()
+    stopAccounts()
     clearInterval(retry)
     clearInterval(upgradeTimer)
     pendingLogs.forEach(stop => stop())
@@ -1735,10 +1743,19 @@ export async function startServer({
   })
 
   background({
-    name: 'voice program update',
+    name: 'voice server',
     run: async () => {
       if (!closed && !readSettings().settings.voice.serverUrl) {
-        await voice.updateProgram()
+        await voice.resume()
+      }
+    },
+  })
+
+  background({
+    name: 'othrys-vitals update',
+    run: async () => {
+      if (!closed) {
+        await updateProgram()
       }
     },
   })

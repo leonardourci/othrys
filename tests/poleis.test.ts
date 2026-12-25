@@ -829,7 +829,7 @@ test(
 )
 
 test(
-  'a project attached to poleis runs in its Titan\'s polis when that is one of them, else in its own, never refuses, and a started task stays in its polis',
+  'a project attached to poleis runs in its Titan\'s polis when that is one of them, else in its own, never refuses, and a started task stays in its polis when the project is taken off or its folder moves',
   async () => {
     settingsKeptAfter()
     editSettings({
@@ -908,11 +908,20 @@ test(
       ],
     })
     expect(both.login).toBe(personalLogin)
+    const released = await startIn({
+      name: 'released',
+      poleis: [
+        'work',
+        'personal',
+      ],
+    })
+    expect(released.login).toBe(personalLogin)
     expect((await startIn({
       name: 'only-work',
       poleis: ['work'],
     })).login).toBe(workLogin)
-    expect((await startIn({ name: 'by-folder' })).login).toBe(workLogin)
+    const byFolder = await startIn({ name: 'by-folder' })
+    expect(byFolder.login).toBe(workLogin)
 
     const elsewhere = await startIn({
       name: 'elsewhere',
@@ -953,35 +962,112 @@ test(
       missing: 'project elsewhere is attached to polis gone, which poleis does not have',
     }))
 
-    const session = await titan.agent({ cwd: both.cwd })
-    await until({
-      what: 'the first turn to finish',
-      check: () => session.answered === 1,
-    })
+    const started = [
+      {
+        key: 'both',
+        cwd: both.cwd,
+      },
+      {
+        key: 'released',
+        cwd: released.cwd,
+      },
+      {
+        key: 'by-folder',
+        cwd: byFolder.cwd,
+      },
+    ]
+
+    for (const {
+      key,
+      cwd,
+    } of started) {
+      const session = await titan.agent({ cwd })
+      await until({
+        what: `the first turn of ${key} to finish`,
+        check: () => session.answered === 1,
+      })
+    }
+
     await othrys.restart({ restored: titan })
     editSettings({
       change: ({ document }) => {
         document.projects.both!.poleis = []
+        delete document.projects.released!.poleis
       },
     })
-    await titan.owner({
+
+    const goesOn = async ({
+      key,
+      cwd,
+      polis,
+      login,
+    }: {
+      key: string
+      cwd: string
+      polis: string
+      login: string
+    }) => {
+      await titan.owner({
+        args: [
+          'send',
+          '--task',
+          key,
+          '--text',
+          'one more thing',
+        ],
+      })
+      await until({
+        what: `${key} to go on in ${polis}`,
+        check: () => othrys.claude.sessions.some(({
+          cwd: folder,
+          env,
+          received,
+        }) => folder === cwd && env.CLAUDE_CONFIG_DIR === login
+          && env.OTHRYS_POLIS === polis
+          && received.some(text => text.includes('one more thing'))),
+      })
+    }
+
+    await goesOn({
+      key: 'both',
+      cwd: both.cwd,
+      polis: 'personal',
+      login: personalLogin,
+    })
+    await goesOn({
+      key: 'released',
+      cwd: released.cwd,
+      polis: 'personal',
+      login: personalLogin,
+    })
+
+    const later = await titan.owner({
       args: [
-        'send',
-        '--task',
-        'both',
-        '--text',
-        'one more thing',
+        'task',
+        'create',
+        '--title',
+        'Started after the project was released',
+        '--key',
+        'later',
+        '--project',
+        'released',
+        '--level',
+        'medium',
       ],
     })
-    await until({
-      what: 'the started task to go on with its account',
-      check: () => othrys.claude.sessions.some(({
-        cwd,
-        env,
-        received,
-      }) => cwd === both.cwd && env.CLAUDE_CONFIG_DIR === personalLogin
-        && env.OTHRYS_POLIS === 'personal'
-        && received.some(text => text.includes('one more thing'))),
+    expect(await loginOf({ cwd: later.agent.folder as string })).toBe(workLogin)
+
+    editSettings({
+      change: ({ document }) => {
+        document.poleis!.work!.folders = []
+        document.poleis!.personal!.folders.push(work)
+      },
+    })
+    await goesOn({
+      key: 'by-folder',
+      cwd: byFolder.cwd,
+      polis: 'work',
+      login: workLogin,
     })
   },
 )

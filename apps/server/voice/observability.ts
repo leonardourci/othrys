@@ -1,113 +1,113 @@
-import { log } from '#core/diagnostics.ts'
+import { logAt } from '#core/diagnostics.ts'
+import type { LogLine } from '#core/log-line.ts'
 import { VOICE_MODEL } from './model.ts'
 
 const MAX_EVENT_CHARS = 4096
-const MAX_MEASUREMENT = 1_000_000_000
+const MAX_MEASUREMENT = 1_000_000_000_000
+const MAX_CLOCK_LEAD_MS = 60_000
+const OPERATIONS = new Set([
+  'voice.server.start',
+  'voice.server.stop',
+  'voice.model.download',
+  'voice.model.verify',
+  'voice.model.load',
+  'voice.model.unload',
+  'voice.transcription',
+  'voice.error',
+])
+const NUMBERS = [
+  'pid',
+  'ms',
+  'bytes',
+  'audioSeconds',
+  'decodeMs',
+  'inferenceMs',
+] as const
+const WORDS = {
+  action: /^[a-z_]{1,32}$/,
+  code: /^[A-Z0-9_]{1,64}$/,
+  name: /^\d+\.\d+\.\d+$/,
+} as const
 
-function measurement({ value }: { value: unknown }): number | undefined {
-  if (typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= MAX_MEASUREMENT) {
-    return value
-  }
-
-  return undefined
-}
-
-export function observeVoiceLine({
-  line,
-}: {
-  line: string
-}) {
+function readEvent({ line }: { line: string }): Record<string, unknown> | undefined {
   if (line.length > MAX_EVENT_CHARS) {
-    return
+    return undefined
   }
-
-  let event: Record<string, unknown>
 
   try {
     const parsed: unknown = JSON.parse(line)
+    const isObject = typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
 
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return
-    }
-
-    event = parsed as Record<string, unknown>
+    return isObject ? parsed as Record<string, unknown> : undefined
   } catch {
+    return undefined
+  }
+}
+
+function eventTime({ value }: { value: unknown }): string | undefined {
+  const time = typeof value === 'string' ? Date.parse(value) : NaN
+
+  return time <= Date.now() + MAX_CLOCK_LEAD_MS ? new Date(time).toISOString() : undefined
+}
+
+export function observeVoiceLine({ line }: { line: string }): void {
+  const event = readEvent({ line })
+  const operation = event?.operation
+
+  if (!event || typeof operation !== 'string' || !OPERATIONS.has(operation)) {
     return
   }
 
-  const duration = measurement({ value: event.ms })
-  const audioSeconds = measurement({ value: event.audioSeconds })
-  const decodeMs = measurement({ value: event.decodeMs })
-  const inferenceMs = measurement({ value: event.inferenceMs })
+  const fields: Pick<LogLine, 'name' | 'action' | 'code' | (typeof NUMBERS)[number]> = { name: VOICE_MODEL }
 
-  switch (event.operation) {
-    case 'voice.model.load.start':
-      log({
-        operation: 'voice.model.load.start',
-        name: VOICE_MODEL,
-        provider: 'voice-server',
-      })
-      break
-    case 'voice.model.load.end':
-      if (duration !== undefined) {
-        log({
-          operation: 'voice.model.load.end',
-          name: VOICE_MODEL,
-          provider: 'voice-server',
-          ms: duration,
-        })
-      }
+  for (const key of NUMBERS) {
+    const value = event[key]
 
-      break
-    case 'voice.model.unload':
-      if (typeof event.action === 'string' && [
-        'idle_policy',
-        'discard',
-        'delete',
-        'cancelled',
-        'error',
-      ].includes(event.action)) {
-        log({
-          operation: 'voice.model.unload',
-          name: VOICE_MODEL,
-          provider: 'voice-server',
-          action: event.action,
-        })
-      }
+    if (typeof value === 'number' && value >= 0 && value <= MAX_MEASUREMENT) {
+      fields[key] = value
+    }
+  }
 
-      break
-    case 'voice.transcription':
-      if (audioSeconds !== undefined && decodeMs !== undefined && inferenceMs !== undefined) {
-        log({
-          operation: 'voice.transcription',
-          name: VOICE_MODEL,
-          provider: 'voice-server',
-          audioSeconds,
-          decodeMs,
-          inferenceMs,
-          ms: decodeMs + inferenceMs,
-        })
-      }
+  for (const key of [
+    'action',
+    'code',
+    'name',
+  ] as const) {
+    const value = event[key]
 
-      break
-    case 'voice.error':
-      if (typeof event.action === 'string' && [
-        'verify',
-        'load',
-        'download',
-        'transcribe',
-      ].includes(event.action)) {
-        log({
-          operation: 'voice.error',
-          name: VOICE_MODEL,
-          provider: 'voice-server',
-          action: event.action,
-          level: 'error',
-          code: 'VOICE_ENGINE_FAILED',
-          error: undefined,
-        })
-      }
+    if (typeof value === 'string' && WORDS[key].test(value)) {
+      fields[key] = value
+    }
+  }
 
-      break
+  const at = eventTime({ value: event.at })
+  const described = {
+    operation,
+    provider: 'voice-server',
+    ...fields,
+  }
+
+  if (event.level === 'error') {
+    logAt({
+      at,
+      line: {
+        ...described,
+        level: 'error',
+        error: undefined,
+      },
+    })
+  } else if (event.level === 'warn') {
+    logAt({
+      at,
+      line: {
+        ...described,
+        level: 'warn',
+      },
+    })
+  } else {
+    logAt({
+      at,
+      line: described,
+    })
   }
 }

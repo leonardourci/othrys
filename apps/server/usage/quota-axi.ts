@@ -149,7 +149,13 @@ export const readQuotaAxi: ReadAccount = async ({
   }
 }
 
-export async function readQuotaAxiModels({ account }: { account: Account }): Promise<{
+export async function readQuotaAxiModels({
+  account,
+  reuse = false,
+}: {
+  account: Account
+  reuse?: boolean
+}): Promise<{
   models: ModelQuota[]
 } | undefined> {
   const env = accountEnvironment({ account })
@@ -159,6 +165,7 @@ export async function readQuotaAxiModels({ account }: { account: Account }): Pro
       account,
       env,
       command: 'models',
+      maxAge: reuse ? REUSE_AGE : '0',
     }),
     env,
     timeout: QUOTA_RUN_MS,

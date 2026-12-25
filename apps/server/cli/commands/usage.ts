@@ -1,6 +1,5 @@
-import { defineCommand } from '#cli/define-command.ts'
-import { accountsUsage, PERIODS, spentUsage } from '#usage/usage.service.ts'
-import { signInFor } from '#workers/login-command.ts'
+import { defineCommand, UsageError } from '#cli/define-command.ts'
+import { accountsUsage, accountView, keptUsages, PERIODS, spentUsage } from '#usage/usage.service.ts'
 
 export const usageCommand = defineCommand({
   name: 'usage',
@@ -16,41 +15,27 @@ export const usageCommand = defineCommand({
       type: 'boolean',
       description: 'Read every account now instead of using a reading up to 5 minutes old, except one the vendor asked to wait.',
     },
+    kept: {
+      type: 'boolean',
+      description: 'Show the last reading of each account without reading any.',
+    },
   },
-  run: async ({ input }) => ({
-    accounts: (await accountsUsage({ refresh: input.refresh === true })).map(({
-      name,
-      label,
-      provider,
-      folder,
-      reading,
-    }) => {
-      const runway = reading?.effective?.runway
-      const left = reading?.effective?.effectivePercentRemaining
-      const waits = Date.parse(reading?.retryAfter ?? '') > Date.now()
+  check: ({ input }) => {
+    if (input.kept && input.refresh) {
+      throw new UsageError({
+        message: '--kept and --refresh exclude each other',
+        fix: 'Pass one of them',
+      })
+    }
+  },
+  run: async ({ input }) => {
+    const refresh = input.refresh === true
+    const usages = input.kept ? keptUsages() : await accountsUsage({ refresh })
 
-      return {
-        name,
-        label,
-        provider,
-        folder,
-        state: reading === undefined ? 'not read'
-          : reading.auth === 'signed-out' ? 'signed-out' : reading.failed ? 'unreadable' : reading.auth,
-        signIn: signInFor({
-          account: {
-            provider,
-            folder,
-          },
-        }),
-        ...(reading?.plan ? { plan: reading.plan } : {}),
-        ...(left === undefined ? {} : { left }),
-        windows: reading?.windows ?? [],
-        ...(runway?.status === 'projected_exhaustion' && runway.projectedExhaustedAt ? { runsOutAt: runway.projectedExhaustedAt } : {}),
-        ...(reading ? { readAt: new Date(reading.readAt).toISOString() } : {}),
-        ...(waits ? { nextReadAt: reading?.retryAfter } : {}),
-      }
-    }),
-    ...(input.period ? { spent: spentUsage({ period: input.period }) } : {}),
-  }),
+    return {
+      accounts: usages.map(usage => accountView({ usage })),
+      ...(input.period ? { spent: spentUsage({ period: input.period }) } : {}),
+    }
+  },
   hints: () => ['Run `othrys dispatch` to see which model and account each level would start on'],
 })

@@ -750,14 +750,17 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
           const pending = stage.held.pending
           const changes = stage.held.changes
           reloadTitan({ titanId: stage.id })
-          stage.held.state.eventIds = {
-            ...stage.initial.eventIds,
-            ...stage.held.state.eventIds,
+          stage.held.state = {
+            ...stage.held.state,
+            eventIds: {
+              ...stage.initial.eventIds,
+              ...stage.held.state.eventIds,
+            },
+            seq: Math.max(
+              stage.initial.seq,
+              stage.held.state.seq,
+            ),
           }
-          stage.held.state.seq = Math.max(
-            stage.initial.seq,
-            stage.held.state.seq,
-          )
           stage.held.pending = pending
           stage.held.changes = changes
         }

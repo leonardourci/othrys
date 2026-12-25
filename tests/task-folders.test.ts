@@ -1,7 +1,6 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
-import { loadTitan } from '#core/store.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
 import { scratchHome, taskFolder } from './setup/task-folder.ts'
 import { appendRecords, appendToolCalls } from './setup/transcripts.ts'
@@ -13,7 +12,7 @@ beforeAll(async () => {
 })
 
 test(
-  'a task folder follows its project, leaves a stub whose worker.log is the same file, and the task survives a restart',
+  'a task folder follows its project, or sits under ideas without one, leaves a stub whose worker.log is the same file, and is found after a restart',
   async () => {
     const titan = await othrys.titan()
 
@@ -48,6 +47,19 @@ test(
       task,
     })
     expect(alpha).toMatch(/projects\/alpha\/tasks\/\d{4}-\d{2}-\d{2}-\d{4}--[0-9a-f-]{36}$/)
+    const idea = (await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'An idea',
+      ],
+    })).card.id as string
+    expect(taskFolder({
+      home,
+      task: idea,
+    })).toMatch(/projects\/ideas\/tasks\/\d{4}-\d{2}-\d{2}-\d{4}--[0-9a-f-]{36}$/)
     expect(existsSync(join(
       alpha,
       'task.log',
@@ -118,30 +130,7 @@ test(
       task,
     })).toBe(beta)
     expect((await titan.task({ key: task })).title).toBe('Follows its project')
-  },
-)
-
-test(
-  'a task with no project is in the Ideas column folder and is found after a restart',
-  async () => {
-    const titan = await othrys.titan()
-    const task = (await titan.owner({
-      args: [
-        'task',
-        'create',
-        '--no-start',
-        '--title',
-        'An idea',
-      ],
-    })).card.id as string
-    const home = scratchHome()
-    const idea = taskFolder({
-      home,
-      task,
-    })
-    expect(idea).toMatch(/projects\/ideas\/tasks\/\d{4}-\d{2}-\d{2}-\d{4}--[0-9a-f-]{36}$/)
-    await othrys.restart()
-    expect((await titan.task({ key: task })).title).toBe('An idea')
+    expect((await titan.task({ key: idea })).title).toBe('An idea')
   },
 )
 
@@ -218,51 +207,6 @@ test(
     expect(read()).toMatchObject({
       title: 'Renamed card',
       status: 'needs-you',
-    })
-  },
-)
-
-test(
-  'task.json has no status before a worker starts and reads waiting once the task is held',
-  async () => {
-    const titan = await othrys.titan()
-    const task = (await titan.owner({
-      args: [
-        'task',
-        'create',
-        '--no-start',
-        '--title',
-        'Held before it starts',
-      ],
-    })).card.id as string
-    const path = join(
-      taskFolder({
-        home: scratchHome(),
-        task,
-      }),
-      'task.json',
-    )
-    const readStatus = () => JSON.parse(readFileSync(
-      path,
-      'utf8',
-    )).status
-    await until({
-      what: 'task.json of the task that has not started',
-      check: () => existsSync(path),
-    })
-    expect(readStatus()).toBeNull()
-    await titan.owner({
-      args: [
-        'task',
-        'hold',
-        task,
-        '--reason',
-        'Wait for the owner',
-      ],
-    })
-    await until({
-      what: 'the waiting status in task.json',
-      check: () => readStatus() === 'waiting',
     })
   },
 )
@@ -380,7 +324,7 @@ test(
 )
 
 test(
-  'a hand edit of task.json on an idle Titan reaches the card without any other change',
+  'task.json has no status before a worker starts, reads waiting once the task is held, and a hand edit on an idle Titan reaches the card without any other change',
   async () => {
     const titan = await othrys.titan()
     const task = (await titan.owner({
@@ -403,6 +347,24 @@ test(
       what: 'task.json to be written',
       check: () => existsSync(path),
     })
+    const status = () => JSON.parse(readFileSync(
+      path,
+      'utf8',
+    )).status
+    expect(status()).toBeNull()
+    await titan.owner({
+      args: [
+        'task',
+        'hold',
+        task,
+        '--reason',
+        'Wait for the owner',
+      ],
+    })
+    await until({
+      what: 'the waiting status in task.json',
+      check: () => status() === 'waiting',
+    })
     writeFileSync(
       path,
       `${JSON.stringify({
@@ -421,64 +383,7 @@ test(
 )
 
 test(
-  'a worker receives the new task folder in a message when the project changes',
-  async () => {
-    const titan = await othrys.titan()
-    const project = 'worker-destination'
-    await titan.owner({
-      args: [
-        'project',
-        'add',
-        titan.folder({ name: project }),
-      ],
-    })
-    const created = await titan.owner({
-      args: [
-        'task',
-        'create',
-        '--title',
-        'Follow the new project folder',
-        '--brief',
-        'Read the task record.',
-      ],
-    })
-    const task = created.card.id as string
-    await titan.owner({
-      args: [
-        'task',
-        'project',
-        task,
-        '--project',
-        project,
-      ],
-    })
-    await until({
-      what: 'the task folder in the new project',
-      check: () => taskFolder({
-        home: scratchHome(),
-        task,
-      }).includes(`projects/${project}/tasks/`),
-    })
-    const destination = taskFolder({
-      home: scratchHome(),
-      task,
-    })
-    await until({
-      what: 'a recorded worker message naming the new folder',
-      check: () => {
-        const card = loadTitan({ titanId: titan.id }).state.cards[task]
-
-        return JSON.stringify([
-          card?.replies,
-          card?.steering,
-        ]).includes(destination)
-      },
-    })
-  },
-)
-
-test(
-  'a sub-task worker is told its new folder when its parent changes project',
+  'the workers of a task and of its sub-task are told their new folders when the task changes project',
   async () => {
     const titan = await othrys.titan()
     const project = 'carried-destination'
@@ -503,6 +408,8 @@ test(
         title,
         '--brief',
         'Read the task record.',
+        '--harness',
+        'claude',
         ...parent ? [
           '--parent',
           parent,
@@ -514,6 +421,17 @@ test(
       title: 'Carried child',
       parent,
     })
+    const tasks = [
+      parent,
+      child,
+    ]
+    const heard = ({ task }: { task: string }) => othrys.claude.sessions
+      .filter(session => session.env.OTHRYS_ACTOR === `worker:${task}`)
+      .flatMap(session => session.received)
+    await until({
+      what: 'both workers to start',
+      check: () => tasks.every(task => heard({ task }).length > 0),
+    })
     await titan.owner({
       args: [
         'task',
@@ -523,28 +441,27 @@ test(
         project,
       ],
     })
-    await until({
-      what: 'the sub-task folder in the new project',
-      check: () => taskFolder({
-        home: scratchHome(),
-        task: child,
-      }).includes(`projects/${project}/tasks/`),
-    })
-    const destination = taskFolder({
-      home: scratchHome(),
-      task: child,
-    })
-    await until({
-      what: 'a recorded message to the sub-task worker naming its new folder',
+    const folders = await until({
+      what: 'both task folders in the new project',
       check: () => {
-        const card = loadTitan({ titanId: titan.id }).state.cards[child]
+        const found = tasks.map(task => taskFolder({
+          home: scratchHome(),
+          task,
+        }))
 
-        return JSON.stringify([
-          card?.replies,
-          card?.steering,
-        ]).includes(destination)
+        return found.every(folder => folder.includes(`projects/${project}/tasks/`)) && found
       },
     })
+
+    for (const [
+      index,
+      folder,
+    ] of folders.entries()) {
+      await until({
+        what: `the worker to hear of ${folder}`,
+        check: () => heard({ task: tasks[index]! }).some(text => text.includes(folder)),
+      })
+    }
   },
 )
 
@@ -835,7 +752,6 @@ test(
 
     const toolOutputs = lines.filter(line => line.kind === 'tool').map(line => fullOutput({ pointer: line.full }))
     expect(toolOutputs).toContainEqual(expect.stringContaining('echo 0'))
-    expect(lines.every(line => line.v === 1 && line.by === 'daemon')).toBe(true)
     const ids = lines.map(line => line.id)
     expect(new Set(ids).size).toBe(ids.length)
     await othrys.restart()

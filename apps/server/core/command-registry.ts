@@ -168,7 +168,6 @@ const COMMAND_REGISTRY = {
         'list',
         'show',
         'schema',
-        'now',
       ],
     },
     agentNotices: ({ args }) => [

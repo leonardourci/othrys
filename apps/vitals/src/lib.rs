@@ -1,23 +1,43 @@
+pub mod history;
+pub mod home;
+pub mod install;
 pub mod linux;
+pub mod log;
+pub mod login;
 #[cfg(target_os = "macos")]
 pub mod macos;
+pub mod name;
+pub mod points;
 pub mod reading;
 pub mod sample;
+pub mod serve;
+pub mod settings;
 #[cfg(target_os = "macos")]
 pub mod smc;
+pub mod table;
+pub mod watch;
+#[cfg(windows)]
+pub mod windows;
 
+use home::Home;
 #[cfg(target_os = "linux")]
 use linux::Sensors;
 #[cfg(target_os = "macos")]
 use macos::Sensors;
 use reading::Reading;
+use sample::Sample;
 use std::{thread, time::Duration};
+#[cfg(windows)]
+use windows::Sensors;
 
 const CORE_SAMPLE_INTERVAL: Duration = Duration::from_secs(1);
 
-pub fn now() -> Reading {
-    let sensors = Sensors::open();
+fn two_samples(sensors: &Sensors) -> [Sample; 2] {
     let before = sensors.sample();
     thread::sleep(CORE_SAMPLE_INTERVAL);
-    Reading::of(&[before, sensors.sample()])
+    [before, sensors.sample()]
+}
+
+pub fn now(home: &Home) -> Reading {
+    Reading::of(&two_samples(&Sensors::open()), home)
 }

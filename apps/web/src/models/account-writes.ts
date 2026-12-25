@@ -1,7 +1,7 @@
 import type { Command } from '#web-app/connection.ts'
 import type { Harness } from '#workers/dispatch-config.ts'
 import { writeAccount } from '#web-workers/account-settings.tsx'
-import { DISPATCH_CHANGED, useDispatchDocument, useTitanDispatch } from '#web-workers/heads-dispatch.ts'
+import { useDispatchDocument, useTitanDispatch } from '#web-workers/heads-dispatch.ts'
 
 export interface AccountFields {
   provider: Harness
@@ -13,7 +13,7 @@ export function useAccountWrites({ command }: { command: Command }) {
   const {
     snapshot,
     resource,
-  } = useDispatchDocument({ command })
+  } = useDispatchDocument()
   const { effective } = useTitanDispatch({ command })
   const revision = snapshot.view?.revision
 
@@ -47,7 +47,6 @@ export function useAccountWrites({ command }: { command: Command }) {
           key,
         ],
       })
-      window.dispatchEvent(new Event(DISPATCH_CHANGED))
     },
   }
 }

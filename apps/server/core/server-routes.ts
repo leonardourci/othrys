@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { titanImageFile } from '#titan/image-files.ts'
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, imageExtension, imageLine } from '#titan/images.ts'
 import { listFolders } from '#projects/folders.ts'
-import { privateDir } from '#store/storage.ts'
+import { othrysHome, privateDir } from '#store/storage.ts'
 import { buildId, readBytes, reply, serveStatic } from './server-http.ts'
 import { pageRoute, type TitanRequest } from './server-transport.ts'
 
@@ -130,7 +130,7 @@ export function createServerRoutes({
       })
     }
 
-    const image = /^\/((?:attachments|copies)\/.+)$/.exec(path)?.[1]
+    const image = /^\/((?:attachments|copies|documents)\/.+)$/.exec(path)?.[1]
 
     // An <img> cannot send a header, so the page passes its token in the query, as for the WebSocket.
     if (image !== undefined) {
@@ -151,7 +151,7 @@ export function createServerRoutes({
       }
 
       const served = titanImageFile({
-        dir,
+        dir: image.startsWith('documents/') ? othrysHome() : dir,
         route: image,
       })
 

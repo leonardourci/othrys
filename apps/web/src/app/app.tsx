@@ -21,7 +21,7 @@ import { useTitanEdits } from './titan-edits.ts'
 import { placements } from './titan-order.ts'
 import { ProfileSurface } from './profile-surface.tsx'
 import { TitanView } from './workspace.tsx'
-import { useComposerShortcut } from '#web-titan/composer-shortcut.ts'
+import { useComposerShortcut } from '#web-chat/composer-shortcut.ts'
 import { useUpgradeCheckOnReturn } from '#web-upgrade/check-upgrade.ts'
 import { phoneLayout } from '#web-shared/card-sizing.ts'
 import { useKept, useStableActions } from '#web-shared/stable.ts'
@@ -608,6 +608,10 @@ export function App() {
         press.current = null
       }
 
+      const forgetOwnerScrollOnResize = () => {
+        ownerAxisScroll.current = false
+      }
+
       const controller = new AbortController()
       const options = {
         passive: true,
@@ -649,6 +653,11 @@ export function App() {
       addEventListener(
         'pointercancel',
         up,
+        options,
+      )
+      addEventListener(
+        'resize',
+        forgetOwnerScrollOnResize,
         options,
       )
 
@@ -808,7 +817,7 @@ export function App() {
         />
         </StatusNotice>
       )}
-      <UsageWindow command={titan.command} />
+      <UsageWindow command={titan.command} connected={titan.connected} />
       {setup && (
         <DesktopSetup
           command={titan.command}
