@@ -104,16 +104,6 @@ function builtChangelog({ folder }: { folder: string }) {
   }
 }
 
-function withoutKey({
-  value,
-  key,
-}: {
-  value: object
-  key: string
-}): object {
-  return Object.fromEntries(Object.entries(value).filter(([name]) => name !== key))
-}
-
 export async function startServer({
   titanId = 'default',
   port = 0,
@@ -340,10 +330,7 @@ export async function startServer({
   const publishHome = () => {
     const next = {
       ...jsonCopyReusing({
-        previous: withoutKey({
-          value: home,
-          key: 'scopes',
-        }),
+        previous: home,
         value: {
           titans: listTitans(),
           settings: homeSettings(),
@@ -362,16 +349,12 @@ export async function startServer({
           state,
           ...page
         } = mount.view()
-        const previousPage = withoutKey({
-          value: home.scopes[id] ?? {},
-          key: 'state',
-        })
 
         return [
           id,
           {
             ...jsonCopyReusing({
-              previous: previousPage,
+              previous: home.scopes[id],
               value: page,
             }) as Omit<TitanPage, 'state'>,
             state,

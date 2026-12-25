@@ -157,6 +157,7 @@ function copyEach<Values extends object>({
   })) as Values
 }
 
+// Titan state is replaced, never changed in place, so a copied task, session or field stays right until it is replaced.
 export function pageStateCopies({ state }: { state(): TitanState }): () => PageState {
   let latest: {
     state: TitanState
