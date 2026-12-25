@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { infoPath } from '#core/server-state.ts'
 import type { SetupItem } from '#setup/check.ts'
+import { remoteAccess, remoteIssues } from '#setup/tailscale.ts'
 import { operation, parsed, startOthrys, type Othrys } from './setup/othrys.ts'
 import { editSettings } from './setup/settings-file.ts'
 import { fakeTailscale } from './setup/tailscale.ts'
@@ -107,9 +108,49 @@ test(
 
     fakeTailscale({
       status: running,
+      serve: serving({
+        port,
+        funnel: true,
+      }),
+    })
+    const published = await remote({ titanId: titan.id })
+    expect(published).not.toHaveProperty('link')
+    expect(published).toMatchObject({
+      funnel: true,
+      route: 'othrys',
+    })
+    expect((await check({ titanId: titan.id }))[0].missing).toContain('Funnel')
+  },
+)
+
+test(
+  'a Serve that Othrys cannot verify never gives a link, and setup names what is wrong',
+  async () => {
+    const { port } = JSON.parse(readFileSync(
+      infoPath(),
+      'utf8',
+    )) as { port: number }
+    editSettings({
+      change: ({ document }) => {
+        document.global.allowedHosts = [NAME]
+      },
+    })
+
+    const issue = async () => {
+      const [first] = remoteIssues({ remote: await remoteAccess({ port }) })
+
+      if (!first) {
+        throw new Error('Expected setup to name a remote-access issue')
+      }
+
+      return first
+    }
+
+    fakeTailscale({
+      status: running,
       serve: { TCP: { 443: { HTTPS: true } } },
     })
-    const [freeRoot] = await check({ titanId: titan.id })
+    const freeRoot = await issue()
     expect(freeRoot.fix).toContain('tailscale serve')
     expect(freeRoot.fix).not.toContain('allowedHosts')
 
@@ -133,11 +174,11 @@ test(
         status: running,
         serve,
       })
-      const malformed = await remote({ titanId: titan.id })
+      const malformed = await remoteAccess({ port })
       expect(malformed.route).toBe('unknown')
 
       if (serve.AllowFunnel[`${NAME}:443`] === 0) {
-        expect(malformed).not.toHaveProperty('funnel')
+        expect(malformed.funnel).toBeUndefined()
       }
 
       expect(malformed).not.toHaveProperty('link')
@@ -147,24 +188,9 @@ test(
       status: running,
       serve: { Web: serving({ port }).Web },
     })
-    const withoutListener = await remote({ titanId: titan.id })
+    const withoutListener = await remoteAccess({ port })
     expect(withoutListener).not.toHaveProperty('link')
     expect(withoutListener.route).toBe('unknown')
-
-    fakeTailscale({
-      status: running,
-      serve: serving({
-        port,
-        funnel: true,
-      }),
-    })
-    const published = await remote({ titanId: titan.id })
-    expect(published).not.toHaveProperty('link')
-    expect(published).toMatchObject({
-      funnel: true,
-      route: 'othrys',
-    })
-    expect((await check({ titanId: titan.id }))[0].missing).toContain('Funnel')
 
     fakeTailscale({
       status: running,
@@ -173,50 +199,58 @@ test(
         Web: configured.Web,
       },
     })
-    expect((await check({ titanId: titan.id }))[0].missing).toContain('Funnel')
+    expect((await issue()).missing).toContain('Funnel')
 
     fakeTailscale({
       status: running,
       serve: serving({ port: port + 1 }),
     })
-    expect(await remote({ titanId: titan.id })).not.toHaveProperty('link')
-    expect((await check({ titanId: titan.id }))[0].missing).toContain('something other than Othrys')
+    expect(await remoteAccess({ port })).not.toHaveProperty('link')
+    expect((await issue()).missing).toContain('something other than Othrys')
 
     fakeTailscale({
       status: running,
       serve: { TCP: { 443: { TCPForward: '127.0.0.1:8080' } } },
     })
-    expect(await remote({ titanId: titan.id })).toMatchObject({ route: 'elsewhere' })
+    expect(await remoteAccess({ port })).toMatchObject({ route: 'elsewhere' })
 
     fakeTailscale({
       status: running,
       serve: undefined,
     })
-    const unreadable = await remote({ titanId: titan.id })
+    const unreadable = await remoteAccess({ port })
     expect(unreadable.route).toBe('unknown')
-    expect(unreadable).not.toHaveProperty('funnel')
+    expect(unreadable.funnel).toBeUndefined()
     expect(unreadable).not.toHaveProperty('link')
-    expect((await check({ titanId: titan.id }))[0].missing).toContain('Serve status')
+    expect((await issue()).missing).toContain('Serve status')
 
     fakeTailscale({
       status: { BackendState: 'Running' },
       serve: {},
     })
-    expect(await remote({ titanId: titan.id })).toEqual({ tailscale: 'no-name' })
-    expect((await check({ titanId: titan.id }))[0].missing).toContain('MagicDNS')
+    expect(await remoteAccess({ port })).toEqual({ tailscale: 'no-name' })
+    expect((await issue()).missing).toContain('MagicDNS')
 
     fakeTailscale({
       status: { BackendState: 'NeedsLogin' },
       serve: {},
     })
-    expect((await check({ titanId: titan.id }))[0].missing).toContain('signed out')
+    expect((await issue()).missing).toContain('signed out')
 
     fakeTailscale({
       status: undefined,
       serve: {},
     })
-    expect(await remote({ titanId: titan.id })).toEqual({ tailscale: 'unknown' })
-    expect((await check({ titanId: titan.id }))[0].missing).toContain('Tailscale status')
+    expect(await remoteAccess({ port })).toEqual({ tailscale: 'unknown' })
+    expect((await issue()).missing).toContain('Tailscale status')
+
+    fakeTailscale({
+      status: running,
+      statusExit: 1,
+      serve: {},
+    })
+    expect(await remoteAccess({ port })).toEqual({ tailscale: 'unknown' })
+    expect((await issue()).missing).toContain('Tailscale status')
   },
 )
 
@@ -236,19 +270,5 @@ test(
     })
     expect(await remote({ titanId: titan.id })).toEqual({ tailscale: 'missing' })
     expect(await check({ titanId: titan.id })).toEqual([])
-  },
-)
-
-test(
-  'setup reports a Tailscale status command that exits unsuccessfully',
-  async () => {
-    const titan = await othrys.titan()
-    fakeTailscale({
-      status: running,
-      statusExit: 1,
-      serve: {},
-    })
-    expect(await remote({ titanId: titan.id })).toEqual({ tailscale: 'unknown' })
-    expect((await check({ titanId: titan.id }))[0].missing).toContain('Tailscale status')
   },
 )
