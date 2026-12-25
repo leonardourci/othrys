@@ -92,8 +92,7 @@ pub enum WaitsFor {
     Turn,
 }
 
-/// A twentieth of a core between two looks; a hanging program still wakes up now and then.
-const IDLE_CPU: Duration = Duration::from_millis(250);
+const LEAST_CPU_PER_LOOK: Duration = Duration::from_millis(250);
 const RESOURCES: [WaitsFor; 3] = [WaitsFor::Memory, WaitsFor::Cores, WaitsFor::Disk];
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -208,7 +207,7 @@ impl WaitingLine {
         let is_coming_back = self.is_coming_back();
         let known = self.places.iter_mut().find(|place| place.job.id == id);
         if let Some(place) = known {
-            // While others are still missing, the place it hears now is not the one it had.
+            // KEEP: While others are still missing, the place it hears now is not the one it had.
             if !is_coming_back {
                 place.last_heard = asked.position;
             }
@@ -497,7 +496,7 @@ impl Place {
 
     fn is_alive(&mut self, processes: &Processes) -> bool {
         let Some(Tree { started, cpu, .. }) = processes.tree(self.job.pid) else {
-            // A container may hide it, or it came after this reading. Then only silence says that it is gone.
+            // KEEP: A container may hide it, or it came after this reading. Then only silence says that it is gone.
             return self.process.is_none();
         };
         self.process.get_or_insert(Seen { started, cpu }).started == started
@@ -518,7 +517,7 @@ impl Place {
             return;
         };
         let has_lost_a_child = tree.cpu < seen.cpu;
-        let works = has_lost_a_child || tree.cpu - seen.cpu >= IDLE_CPU * looks;
+        let works = has_lost_a_child || tree.cpu - seen.cpu >= LEAST_CPU_PER_LOOK * looks;
         seen.cpu = tree.cpu;
         let was_idle = self.is_idle();
         self.looks_idle = if works { 0 } else { self.looks_idle + looks };
