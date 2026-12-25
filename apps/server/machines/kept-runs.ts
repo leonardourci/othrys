@@ -43,7 +43,7 @@ async function readRuns({
     ])
 }
 
-// Everything is read once, and again after a while because a machine can add older runs later; in between only what is new.
+// KEEP: everything is read again after a while because a machine can add older runs later; in between only what is new.
 export async function runsOn({
   address,
   period,

@@ -9,6 +9,7 @@ interface LastAnswer<Value> {
 
 export function lastAnswers<Value>() {
   const kept = new Map<string, LastAnswer<Value>>()
+  const asking = new Map<string, Promise<LastAnswer<Value>>>()
 
   return ({
     key,
@@ -28,21 +29,27 @@ export function lastAnswers<Value>() {
       return answer
     }
 
+    const newest = asking.get(key) ?? read().then(
+      value => keep({
+        answer: {
+          value,
+          failed: false,
+        },
+      }),
+      () => keep({
+        answer: {
+          ...last(),
+          failed: true,
+        },
+      }),
+    ).finally(() => asking.delete(key))
+    asking.set(
+      key,
+      newest,
+    )
+
     return Promise.race([
-      read().then(
-        value => keep({
-          answer: {
-            value,
-            failed: false,
-          },
-        }),
-        () => keep({
-          answer: {
-            ...last(),
-            failed: true,
-          },
-        }),
-      ),
+      newest,
       sleep(NEWEST_WITHIN_MS).then(last),
     ])
   }
