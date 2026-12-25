@@ -29,7 +29,7 @@ test('twenty agents at work in an old Titan', async () => {
   }
   const positions = home.references({ titan: titan.id })
   const facts = Array.from({ length: TURNS }, (_, i) => ({ t: 'activity', id: `old-turn-${i}`, at: old, by: 'daemon', sessions: {}, event: { v: 1, actor: 'othrys', cardId: TITAN_CARD, type: 'session.observed', data: { task: ids[i % ids.length], run: { session: session(i % SESSIONS), harness: 'claude-code', cost: 0.1 }, fields: { agent: { provider: 'claude-code', sessionId: `old-session-${i % SESSIONS}` }, activity: 'finished' } } } }))
-  facts.forEach((fact, i) => positions.set(nativeId({ scope: titan.id, id: fact.id }), (i + 1) / (TURNS + 2)))
+  facts.forEach((fact, i) => positions.set(nativeId({ scope: titan.id, id: fact.id }), 1 + (i + 1) / (TURNS + 2)))
   appendActivity({ activity: home.activityLog({ dir: live.dir }), facts: facts as never })
   const found = scanEventFacts({ titanId: titan.id, types: ['session.observed'] }).length
   say('turn records', found, 'sessions', Object.keys(live.state.sessions!).length, 'messages', live.state.titanMessages!.length)
