@@ -1,6 +1,7 @@
 import { listenWhileStarting } from '#core/startup/http.ts'
 import { pageDocument } from '#workers/page-dispatch.ts'
-import { forgetReadings, onAccountsChanged, pageAccounts } from '#usage/usage.service.ts'
+import { forgetReadings, onAccountsChanged, pageAccounts, USAGE_MS } from '#usage/usage.service.ts'
+import { checkAccountsAtWork, tellAccountsRunningOut } from '#workers/running-out.ts'
 import type { VoiceProgramOptions } from '#voice/program.ts'
 import { runningVoice } from '#voice/cli.ts'
 import { checkHeat, hotMachines, onHeatChange, readChartsAhead, tellRunsOfBefore, updateProgram } from '#machines/machines.service.ts'
@@ -119,6 +120,7 @@ export async function startServer({
   // How often the process line is written; tests shorten it.
   processLineMs?: number
   heatCheckMs?: number
+  accountCheckMs?: number
   calmAfterStartMs?: number
   upgradeCheckNow?(): number
   mergeChecks?: {
@@ -1538,6 +1540,12 @@ export async function startServer({
     interval: CREATION_POLL_MS,
   })
   const stopAccounts = onAccountsChanged({ changed: titansChanged })
+  const stopRunningOut = onAccountsChanged({
+    changed: () => background({
+      name: 'accounts running out',
+      run: tellAccountsRunningOut,
+    }),
+  })
   const stopMemory = onMemoryChange({
     changed: () => {
       if (!closed) {
@@ -1558,6 +1566,13 @@ export async function startServer({
       run: checkHeat,
     }),
     options.heatCheckMs ?? HEAT_CHECK_MS,
+  ).unref()
+  const accountCheck = setInterval(
+    () => background({
+      name: 'accounts at work',
+      run: checkAccountsAtWork,
+    }),
+    options.accountCheckMs ?? USAGE_MS,
   ).unref()
   const retry = setInterval(
     () => {
@@ -1610,8 +1625,10 @@ export async function startServer({
     memory.close()
     stopMemory()
     stopAccounts()
+    stopRunningOut()
     stopHeat()
     clearInterval(heat)
+    clearInterval(accountCheck)
     clearInterval(retry)
     clearInterval(upgradeTimer)
     pendingLogs.forEach(stop => stop())

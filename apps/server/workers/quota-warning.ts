@@ -39,7 +39,7 @@ export function unreadActiveQuotaWarnings({
   })
 }
 
-function workersOn({
+export function workersOn({
   state,
   account,
   limit,

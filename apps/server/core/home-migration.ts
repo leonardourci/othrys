@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { TITAN_ID } from '#titan/identity.ts'
 import { TitanError } from '#store/errors.ts'
 import { othrysHome } from '#store/paths.ts'
-import { openedNativeHome } from './native-home.ts'
+import { nativeHome, openedNativeHome } from './native-home.ts'
 
 export const DEFAULT_TITAN = 'default'
 
@@ -38,6 +38,12 @@ export function titanIds({
       return true
     }
   })
+}
+
+export function readableTitans(): string[] {
+  const { files } = nativeHome()
+
+  return files.titans().filter(titan => !files.segments({ titan })?.issue)
 }
 
 export function titanDir({
