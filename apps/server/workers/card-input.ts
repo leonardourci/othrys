@@ -126,16 +126,17 @@ function inputAccount({
 
 function leavesSpentAccount({
   titanId,
+  state,
   card,
   from,
   to,
 }: {
   titanId: string
+  state: TitanState
   card: Card
   from: AgentConfig
   to: AgentConfig
 }): boolean {
-  const { state } = loadTitan({ titanId })
   const spent = ({ agent }: { agent: AgentConfig }) => runBlocker({
     state,
     card,
@@ -248,6 +249,7 @@ export async function queueCardInput({
       const waitingAgent = startingAgent({ card })
       const leavesAccount = !!waitingAgent && leavesSpentAccount({
         titanId,
+        state: writer.state,
         card,
         from: waitingAgent,
         to: agent,
