@@ -23,7 +23,7 @@ fn time(text: &str) -> DateTime<Utc> {
 fn a_nearly_full_disk_warns_once_until_there_is_room_again() {
     let folder = tempfile::tempdir().unwrap();
     let home = Home::at(folder.path());
-    let mut watch = Watch::default();
+    let mut watch = Watch::new(|| None);
     let used = [84, 85, 84, 86, 83, 82, 84, 85];
     for (minute, percent) in (0..).zip(used) {
         let at = time("10:00:00") + TimeDelta::minutes(minute);
@@ -96,7 +96,7 @@ fn a_restart_neither_warns_again_nor_begins_the_time_again() {
     assert_eq!(since("08:00:40", 85), Some(time("08:00:00")));
 
     for at in ["08:00:00", "23:00:00"] {
-        Watch::default().notice_disk(time(at), Some(disk(90)), &home);
+        Watch::new(|| None).notice_disk(time(at), Some(disk(90)), &home);
     }
     assert_eq!(since("23:30:00", 84), Some(time("08:00:00")));
     assert_eq!(since("23:30:00", 82), None);
