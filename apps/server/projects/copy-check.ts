@@ -216,8 +216,9 @@ export async function checkCopy({
   card: Card
   copy: TaskCopy
 }): Promise<CopyCheck> {
-  // KEEP: a removed copy can leave a link in its place, which old links to its files follow.
-  if (!isFolder({ path: copy.path }) || isLink({ path: copy.path })) {
+  const onlyALinkLeft = isLink({ path: copy.path })
+
+  if (!isFolder({ path: copy.path }) || onlyALinkLeft) {
     return {
       gone: true,
       clean: true,

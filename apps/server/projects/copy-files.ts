@@ -13,7 +13,6 @@ const PRIVATE = {
   mode: 0o700,
 }
 const COMPARED_BYTES = 16 * 1024 * 1024
-// KEEP: what a save puts into the project's repository stays there for good.
 const NEW_FILES_IN_GIT_BYTES = 200 * 1000 * 1000
 const LEFT_OUT = new Set([
   '.git',

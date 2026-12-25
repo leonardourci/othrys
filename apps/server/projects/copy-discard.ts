@@ -8,7 +8,6 @@ import { git } from './git.ts'
 import { DISCARDED_REFS, type TaskCopy } from './model.ts'
 
 const DISCARD_REF_ATTEMPTS = 100
-// KEEP: Git leaves new files to the system's own time by default, and the copy is deleted right after.
 const SYNC_TO_DISK = [
   '-c',
   'core.fsync=all',
@@ -217,7 +216,6 @@ const sameWork = ({
   && left.stagedTree === right.stagedTree
   && left.workingTree === right.workingTree
 
-// KEEP: the cleanup tries every hour, so a copy that stayed after its save must not add a ref each time.
 async function alreadySaved({
   cwd,
   ref,
