@@ -312,3 +312,54 @@ test(
     }
   },
 )
+
+test(
+  'the first picture holds the open Titan, and the other Titans follow by themselves',
+  async () => {
+    const other = await app.titan()
+    const opened = await app.titan()
+
+    for (const titan of [
+      other,
+      opened,
+    ]) {
+      await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--no-start',
+          '--title',
+          `Card of ${titan.id}`,
+        ],
+      })
+    }
+
+    const page = await openTitan({
+      port: app.port(),
+      titanId: opened.id,
+      engine: 'chromium',
+      beforeLoad: async ({ page }) => {
+        await page.addInitScript(() => {
+          const drawn = ({ active }: { active: boolean }) =>
+            document.querySelector(`[data-titan-workspace][data-active=${active}] [data-task]`) !== null
+          const observer = new MutationObserver(() => {
+            if (drawn({ active: true })) {
+              document.documentElement.dataset.othersDrawn = String(drawn({ active: false }))
+              observer.disconnect()
+            }
+          })
+          observer.observe(
+            document,
+            {
+              childList: true,
+              subtree: true,
+            },
+          )
+        })
+      },
+    })
+    await page.locator(`[data-titan-workspace="${other.id}"] [data-task]`)
+      .waitFor({ state: 'attached' })
+    expect(await page.locator('html').getAttribute('data-others-drawn')).toBe('false')
+  },
+)
