@@ -1,10 +1,15 @@
-import { useMemo } from 'react'
-import type { RanRow } from '#machines/model.ts'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { RanAnswer, RanRow } from '#machines/model.ts'
 import type { Command } from '#web-connection/connection.ts'
-import type { RangeId, Span } from './ranges.ts'
-import { useLastShown, usePages } from './use-pages.ts'
+import { receiveValue } from '#web-shared/cached-list.ts'
+import { useNewestMinute } from './newest-minute.ts'
+import { rangeOf, RANGES, type RangeId, type Span } from './ranges.ts'
+import { lastShownKey, useLastShown } from './use-pages.ts'
 
-const MOST_VISIBLE_PARTS = 1000
+const PARTS = 500
+const ROWS_FIRST = 20
+const MORE_ROWS = 40
+const PAUSE_WHILE_DRAGGING_MS = 150
 
 export interface ShownRow extends Pick<RanRow, 'id' | 'title' | 'opens'> {
   spans: Span[]
@@ -13,36 +18,35 @@ export interface ShownRow extends Pick<RanRow, 'id' | 'title' | 'opens'> {
 export interface RanView {
   span: Span
   rows: ShownRow[]
+  hasMore: boolean
+  counted: Span & NonNullable<RanAnswer['running']>
 }
 
-const lengthOf = ({ row }: { row: ShownRow }) => row.spans.reduce(
-  (
-    sum,
-    span,
-  ) => sum + span.to - span.from,
-  0,
-)
-
-function viewOf({
-  span,
-  answers,
-}: {
+interface Answered {
+  address: string
   span: Span
-  answers: (RanRow[] | undefined)[]
-}): RanView | undefined {
-  if (answers.every(answer => !answer)) {
-    return undefined
-  }
+  answer: RanAnswer
+}
 
-  const rows = new Map<string, ShownRow>()
+const lengthOf = ({ span }: Answered) => span.to - span.from
 
-  for (const {
+function rowsIn({
+  rows,
+  span,
+}: {
+  rows: RanRow[]
+  span: Span
+}): ShownRow[] {
+  return rows.map(({
     id,
     title,
     opens,
     spans,
-  } of answers.flatMap(answer => answer ?? [])) {
-    const inView = spans.map(({
+  }) => ({
+    id,
+    title,
+    opens,
+    spans: spans.map(({
       from,
       to,
     }) => ({
@@ -57,30 +61,115 @@ function viewOf({
     })).filter(({
       from,
       to,
-    }) => from < to)
+    }) => from < to),
+  })).filter(({ spans }) => spans.length)
+}
 
-    if (inView.length) {
-      rows.set(
-        id,
-        {
-          id,
-          title,
-          opens,
-          spans: [
-            ...rows.get(id)?.spans ?? [],
-            ...inView,
-          ],
-        },
-      )
-    }
-  }
-
+function viewOf({
+  answered: {
+    answer: {
+      ran,
+      total,
+      running = {
+        all: [],
+        tasks: [],
+      },
+    },
+    span: asked,
+  },
+  span,
+}: {
+  answered: Answered
+  span: Span
+}): RanView {
   return {
     span,
-    rows: [...rows.values()].sort((
-      a,
-      b,
-    ) => lengthOf({ row: b }) - lengthOf({ row: a })),
+    rows: rowsIn({
+      rows: ran,
+      span,
+    }),
+    hasMore: ran.length < total,
+    counted: {
+      ...asked,
+      ...running,
+    },
+  }
+}
+
+async function askRan({
+  command,
+  address,
+  span,
+  most,
+}: {
+  command: Command
+  address: string
+  span: Span
+  most: number
+}): Promise<Answered> {
+  const answer = await command({
+    name: 'machines',
+    args: [
+      '--address',
+      address,
+      '--from',
+      new Date(span.from).toISOString(),
+      '--to',
+      new Date(span.to).toISOString(),
+      '--points',
+      String(PARTS),
+      '--ran',
+      '--rows',
+      String(most),
+    ],
+  }) as unknown as RanAnswer
+
+  return {
+    address,
+    span,
+    answer,
+  }
+}
+
+const RAN = 'ran'
+
+const keepLastRows = () => undefined
+
+const storedAs = ({ range }: { range: RangeId }) => range === 'all' ? 'month' : range
+
+export async function readRanAhead({
+  command,
+  address,
+  newest,
+  ranges,
+}: {
+  command: Command
+  address: string
+  newest: number
+  ranges: RangeId[]
+}): Promise<void> {
+  for (const range of ranges) {
+    const span = {
+      from: newest - rangeOf({ id: range }).ms,
+      to: newest,
+    }
+    const answered = await askRan({
+      command,
+      address,
+      span,
+      most: ROWS_FIRST,
+    })
+    receiveValue({
+      key: lastShownKey({
+        what: RAN,
+        address,
+        range: storedAs({ range }),
+      }),
+      value: viewOf({
+        answered,
+        span,
+      }),
+    })
   }
 }
 
@@ -97,26 +186,111 @@ export function useRan({
 }): {
   ran?: RanView
   pale: boolean
+  loadMore(): void
 } {
-  const {
-    span,
-    answers,
-  } = usePages<RanRow[]>({
-    command,
-    address,
-    range,
-    back,
-    parts: MOST_VISIBLE_PARTS,
-    wanted: 'ran',
+  const newest = useNewestMinute({ range })
+  const [
+    most,
+    setMost,
+  ] = useState(ROWS_FIRST)
+  const [
+    answered,
+    setAnswered,
+  ] = useState<Answered>()
+  const loadMore = useCallback(
+    () => setMost(old => old + MORE_ROWS),
+    [],
+  )
+  const lastQuestion = useRef({
+    at: 0,
+    number: 0,
   })
-  const view = useMemo(
-    () => viewOf({
-      span,
-      answers,
-    }),
+  const lastAnswer = useRef(0)
+  const to = newest - back
+  const from = to - rangeOf({ id: range }).ms
+
+  useEffect(
+    () => {
+      const ask = async () => {
+        const number = lastQuestion.current.number + 1
+        lastQuestion.current = {
+          at: Date.now(),
+          number,
+        }
+
+        const next = await askRan({
+          command,
+          address,
+          span: {
+            from,
+            to,
+          },
+          most,
+        }).catch(keepLastRows)
+
+        if (next && number > lastAnswer.current) {
+          lastAnswer.current = number
+          setAnswered(next)
+        }
+      }
+
+      const timer = setTimeout(
+        () => void ask(),
+        back === 0 ? 0 : Math.max(
+          0,
+          lastQuestion.current.at + PAUSE_WHILE_DRAGGING_MS - Date.now(),
+        ),
+      )
+
+      return () => clearTimeout(timer)
+    },
     [
+      address,
+      back,
+      command,
+      from,
+      most,
+      to,
+    ],
+  )
+
+  const readAheadFor = useRef<string>(undefined)
+  const answers = answered?.address === address
+  useEffect(
+    () => {
+      if (answers && back === 0 && readAheadFor.current !== address) {
+        readAheadFor.current = address
+        void readRanAhead({
+          command,
+          address,
+          newest,
+          ranges: RANGES.map(({ value }) => value).filter(value => value !== 'all' && value !== range),
+        }).catch(() => undefined)
+      }
+    },
+    [
+      address,
       answers,
-      span,
+      back,
+      command,
+      newest,
+      range,
+    ],
+  )
+
+  const view = useMemo(
+    () => answered?.address === address && lengthOf(answered) === to - from ? viewOf({
+      answered,
+      span: {
+        from,
+        to,
+      },
+    }) : undefined,
+    [
+      address,
+      answered,
+      from,
+      to,
     ],
   )
   const {
@@ -125,13 +299,14 @@ export function useRan({
   } = useLastShown({
     value: view,
     address,
-    range,
+    range: back === 0 ? storedAs({ range }) : range,
     back,
-    what: 'ran',
+    what: RAN,
   })
 
   return {
     ran: value,
     pale,
+    loadMore,
   }
 }
