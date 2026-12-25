@@ -3,6 +3,7 @@ use othrys_vitals::{
     home::Home,
     processes::{Process, Processes},
     runs::{Cores, Memory, Page, Refusal, Run, Runs, State, Told},
+    table,
 };
 use std::time::Duration;
 
@@ -312,4 +313,17 @@ fn pages_lead_through_every_run_once() {
         }
         assert_eq!(ids, all, "{limit} at a time");
     }
+}
+
+#[test]
+fn a_run_from_a_clock_that_is_ahead_has_taken_no_time_yet() {
+    let mut computer = Computer::new();
+    let ahead = Told {
+        start: Some(time("10:00:30")),
+        pid: None,
+        ..build()
+    };
+    computer.tell("10:00:00", ahead, vec![]).unwrap();
+    let text = table::of_runs(&computer.day(), time("10:00:00"));
+    assert!(text.contains(" 0 s so far "), "{text}");
 }

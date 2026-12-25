@@ -201,8 +201,8 @@ Everything is in `~/.othrys-vitals`, or in the folder `OTHRYS_VITALS_HOME` names
 
 | File | Holds | Limit |
 | --- | --- | --- |
-| `history/<day>.jsonl` | one line for each minute watched from its start to its end, in one file for each UTC day | today and the 30 days before it, or as many as `keepMinutesDays` in the settings says; about 0.4 MB a day |
-| `hours/<day>.jsonl` | the older days, with one line for each hour | kept for ever; about 6 KB a day |
+| `history/<day>.jsonl` | one line for each minute watched from its start to its end, in one file for each UTC day | today and the 30 days before it, or as many as `keepMinutesDays` in the settings says; about 0.6 MB a day |
+| `hours/<day>.jsonl` | the older days, with one line for each hour | kept for ever; about 5 KB a day |
 | `logs/<day>.jsonl` | what the program did, in one file for each UTC day | today and the 7 days before it; a day takes every line up to 2 MB, then only warnings and errors up to 4 MB |
 | `runs/<day>.jsonl`, `runs/active.json` | what ran, in the file of each UTC day it touched, and what runs now | kept for ever; about 0.4 KB a run |
 | `name` | the name you gave the computer | 60 characters on one line |

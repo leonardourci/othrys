@@ -379,6 +379,15 @@ fn a_command_runs_also_when_nobody_keeps_it() {
     assert_eq!(run(&["no-such-program"]).status.code(), Some(127));
 }
 
+#[cfg(windows)]
+#[test]
+fn a_run_ends_with_the_whole_exit_code() {
+    let home = tempfile::tempdir().unwrap();
+    let args = ["run", "--port", "1", "--", "cmd", "/C", "exit 256"];
+    let output = command(home.path(), &args).output().unwrap();
+    assert_eq!(output.status.code(), Some(256));
+}
+
 #[cfg(unix)]
 #[test]
 fn stopping_the_run_stops_its_command() {
