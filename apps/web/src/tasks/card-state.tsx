@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { statusLabel } from '#tasks/card-status.ts'
 import type { Card } from '#tasks/model.ts'
-import { WorkingDots } from '#web-titan/streaming.tsx'
+import { WorkingDots } from '#web-chat/streaming.tsx'
 import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { relativeTime } from './brief.ts'
 import type { ObservedStatus } from './observed-status.ts'
