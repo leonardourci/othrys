@@ -3,8 +3,9 @@ import { loadTitan } from '#core/store.ts'
 import { readSettings } from '#settings/store.ts'
 import { doneSince } from '#tasks/delivery/model.ts'
 import { TitanError } from '#store/errors.ts'
-import { cleanupDeadline } from './cleanup.ts'
-import { folderInUse, leftoversIn, linksTo, taskFolders } from './leftovers.ts'
+import { taskRuntimeDir } from '#store/paths.ts'
+import { cleanedFor, cleanupDeadline } from './cleanup.ts'
+import { folderInUse, isClone, leftoversIn, linksTo, taskFolders } from './leftovers.ts'
 import type { Card } from './model.ts'
 import { findCard } from './push-rules.ts'
 import { quietRunner } from './run-quietly.ts'
@@ -45,7 +46,11 @@ function closedCards({
   return [card]
 }
 
-function mayGoFrom({ card }: { card: Card }): string {
+async function goesFrom({ card }: { card: Card }): Promise<string> {
+  if (await cleanedFor({ folder: taskRuntimeDir({ task: card.id }) }) === card.doneAt) {
+    return 'once the task was opened and closed again'
+  }
+
   const deadline = cleanupDeadline({
     card,
     hours: readSettings().settings.doneAfterHours,
@@ -90,7 +95,7 @@ export async function listLeftovers({
     card,
     folders,
   } of closed) {
-    const from = mayGoFrom({ card })
+    const from = await goesFrom({ card })
 
     for (const folder of folders) {
       const inUse = folderInUse({
@@ -121,6 +126,7 @@ export async function listLeftovers({
         kind,
         bytes,
         keep,
+        checkouts,
       } of found) {
         const listed = {
           task: card.id,
@@ -137,7 +143,7 @@ export async function listLeftovers({
         } else {
           goes.push({
             ...listed,
-            from,
+            from: checkouts.some(path => isClone({ path })) ? `${from}, asks the remote first` : from,
           })
         }
       }

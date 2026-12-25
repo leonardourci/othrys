@@ -6,6 +6,7 @@ import { readHomeServer } from '#core/server-state.ts'
 import { remoteAccess } from './tailscale.ts'
 import { requireSetupHome } from './home.ts'
 import { setupSkills } from './skills.ts'
+import { updateQuotaTool } from '#usage/usage.service.ts'
 import { setupService } from './service.ts'
 import { hookLogins, HOOK_HARNESSES, setupHooks, type HookHarness, type HookLogin } from './hooks.ts'
 import { defaultLogin } from '#workers/dispatch-config.ts'
@@ -45,6 +46,12 @@ export const setup = guard({
 
     if (positionals[0] === 'check') {
       return setupCheckOutput({ titanId })
+    }
+
+    if (positionals[0] === 'quota-axi') {
+      await updateQuotaTool()
+
+      return { updated: 'quota-axi' }
     }
 
     if (browserCommand.getStore()) {
@@ -90,7 +97,7 @@ export const setup = guard({
       throw new TitanError({
         message: `unknown setup target: ${positionals[0] ?? '(none)'}`,
         code: 'VALIDATION_ERROR',
-        help: ['Run `othrys setup`, `othrys setup check`, `othrys setup remote`, `othrys setup skills` or `othrys setup hooks`'],
+        help: ['Run `othrys setup`, `othrys setup check`, `othrys setup remote`, `othrys setup skills`, `othrys setup hooks` or `othrys setup quota-axi`'],
       })
     }
 

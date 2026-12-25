@@ -53,7 +53,7 @@ import { DEBUG_LIMIT, DEBUG_MAX } from '#diagnostics/timeline.ts'
 import { TitanError } from '#store/errors.ts'
 import { dropCopyLeases } from '#routine-helper/leases.ts'
 import { pageInterest, parsePage } from './page-cli.ts'
-import { pageState } from './page-state.ts'
+import { pageStateCopies } from './page-state.ts'
 
 export const RETRY_MS = 60_000
 export const UPGRADE_CHECK_MS = 24 * 60 * 60_000
@@ -74,6 +74,7 @@ export interface TitanMountOptions {
   followDelay?: number
   queueDelay?: number
   spoolDelay?: number
+  cleanupDelay?: number
   quietLogDelay?: number
   stopGrace?: number
   recoveryPause?: number
@@ -111,6 +112,7 @@ export async function mountOwnedTitan({
     followDelay = FOLLOW_POLL_MS,
     queueDelay = QUEUE_POLL_MS,
     spoolDelay,
+    cleanupDelay,
     quietLogDelay,
     stopGrace,
     recoveryPause,
@@ -410,6 +412,7 @@ export async function mountOwnedTitan({
       followDelay,
       queueDelay,
       spoolDelay,
+      cleanupDelay,
       reminderScheduler,
       runWorker,
       triedResends,
@@ -915,19 +918,15 @@ export async function mountOwnedTitan({
     kick()
     touchLatest({ ids: Object.keys(state.cards) })
 
+    const pageCopy = pageStateCopies({ state: () => state })
+
     return {
       url,
       socket: ingest && socketPath({ titanId }),
       view: () => ({
         drafts: readDrafts({ titanId }),
         ...dispatchView({ state }),
-        state: pageState({
-          state,
-          interest: {
-            cards: [],
-            hidden: true,
-          },
-        }),
+        state: pageCopy(),
         queue: queue(),
       }),
       request,
