@@ -13,6 +13,7 @@ import { titanTitle } from '#web-app/view.ts'
 import { MemoryDialog, type OpenMemory } from '#web-memory/memory-dialog.tsx'
 import { RepositoryOwnership } from '#web-projects/ownership.tsx'
 import { RemoveTitanDialog } from '#web-settings/remove-titan-dialog.tsx'
+import { usePageProjects } from '#web-settings/shared-settings.ts'
 import type { Save } from '#web-settings/titan-settings.tsx'
 import { useCachedList } from '#web-shared/cached-list.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
@@ -24,7 +25,7 @@ import { AddFolder } from './add-folder.tsx'
 import { DocumentsDialog } from './documents-dialog.tsx'
 import { LooksDialog } from './looks-dialog.tsx'
 import { MemoryTiles } from './memory-tiles.tsx'
-import { AddAccount, NameChips } from './polis-chips.tsx'
+import { AddAccount, AttachProject, NameChips } from './polis-chips.tsx'
 import { PolisName } from './polis-name.tsx'
 import { PolisRow, PolisSection, polisAnchor } from './polis-section.tsx'
 import { TitanDialog, type TitanWorkspace } from './titan-dialog.tsx'
@@ -258,13 +259,16 @@ export function PoleisSettings({
     },
     list,
   })
+  const allProjects = usePageProjects()
   const groups = polisGroups({
     titans,
     poleis,
   }).map(group => {
     const icon = polisIconId({ icon: group.icon ?? 'temple' })
-    const attached = group.titans.flatMap(titan => titan.projects.map(({ name }) => name))
-    const projects = [...new Set(attached)]
+    const projects = Object.entries(allProjects).flatMap(([
+      name,
+      { poleis },
+    ]) => poleis.includes(group.name) ? [name] : [])
 
     return {
       ...group,
@@ -472,8 +476,36 @@ export function PoleisSettings({
               ))}
             </ChipList>
           </PolisRow>
-          <PolisRow label="Projects">
-            <NameChips label="Projects" names={group.projects} icon="project" />
+          <PolisRow label="Attached projects">
+            <NameChips
+              label="Attached projects"
+              names={group.projects}
+              icon="project"
+              removeLabel="Take off"
+              stays={({ name }) => Boolean(allProjects[name]?.byItself)}
+              remove={({ name }) => void changePolis({
+                name: group.name,
+                args: [
+                  '--detach',
+                  name,
+                ],
+              })}
+            >
+              {group.saved && (
+                <AttachProject
+                  projects={allProjects}
+                  polis={group.name}
+                  connected={connected}
+                  attach={({ project }) => void changePolis({
+                    name: group.name,
+                    args: [
+                      '--attach',
+                      project,
+                    ],
+                  })}
+                />
+              )}
+            </NameChips>
           </PolisRow>
           <PolisRow label="Folders">
             <NameChips

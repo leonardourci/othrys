@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import type { PageSettings } from '#settings/model.ts'
 import { Chip, ChipList } from '#web-shared/ui/chip.tsx'
 import { AddMenu } from './add-menu.tsx'
 
@@ -8,6 +9,8 @@ export function NameChips({
   labelOf = ({ name }) => name,
   icon,
   remove,
+  removeLabel = 'Remove',
+  stays = () => false,
   children,
 }: {
   label: string
@@ -15,6 +18,8 @@ export function NameChips({
   labelOf?({ name }: { name: string }): string
   icon?: string
   remove?({ name }: { name: string }): void
+  removeLabel?: string
+  stays?({ name }: { name: string }): boolean
   children?: ReactNode
 }) {
   return (
@@ -24,10 +29,10 @@ export function NameChips({
           key={name}
           role="listitem"
           icon={icon}
-          remove={remove && {
-            label: `Remove ${labelOf({ name })}`,
+          remove={remove && !stays({ name }) ? {
+            label: `${removeLabel} ${labelOf({ name })}`,
             run: () => remove({ name }),
-          }}
+          } : undefined}
         >
           {labelOf({ name })}
         </Chip>
@@ -69,6 +74,52 @@ export function AddAccount({
       disabled={!connected}
       change={({ query }) => setQuery(query)}
       add={({ key }) => add({ account: key })}
+    />
+  )
+}
+
+export function AttachProject({
+  projects,
+  polis,
+  connected,
+  attach,
+}: {
+  projects: PageSettings['projects']
+  polis: string
+  connected: boolean
+  attach({ project }: { project: string }): void
+}) {
+  const [
+    query,
+    setQuery,
+  ] = useState('')
+  const others = Object.entries(projects).filter(([
+    , { poleis },
+  ]) => !poleis.includes(polis))
+
+  if (!others.length) {
+    return null
+  }
+
+  return (
+    <AddMenu
+      label="Attach project"
+      field="Project"
+      items={others.map(([
+        name,
+        { poleis },
+      ]) => ({
+        key: name,
+        title: name,
+        detail: poleis.join(', '),
+        icons: ['project'],
+      }))}
+      query={query}
+      filter={query}
+      empty="No project matches."
+      disabled={!connected}
+      change={({ query }) => setQuery(query)}
+      add={({ key }) => attach({ project: key })}
     />
   )
 }
