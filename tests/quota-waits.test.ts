@@ -13,6 +13,11 @@ import { editSettings } from './setup/settings-file.ts'
 import { workerLine } from './setup/worker-log.ts'
 import { observedStatus } from '#web-tasks/observed-status.ts'
 
+const FIRST_ACCOUNTS = [
+  'claude:test',
+  'codex:test',
+]
+
 let app: Othrys
 beforeAll(async () => {
   app = await startOthrys()
@@ -33,6 +38,8 @@ afterEach(async () => {
       editSettings({
         change: ({ document }) => {
           document.global.quotaWarningPercent = 10
+          document.accounts = Object.fromEntries(Object.entries(document.accounts)
+            .filter(([name]) => FIRST_ACCOUNTS.includes(name)))
         },
       })
     },
@@ -153,11 +160,6 @@ test(
         }
       },
     })
-    onTestFinished(() => editSettings({
-      change: ({ document }) => {
-        delete document.accounts['another-claude']
-      },
-    }))
     const { worker: sameProvider } = await startWorker({
       titan,
       key: 'another-login',
@@ -3253,11 +3255,6 @@ function addSecondAccount({ titan }: { titan: Titan }) {
       }
     },
   })
-  onTestFinished(() => editSettings({
-    change: ({ document }) => {
-      delete document.accounts[SECOND_ACCOUNT]
-    },
-  }))
 }
 
 async function stoppedByLimit({
