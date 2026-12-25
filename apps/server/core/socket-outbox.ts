@@ -1,6 +1,7 @@
 import type { ServerMessage } from './server-transport.ts'
 
 export const MAX_SOCKET_BYTES = 1 << 20
+const MAX_ACTIVITY_FRAME_BYTES = 64 * 1024
 const DRAIN_RETRY_MS = 100
 
 interface Frame {
@@ -35,17 +36,23 @@ function encode({
 function* activityFrames({
   message,
   ids,
+  maxBytes,
 }: {
   message: Extract<ServerMessage, { type: 'latest' }>
   ids: Set<string>
+  maxBytes: number
 }): Generator<Frame> {
-  for (const id of ids) {
-    const select = <Value>({ values }: { values?: Record<string, Value> }) =>
-      values && Object.hasOwn(
+  const frameFor = ({ cards }: { cards: string[] }) => {
+    const select = <Value>({ values = {} }: { values?: Record<string, Value> }) =>
+      Object.fromEntries(cards.filter(id => Object.hasOwn(
         values,
         id,
-      ) ? { [id]: values[id]! } : {}
-    yield encode({
+      )).map(id => [
+        id,
+        values[id]!,
+      ]))
+
+    return encode({
       message: {
         ...message,
         messages: select({ values: message.messages }),
@@ -55,6 +62,24 @@ function* activityFrames({
       },
     })
   }
+
+  let cards: string[] = []
+  let bytes = 0
+
+  for (const id of ids) {
+    const cardBytes = frameFor({ cards: [id] }).bytes
+
+    if (cards.length && bytes + cardBytes > maxBytes) {
+      yield frameFor({ cards })
+      cards = []
+      bytes = 0
+    }
+
+    cards.push(id)
+    bytes += cardBytes
+  }
+
+  yield frameFor({ cards })
 }
 
 export function createSocketOutbox({
@@ -229,6 +254,10 @@ export function createSocketOutbox({
           cardFrames: activityFrames({
             message,
             ids,
+            maxBytes: Math.min(
+              limit,
+              MAX_ACTIVITY_FRAME_BYTES,
+            ),
           }),
           scope: message.scope,
         })
