@@ -11,7 +11,14 @@
     <title>Othrys</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <header class="flex h-bar-height items-center border-b border-line bg-background window-controls-gutter pt-safe-top max-phone:h-[calc(--spacing(11)+var(--spacing-safe-top))]">
+        <span class="ml-8 text-pane font-bold text-gold max-phone:ml-0">othrys</span>
+      </header>
+      <div class="relative text-ui">
+        <p class="absolute top-2 left-1/2 rounded-lg bg-surface px-4 py-2 text-muted shadow-status max-phone:static" role="status">Loading…</p>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
