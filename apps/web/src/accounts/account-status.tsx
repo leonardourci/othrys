@@ -82,8 +82,8 @@ export function AccountStatus({ account }: { account: PageAccount }) {
     return <span className="account-status shrink-0 text-ui text-muted">Ready</span>
   }
 
-  if (showsLastNumbers({ account })) {
-    const read = `read ${when({ at: account.readAt! })}`
+  if (showsLastNumbers({ account }) && account.readAt) {
+    const read = `read ${when({ at: account.readAt })}`
     const text = account.left === undefined ? read : `${account.left}% left · ${read}`
 
     return <span className={`account-status shrink-0 text-ui whitespace-nowrap ${PALE}`}>{text}</span>
