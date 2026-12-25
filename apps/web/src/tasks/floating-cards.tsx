@@ -219,6 +219,31 @@ export function FloatingCard({
   )
 }
 
+const addCardEntry = ({ id }: { id: string }) => {
+  const entry = history.state?.[CARD_ENTRY]
+
+  if (entry === id) {
+    return
+  }
+
+  const state = {
+    ...history.state,
+    [CARD_ENTRY]: id,
+  }
+
+  if (entry) {
+    history.replaceState(
+      state,
+      '',
+    )
+  } else {
+    history.pushState(
+      state,
+      '',
+    )
+  }
+}
+
 export function useBackClosesCard({
   id,
   close,
@@ -226,15 +251,14 @@ export function useBackClosesCard({
   id: string | null
   close({ id }: { id: string }): void
 }) {
-  const closeOnBack = useEffectEvent(close)
   const owned = useRef<string | null>(null)
+  const goingBack = useRef(false)
 
   useEffect(
     () => {
-      const entry = history.state?.[CARD_ENTRY]
-
       if (id === null) {
-        if (owned.current && entry === owned.current) {
+        if (owned.current && history.state?.[CARD_ENTRY] === owned.current) {
+          goingBack.current = true
           history.back()
         }
 
@@ -245,49 +269,42 @@ export function useBackClosesCard({
 
       owned.current = id
 
-      if (entry === id) {
-        return
-      }
-
-      const state = {
-        ...history.state,
-        [CARD_ENTRY]: id,
-      }
-
-      if (entry) {
-        history.replaceState(
-          state,
-          '',
-        )
-      } else {
-        history.pushState(
-          state,
-          '',
-        )
+      // The browser goes back later. An entry added before it does would be left again.
+      if (!goingBack.current) {
+        addCardEntry({ id })
       }
     },
     [id],
   )
+
+  const landed = useEffectEvent(() => {
+    const requested = goingBack.current
+    goingBack.current = false
+
+    if (id === null || history.state?.[CARD_ENTRY] === id) {
+      return
+    }
+
+    if (requested) {
+      addCardEntry({ id })
+
+      return
+    }
+
+    owned.current = null
+    close({ id })
+  })
   useEffect(
     () => {
-      if (id === null) {
-        return
-      }
-
       const controller = new AbortController()
       window.addEventListener(
         'popstate',
-        () => {
-          if (history.state?.[CARD_ENTRY] !== id) {
-            owned.current = null
-            closeOnBack({ id })
-          }
-        },
+        () => landed(),
         { signal: controller.signal },
       )
 
       return () => controller.abort()
     },
-    [id],
+    [],
   )
 }

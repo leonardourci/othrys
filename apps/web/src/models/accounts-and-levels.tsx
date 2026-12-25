@@ -10,6 +10,7 @@ import { AccountsSection, type AccountsSectionProps } from './accounts-section.t
 import { ChipDragArea, DropLevel, type ChipSource, type ChipTarget } from './chip-drag.tsx'
 import { LevelRow } from './level-row.tsx'
 import { shortModel } from './model-chip.tsx'
+import { useFreshReadings } from './use-account-readings.ts'
 import { levelIn, useLevels, type Levels } from './use-levels.ts'
 
 interface AccountDrop {
@@ -182,6 +183,10 @@ export function AccountsAndLevels({
     notify,
     sectionClass = '',
   } = accounts
+  useFreshReadings({
+    command,
+    connected,
+  })
   const levels = useLevels({
     command,
     notify,
@@ -228,7 +233,6 @@ export function AccountsAndLevels({
           <h3 className="eyebrow">Dispatch levels</h3>
           <span className="text-meta text-muted">Titan picks a level for each task, and the first model that can start does the work.</span>
         </span>
-        {levels.nowError && <p className="text-meta text-red" role="status">{levels.nowError}</p>}
         {levels.document && [...LEVELS].reverse().map(level => (
           <DropLevel key={level} level={level}>
             <div className="rounded-card border border-line px-3 py-2.5">

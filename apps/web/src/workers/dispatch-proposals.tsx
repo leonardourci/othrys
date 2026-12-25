@@ -4,7 +4,7 @@ import type { TitanState } from '#core/model.ts'
 import type { DispatchChange } from '#workers/dispatch-check.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
 import type { Command } from '#web-app/connection.ts'
-import { DISPATCH_CHANGED, useTitanDispatch } from './heads-dispatch.ts'
+import { useTitanDispatch } from './heads-dispatch.ts'
 
 const shown = ({ value }: { value: unknown }) => value === undefined ? 'none' : JSON.stringify(value)
 const COMMAND_PREVIEW_FIELDS = [
@@ -26,7 +26,7 @@ function useDispatchProposals({
     busy,
     setBusy,
   ] = useState<string>()
-  const statuses = useTitanDispatch({ command }).effective?.proposals ?? []
+  const statuses = useTitanDispatch({ command }).proposals
 
   const resolve = async ({
     token,
@@ -51,7 +51,6 @@ function useDispatchProposals({
           ] : []),
         ],
       })
-      window.dispatchEvent(new Event(DISPATCH_CHANGED))
     } catch (error) {
       notify({ text: error instanceof Error ? error.message : String(error) })
     } finally {

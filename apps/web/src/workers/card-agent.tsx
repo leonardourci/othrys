@@ -1,4 +1,4 @@
-import { ComposerSettings } from '#web-titan/composer-ui.tsx'
+import { ComposerSettings } from '#web-chat/composer-ui.tsx'
 import { useSessionView, sessionViewKey } from '#web-app/session-view.ts'
 import type { Card } from '#tasks/model.ts'
 import type { AgentConfig } from '#workers/model.ts'

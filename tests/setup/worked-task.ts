@@ -15,7 +15,6 @@ interface SavedSpan {
   from: string
 }
 
-// A task whose first turn is over, and when that turn was saved as started.
 export async function workedTask({
   titan,
   key,

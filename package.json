@@ -21,7 +21,8 @@
       "default": "./dist/*.js"
     },
     "#voice-scripts/*": "./scripts/voice/*",
-    "#hook-program-scripts/*": "./scripts/hook/*"
+    "#hook-program-scripts/*": "./scripts/hook/*",
+    "#vitals-scripts/*": "./scripts/vitals/*"
   },
   "scripts": {
     "build": "node --conditions=source scripts/build/build.ts",
@@ -29,6 +30,7 @@
     "lint": "pnpm run typecheck && eslint . && pnpm run lint:css && pnpm run changelog check && node scripts/ci/test-scope.ts --check",
     "test": "pnpm run build && vitest run",
     "test:quick": "node scripts/ci/quick-tests.ts",
+    "ci:share-machines": "node --conditions=source scripts/ci/share-machines.ts",
     "web:dev": "NODE_OPTIONS=--conditions=source vite --configLoader native --config apps/web/vite.config.ts",
     "dev": "OTHRYS_HOME=${OTHRYS_DEV_HOME:-$HOME/.othrys-dev} pnpm run \"/^(dev:server|web:dev)$/\"",
     "dev:server": "node --conditions=source --watch apps/server/cli/othrys.ts serve --titan dev --port ${OTHRYS_DEV_PORT:-4319}",

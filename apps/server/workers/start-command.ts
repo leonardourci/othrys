@@ -12,14 +12,15 @@ import { withWriter } from '#core/writer.ts'
 import { titanConfig } from '#titan/config.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
-import { runCommand } from '#integrations/command/run.ts'
-import { drainSpool } from '#integrations/hooks/ingest.ts'
+import { runCommand } from '#agents/run-command.ts'
+import { drainSpool } from '#hooks/ingest.ts'
 import { findProject } from '#projects/read.ts'
 import { TitanError } from '#store/errors.ts'
 import { canonical } from '#store/paths.ts'
 import { othrysHome } from '#store/storage.ts'
 import type { Card } from '#tasks/model.ts'
 import { decideNote } from '#tasks/notes.ts'
+import { taskTempEnvironment } from '#tasks/temp-folder.ts'
 import { freeTask } from './start.ts'
 import { checkRevision, findCard } from '#tasks/push-rules.ts'
 import { titanPrompt, taskPrompt } from './worker-brief.ts'
@@ -189,10 +190,13 @@ export async function startCommand({
     card: current.cards[target],
   })
 
+  const tempEnvironment = role === 'worker' ? taskTempEnvironment({ task: target }) : {}
+
   const { pid } = runCommand({
     command: claimed.command,
     cwd: claimed.cwd,
     env: {
+      ...tempEnvironment,
       OTHRYS_HOME: othrysHome(),
       OTHRYS_TITAN: titanId,
       OTHRYS_WORKER_HOME: othrysHome(),

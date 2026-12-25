@@ -149,7 +149,6 @@ export async function ranOn({
     runs,
     own,
   ] = await Promise.all([
-    // Othrys knows its own agents' times on this machine, also without othrys-vitals.
     here ? asked.catch(() => []) : asked,
     here ? ranBetween({
       period: {

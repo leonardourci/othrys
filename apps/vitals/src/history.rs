@@ -49,7 +49,6 @@ pub fn append(home: &Home, minute: &Minute) -> io::Result<()> {
     file.write_all(format!("{start}{line}\n").as_bytes())
 }
 
-/// Opens each day only when its turn comes, so a long span never sits in memory.
 pub fn between(
     home: &Home,
     from: DateTime<Utc>,

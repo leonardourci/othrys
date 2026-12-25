@@ -1,4 +1,4 @@
-import { chmodSync, readFileSync } from 'node:fs'
+import { chmodSync, existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { flushLogs, logMode } from '#core/diagnostics.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
@@ -370,7 +370,7 @@ test(
 )
 
 test(
-  'Othrys starts the managed voice program on demand and closes it with the server',
+  'Othrys starts the voice server on demand, finds it again after a restart and stops it when it stops for good',
   async () => {
     const fixture = join(
       import.meta.dirname,
@@ -463,17 +463,19 @@ test(
           ).includes('voice.transcription'))
         },
       })
-      const logged = logFiles().flatMap(file => readFileSync(
+      const readLogged = (): Record<string, unknown>[] => logFiles().flatMap(file => readFileSync(
         file.path,
         'utf8',
       ).trim()
         .split('\n')
         .filter(Boolean)
         .map(line => JSON.parse(line)))
+      const logged = readLogged()
       expect(logged).toContainEqual(expect.objectContaining({
-        operation: 'voice.model.load.end',
+        operation: 'voice.model.load',
         ms: 125,
       }))
+      expect(JSON.stringify(logged)).not.toContain('voice.unknown')
       expect(logged).toContainEqual(expect.objectContaining({
         operation: 'voice.transcription',
         audioSeconds: 10,
@@ -489,11 +491,44 @@ test(
         record,
         'utf8',
       ))
-      expect(logged).toContainEqual(expect.objectContaining({
-        operation: 'voice.transcription',
+      const slow = logged.find(line => line.operation === 'voice.transcription')
+      expect(slow).toMatchObject({
         provider: 'voice-server',
-        pid: process.pid,
+        level: 'warn',
+        pid: 4242,
+      })
+      const connected = logged.find(line => line.operation === 'voice.process.connect')
+      expect(connected).toMatchObject({
+        action: 'started',
+        pid,
+      })
+      expect(Date.parse(String(slow?.at))).toBeLessThan(Date.parse(String(connected?.at)))
+      expect(logged).toContainEqual(expect.objectContaining({
+        operation: 'voice.error',
+        action: 'transcribe',
+        level: 'error',
+        code: 'IO_NOTFOUND',
       }))
+      process.kill(
+        pid,
+        'SIGUSR2',
+      )
+      await until({
+        what: 'Othrys to listen to the voice server again without a request',
+        check: async () => {
+          await flushLogs()
+
+          return readLogged().some(line => line.operation === 'voice.process.connect' && line.action === 'found')
+        },
+      })
+      rmSync(record)
+      await server.restart()
+      expect(await status()).toMatchObject({ model: { name: 'Fixture voice server' } })
+      expect(existsSync(record)).toBe(false)
+      process.kill(
+        pid,
+        0,
+      )
       await server.stop()
       await until({
         what: 'the managed voice program to exit',
@@ -510,6 +545,19 @@ test(
           }
         },
       })
+      expect(readLogged().filter(line => /^voice\.process\./.test(String(line.operation)))
+        .map(line => `${line.operation} ${line.action} ${line.pid === pid}`)).toEqual([
+        'voice.process.connect started true',
+        'voice.process.end undefined false',
+        'voice.process.connect found true',
+        'voice.process.leave kept true',
+        'voice.process.connect found true',
+        'voice.process.leave stopped true',
+      ])
+      expect(readLogged()).toContainEqual(expect.objectContaining({
+        operation: 'voice.server.stop',
+        action: 'signal',
+      }))
       pid = undefined
     } finally {
       await server.stop()

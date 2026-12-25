@@ -5,7 +5,6 @@ import { timeMarks, type RangeId } from './ranges.ts'
 import { Timeline } from './timeline.tsx'
 import { useRan } from './use-ran.ts'
 
-// Without othrys-vitals there are no readings, but Othrys still knows when its own agents worked here.
 export function RanHere({
   command,
   address,

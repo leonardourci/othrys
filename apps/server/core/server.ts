@@ -32,6 +32,7 @@ import { heldTitan, holdTitan, loadTitan } from './store.ts'
 import { keepNativeHomeClosed } from './native-home.ts'
 import { waitForWork } from './stop-wait.ts'
 import { catchUpSpend } from '#usage/usage.service.ts'
+import { createPageDispatch } from '#workers/page-dispatch.ts'
 import { readChanges } from './event-log.ts'
 import { createDiagnosticRecovery } from '#diagnostics/recovery.ts'
 import { background } from './background.ts'
@@ -46,7 +47,7 @@ import type { SpawnPi } from '#workers/pi.ts'
 import { createServerWorkers } from './server-workers.ts'
 import { type TitanClient, type TitanSubscription, type MountedTitan } from './server-transport.ts'
 import { buildId } from './server-http.ts'
-import { listenIngest } from '#integrations/hooks/socket.ts'
+import { listenIngest } from '#hooks/socket.ts'
 import { healthFacts } from '#diagnostics/health.ts'
 import { DEBUG_LIMIT, DEBUG_MAX } from '#diagnostics/timeline.ts'
 import { TitanError } from '#store/errors.ts'
@@ -238,6 +239,10 @@ export async function mountOwnedTitan({
       return schedule
     }
 
+    const dispatchView = createPageDispatch({
+      titanId,
+      changed: titansChanged,
+    })
     const reconcileAgents = queueReconcile({
       name: 'reconcile agents',
       run: ({ state }) => recovered ? agents.reconcile({ state }) : undefined,
@@ -915,6 +920,7 @@ export async function mountOwnedTitan({
       socket: ingest && socketPath({ titanId }),
       view: () => ({
         drafts: readDrafts({ titanId }),
+        ...dispatchView({ state }),
         state: pageState({
           state,
           interest: {

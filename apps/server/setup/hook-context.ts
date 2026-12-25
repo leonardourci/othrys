@@ -5,7 +5,7 @@ import { withSettings } from '#settings/overlay.ts'
 import { folderColumns } from '#projects/read.ts'
 import { cardStatus } from '#tasks/card-status.ts'
 import { recordContext } from '#titan/file-context.ts'
-import { describeRepoState, readRepoState } from '#integrations/github/repo-state-file.ts'
+import { describeRepoState, readRepoState } from '#github/repo-state-file.ts'
 import { liveTask, rankOf, taskDone } from '#tasks/select.ts'
 
 const CONTEXT_TASKS = 5

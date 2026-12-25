@@ -17,11 +17,11 @@ import { patchView, viewFor } from '#preferences/view.ts'
 import { pickView } from '#settings/settings.ts'
 import type { Card } from '#tasks/model.ts'
 import { useStartUpgrade } from '#web-upgrade/start-upgrade.ts'
-import { useChatDrafts } from '#web-titan/chat-drafts.ts'
-import { TitanComposerSources } from '#web-titan/composer-sources.tsx'
-import { TitanChat } from '#web-titan/titan-chat.tsx'
+import { useChatDrafts } from '#web-chat/chat-drafts.ts'
+import { TitanComposerSources } from '#web-chat/composer-sources.tsx'
+import { TitanChat } from '#web-chat/titan-chat.tsx'
 import { TitanLabel, type TitanIdentity } from '#web-titan/titan-title.tsx'
-import { storageKey } from '#web-titan/outbox.ts'
+import { storageKey } from '#web-chat/outbox.ts'
 import { Oracle } from '#web-oracle/oracle.tsx'
 import { helperForEveryTitan } from '#web-models/save-helper.ts'
 import { ProjectPauseControl, StopEverythingButton, StopEverythingRow, useStopEverything } from '#web-pauses/pause-control.tsx'
@@ -55,19 +55,18 @@ import { useTaskNavigation } from '#web-tasks/task-navigation.ts'
 import { FloatingCards, useBackClosesCard, useFloatingPlaces } from '#web-tasks/floating-cards.tsx'
 import { TaskReferencesProvider } from '#web-tasks/task-reference.tsx'
 import { useTaskReferences } from '#web-tasks/task-references.ts'
-import { useInstallationPending } from '#web-workers/dispatch-resource.ts'
 import { useCallback,useDeferredValue,useEffect,useLayoutEffect,useMemo,useRef,useState } from 'react'
 import { useTitan } from './connection.ts'
 import { useTitanEdits } from './titan-edits.ts'
 import { SortGroup, movedOrder, type SortMove } from '#web-shared/ui/sortable.tsx'
 import { PolisBar, titanWaiting } from './polis-bar.tsx'
+import { polisAnchor } from '#web-poleis/polis-section.tsx'
 import { OtherTitanMenu } from './titan-menu.tsx'
 import { shortcutLabel } from '#web-shared/shortcuts.ts'
 import { SortableMenuItem } from '#web-shared/ui/sortable-chip.tsx'
 import { useTouch } from '#web-shared/screen.ts'
 import { NewMenu } from './new-menu.tsx'
 import { DEFAULT_POLIS } from '#memory/owner-polis.ts'
-import { lookCommand } from './polis-looks.tsx'
 import { useNavHidden } from './nav-visibility.ts'
 import { onWorkspaceTarget, openWorkspaceTarget, type WorkspaceTarget } from './workspace-target.ts'
 import { WaitingCount } from '#web-shared/ui/waiting-count.tsx'
@@ -124,7 +123,6 @@ export function TitanView({
     },
     [titan.viewKey],
   )
-  const installationPending = useInstallationPending()
   const projectPending = useProjectIntents({ command })
   const restoreKey = storageKey({
     key: 'restore',
@@ -1230,19 +1228,10 @@ export function TitanView({
                 <StopEverythingButton {...stopEverything} paused={paused} connected={connected} />
               )}
               stopped={phone && paused}
-              changeLooks={({
-                polis,
-                icon,
-                color,
-              }) => {
-                command(lookCommand({
-                  polis,
-                  look: {
-                    icon,
-                    color,
-                  },
-                })).catch((error: Error) => notify({ text: error.message }))
-              }}
+              openSettings={({ polis }) => settings.openSection({
+                id: POLEIS_SECTION,
+                anchor: polisAnchor({ polis }),
+              })}
               create={(
                 <NewMenu
                   titans={edits.titans}
@@ -1307,7 +1296,6 @@ export function TitanView({
           <PendingStatus
             intents={[
               ...titan.intents,
-              ...installationPending,
               ...projectPending,
             ]}
           />

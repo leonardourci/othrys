@@ -27,9 +27,11 @@ function MachinesLabel({ hot }: { hot: boolean }) {
 
 export function UsageWindow({
   command,
+  connected,
   openCard,
 }: {
   command: Command
+  connected: boolean
   openCard({
     titanId,
     id,
@@ -58,6 +60,7 @@ export function UsageWindow({
 
   const accounts = useAccounts({
     command,
+    connected,
     active: open,
   })
 
@@ -140,7 +143,7 @@ export function UsageWindow({
             openRow={openRow}
             leave={() => setOpened(undefined)}
           />
-        ) : <AccountsTab command={command} accounts={accounts} />}
+        ) : <AccountsTab command={command} connected={connected} accounts={accounts} />}
       </div>
     </Dialog>
   )

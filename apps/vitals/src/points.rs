@@ -8,7 +8,6 @@ use serde::Serialize;
 
 pub const MOST: u32 = 2_000;
 
-/// A span as at most so many points on an even grid. The facts count every minute.
 #[derive(Debug, Default, Serialize)]
 pub struct Points {
     pub points: Vec<Point>,
@@ -71,16 +70,16 @@ pub fn of(
     let mut answer = Points::default();
     let mut together: Vec<Minute> = Vec::new();
     let mut last_hot = None;
-    for minute_read in minutes {
-        answer.count_heat(&minute_read, &mut last_hot);
+    for minute in minutes {
+        answer.count_heat(&minute, &mut last_hot);
         let begins_another = together
             .first()
-            .is_some_and(|first| grid(first.at) != grid(minute_read.at));
+            .is_some_and(|first| grid(first.at) != grid(minute.at));
         if begins_another {
             answer.points.push(point(grid(together[0].at), &together));
             together.clear();
         }
-        together.push(minute_read);
+        together.push(minute);
     }
     if let Some(first) = together.first() {
         answer.points.push(point(grid(first.at), &together));

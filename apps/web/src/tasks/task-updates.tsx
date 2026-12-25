@@ -5,8 +5,8 @@ import type { Command } from '#web-app/connection.ts'
 import { groupUpdates, taskTimeline, updateLayout } from './task-updates.ts'
 import { UpdateRow } from './update-rows.tsx'
 import { useCardUpdates } from './use-card-updates.ts'
-import { TouchSelectionLayer } from '#web-titan/touch-selection-layer.tsx'
-import { useOwnSelectionEnabled } from '#web-titan/touch-selection.ts'
+import { TouchSelectionLayer } from '#web-chat/touch-selection-layer.tsx'
+import { useOwnSelectionEnabled } from '#web-chat/touch-selection.ts'
 
 const updateOf = ({ target }: { target: Element }) => target.closest('[data-update]')
 

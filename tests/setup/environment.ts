@@ -110,6 +110,7 @@ Object.assign(
       'pi',
     ),
     OTHRYS_TEST_SCRATCH: root,
+    OTHRYS_TEMP_ROOT: root,
     OTHRYS_GH: 'false',
     GIT_CONFIG_NOSYSTEM: '1',
     GIT_CONFIG_GLOBAL: join(
