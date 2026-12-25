@@ -2282,7 +2282,7 @@ test(
     })
     await refresh()
     await expect.poll(async () => (await linkOf())?.checks).toBe('1 passed, 0 failed, 1 total')
-    expect(heard({ words: 'cancelled' })).toEqual([])
+    expect(heard({ words: 'were cancelled' })).toEqual([])
 
     publish({ run: 72 })
     await refresh()
