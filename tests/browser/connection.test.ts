@@ -6,6 +6,7 @@ import { openTitan } from './page.ts'
 const HEARTBEAT_MS = 3_000
 const COMMAND_TIMEOUT_MS = 60_000
 const SILENT_LINE_MS = 15_000
+const STANDSTILL_MS = 9_000
 
 let othrys: Othrys
 
@@ -137,6 +138,57 @@ test(
       check: () => Object.values(othrys.home().scopes[titan.id]?.state.cards ?? {})
         .some(card => card.title === 'Saved slowly'),
     })
+  },
+)
+
+test(
+  'a server that stands still for nine seconds and then answers keeps its connection and shows no connection line',
+  async () => {
+    const titan = await othrys.titan()
+    const held: (() => void)[] = []
+    let standing = false
+    let sockets = 0
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      beforeLoad: async ({ page }) => {
+        await page.clock.install()
+        await page.routeWebSocket(
+          /\/ws(\?|$)/,
+          socket => {
+            sockets++
+            const server = socket.connectToServer()
+            server.onMessage(message => {
+              if (standing) {
+                held.push(() => socket.send(message))
+              } else {
+                socket.send(message)
+              }
+            })
+          },
+        )
+      },
+    })
+    await replyBox({ page }).waitFor()
+    standing = true
+
+    for (let waited = 0; waited < STANDSTILL_MS; waited += HEARTBEAT_MS) {
+      await page.clock.fastForward(HEARTBEAT_MS)
+    }
+
+    await until({
+      what: 'the server to answer the pings it held back',
+      check: () => held.length >= STANDSTILL_MS / HEARTBEAT_MS,
+    })
+    standing = false
+
+    for (const release of held) {
+      release()
+    }
+
+    await page.clock.fastForward(HEARTBEAT_MS)
+    expect(await connectionLines({ page }).count()).toBe(0)
+    expect(sockets).toBe(1)
   },
 )
 

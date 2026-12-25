@@ -422,6 +422,7 @@ test(
       'PATH',
       `${bin}:${process.env.PATH}`,
     )
+    const command = client.commandFor({ id: primary.id })
     const errors: string[] = []
     const unsubscribe = client.subscribe(() => errors.push(client.snapshot().error))
 
@@ -430,7 +431,7 @@ test(
         what: 'the Titan to connect',
         check: () => !!client.snapshot().connected,
       })
-      client.snapshot().command({
+      command({
         name: 'setup',
         args: ['check'],
       })
@@ -441,7 +442,7 @@ test(
       })
       const restarted = othrys.restart()
       const text = 'Sent while Othrys was closing'
-      const sent = client.snapshot().command({
+      const sent = command({
         name: 'titan',
         args: [
           'send',
