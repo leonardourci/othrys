@@ -109,7 +109,6 @@ function recordRefusedInput({
   })
 }
 
-// Work an owner pause stopped belongs to that pause until it ends; then the account's next try takes it over.
 export function leaveWorkToAccount({
   writer,
   card,
