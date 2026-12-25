@@ -478,14 +478,19 @@ test(
 )
 
 test(
-  'a change of the vitals program waits for its jobs on every system',
+  'a change of the vitals program waits for its jobs on every system but the one that runs only on main',
   () => {
     const { checks } = select({
       config,
       paths: ['apps/vitals/src/main.rs'],
     })
-    const { runner } = readWorkflow({ file: 'vitals.yml' }).jobs.checks.strategy.matrix
-    expect(checks).toEqual(expect.arrayContaining(runner.map((name: string) => `Vitals on ${name}`)))
+    const {
+      runner,
+      exclude: [onlyOnMain],
+    } = readWorkflow({ file: 'vitals.yml' }).jobs.checks.strategy.matrix
+    const onPullRequests = runner.filter((name: string) => !onlyOnMain.runner.includes(`'${name}'`))
+    expect(onPullRequests).toHaveLength(runner.length - 1)
+    expect(checks.filter(check => check.startsWith('Vitals on '))).toEqual(onPullRequests.map((name: string) => `Vitals on ${name}`))
   },
 )
 
