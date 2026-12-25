@@ -8,6 +8,7 @@ import { AccountAddRow } from './account-add-row.tsx'
 import { AccountRow } from './account-row.tsx'
 import type { PageAccount } from '#usage/usage.service.ts'
 import { AccountStatus } from './account-status.tsx'
+import { showsWindows } from './account-windows.tsx'
 import { useAccountWrites } from './account-writes.ts'
 import { DraggableChip } from './chip-drag.tsx'
 import { useAccountReadings } from './use-account-readings.ts'
@@ -39,6 +40,8 @@ export function AccountsSection({
   const accounts = readings?.error ? undefined : readings?.list
   const empty = accounts?.length === 0
   const adding = newId !== undefined
+  const hasStatus = ({ account }: { account: PageAccount }) =>
+    !accountDetails || !showsWindows({ account })
   const arrived = adding && accounts?.some(account => account.name.endsWith(`:${newId}`))
 
   if (arrived) {
@@ -76,7 +79,7 @@ export function AccountsSection({
                 folder: account.folder,
               }}
               writes={writes}
-              status={<AccountStatus account={account} />}
+              status={hasStatus({ account }) && <AccountStatus account={account} />}
               notify={notify}
               nameChip={({ chip }) => (
                 <DraggableChip
