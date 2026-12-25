@@ -198,7 +198,8 @@ A month has 43,200 minutes, more than any screen can draw. With `points=300` (`-
       "minutes": 5,
       "cores": { "total": 15, "inUse": 7.5, "most": 10.2 },
       "heat": { "celsius": 92.9, "mostCelsius": 101.0, "hotMinutes": 2 },
-      "memory": { "totalBytes": 51539607552, "usedBytes": 35060170752 }
+      "memory": { "totalBytes": 51539607552, "usedBytes": 35060170752 },
+      "disk": { "totalBytes": 994610155520, "usedBytes": 780971494848 }
     }
   ],
   "hottest": { "at": "2026-12-24T19:09:00Z", "celsius": 101.0 },
@@ -207,11 +208,11 @@ A month has 43,200 minutes, more than any screen can draw. With `points=300` (`-
 }
 ```
 
-Points lie on an even grid that starts at `from`, and each covers the same number of whole minutes. `minutes` says how many of them were watched; a stretch that nobody watched has no point. `inUse`, `celsius` and `usedBytes` are averages of the minutes in it, and `most` and `mostCelsius` the highest minute. `hotMinutes` is `null` when the computer has no word for heat.
+Points lie on an even grid that starts at `from`, and each covers the same number of whole minutes. `minutes` says how many of them were watched; a stretch that nobody watched has no point. `inUse`, `celsius` and the memory in use are averages of the minutes in it, `most` and `mostCelsius` the highest minute, and `disk` is the last one. `hotMinutes` is `null` when the computer has no word for heat.
 
 `hottest` and `hot` count every minute of the span, so they do not depend on how many points you ask for. `times` is how often heat began, and a pause begins a new time. `since` is the first minute this computer has at all.
 
-**Days older than 30** are kept for ever as one line for each hour, with the same fields as a point. They are in `points` and in the table of `history`, but not in `minutes`. A span that reaches one of these days has points of at least an hour, on whole hours; `hottest.at` and `hot.first` then name the hour, and hours in a row that were hot count as one time. `keepMinutesDays` in the settings changes the 30.
+**Days older than 30** are kept for ever as one line for each hour, with the same fields as a point; battery and program names end with the minutes. They are in `points` and in the table of `history`, but not in `minutes`. A span that reaches one of these days has points of at least an hour, on whole hours; `hottest.at` and `hot.first` then name the hour, and hours in a row that were hot count as one time. `keepMinutesDays` in the settings changes the 30.
 
 What the computer does not say is `null`. A later version may add fields. Renaming or removing one means new addresses under `/v2`, so what you build on `/v1` keeps working.
 

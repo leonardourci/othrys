@@ -21,6 +21,10 @@
       "memory": {
         "totalBytes": 51539607552,
         "usedBytes": 35060170752
+      },
+      "disk": {
+        "totalBytes": 994610155520,
+        "usedBytes": 780971494848
       }
     },
     {
@@ -39,6 +43,10 @@
       "memory": {
         "totalBytes": 51539607552,
         "usedBytes": 34201269043
+      },
+      "disk": {
+        "totalBytes": 994610155520,
+        "usedBytes": 781076352448
       }
     },
     {
@@ -57,6 +65,10 @@
       "memory": {
         "totalBytes": 51539607552,
         "usedBytes": 36953990758
+      },
+      "disk": {
+        "totalBytes": 994610155520,
+        "usedBytes": 781181210048
       }
     },
     {
@@ -75,6 +87,10 @@
       "memory": {
         "totalBytes": 51539607552,
         "usedBytes": 37407532646
+      },
+      "disk": {
+        "totalBytes": 994610155520,
+        "usedBytes": 781286067648
       }
     },
     {
@@ -93,6 +109,10 @@
       "memory": {
         "totalBytes": 51539607552,
         "usedBytes": 39037259776
+      },
+      "disk": {
+        "totalBytes": 994610155520,
+        "usedBytes": 781390925248
       }
     },
     {
@@ -111,6 +131,10 @@
       "memory": {
         "totalBytes": 51539607552,
         "usedBytes": 35131726233
+      },
+      "disk": {
+        "totalBytes": 994610155520,
+        "usedBytes": 781495782848
       }
     },
     {
@@ -129,6 +153,10 @@
       "memory": {
         "totalBytes": 51539607552,
         "usedBytes": 38209326284
+      },
+      "disk": {
+        "totalBytes": 994610155520,
+        "usedBytes": 781600640448
       }
     },
     {
@@ -147,6 +175,10 @@
       "memory": {
         "totalBytes": 51539607552,
         "usedBytes": 37888498073
+      },
+      "disk": {
+        "totalBytes": 994610155520,
+        "usedBytes": 781705498048
       }
     },
     {
@@ -165,6 +197,10 @@
       "memory": {
         "totalBytes": 51539607552,
         "usedBytes": 37091082240
+      },
+      "disk": {
+        "totalBytes": 994610155520,
+        "usedBytes": 781810355648
       }
     },
     {
@@ -183,6 +219,10 @@
       "memory": {
         "totalBytes": 51539607552,
         "usedBytes": 36955661926
+      },
+      "disk": {
+        "totalBytes": 994610155520,
+        "usedBytes": 781915213248
       }
     },
     {
@@ -201,6 +241,10 @@
       "memory": {
         "totalBytes": 51539607552,
         "usedBytes": 36615544832
+      },
+      "disk": {
+        "totalBytes": 994610155520,
+        "usedBytes": 782020070848
       }
     },
     {
@@ -219,6 +263,10 @@
       "memory": {
         "totalBytes": 51539607552,
         "usedBytes": 38369276723
+      },
+      "disk": {
+        "totalBytes": 994610155520,
+        "usedBytes": 782124928448
       }
     },
     {
@@ -237,6 +285,10 @@
       "memory": {
         "totalBytes": 51539607552,
         "usedBytes": 37009234329
+      },
+      "disk": {
+        "totalBytes": 994610155520,
+        "usedBytes": 782229786048
       }
     },
     {
@@ -255,6 +307,10 @@
       "memory": {
         "totalBytes": 51539607552,
         "usedBytes": 40309260288
+      },
+      "disk": {
+        "totalBytes": 994610155520,
+        "usedBytes": 782334643648
       }
     },
     {
@@ -273,6 +329,10 @@
       "memory": {
         "totalBytes": 51539607552,
         "usedBytes": 39205620940
+      },
+      "disk": {
+        "totalBytes": 994610155520,
+        "usedBytes": 782439501248
       }
     },
     {
@@ -291,6 +351,10 @@
       "memory": {
         "totalBytes": 51539607552,
         "usedBytes": 35202007040
+      },
+      "disk": {
+        "totalBytes": 994610155520,
+        "usedBytes": 782544358848
       }
     },
     {
@@ -309,6 +373,10 @@
       "memory": {
         "totalBytes": 51539607552,
         "usedBytes": 35270554419
+      },
+      "disk": {
+        "totalBytes": 994610155520,
+        "usedBytes": 782649216448
       }
     },
     {
@@ -327,6 +395,10 @@
       "memory": {
         "totalBytes": 51539607552,
         "usedBytes": 37004656640
+      },
+      "disk": {
+        "totalBytes": 994610155520,
+        "usedBytes": 782754074048
       }
     },
     {
@@ -345,6 +417,10 @@
       "memory": {
         "totalBytes": 51539607552,
         "usedBytes": 39599639756
+      },
+      "disk": {
+        "totalBytes": 994610155520,
+        "usedBytes": 782858931648
       }
     },
     {
@@ -363,6 +439,10 @@
       "memory": {
         "totalBytes": 51539607552,
         "usedBytes": 35960697651
+      },
+      "disk": {
+        "totalBytes": 994610155520,
+        "usedBytes": 782963789248
       }
     },
     {
@@ -381,6 +461,10 @@
       "memory": {
         "totalBytes": 51539607552,
         "usedBytes": 38732434636
+      },
+      "disk": {
+        "totalBytes": 994610155520,
+        "usedBytes": 783068646848
       }
     },
     {
@@ -399,6 +483,10 @@
       "memory": {
         "totalBytes": 51539607552,
         "usedBytes": 37284302028
+      },
+      "disk": {
+        "totalBytes": 994610155520,
+        "usedBytes": 783173504448
       }
     },
     {
@@ -417,6 +505,10 @@
       "memory": {
         "totalBytes": 51539607552,
         "usedBytes": 38717050060
+      },
+      "disk": {
+        "totalBytes": 994610155520,
+        "usedBytes": 783278362048
       }
     },
     {
@@ -435,6 +527,10 @@
       "memory": {
         "totalBytes": 51539607552,
         "usedBytes": 36264552038
+      },
+      "disk": {
+        "totalBytes": 994610155520,
+        "usedBytes": 783383219648
       }
     }
   ],
