@@ -1,6 +1,7 @@
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import type { Page } from 'playwright-core'
 import { logsDir } from '#core/diagnostics.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
@@ -960,6 +961,265 @@ test(
       'group',
       { name: 'Which model on codex:test?' },
     ).waitFor()
+  },
+)
+
+const claudeLevel = ({ models }: { models: string[] }) => ({
+  effort: 'medium',
+  models: models.map(model => ({
+    harness: 'claude' as const,
+    model,
+  })),
+})
+
+const setLevels = ({
+  hard,
+  simple,
+}: {
+  hard: string[]
+  simple?: string[]
+}) => editSettings({
+  change: ({ document }) => {
+    document.dispatch.levels = {
+      ...document.dispatch.levels,
+      hard: claudeLevel({ models: hard }),
+    }
+
+    if (simple) {
+      document.dispatch.levels.simple = claudeLevel({ models: simple })
+    }
+  },
+})
+
+const modelsIn = ({ level }: { level: 'hard' | 'simple' }) => {
+  const saved = savedSettings().dispatch.levels?.[level]
+
+  return saved?.models.map(({ model }) => model).join()
+}
+
+const openLevels = async ({
+  levels,
+  beforeLoad,
+}: {
+  levels: Parameters<typeof setLevels>[0]
+  beforeLoad?({ page }: { page: Page }): Promise<void>
+}) => {
+  const titan = await othrys.titan()
+  const { dispatch } = savedSettings()
+  onTestFinished(() => editSettings({
+    change: ({ document }) => {
+      document.dispatch = dispatch
+    },
+  }))
+  setLevels(levels)
+  const page = await openTitan({
+    port: othrys.port(),
+    titanId: titan.id,
+    viewport: {
+      width: 1280,
+      height: 1000,
+    },
+    reducedMotion: true,
+    beforeLoad,
+  })
+  onTestFinished(() => page.close())
+  await page.goto(`http://127.0.0.1:${othrys.port()}/settings/accounts/`)
+
+  return {
+    page,
+    chip: ({
+      level,
+      model,
+    }: {
+      level: 'hard' | 'simple'
+      model: string
+    }) => page.locator(`#settings-models .level-row[data-level="${level}"] .model-chip[data-model="${model}"]`),
+    says: ({ text }: { text: string }) => page.getByText(text).filter({ visible: true })
+      .first()
+      .waitFor(),
+  }
+}
+
+test(
+  'a model removed on a page that has not heard of a change to its level is the one that goes, and one already gone changes nothing and says so',
+  async () => {
+    let hearsChanges = true
+    const {
+      chip,
+      says,
+    } = await openLevels({
+      levels: {
+        hard: [
+          'opus',
+          'sonnet',
+        ],
+      },
+      beforeLoad: async ({ page }) => {
+        await page.routeWebSocket(
+          /\/ws(\?|$)/,
+          socket => {
+            const server = socket.connectToServer()
+            server.onMessage(message => {
+              if (hearsChanges || JSON.parse(String(message)).type !== 'home.delta') {
+                socket.send(message)
+              }
+            })
+          },
+        )
+      },
+    })
+    const remove = ({ model }: { model: string }) => chip({
+      level: 'hard',
+      model,
+    }).getByRole(
+      'button',
+      { name: /^Remove / },
+    )
+      .click()
+    await chip({
+      level: 'hard',
+      model: 'opus',
+    }).waitFor()
+    hearsChanges = false
+
+    setLevels({
+      hard: [
+        'haiku',
+        'sonnet',
+      ],
+    })
+    await remove({ model: 'opus' })
+    await says({ text: 'opus is no longer in hard' })
+    expect(modelsIn({ level: 'hard' })).toBe('haiku,sonnet')
+
+    setLevels({
+      hard: [
+        'sonnet',
+        'opus',
+        'haiku',
+      ],
+    })
+    await remove({ model: 'haiku' })
+    await until({
+      what: 'the removed model to leave the level',
+      check: () => modelsIn({ level: 'hard' }) === 'sonnet,opus',
+    })
+  },
+)
+
+test(
+  'a model dragged while its level changes is the one that lands, and one taken away meanwhile changes nothing and says so',
+  async () => {
+    const {
+      page,
+      chip,
+      says,
+    } = await openLevels({
+      levels: {
+        hard: [
+          'opus',
+          'sonnet',
+        ],
+        simple: ['haiku'],
+      },
+    })
+
+    const pointOn = async ({
+      level,
+      model,
+    }: {
+      level: 'hard' | 'simple'
+      model: string
+    }) => {
+      const box = await chip({
+        level,
+        model,
+      }).boundingBox()
+
+      if (!box) {
+        throw new Error(`${model} must be laid out in ${level}`)
+      }
+
+      return {
+        x: box.x + 8,
+        y: box.y + box.height / 2,
+      }
+    }
+
+    const lift = async ({ model }: { model: string }) => {
+      const {
+        x,
+        y,
+      } = await pointOn({
+        level: 'hard',
+        model,
+      })
+      await page.mouse.move(
+        x,
+        y,
+      )
+      await page.mouse.down()
+      await page.mouse.move(
+        x + 12,
+        y,
+        { steps: 3 },
+      )
+    }
+
+    const dropBeforeHaiku = async () => {
+      const {
+        x,
+        y,
+      } = await pointOn({
+        level: 'simple',
+        model: 'haiku',
+      })
+      await page.mouse.move(
+        x,
+        y,
+        { steps: 5 },
+      )
+      await page.locator('[data-drop-before]').filter({ has: page.locator('[data-model="haiku"]') })
+        .waitFor()
+      await page.mouse.up()
+    }
+
+    await chip({
+      level: 'simple',
+      model: 'haiku',
+    }).waitFor()
+    await lift({ model: 'opus' })
+    setLevels({
+      hard: [
+        'fable',
+        'sonnet',
+        'opus',
+      ],
+    })
+    await chip({
+      level: 'hard',
+      model: 'fable',
+    }).waitFor()
+    await dropBeforeHaiku()
+    await until({
+      what: 'the dragged model to land in the other level',
+      check: () => modelsIn({ level: 'simple' }) === 'opus,haiku' && modelsIn({ level: 'hard' }) === 'fable,sonnet',
+    })
+
+    await chip({
+      level: 'hard',
+      model: 'opus',
+    }).waitFor({ state: 'detached' })
+    await lift({ model: 'sonnet' })
+    setLevels({ hard: ['fable'] })
+    await chip({
+      level: 'hard',
+      model: 'sonnet',
+    }).waitFor({ state: 'detached' })
+    await dropBeforeHaiku()
+    await says({ text: 'sonnet is no longer in hard' })
+    expect(modelsIn({ level: 'simple' })).toBe('opus,haiku')
+    expect(modelsIn({ level: 'hard' })).toBe('fable')
   },
 )
 
