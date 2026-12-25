@@ -1,5 +1,5 @@
 import { appendFileSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { BROWSER_FOLDER, fileOf, tests } from './test-files.ts'
+import { fileOf, isBrowserTest, tests } from './test-files.ts'
 
 type FileReport = {
   name: string
@@ -20,7 +20,6 @@ type PartReport = {
 
 const DURATIONS = 'tests/durations.json'
 const EVERYTHING = 'all'
-const BROWSER_TESTS = `tests/${BROWSER_FOLDER}`
 const PART_SECONDS = 360
 const INTEGRATION_FILES_AT_ONCE = 2
 const MS_PER_SECOND = 1000
@@ -57,7 +56,7 @@ const plan = ({ selected }: { selected: string }) => {
   const secondsOf = ({ file }: { file: string }) => {
     const seconds = known[file] ?? usual
 
-    return file.startsWith(BROWSER_TESTS) ? seconds : seconds / INTEGRATION_FILES_AT_ONCE
+    return isBrowserTest({ file }) ? seconds : seconds / INTEGRATION_FILES_AT_ONCE
   }
 
   const total = sum({ numbers: files.map(file => secondsOf({ file })) })

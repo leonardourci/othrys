@@ -189,12 +189,10 @@
   },
   "testLayout": {
     "specs": [
-      "tests/*.test.ts",
-      "tests/browser/*.test.ts"
+      "tests/!(setup)/*.test.ts"
     ],
     "helpers": [
-      "tests/setup/**",
-      "tests/browser/!(*.test).ts"
+      "tests/setup/**"
     ]
   },
   "agentTimeoutMinutes": 45,

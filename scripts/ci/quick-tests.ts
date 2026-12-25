@@ -7,7 +7,7 @@ const TYPES_ONLY = '--types'
 const SECONDS_BETWEEN_CHECKS = '60'
 const WAIT_TRIES = 10
 const PAUSE_MS = 2000
-const TEST_FILE = /^tests\/(?:browser\/)?[^/\s]+\.test\.ts$/
+const TEST_FILE = /^tests\/\S+\.test\.ts$/
 const RUN_URL = /\/actions\/runs\/(\d+)/
 
 const fail = ({ message }: { message: string }): never => {
@@ -38,7 +38,7 @@ const files = typesOnly ? [] : args
 const unknown = files.filter(file => !TEST_FILE.test(file) || !existsSync(file))
 
 if (args.length === 0 || unknown.length > 0) {
-  fail({ message: `Name test files, such as tests/chat.test.ts, or give only ${TYPES_ONLY}. Not a test file: ${unknown.join(', ') || 'none given'}` })
+  fail({ message: `Name test files, such as tests/chat/chat.test.ts, or give only ${TYPES_ONLY}. Not a test file: ${unknown.join(', ') || 'none given'}` })
 }
 
 const branch = git({

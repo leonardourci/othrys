@@ -39,5 +39,5 @@ description: Add or change a diagnostic log line in the Othrys server, in the pa
 
 - [ ] Do the action once, then read the line with `jq` as the page shows. Read every field for private text.
 - [ ] Make the action fail once and check that the line names the cause without the message.
-- [ ] Add or extend a test in `tests/observability.test.ts`, or in the program's own tests, that fails without the line.
+- [ ] Add or extend a test in `tests/diagnostics/observability.test.ts`, or in the program's own tests, that fails without the line.
 - [ ] Update [Logging](../../../docs/logging.md) when a rule changed, and [Diagnostic logs](../../../docs/development.md#diagnostic-logs) when what a line measures did.
