@@ -220,11 +220,11 @@ test(
     }
 
     await row.waitFor({ state: 'detached' })
+    // KEEP: a second save would be sent only after the held read is answered; the sign-in command of a reopened form is answered after anything already sent.
     await usage.getByRole(
       'button',
       { name: 'Add account' },
     ).click()
-    // KEEP: a second save would wait for the held read; this answer comes after it was sent.
     await row.getByLabel('Home folder').fill(folder)
     await row.getByText(`CLAUDE_CONFIG_DIR=${folder} claude auth login`).waitFor()
     expect(saves).toBe(1)
