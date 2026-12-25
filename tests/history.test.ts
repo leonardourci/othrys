@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { WORKER_RESUME } from '#workers/host.ts'
 import { loadTitan } from '#core/store.ts'
 import { EventIndex, type IndexedEvent } from '#core/event-index.ts'
-import { readEvents } from '#core/event-log.ts'
+import { followEventFacts, readEvents, scanEventFacts } from '#core/event-log.ts'
 import { nativeHome } from '#core/native-home.ts'
 import { type NativeFact } from '#core/native-state.ts'
 import { appendFileSync, readFileSync } from 'node:fs'
@@ -272,6 +272,90 @@ test(
       5,
       6,
     ])
+  },
+)
+
+test(
+  'a follower reads each event once',
+  async () => {
+    const titan = await othrys.titan()
+    const create = ({ key }: { key: string }) => titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        key,
+        '--key',
+        key,
+      ],
+    })
+    const selection = {
+      titanId: titan.id,
+      types: [
+        'task.created',
+        'task.brief',
+      ],
+    }
+    const ids = ({ events }: { events: { id: string }[] }) => events.map(({ id }) => id)
+    await create({ key: 'first' })
+    const follow = followEventFacts(selection)
+    const before = follow()
+    expect(before.restarted).toBe(true)
+    expect(ids(before)).toEqual(ids({ events: scanEventFacts(selection) }))
+
+    await create({ key: 'second' })
+    const after = follow()
+    expect(after.restarted).toBe(false)
+    expect(after.events).toHaveLength(1)
+    expect(ids({
+      events: [
+        ...before.events,
+        ...after.events,
+      ],
+    }))
+      .toEqual(ids({ events: scanEventFacts(selection) }))
+    expect(follow()).toEqual({
+      events: [],
+      restarted: false,
+    })
+  },
+)
+
+test(
+  'an event filed among older ones is noticed',
+  () => {
+    const index = new EventIndex()
+    const types = ['task.brief']
+    const add = ({ seq }: { seq: number }) => index.addFirstCopy({
+      row: {
+        head: {
+          id: `event-${seq}`,
+          seq,
+          at: '2026-12-25T07:00:00Z',
+          actor: 'titan',
+          cardId: 'task',
+          type: 'task.brief',
+        },
+        entry: {},
+        scope: 'task',
+        departure: false,
+        precedence: 0,
+      } as unknown as IndexedEvent,
+    })
+    add({ seq: 1 })
+    add({ seq: 3 })
+    const read = index.progress({ types })
+    const countAgain = () => index.progress({
+      types,
+      seq: read.through,
+    }).count
+
+    add({ seq: 4 })
+    expect(countAgain()).toBe(read.count)
+
+    add({ seq: 2 })
+    expect(countAgain()).toBe(read.count + 1)
   },
 )
 

@@ -296,6 +296,37 @@ export class EventIndex {
     }
   }
 
+  progress({
+    types,
+    seq = Infinity,
+  }: {
+    types: string[]
+    seq?: number
+  }): {
+    count: number
+    through: number
+  } {
+    const lists = types.map(type => this.lists.get(`type:${type}`)?.sorted() ?? [])
+
+    return {
+      count: lists.reduce(
+        (
+          sum,
+          list,
+        ) => sum + firstIndexAtOrAfterSeq({
+          list,
+          seq: seq + 1,
+          eventOf: headOf,
+        }),
+        0,
+      ),
+      through: Math.max(
+        0,
+        ...lists.map(list => list.at(-1)?.head.seq ?? 0),
+      ),
+    }
+  }
+
   private mentionsOf({ card }: { card: string }): IndexedEvent[] {
     const known = this.mentioned.get(card) ?? {
       checked: 0,
