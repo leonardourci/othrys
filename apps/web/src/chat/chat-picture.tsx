@@ -1,11 +1,11 @@
 import { useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { ImageViewer } from './attached-image.tsx'
-import { ChatConnectedContext, type ChatPlace, type Picture } from './chat-pictures.ts'
+import type { Picture } from './chat-pictures.ts'
+import { ChatConnectedContext, SECOND_LOOK_MS, type ChatPlace } from './home-route.ts'
 import { homeFileSource } from './home-file-source.ts'
 import { Sourced } from './sourced.tsx'
 
-const SECOND_LOOK_MS = 4000
 const missing = new Set<string>()
 const listeners = new Set<() => void>()
 
@@ -42,7 +42,6 @@ function lookAgain({ src }: { src: string }) {
   image.src = src
 }
 
-// An agent may write a path a moment before its file is there.
 function MissingPicture({
   src,
   source,
