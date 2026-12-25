@@ -26,6 +26,7 @@ export interface DocumentEntry extends Partial<Found> {
   title: string
   titan?: string
   project?: string
+  task?: string
   date: string
   drawing?: {
     titan: string
@@ -167,6 +168,7 @@ function* drawingSteps(): Generator<void, Filed[]> {
           title,
           titan,
           project: card.project ?? undefined,
+          task: card.title,
           date: dayOf({ time: changed }),
           changed,
           drawing: {
@@ -282,6 +284,7 @@ export async function listDocuments({
       title,
       titan,
       project,
+      task,
       date,
       drawing,
       titleRanges,
@@ -291,6 +294,7 @@ export async function listDocuments({
       title,
       titan,
       project,
+      task,
       date,
       drawing,
       titleRanges,

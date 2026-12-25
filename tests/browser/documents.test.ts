@@ -1358,6 +1358,10 @@ test(
     })).toEqual(['Three ways to sort'])
     expect(await found({
       polis: 'mine',
+      query: 'birch shelf',
+    })).toEqual(['Three ways to sort'])
+    expect(await found({
+      polis: 'mine',
       query: 'walnut',
     })).toEqual([])
     expect(await found({
@@ -1369,7 +1373,7 @@ test(
 )
 
 test(
-  'a drawing found in the Documents opens on its task',
+  'a drawing found in the Documents names its task and opens on it',
   async () => {
     const mine = await polisWithDrawing({ title: 'Two shop windows' })
     const {
@@ -1379,10 +1383,12 @@ test(
     } = await openDocuments({ titanId: mine.id })
     await field.fill('two shop')
     await expect.poll(() => list.getByRole('listitem').count()).toBe(1)
-    await list.getByRole(
+    const row = list.getByRole(
       'button',
       { name: 'Two shop windows' },
-    ).click()
+    )
+    expect(await row.innerText()).toContain('Sort the shelf')
+    await row.click()
     const drawing = page.getByRole(
       'region',
       { name: 'Drawing Two shop windows' },

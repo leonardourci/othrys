@@ -251,7 +251,13 @@ export function SettingsJson({
           key: SETTINGS_TEXT,
           value: next,
         })
-        show({ next })
+
+        if (field.current && field.current.value !== typed) {
+          unsaved = field.current.value
+          setSaved(next)
+        } else {
+          show({ next })
+        }
       }
     } catch (failure) {
       const {

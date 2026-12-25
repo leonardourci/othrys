@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { Command } from '#web-connection/connection.ts'
+import { accountLabel } from '#workers/account-choice.ts'
 import type { Candidate, Harness } from '#workers/dispatch-config.ts'
 import { LEVELS, type LevelName } from '#workers/levels.ts'
 import { ICON_SIZE } from '#web-shared/icons.tsx'
@@ -21,11 +22,13 @@ interface AccountDrop {
 
 function AccountDropMenu({
   drop,
+  accountName,
   command,
   add,
   close,
 }: {
   drop: AccountDrop
+  accountName: string
   command: Command
   add({ candidate }: { candidate: Candidate }): void
   close(): void
@@ -51,10 +54,10 @@ function AccountDropMenu({
       ref={menu}
       className="account-drop flex flex-col gap-0.5 rounded-control border border-line bg-surface p-1.5 shadow-menu"
       role="group"
-      aria-label={`Which model on ${drop.account}?`}
+      aria-label={`Which model on ${accountName}?`}
     >
       <span className="flex items-center justify-between px-1.75 pt-1">
-        <span className="eyebrow">Which model on {drop.account}?</span>
+        <span className="eyebrow">Which model on {accountName}?</span>
         <IconButton
           size="small"
           icon="close"
@@ -164,6 +167,10 @@ export function AccountsAndLevels({
                   <AccountDropMenu
                     key={accountDrop.account}
                     drop={accountDrop}
+                    accountName={accountLabel({
+                      name: accountDrop.account,
+                      account: levels.effective?.accounts[accountDrop.account],
+                    })}
                     command={command}
                     close={() => setAccountDrop(undefined)}
                     add={({ candidate }) => void levels.editModels({

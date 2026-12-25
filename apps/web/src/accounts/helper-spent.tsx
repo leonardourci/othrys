@@ -2,6 +2,7 @@ import { tokens } from './usage.tsx'
 
 interface HelperAccount {
   name: string
+  label: string
   tokens: number
   cost?: number
   models: {
@@ -44,7 +45,7 @@ export function HelperSpentBlock({ helper }: { helper: HelperSpent }) {
         {helper.accounts.map(account => (
           <li key={account.name} className="usage-helper-account grid grid-cols-content-action items-center gap-2 border-t border-subtle py-1.5 first:border-t-0">
             <span className="flex flex-wrap items-center gap-1.5">
-              <b className="font-mono">{account.name || 'Not recorded'}</b>
+              <b className="font-mono">{account.label || 'Not recorded'}</b>
               {account.models.map(model => (
                 <span key={model.name} className="rounded-md bg-raised px-2 py-0.5 text-meta">{model.name} <b className="tabular-nums">{tokens({ count: model.tokens })}</b></span>
               ))}

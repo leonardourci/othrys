@@ -811,3 +811,65 @@ for (const engine of ['chromium'] as const) {
     },
   )
 }
+
+test(
+  'Command or Control with Enter finishes a comment: beside a reply the cursor goes on to the message box, in the Comments window it closes the window, and nothing is sent',
+  async () => {
+    const titan = await othrys.titan()
+    othrys.claude.plan({
+      titan: titan.id,
+      text: 'Which one?',
+      reply: 'Compare A with B.',
+    })
+    await titan.chat({ text: 'Which one?' })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: WIDE,
+    })
+    const workspace = page.locator('[data-titan-workspace][data-active=true]')
+    await workspace.getByText('Compare A with B.').click({ clickCount: 3 })
+    await workspace.getByRole(
+      'button',
+      {
+        name: 'Comment on selection',
+        exact: true,
+      },
+    ).click()
+    const inPlace = workspace.getByRole(
+      'textbox',
+      { name: 'Comment on selected text' },
+    )
+    await inPlace.fill('Take A')
+    await inPlace.press('ControlOrMeta+Enter')
+    const messageBox = workspace.getByRole(
+      'textbox',
+      { name: 'Reply to Titan' },
+    )
+    const isFocused = () => messageBox.evaluate(field => field === document.activeElement)
+    await expect.poll(isFocused).toBe(true)
+    expect(await inPlace.textContent()).toBe('Take A')
+
+    await workspace.getByRole(
+      'button',
+      {
+        name: 'Comments · 1',
+        exact: true,
+      },
+    ).click()
+    const window = page.getByRole(
+      'dialog',
+      { name: 'Comments · 1' },
+    )
+    const inWindow = window.getByRole(
+      'textbox',
+      { name: 'Comment on selected text' },
+    )
+    await inWindow.fill('Take A now')
+    await inWindow.press('ControlOrMeta+Enter')
+    await window.waitFor({ state: 'detached' })
+    await expect.poll(() => inPlace.textContent()).toBe('Take A now')
+    const received = othrys.claude.sessions.flatMap(session => session.received)
+    expect(received.some(text => text.includes('Take A'))).toBe(false)
+  },
+)

@@ -13,6 +13,7 @@ import { useFakeClock } from './setup/clock.ts'
 import { openHomePage } from './setup/home-page.ts'
 import { loginClis } from './setup/login-clis.ts'
 import { removeScratch } from './setup/scratch.ts'
+import { editSettings, savedSettings } from './setup/settings-file.ts'
 import { workerLine } from './setup/worker-log.ts'
 
 let othrys: Othrys
@@ -729,6 +730,21 @@ test(
       dateOnly: true,
     })
     const titan = await othrys.titan()
+    const { accounts } = savedSettings()
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        document.accounts = accounts
+      },
+    }))
+    editSettings({
+      change: ({ document }) => {
+        document.accounts['claude:fixture'] = {
+          provider: 'claude',
+          folder: titan.folder({ name: 'fixture-login' }),
+          label: 'Work login',
+        }
+      },
+    })
     const line = ({
       model,
       input,
@@ -833,6 +849,7 @@ test(
 
     expect(answer.spent.helper.accounts.find(account => account.name === 'claude:fixture')).toEqual({
       name: 'claude:fixture',
+      label: 'Work login',
       tokens: 400,
       cost: 0.5,
       models: [
@@ -850,6 +867,7 @@ test(
       name: '$helper',
       tokens: 400,
     }))
+    expect(answer.spent.accounts.find(account => account.name === 'claude:fixture')).toMatchObject({ label: 'Work login' })
     expect(answer.spent.accounts.find(account => account.name === 'claude:cached-fixture')).toMatchObject({
       tokens: 1110,
       cached: 1000,

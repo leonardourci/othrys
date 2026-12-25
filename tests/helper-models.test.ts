@@ -559,3 +559,53 @@ test(
     }).map(session => session.env.CLAUDE_CONFIG_DIR)).toEqual([login])
   },
 )
+
+test(
+  'a new effort for a helper that is a list of models keeps the list, and a flag that would replace the list is refused',
+  async () => {
+    const titan = await othrys.titan()
+    const models = [
+      {
+        harness: 'claude' as const,
+        model: 'claude-haiku-5-5',
+        account: 'claude:test',
+      },
+      {
+        harness: 'codex' as const,
+        model: 'gpt-6.1-sol',
+      },
+    ]
+    const helperNow = () => savedSettings().titans[titan.id]?.helper
+    editSettings({
+      change: ({ document }) => {
+        document.titans[titan.id]!.helper = {
+          effort: 'low',
+          models,
+        }
+      },
+    })
+    await titan.owner({
+      args: [
+        'titan',
+        'set',
+        '--helper-effort',
+        'high',
+      ],
+    })
+    const changed = {
+      effort: 'high',
+      models,
+    }
+    expect(helperNow()).toEqual(changed)
+
+    expect((await titan.ownerRefused({
+      args: [
+        'titan',
+        'set',
+        '--helper-account',
+        'claude:test',
+      ],
+    })).error).toContain('--helper-account would replace it')
+    expect(helperNow()).toEqual(changed)
+  },
+)

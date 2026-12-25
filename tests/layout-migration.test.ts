@@ -487,23 +487,19 @@ test(
 )
 
 test(
-  'starts that fail again on the same damaged log keep one copy of the tasks',
+  'starts that fail again on the same damaged Titan log keep one copy of the tasks',
   () => {
     const home = oldHome()
     const log = join(
       home,
-      'titans/a/tasks/in-project/task.log',
+      'titans/a/titan.log',
     )
     writeFileSync(
       log,
-      `${readFileSync(
+      `broken\n${readFileSync(
         log,
         'utf8',
-      )}broken\n${line({
-        n: 3,
-        id: 'later',
-        event: {},
-      })}`,
+      )}`,
     )
 
     for (const start of [
@@ -539,32 +535,58 @@ test(
   },
 )
 
-test(
-  'a byte-identical task with a corrupt interior record blocks the switch',
-  () => {
+test.each([
+  {
+    place: 'inside',
+    damage: ({ log }: { log: string }) => `${log}broken\n${line({
+      n: 3,
+      id: 'later',
+      event: {},
+    })}`,
+  },
+  {
+    place: 'in its first line',
+    damage: ({ log }: { log: string }) => `broken\n${log}`,
+  },
+])(
+  'a task whose log is damaged $place moves as it is, marked, beside the healthy ones, and its original stays',
+  ({ damage }) => {
     const home = oldHome()
     const log = join(
       home,
       'titans/a/tasks/in-project/task.log',
     )
-    const first = readFileSync(
-      log,
-      'utf8',
-    )
+    const damaged = damage({
+      log: readFileSync(
+        log,
+        'utf8',
+      ),
+    })
     writeFileSync(
       log,
-      first + 'broken\n' + line({
-        n: 3,
-        id: 'later',
-        event: {},
-      }),
+      damaged,
     )
 
-    expect(() => migrateOldLayout({ home })).toThrow(/not verified/)
-    expect(existsSync(join(
-      home,
-      'home-format.json',
-    ))).toBe(false)
+    expect(migrateOldLayout({ home })).toBe(true)
+    const { tasks } = readHomeFiles({ home }).get('a')!
+    expect(tasks['in-project']?.issue?.code).toBe('LOG_CORRUPT')
+    expect(tasks['changed-project']?.issue).toBeUndefined()
+
+    for (const path of [
+      log,
+      join(
+        taskFolder({
+          home,
+          task: 'in-project',
+        }),
+        'task.log',
+      ),
+    ]) {
+      expect(readFileSync(
+        path,
+        'utf8',
+      )).toBe(damaged)
+    }
   },
 )
 

@@ -1,5 +1,5 @@
 // Runs for: apps/server/changelog, apps/server/github, apps/server/projects, apps/server/tasks, apps/web/src/projects
-// Holds: task copies, both landing rules, the pull request merge gate and fast-forward branch landing.
+// Holds: task copies, both landing rules, the pull request merge gate, fast-forward branch landing, and a project refresh that waits for another server's, also when that server is killed.
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
@@ -35,6 +35,8 @@ import { columnOf, editSettings, savedSettings } from './setup/settings-file.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
 import { closeNativeHomes, nativeHome } from '#core/native-home.ts'
 import { settleDone } from '#projects/copies.ts'
+import { refreshProject } from '#projects/refresh.ts'
+import type { ProjectRefresh } from '#projects/refresh-types.ts'
 import { removeCopy } from '#projects/copy-check.ts'
 import { useFakeClock } from './setup/clock.ts'
 
@@ -891,6 +893,127 @@ test(
       ],
     })
     await merge({ number: 42 })
+    expect(head()).toBe(merged)
+  },
+)
+
+test(
+  'a refresh waits for the one another server runs on the same project, and goes on when that server is killed',
+  async ({ onTestFinished }) => {
+    const titan = await othrys.titan()
+    const project = await createProject({
+      titan,
+      landing: 'pr',
+      name: 'two-servers',
+    })
+    const otherProject = await createProject({
+      titan,
+      landing: 'pr',
+      name: 'one-server',
+    })
+    const server = spawn(
+      process.execPath,
+      [
+        '--conditions=source',
+        '--input-type=module',
+        '-e',
+        [
+          "import { refreshProject } from '#projects/refresh.ts'",
+          'const complete = () => new Promise(resolve => {',
+          "  process.once('message', resolve)",
+          "  process.send('refreshed')",
+          '})',
+          "await refreshProject({ path: process.argv[1], url: '', merge: '', isPending: () => true, complete })",
+        ].join('\n'),
+        project,
+      ],
+      {
+        stdio: [
+          'ignore',
+          'ignore',
+          'inherit',
+          'ipc',
+        ],
+      },
+    )
+    onTestFinished(() => {
+      server.kill('SIGKILL')
+    })
+    await once(
+      server,
+      'message',
+    )
+    const inProject = ({ args }: { args: string[] }) => git({
+      cwd: project,
+      args,
+    })
+    const head = () => inProject({
+      args: [
+        'rev-parse',
+        'HEAD',
+      ],
+    })
+    const old = head()
+    inProject({
+      args: [
+        'commit',
+        '-q',
+        '--allow-empty',
+        '-m',
+        'Merged meanwhile',
+      ],
+    })
+    const merged = head()
+    inProject({
+      args: [
+        'push',
+        '-q',
+        'origin',
+        'main',
+      ],
+    })
+    inProject({
+      args: [
+        'reset',
+        '-q',
+        '--hard',
+        old,
+      ],
+    })
+
+    const refresh = ({
+      path,
+      isPending = () => true,
+    }: {
+      path: string
+      isPending?(): boolean
+    }) => {
+      const refreshed = Promise.withResolvers<ProjectRefresh>()
+      void refreshProject({
+        path,
+        url: '',
+        merge: '',
+        isPending,
+        complete: ({ result }) => refreshed.resolve(result),
+      })
+
+      return refreshed.promise
+    }
+
+    let hasLock = false
+    const waiting = refresh({
+      path: project,
+      isPending: () => {
+        hasLock = true
+
+        return true
+      },
+    })
+    expect(await refresh({ path: otherProject })).toMatchObject({ state: 'current' })
+    expect(hasLock).toBe(false)
+
+    server.kill('SIGKILL')
+    expect(await waiting).toMatchObject({ state: 'advanced' })
     expect(head()).toBe(merged)
   },
 )

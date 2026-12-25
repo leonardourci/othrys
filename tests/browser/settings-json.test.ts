@@ -230,3 +230,57 @@ test(
     })
   },
 )
+
+test(
+  'letters typed in the JSON view while a save runs stay, as a change not saved yet',
+  async () => {
+    const {
+      page,
+      field,
+      typeSize,
+    } = await openJson()
+    const held: (() => void)[] = []
+    await page.routeWebSocket(
+      /\/ws(\?|$)/,
+      socket => {
+        const server = socket.connectToServer()
+        socket.onMessage(message => {
+          const saves = String(message).includes('"settings-text"') && String(message).includes('"save"')
+
+          if (saves) {
+            held.push(() => server.send(message))
+          } else {
+            server.send(message)
+          }
+        })
+      },
+    )
+    await page.reload()
+    await page.getByRole(
+      'radio',
+      { name: 'JSON' },
+    ).click()
+    await until({
+      what: 'the saved text in the field again',
+      check: async () => (await field.inputValue()).includes('"fontSize": 14'),
+    })
+
+    await typeSize({ size: 16 })
+    await field.press('ControlOrMeta+s')
+    const release = await until({
+      what: 'the save to go out',
+      check: () => held.shift(),
+    })
+    await typeSize({ size: 18 })
+    release()
+    await until({
+      what: 'the first change on disk',
+      check: () => savedSettings().global.fontSize === 16,
+    })
+    await page.getByText(
+      'was 16',
+      { exact: true },
+    ).waitFor()
+    expect(await field.inputValue()).toContain('"fontSize": 18')
+  },
+)
