@@ -1587,7 +1587,7 @@ it(
 it(
   'a refused command says what to do instead',
   async () => {
-    const refused = await titan.ownerRefused({
+    const refused = await run({
       args: [
         'task',
         'list',
@@ -1595,9 +1595,6 @@ it(
         'colour',
       ],
     })
-    expect(refused).toMatchObject({
-      error: 'unknown field: colour',
-      help: [expect.stringContaining('Use --fields with any of')],
-    })
+    expect(refused.stderr).toContain('unknown field: colour\nUse --fields with any of')
   },
 )
