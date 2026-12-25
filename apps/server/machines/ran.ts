@@ -14,7 +14,6 @@ type Subject = Pick<RanRow, 'id' | 'title' | 'opens'>
 
 const TITAN_POINTER = `${TITAN_CARD}/`
 
-// Othrys gives othrys-vitals only this pointer, so titles stay in Othrys.
 export const pointerOf = ({
   titan,
   task,

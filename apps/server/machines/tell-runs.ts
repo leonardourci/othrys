@@ -8,8 +8,7 @@ import { machineProgram } from './program.ts'
 import { pointerOf } from './ran.ts'
 import { askRuns, tellRun } from './vitals.ts'
 
-// What anybody who may read othrys-vitals sees, in place of the title.
-const NAME = 'Othrys task'
+const NEUTRAL_NAME = 'Othrys task'
 const LOOK_BACK_MS = 7 * 24 * 60 * 60_000
 const AWAY = [
   'MACHINE_UNREACHABLE',
@@ -35,24 +34,22 @@ async function tellSince({
   address: string
   since: string
 }): Promise<void> {
-  // One millisecond on, so a turn that began in this one is not empty.
-  const now = timeText({ at: Date.now() + 1 })
-  // A turn from before this moment comes back cut to it, which tells it from one that began at `since`.
-  const from = timeText({ at: Date.parse(since) - 1 })
+  const windowEnd = timeText({ at: Date.now() + 1 })
+  const windowStart = timeText({ at: Date.parse(since) - 1 })
   const kept = new Map((await askRuns({
     address,
-    from,
-    to: now,
+    from: windowStart,
+    to: windowEnd,
   })).map(run => [
     run.id,
     run,
   ]))
   const { tasks } = await ranBetween({
     period: {
-      from,
-      to: now,
+      from: windowStart,
+      to: windowEnd,
     },
-    now,
+    now: windowEnd,
   })
 
   for (const row of tasks) {
@@ -63,7 +60,9 @@ async function tellSince({
       const known = kept.get(id)
       const saysNothingNew = known !== undefined && (known.ended || span.open === true)
 
-      if (span.from === from || saysNothingNew) {
+      const beganBeforeWindow = span.from === windowStart
+
+      if (beganBeforeWindow || saysNothingNew) {
         continue
       }
 
@@ -72,7 +71,7 @@ async function tellSince({
           address,
           run: {
             id,
-            name: NAME,
+            name: NEUTRAL_NAME,
             kind: 'turn',
             ref: pointer,
             start: span.from,
@@ -90,7 +89,6 @@ async function tellSince({
   }
 }
 
-// From here on othrys-vitals may miss turns. The saved times have them, so no list is kept.
 let missingSince: string | undefined
 let telling = false
 
