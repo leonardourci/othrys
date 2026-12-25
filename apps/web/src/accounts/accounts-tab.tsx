@@ -8,12 +8,13 @@ import { useTouch } from '#web-shared/screen.ts'
 import { ICON_SIZE } from '#web-shared/icons.tsx'
 import { Segmented } from '#web-shared/ui/segmented.tsx'
 import { AccountsAndLevels } from './accounts-and-levels.tsx'
-import { checksAgain, PALE, quotaTone, showsLastNumbers, TONE_BAR, useQuotaWarning } from './account-status.tsx'
+import { checksAgain, PALE, showsLastNumbers } from './account-status.tsx'
+import { AccountWindows, showsWindows } from './account-windows.tsx'
 import { useAccountReadings } from './use-account-readings.ts'
 import { useCachedList } from '#web-shared/cached-list.ts'
 import { SpentLists, type Spent } from './spent.tsx'
 import { HelperSpentBlock } from './helper-spent.tsx'
-import { Bar, bindingWindow, PlanWindowList } from './plan-windows.tsx'
+import { PlanWindowList } from './plan-windows.tsx'
 import { TouchPlanWindows } from './plan-windows-touch.tsx'
 
 const PERIOD_OPTIONS = [
@@ -39,39 +40,33 @@ function PlanWindows({ windows }: { windows: PlanWindow[] }) {
   )
 }
 
-function PlanBar({ account }: { account: PageAccount }) {
-  const warnAt = useQuotaWarning()
+function AccountLimits({ account }: { account: PageAccount }) {
   const touch = useTouch()
-  const binding = bindingWindow({ windows: account.windows })
 
-  if (!binding) {
+  if (!showsWindows({ account })) {
     return null
   }
 
-  const tone = quotaTone({
-    left: account.left,
-    warnAt,
-  })
-  const bar = <Bar used={binding.used} label={`${binding.label} used`} tone={TONE_BAR[tone]} />
+  const limits = <AccountWindows account={account} />
 
-  return touch ? <TouchPlanWindows windows={account.windows} bar={bar} /> : (
+  return touch ? <TouchPlanWindows windows={account.windows} bar={limits} /> : (
     <Tooltip
       asChild
       interactive
       label="Plan windows"
       content={<PlanWindows windows={account.windows} />}
     >
-      <span className="usage-account-bar" tabIndex={0}>{bar}</span>
+      <span className="usage-account-bar" tabIndex={0}>{limits}</span>
     </Tooltip>
   )
 }
 
 function AccountPlan({ account }: { account: PageAccount }) {
-  const bar = <PlanBar account={account} />
+  const limits = <AccountLimits account={account} />
 
   return (
     <>
-      {showsLastNumbers({ account }) ? <div className={PALE}>{bar}</div> : bar}
+      {showsLastNumbers({ account }) ? <div className={PALE}>{limits}</div> : limits}
       {account.nextReadAt && <span className="usage-next-read text-meta text-muted">{checksAgain({ at: account.nextReadAt })}</span>}
     </>
   )

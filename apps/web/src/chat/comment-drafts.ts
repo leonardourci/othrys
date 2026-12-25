@@ -73,8 +73,15 @@ export function useCommentDrafts({
         ],
       }); clearSelection()
     })
+
+    if (!root.current) {
+      drafts.flush()
+
+      return comment.id
+    }
+
     clearSelections()
-    const note = root.current?.querySelector<HTMLElement>(
+    const note = root.current.querySelector<HTMLElement>(
       `[data-comment-id="${comment.id}"] .composer-text`,
     )
 

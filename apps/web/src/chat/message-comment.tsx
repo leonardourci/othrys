@@ -67,12 +67,19 @@ export function MessageComment({
 }) {
   const field = useRef<ComposerFieldHandle>(null)
   const card = useRef<HTMLDivElement>(null)
+  const read = () => drafts.read().comments.find(item => item.id === comment.id)?.text
+    ?? comment.text
+  const change = ({ text }: { text: string }) => drafts.editComment({
+    id: comment.id,
+    text,
+  })
   const voice = useFieldVoice({
     field,
     scope: card,
+    drafts,
+    read,
+    change,
   })
-  const read = () => drafts.read().comments.find(item => item.id === comment.id)?.text
-    ?? comment.text
   useEffect(
     () => drafts.subscribe(() => {
       const editor = field.current
@@ -157,10 +164,7 @@ export function MessageComment({
           placeholder="Comment…"
           label="Comment on selected text"
           value={read()}
-          change={({ text }) => drafts.editComment({
-            id: comment.id,
-            text,
-          })}
+          change={change}
         />
       </div>
     </div>

@@ -3,7 +3,7 @@ import { inform } from '#core/command-notices.ts'
 import { copyFingerprint, removalWork } from './removal-work.ts'
 import { titanPool, protectedCopiesFolder, removeTitanPool } from '#projects/remove-pool.ts'
 import { requestEnv } from '#core/request-context.ts'
-import { existsSync, rmSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { parse, WRITE, required, meta, type Output } from '#core/cli-support.ts'
 import type { Meta } from '#core/command-meta.ts'
 import { titanIds } from '#core/home-migration.ts'
@@ -64,6 +64,9 @@ function isLast({ id }: { id: string }) {
   return staying.length === 1 && staying[0] === id
 }
 
+const settledCommandCopy = ({ copy }: { copy: NonNullable<Card['copy']> }) =>
+  copy.via === 'command' && copy.state === 'removed'
+
 async function prepareRemoval({
   id,
   state,
@@ -77,7 +80,8 @@ async function prepareRemoval({
   })
   const pool = await titanPool({ titanId: id })
   const cards = Object.values(state.cards)
-  const previousCopies = cards.flatMap(card => card.copy ? [card.copy.path] : [])
+  const previousCopies = cards.flatMap(card => card.copy && !settledCommandCopy({ copy: card.copy })
+    ? [card.copy.path] : [])
   const recorded = new Set(previousCopies)
   const paths = new Set([
     ...recorded,
@@ -133,7 +137,7 @@ function removalCopies({
   state: TitanState
 }) {
   const cards = Object.values(state.cards)
-  const copies = cards.flatMap(card => card.copy && card.copy.state !== 'removed'
+  const copies = cards.flatMap(card => card.copy?.via === 'worktree' && card.copy.state !== 'removed'
     ? [card.copy] : [])
 
   for (const copy of copies) {
@@ -169,10 +173,7 @@ async function replaceLastTitan({
     })
   }
 
-  const freshId = await replace({
-    titanId: id,
-    polis: readSettingsFile().document.titans[id]?.polis,
-  })
+  const freshId = await replace({ polis: readSettingsFile().document.titans[id]?.polis })
   const agent = state.config?.titan.agent
 
   if (agent) {
@@ -460,26 +461,16 @@ export async function finishTitanRemoval({ id }: { id: string }): Promise<Output
         preserveSurvivors: false,
       })
 
-      if (copy.via === 'worktree') {
-        const failure = await removeCopy({
-          copy,
-          force: false,
-        })
+      const failure = await removeCopy({
+        copy,
+        force: false,
+      })
 
-        if (failure) {
-          throw new TitanError({
-            message: `${copy.path}: ${failure}`,
-            code: 'CONFLICT',
-          })
-        }
-      } else {
-        rmSync(
-          copy.path,
-          {
-            recursive: true,
-            force: true,
-          },
-        )
+      if (failure) {
+        throw new TitanError({
+          message: `${copy.path}: ${failure}`,
+          code: 'CONFLICT',
+        })
       }
     }
 
