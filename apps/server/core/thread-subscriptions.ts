@@ -838,7 +838,7 @@ export function createThreadSubscriptions({
     retain?: ThreadBoundary
     receipt?: string
   }): Promise<ThreadPage> => {
-    const leavesGap = before !== undefined && sub.history !== undefined && sub.history.older !== before
+    const leavesGap = before && sub.history && sub.history.older !== before
 
     if (leavesGap) {
       throw readReplaced()
