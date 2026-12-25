@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path'
 import { matchesProject, sameProjectPath } from './identity.ts'
 import { commonDir, git, onBranch } from './git.ts'
 import { checkCopy, innerWorktreesDeepestFirst, removeCopy } from './copy-check.ts'
+import { linksToCopy, takeOutFiles } from './copy-files.ts'
 import type { TitanProject, TaskCopy } from './model.ts'
 import { projectsFor } from './read.ts'
 import type { TitanState } from '#core/model.ts'
@@ -550,11 +551,23 @@ export async function trimPool({
           continue
         }
 
+        const links = await linksToCopy({ copy })
         const failure = await removeCopy({
           copy: {
             ...copy,
             path,
           },
+          takeOut: ({
+            path: checking,
+            inside,
+          }) => takeOutFiles({
+            path: checking,
+            inside,
+            copy,
+            task: owner.card.id,
+            links,
+            builds: false,
+          }),
           force: false,
           checkedHead: check.head,
           checkedWorktrees: check.checkedWorktrees,

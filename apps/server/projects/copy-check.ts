@@ -7,12 +7,17 @@ import { isFolder } from '#workers/folders.ts'
 import { canonical, within } from '#store/paths.ts'
 import { join, relative } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { existsSync, lstatSync, readdirSync, renameSync } from 'node:fs'
+import { existsSync, lstatSync, readdirSync, renameSync, unlinkSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { log } from '#core/diagnostics.ts'
 
 const LEFTOVER = /\.[0-9a-f-]{36}\.(?:checking|removing)$/
 const inProgress = new Set<string>()
+
+const isLink = ({ path }: { path: string }) => lstatSync(
+  path,
+  { throwIfNoEntry: false },
+)?.isSymbolicLink() === true
 
 type UnsafeCopy = {
   gone?: undefined
@@ -33,6 +38,16 @@ export type CopyCheck = {
   head?: string
   checkedWorktrees?: CheckedWorktree[]
 } | UnsafeCopy
+
+type TakeOut = ({
+  path,
+  inside,
+}: {
+  path: string
+  inside: string
+}) => Promise<void>
+
+export type CheckAside = ({ path }: { path: string }) => Promise<string | undefined>
 
 export async function innerWorktreesDeepestFirst({
   path,
@@ -201,7 +216,8 @@ export async function checkCopy({
   card: Card
   copy: TaskCopy
 }): Promise<CopyCheck> {
-  if (!isFolder({ path: copy.path })) {
+  // KEEP: a removed copy can leave a link in its place, which old links to its files follow.
+  if (!isFolder({ path: copy.path }) || isLink({ path: copy.path })) {
     return {
       gone: true,
       clean: true,
@@ -296,12 +312,16 @@ export async function removeCopy({
   checkedHead,
   checkedWorktrees = [],
   stillAvailable,
+  checkAside,
+  takeOut,
 }: {
   copy: TaskCopy
   force: boolean
   checkedHead?: string
   checkedWorktrees?: CheckedWorktree[]
   stillAvailable?(): boolean
+  checkAside?: CheckAside
+  takeOut?: TakeOut
 }): Promise<string | undefined> {
   const common = await commonDir({ cwd: copy.path })
   const gitDir = await git({
@@ -372,6 +392,14 @@ export async function removeCopy({
       path,
       copyPath: copy.path,
       force,
+      checkAside: path === copy.path ? checkAside : undefined,
+      takeOut: takeOut && (({ path: checking }) => takeOut({
+        path: checking,
+        inside: path === copy.path ? '' : relative(
+          canonical({ path: copy.path }) ?? copy.path,
+          path,
+        ),
+      })),
     })
 
     if (failure) {
@@ -404,11 +432,15 @@ async function removeWorktree({
   path,
   copyPath,
   force,
+  checkAside,
+  takeOut,
 }: {
   common: string
   path: string
   copyPath: string
   force: boolean
+  checkAside?: CheckAside
+  takeOut?({ path }: { path: string }): Promise<void>
 }): Promise<string | undefined> {
   const id = randomUUID()
   const checking = `${path}.${id}.checking`
@@ -446,22 +478,42 @@ async function removeWorktree({
       return refused
     }
 
-    const status = force ? undefined : await git({
-      cwd: checking,
-      args: [
-        'status',
-        '--porcelain',
-        '--ignore-submodules=none',
-      ],
-    })
-
-    if (status && (!status.ok || status.out !== '')) {
-      const stuck = await rename({
-        from: checking,
-        to: path,
+    const reasonToStay = async () => {
+      const status = force ? undefined : await git({
+        cwd: checking,
+        args: [
+          'status',
+          '--porcelain',
+          '--ignore-submodules=none',
+        ],
       })
+      const uncommitted = status && (!status.ok || status.out !== '')
 
-      return stuck ? `it has uncommitted changes and is now at ${checking}: ${stuck}` : 'it has uncommitted changes'
+      return uncommitted ? 'it has uncommitted changes' : checkAside?.({ path: checking })
+    }
+
+    const moveBack = () => rename({
+      from: checking,
+      to: path,
+    })
+    let reason: string | undefined
+
+    try {
+      reason = await reasonToStay()
+
+      if (!reason) {
+        await takeOut?.({ path: checking })
+      }
+    } catch (error) {
+      await moveBack()
+
+      throw error
+    }
+
+    if (reason) {
+      const stuck = await moveBack()
+
+      return stuck ? `${reason} and is now at ${checking}: ${stuck}` : reason
     }
 
     const stuck = await rename({
@@ -503,6 +555,10 @@ async function putBack({ path }: { path: string }): Promise<void> {
     LEFTOVER,
     '',
   )
+
+  if (isLink({ path: original })) {
+    unlinkSync(original)
+  }
 
   if (existsSync(original)) {
     throw new Error(`${original} is taken; its copy stays at ${path}`)

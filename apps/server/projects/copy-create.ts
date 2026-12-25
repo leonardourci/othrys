@@ -7,7 +7,7 @@ import { matchesProject, sameProjectPath } from './identity.ts'
 import { COPY_TIMEOUT_MS, branchExists, branchStart, clearDefaultUpstreams, commonDir, git, createTaskBranch, isGitFolder } from './git.ts'
 import { checkCopy } from './copy-check.ts'
 import { branchTitanName, checkout, copiesDir, freshSlot, liveCopy, recordedBranches, releasedCopyOwner, requireUnlinkedCopyFolder, reusable, slots, take, unclaim } from './copy-pool.ts'
-import { repoProjects, type RepoProject, type TaskCopy } from './model.ts'
+import { repoProjects, savedWorkNote, type RepoProject, type TaskCopy } from './model.ts'
 import { projectsFor } from './read.ts'
 import { runProcess } from '#core/run-process.ts'
 import type { TitanState } from '#core/model.ts'
@@ -324,6 +324,7 @@ async function worktreeCopy({
   })
   // A deleted branch starts again from the current base, even when it keeps its old name.
   const copyBase = previousBranch && exists ? previous?.base : base
+  const savedWork = savedWorkNote({ copy: previous })
 
   const made = ({ path }: { path: string }): TaskCopy => {
     const copy: TaskCopy = {
@@ -336,6 +337,10 @@ async function worktreeCopy({
 
     if (copyBase) {
       copy.base = copyBase
+    }
+
+    if (savedWork) {
+      copy.reason = savedWork
     }
 
     return copy

@@ -5,12 +5,13 @@ import type { ProgramsInUse } from '#core/process-paths.ts'
 import { loadTitan } from '#core/store.ts'
 import { anotherTaskUsesCopy, copiesDir } from '#projects/copy-pool.ts'
 import { git } from '#projects/git.ts'
+import { FROM_COPY } from '#projects/model.ts'
 import { canonical, othrysHome, taskRuntimeDir, within } from '#store/paths.ts'
 import type { Card } from './model.ts'
-import type { RunQuietly } from './run-quietly.ts'
+import { quietRunner, type RunQuietly } from './run-quietly.ts'
 import { taskDone } from './select.ts'
 import { tempFolderName, tempFolderPath } from './temp-folder.ts'
-import { unsavedWork } from './unsaved-work.ts'
+import { hasSubmodules, SUBMODULES_REASON, unsavedWork } from './unsaved-work.ts'
 
 const PACKAGES = 'node_modules'
 const BUILDS = [
@@ -41,9 +42,12 @@ const LINKING_FILES = [
 ]
 export const REMOVING = /\.[a-f0-9-]{36}\.removing$/
 const KIB = 1024
+export const PROGRAM_USES_IT = 'a running process uses its folder'
+// A line number, an anchor, a closing slash and the punctuation of the sentence are not part of the path.
+const AFTER_LINK = /(?:#.*|(?::\d+)+|[.,;:/]+)+$/
 const OUTSIDE_GIT = 'fatal: not a git repository (or any'
 
-type LeftoverKind = 'packages' | 'build' | 'cache' | 'python environment' | 'clone' | 'temp files' | 'cut-off cleanup'
+type LeftoverKind = 'packages' | 'build' | 'cache' | 'python environment' | 'clone' | 'temp files' | 'cut-off cleanup' | 'copy' | 'files from its copy'
 
 export interface Leftover {
   path: string
@@ -101,6 +105,11 @@ function sharedParentFolder({
   }
 }
 
+export const copyFolder = ({ path }: { path: string }): TaskFolder => sharedParentFolder({
+  path,
+  temp: false,
+})
+
 // KEEP: a released copy belongs to the pool, whose packages make the next start fast, so only a flagged copy is listed.
 export function taskFolders({ card }: { card: Card }): TaskFolder[] {
   const folders = [
@@ -116,10 +125,7 @@ export function taskFolders({ card }: { card: Card }): TaskFolder[] {
     const path = canonical({ path: copy.path }) ?? copy.path
 
     if (dirname(path) === copiesDir()) {
-      folders.push(sharedParentFolder({
-        path,
-        temp: false,
-      }))
+      folders.push(copyFolder({ path }))
     }
   }
 
@@ -166,6 +172,23 @@ export async function linksTo({
   }
 }
 
+export const linksInto = ({
+  folder,
+  links,
+}: {
+  folder: TaskFolder
+  links: string
+}): string[] => links.split(folder.link).slice(1)
+  .flatMap(rest => {
+    const link = /^[^\s"'`<>()[\]]+/.exec(rest)?.[0].replace(
+      AFTER_LINK,
+      '',
+    )
+    const outside = !link || link.split('/').some(part => part === '..' || part === '.git')
+
+    return outside ? [] : [link]
+  })
+
 function linked({
   folder,
   path,
@@ -186,21 +209,16 @@ function linked({
     return linksInside
   }
 
-  return links.split(folder.link).slice(1)
-    .some(rest => {
-      const link = /^[^\s"'`<>()[\]]+/.exec(rest)?.[0].replace(
-        /[.,;:]+$/,
-        '',
-      )
-
-      return link !== undefined && link !== '' && within({
-        root: join(
-          folder.path,
-          link,
-        ),
-        path,
-      })
-    })
+  return linksInto({
+    folder,
+    links,
+  }).some(link => within({
+    root: join(
+      folder.path,
+      link,
+    ),
+    path,
+  }))
 }
 
 function isCache({ path }: { path: string }): boolean {
@@ -285,6 +303,13 @@ async function holdsReleaseFiles({
   })
 
   return found !== ''
+}
+
+export async function goesWithItsFolder({ path }: { path: string }): Promise<boolean> {
+  return kindOf({ path }) !== undefined && !await holdsReleaseFiles({
+    path,
+    runQuietly: quietRunner(),
+  })
 }
 
 const HOLDS_NOTHING_BUT_PACKAGES: LeftoverKind[] = [
@@ -485,6 +510,39 @@ async function checkoutsIn({
   }
 }
 
+// KEEP: a folder can go while the list is made, and du then still prints the sizes of the others.
+async function listedSizes({
+  paths,
+  runQuietly,
+}: {
+  paths: string[]
+  runQuietly: RunQuietly
+}): Promise<string> {
+  try {
+    return await runQuietly({
+      command: 'du',
+      args: [
+        '-sk',
+        ...paths,
+      ],
+    })
+  } catch (error) {
+    const {
+      code,
+      stdout,
+    } = error as {
+      code?: unknown
+      stdout?: string
+    }
+
+    if (code === 1 && stdout) {
+      return stdout
+    }
+
+    throw error
+  }
+}
+
 async function sizes({
   items,
   runQuietly,
@@ -496,12 +554,9 @@ async function sizes({
     return []
   }
 
-  const listed = await runQuietly({
-    command: 'du',
-    args: [
-      '-sk',
-      ...items.map(({ path }) => path),
-    ],
+  const listed = await listedSizes({
+    paths: items.map(({ path }) => path),
+    runQuietly,
   })
   const kilobytes = new Map(listed.split('\n').filter(Boolean)
     .map(line => {
@@ -520,6 +575,39 @@ async function sizes({
     ...item,
     bytes: (kilobytes.get(item.path) ?? 0) * KIB,
   }))
+}
+
+export const isCopy = ({ folder }: { folder: TaskFolder }) => dirname(folder.path) === copiesDir()
+
+function copyReason({
+  folder,
+  found,
+  items,
+}: {
+  folder: TaskFolder
+  found: string[]
+  items: Omit<Leftover, 'bytes'>[]
+}): string | undefined {
+  const goesBefore = ({ path }: { path: string }) => items.some(({
+    path: root,
+    keep,
+  }) => keep === undefined && (root === path || within({
+    root,
+    path,
+  })))
+  const checkout = found.find(path => existsSync(join(
+    path,
+    '.git',
+  )) && !goesBefore({ path }))
+
+  if (checkout) {
+    return `${relative(
+      folder.path,
+      checkout,
+    )} is another checkout`
+  }
+
+  return hasSubmodules({ path: folder.path }) ? SUBMODULES_REASON : undefined
 }
 
 export async function leftoversIn({
@@ -628,10 +716,12 @@ export async function leftoversIn({
     })
   }
 
-  for (const path of await candidates({
+  const found = await candidates({
     folder,
     runQuietly,
-  })) {
+  })
+
+  for (const path of found) {
     const settledByParent = items.some(({
       path: root,
       keep,
@@ -678,16 +768,72 @@ export async function leftoversIn({
     }
   }
 
-  return sizes({
-    items,
+  const fromCopy = join(
+    folder.path,
+    FROM_COPY,
+  )
+
+  if (isDirectory({ path: fromCopy })) {
+    items.push({
+      path: fromCopy,
+      kind: 'files from its copy',
+      checkouts: [],
+      keep: 'git ignored these files in its copy, so they may exist only here',
+    })
+  }
+
+  if (!isCopy({ folder })) {
+    return sizes({
+      items,
+      runQuietly,
+    })
+  }
+
+  const listed = await sizes({
+    items: [
+      ...items,
+      {
+        path: folder.path,
+        kind: 'copy',
+        checkouts: [],
+        keep: copyReason({
+          folder,
+          found,
+          items,
+        }),
+      },
+    ],
     runQuietly,
   })
+  const inside = listed.slice(
+    0,
+    -1,
+  )
+  const copy = listed.at(-1)!
+  const insideBytes = inside.reduce(
+    (
+      sum,
+      { bytes },
+    ) => sum + bytes,
+    0,
+  )
+
+  return [
+    ...inside,
+    {
+      ...copy,
+      bytes: Math.max(
+        0,
+        copy.bytes - insideBytes,
+      ),
+    },
+  ]
 }
 
 const linkedFromAnotherCopy = ({ folder }: { folder: TaskFolder }): boolean => {
   const copies = copiesDir()
 
-  return dirname(folder.path) === copies && readdirSync(copies).some(name => {
+  return isCopy({ folder }) && readdirSync(copies).some(name => {
     const packages = join(
       copies,
       name,
@@ -755,7 +901,7 @@ export function folderInUse({
   )
 
   if (namedAsTemp || programs.uses({ path }) || programs.uses({ path: writtenShort })) {
-    return 'a running process uses its folder'
+    return PROGRAM_USES_IT
   }
 
   return undefined
