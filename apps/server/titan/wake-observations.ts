@@ -94,13 +94,14 @@ export function observeWakeEvent({
       continue
     }
 
+    const aboutNoTask = reason.kind === 'slot free' || !reason.card && event.cardId === TITAN_CARD
     upsertWakeItem({
       state,
       note: {
         id: `${event.id}:${reason.kind}`,
         source: event.id,
         seq: event.seq,
-        task: reason.card ?? (event.cardId === TITAN_CARD ? undefined : event.cardId),
+        task: aboutNoTask ? undefined : reason.card ?? event.cardId,
         text: reasonLine({
           state,
           ...reason,
