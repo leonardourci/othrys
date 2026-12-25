@@ -1,11 +1,12 @@
 import { defineCommand, UsageError } from '#cli/define-command.ts'
 import { integer, meta } from '#core/cli-support.ts'
 import { requestEnv } from '#core/request-context.ts'
-import { addMachine, findMachines, installProgram, machineHistory, ranOnMachine, readMachines, removeProgram, renameMachine } from '#machines/machines.service.ts'
+import { addMachine, findMachines, installOn, installProgram, machineHistory, ranOnMachine, readMachines, removeProgram, renameMachine } from '#machines/machines.service.ts'
 import { timeOf } from '#tasks/times.ts'
 
 const DEFAULT_POINTS = 24
 const MOST_POINTS = 2_000
+const USER_NAME = /^[a-z_][\w.-]*$/i
 
 const pointsOf = ({ points }: { points?: string }) => integer({
   value: points,
@@ -112,12 +113,12 @@ export const machinesCommand = defineCommand({
 
 export const machineCommand = defineCommand({
   name: 'machine',
-  summary: 'Adds another machine to Othrys, names one, or installs and removes othrys-vitals on this one.',
+  summary: 'Adds another machine to Othrys, names one, or installs othrys-vitals on this one or on another of yours.',
   example: 'othrys machine --address 192.168.0.20:4748 --add',
   flags: {
     address: {
       type: 'string',
-      description: 'Where othrys-vitals answers, such as homelab.tail1234.ts.net or 192.168.0.20:4748; --add and --name need it.',
+      description: 'Where othrys-vitals answers, such as homelab.tail1234.ts.net or 192.168.0.20:4748; --add and --name need it, --install takes it.',
     },
     add: {
       type: 'boolean',
@@ -129,7 +130,11 @@ export const machineCommand = defineCommand({
     },
     install: {
       type: 'boolean',
-      description: 'Install othrys-vitals on this machine, or start it again. It then starts at every login.',
+      description: 'Install othrys-vitals on this machine, or start it again. It then starts at every login. With --address, install it over ssh on that computer of yours, as othrys machines --find prints it, and add it; one that lets nobody in answers with the line to paste there.',
+    },
+    user: {
+      type: 'string',
+      description: 'With --install --address: the user name on that computer, when it is not the one here.',
     },
     uninstall: {
       type: 'boolean',
@@ -159,6 +164,15 @@ export const machineCommand = defineCommand({
       })
     }
 
+    const overSsh = input.install && input.address !== undefined
+
+    if (input.user !== undefined && !(overSsh && USER_NAME.test(input.user))) {
+      throw new UsageError({
+        message: '--user is a user name for --install with --address',
+        fix: 'use letters, digits, dots, dashes and underscores, beginning with a letter',
+      })
+    }
+
     if ((input.add || input.name !== undefined) && input.address === undefined) {
       throw new UsageError({
         message: 'missing --address',
@@ -170,6 +184,22 @@ export const machineCommand = defineCommand({
     input,
     titanId,
   }) => {
+    const by = meta({
+      values: {
+        ...input,
+        actor: input.actor ?? requestEnv().OTHRYS_ACTOR,
+      },
+    })
+
+    if (input.install && input.address !== undefined) {
+      return installOn({
+        address: input.address,
+        user: input.user,
+        titanId,
+        meta: by,
+      })
+    }
+
     if (input.install) {
       await installProgram()
 
@@ -194,12 +224,7 @@ export const machineCommand = defineCommand({
     return addMachine({
       text: address,
       titanId,
-      meta: meta({
-        values: {
-          ...input,
-          actor: input.actor ?? requestEnv().OTHRYS_ACTOR,
-        },
-      }),
+      meta: by,
     })
   },
 })

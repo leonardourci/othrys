@@ -70,6 +70,15 @@ export const machinesIn = ({ settings }: { settings: MachinesSettings }): Machin
   })),
 ]
 
+export type RemoteStep = 'copy' | 'check' | 'start' | 'share'
+
+export interface RemoteInstall {
+  step?: RemoteStep
+  asksUser?: boolean
+  line?: string
+  problem?: string
+}
+
 export interface FoundMachine {
   name: string
   address: string
@@ -77,6 +86,7 @@ export interface FoundMachine {
   online: boolean
   added: boolean
   reading?: MachineReading
+  install?: RemoteInstall
 }
 
 export interface HistoryPoint {

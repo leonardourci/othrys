@@ -1,10 +1,13 @@
+import { setTimeout as sleep } from 'node:timers/promises'
 import { log } from '#core/diagnostics.ts'
 import type { Meta } from '#core/command-meta.ts'
+import { readHomeServer } from '#core/server-state.ts'
 import { readSettings, saveSettings } from '#settings/store.ts'
-import { tailnetStatus, type TailnetStatus } from '#setup/tailscale.ts'
+import { remoteAccess, tailnetStatus, type TailnetStatus } from '#setup/tailscale.ts'
 import { TitanError } from '#store/errors.ts'
-import { machinesIn, TAILNET_NAME, VITALS_PORT, type FoundMachine, type Machine, type MachineHistory, type MachineReading, type RanRow } from './model.ts'
+import { machinesIn, TAILNET_NAME, VITALS_PORT, type FoundMachine, type Machine, type MachineHistory, type MachineReading, type RanRow, type RemoteInstall } from './model.ts'
 import { isSlowed, noteHeat } from './heat.ts'
+import { installOverSsh } from './over-ssh.ts'
 import { installProgram as installOwnProgram, machineProgram } from './program.ts'
 import { ranOn } from './ran.ts'
 import { tellRuns, tellRunsOfBefore } from './tell-runs.ts'
@@ -17,6 +20,8 @@ const VITALS_SYSTEM_NAMES: Partial<Record<string, string>> = {
 }
 
 const AFTER_SILENCE_MS = 5 * 60_000
+const ANSWERS_WITHIN_MS = 20_000
+const ASK_AGAIN_MS = 500
 
 const knownMachines = () => machinesIn({ settings: readSettings().settings.machines })
 
@@ -127,7 +132,10 @@ export async function checkHeat(): Promise<void> {
     return !quiet && (!missing || isSlowed(machine))
   })
 
-  await Promise.all(due.map(machine => readMachine({ machine })))
+  await Promise.all([
+    joinAwaited(),
+    ...due.map(machine => readMachine({ machine })),
+  ])
 }
 
 export const machineHistory = ({
@@ -179,16 +187,23 @@ export async function installProgram(): Promise<void> {
 
 const notThere = () => undefined
 
-export async function findMachines(): Promise<{
+interface OwnComputer {
+  host: string
+  address: string
+  system: string
+  online: boolean
+}
+
+async function ownComputers(): Promise<{
   tailscale: TailnetStatus['state']
-  found: FoundMachine[]
+  computers: OwnComputer[]
 }> {
   const tailnet = await tailnetStatus()
 
   if (tailnet.state !== 'running') {
     return {
       tailscale: tailnet.state,
-      found: [],
+      computers: [],
     }
   }
 
@@ -198,28 +213,200 @@ export async function findMachines(): Promise<{
   } = tailnet.status
   const mine = Object.values(peers ?? {}).filter(peer => peer.UserID === self?.UserID
     && peer.DNSName && VITALS_SYSTEM_NAMES[peer.OS ?? ''])
-  const known = knownMachines().map(machine => machine.address)
 
   return {
     tailscale: tailnet.state,
-    found: await Promise.all(mine.map(async (peer): Promise<FoundMachine> => {
+    computers: mine.map(peer => {
       const host = peer.DNSName!.replace(
         /\.$/,
         '',
       )
-      const address = `https://${host}:${VITALS_PORT}`
-      const online = peer.Online === true
+
+      return {
+        host,
+        address: `https://${host}:${VITALS_PORT}`,
+        system: VITALS_SYSTEM_NAMES[peer.OS!]!,
+        online: peer.Online === true,
+      }
+    }),
+  }
+}
+
+export async function findMachines(): Promise<{
+  tailscale: TailnetStatus['state']
+  found: FoundMachine[]
+}> {
+  const {
+    tailscale,
+    computers,
+  } = await ownComputers()
+
+  return {
+    tailscale,
+    found: await Promise.all(computers.map(async ({
+      host,
+      address,
+      system,
+      online,
+    }): Promise<FoundMachine> => {
       const reading = online ? await askNow({ address }).catch(notThere) : undefined
+
+      if (reading) {
+        await joinWhenAwaited({ address })
+      }
+
+      const install = installs.get(address)?.state
 
       return {
         name: host.split('.')[0]!,
         address,
-        system: VITALS_SYSTEM_NAMES[peer.OS!]!,
+        system,
         online,
-        added: known.includes(address),
+        added: knownMachines().some(machine => machine.address === address),
         ...(reading ? { reading } : {}),
+        ...(install ? { install } : {}),
       }
     })),
+  }
+}
+
+const installs = new Map<string, {
+  state: RemoteInstall
+  add(): Promise<unknown>
+}>()
+
+async function joinWhenAwaited({ address }: { address: string }): Promise<void> {
+  const awaited = installs.get(address)
+
+  if (!awaited?.state.line) {
+    return
+  }
+
+  try {
+    await awaited.add()
+    installs.delete(address)
+  } catch {
+    // Nobody pasted the line there yet; the next look asks again.
+  }
+}
+
+const joinAwaited = () => Promise.all([...installs.keys()]
+  .map(address => joinWhenAwaited({ address })))
+
+async function pastedLine({ windows }: { windows: boolean }): Promise<string | undefined> {
+  const server = await readHomeServer()
+  const link = server ? (await remoteAccess({ port: server.port })).link : undefined
+
+  if (!link) {
+    return undefined
+  }
+
+  return windows ? `irm ${link}vitals | iex` : `curl -fsS ${link}vitals | sh`
+}
+
+async function addOnceItAnswers({ add }: { add(): Promise<unknown> }): Promise<void> {
+  const until = Date.now() + ANSWERS_WITHIN_MS
+
+  for (;;) {
+    try {
+      await add()
+
+      return
+    } catch (error) {
+      if (Date.now() > until) {
+        throw error
+      }
+
+      await sleep(ASK_AGAIN_MS)
+    }
+  }
+}
+
+export async function installOn({
+  address,
+  user,
+  titanId,
+  meta,
+}: {
+  address: string
+  user?: string
+  titanId: string
+  meta: Meta
+}): Promise<{ installed: boolean } & RemoteInstall> {
+  const { computers } = await ownComputers()
+  const computer = computers.find(own => own.address === address)
+
+  if (!computer) {
+    throw new TitanError({
+      message: `${address} is not one of your computers on Tailscale`,
+      code: 'NOT_FOUND',
+      help: ['Run `othrys machines --find` for their addresses'],
+    })
+  }
+
+  if (installs.get(address)?.state.step) {
+    throw new TitanError({
+      message: `othrys-vitals is being installed on ${computer.host}`,
+      code: 'CONFLICT',
+    })
+  }
+
+  const add = () => addMachine({
+    text: address,
+    titanId,
+    meta,
+  })
+  const show = ({ state }: { state: RemoteInstall }) => installs.set(
+    address,
+    {
+      state,
+      add,
+    },
+  )
+  const windows = computer.system === VITALS_SYSTEM_NAMES.windows
+  show({ state: { step: 'copy' } })
+
+  try {
+    const refusal = await installOverSsh({
+      host: computer.host,
+      user,
+      windows,
+      onStep: ({ step }) => show({ state: { step } }),
+    })
+
+    if (!refusal) {
+      show({ state: { step: 'share' } })
+      await addOnceItAnswers({ add })
+      installs.delete(address)
+
+      return { installed: true }
+    }
+
+    const line = await pastedLine({ windows })
+    const asksUser = refusal === 'user'
+
+    if (!line && !asksUser) {
+      throw new TitanError({
+        message: `${computer.host} lets nobody in over ssh, and this Othrys has no address on Tailscale to fetch othrys-vitals from`,
+        code: 'MACHINE_UNREACHABLE',
+        help: ['Run `othrys setup remote` to see what is missing'],
+      })
+    }
+
+    const state = {
+      asksUser,
+      line,
+    }
+    show({ state })
+
+    return {
+      installed: false,
+      ...state,
+    }
+  } catch (error) {
+    show({ state: { problem: error instanceof Error ? error.message : String(error) } })
+
+    throw error
   }
 }
 
