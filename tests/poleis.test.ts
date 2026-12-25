@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process'
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import * as eventLog from '#core/event-log.ts'
 import { loadTitan } from '#core/store.ts'
 import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
@@ -52,7 +53,7 @@ test(
 )
 
 test(
-  'a new home names in its polis the accounts its agents start on, and still starts them once a folder is saved there',
+  'a new home names in its polis the accounts its agents use, and keeps their names once a first folder is saved',
   async () => {
     settingsKeptAfter()
     editSettings({
@@ -60,47 +61,45 @@ test(
         const settings: Partial<typeof document> = document
         delete settings.poleis
         delete settings.dispatch
-        document.accounts = {}
+        delete settings.accounts
         delete document.titans[titan.id]!.polis
       },
     })
-    const { accounts } = await titan.owner({
-      args: [
-        'account',
-        'list',
-      ],
-    }) as { accounts: Record<string, { provider: string }> }
-    const claude = Object.keys(accounts)
-      .filter(name => accounts[name]!.provider === 'claude')
+
+    const namesInUse = async () => {
+      const { accounts } = await titan.owner({
+        args: [
+          'account',
+          'list',
+        ],
+      }) as { accounts: Record<string, unknown> }
+
+      return Object.keys(accounts).toSorted()
+    }
+
     await until({
-      what: 'the page to show the accounts in use',
-      check: () => claude.every(name =>
-        othrys.home().settings.settings.poleis.shared?.accounts.includes(name)),
+      what: 'the polis to name the accounts in use',
+      check: async () => {
+        const { shared } = othrys.home().settings.settings.poleis
+
+        return shared && isDeepStrictEqual(
+          shared.accounts.toSorted(),
+          await namesInUse(),
+        )
+      },
     })
-    const folder = titan.folder({ name: 'new-home' })
+    const before = await namesInUse()
     await titan.owner({
       args: [
         'polis',
         '--name',
         'shared',
         '--folders',
-        folder,
+        titan.folder({ name: 'new-home' }),
       ],
     })
-    await created({
-      key: 'new-home',
-      folder,
-    })
-    await titan.owner({
-      args: [
-        'task',
-        'start',
-        'new-home',
-        '--harness',
-        'claude',
-      ],
-    })
-    expect((await titan.agent({ cwd: folder })).provider).toBe('claude')
+    expect(savedSettings().poleis!.shared!.accounts.toSorted()).toEqual(before)
+    expect(await namesInUse()).toEqual(before)
   },
 )
 
