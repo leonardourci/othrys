@@ -161,7 +161,7 @@ Another program can use the line without `when`: send the job to `POST /v1/line`
   "cores": { "total": 8, "inUse": 2.7, "unit": "threads", "each": [0.35, 0.29, 0.33, 0.35, 0.32, 0.36, 0.31, 0.39] },
   "heat": { "celsius": 79.0, "limitCelsius": 94.0, "state": "normal", "hotSince": null },
   "memory": { "totalBytes": 33515896832, "usedBytes": 6637051904 },
-  "disk": { "totalBytes": 451504619520, "usedBytes": 237186154496 },
+  "disk": { "totalBytes": 451504619520, "usedBytes": 237186154496, "nearlyFullSince": null },
   "battery": { "percent": 100, "pluggedIn": true }
 }
 ```
@@ -179,6 +179,7 @@ Another program can use the line without `when`: send the job to `POST /v1/line`
 | `heat.state` | the computer's own word: `normal`, `warm` or `hot` |
 | `heat.hotSince` | while it is hot, the first minute of it that `serve` saw |
 | `memory`, `disk` | bytes in all and bytes in use; the disk is the one with the home folder, and what is not in use is what you can still write |
+| `disk.nearlyFullSince` | since when 85% or more of the disk is in use, also over a restart; `null` while there is room, and again below 83% |
 | `battery.pluggedIn` | `false` while the computer runs on its battery |
 
 `day`, `history`, `GET /v1/day` and `GET /v1/history` answer `version`, `name`, `computer`, `from`, `to` and `minutes`: one entry for each minute, with `at` (when it began), `cores` (`total` and `inUse`), `heat`, `memory`, `disk` and `battery`. `busiest` names up to five programs that used the most cores in that minute, such as `[{ "name": "node", "cores": 3.2 }]`. Processes of one program count together, and children that came and went within the minute count for the program that started them. Only names are kept, never arguments or paths. It is `null` for the first minute after a start or a pause, which has nothing to compare with.
@@ -279,6 +280,7 @@ Everything is in `~/.othrys-vitals`, or in the folder `OTHRYS_VITALS_HOME` names
 | `logs/<day>.jsonl` | what the program did, in one file for each UTC day | today and the 7 days before it; a day takes every line up to 2 MB, then only warnings and errors up to 4 MB |
 | `runs/<day>.jsonl`, `runs/active.json` | what ran, in the file of each UTC day it touched, and what runs now | kept for ever; about 0.4 KB a run |
 | `line.json` | the jobs that wait, in their order, and those that started, with what each was promised | up to 1,000 jobs |
+| `disk-nearly-full-since` | since when the disk is nearly full | only while it is |
 | `shared` | nothing; it is there while the computer is shared | |
 | `name` | the name you gave the computer | 60 characters on one line |
 | `settings.json` | your settings, such as `{"keepMinutesDays": 90, "busiestPrograms": false}`; you write it. `keepMinutesDays` counts when `serve` starts and when a day begins, `busiestPrograms` from the next minute on | |
@@ -292,6 +294,7 @@ Everything is in `~/.othrys-vitals`, or in the folder `OTHRYS_VITALS_HOME` names
 | `vitals.start` | `serve` began, with its version in `name`, or could not begin, with a `code` such as `IO_ADDRINUSE` |
 | `vitals.stop` | `serve` was told to stop; `ms` is how long it ran |
 | `vitals.hot`, `vitals.cool` | the first hot minute, and the first one after it; `ms` is how long it was hot |
+| `vitals.disk` | 85% or more of the disk is in use (`nearly-full`), or there is `room` again; an error when that could not be saved |
 | `vitals.sensor` | `cores`, `degrees` or `heat` in `name`; the `action` is `lost` when it stopped answering and `back` when it answers again |
 | `vitals.rename` | somebody named the computer (`set`) or went back to its own name (`reset`) |
 | `vitals.request` | a request was refused, with a `code` such as `HTTP_404`, or took more than a second (`slow`) |
