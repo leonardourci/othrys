@@ -640,8 +640,7 @@ const PHONE = {
   height: 844,
 }
 
-// High enough that every picture of the test is in sight, since one far away loads later.
-const WHOLE_CHAT = {
+const TALL_ENOUGH_FOR_EVERY_PICTURE_IN_SIGHT = {
   width: 1440,
   height: 2400,
 }
@@ -712,7 +711,7 @@ test(
       port: othrys.port(),
       titanId: asker.id,
       engine: 'chromium',
-      viewport: WHOLE_CHAT,
+      viewport: TALL_ENOUGH_FOR_EVERY_PICTURE_IN_SIGHT,
     })
     let release = () => {}
     const held = new Promise<void>(resolve => {
