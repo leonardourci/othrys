@@ -144,13 +144,13 @@ function CardText({
   card,
   text,
 }: {
-  card: Card
+  card: CardData
   text: string
 }) {
   return <OwnTask.Provider value={card.id}><RichText text={text} /></OwnTask.Provider>
 }
 
-function startedText({ card }: { card: Card }): string {
+function startedText({ card }: { card: CardData }): string {
   const {
     model = card.settings?.model,
     effort = card.settings?.effort,
