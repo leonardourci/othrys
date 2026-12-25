@@ -12,7 +12,7 @@ import type { Request, Scope } from '#web-app/connection-model.ts'
 import { pendingTitan } from '#web-app/pending-state.ts'
 import { createSendTimings } from '#web-app/send-timings.ts'
 import { createPendingResource } from '#web-shared/pending-intents.ts'
-import { createPendingTurns } from '#web-workers/pending-turns.ts'
+import { createPendingTurns } from '#web-agents/pending-turns.ts'
 
 const pageLog = vi.hoisted(() => vi.fn())
 

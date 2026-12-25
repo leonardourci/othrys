@@ -15,7 +15,7 @@ import { SuggestionPicker, type PickerItem } from '#web-shared/ui/suggestion-pic
 import { TitanNameEditor, type TitanIdentity } from '#web-titan/titan-title.tsx'
 import { AddFolder } from '#web-poleis/add-folder.tsx'
 import { NameChips } from '#web-poleis/polis-chips.tsx'
-import { useTitanDispatch } from '#web-workers/heads-dispatch.ts'
+import { useTitanDispatch } from '#web-accounts/heads-dispatch.ts'
 import { polisGroups } from './polis-bar.tsx'
 import { ColorChoices, POLIS_ICON_IDS, polisIconOf, polisTone } from './polis-looks.tsx'
 import { titanTitle } from './view.ts'

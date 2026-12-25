@@ -1,4 +1,4 @@
-import { ModelPicker, ModelMenu, ModelResults } from './model-menu.tsx'
+import { ModelPicker, ModelMenu, ModelResults } from '#web-accounts/model-menu.tsx'
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { Button, type Option } from '#web-shared/ui/controls.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
@@ -10,7 +10,7 @@ import {
   SelectionMenu,
   type Provider,
   type Selection,
-} from './account-model-picker.tsx'
+} from '#web-accounts/account-model-picker.tsx'
 
 export interface SettingChoice {
   field: 'effort'
