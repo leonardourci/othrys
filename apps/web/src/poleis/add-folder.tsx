@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import type { FolderListing } from '#projects/folders.ts'
 import type { Polis } from '#poleis/poleis.service.ts'
 import { useFolders } from '#web-projects/folders.ts'
-import { splitPath } from '#web-titan/path-completion.ts'
+import { splitPath } from '#web-chat/path-completion.ts'
 import { AddMenu } from './add-menu.tsx'
 
 const HOME = '~'

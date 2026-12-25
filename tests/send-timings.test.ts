@@ -1,7 +1,7 @@
 import { beforeAll, expect, test, vi } from 'vitest'
 import { randomUUID } from 'node:crypto'
 import { TITAN_CARD } from '#titan/identity.ts'
-import { sendChatMessage } from '#web-titan/chat-send.ts'
+import { sendChatMessage } from '#web-chat/chat-send.ts'
 import { connectPage } from './setup/connection-page.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
 
