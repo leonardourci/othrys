@@ -10,6 +10,7 @@ beforeAll(async () => {
   othrys = await startOthrys()
 })
 
+const SAVES_IN_THE_GAP = 20
 const COMMAND_ASK = 'Run the inscribe skill now: the owner sent /inscribe-compact'
 
 const chatQueue = ({ titan }: { titan: Titan }) => othrys.home().scopes[titan.id]?.queue?.chat
@@ -709,10 +710,18 @@ const sentNowBeforeItsTurn = async ({
     what: 'the running turn to end',
     check: () => session.received.at(-1)?.includes(text) === true,
   })
-  await queueMessage({
+  const waiting = await queueMessage({
     titan,
     text: behind,
   })
+
+  // Taking a message back and sending it again takes several saves, so the gap lasts longer than that.
+  for (let save = 0; save < SAVES_IN_THE_GAP; save++) {
+    await settle({
+      titan,
+      message: waiting,
+    })
+  }
 
   return {
     session,

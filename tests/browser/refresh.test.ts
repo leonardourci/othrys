@@ -4,7 +4,7 @@ import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { othrysHome } from '#store/paths.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
-import { openTitan, outdatePage } from './page.ts'
+import { nextFrames, openTitan, outdatePage } from './page.ts'
 
 let othrys: Othrys
 beforeAll(async () => {
@@ -170,9 +170,34 @@ test(
         'Use the green paint.',
       ],
     })).card as { id: string }
+    // On a slow line the page knows of the new build before its Titan is ready to take edits.
+    const greeted = Promise.withResolvers<void>()
+    const held: (() => void)[] = []
+    let slow = false
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
+      beforeLoad: async ({ page }) => {
+        await page.routeWebSocket(
+          /\/ws(\?|$)/,
+          socket => {
+            const server = socket.connectToServer()
+            server.onMessage(message => {
+              if (slow && String(message).includes('"type":"latest"')) {
+                held.push(() => socket.send(message))
+
+                return
+              }
+
+              socket.send(message)
+
+              if (slow && String(message).includes('"type":"hello"')) {
+                greeted.resolve()
+              }
+            })
+          },
+        )
+      },
     })
     const card = page.locator(`[data-titan-workspace][data-active=true] [data-task="${id}"]`)
     await card.locator('.card-open').click()
@@ -192,8 +217,21 @@ test(
           },
         ).fill('Paint the fence green')
         await card.locator('.card-state').click()
+        slow = true
       },
     })
+    await greeted.promise
+    await nextFrames({
+      page,
+      count: 60,
+    })
+    expect(await outdated.stillOpen()).toBe(true)
+    slow = false
+
+    for (const send of held) {
+      send()
+    }
+
     await outdated.newBuildLoaded()
     expect((await titan.task({ key: id })).title).toBe('Paint the fence green')
   },
