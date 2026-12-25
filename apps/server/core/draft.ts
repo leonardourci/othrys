@@ -5,7 +5,6 @@ interface Unwrapped {
   child({ key }: { key: string }): unknown
 }
 
-// KEEP: `value` is only for reading; write through the record, or the change is lost.
 export function keysWhere<Value>({
   record,
   matches,
@@ -16,7 +15,7 @@ export function keysWhere<Value>({
     value,
   }: {
     key: string
-    value: Value
+    value: Readonly<Value>
   }): boolean
 }): string[] {
   const unwrapped = (record as { [UNWRAPPED]?: Unwrapped })[UNWRAPPED]
