@@ -110,5 +110,6 @@ export async function openPage({
   return {
     send,
     close: () => socket.close(),
+    closed: () => socket.readyState === WebSocket.CLOSED,
   }
 }
