@@ -404,6 +404,59 @@ test(
 )
 
 test(
+  'after a restart that cuts its turn Titan is told to answer the message of that turn, and neither one still queued nor one the owner removed',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.chat({ text: 'Open the garden' })
+    await idle({ titan })
+    busyTurn({
+      titan,
+      text: 'Rake the leaves',
+    })
+    await titan.chat({ text: 'Rake the leaves' })
+    const queued = [
+      await queueMessage({
+        titan,
+        text: 'Trim the hedge',
+      }),
+      await queueMessage({
+        titan,
+        text: 'Burn the old bench',
+      }),
+    ]
+    await titan.owner({
+      args: [
+        'titan',
+        'cancel',
+        queued[1]!,
+      ],
+    })
+    await othrys.restart({ restored: titan })
+    const resumed = await until({
+      what: 'Titan to hear of the cut turn',
+      check: () => titanInputs({ titan }).find(input => input.includes('restart cut your last turn')),
+    })
+    const { titanMessages } = loadTitan({ titanId: titan.id }).state
+    const cut = titanMessages!.find(message => message.text === 'Rake the leaves')!.id
+    const named = [...resumed.matchAll(/Read owner message "([^"]+)"/g)].map(([
+      , id,
+    ]) => id)
+    expect(named).toEqual([cut])
+    await until({
+      what: 'the queued message to reach Titan',
+      check: () => inputsWith({
+        titan,
+        text: 'Trim the hedge',
+      }).length === 1,
+    })
+    expect(inputsWith({
+      titan,
+      text: 'Burn the old bench',
+    })).toEqual([])
+  },
+)
+
+test(
   'a queued /inscribe-compact goes alone: the inscribe, then the compaction, then the messages queued after it together',
   async () => {
     const titan = await othrys.titan()
