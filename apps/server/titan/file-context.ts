@@ -15,7 +15,6 @@ export function recordFiles({
   state: string
   task: string
   worker: string
-  snapshot: string
 } {
   const home = othrysHome()
   const dir = titanFiles({
@@ -51,10 +50,6 @@ export function recordFiles({
       records,
       'worker.log',
     ),
-    snapshot: join(
-      dir,
-      'snapshot.json',
-    ),
   }
 }
 
@@ -72,5 +67,5 @@ export function recordContext({
     '<task>',
   ))} instead.`
 
-  return `A task's current state is in ${JSON.stringify(files.state)}; read it first.${noProject} ${JSON.stringify(files.titan)} and the relevant ${JSON.stringify(files.task)} and ${JSON.stringify(files.worker)} hold the history: read them directly, with tail or grep when they are large. ${JSON.stringify(files.snapshot)} is an optional cached view; logs are authoritative and may be newer. Keep record IDs with their file scope; line numbers belong only to that file. Follow recorded transcript paths for full agent replies. Do not edit server-owned records.`
+  return `A task's current state is in ${JSON.stringify(files.state)}; read it first.${noProject} ${JSON.stringify(files.titan)} and the relevant ${JSON.stringify(files.task)} and ${JSON.stringify(files.worker)} hold the history: read them directly, with tail or grep when they are large. Keep record IDs with their file scope; line numbers belong only to that file. Follow recorded transcript paths for full agent replies. Do not edit server-owned records.`
 }
