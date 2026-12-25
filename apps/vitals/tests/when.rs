@@ -181,6 +181,11 @@ fn names(jobs: &Value) -> Vec<String> {
         .collect()
 }
 
+fn running_or_waiting_first(line: &Value) -> &Value {
+    let first = [&line["running"][0], &line["waiting"][0]];
+    first.into_iter().find(|job| job.is_object()).unwrap()
+}
+
 fn until(what: &str, mut is_so: impl FnMut() -> bool) {
     let started = Instant::now();
     while !is_so() {
@@ -235,12 +240,8 @@ fn the_second_time_a_job_asks_for_what_it_used_the_first_time() {
     assert_eq!(finish(Ended(first.spawn().unwrap())).0, Some(0));
     fs::remove_file(computer.folder.path().join("tests")).unwrap();
     let second = computer.start("tests", &[]);
-    // A busy computer may let it wait for a core.
     let line = computer.line();
-    let job = [&line["running"][0], &line["waiting"][0]]
-        .into_iter()
-        .find(|job| job.is_object())
-        .unwrap();
+    let job = running_or_waiting_first(&line);
     assert_eq!(job["alone"], Value::Null);
     let used = &computer.ask("/v1/runs")["runs"];
     let first = used.as_array().unwrap().last().unwrap();
