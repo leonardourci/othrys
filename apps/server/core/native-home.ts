@@ -1070,7 +1070,7 @@ export class NativeHome {
           a,
           b,
         ) => a.n - b.n)) {
-          if (ownerAt !== owner && !this.files.positions({ titan: ownerAt })?.issue) {
+          if (ownerAt !== owner && !this.files.saved({ titan: ownerAt })?.issue) {
             const original = this.read({ titan: ownerAt }).state
             recordEventId({
               state: original,
@@ -1090,7 +1090,7 @@ export class NativeHome {
         }
 
         for (const move of moves) {
-          if (move.from === owner || this.files.positions({ titan: move.from })?.issue) {
+          if (move.from === owner || this.files.saved({ titan: move.from })?.issue) {
             continue
           }
 
@@ -1176,7 +1176,7 @@ export function nativeHome(): NativeHome {
   home.restoreMoves()
 
   for (const titan of home.files.titans()) {
-    if (home.files.positions({ titan })?.issue) {
+    if (home.files.saved({ titan })?.issue) {
       continue
     }
 

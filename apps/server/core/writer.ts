@@ -414,7 +414,10 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
                 continue
               }
 
-              const issue = home.files.positions({ titan: id })?.tasks.get(task)?.issue
+              const issue = home.files.saved({
+                titan: id,
+                task,
+              })?.issue
 
               if (issue) {
                 if (event.cardId === task) {
