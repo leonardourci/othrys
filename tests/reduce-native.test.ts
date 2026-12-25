@@ -431,32 +431,32 @@ test(
       after,
       splice,
     } of [
-      {
-        after: [
-          'a',
-          'b',
-          'c',
-          'd',
-        ],
-        splice: {
-          at: 3,
-          remove: 0,
-          values: ['d'],
+        {
+          after: [
+            'a',
+            'b',
+            'c',
+            'd',
+          ],
+          splice: {
+            at: 3,
+            remove: 0,
+            values: ['d'],
+          },
         },
-      },
-      {
-        after: [
-          'a',
-          'x',
-          'c',
-        ],
-        splice: {
-          at: 1,
-          remove: 1,
-          values: ['x'],
+        {
+          after: [
+            'a',
+            'x',
+            'c',
+          ],
+          splice: {
+            at: 1,
+            remove: 1,
+            values: ['x'],
+          },
         },
-      },
-    ]) {
+      ]) {
       const changes = record({
         from: [
           'a',
