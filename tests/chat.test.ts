@@ -25,6 +25,7 @@ import { memoryPath } from '#memory/files.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { createDigestContext } from '#titan/digest-context.ts'
 import { taskStateLines, titanDigest } from '#titan/digest.ts'
+import { commentReply } from '#web-chat/chat.ts'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { applyHelper, coolingDown } from '#routine-helper/state.ts'
@@ -3682,6 +3683,71 @@ test(
     for (const link of card.links) {
       expect(stateFile).toContain(link.url)
     }
+  },
+)
+
+test(
+  'a digest shows what the owner wrote to a worker whole, and a comment as its place and words',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.startTask({ key: 'owner-words' })
+
+    const digestAfter = async ({ text }: { text: string }) => {
+      await titan.owner({
+        args: [
+          'task',
+          'send',
+          'owner-words',
+          '--text',
+          text,
+          '--harness',
+          'claude',
+        ],
+      })
+
+      return titanDigest({
+        titanId: titan.id,
+        records: 'Read the records.',
+        state: loadTitan({ titanId: titan.id }).state,
+        memory: new Map(),
+      })
+    }
+
+    const long = `Keep the rows as they are${', and look at them on a phone too'.repeat(8)}. Take the blue one`
+    expect(await digestAfter({ text: long })).toContain(`owner: ${long}`)
+
+    const comment = {
+      messageId: 'reply-1',
+      reference: 'claude-code:session:reply-1',
+      block: 0,
+      offset: 0,
+      at: '2026-12-25T07:08:45.000Z',
+    }
+    const commented = await digestAfter({
+      text: commentReply({
+        draft: 'Then build it.',
+        card: 'owner-words',
+        comments: [
+          {
+            ...comment,
+            id: 'first',
+            quote: 'B',
+            paragraph: 'Which one: A, B or C?',
+            text: 'This one,\n# with the reset time',
+          },
+          {
+            ...comment,
+            id: 'second',
+            block: 1,
+            offset: 40,
+            quote: 'The bar is the time until the reset',
+            text: 'Not this',
+          },
+        ],
+      }),
+    })
+    expect(commented).toContain('owner: on "B": This one, # with the reset time; on "The bar is the time until the reset": Not this; Then build it.')
+    expect(commented).not.toContain('Message reference')
   },
 )
 
