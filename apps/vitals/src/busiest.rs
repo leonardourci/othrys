@@ -49,6 +49,8 @@ fn used_with_children_that_ended(
         .filter(|child| after.same_process_as(child).is_none())
         .map(Process::cpu)
         .sum();
-    let ended = process.ended_children.saturating_sub(earlier.ended_children);
+    let ended = process
+        .ended_children
+        .saturating_sub(earlier.ended_children);
     process.own.saturating_sub(earlier.own) + ended.saturating_sub(counted_under_their_own_name)
 }
