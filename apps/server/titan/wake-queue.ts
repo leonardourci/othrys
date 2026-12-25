@@ -1,4 +1,4 @@
-import { mayRun } from '#pauses/gate.ts'
+import { mayRun, titanWaitsForAccount } from '#pauses/gate.ts'
 import { background } from '#core/background.ts'
 import { titanHidden } from '#settings/store.ts'
 import type { Host, Live } from '#core/host-types.ts'
@@ -11,6 +11,9 @@ import { INTERRUPTED } from '#workers/session-attachments.ts'
 import { othrysRunsTitan } from './titan.ts'
 import { TITAN_CARD } from './identity.ts'
 import type { ContextNote } from './context-notes.ts'
+import { titanCandidate, withAccount } from './agent-choice.ts'
+import { effectiveDispatch } from '#workers/dispatch-config.ts'
+import { accountOut, quietlyTryAccount } from '#workers/account-waits.ts'
 import { pendingWakeItems, wakeItemDue } from './wake-items.ts'
 import { currentWakeText, type QueuedUpdate, type TitanQueue } from './wakes.ts'
 
@@ -210,7 +213,7 @@ export function createWakeQueue({
 
     if (closing() || titanHidden({titanId}) || !mayRun({
       state,
-      inputs:[],
+      account:null,
     }) || state.titanStatus?.state === 'down'
       || !failedTurns && ((card?.sessionActivity ?? card?.activity) === 'interrupted' || card?.attention.some(item => item.key === INTERRUPTED))
       || queuedTitan.size || session && live.get(session)?.activity === 'working') {
@@ -237,6 +240,29 @@ export function createWakeQueue({
     }
 
     const id = `open-items:${state.seq}`
+    const agent = withAccount({
+      state,
+      agent:titanCandidate({
+        state,
+        dispatch:effectiveDispatch().dispatch,
+      }),
+    })
+    const refused = agent.account !== undefined && accountOut({
+      account:agent.account,
+      model:agent.model,
+    })
+    const messageGoesFirst = titanWaitsForAccount({ state })
+    const waits = refused && (messageGoesFirst || !quietlyTryAccount({
+      ...agent,
+      titanId,
+      task:TITAN_CARD,
+      inputs:[id],
+    }))
+
+    if (waits) {
+      return
+    }
+
     wakeTasks.set(
       id,
       due.flatMap(note => note.task ?? []),

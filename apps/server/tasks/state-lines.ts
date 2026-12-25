@@ -1,7 +1,7 @@
 import { log } from '#core/diagnostics.ts'
 import type { TitanEvent, TitanState } from '#core/model.ts'
 import type { NativeHome } from '#core/native-home.ts'
-import { tellRuns } from '#machines/tell-runs.ts'
+import { tellTurn } from '#machines/tell-runs.ts'
 import { titanFiles } from '#store/file-home.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { NOT_STARTED, RUNNING, stateChanges, type SavedStatus, type StateChange } from './state-changes.ts'
@@ -56,9 +56,18 @@ async function saveStateLine({
   }
 
   if (fact.to === RUNNING) {
-    tellRuns({ since: fact.at })
-  } else if (fact.from === RUNNING) {
-    tellRuns({ since: previousAt ?? fact.at })
+    tellTurn({
+      titan,
+      task: scope,
+      from: fact.at,
+    })
+  } else if (fact.from === RUNNING && previousAt !== undefined) {
+    tellTurn({
+      titan,
+      task: scope,
+      from: previousAt,
+      to: fact.at,
+    })
   }
 }
 

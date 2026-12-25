@@ -15,3 +15,6 @@ export const ownerActor = ({ actor }: { actor?: string }) =>
 export const agentActor = ({ actor }: { actor: string }) => /^(othrys$|hook:|session:|worker:)/.test(actor)
 
 export const reportActor = ({ actor }: { actor: string }) => actor !== 'othrys' && agentActor({ actor })
+
+export const triesAtOnce = ({ actor }: { actor?: string }) => actor === TITAN_ACTOR
+  || ownerActor({ actor }) && localAgentName({ actor }) === undefined

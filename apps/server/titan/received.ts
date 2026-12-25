@@ -8,6 +8,7 @@ import { applyDecision } from '#core/decision.ts'
 import { titanEvent } from './titan.ts'
 import { TITAN_CARD } from './identity.ts'
 import { accountWait } from '#workers/quota-state.ts'
+import { waitsForQuota } from '#pauses/gate.ts'
 
 export function titanDeliveryId({
   message,
@@ -31,9 +32,6 @@ export const queueBatchId = ({
   first: string
   seq: number
 }) => `${QUEUE_BATCH}${first}:${seq}`
-
-export const waitsForQuota = ({ message }: { message: TitanMessage }) =>
-  typeof message.quotaWaiting === 'string' && !message.received && !message.stopped && !message.failure
 
 export function titanInputDispatched({
   state,
