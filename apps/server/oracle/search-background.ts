@@ -66,7 +66,6 @@ function searchSnapshot({ titanId }: { titanId: string }): Promise<SearchSnapsho
         sources.push({
           key: `task:${task}`,
           scope: task,
-          // KEEP: ask the store. A task's runtime folder can still hold an old copy of its log.
           path: join(
             taskFiles({
               home: home.path,
