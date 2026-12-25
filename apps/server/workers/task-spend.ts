@@ -23,15 +23,7 @@ export const SPEND_EVENTS: TitanEvent['type'][] = [
   'session.observed',
 ]
 
-// Only what attribution reads from the Titan, small enough to hand to the spend worker.
-export interface SpendInputs {
-  tasks: string[]
-  titanSession?: string
-  sessions: {
-    id: string
-    taskId?: string | null
-    agent: Pick<AgentRef, 'provider' | 'transcriptPath'>
-  }[]
+export interface SpendRecords {
   configurations: {
     at: string
     session?: string
@@ -44,6 +36,22 @@ export interface SpendInputs {
   }[]
   latestCostByTaskAndSession: Map<string, Map<string, number | null>>
 }
+
+export interface SpendInputs extends SpendRecords {
+  tasks: string[]
+  titanSession?: string
+  sessions: {
+    id: string
+    taskId?: string | null
+    agent: Pick<AgentRef, 'provider' | 'transcriptPath'>
+  }[]
+}
+
+export const emptySpendRecords = (): SpendRecords => ({
+  configurations: [],
+  assignments: [],
+  latestCostByTaskAndSession: new Map(),
+})
 
 // ponytail: transcripts are append-only, so a file keeps its reader until it shrinks or is replaced.
 const readers = new Map<string, {
@@ -106,15 +114,19 @@ const taskIds = ({ state }: { state: TitanState }) => Object.values(state.cards)
 export function spendInputs({
   state,
   events,
+  records = emptySpendRecords(),
   tasks = taskIds({ state }),
 }: {
   state: TitanState
   events: Iterable<TitanEvent>
+  records?: SpendRecords
   tasks?: string[]
 }): SpendInputs {
-  const configurations: SpendInputs['configurations'] = []
-  const assignments: SpendInputs['assignments'] = []
-  const latestCostByTaskAndSession: SpendInputs['latestCostByTaskAndSession'] = new Map()
+  const {
+    configurations,
+    assignments,
+    latestCostByTaskAndSession,
+  } = records
 
   for (const event of events) {
     if (event.type === 'titan.configured') {
@@ -174,9 +186,7 @@ export function spendInputs({
         transcriptPath: session.agent.transcriptPath,
       },
     })),
-    configurations,
-    assignments,
-    latestCostByTaskAndSession,
+    ...records,
   }
 }
 

@@ -52,13 +52,9 @@ export function SearchedList({
 }: {
   label: string
   search: ReturnType<typeof useListSearch>
-  // Undefined until the first answer.
   hits?: number
-  // The rows still answer the words typed before.
   pending?: boolean
-  // The list is one part of something that scrolls as a whole.
   inline?: boolean
-  // Left out when a hit is only read.
   open?({ index }: { index: number }): void
   children: ReactNode
 }) {

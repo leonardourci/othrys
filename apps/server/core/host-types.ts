@@ -81,9 +81,11 @@ export interface Host {
     wake?: boolean
   }): Promise<Record<string, unknown>>
   stop({
+    actor,
     card,
     cancel }
   ?: {
+    actor?: string
     card?: string
     // One message the queued messages list for Titan, cancelled as Stop cancels them all.
     cancel?: string
@@ -252,6 +254,7 @@ export interface Live {
   sentAt?: number
   // A setting this process could not take: it is replaced once its turn is over.
   stale?: boolean
+  refused?: boolean
   toolResume?: string
   toolsRevision?: string
   // The owner stopped the running turn, so a new message waits for it to end.

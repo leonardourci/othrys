@@ -1,3 +1,4 @@
+import { keysWhere } from '#core/draft.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { cloneValue } from '#core/json-copy.ts'
 import type { AgentRef, AgentSession, Attention, TerminalFacts } from './model.ts'
@@ -178,9 +179,10 @@ export function sessionAttention({
 }): Attention[] {
   const sessions = state.sessions ?? {}
   const subagentIdPrefix = `${rootSessionId({ agent: session.agent })}/`
-  const children = Reflect.ownKeys(sessions).filter((id): id is string => typeof id === 'string' && id.startsWith(subagentIdPrefix))
-    .map(id => sessions[id])
-    .filter((child): child is AgentSession => child !== undefined)
+  const children = keysWhere({
+    record: sessions,
+    matches: ({ key }) => key.startsWith(subagentIdPrefix),
+  }).map(id => sessions[id]!)
     .filter(child => child.agent.agentId
     && child.agent.provider === session.agent.provider
     && child.agent.sessionId === session.agent.sessionId
@@ -244,6 +246,7 @@ export function projectSession({
       turnStartedAt: session.turnStartedAt,
       turnEndedSeq: session.turnEndedSeq,
       turnEndedAt: session.turnEndedAt,
+      stopCause: session.stopCause,
       stoppedAt: session.stoppedAt,
     },
   })
@@ -345,6 +348,7 @@ export function applyAttachment({
     delete old.sessionActivity
     delete old.turnStartedAt
     delete old.turnEndedAt
+    delete old.stopCause
     delete old.turnEndedSeq
     delete old.workingSince
     delete old.stoppedAt
@@ -503,3 +507,10 @@ export const observesPresence = ({
   lastSeen?: string
 }): boolean =>
   !lastSeen || adapter === 'hooks' || adapter === 'transcript'
+
+const REPLACED = ':detach'
+
+export const replacedSessionEventId = ({ start }: { start: string }) => `${start}${REPLACED}`
+
+export const endsReplacedSession = ({ event }: { event: { id: string } }) =>
+  event.id.endsWith(REPLACED)

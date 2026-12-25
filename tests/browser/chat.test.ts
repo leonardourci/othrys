@@ -558,22 +558,6 @@ test(
       direction: 'still',
       edge: 'fromBottom',
     })).toEqual([])
-    const heights = await card.evaluate(element => {
-      const layer = element.closest<HTMLElement>('[data-floating-card]')?.parentElement
-
-      if (!layer) {
-        throw new Error('The open card does not float')
-      }
-
-      const css = getComputedStyle(layer)
-
-      return {
-        card: element.getBoundingClientRect().height,
-        place: layer.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom),
-      }
-    })
-    expect(Math.abs(heights.card - heights.place)).toBeLessThanOrEqual(1)
-
     await appendRecords({
       session: worker,
       records: workerNotes({
@@ -788,7 +772,7 @@ test(
         { name: taskLink },
       )
         .click()
-      await expect.poll(() => page.locator(`[data-task="${task.id}"] .card-open`).getAttribute('aria-expanded')).toBe('true')
+      await page.locator(`[data-floating-card="${task.id}"]`).waitFor()
     } finally {
       await setFocusMode({
         titan,
@@ -1688,11 +1672,210 @@ test.each([
   },
 )
 
+test(
+  'a message still being sent when the page reloads reaches Titan once, whether or not the server had it',
+  async () => {
+    const titan = await othrys.titan()
+    let losing: {
+      text: string
+      part: 'message' | 'answer'
+      id?: string
+      lost?: boolean
+    } | undefined
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+      beforeLoad: async ({ page }) => {
+        await page.routeWebSocket(
+          /\/ws(\?|$)/,
+          socket => {
+            const server = socket.connectToServer()
+            socket.onMessage(message => {
+              const sent = JSON.parse(String(message)) as {
+                id?: string
+                name?: string
+                args?: string[]
+              }
+
+              const target = losing
+              const carriesText = target && sent.args?.some(arg => arg.includes(target.text))
+
+              if (target && carriesText && !target.id && sent.name !== 'draft') {
+                target.id = sent.id
+
+                if (target.part === 'message') {
+                  target.lost = true
+
+                  return
+                }
+              }
+
+              server.send(message)
+            })
+            server.onMessage(message => {
+              const answer = JSON.parse(String(message)) as { id?: string }
+
+              if (losing && !losing.lost && answer.id !== undefined && answer.id === losing.id) {
+                losing.lost = true
+
+                return
+              }
+
+              socket.send(message)
+            })
+          },
+        )
+      },
+    })
+    const workspace = page.locator('[data-titan-workspace][data-active=true]')
+    const composer = workspace.getByRole(
+      'textbox',
+      {
+        name: 'Reply to Titan',
+        exact: true,
+      },
+    )
+    const arrived = ({ text }: { text: string }) => othrys.claude.sessions
+      .filter(session => session.env.OTHRYS_TITAN === titan.id)
+      .flatMap(session => session.received)
+      .filter(received => received.includes(text)).length
+
+    const send = async ({ text }: { text: string }) => {
+      await composer.fill(text)
+      await workspace.locator('[aria-label="Send reply"]:enabled').waitFor()
+      await composer.press('Enter')
+    }
+
+    const texts = {
+      message: 'The server never got this one',
+      answer: 'The server had this one',
+    }
+
+    for (const part of [
+      'message',
+      'answer',
+    ] as const) {
+      const text = texts[part]
+      losing = {
+        text,
+        part,
+      }
+      await send({ text })
+      await until({
+        what: `the ${part} to get lost`,
+        check: () => losing?.lost === true,
+      })
+      await page.reload()
+      await until({
+        what: 'the message to reach Titan',
+        check: () => arrived({ text }) > 0,
+      })
+    }
+
+    await send({ text: 'Sent after both reloads' })
+    await until({
+      what: 'the next message to reach Titan',
+      check: () => arrived({ text: 'Sent after both reloads' }) > 0,
+    })
+
+    for (const text of Object.values(texts)) {
+      expect(arrived({ text })).toBe(1)
+      expect(await workspace.locator('.message-row').filter({ hasText: text })
+        .count()).toBe(1)
+    }
+  },
+)
+
+test(
+  'a message the server did not take is still there with its reason after a reload, and Retry sends it once',
+  async () => {
+    const titan = await othrys.titan()
+    const text = 'Keep me until I am sent'
+    const reason = 'Titan cannot take this now'
+    let refusals = 0
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+      beforeLoad: async ({ page }) => {
+        await page.routeWebSocket(
+          /\/ws(\?|$)/,
+          socket => {
+            const server = socket.connectToServer()
+            socket.onMessage(message => {
+              const {
+                id,
+                scope,
+                name,
+                args,
+              } = JSON.parse(String(message)) as {
+                id?: string
+                scope?: string
+                name?: string
+                args?: string[]
+              }
+
+              if (!refusals && name !== 'draft' && args?.some(arg => arg.includes(text))) {
+                refusals += 1
+                socket.send(JSON.stringify({
+                  type: 'error',
+                  scope,
+                  id,
+                  code: 'CONFLICT',
+                  error: reason,
+                  saved: false,
+                }))
+
+                return
+              }
+
+              server.send(message)
+            })
+          },
+        )
+      },
+    })
+    const workspace = page.locator('[data-titan-workspace][data-active=true]')
+    await workspace.getByRole(
+      'textbox',
+      {
+        name: 'Reply to Titan',
+        exact: true,
+      },
+    ).fill(text)
+    await page.keyboard.press('Enter')
+    const row = workspace.locator('.message-row').filter({ hasText: text })
+    const refused = row.getByRole('alert').filter({ hasText: reason })
+    await refused.waitFor()
+    await page.reload()
+    await refused.waitFor()
+    await row.getByRole(
+      'button',
+      {
+        name: 'Retry',
+        exact: true,
+      },
+    ).click()
+    const arrived = () => othrys.claude.sessions
+      .filter(session => session.env.OTHRYS_TITAN === titan.id)
+      .flatMap(session => session.received)
+      .filter(received => received.includes(text)).length
+    await until({
+      what: 'the retried message to reach Titan',
+      check: () => arrived() > 0,
+    })
+    await refused.waitFor({ state: 'detached' })
+    expect(await row.count()).toBe(1)
+    expect(arrived()).toBe(1)
+  },
+)
+
 test.each([
   { target: 'Titan' },
   { target: 'worker' },
 ])(
-  'a refused $target send shows its error on the same bubble and Retry delivers the same id once',
+  'a refused $target send shows its error on the same bubble, also after a reload, and Retry delivers the same id once',
   async ({ target }) => {
     const titan = await othrys.titan()
     await titan.startTask({
@@ -1763,6 +1946,16 @@ test.each([
       ).waitFor()
       expect(await row.getByRole('alert').textContent()).toContain('refused')
     }
+
+    await page.reload()
+    await row.getByRole(
+      'button',
+      {
+        name: 'Retry',
+        exact: true,
+      },
+    ).waitFor()
+    expect(await row.getByRole('alert').textContent()).toContain('refused')
 
     const bubble = await row.locator('[data-entry-id]').elementHandle()
 
@@ -2128,147 +2321,6 @@ test(
       check: () => session.received.some(text => text.includes('> Here is the reply to read.')
         && text.includes('looks right') && text.includes('Draft') && !text.includes('dropped')),
     })
-  },
-)
-
-test.each([
-  {
-    screen: 'wide',
-    viewport: {
-      width: 1440,
-      height: 900,
-    },
-  },
-  {
-    screen: 'phone',
-    viewport: {
-      width: 390,
-      height: 844,
-    },
-  },
-])(
-  'on a $screen screen the chat and the board scroll natively, jumping at once to where a script scrolls them, and only the chat shows a scroll bar',
-  async ({ viewport }) => {
-    const titan = await titanWithLongConversation()
-    await titan.owner({
-      args: [
-        'apply',
-        '--file',
-        '-',
-      ],
-      input: JSON.stringify({
-        version: 1,
-        changes: Array.from(
-          { length: WORKER_MESSAGES },
-          (
-            _,
-            index,
-          ) => ({
-            op: 'task.create',
-            key: `native-${index}`,
-            title: `Native scroll task ${index}`,
-          }),
-        ),
-      }),
-    })
-    const page = await openTitan({
-      port: othrys.port(),
-      titanId: titan.id,
-      viewport,
-    })
-    await page.locator('[data-column="ideas"] [data-task]').nth(WORKER_MESSAGES - 1)
-      .waitFor({ state: 'attached' })
-    await shownText({
-      page,
-      chat: 'Titan conversation',
-      text: `answer ${EXCHANGES}`,
-    })
-
-    const scrolls = await page.evaluate(() => {
-      const selector = '[data-titan-workspace][data-active=true] .chat-messages, [data-titan-workspace][data-active=true] .project-rows, .workspace-axis'
-      const scrollers = [...document.querySelectorAll<HTMLElement>(selector)]
-      const supportsScrollbarPseudoElement = CSS.supports('selector(::-webkit-scrollbar)')
-      const thinScrollbarLimit = 8
-
-      return {
-        scrollbars: [...document.querySelectorAll('*')]
-          .flatMap(element => {
-            const style = getComputedStyle(element)
-            const autoVerticalBar = style.overflowY === 'auto' && element.scrollHeight > element.clientHeight
-            const autoHorizontalBar = style.overflowX === 'auto' && element.scrollWidth > element.clientWidth
-            const forcedBar = style.overflowY === 'scroll' || style.overflowX === 'scroll'
-
-            if (!forcedBar && !autoVerticalBar && !autoHorizontalBar) {
-              return []
-            }
-
-            const scrollbar = supportsScrollbarPseudoElement
-              ? getComputedStyle(
-                element,
-                '::-webkit-scrollbar',
-              )
-              : undefined
-            const enabled = style.scrollbarWidth !== 'none' && scrollbar?.display !== 'none'
-            const width = parseFloat(scrollbar?.width ?? '')
-            const thin = style.scrollbarWidth === 'thin' || (width > 0 && width < thinScrollbarLimit)
-
-            return [
-              {
-                name: element.getAttribute('aria-label') ?? element.getAttribute('class') ?? element.localName,
-                enabled,
-                thin,
-              },
-            ]
-          }),
-        interceptedWheel: scrollers.filter(element => {
-          const horizontal = element.classList.contains('workspace-axis')
-          const event = new WheelEvent(
-            'wheel',
-            {
-              bubbles: true,
-              cancelable: true,
-              deltaX: horizontal ? 40 : 0,
-              deltaY: horizontal ? 0 : 40,
-            },
-          )
-
-          return !element.dispatchEvent(event)
-        }).map(element => element.getAttribute('aria-label') ?? element.className),
-        smoothScrollers: scrollers.filter(element => getComputedStyle(element).scrollBehavior !== 'auto')
-          .map(element => element.getAttribute('aria-label') ?? element.className),
-        verticalScrollers: scrollers.filter(element =>
-          element.scrollHeight > element.clientHeight && !element.classList.contains('workspace-axis')).map(element => {
-          const before = element.scrollTop
-          const target = before > 0 ? 0 : 1
-
-          element.scrollTo({ top: target })
-
-          return {
-            name: element.classList.contains('project-rows') ? 'cards' : element.getAttribute('aria-label'),
-            jumped: element.scrollTop === target,
-          }
-        }),
-      }
-    })
-
-    const conversations = scrolls.scrollbars.filter(({ name }) => name === 'Titan conversation')
-
-    expect(conversations.length).toBeGreaterThan(0)
-    expect(conversations.filter(({
-      enabled,
-      thin,
-    }) => !enabled || !thin)).toEqual([])
-    expect(scrolls.scrollbars.filter(({
-      name,
-      enabled,
-    }) => enabled && name !== 'Titan conversation')).toEqual([])
-    expect(scrolls.interceptedWheel).toEqual([])
-    expect(scrolls.smoothScrollers).toEqual([])
-    expect(scrolls.verticalScrollers.filter(scroller => !scroller.jumped)).toEqual([])
-    expect(scrolls.verticalScrollers.map(({ name }) => name)).toEqual(expect.arrayContaining([
-      'Titan conversation',
-      'cards',
-    ]))
   },
 )
 

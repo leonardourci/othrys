@@ -403,28 +403,45 @@ export async function githubApi({
     route,
     ...fields
   ] = args
-  const request = {
-    args: [
-      '--method',
-      method!,
-      route!,
-      ...fields,
-    ],
-    body,
-  }
+  assertAnswering({ allowance: 'rest' })
 
-  if (route !== 'graphql') {
-    assertAnswering({ allowance: 'rest' })
+  return answerValue({
+    answer: await runGh({
+      args: [
+        '--method',
+        method!,
+        route!,
+        ...fields,
+      ],
+      body,
+    }),
+    allowance: 'rest',
+  })
+}
 
-    return answerValue({
-      answer: await runGh(request),
-      allowance: 'rest',
-    })
-  }
-
+// Sends the variables as JSON: `gh api --field` turns a name made only of digits into a number, which GitHub refuses.
+export async function githubQuery({
+  query,
+  variables,
+}: {
+  query: string
+  variables?: Record<string, string | string[] | number>
+}): Promise<unknown> {
   assertAnswering({ allowance: 'graphql' })
 
-  return graphqlValue({ answer: await runGh(request) })
+  return graphqlValue({
+    answer: await runGh({
+      args: [
+        '--method',
+        'POST',
+        'graphql',
+      ],
+      body: {
+        query,
+        variables,
+      },
+    }),
+  })
 }
 
 export async function githubApiPages({

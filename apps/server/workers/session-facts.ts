@@ -1,3 +1,5 @@
+import { stopCause, type StopCause } from './activity.ts'
+import { keysWhere } from '#core/draft.ts'
 import { statSync } from 'node:fs'
 import { decided } from '#core/decision.ts'
 import type { Decision, TitanEvent, TitanState, SourceRef, SessionRun } from '#core/model.ts'
@@ -73,16 +75,19 @@ function sessionActivity({
   activity,
   at,
   seq,
+  cause,
 }: {
-  target: Pick<Card, 'activity' | 'sessionActivity' | 'workingSince' | 'turnStartedAt' | 'turnEndedSeq' | 'turnEndedAt' | 'stoppedAt'>
+  target: Pick<Card, 'activity' | 'sessionActivity' | 'workingSince' | 'turnStartedAt' | 'turnEndedSeq' | 'turnEndedAt' | 'stopCause' | 'stoppedAt'>
   activity: string
   at: string
   seq: number
+  cause?: StopCause
 }): void {
   target.activity = activity
 
   if (activity === 'working') {
     delete target.turnEndedAt
+    delete target.stopCause
 
     if (target.sessionActivity !== 'working' || !target.workingSince) {
       target.workingSince = at
@@ -95,6 +100,8 @@ function sessionActivity({
     }
 
     delete target.workingSince
+
+    target.stopCause ??= cause
   }
 
   if (activity === 'ended') {
@@ -120,17 +127,20 @@ export function endChildSessions({
   at: string
   seq: number
 }): void {
-  for (const child of Object.values(state.sessions ?? {})) {
-    const ofRoot = child.agent.agentId && rootSessionId({ agent: child.agent }) === root
+  const sessions = state.sessions ?? {}
+  const working = keysWhere({
+    record: sessions,
+    matches: ({ value }) => Boolean(value.agent.agentId) && sessionWorking({ session: value })
+      && rootSessionId({ agent: value.agent }) === root,
+  })
 
-    if (ofRoot && sessionWorking({ session: child })) {
-      sessionActivity({
-        target: child,
-        activity: 'ended',
-        at,
-        seq,
-      })
-    }
+  for (const id of working) {
+    sessionActivity({
+      target: sessions[id]!,
+      activity: 'ended',
+      at,
+      seq,
+    })
   }
 }
 
@@ -496,6 +506,11 @@ export function applySessionFacts({
       activity: fields.activity,
       at: event.at,
       seq: event.seq,
+      cause: stopCause({
+        id: event.id,
+        actor: event.actor,
+        activity: fields.activity,
+      }),
     })
     session.activityObservedAt = activityAt
 

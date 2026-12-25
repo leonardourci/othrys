@@ -188,6 +188,9 @@ const COMMAND_REGISTRY = {
     page: true,
     scope: { own: [''] },
   },
+  drawing: {
+    scope: { own: [''] },
+  },
   outcome: { page: true },
   undo: { page: true },
   view: {

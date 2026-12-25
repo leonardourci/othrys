@@ -1,4 +1,4 @@
-import { mayRun } from '#pauses/gate.ts'
+import { mayRun, stoppedByLimit } from '#pauses/gate.ts'
 import { randomUUID } from 'node:crypto'
 import { lstatSync, opendirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
@@ -18,7 +18,7 @@ import type { WakeReason } from './wake-reasons.ts'
 import { agentActivity, REFUSED_TURN } from '#workers/activity.ts'
 import { readSettings, titanHidden } from '#settings/store.ts'
 import { taskDone } from '#tasks/select.ts'
-import { failedChecks, pendingChecks, ranChecks, readyForReview } from '#tasks/delivery/model.ts'
+import { checksGreen, pendingChecks, readyForReview } from '#tasks/delivery/model.ts'
 import { currentWorkerLine, owesReport } from '#workers/final-report.ts'
 import { isParked } from '#tasks/card-status.ts'
 import { WAIT_RECHECK_MS, declaredWaitDeadline, waitingOnOwner, waitClockText } from '#tasks/worker-wait.ts'
@@ -445,9 +445,7 @@ export function createStallChecks({
     const openPullRequests = card.links.filter(link =>
       link.kind === 'github_pr' && link.state === 'open')
     const allOpenPullRequestsReady = openPullRequests.length > 0 && openPullRequests.every(link =>
-      readyForReview({ link })
-      && ranChecks({ checks: link.checks }) && failedChecks({ checks: link.checks }) === 0
-      && pendingChecks({ checks: link.checks }) === 0)
+      readyForReview({ link }) && checksGreen({ checks: link.checks }))
 
     if (allOpenPullRequestsReady) {
       return []
@@ -479,9 +477,10 @@ export function createStallChecks({
 
     const recheck = readSettings({titanId}).settings.reviewMinutes * MINUTE_MS
     const checked = Object.values(state.cards).filter(card => card.id !== TITAN_CARD && card.agent?.host === 'othrys'
-      && !card.hidden && mayRun({
+      && !card.hidden && !stoppedByLimit({ card }) && mayRun({
       state,
       card,
+      account:null,
     }))
     const stalls = checked.flatMap(card => workerStalls({
       state,

@@ -2,14 +2,16 @@ import { log } from '#core/diagnostics.ts'
 import { existsSync, watch, type FSWatcher } from 'node:fs'
 import { join } from 'node:path'
 import { accountLabel } from '#workers/account-choice.ts'
-import { observeAccountReading } from '#workers/account-waits.ts'
 import { readSettingsFile } from '#settings/file.ts'
 import { TitanError } from '#store/errors.ts'
 import { effectiveDispatch, loginFolder, namedCandidates, type Account, type Harness } from '#workers/dispatch-config.ts'
 import { readQuotaAxi, readQuotaAxiModels } from './quota-axi.ts'
+import { readToolUpdate, runToolUpdate, type ToolUpdate } from './quota-tool.ts'
+import { background } from '#core/background.ts'
 import { loginStatus, piReady } from './login-status.ts'
 import { storedLoginModels } from '#workers/model-catalog.ts'
 import { keepReading, keepUsage, keptReading, keptUsage } from '#workers/quota-store.ts'
+import { shortHome } from '#store/paths.ts'
 import { accountView, type AccountUsage, type AccountView } from './account-view.ts'
 import { USAGE_MS, type AccountReading } from './reading.ts'
 import { queueSpend, type SpendJob } from './spend-ledger.ts'
@@ -47,6 +49,8 @@ interface Kept {
   seeded?: true
 }
 
+const TOOL_CHECK_MS = 24 * 60 * MINUTE_MS
+
 const kept = new Map<string, Kept>()
 const listeners = new Set<() => void>()
 let version = 0
@@ -66,6 +70,32 @@ export function onAccountsChanged({ changed }: { changed(): void }): () => void 
 
   return () => {
     listeners.delete(changed)
+  }
+}
+
+let toolUpdate: ToolUpdate | undefined
+let toolCheckedAt = -Infinity
+
+export async function checkQuotaTool(): Promise<ToolUpdate | undefined> {
+  toolCheckedAt = Date.now()
+  toolUpdate = await readToolUpdate()
+  accountsChanged()
+
+  return toolUpdate
+}
+
+const quotaToolCheckDue = () => {
+  const offerStillOpen = toolUpdate !== undefined
+  const dayPassed = Date.now() - toolCheckedAt > TOOL_CHECK_MS
+
+  return offerStillOpen || dayPassed
+}
+
+export async function updateQuotaTool(): Promise<void> {
+  try {
+    await runToolUpdate()
+  } finally {
+    await checkQuotaTool()
   }
 }
 
@@ -361,13 +391,6 @@ async function read({
       entry,
     })
 
-    if (reading.auth === 'usable') {
-      observeAccountReading({
-        account,
-        reading,
-      })
-    }
-
     return reading
   }
 
@@ -548,6 +571,13 @@ const usageOf = ({
 export async function accountsUsage({
   refresh = false,
 }: { refresh?: boolean } = {}): Promise<AccountUsage[]> {
+  if (quotaToolCheckDue()) {
+    background({
+      name: 'quota tool check',
+      run: checkQuotaTool,
+    })
+  }
+
   const usages = await Promise.all(Object.entries(effectiveDispatch().accounts).map(async ([
     name,
     account,
@@ -615,6 +645,7 @@ export interface PageAccount extends Omit<AccountView, 'state'> {
 
 export interface PageAccounts {
   list: PageAccount[]
+  toolUpdate?: ToolUpdate
   error?: string
 }
 
@@ -623,7 +654,10 @@ const pageAccount = ({ usage }: { usage: AccountUsage }): PageAccount => {
     provider: usage.provider,
     folder: usage.folder,
   }
-  const view = accountView({ usage })
+  const view = {
+    ...accountView({ usage }),
+    folder: shortHome({ path: usage.folder }),
+  }
 
   if (!readable({ account })) {
     return view
@@ -662,6 +696,10 @@ export function pageAccounts(): PageAccounts {
 
   try {
     accounts = { list: keptUsages().map(usage => pageAccount({ usage })) }
+
+    if (toolUpdate) {
+      accounts.toolUpdate = toolUpdate
+    }
   } catch (error) {
     if (!(error instanceof TitanError)) {
       throw error

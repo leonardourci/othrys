@@ -3,8 +3,7 @@ import { statSync } from 'node:fs'
 import type { TitanEvent, TitanState } from '#core/model.ts'
 import { author, type NativeFact } from '#core/native-state.ts'
 import { STATE_KIND } from '#store/log.ts'
-import { projectPause } from '#pauses/gate.ts'
-import { findSessionsWithWorkingChild } from '#workers/activity.ts'
+import { projectPause, stoppedByLimit } from '#pauses/gate.ts'
 import { cardStatus, neverStarted, type CardStatus } from './card-status.ts'
 import type { Card } from './model.ts'
 
@@ -14,7 +13,6 @@ export const IDLE = 'idle'
 export const ENDED = 'ended'
 const NEEDS_YOU = 'needs you'
 const PAUSED = 'paused'
-const QUOTA_STOP = 'quota:'
 
 export interface SavedStatus {
   state: string
@@ -28,23 +26,28 @@ export interface StateLine extends NativeFact {
 }
 
 function stateWord({ status }: { status: CardStatus }): string {
+  if (status.text === 'stopped' && status.kind !== 'failed') {
+    return ENDED
+  }
+
   switch (status.kind) {
     case 'needs-you': return NEEDS_YOU
     case 'not-started': return NOT_STARTED
     case 'unknown': return 'unknown'
+    case 'waiting':
+    case 'blocked':
+    case 'failed':
+    case 'finished': return IDLE
     default: return status.text
   }
 }
 
 function stateWords({ state }: { state: TitanState }): ({ card }: { card: Card }) => string {
-  const sessionsWithWorkingChild = findSessionsWithWorkingChild({ sessions: state.sessions ?? {} })
-
   return ({ card }) => stateWord({
     status: cardStatus({
       card,
       cards: state.cards,
       sessions: state.sessions,
-      sessionsWithWorkingChild,
     }),
   })
 }
@@ -55,25 +58,19 @@ const fromPerson = ({ event }: { event: TitanEvent }) => [
 ].includes(author({ actor: event.actor }))
 
 function needsYouReason({ card }: { card: Card }): string {
-  if (!card.needsYou) {
-    return 'Titan missed an update'
-  }
-
-  return card.needsYou.actor.startsWith('worker:') ? 'worker asked' : 'Titan asked'
+  return card.needsYou?.actor.startsWith('worker:') ? 'worker asked' : 'Titan asked'
 }
 
 function turnReason({
   to,
   card,
   state,
-  turn,
 }: {
   to: string
   card: Card
   state: TitanState
-  turn: TitanEvent
 }): string {
-  if (card.interruptedWork?.id.startsWith(QUOTA_STOP)) {
+  if (stoppedByLimit({ card })) {
     return 'account out'
   }
 
@@ -86,11 +83,11 @@ function turnReason({
     return PAUSED
   }
 
-  if (to === ENDED) {
-    return 'turn stopped'
+  if (card.stopCause === 'failed' || card.stopCause === 'died') {
+    return 'turn failed'
   }
 
-  return turn.id.endsWith(':failed') ? 'turn failed' : 'turn ended'
+  return to === ENDED ? 'turn stopped' : 'turn ended'
 }
 
 function changeReason({
@@ -154,7 +151,6 @@ function changeReason({
         to,
         card,
         state,
-        turn,
       }),
       cause: turn,
     }

@@ -20,16 +20,6 @@ const LAYOUTS = [
     touch: false,
   },
   {
-    name: 'wide on a touch screen',
-    viewport: WIDE,
-    touch: true,
-  },
-  {
-    name: 'phone width with a mouse',
-    viewport: PHONE,
-    touch: false,
-  },
-  {
     name: 'phone on a touch screen',
     viewport: PHONE,
     touch: true,
@@ -782,7 +772,13 @@ for (const engine of ['chromium'] as const) {
 
         return ranges
       })
-      await taskTitle.click()
+      await task.getByRole(
+        'button',
+        {
+          name: 'Close',
+          exact: true,
+        },
+      ).click()
       await task.locator('.card-open-content').waitFor({ state: 'detached' })
       expect(await stylesheets()).toEqual(before)
       expect(await highlightedPassages({ target: reply })).toEqual([

@@ -1,10 +1,10 @@
 import { withDeviceTimes } from '#web-shared/time.ts'
-import { projectPause, runBlocker, titanNeedsAccount, workerNeedsAccount } from '#pauses/gate.ts'
+import { projectPause, runBlocker, titanWaitsForAccount, workerWaitsForAccount } from '#pauses/gate.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { TitanState } from '#core/model.ts'
 import type { Card } from '#tasks/model.ts'
 import { cardStatus, statusLabel, type CardStatus } from '#tasks/card-status.ts'
-import { knownCards } from '#tasks/select.ts'
+import { knownCards, taskDone } from '#tasks/select.ts'
 import type { CurrentAction } from '#titan/calls.ts'
 import { harnessOf, PROVIDERS } from '#workers/providers.ts'
 import { waitingCardInput } from '#workers/model.ts'
@@ -21,8 +21,22 @@ const CHAT_STATUS_KINDS = new Set<CardStatus['kind']>([
   'error',
 ])
 
-export const liveStatusLabel = ({ status }: { status: CardStatus }) =>
-  CHAT_STATUS_KINDS.has(status.kind) ? statusLabel({ status }) : undefined
+const statusLine = ({
+  status,
+  reason = status.reason,
+}: {
+  status: CardStatus
+  reason?: string
+}) => [
+  statusLabel({ status }),
+  reason,
+].filter(Boolean).join(' · ')
+
+export const liveStatusLabel = ({ status }: { status: ObservedStatus }) =>
+  CHAT_STATUS_KINDS.has(status.kind) ? statusLine({
+    status,
+    reason: status.kind === 'paused' ? status.details : undefined,
+  }) : undefined
 
 export function observedStatus({
   card,
@@ -60,37 +74,35 @@ export function observedStatus({
     card,
   })
 
-  const needsAccount = card && card.id !== TITAN_CARD
-    ? workerNeedsAccount({
-      card,
-      sessions: state?.sessions,
-    })
-    : state && titanNeedsAccount({ state })
+  const activity = card?.sessionActivity ?? card?.activity
+  const active = activity === 'working'
+  const waitsForAccount = card && card.id !== TITAN_CARD
+    ? workerWaitsForAccount({ card })
+    : state && titanWaitsForAccount({ state })
 
-  if (pause && (!pause.account || needsAccount || pending)) {
+  if (pause && (!pause.account || waitsForAccount && !active)) {
     const reason = withDeviceTimes({ text: pause.reason })
-    let text = 'Paused · conversation kept'
+    let paused = 'this task is paused'
 
     if (pause.account) {
-      text = `Waiting · ${reason}`
+      paused = pause.account
     } else if (state?.pause) {
-      text = 'Waiting · Titan is stopped'
+      paused = 'Titan is stopped'
     } else if (card?.project && projectPause({
       pauses: state?.projectPauses,
       project: card?.project,
     })) {
-      text = `Waiting · ${card.project} is paused`
+      paused = `${card.project} is paused`
     }
 
     return {
       kind: 'paused',
-      text,
-      details: reason,
+      text: 'waiting',
+      reason: paused,
+      until: pause.until ? Date.parse(pause.until) : undefined,
+      details: pause.account ? `${reason} · trying again every few minutes` : reason,
     }
   }
-
-  const activity = card?.sessionActivity ?? card?.activity
-  const active = activity === 'working'
 
   const startingWorker = card?.replies?.some(reply => waitingCardInput({ reply }))
 
@@ -133,10 +145,32 @@ export function observedStatus({
     }
   }
 
+  const awaited = status.kind === 'not-started' && state ? openPrerequisite({
+    card,
+    state,
+  }) : undefined
+  const shown = awaited ? {
+    kind: 'waiting',
+    text: 'waiting',
+    reason: awaited.title,
+  } : status
+
   return {
-    ...status,
-    details: status.text,
+    ...shown,
+    details: statusLine({ status: shown }),
   }
+}
+
+function openPrerequisite({
+  card,
+  state,
+}: {
+  card: Card
+  state: TitanState
+}): Card | undefined {
+  const cards = knownCards({ state })
+
+  return card.prerequisites?.map(id => cards[id]).find(task => task && !taskDone({ card: task }))
 }
 
 function hasRunningTools({

@@ -1,16 +1,32 @@
 import { defineCommand, UsageError } from '#cli/define-command.ts'
 import { integer, meta } from '#core/cli-support.ts'
 import { requestEnv } from '#core/request-context.ts'
-import { addMachine, findMachines, installProgram, machineHistory, ranOnMachine, readMachines, removeProgram, renameMachine } from '#machines/machines.service.ts'
+import { addMachine, findMachines, installOn, installProgram, machineHistory, ranOnMachine, readMachines, removeProgram, renameMachine } from '#machines/machines.service.ts'
+import { RANGE_MS } from '#machines/model.ts'
 import { timeOf } from '#tasks/times.ts'
 
 const DEFAULT_POINTS = 24
 const MOST_POINTS = 2_000
+const USER_NAME = /^[a-z_][\w.-]*$/i
 
 const pointsOf = ({ points }: { points?: string }) => integer({
   value: points,
   flag: '--points',
 }) ?? DEFAULT_POINTS
+
+const UNIT_MS: Record<string, number> = {
+  h: RANGE_MS.hour,
+  d: RANGE_MS.day,
+}
+
+function lengthOf({ last }: { last: string }): number | undefined {
+  const [
+    , count,
+    unit,
+  ] = /^(\d+)([hd])$/.exec(last) ?? []
+
+  return unit === undefined ? undefined : Number(count) * UNIT_MS[unit]!
+}
 
 export const machinesCommand = defineCommand({
   name: 'machines',
@@ -31,6 +47,11 @@ export const machinesCommand = defineCommand({
       placeholder: '<time>',
       description: 'Where the readings end; now when left out.',
     },
+    last: {
+      type: 'string',
+      placeholder: '<time>',
+      description: 'Beside each machine its readings of the last time before --to, such as 1h or 30d.',
+    },
     points: {
       type: 'string',
       placeholder: '<n>',
@@ -39,6 +60,11 @@ export const machinesCommand = defineCommand({
     ran: {
       type: 'boolean',
       description: 'What ran there in that time instead of its readings: one row for each task, the longest first. Then --points leaves out pauses shorter than one such part of the time.',
+    },
+    rows: {
+      type: 'string',
+      placeholder: '<n>',
+      description: 'With --ran: only the longest rows; the answer still counts them all.',
     },
     find: {
       type: 'boolean',
@@ -54,7 +80,16 @@ export const machinesCommand = defineCommand({
       })
     }
 
-    const needsFrom = input.to !== undefined || input.points !== undefined || input.ran
+    if (input.last !== undefined && !lengthOf({ last: input.last })) {
+      throw new UsageError({
+        message: `--last ${input.last} is not a length of time`,
+        fix: 'write a number with h or d, such as 1h or 30d',
+      })
+    }
+
+    const givesReadingsOfLastTime = input.last !== undefined
+    const givesSpan = input.to !== undefined || input.points !== undefined
+    const needsFrom = input.ran || (!givesReadingsOfLastTime && givesSpan)
 
     if (input.from === undefined && needsFrom) {
       throw new UsageError({
@@ -79,7 +114,7 @@ export const machinesCommand = defineCommand({
 
     if (input.address !== undefined && input.from !== undefined && input.ran) {
       return {
-        ran: await ranOnMachine({
+        ...await ranOnMachine({
           address: input.address,
           from: timeOf({
             value: input.from,
@@ -90,6 +125,10 @@ export const machinesCommand = defineCommand({
             flag: '--to',
           })!,
           parts: input.points === undefined ? undefined : pointsOf(input),
+          most: integer({
+            value: input.rows,
+            flag: '--rows',
+          }),
         }),
       }
     }
@@ -105,19 +144,31 @@ export const machinesCommand = defineCommand({
       }
     }
 
-    return { machines: await readMachines({ address: input.address }) }
+    return {
+      machines: await readMachines({
+        address: input.address,
+        recent: input.last === undefined ? undefined : {
+          ms: lengthOf({ last: input.last })!,
+          to: timeOf({
+            value: input.to ?? new Date().toISOString(),
+            flag: '--to',
+          })!,
+          points: pointsOf(input),
+        },
+      }),
+    }
   },
   hints: () => ['A machine without a reading does not answer; `othrys machine --address <address> --add` adds another one'],
 })
 
 export const machineCommand = defineCommand({
   name: 'machine',
-  summary: 'Adds another machine to Othrys, names one, or installs and removes othrys-vitals on this one.',
+  summary: 'Adds another machine to Othrys, names one, or installs othrys-vitals on this one or on another of yours.',
   example: 'othrys machine --address 192.168.0.20:4748 --add',
   flags: {
     address: {
       type: 'string',
-      description: 'Where othrys-vitals answers, such as homelab.tail1234.ts.net or 192.168.0.20:4748; --add and --name need it.',
+      description: 'Where othrys-vitals answers, such as homelab.tail1234.ts.net or 192.168.0.20:4748; --add and --name need it, --install takes it.',
     },
     add: {
       type: 'boolean',
@@ -129,7 +180,11 @@ export const machineCommand = defineCommand({
     },
     install: {
       type: 'boolean',
-      description: 'Install othrys-vitals on this machine, or start it again. It then starts at every login.',
+      description: 'Install othrys-vitals on this machine, or start it again. It then starts at every login. With --address, install it over ssh on that computer of yours, as othrys machines --find prints it, and add it; one that lets nobody in answers with the line to paste there.',
+    },
+    user: {
+      type: 'string',
+      description: 'With --install --address: the user name on that computer, when it is not the one here.',
     },
     uninstall: {
       type: 'boolean',
@@ -159,6 +214,15 @@ export const machineCommand = defineCommand({
       })
     }
 
+    const overSsh = input.install && input.address !== undefined
+
+    if (input.user !== undefined && !(overSsh && USER_NAME.test(input.user))) {
+      throw new UsageError({
+        message: '--user is a user name for --install with --address',
+        fix: 'use letters, digits, dots, dashes and underscores, beginning with a letter',
+      })
+    }
+
     if ((input.add || input.name !== undefined) && input.address === undefined) {
       throw new UsageError({
         message: 'missing --address',
@@ -170,6 +234,22 @@ export const machineCommand = defineCommand({
     input,
     titanId,
   }) => {
+    const by = meta({
+      values: {
+        ...input,
+        actor: input.actor ?? requestEnv().OTHRYS_ACTOR,
+      },
+    })
+
+    if (input.install && input.address !== undefined) {
+      return installOn({
+        address: input.address,
+        user: input.user,
+        titanId,
+        meta: by,
+      })
+    }
+
     if (input.install) {
       await installProgram()
 
@@ -194,12 +274,7 @@ export const machineCommand = defineCommand({
     return addMachine({
       text: address,
       titanId,
-      meta: meta({
-        values: {
-          ...input,
-          actor: input.actor ?? requestEnv().OTHRYS_ACTOR,
-        },
-      }),
+      meta: by,
     })
   },
 })

@@ -1570,8 +1570,9 @@ test(
     })
     const unread = await noticeAfterReads({
       number: 72,
-      reason: 'AUTH_REQUIRED',
+      reason: 'GitHub is signed out',
     })
+    expect(unread).toMatchObject({ clear: 'gh auth login' })
     expect(failedReads()).toBeGreaterThanOrEqual(3)
     expect(await notices()).toEqual([unread])
 
@@ -1598,8 +1599,9 @@ test(
     })
     const otherNotice = await noticeAfterReads({
       number: 720,
-      reason: 'reads failed',
+      reason: 'GitHub can’t be reached, trying again',
     })
+    expect(otherNotice).toMatchObject({ clear: '' })
     expect(await notices()).toEqual([
       unread,
       otherNotice,
@@ -1611,7 +1613,7 @@ test(
     })
     const stopped = await noticeAfterReads({
       number: 72,
-      reason: 'stopped following it',
+      reason: 'GitHub has no pull request at this link',
     })
     expect(stopped.since).toBe(unread.since)
     expect(await notices()).toEqual([
@@ -2201,6 +2203,146 @@ test(
       check: () => heard().some(text => text.includes(`${url}: 3 passed, 0 failed, 1 skipped, 4 total`)),
     })
     expect(heard()).toHaveLength(1)
+  },
+)
+
+test(
+  'a worker hears once that its checks were cancelled, nothing while a newer run takes over, and that they failed when a job ran out of time, and Titan is woken when no worker watches',
+  async () => {
+    const titan = await othrys.titan()
+    const session = await titan.chat({ text: 'Watch the runs' })
+    const { worker } = await titan.startTask({ key: 'cancelled-run' })
+    const url = 'https://github.com/o/shop/pull/67'
+    const stopped = 'The run was canceled by @someone.'
+    const outOfTime = 'The job has exceeded the maximum execution time of 30m0s'
+
+    const publish = ({
+      number = 67,
+      run,
+      note = stopped,
+      ...answer
+    }: {
+      number?: number
+      run: number
+      note?: string
+      runs?: number[]
+      title?: string
+    }) => writeRecord({
+      file: join(
+        github,
+        `o/shop/${number}.json`,
+      ),
+      content: JSON.stringify({
+        state: 'open',
+        checks: '1 passed, 0 failed, 2 cancelled, 3 total',
+        cancelled: [
+          1,
+          2,
+        ].map(check => ({
+          check: run * 10 + check,
+          run,
+          note,
+        })),
+        runs: [run],
+        ...answer,
+      }),
+    })
+    const linkOf = async () => (await titan.owner({
+      args: [
+        'task',
+        'show',
+        'cancelled-run',
+        '--full',
+      ],
+    })).task.links[0]
+    const refresh = () => titan.owner({
+      args: [
+        'task',
+        'refresh-links',
+        'cancelled-run',
+      ],
+    })
+    const heard = ({ words }: { words: string }) =>
+      worker.received.filter(text => text.includes(words))
+
+    publish({
+      run: 71,
+      runs: [
+        71,
+        72,
+      ],
+    })
+    await titan.owner({
+      args: [
+        'link',
+        'cancelled-run',
+        '--url',
+        url,
+      ],
+    })
+    await refresh()
+    await expect.poll(async () => (await linkOf())?.checks).toBe('1 passed, 0 failed, 1 total')
+    expect(heard({ words: 'were cancelled' })).toEqual([])
+
+    publish({ run: 72 })
+    await refresh()
+    await expect.poll(async () => (await linkOf()).checks).toBe('1 passed, 0 failed, 2 cancelled, 3 total')
+    await expect.poll(() => heard({ words: `The checks on ${url} were cancelled` })).toHaveLength(1)
+    expect(heard({ words: 'gh-axi run rerun 72 --repo o/shop' })).toHaveLength(1)
+
+    publish({
+      run: 72,
+      title: 'Read again',
+    })
+    await refresh()
+    await expect.poll(async () => (await linkOf()).title).toBe('Read again')
+    expect(heard({ words: 'were cancelled' })).toHaveLength(1)
+    expect(heard({ words: 'Checks failed' })).toEqual([])
+
+    publish({
+      run: 73,
+      note: outOfTime,
+    })
+    await refresh()
+    await expect.poll(async () => (await linkOf()).checks).toBe('1 passed, 2 failed, 3 total')
+    await expect.poll(() => heard({ words: `Checks failed on ${url}` })).toHaveLength(1)
+    expect(heard({ words: 'were cancelled' })).toHaveLength(1)
+
+    publish({
+      number: 68,
+      run: 81,
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Nobody works on this',
+        '--key',
+        'unwatched-run',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'link',
+        'unwatched-run',
+        '--url',
+        'https://github.com/o/shop/pull/68',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'refresh-links',
+        'unwatched-run',
+      ],
+    })
+    await until({
+      what: 'Titan to hear of the cancelled checks no worker watches',
+      check: () => session.received.some(text => text.includes('pull/68 cancelled (1 passed, 0 failed, 2 cancelled, 3 total), and no worker watches it')),
+    })
+    expect(session.received.join('\n')).not.toContain(`${url} cancelled`)
   },
 )
 
@@ -4412,6 +4554,51 @@ test(
 )
 
 test(
+  'a message to a saved idea without a project starts its worker in a scratch folder of its own',
+  async () => {
+    const titan = await othrys.titan()
+    const { card } = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'idea-chat',
+        '--title',
+        'Idea from chat',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'idea-chat',
+        '--text',
+        'Start on the idea',
+        '--harness',
+        'claude',
+      ],
+    })
+    const folder = join(
+      process.env.OTHRYS_HOME!,
+      'runtime',
+      'tasks',
+      card.id,
+      'scratch',
+    )
+    await until({
+      what: 'the scratch folder of the idea',
+      check: () => existsSync(folder),
+    })
+    const worker = await titan.agent({ cwd: realpathSync(folder) })
+    await until({
+      what: 'the idea worker to receive the first message',
+      check: () => worker.received.some(text => text.includes('Start on the idea')),
+    })
+  },
+)
+
+test(
   'a projectless worker starts in scratch and gets directions to its project copy when a project is attached',
   async () => {
     const titan = await othrys.titan()
@@ -5785,7 +5972,7 @@ test(
 )
 
 test(
-  'branch discovery asks GitHub once for every due copy of a repository, links each task to its own pull request but never to a fork’s, and sees a copy change branch',
+  'branch discovery asks GitHub once for every due copy of a repository, links each task to its own pull request but never to a fork’s, and sees a copy change to a branch and a repository named only with digits',
   async () => {
     const titan = await othrys.titan()
     const project = await createProject({
@@ -5922,7 +6109,7 @@ test(
 
     publish({
       number: 303,
-      branch: 'discover-renamed',
+      branch: '1234',
     })
     git({
       cwd: first.cwd,
@@ -5930,7 +6117,7 @@ test(
         'checkout',
         '-q',
         '-b',
-        'discover-renamed',
+        '1234',
       ],
     })
     await titan.owner({
@@ -5946,16 +6133,16 @@ test(
     })
 
     publish({
-      repository: 'other',
+      repository: '2048',
       number: 304,
-      branch: 'discover-renamed',
+      branch: '1234',
     })
     git({
       cwd: project,
       args: [
         'config',
         'remote.origin.url',
-        'https://github.com/o/other.git',
+        'https://github.com/o/2048.git',
       ],
     })
     await titan.owner({
@@ -5967,7 +6154,7 @@ test(
     })
     await linked({
       key: first.key,
-      url: 'https://github.com/o/other/pull/304',
+      url: 'https://github.com/o/2048/pull/304',
     })
   },
 )

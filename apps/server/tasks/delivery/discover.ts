@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { git } from '#projects/git.ts'
 import { gitFolders } from '#projects/git-folder.ts'
 import { githubRepository } from './proof.ts'
-import { githubApi } from '#github/api.ts'
+import { githubQuery } from '#github/api.ts'
 import { loadTitan } from '#core/store.ts'
 import { withWriter } from '#core/writer.ts'
 import { liveTask } from '#tasks/select.ts'
@@ -404,24 +404,19 @@ async function branchPullRequests({
   ) => `b${index}:pullRequests(headRefName:$b${index},${PULL_REQUEST_FIELDS}`).join(' ')
 
   try {
-    const response = await githubApi({
-      args: [
-        'POST',
-        'graphql',
-        '--field',
-        `query=query($owner:String!,$repo:String!,${variables}){repository(owner:$owner,name:$repo){${fields}}}`,
-        '--field',
-        `owner=${owner}`,
-        '--field',
-        `repo=${repo}`,
-        ...names.flatMap((
+    const response = await githubQuery({
+      query: `query($owner:String!,$repo:String!,${variables}){repository(owner:$owner,name:$repo){${fields}}}`,
+      variables: {
+        owner: owner!,
+        repo: repo!,
+        ...Object.fromEntries(names.map((
           name,
           index,
         ) => [
-          '--field',
-          `b${index}=${name}`,
-        ]),
-      ],
+          `b${index}`,
+          name,
+        ])),
+      },
     }) as { data?: { repository?: Record<string, { nodes?: unknown } | null> | null } }
     const found = response?.data?.repository
 

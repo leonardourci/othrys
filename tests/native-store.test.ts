@@ -1448,7 +1448,7 @@ test(
 )
 
 test(
-  "a local setup check leaves another daemon's unfinished logs and pending task move untouched",
+  'a setup check without a running server leaves unfinished logs and a pending task move untouched',
   async () => {
     const source = await othrys.titan()
     const target = await othrys.titan()
@@ -1484,54 +1484,58 @@ test(
       from: source.id,
       to: target.id,
     }
-    appendFileSync(
-      path,
-      JSON.stringify(move)+'\n{"n":',
-    )
-    const untouched = readFileSync(
-      path,
-      'utf8',
-    )
+    await othrys.restart({
+      whileStopped: async () => {
+        appendFileSync(
+          path,
+          JSON.stringify(move)+'\n{"n":',
+        )
+        const untouched = readFileSync(
+          path,
+          'utf8',
+        )
 
-    const restore = () => {
-      writeFileSync(
-        path,
-        original,
-      )
-    }
+        const restore = () => {
+          writeFileSync(
+            path,
+            original,
+          )
+        }
 
-    onTestFinished(restore)
-    await runOthrys({
-      args: [
-        'setup',
-        'check',
-        '--titan',
-        source.id,
-        '--json',
-      ],
-      env: process.env,
+        onTestFinished(restore)
+        await runOthrys({
+          args: [
+            'setup',
+            'check',
+            '--titan',
+            source.id,
+            '--json',
+          ],
+          env: process.env,
+        })
+        expect(existsSync(folder)).toBe(true)
+        expect(readFileSync(
+          owner,
+          'utf8',
+        )).toBe(`${source.id}\n`)
+        expect(readFileSync(
+          path,
+          'utf8',
+        )).toBe(untouched)
+        restore()
+        const checked = await runOthrys({
+          args: [
+            'setup',
+            'check',
+            '--titan',
+            source.id,
+            '--json',
+          ],
+          env: process.env,
+        })
+        expect(parsed({ stdout: checked.stdout || checked.stderr }).titanId).toBe(source.id)
+      },
     })
-    expect(existsSync(folder)).toBe(true)
-    expect(readFileSync(
-      owner,
-      'utf8',
-    )).toBe(`${source.id}\n`)
-    expect(readFileSync(
-      path,
-      'utf8',
-    )).toBe(untouched)
-    restore()
-    const checked = await runOthrys({
-      args: [
-        'setup',
-        'check',
-        '--titan',
-        source.id,
-        '--json',
-      ],
-      env: process.env,
-    })
-    expect(parsed({ stdout: checked.stdout || checked.stderr }).titanId).toBe(source.id)
   },
 )
 
