@@ -1,5 +1,5 @@
 import { loadTitan } from '#core/store.ts'
-import { readFileSync, realpathSync } from 'node:fs'
+import { readFileSync, realpathSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 import { MAX_BRIEF_LENGTH } from '#tasks/model.ts'
 import type { Locator } from 'playwright-core'
@@ -2883,7 +2883,7 @@ test(
 )
 
 test(
-  'a saved card edits in place and starts from its hover tip or from a message in the open card',
+  'a saved card edits in place and starts from its hover tip, also after a failed start and an edit, or from a message in the open card',
   async () => {
     const titan = await othrys.titan()
     const folder = titan.folder({ name: 'Shelf' })
@@ -2921,7 +2921,7 @@ test(
     })
     const plain = await saveCard({
       title: 'Add a shelf',
-      brief: 'Group saved books by shelf.',
+      brief: 'Group saved books.',
     })
     const page = await openTitan({
       port: othrys.port(),
@@ -3006,6 +3006,36 @@ test(
       }
 
       const plainCard = cardOf({ id: plain.id })
+      const movedFolder = `${folder}-moved`
+      renameSync(
+        folder,
+        movedFolder,
+      )
+      await plainCard.hover()
+      await button({
+        within: plainCard,
+        name: 'Start',
+      }).click()
+      await until({
+        what: 'the start to fail without the project folder',
+        check: () => loadTitan({ titanId: titan.id }).state.cards[plain.id]?.replies
+          ?.some(reply => reply.state === 'failed'),
+      })
+      renameSync(
+        movedFolder,
+        folder,
+      )
+      await titan.owner({
+        args: [
+          'task',
+          'brief',
+          plain.id,
+          '--brief',
+          'Group saved books by shelf.',
+        ],
+      })
+      await expect.poll(() => plainCard.innerText()).toContain('Group saved books by shelf.')
+
       await plainCard.hover()
       await button({
         within: plainCard,
