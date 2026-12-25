@@ -616,14 +616,20 @@ export function createHost({
     }
   }
 
-  const agentPolis = ({ task }: { task?: string }): string => {
+  const agentPolis = ({
+    task,
+    folder,
+  }: {
+    task?: string
+    folder?: string
+  }): string => {
     const state = loadTitan({ titanId }).state
     const card = task ? state.cards[task] : undefined
     const limit = card ? taskPolis({
       titanId,
       state,
       card,
-      folder: card.agent?.cwd,
+      folder: folder ?? card.agent?.cwd,
     }) : polisFor({ titanId })
 
     return limit.polis
@@ -633,17 +639,22 @@ export function createHost({
   const environment = ({
     titan = false,
     task,
+    folder,
     steeringWorker,
   }: {
     titan?: boolean
     task?: string
+    folder?: string
     steeringWorker?: string
   } = {}) => ({
     ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !INHERITED.test(name))),
     OTHRYS_HOME: othrysHome(),
     OTHRYS_TITAN: titanId,
     OTHRYS_HOSTED: titan ? 'titan' : 'worker',
-    OTHRYS_POLIS: agentPolis({ task }),
+    OTHRYS_POLIS: agentPolis({
+      task,
+      folder,
+    }),
     OTHRYS_AGENT: `${encodeURIComponent(othrysHome())}:${task ?? titanId}`,
     PATH: [
       ownStopsFolder(),
@@ -1403,6 +1414,7 @@ export function createHost({
     host: () => host,
     stopHelper: () => helper.pause(),
     trackedTools: () => trackedTaskTools({ titanId }),
+    interrupt,
   })
   const unwatchQuota = watchAccountQuota({ changed })
 

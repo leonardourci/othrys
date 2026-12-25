@@ -3,7 +3,7 @@ import { pageDocument } from '#workers/page-dispatch.ts'
 import { forgetReadings, onAccountsChanged, pageAccounts } from '#usage/usage.service.ts'
 import type { VoiceProgramOptions } from '#voice/program.ts'
 import { runningVoice } from '#voice/cli.ts'
-import { checkHeat, hotMachines, onHeatChange, tellRunsOfBefore, updateProgram } from '#machines/machines.service.ts'
+import { checkHeat, hotMachines, onHeatChange, readChartsAhead, tellRunsOfBefore, updateProgram } from '#machines/machines.service.ts'
 import { createVoiceService } from '#voice/service.ts'
 import { voiceRoute } from '#voice/routes.ts'
 import { activatePendingBuild } from '#upgrade/pending.ts'
@@ -13,6 +13,7 @@ import { ensureDocumentsFolder } from '#documents/folder.ts'
 import { othrysHome } from '#store/paths.ts'
 import { migrateOldLayout } from '#store/layout-migration.ts'
 import { serveAndroidUpdate } from '#upgrade/android.ts'
+import { fillRanDays } from '#tasks/times.ts'
 import { jsonCopyReusing } from './json-copy.ts'
 import { ownsDesktopProcess } from '#setup/desktop.ts'
 import { requestRestart } from '#upgrade/restart.ts'
@@ -32,7 +33,7 @@ import { WebSocketServer } from 'ws'
 import { constants } from 'node:zlib'
 import { createSocketOutbox, MAX_SOCKET_BYTES } from './socket-outbox.ts'
 import { createSocketHistory, type SocketCursor, type SocketFrame } from './socket-history.ts'
-import { pageChanges, type HomeMessage, type HomePage, type PageChanges } from './socket-state.ts'
+import { pageChanges, type HomeMessage, type HomePage, type PageChanges, type TitanPage } from './socket-state.ts'
 import { agentsMidTurn, holdRestarts, reserveIdleRestart } from './host.ts'
 import { SETTINGS_ROUTE, allowedRequest, pageRoute, requestUrl, TITAN_PATH, WEB_ROOT, type RunningServer, type MountedTitan, type TitanSubscription, type ServerMessage, type TitanClient } from './server-transport.ts'
 import { MAX_MESSAGE_BYTES } from './server-protocol.ts'
@@ -71,6 +72,7 @@ import { onMemoryChange, watchMemory } from '#memory/watch.ts'
 const COMMAND_RESTORE_TIMEOUT_MS = 60_000
 const SOCKET_DEFLATE_MIN_BYTES = 1024
 const HEAT_CHECK_MS = 30_000
+const CALM_AFTER_START_MS = 60_000
 
 // A page's open cards as page command arguments, from its subscribe message or its socket URL.
 const pageArgs = ({ value }: { value: unknown }) => Array.isArray(value) && value.every(arg => typeof arg === 'string')
@@ -116,6 +118,7 @@ export async function startServer({
   // How often the process line is written; tests shorten it.
   processLineMs?: number
   heatCheckMs?: number
+  calmAfterStartMs?: number
   upgradeCheckNow?(): number
   mergeChecks?: {
     delay: number
@@ -328,25 +331,40 @@ export async function startServer({
   let upgradeStatus: UpgradeStatus | null = null
 
   const publishHome = () => {
-    const next = jsonCopyReusing({
-      previous: home,
-      value: {
-        titans: listTitans(),
-        settings: homeSettings(),
-        upgrade: upgradeStatus,
-        memory: memory.files(),
-        accounts: pageAccounts(),
-        dispatch: pageDocument(),
-        hotMachines: hotMachines(),
-        scopes: Object.fromEntries([...served].map(([
+    const next = {
+      ...jsonCopyReusing({
+        previous: home,
+        value: {
+          titans: listTitans(),
+          settings: homeSettings(),
+          upgrade: upgradeStatus,
+          memory: memory.files(),
+          accounts: pageAccounts(),
+          dispatch: pageDocument(),
+          hotMachines: hotMachines(),
+        },
+      }) as Omit<HomePage, 'scopes'>,
+      scopes: Object.fromEntries([...served].map(([
+        id,
+        mount,
+      ]) => {
+        const {
+          state,
+          ...page
+        } = mount.view()
+
+        return [
           id,
-          mount,
-        ]) => [
-          id,
-          mount.view(),
-        ])),
-      },
-    }) as HomePage
+          {
+            ...jsonCopyReusing({
+              previous: home.scopes[id],
+              value: page,
+            }) as Omit<TitanPage, 'state'>,
+            state,
+          },
+        ]
+      })),
+    }
     const changes = pageChanges({
       before: home,
       after: next,
@@ -1764,6 +1782,13 @@ export async function startServer({
     ms: performance.now() - starting,
   })
 
+  const startOver = Promise.withResolvers<void>()
+  fillRanDays({
+    startOver: startOver.promise,
+    calmMs: options.calmAfterStartMs ?? CALM_AFTER_START_MS,
+    stopped: () => closed,
+  })
+
   background({
     name: 'startup completion',
     run: async () => {
@@ -1773,6 +1798,7 @@ export async function startServer({
 
       startup.finish({ status: 'ready' })
       startingTitans.clear()
+      startOver.resolve()
     },
   })
 
@@ -1790,7 +1816,9 @@ export async function startServer({
     run: async () => {
       if (!closed) {
         await updateProgram()
-        tellRunsOfBefore()
+        void tellRunsOfBefore()
+        await startOver.promise
+        await readChartsAhead()
       }
     },
   })

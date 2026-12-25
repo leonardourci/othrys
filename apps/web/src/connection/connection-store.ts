@@ -36,7 +36,8 @@ import { shouldReload } from '#web-app/view.ts'
 import { hasUnfinishedDictation } from '#web-voice/unfinished.ts'
 import { shareUnchangedBranches } from '#web-shared/stable.ts'
 
-const HEARTBEAT_INTERVAL_MS = 10_000
+const HEARTBEAT_INTERVAL_MS = 3_000
+const UNANSWERED_PINGS_LIMIT = 4
 const RECOVERY_TIMEOUT_MS = 25_000
 const TOKEN_REFRESH_TIMEOUT_MS = 5_000
 const NO_TOKEN_MESSAGE = 'This page has no connection token. Reload to connect.'
@@ -104,6 +105,7 @@ export function createTitanConnection() {
   // The socket's attempts that failed since it was last open; an outage logs once, and the open line after it counts them.
   let failures = 0
   let received = Date.now()
+  let unansweredPings = 0
   let reconnect: ReturnType<typeof setTimeout> | undefined
   let upgrade: UpgradeStatus | undefined
   let memory: MemoryFile[] = []
@@ -634,6 +636,11 @@ export function createTitanConnection() {
     if (socket?.readyState === WebSocket.OPEN) {
       socket.send(JSON.stringify(message))
     }
+  }
+
+  const ping = () => {
+    unansweredPings++
+    send({ message: { type: 'ping' } })
   }
 
   function releaseInactive() {
@@ -1267,10 +1274,11 @@ export function createTitanConnection() {
     let opened = false
     socket = ws
     received = Date.now()
+    unansweredPings = 0
     const started = received
     const connecting = performance.now()
 
-    const recover = () => {
+    const recover = ({ silent = false }: { silent?: boolean } = {}) => {
       if (!active || version !== generation || socket !== ws) {
         return
       }
@@ -1279,12 +1287,14 @@ export function createTitanConnection() {
       clearInterval(watchdog)
       offline = true
       ws.close()
-      failures += opened ? 0 : 1
+      const repairedUnseen = opened && !silent
+      failures += repairedUnseen ? 0 : 1
 
       if (opened || failures === 1) {
         log({
           operation: 'page.socket',
           status: opened ? 'lost' : 'failed',
+          name: silent ? 'silent' : undefined,
         })
       }
 
@@ -1345,8 +1355,8 @@ export function createTitanConnection() {
       )
     }
 
-    ws.onclose = recover
-    ws.onerror = recover
+    ws.onclose = () => recover()
+    ws.onerror = () => recover()
 
     ws.onopen = () => {
       if (!active || version !== generation || socket !== ws) {
@@ -1373,6 +1383,7 @@ export function createTitanConnection() {
       }
 
       received = Date.now()
+      unansweredPings = 0
       const handling = performance.now()
 
       try {
@@ -1411,13 +1422,13 @@ export function createTitanConnection() {
     clearInterval(watchdog)
     watchdog = setInterval(
       () => {
-        const now = Date.now()
-        const handshakeStalled = !physicalTitan && now - started > RECOVERY_TIMEOUT_MS
+        const handshakeStalled = !physicalTitan && Date.now() - started > RECOVERY_TIMEOUT_MS
+        const silent = physicalTitan !== null && unansweredPings >= UNANSWERED_PINGS_LIMIT
 
-        if (now - received > RECOVERY_TIMEOUT_MS || handshakeStalled) {
-          recover()
+        if (silent || handshakeStalled) {
+          recover({ silent })
         } else {
-          send({ message: { type: 'ping' } })
+          ping()
         }
       },
       HEARTBEAT_INTERVAL_MS,
@@ -1525,11 +1536,22 @@ export function createTitanConnection() {
     const stale = Date.now() - received > RECOVERY_TIMEOUT_MS
 
     if (socket?.readyState === WebSocket.OPEN && !stale) {
-      send({ message: { type: 'ping' } })
+      unansweredPings = 0
+      ping()
 
       return
     }
 
+    reconnectNow()
+  }
+
+  const networkReturned = () => {
+    if (active) {
+      reconnectNow()
+    }
+  }
+
+  function reconnectNow() {
     clearTimeout(reconnect)
     generation++
     const previous = socket
@@ -1625,7 +1647,7 @@ export function createTitanConnection() {
       )
       addEventListener(
         'online',
-        wake,
+        networkReturned,
       )
       document.addEventListener(
         'visibilitychange',
@@ -1670,7 +1692,7 @@ export function createTitanConnection() {
         )
         removeEventListener(
           'online',
-          wake,
+          networkReturned,
         )
         document.removeEventListener(
           'visibilitychange',

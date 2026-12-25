@@ -1570,8 +1570,9 @@ test(
     })
     const unread = await noticeAfterReads({
       number: 72,
-      reason: 'AUTH_REQUIRED',
+      reason: 'GitHub is signed out',
     })
+    expect(unread).toMatchObject({ clear: 'gh auth login' })
     expect(failedReads()).toBeGreaterThanOrEqual(3)
     expect(await notices()).toEqual([unread])
 
@@ -1598,8 +1599,9 @@ test(
     })
     const otherNotice = await noticeAfterReads({
       number: 720,
-      reason: 'reads failed',
+      reason: 'GitHub can’t be reached, trying again',
     })
+    expect(otherNotice).toMatchObject({ clear: '' })
     expect(await notices()).toEqual([
       unread,
       otherNotice,
@@ -1611,7 +1613,7 @@ test(
     })
     const stopped = await noticeAfterReads({
       number: 72,
-      reason: 'stopped following it',
+      reason: 'GitHub has no pull request at this link',
     })
     expect(stopped.since).toBe(unread.since)
     expect(await notices()).toEqual([

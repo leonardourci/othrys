@@ -164,6 +164,12 @@ test(
     expect(await titles({ polis: '' })).toContain('Loose')
 
     write({
+      file: 'belongs/bold.md',
+      content: '---\ntitle: **Plan** for the shop\n---\n\n# Plan for the shop\n',
+    })
+    expect(await titles({ polis: '' })).toContain('Plan for the shop')
+
+    write({
       file: 'belongs/drawing/parts/part.md',
       content: '# Part of a drawing\n',
     })
@@ -397,5 +403,433 @@ test(
         'utf8',
       ) === 'Changed in Othrys',
     })
+  },
+)
+
+test(
+  'words find every document of the polis by title, Titan, project, date and text, in any order, without accents and written together, titles first',
+  async () => {
+    const { mine } = await inPoleis()
+    editSettings({
+      change: ({ document }) => {
+        document.titans[mine.id]!.name = 'Atalanta'
+      },
+    })
+
+    for (let index = 0; index < MORE_THAN_A_PAGE; index++) {
+      write({
+        file: `found/${index}.md`,
+        content: headed({
+          title: `Filler ${index}`,
+          titan: mine.id,
+          date: '2026-10-20',
+        }),
+      })
+    }
+
+    write({
+      file: 'found/oldest.md',
+      content: headed({
+        title: 'Which printer for the labels',
+        titan: mine.id,
+        date: '2026-01-02',
+      }),
+    })
+    write({
+      file: 'found/prices.md',
+      content: headed({
+        title: 'Prices',
+        titan: mine.id,
+        date: '2026-10-22',
+        text: `${'Paper first. '.repeat(40)}The **label** printer costs more. [Shop](https://hidden.example/)`,
+      }),
+    })
+    write({
+      file: 'found/friend.html',
+      content: `<!--\n---\ntitle: Bring a friend\ntitan: ${mine.id}\nproject: Job Board\ndate: 2026-10-21\n---\n--><script>const concealed = 1</script><p>João&nbsp;Silva asked &amp; got none</p>`,
+    })
+    write({
+      file: 'found/stops.md',
+      content: headed({
+        title: 'Waiting',
+        titan: mine.id,
+        date: '2026-10-19',
+        text: 'Then a Titan stops.',
+      }),
+    })
+    const page = await mine.page()
+    const search = async ({
+      query,
+      after = 0,
+    }: {
+      query: string
+      after?: number
+    }) => await page.send({
+      name: 'documents',
+      args: [
+        'list',
+        'mine',
+        String(after),
+        query,
+      ],
+    }) as unknown as {
+      documents: DocumentEntry[]
+      total: number
+    }
+    const titles = async ({ query }: { query: string }) =>
+      (await search({ query })).documents.map(({ title }) => title)
+    const marked = ({
+      text,
+      ranges,
+    }: NonNullable<DocumentEntry['excerpt']>) => ranges.map(({
+      from,
+      to,
+    }) => text.slice(
+      from,
+      to,
+    ))
+
+    const [
+      byTitle,
+      byText,
+    ] = (await search({ query: 'LABEL printer' })).documents
+    expect(byTitle).toMatchObject({ title: 'Which printer for the labels' })
+    expect(byTitle!.excerpt).toBeUndefined()
+    expect(byText).toMatchObject({ title: 'Prices' })
+    expect(marked(byText!.excerpt!)).toEqual([
+      'label',
+      'printer',
+    ])
+    expect(byText!.excerpt!.text).toMatch(/^….*The label printer costs more/)
+
+    const [friend] = (await search({ query: 'joaosilva' })).documents
+    expect(friend).toMatchObject({ title: 'Bring a friend' })
+    expect(marked(friend!.excerpt!)).toEqual(['João Silva'])
+    expect(friend!.excerpt!.text).toContain('asked & got none')
+
+    expect(await titles({ query: 'silva jobboard 2026-10-21 bring' })).toEqual(['Bring a friend'])
+    expect(await titles({ query: 'atalanta costs' })).toEqual(['Prices'])
+    expect(await titles({ query: 'concealed' })).toEqual([])
+    expect(await titles({ query: 'hidden.example' })).toEqual([])
+    expect(await titles({ query: 'printer zeppelin' })).toEqual([])
+    expect(await titles({ query: 'titans' })).toEqual([])
+    expect(await titles({ query: 'titan stops' })).toEqual(['Waiting'])
+
+    const firstPage = await search({ query: 'filler' })
+    const secondPage = await search({
+      query: 'filler',
+      after: firstPage.documents.length,
+    })
+    expect(firstPage.total).toBe(MORE_THAN_A_PAGE)
+    expect(new Set([
+      ...firstPage.documents,
+      ...secondPage.documents,
+    ].map(({ file }) => file)).size).toBe(MORE_THAN_A_PAGE)
+
+    write({
+      file: 'found/prices.md',
+      content: headed({
+        title: 'Prices',
+        titan: mine.id,
+        date: '2026-10-22',
+        text: 'Rewritten about scissors.',
+      }),
+    })
+    expect(await titles({ query: 'scissors' })).toEqual(['Prices'])
+    page.close()
+  },
+)
+
+const openDocuments = async ({
+  titanId,
+  ...options
+}: {
+  titanId: string
+  touch?: boolean
+  viewport?: {
+    width: number
+    height: number
+  }
+}) => {
+  const page = await openTitan({
+    port: othrys.port(),
+    titanId,
+    ...options,
+  })
+  await page.goto(`http://127.0.0.1:${othrys.port()}/settings/poleis/`)
+  await page.getByRole(
+    'region',
+    {
+      name: 'mine',
+      exact: true,
+    },
+  ).getByRole(
+    'button',
+    { name: /^Documents/ },
+  )
+    .click()
+  const list = page.getByRole(
+    'dialog',
+    { name: 'Documents of mine' },
+  )
+  await list.getByRole('listitem').first()
+    .waitFor()
+  const field = list.getByRole(
+    'combobox',
+    { name: 'Search documents' },
+  )
+
+  return {
+    page,
+    list,
+    field,
+    hasCursor: () => field.evaluate(element => element === document.activeElement),
+  }
+}
+
+test(
+  'the search field keeps the last list pale until the answer, opens a hit with arrows and Enter, and Escape empties it first',
+  async () => {
+    const { mine } = await inPoleis()
+
+    for (const [
+      index,
+      title,
+    ] of [
+        'Bread',
+        'Bread with seeds',
+        'Soup',
+      ].entries()) {
+      write({
+        file: `typed/${index}.md`,
+        content: headed({
+          title,
+          titan: mine.id,
+          date: `2026-11-0${9 - index}`,
+          text: `All about number ${index}.`,
+        }),
+      })
+    }
+
+    const {
+      page,
+      list,
+      field,
+      hasCursor,
+    } = await openDocuments({ titanId: mine.id })
+    const rows = list.getByRole('listitem')
+    const size = await list.boundingBox()
+    await expect.poll(hasCursor).toBe(true)
+
+    await page.evaluate(() => {
+      const send = WebSocket.prototype.send
+      const held: (() => void)[] = []
+
+      // eslint-disable-next-line othrys/object-params -- the browser owns the send signature.
+      WebSocket.prototype.send = function (message) {
+        held.push(() => send.call(
+          this,
+          message,
+        ))
+      }
+
+      Object.assign(
+        window,
+        {
+          letGo: () => {
+            WebSocket.prototype.send = send
+            held.forEach(sendHeld => sendHeld())
+          },
+        },
+      )
+    })
+    await page.keyboard.type('soup')
+    await list.locator('[data-pending]').waitFor()
+    expect(await rows.count()).toBe(3)
+    await page.keyboard.press('Enter')
+    await page.evaluate(() => (window as unknown as { letGo(): void }).letGo())
+    await page.getByRole(
+      'dialog',
+      { name: 'Soup' },
+    ).getByText('All about number 2.')
+      .waitFor()
+    await page.keyboard.press('Escape')
+    await expect.poll(() => rows.count()).toBe(1)
+    expect(await field.inputValue()).toBe('soup')
+
+    await field.fill('bread')
+    await expect.poll(() => rows.count()).toBe(2)
+    await field.press('ArrowDown')
+    await field.press('Enter')
+    await page.getByRole(
+      'dialog',
+      { name: 'Bread with seeds' },
+    ).waitFor()
+    await page.keyboard.press('Escape')
+
+    await field.fill('zeppelin')
+    await list.getByText('Nothing found.').waitFor()
+    expect(await list.boundingBox()).toEqual(size)
+    await field.press('Escape')
+    expect(await field.inputValue()).toBe('')
+    await expect.poll(() => rows.count()).toBe(3)
+    await field.press('Escape')
+    await list.waitFor({ state: 'detached' })
+  },
+)
+
+test(
+  'on a touch screen the search field waits for a tap',
+  async () => {
+    const { mine } = await inPoleis()
+    write({
+      file: 'touch/one.md',
+      content: headed({
+        title: 'Read on the phone',
+        titan: mine.id,
+        date: '2026-11-01',
+      }),
+    })
+    const {
+      field,
+      list,
+      hasCursor,
+    } = await openDocuments({
+      titanId: mine.id,
+      touch: true,
+    })
+    expect(await hasCursor()).toBe(false)
+    await field.tap()
+    await field.fill('phone')
+    await expect.poll(() => list.locator('mark').count()).toBeGreaterThan(0)
+  },
+)
+
+test(
+  'a found title and its line read the same as without the search, whatever the order of the words and also when two words share letters',
+  async () => {
+    const { mine } = await inPoleis()
+    write({
+      file: 'marked/person.md',
+      content: headed({
+        title: 'João Silva',
+        titan: mine.id,
+        date: '2026-11-02',
+        text: 'The plan is ready.',
+      }),
+    })
+    write({
+      file: 'marked/plants.md',
+      content: headed({
+        title: 'Planting',
+        titan: mine.id,
+        date: '2026-11-01',
+        text: 'Seeds are ready.',
+      }),
+    })
+    const {
+      field,
+      list,
+    } = await openDocuments({ titanId: mine.id })
+    const titles = list.locator('li b')
+    const lines = list.locator('li b + span')
+    const marks = list.locator('li mark')
+
+    await field.fill('silva joão plan')
+    await expect.poll(() => titles.allTextContents()).toEqual(['João Silva'])
+    expect(await lines.allTextContents()).toEqual(['The plan is ready.'])
+    expect(await marks.allTextContents()).toEqual([
+      'João',
+      'Silva',
+      'plan',
+    ])
+
+    await field.fill('plan pla ready')
+    await expect.poll(() => titles.allTextContents()).toEqual([
+      'João Silva',
+      'Planting',
+    ])
+    expect(await lines.allTextContents()).toEqual([
+      'The plan is ready.',
+      'Seeds are ready.',
+    ])
+    expect(await marks.allTextContents()).toEqual([
+      'plan',
+      'ready',
+      'Plan',
+      'ready',
+    ])
+  },
+)
+
+test.for([
+  {
+    name: 'computer',
+    viewport: {
+      width: 1440,
+      height: 900,
+    },
+    touch: false,
+  },
+  {
+    name: 'phone',
+    viewport: {
+      width: 390,
+      height: 844,
+    },
+    touch: true,
+  },
+])(
+  '$name: an HTML document shows its text, opened from the list and from a link in another document',
+  async ({
+    viewport,
+    touch,
+  }) => {
+    const { mine } = await inPoleis()
+    const source = `<!--\n${headed({
+      title: 'A page',
+      titan: mine.id,
+      date: '2027-01-02',
+    })}--><p>Written as a page</p>`
+    write({
+      file: 'pages/page.html',
+      content: source,
+    })
+    write({
+      file: 'pages/guide.md',
+      content: headed({
+        title: 'A guide',
+        titan: mine.id,
+        date: '2027-01-01',
+        text: 'See [the page](page.html).',
+      }),
+    })
+    const { page } = await openDocuments({
+      titanId: mine.id,
+      viewport,
+      touch,
+    })
+    const text = page.getByRole(
+      'textbox',
+      { name: /text$/ },
+    )
+    const shown = () => text.inputValue()
+    await page.getByRole(
+      'button',
+      { name: 'A page' },
+    ).click()
+    await expect.poll(shown).toContain('Written as a page')
+    await page.keyboard.press('Escape')
+    await text.waitFor({ state: 'detached' })
+
+    await page.getByRole(
+      'button',
+      { name: 'A guide' },
+    ).click()
+    await page.getByRole(
+      'button',
+      { name: 'the page' },
+    ).click()
+    await expect.poll(shown).toContain('Written as a page')
   },
 )

@@ -3,8 +3,9 @@ import type { Meta } from '#core/command-meta.ts'
 import { readSettings, saveSettings } from '#settings/store.ts'
 import { tailnetStatus, type TailnetStatus } from '#setup/tailscale.ts'
 import { TitanError } from '#store/errors.ts'
-import { machinesIn, TAILNET_NAME, VITALS_PORT, type FoundMachine, type Machine, type MachineHistory, type MachineReading, type RanRow } from './model.ts'
+import { CHART_POINTS, machinesIn, RANGE_MS, TAILNET_NAME, VITALS_PORT, type FoundMachine, type Machine, type MachineHistory, type MachineReading, type RanAnswer } from './model.ts'
 import { isSlowed, noteHeat } from './heat.ts'
+import { lastAnswers } from './last-answers.ts'
 import { installProgram as installOwnProgram, machineProgram } from './program.ts'
 import { ranOn } from './ran.ts'
 import { tellRuns, tellRunsOfBefore } from './tell-runs.ts'
@@ -61,7 +62,6 @@ function noteAnswer({
   }
 
   if (now) {
-    tellRuns()
     log({
       ...line,
       status: 'back',
@@ -76,26 +76,25 @@ function noteAnswer({
   }
 }
 
-async function readMachine({ machine: known }: { machine: Machine }): Promise<Machine> {
-  const program = known.reach === 'here' ? machineProgram() : undefined
-  const machine: Machine = program ? {
-    ...known,
-    program,
-  } : known
+const lastReading = lastAnswers<MachineReading>()
+const lastHistory = lastAnswers<MachineHistory>()
 
+async function askReading({ machine }: { machine: Machine }): Promise<MachineReading> {
   try {
     const reading = await askNow({ address: machine.address })
     noteAnswer({ machine })
+
+    if (machine.reach === 'here') {
+      tellRuns()
+    }
+
     quietUntil.delete(machine.address)
     noteHeat({
       machine,
       reading,
     })
 
-    return {
-      ...machine,
-      reading,
-    }
+    return reading
   } catch (error) {
     noteAnswer({
       machine,
@@ -107,27 +106,124 @@ async function readMachine({ machine: known }: { machine: Machine }): Promise<Ma
     )
     noteHeat({ machine })
 
-    return machine
+    throw error
   }
 }
 
-export const readMachines = ({ address }: { address?: string }): Promise<Machine[]> =>
+interface Recent {
+  ms: number
+  to: string
+  points: number
+}
+
+const recentHistory = ({
+  address,
+  recent: {
+    ms,
+    to,
+    points,
+  },
+}: {
+  address: string
+  recent: Recent
+}) => lastHistory({
+  key: `${address} ${ms} ${points}`,
+  read: () => askHistory({
+    address,
+    from: new Date(Date.parse(to) - ms).toISOString(),
+    to,
+    points,
+  }),
+})
+
+async function readMachine({
+  machine: known,
+  recent,
+}: {
+  machine: Machine
+  recent?: Recent
+}): Promise<Machine> {
+  const program = known.reach === 'here' ? machineProgram() : undefined
+  const machine: Machine = program ? {
+    ...known,
+    program,
+  } : known
+  const [
+    reading,
+    history,
+  ] = await Promise.all([
+    lastReading({
+      key: machine.address,
+      read: () => askReading({ machine }),
+    }),
+    recent && recentHistory({
+      address: machine.address,
+      recent,
+    }),
+  ])
+  const notYet = ({
+    value,
+    failed,
+  }: {
+    value?: unknown
+    failed: boolean
+  }) => value === undefined && !failed
+  const asking = notYet(reading) || (history !== undefined && notYet(history))
+
+  return {
+    ...machine,
+    ...(asking ? { asking: true } : {}),
+    ...(reading.value && !reading.failed ? { reading: reading.value } : {}),
+    ...(history?.value ? { history: history.value } : {}),
+  }
+}
+
+export const readMachines = ({
+  address,
+  recent,
+}: {
+  address?: string
+  recent?: Recent
+}): Promise<Machine[]> =>
   Promise.all((address === undefined ? knownMachines() : [knownMachine({ address })])
-    .map(machine => readMachine({ machine })))
+    .map(machine => readMachine({
+      machine,
+      recent,
+    })))
 
 export const hotMachines = (): string[] => knownMachines().map(machine => machine.address)
   .filter(address => isSlowed({ address }))
 
-export async function checkHeat(): Promise<void> {
+function machinesToAsk(): Machine[] {
   const now = Date.now()
-  const due = knownMachines().filter(machine => {
+
+  return knownMachines().filter(machine => {
     const missing = machine.reach === 'here' && machineProgram()?.installed === false
     const quiet = now < (quietUntil.get(machine.address) ?? 0)
 
     return !quiet && (!missing || isSlowed(machine))
   })
+}
 
-  await Promise.all(due.map(machine => readMachine({ machine })))
+export async function checkHeat(): Promise<void> {
+  await Promise.all(machinesToAsk().map(machine => readMachine({ machine })))
+}
+
+export async function readChartsAhead(): Promise<void> {
+  for (const { address } of machinesToAsk()) {
+    for (const ms of Object.values(RANGE_MS)) {
+      for (const points of Object.values(CHART_POINTS)) {
+        await recentHistory({
+          address,
+          recent: {
+            ms,
+            to: new Date().toISOString(),
+            points,
+          },
+        })
+      }
+    }
+  }
 }
 
 export const machineHistory = ({
@@ -151,7 +247,8 @@ export const ranOnMachine = ({
   from: string
   to: string
   parts?: number
-}): Promise<RanRow[]> => ranOn({
+  most?: number
+}): Promise<RanAnswer> => ranOn({
   machine: knownMachine({ address }),
   ...span,
 })
@@ -174,7 +271,7 @@ export { unreadHeatLines } from './heat-lines.ts'
 
 export async function installProgram(): Promise<void> {
   await installOwnProgram()
-  tellRunsOfBefore()
+  void tellRunsOfBefore()
 }
 
 const notThere = () => undefined
