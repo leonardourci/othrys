@@ -37,6 +37,17 @@ export const socketPath = ({ titanId }: { titanId: string }) => join(
   'server.sock',
 )
 
+function savedInfo(): ServerInfo | undefined {
+  try {
+    return JSON.parse(readFileSync(
+      infoPath(),
+      'utf8',
+    )) as ServerInfo
+  } catch {
+    return undefined
+  }
+}
+
 // The running server and the Titans it serves. stopped: none is running, which a server.json left by a server
 // that died (its pid or port since reused) also counts as; a dead pid is not asked at all.
 // silent: its process is alive but /health did not answer, so what it is doing is unknown.
@@ -44,14 +55,13 @@ async function probeServer(): Promise<{
   info: ServerInfo
   titans: string[]
 } | 'stopped' | 'silent'> {
-  let info: ServerInfo
+  const info = savedInfo()
+
+  if (!info) {
+    return 'stopped'
+  }
 
   try {
-    info = JSON.parse(readFileSync(
-      infoPath(),
-      'utf8',
-    )) as ServerInfo
-
     // Inside the server, the Titans it runs are known without asking itself.
     if (info.pid === process.pid) {
       return {
@@ -360,9 +370,13 @@ export async function claimServer({
       if (typeof previous?.pid === 'number' && Number.isInteger(previous.pid) && previous.pid > 0
       && typeof previous.processStart === 'string'
       && await processStart({ pid: previous.pid }) === previous.processStart) {
+        const info = savedInfo()
+        const isRunning = info?.pid === previous.pid
+
         throw new TitanError({
           message: 'an Othrys server is already running for this home',
           code: 'ALREADY_RUNNING',
+          help: isRunning ? [`Open http://127.0.0.1:${info.port}/`] : [],
         })
       }
 

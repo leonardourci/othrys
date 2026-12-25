@@ -11,7 +11,7 @@ import type { TitanProject } from '#projects/model.ts'
 import { effectiveDispatch, loginFolder, namedCandidates, onTemplate, type Account, type Harness } from '#workers/dispatch-config.ts'
 import { accountEnvironment } from '#workers/dispatch.ts'
 import { checkQuotaTool } from '#usage/usage.service.ts'
-import { hookStatus } from './hook-program.ts'
+import { buildHasHookProgram, hookStatus } from './hook-program.ts'
 import { hookLogins, setupHooks } from './hooks.ts'
 import { skillStatus } from './skills.ts'
 import { sharingTitans } from '#projects/read.ts'
@@ -151,7 +151,9 @@ export function setupCheck({
         name: 'hooks',
         missing: script === 'current' ? `reporting hooks not installed in ${missing.join(', ')}` : `hook program ${script}`,
         by: 'owner',
-        fix: `othrys setup hooks --titan ${titanId}`,
+        fix: script === 'missing' && !buildHasHookProgram()
+          ? 'optional: install Rust (https://rustup.rs), run `pnpm build` in the Othrys folder, then `othrys setup hooks`'
+          : `othrys setup hooks --titan ${titanId}`,
       })
     }
   } catch (error) {
@@ -469,7 +471,7 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
   }
 
   if (defaultLogins.length && !defaultLogins.includes(true)) {
-    items.push({
+    items.unshift({
       name: 'agent-login',
       missing: 'No signed-in Claude Code or Codex CLI',
       by: 'owner',
@@ -478,7 +480,7 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
   }
 
   if (!availableHarnesses.length) {
-    items.push({
+    items.unshift({
       name: 'agent-cli',
       missing: 'Claude Code or Codex CLI is required',
       by: 'owner',

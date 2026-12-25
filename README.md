@@ -42,7 +42,7 @@ From October 21 to December 16, 2026, Othrys Titans merged 388 pull requests int
 
 ## Get started
 
-You need Node 22.13 or newer and the pnpm version pinned in `package.json`. Install and sign in to [Claude Code](https://code.claude.com/docs/en/overview), [Codex](https://developers.openai.com/codex/cli/), or both. No database service is required.
+You need Node 22.13 or newer and pnpm (`npm install -g pnpm`; it fetches the version this repository pins by itself). Install [Claude Code](https://code.claude.com/docs/en/overview), [Codex](https://developers.openai.com/codex/cli/) or both, and sign in with `claude auth login` or `codex login`. No database service is required.
 
 ```sh
 git clone --single-branch https://github.com/leonardourci/othrys.git
@@ -53,13 +53,17 @@ pnpm add -g "$PWD"
 othrys serve
 ```
 
-Open the URL it prints and keep the server running. Create a Titan, attach a project, choose a model, and send your first message:
+Open the URL it prints and keep the server running. Your first Titan is already there. Right-click its name (on a phone, press it), choose **Add project**, then send your first message:
 
 > Look at this project and help me plan a small improvement.
 
 Agree on a task with Titan, then ask it to start a worker. Follow the card's updates and send follow-up instructions through Titan's chat.
 
-If pnpm's global bin directory is missing from PATH, run `pnpm setup`, reopen your terminal, and retry the global install. You can also run `./dist/cli/othrys.js` directly from the clone.
+`othrys setup check` names whatever is still missing, each with the command that fixes it.
+
+If pnpm's global bin directory is missing from PATH, run `pnpm setup`, reopen your terminal, and retry the global install. You can also run `./dist/cli/othrys.js` directly from the clone. When pnpm says that Othrys has `skills` awaiting approval, you can leave that: Othrys installs its own with `othrys setup skills`.
+
+[Rust](https://rustup.rs) is optional. With it, the build also makes the small hook program that shows sessions you start outside Othrys.
 
 To use GitHub integration, install [GitHub CLI](https://cli.github.com/), then run `gh auth login`. Workers read failed checks and reviews with [gh-axi](https://github.com/kunchenguid/gh-axi), so install it too when they should fix those.
 
