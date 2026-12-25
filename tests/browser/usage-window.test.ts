@@ -6,7 +6,7 @@ import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { useFakeClock } from '../setup/clock.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
-import { openTitan } from './page.ts'
+import { nextFrames, openTitan } from './page.ts'
 
 let app: Othrys
 beforeAll(async () => {
@@ -391,6 +391,140 @@ test(
         return models.length === 1 && models[0]!.harness === 'codex'
       },
     })
+  },
+)
+
+test(
+  'Models opens again as it was without asking the server anything, and a new limit shows in every open window',
+  async () => {
+    const titan = await app.titan()
+    const { accounts } = await titan.owner({
+      args: [
+        'account',
+        'list',
+      ],
+    }) as { accounts: Record<string, { folder: string }> }
+    const percent = join(
+      accounts['claude:test']!.folder,
+      'percent',
+    )
+    onTestFinished(() => rmSync(
+      percent,
+      { force: true },
+    ))
+
+    const readAccounts = ({ left }: { left: number }) => {
+      writeFileSync(
+        percent,
+        String(left),
+      )
+
+      return titan.owner({
+        args: [
+          'usage',
+          '--refresh',
+        ],
+      })
+    }
+
+    await applyLevels({
+      titan,
+      levels: { hard: { models: [{ harness: 'claude' }] } },
+    })
+    await readAccounts({ left: 63 })
+    const asked: string[] = []
+    const windows = await Promise.all([
+      1,
+      2,
+    ].map(() => openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+      beforeLoad: async ({ page }) => {
+        page.on(
+          'websocket',
+          socket => socket.on(
+            'framesent',
+            ({ payload }) => {
+              const message = JSON.parse(String(payload)) as {
+                type: string
+                name?: string
+                args?: string[]
+              }
+
+              if (message.type === 'command' && /^(usage|rule|account|models)$/.test(message.name ?? '')) {
+                asked.push([
+                  message.name,
+                  ...message.args ?? [],
+                ].join(' '))
+              }
+            },
+          ),
+        )
+      },
+    })))
+    onTestFinished(async () => {
+      await Promise.all(windows.map(page => page.close()))
+    })
+    const section = ({
+      page,
+      name,
+    }: {
+      page: typeof windows[number]
+      name: string
+    }) => page.getByRole(
+      'navigation',
+      { name: 'Settings sections' },
+    ).getByRole(
+      'button',
+      {
+        name,
+        exact: true,
+      },
+    )
+      .click()
+    const status = ({ page }: { page: typeof windows[number] }) => page.locator('[data-account="claude:test"] .account-status')
+
+    for (const page of windows) {
+      await page.goto(`http://127.0.0.1:${app.port()}/settings/models/`)
+      await status({ page }).getByText('63% left')
+        .waitFor()
+      await page.locator('[data-level="hard"] [data-now]').waitFor()
+    }
+
+    const [page] = windows as [typeof windows[number]]
+    await section({
+      page,
+      name: 'Layout',
+    })
+    await status({ page }).waitFor({ state: 'detached' })
+    asked.length = 0
+    await section({
+      page,
+      name: 'Models',
+    })
+    expect(await status({ page }).innerText()).toBe('63% left')
+    expect(await page.locator('[data-level="hard"] [data-now]').count()).toBe(1)
+    await nextFrames({
+      page,
+      count: 60,
+    })
+    expect(asked).toEqual([])
+
+    const row = page.locator('[data-account="claude:test"]')
+    await row.evaluate(element => element.setAttribute(
+      'data-before-reading',
+      '',
+    ))
+    await readAccounts({ left: 41 })
+
+    for (const shown of windows) {
+      await status({ page: shown }).getByText('41% left')
+        .waitFor()
+    }
+
+    expect(await row.getAttribute('data-before-reading')).toBe('')
+    expect(asked).toEqual([])
   },
 )
 

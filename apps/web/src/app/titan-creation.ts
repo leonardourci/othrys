@@ -72,6 +72,7 @@ export function createTitanCreation({
     const previousIdentity = scope.identity
     scopes.delete(scope.id)
     scope.id = canonical.id
+    scope.command.titanId = canonical.id
     scope.identity = canonical.identity ?? canonical.id
     moveTitanStorage({
       storage: sessionStorage,

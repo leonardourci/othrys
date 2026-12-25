@@ -1,62 +1,75 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
+import { USAGE_MS } from '#usage/reading.ts'
+import type { PageAccounts } from '#usage/usage.service.ts'
 import type { Command } from '#web-app/connection.ts'
-import { DISPATCH_CHANGED } from '#web-workers/heads-dispatch.ts'
-import type { AccountView } from './account-status.tsx'
+import { receiveValue, useReceivedValue } from '#web-shared/cached-list.ts'
+import { usePageShown } from '#web-shared/screen.ts'
 
-export function useAccountReadings({ command }: { command: Command }) {
-  const [
-    accounts,
-    setAccounts,
-  ] = useState<AccountView[]>()
-  const [
-    error,
-    setError,
-  ] = useState<string>()
+const ACCOUNTS = 'accounts'
+
+export const receiveAccounts = ({ accounts }: { accounts: PageAccounts }) => receiveValue({
+  key: ACCOUNTS,
+  value: accounts,
+})
+
+export const useAccountReadings = () => useReceivedValue<PageAccounts>({ key: ACCOUNTS })
+
+function dueAt({ accounts }: { accounts: PageAccounts }): number {
+  if (!accounts.list.length) {
+    return 0
+  }
+
+  return Math.min(...accounts.list.map(account => account.dueAt ?? Infinity))
+}
+
+export function useFreshReadings({
+  command,
+  connected,
+}: {
+  command: Command
+  connected: boolean
+}) {
+  const accounts = useAccountReadings()
+  const shown = usePageShown()
+  const due = accounts ? dueAt({ accounts }) : Infinity
 
   useEffect(
     () => {
-      let active = true
+      if (!connected || !shown || due === Infinity) {
+        return
+      }
 
-      const load = () => {
+      let timer: ReturnType<typeof setTimeout>
+
+      const ask = () => {
         command({
           name: 'usage',
-          args: [
-            '--period',
-            'today',
-          ],
-        }).then(
-          receipt => {
-            if (active) {
-              setAccounts(receipt.accounts as AccountView[]); setError(undefined)
-            }
-          },
-          (failure: Error) => {
-            if (active) {
-              setError(failure.message)
-            }
-          },
+          args: [],
+        }).catch((error: Error) => console.error(
+          'Account reading failed',
+          error,
+        ))
+        timer = setTimeout(
+          ask,
+          USAGE_MS,
         )
       }
 
-      load()
-      window.addEventListener(
-        DISPATCH_CHANGED,
-        load,
+      timer = setTimeout(
+        ask,
+        Math.max(
+          0,
+          due - Date.now(),
+        ),
       )
 
-      return () => {
-        active = false
-        window.removeEventListener(
-          DISPATCH_CHANGED,
-          load,
-        )
-      }
+      return () => clearTimeout(timer)
     },
-    [command],
+    [
+      command,
+      connected,
+      due,
+      shown,
+    ],
   )
-
-  return {
-    accounts,
-    error,
-  }
 }

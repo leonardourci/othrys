@@ -10,7 +10,10 @@ export type Command = (({
   name: string
   args: string[]
   onChecking?(): void
-}) => Promise<Receipt>) & { retain?(): () => void }
+}) => Promise<Receipt>) & {
+  retain?(): () => void
+  titanId?: string
+}
 
 export function useTitan() {
   const [connection] = useState(createTitanConnection)

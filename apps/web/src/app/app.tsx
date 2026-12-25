@@ -817,7 +817,7 @@ export function App() {
         />
         </StatusNotice>
       )}
-      <UsageWindow command={titan.command} />
+      <UsageWindow command={titan.command} connected={titan.connected} />
       {setup && (
         <DesktopSetup
           command={titan.command}

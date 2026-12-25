@@ -6,34 +6,37 @@ import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { SignInCommand } from '#web-usage/sign-in.tsx'
 import { AccountAddRow } from './account-add-row.tsx'
 import { AccountRow } from './account-row.tsx'
-import { AccountStatus, type AccountView } from './account-status.tsx'
+import type { PageAccount } from '#usage/usage.service.ts'
+import { AccountStatus } from './account-status.tsx'
 import { useAccountWrites } from './account-writes.ts'
 import { DraggableChip } from './chip-drag.tsx'
+import { useAccountReadings } from './use-account-readings.ts'
 
 export interface AccountsSectionProps {
   command: Command
-  accounts?: AccountView[]
   error?: string
   notify({ text }: { text: string }): void
   addProvider?: Harness
   sectionClass?: string
-  accountDetails?({ account }: { account: AccountView }): ReactNode
+  accountDetails?({ account }: { account: PageAccount }): ReactNode
 }
 
 export function AccountsSection({
   command,
-  accounts,
-  error,
+  error: failure,
   notify,
   addProvider,
   sectionClass = '',
   accountDetails,
 }: AccountsSectionProps) {
+  const readings = useAccountReadings()
   const writes = useAccountWrites({ command })
   const [
     adding,
     setAdding,
   ] = useState(addProvider !== undefined)
+  const error = failure || readings?.error
+  const accounts = readings?.error ? undefined : readings?.list
   const empty = accounts?.length === 0
 
   return (

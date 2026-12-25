@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { readFileSync, writeFileSync, renameSync, rmSync } from 'node:fs'
 import { defaultLogin, effectiveDispatch, loginFolder, type Harness } from './dispatch-config.ts'
+import { accountsChanged } from '#usage/usage.service.ts'
 import { othrysHome } from '#store/storage.ts'
 import { TitanError } from '#store/errors.ts'
 import { modelIds, modelOption, type HostedSession, type ModelOption, type Provider } from './provider.ts'
@@ -109,6 +110,7 @@ function storeModels({
       tmp,
       modelsPath(),
     )
+    accountsChanged()
   } catch {
     rmSync(
       tmp,
