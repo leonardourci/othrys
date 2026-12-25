@@ -1318,6 +1318,77 @@ test(
 )
 
 test(
+  'a message queued for Titan while the connection is lost shows in the chat, then only in the queue once it is back, and once in the chat after it was sent',
+  async () => {
+    const {
+      titan,
+      busy,
+    } = await busyTitan()
+    let online = true
+    let dropConnection = () => {}
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+      beforeLoad: async ({ page }) => {
+        await page.routeWebSocket(
+          /\/ws(\?|$)/,
+          async socket => {
+            if (!online) {
+              await socket.close()
+
+              return
+            }
+
+            socket.connectToServer()
+
+            dropConnection = () => {
+              online = false
+              void socket.close()
+            }
+          },
+        )
+      },
+    })
+    const chat = titanChatOf({ page })
+    const field = fieldOf({
+      scope: chat,
+      name: 'Reply to Titan',
+    })
+    const inChat = workspaceOf({ page }).getByRole(
+      'region',
+      { name: 'Titan conversation' },
+    )
+      .locator('.message-row')
+      .filter({ hasText: 'Water the plants' })
+    await field.waitFor()
+    dropConnection()
+    await page.locator('.offline:visible').first()
+      .waitFor()
+
+    await field.fill('Water the plants')
+    await page.keyboard.press('ControlOrMeta+Enter')
+    await inChat.waitFor()
+    expect(await regionOf({ scope: chat }).count()).toBe(0)
+
+    online = true
+    await rowOf({
+      scope: chat,
+      text: 'Water the plants',
+    }).waitFor()
+    await expect.poll(() => inChat.count()).toBe(0)
+
+    busy.release()
+    await regionOf({ scope: chat }).waitFor({ state: 'detached' })
+    await expect.poll(() => inputsWith({
+      titan,
+      text: 'Water the plants',
+    }).length).toBe(1)
+    await expect.poll(() => inChat.count()).toBe(1)
+  },
+)
+
+test(
   'removing a message in another tab while it is being edited leaves the remaining message editable',
   async () => {
     const {
