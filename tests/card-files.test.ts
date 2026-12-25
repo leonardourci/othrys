@@ -9,7 +9,7 @@ import { nativeHome } from '#core/native-home.ts'
 import { reduceNative, type NativeState } from '#core/native-state.ts'
 import { fileMemorySnapshot, loadFileMemory } from '#store/file-memory.ts'
 import { writeSnapshot } from '#store/snapshot.ts'
-import { startOthrys, type Othrys } from './setup/othrys.ts'
+import { startOthrys, until, type Othrys } from './setup/othrys.ts'
 
 const read = ({
   dir,
@@ -546,9 +546,19 @@ test.each([
       home,
       task,
     })
-    const before = read({
-      dir: taskDir,
-      name: 'task.log',
+    // The new state is saved just after the command has answered.
+    const before = await until({
+      what: 'the owner wait to be saved as a state',
+      check: () => {
+        const text = read({
+          dir: taskDir,
+          name: 'task.log',
+        })
+        const last = JSON.parse(text.trimEnd().split('\n')
+          .at(-1)!) as { t: string }
+
+        return last.t === 'state' && text
+      },
     })
     await app.restart({
       whileStopped: () => {
