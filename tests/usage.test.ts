@@ -1265,6 +1265,14 @@ test(
     await othrys.restart()
     await claude({ args: ['--refresh'] })
     await expect.poll(() => othrys.home().accounts.list.find(account => account.name === 'claude:test')).toMatchObject(last)
+
+    mark({
+      harness: 'claude',
+      name: 'signed-out',
+    })
+    const signedOut = await claude({ args: ['--refresh'] })
+    expect(signedOut.state).toBe('signed-out')
+    expect(signedOut).not.toHaveProperty('left')
   },
 )
 
