@@ -15,7 +15,7 @@ pub fn all() -> Vec<Process> {
             started: process.start_time(),
             name: process.name().to_string_lossy().into_owned(),
             own: Duration::from_millis(process.accumulated_cpu_time()),
-            children: Duration::ZERO,
+            ended_children: Duration::ZERO,
             memory_bytes: process.memory(),
         })
         .collect()

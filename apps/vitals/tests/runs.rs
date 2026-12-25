@@ -21,7 +21,7 @@ fn process(id: u32, parent: u32, cpu_seconds: u64, megabytes: u64) -> Process {
         started: 1,
         name: "sh".to_owned(),
         own: Duration::from_secs(cpu_seconds),
-        children: Duration::ZERO,
+        ended_children: Duration::ZERO,
         memory_bytes: megabytes * MEGABYTE,
     }
 }

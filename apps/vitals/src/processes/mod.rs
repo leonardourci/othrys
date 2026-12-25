@@ -25,14 +25,13 @@ pub struct Process {
     pub started: u64,
     pub name: String,
     pub own: Duration,
-    /// The processor time of children that are over and that it has waited for.
-    pub children: Duration,
+    pub ended_children: Duration,
     pub memory_bytes: u64,
 }
 
 impl Process {
     pub fn cpu(&self) -> Duration {
-        self.own + self.children
+        self.own + self.ended_children
     }
 }
 
@@ -68,8 +67,7 @@ impl Processes {
         self.by_id.values()
     }
 
-    /// The same process in this look, not a later one that took its ID.
-    pub fn same(&self, process: &Process) -> Option<&Process> {
+    pub fn same_process_as(&self, process: &Process) -> Option<&Process> {
         let found = self.by_id.get(&process.id)?;
         (found.started == process.started).then_some(found)
     }

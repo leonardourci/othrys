@@ -25,7 +25,6 @@ pub struct Minute {
     pub memory: Option<Space>,
     pub disk: Option<Space>,
     pub battery: Option<Battery>,
-    #[serde(default)]
     pub busiest: Option<Vec<Program>>,
 }
 

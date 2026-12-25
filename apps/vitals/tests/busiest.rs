@@ -13,7 +13,7 @@ fn process(id: u32, parent: u32, name: &str, own: u64, children: u64) -> Process
         started: id.into(),
         name: name.to_owned(),
         own: Duration::from_secs(own),
-        children: Duration::from_secs(children),
+        ended_children: Duration::from_secs(children),
         memory_bytes: 0,
     }
 }
@@ -81,6 +81,14 @@ fn the_time_of_a_child_seen_before_is_not_counted_twice() {
 fn a_later_process_with_the_same_id_starts_from_zero() {
     let before = vec![process(1, 0, "old", 500, 0)];
     let mut later = process(1, 0, "new", 60, 0);
+    later.started = 99;
+    assert_eq!(busiest(before, vec![later]), named(&[("new", 1.0)]));
+}
+
+#[test]
+fn the_children_of_an_earlier_process_with_the_same_id_are_not_taken_off() {
+    let before = vec![process(1, 0, "old", 0, 0), process(2, 1, "rustc", 90, 0)];
+    let mut later = process(1, 0, "new", 0, 60);
     later.started = 99;
     assert_eq!(busiest(before, vec![later]), named(&[("new", 1.0)]));
 }
