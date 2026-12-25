@@ -3,6 +3,8 @@ import type { UsageReading } from './provider.ts'
 import { isMainThread, parentPort, Worker } from 'node:worker_threads'
 import { spendFor, sessionReadings, type SpendInputs, type TaskSpend } from './task-spend.ts'
 
+const COUNT_EVERY_MS = 2000
+
 if (!isMainThread) {
   parentPort!.on(
     'message',
@@ -19,7 +21,8 @@ type SpendResult = {
 }
 
 // Counting reads transcripts, so it runs in a worker thread, off the server's event loop.
-// One count runs at a time; asking during it runs one more count, on the inputs of that moment.
+// Gathering its inputs goes over the Titan's saved events on the server's own thread, so asking sooner than
+// COUNT_EVERY_MS after the last start, or during a count, leads to one more count on the inputs of that later moment.
 export function spendCounter({
   inputs,
   onSpend,
@@ -34,6 +37,8 @@ export function spendCounter({
   let busy = false
   let again = false
   let closed = false
+  let lastStart = -Infinity
+  let next: ReturnType<typeof setTimeout> | undefined
 
   const finish = () => {
     busy = false
@@ -89,7 +94,22 @@ export function spendCounter({
       return
     }
 
+    const wait = lastStart + COUNT_EVERY_MS - performance.now()
+
+    if (wait > 0) {
+      next ??= setTimeout(
+        () => {
+          next = undefined
+          count()
+        },
+        wait,
+      )
+
+      return
+    }
+
     busy = true
+    lastStart = performance.now()
 
     try {
       worker ??= start()
@@ -108,6 +128,7 @@ export function spendCounter({
     count,
     close: async () => {
       closed = true
+      clearTimeout(next)
       await worker?.terminate()
       worker = undefined
     },
