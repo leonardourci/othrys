@@ -27,6 +27,7 @@ Heat     79 °C, normal
 Memory   7 of 31 GB in use
 Disk     237 of 452 GB in use
 Battery  100%, plugged in
+Vitals   0.2% of a core, 12 MB of memory, writes 6 MB a day
 ```
 
 `now` takes about a second, because core use is measured between two moments. `now`, `day`, `history`, `runs`, `line` and `name` take `--json`.
@@ -162,7 +163,8 @@ Another program can use the line without `when`: send the job to `POST /v1/line`
   "heat": { "celsius": 79.0, "limitCelsius": 94.0, "state": "normal", "hotSince": null },
   "memory": { "totalBytes": 33515896832, "usedBytes": 6637051904 },
   "disk": { "totalBytes": 451504619520, "usedBytes": 237186154496, "nearlyFullSince": null },
-  "battery": { "percent": 100, "pluggedIn": true }
+  "battery": { "percent": 100, "pluggedIn": true },
+  "self": { "since": "2026-12-24T08:00:00Z", "cores": 0.0015, "memoryBytes": 12582912, "writtenBytesPerDay": 6291456 }
 }
 ```
 
@@ -181,6 +183,7 @@ Another program can use the line without `when`: send the job to `POST /v1/line`
 | `memory`, `disk` | bytes in all and bytes in use; the disk is the one with the home folder, and what is not in use is what you can still write |
 | `disk.nearlyFullSince` | since when 85% or more of the disk is in use, also over a restart; `null` while there is room, and again below 83% |
 | `battery.pluggedIn` | `false` while the computer runs on its battery |
+| `self` | what `serve` itself has used since it started: processor time as a share of one core, memory now, and the bytes it writes in a day at this pace. The command asks the `serve` on port 4748 and says `null` when none answers |
 
 `day`, `history`, `GET /v1/day` and `GET /v1/history` answer `version`, `name`, `computer`, `from`, `to` and `minutes`: one entry for each minute, with `at` (when it began), `cores` (`total` and `inUse`), `heat`, `memory`, `disk` and `battery`. `busiest` names up to five programs that used the most cores in that minute, such as `[{ "name": "node", "cores": 3.2 }]`. Processes of one program count together, and children that came and went within the minute count for the program that started them. Only names are kept, never arguments or paths. It is `null` for the first minute after a start or a pause, which has nothing to compare with.
 
@@ -198,7 +201,8 @@ A month has 43,200 minutes, more than any screen can draw. With `points=300` (`-
       "minutes": 5,
       "cores": { "total": 15, "inUse": 7.5, "most": 10.2 },
       "heat": { "celsius": 92.9, "mostCelsius": 101.0, "hotMinutes": 2 },
-      "memory": { "totalBytes": 51539607552, "usedBytes": 35060170752 }
+      "memory": { "totalBytes": 51539607552, "usedBytes": 35060170752 },
+      "disk": { "totalBytes": 994610155520, "usedBytes": 780971494848 }
     }
   ],
   "hottest": { "at": "2026-12-24T19:09:00Z", "celsius": 101.0 },
@@ -207,11 +211,11 @@ A month has 43,200 minutes, more than any screen can draw. With `points=300` (`-
 }
 ```
 
-Points lie on an even grid that starts at `from`, and each covers the same number of whole minutes. `minutes` says how many of them were watched; a stretch that nobody watched has no point. `inUse`, `celsius` and `usedBytes` are averages of the minutes in it, and `most` and `mostCelsius` the highest minute. `hotMinutes` is `null` when the computer has no word for heat.
+Points lie on an even grid that starts at `from`, and each covers the same number of whole minutes. `minutes` says how many of them were watched; a stretch that nobody watched has no point. `inUse`, `celsius` and the memory in use are averages of the minutes in it, `most` and `mostCelsius` the highest minute, and `disk` is the last one. `hotMinutes` is `null` when the computer has no word for heat.
 
 `hottest` and `hot` count every minute of the span, so they do not depend on how many points you ask for. `times` is how often heat began, and a pause begins a new time. `since` is the first minute this computer has at all.
 
-**Days older than 30** are kept for ever as one line for each hour, with the same fields as a point. They are in `points` and in the table of `history`, but not in `minutes`. A span that reaches one of these days has points of at least an hour, on whole hours; `hottest.at` and `hot.first` then name the hour, and hours in a row that were hot count as one time. `keepMinutesDays` in the settings changes the 30.
+**Days older than 30** are kept for ever as one line for each hour, with the same fields as a point; battery and program names end with the minutes. They are in `points` and in the table of `history`, but not in `minutes`. A span that reaches one of these days has points of at least an hour, on whole hours; `hottest.at` and `hot.first` then name the hour, and hours in a row that were hot count as one time. `keepMinutesDays` in the settings changes the 30.
 
 What the computer does not say is `null`. A later version may add fields. Renaming or removing one means new addresses under `/v2`, so what you build on `/v1` keeps working.
 
@@ -221,7 +225,7 @@ What the computer does not say is `null`. A later version may add fields. Renami
 
 | Address | Answer |
 | --- | --- |
-| `GET /` | the program, its version, `sharedAt` with the addresses your other computers can ask, and these addresses |
+| `GET /` | the program, its version, what it uses itself (`self`), `sharedAt` with the addresses your other computers can ask, and these addresses |
 | `GET /v1/now` | the last minute; core use is from the last five seconds |
 | `GET /v1/day` | the last 24 hours |
 | `GET /v1/history?from=<time>&to=<time>` | any span; without `to` until now; with `&points=<number>` as at most so many points |

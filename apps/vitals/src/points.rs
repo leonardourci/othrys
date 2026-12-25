@@ -22,6 +22,7 @@ pub struct Point {
     pub cores: Cores,
     pub heat: Heat,
     pub memory: Option<Space>,
+    pub disk: Option<Space>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
@@ -145,6 +146,7 @@ impl From<&Minute> for Point {
                 hot_minutes: minute.heat.state.map(is_hot),
             },
             memory: minute.memory,
+            disk: minute.disk,
         }
     }
 }
@@ -159,7 +161,7 @@ pub fn merged(at: DateTime<Utc>, points: &[Point]) -> Option<Point> {
         });
         (minutes > 0.0).then(|| sum / minutes)
     };
-    let last_memory = points.iter().rev().find_map(|point| point.memory);
+    let last = |space: fn(&Point) -> Option<Space>| points.iter().rev().find_map(space);
     let used = average(|point| Some(point.memory?.used_bytes as f64));
     Some(Point {
         at,
@@ -183,9 +185,12 @@ pub fn merged(at: DateTime<Utc>, points: &[Point]) -> Option<Point> {
                 .filter_map(|point| point.heat.hot_minutes)
                 .reduce(|one, other| one + other),
         },
-        memory: last_memory.zip(used).map(|(last, used)| Space {
-            total_bytes: last.total_bytes,
-            used_bytes: used as u64,
-        }),
+        memory: last(|point| point.memory)
+            .zip(used)
+            .map(|(memory, used)| Space {
+                total_bytes: memory.total_bytes,
+                used_bytes: used as u64,
+            }),
+        disk: last(|point| point.disk),
     })
 }

@@ -7,5 +7,11 @@
     "GET /v1/day",
     "GET /v1/history?from=<time>&to=<time>&points=<number>",
     "PUT /v1/name"
-  ]
+  ],
+  "self": {
+    "since": "2026-12-24T19:03:00Z",
+    "cores": 0.0015,
+    "memoryBytes": 12582912,
+    "writtenBytesPerDay": 6291456
+  }
 }

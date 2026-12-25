@@ -381,6 +381,7 @@ fn an_old_day(computer: &Computer) -> std::path::PathBuf {
             "cores": { "total": 8, "inUse": in_use },
             "heat": { "celsius": celsius, "state": state },
             "memory": { "totalBytes": 100, "usedBytes": 40 },
+            "disk": { "totalBytes": 900, "usedBytes": 600 },
         });
         format!("{line}\n")
     };
@@ -411,6 +412,7 @@ fn an_older_day_goes_on_as_hours_for_ever() {
             "cores": { "total": 8, "inUse": 5.0, "most": 8.0 },
             "heat": { "celsius": 77.5, "mostCelsius": 95.0, "hotMinutes": 1 },
             "memory": { "totalBytes": 100, "usedBytes": 40 },
+            "disk": { "totalBytes": 900, "usedBytes": 600 },
         },
         {
             "at": "2026-11-01T13:00:00Z",
@@ -418,6 +420,7 @@ fn an_older_day_goes_on_as_hours_for_ever() {
             "cores": { "total": 8, "inUse": 1.0, "most": 1.0 },
             "heat": { "celsius": 50.0, "mostCelsius": 50.0, "hotMinutes": 0 },
             "memory": { "totalBytes": 100, "usedBytes": 40 },
+            "disk": { "totalBytes": 900, "usedBytes": 600 },
         },
         {
             "at": "2026-11-01T14:00:00Z",
@@ -425,6 +428,7 @@ fn an_older_day_goes_on_as_hours_for_ever() {
             "cores": { "total": 8, "inUse": 1.0, "most": 1.0 },
             "heat": { "celsius": 50.0, "mostCelsius": 50.0, "hotMinutes": 0 },
             "memory": { "totalBytes": 100, "usedBytes": 40 },
+            "disk": { "totalBytes": 900, "usedBytes": 600 },
         },
     ]);
     assert_eq!(json!(day(&computer.home())), expected);
