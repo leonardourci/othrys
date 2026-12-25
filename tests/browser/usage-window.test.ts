@@ -114,6 +114,86 @@ test(
 )
 
 test(
+  'a new name for an account keeps the login folder that changed while the name was typed',
+  async () => {
+    const titan = await app.titan()
+    const key = 'claude:renamed'
+    const { accounts } = savedSettings()
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        document.accounts = accounts
+      },
+    }))
+    const saveAccount = ({
+      name,
+      label,
+      folder,
+    }: {
+      name: string
+      label: string
+      folder: string
+    }) => editSettings({
+      change: ({ document }) => {
+        document.accounts[name] = {
+          provider: 'claude',
+          folder,
+          label,
+        }
+      },
+    })
+    saveAccount({
+      name: key,
+      label: 'Travel',
+      folder: titan.folder({ name: 'first-login' }),
+    })
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+    })
+    await page.getByRole(
+      'button',
+      { name: 'Usage' },
+    ).click()
+    const usage = page.getByRole(
+      'dialog',
+      { name: 'Usage' },
+    )
+    await usage.getByRole(
+      'button',
+      { name: 'Edit Travel' },
+    ).click()
+    const name = usage.getByLabel('Account name')
+    await name.fill('Trips')
+
+    const moved = titan.folder({ name: 'moved-login' })
+    saveAccount({
+      name: key,
+      label: 'Travel',
+      folder: moved,
+    })
+    saveAccount({
+      name: 'claude:later',
+      label: 'Added after the move',
+      folder: titan.folder({ name: 'later-login' }),
+    })
+    await usage.getByRole(
+      'button',
+      { name: 'Edit Added after the move' },
+    ).waitFor()
+    await name.press('Enter')
+    await usage.getByRole(
+      'button',
+      { name: 'Edit Trips' },
+    ).waitFor()
+    expect(savedSettings().accounts[key]).toMatchObject({
+      label: 'Trips',
+      folder: moved,
+    })
+  },
+)
+
+test(
   'the form of a new account closes as its row arrives, and Enter pressed again before that adds the account once',
   async () => {
     const titan = await app.titan()
