@@ -89,7 +89,11 @@ function DocumentName({
 
       return () => clearTimeout(timer)
     },
-    [title],
+    [
+      title,
+      route,
+      place.titanId,
+    ],
   )
 
   if (!title) {
