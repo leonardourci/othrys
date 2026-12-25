@@ -153,20 +153,6 @@ export function changePause({
   recordPause(change)
 }
 
-function pausedScope({
-  writer,
-  scope,
-}: Pick<PauseChange, 'writer' | 'scope'>): string | undefined {
-  if ('task' in scope) {
-    return 'this task'
-  }
-
-  return 'project' in scope ? projectNamed({
-    state: writer.state,
-    folder: scope.project,
-  }) : undefined
-}
-
 export function recordPause({
   writer,
   scope,
@@ -239,17 +225,19 @@ export function recordPause({
       ...cards.map(card => card.id),
     ]),
   ]
-  const paused = pausedScope({
-    writer,
-    scope,
-  })
+  const project = 'project' in scope ? projectNamed({
+    state: writer.state,
+    folder: scope.project,
+  }) : undefined
+  const paused = 'task' in scope ? 'this task' : project
+  const subject = project ? `: ${project}` : ''
 
   const divider = () => {
     if (paused && !ask) {
       return `${by === 'Othrys' ? by : 'You'} ${resume ? 'resumed' : 'paused'} ${paused}`
     }
 
-    return resume ? `Resumed${paused ? `: ${paused}` : ''}` : stopNotice({ subject: paused ? `: ${paused}` : '' })
+    return resume ? `Resumed${subject}` : stopNotice({ subject })
   }
 
   for (const task of chats) {

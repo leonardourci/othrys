@@ -1436,6 +1436,7 @@ test(
     const group = loadTitan({ titanId: titan.id }).state.projects![0]!.group!.id
     await chrome({
       script: `
+    await page.wait('[data-titan-workspace="${titan.id}"] [aria-label="New task in Export"]');
     await page.click('[data-titan-workspace="${titan.id}"] [aria-label="New task in Export"]');
     await page.fill('[data-titan-workspace="${titan.id}"] .task-create [aria-label="Task title"]', 'First grouped export');
     await page.click('[data-titan-workspace="${titan.id}"] .task-create [aria-label="Repository"]');
