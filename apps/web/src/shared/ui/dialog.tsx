@@ -168,7 +168,7 @@ function OpenDialog({
       onMouseDown={popover ? undefined : backdropPressed}
       onClick={popover ? undefined : backdropClicked}
     >
-      <header className={`dialog-head flex items-start gap-2 px-4 pt-3.5 [&>h2]:flex-1 [&>h2]:font-brand ${divider ? 'border-b border-line pb-2.5' : ''}`}>
+      <header className={`dialog-head flex items-start gap-2 px-4 pt-3.5 [&>h2]:min-w-0 [&>h2]:flex-1 [&>h2]:font-brand ${divider ? 'border-b border-line pb-2.5' : ''}`}>
         {lead}
         <h2 id={heading}>{title}</h2>
         {actions}

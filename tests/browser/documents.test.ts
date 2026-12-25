@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import type { Locator } from 'playwright-core'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import type { DocumentEntry } from '#documents/list.ts'
 import { memoryPath, saveMemory } from '#memory/files.ts'
@@ -628,6 +629,119 @@ test(
   },
 )
 
+test.each([
+  {
+    screen: 'a computer',
+    viewport: {
+      width: 1280,
+      height: 800,
+    },
+  },
+  {
+    screen: 'a phone',
+    viewport: {
+      width: 390,
+      height: 844,
+    },
+  },
+])(
+  'on $screen a document with a long title is named inside its sentence, and opens inside its window with the way out in sight',
+  async ({ viewport }) => {
+    const titan = await othrys.titan()
+    const title = `Three offers compared, ${'with their prices and limits, '.repeat(5)}for the second year`
+    write({
+      file: 'linked/long-title.md',
+      content: headed({
+        title,
+        titan: titan.id,
+        date: '2026-11-05',
+        text: 'The middle one is enough.',
+      }),
+    })
+    othrys.claude.plan({
+      titan: titan.id,
+      text: 'Which offer?',
+      reply: 'It is in documents/linked/long-title.md, all of it.',
+    })
+    await titan.chat({ text: 'Which offer?' })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport,
+    })
+    onTestFinished(() => page.close())
+    const chat = page.locator(`[data-titan-workspace="${titan.id}"] .titan-chat`)
+    const link = chat.getByRole(
+      'button',
+      { name: title },
+    )
+    await link.waitFor()
+    const sentence = await link.evaluate(element => {
+      const lines = [...element.getClientRects()]
+      const text = document.createTreeWalker(
+        element.closest('p')!,
+        NodeFilter.SHOW_TEXT,
+      )
+      let after = text.nextNode()
+
+      while (after && !after.textContent!.includes('all of it.')) {
+        after = text.nextNode()
+      }
+
+      const range = document.createRange()
+      range.selectNodeContents(after!)
+
+      return {
+        lines: lines.length,
+        first: {
+          x: lines[0]!.x,
+          y: lines[0]!.y,
+        },
+        gap: Math.abs(range.getClientRects()[0]!.y - lines.at(-1)!.y),
+      }
+    })
+    expect(sentence.lines).toBeGreaterThan(1)
+    expect(sentence.gap).toBeLessThan(4)
+
+    await page.mouse.click(
+      sentence.first.x + 8,
+      sentence.first.y + 8,
+    )
+    const opened = page.getByRole(
+      'dialog',
+      { name: title },
+    )
+    await opened.getByText('The middle one is enough.').waitFor()
+    const edges = ({ locator }: { locator: Locator }) => locator.evaluate(element => {
+      const {
+        left,
+        right,
+      } = element.getBoundingClientRect()
+
+      return {
+        left,
+        right,
+      }
+    })
+    const around = await edges({ locator: opened })
+
+    for (const locator of [
+      opened.getByRole('document'),
+      opened.getByRole(
+        'button',
+        { name: 'Close' },
+      ),
+    ]) {
+      const {
+        left,
+        right,
+      } = await edges({ locator })
+      expect(left).toBeGreaterThanOrEqual(around.left)
+      expect(right).toBeLessThanOrEqual(around.right)
+    }
+  },
+)
+
 test(
   'words find every document of the polis by title, Titan, project, date and text, in any order, without accents and written together, titles first',
   async () => {
@@ -664,6 +778,15 @@ test(
         titan: mine.id,
         date: '2026-10-22',
         text: `${'Paper first. '.repeat(40)}The **label** printer costs more. [Shop](https://hidden.example/)`,
+      }),
+    })
+    write({
+      file: 'found/table.md',
+      content: headed({
+        title: 'Shops',
+        titan: mine.id,
+        date: '2026-10-20',
+        text: 'Look at ![the shelf](shelf.png).\n\n| Shop | Orders |\n| --- | ---: |\n| North | 12 zebras |',
       }),
     })
     write({
@@ -728,6 +851,11 @@ test(
     expect(friend).toMatchObject({ title: 'Bring a friend' })
     expect(marked(friend!.excerpt!)).toEqual(['João Silva'])
     expect(friend!.excerpt!.text).toContain('asked & got none')
+
+    const [picture] = (await search({ query: 'shelf' })).documents
+    expect(picture!.excerpt!.text).toContain('Look at the shelf.')
+    const [table] = (await search({ query: 'zebras' })).documents
+    expect(table!.excerpt!.text).toContain('Orders North 12 zebras')
 
     expect(await titles({ query: 'silva jobboard 2026-10-21 bring' })).toEqual(['Bring a friend'])
     expect(await titles({ query: 'atalanta costs' })).toEqual(['Prices'])
@@ -1228,6 +1356,10 @@ test(
     })).toEqual(['Three ways to sort'])
     expect(await found({
       polis: 'mine',
+      query: 'birch shelf',
+    })).toEqual(['Three ways to sort'])
+    expect(await found({
+      polis: 'mine',
       query: 'walnut',
     })).toEqual([])
     expect(await found({
@@ -1239,7 +1371,7 @@ test(
 )
 
 test(
-  'a drawing found in the Documents opens on its task',
+  'a drawing found in the Documents names its task and opens on it',
   async () => {
     const mine = await polisWithDrawing({ title: 'Two shop windows' })
     const {
@@ -1249,10 +1381,12 @@ test(
     } = await openDocuments({ titanId: mine.id })
     await field.fill('two shop')
     await expect.poll(() => list.getByRole('listitem').count()).toBe(1)
-    await list.getByRole(
+    const row = list.getByRole(
       'button',
       { name: 'Two shop windows' },
-    ).click()
+    )
+    expect(await row.innerText()).toContain('Sort the shelf')
+    await row.click()
     const drawing = page.getByRole(
       'region',
       { name: 'Drawing Two shop windows' },

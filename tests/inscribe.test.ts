@@ -512,96 +512,43 @@ test(
   },
 )
 
-// Restarts Othrys while Titan works on the request of an /inscribe-compact.
-const restartDuringRequest = async ({ titan }: { titan: Titan }) => {
-  const session = await titan.chat({ text: 'Plan the reading room' })
-  await idle({ titan })
-  othrys.claude.plan({
-    titan: titan.id,
-    match: ({ text }) => text.includes(COMMAND_ASK),
-    hold: true,
-  })
-  await send({
-    titan,
-    text: '/inscribe-compact',
-  })
-  await until({
-    what: 'Titan to be asked to inscribe',
-    check: () => asked({
-      session,
-      ask: COMMAND_ASK,
-    }) === 1,
-  })
-  await othrys.restart({ restored: titan })
-}
-
 test(
-  'an /inscribe-compact whose request a restart cuts fails when the resumed turn inscribes nothing, and the next message reaches Titan',
+  'an /inscribe-compact whose request a restart cuts is asked for again, and the next message reaches Titan',
   async () => {
     const titan = await othrys.titan()
-    await restartDuringRequest({ titan })
-    await nextMessageArrives({ titan })
-    expect(commandFailure({ titan })).toContain('did not compact')
-  },
-)
-
-test(
-  'an /inscribe-compact whose request a restart cuts still compacts when the resumed turn finishes the pass',
-  async () => {
-    const titan = await othrys.titan()
-    const resumed = othrys.claude.plan({
-      titan: titan.id,
-      match: ({ text }) => text.includes('restart cut your last turn'),
-      hold: true,
-    })
+    const session = await titan.chat({ text: 'Plan the reading room' })
+    await idle({ titan })
     othrys.claude.plan({
       titan: titan.id,
-      text: '/compact',
-      compacting: true,
-      compactTo: 100,
+      match: ({ text }) => text.includes(COMMAND_ASK),
+      hold: true,
     })
-    await restartDuringRequest({ titan })
+    await send({
+      titan,
+      text: '/inscribe-compact',
+    })
     await until({
-      what: 'Titan to go on with the cut turn',
-      check: () => titanHeard({
-        titan,
-        text: 'restart cut your last turn',
-      }),
+      what: 'Titan to be asked to inscribe',
+      check: () => asked({
+        session,
+        ask: COMMAND_ASK,
+      }) === 1,
     })
-    const pass = await titan.owner({
-      args: [
-        'titan',
-        'inscribe',
-        'start',
-      ],
-    })
-    await titan.owner({
-      args: [
-        'titan',
-        'inscribe',
-        'finish',
-        '--through',
-        String(pass.through),
-      ],
-    })
-    resumed.release()
-    try {
-      await until({
-        what: 'the compaction to follow the pass',
-        check: () => titanHeard({
-          titan,
-          text: '/compact',
+    await othrys.restart({ restored: titan })
+    await nextMessageArrives({ titan })
+    const requests = othrys.claude.sessions.filter(({ env }) => env.OTHRYS_TITAN === titan.id)
+      .reduce(
+        (
+          count,
+          session,
+        ) => count + asked({
+          session,
+          ask: COMMAND_ASK,
         }),
-      })
-    } catch (error) {
-      const { readFileSync } = await import('node:fs')
-      const { join } = await import('node:path')
-      const { othrysHome } = await import('#store/paths.ts')
-      const lines = readFileSync(join(othrysHome(), 'titans', titan.id, 'titan.log'), 'utf8').split('\n')
-      process.stderr.write(`DEBUGLOG\n${lines.slice(-70).map(line => line.slice(0, 420)).join('\n')}\nDEBUGHEARD\n${othrys.claude.sessions
-        .filter(session => session.env.OTHRYS_TITAN === titan.id).map(session => JSON.stringify(session.received.map(text => text.slice(0, 160)))).join('\n')}\nDEBUGEND\n`)
-      throw error
-    }
+        0,
+      )
+    expect(requests).toBe(2)
+    expect(commandFailure({ titan })).toContain('did not compact')
   },
 )
 

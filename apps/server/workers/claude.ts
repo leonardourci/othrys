@@ -2,7 +2,7 @@ import { polisHook } from '#poleis/poleis.service.ts'
 import { claudeTools } from './claude-tools.ts'
 import { SESSION_TITLE, type Note, type SourceNote } from '#tasks/model.ts'
 import type { FoundSettings, TranscriptRecord, TranscriptReader, TranscriptSource } from './provider.ts'
-import { blockText, foundSettings, injectedDigest, fastSetting, transcriptCall, transcriptString, transcriptText, transcriptTrace, trimmedString } from './transcript-content.ts'
+import { blockText, foundSettings, injectedDigest, fastSetting, transcriptCall, transcriptString, transcriptText, transcriptTrace, trimmedString, writtenOnResume } from './transcript-content.ts'
 import { existsSync, openSync, readSync, closeSync, statSync } from 'node:fs'
 // Loaded with the server, so a server waiting to restart after an upgrade never loads the newly installed SDK into its old code.
 import * as sdk from '@anthropic-ai/claude-agent-sdk'
@@ -1499,7 +1499,9 @@ export const readClaudeTranscript: TranscriptReader = ({
     }),
   }
 
-  if (entry.isMeta === true || object({ value: entry.origin }).kind === 'task-notification') {
+  const taskNotification = object({ value: entry.origin }).kind === 'task-notification'
+
+  if (entry.isMeta === true || taskNotification || writtenOnResume({ entry })) {
     return parsed
   }
 

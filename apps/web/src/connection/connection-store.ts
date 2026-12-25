@@ -33,7 +33,7 @@ import type { SocketCursor } from '#core/socket-history.ts'
 import { log, setLogMode, startPageLog, takeFrames } from '#web-app/log.ts'
 import { pendingTitan } from './pending-state.ts'
 import { shouldReload } from '#web-app/view.ts'
-import { hasUnfinished } from '#web-shared/unfinished.ts'
+import { hasUnfinishedDictation } from '#web-voice/unfinished.ts'
 import { shareUnchangedBranches } from '#web-shared/stable.ts'
 
 const HEARTBEAT_INTERVAL_MS = 3_000
@@ -52,16 +52,23 @@ const PERMANENT_SCOPE_ERRORS = new Set([
 ])
 
 const RELOAD_RETRY_MS = 1000
+let reloadTimer: ReturnType<typeof setInterval> | undefined
 
-// A name field saves only when the owner leaves it.
-const typingInField = () => {
-  const field = document.activeElement
+const reloadForBuild = () => {
+  if (!hasUnfinishedDictation()) {
+    clearInterval(reloadTimer)
+    location.reload()
 
-  return field instanceof HTMLTextAreaElement && field.value !== ''
+    return true
+  }
+
+  reloadTimer ??= setInterval(
+    reloadForBuild,
+    RELOAD_RETRY_MS,
+  )
+
+  return false
 }
-
-const inOutbox = ({ request }: { request: Request }) => request.name === 'titan-agent'
-  || request.name === 'titan' && request.args[0] === 'send' && !!request.saveId
 
 const routePage = () => SETTINGS_PATH.test(location.pathname) ? 'settings' : 'titan'
 
@@ -109,7 +116,6 @@ export function createTitanConnection() {
   let starting = false
   let watchdog: ReturnType<typeof setInterval> | undefined
   let staleSince: number | undefined
-  let reloadTimer: ReturnType<typeof setInterval> | undefined
 
   const titans = createPendingResource<TitanSummary[], TitanSummary>({
     scope: `${namespace}/titans`,
@@ -588,7 +594,8 @@ export function createTitanConnection() {
 
   const persistSaves = ({ scope }: { scope: Scope }) => {
     const commands = [...requests.values()]
-      .filter(request => request.scope === scope && inOutbox({ request }))
+      .filter(request => request.scope === scope && (request.name === 'titan-agent'
+        || request.name === 'titan' && request.args[0] === 'send' && !!request.saveId))
       .map(request => saveCommand({ request }))
     const ids = new Set(commands.map(command => saveEventId({command})))
     const retained = scope.restoredSaves ? [] : readSavedCommands({titanId: scope.identity})
@@ -1104,27 +1111,6 @@ export function createTitanConnection() {
     }
 
     publish(); flush()
-  }
-
-  // An edit made while the server restarted lives only in this page until the new server confirms it.
-  const savesWaiting = () => [...requests.values()].some(request =>
-    (request.optimistic || request.creation || request.saveId)
-    && !inOutbox({ request }) && !request.scope.failed)
-
-  const reloadForBuild = () => {
-    if (!hasUnfinished() && !typingInField() && !savesWaiting()) {
-      clearInterval(reloadTimer)
-      location.reload()
-
-      return true
-    }
-
-    reloadTimer ??= setInterval(
-      reloadForBuild,
-      RELOAD_RETRY_MS,
-    )
-
-    return false
   }
 
   const disconnected = () => {

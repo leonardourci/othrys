@@ -66,7 +66,6 @@ import { abortTitanTasks, registerTaskHost, taskChildren, taskToolCleanup, taskU
 import { createCardInputs } from '#workers/card-input.ts'
 import { createLiveSettings } from '#workers/live-settings.ts'
 import { createTitanTurns } from '#titan/turns.ts'
-import { untakenByTitan } from '#titan/received.ts'
 import { heldInscribeCompact } from '#titan/inscribe-compact.ts'
 import { createWorkerStarts } from '#workers/hosted-start.ts'
 import { createHostedDelivery } from '#workers/hosted-delivery.ts'
@@ -451,7 +450,6 @@ export function createHost({
     titanId,
     host: () => host,
     busy: () => closing() || queuedTitan.size > 0 || compaction.settling.has(TITAN_CARD),
-    untaken: () => untakenByTitan({ live }),
     write,
   })
 
@@ -1271,12 +1269,6 @@ export function createHost({
 
     // Messages already in the agent's hands are settled by its own receipts, not here.
     const cleared = entry?.input.clear() ?? []
-
-    for (const { id = '' } of cleared) {
-      entry?.carried.delete(id)
-      entry?.untaken.delete(id)
-    }
-
     turns.cancel()
     await note({
       fn: ({ writer }) => {

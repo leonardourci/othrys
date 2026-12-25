@@ -4,17 +4,17 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
-  renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import {
-  dayUtc,
   emptyNote,
   format,
   hasChanges,
+  MERGE_LOG,
+  mergeDays,
   nextVersion,
   noteFile,
   noteName,
@@ -25,14 +25,11 @@ import {
   releaseText,
   todayUtc,
 } from '#changelog/notes.ts'
-import { dateMergeNote } from '#changelog/merge-date.ts'
 
 const root = process.cwd()
 const VERSION_FILE = /^\d+\.\d+\.\d+\.md$/
 const RELEASE_FILE = /^changelog\/\d+\.\d+\.\d+\.md$/
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
-const PULL_REQUEST_MERGE = /^(\d+) Merge pull request #(\d+)(?:\s|$)/
-const MILLISECONDS_PER_SECOND = 1000
 
 const git = ({ args }: { args: string[] }) => execFileSync(
   'git',
@@ -178,12 +175,10 @@ function check({
   fix,
   pr,
   base,
-  date,
 }: {
   fix: boolean
   pr?: string
   base?: string
-  date: string
 }) {
   const sections = readSections({ root })
   const number = pr === undefined ? undefined : Number(pr)
@@ -229,9 +224,7 @@ function check({
     ...changed.edited,
   ] : [])
 
-  for (const original of noteFiles()) {
-    let file = original
-
+  for (const file of noteFiles()) {
     if (fix) {
       writeFileSync(
         notePath({ file }),
@@ -243,36 +236,6 @@ function check({
           sections,
         }),
       )
-      const name = noteName({ file })
-
-      if (name && name.pr === number && changed?.added.has(original)) {
-        const target = noteFile({
-          ...name,
-          date,
-        })
-
-        const nameProblems = problems({
-          file: target,
-          text: emptyNote({ sections }),
-          sections,
-        })
-
-        if (nameProblems.length) {
-          fail({ message: nameProblems.join('\n') })
-        }
-
-        if (target !== original && existsSync(notePath({ file: target }))) {
-          fail({ message: `${NOTES_FOLDER}/${target} already exists; refusing to overwrite it` })
-        }
-
-        file = target
-        renameSync(
-          notePath({ file: original }),
-          notePath({ file }),
-        )
-        current.delete(original)
-        current.add(file)
-      }
     }
 
     found.push(...problems({
@@ -321,40 +284,6 @@ function check({
   }
 }
 
-function mergeDays() {
-  const days = new Map<number, string>()
-  const merges = lines({
-    text: git({
-      args: [
-        'log',
-        '--first-parent',
-        '--merges',
-        '--format=%ct %s',
-      ],
-    }),
-  })
-
-  for (const line of merges) {
-    const merge = PULL_REQUEST_MERGE.exec(line)
-
-    if (!merge) {
-      continue
-    }
-
-    const pr = Number(merge[2])
-    const mergedAt = new Date(Number(merge[1]) * MILLISECONDS_PER_SECOND)
-
-    if (!days.has(pr)) {
-      days.set(
-        pr,
-        dayUtc({ date: mergedAt }),
-      )
-    }
-  }
-
-  return days
-}
-
 function release({ version }: { version?: string }) {
   if (version !== undefined && !/^\d+\.\d+\.\d+$/.test(version)) {
     fail({ message: 'Version must be in the form <major>.<minor>.<patch>.' })
@@ -387,7 +316,7 @@ function release({ version }: { version?: string }) {
     fail({ message: invalid.join('\n') })
   }
 
-  const merged = mergeDays()
+  const merged = mergeDays({ log: git({ args: MERGE_LOG }) })
   const changes: string[] = []
   const notes = found.map(entry => {
     const day = merged.get(entry.note.pr)
@@ -494,45 +423,6 @@ function release({ version }: { version?: string }) {
   ].join('\n'))
 }
 
-async function dateNote({
-  pr,
-  today,
-}: {
-  pr?: string
-  today: string
-}) {
-  const repo = execFileSync(
-    'gh',
-    [
-      'repo',
-      'view',
-      '--json',
-      'nameWithOwner',
-      '--jq',
-      '.nameWithOwner',
-    ],
-    {
-      cwd: root,
-      encoding: 'utf8',
-    },
-  ).trim()
-  const number = pullRequestNumber({ pr })
-  const dated = await dateMergeNote({
-    url: `https://github.com/${repo}/pull/${number}`,
-    today,
-  })
-
-  if (!dated) {
-    console.log(`#${number} has no note to move to ${today}.`)
-
-    return
-  }
-
-  for (const note of dated.moved) {
-    console.log(`Moved ${note.from} to ${note.to} in ${dated.commit}.`)
-  }
-}
-
 const {
   values,
   positionals,
@@ -549,28 +439,21 @@ const [
   command,
   argument,
 ] = positionals
-const date = values.date ?? todayUtc()
 
 if (command === 'new') {
   newNote({
     slug: argument,
     pr: values.pr,
-    date,
+    date: values.date ?? todayUtc(),
   })
 } else if (command === 'check') {
   check({
     fix: values.fix === true,
     pr: values.pr,
     base: values.base,
-    date,
   })
 } else if (command === 'release') {
   release({ version: argument })
-} else if (command === 'date') {
-  await dateNote({
-    pr: argument ?? values.pr,
-    today: date,
-  })
 } else {
-  fail({ message: 'Usage: pnpm changelog new <name> [--pr <number>] | check [--fix] [--pr <number> [--base <ref>]] | date [<number>] | release [<version>]' })
+  fail({ message: 'Usage: pnpm changelog new <name> [--pr <number>] | check [--fix] [--pr <number> [--base <ref>]] | release [<version>]' })
 }

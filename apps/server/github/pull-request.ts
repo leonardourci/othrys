@@ -161,7 +161,6 @@ function landingFromDetails({ details }: {
 export interface PullRequestDetails {
   head: string
   branch?: string
-  headRepo?: string
   base: string
   merged: boolean
   mergedAt?: string
@@ -190,7 +189,6 @@ function parsePullRequestDetails({ input }: { input: unknown }): PullRequestDeta
     head?: {
       sha?: unknown
       ref?: unknown
-      repo?: { full_name?: unknown } | null
     }
     base?: { ref?: unknown }
     merged_at?: unknown
@@ -219,7 +217,6 @@ function parsePullRequestDetails({ input }: { input: unknown }): PullRequestDeta
   return {
     head,
     branch: typeof value.head?.ref === 'string' ? value.head.ref : undefined,
-    headRepo: typeof value.head?.repo?.full_name === 'string' ? value.head.repo.full_name : undefined,
     base,
     merged: value.merged,
     mergedAt: typeof value.merged_at === 'string' ? value.merged_at : undefined,

@@ -3,7 +3,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync } fr
 import { basename, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { activeBuildDirectory, finishCheckoutBuild, makeStagingNamedAfterProcess, prepareActivation } from './pending.ts'
-import { installPrebuilt, RUNTIME_LAYOUT } from './artifacts.ts'
+import { installPrebuilt, isReleased, RUNTIME_LAYOUT } from './artifacts.ts'
 import { log } from '#core/diagnostics.ts'
 import { runFile } from '#core/run-process.ts'
 import { OTHRYS_ROOT } from '#store/installation.ts'
@@ -19,7 +19,7 @@ const CANARY = 'refs/othrys/canary'
 const CANARY_REF = 'refs/othrys/upgrade/main'
 const RELEASE_TAG = new RegExp(`^refs/tags/${RELEASE_VERSION_TAG.source.slice(1)}`)
 const SHOWN_PATHS = 10
-const NO_RELEASE = 'origin has no release tag yet. Set upgradeChannel to canary to follow main.'
+const NO_RELEASE = 'There is no release yet. Set upgradeChannel to canary to follow main.'
 
 const ERROR_LINE = /^\s*\w*Error\b/
 
@@ -500,39 +500,46 @@ async function newestRelease({
     }
   }
 
-  let newest: {
-    ref: string
-    commit: string
-    version: bigint[]
-  } | undefined
-
-  for (const [
+  const newestFirst = [...commits].flatMap(([
     ref,
     object,
-  ] of commits) {
+  ]) => {
     const version = RELEASE_TAG.exec(ref)?.slice(1)
       .map(part => BigInt(part))
 
-    if (version && (!newest || newerVersion({
-      version,
-      than: newest.version,
-    }))) {
-      newest = {
+    return version ? [
+      {
         ref,
         commit: commits.get(`${ref}^{}`) ?? object,
         version,
+      },
+    ] : []
+  }).sort((
+    a,
+    b,
+  ) => newerVersion({
+    version: a.version,
+    than: b.version,
+  }) ? -1 : 1)
+
+  for (const {
+    ref,
+    commit,
+  } of newestFirst) {
+    const released = await isReleased({
+      tag: ref.slice('refs/tags/'.length),
+      signal,
+    })
+
+    if (released) {
+      return {
+        ref,
+        commit,
       }
     }
   }
 
-  if (!newest) {
-    return undefined
-  }
-
-  return {
-    ref: newest.ref,
-    commit: newest.commit,
-  }
+  return undefined
 }
 
 async function remoteTarget({

@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 // GitHub's answers for the fake gh: reads each pull request from $OTHRYS_FAKE_GITHUB/<owner>/<repo>/<n>.json and logs every call.
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, watch, unlinkSync } from 'node:fs'
-import { basename, join } from 'node:path'
-import { createHash } from 'node:crypto'
+import { appendFileSync, existsSync, readFileSync, readdirSync, watch, unlinkSync } from 'node:fs'
+import { join } from 'node:path'
 import { writeRecord } from './write-record.ts'
 
 const args = process.argv.slice(2)
@@ -197,185 +196,6 @@ const waitForGate = async ({
   })
 })
 
-const NOTES = 'changelog/next/'
-const sha = ({ value }) => createHash('sha1').update(JSON.stringify(value))
-  .digest('hex')
-
-function gitData({
-  repo,
-  ref,
-  kind,
-  sha: object,
-  branch,
-}) {
-  const objects = join(
-    root,
-    repo,
-    'git',
-  )
-  const folders = ({ path }) => readdirSync(
-    path,
-    { withFileTypes: true },
-  ).filter(entry => entry.isDirectory())
-    .map(entry => entry.name)
-  const requests = folders({ path: root })
-    .flatMap(owner => folders({
-      path: join(
-        root,
-        owner,
-      ),
-    }).map(name => `${owner}/${name}`))
-    .flatMap(base => readdirSync(join(
-      root,
-      base,
-    )).filter(file => /^\d+\.json$/.test(file))
-      .map(file => {
-        const path = join(
-          root,
-          base,
-          file,
-        )
-        const pr = read({ file: path })
-
-        return {
-          file: path,
-          route: `/repos/${base}/pulls/${file.slice(
-            0,
-            -5,
-          )}`,
-          headRepo: pr.headRepo ?? base,
-          pr,
-        }
-      }))
-  const body = args.includes('--input') ? JSON.parse(readFileSync(
-    0,
-    'utf8',
-  )) : undefined
-
-  if (ref) {
-    const notes = requests.find(({
-      headRepo,
-      pr,
-    }) => headRepo === repo && (pr.head ?? HEAD) === ref)?.pr.notes
-
-    if (!notes) {
-      console.log('error: HTTP 404: Not Found\ncode: NOT_FOUND')
-      process.exit(1)
-    }
-
-    payload({
-      value: notes.map(name => ({
-        name,
-        path: `${NOTES}${name}`,
-        sha: sha({ value: name }),
-        type: 'file',
-      })),
-    })
-
-    return
-  }
-
-  if (kind === 'commits' && object) {
-    payload({
-      value: {
-        sha: object,
-        tree: { sha: sha({ value: `tree ${object}` }) },
-      },
-    })
-
-    return
-  }
-
-  if (kind) {
-    const created = sha({ value: body })
-    mkdirSync(
-      objects,
-      { recursive: true },
-    )
-    writeRecord({
-      file: join(
-        objects,
-        `${created}.json`,
-      ),
-      content: JSON.stringify(body),
-    })
-    payload({ value: { sha: created } })
-
-    return
-  }
-
-  const request = requests.find(({
-    headRepo,
-    pr,
-  }) => headRepo === repo && (pr.branch ?? 'feature') === branch)
-
-  if (!request) {
-    console.log('error: HTTP 404: Not Found\ncode: NOT_FOUND')
-    process.exit(1)
-  }
-
-  const {
-    file,
-    route,
-    pr,
-  } = request
-
-  if (pr.refUpdateError) {
-    console.log(pr.refUpdateError)
-    process.exit(1)
-  }
-
-  const commit = read({
-    file: join(
-      objects,
-      `${body.sha}.json`,
-    ),
-  })
-
-  if (body.force !== false || commit.parents[0] !== (pr.head ?? HEAD)) {
-    console.log('error: HTTP 422: Update is not a fast forward\ncode: VALIDATION_ERROR')
-    process.exit(1)
-  }
-
-  const { tree } = read({
-    file: join(
-      objects,
-      `${commit.tree}.json`,
-    ),
-  })
-  const removed = tree.filter(entry => entry.sha === null).map(entry => entry.path)
-  const added = tree.filter(entry => entry.sha !== null).map(entry => basename(entry.path))
-  writeRecord({
-    file,
-    content: JSON.stringify({
-      ...pr,
-      head: body.sha,
-      notes: [
-        ...pr.notes.filter(name => !removed.includes(`${NOTES}${name}`)),
-        ...added,
-      ],
-      timingChecks: (pr.checksAfterPush ?? []).map(run => ({
-        ...run,
-        head_sha: body.sha,
-      })),
-      statuses: pr.statusesAfterPush,
-      holdAfterPush: undefined,
-    }),
-  })
-
-  if (pr.holdAfterPush) {
-    writeRecord({
-      file: join(
-        root,
-        'pull-read-gate.json',
-      ),
-      content: JSON.stringify({ route }),
-    })
-  }
-
-  payload({ value: { object: { sha: body.sha } } })
-}
-
 const loseAnswer = ({ lostAnswer }) => {
   if (lostAnswer.error) {
     console.log(lostAnswer.error)
@@ -427,19 +247,6 @@ if (args[0] === 'api') {
     }
 
     payload({ value: release })
-    process.exit(0)
-  }
-
-  const git = /^\/repos\/[^/]+\/[^/]+\/(?:contents\/changelog\/next\?ref=(\w+)|git\/(commits|trees)(?:\/(\w+))?|git\/refs\/heads\/(.+))$/.exec(route ?? '')
-
-  if (git) {
-    gitData({
-      repo,
-      ref: git[1],
-      kind: git[2],
-      sha: git[3],
-      branch: git[4],
-    })
     process.exit(0)
   }
 
@@ -545,7 +352,7 @@ if (args[0] === 'api') {
           head: {
             sha: head,
             ref: pr.branch ?? 'feature',
-            repo: { full_name: pr.headRepo ?? pulls[1] },
+            repo: { full_name: pulls[1] },
           },
           base: { ref: pr.base ?? 'main' },
           user: { login: 'author' },

@@ -1,11 +1,12 @@
 import type { PlanWindow } from '#workers/provider.ts'
+import { clock } from '#web-shared/time.ts'
 import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
 
 export const when = ({ at }: { at: string }) => new Date(at).toLocaleString(
   undefined,
   {
     weekday: 'short',
-    hour: '2-digit',
+    hour: 'numeric',
     minute: '2-digit',
   },
 )
@@ -14,13 +15,7 @@ export const timeOrDay = ({ at }: { at: string }) => {
   const date = new Date(at)
   const today = date.toDateString() === new Date().toDateString()
 
-  return today ? date.toLocaleTimeString(
-    undefined,
-    {
-      hour: '2-digit',
-      minute: '2-digit',
-    },
-  ) : when({ at })
+  return today ? clock({ at }) : when({ at })
 }
 
 export const bindingWindow = ({ windows }: { windows: PlanWindow[] }) =>

@@ -11,6 +11,8 @@
     "apps/web/src/shell/main.tsx",
     "apps/server/setup/hook-context.ts",
     "apps/server/setup/desktop-entry.ts",
+    // Installed v0.5.0 servers read this file from Git.
+    "server/upgrade/artifacts.ts",
     // The test harness launches these files in child processes.
     "tests/setup/fixtures/**/*.{ts,mjs}"
   ],
@@ -18,7 +20,8 @@
   "ignoreDependencies": ["@capacitor/android", "@capacitor/core"],
   "ignoreIssues": {
     "apps/mobile/capacitor.config.ts": ["exports"],
-    "apps/web/shell.vite.config.ts": ["exports"]
+    "apps/web/shell.vite.config.ts": ["exports"],
+    "server/upgrade/artifacts.ts": ["exports"]
   },
   "ignoreBinaries": [
     "codex", // The owner's separately installed agent CLI.

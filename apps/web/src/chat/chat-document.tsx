@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, type ReactNode } from 'react'
 import type { Command } from '#web-connection/connection.ts'
 import { openDocument } from '#web-memory/open-document.ts'
 import { useCachedList } from '#web-shared/cached-list.ts'
-import { Button } from '#web-shared/ui/controls.tsx'
+import { InlineButton } from '#web-shared/ui/controls.tsx'
 import { ChatTokenText } from './chat-token-text.tsx'
 import { ChatConnectedContext, ChatPlaceContext, homeRoute, SECOND_LOOK_MS, type ChatPlace } from './home-route.ts'
 import { Sourced } from './sourced.tsx'
@@ -38,11 +38,11 @@ export function DocumentButton({
   children: ReactNode
 }) {
   return (
-    <Button
-      className="inline min-h-0 p-0 text-inherit-size text-blue underline underline-offset-3"
+    <InlineButton
+      className="cursor-pointer text-blue underline underline-offset-3"
       onClick={open}
     >{children}
-    </Button>
+    </InlineButton>
   )
 }
 

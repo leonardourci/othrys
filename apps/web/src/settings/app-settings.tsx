@@ -141,6 +141,10 @@ export function AppSettings({
     asJson,
     setAsJson,
   ] = useState(false)
+  const [
+    ready,
+    setReady,
+  ] = useState(titan.connected)
   const shared = useSharedSettings()
   const view = viewFor({
     state,
@@ -155,6 +159,10 @@ export function AppSettings({
     command,
     notify,
   })
+
+  if (titan.connected && !ready) {
+    setReady(true)
+  }
 
   return createPortal(
     <div
@@ -190,6 +198,7 @@ export function AppSettings({
           asJson={asJson}
           showAsJson={({ json }) => setAsJson(json)}
           state={state}
+          ready={ready}
           connected={titan.connected}
           view={view}
           save={save}

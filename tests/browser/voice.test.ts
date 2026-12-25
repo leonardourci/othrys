@@ -326,7 +326,6 @@ test.each([
       composer,
       stop,
     } = await openChat({})
-    const outdated = await outdatePage({ page })
     await workspace.getByRole(
       'button',
       {
@@ -346,6 +345,7 @@ test.each([
       ).click()
     }
 
+    const outdated = await outdatePage({ page })
     await othrys.restart()
     await outdated.reconnected
     expect(await outdated.stillOpen()).toBe(true)
