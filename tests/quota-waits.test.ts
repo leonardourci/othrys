@@ -2514,6 +2514,10 @@ test(
       text: 'Sent after the queued one',
       resetsAt: '2026-12-24T02:00:00Z',
     })
+    expect(received({
+      harness: 'claude',
+      titan: titan.id,
+    }).filter(text => text.includes('Queued during the limit'))).toHaveLength(1)
     await app.restart({
       restored: { id: titan.id },
       whileStopped: () => {
@@ -3378,18 +3382,23 @@ test(
     }
 
     clock.set({ at: '2026-12-24T01:06:00Z' })
-    await Promise.all([
+
+    // The Titan whose tasks go last asks first, so only the order can put the others ahead.
+    for (const titan of [
       roomy,
       single,
-    ].map(titan => titan.owner({
-      args: [
-        'task',
-        'create',
-        '--no-start',
-        '--title',
-        'Any change',
-      ],
-    })))
+    ]) {
+      await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--no-start',
+          '--title',
+          'Any change',
+        ],
+      })
+    }
+
     await until({
       what: 'everything that waited to go on',
       check: () => {
