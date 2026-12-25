@@ -76,7 +76,7 @@ curl -X POST -H "Content-Type: application/json" http://127.0.0.1:4748/v1/runs \
 | `kind`, `ref` | yours; the program keeps and answers them, and never reads them |
 | `pid` | the process to measure, with everything it started. Without it only the times are kept |
 | `state` | `running` or `ended`. A call that says `ended`, or carries `end` or `exitCode`, ends the run |
-| `start`, `end` | the times; without them it is now. A run that is over can be sent later in one call with both |
+| `start`, `end` | the times; without them it is now. A run that is over can be sent later in one call with both. A run lasts at most a year |
 | `exitCode` | what it ended with; `null` when nobody said |
 | `cores` | `average` and `most`, in full cores |
 | `memory` | `averageBytes` and `mostBytes`; memory that several processes share counts in each of them on Linux and Windows |
