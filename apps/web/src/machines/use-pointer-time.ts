@@ -9,6 +9,47 @@ const isOnButton = ({ target }: { target: EventTarget | null }) =>
 const plotOf = ({ target }: { target: EventTarget | null }) =>
   target instanceof Element ? target.closest(PLOT) : null
 
+function timeIn({
+  plot,
+  clientX,
+  span,
+}: {
+  plot: DOMRect
+  clientX: number
+  span: Span
+}): number {
+  const share = Math.min(
+    1,
+    Math.max(
+      0,
+      (clientX - plot.left) / plot.width,
+    ),
+  )
+
+  return Math.min(
+    span.from + share * (span.to - span.from),
+    span.to - 1,
+  )
+}
+
+export function clickedTime({
+  target,
+  clientX,
+  span,
+}: {
+  target: EventTarget | null
+  clientX: number
+  span: Span
+}): number | undefined {
+  const plot = plotOf({ target })
+
+  return plot ? timeIn({
+    plot: plot.getBoundingClientRect(),
+    clientX,
+    span,
+  }) : undefined
+}
+
 export function usePointerTime({
   span,
   show,
@@ -38,19 +79,12 @@ export function usePointerTime({
       drag?.({ ms: draggedBy.current / plot.width * length })
       draggedBy.current = 0
     } else if (pointedAt.current !== null) {
-      const share = (pointedAt.current - plot.left) / plot.width
-      const inside = Math.min(
-        1,
-        Math.max(
-          0,
-          share,
-        ),
-      )
       show({
-        at: Math.min(
-          span.from + inside * length,
-          span.to - 1,
-        ),
+        at: timeIn({
+          plot,
+          clientX: pointedAt.current,
+          span,
+        }),
       })
     }
 

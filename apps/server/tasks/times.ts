@@ -33,7 +33,7 @@ interface Span extends Period {
   derived?: true
 }
 
-interface CommandSpan extends Period {
+export interface CommandSpan extends Period {
   ms: number
   tool: string
   what: string

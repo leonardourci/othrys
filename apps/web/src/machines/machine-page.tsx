@@ -10,19 +10,14 @@ import { MachineName } from './machine-name.tsx'
 import { measuresOf } from './measures.ts'
 import { ProgramLine } from './program-line.tsx'
 import { RangeChoice } from './range-choice.tsx'
-import { dayText, isLong, momentText, MONTH_MS, type RangeId } from './ranges.ts'
+import { dayText, isLong, MINUTE_MS, momentText, MONTH_MS, tookText, type RangeId } from './ranges.ts'
 import { diskGb, isHot, machineName, reachText, systemText } from './readings.ts'
-import type { OpenRow } from './ran-rows.tsx'
+import type { RowActions } from './row-details.tsx'
 import { useHistory, type HistoryView } from './use-history.ts'
 import type { ShownMachine } from './use-machines.ts'
 import { useRan } from './use-ran.ts'
 
 const CHART_POINTS = 300
-const MINUTES_PER_HOUR = 60
-const LONGEST_IN_MINUTES = 90
-
-const lengthText = ({ minutes }: { minutes: number }) =>
-  minutes < LONGEST_IN_MINUTES ? `${minutes} min` : `${Math.round(minutes / MINUTES_PER_HOUR)} h`
 
 function Facts({
   view,
@@ -56,7 +51,7 @@ function Facts({
       )}
       {firstHot !== undefined && (
         <ChipButton icon="temperature" className="text-red!" onClick={() => go({ at: firstHot })}>
-          {`Slowed down ${times}, ${lengthText({ minutes: hot.minutes })}`}
+          {`Slowed down ${times}, ${tookText({ ms: hot.minutes * MINUTE_MS })}`}
         </ChipButton>
       )}
       {saysWhenHot && hot.times === 0 && <span className="text-meta text-muted">Never slowed down in this time.</span>}
@@ -114,13 +109,13 @@ function MachineTimeline({
   machine,
   reading,
   range,
-  openRow,
+  rowActions,
 }: {
   command: Command
   machine: ShownMachine
   reading: MachineReading
   range: RangeId
-  openRow: OpenRow
+  rowActions: RowActions
 }) {
   const [
     place,
@@ -221,7 +216,7 @@ function MachineTimeline({
         drag={range === 'all' ? ({ ms }) => goBack({ ms: -ms }) : undefined}
         ran={ran}
         ranPale={ranPale}
-        open={openRow}
+        rowActions={rowActions}
       />
     </>
   )
@@ -232,7 +227,7 @@ export function MachinePage({
   machine,
   range,
   setRange,
-  openRow,
+  rowActions,
   renamed,
   removed,
 }: {
@@ -240,7 +235,7 @@ export function MachinePage({
   machine: ShownMachine
   range: RangeId
   setRange({ range }: { range: RangeId }): void
-  openRow: OpenRow
+  rowActions: RowActions
   renamed(): Promise<void>
   removed(): Promise<void>
 }) {
@@ -273,7 +268,7 @@ export function MachinePage({
           machine={machine}
           reading={reading}
           range={range}
-          openRow={openRow}
+          rowActions={rowActions}
         />
       ) : <p className="py-4 text-muted">{machine.state === 'asking' ? 'Asking this machine…' : 'This machine does not answer.'}</p>}
       {machine.program?.installed && reading && (

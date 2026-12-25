@@ -76,6 +76,42 @@ export const momentText = ({
   range: RangeId
 }) => isLong({ id: range }) ? `${dayText({ at })}, ${clockText({ at })}` : clockText({ at })
 
+export function spanText({
+  span: {
+    from,
+    to,
+  },
+  range,
+}: {
+  span: Span
+  range: RangeId
+}): string {
+  const sameDay = dayText({ at: from }) === dayText({ at: to })
+  const end = sameDay ? clockText({ at: to }) : momentText({
+    at: to,
+    range,
+  })
+
+  return `${momentText({
+    at: from,
+    range,
+  })} to ${end}`
+}
+
+const SECOND_MS = 1000
+const MINUTES_PER_HOUR = 60
+const LONGEST_IN_MINUTES = 90
+
+export function tookText({ ms }: { ms: number }): string {
+  const minutes = Math.round(ms / MINUTE_MS)
+
+  if (ms < MINUTE_MS) {
+    return `${Math.round(ms / SECOND_MS)} s`
+  }
+
+  return minutes < LONGEST_IN_MINUTES ? `${minutes} min` : `${Math.round(minutes / MINUTES_PER_HOUR)} h`
+}
+
 const hourText = ({ at }: { at: number }) => new Date(at).toLocaleTimeString(
   [],
   { hour: 'numeric' },

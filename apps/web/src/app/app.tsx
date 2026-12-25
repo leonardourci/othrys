@@ -825,6 +825,7 @@ export function App() {
       <UsageWindow
         command={titan.command}
         connected={titan.connected}
+        commandFor={titan.commandFor}
         openCard={openCard}
       />
       {setup && (

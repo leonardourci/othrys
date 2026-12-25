@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Command } from '#web-app/connection.ts'
-import type { OpenRow } from './ran-rows.tsx'
+import type { RowActions } from './row-details.tsx'
 import { timeMarks, type RangeId } from './ranges.ts'
 import { Timeline } from './timeline.tsx'
 import { useRan } from './use-ran.ts'
@@ -9,12 +9,12 @@ export function RanHere({
   command,
   address,
   range,
-  openRow,
+  rowActions,
 }: {
   command: Command
   address: string
   range: RangeId
-  openRow: OpenRow
+  rowActions: RowActions
 }) {
   const {
     ran,
@@ -47,7 +47,7 @@ export function RanHere({
         setAt={({ at: moment }) => setAt(moment)}
         ran={ran}
         ranPale={pale}
-        open={openRow}
+        rowActions={rowActions}
       />
     </section>
   )
