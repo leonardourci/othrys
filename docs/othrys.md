@@ -21,6 +21,8 @@ othrys titan chat --after <n> --kinds agent,tool --titan work
 othrys titan chat --expand <file@offset+length> --titan work
 othrys send --task <task> --text "Also check mobile" --titan work
 othrys task merge <task> --url <pull-request> --titan work
+othrys task times <task>
+othrys task times --from 2026-12-24T18:00:00Z --to 2026-12-24T19:00:00Z
 othrys task hide <task> --reason "Dropped for now" --titan work
 othrys task unhide <task> --titan work
 ```
@@ -40,6 +42,8 @@ For a scripted upgrade, pass `--event-id <id>` and reuse it if the receipt is lo
 `export --out <file>` creates a new JSON file containing `settings.json`, every memory file and the installed Othrys version. The command requires an unused output path. `restore <file>` previews the settings keys that differ and lists the memory files it would overwrite, add or leave alone. Pass `--apply` to replace the settings and write new or changed memory files. Restore validates the exported settings before applying them. If the export came from another Othrys version, restore names both versions and directs you to your Titan. Only the owner and Titan can run these commands.
 
 `task project` attaches an existing task to a project. `task merge` merges a task's linked pull request with a merge commit. When the pull request's changelog note in `changelog/next/` carries a date other than today, it first moves the note to today in UTC with one commit on the pull request's branch and merges once that commit's checks are green; when it cannot, it refuses and leaves the pull request open. When GitHub's answer to the merge is lost, such as a 502, a 429, a timeout or a server restart, Othrys keeps reading the pull request: a merge that went through is recorded, and one that is still open after a minute is submitted again by the next `task merge`, or by itself under the automatic rule.
+
+`task times <task>` shows how long a task was in each state, every span with its reason, and its longest commands of 10 seconds or more. `--from` and `--to` take a time such as `2026-12-24T18:00:00Z` and cut the answer to that span. Without a task, `othrys task times --from <time> [--to <time>]` lists what ran then on every Titan, since they share the computer, so it can be laid beside the computer's own readings. The states are the card's: `not started`, `running`, `idle`, `needs you`, `paused`, `ended` (the agent stopped), `done` and `cancelled`. A card has one state, so a worker that asks a question and keeps working reads `needs you`. A running turn's commands appear once the turn ends. Time from before Othrys saved states comes from turn records and outcomes and is marked `partial`: it has no `needs you`, pauses or reasons. `--json` gives every length in milliseconds, and the page gets the same answer from the `task times` command.
 
 `task hide` takes a card off the board and stops its running worker. The board has no hidden-card list or restore control. Use `othrys task unhide <task>` or ask Titan to run it. The command also restores Done cards that aged out of the board and remain in History and the Oracle. Restoring a card starts no work. Send the task a message or have Titan send it work to continue.
 
