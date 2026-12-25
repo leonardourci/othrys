@@ -1,5 +1,5 @@
-import { reference, taskMention } from '#titan/mentions.ts'
-import { filterRows, prepareRow, type PreparedRow, type RowMatch } from '#titan/suggestion-matches.ts'
+import { reference, taskMention } from '#chat/mentions.ts'
+import { filterRows, prepareRow, type PreparedRow, type RowMatch } from '#chat/suggestion-matches.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { liveTask } from '#tasks/select.ts'
 import type { Card } from '#tasks/model.ts'

@@ -1,4 +1,4 @@
-import type { TitanOperation } from './model.ts'
+import type { TitanOperation } from '#titan/model.ts'
 
 const LABELS: Record<TitanOperation['kind'], {
   done: string

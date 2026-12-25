@@ -1,7 +1,7 @@
 import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { memo, useContext, useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ATTACHMENT_NAME, imageLine, imageType } from '#titan/images.ts'
+import { ATTACHMENT_NAME, imageLine, imageType } from '#chat/images.ts'
 import { pictureRoute } from './chat-pictures.ts'
 import { DocumentPlaceContext, documentFile, isInDocuments } from './document-place.ts'
 import { homeFileSource } from './home-file-source.ts'

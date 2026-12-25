@@ -1,4 +1,4 @@
-import type { CurrentAction } from '#titan/calls.ts'
+import type { CurrentAction } from '#chat/calls.ts'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { TitanState } from '#core/model.ts'
 import { cardState } from './view.ts'

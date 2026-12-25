@@ -1,7 +1,7 @@
 import { DraftChip, ChipIcon } from './draft-chip.tsx'
 import { CHIP_JOIN, ICON_SPACE, skillProjectLabel } from './draft.ts'
 import type { SavedLabelColor } from '#tasks/model.ts'
-import type { SkillReference } from '#titan/transcripts-skill-reference.ts'
+import type { SkillReference } from '#chat/transcripts-skill-reference.ts'
 import { skillIcon } from './skill-icons.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'

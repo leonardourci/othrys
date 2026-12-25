@@ -1,4 +1,4 @@
-import type { ThreadPage } from '#titan/transcripts-read.ts'
+import type { ThreadPage } from '#chat/transcripts-read.ts'
 import type { TitanSummary } from './server-titans.ts'
 import type { PageState } from './page-state.ts'
 import type { TitanQueue } from '#titan/wakes.ts'
@@ -9,7 +9,7 @@ import type { PageDispatchDocument, TitanDispatchPage } from '#workers/page-disp
 import type { PageAccounts } from '#usage/usage.service.ts'
 import type { SocketCursor } from './socket-history.ts'
 
-import type { ComposerDraft } from '#titan/drafts/model.ts'
+import type { ComposerDraft } from '#chat/drafts/model.ts'
 
 export interface TitanPage extends TitanDispatchPage {
   drafts: Record<string, ComposerDraft>

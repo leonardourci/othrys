@@ -1,6 +1,6 @@
 import type { Card } from '#tasks/model.ts'
 import { relevantUpdate, type TaskEvent, type TaskUpdate } from '#tasks/updates.ts'
-import { mentionId, TASK_MENTION } from '#titan/mentions.ts'
+import { mentionId, TASK_MENTION } from '#chat/mentions.ts'
 
 const OWN_CHIP = new RegExp(`^${TASK_MENTION.source}\\s*`)
 

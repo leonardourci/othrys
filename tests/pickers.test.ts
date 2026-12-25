@@ -3,7 +3,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
-import { filterRows, prepareRow } from '#titan/suggestion-matches.ts'
+import { filterRows, prepareRow } from '#chat/suggestion-matches.ts'
 import { completePath, typedListing } from '#web-chat/path-completion.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
 import { createProject } from './setup/projects.ts'

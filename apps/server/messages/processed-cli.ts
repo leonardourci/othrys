@@ -4,9 +4,9 @@ import { applyDecision } from '#core/decision.ts'
 import type { TitanState } from '#core/model.ts'
 import { withWriter } from '#core/writer.ts'
 import { TitanError } from '#store/errors.ts'
-import { isUpdate } from './context-notes.ts'
-import { TITAN_CARD } from './identity.ts'
-import { titanEvent } from './titan.ts'
+import { isUpdate } from '#titan/context-notes.ts'
+import { TITAN_CARD } from '#titan/identity.ts'
+import { titanEvent } from '#titan/titan.ts'
 
 const MAX_PROCESSED_IDS = 100
 

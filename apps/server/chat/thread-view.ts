@@ -1,12 +1,12 @@
 import { mergeThreadPages } from './thread-history.ts'
 import type { TitanState } from '#core/model.ts'
 import type { ThreadPage } from './transcripts-read.ts'
-import { TITAN_CARD } from './identity.ts'
+import { TITAN_CARD } from '#titan/identity.ts'
 import { joinMessageParts } from './history.ts'
 import { titanConversation } from './conversation.ts'
 import { injectedInstructions, messageReceipts, ownMessage, quietReply } from './chat-messages.ts'
-import { titanChatQueue } from './chat-queue.ts'
-import { othrysRunsTitan } from './titan.ts'
+import { titanChatQueue } from '#messages/chat-queue.ts'
+import { othrysRunsTitan } from '#titan/titan.ts'
 
 export function titanThreadView({
   state,

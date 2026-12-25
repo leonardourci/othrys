@@ -1,5 +1,5 @@
-import { taskMention } from '#titan/mentions.ts'
-import { shownImageNames } from '#titan/images.ts'
+import { taskMention } from '#chat/mentions.ts'
+import { shownImageNames } from '#chat/images.ts'
 import { shownImageData } from './attached-image.tsx'
 import { CHIP_SOURCE, MESSAGE_CONTROLS } from './message-selection.ts'
 import { ICON_SPACE, QUARTER_SPACE, WORD_JOINER } from './draft.ts'

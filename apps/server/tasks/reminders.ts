@@ -1,7 +1,7 @@
 import { keysWhere } from '#core/draft.ts'
 import { inform } from '#core/command-notices.ts'
 import type { TitanEvent, TitanState } from '#core/model.ts'
-import { taskMention } from '#titan/mentions.ts'
+import { taskMention } from '#chat/mentions.ts'
 import type { Card, ReminderRepeat } from './model.ts'
 import { touch } from './touch.ts'
 import { taskDone } from './select.ts'

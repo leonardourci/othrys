@@ -1,6 +1,6 @@
-import { ADD_PROJECT_COMMAND } from '#titan/built-in-skills.ts'
-import type { Suggestion } from '#titan/transcripts-catalog.ts'
-import type { SkillReference } from '#titan/transcripts-skill-reference.ts'
+import { ADD_PROJECT_COMMAND } from '#chat/built-in-skills.ts'
+import type { Suggestion } from '#chat/transcripts-catalog.ts'
+import type { SkillReference } from '#chat/transcripts-skill-reference.ts'
 import { INSCRIBE_SKILL } from '#setup/skill-names.ts'
 import { isServerCommand, RESTART_COMMAND, UPGRADE_COMMAND } from '#upgrade/model.ts'
 

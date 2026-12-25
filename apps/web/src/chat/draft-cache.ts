@@ -1,4 +1,4 @@
-import { newerDraft, type ComposerDraft } from '#titan/drafts/model.ts'
+import { newerDraft, type ComposerDraft } from '#chat/drafts/model.ts'
 
 let database: Promise<IDBDatabase> | undefined
 

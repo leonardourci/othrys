@@ -1,5 +1,5 @@
 import { titansDir } from '#core/home-migration.ts'
-import { attachedImages } from '#titan/images.ts'
+import { attachedImages } from '#chat/images.ts'
 import { acknowledgeSteering, recordSteeringAttempt } from './inbox.ts'
 import { activeCompaction } from '#workers/compaction/state.ts'
 import { pendingSteering, steeringClaim, sameClaim, steeringWorkerIdentity, steeringHeld } from './steering.ts'

@@ -8,8 +8,8 @@ import { taskFiles } from '#store/file-home.ts'
 import { othrysHome } from '#store/paths.ts'
 import { CHAT_KIND, type LogFact } from '#store/log.ts'
 import { appendTimes, longCommands, removeTimes } from '#tasks/times-file.ts'
-import { nativeSources, nativeWindow } from '#titan/native-window.ts'
-import { CATCH_UP_OVERLAP_MS, eventEntries, inConversationOrder, transcriptChat } from './capture.ts'
+import { nativeSources, nativeWindow } from './native-window.ts'
+import { CATCH_UP_OVERLAP_MS, eventEntries, inConversationOrder, transcriptChat } from './log-capture.ts'
 import { alreadyInLog, ensureOutputs, flushOutputs, load, queueChatWrite, shapeEntry, type ChatInput, type PendingOutputs } from './log.ts'
 
 const taskFolder = ({

@@ -1,5 +1,5 @@
 import { tokens } from '#oracle/query.ts'
-import { foldKeepingLength, placeInText, textWords, type TextWord } from '#titan/text-matches.ts'
+import { foldKeepingLength, placeInText, textWords, type TextWord } from '#chat/text-matches.ts'
 import { GLOBAL_SCHEMA, SETTINGS_SCHEMA, TITAN_SCHEMA, type SettingSchema } from '#settings/schema.ts'
 import type { PageNote } from '#settings/page-notes.ts'
 

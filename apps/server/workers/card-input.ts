@@ -1,4 +1,4 @@
-import { commentsOnDrawing } from '#titan/comment-message.ts'
+import { commentsOnDrawing } from '#chat/comment-message.ts'
 import { mayRun, runBlocker } from '#pauses/gate.ts'
 import { changePause } from '#pauses/change.ts'
 import { inform } from '#core/command-notices.ts'

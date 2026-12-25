@@ -1,4 +1,4 @@
-import { draftComment } from '#titan/drafts/model.ts'
+import { draftComment } from '#chat/drafts/model.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { log } from '#web-app/log.ts'
 import { sendableComment, type ChatComment } from './chat.ts'
