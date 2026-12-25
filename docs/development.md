@@ -195,7 +195,7 @@ For CI approval:
 1. Run `pnpm deslop --local`, then push the committed work to the PR branch.
 2. Wait for the local commands to pass. Record the final `git rev-parse HEAD`, confirm it matches the PR head, and collect the local results from the deslop logs.
 3. Ask Titan for approval with that SHA, the local results and the waiting CI run URL.
-4. After CI passes, run `pnpm deslop` and confirm it wrote proof for the same commit. Any new commit needs its own checks and approval.
+4. Run `pnpm deslop` without waiting for CI. Once the checks passed, confirm it wrote proof for the same commit. Any new commit needs its own checks and approval.
 
 ## Trial on a guarded copy
 
