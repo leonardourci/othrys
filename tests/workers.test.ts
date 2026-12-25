@@ -2726,7 +2726,7 @@ test(
     })
     expect(stopped.notices).toBeDefined()
     expect(stopped.stopped).toMatch(/^task-/)
-    expect((await titan.task({ key: 'stoppable' })).status).toBe('ended')
+    expect((await titan.task({ key: 'stoppable' })).status).toBe('stopped')
     await until({
       what: 'the running turn to end without its reply',
       check: () => worker.answered === 1 || worker.closed,
@@ -3823,7 +3823,7 @@ test(
       what: 'worker log block',
       check: async () => (await full()).workerLog?.status?.code === 'blocked',
     })
-    expect((await titan.task({ key: 'facts' })).status).toBe('idle')
+    expect((await titan.task({ key: 'facts' })).status).toBe('blocked')
     writeFileSync(
       path,
       'note: reviewed café\u2028failure\nneeds-you: choose an account',
@@ -3909,7 +3909,7 @@ test(
       'utf8',
     )))
     expect(done.task.doneAt).toBeUndefined()
-    expect((await titan.task({ key: 'facts' })).status).toBe('idle')
+    expect((await titan.task({ key: 'facts' })).status).toBe('finished')
     await titan.owner({
       args: [
         'task',
@@ -4085,7 +4085,7 @@ test(
       line: 'blocked: bad\0input',
     })
     expect(await titan.task({ key: 'facts' })).toMatchObject({
-      status: 'idle',
+      status: 'finished',
       latest: 'Invalid worker.log line: blocked: bad\\0input',
     })
     await workerLine({
@@ -4102,7 +4102,7 @@ test(
       ],
     })).task.links).toHaveLength(1)
 
-    expect((await titan.task({ key: 'facts' })).status).toBe('idle')
+    expect((await titan.task({ key: 'facts' })).status).toBe('finished')
     expect((await titan.ownerRefused({
       args: [
         'task',
@@ -6060,7 +6060,7 @@ test(
 )
 
 test(
-  'a worker whose turn failed reads ended, also after a restart, and its task.json does not say it works',
+  'a worker whose turn failed reads stopped, also after a restart, and its task.json does not say it works',
   async () => {
     const titan = await othrys.titan()
     const { task } = await createdTask({
@@ -6084,7 +6084,7 @@ test(
     const status = async () => (await titan.task({ key: task })).status
     await until({
       what: 'the failed turn to end the worker',
-      check: async () => await status() === 'ended',
+      check: async () => await status() === 'stopped',
     })
     const taskJson = () => JSON.parse(readFileSync(
       join(
@@ -6099,7 +6099,7 @@ test(
     })
 
     await othrys.restart({ restored: titan })
-    expect(await status()).toBe('ended')
+    expect(await status()).toBe('stopped')
     expect(taskJson()).toBe('waiting')
   },
 )
