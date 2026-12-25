@@ -194,6 +194,8 @@ Points lie on an even grid that starts at `from`, and each covers the same numbe
 
 `hottest` and `hot` count every minute of the span, so they do not depend on how many points you ask for. `times` is how often heat began, and a pause begins a new time. `since` is the first minute this computer has at all.
 
+**Days older than 30** are kept for ever as one line for each hour, with the same fields as a point. They are in `points` and in the table of `history`, but not in `minutes`. A span that reaches one of these days has points of at least an hour, on whole hours; `hottest.at` and `hot.first` then name the hour, and hours in a row that were hot count as one time. `keepMinutesDays` in the settings changes the 30.
+
 What the computer does not say is `null`. A later version may add fields. Renaming or removing one means new addresses under `/v2`, so what you build on `/v1` keeps working.
 
 ## Ask it over HTTP
@@ -206,7 +208,7 @@ What the computer does not say is `null`. A later version may add fields. Renami
 | `GET /v1/now` | the last minute; core use is from the last five seconds |
 | `GET /v1/day` | the last 24 hours |
 | `GET /v1/history?from=<time>&to=<time>` | any span; without `to` until now; with `&points=<number>` as at most so many points |
-| `GET /v1/runs?from=<time>&to=<time>` | `runs` that touch the span, the newest start first; without times the last 24 hours |
+| `GET /v1/runs?from=<time>&to=<time>` | `runs` that touch the span, the newest start first; without times the last 24 hours; with `&limit=<number>` at most so many, up to 1,000 |
 | `POST /v1/runs` | takes one call about a run and answers the run |
 | `GET /v1/line` | `running` and `waiting` jobs of the line in their order, and `stuckSince` |
 | `POST /v1/line` | takes a job that wants to start and answers how it stands |
@@ -218,7 +220,7 @@ curl "http://127.0.0.1:4748/v1/history?from=2026-12-24T15:00:00Z&to=2026-12-24T1
 curl -X PUT -H "Content-Type: application/json" -d '{"name": "Homelab"}' http://127.0.0.1:4748/v1/name
 ```
 
-Times are written like `2026-12-24T15:00:00Z`. A refused request answers `{"error": "..."}` with a status of 400 or more.
+Times are written like `2026-12-24T15:00:00Z`. When `limit` leaves out runs, `older` in the answer says where to go on: ask the same span again with `&before=` and that text, encoded for an address. It is `null` when nothing older is left. A refused request answers `{"error": "..."}` with a status of 400 or more.
 
 ### From another computer
 
@@ -250,6 +252,7 @@ Everything is in `~/.othrys-vitals`, or in the folder `OTHRYS_VITALS_HOME` names
 | File | Holds | Limit |
 | --- | --- | --- |
 | `history/<day>.jsonl` | one line for each minute watched from its start to its end, in one file for each UTC day | today and the 30 days before it, or as many as `keepMinutesDays` in the settings says; about 0.6 MB a day |
+| `hours/<day>.jsonl` | the older days, with one line for each hour | kept for ever; about 5 KB a day |
 | `logs/<day>.jsonl` | what the program did, in one file for each UTC day | today and the 7 days before it; a day takes every line up to 2 MB, then only warnings and errors up to 4 MB |
 | `runs/<day>.jsonl`, `runs/active.json` | what ran, in the file of each UTC day it touched, and what runs now | kept for ever; about 0.4 KB a run |
 | `line.json` | the jobs that wait, in their order, and those that started, with what each was promised | up to 1,000 jobs |
