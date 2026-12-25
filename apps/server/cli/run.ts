@@ -618,10 +618,7 @@ export async function runCli({
       return
     }
 
-    const invocation = requestInvocation().name
-    const reportInvocation = REPORT_VERBS.some(verb => invocation === `task ${verb}`)
-    const printsGuidance = invocation === 'task start' || reportInvocation || definedCommand({ name: invocation }) !== undefined
-    const help = error instanceof TitanError && printsGuidance ? error.help : []
+    const help = error instanceof TitanError ? error.help : []
     const guidance = help.length ? `\n${help.join('\n')}` : ''
     stderr.write(json ? `${JSON.stringify({
       error: message,

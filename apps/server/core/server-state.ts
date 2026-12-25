@@ -360,9 +360,12 @@ export async function claimServer({
       if (typeof previous?.pid === 'number' && Number.isInteger(previous.pid) && previous.pid > 0
       && typeof previous.processStart === 'string'
       && await processStart({ pid: previous.pid }) === previous.processStart) {
+        const server = await readHomeServer()
+
         throw new TitanError({
           message: 'an Othrys server is already running for this home',
           code: 'ALREADY_RUNNING',
+          help: server ? [`Open ${server.url}`] : [],
         })
       }
 
