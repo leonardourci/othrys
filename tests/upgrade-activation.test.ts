@@ -924,6 +924,21 @@ echo "module.exports = 'target dependency'" > node_modules/upgrade-runtime-value
       ),
       'utf8',
     )).commit).toBe(commit)
+    expect(execFileSync(
+      process.execPath,
+      [
+        cli,
+        'setup',
+        '--preview',
+        '--port',
+        '4801',
+        '--json',
+      ],
+      {
+        env,
+        encoding: 'utf8',
+      },
+    )).toContain('dist/cli/othrys.js')
 
     if (recovery === 'retention') {
       processScan.pids = [
