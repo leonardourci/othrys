@@ -1,6 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { setTimeout } from 'node:timers/promises'
+import { setTimeout as pause } from 'node:timers/promises'
 
 const WORKFLOW = 'quick-tests.yml'
 const TYPES_ONLY = '--types'
@@ -117,11 +117,13 @@ const readConclusion = () => spawnSync(
   { encoding: 'utf8' },
 ).stdout.trim()
 
-wait()
-let conclusion = readConclusion()
+let conclusion = ''
 
-for (let tries = 1; !conclusion && tries < WAIT_TRIES; tries++) {
-  await setTimeout(PAUSE_MS)
+for (let tries = 0; !conclusion && tries < WAIT_TRIES; tries++) {
+  if (tries > 0) {
+    await pause(PAUSE_MS)
+  }
+
   wait()
   conclusion = readConclusion()
 }
