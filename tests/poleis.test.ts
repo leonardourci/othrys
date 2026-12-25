@@ -6,7 +6,8 @@ import { loadTitan } from '#core/store.ts'
 import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 import { memoryDir, memoryPath, readMemory, saveMemory } from '#memory/files.ts'
 import { POLIS_ICONS, pickPolis } from '#poleis/looks.ts'
-import { settingsChangesPath, settingsPath } from '#settings/file.ts'
+import { pageProjects } from '#poleis/poleis.service.ts'
+import { readSettingsFile, settingsChangesPath, settingsPath } from '#settings/file.ts'
 import { operation, othrys as runOthrys, parsed, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { forgetQuota } from './setup/quota.ts'
 import { editSettings, savedSettings } from './setup/settings-file.ts'
@@ -1958,6 +1959,43 @@ test(
         ],
       })).error).toContain(error)
     }
+  },
+)
+
+test(
+  'the page learns that a project is in its only polis by itself through a Titan, or through its folder when its list says the same, and not when only its list puts it there',
+  () => {
+    settingsKeptAfter()
+    editSettings({
+      change: ({ document }) => {
+        document.projects['of-titan'] = { titans: [titan.id] }
+        document.projects['of-folder-and-list'] = {
+          repo: titan.folder({ name: 'work/listed' }),
+          titans: [],
+          poleis: ['work'],
+        }
+        document.projects['of-list'] = {
+          repo: titan.folder({ name: 'work/elsewhere' }),
+          titans: [],
+          poleis: ['personal'],
+        }
+      },
+    })
+
+    expect(pageProjects({ document: readSettingsFile().document })).toMatchObject({
+      'of-titan': {
+        poleis: ['personal'],
+        byItself: true,
+      },
+      'of-folder-and-list': {
+        poleis: ['work'],
+        byItself: true,
+      },
+      'of-list': {
+        poleis: ['personal'],
+        byItself: false,
+      },
+    })
   },
 )
 
