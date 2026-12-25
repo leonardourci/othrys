@@ -502,19 +502,31 @@ function recordChanges({
   }
 }
 
+let issued = {
+  key: 'missing',
+  revision: 0,
+}
+
+// Pages drop a revision lower than the last one they saw, and a backup put back keeps its old modification time, so the
+// revision comes from the change time and only grows.
 const fileStat = () => {
   const stat = statSync(
     settingsPath(),
     { throwIfNoEntry: false },
   )
+  const key = stat ? `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}` : 'missing'
 
-  return stat ? {
-    key: `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`,
-    revision: Math.round(stat.mtimeMs * 1000),
-  } : {
-    key: 'missing',
-    revision: 0,
+  if (key !== issued.key) {
+    issued = {
+      key,
+      revision: Math.max(
+        Math.round((stat?.ctimeMs ?? 0) * 1000),
+        issued.revision + 1,
+      ),
+    }
   }
+
+  return issued
 }
 
 export function resetSettingsReadCache(): void {

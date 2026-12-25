@@ -1,5 +1,7 @@
+import { cpSync, renameSync } from 'node:fs'
 import type { Page } from 'playwright-core'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
+import { settingsPath } from '#settings/file.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
 import { openTitan } from './page.ts'
@@ -193,5 +195,36 @@ test(
       text: 'Everything is saved',
     })
     expect(await field.inputValue()).toContain('"fontSize": 15')
+  },
+)
+
+test(
+  'an older settings.json put back over the file shows on an open page at once',
+  async () => {
+    const { field } = await openJson()
+    const backup = `${settingsPath()}.backup`
+    cpSync(
+      settingsPath(),
+      backup,
+      { preserveTimestamps: true },
+    )
+    editSettings({
+      change: ({ document }) => {
+        document.global.fontSize = 19
+      },
+    })
+    await until({
+      what: 'the edit in the field',
+      check: async () => (await field.inputValue()).includes('"fontSize": 19'),
+    })
+
+    renameSync(
+      backup,
+      settingsPath(),
+    )
+    await until({
+      what: 'the older file in the field',
+      check: async () => (await field.inputValue()).includes('"fontSize": 14'),
+    })
   },
 )
