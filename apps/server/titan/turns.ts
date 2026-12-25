@@ -234,8 +234,7 @@ export function createTitanTurns({
   const reportsRead = new Map<string, ReadReport>()
   const reportsInTurn = new Map<string, ReadReport>()
 
-  // A compaction or another session leaves Titan without the reports it read before.
-  const readReports = ({
+  const reportsStillInContext = ({
     state,
     session,
   }: {
@@ -1141,7 +1140,7 @@ export function createTitanTurns({
         const given = turnNotes({
           notes,
           state: contextState,
-          read: readReports({
+          read: reportsStillInContext({
             state: contextState,
             session,
           }),

@@ -108,6 +108,8 @@ const linkIdentity = ({
   link: Link
 }) => `pr:${digestHash({ text: `${card.id} ${link.url}` })}`
 
+const settledStateHash = ({ link }: { link: Link }) => digestHash({ text: link.state ?? '' })
+
 function settledCount({ links }: { links: Link[] }): string[] {
   return ([
     'merged',
@@ -689,13 +691,13 @@ export function titanDigest({
         hashes[identity] = previousHash ?? PENDING_CARD
 
         for (const link of card.links) {
-          const key = linkIdentity({
+          const linkKey = linkIdentity({
             card,
             link,
           })
 
-          if (before[key]) {
-            hashes[key] = before[key]
+          if (before[linkKey]) {
+            hashes[linkKey] = before[linkKey]
           }
         }
 
@@ -709,7 +711,7 @@ export function titanDigest({
         && before?.[linkIdentity({
           card,
           link,
-        })] !== digestHash({ text: link.state! }))
+        })] !== settledStateHash({ link }))
 
       if (hash !== previousHash && !omitBacklogCard) {
         cards.push(`- ${taskStateLines({
@@ -723,7 +725,7 @@ export function titanDigest({
         hashes[linkIdentity({
           card,
           link,
-        })] = digestHash({ text: link.state! })
+        })] = settledStateHash({ link })
       }
     } else if (key.startsWith(MEMORY_PART)) {
       if (hash !== previousHash) {

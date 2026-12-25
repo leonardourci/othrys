@@ -376,7 +376,6 @@ function noteLine({
 
 export interface TurnNotes {
   updates: ContextNote[]
-  // The updates this turn shows with their whole text; the others get one line.
   inFull: Set<string>
   context: ContextNote[]
   routine: ContextNote[]
