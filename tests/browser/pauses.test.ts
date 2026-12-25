@@ -533,7 +533,7 @@ test(
     })
     const saved = await until({
       what: 'the first project pause to reach the home socket',
-      check: () => app.home().scopes[titan.id].state.projectPauses?.mixedone,
+      check: () => app.home().scopes[titan.id]?.state.projectPauses?.mixedone,
     })
     const page = await openTitan({
       port: app.port(),
