@@ -9,6 +9,7 @@ import { appendOldMessages, markEveryOldMessage } from './setup/old-home.ts'
 import { startOthrys, until, type AgentSession, type Othrys, type Titan } from './setup/othrys.ts'
 import { forgetQuota } from './setup/quota.ts'
 import { editSettings } from './setup/settings-file.ts'
+import { taskFolder } from './setup/task-folder.ts'
 import { workerLine } from './setup/worker-log.ts'
 import { observedStatus } from '#web-tasks/observed-status.ts'
 
@@ -3501,5 +3502,33 @@ test(
         && session.received.some(text => text.includes('The export is written'))),
     })
     expect(waits()['claude:test']).toBeDefined()
+  },
+)
+
+test(
+  'a worker its limit stopped is saved as ended, because its account ran out',
+  async () => {
+    const titan = await app.titan()
+    await stoppedByLimit({
+      titan,
+      key: 'cut-by-limit',
+    })
+    const { id } = await titan.task({ key: 'cut-by-limit' })
+    const lastState = () => readFileSync(
+      join(
+        taskFolder({ task: id }),
+        'task.log',
+      ),
+      'utf8',
+    ).trimEnd()
+      .split('\n')
+      .map(line => JSON.parse(line) as { t?: string })
+      .findLast(line => line.t === 'state')
+
+    await expect.poll(lastState).toMatchObject({
+      from: 'running',
+      to: 'ended',
+      why: 'account out',
+    })
   },
 )
