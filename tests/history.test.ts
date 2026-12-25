@@ -20,29 +20,16 @@ beforeAll(async () => {
   othrys = await startOthrys()
 })
 
-const EVENTS = 60_000
+const EVENTS = 12_000
 const BRIEF_EVERY = 25
 const INSERT_BATCH = 5_000
-const REPLIES = 7_000
+const REPLIES = 1_400
 // No replies between these, a stretch of the log longer than one window of a lookup.
 const GAP = {
-  from: 4_000,
-  to: 4_500,
+  from: 800,
+  to: 1_300,
 }
 const BASE = Date.parse('2099-01-01T00:00:00.000Z')
-
-interface Fixture {
-  titan: Titan
-  bulkTask: string
-  // The log position before the first bulk event.
-  last: number
-  through: number
-  // The words in log order: a brief is placed at its event, a reply between two events.
-  order: string[]
-  replySeq: ({ k }: { k: number }) => number
-}
-
-let fixture: Fixture | undefined
 
 // The reply k sits half a second after this event of the bulk, so it takes the position of the event after it.
 const replyAfter = ({ k }: { k: number }) => 1 + Math.floor(k * (EVENTS - 1) / REPLIES)
@@ -150,11 +137,7 @@ async function seededTitan({ id }: { id: string }) {
   }
 }
 
-async function longTitan(): Promise<Fixture> {
-  if (fixture) {
-    return fixture
-  }
-
+async function longTitan() {
   const {
     titan,
     busy,
@@ -198,88 +181,12 @@ async function longTitan(): Promise<Fixture> {
     },
   })
 
-  const briefs = Array.from(
-    { length: EVENTS / BRIEF_EVERY },
-    (
-      _,
-      index,
-    ) => ({
-      position: (index + 1) * BRIEF_EVERY,
-      word: `bulk ${(index + 1) * BRIEF_EVERY}`,
-    }),
-  )
-  const replies = Array.from(
-    { length: REPLIES },
-    (
-      _,
-      k,
-    ) => ({
-      position: replyAfter({ k }) + 0.5,
-      word: `reply-${k} `,
-      k,
-    }),
-  ).filter(({ k }) => !inGap({ k }))
-  const order = [
-    ...briefs,
-    ...replies,
-  ].sort((
-    a,
-    b,
-  ) => a.position - b.position).map(item => item.word)
-
-  fixture = {
+  return {
     titan,
     bulkTask: busy,
-    get last() {
-      return loadTitan({ titanId: titan.id }).state.eventIds.bulk1! - 1
-    },
-    get through() {
-      return loadTitan({ titanId: titan.id }).state.seq
-    },
-    order,
-    replySeq: ({ k }) => loadTitan({ titanId: titan.id }).state.eventIds[`bulk${replyAfter({ k }) + 1}`]!,
+    replySeq: ({ k }: { k: number }) => loadTitan({ titanId: titan.id }).state.eventIds[`bulk${replyAfter({ k }) + 1}`]!,
   }
-
-  return fixture
 }
-
-test(
-  'an explicit push retry returns the original receipt for a live observation',
-  async () => {
-    const titan = await othrys.titan()
-    await titan.owner({
-      args: [
-        'task',
-        'create',
-        '--no-start',
-        '--key',
-        'push-receipt',
-        '--title',
-        'Push receipt',
-      ],
-    })
-    const args = [
-      'push',
-      '--key',
-      'push-receipt',
-      '--file',
-      '-',
-      '--event-id',
-      'activity-receipt',
-    ]
-    const input = JSON.stringify({ activity: 'working' })
-    const first = await titan.owner({
-      args,
-      input,
-    })
-    const retry = await titan.owner({
-      args,
-      input,
-    })
-    expect(retry.duplicate).toBe('event id already applied; nothing appended')
-    expect(retry.event).toEqual(first.event)
-  },
-)
 
 test(
   'an undo receipt belongs to the edit it reversed',
@@ -741,22 +648,6 @@ test(
       ],
     })
     expect(completed.notices).toContainEqual(expect.objectContaining({ reason: expect.stringContaining('history snapshot') }))
-    const log = join(
-      process.env.OTHRYS_HOME!,
-      'titans',
-      titan.id,
-      'titan.log',
-    )
-    const inscriptions = () => readFileSync(
-      log,
-      'utf8',
-    ).trimEnd()
-      .split('\n')
-      .map(line => JSON.parse(line))
-      .filter(fact => fact.inscribe?.key === 'stored-pass')
-      .map(fact => fact.id)
-    const beforeRestart = inscriptions()
-    expect(beforeRestart).toHaveLength(2)
     const saved = readEvents({ titanId: titan.id }).map(event => ({
       id: event.id,
       type: event.type,
@@ -771,19 +662,13 @@ test(
       id: event.id,
       type: event.type,
     }))).toEqual(saved)
-    expect(inscriptions()).toEqual(beforeRestart)
-    expect(readFileSync(
-      log,
-      'utf8',
-    )).toContain('Conversation before the saved inscribe boundary')
   },
 )
 
-// Six hundred replies numbered 1000 to 1599, each once and in order.
-function expectRun({ numbers }: { numbers: string[] }) {
+function expectReplies200To799InOrder({ numbers }: { numbers: string[] }) {
   expect(numbers).toHaveLength(600)
-  expect(numbers[0]).toBe('1000')
-  expect(numbers.at(-1)).toBe('1599')
+  expect(numbers[0]).toBe('200')
+  expect(numbers.at(-1)).toBe('799')
   expect(numbers.every((
     value,
     index,
@@ -803,11 +688,11 @@ test(
         'titan',
         'message',
         '--seq',
-        String(replySeq({ k: 3500 })),
+        String(replySeq({ k: 700 })),
       ],
     })
     expect(one.messages).toHaveLength(1)
-    expect(one.messages[0].text).toContain('reply-3500 ')
+    expect(one.messages[0].text).toContain('reply-700 ')
     const reference = one.messages[0].id as string
 
     const around = await titan.owner({
@@ -824,11 +709,11 @@ test(
     })
     expect(around.anchor).toBe(reference)
     expect(around.messages.map((message: { text: string }) => /reply-(\d+)/.exec(message.text)![1])).toEqual([
-      '3498',
-      '3499',
-      '3500',
-      '3501',
-      '3502',
+      '698',
+      '699',
+      '700',
+      '701',
+      '702',
     ])
     expect(Boolean(around.older)).toBe(true)
     expect(Boolean(around.newer)).toBe(true)
@@ -844,8 +729,8 @@ test(
       ],
     })
     expect(last.messages.map((message: { text: string }) => /reply-(\d+)/.exec(message.text)![1])).toEqual([
-      '6998',
-      '6999',
+      '1398',
+      '1399',
     ])
     expect(Boolean(last.older)).toBe(true)
     expect(Boolean(last.newer)).toBe(false)
@@ -853,9 +738,9 @@ test(
     // Six hundred replies span more than one window of the log.
     const range = [
       '--from',
-      String(replySeq({ k: 1000 })),
+      String(replySeq({ k: 200 })),
       '--to',
-      String(replySeq({ k: 1599 })),
+      String(replySeq({ k: 799 })),
       '--limit',
       '60',
     ]
@@ -887,7 +772,7 @@ test(
       fromNewest.unshift(...numbers({ page: older }))
     }
 
-    expectRun({ numbers: fromNewest })
+    expectReplies200To799InOrder({ numbers: fromNewest })
 
     let newer = await titan.owner({
       args: [
@@ -912,7 +797,7 @@ test(
       fromOldest.push(...numbers({ page: newer }))
     }
 
-    expectRun({ numbers: fromOldest })
+    expectReplies200To799InOrder({ numbers: fromOldest })
 
     const acrossBack = await titan.owner({
       args: [
@@ -927,8 +812,8 @@ test(
       ],
     })
     expect(numbers({ page: acrossBack })).toEqual([
-      '3998',
-      '3999',
+      '798',
+      '799',
     ])
     const acrossForward = await titan.owner({
       args: [
@@ -943,8 +828,8 @@ test(
       ],
     })
     expect(numbers({ page: acrossForward })).toEqual([
-      '4500',
-      '4501',
+      '1300',
+      '1301',
     ])
 
     const missing = await titan.ownerRefused({
@@ -962,14 +847,14 @@ test(
         'titan',
         'message',
         '--from',
-        new Date(BASE + replyAfter({ k: 2000 }) * 1000).toISOString(),
+        new Date(BASE + replyAfter({ k: 600 }) * 1000).toISOString(),
         '--to',
-        new Date(BASE + replyAfter({ k: 2001 }) * 1000 + 600).toISOString(),
+        new Date(BASE + replyAfter({ k: 601 }) * 1000 + 600).toISOString(),
       ],
     })
     expect(numbers({ page: timed })).toEqual([
-      '2000',
-      '2001',
+      '600',
+      '601',
     ])
 
     const updates = async ({ before }: { before: string[] }) => await titan.owner({

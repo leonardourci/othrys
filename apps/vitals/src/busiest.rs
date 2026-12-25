@@ -6,9 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, time::Duration};
 
 const MOST: usize = 5;
-const QUIET: f64 = 0.05;
 
-/// A program by its name only, never with arguments or a path.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct Program {
     pub name: String,
@@ -18,7 +16,8 @@ pub struct Program {
 pub fn between(before: &Processes, after: &Processes, passed: Duration) -> Vec<Program> {
     let mut used: HashMap<&str, Duration> = HashMap::new();
     for process in after.iter() {
-        *used.entry(&process.name).or_default() += used_since(process, before, after);
+        *used.entry(&process.name).or_default() +=
+            used_with_children_that_ended(process, before, after);
     }
     let cores = |used: Duration| used.as_secs_f64() / passed.as_secs_f64();
     let mut programs: Vec<Program> = used
@@ -27,7 +26,7 @@ pub fn between(before: &Processes, after: &Processes, passed: Duration) -> Vec<P
             name: name.to_owned(),
             cores: rounded(cores(used), 1),
         })
-        .filter(|program| program.cores >= QUIET)
+        .filter(|program| program.cores > 0.0)
         .collect();
     programs.sort_by(|one, other| {
         let by_cores = other.cores.total_cmp(&one.cores);
@@ -37,16 +36,21 @@ pub fn between(before: &Processes, after: &Processes, passed: Duration) -> Vec<P
     programs
 }
 
-/// Children that came and went between two looks count for the program that started them.
-fn used_since(process: &Process, before: &Processes, after: &Processes) -> Duration {
-    let earlier = before.same(process);
-    let own = earlier.map_or(Duration::ZERO, |earlier| earlier.own);
-    let children = earlier.map_or(Duration::ZERO, |earlier| earlier.children);
+fn used_with_children_that_ended(
+    process: &Process,
+    before: &Processes,
+    after: &Processes,
+) -> Duration {
+    let Some(earlier) = before.same_process_as(process) else {
+        return process.cpu();
+    };
     let counted_under_their_own_name: Duration = before
         .children_of(process.id)
-        .filter(|child| after.same(child).is_none())
+        .filter(|child| after.same_process_as(child).is_none())
         .map(Process::cpu)
         .sum();
-    let ended = process.children.saturating_sub(children);
-    process.own.saturating_sub(own) + ended.saturating_sub(counted_under_their_own_name)
+    let ended = process
+        .ended_children
+        .saturating_sub(earlier.ended_children);
+    process.own.saturating_sub(earlier.own) + ended.saturating_sub(counted_under_their_own_name)
 }

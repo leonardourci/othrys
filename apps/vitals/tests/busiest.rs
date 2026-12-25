@@ -13,7 +13,7 @@ fn process(id: u32, parent: u32, name: &str, own: u64, children: u64) -> Process
         started: id.into(),
         name: name.to_owned(),
         own: Duration::from_secs(own),
-        children: Duration::from_secs(children),
+        ended_children: Duration::from_secs(children),
         memory_bytes: 0,
     }
 }
@@ -31,7 +31,7 @@ fn named(programs: &[(&str, f64)]) -> Vec<(String, f64)> {
 }
 
 #[test]
-fn the_five_busiest_come_first_and_quiet_ones_not_at_all() {
+fn the_five_busiest_come_first() {
     let before = ["a", "b", "c", "d", "e", "f"];
     let before = (1..)
         .zip(before)
@@ -42,9 +42,14 @@ fn the_five_busiest_come_first_and_quiet_ones_not_at_all() {
     for (process, used) in after.iter_mut().zip(used) {
         process.own += Duration::from_secs(used);
     }
-    after.push(process(7, 0, "quiet", 1, 0));
     let expected = [("d", 10.0), ("b", 2.0), ("e", 1.5), ("a", 1.0), ("f", 0.8)];
     assert_eq!(busiest(before, after), named(&expected));
+}
+
+#[test]
+fn a_program_that_did_next_to_nothing_is_left_out() {
+    let after = vec![process(1, 0, "quiet", 2, 0), process(2, 0, "busy", 6, 0)];
+    assert_eq!(busiest(vec![], after), named(&[("busy", 0.1)]));
 }
 
 #[test]
@@ -76,6 +81,14 @@ fn the_time_of_a_child_seen_before_is_not_counted_twice() {
 fn a_later_process_with_the_same_id_starts_from_zero() {
     let before = vec![process(1, 0, "old", 500, 0)];
     let mut later = process(1, 0, "new", 60, 0);
+    later.started = 99;
+    assert_eq!(busiest(before, vec![later]), named(&[("new", 1.0)]));
+}
+
+#[test]
+fn the_children_of_an_earlier_process_with_the_same_id_are_not_taken_off() {
+    let before = vec![process(1, 0, "old", 0, 0), process(2, 1, "rustc", 90, 0)];
+    let mut later = process(1, 0, "new", 0, 60);
     later.started = 99;
     assert_eq!(busiest(before, vec![later]), named(&[("new", 1.0)]));
 }

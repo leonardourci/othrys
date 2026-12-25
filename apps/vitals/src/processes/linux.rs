@@ -30,7 +30,7 @@ fn process(id: u32, stat: &str, ticks_per_second: u64, page_bytes: u64) -> Optio
         started: number(19)?,
         name: name.to_owned(),
         own: time(user + system),
-        children: time(children_user + children_system),
+        ended_children: time(children_user + children_system),
         memory_bytes: number(21)? * page_bytes,
     })
 }
@@ -49,7 +49,7 @@ mod tests {
             started: 5551,
             name: "(a) b (c".to_owned(),
             own: Duration::from_secs(2),
-            children: Duration::from_secs(10),
+            ended_children: Duration::from_secs(10),
             memory_bytes: 256 * 4096,
         };
         assert_eq!(process(812, stat, 100, 4096), Some(expected));

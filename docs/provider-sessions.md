@@ -54,7 +54,7 @@ Failed tool reopening uses the host's existing delays and stops after as many at
 
 MCP servers, plugins and apps use the harness’s own configuration and need no task grant. Older MCP and plugin selections remain in event history.
 
-A worker requests a capability by appending `needs-you: I need <capability> to <action>` to its assigned `worker.log`. A grant enables a tool. Writes by the tool still require the applicable authorization.
+A worker requests a capability by appending `reply: I need <capability> to <action>` to its assigned `worker.log`. A grant enables a tool. Writes by the tool still require the applicable authorization.
 
 Othrys records each selection in the event log, waits for native turns, tools, background work, queues, pending controls and accepted inputs to settle, then reopens the same saved conversation with the selection. It confirms application after the replacement accepts input. Pending grants recover after restart. Discussion holds block tool changes; a previously pending grant waits for release. Pending application also waits for copy settlement and resumes afterward if its session folder remains available. Grants belong to the task; another task starts empty. Outside launch routes retain their own configuration and refuse dispatch tool flags.
 

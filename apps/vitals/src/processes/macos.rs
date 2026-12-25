@@ -58,7 +58,7 @@ fn process(id: libc::pid_t, ticks: TicksToNanoseconds) -> Option<Process> {
         started: about.pbi_start_tvsec * 1_000_000 + about.pbi_start_tvusec,
         name: name_of(&about),
         own: time(used.ri_user_time + used.ri_system_time),
-        children: time(used.ri_child_user_time + used.ri_child_system_time),
+        ended_children: time(used.ri_child_user_time + used.ri_child_system_time),
         memory_bytes: used.ri_phys_footprint,
     })
 }

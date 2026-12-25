@@ -1,6 +1,6 @@
 # othrys-vitals
 
-Says how a computer is doing: cores in use, heat, memory, disk and battery. It is one small program without a window, needs no admin rights and uses nothing from Othrys. It only reads the computer and the processes of the runs it is told about; all it saves is its own history, log, runs and the computer's name.
+Says how a computer is doing: cores in use, heat, memory, disk and battery. It is one small program without a window, needs no admin rights and uses nothing from Othrys. It only reads: what the computer measures, and the name, processor time and memory of its processes, never their arguments. All it saves is its own history, log, runs and the computer's name.
 
 ## Use it
 

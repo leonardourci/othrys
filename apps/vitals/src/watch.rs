@@ -47,6 +47,7 @@ impl Watch {
         let last = self.samples.last().map(|last| last.at);
         if last.is_some_and(|last| !(TimeDelta::zero()..=GAP).contains(&(sample.at - last))) {
             self.samples.clear();
+            self.processes = None;
             self.hot_minutes = 0;
         }
         self.notice_sensors(&sample, home);
@@ -85,19 +86,18 @@ impl Watch {
             memory: reading::memory(),
             disk: reading::home_disk(),
             battery: last.battery,
-            busiest: self.busiest(home),
+            busiest: self.busiest_since_the_last_look(home),
         };
         self.notice_heat(&minute, home);
         self.notice("vitals.history", history::append(home, &minute), home);
     }
 
-    /// `None` for the first minute after a gap or a start, which has nothing to compare with.
-    fn busiest(&mut self, home: &Home) -> Option<Vec<busiest::Program>> {
+    fn busiest_since_the_last_look(&mut self, home: &Home) -> Option<Vec<busiest::Program>> {
         if !Settings::read(home).unwrap_or_default().busiest_programs {
             self.processes = None;
             return None;
         }
-        let now = (Utc::now(), Processes::now());
+        let now = (self.samples.last()?.at, Processes::now());
         let (at, before) = self.processes.replace(now)?;
         let (now, after) = self.processes.as_ref()?;
         let passed = (*now - at).to_std().ok()?;

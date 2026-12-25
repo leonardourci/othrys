@@ -8,23 +8,25 @@ Audio is decoded and resampled to 16 kHz mono in memory. There are no audio file
 
 ## Use it without Othrys
 
-The program needs nothing from Othrys. Download the file for your system from the [latest release](https://github.com/leonardourci/othrys/releases/latest): `othrys-voice-server-<version>-` followed by `macos-arm64`, `macos-x64`, `linux-arm64`, `linux-x64` or `windows-x64.exe`. On a Mac with Apple silicon, with the release's version in place of `0.5.0`:
+The program needs nothing from Othrys. Download the file for your system from the [latest release](https://github.com/leonardourci/othrys/releases/latest): `othrys-voice-server-<version>-` followed by `macos-arm64`, `macos-x64`, `linux-arm64`, `linux-x64` or `windows-x64.exe`. The commands below need a release newer than 0.5.0. On a Mac with Apple silicon, with the release's version in the first line:
 
 ```sh
-version=0.5.0
+version=<version>
 curl -fL -o othrys-voice-server "https://github.com/leonardourci/othrys/releases/download/v$version/othrys-voice-server-$version-macos-arm64"
 chmod +x othrys-voice-server
+./othrys-voice-server download
+./othrys-voice-server transcribe recording.wav
+```
+
+`download` fetches the speech model once (2.35 GB) and continues where it stopped when you run it again. `transcribe` reads WebM, MP4, Ogg, FLAC, MP3 or WAV; `--language en` names the language, which is detected otherwise. `status` says whether the model is there, and `logs` prints what the program did, one JSON line per event. Every command takes `--json` for scripts and agents, and then answers a failure as `{"error":"..."}` with exit code 1.
+
+Each `transcribe` loads the model again. To keep it loaded, or to use it from another program, start the server:
+
+```sh
 ./othrys-voice-server --port 8080
 ```
 
-It prints `{"url":"http://127.0.0.1:8080"}` when it is ready. From another terminal, download the model once (2.35 GB) and watch `phase` until it says `ready`:
-
-```sh
-curl -X POST http://127.0.0.1:8080/voice/download
-curl http://127.0.0.1:8080/voice/status
-```
-
-Then send it a recording, such as WebM, MP4, Ogg, FLAC, MP3 or WAV:
+It prints `{"url":"http://127.0.0.1:8080"}` when it is ready. Send it a recording:
 
 ```sh
 curl http://127.0.0.1:8080/v1/audio/transcriptions -F file=@recording.wav -F language=en
@@ -34,7 +36,7 @@ Leave `language` out to have it detected. The answer is `{"text":"..."}`. The en
 
 Stop it with Ctrl+C. Started like this it never exits by itself, and Othrys never stops or replaces it. To use it from Othrys, set `global.voice.serverUrl` to `http://127.0.0.1:8080` in `settings.json`. It listens only on this computer and has no login of its own: any program on the computer can use it, and requests from web pages are refused.
 
-An app that starts the program for itself can pass `--exit-without-clients <seconds>` and keep one `POST /voice/events` request open. The program then exits by itself once nothing has listened for that long, so it is never left behind.
+An app that starts the program for itself can pass `--exit-without-clients <seconds>` and keep one `POST /voice/events` request open. The program then exits by itself once nothing has listened for that long, so it is never left behind. With `--no-log-files` it leaves its [log lines](#logs) to that app.
 
 ## Build and run
 
@@ -104,7 +106,7 @@ Every start, stop, model download, check, load, unload, transcription and failur
 | `voice.transcription` | Seconds of audio, decoding and inference time; a `warn` when it took over two seconds and longer than the recording |
 | `voice.error` | A failed `download`, `verify`, `load` or `transcribe` |
 
-The lines go to standard error and to the client of `/voice/events`. While none is connected, the program keeps the last 1,000 and sends them first to the next one, with the time they happened. Othrys writes them into its own logs.
+The lines go to standard error and to the client of `/voice/events`. A server started by hand, `download` and `transcribe` also save them in `~/.othrys-voice-server/logs/`, one file per UTC day that only you can read, such as `2026-12-24.jsonl`. Files older than 7 days are deleted. A day's file takes every line up to 2 MB, then only warnings and errors up to 4 MB. `othrys-voice-server logs` prints them as they were saved, oldest first. With `--no-log-files`, which Othrys passes, the server saves nothing. While no client is connected, the program holds the last 1,000 lines in memory and sends them first to the next one, with the time they happened; they are lost if it ends before that. Othrys writes them into its own logs.
 
 ## Licenses
 
