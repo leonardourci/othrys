@@ -50,7 +50,7 @@ const server = await startServer({
   query: claude.query,
   spawnCodex: codex.spawnCodex,
   queueDelay: 100,
-  cleanupDelay: process.env.OTHRYS_CLEANUP_NOW ? 0 : undefined,
+  cleanupDelay: 0,
   recoveryPause: 100,
 })
 await server.open({ id: titanId })
