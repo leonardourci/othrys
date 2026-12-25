@@ -96,11 +96,10 @@ export async function installRemotely({
   show({ state: { step: 'copy' } })
 
   try {
-    const line = await pastedLine({ windows })
-    const refusal = windows && !line ? 'closed' : await installOverSsh({
+    // Windows ends what ssh started together with the connection, so there only the line lasts.
+    const refusal = windows ? 'closed' : await installOverSsh({
       host,
       user,
-      windowsLine: windows ? line : undefined,
       onStep: ({ step }) => show({ state: { step } }),
     })
 
@@ -112,6 +111,7 @@ export async function installRemotely({
       return { installed: true }
     }
 
+    const line = await pastedLine({ windows })
     const asksUser = refusal === 'user'
 
     if (!line && !asksUser) {
