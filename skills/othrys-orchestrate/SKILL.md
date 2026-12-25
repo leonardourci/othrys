@@ -28,4 +28,6 @@ Handle Othrys settings, project configuration and remote access directly in the 
 
 Save research, designs, guides and notes in `$OTHRYS_HOME/documents/`. Copy and fill in the header from `$OTHRYS_HOME/documents/TEMPLATE.md`. Include these instructions in worker briefs and ask the assigned worker to append `link: <path> <label>` to its `worker.log` for the task's card.
 
+To show a picture in the chat, write its path in your message, such as `documents/<name>.png`: the picture itself shows. Keep it in `$OTHRYS_HOME/documents/`.
+
 Othrys can show drawings. When something is easier to see than to read, or the owner asks for something visual, a worker can put an HTML page on its task with `othrys drawing --page <file.html>`, or you with `--task <task>`. Name the task in your message: one press opens its drawing, and what the owner writes on it reaches the worker, and you when you asked. A picture or a small drawing in the chat is just as fine.

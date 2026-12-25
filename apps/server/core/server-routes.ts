@@ -5,6 +5,7 @@ import { titanImageFile } from '#titan/image-files.ts'
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, imageExtension, imageLine } from '#titan/images.ts'
 import { listFolders } from '#projects/folders.ts'
 import { othrysHome, privateDir } from '#store/storage.ts'
+import { indexedTaskFolder, indexedTaskOwner } from '#store/task-index.ts'
 import { drawingPlace } from '#drawings/files.ts'
 import { serveDrawing } from '#drawings/serve.ts'
 import { buildId, readBytes, reply, serveStatic } from './server-http.ts'
@@ -30,6 +31,15 @@ export function createServerRoutes({
       bytes,
       token,
     )
+  }
+
+  const ownTaskFolder = ({ task }: { task: string }) => {
+    const placed = {
+      home: othrysHome(),
+      task,
+    }
+
+    return indexedTaskOwner(placed) === titanId ? indexedTaskFolder(placed) : undefined
   }
 
   // The server has already checked Host and Origin.
@@ -132,7 +142,9 @@ export function createServerRoutes({
       })
     }
 
+    const taskPicture = /^\/tasks\/([^/]+)\/((?:documents|pictures)\/.+)$/.exec(path)
     const image = /^\/((?:attachments|copies|documents)\/.+)$/.exec(path)?.[1]
+      ?? taskPicture?.[2]
 
     // An <img> cannot send a header, so the page passes its token in the query, as for the WebSocket.
     if (image !== undefined) {
@@ -152,8 +164,10 @@ export function createServerRoutes({
         })
       }
 
-      const served = titanImageFile({
-        dir: image.startsWith('documents/') ? othrysHome() : dir,
+      const sharedFolder = image.startsWith('documents/') ? othrysHome() : dir
+      const folder = taskPicture ? ownTaskFolder({ task: taskPicture[1]! }) : sharedFolder
+      const served = folder === undefined ? undefined : titanImageFile({
+        dir: folder,
         route: image,
       })
 
@@ -168,10 +182,15 @@ export function createServerRoutes({
         })
       }
 
+      if (req.headers['if-none-match'] === served.version) {
+        return void res.writeHead(304).end()
+      }
+
       return void res.writeHead(
         200,
         {
           'content-type': served.type,
+          etag: served.version,
           'x-content-type-options': 'nosniff',
           // A task copy's bytes come from its repository, so they never run as a page.
           'content-security-policy': "default-src 'none'; sandbox",

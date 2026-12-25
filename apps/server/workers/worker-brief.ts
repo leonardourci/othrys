@@ -87,6 +87,7 @@ function workerHeader({
     'Use `needs-you: <message>` only for what the owner alone can decide or do, such as a sign-in, money, a real release or a choice of taste. It marks the card for the owner and does not wake Titan; your next line or the next message to you clears it.',
     `Run heavy local jobs (suites, builds, emulators) through heavy-run, as the shared worker rules describe. Before asking Titan for permission or starting a long or heavy job, read the shared worker rules at "${sharedWorkerRules}" if the file exists. This read is allowed outside your task folder.`,
     ...tempFolderLines({ task: id }),
+    'To show a picture in the chat, write its path in your message, such as documents/<name>.png: the picture itself shows. Keep it in the home\'s documents/ folder, or in documents/ or pictures/ of your task folder and write its full path.',
     DRAWINGS_HINT,
     READINESS_INSTRUCTIONS,
     ...stops,

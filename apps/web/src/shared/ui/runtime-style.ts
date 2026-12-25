@@ -24,6 +24,8 @@ const VARIABLES = {
   settingsSearchHeight: '--settings-search-height',
   commentJumpDuration: '--comment-jump-duration',
   chatScrollbar: '--chat-scrollbar',
+  chatWidth: '--chat-width',
+  picturesInRow: '--pictures-in-row',
 } as const
 
 type Dimension = typeof DIMENSIONS[number]
