@@ -21,7 +21,8 @@
       "default": "./dist/*.js"
     },
     "#voice-scripts/*": "./scripts/voice/*",
-    "#hook-program-scripts/*": "./scripts/hook/*"
+    "#hook-program-scripts/*": "./scripts/hook/*",
+    "#vitals-scripts/*": "./scripts/vitals/*"
   },
   "scripts": {
     "build": "node --conditions=source scripts/build/build.ts",

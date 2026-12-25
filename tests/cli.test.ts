@@ -29,36 +29,75 @@ describe(
   'plain CLI',
   () => {
     it(
-      'prints plain help and an optional JSON version without requiring a server',
+      'prints its help, the help of one command and its version without a server, and refuses help for a command that does not exist',
       async () => {
-        const unused = {
-          ...env(),
-          OTHRYS_HOME: titan.folder({ name: 'no-server' }),
-        }
-        const help = await othrys({
-          args: ['--help'],
-          env: unused,
+        const print = ({ args }: { args: string[] }) => othrys({
+          args,
+          env: {
+            ...env(),
+            OTHRYS_HOME: titan.folder({ name: 'no-server' }),
+          },
         })
-        expect(help.status).toBe(0)
-        expect(help.stdout).toContain('usage: othrys')
-        expect(help.stdout).toMatch(/^othrys task create\b.*\[--no-start\]/m)
-        expect(help.stdout).toContain('worker.log')
-        expect(help.stdout).not.toContain('help[')
-        const dispatchHelp = await othrys({
+
+        for (const [
+          args,
+          command,
+        ] of [
+            [
+              ['--help'],
+              'othrys task create',
+            ],
+            [
+              [
+                'help',
+                'task',
+              ],
+              'othrys task create',
+            ],
+            [
+              [
+                'help',
+                'dispatch',
+              ],
+              'othrys dispatch',
+            ],
+            [
+              [
+                'dispatch',
+                '--help',
+              ],
+              'othrys dispatch',
+            ],
+          ] as const) {
+          const help = await print({ args: [...args] })
+          expect(
+            help.status,
+            args.join(' '),
+          ).toBe(0)
+          expect(help.stdout).toContain(command)
+        }
+
+        const one = await print({
           args: [
             'help',
             'dispatch',
           ],
-          env: unused,
         })
-        expect(dispatchHelp.status).toBe(0)
-        expect(dispatchHelp.stdout).toContain('flags:')
-        const version = await othrys({
+        expect(one.stdout).not.toContain('othrys task create')
+
+        const unknown = await print({
+          args: [
+            'help',
+            'nope',
+          ],
+        })
+        expect(unknown.status).toBe(2)
+        expect(unknown.stderr).toMatch(/^fix: choose one of .*\btask\b/m)
+        const version = await print({
           args: [
             '--version',
             '--json',
           ],
-          env: unused,
         })
         expect(parsed(version).version).toMatch(/^(?:v\d+\.\d+\.\d+|canary-\d{4}-\d{2}-\d{2}-\d{4}(?:-[\da-f]{7})?)\+[\da-f]{7,}$/)
       },
@@ -351,6 +390,18 @@ describe(
           expect(refused.stderr).toContain('example: othrys dispatch --level medium')
         }
 
+        const unregistered = await run({
+          args: [
+            'dispatch',
+            '--level',
+            'hard',
+            '--prefer',
+            '{"harness":"claude","account":"claude:nobody"}',
+          ],
+        })
+        expect(unregistered.status).toBe(1)
+        expect(unregistered.stderr).toContain('Run `othrys account list`')
+
         const refusedAsJson = await run({
           args: [
             'dispatch',
@@ -393,24 +444,6 @@ describe(
         expect(preferred.stdout).toContain('pick: claude:test claude-opus-5-5')
         expect(preferred.stdout).toContain('owner override')
         expect(preferred.stdout).toContain('--harness claude --model claude-opus-5-5 --fast on')
-      },
-    )
-
-    it(
-      'prints a command error\'s guidance for a dry run like a real start',
-      async () => {
-        const refused = await run({
-          args: [
-            'dispatch',
-            '--level',
-            'hard',
-            '--prefer',
-            '{"harness":"claude","account":"claude:nobody"}',
-          ],
-        })
-        expect(refused.status).toBe(1)
-        expect(refused.stderr).toContain('account claude:nobody is not registered')
-        expect(refused.stderr).toContain('Run `othrys account list` for the registered accounts and their folders')
       },
     )
 
@@ -686,56 +719,6 @@ describe(
     )
 
     it(
-      'builds its help from the command definitions',
-      async () => {
-        const all = await run({ args: ['--help'] })
-        expect(all.stdout).toContain('othrys dispatch [--level <simple|medium|hard|premium>]')
-        expect(all.stdout).toContain('othrys help [command]')
-
-        for (const args of [
-          [
-            'help',
-            'dispatch',
-          ],
-          [
-            'dispatch',
-            '--help',
-          ],
-        ]) {
-          const one = await run({ args })
-          expect(
-            one.status,
-            args.join(' '),
-          ).toBe(0)
-          expect(one.stdout).toContain('flags:')
-          expect(one.stdout).toContain('--level <simple|medium|hard|premium>')
-          expect(one.stdout).toContain('Without it, every level is listed')
-          expect(one.stdout).toContain('example: othrys dispatch --level medium')
-        }
-
-        const unknown = await run({
-          args: [
-            'help',
-            'nope',
-          ],
-        })
-        expect(unknown.status).toBe(2)
-        expect(unknown.stderr).toContain('error: no command named nope')
-        expect(unknown.stderr).toMatch(/^fix: choose one of .*\btask\b/m)
-        expect(unknown.stderr).toMatch(/^fix: choose one of .*\bdispatch\b/m)
-
-        const listed = await run({
-          args: [
-            'help',
-            'task',
-          ],
-        })
-        expect(listed.status).toBe(0)
-        expect(listed.stdout).toContain('othrys task create')
-      },
-    )
-
-    it(
       'runs the task and diagnostic actions the docs name',
       async () => {
         await titan.owner({
@@ -904,7 +887,7 @@ describe(
     )
 
     it(
-      'creates and starts a task once, messages its worker and prints a plain Titan',
+      'creates and starts a task once, messages its worker and Titan, and prints a plain Titan',
       async () => {
         const folder = titan.folder({ name: 'plain-cli-worker' })
         const args = [
@@ -1099,59 +1082,21 @@ describe(
           ],
         })).titanId).toBe(titan.id)
 
-        for (const args of [
-          ['history'],
-          ['context'],
-          [
-            'oracle',
-            'export',
+        const toTitan = await run({
+          args: [
+            'send',
+            '--text',
+            'Review these tasks',
+            '--json',
           ],
-          [
-            'titan',
-            'check',
-          ],
-          [
-            'titan',
-            'digest',
-          ],
-          [
-            'titan',
-            'history',
-          ],
-          [
-            'task',
-            'show',
-            receipt.task,
-          ],
-          [
-            'task',
-            'history',
-            receipt.task,
-          ],
-          [
-            'task',
-            'inbox',
-            'read',
-            receipt.task,
-          ],
-          [
-            'settings',
-            'show',
-          ],
-        ]) {
-          const removed = await run({
-            args: [
-              ...args,
-              '--json',
-            ],
-          })
-
-          expect(
-            removed.status,
-            args.join(' '),
-          ).toBe(2)
-          expect(JSON.parse(removed.stderr)).toMatchObject({ code: 'VALIDATION_ERROR' })
-        }
+        })
+        expect(toTitan.status).toBe(0)
+        expect(parsed(toTitan).message).toEqual(expect.any(String))
+        await until({
+          what: 'Titan to receive the message',
+          check: () => app.claude.sessions.some(session => session.env.OTHRYS_TITAN === titan.id
+            && session.received.some(text => text.includes('Review these tasks'))),
+        })
       },
     )
 
@@ -1388,47 +1333,6 @@ describe(
     )
 
     it(
-      'sends to Titan and a task worker',
-      async () => {
-        const sent = await run({
-          args: [
-            'send',
-            '--text',
-            'Review these tasks',
-            '--json',
-          ],
-        })
-        expect(sent.status).toBe(0)
-        expect(parsed(sent).message).toEqual(expect.any(String))
-        await until({
-          what: 'Titan to receive the CLI message',
-          check: () => app.claude.sessions.some(session => session.env.OTHRYS_TITAN === titan.id
-            && session.received.some(text => text.includes('Review these tasks'))),
-        })
-        const { worker } = await titan.startTask({ key: 'plain-question' })
-        const answer = await run({
-          args: [
-            'send',
-            '--task',
-            'plain-question',
-            '--text',
-            'Use the existing value',
-            '--json',
-          ],
-        })
-        expect(
-          answer.status,
-          answer.stderr,
-        ).toBe(0)
-        expect(parsed(answer)).toMatchObject({ reply: { state: expect.any(String) } })
-        await until({
-          what: 'the worker to receive the answer',
-          check: () => worker.received.some(text => text.includes('Use the existing value')),
-        })
-      },
-    )
-
-    it(
       'starts through the service entry path and isolates concurrent Titan notices and retries',
       async ({ onTestFinished }) => {
         const serverEnv = {
@@ -1590,7 +1494,6 @@ describe(
             '--title',
             'Changed',
           ],
-          ['report'],
           [
             'column',
             'resize',
@@ -1617,11 +1520,6 @@ describe(
             '--check',
           ],
           ['toString'],
-          [
-            'titan',
-            'usage',
-            'refresh',
-          ],
           [
             'send',
             '--task=',

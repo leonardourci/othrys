@@ -61,13 +61,13 @@ import { useTitan } from './connection.ts'
 import { useTitanEdits } from './titan-edits.ts'
 import { SortGroup, movedOrder, type SortMove } from '#web-shared/ui/sortable.tsx'
 import { PolisBar, titanWaiting } from './polis-bar.tsx'
+import { polisAnchor } from '#web-poleis/polis-section.tsx'
 import { OtherTitanMenu } from './titan-menu.tsx'
 import { shortcutLabel } from '#web-shared/shortcuts.ts'
 import { SortableMenuItem } from '#web-shared/ui/sortable-chip.tsx'
 import { useTouch } from '#web-shared/screen.ts'
 import { NewMenu } from './new-menu.tsx'
 import { DEFAULT_POLIS } from '#memory/owner-polis.ts'
-import { lookCommand } from './polis-looks.tsx'
 import { useNavHidden } from './nav-visibility.ts'
 import { onWorkspaceTarget, openWorkspaceTarget, type WorkspaceTarget } from './workspace-target.ts'
 import { WaitingCount } from '#web-shared/ui/waiting-count.tsx'
@@ -1230,19 +1230,10 @@ export function TitanView({
                 <StopEverythingButton {...stopEverything} paused={paused} connected={connected} />
               )}
               stopped={phone && paused}
-              changeLooks={({
-                polis,
-                icon,
-                color,
-              }) => {
-                command(lookCommand({
-                  polis,
-                  look: {
-                    icon,
-                    color,
-                  },
-                })).catch((error: Error) => notify({ text: error.message }))
-              }}
+              openSettings={({ polis }) => settings.openSection({
+                id: POLEIS_SECTION,
+                anchor: polisAnchor({ polis }),
+              })}
               create={(
                 <NewMenu
                   titans={edits.titans}

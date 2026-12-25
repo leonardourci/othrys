@@ -34,7 +34,7 @@ function attachedProjectLimit({
     path: folder,
   })) ?? []
 
-  if (!project?.poleis) {
+  if (!project) {
     return undefined
   }
 
@@ -48,7 +48,7 @@ function attachedProjectLimit({
     return limit({ polis: startedIn })
   }
 
-  const attached = project.poleis.filter(polis => poleis[polis])
+  const attached = (project.poleis ?? []).filter(polis => poleis[polis])
   const [
     first,
     second,
