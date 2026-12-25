@@ -10,8 +10,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// What a shell calls a temporary failure: try again later.
-const NOTHING_RAN: i32 = 75;
+const EX_TEMPFAIL: i32 = 75;
 const ASK_EVERY: Duration = Duration::from_secs(5);
 /// Long enough for a restart of the service.
 const PATIENCE: Duration = Duration::from_secs(15);
@@ -31,7 +30,7 @@ pub fn run(asked: Asked, wanted: Wanted) -> io::Result<i32> {
         }
         Turn::Removed => {
             client::say("Taken out of the line, so nothing ran.");
-            return Ok(NOTHING_RAN);
+            return Ok(EX_TEMPFAIL);
         }
         Turn::Refused(why) => return Err(io::Error::other(why)),
     };
