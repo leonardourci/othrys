@@ -1408,6 +1408,19 @@ async function upgrade({
 
         if (!destination) {
           finishCheckoutBuild({ root })
+
+          return
+        }
+
+        const builtCommit = readBuildVersion({
+          out: join(
+            source,
+            'dist',
+          ),
+        })?.commit
+
+        if (builtCommit && !pulled.startsWith(builtCommit)) {
+          throw new Error('The Othrys folder moved to another commit during the build, so the new version was not installed.')
         }
       },
     })

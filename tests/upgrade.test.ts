@@ -2155,6 +2155,50 @@ test(
 )
 
 test(
+  'a commit made in the checkout during a local build fails the upgrade and leaves no build to start but the old one',
+  async () => {
+    const root = folder.install
+    folder.publish({
+      files: {
+        'build.sh': `${building({ version: 'two' })}echo '{"label":"v0.5.0","commit":"'$(git rev-parse HEAD)'"}' > dist/version.json\n`,
+      },
+      message: 'two',
+    })
+    let ownerCommit: string | undefined
+    const result = await runUpgrade({
+      root,
+      channel: 'canary',
+      progress: ({ steps }) => {
+        const buildRuns = steps.some(step => step.step === 'build' && step.state === 'running')
+
+        if (!buildRuns || ownerCommit) {
+          return
+        }
+
+        git({
+          cwd: root,
+          args: [
+            'commit',
+            '--allow-empty',
+            '-m',
+            'Work of the owner',
+          ],
+        })
+        ownerCommit = folder.head()
+      },
+    })
+    expect(result).toMatchObject({
+      state: 'failed',
+      failed: 'build',
+      error: expect.stringContaining('moved to another commit during the build'),
+    })
+    expect(folder.head()).toBe(ownerCommit)
+    expect(activatePendingBuild({ root })).toBe(false)
+    expect(folder.built()).toBe('one')
+  },
+)
+
+test(
   'a target with a runtime layout this version does not know is built in the checkout, which serves from then on',
   async () => {
     const root = folder.install
