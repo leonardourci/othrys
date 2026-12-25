@@ -70,10 +70,12 @@ Folders are moving to one folder per program in `apps/`. When a path from an old
 | `apps/server/task-sources/` | task sources, called external sources in the CLI, events and docs: the process and review results that workers claim |
 | `apps/server/runner/` | the runner process and its link: framed TCP link, the hub's runner door, the runner's dial loop and `othrys runner start` |
 | `apps/server/routine-helper/` | the routine helper: its state, leases, runner and commands |
-| `apps/server/setup/` | setup checks, the hook and skill installers, skill names and the login service |
+| `apps/server/setup/` | setup checks, the hook and skill installers, skill names, the login service and the `integrations` command |
 | `apps/server/upgrade/` | `/upgrade`: the queue, runner and restart |
 | `apps/server/changelog/` | changelog notes: the template's sections, reading, checking and formatting a note, joining notes into a release, and the `changelog.json` the page's What's new window reads |
-| `apps/server/integrations/<name>/` | one source per folder (`hooks`, `github`, `command`); each keeps both its reading side and its reply delivery. Their commands live in `apps/server/setup/integrations-cli.ts` |
+| `apps/server/github/` | GitHub: the one door to its API, pull requests, merge evidence and repository state |
+| `apps/server/hooks/` | what the hooks report: taking it in, reading terminal sessions and usage from it, and their reply delivery |
+| `apps/server/agents/` | driving the agents' programs: for now the command runner |
 | `apps/web/` | the React + Vite + Tailwind Titan: its page shell in `apps/web/src/app/`, shared UI primitives in `apps/web/src/shared/ui/`, and one folder per feature beside them |
 | `apps/desktop/`, `apps/mobile/` | Electron desktop and Capacitor Android hosts; UI stays in `apps/web/` |
 | `apps/hook/` | the hook Othrys installs in Claude Code and Codex, one small Rust program |
