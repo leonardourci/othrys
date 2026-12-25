@@ -20,6 +20,7 @@ export function RanHere({
     ran,
     pale,
     loadMore,
+    loadAll,
   } = useRan({
     command,
     address,
@@ -49,6 +50,7 @@ export function RanHere({
         ran={ran}
         ranPale={pale}
         loadMore={loadMore}
+        loadAll={loadAll}
         rowActions={rowActions}
       />
     </section>

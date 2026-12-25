@@ -1,6 +1,7 @@
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { ModelPicker, ModelMenu, ModelResults } from './model-menu.tsx'
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { filterRows, prepareRow } from '#titan/suggestion-matches.ts'
 import type { AgentConfig } from '#workers/model.ts'
 import type { EffectiveDispatch, Harness } from '#workers/dispatch-config.ts'
 import { accountLabel } from '#workers/account-choice.ts'
@@ -191,8 +192,15 @@ export function SelectionMenu({
     }).options
   }
 
-  const filterText = query.trim().toLowerCase()
-  const filtered = choices.filter(item => item.label.toLowerCase().includes(filterText))
+  const filtered = filterRows({
+    rows: choices.map(choice => prepareRow({
+      item: {
+        title: choice.label,
+        choice,
+      },
+    })),
+    query,
+  }).map(({ row }) => row.item.choice)
   const stepName = {
     provider: 'providers',
     account: 'accounts',

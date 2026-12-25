@@ -534,8 +534,14 @@ test(
     const taken = othrys.home().titans.map(titan => titan.name)
     expect(taken).not.toContain(name)
 
-    await menu.getByLabel('Find a polis').fill('wo')
-    await menu.getByLabel('Find a polis').press('Enter')
+    await menu.getByRole(
+      'textbox',
+      { name: 'Search poleis' },
+    ).fill('wo')
+    await menu.getByRole(
+      'textbox',
+      { name: 'Search poleis' },
+    ).press('Enter')
     await button({
       within: menu,
       name: 'Add to work',
@@ -1013,7 +1019,7 @@ test(
         name: 'Add folder',
       }).click()
       await form.getByRole(
-        'textbox',
+        'combobox',
         { name: 'Folder' },
       ).fill(folder)
       await page.keyboard.press('Enter')

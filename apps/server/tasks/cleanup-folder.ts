@@ -6,7 +6,7 @@ import { programsInUse } from '#core/process-paths.ts'
 import { git } from '#projects/git.ts'
 import { othrysHome, taskRuntimeDir } from '#store/paths.ts'
 import { replaceFile } from '#store/storage.ts'
-import { candidates, folderInUse, isClone, leftoversIn, linksTo, REMOVING, taskFolders, type Leftover, type TaskFolder } from './leftovers.ts'
+import { candidates, folderInUse, isClone, leftoversIn, REMOVING, taskFolders, type Leftover, type LinksTo, type TaskFolder } from './leftovers.ts'
 import type { Card } from './model.ts'
 import type { RunQuietly } from './run-quietly.ts'
 import { missingOnRemote } from './unsaved-work.ts'
@@ -313,12 +313,14 @@ async function clean({
   card,
   started,
   due,
+  linksTo,
   runQuietly,
 }: {
   titanId: string
   card: Card
   started: string
   due(): boolean
+  linksTo: LinksTo
   runQuietly: RunQuietly
 }): Promise<Cleaned> {
   const result: Cleaned = {
@@ -359,10 +361,7 @@ async function clean({
     started,
     '',
   )
-  const links = await linksTo({
-    folders,
-    runQuietly,
-  })
+  const links = await linksTo({ folders })
 
   for (const folder of folders) {
     const inUse = async () => folderInUse({
@@ -447,11 +446,13 @@ export async function cleanTask({
   titanId,
   card,
   due,
+  linksTo,
   runQuietly,
 }: {
   titanId: string
   card: Card
   due(): boolean
+  linksTo: LinksTo
   runQuietly: RunQuietly
 }): Promise<Cleaned> {
   const started = join(
@@ -466,6 +467,7 @@ export async function cleanTask({
       card,
       started,
       due,
+      linksTo,
       runQuietly,
     })
   } finally {
