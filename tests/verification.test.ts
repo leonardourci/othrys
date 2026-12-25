@@ -341,7 +341,7 @@ test(
           reviewed: ['audit-tests'],
         },
         {
-          path: 'apps/web/src/titan/titan-chat.tsx',
+          path: 'apps/web/src/chat/titan-chat.tsx',
           reviewed: [
             'review-code',
             'audit-tests',
