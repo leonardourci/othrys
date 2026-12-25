@@ -1,12 +1,11 @@
 name: Quick tests
 
-# Runs named test files for a branch. It proves nothing for a merge: only `Lint, build and tests` does.
+# Checks the types and runs named test files for a branch. It proves nothing for a merge: only `Lint, build and tests` does.
 on:
   workflow_dispatch:
     inputs:
       files:
-        description: Test files, separated by spaces
-        required: true
+        description: Test files, separated by spaces; none checks only the types
 
 permissions:
   contents: read
@@ -35,21 +34,33 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - name: Install Playwright browsers
-        uses: ./.github/actions/playwright
-        timeout-minutes: 5
+      - name: Types
+        if: inputs.files == ''
+        run: pnpm run typecheck
 
       - name: Take the hook program from the cache
+        if: inputs.files != ''
         uses: actions/cache/restore@v4
         with:
           path: apps/hook/built
           key: hook-program-${{ hashFiles('apps/hook/src/**', 'apps/hook/Cargo.toml', 'apps/hook/Cargo.lock', 'apps/hook/rust-toolchain.toml', '.github/workflows/hook-program.yml') }}
 
-      - run: pnpm run build
+      - name: Types and build
+        if: inputs.files != ''
         env:
           OTHRYS_REQUIRE_HOOKS: '1'
+        run: |
+          pnpm run build > "$RUNNER_TEMP/build.log" 2>&1 & build=$!
+          pnpm run typecheck
+          wait "$build" || { cat "$RUNNER_TEMP/build.log"; exit 1; }
+
+      - name: Install Playwright browsers
+        if: inputs.files != ''
+        uses: ./.github/actions/playwright
+        timeout-minutes: 5
 
       - name: Tests
+        if: inputs.files != ''
         env:
           FILES: ${{ inputs.files }}
         run: |
