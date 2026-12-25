@@ -223,8 +223,7 @@ export function RowDetails({
   return (
     <div className="row-details mb-2 flex flex-wrap items-start justify-between gap-x-3.5 gap-y-2 rounded-card border border-line bg-raised px-3 py-2.5 text-meta">
       <div className="grid min-w-0 flex-1 gap-1.5">
-        <p><b className="text-ui">{time}</b> · {tookText({ ms: bar.to - bar.from })}
-        </p>
+        <p><b className="text-ui">{time}</b> · {tookText({ ms: bar.to - bar.from })}</p>
         {opens.task !== undefined && (
           <Commands
             answer={answer}
