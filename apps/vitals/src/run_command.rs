@@ -6,11 +6,14 @@ use chrono::Utc;
 use std::{
     io,
     path::Path,
-    process::{self, Command, ExitStatus},
+    process::{self, Command, ExitStatus, Stdio},
 };
 
 pub struct Wanted {
     pub port: u16,
+    pub id: String,
+    pub is_kept: bool,
+    pub gets_input: bool,
     pub name: Option<String>,
     pub kind: Option<String>,
     pub reference: Option<String>,
@@ -19,35 +22,42 @@ pub struct Wanted {
 
 const NOT_STARTED: i32 = 127;
 
+pub fn new_id() -> String {
+    format!("run-{}-{}", process::id(), Utc::now().timestamp_millis())
+}
+
+pub fn own_name(command: &[String]) -> Option<String> {
+    let name = Path::new(command.first()?).file_stem()?;
+    Some(name.to_string_lossy().into_owned())
+}
+
 pub fn run(wanted: Wanted) -> io::Result<i32> {
     let [program, args @ ..] = &wanted.command[..] else {
         return Err(io::Error::other("Say what to run: run -- <command>."));
     };
-    let id = format!("run-{}-{}", process::id(), Utc::now().timestamp_millis());
-    let own_name = Path::new(program).file_stem();
     let started = Told {
-        id: id.clone(),
-        name: wanted
-            .name
-            .or_else(|| Some(own_name?.to_string_lossy().into_owned())),
+        id: wanted.id.clone(),
+        name: wanted.name.or_else(|| own_name(&wanted.command)),
         kind: wanted.kind.or_else(|| Some("command".to_owned())),
         reference: wanted.reference,
         // Its own, so that it still answers for a command that is over at once.
         pid: Some(process::id()),
         ..Told::default()
     };
-    let is_kept = tell(wanted.port, &started);
-    let outcome = Command::new(program)
-        .args(args)
-        .spawn()
-        .and_then(|mut child| {
-            signals::leave_to(&child);
-            child.wait()
-        });
+    let is_kept = wanted.is_kept && tell(wanted.port, &started);
+    let mut command = Command::new(program);
+    command.args(args);
+    if !wanted.gets_input {
+        command.stdin(Stdio::null());
+    }
+    let outcome = command.spawn().and_then(|mut child| {
+        signals::leave_to(&child);
+        child.wait()
+    });
     let code = outcome.as_ref().map_or(NOT_STARTED, exit_code);
     if is_kept {
         let ended = Told {
-            id,
+            id: wanted.id,
             state: Some(State::Ended),
             exit_code: Some(code.into()),
             ..Told::default()

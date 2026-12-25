@@ -21,6 +21,7 @@ pub mod settings;
 pub mod smc;
 pub mod table;
 pub mod watch;
+pub mod when;
 #[cfg(windows)]
 pub mod windows;
 
