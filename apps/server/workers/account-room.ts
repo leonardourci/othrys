@@ -7,7 +7,6 @@ import type { AgentSession } from './model.ts'
 const FULL_PERCENT = 100
 const SHORTEST_TIME_LEFT = 0.01
 
-// What is left for each percent of the time left: at 1 a window lasts exactly to its reset at an even pace.
 const EVEN_PACE = 1
 
 export interface Room {
@@ -79,8 +78,7 @@ export function roomPerAgent({
 export const sparesRoom = ({ perAgent }: { perAgent?: number }): boolean =>
   perAgent !== undefined && perAgent >= EVEN_PACE
 
-// The account of each task whose start has chosen one but whose session is not saved yet.
-const starting = new Map<string, string>()
+const accountOfStartingTask = new Map<string, string>()
 
 export function startChosen({
   task,
@@ -89,14 +87,14 @@ export function startChosen({
   task: string
   account: string
 }): void {
-  starting.set(
+  accountOfStartingTask.set(
     task,
     account,
   )
 }
 
 export function startSettled({ task }: { task: string }): void {
-  starting.delete(task)
+  accountOfStartingTask.delete(task)
 }
 
 function sessionsOf({ titanId }: { titanId: string }): AgentSession[] {
@@ -132,7 +130,7 @@ export function agentsOnAccounts(): Map<string, number> {
   for (const [
     task,
     account,
-  ] of starting) {
+  ] of accountOfStartingTask) {
     agents.set(
       task,
       account,

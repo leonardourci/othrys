@@ -17,7 +17,7 @@ Nothing.
 
 ## For agents
 
-- The receipt of `othrys task start` and `othrys dispatch` say in `why` which account was taken, what it has left and how many agents are there. Leave `--account` out, so that a batch spreads by itself.
+- The receipt of `othrys task start` and `othrys dispatch` says in `why` which account was taken, what it has left and how many agents are there. Leave `--account` out, so that a batch spreads by itself.
 
 ## Internal
 

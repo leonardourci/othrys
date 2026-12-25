@@ -24,7 +24,6 @@ interface Login {
   folder: string
 }
 
-// A login of its own per test, so agents another test left at work never count here.
 function login({ answer }: { answer?: QuotaAnswer } = {}): Login {
   accounts += 1
   const name = `claude:room-${accounts}`

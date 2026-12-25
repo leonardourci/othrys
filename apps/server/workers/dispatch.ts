@@ -492,7 +492,6 @@ const readQuotaWithFallback: ReadQuota = async ({
   } : live
 }
 
-// The account with the most room for one more agent goes first and unknown quota after it; list order breaks a tie.
 async function chooseCandidate({
   config,
   level,
@@ -727,7 +726,7 @@ async function chooseCandidate({
         account: logins[name]!,
       }),
     ] as const)))
-    // Nothing below waits, so of starts at the same moment each one counts those before it.
+    // KEEP: nothing below waits, so of starts at the same moment each one counts those before it.
     const agentsOn = agentsOnAccounts()
 
     for (const key of order) {

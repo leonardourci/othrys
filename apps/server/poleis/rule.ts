@@ -121,7 +121,6 @@ function attachedProjectLimit({
   }
 }
 
-// The other polis whose only account this is, so work from elsewhere leaves it room.
 export function onlyAccountOf({
   limit,
   account,

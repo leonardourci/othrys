@@ -16,7 +16,6 @@ export async function forgetQuota(): Promise<void> {
   })
 }
 
-// What quota-axi 0.1.75 answered.
 export type QuotaAnswer =
   | 'codex-week'
   | 'ends-soon'
@@ -27,7 +26,6 @@ export type QuotaAnswer =
 
 const RECORDED_TIME = /\d{4}-\d{2}-\d{2}T[\d:.]+Z/g
 
-// Moves the recorded times to the present of the test's clock.
 export function answerQuota({
   login,
   answer,
