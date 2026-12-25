@@ -2929,6 +2929,61 @@ test(
 )
 
 test(
+  'a card edit left open in another Titan is saved by the first click after a reload',
+  async () => {
+    const titan = await othrys.titan()
+    const other = await othrys.titan()
+    const { card } = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Before the edit',
+      ],
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+
+    try {
+      const edited = page.locator(`[data-task="${card.id}"]`)
+      await edited.hover()
+      await edited.getByRole(
+        'button',
+        {
+          name: 'Edit task',
+          exact: true,
+        },
+      ).click()
+      await edited.getByRole(
+        'textbox',
+        {
+          name: 'Task title',
+          exact: true,
+        },
+      ).fill('Typed before the reload')
+      await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${other.id}/`)
+      await page.locator(`[data-titan-workspace="${other.id}"]`).getByRole(
+        'button',
+        {
+          name: 'New task in Ideas',
+          exact: true,
+        },
+      )
+        .click()
+      await until({
+        what: 'the edit to be saved',
+        check: async () => (await titan.task({ key: card.id })).title === 'Typed before the reload',
+      })
+    } finally {
+      await page.context().close()
+    }
+  },
+)
+
+test(
   'a saved card edits in place and starts from its hover tip or from a message in the open card',
   async () => {
     const titan = await othrys.titan()

@@ -61,7 +61,6 @@ function Brand({ offline }: { offline: boolean }) {
 
 export function Panel({
   shown,
-  connected,
   offline,
   news,
   page,
@@ -76,7 +75,6 @@ export function Panel({
   bar,
 }: {
   shown: boolean
-  connected: boolean
   offline: boolean
   news: ReactNode
   page: string
@@ -151,7 +149,7 @@ export function Panel({
   )
   const mainPages = (
     <nav className="ml-auto flex flex-none items-center gap-1.5" aria-label="Main pages">
-      {connected && news}
+      {news}
       <UsageButton />
       {oracle}
       {!(compact && phone) && (
