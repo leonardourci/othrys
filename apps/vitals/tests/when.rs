@@ -575,3 +575,33 @@ fn busy() {
     assert_eq!(finish(job).0, Some(0));
     drop(hog);
 }
+
+#[test]
+#[ignore = "fills the memory"]
+fn memory() {
+    let computer = Computer::watched();
+    let show = |when: &str| {
+        let memory = computer.ask("/v1/now")["memory"].clone();
+        let runs = computer.ask("/v1/runs")["runs"].clone();
+        eprintln!("{when} now {memory} runs {runs}");
+        let script = "vm_stat | head -20 | tr '\\n' ' '; ps -axo rss=,command= | sort -rn | grep -- '--exact job' | grep -v grep | head -4 | cut -c1-60; sysctl vm.swapusage";
+        let said = Command::new("sh").args(["-c", script]).output().unwrap();
+        eprintln!("{}", String::from_utf8_lossy(&said.stdout));
+    };
+    show("before");
+    let part = gigabytes_free(&computer) * 0.6;
+    eprintln!("part {part}");
+    let _first = filling(&computer, "first", part);
+    computer.until_noted("start first");
+    for _ in 0..4 {
+        thread::sleep(Duration::from_secs(5));
+        show("first");
+    }
+    let _second = filling(&computer, "second", part);
+    for _ in 0..4 {
+        show("second");
+        eprintln!("{}", computer.line());
+        thread::sleep(Duration::from_secs(5));
+    }
+    computer.let_go("all");
+}

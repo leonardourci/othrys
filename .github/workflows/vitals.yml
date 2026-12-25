@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [windows-2025]
+        runner: [macos-15]
     defaults:
       run:
         working-directory: apps/vitals
@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: cargo test --locked --test when -- --ignored --exact busy --nocapture
+      - run: cargo test --locked --test when -- --ignored --exact memory --nocapture
 
   copies:
     name: Vitals program
