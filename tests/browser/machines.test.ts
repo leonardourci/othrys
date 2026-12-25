@@ -740,7 +740,7 @@ test(
       const frames: FrameRequestCallback[] = []
       const { requestAnimationFrame } = window
       const { setPointerCapture } = Element.prototype
-      window.requestAnimationFrame = (...call) => frames.push(call[0])
+      window.requestAnimationFrame = frames.push.bind(frames)
       Element.prototype.setPointerCapture = () => {}
 
       const point = ({
