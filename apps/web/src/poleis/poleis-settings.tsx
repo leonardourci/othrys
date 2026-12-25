@@ -664,7 +664,7 @@ export function PoleisSettings({
           )}
         </PolisSection>
       ))}
-      {shownGroups.map(group => (
+      {shownGroups.filter(({ whole }) => whole).map(group => (
         <RepositoryOwnership
           key={group.name}
           titans={group.titans}
