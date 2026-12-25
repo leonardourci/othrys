@@ -9,6 +9,7 @@ import { projectsFor } from './read.ts'
 import type { TitanState } from '#core/model.ts'
 import type { Card } from '#tasks/model.ts'
 import { doneSince } from '#tasks/delivery/model.ts'
+import type { LinksTo } from '#tasks/leftovers.ts'
 import { titanIds } from '#core/home-migration.ts'
 import { loadTitan } from '#core/store.ts'
 import { withWriter } from '#core/writer.ts'
@@ -461,9 +462,11 @@ export async function staysInPool({
 export async function trimPool({
   titanId,
   active,
+  linksTo,
 }: {
   titanId: string
   active(): boolean
+  linksTo: LinksTo
 }): Promise<void> {
   const state = loadTitan({ titanId }).state
 
@@ -551,7 +554,10 @@ export async function trimPool({
           continue
         }
 
-        const links = await linksToCopy({ copy })
+        const links = await linksToCopy({
+          copy,
+          linksTo,
+        })
         const failure = await removeCopy({
           copy: {
             ...copy,

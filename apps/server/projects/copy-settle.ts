@@ -2,6 +2,8 @@ import { requireHandoffAvailable } from '#workers/handoff-checkout.ts'
 import { randomUUID } from 'node:crypto'
 import { taskLease } from '#routine-helper/leases.ts'
 import { COPY_LEASE_PREFIX, requireCopyAvailable } from './copy-lease.ts'
+import { searchLinksOnce, type LinksTo } from '#tasks/leftovers.ts'
+import { quietRunner } from '#tasks/run-quietly.ts'
 import { pendingSteering } from '#workers/steering.ts'
 import { notifySteering } from '#workers/inbox-delivery.ts'
 import { background } from '#core/background.ts'
@@ -53,14 +55,14 @@ export async function settleCopy({
   mode = 'check',
   meta,
   checkAside,
-  links,
+  linksTo = searchLinksOnce({ runQuietly: quietRunner() }),
 }: {
   titanId: string
   ref: string
   mode?: Settle
   meta: Meta
   checkAside?: CheckAside
-  links?: string
+  linksTo?: LinksTo
 }): Promise<{
   copy: TaskCopy | null
   check?: CopyCheck
@@ -212,7 +214,10 @@ export async function settleCopy({
           })
         }
 
-        const linksThere = links ?? await linksToCopy({ copy })
+        const links = await linksToCopy({
+          copy,
+          linksTo,
+        })
         failed = await removeCopy({
           copy,
           force: saved?.ref !== undefined,
@@ -236,7 +241,7 @@ export async function settleCopy({
             inside,
             copy,
             task: card.id,
-            links: linksThere,
+            links,
             builds: mode === 'save',
             tooBig: saved?.leftOut ?? [],
           }),
@@ -252,7 +257,10 @@ export async function settleCopy({
         await emptyForPool({
           copy,
           task: card.id,
-          links: await linksToCopy({ copy }),
+          links: await linksToCopy({
+            copy,
+            linksTo,
+          }),
         })
       }
 

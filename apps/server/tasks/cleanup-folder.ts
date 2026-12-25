@@ -10,7 +10,7 @@ import { git } from '#projects/git.ts'
 import { TitanError } from '#store/errors.ts'
 import { othrysHome, taskRuntimeDir } from '#store/paths.ts'
 import { replaceFile } from '#store/storage.ts'
-import { candidates, folderInUse, isClone, isCopy, leftoversIn, linksTo, PROGRAM_USES_IT, REMOVING, taskFolders, type Leftover, type TaskFolder } from './leftovers.ts'
+import { candidates, folderInUse, isClone, isCopy, leftoversIn, PROGRAM_USES_IT, REMOVING, taskFolders, type Leftover, type LinksTo, type TaskFolder } from './leftovers.ts'
 import type { Card } from './model.ts'
 import type { RunQuietly } from './run-quietly.ts'
 import { missingOnRemote } from './unsaved-work.ts'
@@ -342,13 +342,13 @@ async function saveAndRemoveCopy({
   titanId,
   card,
   folder,
-  links,
+  linksTo,
   due,
 }: {
   titanId: string
   card: Card
   folder: TaskFolder
-  links: string
+  linksTo: LinksTo
   due(): boolean
 }): Promise<{
   kept?: string
@@ -386,7 +386,7 @@ async function saveAndRemoveCopy({
         at: new Date().toISOString(),
       },
       checkAside,
-      links,
+      linksTo,
     })
 
     return { later: stays }
@@ -420,12 +420,14 @@ async function clean({
   card,
   started,
   due,
+  linksTo,
   runQuietly,
 }: {
   titanId: string
   card: Card
   started: string
   due(): boolean
+  linksTo: LinksTo
   runQuietly: RunQuietly
 }): Promise<Cleaned> {
   const result: Cleaned = {
@@ -466,10 +468,7 @@ async function clean({
     started,
     '',
   )
-  const links = await linksTo({
-    folders,
-    runQuietly,
-  })
+  const links = await linksTo({ folders })
 
   for (const folder of folders) {
     const inUse = async () => folderInUse({
@@ -532,7 +531,7 @@ async function clean({
           titanId,
           card,
           folder,
-          links,
+          linksTo,
           due,
         }) : { later: ACTIVE_AGAIN }
 
@@ -594,11 +593,13 @@ export async function cleanTask({
   titanId,
   card,
   due,
+  linksTo,
   runQuietly,
 }: {
   titanId: string
   card: Card
   due(): boolean
+  linksTo: LinksTo
   runQuietly: RunQuietly
 }): Promise<Cleaned> {
   const started = join(
@@ -613,6 +614,7 @@ export async function cleanTask({
       card,
       started,
       due,
+      linksTo,
       runQuietly,
     })
   } finally {

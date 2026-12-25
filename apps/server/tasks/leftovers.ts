@@ -131,11 +131,11 @@ export function taskFolders({ card }: { card: Card }): TaskFolder[] {
   return folders.filter(isDirectory)
 }
 
-export async function linksTo({
-  folders,
+async function linksStarting({
+  starts,
   runQuietly,
 }: {
-  folders: TaskFolder[]
+  starts: string[]
   runQuietly: RunQuietly
 }): Promise<string> {
   const searched = LINKING_FOLDERS.map(name => join(
@@ -143,7 +143,7 @@ export async function linksTo({
     name,
   )).filter(existsSync)
 
-  if (!folders.length || !searched.length) {
+  if (!starts.length || !searched.length) {
     return ''
   }
 
@@ -153,7 +153,7 @@ export async function linksTo({
       args: [
         '-rhF',
         ...LINKING_FILES.map(name => `--include=${name}`),
-        ...[...new Set(folders.map(({ linkStart }) => linkStart))].flatMap(start => [
+        ...starts.flatMap(start => [
           '-e',
           start,
         ]),
@@ -168,6 +168,31 @@ export async function linksTo({
     }
 
     throw error
+  }
+}
+
+export type LinksTo = ({ folders }: { folders: TaskFolder[] }) => Promise<string>
+
+// KEEP: a search reads every document and task log, so the tasks of one pass share it.
+export function searchLinksOnce({ runQuietly }: { runQuietly: RunQuietly }): LinksTo {
+  const found = new Map<string, string>()
+
+  return async ({ folders }) => {
+    const starts = [...new Set(folders.map(({ linkStart }) => linkStart))]
+    const missing = starts.filter(start => !found.has(start))
+    const links = await linksStarting({
+      starts: missing,
+      runQuietly,
+    })
+
+    for (const start of missing) {
+      found.set(
+        start,
+        links,
+      )
+    }
+
+    return [...new Set(starts.map(start => found.get(start)))].join('\n')
   }
 }
 

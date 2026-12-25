@@ -3,7 +3,7 @@ import { cp, lstat, mkdir, readdir, readFile, readlink, rename } from 'node:fs/p
 import { basename, dirname, join } from 'node:path'
 import { TitanError } from '#store/errors.ts'
 import { taskRuntimeDir } from '#store/paths.ts'
-import { bytesOf, copyFolder, goesWithItsFolder, linksInto, linksTo } from '#tasks/leftovers.ts'
+import { bytesOf, copyFolder, goesWithItsFolder, linksInto, type LinksTo } from '#tasks/leftovers.ts'
 import { quietRunner } from '#tasks/run-quietly.ts'
 import { changesIn } from '#tasks/unsaved-work.ts'
 import { FROM_COPY, type TaskCopy } from './model.ts'
@@ -138,12 +138,13 @@ async function moveOutWhatProjectLacks({
   )
 }
 
-export async function linksToCopy({ copy }: { copy: TaskCopy }): Promise<string> {
-  return linksTo({
-    folders: [copyFolder({ path: copy.path })],
-    runQuietly: quietRunner(),
-  })
-}
+export const linksToCopy = ({
+  copy,
+  linksTo,
+}: {
+  copy: TaskCopy
+  linksTo: LinksTo
+}): Promise<string> => linksTo({ folders: [copyFolder({ path: copy.path })] })
 
 const linkedNames = ({
   copy,
