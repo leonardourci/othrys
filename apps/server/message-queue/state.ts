@@ -225,7 +225,9 @@ export function nextBatch({ state }: { state: TitanState }): TitanMessage[] | un
 
   const leavesRefusedToNextTry = queue.some(message => waitsForQuota({ message }))
 
-  if (titanQueueHeld({ state }) || state.messageQueue?.handed?.length || leavesRefusedToNextTry || !first) {
+  const held = titanQueueHeld({ state }) || state.messageQueue?.handed?.length || leavesRefusedToNextTry
+
+  if (held || !first) {
     return undefined
   }
 
