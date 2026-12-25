@@ -1,6 +1,7 @@
 import type { Locator, Page } from 'playwright-core'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
+import { remoteComputer } from '../setup/remote-computer.ts'
 import { editSettings } from '../setup/settings-file.ts'
 import { fakeVitals, fakeVitalsProgram } from '../setup/vitals.ts'
 import { holdTurn, MINUTE_MS, minutesFrom, runLongCommand, workedTask } from '../setup/worked-task.ts'
@@ -966,5 +967,77 @@ test(
     ).click()
     await install.waitFor()
     expect(program.installed()).toBeUndefined()
+  },
+)
+
+test(
+  'one click installs on another computer over ssh and shows each step; a refused user name can be typed once, with the line to paste below it',
+  async () => {
+    const here = await fakeVitals()
+    const { usage } = await openMachines({ here })
+    const homelab = await remoteComputer({ port: app.port() })
+    homelab.letInOnly({ user: 'nina' })
+    const release = homelab.holdSsh()
+    await usage.getByRole(
+      'button',
+      { name: 'Add a machine' },
+    ).click()
+    const install = usage.getByRole(
+      'button',
+      { name: 'Install othrys-vitals on homelab' },
+    )
+    const step = usage.locator('[aria-current=step]')
+    await install.click()
+    await step.getByText('Copy the program').waitFor()
+    expect(await install.isDisabled()).toBe(true)
+
+    release()
+    const user = usage.getByRole(
+      'textbox',
+      { name: 'User name on homelab' },
+    )
+    await user.waitFor()
+    await usage.getByText('curl -fsS https://studio.tail1234.ts.net/vitals | sh').waitFor()
+    await usage.getByText('Waiting for homelab').waitFor()
+    expect(await step.count()).toBe(0)
+
+    await user.fill('nina')
+    await user.press('Enter')
+    await usage.getByText('Added').waitFor()
+    expect(await install.count()).toBe(0)
+    expect(await user.count()).toBe(0)
+    await until({
+      what: 'both machines in the list',
+      check: async () => await usage.getByRole(
+        'button',
+        { name: 'Open studio' },
+      ).count() === 2,
+    })
+  },
+)
+
+test(
+  'a problem while installing on another computer stays in its row, and Install tries again',
+  async () => {
+    const here = await fakeVitals()
+    const { usage } = await openMachines({ here })
+    const homelab = await remoteComputer({ port: app.port() })
+    homelab.program.refuse({ why: 'Port 4748 already has an answer.' })
+    await usage.getByRole(
+      'button',
+      { name: 'Add a machine' },
+    ).click()
+    const install = usage.getByRole(
+      'button',
+      { name: 'Install othrys-vitals on homelab' },
+    )
+    await install.click()
+    await usage.getByRole('alert').getByText('Port 4748 already has an answer.')
+      .waitFor()
+
+    homelab.program.accept()
+    await install.click()
+    await usage.getByText('Added').waitFor()
+    expect(await usage.getByRole('alert').count()).toBe(0)
   },
 )
