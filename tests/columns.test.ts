@@ -1,3 +1,4 @@
+// Runs for: apps/server/github, apps/server/projects, apps/server/tasks
 import { fakeGithubTools } from './setup/github.ts'
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'

@@ -1,3 +1,5 @@
+// Runs for: apps/web/src/chat
+// Holds: in Chromium and WebKit, the selection bar handles touch and the pill handles mouse input at desktop and phone widths. The touch bar keeps the passage when the selection drops until a tap lands elsewhere. Opening a comment focuses its editor and places the caret inside. Chromium also checks that adding and removing comments leaves the stylesheets unchanged, and removing one clears its highlight while preserving the remaining quote.
 import { beforeAll, expect, test } from 'vitest'
 import type { Locator, Page } from 'playwright-core'
 import { startOthrys, type Othrys } from '../setup/othrys.ts'

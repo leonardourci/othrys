@@ -1,3 +1,4 @@
+// Runs for: apps/server/core, apps/server/diagnostics
 import { expect, test, vi } from 'vitest'
 import { emptyTitan } from '#core/reducer.ts'
 import type { Writer } from '#core/writer.ts'

@@ -1,3 +1,4 @@
+// Runs for: scripts/ci/share-machines.ts
 import { expect, test } from 'vitest'
 import { mainWaits, planApprovals, type Jobs, type Run } from '../scripts/ci/share-machines.ts'
 

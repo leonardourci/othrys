@@ -24,7 +24,7 @@ const keepUnsaved = ({ text }: { text?: string }) => {
   unsaved = text
   markUnfinished({
     owner: SETTINGS_TEXT,
-    finished: true,
+    finished: text === undefined,
   })
 }
 

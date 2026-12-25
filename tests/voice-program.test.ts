@@ -1,3 +1,4 @@
+// Runs for: apps/server/cli/version-name.ts, apps/server/programs, apps/server/voice, apps/web/src/voice, scripts/voice, voice-server
 import { createHash } from 'node:crypto'
 import { createServer } from 'node:http'
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'

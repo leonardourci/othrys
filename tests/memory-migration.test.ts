@@ -1,3 +1,5 @@
+// Runs for: apps/server/memory, apps/server/preferences, apps/web/src/memory
+// Holds: `pnpm migrate-memory-files` folding the old owner, polis, project and Titan memory logs into Markdown files, and leaving existing files alone.
 import { memoryFilePath } from './setup/memory-path.ts'
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'

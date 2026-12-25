@@ -1,3 +1,4 @@
+// Runs for: apps/server/poleis, apps/web/src/chat
 import { beforeAll, expect, test } from 'vitest'
 import { startOthrys, type Othrys } from '../setup/othrys.ts'
 import { editSettings } from '../setup/settings-file.ts'

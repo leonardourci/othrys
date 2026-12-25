@@ -1,3 +1,4 @@
+// Runs for: apps/server/agents, apps/server/hooks, apps/server/setup/integrations-cli.ts, apps/server/store
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'

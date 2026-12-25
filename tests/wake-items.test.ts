@@ -1,3 +1,4 @@
+// Runs for: apps/server/titan
 import { appendFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'

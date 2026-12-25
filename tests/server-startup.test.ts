@@ -1,3 +1,4 @@
+// Runs for: apps/server/cli/version.ts, apps/server/core, apps/server/upgrade
 import * as processIdentity from '#store/process-identity.ts'
 import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'

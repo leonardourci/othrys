@@ -1,3 +1,4 @@
+// Runs for: apps/server/agents, apps/server/github, apps/server/hooks, apps/server/setup/integrations-cli.ts
 import { fakeGithubTools } from './setup/github.ts'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync } from 'node:fs'

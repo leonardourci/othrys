@@ -1,3 +1,4 @@
+// Runs for: apps/server/cli/version-name.ts, apps/server/programs, apps/server/voice, apps/web/src/voice, scripts/voice, voice-server
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

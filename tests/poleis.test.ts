@@ -1,3 +1,5 @@
+// Runs for: apps/hook, apps/server/memory, apps/server/poleis, apps/web/src/poleis
+// Holds: which accounts a start may use: the folder's polis, worktrees and copies, and `--once`; a project attached to several poleis and the task that stays in the polis it started in; the hook that keeps a session out of another polis's files; the start that splits the archive per polis; and `othrys polis`, which makes, changes, renames and removes a polis, attaches a project to it and takes it off, and refuses what `settings.json` would refuse.
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'

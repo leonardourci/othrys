@@ -1274,6 +1274,7 @@ export function createHost({
 
     for (const { id = '' } of cleared) {
       entry?.carried.delete(id)
+      entry?.untaken.delete(id)
     }
 
     turns.cancel()

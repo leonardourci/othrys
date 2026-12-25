@@ -1,3 +1,5 @@
+// Runs for: apps/server/memory, apps/server/titan, skills
+// Holds: where an inscribe pass's sweep starts, that plain `/compact`, high context usage and agent changes leave inscribe alone, that `/inscribe-compact` holds later messages and compacts only after its pass succeeds, and that a request the agent refused, or one a Stop or a restart cut, lets them through.
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'

@@ -34,6 +34,7 @@ import { log, setLogMode, startPageLog, takeFrames } from '#web-app/log.ts'
 import { pendingTitan } from './pending-state.ts'
 import { shouldReload } from '#web-app/view.ts'
 import { hasUnfinished } from '#web-shared/unfinished.ts'
+import { newerVersionWaits } from '#web-shared/newer-version.ts'
 import { shareUnchangedBranches } from '#web-shared/stable.ts'
 
 const HEARTBEAT_INTERVAL_MS = 3_000
@@ -52,12 +53,15 @@ const PERMANENT_SCOPE_ERRORS = new Set([
 ])
 
 const RELOAD_RETRY_MS = 1000
+// Most waits end with the next save, too soon for a notice to be read.
+const RETRIES_BEFORE_NOTICE = 3
 
 // A name field saves only when the owner leaves it.
 const typingInField = () => {
   const field = document.activeElement
 
   return field instanceof HTMLTextAreaElement && field.value !== ''
+    && field.getAttribute('aria-multiline') === 'false'
 }
 
 const inOutbox = ({ request }: { request: Request }) => request.name === 'titan-agent'
@@ -1119,8 +1123,15 @@ export function createTitanConnection() {
       return true
     }
 
+    let retries = 0
     reloadTimer ??= setInterval(
-      reloadForBuild,
+      () => {
+        retries += 1
+
+        if (!reloadForBuild() && retries === RETRIES_BEFORE_NOTICE) {
+          newerVersionWaits()
+        }
+      },
       RELOAD_RETRY_MS,
     )
 

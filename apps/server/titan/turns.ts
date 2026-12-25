@@ -1525,6 +1525,7 @@ export function createTitanTurns({
       }
 
       armWake()
+      messageQueue.releaseSoon()
     },
   })
 

@@ -1,3 +1,4 @@
+// Runs for: apps/server/pauses, apps/server/usage, apps/server/workers, apps/web/src/tasks
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeAll, expect, onTestFinished, test, vi } from 'vitest'

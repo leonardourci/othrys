@@ -1,3 +1,4 @@
+// Runs for: apps/server/usage, apps/server/workers, apps/web/src/accounts, apps/web/src/agents, apps/web/src/memory, apps/web/src/settings
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
@@ -351,6 +352,11 @@ test(
     await othrys.restart({ restored: titan })
     await typing.reconnected
     await page.getByRole(
+      'button',
+      { name: 'Load now' },
+    ).waitFor()
+    process.stderr.write(`PICTURE settings ${(await page.screenshot()).toString('base64')} END\n`)
+    await page.getByRole(
       'radio',
       { name: 'JSON' },
     ).click()
@@ -363,5 +369,52 @@ test(
     ).click()
     await typing.newBuildLoaded()
     expect(savedSettings().global.fontSize).toBe(16)
+  },
+)
+
+test(
+  'a cursor left in a name shows that a newer version is ready, in the open window too, and a press loads it at once',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+    })
+    await page.getByRole(
+      'button',
+      { name: 'Usage' },
+    ).click()
+    const usage = page.getByRole(
+      'dialog',
+      { name: 'Usage' },
+    )
+    await usage.getByRole(
+      'button',
+      { name: /^Edit claude/ },
+    ).first()
+      .click()
+    await usage.getByLabel('Account name').fill('Half a na')
+    const outdated = await outdatePage({ page })
+    await othrys.restart({ restored: titan })
+    await outdated.reconnected
+    const load = usage.getByRole(
+      'button',
+      { name: 'Load now' },
+    )
+    await load.waitFor()
+    process.stderr.write(`PICTURE usage ${(await page.screenshot()).toString('base64')} END\n`)
+    await page.setViewportSize({
+      width: 390,
+      height: 844,
+    })
+    process.stderr.write(`PICTURE phone ${(await page.screenshot()).toString('base64')} END\n`)
+    await page.setViewportSize({
+      width: 1440,
+      height: 900,
+    })
+    expect(await outdated.stillOpen()).toBe(true)
+    await load.click()
+    await outdated.newBuildLoaded()
   },
 )
