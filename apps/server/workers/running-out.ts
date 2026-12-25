@@ -11,17 +11,13 @@ import { accountOut } from './account-waits.ts'
 import { accountStanding, agentsOnAccounts, sparesRoom } from './account-room.ts'
 import { countAgentUse } from './agent-use.ts'
 import { effectiveDispatch, loginFolder } from './dispatch-config.ts'
-import { quotaResetTime, windowWords } from './quota-state.ts'
+import { quotaResetTime, RUNS_OUT_ID_PREFIX, windowWords } from './quota-state.ts'
 import { workersOn } from './quota-warning.ts'
 
-const RUNS_OUT_ID_PREFIX = 'quota-runs-out:'
 const TELL_AHEAD_MS = 5 * 60 * 60_000
 const RESET_STEP_MS = 10 * 60_000
 
 const MIN_PERCENT_USED_TO_TELL = 10
-
-export const runsOutNote = ({ note: { id } }: { note: { id: string } }): boolean =>
-  id.startsWith(RUNS_OUT_ID_PREFIX)
 
 type EmptyingWindow = QuotaWindow & {
   emptyAt: string
