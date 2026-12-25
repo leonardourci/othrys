@@ -8,6 +8,7 @@ import { agentAccounts, readSettingsFile, updateSettingsFile, type SettingsDocum
 import { issuesText } from '#settings/schema-check.ts'
 import { TitanError } from '#store/errors.ts'
 import { poleisIssues } from './check.ts'
+import { withFirstPoleis } from './from-orders.ts'
 import { POLIS_COLORS, POLIS_ICONS } from './looks.ts'
 import { poleisOfProject } from './rule.ts'
 import type { Polis } from './schema.ts'
@@ -79,7 +80,7 @@ function writePoleisOncePerEventId({
   const changed = isRepeat ? [] : updateSettingsFile({
     meta,
     ifRevision,
-    update,
+    update: ({ document }) => update({ document: withFirstPoleis({ document }) }),
   }).changed
 
   if (meta.id !== undefined) {

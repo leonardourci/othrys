@@ -373,3 +373,48 @@ export function withPoleis<Document extends OldSettings>({
 
   return next
 }
+
+// A home without poleis sets no limits, so each polis its Titans name starts with every account they may use today.
+export function withFirstPoleis({ document }: { document: SettingsDocument }): SettingsDocument {
+  if (document.poleis) {
+    return document
+  }
+
+  const names = new Set([
+    DEFAULT_POLIS,
+    ...Object.values(document.titans).map(titan => titan.polis ?? DEFAULT_POLIS),
+  ])
+  const allowed = pickedAccounts({
+    document,
+    uses: [],
+  })
+  const poleis = Object.fromEntries([...names].map(name => [
+    name,
+    {
+      folders: [],
+      accounts: allowed,
+    },
+  ]))
+  const accounts = registerOwnLogins({
+    accounts: document.accounts ?? {},
+    poleis,
+  })
+  const usable = accountsOf({
+    document: {
+      ...document,
+      accounts,
+    },
+  })
+
+  return {
+    ...document,
+    accounts,
+    poleis: Object.fromEntries(Object.keys(poleis).map(name => [
+      name,
+      {
+        folders: [],
+        accounts: allowed.filter(account => usable[account]),
+      },
+    ])),
+  }
+}
