@@ -440,10 +440,10 @@ const nextMessageArrives = async ({ titan }: { titan: Titan }) => {
   })
 }
 
-const commandFailure = ({ titan }: { titan: Titan }) => {
+const lastCommand = ({ titan }: { titan: Titan }) => {
   const { titanMessages } = loadTitan({ titanId: titan.id }).state
 
-  return titanMessages?.findLast(message => message.text === '/inscribe-compact')?.failure
+  return titanMessages?.findLast(message => message.text === '/inscribe-compact')
 }
 
 test(
@@ -473,12 +473,12 @@ test(
       }),
     })
     await nextMessageArrives({ titan })
-    expect(commandFailure({ titan })).toContain('did not compact')
+    expect(lastCommand({ titan })?.failure).toContain('did not compact')
   },
 )
 
 test(
-  'an /inscribe-compact stopped before Titan took its request fails, and the next message reaches Titan',
+  'an /inscribe-compact stopped before Titan took its request is taken back, and the next message reaches Titan',
   async () => {
     const titan = await othrys.titan()
     const session = await titan.chat({ text: 'Plan the shelves' })
@@ -510,7 +510,50 @@ test(
       session,
       ask: COMMAND_ASK,
     })).toBe(0)
-    expect(commandFailure({ titan })).toContain('did not compact')
+    expect(lastCommand({ titan })?.stopped).toBe(true)
+  },
+)
+
+test(
+  'Stop takes back an /inscribe-compact that waits for the running turn, and the message behind it',
+  async () => {
+    const titan = await othrys.titan()
+    const session = await titan.chat({ text: 'Open the granary' })
+    await idle({ titan })
+    othrys.claude.plan({
+      titan: titan.id,
+      text: 'Weigh the grain',
+      hold: true,
+    })
+    await titan.chat({ text: 'Weigh the grain' })
+    await send({
+      titan,
+      text: '/inscribe-compact',
+    })
+    await send({
+      titan,
+      text: 'Then sweep the floor',
+    })
+    await until({
+      what: 'both to wait',
+      check: () => queue({ titan })?.compactInputs.length === 2,
+    })
+    await titan.owner({
+      args: [
+        'titan',
+        'stop',
+      ],
+    })
+    await nextMessageArrives({ titan })
+    expect(asked({
+      session,
+      ask: COMMAND_ASK,
+    })).toBe(0)
+    expect(titanHeard({
+      titan,
+      text: 'Then sweep the floor',
+    })).toBe(false)
+    expect(lastCommand({ titan })?.stopped).toBe(true)
   },
 )
 
@@ -550,7 +593,7 @@ test(
         0,
       )
     expect(requests).toBe(2)
-    expect(commandFailure({ titan })).toContain('did not compact')
+    expect(lastCommand({ titan })?.failure).toContain('did not compact')
   },
 )
 

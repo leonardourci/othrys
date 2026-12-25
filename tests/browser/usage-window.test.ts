@@ -505,6 +505,76 @@ test(
 )
 
 test(
+  'a model of a level keeps its mode, effort and fast mode when its account changes and when another level gets it',
+  async () => {
+    const titan = await app.titan()
+    const model = {
+      harness: 'claude' as const,
+      model: 'opus',
+      mode: 'plan',
+      effort: 'high',
+      fast: true,
+    }
+    await applyLevels({
+      titan,
+      levels: {
+        hard: {
+          models: [
+            {
+              ...model,
+              account: 'claude:test',
+            },
+          ],
+        },
+        simple: { models: [{ harness: 'codex' }] },
+      },
+    })
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+    })
+    onTestFinished(() => page.close())
+    await page.getByRole(
+      'button',
+      { name: 'Usage' },
+    ).click()
+    const chip = page.getByRole(
+      'dialog',
+      { name: 'Usage' },
+    ).locator('[data-level="hard"]')
+      .getByRole(
+        'button',
+        { name: /^opus on claude:test: account, levels and order/ },
+      )
+    const models = async ({ level }: { level: 'hard' | 'simple' }) =>
+      (await levelsDocument({ titan })).document.levels[level]!.models
+
+    await chip.click()
+    await page.getByRole(
+      'button',
+      { name: 'First free in the polis' },
+    ).click()
+    await until({
+      what: 'the model without a fixed account',
+      check: async () => (await models({ level: 'hard' })).every(entry => entry.account === undefined),
+    })
+    expect(await models({ level: 'hard' })).toEqual([model])
+
+    await chip.click()
+    await page.getByRole(
+      'button',
+      { name: /^Level simple/ },
+    ).click()
+    await until({
+      what: 'the model in the other level',
+      check: async () => (await models({ level: 'simple' })).length === 2,
+    })
+    expect((await models({ level: 'simple' }))[1]).toEqual(model)
+  },
+)
+
+test(
   'Models opens again as it was without asking the server anything, and a new limit shows in every open window',
   async () => {
     const titan = await app.titan()

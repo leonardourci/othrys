@@ -500,6 +500,10 @@ export function createTitanTurns({
       })
     }
 
+    if (loadTitan({ titanId }).state.titanMessages?.find(message => message.id === id)?.stopped) {
+      return { state: 'cancelled' }
+    }
+
     if (ownerActor({ actor }) && !release && waitsForInscribe({
       id,
       text,
@@ -573,11 +577,6 @@ export function createTitanTurns({
     }
 
     const queuedState = loadTitan({ titanId }).state
-
-    if (queuedState.titanMessages?.find(message => message.id === id)?.stopped) {
-      return Promise.resolve({ state: 'cancelled' })
-    }
-
     const mayKeepLastAgent = !ownerActor({ actor }) && !startsFromSummary({ state: queuedState })
     const lastAgent = mayKeepLastAgent && queuedState.titanAgent ? withAccount({
       state: queuedState,
