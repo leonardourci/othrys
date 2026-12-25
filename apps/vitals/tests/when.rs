@@ -21,10 +21,6 @@ fn job() {
     let Ok(name) = env::var("JOB") else {
         return;
     };
-    thread::spawn(|| {
-        thread::sleep(LONGEST_JOB);
-        std::process::exit(9);
-    });
     let folder = PathBuf::from(env::var("JOB_FOLDER").unwrap());
     let number = |name: &str| {
         env::var(name)
@@ -42,6 +38,11 @@ fn job() {
             .unwrap();
     };
     let memory = vec![1_u8; number("JOB_BYTES").unwrap_or_default() as usize];
+    // Counted from here, because a slow computer takes a minute to fill its memory.
+    thread::spawn(|| {
+        thread::sleep(LONGEST_JOB);
+        std::process::exit(9);
+    });
     for _ in 0..number("JOB_CORES").unwrap_or_default() as usize {
         thread::spawn(|| loop {
             std::hint::spin_loop();
@@ -519,9 +520,9 @@ fn two_real_jobs_that_fit_run_together() {
 fn two_real_jobs_that_do_not_fit_run_one_after_the_other() {
     let computer = Computer::watched();
     let free = gigabytes_free(&computer);
-    let first = filling(&computer, "first", free * 0.9, free * 0.5);
+    let first = filling(&computer, "first", free * 0.9, free * 0.3);
     computer.until_noted("start first");
-    let second = filling(&computer, "second", free * 0.9, free * 0.5);
+    let second = filling(&computer, "second", free * 0.9, free * 0.3);
     thread::sleep(Duration::from_secs(20));
     assert_eq!(computer.notes(), ["start first"]);
     assert_eq!(computer.line()["waiting"][0]["waitsFor"], "memory");
