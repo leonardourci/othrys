@@ -151,7 +151,7 @@ test(
             server.onMessage(message => {
               const { id } = JSON.parse(String(message)) as { id?: string }
 
-              const formCompletionRead = id !== undefined && postSaveReads.indexOf(id) > 0
+              const formCompletionRead = id !== undefined && postSaveReads.includes(id)
 
               if (formCompletionRead) {
                 held.push(() => socket.send(message))
@@ -220,6 +220,13 @@ test(
     }
 
     await row.waitFor({ state: 'detached' })
+    // KEEP: a second save would be sent only after the held read is answered; the sign-in command of a reopened form is answered after anything already sent.
+    await usage.getByRole(
+      'button',
+      { name: 'Add account' },
+    ).click()
+    await row.getByLabel('Home folder').fill(folder)
+    await row.getByText(`CLAUDE_CONFIG_DIR=${folder} claude auth login`).waitFor()
     expect(saves).toBe(1)
     expect(await added()).toHaveLength(1)
   },
