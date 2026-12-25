@@ -1,7 +1,8 @@
-import { readFileSync, realpathSync } from 'node:fs'
-import { basename, dirname, extname, join } from 'node:path'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { basename, dirname, extname, join, relative, sep } from 'node:path'
 import { titanIds } from '#core/home-migration.ts'
 import { loadTitan } from '#core/store.ts'
+import { drawingFile } from '#drawings/files.ts'
 import { DEFAULT_POLIS } from '#memory/owner-polis.ts'
 import { poleisOfProject } from '#poleis/poleis.service.ts'
 import { projectFolderName } from '#projects/folder-name.ts'
@@ -25,12 +26,20 @@ export interface DocumentEntry extends Partial<Found> {
   titan?: string
   project?: string
   date: string
+  drawing?: {
+    titan: string
+    task: string
+    name: string
+  }
 }
 
-interface Listed extends DocumentEntry {
+interface Filed extends DocumentEntry {
   key: string
-  titanName?: string
   changed: number
+}
+
+interface Listed extends Filed {
+  titanName?: string
   poleis: string[]
 }
 
@@ -111,14 +120,96 @@ const isListed = ({
 
 const namesNobody = ({ head }: DocumentFile) => !head.titan && !head.project
 
+const dayOf = ({ time }: { time: number }) => new Date(time).toISOString()
+  .slice(
+    0,
+    10,
+  )
+
+function* drawingSteps(): Generator<void, Filed[]> {
+  const home = othrysHome()
+  const found: Filed[] = []
+
+  for (const titan of titanIds()) {
+    for (const card of Object.values(loadTitan({ titanId: titan }).state.cards)) {
+      for (const {
+        name,
+        title,
+        versions,
+      } of card.drawings ?? []) {
+        const {
+          digest,
+          at,
+        } = versions.at(-1)!
+        const path = drawingFile({
+          home,
+          place: {
+            titan,
+            task: card.id,
+            name,
+            digest,
+          },
+        })
+        const changed = Date.parse(at)
+
+        if (existsSync(path)) {
+          found.push({
+            file: relative(
+              home,
+              path,
+            ).split(sep)
+              .join('/'),
+            key: digest,
+            title,
+            titan,
+            project: card.project ?? undefined,
+            date: dayOf({ time: changed }),
+            changed,
+            drawing: {
+              titan,
+              task: card.id,
+              name,
+            },
+          })
+        }
+      }
+
+      yield
+    }
+  }
+
+  return found
+}
+
 function* listedSteps(): Generator<void, Listed[]> {
-  const all = yield* documentFileSteps()
-  const files = all.filter(isListed)
+  const files = (yield* documentFileSteps()).filter(isListed)
   const needsNaming = files.some(namesNobody)
   const naming = needsNaming ? yield* titansNamingDocuments() : undefined
+  const documents = files.map((entry): Filed => {
+    const {
+      file,
+      key,
+      changed,
+      head,
+    } = entry
+
+    return {
+      file,
+      key,
+      title: head.title ?? basename(file),
+      titan: namesNobody(entry) ? naming?.get(file) : head.titan,
+      project: head.project,
+      date: head.date ?? dayOf({ time: changed }),
+      changed,
+    }
+  })
+  const all = [
+    ...documents,
+    ...yield* drawingSteps(),
+  ]
   const { document } = readSettingsFile()
   const poleis = Object.keys(document.poleis ?? {})
-  const projects = [...new Set(files.flatMap(({ head }) => head.project ?? []))]
+  const projects = [...new Set(all.flatMap(({ project }) => project ?? []))]
   const ofProjects = new Map(projects.map(project => [
     project,
     poleisOfNamedProject({
@@ -127,35 +218,22 @@ function* listedSteps(): Generator<void, Listed[]> {
     }),
   ]))
 
-  return files.map(entry => {
+  return all.map(entry => {
     const {
-      file,
-      key,
-      changed,
-      head,
+      titan,
+      project,
     } = entry
-    const titan = namesNobody(entry) ? naming?.get(file) : head.titan
     const named = titan ? settingsOfTitan({
       document,
       titan,
     }) : undefined
     const ofTitan = named && (named.polis ?? DEFAULT_POLIS)
-    const ofProject = head.project ? ofProjects.get(head.project) ?? [] : []
+    const ofProject = project ? ofProjects.get(project) ?? [] : []
     const belongs = ofTitan ? [ofTitan] : ofProject
 
     return {
-      file,
-      key,
-      title: head.title ?? basename(file),
-      titan,
+      ...entry,
       titanName: named?.name ?? titan,
-      project: head.project,
-      date: head.date ?? new Date(changed).toISOString()
-        .slice(
-          0,
-          10,
-        ),
-      changed,
       poleis: belongs.filter(polis => poleis.includes(polis)),
     }
   })
@@ -202,6 +280,7 @@ export async function listDocuments({
       titan,
       project,
       date,
+      drawing,
       titleRanges,
       excerpt,
     }) => ({
@@ -210,6 +289,7 @@ export async function listDocuments({
       titan,
       project,
       date,
+      drawing,
       titleRanges,
       excerpt,
     })),
