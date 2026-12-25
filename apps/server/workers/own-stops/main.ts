@@ -5,8 +5,7 @@ import { basename } from 'node:path'
 
 const LISTING_BYTES = 64 * 1024 * 1024
 const SHOWN = 5
-// Linux keeps only this much of a program's name.
-const LINUX_NAME_LENGTH = 15
+const LINUX_KEPT_NAME_LENGTH = 15
 const NO_MATCH = 1
 const FAILED = 3
 
@@ -279,7 +278,7 @@ function killallSearches({ rest }: { rest: string[] }): string[][] {
       ]
     }
 
-    return linux && name.length > LINUX_NAME_LENGTH ? [
+    return linux && name.length > LINUX_KEPT_NAME_LENGTH ? [
       ...options,
       '-f',
       `^([^ ]*/)?${pattern}( |$)`,
@@ -372,12 +371,11 @@ function stopProcesses({ agent }: { agent?: string }): number {
     : [rest.filter(arg => arg !== '-e' && arg !== '--echo')]
   const found = [...new Set(searches.flatMap(search => pgrepMatches({ search })))]
   const rows = processes()
-  // Stopping what runs this command would cut the agent's own turn.
-  const callers = new Set(ancestry({
+  const sparedCallers = new Set(ancestry({
     rows,
     pid: process.pid,
   }))
-  const matched = found.filter(pid => rows.has(pid) && !callers.has(pid))
+  const matched = found.filter(pid => rows.has(pid) && !sparedCallers.has(pid))
   const own = agent === undefined ? [] : matched.filter(pid => startedBy({
     rows,
     pid,

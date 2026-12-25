@@ -30,7 +30,6 @@ const COMMANDS = {
   tmux: markSessions,
 }
 
-// Agents have this folder first in PATH.
 export function ownStopsFolder(): string {
   const folder = join(
     othrysHome(),
