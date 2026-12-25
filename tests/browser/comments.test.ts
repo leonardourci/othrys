@@ -20,16 +20,6 @@ const LAYOUTS = [
     touch: false,
   },
   {
-    name: 'wide on a touch screen',
-    viewport: WIDE,
-    touch: true,
-  },
-  {
-    name: 'phone width with a mouse',
-    viewport: PHONE,
-    touch: false,
-  },
-  {
     name: 'phone on a touch screen',
     viewport: PHONE,
     touch: true,

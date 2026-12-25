@@ -225,14 +225,22 @@ export function recordPause({
       ...cards.map(card => card.id),
     ]),
   ]
-  const project = 'project' in scope ? `: ${projectNamed({
+  const project = 'project' in scope ? projectNamed({
     state: writer.state,
     folder: scope.project,
-  })}` : ''
+  }) : undefined
+  const paused = 'task' in scope ? 'this task' : project
+  const subject = project ? `: ${project}` : ''
+
+  const divider = () => {
+    if (paused && !ask) {
+      return `${by === 'Othrys' ? by : 'You'} ${resume ? 'resumed' : 'paused'} ${paused}`
+    }
+
+    return resume ? `Resumed${subject}` : stopNotice({ subject })
+  }
 
   for (const task of chats) {
-    const subject = task === TITAN_CARD ? project : ''
-    const text = resume ? `Resumed${subject}` : stopNotice({ subject })
     applyDecision({
       writer,
       decision: titanEvent({
@@ -248,7 +256,7 @@ export function recordPause({
           data: {
             action: 'worker',
             kind: 'divider',
-            text,
+            text: divider(),
             titan: writer.state.config?.titan.id ?? 'default',
             ...(task === TITAN_CARD ? {} : { task }),
           },

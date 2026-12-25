@@ -43,13 +43,14 @@ export const REMOVING = /\.[a-f0-9-]{36}\.removing$/
 const KIB = 1024
 const OUTSIDE_GIT = 'fatal: not a git repository (or any'
 
-export type LeftoverKind = 'packages' | 'build' | 'cache' | 'python environment' | 'clone' | 'temp files' | 'cut-off cleanup'
+type LeftoverKind = 'packages' | 'build' | 'cache' | 'python environment' | 'clone' | 'temp files' | 'cut-off cleanup'
 
 export interface Leftover {
   path: string
   kind: LeftoverKind
   bytes: number
   keep?: string
+  checkouts: string[]
 }
 
 export interface TaskFolder {
@@ -65,7 +66,14 @@ const isDirectory = ({ path }: { path: string }) => lstatSync(
   { throwIfNoEntry: false },
 )?.isDirectory() === true
 
-export function runtimeFolder({ task }: { task: string }): TaskFolder {
+export const isClone = ({ path }: { path: string }): boolean => isDirectory({
+  path: join(
+    path,
+    '.git',
+  ),
+})
+
+function runtimeFolder({ task }: { task: string }): TaskFolder {
   const path = taskRuntimeDir({ task })
 
   return {
@@ -235,16 +243,16 @@ function kindOf({ path }: { path: string }): LeftoverKind | undefined {
     return 'python environment'
   }
 
-  if (BUILDS.includes(name)) {
-    return 'build'
-  }
-
   const marked = existsSync(join(
     path,
     CACHE_MARK,
   ))
 
-  return marked && isCache({ path }) ? 'cache' : undefined
+  if (marked && isCache({ path })) {
+    return 'cache'
+  }
+
+  return BUILDS.includes(name) ? 'build' : undefined
 }
 
 const RELEASE_REASON = 'it holds a phone app\'s release files'
@@ -547,7 +555,15 @@ export async function leftoversIn({
       mayGo,
     })
 
-  const tempReason = async ({ path }: { path: string }) => {
+  const tempReason = async ({
+    path,
+    checkouts,
+    bare,
+  }: {
+    path: string
+    checkouts: string[]
+    bare: boolean
+  }) => {
     if (linked({
       folder,
       path,
@@ -556,14 +572,6 @@ export async function leftoversIn({
     })) {
       return 'a card or document links to it'
     }
-
-    const {
-      checkouts,
-      bare,
-    } = await checkoutsIn({
-      path,
-      runQuietly,
-    })
 
     if (bare) {
       return 'it holds a git repository without a checkout'
@@ -595,10 +603,22 @@ export async function leftoversIn({
         folder.path,
         name,
       )
+      const {
+        checkouts,
+        bare,
+      } = await checkoutsIn({
+        path,
+        runQuietly,
+      })
       items.push({
         path,
         kind: 'temp files',
-        keep: await tempReason({ path }),
+        checkouts,
+        keep: await tempReason({
+          path,
+          checkouts,
+          bare,
+        }),
       })
     }
 
@@ -628,6 +648,7 @@ export async function leftoversIn({
       items.push({
         path,
         kind: 'cut-off cleanup',
+        checkouts: [],
       })
       continue
     }
@@ -638,6 +659,7 @@ export async function leftoversIn({
       items.push({
         path,
         kind,
+        checkouts: [],
         keep: await reasonToKeep({
           folder,
           path,
@@ -646,15 +668,11 @@ export async function leftoversIn({
           runQuietly,
         }),
       })
-    } else if (isDirectory({
-      path: join(
-        path,
-        '.git',
-      ),
-    })) {
+    } else if (isClone({ path })) {
       items.push({
         path,
         kind: 'clone',
+        checkouts: [path],
         keep: await cloneReason({ path }),
       })
     }

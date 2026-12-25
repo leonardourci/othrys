@@ -879,31 +879,66 @@ export const nativeJson = <Value>({ value }: { value: Value }): Value => plainJs
   }) as Value,
 })
 
+const sessionIn = ({
+  state,
+  session,
+  task,
+}: {
+  state: TitanState
+  session: AgentSession
+  task?: string
+}): boolean => {
+  const owner = session.taskId ?? session.originCardId
+
+  return task === undefined ? owner === TITAN_CARD || !state.cards[owner] : owner === task
+}
+
 export function projectNative({
   state,
+  omitSameAs,
   task,
   ids = new NativePositions({ entries: Object.entries(state.eventIds) }),
 }: {
   state: TitanState
+  omitSameAs?: TitanState
   task?: string
   ids?: NativePositions
 }): NativeState {
-  const card = state.cards[task ?? TITAN_CARD]
+  const id = task ?? TITAN_CARD
+  const card = state.cards[id]
+  const sameSession = ({
+    key,
+    session,
+  }: {
+    key: string
+    session: AgentSession
+  }): boolean => omitSameAs !== undefined && omitSameAs.sessions?.[key] === session && sessionIn({
+    state: omitSameAs,
+    session,
+    task,
+  })
   const sessions = Object.fromEntries(Object.entries(state.sessions ?? {}).filter(([
-    , session,
-  ]) => {
-    const owner = session.taskId ?? session.originCardId
-
-    return task === undefined ? owner === TITAN_CARD || !state.cards[owner] : owner === task
-  }))
+    key,
+    session,
+  ]) => sessionIn({
+    state,
+    session,
+    task,
+  }) && !sameSession({
+    key,
+    session,
+  })))
   const projected: NativeState = { sessions }
 
-  if (card) {
+  if (card && card !== omitSameAs?.cards[id]) {
     projected.card = card
   }
 
   if (task === undefined) {
-    const fields = Object.entries(state).filter(([key]) => !METADATA.has(key))
+    const fields = Object.entries(state).filter(([
+      key,
+      value,
+    ]) => !METADATA.has(key) && !(omitSameAs && omitSameAs[key as keyof TitanState] === value))
     projected.fields = Object.fromEntries(fields)
   }
 
@@ -1089,16 +1124,19 @@ export function nativeFact({
     change: nativeDecisionChanges({
       before: projectNative({
         state: before,
+        omitSameAs: after,
         task,
         ids,
       }),
       after: projectNative({
         state: after,
+        omitSameAs: before,
         task,
         ids,
       }),
       basis: basis ?? projectNative({
         state: before,
+        omitSameAs: after,
         task,
         ids,
       }),

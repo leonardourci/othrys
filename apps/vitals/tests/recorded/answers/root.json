@@ -1,6 +1,7 @@
 {
   "program": "othrys-vitals",
   "version": "0.1.0",
+  "sharedAt": [],
   "addresses": [
     "GET /v1/now",
     "GET /v1/day",

@@ -1,4 +1,4 @@
-import { requireMayRun, mayRun } from '#pauses/gate.ts'
+import { requireNotPaused, mayRun } from '#pauses/gate.ts'
 import { createPauseControl } from '#pauses/runtime.ts'
 import { watchAccountQuota } from '#workers/account-waits.ts'
 import { quotaNoticesPending, recordQuotaNotices } from '#workers/quota-observation.ts'
@@ -690,11 +690,9 @@ export function createHost({
       // eslint-disable-next-line othrys/object-params -- the provider owns open's options, which pass through whole.
       open: async options => {
         const current = loadTitan({ titanId }).state
-        requireMayRun({
+        requireNotPaused({
           state: current,
           card: taskId ? current.cards[taskId] : undefined,
-          account: options.account ?? options.agent?.account ?? null,
-          inputs: taskId ? undefined : [],
         })
         const opening = performance.now()
         const ids: Parameters<typeof watchAgent>[0]['ids'] = {
@@ -794,15 +792,12 @@ export function createHost({
         if (!mayRun({
           state: latest,
           card: taskId ? latest.cards[taskId] : undefined,
-          account: options.account ?? options.agent?.account ?? null,
-          inputs: taskId ? undefined : [],
+          account: null,
         })) {
           session.close()
-          requireMayRun({
+          requireNotPaused({
             state: latest,
             card: taskId ? latest.cards[taskId] : undefined,
-            account: options.account ?? options.agent?.account ?? null,
-            inputs: taskId ? undefined : [],
           })
         }
 
@@ -1408,6 +1403,7 @@ export function createHost({
     host: () => host,
     stopHelper: () => helper.pause(),
     trackedTools: () => trackedTaskTools({ titanId }),
+    interrupt,
   })
   const unwatchQuota = watchAccountQuota({ changed })
 
@@ -1782,7 +1778,12 @@ export function createHost({
         messageQueue.reconcile({ state: loadTitan({ titanId }).state })
       }
 
-      if (mayRun({ state })) {
+      const paused = !mayRun({
+        state,
+        account: null,
+      })
+
+      if (!paused) {
         await syncCompactions({ state })
       }
 

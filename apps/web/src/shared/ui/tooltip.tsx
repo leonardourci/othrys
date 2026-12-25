@@ -44,6 +44,7 @@ export function Tooltip({
 }) {
   const id = useId()
   const anchor = useRef<HTMLElement>(null)
+  const anchorPlace = useRef<DOMRect>(null)
   const panel = useRef<HTMLSpanElement>(null)
   const dismissal = useRef<AbortController | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -83,8 +84,10 @@ export function Tooltip({
     )
   }
 
-  const hideOnScroll = (event: Event) => {
-    if (!(event.target instanceof Node) || !panel.current?.contains(event.target)) {
+  const hideWhenMoved = () => {
+    const place = anchor.current?.getBoundingClientRect()
+
+    if (place?.left !== anchorPlace.current?.left || place?.top !== anchorPlace.current?.top) {
       hide()
     }
   }
@@ -110,6 +113,7 @@ export function Tooltip({
     }
 
     anchor.current = currentTarget
+    anchorPlace.current = currentTarget.getBoundingClientRect()
 
     if (!dismissal.current) {
       const controller = new AbortController()
@@ -135,7 +139,7 @@ export function Tooltip({
       )
       document.addEventListener(
         'scroll',
-        hideOnScroll,
+        hideWhenMoved,
         {
           capture: true,
           signal: controller.signal,
