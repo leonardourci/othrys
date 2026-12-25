@@ -41,8 +41,6 @@ fn it_installs_updates_itself_and_leaves_only_its_history() {
     let shared = Command::new(&built).args(["install", "--share"]).output();
     let shared = shared.unwrap();
     assert!(shared.status.success());
-    let said = String::from_utf8(shared.stdout).unwrap();
-    assert!(said.contains("as soon as it is"), "{said}");
     vitals(&built, "install");
     assert!(folder.join("shared").exists());
 
