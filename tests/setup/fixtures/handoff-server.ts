@@ -1,4 +1,3 @@
-// A real server process with fake AI providers, so a test can kill it mid-handoff or mid-cleanup.
 import { afterHandoffSync } from '../handoff-sync.ts'
 import { startServer } from '#core/server-daemon.ts'
 import { fakeClaude, fakeCodex } from '../agents.ts'
