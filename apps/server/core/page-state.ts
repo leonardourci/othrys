@@ -5,7 +5,8 @@ import type { Card } from '#tasks/model.ts'
 import type { AgentSession } from '#workers/model.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { cardReference } from './card-reference.ts'
-import { jsonCopyOnce } from './json-copy.ts'
+import { isDeepStrictEqual } from 'node:util'
+import { jsonCopyOnce, jsonCopyReusing } from './json-copy.ts'
 import { isManagedTask, knownCards, liveTask } from '#tasks/select.ts'
 
 export interface PageInterest {
@@ -165,10 +166,22 @@ export function pageStateCopies({ state }: { state(): TitanState }): () => PageS
     copy: PageState
   } | undefined
 
+  const check = ({ current, copy }: { current: TitanState, copy: PageState }) => {
+    const { cards, sessions = {}, ...fields } = pageState({ state: current, interest: { cards: [], hidden: true } })
+    // a fresh shallow copy keeps the page cards' own cache out of the comparison
+    const fresh = jsonCopyReusing({ previous: undefined, value: { ...fields, cards: Object.fromEntries(Object.keys(cards).map(id => { const card = { ...current.cards[id] } as Partial<Card>; delete card.steering; delete card.externalSources; return [id, card] })), sessions } }) as PageState
+    const parts = (['cards', 'sessions', ...Object.keys(fields)] as (keyof PageState)[]).filter(key => !isDeepStrictEqual(fresh[key], copy[key]))
+    if (parts.length) {
+      const stale = new Error(`STALE PAGE COPY: ${parts.join(', ')}`)
+      setImmediate(() => { throw stale })
+    }
+  }
+
   return () => {
     const current = state()
 
     if (latest?.state === current) {
+      check({ current, copy: latest.copy })
       return latest.copy
     }
 
@@ -203,6 +216,7 @@ export function pageStateCopies({ state }: { state(): TitanState }): () => PageS
       copy,
     }
 
+    check({ current, copy })
     return copy
   }
 }
