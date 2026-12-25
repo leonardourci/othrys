@@ -197,8 +197,7 @@ const headOf = ({ item }: { item: IndexedEvent }) => item.head
 
 class SortedRows {
   readonly rows: IndexedEvent[] = []
-  // The latest time up to each row: rows follow their numbers, and a moved task brings older times with new numbers.
-  private readonly latestTimes: string[] = []
+  private readonly latestTimeUpToRow: string[] = []
   private unsorted = false
 
   add({ row }: { row: IndexedEvent }): void {
@@ -213,7 +212,7 @@ class SortedRows {
         a,
         b,
       ) => a.head.seq - b.head.seq)
-      this.latestTimes.length = 0
+      this.latestTimeUpToRow.length = 0
       this.unsorted = false
     }
 
@@ -223,15 +222,15 @@ class SortedRows {
   since({ time }: { time: string }): IndexedEvent[] {
     const rows = this.sorted()
 
-    for (let at = this.latestTimes.length; at < rows.length; at += 1) {
+    for (let at = this.latestTimeUpToRow.length; at < rows.length; at += 1) {
       const own = rows[at]!.head.at
-      const before = this.latestTimes[at - 1]
-      this.latestTimes.push(before !== undefined && before > own ? before : own)
+      const before = this.latestTimeUpToRow[at - 1]
+      this.latestTimeUpToRow.push(before !== undefined && before > own ? before : own)
     }
 
     return rows.slice(firstIndex({
       length: rows.length,
-      reached: ({ at }) => this.latestTimes[at]! >= time,
+      reached: ({ at }) => this.latestTimeUpToRow[at]! >= time,
     }))
   }
 }
