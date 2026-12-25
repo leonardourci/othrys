@@ -12,7 +12,7 @@ import { readEvents } from '#core/event-log.ts'
 import { pauseGit } from './setup/git-gate.ts'
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { afterEach, beforeEach, expect, onTestFinished, test } from 'vitest'
+import { afterEach, beforeEach, expect, test } from 'vitest'
 import { parsed, operation, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 
 const PAGE_COMMAND = join(
@@ -4712,12 +4712,6 @@ execFileSync(process.execPath, ${JSON.stringify([
 test(
   'only Titans of one polis choose a keeper for a project they share, and keeping it leaves the Titans of other poleis theirs',
   async () => {
-    const kept = savedSettings().poleis
-    onTestFinished(() => editSettings({
-      change: ({ document }) => {
-        document.poleis = kept
-      },
-    }))
     const first = await othrys.titan()
     const second = await othrys.titan()
     const elsewhere = await othrys.titan()
