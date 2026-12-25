@@ -66,7 +66,7 @@ import { abortTitanTasks, registerTaskHost, taskChildren, taskToolCleanup, taskU
 import { createCardInputs } from '#workers/card-input.ts'
 import { createLiveSettings } from '#workers/live-settings.ts'
 import { createTitanTurns } from '#titan/turns.ts'
-import { untakenByTitan } from '#titan/received.ts'
+import { heldByCompaction, untakenByTitan } from '#titan/received.ts'
 import { heldInscribeCompact } from '#titan/inscribe-compact.ts'
 import { createWorkerStarts } from '#workers/hosted-start.ts'
 import { createHostedDelivery } from '#workers/hosted-delivery.ts'
@@ -1284,6 +1284,7 @@ export function createHost({
           writer,
           ids: [
             ...queuedTitan,
+            ...heldByCompaction({ state: writer.state }),
             ...cleared.flatMap(item => [
               item.id ?? '',
               ...item.carried ?? [],
