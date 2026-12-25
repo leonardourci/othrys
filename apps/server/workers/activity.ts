@@ -4,15 +4,15 @@ import { rootSessionId } from './session-attachments.ts'
 
 export const REFUSED_TURN = 'hook:turn-refused:'
 
-const foundIn = new WeakMap<Record<string, AgentSession>, ReadonlySet<string>>()
+const parentsWithWorkingChildBySessions = new WeakMap<Record<string, AgentSession>, ReadonlySet<string>>()
 
-// KEEP: sessions are replaced, never changed in place, so one search serves every task asked about.
+// KEEP: the cache is only right while the sessions object is replaced, never changed in place, on every change.
 function findSessionsWithWorkingChild({
   sessions,
 }: {
   sessions: Record<string, AgentSession>
 }): ReadonlySet<string> {
-  const known = foundIn.get(sessions)
+  const known = parentsWithWorkingChildBySessions.get(sessions)
 
   if (known) {
     return known
@@ -21,7 +21,7 @@ function findSessionsWithWorkingChild({
   const workingChildren = Object.values(sessions).filter(child =>
     child.agent.agentId && (child.sessionActivity ?? child.activity) === 'working')
   const found = new Set(workingChildren.map(child => rootSessionId({ agent: child.agent })))
-  foundIn.set(
+  parentsWithWorkingChildBySessions.set(
     sessions,
     found,
   )
