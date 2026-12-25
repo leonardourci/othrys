@@ -1,4 +1,4 @@
-import { realpathSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 
@@ -24,7 +24,28 @@ function realFolder({ path }: { path: string }): string {
   }
 }
 
-export const othrysHome = (): string => realFolder({ path: resolve(configuredHome()) })
+const realHomes = new Map<string, string>()
+
+// Every read of a Titan asks for the home, and looking up its real path costs several calls to the disk.
+export function othrysHome(): string {
+  const path = resolve(configuredHome())
+  const known = realHomes.get(path)
+
+  if (known) {
+    return known
+  }
+
+  const home = realFolder({ path })
+
+  if (existsSync(path)) {
+    realHomes.set(
+      path,
+      home,
+    )
+  }
+
+  return home
+}
 
 export const taskRuntimeDir = ({ task }: { task: string }) => resolve(
   othrysHome(),
