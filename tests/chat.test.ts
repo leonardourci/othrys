@@ -4468,6 +4468,122 @@ test(
 )
 
 test(
+  'a last line that is only NO_REPLY never reaches the page, not even while it streams, and the words before it and the word elsewhere stay',
+  async () => {
+    const titan = await othrys.titan()
+    const received = createThreadReceiver()
+    const seen = new Set<string>()
+
+    const shown = () => received.read({ card: TITAN_CARD })?.conversation?.entries
+      .filter(entry => entry.role === 'assistant').map(entry => entry.text.trim()) ?? []
+
+    const page = await openPage({
+      port: othrys.port(),
+      titanId: titan.id,
+      receive: ({ message }) => {
+        received.receive({ message })
+        shown().forEach(text => seen.add(text))
+      },
+    })
+    onTestFinished(() => page.close())
+    await page.send({
+      name: 'thread',
+      args: [TITAN_CARD],
+    })
+
+    const words = 'The invoices went out.'
+    const sentence = 'I answer NO_REPLY when nothing needs you.'
+    const code = 'The marker:\n\n```\nNO_REPLY\n```'
+
+    const ask = async ({
+      text,
+      reply,
+      partial,
+      streamed,
+    }: {
+      text: string
+      reply: string
+      partial?: string
+      streamed?: string
+    }) => {
+      const turn = othrys.claude.plan({
+        titan: titan.id,
+        text,
+        reply,
+        partial,
+        hold: streamed !== undefined,
+      })
+      onTestFinished(() => turn.release())
+      const session = await titan.chat({ text })
+
+      if (streamed !== undefined) {
+        await until({
+          what: `the page to show the words streamed for "${text}"`,
+          check: () => shown().includes(streamed),
+        })
+        turn.release()
+      }
+
+      await until({
+        what: `Titan to answer "${text}"`,
+        check: () => turnsEnded({
+          titanId: titan.id,
+          session,
+        }),
+      })
+    }
+
+    await ask({
+      text: 'Anything new?',
+      reply: 'NO_REPLY',
+      partial: 'NO_',
+    })
+    await ask({
+      text: 'And the invoices?',
+      reply: `${words}\n\nNO_REPLY`,
+      partial: `${words}\n\nNO_`,
+      streamed: words,
+    })
+    await ask({
+      text: 'When are you quiet?',
+      reply: sentence,
+    })
+    await ask({
+      text: 'Show me the marker',
+      reply: code,
+    })
+    await until({
+      what: 'the page to show the last answer',
+      check: () => shown().includes(code),
+    })
+
+    const answers = [
+      words,
+      sentence,
+      code,
+    ]
+    expect(shown()).toEqual(answers)
+    expect([...seen].filter(text => !answers.some(answer => answer.startsWith(text)))).toEqual([])
+
+    const { thread } = await page.send({
+      name: 'thread',
+      args: [TITAN_CARD],
+    }) as {
+      thread: {
+        conversation: {
+          entries: {
+            role: string
+            text: string
+          }[]
+        }
+      }
+    }
+    expect(thread.conversation.entries.filter(entry => entry.role === 'assistant')
+      .map(entry => entry.text.trim())).toEqual(answers)
+  },
+)
+
+test(
   'a chat log capture that fails after the page stopped waiting for it tells the page',
   async () => {
     const titan = await othrys.titan()
