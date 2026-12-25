@@ -150,28 +150,30 @@ function* drawingSteps(): Generator<void, Filed[]> {
             digest,
           },
         })
-        const changed = Date.parse(at)
 
-        if (existsSync(path)) {
-          found.push({
-            file: relative(
-              home,
-              path,
-            ).split(sep)
-              .join('/'),
-            key: digest,
-            title,
-            titan,
-            project: card.project ?? undefined,
-            date: dayOf({ time: changed }),
-            changed,
-            drawing: {
-              titan,
-              task: card.id,
-              name,
-            },
-          })
+        if (!existsSync(path)) {
+          continue
         }
+
+        const changed = Date.parse(at)
+        found.push({
+          file: relative(
+            home,
+            path,
+          ).split(sep)
+            .join('/'),
+          key: digest,
+          title,
+          titan,
+          project: card.project ?? undefined,
+          date: dayOf({ time: changed }),
+          changed,
+          drawing: {
+            titan,
+            task: card.id,
+            name,
+          },
+        })
       }
 
       yield
