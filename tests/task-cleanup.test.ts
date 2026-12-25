@@ -556,6 +556,7 @@ test(
         env: {
           ...process.env,
           OTHRYS_CRASH_TITAN: titan.id,
+          OTHRYS_CLEANUP_NOW: '1',
           PATH: inPlaceOf({
             titan,
             command: 'find',
