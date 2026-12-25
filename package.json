@@ -20,7 +20,7 @@
       "source": "./apps/server/*.ts",
       "default": "./dist/*.js"
     },
-    "#voice-scripts/*": "./scripts/voice/*",
+    "#voice-scripts/*": "./scripts/voice-server/*",
     "#hook-program-scripts/*": "./scripts/hook/*",
     "#vitals-scripts/*": "./scripts/vitals/*"
   },
@@ -52,8 +52,8 @@
     "shell:android": "node --conditions=source scripts/mobile/build-android.ts",
     "shell:refresh": "node scripts/desktop/refresh-desktop.ts",
     "shell:refresh-android": "node --conditions=source scripts/mobile/build-android.ts --publish",
-    "voice:build": "node scripts/voice/build.ts",
-    "voice:test": "cargo test --locked --manifest-path voice-server/Cargo.toml"
+    "voice:build": "node scripts/voice-server/build.ts",
+    "voice:test": "cargo test --locked --manifest-path apps/voice-server/Cargo.toml"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "0.3.285",

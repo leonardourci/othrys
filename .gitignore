@@ -10,6 +10,7 @@ apps/desktop/build/
 # Build output that checkouts from before the move still hold.
 /shells/
 /hook-program/
+/voice-server/
 
 *.keystore
 *.jks
@@ -19,7 +20,7 @@ apps/desktop/build/
 .agents/settings.local.json
 .agents/worktrees/
 
-voice-server/target/
+apps/voice-server/target/
 apps/hook/target/
 apps/vitals/target/
 apps/vitals/built/

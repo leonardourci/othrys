@@ -1,4 +1,4 @@
-// Runs for: apps/server/cli/version-name.ts, apps/server/cli/version.ts, apps/server/cli/voice-inputs.ts, apps/server/programs, apps/server/upgrade, apps/server/voice, apps/web/src/voice, scripts/vitals, scripts/voice, voice-server
+// Runs for: apps/server/cli/version-name.ts, apps/server/cli/version.ts, apps/server/cli/voice-inputs.ts, apps/server/programs, apps/server/upgrade, apps/server/voice, apps/voice-server, apps/web/src/voice, scripts/vitals, scripts/voice-server
 import { spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -28,7 +28,7 @@ test(
       'scripts/build',
       'scripts/hook',
       'scripts/vitals',
-      'scripts/voice',
+      'scripts/voice-server',
     ]) {
       cpSync(
         join(
@@ -191,9 +191,9 @@ test(
     )
 
     for (const path of [
-      'voice-server/src',
-      'voice-server/Cargo.toml',
-      'voice-server/Cargo.lock',
+      'apps/voice-server/src',
+      'apps/voice-server/Cargo.toml',
+      'apps/voice-server/Cargo.lock',
       'apps/server/voice/protocol.ts',
       '.github/workflows/voice-programs.yml',
     ]) {

@@ -1,4 +1,4 @@
-// Runs for: apps/server/programs, apps/server/voice, apps/web/src/voice, scripts/voice, voice-server
+// Runs for: apps/server/programs, apps/server/voice, apps/voice-server, apps/web/src/voice, scripts/voice-server
 /* eslint-disable othrys/object-params -- Playwright owns the signature of route handlers. */
 import { beforeAll, expect, test } from 'vitest'
 import type { Locator, Page, Route } from 'playwright-core'
