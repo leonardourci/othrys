@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises'
 import { log } from '#core/diagnostics.ts'
 import { readSettings } from '#settings/store.ts'
 import { TitanError } from '#store/errors.ts'
@@ -10,6 +11,8 @@ import { askRuns, tellRun } from './vitals.ts'
 
 const NEUTRAL_NAME = 'Othrys task'
 const LOOK_BACK_MS = 7 * 24 * 60 * 60_000
+const PROCESS_WITHIN_MS = 2_000
+const LOOK_AGAIN_MS = 100
 const AWAY = [
   'MACHINE_UNREACHABLE',
   'VITALS_TOO_OLD',
@@ -24,6 +27,35 @@ function logFailure({ error }: { error: unknown }): void {
     level: 'error',
     operation: 'machines.tell',
     error,
+  })
+}
+
+interface Turn {
+  titan: string
+  task: string
+  from: string
+  to?: string
+}
+
+const tellTo = ({
+  address,
+  turn,
+}: {
+  address: string
+  turn: Turn
+}) => {
+  const pointer = pointerOf(turn)
+
+  return tellRun({
+    address,
+    run: {
+      id: `${pointer}@${turn.from}`,
+      name: NEUTRAL_NAME,
+      kind: 'turn',
+      ref: pointer,
+      start: turn.from,
+      ...(turn.to === undefined ? { pid: agentPid(turn) } : { end: turn.to }),
+    },
   })
 }
 
@@ -67,15 +99,12 @@ async function tellSince({
       }
 
       try {
-        await tellRun({
+        await tellTo({
           address,
-          run: {
-            id,
-            name: NEUTRAL_NAME,
-            kind: 'turn',
-            ref: pointer,
-            start: span.from,
-            ...(span.open ? { pid: agentPid(row) } : { end: span.to }),
+          turn: {
+            ...row,
+            from: span.from,
+            to: span.open ? undefined : span.to,
           },
         })
       } catch (error) {
@@ -91,6 +120,7 @@ async function tellSince({
 
 let missingSince: string | undefined
 let telling = false
+const lastTold = new Map<string, Promise<void>>()
 
 const miss = ({ since }: { since: string }) => {
   missingSince = missingSince === undefined || since < missingSince ? since : missingSince
@@ -144,6 +174,56 @@ export function tellRuns({ since }: { since?: string } = {}): void {
   if (!telling) {
     void tellMissing()
   }
+}
+
+// A turn is saved as running before its process is opened.
+async function waitForProcess({ turn }: { turn: Turn }): Promise<void> {
+  const until = Date.now() + PROCESS_WITHIN_MS
+
+  while (agentPid(turn) === undefined && Date.now() < until) {
+    await sleep(LOOK_AGAIN_MS)
+  }
+}
+
+async function tellNow({ turn }: { turn: Turn }): Promise<void> {
+  const address = missingSince === undefined ? addressHere() : undefined
+
+  if (address === undefined) {
+    tellRuns({ since: turn.from })
+
+    return
+  }
+
+  if (turn.to === undefined) {
+    await waitForProcess({ turn })
+  }
+
+  try {
+    await tellTo({
+      address,
+      turn,
+    })
+  } catch (error) {
+    if (AWAY.includes(codeOf({ error }))) {
+      miss({ since: turn.from })
+    } else {
+      logFailure({ error })
+    }
+  }
+}
+
+export function tellTurn({ ...turn }: Turn): void {
+  const pointer = pointerOf(turn)
+  const before = lastTold.get(pointer) ?? Promise.resolve()
+  const told = before.then(() => tellNow({ turn })).finally(() => {
+    if (lastTold.get(pointer) === told) {
+      lastTold.delete(pointer)
+    }
+  })
+  lastTold.set(
+    pointer,
+    told,
+  )
 }
 
 export const tellRunsOfBefore = () => tellRuns({
