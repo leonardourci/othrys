@@ -92,9 +92,11 @@ function agentsThatFit({
     account,
     window,
   }))
-  const measured = use && use.percent >= MIN_WHOLE_PERCENT_SEEN && use.agentHours >= MIN_AGENT_HOURS_SEEN
+  const seenEnoughPercent = use !== undefined && use.percent >= MIN_WHOLE_PERCENT_SEEN
+  const seenEnoughHours = use !== undefined && use.agentHours >= MIN_AGENT_HOURS_SEEN
+  const measured = seenEnoughPercent && seenEnoughHours
 
-  if (!measured || window.timeLeft === undefined || window.hours === undefined) {
+  if (!use || !measured || window.timeLeft === undefined || window.hours === undefined) {
     return undefined
   }
 
