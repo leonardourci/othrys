@@ -158,7 +158,7 @@ What the computer does not say is `null`. A later version may add fields. Renami
 | `GET /v1/now` | the last minute; core use is from the last five seconds |
 | `GET /v1/day` | the last 24 hours |
 | `GET /v1/history?from=<time>&to=<time>` | any span; without `to` until now; with `&points=<number>` as at most so many points |
-| `GET /v1/runs?from=<time>&to=<time>` | `runs` that touch the span, the newest start first; without times the last 24 hours |
+| `GET /v1/runs?from=<time>&to=<time>` | `runs` that touch the span, the newest start first; without times the last 24 hours; with `&limit=<number>` at most so many, up to 1,000 |
 | `POST /v1/runs` | takes one call about a run and answers the run |
 | `PUT /v1/name` | takes `{"name": "Homelab"}` and answers `name` and `computer`; `null` or an empty name goes back to the computer's own |
 
@@ -168,7 +168,7 @@ curl "http://127.0.0.1:4748/v1/history?from=2026-12-24T15:00:00Z&to=2026-12-24T1
 curl -X PUT -H "Content-Type: application/json" -d '{"name": "Homelab"}' http://127.0.0.1:4748/v1/name
 ```
 
-Times are written like `2026-12-24T15:00:00Z`. A refused request answers `{"error": "..."}` with a status of 400 or more.
+Times are written like `2026-12-24T15:00:00Z`. When `limit` leaves out runs, `older` in the answer says where to go on: ask the same span again with `&before=` and that text, encoded for an address. It is `null` when nothing older is left. A refused request answers `{"error": "..."}` with a status of 400 or more.
 
 ### From another computer
 

@@ -17,8 +17,9 @@ Usage: othrys-vitals [command] [--json]
   history --from <time> [--to <time>] [--points <number>]
                                     any time it was watched, such as 2026-12-24T15:00:00Z;
                                     with --points and --json as at most so many points
-  runs [--from <time>] [--to <time>]
-                                    what ran, how long and what it used; without times the last day
+  runs [--from <time>] [--to <time>] [--limit <number>] [--before <older>]
+                                    what ran, how long and what it used; without times the last day;
+                                    with --limit the newest ones, and older in the JSON leads on
   run [--name <name>] [--kind <kind>] [--ref <text>] -- <command>
                                     run a command and keep what it used; ends with its exit code
   name                              the name this computer goes by
@@ -101,15 +102,17 @@ fn run(mut args: Vec<String>) -> Result<String, Failure> {
             let now = Utc::now();
             let from = take_value(&mut args, "--from")?;
             let to = take_value(&mut args, "--to")?;
+            let limit = take_value(&mut args, "--limit")?;
+            let page = serve::parse_page(limit, take_value(&mut args, "--before")?)?;
             nothing_left(&args)?;
             let a_day_ago = now - TimeDelta::days(1);
             let from = from.map_or(Ok(a_day_ago), |from| serve::parse_time(&from))?;
             let to = to.map_or(Ok(now), |to| serve::parse_time(&to))?;
             let runs = Runs::open(&home);
             Ok(if as_json {
-                format!("{}\n", serve::runs_between(&runs, &home, from, to))
+                format!("{}\n", serve::runs_between(&runs, &home, from, to, &page))
             } else {
-                table::of_runs(&runs.between(&home, from, to), now)
+                table::of_runs(&runs.between(&home, from, to, &page).runs, now)
             })
         }
         "name" => {

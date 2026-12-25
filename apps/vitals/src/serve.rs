@@ -5,7 +5,7 @@ use crate::{
     name::{self, names, Names},
     points::{self, Points},
     processes::Processes,
-    runs::{self, Runs, Told},
+    runs::{self, Found, Page, Runs, Told},
     watch::{Watch, EVERY},
     Sensors,
 };
@@ -29,7 +29,7 @@ const ADDRESSES: [&str; 6] = [
     "GET /v1/day",
     "GET /v1/history?from=<time>&to=<time>&points=<number>",
     "PUT /v1/name",
-    "GET /v1/runs?from=<time>&to=<time>",
+    "GET /v1/runs?from=<time>&to=<time>&limit=<number>&before=<older>",
     "POST /v1/runs",
 ];
 
@@ -184,7 +184,9 @@ impl Service {
             (Method::Get, "/v1/runs") => {
                 let from = time(query, "from")?.unwrap_or(to - TimeDelta::days(1));
                 let to = time(query, "to")?.unwrap_or(to);
-                Ok(runs_between(&self.runs(), &self.home, from, to))
+                let page = parse_page(value(query, "limit"), value(query, "before"))
+                    .map_err(|why| Refused::bad(&why))?;
+                Ok(runs_between(&self.runs(), &self.home, from, to, &page))
             }
             (Method::Post, "/v1/runs") => self.tell_run(request),
             (_, path) if address(path) == UNKNOWN => Err(Refused {
@@ -267,9 +269,17 @@ pub fn span(home: &Home, from: DateTime<Utc>, to: DateTime<Utc>) -> Value {
     answer
 }
 
-pub fn runs_between(runs: &Runs, home: &Home, from: DateTime<Utc>, to: DateTime<Utc>) -> Value {
+pub fn runs_between(
+    runs: &Runs,
+    home: &Home,
+    from: DateTime<Utc>,
+    to: DateTime<Utc>,
+    page: &Page,
+) -> Value {
+    let Found { runs, older } = runs.between(home, from, to, page);
     let mut answer = heading(home, from, to);
-    answer["runs"] = json!(runs.between(home, from, to));
+    answer["runs"] = json!(runs);
+    answer["older"] = json!(older.map(|place| place.to_string()));
     answer
 }
 
@@ -299,10 +309,22 @@ fn heading(home: &Home, from: DateTime<Utc>, to: DateTime<Utc>) -> Value {
 }
 
 pub fn parse_points(text: &str) -> Result<u32, String> {
+    parse_number("points", text, points::MOST)
+}
+
+pub fn parse_page(limit: Option<String>, before: Option<String>) -> Result<Page, String> {
+    let limit = limit.map(|text| parse_number("limit", &text, runs::LARGEST_PAGE));
+    Ok(Page {
+        limit: limit.transpose()?.map(|limit| limit as usize),
+        before: before.map(|text| text.parse()).transpose()?,
+    })
+}
+
+fn parse_number(name: &str, text: &str, most: u32) -> Result<u32, String> {
     text.parse()
         .ok()
-        .filter(|most| (1..=points::MOST).contains(most))
-        .ok_or_else(|| format!("points is a number from 1 to {}.", points::MOST))
+        .filter(|number| (1..=most).contains(number))
+        .ok_or_else(|| format!("{name} is a number from 1 to {most}."))
 }
 
 impl Refused {
