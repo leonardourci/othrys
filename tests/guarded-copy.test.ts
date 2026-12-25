@@ -501,3 +501,42 @@ process.exit(3)
     })).rejects.toThrow(/not a copy made by trial-guarded-copy/)
   },
 )
+
+test(
+  'a guarded copy is locked again when its server cannot start',
+  async () => {
+    const source = folder()
+    writeFileSync(
+      join(
+        source,
+        'home-format.json',
+      ),
+      '{"version":2}',
+    )
+    const copy = join(
+      folder(),
+      'copy',
+    )
+    guardedCopy({
+      home: source,
+      out: copy,
+    })
+    const build = folder()
+
+    await expect(serveGuardedCopy({
+      copy,
+      build,
+      box: () => [join(
+        build,
+        'no-such-sandbox',
+      )],
+    })).rejects.toThrow(/ENOENT/)
+    expect(JSON.parse(readFileSync(
+      join(
+        copy,
+        'home-format.json',
+      ),
+      'utf8',
+    )).version).toBeGreaterThan(2)
+  },
+)
