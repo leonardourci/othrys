@@ -3058,7 +3058,11 @@ test(
       check: () => {
         const { cards } = loadTitan({ titanId: titan.id }).state
 
-        return Object.values(cards).filter(card => card.interruptedWork).length >= resumed.length
+        const stopped = Object.values(cards).filter(card => card.interruptedWork).length
+        const closed = app.claude.sessions.filter(session => resumed.some(key => folders.get(key) === session.cwd))
+          .every(session => session.closed)
+
+        return stopped >= resumed.length && closed
       },
     })
     const heardAgain = ({ key }: { key: string }) => received({
