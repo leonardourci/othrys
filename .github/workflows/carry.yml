@@ -1,9 +1,9 @@
 name: Carry deslop review
 
-# Runs main's definition and main's deslop after a pull request's Tests pass; it never checks out or executes PR code.
+# Runs main's definition and main's deslop after a pull request's Tests or Vitals pass; it never checks out or executes PR code.
 on:
   workflow_run:
-    workflows: [Tests]
+    workflows: [Tests, Vitals]
     types: [completed]
 
 permissions: {}
