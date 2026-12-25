@@ -478,10 +478,10 @@ fn two_real_jobs_that_fit_run_together() {
 #[ignore = "fills the memory"]
 fn two_real_jobs_that_do_not_fit_run_one_after_the_other() {
     let computer = Computer::watched();
-    let part = gigabytes_free(&computer) * 0.6;
-    let first = filling(&computer, "first", part);
+    let free = gigabytes_free(&computer);
+    let first = filling(&computer, "first", free * 0.6);
     computer.until_noted("start first");
-    let second = filling(&computer, "second", part);
+    let second = filling(&computer, "second", free * 0.95);
     thread::sleep(Duration::from_secs(20));
     assert_eq!(computer.notes(), ["start first"]);
     assert_eq!(computer.line()["waiting"][0]["waitsFor"], "memory");
