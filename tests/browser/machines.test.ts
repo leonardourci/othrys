@@ -76,7 +76,7 @@ async function openMachines({
   }
 }
 
-const openMachine = ({
+const openMachineRow = ({
   usage,
   at = 0,
 }: {
@@ -86,7 +86,17 @@ const openMachine = ({
   'button',
   { name: 'Open studio' },
 ).nth(at)
-  .click()
+
+const openMachine = ({
+  usage,
+  at,
+}: {
+  usage: Locator
+  at?: number
+}) => openMachineRow({
+  usage,
+  at,
+}).click()
 
 const chooseTime = ({
   usage,
@@ -652,6 +662,98 @@ const reachesBack = ({
 
   return spans.some(span => newest - span.from >= days * 24 * 60 * MINUTE_MS)
 }
+
+test(
+  'a machine watched for less than a minute shows the ground of its charts, and the line comes with the first minute',
+  async () => {
+    const here = await fakeVitals({
+      history: 'filled',
+      watchedMs: 0,
+    })
+    const {
+      page,
+      usage,
+    } = await openMachines({ here })
+    await openMachineRow({ usage }).waitFor()
+    await until({
+      what: 'the answer without a finished minute',
+      check: () => historiesAsked({ vitals: here }) > 0,
+    })
+    const ground = usage.locator('.machine-row .machine-ground')
+    expect(await ground.count()).toBe(3)
+    expect((await ground.first().boundingBox())!.width).toBeGreaterThan(100)
+    expect(await usage.locator('.machine-row .machine-line').count()).toBe(0)
+
+    const lastAsked = new URL(
+      here.asked.findLast(asked => asked.startsWith('GET /v1/history'))!.slice('GET '.length),
+      here.address,
+    )
+    await page.clock.setSystemTime(minutesFrom({
+      time: lastAsked.searchParams.get('to')!,
+      minutes: 3,
+    }))
+    await usage.getByRole(
+      'tab',
+      { name: 'Accounts' },
+    ).click()
+    await usage.getByRole(
+      'tab',
+      { name: 'Machines' },
+    ).click()
+    await usage.locator('.machine-row .machine-line').first()
+      .waitFor({ state: 'attached' })
+  },
+)
+
+test(
+  'a machine just added opens with the time its history fills, until a click on another one',
+  async () => {
+    const here = await fakeVitals({ history: 'filled' })
+    const added = await fakeVitals({
+      history: 'filled',
+      watchedMs: 4 * MINUTE_MS,
+    })
+    const {
+      page,
+      usage,
+    } = await openMachines({ here })
+    await openMachineRow({ usage }).waitFor()
+    await chooseTime({
+      usage,
+      name: 'Day',
+    })
+    await usage.getByRole(
+      'button',
+      { name: 'Add a machine' },
+    ).click()
+    await usage.getByLabel('Address of a machine').fill(added.address)
+    await page.keyboard.press('Enter')
+    await until({
+      what: 'the history of the added machine',
+      check: () => historiesAsked({ vitals: added }) > 0,
+    })
+    expect(await chosenTime({ usage })).toBe('Day')
+
+    await openMachine({
+      usage,
+      at: 1,
+    })
+    await usage.locator('.machine-charts').waitFor()
+    expect(await chosenTime({ usage })).toBe('Hour')
+
+    await chooseTime({
+      usage,
+      name: 'Day',
+    })
+    expect(await chosenTime({ usage })).toBe('Day')
+    await usage.getByRole(
+      'button',
+      { name: 'All machines' },
+    ).click()
+    await openMachine({ usage })
+    expect(await chosenTime({ usage })).toBe('Day')
+  },
+)
 
 test(
   'All time asks for older days only when they come into view',

@@ -1,8 +1,10 @@
 import type { TitanState, Decision } from '#core/model.ts'
+import type { Writer } from '#core/writer.ts'
 import type { RepliedEvent } from '#tasks/model.ts'
 import { base, type Meta } from '#core/command-meta.ts'
 import { findCard } from '#tasks/push-rules.ts'
-import { decided } from '#core/decision.ts'
+import { applyDecision, decided } from '#core/decision.ts'
+import { waitingCardInput, type AgentConfig } from './model.ts'
 
 export function decideReply({
   state,
@@ -33,4 +35,41 @@ export function decideReply({
       data,
     },
   })
+}
+
+export function moveWaitingInputs({
+  writer,
+  card: id,
+  agent,
+  meta,
+}: {
+  writer: Writer
+  card: string
+  agent: AgentConfig
+  meta: Meta
+}): void {
+  const replies = writer.state.cards[id]?.replies ?? []
+
+  for (const reply of replies.filter(reply => waitingCardInput({ reply }))) {
+    applyDecision({
+      writer,
+      decision: decideReply({
+        state: writer.state,
+        ref: id,
+        data: {
+          reply: reply.id,
+          state: 'queued',
+          route: 'othrys',
+          worker: {
+            ...reply.worker!,
+            agent,
+          },
+        },
+        meta: {
+          actor: meta.actor,
+          at: meta.at,
+        },
+      }),
+    })
+  }
 }

@@ -1,4 +1,4 @@
-import { mayRun } from '#pauses/gate.ts'
+import { mayRun, runBlocker } from '#pauses/gate.ts'
 import { changePause } from '#pauses/change.ts'
 import { inform } from '#core/command-notices.ts'
 import { randomUUID } from 'node:crypto'
@@ -12,14 +12,14 @@ import type { TitanState } from '#core/model.ts'
 import { loadTitan } from '#core/store.ts'
 import { withWriter } from '#core/writer.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
-import { recordContext } from '#titan/file-context.ts'
+import { previousSessionNote } from './worker-brief.ts'
 import { TitanError } from '#store/errors.ts'
 import { findCard } from '#tasks/push-rules.ts'
 import type { Card } from '#tasks/model.ts'
 import { candidateIssues } from './dispatch-check.ts'
 import { waitingCardInput, type AgentConfig, type Reply } from './model.ts'
 import { harnessOf } from './providers.ts'
-import { decideReply } from './reply-rules.ts'
+import { decideReply, moveWaitingInputs } from './reply-rules.ts'
 import { sessionId } from './session-attachments.ts'
 import { createWakeLine } from './wake-line.ts'
 import { startTask } from './start.ts'
@@ -125,6 +125,33 @@ function inputAccount({
   })
 }
 
+function leavesSpentAccount({
+  titanId,
+  state,
+  card,
+  from,
+  to,
+}: {
+  titanId: string
+  state: TitanState
+  card: Card
+  from: AgentConfig
+  to: AgentConfig
+}): boolean {
+  const spent = ({ agent }: { agent: AgentConfig }) => runBlocker({
+    state,
+    card,
+    account: inputAccount({
+      titanId,
+      agent,
+      card,
+    }),
+    model: agent.model,
+  })?.account !== undefined
+
+  return spent({ agent: from }) && !spent({ agent: to })
+}
+
 export function validateCardInput({
   text,
   agent,
@@ -220,7 +247,25 @@ export async function queueCardInput({
         })
       }
 
-      const selectedAgent = startingAgent({ card }) ?? agent
+      const waitingAgent = startingAgent({ card })
+      const leavesAccount = !!waitingAgent && leavesSpentAccount({
+        titanId,
+        state: writer.state,
+        card,
+        from: waitingAgent,
+        to: agent,
+      })
+
+      if (leavesAccount) {
+        moveWaitingInputs({
+          writer,
+          card: card.id,
+          agent,
+          meta,
+        })
+      }
+
+      const selectedAgent = leavesAccount ? agent : waitingAgent ?? agent
       applyDecision({
         writer,
         decision: decideReply({
@@ -467,19 +512,6 @@ export function createCardInputs({
 
       if (change === 'session') {
         const previous = current && sessionId({ agent: current })
-        const history: string[] = []
-
-        if (previous) {
-          history.push(recordContext({
-            titanId,
-            task: card.id,
-          }))
-          history.push(`Read the previous session ${JSON.stringify(previous)} completely before continuing.`)
-
-          if (current?.transcriptPath) {
-            history.push(`Its recorded transcript is ${JSON.stringify(current.transcriptPath)}.`)
-          }
-        }
 
         if (previous) {
           const released = await host().release({ task: card.id })
@@ -504,7 +536,10 @@ export function createCardInputs({
           folder: previous ? card.folder : undefined,
           inputId: reply.id,
           prompt: [
-            history.join(' '),
+            previousSessionNote({
+              titanId,
+              card,
+            }),
             repeatsBrief ? undefined : reply.text,
           ].filter(Boolean).join('\n\n') || undefined,
           meta: {

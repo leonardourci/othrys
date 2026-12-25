@@ -108,7 +108,7 @@ function readingsRisingAndFalling({
       minutes: 1,
       first: at({ time: from }),
     },
-    since: at({ time: since }),
+    since: starts.length ? at({ time: since }) : null,
   }
 }
 

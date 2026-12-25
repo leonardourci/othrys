@@ -309,6 +309,22 @@ export function observeAccountReading({
   }
 }
 
+export function accountOut({
+  account,
+  model,
+}: {
+  account: string
+  model?: string
+}): boolean {
+  const wait = accountWait({
+    waits: accounts().waits,
+    account,
+    model,
+  })
+
+  return !!wait && (!wait.until || Date.parse(wait.until) > Date.now())
+}
+
 export function withAccountWaits({ state }: { state: TitanState }): TitanState {
   const current = accounts()
 
