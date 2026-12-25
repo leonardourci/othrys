@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 import { expect, test } from 'vitest'
 import { changelogData } from '#changelog/notes.ts'
 import { changelog, note, notes, NOTES, repository, write } from './setup/changelog.ts'
@@ -498,51 +499,67 @@ test(
   'the What\'s new data and the release date each note the UTC day its pull request merged, keeping the date of a note without a merge',
   () => {
     const root = repository()
-    git({
-      cwd: root,
-      args: [
-        'checkout',
-        '-b',
-        'freeze',
-      ],
-    })
-    git({
-      cwd: root,
-      args: [
-        'commit',
-        '--allow-empty',
-        '-m',
-        'Fix the freeze',
-      ],
-    })
-    git({
-      cwd: root,
-      args: [
-        'checkout',
-        'main',
-      ],
-    })
-    execFileSync(
-      'git',
-      [
-        '-c',
-        'user.name=Test',
-        '-c',
-        'user.email=test@example.com',
-        'merge',
-        '--no-ff',
-        'freeze',
-        '-m',
-        'Merge pull request #905 from someone/freeze',
-      ],
-      {
+
+    for (const [
+      branch,
+      merged,
+    ] of [
+        [
+          'freeze',
+          '2026-12-19T12:00:00Z',
+        ],
+        [
+          'freeze-again',
+          '2026-12-21T23:30:00-05:00',
+        ],
+      ]) {
+      git({
         cwd: root,
-        env: {
-          ...process.env,
-          GIT_COMMITTER_DATE: '2026-12-21T23:30:00-05:00',
+        args: [
+          'checkout',
+          '-b',
+          branch!,
+        ],
+      })
+      git({
+        cwd: root,
+        args: [
+          'commit',
+          '--allow-empty',
+          '-m',
+          'Fix the freeze',
+        ],
+      })
+      git({
+        cwd: root,
+        args: [
+          'checkout',
+          'main',
+        ],
+      })
+      execFileSync(
+        'git',
+        [
+          '-c',
+          'user.name=Test',
+          '-c',
+          'user.email=test@example.com',
+          'merge',
+          '--no-ff',
+          branch!,
+          '-m',
+          'Merge pull request #905 from someone/freeze',
+        ],
+        {
+          cwd: root,
+          env: {
+            ...process.env,
+            GIT_COMMITTER_DATE: merged,
+          },
         },
-      },
-    )
+      )
+    }
+
     write({
       root,
       file: '2026-12-21-905-freeze.md',
@@ -556,6 +573,26 @@ test(
 
     expect(changelogData({ root }).items.map(item => item.key)).toEqual([
       '2026-12-22-00000905',
+      '2026-12-20-00000901',
+    ])
+
+    const withoutHistory = join(
+      mkdtempSync(join(
+        tmpdir(),
+        'changelog-',
+      )),
+      'changelog',
+    )
+    cpSync(
+      join(
+        root,
+        'changelog',
+      ),
+      withoutHistory,
+      { recursive: true },
+    )
+    expect(changelogData({ root: dirname(withoutHistory) }).items.map(item => item.key)).toEqual([
+      '2026-12-21-00000905',
       '2026-12-20-00000901',
     ])
 
