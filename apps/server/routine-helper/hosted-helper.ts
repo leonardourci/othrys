@@ -158,6 +158,7 @@ export function createHostedHelper({
       const env = {
         ...environment({ titan: true }),
         OTHRYS_ACTOR: actor,
+        OTHRYS_HELPER: actor,
       }
 
       if (selectedFolder) {
