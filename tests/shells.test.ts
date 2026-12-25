@@ -16,6 +16,7 @@ test(
 
 test.each([
   'javascript:alert(1)',
+  'https://user:secret@example.com',
   'https://localhost/',
 ].map(address => ({ address })))(
   'the shell refuses an unsafe or invalid server address: $address',
