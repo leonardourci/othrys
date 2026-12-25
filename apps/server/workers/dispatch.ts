@@ -6,14 +6,14 @@ import { existsSync } from 'node:fs'
 import type { PlanWindow } from './provider.ts'
 import { TitanError } from '#store/errors.ts'
 import type { DispatchRecord, StartOverride } from './model.ts'
-import { inPolis, onlyAccountOf, outsidePolis, requireInPolis, type PolisLimit } from '#poleis/poleis.service.ts'
+import { inPolis, outsidePolis, requireInPolis, type PolisLimit } from '#poleis/poleis.service.ts'
 import { accountOut } from './account-waits.ts'
 import { accountLabel, harnessAccounts } from './account-choice.ts'
-import { agentsOnAccounts, roomPerAgent, sparesRoom, startChosen, tightestRoom, type Room } from './account-room.ts'
+import { crowdedWords } from './agent-use.ts'
+import { accountStanding, agentsOnAccounts, sparesRoom, startChosen } from './account-room.ts'
 import { effortProblem, fallbackAccount, fitEffort, offered, ONE_MILLION } from './dispatch-check.ts'
 import { LEVELS, LEVELS_COMMAND, levelSetting, orderedModels, requireLevel, type LevelName } from './levels.ts'
 import { modelEfforts } from './model-catalog.ts'
-import { windowWords } from './quota-state.ts'
 import { keepReading, keptReading } from './quota-store.ts'
 import { candidates as parseCandidates, defaultLogin, effectiveDispatch, isDefaultLogin, loginFolder, loginVariable, type Account, type Candidate, type EffectiveDispatch, type Harness, type Level, type TitanDispatch } from './dispatch-config.ts'
 
@@ -101,9 +101,6 @@ export function accountEnvironment({
     [variable]: loginFolder({ account }),
   }
 }
-
-const MINUTE_MS = 60_000
-const MINUTES_PER_HOUR = 60
 
 export async function readQuota({ account }: { account: Account }): Promise<QuotaReading> {
   if (account.provider === 'agent') {
@@ -397,37 +394,6 @@ const described = ({ override }: { override?: Override }) => Object.entries(over
     value,
   ]) => `${key} ${value === true ? 'on' : value === false ? 'off' : value}`)
   .join(', ')
-
-function quotaWords({
-  room,
-  percent,
-  readAt,
-}: {
-  room?: Room
-  percent?: number
-  readAt?: string
-}): string {
-  const aged = readAt ? `, last good reading ${ageText({ readAt })} old` : ''
-
-  if (room) {
-    return `${Math.round(room.left)}% of ${windowWords({ window: room.window })} left${aged}`
-  }
-
-  return percent === undefined ? 'quota unknown' : `${percent}% left${aged}`
-}
-
-const agentsWords = ({ agents }: { agents: number }): string =>
-  `${agents || 'no'} ${agents === 1 ? 'agent' : 'agents'} there`
-
-function ageText({ readAt }: { readAt: string }): string {
-  const minutes = Math.max(
-    0,
-    Math.round((Date.now() - Date.parse(readAt)) / MINUTE_MS),
-  )
-  const hours = Math.floor(minutes / MINUTES_PER_HOUR)
-
-  return hours ? `${hours}h ${minutes % MINUTES_PER_HOUR}m` : `${minutes}m`
-}
 
 const readQuotaWithFallback: ReadQuota = async ({
   name,
@@ -775,10 +741,20 @@ async function chooseCandidate({
         name: key,
         account,
       })
+      const agents = agentsOn.get(key) ?? 0
+      const crowded = crowdedWords({
+        account: key,
+        label: shownAs,
+        windows: reading.windows,
+        agents,
+      })
 
       const choice = {
         rule: label,
-        ...(warnings.length ? { warnings } : {}),
+        warnings: [
+          ...warnings,
+          ...crowded ? [crowded] : [],
+        ],
         ...(level === undefined ? {} : { level }),
         candidate,
         ...(ownerOverride ? { ownerOverride: true as const } : {}),
@@ -819,34 +795,22 @@ async function chooseCandidate({
         row?.state?.stale ? undefined : row?.effective,
       ]
         .filter((scope): scope is EffectiveQuota => Boolean(scope))
-      const percents = rows.flatMap(scope => scope.status === 'known' && scope.effectivePercentRemaining !== undefined ? [scope.effectivePercentRemaining] : [])
-      const room = tightestRoom({
+      const {
+        room,
+        perAgent,
+        keepsRoom,
+        words,
+      } = accountStanding({
+        name: key,
         scopes: rows,
         windows: reading.windows,
-      })
-      const agents = agentsOn.get(key) ?? 0
-      const otherPolis = selectedAccount ? undefined : onlyAccountOf({
-        limit,
-        account: key,
-      })
-      const perAgent = roomPerAgent({
-        room,
+        lastGoodReadAt: reading.lastGoodReadAt,
         agents,
-        keepsRoom: otherPolis !== undefined,
+        limit: selectedAccount ? undefined : limit,
       })
-      const quotaText = quotaWords({
-        room,
-        percent: percents.length ? Math.min(...percents) : undefined,
-        readAt: reading.lastGoodReadAt,
-      })
-      const keepsRoom = otherPolis && `keeps room for polis ${otherPolis}`
       evidence.set(
         key,
-        `${shownAs}: ${[
-          quotaText,
-          agentsWords({ agents }),
-          ...keepsRoom ? [keepsRoom] : [],
-        ].join(', ')}`,
+        `${shownAs}: ${words}`,
       )
 
       if (reading.lastGoodReadAt && !lastGood.some(kept => kept.account === key)) {

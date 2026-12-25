@@ -8,6 +8,7 @@ import { TITAN_CARD } from '#titan/identity.ts'
 import { queuedTitanMessages } from '#message-queue/state.ts'
 import { withAccount, titanCandidate } from '#titan/agent-choice.ts'
 import { accountUsers } from './account-users.ts'
+import { runsOutNote } from './running-out.ts'
 import { endAccountTry, observeAccountQuota } from './account-waits.ts'
 import { effectiveDispatch, type Candidate } from './dispatch-config.ts'
 import { accountWait, quotaReason, quotaWaitId, quotaResetTime, type AccountWait } from './quota-state.ts'
@@ -304,7 +305,7 @@ function quotaNotices({ state }: { state: TitanState }) {
 }
 
 const resolvedQuotaNotes = ({ state }: { state: TitanState }) =>
-  (state.contextNotes ?? []).filter(note => note.quotaAccount
+  (state.contextNotes ?? []).filter(note => note.quotaAccount && !runsOutNote({ note })
     && (!accountWait({
       waits: state.accountWaits,
       account: note.quotaAccount,

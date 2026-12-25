@@ -18,7 +18,7 @@ import { memoryOnlySession } from '#workers/session-attachments.ts'
 import type { AgentSession } from '#workers/model.ts'
 import type { Card } from '#tasks/model.ts'
 
-export { accountView } from './account-view.ts'
+export { accountView, type AccountUsage } from './account-view.ts'
 export { USAGE_MS, type AccountReading, type EffectiveQuota, type ModelQuota, type QuotaWindow } from './reading.ts'
 
 const MINUTE_MS = 60_000
