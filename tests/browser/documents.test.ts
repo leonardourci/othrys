@@ -615,9 +615,8 @@ test(
       const send = WebSocket.prototype.send
       const held: (() => void)[] = []
 
-      // eslint-disable-next-line othrys/object-params -- the browser owns the send signature.
-      WebSocket.prototype.send = function (message) {
-        held.push(() => send.call(
+      WebSocket.prototype.send = function (...message: Parameters<typeof send>) {
+        held.push(() => send.apply(
           this,
           message,
         ))
