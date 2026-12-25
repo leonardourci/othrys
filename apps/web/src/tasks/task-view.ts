@@ -17,6 +17,21 @@ export function taskViewKey({
   })
 }
 
+export const editsTask = ({
+  titanId,
+  tasks,
+}: {
+  titanId: string
+  tasks: string[]
+}) => tasks.some(id => sessionView({
+  key: taskViewKey({
+    titanId,
+    id,
+    field: 'editing',
+  }),
+  initial: null,
+}).snapshot() !== null)
+
 export function useTaskEditorFocus({
   titanId,
   id,

@@ -40,12 +40,19 @@ export function quotaLimitApplies({
   return !family || !model || model.toLowerCase().includes(family.toLowerCase())
 }
 
-export interface AccountProbe {
-  scope: string
-  input: string
-  request: string
-  limits: string[]
+export interface AccountTry {
+  inputs: string[]
 }
+
+export const accountTryKey = ({
+  account,
+  titanId,
+  task,
+}: {
+  account: string
+  titanId?: string
+  task: string
+}) => `${account}|${titanId}:${task}`
 
 export const quotaModelFamily = ({limit}: {limit:string}): string | undefined =>
   /^(Opus|Sonnet) week$/i.exec(limit)?.[1]
@@ -134,10 +141,8 @@ export const quotaReason = ({
   account: string
   labels: TitanState['accountLabels']
   wait: AccountWait
-}): string => quotaLeft({
-  account,
-  labels,
-  limit: wait.limit,
-  left: 0,
-  resetsAt: wait.until,
-})
+}): string => {
+  const resets = wait.until ? ` (resets ${quotaResetTime({ at: wait.until })})` : ''
+
+  return `${labels?.[account] ?? account} refused the last try, its ${limitName({ limit: wait.limit })} is used up${resets}`
+}

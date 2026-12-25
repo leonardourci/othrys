@@ -1010,12 +1010,8 @@ export class NativeHome {
   }
 
   private* untilClosing({ steps }: { steps: Generator<void> }): Generator<void> {
-    for (const step of steps) {
-      if (this.closing) {
-        return
-      }
-
-      yield step
+    while (!this.closing && !steps.next().done) {
+      yield
     }
   }
 

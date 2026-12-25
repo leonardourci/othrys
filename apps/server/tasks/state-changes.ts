@@ -3,7 +3,7 @@ import { statSync } from 'node:fs'
 import type { TitanEvent, TitanState } from '#core/model.ts'
 import { author, type NativeFact } from '#core/native-state.ts'
 import { STATE_KIND } from '#store/log.ts'
-import { projectPause } from '#pauses/gate.ts'
+import { projectPause, stoppedByLimit } from '#pauses/gate.ts'
 import { cardStatus, neverStarted, type CardStatus } from './card-status.ts'
 import type { Card } from './model.ts'
 
@@ -13,7 +13,6 @@ export const IDLE = 'idle'
 export const ENDED = 'ended'
 const NEEDS_YOU = 'needs you'
 const PAUSED = 'paused'
-const QUOTA_STOP = 'quota:'
 
 export interface SavedStatus {
   state: string
@@ -69,7 +68,7 @@ function turnReason({
   state: TitanState
   turn: TitanEvent
 }): string {
-  if (card.interruptedWork?.id.startsWith(QUOTA_STOP)) {
+  if (stoppedByLimit({ card })) {
     return 'account out'
   }
 
