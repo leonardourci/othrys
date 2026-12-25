@@ -153,35 +153,34 @@ function plainRecord({ value }: { value: unknown }): Record<string, unknown> | u
   return isPlain ? value as Record<string, unknown> : undefined
 }
 
-// `before` was checked when it was made, so only what is not the same object as in it needs the check.
 function plainJsonChange<Value>({
-  before,
+  provenPlain,
   after,
 }: {
-  before: unknown
+  provenPlain: unknown
   after: Value
 }): Value {
   if (after !== undefined && Object.is(
-    before,
+    provenPlain,
     after,
   )) {
     return after
   }
 
-  if (Array.isArray(before) && Array.isArray(after)) {
+  if (Array.isArray(provenPlain) && Array.isArray(after)) {
     return Array.from(
       after,
       (
         item,
         at,
       ) => plainJsonChange({
-        before: before[at],
+        provenPlain: provenPlain[at],
         after: item,
       }),
     ) as Value
   }
 
-  const earlier = plainRecord({ value: before })
+  const earlier = plainRecord({ value: provenPlain })
   const current = plainRecord({ value: after })
 
   if (earlier && current) {
@@ -191,7 +190,7 @@ function plainJsonChange<Value>({
     ]) => [
       key,
       plainJsonChange({
-        before: Object.hasOwn(
+        provenPlain: Object.hasOwn(
           earlier,
           key,
         ) ? earlier[key] : undefined,
@@ -276,7 +275,7 @@ export function applyFileFacts<Value>({
       id,
     })
     next.value = plainJsonChange({
-      before: next.value,
+      provenPlain: next.value,
       after: value,
     })
     next.position = prepared.position
@@ -498,7 +497,7 @@ function* replayFileSteps<Value>({
       }
 
       value = plainJsonChange({
-        before: value,
+        provenPlain: value,
         after: reduce({
           state: value,
           entry: structuredClone(entry),

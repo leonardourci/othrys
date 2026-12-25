@@ -212,7 +212,7 @@ export function healthFacts({
     sessions: runtime?.sessions ?? [],
     enabled: runtime?.helper.enabled === true,
     now,
-    events: () => events,
+    lazyEvents: () => events,
   })
 
   return {

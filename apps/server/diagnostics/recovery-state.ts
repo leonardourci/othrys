@@ -117,14 +117,13 @@ function firstReplies({ events }: { events: TitanEvent[] }): Map<string, OwnerRe
 export function recoveryCandidates({
   state,
   sessions,
-  events,
+  lazyEvents,
   enabled,
   now,
 }: {
   state: TitanState
   sessions: NativeHealth[]
-  // Asked only when a message could be sent again: most failed ones belong to tasks that are over.
-  events(): TitanEvent[]
+  lazyEvents(): TitanEvent[]
   enabled: boolean
   now: number
 }) {
@@ -152,7 +151,7 @@ export function recoveryCandidates({
     }
 
     if (reason === undefined && session) {
-      replies ??= firstReplies({ events: events() })
+      replies ??= firstReplies({ events: lazyEvents() })
       const original = replies.get(recoveryKey({
         task: card.id,
         message: reply.id,

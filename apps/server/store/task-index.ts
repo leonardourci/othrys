@@ -499,18 +499,17 @@ export function indexTaskFolders({
   )
 }
 
-const roots = new Map<string, string>()
+const resolvedHomes = new Map<string, string>()
 
-// Every path of every task asks for its home, so each home is resolved once.
 function rootOf({ home }: { home: string }): string {
-  const known = roots.get(home)
+  const known = resolvedHomes.get(home)
 
   if (known !== undefined) {
     return known
   }
 
   const root = resolve(home)
-  roots.set(
+  resolvedHomes.set(
     home,
     root,
   )
@@ -519,7 +518,7 @@ function rootOf({ home }: { home: string }): string {
 }
 
 function indexOf({ home }: { home: string }): TaskIndex {
-  const root = resolve(home)
+  const root = rootOf({ home })
   const existing = indexes.get(root)
 
   if (existing) {

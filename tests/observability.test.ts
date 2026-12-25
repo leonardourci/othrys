@@ -985,7 +985,7 @@ test(
           work: {},
         },
       ] as unknown as NativeHealth[],
-      events,
+      lazyEvents: events,
       enabled: true,
       now: 0,
     }).map(({ reason }) => reason)

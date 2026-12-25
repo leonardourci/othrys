@@ -6,7 +6,7 @@ export const REFUSED_TURN = 'hook:turn-refused:'
 
 const foundIn = new WeakMap<Record<string, AgentSession>, ReadonlySet<string>>()
 
-// Sessions are replaced, never changed in place, so one search serves every task asked about.
+// KEEP: sessions are replaced, never changed in place, so one search serves every task asked about.
 function findSessionsWithWorkingChild({
   sessions,
 }: {
