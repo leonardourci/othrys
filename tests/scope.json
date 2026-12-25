@@ -33,6 +33,7 @@
     "apps/server/core": ["*", "access", "card-files", "home-format", "native-store", "recovery-queue", "reduce-native", "server-startup", "socket-history", "socket-outbox", "socket-state", "starting-board", "startup", "watch"],
     "apps/server/diagnostics": ["browser/chat-open", "freeze-watch", "log-budget", "observability", "recovery-queue", "send-timings", "startup", "ui-metrics"],
     "apps/server/documents": [],
+    "apps/server/drawings": [],
     "apps/server/github": ["browser/card-links", "columns", "projects", "repo-state", "stalls", "subprocesses", "upgrade-activation", "upgrade-artifacts", "voice-canary", "voice-reuse"],
     "apps/server/hooks": ["command-env", "hooks", "repo-state", "spool-chunks", "stalls"],
     "apps/server/machines": [],
