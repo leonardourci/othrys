@@ -1,9 +1,25 @@
 import { runProcess } from '#core/run-process.ts'
 import { loginVariable, type Account } from '#workers/dispatch-config.ts'
 import { accountEnvironment } from '#workers/dispatch.ts'
-import type { AccountReading, EffectiveQuota, ModelQuota, QuotaState, ReadAccount } from './reading.ts'
+import type { AccountReading, EffectiveQuota, ModelQuota, QuotaState, QuotaWindow, ReadAccount } from './reading.ts'
 
 const QUOTA_RUN_MS = 15_000
+const SECONDS_PER_HOUR = 3600
+
+interface ProviderWindow {
+  id?: string
+  label?: string
+  kind?: string
+  percentRemaining?: number
+  percentUsed?: number
+  resetsAt?: string
+  pace?: {
+    timeRemainingPercent?: number
+    burnMultiple?: number
+    cycleSeconds?: number
+    projectedExhaustedAt?: string
+  }
+}
 
 interface ProviderQuota {
   provider: string
@@ -11,14 +27,7 @@ interface ProviderQuota {
   notSetUp?: boolean
   state?: QuotaState
   quotaSemantics?: { effectiveAvailability?: (EffectiveQuota & { scope?: string })[] }
-  windows?: {
-    id?: string
-    label?: string
-    percentRemaining?: number
-    percentUsed?: number
-    resetsAt?: string
-    pace?: { timeRemainingPercent?: number }
-  }[]
+  windows?: ProviderWindow[]
 }
 
 const unreadable = ({
@@ -33,6 +42,46 @@ const unreadable = ({
     'error',
     'unavailable',
   ].includes(state?.status ?? '')
+
+function paceOf({
+  pace,
+  resetsAt,
+}: ProviderWindow): Partial<QuotaWindow> {
+  if (!pace) {
+    return {}
+  }
+
+  const hours = pace.cycleSeconds && pace.cycleSeconds / SECONDS_PER_HOUR
+  const burn = pace.burnMultiple
+  const perHour = hours && burn !== undefined ? burn * 100 / hours : undefined
+  const emptyAt = pace.projectedExhaustedAt
+  const emptyBeforeReset = emptyAt && resetsAt && Date.parse(emptyAt) < Date.parse(resetsAt)
+
+  return {
+    ...(pace.timeRemainingPercent === undefined ? {} : { timeLeft: pace.timeRemainingPercent }),
+    ...(hours ? { hours } : {}),
+    ...(perHour === undefined ? {} : { perHour }),
+    ...(emptyBeforeReset ? { emptyAt } : {}),
+  }
+}
+
+function windowOf({ window }: { window: ProviderWindow }): QuotaWindow | undefined {
+  const used = window.percentUsed
+    ?? (window.percentRemaining === undefined ? undefined : 100 - window.percentRemaining)
+
+  if (!window.label || used === undefined) {
+    return undefined
+  }
+
+  return {
+    label: window.label,
+    used,
+    ...(window.id ? { id: window.id } : {}),
+    ...(window.kind === 'model' ? { forModel: true } : {}),
+    ...(window.resetsAt ? { resetsAt: window.resetsAt } : {}),
+    ...paceOf(window),
+  }
+}
 
 function quotaArgs({
   account,
@@ -134,21 +183,7 @@ export const readQuotaAxi: ReadAccount = async ({
     auth,
     readAt,
     ...(row.plan ? { plan: row.plan } : {}),
-    windows: (row.windows ?? []).flatMap(window => {
-      const used = window.percentUsed
-        ?? (window.percentRemaining === undefined ? undefined : 100 - window.percentRemaining)
-      const timeLeft = window.pace?.timeRemainingPercent
-
-      return window.label && used !== undefined ? [
-        {
-          label: window.label,
-          used,
-          ...(window.id ? { id: window.id } : {}),
-          ...(window.resetsAt ? { resetsAt: window.resetsAt } : {}),
-          ...(timeLeft === undefined ? {} : { timeLeft }),
-        },
-      ] : []
-    }),
+    windows: (row.windows ?? []).flatMap(window => windowOf({ window }) ?? []),
     ...(!state?.stale ? { effective: row.quotaSemantics?.effectiveAvailability?.find(scope => scope.scope === 'all_models') } : {}),
     ...retryAfter,
   }
