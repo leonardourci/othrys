@@ -66,6 +66,25 @@ export const rangeReaching = ({
   now: number
 }): RangeId => RANGES.find(({ ms }) => now - at < ms * SHARE_BEFORE_MOMENT)?.value ?? 'all'
 
+export function filledRange({
+  range,
+  watchedMs,
+}: {
+  range: RangeId
+  watchedMs: number
+}): RangeId {
+  const ids = RANGES.map(({ value }) => value)
+  const filled = RANGES.findLastIndex(({ ms }) => ms <= watchedMs)
+
+  return ids[Math.min(
+    ids.indexOf(range),
+    Math.max(
+      0,
+      filled,
+    ),
+  )]!
+}
+
 export const isLong = ({ id }: { id: RangeId }) => id === 'month' || id === 'all'
 
 export const dayText = ({ at }: { at: number }) => new Date(at).toLocaleDateString(

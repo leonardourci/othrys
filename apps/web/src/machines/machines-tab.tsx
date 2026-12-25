@@ -10,13 +10,14 @@ import { RanHere } from './ran-here.tsx'
 import type { RowActions } from './row-details.tsx'
 import { RangeChoice } from './range-choice.tsx'
 import type { RangeId } from './ranges.ts'
-import type { Machines } from './use-machines.ts'
+import { openedMachine, type Machines } from './use-machines.ts'
 
 export function MachinesTab({
   command,
   machines: {
     machines,
     read,
+    noteWatched,
   },
   range,
   setRange,
@@ -40,10 +41,10 @@ export function MachinesTab({
     adding,
     setAdding,
   ] = useState(false)
-  const machine = machines.find(({
-    address,
-    reach,
-  }) => address === opened || reach === opened)
+  const machine = openedMachine({
+    machines,
+    opened,
+  })
 
   if (machine) {
     return (
@@ -54,6 +55,7 @@ export function MachinesTab({
         startAt={startAt}
         range={range}
         setRange={setRange}
+        noteWatched={noteWatched}
         rowActions={rowActions}
         renamed={() => read({ address: machine.address })}
         removed={async () => {
@@ -99,6 +101,7 @@ export function MachinesTab({
         command={command}
         machines={shown}
         range={range}
+        noteWatched={noteWatched}
         open={open}
       />
       {missing && (

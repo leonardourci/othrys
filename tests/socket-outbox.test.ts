@@ -356,6 +356,64 @@ test(
 )
 
 test(
+  'snapshot activity fills each message with as many cards as fit in 64 KiB and sends a larger card alone',
+  () => {
+    const sent: ServerMessage[] = []
+    const sizes: number[] = []
+    const socket = createSocketOutbox({
+      socket: {
+        bufferedAmount: 0,
+        open: () => true,
+        send({ text }) {
+          sent.push(JSON.parse(text))
+          sizes.push(Buffer.byteLength(text))
+        },
+        disconnect: vi.fn(),
+      },
+    })
+    const messages = Object.fromEntries(Array.from(
+      { length: 200 },
+      (
+        _,
+        id,
+      ) => [
+        `small-${id}`,
+        {
+          role: 'assistant' as const,
+          text: 'x'.repeat(1_000),
+        },
+      ],
+    ))
+    messages.large = {
+      role: 'assistant' as const,
+      text: 'x'.repeat(100_000),
+    }
+    expect(socket.send({
+      snapshot: true,
+      message: {
+        type: 'latest',
+        messages,
+        actions: {},
+      },
+    })).toBe(true)
+
+    const frames = sent.flatMap(frame => frame.type === 'latest' ? [frame.messages] : [])
+    expect(frames.length).toBeLessThan(10)
+    expect(Object.assign(
+      {},
+      ...frames,
+    )).toEqual(messages)
+    const largeFrames = frames.filter(frame => 'large' in frame)
+    expect(largeFrames.map(frame => Object.keys(frame))).toEqual([['large']])
+    expect(sizes.filter((
+      _,
+      index,
+    ) => !('large' in frames[index]!)).every(size => size <= 64 * 1024)).toBe(true)
+    socket.close()
+  },
+)
+
+test(
   'a smaller activity refresh replaces an undrained snapshot for the same Titan and goes before what was queued after it',
   () => {
     useFakeClock()
