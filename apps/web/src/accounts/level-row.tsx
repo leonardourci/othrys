@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import type { Candidate, EffectiveDispatch } from '#workers/dispatch-config.ts'
 import { LEVEL_DESCRIPTIONS, LEVELS, type LevelName } from '#workers/levels.ts'
 import type { LevelNow } from '#workers/dispatch.ts'

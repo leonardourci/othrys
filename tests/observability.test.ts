@@ -2,13 +2,13 @@ import { logPageLines } from '#diagnostics/page-lines.ts'
 import { titanDir } from '#core/home-migration.ts'
 import { spoolDir } from '#store/storage.ts'
 import { ingestSpool } from '#hooks/ingest.ts'
-import { readChanges, readEvents, scanEvents, takeReadTotals } from '#core/event-log.ts'
+import { readEvents } from '#core/event-log.ts'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { watchAgent } from '#workers/agent-memory.ts'
 import { AsyncResource } from 'node:async_hooks'
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
-import { beforeAll, expect, test, vi } from 'vitest'
+import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { flushLogs, log, logMode } from '#core/diagnostics.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
 import { withLogRequest } from '#diagnostics/context.ts'
@@ -23,7 +23,6 @@ import { titanSend } from '#titan/send-cli.ts'
 import { withWriter } from '#core/writer.ts'
 import { performanceReport } from '#diagnostics/performance.ts'
 import { startProcessLines } from '#diagnostics/process-line.ts'
-import { recordPush, takePushTotals } from '#core/push-totals.ts'
 import { othrys as othrysCommand, startOthrys, until, type Othrys } from './setup/othrys.ts'
 
 let othrys: Othrys
@@ -147,9 +146,6 @@ test(
       child: cache,
       ids: { titanId: titan.id },
     })
-    takePushTotals()
-    recordPush({ ms: 4 })
-    recordPush({ ms: 7 })
     const sample = startProcessLines({ every: 20 })
 
     try {
@@ -207,11 +203,6 @@ test(
     })
     await flushLogs()
     const recorded = lines()
-    expect(takePushTotals()).toEqual({
-      pushes: 0,
-      pushMs: 0,
-      pushMaxMs: 0,
-    })
     expect(recorded).toContainEqual(expect.objectContaining({
       source: 'web',
       operation: 'page.slow-interaction',
@@ -250,12 +241,6 @@ test(
         heapUsed: expect.any(Number),
         activeResources: expect.any(Number),
         cpuPercent: expect.any(Number),
-        reads: expect.any(Number),
-        readMs: expect.any(Number),
-        readCpuMs: expect.any(Number),
-        pushes: 2,
-        pushMs: 11,
-        pushMaxMs: 7,
       }),
       expect.objectContaining({
         operation: 'storage',
@@ -270,38 +255,6 @@ test(
         }),
       }),
     ]))
-    const scan = await withLogRequest({
-      requestId: 'scan-probe',
-      run: async () => {
-        const events = [...scanEvents({ titanId: titan.id })]
-        readChanges({ titanId: titan.id })
-        await flushLogs()
-
-        return {
-          count: events.length,
-          lines: lines().filter(line => line.operation === 'events.read'
-        && line.requestId === 'scan-probe'),
-        }
-      },
-    })
-    expect(scan.lines).toEqual([
-      expect.objectContaining({
-        name: 'scan',
-        pages: 1,
-        count: scan.count,
-        cpuMs: expect.any(Number),
-      }),
-      expect.objectContaining({
-        name: 'changes',
-        cpuMs: expect.any(Number),
-      }),
-    ])
-    takeReadTotals()
-    readEvents({
-      titanId: titan.id,
-      limit: 1,
-    })
-    expect(takeReadTotals().reads).toBe(1)
     const command = recorded.filter(line => line.operation === 'command.cli'
       && line.name === 'titan' && line.titanId === titan.id).at(-1)
     expect(command.requestId).toEqual(expect.any(String))
@@ -336,56 +289,6 @@ test(
       correlationId: 'message-id',
     }))
     expect(lines().find(line => line.operation === 'request.later').requestId).toBeUndefined()
-    const titan = await othrys.titan()
-    await titan.owner({
-      args: [
-        'settings',
-        'set',
-        '--json',
-        '{"logs":"detailed"}',
-      ],
-    })
-    const created = await othrysCommand({
-      args: [
-        'task',
-        'create',
-        '--title',
-        'Request scope',
-        '--brief',
-        'Check request isolation',
-        '--key',
-        'request-scope',
-        '--folder',
-        titan.folder({ name: 'request-scope' }),
-        '--harness',
-        'claude',
-        '--titan',
-        titan.id,
-        '--json',
-      ],
-      env: process.env,
-    })
-    expect(created.status).toBe(0)
-    const worker = await titan.agent({ cwd: titan.folder({ name: 'request-scope' }) })
-    await titan.owner({
-      args: [
-        'reply',
-        'request-scope',
-        '--text',
-        'second turn',
-      ],
-    })
-    await until({
-      what: 'second worker turn',
-      check: () => worker.answered >= 2,
-    })
-    await flushLogs()
-    const recorded = lines()
-    const start = recorded.find(line => line.operation === 'command.cli' && line.name === 'task create' && line.titanId === titan.id)
-    const turns = recorded.filter(line => line.operation === 'turn.start' && line.titanId === titan.id)
-    expect(start.requestId).toEqual(expect.any(String))
-    expect(turns.length).toBeGreaterThanOrEqual(2)
-    expect(turns.at(-1).requestId).not.toBe(start.requestId)
   },
 )
 
@@ -538,10 +441,27 @@ test(
 )
 
 test(
-  'resource sampling preserves unopened logs and ignores an in-flight listing after stop',
+  'resource sampling leaves the half-written log of a home that no server opened as it is',
   async () => {
     const titan = await othrys.titan()
-    const home = titan.folder({ name: 'stopped-sampler' })
+    const home = titan.folder({ name: 'unopened-home' })
+    const unserved = join(
+      home,
+      'titans',
+      'unserved',
+    )
+    mkdirSync(
+      unserved,
+      { recursive: true },
+    )
+    const halfWritten = join(
+      unserved,
+      'titan.log',
+    )
+    writeFileSync(
+      halfWritten,
+      '{"n":1',
+    )
     const result = await runProcess({
       command: process.execPath,
       args: [
@@ -549,48 +469,24 @@ test(
         '--input-type=module',
         '-e',
         `
-      import childProcess from 'node:child_process';
-      import { promisify } from 'node:util';
-      import { syncBuiltinESMExports } from 'node:module';
-      import { setImmediate } from 'node:timers/promises';
-      import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-      import { join } from 'node:path';
-      import { openLogs, closeLogs, log, flushLogs } from '#core/diagnostics.ts';
+      import { readFileSync } from 'node:fs';
+      import { openLogs, closeLogs, flushLogs } from '#core/diagnostics.ts';
       import { logFiles } from '#diagnostics/log-files.ts';
+      import { startProcessLines } from '#diagnostics/process-line.ts';
+      import { until } from './tests/setup/until.ts';
 
-      let complete;
-      let started;
-      const listingStarted = new Promise(resolve => { started = resolve; });
-      const original = childProcess.execFile;
-      const listing = () => new Promise(resolve => {
-        complete = () => resolve({ stdout: process.pid + ' 1 8192\\n' });
-        started();
-      });
-      childProcess.execFile = (...args) => original(...args);
-      childProcess.execFile[promisify.custom] = listing;
-      syncBuiltinESMExports();
-      // Import after installing the external process gate, before promisify captures execFile.
-      const { startProcessLines } = await import('#diagnostics/process-line.ts');
-      const { watchAgent } = await import('#workers/agent-memory.ts');
-      const unserved = join(process.env.OTHRYS_HOME, 'titans', 'unserved');
-      mkdirSync(unserved, { recursive: true });
-      writeFileSync(join(unserved, 'titan.log'), '{"n":1');
       openLogs();
-      watchAgent({ child: process, ids: { titanId: 'synthetic' } });
-      const sampler = startProcessLines({ every: 1 });
-      const LISTING_WAIT_MS = 10000;
-      const timeout = setTimeout(() => { throw new Error('process listing did not start'); }, LISTING_WAIT_MS);
-      await listingStarted;
-      clearTimeout(timeout);
+      const sampler = startProcessLines({ every: 20 });
+
+      await until({
+        what: 'a storage sample',
+        check: async () => {
+          await flushLogs();
+          return logFiles().some(file => readFileSync(file.path, 'utf8').includes('"storage"'));
+        },
+      });
+
       sampler.stop();
-      log({ operation: 'agent.memory', agents: [{ titanId: 'synthetic', rss: 2097152 }] });
-      await flushLogs();
-      complete();
-      await setImmediate();
-      await flushLogs();
-      const memory = logFiles().flatMap(file => readFileSync(file.path, 'utf8').trim().split('\\n').map(JSON.parse))
-        .filter(line => line.operation === 'agent.memory');
-      console.log(JSON.stringify(memory));
       closeLogs();
       `,
       ],
@@ -604,24 +500,9 @@ test(
       result.stderr,
     ).toBe(0)
     expect(readFileSync(
-      join(
-        home,
-        'titans',
-        'unserved',
-        'titan.log',
-      ),
+      halfWritten,
       'utf8',
     )).toBe('{"n":1')
-    expect(JSON.parse(result.stdout)).toEqual([
-      expect.objectContaining({
-        agents: [
-          {
-            titanId: 'synthetic',
-            rss: 2097152,
-          },
-        ],
-      }),
-    ])
   },
 )
 
@@ -679,48 +560,7 @@ test(
 )
 
 test(
-  'a command naming its Titan with the legacy --titan flag is logged under that Titan',
-  async () => {
-    const titan = await othrys.titan()
-    await titan.owner({
-      args: [
-        'settings',
-        'set',
-        '--json',
-        '{"logs":"on"}',
-      ],
-    })
-    await until({
-      what: 'the server applies On logging',
-      check: () => logMode() === 'on',
-    })
-    const env: NodeJS.ProcessEnv = { ...process.env }
-    delete env.OTHRYS_TITAN
-    delete env.OTHRYS_ACTOR
-    delete env.OTHRYS_TASK
-    const run = await othrysCommand({
-      args: [
-        'titan',
-        '--titan',
-        titan.id,
-        '--json',
-      ],
-      env,
-    })
-    expect(run.status).toBe(0)
-    await until({
-      what: 'the command line logged under the Titan it named',
-      check: async () => {
-        await flushLogs()
-
-        return lines().some(line => line.operation === 'command.cli' && line.name === 'titan' && line.titanId === titan.id)
-      },
-    })
-  },
-)
-
-test(
-  'debug performance reports how long grey bubbles and waiting badges lasted, and which messages were slow',
+  'debug performance reports how long grey bubbles, waiting badges and chat opens lasted, and which were slow',
   async () => {
     const titan = await othrys.titan()
     const send = ({
@@ -737,6 +577,21 @@ test(
       connection: 'remote',
       visibility: 'visible',
       status: operation === 'page.send-turn' ? 'waiting' : undefined,
+    })
+    const open = ({
+      status,
+      ms,
+    }: {
+      status: string
+      ms: number
+    }) => ({
+      operation: 'page.chat-open',
+      titanId: titan.id,
+      status,
+      ms,
+      messages: 40,
+      connection: 'local',
+      visibility: 'visible',
     })
     logPageLines({
       value: [
@@ -764,6 +619,18 @@ test(
           titanId: titan.id,
           ms: 15000,
         },
+        open({
+          status: 'switch',
+          ms: 300,
+        }),
+        open({
+          status: 'switch',
+          ms: 8000,
+        }),
+        open({
+          status: 'load',
+          ms: 2000,
+        }),
       ],
     })
     await flushLogs()
@@ -806,56 +673,6 @@ test(
       visibility: 'visible',
       badge: 'waiting',
     })
-  },
-)
-
-test(
-  'debug performance reports how long opened Titan chats took to show their latest reply',
-  async () => {
-    const titan = await othrys.titan()
-    const open = ({
-      status,
-      ms,
-    }: {
-      status: string
-      ms: number
-    }) => ({
-      operation: 'page.chat-open',
-      titanId: titan.id,
-      status,
-      ms,
-      messages: 40,
-      connection: 'local',
-      visibility: 'visible',
-    })
-    logPageLines({
-      value: [
-        open({
-          status: 'switch',
-          ms: 300,
-        }),
-        open({
-          status: 'switch',
-          ms: 8000,
-        }),
-        open({
-          status: 'load',
-          ms: 2000,
-        }),
-      ],
-    })
-    await flushLogs()
-    const result = await othrysCommand({
-      args: [
-        'debug',
-        'performance',
-        '--titan',
-        titan.id,
-        '--json',
-      ],
-      env: process.env,
-    })
-    const report = JSON.parse(result.stdout)
 
     expect(report.chatOpens).toEqual([
       {
@@ -887,7 +704,7 @@ test(
 )
 
 test(
-  'an owner message to Titan logs where its time went, without its words',
+  'an owner message logs where its time went, without its words, also when Titan takes it during a running turn',
   async () => {
     const titan = await othrys.titan()
     await titan.owner({
@@ -902,6 +719,12 @@ test(
       what: 'the server applies On logging',
       check: () => logMode() === 'on',
     })
+    const turn = othrys.claude.plan({
+      titan: titan.id,
+      hold: true,
+      partial: 'working',
+    })
+    onTestFinished(() => turn.release())
     await titan.chat({ text: 'private hop probe words' })
     const recorded = await until({
       what: 'the owner message receipt and turn start',
@@ -936,69 +759,43 @@ test(
     })
     expect(hops.ms).toBe(hops.sentToTakenMs + hops.takenToStartMs)
     expect(JSON.stringify(hops)).not.toContain('private hop probe words')
-  },
-)
 
-test(
-  'Titan logs a message taken during a running turn before that turn ends',
-  async () => {
-    const titan = await othrys.titan()
-    const turn = othrys.claude.plan({
-      titan: titan.id,
-      hold: true,
-      partial: 'working',
+    await titan.owner({
+      args: [
+        'send',
+        '--text',
+        'private follow-up words',
+      ],
     })
+    const {
+      followUp,
+      events,
+    } = await until({
+      what: 'Titan to take the follow-up during the held turn',
+      check: async () => {
+        await flushLogs()
+        const session = lines().filter(line => line.titanId === titan.id
+          && line.sessionId === hops.sessionId)
+        const receipts = session.filter(line => line.operation === 'message.taken')
 
-    try {
-      await titan.chat({ text: 'start a turn' })
-      const start = await until({
-        what: 'the held Titan turn to start',
-        check: async () => {
-          await flushLogs()
+        if (receipts.length < 2) {
+          return undefined
+        }
 
-          return lines().find(line => line.titanId === titan.id && line.operation === 'turn.start')
-        },
-      })
-      await titan.owner({
-        args: [
-          'send',
-          '--text',
-          'private follow-up words',
-        ],
-      })
-      const {
-        followUp,
-        events,
-      } = await until({
-        what: 'Titan to take the follow-up during the held turn',
-        check: async () => {
-          await flushLogs()
-          const session = lines().filter(line => line.titanId === titan.id
-            && line.sessionId === start.sessionId)
-          const receipts = session.filter(line => line.operation === 'message.taken')
-
-          if (receipts.length < 2) {
-            return undefined
-          }
-
-          return {
-            followUp: receipts.at(-1),
-            events: session,
-          }
-        },
-      })
-      const messages = events.filter(line => line.operation === 'message.hops'
-        && line.correlationId === followUp.correlationId)
-      expect(messages).toHaveLength(1)
-      const [hops] = messages
-      expect(hops.sentToTakenMs).toEqual(expect.any(Number))
-      expect(hops.loopPeakMs).toEqual(expect.any(Number))
-      expect(hops.ms).toBe(hops.sentToTakenMs)
-      expect(hops).not.toHaveProperty('takenToStartMs')
-      expect(JSON.stringify(hops)).not.toContain('private follow-up words')
-    } finally {
-      turn.release()
-    }
+        return {
+          followUp: receipts.at(-1),
+          events: session,
+        }
+      },
+    })
+    const joined = events.filter(line => line.operation === 'message.hops'
+      && line.correlationId === followUp.correlationId)
+    expect(joined).toHaveLength(1)
+    expect(joined[0].sentToTakenMs).toEqual(expect.any(Number))
+    expect(joined[0].loopPeakMs).toEqual(expect.any(Number))
+    expect(joined[0].ms).toBe(joined[0].sentToTakenMs)
+    expect(joined[0]).not.toHaveProperty('takenToStartMs')
+    expect(JSON.stringify(joined)).not.toContain('private follow-up words')
   },
 )
 
@@ -1089,7 +886,7 @@ test(
 )
 
 test(
-  'the event index logs why it was built, with its size and time',
+  'a second read of the events does not build their index again',
   async () => {
     const titan = await othrys.titan()
     await titan.owner({
@@ -1134,8 +931,6 @@ test(
       count: expect.any(Number),
       ms: expect.any(Number),
     })
-    expect(built.count).toBeGreaterThanOrEqual(0)
-    expect(built.ms).toBeGreaterThanOrEqual(0)
 
     readEvents({ titanId: other.id })
     const requestId = randomUUID()

@@ -1,6 +1,6 @@
 import { useMemo, type ReactNode } from 'react'
 import { machineName, type MachineReading } from '#machines/model.ts'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { Bar } from '#web-accounts/plan-windows.tsx'
@@ -10,7 +10,7 @@ import { measuresOf } from './measures.ts'
 import type { RangeId } from './ranges.ts'
 import { diskGb, isHot, memoryGb, reachText, systemText } from './readings.ts'
 import { useHistory, type HistoryView } from './use-history.ts'
-import type { ShownMachine } from './use-machines.ts'
+import type { NoteWatched, ShownMachine } from './use-machines.ts'
 
 const SPARK_POINTS = 75
 
@@ -80,11 +80,13 @@ function MachineRow({
   command,
   machine,
   range,
+  noteWatched,
   open,
 }: {
   command: Command
   machine: ShownMachine
   range: RangeId
+  noteWatched: NoteWatched
   open(): void
 }) {
   const { reading } = machine
@@ -96,6 +98,7 @@ function MachineRow({
     address: machine.address,
     range,
     points: SPARK_POINTS,
+    noteWatched,
   })
   const name = machineName(machine)
   const about = useMemo(
@@ -131,11 +134,13 @@ export function MachineList({
   command,
   machines,
   range,
+  noteWatched,
   open,
 }: {
   command: Command
   machines: ShownMachine[]
   range: RangeId
+  noteWatched: NoteWatched
   open({ address }: { address: string }): void
 }) {
   return (
@@ -146,6 +151,7 @@ export function MachineList({
             command={command}
             machine={machine}
             range={range}
+            noteWatched={noteWatched}
             open={() => open({ address: machine.address })}
           />
         </li>

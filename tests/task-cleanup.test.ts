@@ -635,6 +635,57 @@ test(
 )
 
 test(
+  'a finished task keeps a build that holds a phone app\'s release files and loses its other builds',
+  async () => {
+    await cleanAfter({ hours: 0 })
+    const titan = await othrys.titan()
+    const task = await saveTask({
+      titan,
+      key: 'release',
+    })
+    const app = join(
+      task.folder,
+      'app',
+    )
+    write({
+      root: app,
+      files: [
+        'build/shop.aab',
+        'dist/index.js',
+      ],
+    })
+    writeFileSync(
+      join(
+        app,
+        '.gitignore',
+      ),
+      'build\ndist\n',
+    )
+    git({
+      cwd: app,
+      args: [
+        'init',
+        '-q',
+      ],
+    })
+    await finish({
+      titan,
+      key: 'release',
+    })
+    const line = await cleanupLine({ task: task.id })
+    expect(existsSync(join(
+      app,
+      'build/shop.aab',
+    ))).toBe(true)
+    expect(existsSync(join(
+      app,
+      'dist/index.js',
+    ))).toBe(false)
+    expect(line.status).toContain('app/build: it holds a phone app\'s release files')
+  },
+)
+
+test(
   'a finished task waits while a program started elsewhere has a file of its folder open',
   async () => {
     await cleanAfter({ hours: 0 })

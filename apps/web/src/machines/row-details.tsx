@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { RanRow } from '#machines/model.ts'
 import type { CommandSpan } from '#tasks/times.ts'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import { failureText } from '#web-accounts/account-row.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { momentText, spanText, tookText, type RangeId, type Span } from './ranges.ts'

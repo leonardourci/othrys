@@ -55,8 +55,8 @@ export interface Leftover {
 
 export interface TaskFolder {
   path: string
-  // KEEP: linkStart is shared by all folders of one sort, because grep takes minutes with a pattern per task.
   link: string
+  // KEEP: linkStart is shared by all folders of one sort, because grep takes minutes with a pattern per task.
   linkStart: string
   temp: boolean
 }
@@ -84,28 +84,42 @@ function runtimeFolder({ task }: { task: string }): TaskFolder {
   }
 }
 
+function sharedParentFolder({
+  path,
+  temp,
+}: {
+  path: string
+  temp: boolean
+}): TaskFolder {
+  const parent = basename(dirname(path))
+
+  return {
+    path,
+    link: `/${parent}/${basename(path)}/`,
+    linkStart: `/${parent}/`,
+    temp,
+  }
+}
+
 // KEEP: a released copy belongs to the pool, whose packages make the next start fast, so only a flagged copy is listed.
 export function taskFolders({ card }: { card: Card }): TaskFolder[] {
-  const folders = [runtimeFolder({ task: card.id })]
-  const temp = tempFolderPath({ task: card.id })
-  folders.push({
-    path: temp,
-    link: `/${basename(dirname(temp))}/${basename(temp)}/`,
-    linkStart: `/${basename(dirname(temp))}/`,
-    temp: true,
-  })
+  const folders = [
+    runtimeFolder({ task: card.id }),
+    sharedParentFolder({
+      path: tempFolderPath({ task: card.id }),
+      temp: true,
+    }),
+  ]
   const copy = card.copy
 
   if (copy?.state === 'flagged' && copy.via === 'worktree') {
     const path = canonical({ path: copy.path }) ?? copy.path
 
     if (dirname(path) === copiesDir()) {
-      folders.push({
+      folders.push(sharedParentFolder({
         path,
-        link: `/${basename(dirname(path))}/${basename(path)}/`,
-        linkStart: `/${basename(dirname(path))}/`,
         temp: false,
-      })
+      }))
     }
   }
 
@@ -179,10 +193,10 @@ function linked({
         '',
       )
 
-      return Boolean(link) && within({
+      return link !== undefined && link !== '' && within({
         root: join(
           folder.path,
-          link!,
+          link,
         ),
         path,
       })

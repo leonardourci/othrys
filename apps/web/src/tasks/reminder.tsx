@@ -5,7 +5,7 @@ import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { useId, useRef } from 'react'
 import type { Card } from '#tasks/model.ts'
 import { Button, Input, DATE_EDITOR } from '#web-shared/ui/controls.tsx'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import { CommandFailure } from '#web-shared/pending-intents.ts'
 import { reminderIntervalText } from '#tasks/time.ts'
 

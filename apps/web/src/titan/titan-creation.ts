@@ -1,13 +1,13 @@
 import { emptyTitan } from '#core/reducer.ts'
 import type { TitanSummary } from '#core/server-titans.ts'
 import { moveTitanStorage } from '#web-chat/outbox.ts'
-import { pendingTitan } from './pending-state.ts'
+import { pendingTitan } from '#web-connection/pending-state.ts'
 import { sharedSettings } from '#web-settings/shared-settings.ts'
 import { SETTINGS_PATH } from '#web-settings/section-route.ts'
 import { CommandFailure } from '#web-shared/pending-intents.ts'
-import { save, stored } from './connection-storage.ts'
-import type { Creation, Scope, Request, TitanListResource } from './connection-model.ts'
-import type { Receipt } from './connection.ts'
+import { save, stored } from '#web-connection/connection-storage.ts'
+import type { Creation, Scope, Request, TitanListResource } from '#web-connection/connection-model.ts'
+import type { Receipt } from '#web-connection/connection.ts'
 
 export function createTitanCreation({
   connection,

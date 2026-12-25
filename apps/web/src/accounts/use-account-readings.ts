@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { USAGE_MS } from '#usage/reading.ts'
 import type { PageAccounts } from '#usage/usage.service.ts'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import { receiveValue, useReceivedValue } from '#web-shared/cached-list.ts'
 import { usePageShown } from '#web-shared/screen.ts'
 

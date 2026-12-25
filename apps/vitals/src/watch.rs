@@ -1,22 +1,27 @@
 use crate::{
+    busiest,
     history::{self, CoresUsed, Minute},
-    home::Home,
+    home::{remove, Home},
     log::{self, Line},
+    processes::Processes,
     reading::{self, Reading, Unit},
     sample::{HeatState, Sample},
     settings::Settings,
 };
-use chrono::{DateTime, DurationRound, NaiveDate, TimeDelta, Utc};
+use chrono::{DateTime, Datelike, DurationRound, NaiveDate, TimeDelta, Utc};
 use std::{io, time::Duration};
 
 pub const EVERY: TimeDelta = TimeDelta::seconds(5);
 const MINUTE: TimeDelta = TimeDelta::minutes(1);
 /// Longer without a sample means that the computer slept or its clock was set.
 const GAP: TimeDelta = TimeDelta::seconds(20);
+const EARLIEST_YEAR_OF_A_SET_CLOCK: i32 = 2026;
+const LONGEST_COMPARED: Duration = Duration::from_secs(80);
 
 #[derive(Default)]
 pub struct Watch {
     samples: Vec<Sample>,
+    processes: Option<(DateTime<Utc>, Processes)>,
     cleaned: Option<NaiveDate>,
     hot_minutes: u32,
     lost: Vec<&'static str>,
@@ -36,11 +41,21 @@ impl Watch {
         (minute.len() > 1).then(|| Reading::of(minute, home))
     }
 
+    pub fn cores(&self) -> Option<CoresUsed> {
+        let latest = &self.samples[self.samples.len().checked_sub(2)?..];
+        let cores = reading::cores(latest, Unit::Cores);
+        (cores.total > 0).then_some(CoresUsed {
+            total: cores.total,
+            in_use: cores.in_use,
+        })
+    }
+
     pub fn add(&mut self, sample: Sample, home: &Home) {
-        self.delete_older_days(sample.at.date_naive(), home);
+        self.tidy_older_days(sample.at.date_naive(), home);
         let last = self.samples.last().map(|last| last.at);
         if last.is_some_and(|last| !(TimeDelta::zero()..=GAP).contains(&(sample.at - last))) {
             self.samples.clear();
+            self.processes = None;
             self.hot_minutes = 0;
         }
         self.notice_sensors(&sample, home);
@@ -65,7 +80,7 @@ impl Watch {
             return;
         };
         let missed_its_start = first.at > at && self.samples[0].at >= at;
-        if missed_its_start {
+        if missed_its_start || at.year() < EARLIEST_YEAR_OF_A_SET_CLOCK {
             return;
         }
         let cores = reading::cores(&watched, Unit::Cores);
@@ -79,21 +94,37 @@ impl Watch {
             memory: reading::memory(),
             disk: reading::home_disk(),
             battery: last.battery,
+            busiest: self.busiest_since_the_last_look(home),
         };
         self.notice_heat(&minute, home);
         self.notice("vitals.history", history::append(home, &minute), home);
     }
 
-    fn delete_older_days(&mut self, today: NaiveDate, home: &Home) {
+    fn busiest_since_the_last_look(&mut self, home: &Home) -> Option<Vec<busiest::Program>> {
+        if !Settings::read(home).unwrap_or_default().busiest_programs {
+            self.processes = None;
+            return None;
+        }
+        let now = (self.samples.last()?.at, Processes::now());
+        let (at, before) = self.processes.replace(now)?;
+        let (now, after) = self.processes.as_ref()?;
+        let passed = (*now - at).to_std().ok()?;
+        (passed <= LONGEST_COMPARED).then(|| busiest::between(&before, after, passed))
+    }
+
+    fn tidy_older_days(&mut self, today: NaiveDate, home: &Home) {
         if self.cleaned == Some(today) {
             return;
         }
         self.cleaned = Some(today);
         let cleaned = Settings::read(home)
             .and_then(|settings| {
-                home.delete_older_days(history::FOLDER, today, settings.keep_minutes_days)
+                history::turn_older_days_into_hours(home, today, settings.keep_minutes_days)
             })
-            .and_then(|()| home.delete_older_days(log::FOLDER, today, log::KEEP_DAYS));
+            .and_then(|()| {
+                let logs = home.older_days(log::FOLDER, today, log::KEEP_DAYS)?;
+                logs.iter().try_for_each(|(_, file)| remove(file))
+            });
         self.notice("vitals.cleanup", cleaned, home);
     }
 

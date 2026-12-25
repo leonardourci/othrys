@@ -23,9 +23,18 @@ pub struct Process {
     pub parent: u32,
     /// Tells a process from a later one with the same ID.
     pub started: u64,
-    /// Its own processor time and that of the children it has already waited for.
-    pub cpu: Duration,
+    pub name: String,
+    pub own: Duration,
+    pub ended_children: Duration,
     pub memory_bytes: u64,
+    /// A Mac counts compressed memory in full in `memory_bytes`, and small in what the computer uses.
+    pub occupied_bytes: u64,
+}
+
+impl Process {
+    pub fn cpu(&self) -> Duration {
+        self.own + self.ended_children
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -33,6 +42,7 @@ pub struct Tree {
     pub started: u64,
     pub cpu: Duration,
     pub memory_bytes: u64,
+    pub occupied_bytes: u64,
 }
 
 #[derive(Default)]
@@ -56,11 +66,26 @@ impl Processes {
         processes
     }
 
+    pub fn iter(&self) -> impl Iterator<Item = &Process> {
+        self.by_id.values()
+    }
+
+    pub fn same_process_as(&self, process: &Process) -> Option<&Process> {
+        let found = self.by_id.get(&process.id)?;
+        (found.started == process.started).then_some(found)
+    }
+
+    pub fn children_of(&self, id: u32) -> impl Iterator<Item = &Process> {
+        let children = self.children.get(&id).into_iter().flatten();
+        children.filter_map(|child| self.by_id.get(child))
+    }
+
     pub fn tree(&self, root: u32) -> Option<Tree> {
         let mut tree = Tree {
             started: self.by_id.get(&root)?.started,
             cpu: Duration::ZERO,
             memory_bytes: 0,
+            occupied_bytes: 0,
         };
         let mut seen = HashSet::new();
         let mut waiting = vec![root];
@@ -68,8 +93,9 @@ impl Processes {
             let Some(process) = self.by_id.get(&id).filter(|_| seen.insert(id)) else {
                 continue;
             };
-            tree.cpu += process.cpu;
+            tree.cpu += process.cpu();
             tree.memory_bytes += process.memory_bytes;
+            tree.occupied_bytes += process.occupied_bytes;
             waiting.extend(self.children.get(&id).into_iter().flatten());
         }
         Some(tree)

@@ -1,5 +1,5 @@
 import type { AgentConfig } from '#workers/model.ts'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import { useModels } from './agent-picker.tsx'
 import { modelOptions } from '#web-accounts/model-options.ts'
 import { resolvedAccount, useTitanDispatch } from '#web-accounts/heads-dispatch.ts'

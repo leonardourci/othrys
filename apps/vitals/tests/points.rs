@@ -1,7 +1,7 @@
 use chrono::{DateTime, TimeDelta, Utc};
 use othrys_vitals::{
-    history::{CoresUsed, Minute},
-    points::{self, Heat, Hot, Hottest, Points},
+    history::{CoresUsed, Minute, Saved},
+    points::{self, Cores, Heat, Hot, Hottest, Point, Points},
     reading::{self, Space},
     sample::HeatState,
 };
@@ -27,20 +27,23 @@ fn minute(at: &str, in_use: f64, celsius: f64, state: HeatState) -> Minute {
         }),
         disk: None,
         battery: None,
+        busiest: None,
+    }
+}
+
+fn only(minutes: Vec<Minute>) -> Saved<impl Iterator<Item = Minute>> {
+    Saved {
+        hours: Vec::new(),
+        minutes: minutes.into_iter(),
     }
 }
 
 fn hour(most: u32, minutes: Vec<Minute>) -> Points {
-    points::of(
-        minutes.into_iter(),
-        time("15:00:00"),
-        time("16:00:00"),
-        most,
-    )
+    points::of(only(minutes), time("15:00:00"), time("16:00:00"), most)
 }
 
 fn clock(points: &Points) -> Vec<String> {
-    let at = |point: &points::Point| point.at.format("%H:%M").to_string();
+    let at = |point: &Point| point.at.format("%H:%M").to_string();
     points.points.iter().map(at).collect()
 }
 
@@ -89,7 +92,12 @@ fn a_span_that_begins_within_a_minute_never_gets_too_many_points() {
         at: time("15:00:00") + TimeDelta::minutes(offset),
         ..minute("15:00:00", 1.0, 50.0, HeatState::Normal)
     });
-    let answer = points::of(minutes, from, from + TimeDelta::hours(1), 30);
+    let answer = points::of(
+        only(minutes.collect()),
+        from,
+        from + TimeDelta::hours(1),
+        30,
+    );
     assert!(answer.points.len() <= 30, "{}", answer.points.len());
     let watched: usize = answer.points.iter().map(|point| point.minutes).sum();
     assert_eq!(watched, 60);
@@ -137,4 +145,69 @@ fn a_computer_without_degrees_or_a_word_says_neither() {
     assert_eq!(answer.points[0].heat, heat);
     assert_eq!(answer.points[0].memory, None);
     assert_eq!((answer.hottest, answer.hot), (None, Hot::default()));
+}
+
+fn old_hour(at: &str, minutes: usize, in_use: f64, hot_minutes: usize) -> Point {
+    Point {
+        at: time(at),
+        minutes,
+        cores: Cores {
+            total: 8,
+            in_use,
+            most: 8.0,
+        },
+        heat: Heat {
+            celsius: Some(70.0),
+            most_celsius: Some(90.0 + in_use),
+            hot_minutes: Some(hot_minutes),
+        },
+        memory: None,
+    }
+}
+
+#[test]
+fn a_span_with_older_days_has_points_of_whole_hours() {
+    let saved = Saved {
+        hours: vec![
+            old_hour("16:00:00", 60, 1.0, 0),
+            old_hour("17:00:00", 60, 2.0, 10),
+            old_hour("18:00:00", 60, 5.0, 5),
+        ],
+        minutes: vec![
+            minute("19:00:00", 4.0, 80.0, HeatState::Hot),
+            minute("19:59:00", 6.0, 96.0, HeatState::Normal),
+            minute("20:00:00", 8.0, 81.0, HeatState::Hot),
+        ]
+        .into_iter(),
+    };
+    let answer = points::of(saved, time("15:17:00"), time("21:00:00"), 300);
+    assert_eq!(
+        clock(&answer),
+        ["16:00", "17:00", "18:00", "19:00", "20:00"]
+    );
+    let hottest = Hottest {
+        at: time("19:59:00"),
+        celsius: 96.0,
+    };
+    assert_eq!(answer.hottest, Some(hottest));
+    let hot = Hot {
+        times: 2,
+        minutes: 17,
+        first: Some(time("17:00:00")),
+    };
+    assert_eq!(answer.hot, hot);
+}
+
+#[test]
+fn an_hour_that_was_watched_for_less_counts_for_less() {
+    let saved = Saved {
+        hours: vec![
+            old_hour("16:00:00", 60, 1.0, 0),
+            old_hour("17:00:00", 20, 5.0, 0),
+        ],
+        minutes: std::iter::empty(),
+    };
+    let answer = points::of(saved, time("16:00:00"), time("18:00:00"), 1);
+    assert_eq!(answer.points[0].cores.in_use, 2.0);
+    assert_eq!(answer.points[0].minutes, 80);
 }

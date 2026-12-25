@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import type { Catalog } from '#titan/transcripts-catalog.ts'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { withBuiltInSkills } from '#titan/built-in-skills.ts'
 import { useCachedList } from '#web-shared/cached-list.ts'

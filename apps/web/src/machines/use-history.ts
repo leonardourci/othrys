@@ -1,7 +1,8 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import type { HistoryPoint, MachineHistory } from '#machines/model.ts'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import { MINUTE_MS, type RangeId, type Span } from './ranges.ts'
+import type { NoteWatched } from './use-machines.ts'
 import { useLastShown, usePages } from './use-pages.ts'
 
 export interface ShownPoint extends HistoryPoint {
@@ -134,12 +135,14 @@ export function useHistory({
   range,
   points,
   back = 0,
+  noteWatched,
 }: {
   command: Command
   address: string
   range: RangeId
   points: number
   back?: number
+  noteWatched: NoteWatched
 }): {
   view?: HistoryView
   pale: boolean
@@ -170,6 +173,26 @@ export function useHistory({
       span,
     ],
   )
+  const answered = view !== undefined
+  const since = view?.since ?? null
+
+  useEffect(
+    () => {
+      if (answered) {
+        noteWatched({
+          address,
+          since,
+        })
+      }
+    },
+    [
+      address,
+      answered,
+      noteWatched,
+      since,
+    ],
+  )
+
   const shown = useLastShown({
     value: view,
     address,

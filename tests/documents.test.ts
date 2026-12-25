@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, renameSync, symlinkSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, renameSync, symlinkSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { pathToFileURL } from 'node:url'
@@ -452,7 +452,7 @@ test(
 )
 
 test(
-  'a path in another project does not credit its task, and a symlinked research/ folder is refused',
+  'a path in another project does not credit its task, and a symlinked documents/ or research/ folder is refused before any file moves',
   ({ onTestFinished }) => {
     const home = mkdtempSync(join(
       tmpdir(),
@@ -509,6 +509,28 @@ test(
       'linked',
     )
     mkdirSync(linked)
+    const documents = join(
+      home,
+      'documents',
+    )
+    symlinkSync(
+      linked,
+      documents,
+    )
+    expect(() => migrate({
+      home,
+      args: ['--apply'],
+    })).toThrow('documents is a symlink')
+    expect(readdirSync(linked)).toEqual([])
+    expect(readFileSync(
+      join(
+        home,
+        'research',
+        'notes.md',
+      ),
+      'utf8',
+    )).toBe('body\n')
+    rmSync(documents)
     renameSync(
       join(
         home,
@@ -556,78 +578,6 @@ test(
       home,
       args: ['--apply'],
     })).toThrow('research is a symlink')
-    expect(existsSync(join(
-      home,
-      'documents',
-    ))).toBe(false)
-  },
-)
-
-test(
-  'a symlinked documents/ folder is refused before any file moves',
-  ({ onTestFinished }) => {
-    const home = mkdtempSync(join(
-      tmpdir(),
-      'documents-linked-',
-    ))
-    onTestFinished(() => rmSync(
-      home,
-      {
-        recursive: true,
-        force: true,
-      },
-    ))
-    write({
-      path: join(
-        home,
-        'research',
-        'a.md',
-      ),
-      text: 'body\n',
-    })
-    mkdirSync(join(
-      home,
-      'elsewhere',
-    ))
-    symlinkSync(
-      join(
-        home,
-        'elsewhere',
-      ),
-      join(
-        home,
-        'documents',
-      ),
-    )
-
-    expect(() => migrate({
-      home,
-      args: ['--apply'],
-    })).toThrow()
-    expect(existsSync(join(
-      home,
-      'research',
-      'a.md',
-    ))).toBe(true)
-
-    renameSync(
-      join(
-        home,
-        'research',
-      ),
-      join(
-        home,
-        'archived',
-      ),
-    )
-    expect(() => migrate({
-      home,
-      args: ['--apply'],
-    })).toThrow('documents is a symlink')
-    expect(existsSync(join(
-      home,
-      'elsewhere',
-      'TEMPLATE.md',
-    ))).toBe(false)
+    expect(existsSync(documents)).toBe(false)
   },
 )
