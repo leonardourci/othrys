@@ -465,7 +465,9 @@ test(
         'no-packer-',
       )),
     )
-    onTestFinished(() => vi.unstubAllEnvs())
+    onTestFinished(() => {
+      vi.unstubAllEnvs()
+    })
     write({
       file: 'unpacked/dot.png',
       content: PIXEL,
