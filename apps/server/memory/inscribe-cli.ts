@@ -1,12 +1,12 @@
-import { recordContext } from './file-context.ts'
+import { recordContext } from '#titan/file-context.ts'
 import { readChanges } from '#core/event-log.ts'
 import { randomUUID } from 'node:crypto'
 import { meta, commit, integer, type Output } from '#core/cli-support.ts'
 import { loadTitan } from '#core/store.ts'
-import { TITAN_CARD } from './identity.ts'
-import { inscribeOperation } from './history.ts'
-import { operationEvent } from './operations.ts'
-import { startupMemory } from '#memory/growth.ts'
+import { TITAN_CARD } from '#titan/identity.ts'
+import { inscribeOperation } from '#chat/history.ts'
+import { operationEvent } from '#titan/operations.ts'
+import { startupMemory } from './growth.ts'
 
 export async function titanInscribe({
   values,

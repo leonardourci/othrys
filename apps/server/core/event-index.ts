@@ -1,6 +1,6 @@
 import type { TitanEvent } from './model.ts'
 import type { LogEntry } from '#store/log.ts'
-import { taskMentions } from '#titan/mentions.ts'
+import { taskMentions } from '#chat/mentions.ts'
 
 export interface EventSelection {
   titanId: string

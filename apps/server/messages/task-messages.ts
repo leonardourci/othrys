@@ -2,9 +2,9 @@ import { steeringText } from '#workers/steering-text.ts'
 import type { TitanEvent } from '#core/model.ts'
 import type { AgentRef } from '#workers/model.ts'
 import { redact } from '#oracle/text.ts'
-import { injectedInstructions, ownMessage } from './chat-messages.ts'
-import { joinMessageParts } from './history.ts'
-import type { ThreadEntry } from './transcripts-read.ts'
+import { injectedInstructions, ownMessage } from '#chat/chat-messages.ts'
+import { joinMessageParts } from '#chat/history.ts'
+import type { ThreadEntry } from '#chat/transcripts-read.ts'
 
 export function replyEchoes({
   card,

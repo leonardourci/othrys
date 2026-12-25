@@ -1,6 +1,6 @@
 import { receiveDrafts } from '#web-chat/chat-drafts.ts'
 import { withDefaults } from '#settings/settings.ts'
-import { createThreadReceiver } from '#titan/thread-receive.ts'
+import { createThreadReceiver } from '#chat/thread-receive.ts'
 import type { TitanState } from '#core/model.ts'
 import type { TitanSummary } from '#core/server-titans.ts'
 import { DEFAULT_POLIS } from '#memory/owner-polis.ts'

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { WebSocket } from 'ws'
 import { localToken } from '#core/server-state.ts'
 import type { ServerMessage } from '#core/server-transport.ts'
-import { createThreadReceiver } from '#titan/thread-receive.ts'
+import { createThreadReceiver } from '#chat/thread-receive.ts'
 import { until } from './until.ts'
 
 export async function openPage({

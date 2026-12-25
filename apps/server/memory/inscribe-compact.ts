@@ -1,9 +1,9 @@
 import { ownerActor } from '#core/actors.ts'
 import type { TitanState } from '#core/model.ts'
-import { titanWorking } from './chat-queue.ts'
-import { TITAN_CARD } from './identity.ts'
-import type { TitanMessage } from './model.ts'
-import { titanDeliveryId } from './received.ts'
+import { titanWorking } from '#messages/chat-queue.ts'
+import { TITAN_CARD } from '#titan/identity.ts'
+import type { TitanMessage } from '#titan/model.ts'
+import { titanDeliveryId } from '#messages/received.ts'
 
 export const INSCRIBE_COMPACT_COMMAND = '/inscribe-compact'
 

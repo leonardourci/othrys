@@ -3,7 +3,7 @@ import { reportActor } from '#core/actors.ts'
 import { UPGRADE_NOTES_ID_PREFIX } from '#upgrade/model.ts'
 import { activeHelperBatches, needsMain } from '#routine-helper/state.ts'
 import { TITAN_CARD } from './identity.ts'
-import { taskMention } from './mentions.ts'
+import { taskMention } from '#chat/mentions.ts'
 import type { WakeReason } from './wake-reasons.ts'
 import { normalizeWakeItems, upsertWakeItem, wakeItemDue } from './wake-items.ts'
 

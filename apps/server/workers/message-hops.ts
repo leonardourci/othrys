@@ -1,4 +1,4 @@
-import { receivedWith } from '#titan/received.ts'
+import { receivedWith } from '#messages/received.ts'
 import { loadTitan } from '#core/store.ts'
 import { log } from '#core/diagnostics.ts'
 import { loopPeakSince } from '#diagnostics/loop-delay.ts'

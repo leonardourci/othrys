@@ -1,6 +1,6 @@
 import type { Decision, TitanState } from '#core/model.ts'
-import { TITAN_CARD } from './identity.ts'
-import { titanEvent } from './titan.ts'
+import { TITAN_CARD } from '#titan/identity.ts'
+import { titanEvent } from '#titan/titan.ts'
 
 export const decideChatLine = ({
   state,

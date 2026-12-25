@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { Range } from '#titan/suggestion-matches.ts'
+import type { Range } from '#chat/suggestion-matches.ts'
 
 function inOrderAndApart({ ranges }: { ranges: Range[] }): Range[] {
   const joined: Range[] = []

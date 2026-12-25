@@ -1,4 +1,4 @@
-import type { CurrentAction } from '#titan/calls.ts'
+import type { CurrentAction } from '#chat/calls.ts'
 import type { OracleWorkspace } from './workspaces.ts'
 import type { TitanState } from '#core/model.ts'
 import { TITAN_MARK } from '#titan/titan-names.ts'

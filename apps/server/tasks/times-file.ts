@@ -5,7 +5,7 @@ import { log } from '#core/diagnostics.ts'
 import type { TitanEvent } from '#core/model.ts'
 import { STATE_KIND, type LogEntry } from '#store/log.ts'
 import { replaceFile } from '#store/storage.ts'
-import { firstLine } from '#titan/calls.ts'
+import { firstLine } from '#chat/calls.ts'
 import { sessionFields } from '#workers/session-facts.ts'
 import { ENDED, IDLE, NOT_STARTED, RUNNING, type SavedStatus, type StateLine } from './state-changes.ts'
 

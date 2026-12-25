@@ -2,7 +2,7 @@
 import { join } from 'node:path'
 import { existsSync } from 'node:fs'
 import { agentSession, type AgentEnd } from '#workers/agent/session.ts'
-import { inbox } from '#titan/update-queue.ts'
+import { inbox } from '#messages/update-queue.ts'
 import type { HostedEvent } from '#workers/provider.ts'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'

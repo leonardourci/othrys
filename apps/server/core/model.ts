@@ -611,7 +611,7 @@ export interface TitanState {
   // Every session Titan has been configured with, oldest first.
   titanSessions?: string[]
   titanAgentChange?: import('#titan/model.ts').TitanAgentChange
-  historyMilestones?: import('#titan/history.ts').HistoryMilestone[]
+  historyMilestones?: import('#chat/history.ts').HistoryMilestone[]
   titanContext?: {
     after: number
     summary: string

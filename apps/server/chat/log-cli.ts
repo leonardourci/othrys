@@ -1,7 +1,7 @@
 import { integer, type Output } from '#core/cli-support.ts'
 import { TitanError } from '#store/errors.ts'
 import { CHAT_KINDS, type ChatKind, type ChatLine } from './log.ts'
-import { expandChat, readChat } from './read.ts'
+import { expandChat, readChat } from './log-read.ts'
 
 const lineText = ({ line }: { line: ChatLine }) =>
   `${line.n} ${line.at} ${line.kind} ${line.text.replaceAll(

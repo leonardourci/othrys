@@ -1,9 +1,9 @@
 import type { TitanEvent } from '#core/model.ts'
 import { ownerActor } from '#core/actors.ts'
 import { redact } from '#oracle/text.ts'
-import { TITAN_CARD } from './identity.ts'
+import { TITAN_CARD } from '#titan/identity.ts'
 import { joinMessageParts, placeEntries } from './history.ts'
-import { reportActor } from './titan.ts'
+import { reportActor } from '#titan/titan.ts'
 import type { SessionEntry, ThreadEntry } from './transcripts-read.ts'
 
 export interface MessageRecord {

@@ -1,4 +1,4 @@
-import type { CurrentAction, ToolCall } from '#titan/calls.ts'
+import type { CurrentAction, ToolCall } from '#chat/calls.ts'
 import { SHELL_WRAPPER } from '#workers/tool-input.ts'
 import { othrysSentence, othrysWords, shellWords, UNKNOWN_COMMAND, type OthrysLookup, type Segment } from './othrys-action.ts'
 

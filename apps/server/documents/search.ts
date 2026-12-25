@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { othrysHome } from '#store/paths.ts'
-import { filterRows, prepareRow, type Range } from '#titan/suggestion-matches.ts'
-import { foldKeepingLength, placeInText, textWords, type TextWord } from '#titan/text-matches.ts'
+import { filterRows, prepareRow, type Range } from '#chat/suggestion-matches.ts'
+import { foldKeepingLength, placeInText, textWords, type TextWord } from '#chat/text-matches.ts'
 import { HEADER } from './files.ts'
 
 const EXCERPT_LENGTH = 110

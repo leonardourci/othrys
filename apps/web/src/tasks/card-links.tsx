@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { filterRows, prepareRow } from '#titan/suggestion-matches.ts'
+import { filterRows, prepareRow } from '#chat/suggestion-matches.ts'
 import { checksCancelled, failedChecks, type Link } from '#tasks/delivery/model.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { ChipLink, ChipList } from '#web-shared/ui/chip.tsx'
