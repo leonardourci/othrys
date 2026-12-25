@@ -2,7 +2,7 @@ import { existsSync, lstatSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { TITAN_ID } from '#titan/identity.ts'
 import { COMPONENT, titanFiles, taskFiles } from '#store/file-home.ts'
-import { readLog, type LogEntry } from '#store/log.ts'
+import { readLog, STATE_KIND, type LogEntry } from '#store/log.ts'
 import { othrysHome } from '#store/paths.ts'
 import { assembleNative, nativeId, nativeReferences, reduceNative, type NativeState } from './native-state.ts'
 import { NativePositions } from './native-positions.ts'
@@ -92,10 +92,13 @@ export function readNativeTitan({ titanId }: { titanId: string }): {
       path: scope.path,
       readOnly: true,
       accept: ({ entry }: { entry: LogEntry }) => {
-        entries.push({
-          scope: scope.id,
-          entry,
-        })
+        if (entry.t !== STATE_KIND) {
+          entries.push({
+            scope: scope.id,
+            entry,
+          })
+        }
+
         projection = reduceNative({
           state: projection,
           entry,

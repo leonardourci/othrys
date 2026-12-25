@@ -170,6 +170,7 @@ export function AppSettings({
         <SettingsPage
           key={`${navigation.section}:${page.request.query}`}
           titans={navigation.titans}
+          createTitan={titan.createTitan}
           workspaces={titan.workspaces}
           memory={titan.memory}
           commandFor={titan.commandFor}

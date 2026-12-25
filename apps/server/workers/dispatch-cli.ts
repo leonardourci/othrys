@@ -1,4 +1,3 @@
-import { polisFor } from '#poleis/poleis.service.ts'
 import { readSettingsFile } from '#settings/file.ts'
 import { titanDispatch } from './titan-dispatch.ts'
 import { readInput } from '#core/request-context.ts'
@@ -11,8 +10,6 @@ import { withRegistryLock } from '#store/storage.ts'
 import { applyDispatch, DISPATCH_HELP_LINE, dispatchIssues, dispatchRevision, parseEnvelope, proposalStatus, resolveProposal } from './dispatch-apply.ts'
 import { harnessValues, HARNESSES, NAME, NAME_RULE } from './dispatch-check.ts'
 import { candidates, effectiveDispatch, initConfig, invalid, lockedDocument, onTemplate, type Account, type Candidate, type Harness } from './dispatch-config.ts'
-import { levelsNow, startsNow } from './dispatch.ts'
-import { storedOffers } from './model-catalog.ts'
 import { accountRegistration } from './account-choice.ts'
 import { signInFor } from './login-command.ts'
 
@@ -187,18 +184,6 @@ function readEnvelope({ values }: { values: Values }): unknown {
   }
 }
 
-function parsedDocument({ json }: { json?: string }): unknown {
-  if (json === undefined) {
-    return undefined
-  }
-
-  try {
-    return JSON.parse(json) as unknown
-  } catch {
-    return invalid({ message: '--json must be a heads dispatch document; run `othrys rule schema`' })
-  }
-}
-
 async function ruleCommand({ args }: { args: string[] }): Promise<Output> {
   const propose = args[0] === 'propose'
   args = propose ? args.slice(1) : args
@@ -309,28 +294,6 @@ async function ruleCommand({ args }: { args: string[] }): Promise<Output> {
     })
   }
 
-  if (action === 'now') {
-    const config = effectiveDispatch({
-      document: parsedDocument({ json: values.json as string | undefined }),
-    })
-
-    const limit = polisFor({ titanId })
-
-    return {
-      now: await startsNow({
-        config,
-        limit,
-        offers: storedOffers(),
-      }),
-      levels: await levelsNow({
-        config,
-        limit,
-        offers: storedOffers(),
-      }),
-      help: ['Each candidate takes the account of this Titan’s polis with the most quota to spare; the highest known spendPriority starts, and a tie or unknown quota starts the first listed'],
-    }
-  }
-
   if (action === 'init') {
     return {
       ...initConfig({ meta: meta({ values }) }),
@@ -358,7 +321,7 @@ async function ruleCommand({ args }: { args: string[] }): Promise<Output> {
   }
 
   if (action !== 'set' && action !== 'remove') {
-    return invalid({ message: 'Use rule list, show, schema, now, apply, init, set, remove or accounts' })
+    return invalid({ message: 'Use rule list, show, schema, apply, init, set, remove or accounts' })
   }
 
   const key = checkedName({

@@ -93,7 +93,7 @@ function excerptAround({
   }
 }
 
-function Place({ path }: { path: string }) {
+export function Place({ path }: { path: string }) {
   const last = path.lastIndexOf(
     '/',
     path.length - 2,

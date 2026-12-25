@@ -2,6 +2,7 @@ import { requireWorkerInPolis } from '#poleis/poleis.service.ts'
 import { requireMayRun, runBlocker, workToResume } from '#pauses/gate.ts'
 import { markQuotaWaiting, recordQuotaObservation } from './quota-observation.ts'
 import { finishQuotaProbe } from './account-waits.ts'
+import { unreadHeatLines } from '#machines/machines.service.ts'
 import { recordQuotaWarnings, unreadActiveQuotaWarnings } from './quota-warning.ts'
 import { REFUSED_TURN } from './activity.ts'
 import { titansDir } from '#core/home-migration.ts'
@@ -497,7 +498,7 @@ export function createLiveSessions({
         owner: boolean
       }[] = []
       const resumedInputs = new Map<string, string>()
-      const limitInputs = new Map<string, string[]>()
+      const warningInputs = new Map<string, string[]>()
 
       const input = async function* () {
         for await (const item of entry.input) {
@@ -694,21 +695,27 @@ export function createLiveSessions({
             )
           }
 
-          const telling = new Set([...limitInputs.values()].flat())
-          const limits = item.text.startsWith('/') ? [] : unreadActiveQuotaWarnings({
-            state,
-            task: card.id,
-            account: card.agent.account,
-          }).filter(line => !telling.has(line.id))
+          const telling = new Set([...warningInputs.values()].flat())
+          const warnings = item.text.startsWith('/') ? [] : [
+            ...unreadActiveQuotaWarnings({
+              state,
+              task: card.id,
+              account: card.agent.account,
+            }),
+            ...unreadHeatLines({
+              state,
+              task: card.id,
+            }),
+          ].filter(line => !telling.has(line.id))
 
-          if (limits.length) {
+          if (warnings.length) {
             item.text = [
               item.text,
-              ...limits.map(line => `Othrys: ${line.text}.`),
+              ...warnings.map(line => `Othrys: ${line.text}.`),
             ].join('\n\n')
-            limitInputs.set(
+            warningInputs.set(
               inputId,
-              limits.map(line => line.id),
+              warnings.map(line => line.id),
             )
           }
 
@@ -888,8 +895,8 @@ export function createLiveSessions({
         if (receipt && (receipt.phase === 'confirmed' || receipt.phase === 'refused')) {
           const pause = resumedInputs.get(receipt.inputId)
           resumedInputs.delete(receipt.inputId)
-          const told = receipt.phase === 'confirmed' ? limitInputs.get(receipt.inputId) ?? [] : []
-          limitInputs.delete(receipt.inputId)
+          const told = receipt.phase === 'confirmed' ? warningInputs.get(receipt.inputId) ?? [] : []
+          warningInputs.delete(receipt.inputId)
 
           for (const message of told) {
             note({
