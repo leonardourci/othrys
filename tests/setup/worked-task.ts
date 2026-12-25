@@ -73,19 +73,18 @@ export async function workedTask({
   }
 }
 
-export async function runLongCommand({
+export async function holdTurn({
   app,
   titan,
   key,
-  worker,
-  command,
 }: {
   app: Othrys
   titan: Titan
   key: string
-  worker: AgentSession
-  command: string
-}): Promise<SavedTimes['commands'][number]> {
+}): Promise<{
+  started: string
+  release(): void
+}> {
   const turn = app.claude.plan({
     titan: titan.id,
     reply: 'Checked.',
@@ -113,6 +112,34 @@ export async function runLongCommand({
 
       return last?.state === 'running' && last.from
     },
+  })
+
+  return {
+    started,
+    release: turn.release,
+  }
+}
+
+export async function runLongCommand({
+  app,
+  titan,
+  key,
+  worker,
+  command,
+}: {
+  app: Othrys
+  titan: Titan
+  key: string
+  worker: AgentSession
+  command: string
+}): Promise<SavedTimes['commands'][number]> {
+  const {
+    started,
+    release,
+  } = await holdTurn({
+    app,
+    titan,
+    key,
   })
   await appendRecords({
     session: worker,
@@ -147,7 +174,7 @@ export async function runLongCommand({
       },
     ],
   })
-  turn.release()
+  release()
 
   return until({
     what: 'the command to be saved',

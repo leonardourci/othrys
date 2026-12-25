@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { onTestFinished, vi } from 'vitest'
 import { readBody } from '#core/server-http.ts'
+import type { MachineReading } from '#machines/model.ts'
 
 const recorded = ({ name }: { name: 'now' | 'points' | 'minutes' }) => JSON.parse(readFileSync(
   join(
@@ -139,6 +140,8 @@ const fullRunAnswer = ({
   ...run,
 })
 
+type Heat = MachineReading['heat']
+
 export async function fakeVitals({
   history = 'points',
   watchedMs,
@@ -150,6 +153,7 @@ export async function fakeVitals({
 } = {}) {
   const asked: string[] = []
   let name = 'studio'
+  let heat: Heat | undefined
   let awake = true
   let held: Promise<void> | undefined
   let keptRuns: Ran[] | undefined
@@ -234,6 +238,7 @@ export async function fakeVitals({
       return answer({
         body: {
           ...recorded({ name: 'now' }),
+          ...heat ? { heat } : {},
           name,
         },
       })
@@ -271,6 +276,18 @@ export async function fakeVitals({
       keptRuns = runs
     },
     keptRuns: () => keptRuns ?? [],
+    setHeat: ({
+      state,
+      celsius,
+      hotSince = null,
+    }: Omit<Heat, 'limitCelsius' | 'hotSince'> & { hotSince?: string }) => {
+      heat = {
+        state,
+        celsius,
+        limitCelsius: null,
+        hotSince,
+      }
+    },
     sleep: () => {
       awake = false
     },

@@ -3,7 +3,7 @@ import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { editSettings } from '../setup/settings-file.ts'
 import { fakeVitals, fakeVitalsProgram } from '../setup/vitals.ts'
-import { MINUTE_MS, minutesFrom, runLongCommand, workedTask } from '../setup/worked-task.ts'
+import { holdTurn, MINUTE_MS, minutesFrom, runLongCommand, workedTask } from '../setup/worked-task.ts'
 import { nextFrames, openTitan } from './page.ts'
 
 let app: Othrys
@@ -460,6 +460,79 @@ test(
       'button',
       { name: 'Open task' },
     ).count()).toBe(0)
+  },
+)
+
+test(
+  'the heat line in a chat opens the machine at that moment, and the usage icon says it until the heat is over',
+  async () => {
+    const here = await fakeVitals({ history: 'filled' })
+    const titan = await app.titan()
+    const { worked } = await workedTask({
+      titan,
+      key: 'heating',
+    })
+    editSettings({
+      change: ({ document }) => {
+        document.global.machines = {
+          here: here.address,
+          others: [],
+        }
+      },
+    })
+    const turn = await holdTurn({
+      app,
+      titan,
+      key: 'heating',
+    })
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      viewport: {
+        width: 1280,
+        height: 900,
+      },
+      engine: 'chromium',
+      reducedMotion: true,
+    })
+    here.setHeat({
+      state: 'hot',
+      celsius: 91.4,
+      hotSince: worked,
+    })
+    await titan.owner({ args: ['machines'] })
+    await page.getByRole(
+      'button',
+      { name: 'Usage, a machine is slowing down because of heat' },
+    ).waitFor()
+    await page.clock.setSystemTime(minutesFrom({
+      time: worked,
+      minutes: 90,
+    }))
+    await page.getByRole(
+      'button',
+      { name: 'studio is slowing down because of heat · 91 °C' },
+    ).click()
+
+    const usage = page.getByRole(
+      'dialog',
+      { name: 'Usage' },
+    )
+    await usage.getByRole(
+      'button',
+      { name: 'Rename studio' },
+    ).waitFor()
+    await usage.locator('.machine-charts').waitFor()
+    expect(await chosenTime({ usage })).toBe('6 hours')
+    expect(await usage.locator('.machine-moment-time').innerText()).toMatch(/^\d/)
+
+    turn.release()
+    here.setHeat({
+      state: 'normal',
+      celsius: 60,
+    })
+    await titan.owner({ args: ['machines'] })
+    await page.locator('nav [data-ui-action=quota]').waitFor()
   },
 )
 
