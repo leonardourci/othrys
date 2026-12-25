@@ -138,7 +138,7 @@ impl Service {
         if !self.runs().needs_processes() && self.line().is_empty() {
             return;
         }
-        // Read before anything is locked: a busy computer takes seconds, and a caller waits only two.
+        // KEEP: Read before anything is locked: a busy computer takes seconds, and a caller waits only two.
         let now = Utc::now();
         let processes = Processes::now();
         let needs_disk = self.line().needs_disk();

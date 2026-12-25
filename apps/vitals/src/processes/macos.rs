@@ -57,5 +57,6 @@ fn process(id: libc::pid_t, ticks: TicksToNanoseconds) -> Option<Process> {
         started: about.pbi_start_tvsec * 1_000_000 + about.pbi_start_tvusec,
         cpu: Duration::from_nanos(nanoseconds as u64),
         memory_bytes: used.ri_phys_footprint,
+        occupied_bytes: used.ri_resident_size.min(used.ri_phys_footprint),
     })
 }

@@ -491,10 +491,10 @@ fn gigabytes_free(computer: &Computer) -> f64 {
     (bytes("totalBytes") - bytes("usedBytes")) / GIGABYTE
 }
 
-fn filling(computer: &Computer, name: &str, gigabytes: f64) -> Ended {
-    let size = format!("{gigabytes}G");
+fn filling(computer: &Computer, name: &str, promised: f64, filled: f64) -> Ended {
+    let size = format!("{promised}G");
     let mut job = computer.job(name, &["--cpu", "0.5", "--memory", &size]);
-    job.env("JOB_BYTES", (gigabytes * 0.9 * GIGABYTE).to_string());
+    job.env("JOB_BYTES", (filled * GIGABYTE).to_string());
     computer.begin(name, job)
 }
 
@@ -503,7 +503,8 @@ fn filling(computer: &Computer, name: &str, gigabytes: f64) -> Ended {
 fn two_real_jobs_that_fit_run_together() {
     let computer = Computer::watched();
     let part = gigabytes_free(&computer) * 0.25;
-    let jobs = ["first", "second"].map(|name| filling(&computer, name, part));
+    let filled = part * 0.9;
+    let jobs = ["first", "second"].map(|name| filling(&computer, name, part, filled));
     computer.until_noted("start first");
     computer.until_noted("start second");
     assert_eq!(computer.notes().len(), 2);
@@ -517,10 +518,10 @@ fn two_real_jobs_that_fit_run_together() {
 #[ignore = "fills the memory"]
 fn two_real_jobs_that_do_not_fit_run_one_after_the_other() {
     let computer = Computer::watched();
-    let part = gigabytes_free(&computer) * 0.6;
-    let first = filling(&computer, "first", part);
+    let free = gigabytes_free(&computer);
+    let first = filling(&computer, "first", free * 0.9, free * 0.5);
     computer.until_noted("start first");
-    let second = filling(&computer, "second", part);
+    let second = filling(&computer, "second", free * 0.9, free * 0.5);
     thread::sleep(Duration::from_secs(20));
     assert_eq!(computer.notes(), ["start first"]);
     assert_eq!(computer.line()["waiting"][0]["waitsFor"], "memory");

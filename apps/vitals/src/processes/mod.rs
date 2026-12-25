@@ -26,6 +26,8 @@ pub struct Process {
     /// Its own processor time and that of the children it has already waited for.
     pub cpu: Duration,
     pub memory_bytes: u64,
+    /// A Mac counts compressed memory in full in `memory_bytes`, and small in what the computer uses.
+    pub occupied_bytes: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -33,6 +35,7 @@ pub struct Tree {
     pub started: u64,
     pub cpu: Duration,
     pub memory_bytes: u64,
+    pub occupied_bytes: u64,
 }
 
 #[derive(Default)]
@@ -61,6 +64,7 @@ impl Processes {
             started: self.by_id.get(&root)?.started,
             cpu: Duration::ZERO,
             memory_bytes: 0,
+            occupied_bytes: 0,
         };
         let mut seen = HashSet::new();
         let mut waiting = vec![root];
@@ -70,6 +74,7 @@ impl Processes {
             };
             tree.cpu += process.cpu;
             tree.memory_bytes += process.memory_bytes;
+            tree.occupied_bytes += process.occupied_bytes;
             waiting.extend(self.children.get(&id).into_iter().flatten());
         }
         Some(tree)

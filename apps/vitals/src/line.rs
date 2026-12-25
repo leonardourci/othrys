@@ -110,8 +110,7 @@ pub enum WaitsFor {
     Turn,
 }
 
-/// A twentieth of a core between two looks; a hanging program still wakes up now and then.
-const IDLE_CPU: Duration = Duration::from_millis(250);
+const LEAST_CPU_PER_LOOK: Duration = Duration::from_millis(250);
 const RESOURCES: [WaitsFor; 3] = [WaitsFor::Memory, WaitsFor::Cores, WaitsFor::Disk];
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -227,7 +226,7 @@ impl WaitingLine {
         let is_coming_back = self.is_coming_back();
         let known = self.places.iter_mut().find(|place| place.job.id == id);
         if let Some(place) = known {
-            // While others are still missing, the place it hears now is not the one it had.
+            // KEEP: While others are still missing, the place it hears now is not the one it had.
             if !is_coming_back {
                 place.last_heard = asked.position;
             }
@@ -445,19 +444,20 @@ impl WaitingLine {
             let (Some(need), Some(stock)) = (job.needs.of(*resource), machine.of(*resource)) else {
                 return false;
             };
-            let mut used_by_jobs = 0.0;
+            let mut part_of_used = 0.0;
             let mut kept_for_jobs = 0.0;
             for place in self.places.iter().filter(|place| place.is(State::Running)) {
-                let used = using(&place.job.id).map_or(0.0, |using| using.of(*resource));
+                let using = using(&place.job.id).unwrap_or_default();
+                let used = using.of(*resource);
                 let promised = place.job.needs.of(*resource).unwrap_or_default();
-                used_by_jobs += used;
+                part_of_used += using.part_of_used(*resource);
                 kept_for_jobs += if place.is_idle() {
                     used
                 } else {
                     used.max(promised)
                 };
             }
-            let used_by_others = (stock.used - used_by_jobs).max(0.0);
+            let used_by_others = (stock.used - part_of_used).max(0.0);
             need > 0.0 && need > stock.total - used_by_others - kept_for_jobs
         })
     }
@@ -565,7 +565,7 @@ impl Place {
 
     fn is_alive(&mut self, processes: &Processes) -> bool {
         let Some(Tree { started, cpu, .. }) = processes.tree(self.job.pid) else {
-            // A container may hide it, or it came after this reading. Then only silence says that it is gone.
+            // KEEP: A container may hide it, or it came after this reading. Then only silence says that it is gone.
             return self.process.is_none();
         };
         self.process.get_or_insert(Seen { started, cpu }).started == started
@@ -586,7 +586,7 @@ impl Place {
             return;
         };
         let has_lost_a_child = tree.cpu < seen.cpu;
-        let works = has_lost_a_child || tree.cpu - seen.cpu >= IDLE_CPU * looks;
+        let works = has_lost_a_child || tree.cpu - seen.cpu >= LEAST_CPU_PER_LOOK * looks;
         seen.cpu = tree.cpu;
         let was_idle = self.is_idle();
         self.looks_idle = if works { 0 } else { self.looks_idle + looks };
@@ -725,6 +725,13 @@ impl Using {
             WaitsFor::Memory => self.memory_bytes as f64,
             WaitsFor::Cores => self.cores,
             WaitsFor::Disk | WaitsFor::Turn => 0.0,
+        }
+    }
+
+    fn part_of_used(&self, resource: WaitsFor) -> f64 {
+        match resource {
+            WaitsFor::Memory => self.occupied_bytes as f64,
+            _ => self.of(resource),
         }
     }
 }
