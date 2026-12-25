@@ -1,6 +1,6 @@
 # othrys-vitals
 
-Says how a computer is doing: cores in use, heat, memory, disk and battery. It is one small program without a window, needs no admin rights and uses nothing from Othrys. It only reads the computer and the processes of the runs and jobs it is told about; all it saves is its own history, log, runs, waiting line and the computer's name.
+Says how a computer is doing: cores in use, heat, memory, disk and battery. It is one small program without a window, needs no admin rights and uses nothing from Othrys. It only reads: what the computer measures, and the name, processor time and memory of its processes, never their arguments. All it saves is its own history, log, runs, waiting line and the computer's name.
 
 ## Use it
 
@@ -165,7 +165,9 @@ Another program can use the line without `when`: send the job to `POST /v1/line`
 | `memory`, `disk` | bytes in all and bytes in use; the disk is the one with the home folder, and what is not in use is what you can still write |
 | `battery.pluggedIn` | `false` while the computer runs on its battery |
 
-`day`, `history`, `GET /v1/day` and `GET /v1/history` answer `version`, `name`, `computer`, `from`, `to` and `minutes`: one entry for each minute, with `at` (when it began), `cores` (`total` and `inUse`), `heat`, `memory`, `disk` and `battery`. **A minute that is missing was not watched**, because the computer slept or the program was off. Draw a gap there, not a line.
+`day`, `history`, `GET /v1/day` and `GET /v1/history` answer `version`, `name`, `computer`, `from`, `to` and `minutes`: one entry for each minute, with `at` (when it began), `cores` (`total` and `inUse`), `heat`, `memory`, `disk` and `battery`. `busiest` names up to five programs that used the most cores in that minute, such as `[{ "name": "node", "cores": 3.2 }]`. Processes of one program count together, and children that came and went within the minute count for the program that started them. Only names are kept, never arguments or paths. It is `null` for the first minute after a start or a pause, which has nothing to compare with.
+
+**A minute that is missing was not watched**, because the computer slept or the program was off. Draw a gap there, not a line.
 
 ### A long span as few points
 
@@ -247,12 +249,12 @@ Everything is in `~/.othrys-vitals`, or in the folder `OTHRYS_VITALS_HOME` names
 
 | File | Holds | Limit |
 | --- | --- | --- |
-| `history/<day>.jsonl` | one line for each minute watched from its start to its end, in one file for each UTC day | today and the 30 days before it, or as many as `keepMinutesDays` in the settings says; about 0.4 MB a day |
+| `history/<day>.jsonl` | one line for each minute watched from its start to its end, in one file for each UTC day | today and the 30 days before it, or as many as `keepMinutesDays` in the settings says; about 0.6 MB a day |
 | `logs/<day>.jsonl` | what the program did, in one file for each UTC day | today and the 7 days before it; a day takes every line up to 2 MB, then only warnings and errors up to 4 MB |
 | `runs/<day>.jsonl`, `runs/active.json` | what ran, in the file of each UTC day it touched, and what runs now | kept for ever; about 0.4 KB a run |
 | `line.json` | the jobs that wait, in their order, and those that started, with what each was promised | up to 1,000 jobs |
 | `name` | the name you gave the computer | 60 characters on one line |
-| `settings.json` | your settings, such as `{"keepMinutesDays": 90}`; you write it, and `serve` reads it when it starts and when a day begins | |
+| `settings.json` | your settings, such as `{"keepMinutesDays": 90, "busiestPrograms": false}`; you write it. `keepMinutesDays` counts when `serve` starts and when a day begins, `busiestPrograms` from the next minute on | |
 
 ## What it logs
 
