@@ -46,7 +46,25 @@ export interface Span {
   to: number
 }
 
+export const momentIn = ({
+  at,
+  span,
+}: {
+  at?: number
+  span: Span
+}) => at !== undefined && at >= span.from && at < span.to ? at : undefined
+
 export const rangeOf = ({ id }: { id: RangeId }): Range => RANGES.find(range => range.value === id)!
+
+const SHARE_BEFORE_MOMENT = 0.9
+
+export const rangeReaching = ({
+  at,
+  now,
+}: {
+  at: number
+  now: number
+}): RangeId => RANGES.find(({ ms }) => now - at < ms * SHARE_BEFORE_MOMENT)?.value ?? 'all'
 
 export const isLong = ({ id }: { id: RangeId }) => id === 'month' || id === 'all'
 
@@ -67,6 +85,42 @@ export const momentText = ({
   at: number
   range: RangeId
 }) => isLong({ id: range }) ? `${dayText({ at })}, ${clockText({ at })}` : clockText({ at })
+
+export function spanText({
+  span: {
+    from,
+    to,
+  },
+  range,
+}: {
+  span: Span
+  range: RangeId
+}): string {
+  const sameDay = dayText({ at: from }) === dayText({ at: to })
+  const end = sameDay ? clockText({ at: to }) : momentText({
+    at: to,
+    range,
+  })
+
+  return `${momentText({
+    at: from,
+    range,
+  })} to ${end}`
+}
+
+const SECOND_MS = 1000
+const MINUTES_PER_HOUR = 60
+const LONGEST_IN_MINUTES = 90
+
+export function tookText({ ms }: { ms: number }): string {
+  const minutes = Math.round(ms / MINUTE_MS)
+
+  if (ms < MINUTE_MS) {
+    return `${Math.round(ms / SECOND_MS)} s`
+  }
+
+  return minutes < LONGEST_IN_MINUTES ? `${minutes} min` : `${Math.round(minutes / MINUTES_PER_HOUR)} h`
+}
 
 const hourText = ({ at }: { at: number }) => new Date(at).toLocaleTimeString(
   [],

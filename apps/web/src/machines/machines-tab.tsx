@@ -6,6 +6,8 @@ import { AddMachine } from './add-machine.tsx'
 import { InstallOffer } from './install-offer.tsx'
 import { MachineList } from './machine-list.tsx'
 import { MachinePage } from './machine-page.tsx'
+import { RanHere } from './ran-here.tsx'
+import type { RowActions } from './row-details.tsx'
 import { RangeChoice } from './range-choice.tsx'
 import type { RangeId } from './ranges.ts'
 import type { Machines } from './use-machines.ts'
@@ -19,7 +21,9 @@ export function MachinesTab({
   range,
   setRange,
   opened,
+  startAt,
   open,
+  rowActions,
   leave,
 }: {
   command: Command
@@ -27,14 +31,19 @@ export function MachinesTab({
   range: RangeId
   setRange({ range }: { range: RangeId }): void
   opened?: string
+  startAt?: number
   open({ address }: { address: string }): void
+  rowActions: RowActions
   leave(): void
 }) {
   const [
     adding,
     setAdding,
   ] = useState(false)
-  const machine = machines.find(({ address }) => address === opened)
+  const machine = machines.find(({
+    address,
+    reach,
+  }) => address === opened || reach === opened)
 
   if (machine) {
     return (
@@ -42,8 +51,10 @@ export function MachinesTab({
         key={machine.address}
         command={command}
         machine={machine}
+        startAt={startAt}
         range={range}
         setRange={setRange}
+        rowActions={rowActions}
         renamed={() => read({ address: machine.address })}
         removed={async () => {
           await read({ address: machine.address })
@@ -74,7 +85,7 @@ export function MachinesTab({
             onClick={() => setAdding(!adding)}
           />
         </span>
-        {shown.length > 0 && <RangeChoice range={range} setRange={setRange} />}
+        {machines.length > 0 && <RangeChoice range={range} setRange={setRange} />}
       </div>
       {adding && <AddMachine command={command} />}
       {missing && (
@@ -90,6 +101,14 @@ export function MachinesTab({
         range={range}
         open={open}
       />
+      {missing && (
+        <RanHere
+          command={command}
+          address={missing.address}
+          range={range}
+          rowActions={rowActions}
+        />
+      )}
     </section>
   )
 }

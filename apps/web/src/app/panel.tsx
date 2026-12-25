@@ -9,7 +9,7 @@ import { useTouch } from '#web-shared/screen.ts'
 import { NavChip } from './nav-chip.tsx'
 import type { NavigationSheet } from './polis-bar.tsx'
 import { TitanLabel } from '#web-titan/titan-title.tsx'
-import { openUsage } from '#web-usage/usage-open.ts'
+import { UsageButton } from '#web-usage/usage-button.tsx'
 import { shortcutLabel } from '#web-shared/shortcuts.ts'
 
 const NAV_REVEAL_EDGE = 4
@@ -152,7 +152,7 @@ export function Panel({
   const mainPages = (
     <nav className="ml-auto flex flex-none items-center gap-1.5" aria-label="Main pages">
       {connected && news}
-      <IconButton label="Usage" icon="quota" onClick={openUsage} />
+      <UsageButton />
       {oracle}
       {!(compact && phone) && (
         <IconButton label="Memory" onClick={() => navigate({ page: 'memory' })} icon="inscribe" />

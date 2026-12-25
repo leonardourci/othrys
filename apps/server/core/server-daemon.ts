@@ -1,7 +1,8 @@
 import { listenWhileStarting } from '#core/startup/http.ts'
-import { forgetReadings } from '#usage/usage.service.ts'
+import { pageDocument } from '#workers/page-dispatch.ts'
+import { forgetReadings, onAccountsChanged, pageAccounts } from '#usage/usage.service.ts'
 import type { VoiceProgramOptions } from '#voice/program.ts'
-import { updateProgram } from '#machines/machines.service.ts'
+import { checkHeat, hotMachines, onHeatChange, tellRunsOfBefore, updateProgram } from '#machines/machines.service.ts'
 import { createVoiceService } from '#voice/service.ts'
 import { voiceRoute } from '#voice/routes.ts'
 import { activatePendingBuild } from '#upgrade/pending.ts'
@@ -68,6 +69,7 @@ import { onMemoryChange, watchMemory } from '#memory/watch.ts'
 
 const COMMAND_RESTORE_TIMEOUT_MS = 60_000
 const SOCKET_DEFLATE_MIN_BYTES = 1024
+const HEAT_CHECK_MS = 30_000
 
 // A page's open cards as page command arguments, from its subscribe message or its socket URL.
 const pageArgs = ({ value }: { value: unknown }) => Array.isArray(value) && value.every(arg => typeof arg === 'string')
@@ -112,6 +114,7 @@ export async function startServer({
   commandRestoreTimeoutMs?: number
   // How often the process line is written; tests shorten it.
   processLineMs?: number
+  heatCheckMs?: number
   upgradeCheckNow?(): number
   mergeChecks?: {
     delay: number
@@ -315,6 +318,9 @@ export async function startServer({
     settings: homeSettings(),
     upgrade: null,
     memory: [],
+    accounts: pageAccounts(),
+    dispatch: pageDocument(),
+    hotMachines: hotMachines(),
     scopes: {},
   }
 
@@ -328,6 +334,9 @@ export async function startServer({
         settings: homeSettings(),
         upgrade: upgradeStatus,
         memory: memory.files(),
+        accounts: pageAccounts(),
+        dispatch: pageDocument(),
+        hotMachines: hotMachines(),
         scopes: Object.fromEntries([...served].map(([
           id,
           mount,
@@ -1503,6 +1512,7 @@ export async function startServer({
     changed: syncSettings,
     interval: CREATION_POLL_MS,
   })
+  const stopAccounts = onAccountsChanged({ changed: titansChanged })
   const stopMemory = onMemoryChange({
     changed: () => {
       if (!closed) {
@@ -1510,6 +1520,20 @@ export async function startServer({
       }
     },
   })
+  const stopHeat = onHeatChange({
+    changed: () => {
+      if (!closed) {
+        publishHome()
+      }
+    },
+  })
+  const heat = setInterval(
+    () => background({
+      name: 'machine heat',
+      run: checkHeat,
+    }),
+    options.heatCheckMs ?? HEAT_CHECK_MS,
+  ).unref()
   const retry = setInterval(
     () => {
       background({
@@ -1555,6 +1579,9 @@ export async function startServer({
     stopHandEdits()
     memory.close()
     stopMemory()
+    stopAccounts()
+    stopHeat()
+    clearInterval(heat)
     clearInterval(retry)
     clearInterval(upgradeTimer)
     pendingLogs.forEach(stop => stop())
@@ -1756,6 +1783,7 @@ export async function startServer({
     run: async () => {
       if (!closed) {
         await updateProgram()
+        tellRunsOfBefore()
       }
     },
   })

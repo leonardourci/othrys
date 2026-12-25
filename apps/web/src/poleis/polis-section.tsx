@@ -32,7 +32,7 @@ export function PolisRow({
   label,
   children,
 }: {
-  label: string
+  label: ReactNode
   children: ReactNode
 }) {
   return (

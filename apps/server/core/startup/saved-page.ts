@@ -19,6 +19,8 @@ import { wakeQueue } from '#titan/wake-queue.ts'
 import { pageSettings, readSettings, effectiveView } from '#settings/store.ts'
 import { withSettings } from '#settings/overlay.ts'
 import { readSettingsFile } from '#settings/file.ts'
+import { dispatchOf, pageDocument } from '#workers/page-dispatch.ts'
+import { pageAccounts } from '#usage/usage.service.ts'
 import type { TitanState } from '#core/model.ts'
 import type { HomePage, StartingPage } from '#core/socket-state.ts'
 
@@ -39,6 +41,9 @@ export async function readSavedHome(): Promise<{
     },
     upgrade: null,
     memory: [],
+    accounts: pageAccounts(),
+    dispatch: pageDocument(),
+    hotMachines: [],
     scopes: {},
   }
   const titans = new Map<string, SavedTitan>()
@@ -145,6 +150,7 @@ export async function readSavedHome(): Promise<{
       }))
       home.scopes[id] = {
         drafts: readDrafts({ titanId: id }),
+        dispatch: dispatchOf({ state }),
         queue: wakeQueue({
           state,
           reading: new Set(),

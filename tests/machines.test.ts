@@ -1,20 +1,26 @@
+import type { ChildProcess } from 'node:child_process'
+import { EventEmitter } from 'node:events'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { flushLogs } from '#core/diagnostics.ts'
+import { readEvents } from '#core/event-log.ts'
+import { isHeatLine } from '#machines/heat-text.ts'
 import { updateProgram } from '#machines/machines.service.ts'
 import { othrysHome } from '#store/paths.ts'
-import { startOthrys, until, type Othrys } from './setup/othrys.ts'
+import { watchAgent } from '#workers/agent-memory.ts'
+import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { editSettings, savedSettings } from './setup/settings-file.ts'
 import { fakeTailscale } from './setup/tailscale.ts'
 import { fakeVitals, fakeVitalsProgram } from './setup/vitals.ts'
+import { holdTurn, MINUTE_MS, minutesFrom, workedTask } from './setup/worked-task.ts'
 
 const NOBODY = 'http://127.0.0.1:9'
 
 let othrys: Othrys
 
 beforeAll(async () => {
-  othrys = await startOthrys()
+  othrys = await startOthrys({ heatCheckMs: 100 })
 })
 
 const useMachines = async ({
@@ -136,54 +142,610 @@ test(
   },
 )
 
+interface RanRow {
+  title: string
+  opens?: object
+  ms: number
+  spans: object[]
+}
+
+const ranInTheHourBefore = ({
+  address,
+  time,
+  points,
+}: {
+  address: string
+  time: string
+  points?: number
+}) => ({
+  args: [
+    'machines',
+    '--address',
+    address,
+    '--from',
+    minutesFrom({
+      time,
+      minutes: -60,
+    }),
+    '--to',
+    minutesFrom({
+      time,
+      minutes: 1,
+    }),
+    '--ran',
+    ...(points === undefined ? [] : [
+      '--points',
+      String(points),
+    ]),
+  ],
+})
+
+const inMinutes = ({ ran }: { ran: RanRow[] }) => ran.map(({
+  title,
+  opens,
+  ms,
+  spans,
+}) => ({
+  title,
+  opens,
+  minutes: Math.round(ms / MINUTE_MS),
+  bars: spans.length,
+}))
+
 test(
-  'a span of a machine keeps its gaps, its unknown heat and the facts counted from every reading',
+  'what ran here lists each thing once: tasks and Titans under today\'s name, anything else under its own',
   async () => {
     const vitals = await fakeVitals()
     const titan = await useMachines({ here: vitals.address })
-    const { history } = await titan.owner({
+    await titan.owner({
       args: [
-        'machines',
-        '--address',
-        vitals.address,
-        '--from',
-        '2026-12-24T15:00:00Z',
-        '--to',
-        '2026-12-24T17:00:00Z',
-        '--points',
-        '300',
+        'titan',
+        'set',
+        '--name',
+        'Hera',
+      ],
+    })
+    const {
+      id: task,
+      worked,
+    } = await workedTask({
+      titan,
+      key: 'seen',
+    })
+    const run = ({
+      name = 'Othrys task',
+      ref,
+      from,
+      to,
+    }: {
+      name?: string
+      ref?: string
+      from: number
+      to: number
+    }) => ({
+      name,
+      ref,
+      start: minutesFrom({
+        time: worked,
+        minutes: -from,
+      }),
+      end: minutesFrom({
+        time: worked,
+        minutes: -to,
+      }),
+    })
+    vitals.keepRuns({
+      runs: [
+        run({
+          ref: task,
+          from: 40,
+          to: 10,
+        }),
+        run({
+          ref: task,
+          from: 30,
+          to: 20,
+        }),
+        run({
+          name: 'Android build',
+          from: 35,
+          to: 25,
+        }),
+        run({
+          name: 'Android build',
+          from: 22,
+          to: 12,
+        }),
+        run({
+          ref: 'task-of-another-home',
+          from: 75,
+          to: 50,
+        }),
+        run({
+          ref: `$titan/${titan.id}`,
+          from: 9,
+          to: 4,
+        }),
       ],
     })
 
-    expect(vitals.asked).toEqual(['GET /v1/history?from=2026-12-24T15%3A00%3A00Z&to=2026-12-24T17%3A00%3A00Z&points=300'])
-    expect(history).toMatchObject({
-      points: [
-        {
-          minutes: 60,
-          cores: { most: 14.6 },
-          heat: {
-            mostCelsius: 96,
-            hotMinutes: 14,
-          },
+    const read = async ({ points }: { points?: number } = {}) => {
+      const { ran } = await titan.owner(ranInTheHourBefore({
+        address: vitals.address,
+        time: worked,
+        points,
+      }))
+
+      // The tasks of other tests on this server worked for a moment only.
+      return inMinutes({ ran: ran as RanRow[] }).filter(row => row.minutes > 0)
+    }
+
+    expect(await read()).toEqual([
+      {
+        title: 'Task seen',
+        opens: {
+          titan: titan.id,
+          task,
         },
+        minutes: 30,
+        bars: 2,
+      },
+      {
+        title: 'Android build',
+        minutes: 20,
+        bars: 2,
+      },
+      {
+        title: 'Othrys task',
+        minutes: 10,
+        bars: 1,
+      },
+      {
+        title: 'Hera',
+        opens: { titan: titan.id },
+        minutes: 5,
+        bars: 1,
+      },
+    ])
+
+    await titan.owner({
+      args: [
+        'task',
+        'rename',
+        'seen',
+        '--title',
+        'Seen again',
+      ],
+    })
+    const wide = await read({ points: 10 })
+    expect(wide.slice(
+      0,
+      2,
+    )).toMatchObject([
+      { title: 'Seen again' },
+      {
+        title: 'Android build',
+        minutes: 20,
+        bars: 1,
+      },
+    ])
+  },
+)
+
+test(
+  'without othrys-vitals this machine still shows its own tasks, and another machine only what it kept itself',
+  async () => {
+    const laptop = await fakeVitals()
+    const titan = await useMachines({
+      here: NOBODY,
+      others: [laptop.address],
+    })
+    const {
+      id: task,
+      worked,
+    } = await workedTask({
+      titan,
+      key: 'alone',
+    })
+    const here = await titan.owner(ranInTheHourBefore({
+      address: NOBODY,
+      time: worked,
+    }))
+    expect(inMinutes({ ran: here.ran as RanRow[] })).toContainEqual({
+      title: 'Task alone',
+      opens: {
+        titan: titan.id,
+        task,
+      },
+      minutes: 0,
+      bars: 1,
+    })
+
+    const onLaptop = ranInTheHourBefore({
+      address: laptop.address,
+      time: worked,
+    })
+    expect(await titan.ownerRefused(onLaptop)).toMatchObject({ code: 'VITALS_TOO_OLD' })
+
+    laptop.keepRuns({
+      runs: [
         {
-          minutes: 41,
-          heat: {
-            celsius: null,
-            hotMinutes: null,
-          },
-          memory: null,
+          name: 'Othrys task',
+          ref: task,
+          start: minutesFrom({
+            time: worked,
+            minutes: -5,
+          }),
         },
       ],
+    })
+    const there = await titan.owner(onLaptop)
+    expect(inMinutes({ ran: there.ran as RanRow[] })).toEqual([
+      {
+        title: 'Task alone',
+        opens: {
+          titan: titan.id,
+          task,
+        },
+        minutes: 6,
+        bars: 1,
+      },
+    ])
+  },
+)
+
+test(
+  'othrys-vitals hears of a turn with its process when it starts, and of turns it missed when it is back',
+  async () => {
+    const vitals = await fakeVitals()
+    vitals.keepRuns({ runs: [] })
+    const titan = await useMachines({ here: vitals.address })
+    const kept = ({ task }: { task: string }) => vitals.keptRuns().filter(run => run.ref === task)
+    const told = await workedTask({
+      titan,
+      key: 'told',
+    })
+    const firstTurn = {
+      id: `${told.id}@${told.worked}`,
+      name: 'Othrys task',
+      kind: 'turn',
+      ref: told.id,
+      start: told.worked,
+      end: expect.any(String),
+    }
+    await until({
+      what: 'the first turn in othrys-vitals',
+      check: () => kept({ task: told.id })[0]?.end,
+    })
+    expect(kept({ task: told.id })).toEqual([firstTurn])
+
+    const agent = Object.assign(
+      new EventEmitter(),
+      { pid: 4242 },
+    )
+    watchAgent({
+      child: agent as unknown as ChildProcess,
+      ids: {
+        titanId: titan.id,
+        taskId: told.id,
+      },
+    })
+    onTestFinished(() => void agent.emit('exit'))
+    const turn = othrys.claude.plan({
+      titan: titan.id,
+      reply: 'Checked.',
+      hold: true,
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'told',
+        '--text',
+        'check it again',
+        '--harness',
+        'claude',
+      ],
+    })
+    const running = await until({
+      what: 'the running turn in othrys-vitals',
+      check: () => kept({ task: told.id })[1],
+    })
+    expect(running).toMatchObject({ pid: 4242 })
+    expect(running.end).toBeUndefined()
+
+    vitals.sleep()
+    turn.release()
+    const missed = await workedTask({
+      titan,
+      key: 'missed',
+    })
+    await titan.owner({ args: ['machines'] })
+    vitals.wake()
+    await titan.owner({ args: ['machines'] })
+    await until({
+      what: 'the turns that ended while othrys-vitals was away',
+      check: () => kept({ task: told.id })[1]?.end && kept({ task: missed.id })[0]?.end,
+    })
+    expect(kept({ task: told.id })).toHaveLength(2)
+    expect(kept({ task: missed.id })).toHaveLength(1)
+    expect(JSON.stringify(vitals.keptRuns())).not.toContain('Task ')
+
+    vitals.keepRuns({ runs: [] })
+    await othrys.restart()
+    await until({
+      what: 'the turns of before the restart',
+      check: () => kept({ task: told.id }).length === 2 && kept({ task: missed.id })[0]?.end,
+    })
+    expect(kept({ task: told.id })[0]).toEqual(firstTurn)
+  },
+)
+
+const hotIcon = ({ address }: { address: string }) => othrys.home().hotMachines.includes(address)
+
+const heatLines = ({ titan }: { titan: Titan }) => readEvents({
+  titanId: titan.id,
+  types: ['titan.message'],
+}).flatMap(({
+  type,
+  data,
+}) => type === 'titan.message' && isHeatLine(data) ? [
+  {
+    text: data.text,
+    task: data.task,
+  },
+] : [])
+
+test(
+  'slowing down writes one line in each chat at work, at most one an hour, and the icon follows the last reading',
+  async () => {
+    const vitals = await fakeVitals()
+    const titan = await useMachines({ here: vitals.address })
+    const idle = await othrys.titan()
+    const {
+      id,
+      worked,
+      worker,
+    } = await workedTask({
+      titan,
+      key: 'warm',
+    })
+    const turn = await holdTurn({
+      app: othrys,
+      titan,
+      key: 'warm',
+    })
+
+    const slowDown = async ({ minutes }: { minutes: number }) => {
+      vitals.setHeat({
+        state: 'hot',
+        celsius: 91.4,
+        hotSince: minutesFrom({
+          time: worked,
+          minutes,
+        }),
+      })
+      await until({
+        what: 'the icon to turn red',
+        check: () => hotIcon(vitals),
+      })
+    }
+
+    const coolDown = async () => {
+      vitals.setHeat({
+        state: 'warm',
+        celsius: 80,
+      })
+      await until({
+        what: 'the icon to go back to normal',
+        check: () => !hotIcon(vitals),
+      })
+    }
+
+    const text = 'studio is slowing down because of heat · 91 °C'
+    const linesOfOneStart = [
+      {
+        text,
+        task: undefined,
+      },
+      {
+        text,
+        task: id,
+      },
+    ]
+
+    await slowDown({ minutes: 0 })
+    await until({
+      what: 'the first lines',
+      check: () => heatLines({ titan }).length === 2,
+    })
+    expect(heatLines({ titan })).toEqual(linesOfOneStart)
+
+    await coolDown()
+    await slowDown({ minutes: 30 })
+    await coolDown()
+    await slowDown({ minutes: 70 })
+    await until({
+      what: 'the lines of a start after the hour',
+      check: () => heatLines({ titan }).length > 2,
+    })
+    expect(heatLines({ titan })).toEqual([
+      ...linesOfOneStart,
+      ...linesOfOneStart,
+    ])
+    expect(heatLines({ titan: idle })).toEqual([])
+
+    vitals.sleep()
+    await until({
+      what: 'the icon to forget a machine that is away',
+      check: () => !hotIcon(vitals),
+    })
+
+    turn.release()
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'warm',
+        '--text',
+        'go on',
+        '--harness',
+        'claude',
+      ],
+    })
+    const told = await until({
+      what: 'the worker to get the next message',
+      check: () => worker.received.find(message => message.includes('go on')),
+    })
+    expect(told.split(`Othrys: ${text}.`)).toHaveLength(2)
+  },
+)
+
+test(
+  'the heat round leaves a program alone that is not installed, and asks a machine that is away only now and then',
+  async () => {
+    const program = fakeVitalsProgram()
+    const startedByHand = await fakeVitals()
+    const awake = await fakeVitals()
+    const away = await fakeVitals()
+    away.sleep()
+    const realFetch = fetch
+
+    // eslint-disable-next-line othrys/object-params -- fetch owns this callback signature.
+    const reroutedFetch: typeof fetch = (
+      input,
+      init,
+    ) => realFetch(
+      String(input).replace(
+        'http://127.0.0.1:4748',
+        startedByHand.address,
+      ),
+      init,
+    )
+
+    vi.stubGlobal(
+      'fetch',
+      reroutedFetch,
+    )
+    onTestFinished(() => void vi.unstubAllGlobals())
+    const titan = await useMachines({
+      here: '',
+      others: [
+        awake.address,
+        away.address,
+      ],
+    })
+    await titan.owner({ args: ['machines'] })
+    const heard = {
+      startedByHand: startedByHand.asked.length,
+      awake: awake.asked.length,
+      away: away.asked.length,
+    }
+    await until({
+      what: 'several rounds',
+      check: () => awake.asked.length > heard.awake + 4,
+    })
+
+    expect(program.installed()).toBeUndefined()
+    expect(startedByHand.asked).toHaveLength(heard.startedByHand)
+    expect(away.asked).toHaveLength(heard.away)
+  },
+)
+
+const span = ({ address }: { address: string }) => ({
+  args: [
+    'machines',
+    '--address',
+    address,
+    '--from',
+    '2026-12-24T19:00:00Z',
+    '--to',
+    '2026-12-24T21:00:00Z',
+    '--points',
+    '24',
+  ],
+})
+
+test(
+  'a span of a machine arrives as othrys-vitals counted it, with partly watched points and the slowdown',
+  async () => {
+    const vitals = await fakeVitals()
+    const titan = await useMachines({ here: vitals.address })
+    const { history } = await titan.owner(span(vitals))
+
+    expect(vitals.asked.filter(url => url.startsWith('GET /v1/history'))).toEqual(['GET /v1/history?from=2026-12-24T19%3A00%3A00Z&to=2026-12-24T21%3A00%3A00Z&points=24'])
+    expect(history.points).toHaveLength(24)
+    expect(history).toMatchObject({
       hottest: {
-        at: '2026-12-24T15:24:00Z',
-        celsius: 96,
+        at: '2026-12-24T19:09:00Z',
+        celsius: 101,
       },
       hot: {
-        times: 2,
+        times: 1,
         minutes: 14,
+        first: '2026-12-24T19:08:00Z',
       },
-      since: '2026-08-01T03:00:00Z',
+      since: '2026-12-24T19:03:00Z',
+    })
+    expect(history.points.slice(
+      0,
+      2,
+    )).toEqual([
+      {
+        at: '2026-12-24T19:00:00Z',
+        minutes: 2,
+        cores: {
+          total: 15,
+          inUse: 5.9,
+          most: 6.5,
+        },
+        heat: {
+          celsius: 85.6,
+          mostCelsius: 87.4,
+          hotMinutes: 0,
+        },
+        memory: {
+          totalBytes: 51_539_607_552,
+          usedBytes: 35_060_170_752,
+        },
+      },
+      {
+        at: '2026-12-24T19:05:00Z',
+        minutes: 5,
+        cores: {
+          total: 15,
+          inUse: 7.5,
+          most: 10.2,
+        },
+        heat: {
+          celsius: 92.9,
+          mostCelsius: 101,
+          hotMinutes: 2,
+        },
+        memory: {
+          totalBytes: 51_539_607_552,
+          usedBytes: 34_201_269_043,
+        },
+      },
+    ])
+  },
+)
+
+test(
+  'a computer that does not say how hot it is keeps its other readings',
+  async () => {
+    const vitals = await fakeVitals({ saysHeat: false })
+    const titan = await useMachines({ here: vitals.address })
+    const { history } = await titan.owner(span(vitals))
+
+    expect(history.hottest).toBeNull()
+    expect(history.points[0]).toMatchObject({
+      cores: { inUse: 5.9 },
+      heat: {
+        celsius: null,
+        mostCelsius: null,
+        hotMinutes: null,
+      },
     })
   },
 )
@@ -191,7 +753,7 @@ test(
 test(
   'an othrys-vitals from before paged history says that it is too old',
   async () => {
-    const vitals = await fakeVitals({ history: 'history-before-pages' })
+    const vitals = await fakeVitals({ history: 'minutes' })
     const titan = await useMachines({ here: vitals.address })
 
     expect(await titan.ownerRefused({

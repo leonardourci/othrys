@@ -28,15 +28,24 @@ const unreachable = ({
   cause,
 })
 
+const tooOld = ({ missing }: { missing: string }) => new TitanError({
+  message: `othrys-vitals on this machine is too old to show ${missing}`,
+  code: 'VITALS_TOO_OLD',
+  help: ['Install the newest othrys-vitals there'],
+})
+
 async function ask({
   address,
   path,
-  rename,
+  send,
   timeoutMs = ANSWER_MS,
 }: {
   address: string
   path: string
-  rename?: { name: string | null }
+  send?: {
+    method: 'PUT' | 'POST'
+    body: object
+  }
   timeoutMs?: number
 }): Promise<Fields> {
   let response: Response
@@ -49,10 +58,10 @@ async function ask({
         address,
       ),
       {
-        ...(rename ? {
-          method: 'PUT',
+        ...(send ? {
+          method: send.method,
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(rename),
+          body: JSON.stringify(send.body),
         } : {}),
         redirect: 'error',
         signal: AbortSignal.timeout(timeoutMs),
@@ -78,12 +87,16 @@ async function ask({
     throw unreachable({ address })
   }
 
+  if (response.status === 404) {
+    throw tooOld({ missing: 'this' })
+  }
+
   throw new TitanError({
     message: refusal.slice(
       0,
       REFUSAL_LENGTH,
     ),
-    code: response.status === 404 ? 'VITALS_TOO_OLD' : 'VALIDATION_ERROR',
+    code: 'VALIDATION_ERROR',
   })
 }
 
@@ -198,11 +211,7 @@ export async function askHistory({
   const end = textOf({ value: answer.to })
 
   if (!Array.isArray(answer.points) || start === null || end === null) {
-    throw new TitanError({
-      message: 'othrys-vitals on this machine is too old to show its history',
-      code: 'VITALS_TOO_OLD',
-      help: ['Install the newest othrys-vitals there'],
-    })
+    throw tooOld({ missing: 'its history' })
   }
 
   const hottest = fieldsOf({ value: answer.hottest })
@@ -227,6 +236,80 @@ export async function askHistory({
   }
 }
 
+interface MachineRun {
+  id: string | null
+  name: string
+  ref: string | null
+  from: number
+  to: number
+  ended: boolean
+}
+
+export async function askRuns({
+  address,
+  from,
+  to,
+}: {
+  address: string
+  from: string
+  to: string
+}): Promise<MachineRun[]> {
+  const query = new URLSearchParams({
+    from,
+    to,
+  })
+  const { runs } = await ask({
+    address,
+    path: `/v1/runs?${query}`,
+    timeoutMs: HISTORY_MS,
+  })
+
+  if (!Array.isArray(runs)) {
+    throw tooOld({ missing: 'what ran' })
+  }
+
+  return runs.flatMap(value => {
+    const run = fieldsOf({ value })
+    const name = textOf({ value: run.name })
+    const start = Date.parse(textOf({ value: run.start }) ?? '')
+    const end = Date.parse(textOf({ value: run.end }) ?? to)
+
+    return name === null || Number.isNaN(start) || Number.isNaN(end) ? [] : [
+      {
+        id: textOf({ value: run.id }),
+        name,
+        ref: textOf({ value: run.ref }),
+        from: start,
+        to: end,
+        ended: run.state === 'ended',
+      },
+    ]
+  })
+}
+
+export const tellRun = ({
+  address,
+  run,
+}: {
+  address: string
+  run: {
+    id: string
+    name: string
+    kind: string
+    ref: string
+    start: string
+    end?: string
+    pid?: number
+  }
+}) => ask({
+  address,
+  path: '/v1/runs',
+  send: {
+    method: 'POST',
+    body: run,
+  },
+})
+
 export async function saveName({
   address,
   name,
@@ -237,7 +320,10 @@ export async function saveName({
   const saved = await ask({
     address,
     path: '/v1/name',
-    rename: { name: name.trim() || null },
+    send: {
+      method: 'PUT',
+      body: { name: name.trim() || null },
+    },
   })
 
   return {

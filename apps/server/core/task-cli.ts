@@ -33,6 +33,7 @@ import { startTask } from '#workers/start.ts'
 import { createCommand } from '#workers/create.ts'
 import { continueInProject } from '#workers/project-attach.ts'
 import { workerGap } from '#tasks/card-status.ts'
+import { timesCommand } from '#tasks/times.ts'
 import { taskUpdates } from '#tasks/updates-page.ts'
 import { taskFields, attentionLabel, cardRow, taskHistory, type TaskField } from '#tasks/cli.ts'
 import { startOverride, startFlags, sessionRef, afterAttach } from '#workers/cli.ts'
@@ -87,6 +88,8 @@ export const TASK_OPTIONS: Options = {
   note: { type: 'string' },
   limit: { type: 'string' },
   before: { type: 'string' },
+  from: { type: 'string' },
+  to: { type: 'string' },
   behind: { type: 'string' },
   on: {
     type: 'string',
@@ -669,6 +672,14 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
         flag: '--limit',
       }) ?? HISTORY_LIMIT,
       full: Boolean(values.full),
+    })
+  }
+
+  if (action === 'times') {
+    return await timesCommand({
+      values,
+      ref: positionals[1],
+      titanId,
     })
   }
 
