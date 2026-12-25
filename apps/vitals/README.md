@@ -27,6 +27,7 @@ Heat     79 °C, normal
 Memory   7 of 31 GB in use
 Disk     237 of 452 GB in use
 Battery  100%, plugged in
+Vitals   0.2% of a core, 12 MB of memory, writes 6 MB a day
 ```
 
 `now` takes about a second, because core use is measured between two moments. `now`, `day`, `history`, `runs`, `line` and `name` take `--json`.
@@ -162,7 +163,8 @@ Another program can use the line without `when`: send the job to `POST /v1/line`
   "heat": { "celsius": 79.0, "limitCelsius": 94.0, "state": "normal", "hotSince": null },
   "memory": { "totalBytes": 33515896832, "usedBytes": 6637051904 },
   "disk": { "totalBytes": 451504619520, "usedBytes": 237186154496, "nearlyFullSince": null },
-  "battery": { "percent": 100, "pluggedIn": true }
+  "battery": { "percent": 100, "pluggedIn": true },
+  "self": { "since": "2026-12-24T08:00:00Z", "cores": 0.0015, "memoryBytes": 12582912, "writtenBytesPerDay": 6291456 }
 }
 ```
 
@@ -181,6 +183,7 @@ Another program can use the line without `when`: send the job to `POST /v1/line`
 | `memory`, `disk` | bytes in all and bytes in use; the disk is the one with the home folder, and what is not in use is what you can still write |
 | `disk.nearlyFullSince` | since when 85% or more of the disk is in use, also over a restart; `null` while there is room, and again below 83% |
 | `battery.pluggedIn` | `false` while the computer runs on its battery |
+| `self` | what `serve` itself has used since it started: processor time as a share of one core, memory now, and the bytes it writes in a day at this pace. The command asks the `serve` on port 4748 and says `null` when none answers |
 
 `day`, `history`, `GET /v1/day` and `GET /v1/history` answer `version`, `name`, `computer`, `from`, `to` and `minutes`: one entry for each minute, with `at` (when it began), `cores` (`total` and `inUse`), `heat`, `memory`, `disk` and `battery`. `busiest` names up to five programs that used the most cores in that minute, such as `[{ "name": "node", "cores": 3.2 }]`. Processes of one program count together, and children that came and went within the minute count for the program that started them. Only names are kept, never arguments or paths. It is `null` for the first minute after a start or a pause, which has nothing to compare with.
 
@@ -222,7 +225,7 @@ What the computer does not say is `null`. A later version may add fields. Renami
 
 | Address | Answer |
 | --- | --- |
-| `GET /` | the program, its version, `sharedAt` with the addresses your other computers can ask, and these addresses |
+| `GET /` | the program, its version, what it uses itself (`self`), `sharedAt` with the addresses your other computers can ask, and these addresses |
 | `GET /v1/now` | the last minute; core use is from the last five seconds |
 | `GET /v1/day` | the last 24 hours |
 | `GET /v1/history?from=<time>&to=<time>` | any span; without `to` until now; with `&points=<number>` as at most so many points |

@@ -6,7 +6,7 @@ use othrys_vitals::{
     home::Home,
     install,
     line::{Action, Asked, Change, Needs, Shown},
-    log, name, run_command,
+    log, name, own_use, run_command,
     runs::Runs,
     serve, share, table, when,
 };
@@ -87,7 +87,8 @@ fn run(mut args: Vec<String>) -> Result<String, Failure> {
     match command.as_str() {
         "now" => {
             nothing_left(&args)?;
-            let reading = othrys_vitals::now(&home);
+            let mut reading = othrys_vitals::now(&home);
+            reading.own_use = own_use::of_the_running_one();
             Ok(if as_json {
                 format!("{}\n", json!(reading))
             } else {
