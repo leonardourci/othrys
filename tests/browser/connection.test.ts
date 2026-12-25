@@ -5,8 +5,9 @@ import { openTitan } from './page.ts'
 
 const HEARTBEAT_MS = 10_000
 const COMMAND_TIMEOUT_MS = 60_000
-const LESS_THAN_A_MINUTE_MS = 45_000
-const CLOCK_STEP_MS = 5_000
+const SILENT_LINE_MS = 9_000
+// One heartbeat of the page.
+const CLOCK_STEP_MS = 3_000
 
 let othrys: Othrys
 
@@ -14,7 +15,7 @@ beforeAll(async () => {
   othrys = await startOthrys()
 })
 
-const offlineLabels = ({ page }: { page: Page }) => page.locator('.offline:visible')
+const connectionLines = ({ page }: { page: Page }) => page.getByText('Connection lost. Reconnecting automatically.')
 
 const savingNotices = ({ page }: { page: Page }) => page.getByText(/Checking whether/)
 
@@ -31,7 +32,7 @@ const replyBox = ({ page }: { page: Page }) => activeWorkspace({ page }).getByRo
 const unfinishedHandshake = new Promise<void>(() => {})
 
 test(
-  'saves the server is slow to confirm are resent on the same socket without a banner or offline',
+  'saves the server is slow to confirm are resent on the same socket without a banner or a connection line',
   async () => {
     const titan = await othrys.titan()
     let sockets = 0
@@ -124,7 +125,7 @@ test(
       check: () => [...held.values()].every(heldSave => heldSave.attempts > 1),
     })
     expect(sockets).toBe(1)
-    expect(await offlineLabels({ page }).count()).toBe(0)
+    expect(await connectionLines({ page }).count()).toBe(0)
     expect(await savingNotices({ page }).count()).toBe(0)
 
     holding = false
@@ -142,12 +143,12 @@ test(
 )
 
 test(
-  'a server silent for less than a minute is not offline, a stopped one shows offline and the saving notice until it returns, and a message typed meanwhile reaches Titan once',
+  'a line that goes silent shows one connection line inside the window without moving the top bar, and a message sent meanwhile reaches Titan once when the network is back',
   async () => {
     const titan = await othrys.titan()
+    await othrys.titan()
     let silent = false
-    let sockets = 0
-    const slow = await openTitan({
+    const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
       beforeLoad: async ({ page }) => {
@@ -155,15 +156,23 @@ test(
         await page.routeWebSocket(
           /\/ws(\?|$)/,
           async socket => {
-            sockets++
-
             if (silent) {
               await unfinishedHandshake
             }
 
             const server = socket.connectToServer()
+            let swallowed = false
+            socket.onMessage(message => {
+              swallowed ||= silent
+
+              if (!swallowed) {
+                server.send(message)
+              }
+            })
             server.onMessage(message => {
-              if (!silent) {
+              swallowed ||= silent
+
+              if (!swallowed) {
                 socket.send(message)
               }
             })
@@ -171,20 +180,56 @@ test(
         )
       },
     })
-    await replyBox({ page: slow }).waitFor()
+    await replyBox({ page }).waitFor()
+    const topBar = page.getByRole(
+      'banner',
+      { name: 'Othrys navigation' },
+    )
+    const places = async () => Promise.all((await topBar.getByRole('button').all()).map(async button => ({
+      name: await button.getAttribute('aria-label') ?? await button.textContent(),
+      place: await button.boundingBox(),
+    })))
+    const connected = await places()
     silent = true
+    await replyBox({ page }).fill('Sent into a silent line')
+    await replyBox({ page }).press('Enter')
 
-    for (let waited = 0; waited < LESS_THAN_A_MINUTE_MS; waited += CLOCK_STEP_MS) {
-      await slow.clock.fastForward(CLOCK_STEP_MS)
+    for (let waited = 0; waited < SILENT_LINE_MS; waited += CLOCK_STEP_MS) {
+      await page.clock.fastForward(CLOCK_STEP_MS)
     }
 
-    await until({
-      what: 'the page to try a new socket',
-      check: () => sockets === 2,
-    })
-    expect(await offlineLabels({ page: slow }).count()).toBe(0)
-    await slow.close()
+    const line = connectionLines({ page })
+    await line.waitFor()
+    const {
+      x,
+      width,
+    } = await line.boundingBox() ?? {
+      x: -1,
+      width: 0,
+    }
+    expect(x).toBeGreaterThanOrEqual(0)
+    expect(x + width).toBeLessThanOrEqual(page.viewportSize()!.width)
+    expect(await places()).toEqual(connected)
 
+    silent = false
+    await page.evaluate(() => dispatchEvent(new Event('online')))
+    await line.waitFor({ state: 'detached' })
+    const arrived = () => othrys.claude.sessions
+      .filter(session => session.env.OTHRYS_TITAN === titan.id)
+      .flatMap(session => session.received)
+      .filter(received => received.includes('Sent into a silent line')).length
+    await until({
+      what: 'the message to reach Titan',
+      check: () => arrived() > 0,
+    })
+    expect(arrived()).toBe(1)
+  },
+)
+
+test(
+  'a stopped server shows the connection line and the saving notice until it returns, and a message typed meanwhile reaches Titan once',
+  async () => {
+    const titan = await othrys.titan()
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
@@ -192,7 +237,7 @@ test(
     await replyBox({ page }).waitFor()
     await othrys.restart({
       whileStopped: async () => {
-        await offlineLabels({ page }).first()
+        await connectionLines({ page }).first()
           .waitFor()
         await replyBox({ page }).fill('Sent while the server is stopped')
         await replyBox({ page }).press('Enter')
@@ -202,7 +247,7 @@ test(
     })
     await until({
       what: 'the page to find the restarted server and drop the saving notice',
-      check: async () => await offlineLabels({ page }).count() === 0
+      check: async () => await connectionLines({ page }).count() === 0
         && await savingNotices({ page }).count() === 0,
     })
 

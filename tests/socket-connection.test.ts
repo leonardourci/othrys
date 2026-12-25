@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto'
+import { existsSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { WebSocket } from 'ws'
 import { TITAN_CARD } from '#titan/identity.ts'
@@ -381,6 +383,91 @@ test(
         check: () => client.snapshot().offline,
       })
     } finally {
+      unsubscribe()
+      close()
+    }
+  },
+)
+
+test(
+  'a message sent while the server is closing reaches Titan through the next one, without an error',
+  async () => {
+    const primary = await othrys.titan()
+    const {
+      client,
+      sockets,
+      close,
+    } = connectPage({
+      port: othrys.port(),
+      primary: primary.id,
+    })
+    const bin = primary.folder({ name: 'slow-claude' })
+    const answering = join(
+      bin,
+      'answering',
+    )
+    const finish = join(
+      bin,
+      'finish',
+    )
+    writeFileSync(
+      join(
+        bin,
+        'claude',
+      ),
+      `#!/bin/sh\n: > '${answering}'\nwhile [ ! -e '${finish}' ]; do sleep 0.05; done\n`,
+      { mode: 0o755 },
+    )
+    vi.stubEnv(
+      'PATH',
+      `${bin}:${process.env.PATH}`,
+    )
+    const errors: string[] = []
+    const unsubscribe = client.subscribe(() => errors.push(client.snapshot().error))
+
+    try {
+      await until({
+        what: 'the Titan to connect',
+        check: () => !!client.snapshot().connected,
+      })
+      client.command({
+        name: 'setup',
+        args: ['check'],
+      }).catch(() => {})
+      await until({
+        what: 'a command that keeps the server closing',
+        check: () => existsSync(answering),
+      })
+      const restarted = othrys.restart()
+      const text = 'Sent while Othrys was closing'
+      const sent = client.command({
+        name: 'titan',
+        args: [
+          'send',
+          `--text=${text}`,
+          '--event-id',
+          'sent-while-closing',
+        ],
+      })
+      expect(sockets).toHaveLength(1)
+      writeFileSync(
+        finish,
+        '',
+      )
+      await restarted
+      await sent
+      const arrived = () => othrys.claude.sessions
+        .filter(session => session.env.OTHRYS_TITAN === primary.id)
+        .flatMap(session => session.received)
+        .filter(received => received.includes(text)).length
+      await until({
+        what: 'the message to reach Titan',
+        check: () => arrived() > 0,
+      })
+      expect(arrived()).toBe(1)
+      expect(errors.filter(Boolean)).toEqual([])
+    } finally {
+      vi.unstubAllEnvs()
       unsubscribe()
       close()
     }
