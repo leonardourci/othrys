@@ -681,12 +681,13 @@ const serviceTier = ({ fast }: { fast?: string }) =>
   fast !== undefined ? { serviceTier: fast === 'true' ? 'fast' : 'default' } : {}
 
 // A shell_environment_policy that inherits only core variables would drop Othrys's own and its git settings, so they are set explicitly.
+// A login shell on a Mac moves the system folders to the front of PATH; Codex restores what is set here after it.
 const othrysShellEnvironment = ({ env }: { env: NodeJS.ProcessEnv }) => Object.fromEntries(Object
   .entries(env)
   .filter(([
     name,
     value,
-  ]) => (name.startsWith('OTHRYS_') || name.startsWith('CHROME_DEVTOOLS_AXI_') || name.startsWith('GIT_CONFIG_')) && value !== undefined)
+  ]) => (name === 'PATH' || name.startsWith('OTHRYS_') || name.startsWith('CHROME_DEVTOOLS_AXI_') || name.startsWith('GIT_CONFIG_')) && value !== undefined)
   .map(([
     name,
     value,

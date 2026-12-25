@@ -8,7 +8,7 @@ import type { TitanQueue } from '#titan/wakes.ts'
 import { createPendingResource } from '#web-shared/pending-intents.ts'
 import type { Command,Receipt } from './connection.ts'
 import { type TitanResource } from './pending-state.ts'
-import type { createPendingTurns } from '#web-workers/pending-turns.ts'
+import type { createPendingTurns } from '#web-agents/pending-turns.ts'
 
 export interface Creation {
   attempt: string

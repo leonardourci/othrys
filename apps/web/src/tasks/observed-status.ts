@@ -8,7 +8,7 @@ import { knownCards } from '#tasks/select.ts'
 import type { CurrentAction } from '#titan/calls.ts'
 import { harnessOf, PROVIDERS } from '#workers/providers.ts'
 import { waitingCardInput } from '#workers/model.ts'
-import type { PendingTurn } from '#web-workers/pending-turns.ts'
+import type { PendingTurn } from '#web-agents/pending-turns.ts'
 
 export interface ObservedStatus extends CardStatus {
   details: string

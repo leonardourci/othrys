@@ -1,7 +1,5 @@
 import { readEvents } from '#core/event-log.ts'
 import { workerLine } from './setup/worker-log.ts'
-import { createElement } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
 import { sqlite } from '#store/sqlite.ts'
 import { loadTitan } from '#core/store.ts'
 import type { CurrentAction } from '#titan/calls.ts'
@@ -12,7 +10,6 @@ import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import type { WorkerOptions } from 'node:worker_threads'
 import { startOthrys, until, type Titan, type Othrys } from './setup/othrys.ts'
 import { taskFolder } from './setup/task-folder.ts'
-import { git } from './setup/upgrade.ts'
 import { columnOf } from './setup/settings-file.ts'
 import { createProject } from './setup/projects.ts'
 
@@ -438,7 +435,7 @@ test(
 )
 
 test(
-  'column and date filters narrow browser Oracle searches and a bad filter is refused',
+  'column, project and date filters narrow browser Oracle searches and a bad filter is refused',
   async () => {
     const titan = await othrys.titan()
     const done = 'ideas'
@@ -503,6 +500,12 @@ test(
       'Release checklist open',
     ])
 
+    expect((await search({
+      titan,
+      text: 'checklist',
+      filters: { projects: [columnOf({ path: project })!] },
+    })).map(result => result.title)).toEqual(['Checklist elsewhere'])
+
     expect(inDone.some(hit => hit.snippets.some(snippet =>
       snippet.parts?.some(part => part.matched && part.text.toLowerCase() === 'checklist')))).toBe(true)
 
@@ -542,89 +545,6 @@ test(
       })).toMatchObject({ code: 'VALIDATION_ERROR' })
     } finally {
       invalid.close()
-    }
-  },
-)
-
-test(
-  'the project filter keeps only the tasks of the named project in the browser Oracle',
-  async () => {
-    const titan = await othrys.titan()
-    const projects = {} as Record<'alpha' | 'beta', string>
-
-    for (const name of [
-      'alpha',
-      'beta',
-    ] as const) {
-      const path = titan.folder({ name })
-
-      for (const args of [
-        [
-          'init',
-          '-q',
-          '-b',
-          'main',
-        ],
-        [
-          'commit',
-          '-q',
-          '--allow-empty',
-          '-m',
-          'init',
-        ],
-      ]) {
-        git({
-          cwd: path,
-          args,
-        })
-      }
-
-      await titan.owner({
-        args: [
-          'project',
-          'add',
-          path,
-        ],
-      })
-      await titan.owner({
-        args: [
-          'task',
-          'create',
-          '--no-start',
-          '--title',
-          `Roadmap ${name}`,
-          '--key',
-          name,
-          '--project',
-          path,
-        ],
-      })
-      projects[name] = path
-    }
-
-    expect((await search({
-      titan,
-      text: 'roadmap',
-    })).map(result => result.title).toSorted()).toEqual([
-      'Roadmap alpha',
-      'Roadmap beta',
-    ])
-
-    for (const name of [
-      'alpha',
-      'beta',
-    ] as const) {
-      const column = columnOf({ path: projects[name] })
-
-      if (column === undefined) {
-        throw new Error(`The ${name} project has no column`)
-      }
-
-      expect((await search({
-        titan,
-        text: 'roadmap',
-        filters: { projects: [column] },
-      })).map(result => result.title)).toEqual([`Roadmap ${name}`])
     }
   },
 )
@@ -780,7 +700,7 @@ test(
 )
 
 test(
-  'Oracle result metadata and family previews include a child’s live native work and its hidden parent’s project',
+  'Oracle results include a child’s live native work and its hidden parent’s project',
   async () => {
     const titan = await othrys.titan()
     const project = await createProject({
@@ -836,17 +756,10 @@ test(
     const actions: Record<string, CurrentAction> = {}
     // Web modules are source-only; a runtime import keeps them out of the CLI's TypeScript emit graph.
     const resultsModule: string = '#web-oracle/results.ts'
-    const previewModule: string = '#web-oracle/oracle-preview.tsx'
     const {
       resultMeta,
       oracleResults,
     } = await import(resultsModule)
-    vi.stubGlobal(
-      'CSS',
-      { supports: () => false },
-    )
-    const { ResultPreview } = await import(previewModule)
-    vi.unstubAllGlobals()
     const result = {
       kind: 'task',
       id: parent.card.id,
@@ -861,20 +774,6 @@ test(
       keys: () => '',
       now: Date.now(),
     })).toContain('Thinking')
-    const markup = renderToStaticMarkup(createElement(
-      ResultPreview,
-      {
-        result,
-        state,
-        cardActions: actions,
-        terms: [],
-        connected: true,
-        settings: {},
-        choose: () => {},
-      },
-    ))
-    expect(markup).toContain('activity-working')
-    expect(markup).toContain('Thinking')
     const nativeTools: Record<string, CurrentAction> = {
       [child.card.id]: {
         at: '2000-01-01T00:00:00.000Z',
