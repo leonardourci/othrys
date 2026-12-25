@@ -37,12 +37,15 @@ const tooOld = ({ missing }: { missing: string }) => new TitanError({
 async function ask({
   address,
   path,
-  rename,
+  send,
   timeoutMs = ANSWER_MS,
 }: {
   address: string
   path: string
-  rename?: { name: string | null }
+  send?: {
+    method: 'PUT' | 'POST'
+    body: object
+  }
   timeoutMs?: number
 }): Promise<Fields> {
   let response: Response
@@ -55,10 +58,10 @@ async function ask({
         address,
       ),
       {
-        ...(rename ? {
-          method: 'PUT',
+        ...(send ? {
+          method: send.method,
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(rename),
+          body: JSON.stringify(send.body),
         } : {}),
         redirect: 'error',
         signal: AbortSignal.timeout(timeoutMs),
@@ -234,10 +237,12 @@ export async function askHistory({
 }
 
 interface MachineRun {
+  id: string | null
   name: string
   ref: string | null
   from: number
   to: number
+  ended: boolean
 }
 
 export async function askRuns({
@@ -271,14 +276,39 @@ export async function askRuns({
 
     return name === null || Number.isNaN(start) || Number.isNaN(end) ? [] : [
       {
+        id: textOf({ value: run.id }),
         name,
         ref: textOf({ value: run.ref }),
         from: start,
         to: end,
+        ended: run.state === 'ended',
       },
     ]
   })
 }
+
+export const tellRun = ({
+  address,
+  run,
+}: {
+  address: string
+  run: {
+    id: string
+    name: string
+    kind: string
+    ref: string
+    start: string
+    end?: string
+    pid?: number
+  }
+}) => ask({
+  address,
+  path: '/v1/runs',
+  send: {
+    method: 'POST',
+    body: run,
+  },
+})
 
 export async function saveName({
   address,
@@ -290,7 +320,10 @@ export async function saveName({
   const saved = await ask({
     address,
     path: '/v1/name',
-    rename: { name: name.trim() || null },
+    send: {
+      method: 'PUT',
+      body: { name: name.trim() || null },
+    },
   })
 
   return {

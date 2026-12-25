@@ -1,9 +1,10 @@
 import { log } from '#core/diagnostics.ts'
 import type { TitanEvent, TitanState } from '#core/model.ts'
 import type { NativeHome } from '#core/native-home.ts'
+import { tellRuns } from '#machines/tell-runs.ts'
 import { titanFiles } from '#store/file-home.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
-import { NOT_STARTED, stateChanges, type SavedStatus, type StateChange } from './state-changes.ts'
+import { NOT_STARTED, RUNNING, stateChanges, type SavedStatus, type StateChange } from './state-changes.ts'
 import { appendTimes, changeOf } from './times-file.ts'
 
 const unsavedStatuses = new WeakMap<NativeHome, Map<string, SavedStatus>>()
@@ -16,6 +17,7 @@ async function saveStateLine({
   change: {
     scope,
     fact,
+    previousAt,
     neverRanSince,
   },
 }: {
@@ -51,6 +53,12 @@ async function saveStateLine({
         change,
       ],
     })
+  }
+
+  if (fact.to === RUNNING) {
+    tellRuns({ since: fact.at })
+  } else if (fact.from === RUNNING) {
+    tellRuns({ since: previousAt ?? fact.at })
   }
 }
 

@@ -14,11 +14,22 @@ type Subject = Pick<RanRow, 'id' | 'title' | 'opens'>
 
 const TITAN_POINTER = `${TITAN_CARD}/`
 
+export const pointerOf = ({
+  titan,
+  task,
+}: {
+  titan: string
+  task: string
+}) => task === TITAN_CARD ? `${TITAN_POINTER}${titan}` : task
+
 function titanSubject({ titan }: { titan: string }): Subject {
   const { state } = loadTitan({ titanId: titan })
 
   return {
-    id: `${TITAN_POINTER}${titan}`,
+    id: pointerOf({
+      titan,
+      task: TITAN_CARD,
+    }),
     title: state.config?.name || titan,
     opens: { titan },
   }

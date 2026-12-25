@@ -112,10 +112,12 @@ function readingsRisingAndFalling({
 }
 
 export interface Ran {
+  id?: string
   name: string
   ref?: string
   start: string
   end?: string
+  pid?: number
 }
 
 const fullRunAnswer = ({
@@ -195,6 +197,22 @@ export async function fakeVitals({
       })
     }
 
+    if (req.method === 'POST' && keptRuns) {
+      const told = await readBody({ req }) as unknown as Ran
+      const known = keptRuns.find(run => run.id === told.id)
+
+      if (known) {
+        Object.assign(
+          known,
+          told,
+        )
+      } else {
+        keptRuns.push(told)
+      }
+
+      return answer({ body: told })
+    }
+
     if (req.url?.startsWith('/v1/runs')) {
       return keptRuns ? answer({
         body: {
@@ -252,6 +270,7 @@ export async function fakeVitals({
     keepRuns: ({ runs }: { runs: Ran[] }) => {
       keptRuns = runs
     },
+    keptRuns: () => keptRuns ?? [],
     sleep: () => {
       awake = false
     },
