@@ -82,6 +82,8 @@ An account that is the only one of another polis keeps room for that polis. Work
 
 The receipt of a start (`why`), `othrys dispatch` and the card name the account with what it has left and how many agents are there, then the others, such as `hard: opus on personal: 98% of the week left, 4 agents there; team: 46% of the 5 hours left, 11 agents there, keeps room for polis office`.
 
+The Accounts tab of the usage window shows each account's own limits, the 5 hours and the week, with one bar each. The mark on a bar is where an even pace would be now. Beside it stands what is left, how fast it goes and when it resets; when quota-axi projects that a limit is empty before its reset, the bar is red and the time stands there instead of the pace. Limits of a single model are in the list that opens on the bars. `othrys usage` gives the same numbers for each window: `timeLeft` in percent, `hours` for its length, `perHour` in percent and `emptyAt`.
+
 ## Privacy
 
 Othrys stores task history, messages, attachments, project paths, saved memory and its diagnostic logs on your machine. Treat the Othrys data folder and backups as private: transcript redaction does not make every message or attachment safe to publish. The local write token protects server writes; keep it private too.
