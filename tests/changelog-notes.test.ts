@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 import { expect, test } from 'vitest'
 import { changelogData } from '#changelog/notes.ts'
 import { changelog, note, notes, NOTES, repository, write } from './setup/changelog.ts'
@@ -43,7 +44,7 @@ test(
 )
 
 test(
-  'new and check --fix refuse a malformed date',
+  'new refuses a malformed date',
   () => {
     const root = repository()
     const result = changelog({
@@ -61,30 +62,6 @@ test(
     expect(result.status).toBe(1)
     expect(result.stderr).toContain('the name must be')
     expect(notes({ root })).toEqual([])
-
-    const file = '2026-12-20-901-boards.md'
-    write({
-      root,
-      file,
-      text: note({}),
-    })
-    const fixed = changelog({
-      root,
-      args: [
-        'check',
-        '--fix',
-        '--pr',
-        '901',
-        '--base',
-        'main',
-        '--date',
-        '../outside',
-      ],
-    })
-
-    expect(fixed.status).toBe(1)
-    expect(fixed.stderr).toContain('the name must be')
-    expect(notes({ root })).toEqual([file])
   },
 )
 
@@ -227,7 +204,7 @@ test(
 )
 
 test(
-  'check --fix adds the missing sections, evens out the spacing and dates this pull request\'s note',
+  'check --fix adds the missing sections and evens out the spacing',
   () => {
     const root = repository()
     write({
@@ -240,12 +217,6 @@ test(
       args: [
         'check',
         '--fix',
-        '--pr',
-        '901',
-        '--base',
-        'main',
-        '--date',
-        '2026-12-20',
       ],
     })
 
@@ -253,12 +224,11 @@ test(
       fixed.status,
       fixed.stderr,
     ).toBe(0)
-    expect(notes({ root })).toEqual(['2026-12-20-901-faster-boards.md'])
     expect(readFileSync(
       join(
         root,
         NOTES,
-        '2026-12-20-901-faster-boards.md',
+        '2026-12-01-901-faster-boards.md',
       ),
       'utf8',
     )).toBe(note({ newItem: '- **Faster boards.** Boards open faster.' }))
@@ -526,54 +496,70 @@ test(
 )
 
 test(
-  'release bumps package.json and dates each note the UTC day its pull request merged, keeping the date of a note without a merge',
+  'the What\'s new data and the release date each note the UTC day its pull request merged, keeping the date of a note without a merge',
   () => {
     const root = repository()
-    git({
-      cwd: root,
-      args: [
-        'checkout',
-        '-b',
-        'freeze',
-      ],
-    })
-    git({
-      cwd: root,
-      args: [
-        'commit',
-        '--allow-empty',
-        '-m',
-        'Fix the freeze',
-      ],
-    })
-    git({
-      cwd: root,
-      args: [
-        'checkout',
-        'main',
-      ],
-    })
-    execFileSync(
-      'git',
-      [
-        '-c',
-        'user.name=Test',
-        '-c',
-        'user.email=test@example.com',
-        'merge',
-        '--no-ff',
-        'freeze',
-        '-m',
-        'Merge pull request #905 from someone/freeze',
-      ],
-      {
+
+    for (const [
+      branch,
+      merged,
+    ] of [
+        [
+          'freeze',
+          '2026-12-19T12:00:00Z',
+        ],
+        [
+          'freeze-again',
+          '2026-12-21T23:30:00-05:00',
+        ],
+      ]) {
+      git({
         cwd: root,
-        env: {
-          ...process.env,
-          GIT_COMMITTER_DATE: '2026-12-21T23:30:00-05:00',
+        args: [
+          'checkout',
+          '-b',
+          branch!,
+        ],
+      })
+      git({
+        cwd: root,
+        args: [
+          'commit',
+          '--allow-empty',
+          '-m',
+          'Fix the freeze',
+        ],
+      })
+      git({
+        cwd: root,
+        args: [
+          'checkout',
+          'main',
+        ],
+      })
+      execFileSync(
+        'git',
+        [
+          '-c',
+          'user.name=Test',
+          '-c',
+          'user.email=test@example.com',
+          'merge',
+          '--no-ff',
+          branch!,
+          '-m',
+          'Merge pull request #905 from someone/freeze',
+        ],
+        {
+          cwd: root,
+          env: {
+            ...process.env,
+            GIT_COMMITTER_DATE: merged,
+          },
         },
-      },
-    )
+      )
+    }
+
     write({
       root,
       file: '2026-12-21-905-freeze.md',
@@ -584,6 +570,31 @@ test(
       file: '2026-12-20-901-boards.md',
       text: note({ fixed: '- **Boards stay open.** Closing a task keeps its board.' }),
     })
+
+    expect(changelogData({ root }).items.map(item => item.key)).toEqual([
+      '2026-12-22-00000905',
+      '2026-12-20-00000901',
+    ])
+
+    const withoutHistory = join(
+      mkdtempSync(join(
+        tmpdir(),
+        'changelog-',
+      )),
+      'changelog',
+    )
+    cpSync(
+      join(
+        root,
+        'changelog',
+      ),
+      withoutHistory,
+      { recursive: true },
+    )
+    expect(changelogData({ root: dirname(withoutHistory) }).items.map(item => item.key)).toEqual([
+      '2026-12-21-00000905',
+      '2026-12-20-00000901',
+    ])
 
     const released = changelog({
       root,
@@ -770,51 +781,6 @@ test(
     expect(invalidVersion.status).toBe(1)
     expect(invalidVersion.stderr).toContain('Version must be')
     expect(notes({ root })).toContain(file)
-  },
-)
-
-test(
-  'check --fix refuses to overwrite a note when renaming',
-  () => {
-    const root = repository()
-    const existing = '2026-12-20-901-boards.md'
-    const original = '2026-12-01-901-boards.md'
-    const kept = note({ fixed: '- **Existing.** Keep this note.' })
-    write({
-      root,
-      file: existing,
-      text: kept,
-    })
-    write({
-      root,
-      file: original,
-      text: note({ newItem: '- **New.** Keep this too.' }),
-    })
-    const result = changelog({
-      root,
-      args: [
-        'check',
-        '--fix',
-        '--pr',
-        '901',
-        '--base',
-        'main',
-        '--date',
-        '2026-12-20',
-      ],
-    })
-
-    expect(result.status).toBe(1)
-    expect(result.stderr).toContain('already exists')
-    expect(readFileSync(
-      join(
-        root,
-        NOTES,
-        existing,
-      ),
-      'utf8',
-    )).toBe(kept)
-    expect(notes({ root })).toContain(original)
   },
 )
 

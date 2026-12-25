@@ -541,37 +541,45 @@ test(
       levels: { hard: { models: [{ harness: 'claude' }] } },
     })
     await readAccounts({ left: 63 })
-    const asked: string[] = []
-    const windows = await Promise.all([
-      1,
-      2,
-    ].map(() => openTitan({
+    let asked: string[] = []
+    const open = ({ beforeLoad }: Pick<Parameters<typeof openTitan>[0], 'beforeLoad'>) => openTitan({
       port: app.port(),
       titanId: titan.id,
       reducedMotion: true,
+      beforeLoad,
+    })
+    const page = await open({
       beforeLoad: async ({ page }) => {
         page.on(
           'websocket',
-          socket => socket.on(
-            'framesent',
-            ({ payload }) => {
-              const message = JSON.parse(String(payload)) as {
-                type: string
-                name?: string
-                args?: string[]
-              }
+          socket => {
+            const askedHere: string[] = []
+            asked = askedHere
+            socket.on(
+              'framesent',
+              ({ payload }) => {
+                const message = JSON.parse(String(payload)) as {
+                  type: string
+                  name?: string
+                  args?: string[]
+                }
 
-              if (message.type === 'command' && /^(usage|rule|account|models)$/.test(message.name ?? '')) {
-                asked.push([
-                  message.name,
-                  ...message.args ?? [],
-                ].join(' '))
-              }
-            },
-          ),
+                if (message.type === 'command' && /^(usage|rule|account|models)$/.test(message.name ?? '')) {
+                  askedHere.push([
+                    message.name,
+                    ...message.args ?? [],
+                  ].join(' '))
+                }
+              },
+            )
+          },
         )
       },
-    })))
+    })
+    const windows = [
+      page,
+      await open({}),
+    ]
     onTestFinished(async () => {
       await Promise.all(windows.map(page => page.close()))
     })
@@ -601,7 +609,10 @@ test(
       await page.locator('[data-level="hard"] [data-now]').waitFor()
     }
 
-    const [page] = windows as [typeof windows[number]]
+    await until({
+      what: 'the page to ask for the models of its chat, as every fresh page does',
+      check: () => asked.includes('models claude claude:test'),
+    })
     await section({
       page,
       name: 'Layout',
@@ -796,6 +807,81 @@ test(
     await page.goto(`http://127.0.0.1:${app.port()}/settings/models/`)
     const status = page.locator('#settings-models [data-account="claude:test"] .account-status')
     await expect.poll(() => status.textContent()).toMatch(/^60% left · resets Thu/)
+  },
+)
+
+test(
+  'an account names itself in full beside a long folder, writes its times as the chat does, and says that it is signed in when no limit is known',
+  async () => {
+    const titan = await app.titan()
+    const { accounts } = await titan.owner({
+      args: [
+        'account',
+        'list',
+      ],
+    }) as { accounts: Record<string, { folder: string }> }
+    const windows = join(
+      accounts['claude:test']!.folder,
+      'windows',
+    )
+    writeFileSync(
+      windows,
+      JSON.stringify([
+        {
+          label: 'week',
+          percentRemaining: 40,
+          resetsAt: '2099-01-04T09:05:00Z',
+        },
+      ]),
+    )
+    editSettings({
+      change: ({ document }) => {
+        document.accounts['claude:far-away'] = {
+          provider: 'claude',
+          folder: `/${'a-long-folder-name/'.repeat(9)}claude`,
+        }
+      },
+    })
+    onTestFinished(async () => {
+      rmSync(
+        windows,
+        { force: true },
+      )
+      editSettings({
+        change: ({ document }) => {
+          delete document.accounts['claude:far-away']
+        },
+      })
+      await forgetQuota()
+    })
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+      timezone: 'UTC',
+    })
+    onTestFinished(() => page.close())
+    await page.getByRole(
+      'button',
+      { name: 'Usage' },
+    ).click()
+    const usage = page.getByRole(
+      'dialog',
+      { name: 'Usage' },
+    )
+    await usage.getByRole(
+      'button',
+      { name: 'Read accounts again' },
+    ).click()
+    await usage.locator('[data-account="claude:test"]').getByText('resets Sun 9:05 AM')
+      .waitFor()
+    await usage.locator('[data-account="codex:test"]').getByText('Signed in')
+      .waitFor()
+    const name = usage.locator('[data-account="claude:far-away"]').getByText(
+      'claude:far-away',
+      { exact: true },
+    )
+    expect(await name.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
   },
 )
 

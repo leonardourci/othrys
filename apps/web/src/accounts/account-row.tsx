@@ -189,7 +189,7 @@ export function AccountRow({
       onClick={() => setEditing(true)}
     >
       {chip}
-      <span className="max-w-full truncate font-mono text-meta text-muted">{fields.folder}</span>
+      <span className="max-w-full min-w-0 flex-1 basis-0 truncate font-mono text-meta text-muted max-phone:flex-none">{fields.folder}</span>
     </Button>
   )
 

@@ -511,6 +511,7 @@ export function SettingsPage({
   leaveTitan,
   openCard,
   state,
+  ready,
   connected,
   view,
   save,
@@ -545,6 +546,7 @@ export function SettingsPage({
     id: string
   }): void
   state: TitanState
+  ready: boolean
   connected: boolean
   command: Command
   notify({ text }: { text: string }): void
@@ -638,7 +640,7 @@ export function SettingsPage({
     [linkedSection],
   )
 
-  if (!connected) {
+  if (!ready) {
     return (
       <SettingsFrame>
         <p role="status" className="muted">Waiting for connection…</p>

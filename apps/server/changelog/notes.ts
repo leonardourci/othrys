@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 
@@ -43,6 +44,14 @@ const KEY_NUMBER_WIDTH = 8
 const VERSION_FILE = /^(\d+\.\d+\.\d+)\.md$/
 const FOLDED_HEADING = /^<details><summary>(.+)<\/summary>$/
 const ITEM_DATE = /\s\((\d{4}-\d{2}-\d{2}), (?:#(\d+)|\[#(\d+)\]\([^)\s]+\))(?:, #\d+)*\)(?=\n|$)/
+const PULL_REQUEST_MERGE = /^(\d+) Merge pull request #(\d+)(?:\s|$)/
+const MILLISECONDS_PER_SECOND = 1000
+export const MERGE_LOG = [
+  'log',
+  '--first-parent',
+  '--merges',
+  '--format=%ct %s',
+]
 const RELEASE_TITLE = /^# Othrys [^:]+:\s*(.*)$/
 
 export const dayUtc = ({ date }: { date: Date }) => date.toISOString().slice(
@@ -51,6 +60,22 @@ export const dayUtc = ({ date }: { date: Date }) => date.toISOString().slice(
 )
 
 export const todayUtc = () => dayUtc({ date: new Date() })
+
+export function mergeDays({ log }: { log: string }): Map<number, string> {
+  const oldestFirst = log.split('\n').toReversed()
+
+  return new Map(oldestFirst
+    .flatMap(line => {
+      const merge = PULL_REQUEST_MERGE.exec(line)
+
+      return merge ? [
+        [
+          Number(merge[2]),
+          dayUtc({ date: new Date(Number(merge[1]) * MILLISECONDS_PER_SECOND) }),
+        ] as const,
+      ] : []
+    }))
+}
 
 const sectionsOf = ({ text }: { text: string }): Section[] => text.split('\n')
   .flatMap(line => {
@@ -561,7 +586,13 @@ export interface Changelog {
   sections: string[]
 }
 
-export function changelogOf({ files }: { files: Record<string, string> }): Changelog {
+export function changelogOf({
+  files,
+  merged,
+}: {
+  files: Record<string, string>
+  merged: Map<number, string>
+}): Changelog {
   const template = files[TEMPLATE]
 
   if (template === undefined) {
@@ -582,7 +613,10 @@ export function changelogOf({ files }: { files: Record<string, string> }): Chang
 
     return note ? noteItems({
       text,
-      note,
+      note: {
+        ...note,
+        date: merged.get(note.pr) ?? note.date,
+      },
       sections,
     }) : []
   })
@@ -616,6 +650,27 @@ export function changelogOf({ files }: { files: Record<string, string> }): Chang
   }
 }
 
+function mergeLogOrEmptyWithoutGit({ root }: { root: string }): string {
+  try {
+    return execFileSync(
+      'git',
+      MERGE_LOG,
+      {
+        cwd: root,
+        encoding: 'utf8',
+        maxBuffer: Infinity,
+        stdio: [
+          'ignore',
+          'pipe',
+          'ignore',
+        ],
+      },
+    )
+  } catch {
+    return ''
+  }
+}
+
 export function changelogData({ root }: { root: string }): Changelog {
   const files = [
     CHANGELOG_FOLDER,
@@ -639,5 +694,8 @@ export function changelogData({ root }: { root: string }): Changelog {
       ]) : []
   })
 
-  return changelogOf({ files: Object.fromEntries(files) })
+  return changelogOf({
+    files: Object.fromEntries(files),
+    merged: mergeDays({ log: mergeLogOrEmptyWithoutGit({ root }) }),
+  })
 }

@@ -1,7 +1,7 @@
 import { taskProjectGroup } from '#tasks/order.ts'
 import { liveTask } from '#tasks/select.ts'
 import { TitanError } from '#store/errors.ts'
-import type { Document, Hit, Match, Query, SearchSnapshot, Snippet } from './model.ts'
+import type { Document, Hit, Match, Query, SearchSnapshot, SkipLog, Snippet } from './model.ts'
 import { queryTerms, fold, tokens, matches, type Term } from './query.ts'
 import { log } from '#core/diagnostics.ts'
 import { damagedIndex, openIndex, removeIndex } from './index.ts'
@@ -188,6 +188,7 @@ function snippet({
 type SearchRequest = {
   titanId: string
   query: Query
+  skipLog: SkipLog
 } & SearchSnapshot
 
 interface SearchResult {
@@ -222,6 +223,7 @@ function searchIndex({
   state,
   sources,
   positions,
+  skipLog,
 }: SearchRequest): SearchResult {
   const terms = queryTerms({ text: query.text })
 
@@ -237,6 +239,7 @@ function searchIndex({
     titanId,
     sources,
     positions,
+    skipLog,
   })
 
   const run = ({ fuzzy }: { fuzzy: boolean }) => {

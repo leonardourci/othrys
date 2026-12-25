@@ -102,7 +102,7 @@ export function AccountStatus({ account }: { account: PageAccount }) {
     left: account.left,
     warnAt,
   })
-  const left = account.left === undefined ? 'Read' : `${account.left}% left`
+  const left = account.left === undefined ? 'Signed in' : `${account.left}% left`
   const amount = tone === 'out' ? 'Out' : left
   const text = reset ? `${amount} · resets ${reset}` : amount
 

@@ -120,9 +120,9 @@ export function MemoryDialog({
   return (
     <Dialog
       title={(
-        <span className="flex min-w-0 items-center gap-2">
+        <span className="flex items-center gap-2">
           <Icon name={icon} size={ICON_SIZE.control} />
-          <span className="truncate">{name}</span>
+          <span className="line-clamp-2 wrap-anywhere">{name}</span>
         </span>
       )}
       className="h-dialog-height w-dialog-wide"

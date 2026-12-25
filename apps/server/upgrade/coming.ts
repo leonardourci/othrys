@@ -1,4 +1,4 @@
-import { changelogOf, type Changelog } from '#changelog/notes.ts'
+import { changelogOf, MERGE_LOG, mergeDays, type Changelog } from '#changelog/notes.ts'
 import { git } from './runner.ts'
 
 const CHANGELOG_FOLDER = 'changelog'
@@ -135,8 +135,23 @@ export async function comingChanges({
         'HEAD',
       ],
     })
-    const coming = changelogOf({ files: targetFiles })
-    const have = new Set(changelogOf({ files: headFiles }).items.map(item => item.key))
+    const merged = mergeDays({
+      log: await git({
+        root,
+        args: [
+          ...MERGE_LOG,
+          target,
+        ],
+      }),
+    })
+    const coming = changelogOf({
+      files: targetFiles,
+      merged,
+    })
+    const have = new Set(changelogOf({
+      files: headFiles,
+      merged,
+    }).items.map(item => item.key))
 
     return {
       ...coming,

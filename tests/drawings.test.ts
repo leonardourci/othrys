@@ -97,6 +97,44 @@ test(
 )
 
 test(
+  'the Oracle still finds a task after its page was shown again',
+  async () => {
+    fakeLavish()
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'shown-twice' })
+    const { id } = await titan.task({ key: 'shown-twice' })
+    const {
+      page: file,
+      draw,
+    } = pageIn({ folder: 'shown-twice' })
+
+    for (const body of [
+      '<h1>A or B</h1>',
+      '<h1>B</h1>',
+    ]) {
+      draw({ body })
+      await titan.as({ session: worker }).run({
+        args: [
+          'drawing',
+          '--page',
+          file,
+        ],
+      })
+    }
+
+    const page = await titan.page()
+    onTestFinished(() => page.close())
+    expect(await page.send({
+      name: 'oracle',
+      args: ['shown-twice'],
+    })).toMatchObject({
+      type: 'receipt',
+      hits: [{ card: id }],
+    })
+  },
+)
+
+test(
   'an address opens one version, locked in, and tells the page nothing that opens Othrys',
   async () => {
     fakeLavish()
