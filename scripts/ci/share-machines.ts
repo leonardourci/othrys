@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
-import { githubApi, githubRefused } from '#integrations/github/api.ts'
+import { githubApi, githubRefused } from '#github/api.ts'
 
 const REPOSITORY = 'leonardourci/othrys'
 const ENVIRONMENT = 'ci'
