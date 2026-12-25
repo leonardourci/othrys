@@ -87,7 +87,8 @@ export function attachProject({
     titans: [],
   }
   const polisOf = ({ id }: { id: string }) => document.titans[id]?.polis ?? DEFAULT_POLIS
-  const others = project.titans.filter(id => id !== titanId && polisOf({ id }) === polisOf({ id: titanId }))
+  const polis = polisOf({ id: titanId })
+  const others = project.titans.filter(id => id !== titanId && polisOf({ id }) === polis)
 
   if (!project.titans.includes(titanId) && others.length) {
     inform({
