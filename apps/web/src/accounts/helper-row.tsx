@@ -50,12 +50,14 @@ function HelperChip({
 
 export function HelperRow({
   helper,
+  onlyList,
   effective,
   command,
   connected,
   save,
 }: {
   helper: HelperSetting
+  onlyList: boolean
   effective?: EffectiveDispatch
   command: Command
   connected: boolean
@@ -73,7 +75,7 @@ export function HelperRow({
       return 'auto'
     }
 
-    return list || kept.length > 1 ? {
+    return onlyList || list || kept.length > 1 ? {
       effort: effort ?? 'medium',
       models: kept,
     } : kept[0]!

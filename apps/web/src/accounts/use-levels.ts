@@ -1,4 +1,5 @@
 import type { Command } from '#web-connection/connection.ts'
+import type { HelperSetting } from '#settings/model.ts'
 import type { Candidate } from '#workers/dispatch-config.ts'
 import type { DispatchDocument } from '#workers/dispatch-check.ts'
 import { levelSetting, type LevelName } from '#workers/levels.ts'
@@ -146,6 +147,8 @@ export function useLevels({
     }
   }
 
+  const saveHelper = ({ helper }: { helper: HelperSetting }) => write({ build: () => ({ helper }) })
+
   const editModels = ({
     level,
     edit,
@@ -231,6 +234,7 @@ export function useLevels({
       levels: starts,
       document: saved.document,
     }),
+    saveHelper,
     editModels,
     moveModel,
   }
