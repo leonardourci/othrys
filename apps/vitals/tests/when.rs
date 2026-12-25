@@ -190,10 +190,15 @@ fn until(what: &str, mut is_so: impl FnMut() -> bool) {
 }
 
 fn finish(mut job: Ended) -> (Option<i32>, String) {
+    let mut status = None;
+    until("the job has ended", || {
+        status = job.0.try_wait().unwrap();
+        status.is_some()
+    });
     let mut said = String::new();
     let mut errors = job.0.stderr.take().unwrap();
     errors.read_to_string(&mut said).unwrap();
-    (job.0.wait().unwrap().code(), said)
+    (status.unwrap().code(), said)
 }
 
 const ALONE: [&str; 2] = ["--memory", MORE_THAN_THERE_IS];
