@@ -14,30 +14,45 @@ const unavailable = () => new TitanError({
   help: ['Run `othrys voice status` again; Settings > Voice shows the same state'],
 })
 
+const shownProgram = ({ server }: { server: NonNullable<VoiceStatus['server']> }) => {
+  const program: Record<string, unknown> = { installed: server.installed }
+
+  if (server.version) {
+    program.version = server.version
+  }
+
+  if (server.updating) {
+    program.updating = true
+  }
+
+  if (!server.installed) {
+    program.bytes = server.bytes
+    program.downloadedBytes = server.downloadedBytes
+  }
+
+  return program
+}
+
 const shown = ({ status }: { status: VoiceStatus }) => {
+  const shownStatus: Record<string, unknown> = { phase: status.phase }
+
+  if (status.server) {
+    shownStatus.program = shownProgram({ server: status.server })
+  }
+
+  shownStatus.model = {
+    name: status.model.name,
+    installed: status.model.installed,
+    bytes: status.model.bytes,
+    downloadedBytes: status.downloadedBytes,
+  }
   const error = status.server?.error ?? status.error
 
-  return {
-    phase: status.phase,
-    ...status.server ? {
-      program: {
-        installed: status.server.installed,
-        ...status.server.version ? { version: status.server.version } : {},
-        ...status.server.updating ? { updating: true } : {},
-        ...status.server.installed ? {} : {
-          bytes: status.server.bytes,
-          downloadedBytes: status.server.downloadedBytes,
-        },
-      },
-    } : {},
-    model: {
-      name: status.model.name,
-      installed: status.model.installed,
-      bytes: status.model.bytes,
-      downloadedBytes: status.downloadedBytes,
-    },
-    ...error ? { error } : {},
+  if (error) {
+    shownStatus.error = error
   }
+
+  return shownStatus
 }
 
 function nextStep({ status }: { status: VoiceStatus }): string {

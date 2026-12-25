@@ -1533,7 +1533,10 @@ export async function startServer({
     })
     startup.finish({ status: 'cancelled' })
     releaseRestarts()
-    runningVoice.service = undefined
+    if (runningVoice.service === voice) {
+      runningVoice.service = undefined
+    }
+
     const deadline = Date.now() + BACKGROUND_STOP_MS
     await waitForWork({
       work: {
