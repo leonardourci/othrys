@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { logsDir } from '#core/diagnostics.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
-import { openTitan } from './page.ts'
+import { nextFrames, openTitan } from './page.ts'
 
 let othrys: Othrys
 

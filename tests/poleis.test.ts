@@ -24,7 +24,11 @@ test(
     const accounts = Object.keys(savedSettings().accounts).toSorted()
     await until({
       what: 'the page to show the first polis',
-      check: () => othrys.home().settings.settings.poleis.shared?.accounts.toSorted().join() === accounts.join(),
+      check: () => {
+        const first = othrys.home().settings.settings.poleis.shared
+
+        return first?.accounts.toSorted().join() === accounts.join()
+      },
     })
     expect(savedSettings().poleis).toBeUndefined()
     const folder = titan.folder({ name: 'first-folder' })

@@ -1944,7 +1944,7 @@ test(
   async () => {
     const titan = await othrys.titan()
     const key = 'plain-words'
-    const { task } = await titan.owner({
+    await titan.owner({
       args: [
         'task',
         'create',
@@ -1980,7 +1980,8 @@ test(
       port: othrys.port(),
       titanId: titan.id,
     })
-    const card = page.locator(`[data-task="${task.id}"]`)
+    const { id } = await titan.task({ key })
+    const card = page.locator(`[data-task="${id}"]`)
     await card.locator('.card-open').click()
     const details = card.locator('.card-details')
     await details.getByText('Load the photos as people scroll.').waitFor()
