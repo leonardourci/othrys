@@ -171,7 +171,6 @@ test(
         'Use the green paint.',
       ],
     })).card as { id: string }
-    // On a slow line the page knows of the new build before its Titan is ready to take edits.
     const greeted = Promise.withResolvers<void>()
     const held: (() => void)[] = []
     let slow = false

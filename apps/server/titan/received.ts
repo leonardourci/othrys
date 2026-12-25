@@ -126,7 +126,6 @@ export const untakenInputs = ({ entry }: { entry: Pick<Live, 'carried' | 'untake
     ...entry.carried.get(input) ?? [],
   ])
 
-// What Titan's session still holds for its next turn. A session that met its limit takes nothing more.
 export const untakenByTitan = ({ live }: { live: ReadonlyMap<string, Live> }) => [...live.values()]
   .filter(entry => entry.task === TITAN_CARD && !entry.refused)
   .flatMap(entry => untakenInputs({ entry }))

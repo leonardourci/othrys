@@ -215,9 +215,9 @@ export function createMessageQueue({
 
     if (handed.length) {
       const inSession = untaken()
+      const sessionWillTakeIt = handed.some(id => inSession.includes(id))
 
-      // Titan's session takes this message with its next turn, so sending it again would deliver it twice.
-      if (handed.some(id => inSession.includes(id))) {
+      if (sessionWillTakeIt) {
         return
       }
 

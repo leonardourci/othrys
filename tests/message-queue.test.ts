@@ -667,7 +667,6 @@ test(
   },
 )
 
-// Sends a queued message now during a turn, and ends that turn before the message's own turn reports anything.
 const sentNowBeforeItsTurn = async ({
   titan,
   text,
@@ -716,7 +715,6 @@ const sentNowBeforeItsTurn = async ({
     text: behind,
   })
 
-  // Taking a message back and sending it again takes several saves, so the gap lasts longer than that.
   for (let save = 0; save < SAVES_IN_THE_GAP; save++) {
     await settle({
       titan,

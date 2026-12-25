@@ -182,7 +182,6 @@ function OpenDialog({
         />
       </header>
       {children}
-      {/* An open dialog keeps every press outside it from arriving. */}
       <NewerVersionNotice />
     </AnimatedOverlaySurface>
   )
