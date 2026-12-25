@@ -1,3 +1,4 @@
+import { draft, keysWhere } from '#core/draft.ts'
 import { expect, test } from 'vitest'
 import type { TitanEvent, TitanState } from '#core/model.ts'
 import { nativeChanges, nativeFact, reduceNative, type NativeState } from '#core/native-state.ts'
@@ -28,6 +29,62 @@ const fact = ({
   id: `fact-${n}`,
   ...fields,
 }) as unknown as LogEntry
+
+test(
+  'looking for entries of a draft shows what the draft already changed and copies nothing itself',
+  () => {
+    const state = {
+      tasks: {
+        done: { work: { state: 'open' } },
+        gone: { work: { state: 'open' } },
+        open: { work: { state: 'open' } },
+      } as Record<string, { work: { state: string } }>,
+    }
+    const open = ({ tasks }: Pick<typeof state, 'tasks'>) => keysWhere({
+      record: tasks,
+      matches: ({ value }) => value.work.state === 'open',
+    })
+    const found: string[][] = []
+    const untouched = draft({
+      state,
+      change: ({ state }) => {
+        found.push(open(state))
+      },
+    })
+    const changed = draft({
+      state,
+      change: ({ state }) => {
+        state.tasks.done!.work.state = 'done'
+        delete state.tasks.gone
+        state.tasks.added = { work: { state: 'open' } }
+        found.push(open(state))
+      },
+    })
+
+    expect(found).toEqual([
+      [
+        'done',
+        'gone',
+        'open',
+      ],
+      [
+        'open',
+        'added',
+      ],
+    ])
+    expect(open(changed)).toEqual([
+      'open',
+      'added',
+    ])
+    expect(untouched).toBe(state)
+    expect(changed.tasks.open).toBe(state.tasks.open)
+    expect(open(state)).toEqual([
+      'done',
+      'gone',
+      'open',
+    ])
+  },
+)
 
 test(
   'a session that did not change is saved with Titan when its task leaves',

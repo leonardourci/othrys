@@ -1,3 +1,39 @@
+const UNWRAPPED = Symbol('unwrapped children')
+
+interface Unwrapped {
+  keys: string[]
+  child({ key }: { key: string }): unknown
+}
+
+// Finds entries of a large record without drafting each one. `value` is only for reading: write through the record.
+export function keysWhere<Value>({
+  record,
+  matches,
+}: {
+  record: Record<string, Value>
+  matches({
+    key,
+    value,
+  }: {
+    key: string
+    value: Value
+  }): boolean
+}): string[] {
+  const unwrapped = (record as { [UNWRAPPED]?: Unwrapped })[UNWRAPPED]
+
+  if (!unwrapped) {
+    return Object.keys(record).filter(key => matches({
+      key,
+      value: record[key]!,
+    }))
+  }
+
+  return unwrapped.keys.filter(key => matches({
+    key,
+    value: unwrapped.child({ key }) as Value,
+  }))
+}
+
 // Reducers write plain JSON trees. Copy a branch only when its value changes, retaining all untouched branches.
 export function draft<T extends object>({
   state,
@@ -62,6 +98,21 @@ export function draft<T extends object>({
           _target,
           key,
         ) {
+          if (key === UNWRAPPED) {
+            return {
+              keys: Object.keys(current()),
+              child: ({ key }) => {
+                const child: unknown = Reflect.get(
+                  current(),
+                  key,
+                )
+
+                // A child drafted before may hold changes that only its proxy shows.
+                return child && typeof child === 'object' ? branches.get(child)?.proxy ?? child : child
+              },
+            } satisfies Unwrapped
+          }
+
           const child = Reflect.get(
             current(),
             key,
