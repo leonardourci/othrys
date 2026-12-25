@@ -83,11 +83,11 @@ const RanLine = memo(({
   runs,
   picked,
   pick,
-  id: rowId,
+  domId,
   marked,
   ranges,
 }: {
-  id: string
+  domId: string
   marked: boolean
   ranges: Range[]
   row: ShownRow
@@ -121,7 +121,7 @@ const RanLine = memo(({
 
   return opens ? (
     <Button
-      id={rowId}
+      id={domId}
       className={`${place} w-full gap-0 rounded-none border-0 px-0 hover:underline ${marked ? 'bg-hover' : ''}`}
       aria-expanded={picked}
       onClick={({
@@ -137,7 +137,7 @@ const RanLine = memo(({
       })}
     >{line}
     </Button>
-  ) : <div id={rowId} className={`${place} ${marked ? 'bg-hover' : ''}`}>{line}</div>
+  ) : <div id={domId} className={`${place} ${marked ? 'bg-hover' : ''}`}>{line}</div>
 })
 
 export function RanRows({
@@ -208,11 +208,10 @@ export function RanRows({
     return null
   }
 
-  // KEEP: keeps the charts and the field where they are while the list gets shorter.
-  const roomBelow = search.query ? 'min-h-dialog-height' : ''
+  const keepsPageHeightWhileSearching = search.query ? 'min-h-dialog-height' : ''
 
   return (
-    <div className={roomBelow}>
+    <div className={keepsPageHeightWhileSearching}>
       <SearchedList
         label="Search what ran here"
         search={search}
@@ -231,7 +230,7 @@ export function RanRows({
             <Fragment key={row.id}>
               <li className="border-t border-subtle skip-offscreen-row">
                 <RanLine
-                  id={search.row({ index }).id}
+                  domId={search.row({ index }).id}
                   marked={index === search.marked}
                   ranges={ranges}
                   row={row}

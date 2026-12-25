@@ -54,9 +54,7 @@ export function SearchedList({
   search: ReturnType<typeof useListSearch>
   hits?: number
   pending?: boolean
-  // The list is one part of something that scrolls as a whole.
   inline?: boolean
-  // Left out when a hit is only read.
   open?({ index }: { index: number }): void
   children: ReactNode
 }) {

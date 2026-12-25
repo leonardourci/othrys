@@ -116,13 +116,17 @@ export function LinkChip({
 function SearchedLinks({ links }: { links: Link[] }) {
   const search = useListSearch()
   const found = filterRows({
-    rows: links.map(link => prepareRow({
-      item: {
-        title: namesOf({ link }).full,
-        link,
-      },
-      fallback: `${namesOf({ link }).full} ${link.url} ${link.state ?? ''}`,
-    })),
+    rows: links.map(link => {
+      const { full } = namesOf({ link })
+
+      return prepareRow({
+        item: {
+          title: full,
+          link,
+        },
+        fallback: `${full} ${link.url} ${link.state ?? ''}`,
+      })
+    }),
     query: search.query,
   })
 
