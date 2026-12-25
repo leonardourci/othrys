@@ -1,6 +1,6 @@
 import { parseArgs, type ParseArgsConfig } from 'node:util'
 import { doneCheckText } from '#tasks/delivery/done-check-text.ts'
-import { requestEnv } from '#core/request-context.ts'
+import { requestEnv, trueHelper } from '#core/request-context.ts'
 import { withCommandNotices, inform } from './command-notices.ts'
 import type { EventType, TitanState, TitanEvent, Decision } from './model.ts'
 import { DEFAULT_TITAN } from './home-migration.ts'
@@ -158,7 +158,7 @@ export function integer({
 export function meta({ values }: { values: Record<string, string | boolean | undefined> }): Meta {
   const m: Meta = {
     at: new Date().toISOString(),
-    actor: (values.actor as string | undefined) ?? defaultActor(),
+    actor: trueHelper({ actor: values.actor as string | undefined }) ?? defaultActor(),
   }
 
   if (m.actor.startsWith('agent:') && localAgentName({ actor: m.actor }) === undefined) {
