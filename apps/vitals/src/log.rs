@@ -1,4 +1,4 @@
-use crate::home::Home;
+use crate::{client, home::Home};
 use chrono::{DateTime, SecondsFormat, Utc};
 use serde::Serialize;
 use std::{
@@ -106,7 +106,7 @@ impl Line {
     pub fn write(self, home: &Home) {
         let text = serde_json::to_string(&self).expect("a line has only plain values");
         if self.append(home, &text).is_err() {
-            eprintln!("{text}");
+            client::say(text);
         }
     }
 

@@ -64,11 +64,29 @@ export interface TurnTiming {
   task?: string
 }
 
-// Quiet reply prefixes hide only while text is streaming.
-export const quietReply = ({ entry }: { entry: ThreadEntry }) => entry.kind === 'message' && entry.role.startsWith('assistant')
-  && Boolean(entry.text.trim()) && (entry.streaming
-  ? QUIET_REPLY.startsWith(entry.text.trim())
-  : entry.text.trim() === QUIET_REPLY)
+export function withoutQuietLine({ entry }: { entry: ThreadEntry }): ThreadEntry {
+  if (entry.kind !== 'message' || !entry.role.startsWith('assistant')) {
+    return entry
+  }
+
+  const text = entry.text.trimEnd()
+  const lastLineStart = text.lastIndexOf('\n') + 1
+  const lastLine = text.slice(lastLineStart).trim()
+  const lastLineIsOrMayBecomeQuietReply = entry.streaming
+    ? QUIET_REPLY.startsWith(lastLine)
+    : lastLine === QUIET_REPLY
+
+  return lastLineIsOrMayBecomeQuietReply ? {
+    ...entry,
+    text: text.slice(
+      0,
+      lastLineStart,
+    ),
+  } : entry
+}
+
+const quietReply = ({ entry }: { entry: ThreadEntry }) => entry.text.trim() !== ''
+  && withoutQuietLine({ entry }).text.trim() === ''
 
 export const injectedInstructions = ({
   entry,

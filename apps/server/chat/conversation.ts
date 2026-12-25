@@ -1,7 +1,7 @@
 import type { TitanEvent } from '#store/model.ts'
 import type { TitanMessage } from '#titan/model.ts'
 import type { ThreadEntry, ThreadPage } from './transcripts-read.ts'
-import { titanMessages, leadingTask, ownMessage, quietReply, type TurnTiming } from './chat-messages.ts'
+import { titanMessages, leadingTask, ownMessage, withoutQuietLine, type TurnTiming } from './chat-messages.ts'
 import { relevantUpdate, type TaskUpdate } from '#tasks/updates.ts'
 import { threadEntryOrder } from './thread-order.ts'
 
@@ -15,8 +15,6 @@ export interface TurnActions {
   tasks: TaskActions[]
   notes: ThreadEntry[]
 }
-
-const spoken = ({ entry }: { entry: ThreadEntry }) => entry.text.trim() !== '' && !quietReply({ entry })
 
 // The owner's messages among the entries, in the order they were sent.
 function ownerMessagesInSendOrder({
@@ -178,7 +176,7 @@ export function titanConversation({
   oldest?: string
   currentTurn?: ThreadPage['currentTurn']
 }) {
-  const inputs = [...transcript]
+  const inputs = transcript.map(entry => withoutQuietLine({ entry }))
 
   if (currentTurn && !currentTurn.owner) {
     inputs.unshift({
@@ -282,7 +280,7 @@ export function titanConversation({
     const current = index === turns.length - 1 && working
     const texts = turn.entries.filter(entry => entry.kind === 'message'
       && entry.role.startsWith('assistant') && !entry.hidden)
-    const replies = texts.filter(entry => spoken({ entry }))
+    const replies = texts.filter(entry => entry.text.trim() !== '')
     const last = replies.at(-1)
     const completed = replies.filter(entry => entry.final === true)
     const visible = new Set(completed)

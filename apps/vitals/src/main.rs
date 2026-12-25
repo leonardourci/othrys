@@ -1,3 +1,5 @@
+#![deny(clippy::print_stdout, clippy::print_stderr)]
+
 use chrono::{DateTime, TimeDelta, Utc};
 #[cfg(windows)]
 use othrys_vitals::login;
@@ -59,18 +61,15 @@ fn main() -> ExitCode {
         return match run_a_command(args) {
             Ok(code) => std::process::exit(code),
             Err(error) => {
-                eprintln!("{error}");
+                client::say(error);
                 ExitCode::from(127)
             }
         };
     }
-    match run(args) {
-        Ok(text) => {
-            print!("{text}");
-            ExitCode::SUCCESS
-        }
+    match run(args).and_then(|text| client::print(text).map_err(Into::into)) {
+        Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("{error}");
+            client::say(error);
             ExitCode::from(2)
         }
     }
