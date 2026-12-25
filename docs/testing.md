@@ -47,7 +47,7 @@ When in doubt the run takes everything. A change to shared code (`apps/server/co
 
 ## Test parts
 
-CI shares the test files over parts, one GitHub machine each, so that every part takes about the same time. `Lint, build and tests` is part 1: it also runs lint and the unused-code check, waits for the `Tests part` jobs, fails unless each of them passed, and checks from their reports that every chosen file ran in exactly one part. Its summary lists each part's file count, test count and minutes. A failing part turns red at once while the others finish. A last job that only needs all parts would spare the minutes part 1 waits, about 6% of the machine time, but deslop gives up on a required check that is missing for three minutes.
+CI shares the test files over parts, one GitHub machine each, so that every part takes about the same time. `Lint, build and part 1` also runs lint and the unused-code check; the others are the `Tests part` jobs. Each part gives its machine back as soon as its own work ends. `Lint, build and tests` is a small job that starts after all of them, so its check appears only then. It fails unless the scope job and each part passed, and checks from their reports that every chosen file ran in exactly one part. Its summary lists each part's file count, test count and minutes. A failing part turns red at once while the others finish.
 
 `scripts/ci/test-parts.ts` plans one part per 6 minutes of tests, so a small choice stays on one machine. The times come from `tests/durations.json`, in seconds per file; a file missing there counts as average. A stale list only makes the parts uneven. When they drift apart, refresh it from a full green run on `main`:
 
