@@ -159,12 +159,12 @@ function follow({
     }
   }
 
-  const fingerprint = ({ stat }: { stat?: Stats }): string => {
-    if (!stat) {
+  const fingerprint = ({ stats }: { stats?: Stats }): string => {
+    if (!stats) {
       return ''
     }
 
-    return `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`
+    return `${stats.dev}:${stats.ino}:${stats.size}:${stats.mtimeMs}:${stats.ctimeMs}`
   }
 
   const readFolder = async (): Promise<string> => {
@@ -182,7 +182,7 @@ function follow({
           filename,
         )
 
-        return `\n${filename}:${fingerprint({ stat: await readStat({ target }) })}`
+        return `\n${filename}:${fingerprint({ stats: await readStat({ target }) })}`
       }))
 
       return files.join('')
@@ -196,9 +196,10 @@ function follow({
   }
 
   const readCurrent = async (): Promise<string> => {
-    const stat = await readStat({ target: path })
+    const stats = await readStat({ target: path })
+    const folder = stats?.isDirectory() ? await readFolder() : ''
 
-    return fingerprint({ stat }) + (stat?.isDirectory() ? await readFolder() : '')
+    return fingerprint({ stats }) + folder
   }
 
   const pollChanged = async () => {
