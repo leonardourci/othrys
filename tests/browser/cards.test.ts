@@ -1195,6 +1195,10 @@ test(
     await descriptionField.fill(tooLong)
     await card.locator('.card-section[aria-label="Description"] p.muted').waitFor()
     await pressBeside()
+    await nextFrames({
+      page,
+      count: 2,
+    })
     expect(await descriptionField.count()).toBe(1)
     await descriptionField.fill('Explain the empty state.')
     await pressBeside()
