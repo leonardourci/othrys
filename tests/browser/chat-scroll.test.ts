@@ -1,7 +1,7 @@
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import type { Locator, Page } from 'playwright-core'
-import { startOthrys, until, type Titan, type Othrys } from '../setup/othrys.ts'
-import { appendRecords } from '../setup/transcripts.ts'
+import { startOthrys, until, type AgentSession, type Titan, type Othrys } from '../setup/othrys.ts'
+import { appendRecords, appendToolCalls } from '../setup/transcripts.ts'
 import { nextFrames, openTitan } from './page.ts'
 import { blanks, chatLog, composerBottomChanges, jumps, lastSampledFrame, offEnd, recordChatFrames, scrolledBack } from './chat-frames.ts'
 
@@ -38,6 +38,11 @@ const STEPS_BETWEEN_WOBBLES = 4
 const WOBBLE_PX = 1
 const END_TOLERANCE_PX = 1
 const STATUS_CHANGE_STEPS = 15
+const LONG_DAY_ROUNDS = 12
+const TURNS_PER_ROUND = 30
+const ROUNDS_PAST_LETTING_GO = 6
+const LEVEL_RATIO = 1.3
+const ROWS_READ_BACK = 100
 
 type Engine = 'chrome' | 'webkit'
 type Input = 'wheel' | 'touch'
@@ -73,53 +78,60 @@ const SAFARI_WIDTH: Device = {
   input: 'wheel',
 }
 
-const historyRecords = ({ turns }: { turns: number }) => Array.from(
+const historyRecords = ({
+  turns,
+  from = 0,
+}: {
+  turns: number
+  from?: number
+}) => Array.from(
   { length: turns },
   (
     _,
-    turn,
-  ) => [
-    {
-      type: 'user' as const,
-      content: `Question ${turn}: how is the release going and what is left for the dashboard?`,
-    },
-    {
-      type: 'assistant' as const,
-      content: [
-        {
-          type: 'thinking',
-          thinking: `Checking the board for turn ${turn}. `.repeat(THINKING_REPEATS),
-          signature: 'signature',
-        },
-      ],
-    },
-    {
-      type: 'assistant' as const,
-      content: [
-        {
-          type: 'tool_use',
-          id: `toolu_board_${turn}`,
-          name: 'Bash',
-          input: { command: `othrys task list --column release-${turn}` },
-        },
-      ],
-    },
-    {
-      type: 'user' as const,
-      content: [
-        {
-          type: 'tool_result',
-          tool_use_id: `toolu_board_${turn}`,
-          content: 'ok',
-        },
-      ],
-    },
-    {
-      type: 'assistant' as const,
-      content: `Answer ${turn}.\n\n${'The release notes are drafted and the migration ran on staging without errors. '.repeat(1 + turn % 4)}\n\n- the dashboard loads in under a second\n- two reviews are open\n- the changelog needs a last pass${turn % 3 === 0 ? '\n\n```sh\npnpm run build && pnpm test\n```' : ''}`,
-    },
-  ],
-).flat()
+    index,
+  ) => index + from,
+).map(turn => [
+  {
+    type: 'user' as const,
+    content: `Question ${turn}: how is the release going and what is left for the dashboard?`,
+  },
+  {
+    type: 'assistant' as const,
+    content: [
+      {
+        type: 'thinking',
+        thinking: `Checking the board for turn ${turn}. `.repeat(THINKING_REPEATS),
+        signature: 'signature',
+      },
+    ],
+  },
+  {
+    type: 'assistant' as const,
+    content: [
+      {
+        type: 'tool_use',
+        id: `toolu_board_${turn}`,
+        name: 'Bash',
+        input: { command: `othrys task list --column release-${turn}` },
+      },
+    ],
+  },
+  {
+    type: 'user' as const,
+    content: [
+      {
+        type: 'tool_result',
+        tool_use_id: `toolu_board_${turn}`,
+        content: 'ok',
+      },
+    ],
+  },
+  {
+    type: 'assistant' as const,
+    content: `Answer ${turn}.\n\n${'The release notes are drafted and the migration ran on staging without errors. '.repeat(1 + turn % 4)}\n\n- the dashboard loads in under a second\n- two reviews are open\n- the changelog needs a last pass${turn % 3 === 0 ? '\n\n```sh\npnpm run build && pnpm test\n```' : ''}`,
+  },
+])
+  .flat()
 
 const workspace = ({ page }: { page: Page }) => page.locator('[data-titan-workspace][data-active=true]')
 
@@ -149,9 +161,11 @@ const composer = ({ page }: { page: Page }) => workspace({ page }).getByRole(
 async function openWorkday({
   turns,
   device,
+  beforeLoad,
 }: {
   turns: number
   device: Device
+  beforeLoad?({ page }: { page: Page }): Promise<void>
 }) {
   const titan = await othrys.titan()
   const session = await titan.chat({ text: 'Start the day' })
@@ -173,6 +187,7 @@ async function openWorkday({
     touch: device.touch,
     beforeLoad: async ({ page }) => {
       await page.addInitScript(recordChatFrames)
+      await beforeLoad?.({ page })
     },
   })
   await conversation({ page }).getByText(`Answer ${turns - 1}.`)
@@ -1058,5 +1073,361 @@ test.each([
     expect(await chat.evaluate(element => element.scrollTop)).toBe(clampedTop)
     await jumpButton({ page }).click()
     await jumpButton({ page }).waitFor({ state: 'detached' })
+  },
+)
+
+const answersShown = async ({ chat }: { chat: Locator }) => {
+  const texts = await chat.locator('[data-entry-id]').allInnerTexts()
+
+  return texts.flatMap(text => /^Answer (\d+)\./.exec(text)?.[1] ?? []).map(Number)
+}
+
+const elementsIn = ({ chat }: { chat: Locator }) => chat.evaluate(element => element.querySelectorAll('*').length)
+
+async function addRounds({
+  session,
+  chat,
+  from,
+  rounds,
+  after,
+}: {
+  session: AgentSession
+  chat: Locator
+  from: number
+  rounds: number
+  after?(): Promise<void>
+}) {
+  for (let round = 0; round < rounds; round++) {
+    const first = from + round * TURNS_PER_ROUND
+    await appendRecords({
+      session,
+      records: historyRecords({
+        from: first,
+        turns: TURNS_PER_ROUND,
+      }),
+    })
+    await chat.getByText(`Answer ${first + TURNS_PER_ROUND - 1}.`).waitFor({ state: 'attached' })
+    await after?.()
+  }
+}
+
+test.each([
+  DESKTOP,
+  SAFARI_WIDTH,
+])(
+  'on $device, a chat left open keeps a level number of elements as hundreds of messages arrive, and scrolling up brings the older ones back in order without moving a row',
+  async ({ ...device }) => {
+    const {
+      page,
+      session,
+    } = await openWorkday({
+      turns: TURNS_PER_ROUND,
+      device,
+    })
+    const chat = conversation({ page })
+    const atEnd = await lastSampledFrame({ page })
+    const elements: number[] = []
+    await addRounds({
+      session,
+      chat,
+      from: TURNS_PER_ROUND,
+      rounds: LONG_DAY_ROUNDS,
+      after: async () => {
+        elements.push(await elementsIn({ chat }))
+      },
+    })
+    const firstHalf = elements.slice(
+      0,
+      LONG_DAY_ROUNDS / 2,
+    )
+    const secondHalf = elements.slice(LONG_DAY_ROUNDS / 2)
+    expect(
+      Math.max(...secondHalf),
+      elements.join(', '),
+    ).toBeLessThan(Math.max(...firstHalf) * LEVEL_RATIO)
+    await nextFrames({
+      page,
+      count: SETTLING_FRAMES,
+    })
+    const waiting = await chatLog({
+      page,
+      label: TITAN_CHAT,
+      since: atEnd,
+    })
+    expect(offEnd({ frames: waiting.frames })).toEqual([])
+    expect(waiting.frames.filter(frame => frame.away)).toEqual([])
+    expect(blanks({ frames: waiting.frames })).toEqual([])
+
+    const rowsToReach = await loadedRows({ chat }) + ROWS_READ_BACK
+    const [oldestAtEnd] = await answersShown({ chat })
+    const reading = await lastSampledFrame({ page })
+
+    for (let step = 0; step < MOST_STEPS && await loadedRows({ chat }) < rowsToReach; step++) {
+      await scrollChat({
+        page,
+        chat,
+        input: device.input,
+        towardHistory: true,
+      })
+    }
+
+    const answers = await answersShown({ chat })
+    expect(answers[0]).toBeLessThan(oldestAtEnd!)
+    expect(answers).toEqual(answers.map((
+      _,
+      index,
+    ) => answers[0]! + index))
+    const readBack = await chatLog({
+      page,
+      label: TITAN_CHAT,
+      since: reading,
+    })
+    expect(jumps({
+      frames: readBack.frames,
+      direction: 'up',
+    })).toEqual([])
+    expect(scrolledBack({
+      frames: readBack.frames,
+      direction: 'up',
+    })).toEqual([])
+    expect(blanks({ frames: readBack.frames })).toEqual([])
+    expect(readBack.removed).toEqual([])
+
+    const rowsRead = await loadedRows({ chat })
+    await jumpButton({ page }).click()
+    await expect.poll(() => loadedRows({ chat })).toBeLessThan(rowsRead - ROWS_READ_BACK / 2)
+    await nextFrames({
+      page,
+      count: SETTLING_FRAMES,
+    })
+    expect(await jumpButton({ page }).count()).toBe(0)
+    const remaining = await chat.evaluate(element =>
+      element.scrollHeight - element.clientHeight - element.scrollTop)
+    expect(remaining).toBeLessThanOrEqual(END_TOLERANCE_PX)
+  },
+)
+
+test(
+  'a reader who scrolls up while the older messages are on their way out keeps every row on screen where it is',
+  async () => {
+    const held: (() => void)[] = []
+    let letGoRead: string | undefined
+    let armed = false
+    const {
+      page,
+      session,
+    } = await openWorkday({
+      turns: TURNS_PER_ROUND,
+      device: DESKTOP,
+      beforeLoad: ({ page }) => page.routeWebSocket(
+        /\/ws(\?|$)/,
+        socket => {
+          const server = socket.connectToServer()
+          socket.onMessage(message => {
+            const sent = JSON.parse(String(message)) as {
+              id?: string
+              name?: string
+              args?: string[]
+            }
+
+            if (armed && sent.name === 'thread' && sent.args?.[1] === '--retain') {
+              letGoRead ??= sent.id
+            }
+
+            server.send(message)
+          })
+          server.onMessage(message => {
+            const { id } = JSON.parse(String(message)) as { id?: string }
+
+            if (held.length || (letGoRead !== undefined && id === letGoRead)) {
+              held.push(() => socket.send(message))
+            } else {
+              socket.send(message)
+            }
+          })
+        },
+      ),
+    })
+    const chat = conversation({ page })
+    armed = true
+
+    for (let round = 1; !held.length && round <= LONG_DAY_ROUNDS; round++) {
+      await addRounds({
+        session,
+        chat,
+        from: round * TURNS_PER_ROUND,
+        rounds: 1,
+      })
+      await nextFrames({
+        page,
+        count: SETTLING_FRAMES,
+      })
+    }
+
+    expect(held.length).toBeGreaterThan(0)
+
+    for (let step = 0; step < 3; step++) {
+      await scrollChat({
+        page,
+        chat,
+        input: DESKTOP.input,
+        towardHistory: true,
+      })
+    }
+
+    await jumpButton({ page }).waitFor()
+    const rows = await loadedRows({ chat })
+    const reading = await lastSampledFrame({ page })
+    held.splice(0).forEach(release => release())
+    await expect.poll(() => loadedRows({ chat })).toBeLessThan(rows)
+    await nextFrames({
+      page,
+      count: SETTLING_FRAMES,
+    })
+    const { frames } = await chatLog({
+      page,
+      label: TITAN_CHAT,
+      since: reading,
+    })
+    expect(jumps({
+      frames,
+      direction: 'still',
+      compareToFirst: true,
+    })).toEqual([])
+    expect(frames.filter(frame => !frame.away)).toEqual([])
+  },
+)
+
+test(
+  'a message with a comment on it stays in the chat with its comment until the comment is gone',
+  async () => {
+    const {
+      page,
+      session,
+    } = await openWorkday({
+      turns: TURNS_PER_ROUND,
+      device: DESKTOP,
+    })
+    const chat = conversation({ page })
+    const commented = chat.getByText(`Answer ${TURNS_PER_ROUND - 1}.`)
+    await commented.click({ clickCount: 3 })
+    await workspace({ page }).getByRole(
+      'button',
+      {
+        name: 'Comment on selection',
+        exact: true,
+      },
+    )
+      .click()
+    await page.keyboard.type('Say which release')
+    const comment = chat.getByRole(
+      'group',
+      { name: 'Comment 1' },
+    )
+    const card = await comment.elementHandle()
+    await composer({ page }).click()
+
+    if (await jumpButton({ page }).count()) {
+      await jumpButton({ page }).click()
+    }
+
+    await addRounds({
+      session,
+      chat,
+      from: TURNS_PER_ROUND,
+      rounds: ROUNDS_PAST_LETTING_GO,
+    })
+    expect(await card?.evaluate(element => element.isConnected)).toBe(true)
+    expect(await comment.textContent()).toContain('Say which release')
+
+    await comment.getByRole(
+      'button',
+      { name: 'Remove comment' },
+    ).click()
+    await composer({ page }).click()
+
+    if (await jumpButton({ page }).count()) {
+      await jumpButton({ page }).click()
+    }
+
+    await addRounds({
+      session,
+      chat,
+      from: TURNS_PER_ROUND * (ROUNDS_PAST_LETTING_GO + 1),
+      rounds: 1,
+    })
+    await expect.poll(() => commented.count()).toBe(0)
+  },
+)
+
+test(
+  'in a task\'s chat, an open tool call stays open and on the page as hundreds of messages arrive, and leaves once it is closed',
+  async () => {
+    const titan = await othrys.titan()
+
+    const setFocusMode = ({ on }: { on: boolean }) => titan.owner({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        JSON.stringify({ focusMode: on }),
+      ],
+    })
+
+    await setFocusMode({ on: false })
+    onTestFinished(async () => {
+      await setFocusMode({ on: true })
+    })
+    const { worker } = await titan.startTask({ key: 'tools' })
+    await appendToolCalls({
+      session: worker,
+      tools: 1,
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+    })
+    await workspace({ page }).locator('[data-task]')
+      .getByText(
+        'Task tools',
+        { exact: true },
+      )
+      .click()
+    const chat = page.getByRole(
+      'region',
+      { name: 'Task tools conversation' },
+    )
+    const tool = chat.locator('details[data-progress-kind=tool]').filter({ hasText: 'echo 0' })
+    await tool.locator('summary').click()
+    await tool.getByRole(
+      'group',
+      { name: 'Input' },
+    ).waitFor()
+    const jump = chat.locator('..').getByRole(
+      'button',
+      { name: 'Jump to latest' },
+    )
+
+    if (await jump.count()) {
+      await jump.click()
+    }
+
+    await addRounds({
+      session: worker,
+      chat,
+      from: 0,
+      rounds: ROUNDS_PAST_LETTING_GO,
+    })
+    expect(await tool.evaluate(element => (element as HTMLDetailsElement).open)).toBe(true)
+
+    await tool.locator('summary').evaluate(element => (element as HTMLElement).click())
+    await addRounds({
+      session: worker,
+      chat,
+      from: TURNS_PER_ROUND * ROUNDS_PAST_LETTING_GO,
+      rounds: 1,
+    })
+    await expect.poll(() => tool.count()).toBe(0)
   },
 )

@@ -93,6 +93,7 @@ export function ProgressTrace({
       className="trace text-ui text-muted"
       data-expandable="true"
       data-progress-kind={row.kind}
+      data-opened={(opened && !open) || undefined}
       open={open}
       onToggle={event => setOpened(event.currentTarget.open)}
     >
