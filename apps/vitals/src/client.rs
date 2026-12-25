@@ -7,6 +7,15 @@ use std::{
 
 const PATIENCE: Duration = Duration::from_secs(2);
 
+/// A reader such as `head` may stop before the end, and that is no failure.
+pub fn print(text: impl Display) -> io::Result<()> {
+    let mut out = io::stdout();
+    match write!(out, "{text}").and_then(|()| out.flush()) {
+        Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Ok(()),
+        printed => printed,
+    }
+}
+
 pub fn say(text: impl Display) {
     let _nobody_may_listen = writeln!(io::stderr(), "{text}");
 }
