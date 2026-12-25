@@ -757,12 +757,12 @@ test(
     }).flatMap(event => event.type === 'titan.message' && event.data.kind === 'divider' && !event.data.task
       ? [event.data.text] : [])
     expect(chatLines({ titan: first })).toEqual([
-      'Stopped by you: shared-pause',
-      'Resumed: shared-pause',
+      'You paused shared-pause',
+      'You resumed shared-pause',
     ])
     expect(chatLines({ titan: second })).toEqual([
-      'Stopped by you: shared-pause',
-      'Resumed: shared-pause',
+      'You paused shared-pause',
+      'You resumed shared-pause',
     ])
   },
 )
