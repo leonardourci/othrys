@@ -68,24 +68,16 @@ const words = ({ value }: { value: unknown }) => {
   return text || undefined
 }
 
-function headerFields({ header }: { header: string }): unknown {
-  try {
-    return parseDocument(
-      header,
-      {
-        logLevel: 'silent',
-        schema: 'failsafe',
-      },
-    ).toJS()
-  } catch {
-    return undefined
-  }
-}
-
 function readHead({ path }: { path: string }): Head {
   const text = firstBytes({ path })
   const header = HEADER.exec(text)?.[1]
-  const fields = header === undefined ? undefined : headerFields({ header })
+  const fields: unknown = header === undefined ? undefined : parseDocument(
+    header,
+    {
+      logLevel: 'silent',
+      schema: 'failsafe',
+    },
+  ).toJS()
   const {
     title,
     titan,
