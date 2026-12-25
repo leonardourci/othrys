@@ -5,7 +5,7 @@ import type { Page } from 'playwright-core'
 import { logsDir } from '#core/diagnostics.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
-import { openTitan } from './page.ts'
+import { nextFrames, openTitan } from './page.ts'
 
 let othrys: Othrys
 
@@ -383,6 +383,43 @@ test(
     await appearance.waitFor({ state: 'visible' })
     expect(await search.inputValue()).toBe('')
     await focus.waitFor({ state: 'hidden' })
+  },
+)
+
+test(
+  'on a phone no settings page moves sideways, and a switch that is off has no word that says it is on',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: {
+        width: 390,
+        height: 844,
+      },
+    })
+
+    for (const section of [
+      'poleis',
+      'cards',
+      'about',
+    ]) {
+      await page.goto(`http://127.0.0.1:${othrys.port()}/settings/${section}/`)
+      const content = page.locator('.settings-content')
+      await content.waitFor()
+      await content.hover()
+      await page.mouse.wheel(
+        200,
+        0,
+      )
+      await nextFrames({
+        page,
+        count: 2,
+      })
+      expect(await content.evaluate(element => element.scrollLeft)).toBe(0)
+      const switches = await content.getByRole('switch').allInnerTexts()
+      expect(switches.filter(Boolean)).toEqual([])
+    }
   },
 )
 

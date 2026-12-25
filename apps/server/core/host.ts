@@ -1403,6 +1403,7 @@ export function createHost({
     host: () => host,
     stopHelper: () => helper.pause(),
     trackedTools: () => trackedTaskTools({ titanId }),
+    interrupt,
   })
   const unwatchQuota = watchAccountQuota({ changed })
 

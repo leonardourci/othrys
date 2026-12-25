@@ -78,13 +78,6 @@ const PAGE_TEXT: Record<string, PageText> = {
     widgetDescription: 'Restore the default widths of the chat and the project rows in every Titan.',
     keywords: 'restore default size',
   },
-  lastMessageOnCards: {
-    title: 'Agent updates on cards',
-    section: 'cards',
-    icon: 'cards',
-    widget: 'card-updates',
-    keywords: 'preview status progress',
-  },
   focusMode: {
     title: 'Focus mode',
     section: 'cards',

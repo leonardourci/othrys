@@ -4,7 +4,7 @@ import type { TitanState } from '#core/model.ts'
 import type { Meta } from '#core/command-meta.ts'
 import { inform } from '#core/command-notices.ts'
 import type { Output } from '#core/cli-support.ts'
-import { pageProjects } from '#poleis/poleis.service.ts'
+import { pageProjects, withPoleisInUse } from '#poleis/poleis.service.ts'
 import { viewFor } from '#preferences/view.ts'
 import { TitanError } from '#store/errors.ts'
 import { withAsyncRegistryLock } from '#store/storage.ts'
@@ -273,7 +273,7 @@ export function pageSettings(): PageSettings {
         reviewMinutes: titan.reviewMinutes,
       },
     ])),
-    poleis: structuredClone(document.poleis ?? {}),
+    poleis: structuredClone(withPoleisInUse({ document }).poleis ?? {}),
     projects: pageProjects({ document }),
   }
 }

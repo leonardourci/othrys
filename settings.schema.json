@@ -110,7 +110,7 @@
       "title": "Models",
       "x-page": {
         "section": "models",
-        "order": 14,
+        "order": 13,
         "icon": "model",
         "widget": "models",
         "keywords": [
@@ -162,7 +162,7 @@
       "title": "Version and upgrade",
       "x-page": {
         "section": "about",
-        "order": 20,
+        "order": 19,
         "icon": "about",
         "widget": "about",
         "keywords": [
@@ -378,30 +378,13 @@
           "title": "Focus mode",
           "x-page": {
             "section": "cards",
-            "order": 9,
+            "order": 8,
             "icon": "focus",
             "widget": "focus-mode",
             "keywords": [
               "quiet",
               "clean",
               "distraction"
-            ]
-          }
-        },
-        "lastMessageOnCards": {
-          "type": "boolean",
-          "description": "Show each worker’s latest message at the bottom of its card.",
-          "default": true,
-          "title": "Agent updates on cards",
-          "x-page": {
-            "section": "cards",
-            "order": 8,
-            "icon": "cards",
-            "widget": "card-updates",
-            "keywords": [
-              "preview",
-              "status",
-              "progress"
             ]
           }
         },
@@ -415,7 +398,7 @@
           "title": "Tool call details",
           "x-page": {
             "section": "cards",
-            "order": 10,
+            "order": 9,
             "icon": "tool",
             "widget": "tool-details",
             "keywords": [
@@ -435,7 +418,7 @@
           "title": "Thinking details",
           "x-page": {
             "section": "cards",
-            "order": 11,
+            "order": 10,
             "icon": "thinking",
             "widget": "thinking-details",
             "keywords": [
@@ -602,7 +585,7 @@
           ],
           "x-page": {
             "section": "cards",
-            "order": 12,
+            "order": 11,
             "icon": "done",
             "widget": "done-cards",
             "keywords": [
@@ -630,7 +613,7 @@
           "title": "Enter while an agent works",
           "x-page": {
             "section": "cards",
-            "order": 26,
+            "order": 25,
             "icon": "send",
             "keywords": [
               "keyboard",
@@ -652,7 +635,7 @@
           "title": "Quota warning",
           "x-page": {
             "section": "models",
-            "order": 15,
+            "order": 14,
             "icon": "warning",
             "keywords": [
               "account",
@@ -701,7 +684,7 @@
           "title": "Logging",
           "x-page": {
             "section": "debugging",
-            "order": 16,
+            "order": 15,
             "icon": "logs",
             "widget": "log-level",
             "keywords": [
@@ -724,7 +707,7 @@
           "title": "Keep logs for",
           "x-page": {
             "section": "debugging",
-            "order": 17,
+            "order": 16,
             "icon": "log-days",
             "widget": "log-days",
             "keywords": [
@@ -745,7 +728,7 @@
           "title": "Log size limit",
           "x-page": {
             "section": "debugging",
-            "order": 18,
+            "order": 17,
             "icon": "log-size",
             "widget": "log-size",
             "keywords": [
@@ -771,7 +754,7 @@
           "title": "Allowed host names",
           "x-page": {
             "section": "access",
-            "order": 19,
+            "order": 18,
             "icon": "world",
             "widget": "allowed-hosts",
             "keywords": [
@@ -804,7 +787,7 @@
           "title": "Refresh Mac app after source upgrades",
           "x-page": {
             "section": "about",
-            "order": 21,
+            "order": 20,
             "icon": "settings",
             "keywords": [
               "mac",
@@ -820,7 +803,7 @@
           "title": "Automatic Mac app updates",
           "x-page": {
             "section": "about",
-            "order": 22,
+            "order": 21,
             "icon": "settings",
             "keywords": [
               "mac",
@@ -840,7 +823,7 @@
           "title": "Mac app update channel",
           "x-page": {
             "section": "about",
-            "order": 23,
+            "order": 22,
             "icon": "settings",
             "keywords": [
               "mac",
@@ -856,7 +839,7 @@
           "title": "Stop Othrys when quitting the app",
           "x-page": {
             "section": "about",
-            "order": 24,
+            "order": 23,
             "icon": "about",
             "keywords": [
               "mac",
@@ -877,7 +860,7 @@
           "title": "Upgrade channel",
           "x-page": {
             "section": "about",
-            "order": 25,
+            "order": 24,
             "icon": "upgrade",
             "keywords": [
               "update"
@@ -1125,7 +1108,7 @@
             "title": "Recheck interval",
             "x-page": {
               "section": "poleis",
-              "order": 13,
+              "order": 12,
               "icon": "reminder",
               "widget": "review-minutes",
               "keywords": [
