@@ -10,6 +10,20 @@ export const when = ({ at }: { at: string }) => new Date(at).toLocaleString(
   },
 )
 
+// The time alone when it is today, else with its day.
+export const whenShort = ({ at }: { at: string }) => {
+  const date = new Date(at)
+  const today = date.toDateString() === new Date().toDateString()
+
+  return today ? date.toLocaleTimeString(
+    undefined,
+    {
+      hour: '2-digit',
+      minute: '2-digit',
+    },
+  ) : when({ at })
+}
+
 export const bindingWindow = ({ windows }: { windows: PlanWindow[] }) =>
   windows.reduce<PlanWindow | undefined>(
     (
