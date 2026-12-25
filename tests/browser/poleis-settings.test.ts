@@ -413,3 +413,100 @@ test(
     })
   },
 )
+
+test(
+  'the search of Settings finds a project, a Titan and its memory by name, and shows only these, without changing what is saved',
+  async () => {
+    const titan = await othrys.titan()
+    const kept = savedSettings()
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        Object.assign(
+          document,
+          kept,
+        )
+      },
+    }))
+    editSettings({
+      change: ({ document }) => {
+        document.poleis = Object.fromEntries([
+          'garden',
+          'harbour',
+        ].map(name => [
+          name,
+          {
+            folders: [],
+            accounts: ['claude:test'],
+          },
+        ]))
+        document.titans[titan.id]!.name = 'Eurídice'
+        document.titans[titan.id]!.polis = 'garden'
+        document.projects['tulip-shop'] = {
+          titans: [],
+          poleis: [
+            'garden',
+            'harbour',
+          ],
+        }
+      },
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/voice/`)
+    const search = page.getByRole(
+      'textbox',
+      { name: 'Search settings' },
+    )
+    const polis = ({ name }: { name: string }) => page.getByRole(
+      'region',
+      {
+        name,
+        exact: true,
+      },
+    )
+    await search.fill('euridice')
+    await polis({ name: 'garden' }).getByRole(
+      'button',
+      { name: /^Eurídice(?!.*KB)/ },
+    )
+      .first()
+      .waitFor()
+    expect(await polis({ name: 'harbour' }).count()).toBe(0)
+    expect(await polis({ name: 'Projects' }).count()).toBe(0)
+
+    await search.fill('shop tulip')
+    await polis({ name: 'harbour' }).waitFor()
+    const projects = polis({ name: 'garden' }).getByRole(
+      'list',
+      { name: 'Attached projects' },
+    )
+    expect(await projects.getByRole('listitem').count()).toBe(1)
+    await projects.getByRole(
+      'img',
+      {
+        name: 'Also in harbour',
+        exact: true,
+      },
+    ).waitFor()
+    expect(await polis({ name: 'garden' }).getByRole(
+      'list',
+      { name: 'Folders' },
+    )
+      .count()).toBe(0)
+
+    await search.fill('harbour')
+    await polis({ name: 'harbour' }).getByRole(
+      'list',
+      { name: 'Accounts' },
+    )
+      .getByText('claude:test')
+      .waitFor()
+    expect(await polis({ name: 'garden' }).count()).toBe(0)
+    expect(savedSettings().poleis).toMatchObject({
+      garden: { accounts: ['claude:test'] },
+      harbour: { accounts: ['claude:test'] },
+    })
+  },
+)

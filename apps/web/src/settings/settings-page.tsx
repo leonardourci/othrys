@@ -1,6 +1,6 @@
 import { VoiceSettingsEditor } from './voice.tsx'
 import type { MemoryFile } from '#memory/files.ts'
-import { PoleisSettings } from '#web-poleis/poleis-settings.tsx'
+import { poleisHaveName, PoleisSettings } from '#web-poleis/poleis-settings.tsx'
 import type { TitanWorkspace } from '#web-poleis/titan-dialog.tsx'
 import { AddChip, ChipButton, ChipList } from '#web-shared/ui/chip.tsx'
 import { Popover } from '#web-shared/ui/popover.tsx'
@@ -26,7 +26,7 @@ import { SearchBar } from '#web-shared/ui/search-bar.tsx'
 import { Segmented } from '#web-shared/ui/segmented.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { SettingRow, SettingStack, SettingsRows } from '#web-shared/ui/setting-row.tsx'
-import { usePoleis, useSharedSettings } from './shared-settings.ts'
+import { usePageProjects, usePoleis, useSharedSettings } from './shared-settings.ts'
 import { helperForEveryTitan } from '#web-accounts/save-helper.ts'
 import { ModelsSettings } from '#web-accounts/models-settings.tsx'
 import { TitanPreview, CardTextPreview, CardUpdatesPreview, ChatTextPreview, CodeTextPreview, ConversationPreview, DonePreview, LogDaysPreview, LogLinesPreview, LogSizePreview, ResetPreview, SendMenuPreview, ThemePreview } from './previews.tsx'
@@ -34,7 +34,7 @@ import { Help, HideDone } from './titan-settings.tsx'
 import { changedIds, resetPatch } from './changed.ts'
 import { AllowedHosts } from './allowed-hosts.tsx'
 import { SEND_WAY } from '#web-chat/composer-queue.tsx'
-import { keysInText, SETTINGS_SECTIONS, searchSettings, type SettingEntry } from './entries.ts'
+import { keysInText, SETTINGS_ENTRIES, SETTINGS_SECTIONS, searchSettings, type SettingEntry, type SettingsMatch } from './entries.ts'
 
 const UNITS: Record<string, string> = {
   quotaWarningPercent: '%',
@@ -483,6 +483,11 @@ export function SettingControl({
   }
 }
 
+const POLEIS_MATCH: SettingsMatch = {
+  entry: SETTINGS_ENTRIES.find(({ id }) => id === 'titanList')!,
+  terms: [],
+}
+
 function Empty({
   query,
   search,
@@ -602,7 +607,20 @@ export function SettingsPage({
     settings,
   })
   const searching = query.trim() !== ''
-  const matches = searchSettings({ query })
+  const projects = usePageProjects()
+  const found = searchSettings({ query })
+  const names = searching && poleisHaveName({
+    titans,
+    poleis,
+    projects: Object.keys(projects),
+    query,
+  }) ? query : ''
+  const matches = names && found.every(({ entry }) => entry.id !== 'titanList')
+    ? [
+      POLEIS_MATCH,
+      ...found,
+    ]
+    : found
 
   const slide: Slide = ({
     key,
@@ -750,6 +768,7 @@ export function SettingsPage({
                 return (
                   <PoleisSettings
                     key={match.entry.id}
+                    query={names}
                     titans={titans}
                     createTitan={createTitan}
                     poleis={poleis}

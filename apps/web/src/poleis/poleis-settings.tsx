@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { filterRows, prepareRow } from '#titan/suggestion-matches.ts'
 import type { TitanSummary } from '#core/server-titans.ts'
 import type { MemoryFile } from '#memory/files.ts'
 import { ARCHIVE_FILE, OWNER_FILE, WORKERS_FILE } from '#memory/names.ts'
@@ -111,7 +112,39 @@ function polisMemories({
   ]
 }
 
+const hasName = ({
+  name,
+  query,
+}: {
+  name: string
+  query: string
+}) => filterRows({
+  rows: [prepareRow({ item: { title: name } })],
+  query,
+}).length > 0
+
+export const poleisHaveName = ({
+  titans,
+  poleis,
+  projects,
+  query,
+}: {
+  titans: TitanSummary[]
+  poleis: Record<string, Polis>
+  projects: string[]
+  query: string
+}) => [
+  ...SHARED.map(({ name }) => name),
+  ...titans.map(titanTitle),
+  ...Object.keys(poleis),
+  ...projects,
+].some(name => hasName({
+  name,
+  query,
+}))
+
 export function PoleisSettings({
+  query,
   titans,
   createTitan,
   poleis,
@@ -127,6 +160,8 @@ export function PoleisSettings({
   notify,
   connected,
 }: {
+  // Shows only what has these words in its name; empty shows everything.
+  query: string
   titans: TitanSummary[]
   createTitan: CreateTitan
   poleis: Record<string, Polis>
@@ -299,6 +334,32 @@ export function PoleisSettings({
     icon: 'file',
   }))
 
+  const isShown = ({ name }: { name: string }) => hasName({
+    name,
+    query,
+  })
+  const sharedMemories = [
+    ...SHARED,
+    ...unclaimed,
+  ].filter(isShown)
+  const shownProjects = projectRows.filter(([name]) => isShown({ name }))
+  const shownGroups = groups.map(group => {
+    const whole = isShown(group)
+    const { accounts } = group.settings
+    const addable = registered.filter(name => !accounts.includes(name))
+
+    return {
+      ...group,
+      whole,
+      addable,
+      shownTitans: whole ? group.titans : group.titans
+        .filter(titan => isShown({ name: titanTitle(titan) })),
+      shownProjects: whole ? group.projects : group.projects.filter(name => isShown({ name })),
+      shownMemories: whole ? group.memories : group.memories.filter(isShown),
+    }
+  }).filter(group => group.whole || group.shownTitans.length > 0
+    || group.shownProjects.length > 0 || group.shownMemories.length > 0)
+
   const windowFor = (): ReactNode => {
     if (opened?.kind === 'documents') {
       return null
@@ -418,22 +479,21 @@ export function PoleisSettings({
 
   return (
     <div ref={section} tabIndex={-1} className="outline-none">
-      <PolisSection name="Shared by all" icon={<Icon name="file" size={ICON_SIZE.heading} />}>
-        <PolisRow label="Memories and documents">
-          <MemoryTiles
-            memories={[
-              ...SHARED,
-              ...unclaimed,
-            ]}
-            files={files}
-            documents={documentsOf({ polis: '' })}
-            open={openMemory}
-          />
-        </PolisRow>
-      </PolisSection>
-      {projectRows.length > 0 && (
+      {sharedMemories.length > 0 && (
+        <PolisSection name="Shared by all" icon={<Icon name="file" size={ICON_SIZE.heading} />}>
+          <PolisRow label="Memories and documents">
+            <MemoryTiles
+              memories={sharedMemories}
+              files={files}
+              documents={query ? undefined : documentsOf({ polis: '' })}
+              open={openMemory}
+            />
+          </PolisRow>
+        </PolisSection>
+      )}
+      {shownProjects.length > 0 && (
         <PolisSection name="Projects" icon={<Icon name="project" size={ICON_SIZE.heading} />}>
-          {projectRows.map(([
+          {shownProjects.map(([
             name,
             { folder },
           ]) => (
@@ -443,7 +503,7 @@ export function PoleisSettings({
           ))}
         </PolisSection>
       )}
-      {groups.map(group => (
+      {shownGroups.map(group => (
         <PolisSection
           key={group.name}
           id={polisAnchor({ polis: group.name })}
@@ -475,138 +535,149 @@ export function PoleisSettings({
             />
           ) : <Icon name={group.iconId} size={ICON_SIZE.heading} />}
         >
-          <PolisRow label="Titans">
-            <ChipList role="list" aria-label="Titans">
-              {group.titans.map(titan => (
-                <span key={titan.id} role="listitem">
-                  <ChipButton
-                    icon={titan.icon ?? TITAN_MARK}
-                    onClick={() => setOpened({
-                      kind: 'titan',
-                      id: titan.id,
-                    })}
-                  >
-                    <b className="truncate">{titanTitle(titan)}</b>
-                    {hidden.includes(titan.id) && <span className="text-muted">hidden</span>}
-                  </ChipButton>
-                </span>
-              ))}
-              <NewMenu
-                label={`New Titan in ${group.name}`}
-                titans={titans}
-                poleis={poleis}
-                polis={group.name}
-                connected={connected}
-                command={command}
-                createTitan={createTitan}
-                notify={notify}
-              />
-            </ChipList>
-          </PolisRow>
-          <PolisRow label="Attached projects">
-            <NameChips
-              label="Attached projects"
-              names={group.projects}
-              icon="project"
-              removeLabel="Take off"
-              stays={({ name }) => Boolean(allProjects[name]?.byItself)}
-              mark={({ name }) => (
-                <AlsoIn
-                  poleis={groups.filter(other => other !== group && other.projects.includes(name))}
-                />
-              )}
-              remove={({ name }) => void changePolis({
-                name: group.name,
-                args: [
-                  '--detach',
-                  name,
-                ],
-              })}
-            >
-              {group.saved && (
-                <AttachProject
-                  projects={allProjects}
-                  polis={group.name}
-                  connected={connected}
-                  attach={({ project }) => void changePolis({
-                    name: group.name,
-                    args: [
-                      '--attach',
-                      project,
-                    ],
-                  })}
-                />
-              )}
-            </NameChips>
-          </PolisRow>
-          <PolisRow label="Folders">
-            <NameChips
-              label="Folders"
-              names={group.settings.folders}
-              icon="project"
-              remove={({ name }) => setList({
-                name: group.name,
-                field: 'folders',
-                list: group.settings.folders.filter(folder => folder !== name),
-              })}
-            >
-              {group.saved && (
-                <AddFolder
-                  folders={group.settings.folders}
+          {(group.whole || group.shownTitans.length > 0) && (
+            <PolisRow label="Titans">
+              <ChipList role="list" aria-label="Titans">
+                {group.shownTitans.map(titan => (
+                  <span key={titan.id} role="listitem">
+                    <ChipButton
+                      icon={titan.icon ?? TITAN_MARK}
+                      onClick={() => setOpened({
+                        kind: 'titan',
+                        id: titan.id,
+                      })}
+                    >
+                      <b className="truncate">{titanTitle(titan)}</b>
+                      {hidden.includes(titan.id) && <span className="text-muted">hidden</span>}
+                    </ChipButton>
+                  </span>
+                ))}
+                <NewMenu
+                  label={`New Titan in ${group.name}`}
+                  titans={titans}
                   poleis={poleis}
                   polis={group.name}
                   connected={connected}
-                  add={({ folder }) => setList({
-                    name: group.name,
-                    field: 'folders',
-                    list: [
-                      ...group.settings.folders,
-                      folder,
-                    ],
-                  })}
+                  command={command}
+                  createTitan={createTitan}
+                  notify={notify}
                 />
-              )}
-            </NameChips>
-          </PolisRow>
-          <PolisRow label="Accounts">
-            <NameChips
-              label="Accounts"
-              names={group.settings.accounts}
-              labelOf={accountLabel}
-              remove={group.settings.accounts.length > 1 ? ({ name }) => setList({
-                name: group.name,
-                field: 'accounts',
-                list: group.settings.accounts.filter(account => account !== name),
-              }) : undefined}
-            >
-              {group.saved && registered.some(name => !group.settings.accounts.includes(name)) && (
-                <AddAccount
-                  accounts={registered.filter(name => !group.settings.accounts.includes(name))}
-                  labelOf={accountLabel}
-                  connected={connected}
-                  add={({ account }) => setList({
-                    name: group.name,
-                    field: 'accounts',
-                    list: [
-                      ...group.settings.accounts,
-                      account,
-                    ],
-                  })}
-                />
-              )}
-            </NameChips>
-          </PolisRow>
-          <PolisRow label="Memories and documents">
-            <MemoryTiles
-              memories={group.memories}
-              files={files}
-              documents={documentsOf({ polis: group.name })}
-              open={openMemory}
-            />
-          </PolisRow>
+              </ChipList>
+            </PolisRow>
+          )}
+          {(group.whole || group.shownProjects.length > 0) && (
+            <PolisRow label="Attached projects">
+              <NameChips
+                label="Attached projects"
+                names={group.shownProjects}
+                icon="project"
+                removeLabel="Take off"
+                stays={({ name }) => Boolean(allProjects[name]?.byItself)}
+                mark={({ name }) => (
+                  <AlsoIn
+                    poleis={groups.filter(other => other.name !== group.name
+                      && other.projects.includes(name))}
+                  />
+                )}
+                remove={({ name }) => void changePolis({
+                  name: group.name,
+                  args: [
+                    '--detach',
+                    name,
+                  ],
+                })}
+              >
+                {group.saved && (
+                  <AttachProject
+                    projects={allProjects}
+                    polis={group.name}
+                    connected={connected}
+                    attach={({ project }) => void changePolis({
+                      name: group.name,
+                      args: [
+                        '--attach',
+                        project,
+                      ],
+                    })}
+                  />
+                )}
+              </NameChips>
+            </PolisRow>
+          )}
+          {group.whole && (
+            <PolisRow label="Folders">
+              <NameChips
+                label="Folders"
+                names={group.settings.folders}
+                icon="project"
+                remove={({ name }) => setList({
+                  name: group.name,
+                  field: 'folders',
+                  list: group.settings.folders.filter(folder => folder !== name),
+                })}
+              >
+                {group.saved && (
+                  <AddFolder
+                    folders={group.settings.folders}
+                    poleis={poleis}
+                    polis={group.name}
+                    connected={connected}
+                    add={({ folder }) => setList({
+                      name: group.name,
+                      field: 'folders',
+                      list: [
+                        ...group.settings.folders,
+                        folder,
+                      ],
+                    })}
+                  />
+                )}
+              </NameChips>
+            </PolisRow>
+          )}
+          {group.whole && (
+            <PolisRow label="Accounts">
+              <NameChips
+                label="Accounts"
+                names={group.settings.accounts}
+                labelOf={accountLabel}
+                remove={group.settings.accounts.length > 1 ? ({ name }) => setList({
+                  name: group.name,
+                  field: 'accounts',
+                  list: group.settings.accounts.filter(account => account !== name),
+                }) : undefined}
+              >
+                {group.saved && group.addable.length > 0 && (
+                  <AddAccount
+                    accounts={group.addable}
+                    labelOf={accountLabel}
+                    connected={connected}
+                    add={({ account }) => setList({
+                      name: group.name,
+                      field: 'accounts',
+                      list: [
+                        ...group.settings.accounts,
+                        account,
+                      ],
+                    })}
+                  />
+                )}
+              </NameChips>
+            </PolisRow>
+          )}
+          {(group.whole || group.shownMemories.length > 0) && (
+            <PolisRow label="Memories and documents">
+              <MemoryTiles
+                memories={group.shownMemories}
+                files={files}
+                documents={group.whole ? documentsOf({ polis: group.name }) : undefined}
+                open={openMemory}
+              />
+            </PolisRow>
+          )}
         </PolisSection>
       ))}
-      {groups.map(group => (
+      {shownGroups.map(group => (
         <RepositoryOwnership
           key={group.name}
           titans={group.titans}
