@@ -264,6 +264,7 @@ async function drawnTask({
   return {
     text,
     titan,
+    worker,
     comment,
     laterSessionHearsIt,
   }
@@ -291,26 +292,32 @@ test(
     })
     const {
       titan,
+      worker,
       comment,
       laterSessionHearsIt,
     } = await drawnTask({ key: 'empty' })
     onTestFinished(forgetQuota)
-    othrys.claude.plan({
+    const refused = othrys.claude.plan({
       titan: titan.id,
       match: ({ text }) => text.includes('Comments on your drawing'),
+      hold: true,
       quota: {
         status: 'rejected',
         rateLimitType: 'five_hour',
-        resetsAt: Date.parse('2026-12-24T01:00:01Z') / 1000,
+        resetsAt: Date.parse('2026-12-24T01:00:05Z') / 1000,
       },
     })
+    onTestFinished(() => refused.stop())
     await comment()
-    await until({
-      what: 'the account to be out',
-      check: () => othrys.home().scopes[titan.id]?.state.accountWaits?.['claude:test'],
-    })
     const { id } = await titan.task({ key: 'empty' })
-    expect(loadTitan({ titanId: titan.id }).state.cards[id]?.replies?.at(-1)?.text).toContain('This one')
+    await until({
+      what: 'the refused comment to wait on the card',
+      check: () => {
+        const reply = loadTitan({ titanId: titan.id }).state.cards[id]?.replies?.at(-1)
+
+        return worker.closed && reply?.state === 'queued' && reply.text?.includes('This one')
+      },
+    })
     clock.set({ at: '2026-12-24T01:01:00Z' })
     await laterSessionHearsIt()
   },
