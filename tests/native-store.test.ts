@@ -1701,7 +1701,10 @@ test(
         createdSeq: 1,
       },
       ids,
-    })
+    }) as {
+      seq: unknown
+      createdSeq: unknown
+    }
 
     expect(saved()).toEqual({
       seq: { native: 'second' },
@@ -1716,6 +1719,21 @@ test(
       seq: { native: 'second' },
       createdSeq: 0,
     })
+
+    ids.set(
+      'third',
+      2,
+    )
+    expect(saved().seq).toEqual({ native: 'third' })
+    ids.set(
+      'third',
+      1,
+    )
+    expect(saved()).toEqual({
+      seq: { native: 'second' },
+      createdSeq: { native: 'third' },
+    })
+    ids.delete('third')
 
     ids.delete('second')
     expect(saved()).toEqual({
