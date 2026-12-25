@@ -2,6 +2,7 @@ pub mod client;
 pub mod history;
 pub mod home;
 pub mod install;
+pub mod line;
 pub mod linux;
 pub mod log;
 pub mod login;

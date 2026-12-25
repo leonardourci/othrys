@@ -1,10 +1,12 @@
 use crate::{
     history,
     home::Home,
+    line::{self, Asked, Machine, WaitingLine},
     log::{Line, Repeats},
     name::{self, names, Names},
     points::{self, Points},
     processes::Processes,
+    reading,
     runs::{self, Runs, Told},
     watch::{Watch, EVERY},
     Sensors,
@@ -24,19 +26,23 @@ pub const PORT: u16 = 4748;
 const READERS: usize = 4;
 const LARGEST_BODY: u64 = 16 * 1024;
 const TOO_SLOW: Duration = Duration::from_secs(1);
-const ADDRESSES: [&str; 6] = [
+const ADDRESSES: [&str; 8] = [
     "GET /v1/now",
     "GET /v1/day",
     "GET /v1/history?from=<time>&to=<time>&points=<number>",
     "PUT /v1/name",
     "GET /v1/runs?from=<time>&to=<time>",
     "POST /v1/runs",
+    "GET /v1/line",
+    "POST /v1/line",
 ];
 
 struct Service {
     home: Home,
     watch: Mutex<Watch>,
     runs: Mutex<Runs>,
+    /// Taken after `runs`, never before.
+    line: Mutex<WaitingLine>,
     repeats: Repeats,
 }
 
@@ -59,10 +65,12 @@ pub fn run(home: Home, port: u16) -> io::Result<()> {
         watch.add(sample, &home);
     }
     let runs = Runs::open(&home);
+    let line = WaitingLine::open(&home);
     let service = Arc::new(Service {
         home,
         watch: Mutex::new(watch),
         runs: Mutex::new(runs),
+        line: Mutex::new(line),
         repeats: Repeats::default(),
     });
     stop_on_signal(&service)?;
@@ -86,7 +94,7 @@ pub fn run(home: Home, port: u16) -> io::Result<()> {
         thread::sleep(EVERY.to_std().unwrap_or_default());
         let started = Instant::now();
         service.watch().add(sensors.sample(), &service.home);
-        service.look_at_runs();
+        service.look_at_processes();
         service.warn_when_slow("vitals.sample", None, started);
     }
 }
@@ -118,15 +126,34 @@ impl Service {
         self.runs.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn look_at_runs(&self) {
+    fn line(&self) -> MutexGuard<'_, WaitingLine> {
+        self.line.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn look_at_processes(&self) {
         let mut runs = self.runs();
-        if !runs.needs_processes() {
+        let mut line = self.line();
+        if !runs.needs_processes() && line.is_empty() {
             return;
         }
-        let looked = runs.look(Utc::now(), &Processes::now(), &self.home);
+        let processes = Processes::now();
+        let looked = runs.look(Utc::now(), &processes, &self.home);
         if let Err(error) = looked {
             self.repeats
                 .write(Line::error("vitals.runs", &error), &self.home);
+        }
+        if !line.is_empty() {
+            let machine = self.machine(line.needs_disk());
+            let using = |id: &str| runs.using(id);
+            line.look(&processes, &machine, using, Utc::now(), &self.home);
+        }
+    }
+
+    fn machine(&self, needs_disk: bool) -> Machine {
+        Machine {
+            cores: self.watch().cores(),
+            memory: reading::memory(),
+            disk: needs_disk.then(reading::home_disk).flatten(),
         }
     }
 
@@ -187,6 +214,8 @@ impl Service {
                 Ok(runs_between(&self.runs(), &self.home, from, to))
             }
             (Method::Post, "/v1/runs") => self.tell_run(request),
+            (Method::Get, "/v1/line") => Ok(json!(self.line().shown())),
+            (Method::Post, "/v1/line") => self.ask_line(request),
             (_, path) if address(path) == UNKNOWN => Err(Refused {
                 status: 404,
                 why: "There is no such address. GET / lists them.".to_owned(),
@@ -223,6 +252,52 @@ impl Service {
     fn tell_run(&self, request: &mut Request) -> Result<Value, Refused> {
         refuse_other_computers(request)?;
         let told: Told = json_body(request)?;
+        let ended = told.ends().then(|| told.id.clone());
+        let run = self.keep_run(told);
+        if let Some(id) = ended {
+            self.end_in_line(&id);
+        }
+        run
+    }
+
+    fn end_in_line(&self, id: &str) {
+        let runs = self.runs();
+        let mut line = self.line();
+        if !line.end(id) {
+            return;
+        }
+        let machine = self.machine(line.needs_disk());
+        line.decide(&machine, |id| runs.using(id), Utc::now(), &self.home);
+        line.save(&self.home);
+    }
+
+    fn ask_line(&self, request: &mut Request) -> Result<Value, Refused> {
+        refuse_other_computers(request)?;
+        let asked: Asked = json_body(request)?;
+        let now = Utc::now().trunc_subsecs(3);
+        let name = asked.name.clone();
+        let last_runs = || runs::last_named(&self.home, &name, now.date_naive());
+        let runs = self.runs();
+        self.line()
+            .ask(
+                asked,
+                now,
+                last_runs,
+                || self.machine(true),
+                |id| runs.using(id),
+                &self.home,
+            )
+            .map(|job| json!(job))
+            .map_err(|refusal| Refused {
+                status: match refusal {
+                    line::Refusal::Wrong(_) => 400,
+                    line::Refusal::TooMany => 409,
+                },
+                why: refusal.to_string(),
+            })
+    }
+
+    fn keep_run(&self, told: Told) -> Result<Value, Refused> {
         self.runs()
             .tell(
                 told,
@@ -339,7 +414,7 @@ fn refuse_other_computers(request: &Request) -> Result<(), Refused> {
     if passed_on {
         return Err(Refused {
             status: 403,
-            why: "Only programs on this computer can say what runs here.".to_owned(),
+            why: "Only programs on this computer can say what runs or waits here.".to_owned(),
         });
     }
     Ok(())
@@ -379,6 +454,7 @@ fn address(path: &str) -> &'static str {
         "/v1/history" => "/v1/history",
         "/v1/name" => "/v1/name",
         "/v1/runs" => "/v1/runs",
+        "/v1/line" => "/v1/line",
         _ => UNKNOWN,
     }
 }

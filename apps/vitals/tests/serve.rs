@@ -459,7 +459,11 @@ fn only_programs_on_this_computer_say_what_runs_here() {
         [json, "Origin: https://page.example"],
     ] {
         assert_eq!(vitals.ask("POST /v1/runs", &headers, body).0, 403);
+        let job = r#"{"id":"1","name":"Taken over","pid":1}"#;
+        assert_eq!(vitals.ask("POST /v1/line", &headers, job).0, 403);
     }
+    assert_eq!(vitals.get("/v1/line")["waiting"], json!([]));
+    assert_eq!(vitals.get("/v1/line")["running"], json!([]));
     let answer = vitals.get("/v1/runs");
     assert_eq!(answer["runs"], json!([]));
     let (status, _) = vitals.ask("GET /v1/runs", &["Host: homelab.tail1234.ts.net"], "");
