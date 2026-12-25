@@ -1976,6 +1976,10 @@ test(
           ),
           titans: [titan.id],
         }
+        document.projects['of-neighbor'] = {
+          repo: `${homedir()}-neighbor/app`,
+          titans: [],
+        }
         document.projects['of-folder-and-list'] = {
           repo: titan.folder({ name: 'work/listed' }),
           titans: [],
@@ -1995,6 +1999,7 @@ test(
         poleis: ['personal'],
         byItself: true,
       },
+      'of-neighbor': { folder: `${homedir()}-neighbor/app` },
       'of-folder-and-list': {
         poleis: ['work'],
         byItself: true,
