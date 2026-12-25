@@ -1,4 +1,4 @@
-import { projectedAttention, sessionTask } from '#workers/session-attachments.ts'
+import { endsReplacedSession, projectedAttention, sessionTask } from '#workers/session-attachments.ts'
 import { taskReadiness } from '#tasks/dependencies.ts'
 import { clip } from '#oracle/text.ts'
 import { unwatchedPullRequests } from '#tasks/delivery/following.ts'
@@ -17,7 +17,7 @@ import {
   ranChecks,
   type Link,
 } from '#tasks/delivery/model.ts'
-import { rankOf, taskDone } from '#tasks/select.ts'
+import { taskDone } from '#tasks/select.ts'
 import { taskMention } from './mentions.ts'
 import { doneCheckText } from '#tasks/delivery/done-check-text.ts'
 
@@ -90,10 +90,6 @@ function readyBacklog({ state }: { state: TitanState }): Card[] {
       card,
     }).ready
   })
-    .sort((
-      a,
-      b,
-    ) => rankOf({ card: a }) - rankOf({ card: b }) || a.id.localeCompare(b.id))
 }
 
 function slotFree({ state }: { state: TitanState }): WakeReason[] {
@@ -103,15 +99,10 @@ function slotFree({ state }: { state: TitanState }): WakeReason[] {
     return []
   }
 
-  const list = ready.map(card => taskMention({
-    id: card.id,
-    title: card.title,
-  })).join(', ')
-
   return [
     {
       kind: 'slot free',
-      detail: `ready in Backlog, in order: ${list}`,
+      detail: ready.length === 1 ? '1 card is ready in Backlog' : `${ready.length} cards are ready in Backlog`,
     },
   ]
 }
@@ -270,7 +261,9 @@ function ordinaryReasons({
     return []
   }
 
-  if (event.type === 'task.session' && event.data.before && !event.data.after && hostedTitan({ state })) {
+  const workerLeft = event.type === 'task.session' && event.data.before && !event.data.after
+
+  if (workerLeft && !endsReplacedSession({ event }) && hostedTitan({ state })) {
     return slotFree({ state })
   }
 

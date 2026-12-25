@@ -9,7 +9,7 @@ import { CardSection } from './card-shell.tsx'
 import { CardText } from './card-text.tsx'
 import { useClickAway } from './click-away.ts'
 import { DESCRIPTION_LIMIT_MESSAGE, descriptionExceedsLimit, taskDescription } from './description.ts'
-import { taskViewKey } from './task-view.ts'
+import { editKey } from './task-view.ts'
 
 interface TaskTextProps {
   titanId: string
@@ -45,10 +45,10 @@ function useTextEdit({
     setDraft,
     view,
   ] = useSessionView<Draft | null>({
-    key: taskViewKey({
+    key: editKey({
       titanId,
       id: card.id,
-      field: `edit.${field}`,
+      field,
     }),
     initial: null,
   })
@@ -110,6 +110,7 @@ function useEditFocus({
     x: number
     y: number
   }>(undefined)
+  const starting = useRef(false)
   const returning = useRef(false)
   useLayoutEffect(
     () => {
@@ -124,10 +125,11 @@ function useEditFocus({
 
       const input = field()
 
-      if (!input) {
+      if (!input || !starting.current) {
         return
       }
 
+      starting.current = false
       const at = press.current && document.caretPositionFromPoint?.(
         press.current.x,
         press.current.y,
@@ -160,8 +162,9 @@ function useEditFocus({
   )
 
   return {
-    pressed: ({ event }: { event: MouseEvent }) => {
-      press.current = event.detail ? {
+    takeFocus: ({ event }: { event?: MouseEvent } = {}) => {
+      starting.current = true
+      press.current = event?.detail ? {
         x: event.clientX,
         y: event.clientY,
       } : undefined
@@ -225,12 +228,28 @@ export function TaskTitle({
     }),
   })
   const {
-    pressed,
+    takeFocus,
     returnFocus,
   } = useEditFocus({
     editing: draft !== undefined,
     field: () => input.current,
     text: button,
+  })
+
+  const close = () => {
+    if (draft !== undefined) {
+      leave({
+        text: draft.replace(
+          /\s+/g,
+          ' ',
+        ).trim() || card.title,
+      })
+    }
+  }
+
+  useClickAway({
+    area: input,
+    away: close,
   })
 
   if (draft === undefined) {
@@ -241,7 +260,7 @@ export function TaskTitle({
         className={`card-open -mx-1.75 -my-0.75 min-h-0 min-w-0 flex-1 cursor-text justify-start px-1.5 py-0.5 text-left whitespace-normal ${TITLE} ${saving ? 'text-muted' : ''}`}
         aria-description="Enter or Space edits the title"
         onClick={event => {
-          pressed({ event })
+          takeFocus({ event })
           start()
         }}
       >{shown}
@@ -256,12 +275,7 @@ export function TaskTitle({
       aria-label="Task title"
       value={draft}
       onChange={event => write({ text: event.target.value })}
-      onBlur={() => leave({
-        text: draft.replace(
-          /\s+/g,
-          ' ',
-        ).trim() || card.title,
-      })}
+      onBlur={close}
       onKeyDown={event => {
         if (event.nativeEvent.isComposing) {
           return
@@ -319,7 +333,7 @@ export function TaskDescription({
   })
   const editing = draft !== undefined
   const {
-    pressed,
+    takeFocus,
     returnFocus,
   } = useEditFocus({
     editing,
@@ -386,13 +400,14 @@ export function TaskDescription({
               }
 
               event.stopPropagation()
-              pressed({ event })
+              takeFocus({ event })
               start()
             }}
             onKeyDown={event => {
               if (event.key === 'Enter' && event.target === event.currentTarget) {
                 event.preventDefault()
                 event.stopPropagation()
+                takeFocus()
                 start()
               }
             }}

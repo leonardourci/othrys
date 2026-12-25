@@ -662,3 +662,75 @@ test(
     expect(afterCompaction.heard).toContain('The report ends.')
   },
 )
+
+test(
+  'a task that goes on with another agent frees no slot, and workers that leave give Titan one line with the number of waiting cards',
+  async () => {
+    const titan = await othrys.titan()
+    await turn({
+      titan,
+      text: 'Watch the backlog.',
+    })
+
+    for (const title of [
+      'First waiting card',
+      'Second waiting card',
+    ]) {
+      await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--no-start',
+          '--title',
+          title,
+        ],
+      })
+    }
+
+    const { folder } = await titan.startTask({ key: 'moves-on' })
+
+    for (const key of [
+      'leaves-first',
+      'leaves-second',
+    ]) {
+      await titan.startTask({ key })
+    }
+
+    const slotLines = () => notes({ titan }).filter(note => note.text.includes('slot free'))
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'moves-on',
+        '--harness',
+        'codex',
+        '--text',
+        'Go on with the other agent',
+      ],
+    })
+    await until({
+      what: 'the other agent to take the task over',
+      check: () => othrys.codex.sessions.some(session => session.cwd === folder
+        && session.received.some(text => text.includes('Go on with the other agent'))),
+    })
+    expect(slotLines()).toEqual([])
+
+    for (const key of [
+      'leaves-first',
+      'leaves-second',
+    ]) {
+      await titan.owner({
+        args: [
+          'task',
+          'detach',
+          key,
+        ],
+      })
+    }
+
+    const readyAgain = 2
+    const neverStarted = 2
+    expect(slotLines()).toHaveLength(1)
+    expect(slotLines()[0]!.text).toContain(`${readyAgain + neverStarted} cards are ready in Backlog`)
+  },
+)

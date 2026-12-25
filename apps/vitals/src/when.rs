@@ -10,6 +10,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+const EX_TEMPFAIL: i32 = 75;
 const ASK_EVERY: Duration = Duration::from_secs(5);
 /// Long enough for a restart of the service.
 const PATIENCE: Duration = Duration::from_secs(15);
@@ -27,6 +28,10 @@ pub fn run(asked: Asked, wanted: Wanted) -> io::Result<i32> {
             ));
             false
         }
+        Turn::Removed => {
+            client::say("Taken out of the line, so nothing ran.");
+            return Ok(EX_TEMPFAIL);
+        }
         Turn::Refused(why) => return Err(io::Error::other(why)),
     };
     run_command::run(Wanted { is_kept, ..wanted })
@@ -34,6 +39,7 @@ pub fn run(asked: Asked, wanted: Wanted) -> io::Result<i32> {
 
 enum Turn {
     Given,
+    Removed,
     NotKnown(String),
     Refused(String),
 }
@@ -60,8 +66,10 @@ fn wait(mut asked: Asked, port: u16) -> Turn {
                     say(&job);
                     said = true;
                 }
-                if job.state == State::Running {
-                    return Turn::Given;
+                match job.state {
+                    State::Running => return Turn::Given,
+                    State::Removed => return Turn::Removed,
+                    State::Waiting => {}
                 }
                 heard = Instant::now();
                 asked.position = job.position;
