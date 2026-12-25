@@ -1,4 +1,5 @@
 import { mayRun } from '#pauses/gate.ts'
+import { dropOldLimitMarks } from '#pauses/taken-up.ts'
 import { startupPhase } from '#diagnostics/startup.ts'
 import { restoreSessionActivity } from '#workers/session-recovery.ts'
 import { handoffPending, recoverHandoffs } from '#workers/handoff-checkout.ts'
@@ -182,6 +183,7 @@ export function createHostRecovery({
     await write({
       fn: ({ writer }) => {
         keepProvenQuotaWaits({ writer })
+        dropOldLimitMarks({ writer })
 
         if (writer.state.wakeItemsVersion === 1) {
           return
