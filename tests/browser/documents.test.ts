@@ -445,7 +445,7 @@ test(
     })
     await titan.chat({ text: 'Where is it written?' })
     othrys.claude.plan({
-      text: 'And yours?',
+      match: ({ text }) => text.includes('And yours?'),
       reply: `Mine: ${own}`,
     })
     await titan.owner({
@@ -462,7 +462,7 @@ test(
       port: othrys.port(),
       titanId: titan.id,
     })
-    const chat = page.locator('.titan-chat')
+    const chat = page.locator(`[data-titan-workspace="${titan.id}"] .titan-chat`)
     await chat.getByText('In Prices of paper and The plan.').waitFor()
     await chat.getByText('Gone: documents/linked/never.md').waitFor()
     await chat.getByText(`Its own: ${own}`).waitFor()
