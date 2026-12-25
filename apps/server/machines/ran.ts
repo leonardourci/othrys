@@ -52,9 +52,14 @@ const taskSubject = ({
   },
 })
 
-function pointedAt({ pointer }: { pointer: string }): Subject | undefined {
+export function readableTitans(): string[] {
   const { files } = nativeHome()
-  const readable = files.titans().filter(titan => !files.segments({ titan })?.issue)
+
+  return files.titans().filter(titan => !files.segments({ titan })?.issue)
+}
+
+function pointedAt({ pointer }: { pointer: string }): Subject | undefined {
+  const readable = readableTitans()
 
   if (pointer.startsWith(TITAN_POINTER)) {
     const titan = readable.find(id => id === pointer.slice(TITAN_POINTER.length))
@@ -62,7 +67,7 @@ function pointedAt({ pointer }: { pointer: string }): Subject | undefined {
     return titan === undefined ? undefined : titanSubject({ titan })
   }
 
-  const titan = files.locateTask({ task: pointer })?.titan
+  const titan = nativeHome().files.locateTask({ task: pointer })?.titan
 
   if (titan === undefined || !readable.includes(titan)) {
     return undefined

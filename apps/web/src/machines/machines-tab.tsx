@@ -21,6 +21,7 @@ export function MachinesTab({
   range,
   setRange,
   opened,
+  startAt,
   open,
   rowActions,
   leave,
@@ -30,6 +31,7 @@ export function MachinesTab({
   range: RangeId
   setRange({ range }: { range: RangeId }): void
   opened?: string
+  startAt?: number
   open({ address }: { address: string }): void
   rowActions: RowActions
   leave(): void
@@ -38,7 +40,10 @@ export function MachinesTab({
     adding,
     setAdding,
   ] = useState(false)
-  const machine = machines.find(({ address }) => address === opened)
+  const machine = machines.find(({
+    address,
+    reach,
+  }) => address === opened || reach === opened)
 
   if (machine) {
     return (
@@ -46,6 +51,7 @@ export function MachinesTab({
         key={machine.address}
         command={command}
         machine={machine}
+        startAt={startAt}
         range={range}
         setRange={setRange}
         rowActions={rowActions}

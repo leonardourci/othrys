@@ -3,7 +3,7 @@ import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { editSettings } from '../setup/settings-file.ts'
 import { fakeVitals, fakeVitalsProgram } from '../setup/vitals.ts'
-import { MINUTE_MS, minutesFrom, runLongCommand, workedTask } from '../setup/worked-task.ts'
+import { holdTurn, MINUTE_MS, minutesFrom, runLongCommand, workedTask } from '../setup/worked-task.ts'
 import { nextFrames, openTitan } from './page.ts'
 
 let app: Othrys
@@ -464,6 +464,79 @@ test(
 )
 
 test(
+  'the heat line in a chat opens the machine at that moment, and the usage icon says it until the heat is over',
+  async () => {
+    const here = await fakeVitals({ history: 'filled' })
+    const titan = await app.titan()
+    const { worked } = await workedTask({
+      titan,
+      key: 'heating',
+    })
+    editSettings({
+      change: ({ document }) => {
+        document.global.machines = {
+          here: here.address,
+          others: [],
+        }
+      },
+    })
+    const turn = await holdTurn({
+      app,
+      titan,
+      key: 'heating',
+    })
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      viewport: {
+        width: 1280,
+        height: 900,
+      },
+      engine: 'chromium',
+      reducedMotion: true,
+    })
+    here.setHeat({
+      state: 'hot',
+      celsius: 91.4,
+      hotSince: worked,
+    })
+    await titan.owner({ args: ['machines'] })
+    await page.getByRole(
+      'button',
+      { name: 'Usage, a machine is slowing down because of heat' },
+    ).waitFor()
+    await page.clock.setSystemTime(minutesFrom({
+      time: worked,
+      minutes: 90,
+    }))
+    await page.getByRole(
+      'button',
+      { name: 'studio is slowing down because of heat · 91 °C' },
+    ).click()
+
+    const usage = page.getByRole(
+      'dialog',
+      { name: 'Usage' },
+    )
+    await usage.getByRole(
+      'button',
+      { name: 'Rename studio' },
+    ).waitFor()
+    await usage.locator('.machine-charts').waitFor()
+    expect(await chosenTime({ usage })).toBe('6 hours')
+    expect(await usage.locator('.machine-moment-time').innerText()).toMatch(/^\d/)
+
+    turn.release()
+    here.setHeat({
+      state: 'normal',
+      celsius: 60,
+    })
+    await titan.owner({ args: ['machines'] })
+    await page.locator('nav [data-ui-action=quota]').waitFor()
+  },
+)
+
+test(
   'without othrys-vitals the tab still shows what ran on this machine',
   async () => {
     const here = await fakeVitals()
@@ -556,6 +629,29 @@ test(
   },
 )
 
+const reachesBack = ({
+  vitals,
+  days,
+}: {
+  vitals: Vitals
+  days: number
+}) => {
+  const spans = vitals.asked.filter(asked => asked.startsWith('GET /v1/history')).map(asked => {
+    const { searchParams } = new URL(
+      asked.slice('GET '.length),
+      vitals.address,
+    )
+
+    return {
+      from: Date.parse(searchParams.get('from')!),
+      to: Date.parse(searchParams.get('to')!),
+    }
+  })
+  const newest = Math.max(...spans.map(span => span.to))
+
+  return spans.some(span => newest - span.from >= days * 24 * 60 * MINUTE_MS)
+}
+
 test(
   'All time asks for older days only when they come into view',
   async () => {
@@ -566,7 +662,6 @@ test(
     } = await openMachines({ here })
     await openMachine({ usage })
     await usage.locator('.machine-charts').waitFor()
-    const beforeAllTime = historiesAsked({ vitals: here })
     await chooseTime({
       usage,
       name: 'All time',
@@ -578,10 +673,17 @@ test(
     await later.waitFor()
     await until({
       what: 'the newest 30 days',
-      check: () => historiesAsked({ vitals: here }) === beforeAllTime + 1,
+      check: () => reachesBack({
+        vitals: here,
+        days: 30,
+      }),
     })
     await usage.locator('.machine-charts:not(.opacity-40)').waitFor()
     expect(await later.isDisabled()).toBe(true)
+    expect(reachesBack({
+      vitals: here,
+      days: 60,
+    })).toBe(false)
 
     const plot = await plotOf({ usage })
     await page.mouse.move(
@@ -597,9 +699,97 @@ test(
     await page.mouse.up()
     await until({
       what: 'the 30 days before',
-      check: () => historiesAsked({ vitals: here }) === beforeAllTime + 2,
+      check: () => reachesBack({
+        vitals: here,
+        days: 60,
+      }),
     })
     expect(await later.isDisabled()).toBe(false)
+  },
+)
+
+test(
+  'a drag counts every step and stays where it ended, also when the page is too busy to draw in between',
+  async () => {
+    const here = await fakeVitals({ history: 'filled' })
+    const {
+      page,
+      usage,
+    } = await openMachines({ here })
+    await openMachine({ usage })
+    await usage.locator('.machine-charts').waitFor()
+    await chooseTime({
+      usage,
+      name: 'All time',
+    })
+    await until({
+      what: 'the newest 30 days',
+      check: () => reachesBack({
+        vitals: here,
+        days: 30,
+      }),
+    })
+    await usage.locator('.machine-charts:not(.opacity-40)').waitFor()
+
+    await page.evaluate(() => {
+      const plot = document.querySelector('.machine-charts [data-plot] svg')!
+      const {
+        left,
+        width,
+      } = plot.getBoundingClientRect()
+      const frames: FrameRequestCallback[] = []
+      const { requestAnimationFrame } = window
+      const { setPointerCapture } = Element.prototype
+      window.requestAnimationFrame = frames.push.bind(frames)
+      Element.prototype.setPointerCapture = () => {}
+
+      const point = ({
+        type,
+        share,
+      }: {
+        type: string
+        share: number
+      }) => {
+        plot.dispatchEvent(new PointerEvent(
+          type,
+          {
+            bubbles: true,
+            clientX: left + width * share,
+          },
+        ))
+        frames.splice(0).forEach(frame => frame(0))
+      }
+
+      point({
+        type: 'pointerdown',
+        share: 0,
+      })
+      point({
+        type: 'pointermove',
+        share: 0.6,
+      })
+      point({
+        type: 'pointermove',
+        share: 1.2,
+      })
+      point({
+        type: 'pointerup',
+        share: 1.2,
+      })
+      point({
+        type: 'pointermove',
+        share: 0.5,
+      })
+      window.requestAnimationFrame = requestAnimationFrame
+      Element.prototype.setPointerCapture = setPointerCapture
+    })
+    await until({
+      what: 'the days that only both steps together reach',
+      check: () => reachesBack({
+        vitals: here,
+        days: 90,
+      }),
+    })
   },
 )
 

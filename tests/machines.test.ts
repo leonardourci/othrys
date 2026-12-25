@@ -4,21 +4,23 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { flushLogs } from '#core/diagnostics.ts'
+import { readEvents } from '#core/event-log.ts'
+import { isHeatLine } from '#machines/heat-text.ts'
 import { updateProgram } from '#machines/machines.service.ts'
 import { othrysHome } from '#store/paths.ts'
 import { watchAgent } from '#workers/agent-memory.ts'
-import { startOthrys, until, type Othrys } from './setup/othrys.ts'
+import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { editSettings, savedSettings } from './setup/settings-file.ts'
 import { fakeTailscale } from './setup/tailscale.ts'
 import { fakeVitals, fakeVitalsProgram } from './setup/vitals.ts'
-import { MINUTE_MS, minutesFrom, workedTask } from './setup/worked-task.ts'
+import { holdTurn, MINUTE_MS, minutesFrom, workedTask } from './setup/worked-task.ts'
 
 const NOBODY = 'http://127.0.0.1:9'
 
 let othrys: Othrys
 
 beforeAll(async () => {
-  othrys = await startOthrys()
+  othrys = await startOthrys({ heatCheckMs: 100 })
 })
 
 const useMachines = async ({
@@ -479,6 +481,177 @@ test(
   },
 )
 
+const hotIcon = ({ address }: { address: string }) => othrys.home().hotMachines.includes(address)
+
+const heatLines = ({ titan }: { titan: Titan }) => readEvents({
+  titanId: titan.id,
+  types: ['titan.message'],
+}).flatMap(({
+  type,
+  data,
+}) => type === 'titan.message' && isHeatLine(data) ? [
+  {
+    text: data.text,
+    task: data.task,
+  },
+] : [])
+
+test(
+  'slowing down writes one line in each chat at work, at most one an hour, and the icon follows the last reading',
+  async () => {
+    const vitals = await fakeVitals()
+    const titan = await useMachines({ here: vitals.address })
+    const idle = await othrys.titan()
+    const {
+      id,
+      worked,
+      worker,
+    } = await workedTask({
+      titan,
+      key: 'warm',
+    })
+    const turn = await holdTurn({
+      app: othrys,
+      titan,
+      key: 'warm',
+    })
+
+    const slowDown = async ({ minutes }: { minutes: number }) => {
+      vitals.setHeat({
+        state: 'hot',
+        celsius: 91.4,
+        hotSince: minutesFrom({
+          time: worked,
+          minutes,
+        }),
+      })
+      await until({
+        what: 'the icon to turn red',
+        check: () => hotIcon(vitals),
+      })
+    }
+
+    const coolDown = async () => {
+      vitals.setHeat({
+        state: 'warm',
+        celsius: 80,
+      })
+      await until({
+        what: 'the icon to go back to normal',
+        check: () => !hotIcon(vitals),
+      })
+    }
+
+    const text = 'studio is slowing down because of heat · 91 °C'
+    const linesOfOneStart = [
+      {
+        text,
+        task: undefined,
+      },
+      {
+        text,
+        task: id,
+      },
+    ]
+
+    await slowDown({ minutes: 0 })
+    await until({
+      what: 'the first lines',
+      check: () => heatLines({ titan }).length === 2,
+    })
+    expect(heatLines({ titan })).toEqual(linesOfOneStart)
+
+    await coolDown()
+    await slowDown({ minutes: 30 })
+    await coolDown()
+    await slowDown({ minutes: 70 })
+    await until({
+      what: 'the lines of a start after the hour',
+      check: () => heatLines({ titan }).length > 2,
+    })
+    expect(heatLines({ titan })).toEqual([
+      ...linesOfOneStart,
+      ...linesOfOneStart,
+    ])
+    expect(heatLines({ titan: idle })).toEqual([])
+
+    vitals.sleep()
+    await until({
+      what: 'the icon to forget a machine that is away',
+      check: () => !hotIcon(vitals),
+    })
+
+    turn.release()
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'warm',
+        '--text',
+        'go on',
+        '--harness',
+        'claude',
+      ],
+    })
+    const told = await until({
+      what: 'the worker to get the next message',
+      check: () => worker.received.find(message => message.includes('go on')),
+    })
+    expect(told.split(`Othrys: ${text}.`)).toHaveLength(2)
+  },
+)
+
+test(
+  'the heat round leaves a program alone that is not installed, and asks a machine that is away only now and then',
+  async () => {
+    const program = fakeVitalsProgram()
+    const startedByHand = await fakeVitals()
+    const awake = await fakeVitals()
+    const away = await fakeVitals()
+    away.sleep()
+    const realFetch = fetch
+
+    // eslint-disable-next-line othrys/object-params -- fetch owns this callback signature.
+    const reroutedFetch: typeof fetch = (
+      input,
+      init,
+    ) => realFetch(
+      String(input).replace(
+        'http://127.0.0.1:4748',
+        startedByHand.address,
+      ),
+      init,
+    )
+
+    vi.stubGlobal(
+      'fetch',
+      reroutedFetch,
+    )
+    onTestFinished(() => void vi.unstubAllGlobals())
+    const titan = await useMachines({
+      here: '',
+      others: [
+        awake.address,
+        away.address,
+      ],
+    })
+    await titan.owner({ args: ['machines'] })
+    const heard = {
+      startedByHand: startedByHand.asked.length,
+      awake: awake.asked.length,
+      away: away.asked.length,
+    }
+    await until({
+      what: 'several rounds',
+      check: () => awake.asked.length > heard.awake + 4,
+    })
+
+    expect(program.installed()).toBeUndefined()
+    expect(startedByHand.asked).toHaveLength(heard.startedByHand)
+    expect(away.asked).toHaveLength(heard.away)
+  },
+)
+
 const span = ({ address }: { address: string }) => ({
   args: [
     'machines',
@@ -500,7 +673,7 @@ test(
     const titan = await useMachines({ here: vitals.address })
     const { history } = await titan.owner(span(vitals))
 
-    expect(vitals.asked).toEqual(['GET /v1/history?from=2026-12-24T19%3A00%3A00Z&to=2026-12-24T21%3A00%3A00Z&points=24'])
+    expect(vitals.asked.filter(url => url.startsWith('GET /v1/history'))).toEqual(['GET /v1/history?from=2026-12-24T19%3A00%3A00Z&to=2026-12-24T21%3A00%3A00Z&points=24'])
     expect(history.points).toHaveLength(24)
     expect(history).toMatchObject({
       hottest: {

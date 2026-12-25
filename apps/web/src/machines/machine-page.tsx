@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import type { MachineReading } from '#machines/model.ts'
+import { machineName, type MachineReading } from '#machines/model.ts'
 import type { Command } from '#web-app/connection.ts'
 import { ICON_SIZE } from '#web-shared/icons.tsx'
 import { ChipButton, ChipList } from '#web-shared/ui/chip.tsx'
@@ -11,7 +11,7 @@ import { measuresOf } from './measures.ts'
 import { ProgramLine } from './program-line.tsx'
 import { RangeChoice } from './range-choice.tsx'
 import { dayText, isLong, MINUTE_MS, momentText, MONTH_MS, tookText, type RangeId } from './ranges.ts'
-import { diskGb, isHot, machineName, reachText, systemText } from './readings.ts'
+import { diskGb, isHot, reachText, systemText } from './readings.ts'
 import type { RowActions } from './row-details.tsx'
 import { useHistory, type HistoryView } from './use-history.ts'
 import type { ShownMachine } from './use-machines.ts'
@@ -99,20 +99,28 @@ interface Place {
   at?: number
 }
 
-const AT_NOW: Pick<Place, 'back' | 'at'> = {
+const placeIn = ({
+  place,
+  range,
+}: {
+  place: Place
+  range: RangeId
+}): Place => place.range === range ? place : {
+  range,
   back: 0,
-  at: undefined,
 }
 
 function MachineTimeline({
   command,
   machine,
   reading,
+  startAt,
   range,
   rowActions,
 }: {
   command: Command
   machine: ShownMachine
+  startAt?: number
   reading: MachineReading
   range: RangeId
   rowActions: RowActions
@@ -120,14 +128,21 @@ function MachineTimeline({
   const [
     place,
     setPlace,
-  ] = useState<Place>({
+  ] = useState<Place>(() => ({
     range,
-    back: 0,
-  })
+    back: startAt !== undefined && range === 'all' ? Math.max(
+      0,
+      Date.now() - startAt - MONTH_MS / 2,
+    ) : 0,
+    at: startAt,
+  }))
   const {
     back,
     at,
-  } = place.range === range ? place : AT_NOW
+  } = placeIn({
+    place,
+    range,
+  })
   const {
     view,
     pale,
@@ -178,21 +193,26 @@ function MachineTimeline({
     0,
     view.span.from + back - view.since,
   )
-  const goBack = ({ ms }: { ms: number }) => setPlace({
+  const goBack = ({ ms }: { ms: number }) => setPlace(last => ({
     range,
     back: Math.min(
       farthest,
       Math.max(
         0,
-        back + ms,
+        placeIn({
+          place: last,
+          range,
+        }).back + ms,
       ),
     ),
-  })
-  const show = ({ at: moment }: { at: number }) => setPlace({
-    range,
-    back,
+  }))
+  const show = ({ at: moment }: { at: number }) => setPlace(last => ({
+    ...placeIn({
+      place: last,
+      range,
+    }),
     at: moment,
-  })
+  }))
 
   return (
     <>
@@ -225,6 +245,7 @@ function MachineTimeline({
 export function MachinePage({
   command,
   machine,
+  startAt,
   range,
   setRange,
   rowActions,
@@ -233,6 +254,7 @@ export function MachinePage({
 }: {
   command: Command
   machine: ShownMachine
+  startAt?: number
   range: RangeId
   setRange({ range }: { range: RangeId }): void
   rowActions: RowActions
@@ -267,6 +289,7 @@ export function MachinePage({
           command={command}
           machine={machine}
           reading={reading}
+          startAt={startAt}
           range={range}
           rowActions={rowActions}
         />

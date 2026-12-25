@@ -3,7 +3,7 @@ import { applyDecision } from '#core/decision.ts'
 import { loadTitan } from '#core/store.ts'
 import { withWriter } from '#core/writer.ts'
 import { readSettings } from '#settings/store.ts'
-import { titanEvent } from '#titan/titan.ts'
+import { decideChatLine } from '#titan/chat-line.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { TitanMessage } from '#titan/model.ts'
 import type { Card } from '#tasks/model.ts'
@@ -156,24 +156,11 @@ export async function recordQuotaWarnings({
 
           applyDecision({
             writer,
-            decision: titanEvent({
+            decision: decideChatLine({
               state: writer.state,
-              cardId: TITAN_CARD,
-              meta: {
-                actor: 'othrys',
-                at: new Date().toISOString(),
-                id: line.id,
-              },
-              change: {
-                type: 'titan.message',
-                data: {
-                  action: 'worker',
-                  kind: 'divider',
-                  text: line.card === TITAN_CARD ? `${text}${users}` : text,
-                  titan: writer.state.config!.titan.id,
-                  ...(line.card === TITAN_CARD ? {} : { task: line.card }),
-                },
-              },
+              id: line.id,
+              text: line.card === TITAN_CARD ? `${text}${users}` : text,
+              task: line.card === TITAN_CARD ? undefined : line.card,
             }),
           })
         }

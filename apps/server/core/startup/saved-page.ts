@@ -37,6 +37,7 @@ export async function readSavedHome(): Promise<{
     memory: [],
     accounts: pageAccounts(),
     dispatch: pageDocument(),
+    hotMachines: [],
     scopes: {},
   }
   const states = new Map<string, TitanState>()
