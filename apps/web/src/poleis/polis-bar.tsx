@@ -649,7 +649,7 @@ export function PolisBar({
         />
       ))}
       {hidden.length > 0 && <MorePoleis groups={hidden} navigation={navigation} />}
-      {create}
+      {titans.length > 0 && create}
       {place && menuTitan && (
         <TitanMenu
           titan={menuTitan}

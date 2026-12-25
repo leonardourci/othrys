@@ -4,11 +4,16 @@ import { closeNativeHomes } from '#core/native-home.ts'
 import { startOthrys, until } from '../setup/othrys.ts'
 import { nextFrames, openTitan } from './page.ts'
 
-const gate = vi.hoisted(() => ({
-  armed: false,
-  entered: () => {},
-  wait: Promise.resolve(),
-}))
+const gate = await vi.hoisted(async () => {
+  const { AsyncLocalStorage } = await import('node:async_hooks')
+
+  return {
+    armed: false,
+    insideStart: new AsyncLocalStorage<boolean>(),
+    entered: () => {},
+    wait: Promise.resolve(),
+  }
+})
 vi.mock(
   'node:timers/promises',
   async () => {
@@ -18,7 +23,7 @@ vi.mock(
       ...timers,
       // eslint-disable-next-line othrys/object-params -- Node owns the timer signature.
       setImmediate: async (...args: Parameters<typeof timers.setImmediate>) => {
-        if (gate.armed) {
+        if (gate.armed && gate.insideStart.getStore()) {
           gate.armed = false
           gate.entered()
           await gate.wait
@@ -44,7 +49,10 @@ async function pausedStart() {
   gate.wait = loading.promise
   gate.entered = () => paused.resolve(true)
   gate.armed = true
-  const starting = app.start()
+  const starting = gate.insideStart.run(
+    true,
+    () => app.start(),
+  )
 
   const finish = async () => {
     gate.armed = false
@@ -310,5 +318,111 @@ test(
       titanReady.resolve()
       await finish()
     }
+  },
+)
+
+test(
+  'the first picture holds the open Titan, and the other Titans follow by themselves',
+  async () => {
+    const other = await app.titan()
+    const opened = await app.titan()
+
+    for (const titan of [
+      other,
+      opened,
+    ]) {
+      await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--no-start',
+          '--title',
+          `Card of ${titan.id}`,
+        ],
+      })
+    }
+
+    const page = await openTitan({
+      port: app.port(),
+      titanId: opened.id,
+      engine: 'chromium',
+      beforeLoad: async ({ page }) => {
+        await page.addInitScript(() => {
+          const drawn = ({ active }: { active: boolean }) =>
+            document.querySelector(`[data-titan-workspace][data-active=${active}] [data-task]`) !== null
+          const observer = new MutationObserver(() => {
+            if (drawn({ active: true })) {
+              document.documentElement.dataset.othersDrawn = String(drawn({ active: false }))
+              observer.disconnect()
+            }
+          })
+          observer.observe(
+            document,
+            {
+              childList: true,
+              subtree: true,
+            },
+          )
+        })
+      },
+    })
+    await page.locator(`[data-titan-workspace="${other.id}"] [data-task]`)
+      .waitFor({ state: 'attached' })
+    expect(await page.locator('html').getAttribute('data-others-drawn')).toBe('false')
+  },
+)
+
+test(
+  'the top bar has its gift from the first picture, and its + only with the Titans it stands behind',
+  async () => {
+    const titan = await app.titan()
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      engine: 'chromium',
+      beforeLoad: async ({ page }) => {
+        await page.addInitScript(() => {
+          const inBar = ({ selector }: { selector: string }) =>
+            document.querySelector(`header ${selector}`) !== null
+          const observer = new MutationObserver(() => {
+            const { dataset } = document.documentElement
+
+            if (inBar({ selector: '[aria-label="Usage"]' }) && !inBar({ selector: '.whats-new' })) {
+              dataset.giftLate = 'true'
+            }
+
+            if (inBar({ selector: '[aria-label="New Titan or polis"]' }) && !inBar({ selector: '.polis-badge' })) {
+              dataset.createEarly = 'true'
+            }
+          })
+          observer.observe(
+            document,
+            {
+              childList: true,
+              subtree: true,
+            },
+          )
+        })
+      },
+    })
+    const bar = page.getByRole(
+      'banner',
+      { name: 'Othrys navigation' },
+    )
+    await page.locator('[data-titan-workspace][data-active=true][data-connected=true]').waitFor()
+
+    for (const name of [
+      /^What's new/,
+      'New Titan or polis',
+    ]) {
+      await bar.getByRole(
+        'button',
+        { name },
+      ).waitFor()
+    }
+
+    const root = page.locator('html')
+    expect.soft(await root.getAttribute('data-gift-late')).toBe(null)
+    expect.soft(await root.getAttribute('data-create-early')).toBe(null)
   },
 )

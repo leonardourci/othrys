@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
-import { githubApi, githubRefused } from '#github/api.ts'
+import { githubApi, githubQuery, githubRefused } from '#github/api.ts'
 
 const REPOSITORY = 'leonardourci/othrys'
 const ENVIRONMENT = 'ci'
@@ -226,17 +226,9 @@ async function readRuns({ query }: { query: string }): Promise<Run[]> {
 
 async function readJobs({ runs }: { runs: Run[] }): Promise<Jobs> {
   const ids = [...new Set(runs.filter(run => run.status !== 'completed').map(run => run.node_id))]
-  const answer = await githubApi({
-    args: [
-      'POST',
-      'graphql',
-      '--field',
-      `query=${JOBS_QUERY}`,
-      ...ids.flatMap(id => [
-        '--field',
-        `ids[]=${id}`,
-      ]),
-    ],
+  const answer = await githubQuery({
+    query: JOBS_QUERY,
+    variables: { ids },
   }) as {
     data: {
       nodes: ({

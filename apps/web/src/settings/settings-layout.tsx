@@ -29,7 +29,7 @@ export function SettingsLayout({
         </div>
         {sidebar}
       </aside>
-      <div className="settings-content min-w-0 flex-1 overflow-y-auto pb-30 max-phone:hidden max-phone:data-chosen:block" data-chosen={showContent || undefined}>
+      <div className="settings-content min-w-0 flex-1 overflow-x-hidden overflow-y-auto pb-30 max-phone:hidden max-phone:data-chosen:block" data-chosen={showContent || undefined}>
         <div className="mt-5 hidden max-phone:block">
           <Button aria-label="Back to Settings" className="p-0 text-muted" onClick={back}>
             <Icon name="arrow_left" size={ICON_SIZE.control} />Settings

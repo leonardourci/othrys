@@ -128,19 +128,16 @@ export function taskStateLines({
   card,
   links = card.links,
   queued = state,
-  sessionsWithWorkingChild,
 }: {
   state: TitanState
   card: Card
   links?: Link[]
   queued?: TitanState
-  sessionsWithWorkingChild?: ReadonlySet<string>
 }): string[] {
   const status = cardStatus({
     card,
     cards: state.cards,
     sessions: state.sessions,
-    sessionsWithWorkingChild,
   })
   const latest = currentState({
     card,

@@ -1,3 +1,4 @@
+import { accountOut, quietTryDue } from '#workers/account-waits.ts'
 import { inPolis } from '#poleis/poleis.service.ts'
 import type { Host } from '#core/host-types.ts'
 import type { TitanState } from '#core/model.ts'
@@ -134,11 +135,14 @@ export function createHostedHelper({
       })
     })
 
-    return !needsMain && mayRun({
-      state,
+    const mayTry = name === undefined || quietTryDue({ account: name }) || !accountOut({
       account: name,
       model: candidate.model,
-      inputs: [],
+    })
+
+    return !needsMain && mayTry && mayRun({
+      state,
+      account: null,
     }) && !coolingDown({
       state,
       now: Date.now(),

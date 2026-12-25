@@ -253,7 +253,7 @@ function updateRow({
 
       return undefined
     }
-    case 'task.worker-line': return {
+    case 'task.worker-line': return data.code === 'link' ? undefined : {
       kind: data.code === 'done' ? 'done' : 'status',
       state: String(data.code),
       note: String(data.text),

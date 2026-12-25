@@ -499,8 +499,26 @@ export function indexTaskFolders({
   )
 }
 
-function indexOf({ home }: { home: string }): TaskIndex {
+const resolvedHomes = new Map<string, string>()
+
+function rootOf({ home }: { home: string }): string {
+  const known = resolvedHomes.get(home)
+
+  if (known !== undefined) {
+    return known
+  }
+
   const root = resolve(home)
+  resolvedHomes.set(
+    home,
+    root,
+  )
+
+  return root
+}
+
+function indexOf({ home }: { home: string }): TaskIndex {
+  const root = rootOf({ home })
   const existing = indexes.get(root)
 
   if (existing) {
@@ -549,7 +567,7 @@ export const hasTaskFolder = ({
 }: {
   home: string
   task: string
-}): boolean => indexes.get(resolve(home))?.has(task) ?? false
+}): boolean => indexes.get(rootOf({ home }))?.has(task) ?? false
 
 export const indexedTaskFolder = ({
   home,
@@ -557,7 +575,7 @@ export const indexedTaskFolder = ({
 }: {
   home: string
   task: string
-}): string | undefined => indexes.get(resolve(home))?.get(task)?.dir
+}): string | undefined => indexes.get(rootOf({ home }))?.get(task)?.dir
 
 export const indexedTaskOwner = ({
   home,
@@ -565,7 +583,7 @@ export const indexedTaskOwner = ({
 }: {
   home: string
   task: string
-}): string | undefined => indexes.get(resolve(home))?.get(task)?.titan
+}): string | undefined => indexes.get(rootOf({ home }))?.get(task)?.titan
 
 export const indexedTasksOf = ({
   home,
@@ -573,7 +591,7 @@ export const indexedTasksOf = ({
 }: {
   home: string
   titan: string
-}): string[] => [...indexes.get(resolve(home)) ?? []]
+}): string[] => [...indexes.get(rootOf({ home })) ?? []]
   .filter(([
     , placed,
   ]) => placed?.titan === titan)
@@ -683,7 +701,7 @@ export function relocateTaskFolder({
   to: string
   carried: CarriedTask[]
 } | undefined {
-  const placed = indexes.get(resolve(home))?.get(task)
+  const placed = indexes.get(rootOf({ home }))?.get(task)
 
   if (!placed || isSubtaskFolder({ dir: placed.dir })) {
     return undefined

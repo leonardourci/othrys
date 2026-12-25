@@ -9,6 +9,7 @@ import { AccountRow } from './account-row.tsx'
 import type { PageAccount } from '#usage/usage.service.ts'
 import { AccountStatus } from './account-status.tsx'
 import { useAccountWrites } from './account-writes.ts'
+import { QuotaToolLine } from './quota-tool-line.tsx'
 import { DraggableChip } from './chip-drag.tsx'
 import { useAccountReadings } from './use-account-readings.ts'
 
@@ -96,6 +97,7 @@ export function AccountsSection({
           ))}
         </ul>
       )}
+      <QuotaToolLine command={command} />
       {adding && (
         <AccountAddRow
           key={newId}
