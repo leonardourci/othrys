@@ -5,6 +5,7 @@ import type { Card } from '#tasks/model.ts'
 import type { AgentSession } from '#workers/model.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { cardReference } from './card-reference.ts'
+import { jsonCopyOfReplacedValue } from './json-copy.ts'
 import { isManagedTask, knownCards, liveTask } from '#tasks/select.ts'
 
 export interface PageInterest {
@@ -28,10 +29,22 @@ function ownerMessage({ messages }: {
   }
 }
 
+const pageCards = new WeakMap<Card, Card>()
+
 function pageCard({ card }: { card: Card }): Card {
+  const known = pageCards.get(card)
+
+  if (known) {
+    return known
+  }
+
   const visible = { ...card }
   delete visible.steering
   delete visible.externalSources
+  pageCards.set(
+    card,
+    visible,
+  )
 
   return visible
 }
@@ -116,5 +129,79 @@ export function pageState({
       references,
       id,
     ))),
+  }
+}
+
+function copyEach<Values extends object>({
+  previous,
+  values,
+}: {
+  previous?: Values
+  values: Values
+}): Values {
+  return Object.fromEntries(Object.entries(values).flatMap(([
+    key,
+    value,
+  ]) => {
+    const copy = jsonCopyOfReplacedValue({
+      previous: previous?.[key as keyof Values],
+      value,
+    })
+
+    return copy === undefined ? [] : [
+      [
+        key,
+        copy,
+      ],
+    ]
+  })) as Values
+}
+
+// KEEP: Titan state is replaced, never changed in place, so a copied task, session or field stays right until it is replaced.
+export function pageStateCopies({ state }: { state(): TitanState }): () => PageState {
+  let latest: {
+    state: TitanState
+    copy: PageState
+  } | undefined
+
+  return () => {
+    const current = state()
+
+    if (latest?.state === current) {
+      return latest.copy
+    }
+
+    const previous = latest?.copy
+    const {
+      cards,
+      sessions = {},
+      ...fields
+    } = pageState({
+      state: current,
+      interest: {
+        cards: [],
+        hidden: true,
+      },
+    })
+    const copy: PageState = {
+      ...copyEach<Omit<PageState, 'cards' | 'sessions'>>({
+        previous,
+        values: fields,
+      }),
+      cards: copyEach({
+        previous: previous?.cards,
+        values: cards,
+      }),
+      sessions: copyEach({
+        previous: previous?.sessions,
+        values: sessions,
+      }),
+    }
+    latest = {
+      state: current,
+      copy,
+    }
+
+    return copy
   }
 }

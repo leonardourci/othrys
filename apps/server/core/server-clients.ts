@@ -10,8 +10,8 @@ import type { Card } from '#tasks/model.ts'
 import { liveTask } from '#tasks/select.ts'
 import type { AgentUsage } from '#workers/provider.ts'
 import { spendCounter } from '#workers/spend-counter.ts'
-import { SPEND_EVENTS, spendInputs, type TaskSpend } from '#workers/task-spend.ts'
-import { scanEventFacts } from './event-log.ts'
+import { emptySpendRecords, SPEND_EVENTS, spendInputs, type TaskSpend } from '#workers/task-spend.ts'
+import { followEventFacts } from './event-log.ts'
 import type { createHost } from './host.ts'
 import type { TitanEvent, TitanState } from './model.ts'
 import type { TitanClient, ServerMessage } from './server-transport.ts'
@@ -243,14 +243,28 @@ export function createServerClients({
   let readingsNow: Record<string, import('#workers/provider.ts').UsageReading> = {}
   let usageNow: Record<string, AgentUsage> = {}
   let spendNow: { spend?: Record<string, TaskSpend> } = {}
+  const newSpendEvents = followEventFacts({
+    titanId,
+    types: SPEND_EVENTS,
+  })
+  let spendRecords = emptySpendRecords()
   const spend = spendCounter({
-    inputs: () => spendInputs({
-      state: state(),
-      events: scanEventFacts({
-        titanId,
-        types: SPEND_EVENTS,
-      }),
-    }),
+    inputs: () => {
+      const {
+        events,
+        restarted,
+      } = newSpendEvents()
+
+      if (restarted) {
+        spendRecords = emptySpendRecords()
+      }
+
+      return spendInputs({
+        state: state(),
+        events,
+        records: spendRecords,
+      })
+    },
     onSpend: ({
       spend,
       readings,

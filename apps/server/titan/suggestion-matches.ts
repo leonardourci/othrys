@@ -5,7 +5,7 @@ interface Letter {
   wordStart: boolean
 }
 
-interface Range {
+export interface Range {
   from: number
   to: number
 }
@@ -33,6 +33,12 @@ interface Match {
 
 const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u
 
+export const foldCharacter = ({ character }: { character: string }): string => character.toLowerCase().normalize('NFD')
+  .replace(
+    /ς/gu,
+    'σ',
+  )
+
 function letters({ text }: { text: string }): Letter[] {
   const result: Letter[] = []
   let offset = 0
@@ -41,12 +47,7 @@ function letters({ text }: { text: string }): Letter[] {
   for (const character of text) {
     const from = offset
     offset += character.length
-    const accentsSplitOff = character.toLowerCase().normalize('NFD')
-      .replace(
-        /ς/gu,
-        'σ',
-      )
-    const values = [...accentsSplitOff].filter(value => LETTER_OR_DIGIT.test(value))
+    const values = [...foldCharacter({ character })].filter(value => LETTER_OR_DIGIT.test(value))
 
     for (const value of values) {
       result.push({

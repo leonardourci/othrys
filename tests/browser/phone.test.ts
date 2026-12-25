@@ -938,7 +938,7 @@ test(
     })
     await refusedStopFits()
     dropConnection()
-    const connection = workspace.getByText('Connection lost. Reconnecting automatically.')
+    const connection = page.getByText('Connection lost. Reconnecting automatically.')
     await connection.waitFor()
     await until({
       what: 'the connection status to be inside the screen',

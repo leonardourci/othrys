@@ -1,4 +1,4 @@
-import { githubApi, githubApiPages, githubErrorCode, githubRefused } from './api.ts'
+import { githubApi, githubApiPages, githubQuery, githubErrorCode, githubRefused } from './api.ts'
 import { log } from '#core/diagnostics.ts'
 import type { SourceNote } from '#tasks/model.ts'
 import { checksCancelled, failedChecks, pendingChecks, type LinkState, type PendingWorkflow } from '#tasks/delivery/model.ts'
@@ -370,19 +370,13 @@ async function readPullRequestStatus({
     owner,
     name,
   ] = pr.repo.split('/')
-  const response = await githubApi({
-    args: [
-      'POST',
-      'graphql',
-      '--field',
-      `query=${PULL_REQUEST_QUERY}`,
-      '--field',
-      `owner=${owner}`,
-      '--field',
-      `repo=${name}`,
-      '--field',
-      `number=${pr.number}`,
-    ],
+  const response = await githubQuery({
+    query: PULL_REQUEST_QUERY,
+    variables: {
+      owner: owner!,
+      repo: name!,
+      number: Number(pr.number),
+    },
   }) as {
     data?: {
       repository?: {
@@ -696,15 +690,9 @@ export async function pullRequestChangeRequests({
 }
 
 export async function markPullRequestReady({ id }: { id: string }): Promise<void> {
-  await githubApi({
-    args: [
-      'POST',
-      'graphql',
-      '--field',
-      `query=${READY_MUTATION}`,
-      '--field',
-      `id=${id}`,
-    ],
+  await githubQuery({
+    query: READY_MUTATION,
+    variables: { id },
   })
 }
 

@@ -1,4 +1,4 @@
-import { mayRun } from '#pauses/gate.ts'
+import { mayRun, stoppedByLimit } from '#pauses/gate.ts'
 import { randomUUID } from 'node:crypto'
 import { lstatSync, opendirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
@@ -477,9 +477,10 @@ export function createStallChecks({
 
     const recheck = readSettings({titanId}).settings.reviewMinutes * MINUTE_MS
     const checked = Object.values(state.cards).filter(card => card.id !== TITAN_CARD && card.agent?.host === 'othrys'
-      && !card.hidden && mayRun({
+      && !card.hidden && !stoppedByLimit({ card }) && mayRun({
       state,
       card,
+      account:null,
     }))
     const stalls = checked.flatMap(card => workerStalls({
       state,
