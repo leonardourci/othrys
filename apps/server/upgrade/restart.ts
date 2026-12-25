@@ -3,7 +3,7 @@ import { INHERITED } from '#workers/host.ts'
 import { AUTH_ENV } from '#workers/dispatch.ts'
 import { IDENTITY } from '#core/request-context.ts'
 import { infoPath, processStart, startupRevision, type ServerInfo } from '#core/server-state.ts'
-import { activeBuildDirectory, reclaimInactiveBuilds, selectActiveBuild, stagedRestart } from './pending.ts'
+import { selectActiveBuild, stagedRestart } from './pending.ts'
 import { OTHRYS_ROOT } from '#store/installation.ts'
 import { spawn } from 'node:child_process'
 import { closeSync, existsSync, openSync, readFileSync, writeSync } from 'node:fs'
@@ -286,7 +286,6 @@ export const restartOthrys = () => restartInstall({ root: OTHRYS_ROOT })
 
 /** @public Called by name from RESTART when this build is the one being activated. */
 export async function restartInstall({ root }: { root: string }) {
-  const activeBefore = activeBuildDirectory({ root })
   const found = await running()
   const unique = found ? [found] : []
   const target = found
@@ -435,10 +434,6 @@ export async function restartInstall({ root }: { root: string }) {
       code: 'SERVER_UNAVAILABLE',
       help: ['Read service.log in OTHRYS_HOME'],
     })
-  }
-
-  if (activeBuildDirectory({ root }) !== activeBefore) {
-    await reclaimInactiveBuilds({ root })
   }
 
   return {

@@ -1,8 +1,8 @@
 import { spawn } from 'node:child_process'
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
-import { activeBuildDirectory, finishCheckoutBuild, prepareActivation } from './pending.ts'
+import { activeBuildDirectory, finishCheckoutBuild, makeStaging, prepareActivation } from './pending.ts'
 import { installPrebuilt, RUNTIME_LAYOUT } from './artifacts.ts'
 import { log } from '#core/diagnostics.ts'
 import { runFile } from '#core/run-process.ts'
@@ -1380,10 +1380,7 @@ async function upgrade({
       signal,
     })
     const compatible = layoutDeclaration?.split('\n').includes(`export const RUNTIME_LAYOUT = '${RUNTIME_LAYOUT}'`)
-    const destination = compatible ? mkdtempSync(join(
-      root,
-      '.othrys-build-',
-    )) : undefined
+    const destination = compatible ? makeStaging({ root }) : undefined
     staging = destination
     const source = destination ? join(
       destination,
