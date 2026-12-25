@@ -829,7 +829,10 @@ test(
     await workspace.getByText('Compare A with B.').click({ clickCount: 3 })
     await workspace.getByRole(
       'button',
-      { name: 'Comment on selection' },
+      {
+        name: 'Comment on selection',
+        exact: true,
+      },
     ).click()
     const inPlace = workspace.getByRole(
       'textbox',
