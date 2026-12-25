@@ -1016,6 +1016,12 @@ test(
       },
     ])
 
+    const asked = () => slow.asked.filter(url => url.startsWith('GET /v1/history')).length
+    const askedWhileSlow = asked()
+    await read()
+    await read()
+    expect(asked()).toBe(askedWhileSlow)
+
     release()
     await until({
       what: 'the slow machine with its chart',
