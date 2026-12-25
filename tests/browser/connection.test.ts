@@ -195,7 +195,7 @@ test(
 )
 
 test(
-  'a line that goes silent shows one connection line inside the window without moving the top bar, and a message sent meanwhile says Sending… until it reaches Titan once when the network is back',
+  'a line that goes silent shows one connection line inside the window without moving the top bar, and a message sent meanwhile says Sending… and reaches Titan once when the network is back',
   async () => {
     const titan = await othrys.titan()
     await othrys.titan()

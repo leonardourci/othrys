@@ -481,6 +481,7 @@ export function createTitanConnection() {
       pendingTurns: pendingTurns({
         resource: scope.turns,
         titanStatus: resource.confirmed.titanStatus,
+        offline: unreachable(),
       }),
       navigation: {
         titanId: scope.id,
