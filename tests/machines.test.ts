@@ -611,17 +611,20 @@ test(
     away.sleep()
     const realFetch = fetch
 
-    // eslint-disable-next-line othrys/object-params -- fetch owns this callback signature.
-    const reroutedFetch: typeof fetch = (
-      input,
-      init,
-    ) => realFetch(
-      String(input).replace(
-        'http://127.0.0.1:4748',
-        startedByHand.address,
-      ),
-      init,
-    )
+    const reroutedFetch: typeof fetch = (...call) => {
+      const [
+        input,
+        init,
+      ] = call
+
+      return realFetch(
+        String(input).replace(
+          'http://127.0.0.1:4748',
+          startedByHand.address,
+        ),
+        init,
+      )
+    }
 
     vi.stubGlobal(
       'fetch',

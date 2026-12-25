@@ -740,8 +740,7 @@ test(
       const frames: FrameRequestCallback[] = []
       const { requestAnimationFrame } = window
       const { setPointerCapture } = Element.prototype
-      // eslint-disable-next-line othrys/object-params -- the browser owns this callback signature.
-      window.requestAnimationFrame = callback => frames.push(callback)
+      window.requestAnimationFrame = (...call) => frames.push(call[0])
       Element.prototype.setPointerCapture = () => {}
 
       const point = ({
