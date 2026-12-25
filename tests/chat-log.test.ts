@@ -565,8 +565,7 @@ test(
   },
 )
 
-// KEEP: the server's writer keeps the numbering of a log it has opened, so a prepared log is written beside it first.
-const useLog = ({
+const copyPreparedLogToChat = ({
   titan,
   directory,
 }: {
@@ -608,7 +607,7 @@ test(
         }),
       ].join('\n'),
     )
-    useLog({
+    copyPreparedLogToChat({
       titan,
       directory,
     })
@@ -624,7 +623,7 @@ test(
       dir: directory,
       entries: [entry],
     })
-    useLog({
+    copyPreparedLogToChat({
       titan,
       directory,
     })
@@ -1565,7 +1564,7 @@ test.each([
       ],
     })
 
-    useLog({
+    copyPreparedLogToChat({
       titan,
       directory,
     })
