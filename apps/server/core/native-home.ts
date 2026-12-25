@@ -959,8 +959,6 @@ export class NativeHome {
     this.dirty = this.dirty || dirty
   }
 
-  // Files of other tasks can follow from a change too, such as their place in the queue. A full pass over every
-  // task finds those, so many changes in a row share one.
   writeChangedTaskStates({
     titan,
     changed,

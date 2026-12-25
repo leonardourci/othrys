@@ -144,7 +144,6 @@ export function* writeTaskStateSteps({
   written: Map<string, string>
   limit?: number
   changed?: ReadonlySet<string>
-  // Leaves the other tasks, and the check for edits made by hand, to the next full pass.
   onlyChanged?: boolean
   pending?: Set<string>
 }): Generator<void, boolean> {
@@ -182,11 +181,13 @@ export function* writeTaskStateSteps({
   for (const card of cards) {
     yield
 
-    if (card.id === TITAN_CARD || onlyChanged && !changed?.has(card.id)) {
+    const cardChanged = changed?.has(card.id) ?? false
+
+    if (card.id === TITAN_CARD || onlyChanged && !cardChanged) {
       continue
     }
 
-    const hiddenAndUnchanged = !recheckWrittenFiles && !liveTask({ card }) && !changed?.has(card.id)
+    const hiddenAndUnchanged = !recheckWrittenFiles && !liveTask({ card }) && !cardChanged
 
     if (hiddenAndUnchanged && written.has(card.id)) {
       continue

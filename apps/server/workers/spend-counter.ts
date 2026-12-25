@@ -21,8 +21,6 @@ type SpendResult = {
 }
 
 // Counting reads transcripts, so it runs in a worker thread, off the server's event loop.
-// Gathering its inputs goes over the Titan's saved events on the server's own thread, so asking sooner than
-// COUNT_EVERY_MS after the last start, or during a count, leads to one more count on the inputs of that later moment.
 export function spendCounter({
   inputs,
   onSpend,

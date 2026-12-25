@@ -26,7 +26,6 @@ function realFolder({ path }: { path: string }): string {
 
 const realHomes = new Map<string, string>()
 
-// Every read of a Titan asks for the home, and looking up its real path costs several calls to the disk.
 export function othrysHome(): string {
   const path = resolve(configuredHome())
   const known = realHomes.get(path)
