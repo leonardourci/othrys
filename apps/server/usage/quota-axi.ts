@@ -12,10 +12,12 @@ interface ProviderQuota {
   state?: QuotaState
   quotaSemantics?: { effectiveAvailability?: (EffectiveQuota & { scope?: string })[] }
   windows?: {
+    id?: string
     label?: string
     percentRemaining?: number
     percentUsed?: number
     resetsAt?: string
+    pace?: { timeRemainingPercent?: number }
   }[]
 }
 
@@ -135,12 +137,15 @@ export const readQuotaAxi: ReadAccount = async ({
     windows: (row.windows ?? []).flatMap(window => {
       const used = window.percentUsed
         ?? (window.percentRemaining === undefined ? undefined : 100 - window.percentRemaining)
+      const timeLeft = window.pace?.timeRemainingPercent
 
       return window.label && used !== undefined ? [
         {
           label: window.label,
           used,
+          ...(window.id ? { id: window.id } : {}),
           ...(window.resetsAt ? { resetsAt: window.resetsAt } : {}),
+          ...(timeLeft === undefined ? {} : { timeLeft }),
         },
       ] : []
     }),
