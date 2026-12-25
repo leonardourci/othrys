@@ -1,26 +1,26 @@
 import { existsSync, readdirSync } from 'node:fs'
 
+const TESTS_FOLDER = 'tests'
 const TEST_SUFFIX = '.test.ts'
-export const BROWSER_FOLDER = 'browser/'
+const BROWSER_SUFFIX = `.browser${TEST_SUFFIX}`
 
-const testsIn = ({ folder }: { folder: string }) => {
-  if (!existsSync(`tests/${folder}`)) {
-    return []
-  }
+const files = existsSync(TESTS_FOLDER) ? readdirSync(
+  TESTS_FOLDER,
+  {
+    encoding: 'utf8',
+    recursive: true,
+  },
+) : []
 
-  return readdirSync(`tests/${folder}`)
-    .filter(name => name.endsWith(TEST_SUFFIX))
-    .map(name => folder + name.slice(
-      0,
-      -TEST_SUFFIX.length,
-    ))
-}
+export const tests = files
+  .filter(file => file.endsWith(TEST_SUFFIX))
+  .map(file => file.slice(
+    0,
+    -TEST_SUFFIX.length,
+  ))
 
-export const tests = [
-  ...testsIn({ folder: '' }),
-  ...testsIn({ folder: BROWSER_FOLDER }),
-]
+export const fileOf = ({ test }: { test: string }) => `${TESTS_FOLDER}/${test}${TEST_SUFFIX}`
 
-export const fileOf = ({ test }: { test: string }) => `tests/${test}${TEST_SUFFIX}`
+export const isBrowserTest = ({ file }: { file: string }) => file.endsWith(BROWSER_SUFFIX)
 
 export const choosesNoTests = ({ path }: { path: string }) => path.endsWith('.md') && !path.startsWith('skills/')
