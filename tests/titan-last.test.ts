@@ -6,6 +6,7 @@ import { beforeAll, expect, test } from 'vitest'
 import { titanIds } from '#core/home-migration.ts'
 import { loadTitan } from '#core/store.ts'
 import { readMemory, saveMemory } from '#memory/files.ts'
+import { ownerPolis } from '#memory/owner-polis.ts'
 import { trackChildren } from '#workers/children.ts'
 import { createProject } from './setup/projects.ts'
 import { editSettings, savedSettings } from './setup/settings-file.ts'
@@ -131,6 +132,17 @@ test(
   'the last Titan can be removed after its first removal was refused and the fresh Titan of that try was removed',
   async ({ onTestFinished }) => {
     const last = await onlyTitan()
+    const polis = ownerPolis({ state: loadTitan({ titanId: last.id }).state })
+    editSettings({
+      change: ({ document }) => {
+        document.poleis = {
+          [polis]: {
+            folders: [],
+            accounts: ['claude:test'],
+          },
+        }
+      },
+    })
     const project = await createProject({
       titan: last,
       landing: 'branch',
