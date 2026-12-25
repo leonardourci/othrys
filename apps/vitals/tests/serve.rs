@@ -575,6 +575,10 @@ fn answers_keep_the_fields_that_others_test_against() {
     for (path, recorded) in [
         ("/", include_str!("recorded/answers/root.json")),
         ("/v1/now", include_str!("recorded/answers/now.json")),
+        (
+            "/v1/now",
+            include_str!("recorded/answers/now-disk-nearly-full.json"),
+        ),
         (span, include_str!("recorded/answers/minutes.json")),
         (
             &format!("{span}&points=100"),

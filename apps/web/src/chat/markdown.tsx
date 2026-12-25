@@ -12,9 +12,10 @@ import { prepareChatTokens } from './chat-tokens.ts'
 import { readSkillReference } from '#titan/transcripts-skill-reference.ts'
 import { Sourced } from './sourced.tsx'
 import { PictureName, PictureRow } from './chat-picture.tsx'
-import { ChatPlaceContext, pictureAt, pictureInCode, picturesInText, type ChatPlace, type Picture } from './chat-pictures.ts'
+import { DocumentButton, WrittenLink, WrittenText } from './chat-document.tsx'
+import { pictureAt, pictureInCode, picturesInText, type Picture } from './chat-pictures.ts'
+import { ChatPlaceContext, type ChatPlace } from './home-route.ts'
 import { DocumentPlaceContext, documentFile, isDocument } from './document-place.ts'
-import { Button } from '#web-shared/ui/controls.tsx'
 
 // Tokens become React elements; raw HTML remains visible text.
 function markdownHref({ href }: { href: string }): string | undefined {
@@ -54,13 +55,9 @@ function DocumentLink({
     href: decodeEntities({ text: href }),
   })
 
-  return place && file && isDocument({ file }) ? (
-    <Button
-      className="inline min-h-0 p-0 text-inherit-size text-blue underline underline-offset-3"
-      onClick={() => place.open({ file })}
-    >{children}
-    </Button>
-  ) : children
+  return place && file && isDocument({ file })
+    ? <DocumentButton open={() => place.open({ file })}>{children}</DocumentButton>
+    : <WrittenLink href={decodeEntities({ text: href })}>{children}</WrittenLink>
 }
 
 const withImages = ({
@@ -93,7 +90,7 @@ const withImages = ({
       names: images,
     })
     parts.push(
-      <ChatTokenText
+      <WrittenText
         key={end}
         text={text.slice(
           end,
@@ -113,7 +110,7 @@ const withImages = ({
 
   return [
     ...parts,
-    <ChatTokenText key={end} text={text.slice(end)} />,
+    <WrittenText key={end} text={text.slice(end)} />,
   ]
 }
 
@@ -246,7 +243,7 @@ const inline = ({
           <ProseCode key={i}>
             {picture && place
               ? <PictureName picture={picture} place={place} />
-              : <ChatTokenText text={token.text} code />}
+              : <WrittenText text={token.text} code />}
           </ProseCode>
         )
       }

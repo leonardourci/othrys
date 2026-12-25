@@ -6,6 +6,7 @@ import type { ChatComment } from './chat.ts'
 import type { ChatScroll } from './chat-scroll.ts'
 import type { OlderRows } from './chat-view.tsx'
 import { loadEarlierMessages, threadArgs } from './conversation-history.ts'
+import { oldestKeptEntry, ROWS_BEFORE_LETTING_GO } from './old-messages.ts'
 
 const interruptedRead = ({ error }: { error: unknown }) =>
   error instanceof CommandFailure && (error.code === 'THREAD_SUPERSEDED' || error.code === 'DISCONNECTED')
@@ -41,7 +42,7 @@ export function useChatThread({
   useLayoutEffect(() => {
     loaded.current = page
   })
-  const openingRead = useRef<Promise<void>>(Promise.resolve())
+  const rangeRead = useRef<Promise<void>>(Promise.resolve())
 
   useEffect(
     () => {
@@ -77,7 +78,7 @@ export function useChatThread({
         }
       }
 
-      openingRead.current = open()
+      rangeRead.current = open()
 
       return () => {
         cancelled = true
@@ -88,6 +89,66 @@ export function useChatThread({
       session,
       connected,
       command,
+    ],
+  )
+
+  const rows = page?.entries.length ?? 0
+  const fewestRows = useRef(Infinity)
+  const lettingGo = useRef(false)
+
+  useEffect(
+    () => {
+      if (!connected || !opened || loadingEarlier || lettingGo.current || !scroll.atRest()) {
+        return
+      }
+
+      fewestRows.current = Math.min(
+        fewestRows.current,
+        rows,
+      )
+      const grown = rows - fewestRows.current >= ROWS_BEFORE_LETTING_GO
+      const oldest = grown && page && scroll.scroller.current ? oldestKeptEntry({
+        page,
+        scroller: scroll.scroller.current,
+      }) : undefined
+
+      if (!oldest) {
+        return
+      }
+
+      const letOldMessagesGo = async () => {
+        lettingGo.current = true
+
+        try {
+          const result = await command({
+            name: 'thread',
+            args: threadArgs({
+              card,
+              page,
+              oldest,
+            }),
+          })
+          const thread = result.thread as ThreadPage | undefined
+
+          if (thread) {
+            loaded.current = thread
+            fewestRows.current = thread.entries.length
+          }
+        } catch { /* The rows stay, and the next new one tries again. */ } finally {
+          lettingGo.current = false
+        }
+      }
+
+      rangeRead.current = letOldMessagesGo()
+    },
+    [
+      card,
+      command,
+      connected,
+      opened,
+      loadingEarlier,
+      rows,
+      scroll.reading,
     ],
   )
 
@@ -126,7 +187,7 @@ export function useChatThread({
     setLoadingEarlier(true)
 
     try {
-      await openingRead.current
+      await rangeRead.current
       await loadEarlierMessages({
         page: loaded.current,
         until,

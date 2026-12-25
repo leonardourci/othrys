@@ -1,5 +1,6 @@
 pub mod busiest;
 pub mod client;
+pub mod disk;
 pub mod history;
 pub mod home;
 pub mod install;

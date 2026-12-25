@@ -1,10 +1,10 @@
 use crate::{
-    busiest,
+    busiest, disk,
     history::{self, CoresUsed, Minute},
     home::{remove, Home},
     log::{self, Line},
     processes::Processes,
-    reading::{self, Reading, Unit},
+    reading::{self, Reading, Space, Unit},
     sample::{HeatState, Sample},
     settings::Settings,
 };
@@ -18,8 +18,8 @@ const GAP: TimeDelta = TimeDelta::seconds(20);
 const EARLIEST_YEAR_OF_A_SET_CLOCK: i32 = 2026;
 const LONGEST_COMPARED: Duration = Duration::from_secs(80);
 
-#[derive(Default)]
 pub struct Watch {
+    disk: fn() -> Option<Space>,
     samples: Vec<Sample>,
     processes: Option<(DateTime<Utc>, Processes)>,
     cleaned: Option<NaiveDate>,
@@ -28,6 +28,17 @@ pub struct Watch {
 }
 
 impl Watch {
+    pub fn new(disk: fn() -> Option<Space>) -> Self {
+        Self {
+            disk,
+            samples: Vec::new(),
+            processes: None,
+            cleaned: None,
+            hot_minutes: 0,
+            lost: Vec::new(),
+        }
+    }
+
     /// Nothing until two samples follow a gap: core use needs two, and older ones are over.
     pub fn now(&self, at: DateTime<Utc>, home: &Home) -> Option<Reading> {
         let last = self.samples.last()?;
@@ -92,11 +103,12 @@ impl Watch {
             },
             heat: reading::heat(&watched),
             memory: reading::memory(),
-            disk: reading::home_disk(),
+            disk: (self.disk)(),
             battery: last.battery,
             busiest: self.busiest_since_the_last_look(home),
         };
         self.notice_heat(&minute, home);
+        self.notice_disk(at, minute.disk, home);
         self.notice("vitals.history", history::append(home, &minute), home);
     }
 
@@ -139,6 +151,26 @@ impl Watch {
             Line::info("vitals.cool").ms(hot).write(home);
             self.hot_minutes = 0;
         }
+    }
+
+    pub fn notice_disk(&mut self, at: DateTime<Utc>, space: Option<Space>, home: &Home) {
+        let Some(space) = space else {
+            return;
+        };
+        let before = disk::saved(home);
+        let since = disk::nearly_full_since(home, at, space);
+        if before == since {
+            return;
+        }
+        let saved = disk::save(home, since);
+        if saved.is_ok() {
+            match since {
+                Some(_) => Line::warn("vitals.disk").action("nearly-full"),
+                None => Line::info("vitals.disk").action("room"),
+            }
+            .write(home);
+        }
+        self.notice("vitals.disk", saved, home);
     }
 
     fn notice_sensors(&mut self, sample: &Sample, home: &Home) {

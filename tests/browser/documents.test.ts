@@ -8,6 +8,7 @@ import { othrysHome } from '#store/paths.ts'
 import { fakeLavish } from '../setup/lavish.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { removeScratch } from '../setup/scratch.ts'
+import { taskFolder } from '../setup/task-folder.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
 import { holdSends, openTitan } from './page.ts'
 
@@ -407,6 +408,125 @@ test(
         'utf8',
       ) === 'Changed in Othrys',
     })
+  },
+)
+
+test(
+  'a document\'s path in a chat is a link by its title that opens the document, a path without a document stays text, and a task\'s own documents open from its chat only',
+  async () => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'writes' })
+    const task = (await titan.task({ key: 'writes' })).id as string
+    const own = join(
+      taskFolder({ task }),
+      'documents',
+      'found.md',
+    )
+    mkdirSync(
+      dirname(own),
+      { recursive: true },
+    )
+    writeFileSync(
+      own,
+      '# What I found\n\nIt was the cache.\n',
+    )
+    write({
+      file: 'linked/prices.md',
+      content: headed({
+        title: 'Prices of paper',
+        titan: titan.id,
+        date: '2026-11-04',
+        text: 'Twelve kinds.',
+      }),
+    })
+    write({
+      file: 'linked/plan/index.html',
+      content: '<title>The plan</title><p>Drawn</p>',
+    })
+    othrys.claude.plan({
+      titan: titan.id,
+      text: 'Where is it written?',
+      reply: [
+        `In ${othrysHome()}/documents/linked/prices.md and \`documents/linked/plan/index.html\`.`,
+        'By words: [the list](documents/linked/prices.md)',
+        'Gone: documents/linked/never.md',
+        `Its own: ${own}`,
+      ].join('\n\n'),
+    })
+    await titan.chat({ text: 'Where is it written?' })
+    othrys.claude.plan({
+      match: ({ text }) => text.includes('And yours?'),
+      reply: `Mine: ${own}`,
+    })
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        'writes',
+        '--text',
+        'And yours?',
+      ],
+    })
+    await expect.poll(() => worker.received.join('\n')).toContain('And yours?')
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const chat = page.locator(`[data-titan-workspace="${titan.id}"] .titan-chat`)
+    await chat.getByText('In Prices of paper and The plan.').waitFor()
+    await chat.getByText('Gone: documents/linked/never.md').waitFor()
+    await chat.getByText(`Its own: ${own}`).waitFor()
+    expect(await page.getByRole('alert').count()).toBe(0)
+
+    await chat.getByRole(
+      'button',
+      { name: 'the list' },
+    ).click()
+    await page.getByRole(
+      'dialog',
+      { name: 'Prices of paper' },
+    ).getByText('Twelve kinds.')
+      .waitFor()
+    await page.keyboard.press('Escape')
+    await chat.getByRole(
+      'button',
+      { name: 'The plan' },
+    ).click()
+    await page.getByRole(
+      'dialog',
+      { name: 'The plan' },
+    ).waitFor()
+    await page.keyboard.press('Escape')
+
+    await page.locator(`[data-column] [data-card="${task}"]`).click()
+    await page.locator('.task-chat').getByRole(
+      'button',
+      { name: 'What I found' },
+    )
+      .click()
+    await page.getByRole(
+      'dialog',
+      { name: 'What I found' },
+    ).getByText('It was the cache.')
+      .waitFor()
+
+    const other = await (await othrys.titan()).page()
+    const file = `tasks/${task}/documents/found.md`
+    expect(await other.send({
+      name: 'memory',
+      args: [
+        'read',
+        file,
+      ],
+    })).toMatchObject({ type: 'error' })
+    expect(await other.send({
+      name: 'documents',
+      args: [
+        'title',
+        file,
+      ],
+    })).not.toHaveProperty('title')
+    other.close()
   },
 )
 

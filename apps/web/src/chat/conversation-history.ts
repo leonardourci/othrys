@@ -71,12 +71,12 @@ export async function loadEarlierMessages({
 export function threadArgs({
   card,
   page,
+  oldest = page?.entries[0],
 }: {
   card: string
   page?: ThreadPage | null
+  oldest?: ThreadEntry
 }): string[] {
-  const oldest = page?.entries[0]
-
   if (!page || !oldest) {
     return [card]
   }
