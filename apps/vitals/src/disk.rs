@@ -10,7 +10,6 @@ const NEARLY_FULL: f64 = 0.85;
 /// A little more room, so that a disk around the limit does not warn again and again.
 const ROOM_AGAIN: f64 = 0.83;
 
-/// What is saved goes on until there is room again, also over a restart.
 pub fn nearly_full_since(home: &Home, now: DateTime<Utc>, disk: Space) -> Option<DateTime<Utc>> {
     let saved = saved(home);
     let limit = if saved.is_some() {

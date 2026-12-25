@@ -3,7 +3,7 @@ use othrys_vitals::{
     disk::nearly_full_since,
     home::Home,
     log,
-    reading::{DiskNow, Space},
+    reading::{Cores, DiskNow, Heat, HeatNow, Reading, Space, Unit},
     watch::Watch,
 };
 use serde_json::{json, Value};
@@ -46,6 +46,45 @@ fn the_answer_always_carries_since_when() {
     let room = json!({ "totalBytes": 1000, "usedBytes": 840, "nearlyFullSince": null });
     assert_eq!(answer(84), room);
     assert_eq!(answer(85)["nearlyFullSince"], "2026-12-24T08:00:00Z");
+}
+
+#[test]
+fn the_command_says_nearly_full_on_its_disk_line() {
+    let folder = tempfile::tempdir().unwrap();
+    let home = Home::at(folder.path());
+    let printed = |used_gigabytes: u64| {
+        let space = Space {
+            total_bytes: 1_000_000_000_000,
+            used_bytes: used_gigabytes * 1_000_000_000,
+        };
+        let reading = Reading {
+            version: "0.0.0",
+            at: time("08:00:40"),
+            name: None,
+            computer: None,
+            system: None,
+            cores: Cores {
+                total: 0,
+                in_use: 0.0,
+                unit: Unit::Cores,
+                each: Vec::new(),
+            },
+            heat: HeatNow {
+                heat: Heat {
+                    celsius: None,
+                    limit_celsius: None,
+                    state: None,
+                },
+                hot_since: None,
+            },
+            memory: None,
+            disk: Some(DiskNow::of(&home, time("08:00:40"), space)),
+            battery: None,
+        };
+        reading.to_string()
+    };
+    assert!(printed(840).contains("Disk     840 of 1000 GB in use\n"));
+    assert!(printed(900).contains("Disk     900 of 1000 GB in use, nearly full\n"));
 }
 
 #[test]
