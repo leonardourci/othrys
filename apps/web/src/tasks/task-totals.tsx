@@ -1,5 +1,5 @@
 import type { Card } from '#tasks/model.ts'
-import { tokens } from '#web-workers/usage.tsx'
+import { tokens } from '#web-accounts/usage.tsx'
 import { relativeTime } from './brief.ts'
 
 function costLabel({ spend }: { spend: Card['spend'] }) {

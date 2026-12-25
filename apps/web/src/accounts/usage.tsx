@@ -5,7 +5,7 @@ import type { AgentUsage } from '#workers/provider.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { UsageRow, UsageStack, UsageText, UsageSection, USAGE_TONE } from './usage-ui.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
-import { openUsage } from '#web-usage/usage-open.ts'
+import { openUsage } from './usage-open.ts'
 
 const WARNING_PERCENT = 70
 const CRITICAL_PERCENT = 90

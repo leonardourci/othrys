@@ -3,7 +3,7 @@ import type { Command } from '#web-app/connection.ts'
 import type { Candidate, Harness } from '#workers/dispatch-config.ts'
 import type { ModelOption } from '#workers/provider.ts'
 import { hasIcon, ICON_SIZE } from '#web-shared/icons.tsx'
-import { PickerField } from '#web-workers/agent-picker.tsx'
+import { PickerField } from '#web-agents/agent-picker.tsx'
 
 const ignoreUnreadableModelList = () => undefined
 

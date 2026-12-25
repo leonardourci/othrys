@@ -233,6 +233,28 @@ test(
         ],
       },
       {
+        path: 'apps/vitals/src/main.rs',
+        commands: ['vitals'],
+        instructions: [
+          'review-code',
+          'audit-tests',
+          'kill-ai-slop',
+          'project',
+          'follow-conventions',
+        ],
+      },
+      {
+        path: 'apps/hook/Cargo.lock',
+        commands: ['hook'],
+        instructions: [
+          'review-code',
+          'audit-tests',
+          'kill-ai-slop',
+          'project',
+          'follow-conventions',
+        ],
+      },
+      {
         path: 'docs/testing.md',
         commands: [],
         instructions: [
@@ -423,13 +445,14 @@ const writeTestMap = ({ root }: { root: string }) => {
   }
 }
 
-const workflow = parse(readFileSync(
+const readWorkflow = ({ file }: { file: string }) => parse(readFileSync(
   new URL(
-    '../.github/workflows/tests.yml',
+    `../.github/workflows/${file}`,
     import.meta.url,
   ),
   'utf8',
 ))
+const workflow = readWorkflow({ file: 'tests.yml' })
 const scopeStep = workflow.jobs.scope.steps.find((step: { id?: string }) => step.id === 'scope')
 const scopeScript = scopeStep.run
 const notesScript = workflow.jobs.scope.steps.find((step: { id?: string }) => step.id === 'notes').run
@@ -437,19 +460,32 @@ const notesScript = workflow.jobs.scope.steps.find((step: { id?: string }) => st
 test(
   'every configured CI check names a workflow job',
   () => {
-    const jobNames = Object.values(workflow.jobs).map(job => {
-      if (typeof job !== 'object' || job === null || !('name' in job)) {
-        throw new Error('Workflow job must have a name')
-      }
-
-      return job.name
-    })
+    const vitals = readWorkflow({ file: 'vitals.yml' }).jobs.checks
+    const jobNames = [
+      ...Object.values<{ name: string }>(workflow.jobs).map(job => job.name),
+      ...vitals.strategy.matrix.runner.map((runner: string) => vitals.name.replace(
+        '${{ matrix.runner }}',
+        runner,
+      )),
+    ]
 
     for (const kind of config.kinds) {
       for (const check of kind.checks) {
         expect(jobNames).toContain(check)
       }
     }
+  },
+)
+
+test(
+  'a change of the vitals program waits for its jobs on every system',
+  () => {
+    const { checks } = select({
+      config,
+      paths: ['apps/vitals/src/main.rs'],
+    })
+    const { runner } = readWorkflow({ file: 'vitals.yml' }).jobs.checks.strategy.matrix
+    expect(checks).toEqual(expect.arrayContaining(runner.map((name: string) => `Vitals on ${name}`)))
   },
 )
 
