@@ -8,7 +8,7 @@ import { log } from '#core/diagnostics.ts'
 import { memoryPath } from '#memory/files.ts'
 import type { TitanState } from '#core/model.ts'
 import type { Card } from '#tasks/model.ts'
-import type { Outcome } from '#tasks/delivery/model.ts'
+import type { Link, Outcome } from '#tasks/delivery/model.ts'
 import { unwatchedPullRequests } from '#tasks/delivery/following.ts'
 import { taskReadiness } from '#tasks/dependencies.ts'
 import { queuePosition, workerQueue } from '#workers/queue.ts'
@@ -97,14 +97,40 @@ function outcomeLine({ outcome }: { outcome: Outcome }): string {
   return `outcome: ${outcome.state} · ${clip({ text: outcome.note })}`
 }
 
+const isSettledPullRequest = ({ link }: { link: Link }) => link.kind === 'github_pr'
+  && (link.state === 'merged' || link.state === 'closed')
+
+const linkIdentity = ({
+  card,
+  link,
+}: {
+  card: Card
+  link: Link
+}) => `pr:${digestHash({ text: `${card.id} ${link.url}` })}`
+
+const settledStateHash = ({ link }: { link: Link }) => digestHash({ text: link.state ?? '' })
+
+function settledCount({ links }: { links: Link[] }): string[] {
+  return ([
+    'merged',
+    'closed',
+  ] as const).flatMap(settled => {
+    const count = links.filter(link => link.state === settled).length
+
+    return count ? [`${count} ${settled}`] : []
+  })
+}
+
 export function taskStateLines({
   state,
   card,
+  links = card.links,
   queued = state,
   sessionsWithWorkingChild,
 }: {
   state: TitanState
   card: Card
+  links?: Link[]
   queued?: TitanState
   sessionsWithWorkingChild?: ReadonlySet<string>
 }): string[] {
@@ -201,7 +227,7 @@ export function taskStateLines({
     lines.push(`unwatched pull request: ${unwatched.map(l => l.url).join(', ')} (no worker to wake with its news)`)
   }
 
-  for (const link of card.links) {
+  for (const link of links) {
     const details = [
       link.title,
       link.state,
@@ -209,6 +235,12 @@ export function taskStateLines({
       link.checks,
     ].filter(Boolean).join(', ')
     lines.push(`link: ${link.url}${details ? ` (${details})` : ''}`)
+  }
+
+  const counted = settledCount({ links: card.links.filter(link => !links.includes(link)) })
+
+  if (counted.length) {
+    lines.push(`more pull requests: ${counted.join(', ')} (listed in state.md)`)
   }
 
   return lines
@@ -657,12 +689,43 @@ export function titanDigest({
 
       if (before && hash !== previousHash && cards.length >= TASK_LIMIT) {
         hashes[identity] = previousHash ?? PENDING_CARD
+
+        for (const link of card.links) {
+          const linkKey = linkIdentity({
+            card,
+            link,
+          })
+
+          if (before[linkKey]) {
+            hashes[linkKey] = before[linkKey]
+          }
+        }
+
         omitted++
         continue
       }
 
+      const settled = card.links.filter(link => isSettledPullRequest({ link }))
+      const seenBefore = previousHash !== undefined && previousHash !== PENDING_CARD
+      const news = settled.filter(link => seenBefore
+        && before?.[linkIdentity({
+          card,
+          link,
+        })] !== settledStateHash({ link }))
+
       if (hash !== previousHash && !omitBacklogCard) {
-        cards.push(text)
+        cards.push(`- ${taskStateLines({
+          state,
+          card,
+          links: card.links.filter(link => !settled.includes(link) || news.includes(link)),
+        }).join(' · ')}`)
+      }
+
+      for (const link of settled) {
+        hashes[linkIdentity({
+          card,
+          link,
+        })] = settledStateHash({ link })
       }
     } else if (key.startsWith(MEMORY_PART)) {
       if (hash !== previousHash) {

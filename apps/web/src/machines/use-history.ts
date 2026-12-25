@@ -197,6 +197,8 @@ export function useHistory({
     value: view,
     address,
     range,
+    back,
+    what: `history:${points}`,
   })
 
   return {

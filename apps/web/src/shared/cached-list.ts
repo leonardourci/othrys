@@ -124,8 +124,26 @@ function read<T>({
       })
     }
 
+    const before = entry.list.value
+
     try {
       const next = await fetch({ refresh })
+
+      const receivedMeanwhile = entry.list.value !== before
+
+      if (receivedMeanwhile) {
+        publish({
+          key,
+          entry,
+          list: {
+            ...entry.list,
+            reloading: false,
+          },
+        })
+
+        return
+      }
+
       const same = JSON.stringify(next) === JSON.stringify(entry.list.value)
       publish({
         key,
