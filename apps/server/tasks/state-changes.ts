@@ -5,7 +5,7 @@ import { author, type NativeFact } from '#core/native-state.ts'
 import { STATE_KIND } from '#store/log.ts'
 import { projectPause } from '#pauses/gate.ts'
 import { findSessionsWithWorkingChild } from '#workers/activity.ts'
-import { cardStatus, neverStarted, type CardStatus } from './card-status.ts'
+import { cardStatus, neverStarted, stoppedByQuota, type CardStatus } from './card-status.ts'
 import type { Card } from './model.ts'
 
 export const NOT_STARTED = 'not started'
@@ -14,7 +14,6 @@ export const IDLE = 'idle'
 export const ENDED = 'ended'
 const NEEDS_YOU = 'needs you'
 const PAUSED = 'paused'
-const QUOTA_STOP = 'quota:'
 
 export interface SavedStatus {
   state: string
@@ -27,11 +26,17 @@ export interface StateLine extends NativeFact {
   why: string
 }
 
+// The words saved in task.log. The card's own words are finer, so what a task waited for or what stopped it is read from its other lines.
 function stateWord({ status }: { status: CardStatus }): string {
   switch (status.kind) {
     case 'needs-you': return NEEDS_YOU
     case 'not-started': return NOT_STARTED
     case 'unknown': return 'unknown'
+    case 'waiting':
+    case 'blocked':
+    case 'finished': return IDLE
+    case 'stopped':
+    case 'failed': return ENDED
     default: return status.text
   }
 }
@@ -67,7 +72,7 @@ function turnReason({
   card: Card
   state: TitanState
 }): string {
-  if (card.interruptedWork?.id.startsWith(QUOTA_STOP)) {
+  if (stoppedByQuota({ card })) {
     return 'account out'
   }
 

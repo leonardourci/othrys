@@ -552,11 +552,13 @@ export function createHost({
     writer,
     agent,
     note,
+    actor = 'othrys',
     resumeAttemptId,
   }: {
     writer: Writer
     agent: AgentRef
     note: string
+    actor?: string
     resumeAttemptId?: string
   }) => {
     // A turn Othrys resumes is not reported as stopped; its card asks only when the resume is not sent or cannot reopen.
@@ -565,7 +567,7 @@ export function createHost({
       writer,
       agent,
       input: { activity: 'interrupted' },
-      actor: 'othrys',
+      actor,
       eventId: resumeAttemptId,
     })
     const session = writer.state.sessions?.[sessionId({ agent })]
@@ -1297,7 +1299,13 @@ export function createHost({
     return { stopped: 'titan' }
   }
 
-  const stopWorker = async ({ ref }: { ref: string }) => {
+  const stopWorker = async ({
+    ref,
+    actor,
+  }: {
+    ref: string
+    actor?: string
+  }) => {
     const card = findCard({
       state: loadTitan({ titanId }).state,
       ref,
@@ -1357,7 +1365,8 @@ export function createHost({
           interrupt({
             writer,
             agent: card.agent!,
-            note: 'The owner stopped this agent',
+            note: `${actor === TITAN_ACTOR ? 'Titan' : 'The owner'} stopped this agent`,
+            actor,
           })
         }
       },
@@ -1609,6 +1618,7 @@ export function createHost({
     stop: async ({
       card: ref = TITAN_CARD,
       cancel,
+      actor,
     } = {}) => {
       if (cancel) {
         const ownerMessage = loadTitan({ titanId }).state.titanMessages
@@ -1672,7 +1682,10 @@ export function createHost({
         return { cancelled: cancel }
       }
 
-      return ref === TITAN_CARD ? await stopTitan() : await stopWorker({ ref })
+      return ref === TITAN_CARD ? await stopTitan() : await stopWorker({
+        ref,
+        actor,
+      })
     },
     usageViews: usageTracker.usageViews,
     usage: usageTracker.usage,
