@@ -430,17 +430,18 @@ test(
         what: 'the Titan to connect',
         check: () => !!client.snapshot().connected,
       })
-      client.command({
+      client.snapshot().command({
         name: 'setup',
         args: ['check'],
-      }).catch(() => {})
+      })
+        .catch(() => {})
       await until({
         what: 'a command that keeps the server closing',
         check: () => existsSync(answering),
       })
       const restarted = othrys.restart()
       const text = 'Sent while Othrys was closing'
-      const sent = client.command({
+      const sent = client.snapshot().command({
         name: 'titan',
         args: [
           'send',
