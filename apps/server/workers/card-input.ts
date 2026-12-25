@@ -21,7 +21,6 @@ import { waitingCardInput, type AgentConfig, type Reply } from './model.ts'
 import { harnessOf } from './providers.ts'
 import { decideReply } from './reply-rules.ts'
 import { sessionId } from './session-attachments.ts'
-import { createWakeLine } from './wake-line.ts'
 import { startTask } from './start.ts'
 import { sessionCommand } from './session-seam.ts'
 import { probeAccountQuota } from './account-waits.ts'
@@ -357,27 +356,6 @@ export function createCardInputs({
   host(): Host
 }) {
   const sending = new Set<string>()
-  const wakeLine = createWakeLine({
-    retry: () => background({
-      name: 'card.wake',
-      context: { titanId },
-      run: () => host().reconcile({ state: loadTitan({ titanId }).state }),
-    }),
-  })
-
-  // Messages that a limit, a pause or a stopped server held back. Any other message starts its agent at once.
-  const heldBack = new Set<string>()
-  let started = false
-
-  const mayStart = ({ reply }: { reply: Reply }) => {
-    if (heldBack.has(reply.id) && !wakeLine.mayWake()) {
-      return false
-    }
-
-    heldBack.delete(reply.id)
-
-    return true
-  }
 
   const record = async ({
     card,
@@ -718,31 +696,15 @@ export function createCardInputs({
       const reply = waiting.find(saved => !saved.worker?.afterTurn)
       const queued = waiting[0]
 
-      if (!queued || sending.has(card.id)) {
-        continue
-      }
-
-      const next = reply ?? queued
-      const account = inputAccount({
-        titanId,
-        agent: next.worker!.agent,
-        card,
-      })
-
-      if (!started || !mayRun({
+      if (!reply && queued && !sending.has(card.id) && readyCardBatch({
         state,
         card,
-        account,
-        model: next.worker!.agent?.model,
+        account: inputAccount({
+          titanId,
+          agent: queued.worker!.agent,
+          card,
+        }),
       })) {
-        heldBack.add(next.id)
-      }
-
-      if (!reply && readyCardBatch({
-        state,
-        card,
-        account,
-      }) && mayStart({ reply: queued })) {
         sending.add(card.id)
         setImmediate(() => background({
           name: 'card.queue',
@@ -756,12 +718,16 @@ export function createCardInputs({
         continue
       }
 
-      if (!reply || !mayRun({
+      if (!reply || sending.has(card.id) || !mayRun({
         state,
         card,
-        account,
+        account: inputAccount({
+          titanId,
+          agent: reply.worker!.agent,
+          card,
+        }),
         model: reply.worker!.agent?.model,
-      }) || !mayStart({ reply })) {
+      })) {
         continue
       }
 
@@ -790,8 +756,6 @@ export function createCardInputs({
         })
       })
     }
-
-    started = true
   }
 
   return { reconcile }

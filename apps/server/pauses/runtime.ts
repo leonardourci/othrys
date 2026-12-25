@@ -24,8 +24,6 @@ import { titanDelivery } from '#titan/titan.ts'
 import { heldByCompaction, titanInputDispatched, untakenInputs, waitsForQuota } from '#titan/received.ts'
 import { markQuotaWaiting } from '#workers/quota-observation.ts'
 import { accountWait } from '#workers/quota-state.ts'
-import { createWakeLine } from '#workers/wake-line.ts'
-import { background } from '#core/background.ts'
 
 const RESUME_DETAIL_CHARS = 160
 const UNREAD_SETTINGS_PAUSE_PREFIX = 'settings:'
@@ -51,13 +49,6 @@ export function createPauseControl({
   const pausedStops = new Set<string>()
   const quotaResumes = new Set<string>()
   const quotaInputs = new Set<string>()
-  const wakeLine = createWakeLine({
-    retry: () => background({
-      name: 'quota.resume',
-      context: { titanId },
-      run: () => host().reconcile({ state: loadTitan({ titanId }).state }),
-    }),
-  })
 
   const workFor = ({
     card,
@@ -223,10 +214,6 @@ export function createPauseControl({
       }
 
       if (card.id !== input && !queued) {
-        if (quotaOnly && !wakeLine.mayWake()) {
-          break
-        }
-
         if (quotaOnly) {
           quotaResumes.add(key)
         }
