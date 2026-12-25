@@ -20,6 +20,7 @@ fn process(id: u32, parent: u32, cpu_seconds: u64, megabytes: u64) -> Process {
         started: 1,
         cpu: Duration::from_secs(cpu_seconds),
         memory_bytes: megabytes * MEGABYTE,
+        occupied_bytes: megabytes * MEGABYTE / 2,
     }
 }
 
@@ -268,6 +269,7 @@ fn what_a_run_uses_now_follows_every_look() {
     computer.look("10:00:10", vec![process(SHELL, 1, 30, 400)]);
     let using = computer.runs.using("build-1").unwrap();
     assert_eq!((using.cores, using.memory_bytes), (3.0, 400 * MEGABYTE));
+    assert_eq!(using.occupied_bytes, 200 * MEGABYTE);
     computer.look("10:00:20", vec![process(SHELL, 1, 30, 20)]);
     let using = computer.runs.using("build-1").unwrap();
     assert_eq!((using.cores, using.memory_bytes), (0.0, 20 * MEGABYTE));

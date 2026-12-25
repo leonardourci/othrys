@@ -376,19 +376,20 @@ impl WaitingLine {
             let (Some(need), Some(stock)) = (job.needs.of(*resource), machine.of(*resource)) else {
                 return false;
             };
-            let mut used_by_jobs = 0.0;
+            let mut part_of_used = 0.0;
             let mut kept_for_jobs = 0.0;
             for place in self.places.iter().filter(|place| place.is(State::Running)) {
-                let used = using(&place.job.id).map_or(0.0, |using| using.of(*resource));
+                let using = using(&place.job.id).unwrap_or_default();
+                let used = using.of(*resource);
                 let promised = place.job.needs.of(*resource).unwrap_or_default();
-                used_by_jobs += used;
+                part_of_used += using.part_of_used(*resource);
                 kept_for_jobs += if place.is_idle() {
                     used
                 } else {
                     used.max(promised)
                 };
             }
-            let used_by_others = (stock.used - used_by_jobs).max(0.0);
+            let used_by_others = (stock.used - part_of_used).max(0.0);
             need > 0.0 && need > stock.total - used_by_others - kept_for_jobs
         })
     }
@@ -645,6 +646,13 @@ impl Using {
             WaitsFor::Memory => self.memory_bytes as f64,
             WaitsFor::Cores => self.cores,
             WaitsFor::Disk | WaitsFor::Turn => 0.0,
+        }
+    }
+
+    fn part_of_used(&self, resource: WaitsFor) -> f64 {
+        match resource {
+            WaitsFor::Memory => self.occupied_bytes as f64,
+            _ => self.of(resource),
         }
     }
 }

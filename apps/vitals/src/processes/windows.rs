@@ -16,6 +16,7 @@ pub fn all() -> Vec<Process> {
             started: process.start_time(),
             cpu: Duration::from_millis(process.accumulated_cpu_time()),
             memory_bytes: process.memory(),
+            occupied_bytes: process.memory(),
         })
         .collect()
 }

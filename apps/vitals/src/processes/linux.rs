@@ -23,12 +23,14 @@ fn process(id: u32, stat: &str, ticks_per_second: u64, page_bytes: u64) -> Optio
     let (user, system) = (number(11)?, number(12)?);
     let (children_user, children_system) = (number(13)?, number(14)?);
     let ticks = user + system + children_user + children_system;
+    let memory_bytes = number(21)? * page_bytes;
     Some(Process {
         id,
         parent: number(1)?.try_into().ok()?,
         started: number(19)?,
         cpu: Duration::from_millis(ticks * 1000 / ticks_per_second),
-        memory_bytes: number(21)? * page_bytes,
+        memory_bytes,
+        occupied_bytes: memory_bytes,
     })
 }
 
@@ -46,6 +48,7 @@ mod tests {
             started: 5551,
             cpu: Duration::from_secs(12),
             memory_bytes: 256 * 4096,
+            occupied_bytes: 256 * 4096,
         };
         assert_eq!(process(812, stat, 100, 4096), Some(expected));
     }

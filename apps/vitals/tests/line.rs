@@ -104,6 +104,7 @@ impl Computer {
             started: 1,
             cpu: self.cpu.get(id).copied().unwrap_or_default(),
             memory_bytes: 0,
+            occupied_bytes: 0,
         });
         let processes = Processes::of(processes.collect());
         let (home, machine) = (self.home(), self.machine());
@@ -140,8 +141,14 @@ impl Computer {
         let using = Using {
             cores,
             memory_bytes: gigabytes * GIGABYTE,
+            occupied_bytes: gigabytes * GIGABYTE,
         };
         self.using.insert(id.to_owned(), using);
+    }
+
+    fn compress(&mut self, id: &str, gigabytes: u64) {
+        let using = self.using.get_mut(id).unwrap();
+        using.occupied_bytes = gigabytes * GIGABYTE;
     }
 
     fn kill(&mut self, id: &str) {
@@ -208,6 +215,17 @@ fn what_a_job_really_uses_is_not_counted_twice() {
     computer.cores_in_use = 6.0;
     computer.memory_in_use = 18;
     assert_eq!(computer.ask(asked("b", 4.0, 14)).state, State::Running);
+}
+
+#[test]
+fn compressed_memory_of_a_job_does_not_hide_what_others_use() {
+    let mut computer = Computer::new();
+    computer.ask(asked("a", 4.0, 10));
+    computer.uses("a", 4.0, 10);
+    computer.compress("a", 2);
+    computer.memory_in_use = 8 + 2 + 3;
+    let next = computer.ask(asked("b", 1.0, 14));
+    assert_eq!(next.waits_for, Some(WaitsFor::Memory));
 }
 
 #[test]
@@ -456,6 +474,7 @@ fn a_place_is_given_back_when_its_process_is_gone_or_another_took_its_id() {
         started: 2,
         cpu: Duration::ZERO,
         memory_bytes: 0,
+        occupied_bytes: 0,
     };
     let (home, machine) = (computer.home(), computer.machine());
     let processes = Processes::of(vec![other]);

@@ -119,6 +119,7 @@ struct Meter {
 pub struct Using {
     pub cores: f64,
     pub memory_bytes: u64,
+    pub occupied_bytes: u64,
 }
 
 #[derive(Default)]
@@ -300,6 +301,7 @@ impl Meter {
             using: Using {
                 cores: 0.0,
                 memory_bytes: tree.memory_bytes,
+                occupied_bytes: tree.occupied_bytes,
             },
             cpu_at_last_look: tree.cpu,
         }
@@ -326,6 +328,7 @@ impl Meter {
         self.memory_sum += u128::from(tree.memory_bytes);
         self.most_memory = self.most_memory.max(tree.memory_bytes);
         self.using.memory_bytes = tree.memory_bytes;
+        self.using.occupied_bytes = tree.occupied_bytes;
     }
 
     fn cores(&self) -> Option<Cores> {
