@@ -1,3 +1,5 @@
+// Runs for: apps/web/src/tasks
+// Holds: a clicked card floats at the right, clear of the chat, as a non-modal window with focus inside, grows when the window gets taller, and Escape closes it back to its row card with a `page.flow` for each; at 1900 px two cards float and one more closes the card open the longest but not the one typed in, and a laptop width keeps one; widening the chat closes the cards that no longer fit; a card closed because one more opened keeps its unsent text in its draft; Escape closes the last used card, not the last opened; a row's New task stays in reach while a card floats over the row; on a phone Back closes the open card and stays on the Titan's page, one Back closes a card that replaced another, and a card closed by its Close button gives its history entry back; an open card floats on while its row is folded and stays one card when the row opens.
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'

@@ -1,3 +1,5 @@
+// Runs for: apps/server/settings, apps/web/src/settings
+// Holds: the JSON view marks a changed line with its old value, undoes and redoes with the keyboard, keeps unsaved text while another view shows, saves nothing with a mistake and marks it; an edit on disk shows at once and never replaces unsaved text.
 import { cpSync, renameSync } from 'node:fs'
 import type { Page } from 'playwright-core'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'

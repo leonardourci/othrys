@@ -1,3 +1,4 @@
+// Runs for: apps/desktop, apps/mobile, apps/server/setup, apps/server/upgrade, scripts/desktop
 import { desktopProfile } from '../apps/desktop/profile.ts'
 import { expect, onTestFinished, test, vi } from 'vitest'
 import { cp, mkdir, mkdtemp, readdir, readFile, readlink, rmdir, symlink, writeFile } from 'node:fs/promises'

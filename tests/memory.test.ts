@@ -1,3 +1,5 @@
+// Runs for: apps/server/memory, apps/server/titan, apps/web/src/memory
+// Holds: the memory files a Titan turn carries, the one-line note that names a changed file instead of re-sending it, and a worker's start prompt carrying its project memory file and naming `workers.md` without its text, with or without that file.
 import { loadTitan } from '#core/store.ts'
 import { memoryFilePath } from './setup/memory-path.ts'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'

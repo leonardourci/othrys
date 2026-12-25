@@ -1,3 +1,4 @@
+// Runs for: apps/server/github, apps/server/tasks, apps/web/src/tasks
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'

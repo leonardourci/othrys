@@ -1,3 +1,5 @@
+// Runs for: scripts/hook
+// Holds: which copies of the hook program and which rules a build carries, and that the copies can run.
 import { accessSync, constants, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, expect, test, vi } from 'vitest'

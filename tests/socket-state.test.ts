@@ -1,3 +1,5 @@
+// Runs for: apps/server/core
+// Holds: ordered home changes, snapshot fallback, unchanged card identity and exclusion of private steering.
 import { isDeepStrictEqual } from 'node:util'
 import { beforeAll, expect, test } from 'vitest'
 import type { TitanState } from '#core/model.ts'

@@ -1,70 +1,60 @@
-import { appendFileSync, existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { choosesNoTests, fileOf, tests } from './test-files.ts'
+import { appendFileSync, existsSync, readFileSync } from 'node:fs'
+import { BROWSER_FOLDER, choosesNoTests, fileOf, tests } from './test-files.ts'
 
 type Scope = {
   always: string[]
-  paths: Record<string, string[]>
+  everything: string[]
+  browser: string[]
+  nothing: string[]
 }
 
-const MAP = 'tests/scope.json'
-const EVERYTHING = '*'
-const PATTERNS_TOO_BROAD_TO_COVER_A_TEST = [
-  EVERYTHING,
-  'browser/*',
-]
-const FEATURE_FOLDER = /^apps\/(?:server|web\/src)\/([^/]+)$/
+const RULES = 'tests/scope.json'
+const LINE = /^\/\/ Runs for: (.+)/
+const LINE_EXAMPLE = '// Runs for: apps/server/tasks, apps/web/src/tasks'
 const TEST_FILE = /^tests\/((?:browser\/)?[^/]+)\.test\.ts$/
 const SHOWN_REASONS = 3
 
-const scope: Scope = JSON.parse(readFileSync(
-  MAP,
+const {
+  always,
+  everything: runEverything,
+  browser: runBrowserTests,
+  nothing: runNothing,
+}: Scope = JSON.parse(readFileSync(
+  RULES,
   'utf8',
 ))
 
-const testPatternsForPath = ({ key }: { key: string }) => {
-  const name = FEATURE_FOLDER.exec(key)?.[1]
-
-  if (!name) {
-    return scope.paths[key]
-  }
+const pathsOf = new Map(tests.map((test): [string, string[]] => {
+  const text = readFileSync(
+    fileOf({ test }),
+    'utf8',
+  )
 
   return [
-    ...scope.paths[key],
-    name,
-    `${name}-*`,
-    `browser/${name}`,
-    `browser/${name}-*`,
-  ]
-}
-
-const matches = ({
-  pattern,
-  test,
-}: {
-  pattern: string
-  test: string
-}) => {
-  if (!pattern.endsWith('*')) {
-    return test === pattern
-  }
-
-  return test.startsWith(pattern.slice(
-    0,
-    -1,
-  ))
-}
-
-const matching = ({ patterns }: { patterns: string[] }) => tests.filter(test => patterns.some(
-  pattern => matches({
-    pattern,
     test,
-  }),
-))
+    LINE.exec(text)?.[1].trim().split(/,\s*/) ?? [],
+  ]
+}))
+const rulePaths = [
+  ...runEverything,
+  ...runBrowserTests,
+  ...runNothing,
+]
+const knownPaths = [
+  ...new Set([
+    ...rulePaths,
+    ...[...pathsOf.values()].flat(),
+  ]),
+]
 
-const keyOf = ({ path }: { path: string }) => {
-  const keys = Object.keys(scope.paths).filter(key => path === key || path.startsWith(`${key}/`))
+const testsFor = ({ known }: { known: string }) => tests.filter(test =>
+  pathsOf.get(test)!.includes(known)
+  || (test.startsWith(BROWSER_FOLDER) && runBrowserTests.includes(known)))
 
-  return keys.sort((
+const closestKnownPath = ({ path }: { path: string }) => {
+  const containing = knownPaths.filter(known => path === known || path.startsWith(`${known}/`))
+
+  return containing.sort((
     left,
     right,
   ) => right.length - left.length)[0]
@@ -87,7 +77,7 @@ const select = ({ paths }: { paths: string[] }) => {
     ],
   )
 
-  for (const test of scope.always) {
+  for (const test of always) {
     add({
       test,
       reason: 'always runs',
@@ -112,21 +102,19 @@ const select = ({ paths }: { paths: string[] }) => {
       continue
     }
 
-    const key = keyOf({ path })
+    const known = closestKnownPath({ path })
 
-    if (!key) {
-      everything.push(`\`${path}\` is in no entry of ${MAP}`)
+    if (!known) {
+      everything.push(`no test and no rule in ${RULES} names \`${path}\``)
       continue
     }
 
-    const patterns = testPatternsForPath({ key })
-
-    if (patterns.includes(EVERYTHING)) {
-      everything.push(`\`${path}\` is shared code (\`${key}\`)`)
+    if (runEverything.includes(known)) {
+      everything.push(`\`${path}\` is shared code (\`${known}\`)`)
       continue
     }
 
-    for (const test of matching({ patterns })) {
+    for (const test of testsFor({ known })) {
       add({
         test,
         reason: `\`${path}\``,
@@ -171,37 +159,18 @@ const summaryOf = ({
     return `| \`${fileOf({ test })}\` | ${shown}${more} |`
   })
 
-  return `## Test scope\n\nRuns ${reasons.size} of ${tests.length} test files, chosen by ${MAP}.\n\n| Test file | Why |\n|---|---|\n${rows.join('\n')}\n`
+  return `## Test scope\n\nRuns ${reasons.size} of ${tests.length} test files, chosen by the first line of each test file and ${RULES}.\n\n| Test file | Why |\n|---|---|\n${rows.join('\n')}\n`
 }
 
-const problems = () => {
-  const keys = Object.keys(scope.paths)
-  const features = [
-    'apps/server',
-    'apps/web/src',
-  ].flatMap(root => readdirSync(root)
-    .map(name => `${root}/${name}`)
-    .filter(path => statSync(path).isDirectory()))
-  const named = [
-    ...Object.values(scope.paths).flat(),
-    ...scope.always,
-  ].filter(pattern => pattern !== EVERYTHING)
-  const covered = new Set(matching({
-    patterns: [
-      ...keys.flatMap(key => testPatternsForPath({ key })),
-      ...scope.always,
-    ].filter(pattern => !PATTERNS_TOO_BROAD_TO_COVER_A_TEST.includes(pattern)),
-  }))
-
-  return [
-    ...features.filter(feature => !keys.includes(feature)).map(feature => `${feature} has no entry in ${MAP}`),
-    ...keys.filter(key => !existsSync(key)).map(key => `${MAP} names ${key}, which does not exist`),
-    ...named
-      .filter(pattern => matching({ patterns: [pattern] }).length === 0)
-      .map(pattern => `${MAP} names ${pattern}, which matches no test file`),
-    ...tests.filter(test => !covered.has(test)).map(test => `${fileOf({ test })} is in no entry of ${MAP}`),
-  ]
-}
+const problems = () => [
+  ...tests.filter(test => pathsOf.get(test)!.length === 0)
+    .map(test => `${fileOf({ test })} does not say which changes it runs for: start it with a line such as "${LINE_EXAMPLE}"`),
+  ...tests.flatMap(test => pathsOf.get(test)!
+    .filter(path => !existsSync(path))
+    .map(path => `${fileOf({ test })} runs for ${path}, which does not exist`)),
+  ...rulePaths.filter(path => !existsSync(path)).map(path => `${RULES} names ${path}, which does not exist`),
+  ...always.filter(test => !tests.includes(test)).map(test => `${RULES} names ${test}, which is no test file`),
+]
 
 const [argument] = process.argv.slice(2)
 

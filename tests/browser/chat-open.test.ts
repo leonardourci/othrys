@@ -1,3 +1,5 @@
+// Runs for: apps/server/chat, apps/server/diagnostics, apps/web/src/chat
+// Holds: the page logs how long an opened Titan chat took to paint its latest reply, on load and on switching Titans.
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'

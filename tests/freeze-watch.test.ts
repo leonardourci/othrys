@@ -1,3 +1,4 @@
+// Runs for: apps/server/diagnostics
 import { readFileSync } from 'node:fs'
 import { afterAll, expect, test } from 'vitest'
 import { loopPeakSince, startLoopDelayTicks } from '#diagnostics/loop-delay.ts'

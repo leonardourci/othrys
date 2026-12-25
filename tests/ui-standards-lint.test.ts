@@ -1,3 +1,4 @@
+// Runs for: apps/web/src/index.css, apps/web/src/shared
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ESLint } from 'eslint'

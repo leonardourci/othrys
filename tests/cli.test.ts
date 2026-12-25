@@ -1,3 +1,4 @@
+// Runs for: apps/server/cli, apps/server/cli/version-name.ts, apps/server/poleis
 import { taskFolder } from './setup/task-folder.ts'
 import { spawn } from 'node:child_process'
 import { beforeAll, describe, expect, it, onTestFinished } from 'vitest'

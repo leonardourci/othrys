@@ -1,3 +1,5 @@
+// Runs for: apps/server/cli/version-name.ts, apps/server/cli/version.ts, apps/server/github, apps/server/upgrade, apps/web/src/upgrade
+// Holds: verified CLI/UI archives, missing/login/expiry fallback, untrusted workflows, checksum and commit rejection, public stable assets and CI packaging, run through the upgrade itself without a server.
 import { fakeGithubTools } from './setup/github.ts'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'

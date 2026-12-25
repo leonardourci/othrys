@@ -1,3 +1,5 @@
+// Runs for: apps/server/tasks, apps/web/src/tasks
+// Holds: the Titan's tasks, dependencies, holds, undo and `apply`.
 import { withWriter } from '#core/writer.ts'
 import { loadTitan } from '#core/store.ts'
 import { workerLine } from './setup/worker-log.ts'

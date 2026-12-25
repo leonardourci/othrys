@@ -1,3 +1,4 @@
+// Runs for: apps/server/github, apps/server/projects, apps/server/workers
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'

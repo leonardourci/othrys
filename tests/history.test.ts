@@ -1,3 +1,4 @@
+// Runs for: apps/server/tasks, apps/server/titan, apps/server/workers
 import { join } from 'node:path'
 import { WORKER_RESUME } from '#workers/host.ts'
 import { loadTitan } from '#core/store.ts'

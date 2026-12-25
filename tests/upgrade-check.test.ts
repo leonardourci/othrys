@@ -1,3 +1,5 @@
+// Runs for: apps/server/cli/version-name.ts, apps/server/cli/version.ts, apps/server/upgrade, apps/web/src/upgrade
+// Holds: `check-upgrade`, which the page sends when What's new opens or the app comes back into view: it starts a check only when none started in the last 5 minutes.
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'

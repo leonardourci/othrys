@@ -1,3 +1,5 @@
+// Runs for: apps/server/tasks, apps/web/src/chat, apps/web/src/tasks
+// Holds: separate phone and laptop contexts share and clear drafts, restore offline edits after reload, log background save failures without an error banner, and retain provisional task drafts through confirmation and reload before confirmation arrives. Chromium and WebKit also keep every typed character visible while a save is held by a deferred promise, then save the newest text after release.
 import { draftsDir } from '#titan/drafts/files.ts'
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

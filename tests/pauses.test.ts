@@ -1,3 +1,4 @@
+// Runs for: apps/server/pauses, apps/web/src/pauses
 import { readFileSync, rmSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { join } from 'node:path'

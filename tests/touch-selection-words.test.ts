@@ -1,3 +1,4 @@
+// Runs for: apps/web/src/chat, apps/web/src/shared, apps/web/src/tasks, apps/web/src/titan
 import { expect, test } from 'vitest'
 import { lineBoxes, nearestWord, relocate, wordSpans, type Word } from '../apps/web/src/chat/touch-words.ts'
 

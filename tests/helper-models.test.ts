@@ -1,3 +1,5 @@
+// Runs for: apps/server/poleis, apps/server/routine-helper, apps/server/settings
+// Holds: a server that reads the helper setting as Othrys does: `off` hands routine updates to the automatic helper, and a helper's models list runs its first model that can start, skipping one whose login folder is missing.
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
