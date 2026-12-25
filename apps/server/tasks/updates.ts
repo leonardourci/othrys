@@ -253,7 +253,8 @@ function updateRow({
 
       return undefined
     }
-    case 'task.worker-line': return {
+    // The link itself has its own row.
+    case 'task.worker-line': return data.code === 'link' ? undefined : {
       kind: data.code === 'done' ? 'done' : 'status',
       state: String(data.code),
       note: String(data.text),

@@ -13,6 +13,7 @@ import { memo, useCallback, useMemo, useEffect, useId, useRef, useState, type Mo
 import { ReminderEditor, ReminderLabel, type ReminderDraft } from './reminder.tsx'
 import type { Card as CardData, SavedLabelColor } from '#tasks/model.ts'
 import { OwnTask } from './task-reference.tsx'
+import { shortModel } from '#web-accounts/model-chip.tsx'
 import { RichText } from '#web-shared/ui/rich-text.tsx'
 import { CardTitle } from './card-title.tsx'
 import { CardShell, CardContent, CardHeading, CardPanel, CardSection } from './card-shell.tsx'
@@ -147,6 +148,23 @@ function CardText({
   text: string
 }) {
   return <OwnTask.Provider value={card.id}><RichText text={text} /></OwnTask.Provider>
+}
+
+function startedText({ card }: { card: Card }): string {
+  const {
+    model = card.settings?.model,
+    effort = card.settings?.effort,
+    account = card.agent?.account,
+  } = card.launch?.record ?? {}
+  const shown = model && shortModel({ model }).replace(
+    /^[a-z]+$/,
+    name => name.charAt(0).toUpperCase() + name.slice(1),
+  )
+
+  return [
+    `Started${account ? ` on ${account}` : ''}${shown ? ` with ${shown}` : ''}`,
+    effort && `effort ${effort}`,
+  ].filter(Boolean).join(', ')
 }
 
 export const TitanCard = memo(function TitanCard({
@@ -901,7 +919,7 @@ export const TitanCard = memo(function TitanCard({
                         ))}
                       </CardSection>
                     )}
-                    {card.launch?.dispatch && <div className="muted small"><RichText text={card.launch.dispatch} /></div>}
+                    {card.launch && <p className="muted small">{startedText({ card })}</p>}
                     {children}
                   </>
                 )}
