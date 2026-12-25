@@ -77,7 +77,15 @@ interface Pointer {
   prefixBytes: number
 }
 
-const knownLines = new Map<string, Map<string, string>>()
+type History = unknown[] | Record<string, unknown>
+
+interface KnownHistory {
+  lines: Map<string, string>
+  // What the lines were written from: an item that is the same object in it is already in the file.
+  value?: Record<string, unknown>
+}
+
+const knownLines = new Map<string, KnownHistory>()
 
 function loadLines({
   path,
@@ -172,23 +180,26 @@ function repairHistoryTail({ path }: { path: string }): void {
 
 function appendChangedHistory({
   path,
-  entries,
-  list,
+  history,
 }: {
   path: string
-  entries: [string | number, unknown][]
-  list: boolean
+  history: History
 }): void {
   repairHistoryTail({ path })
-  let known = knownLines.get(path)
+  const written: KnownHistory = knownLines.get(path) ?? { lines: loadLines({ path }) }
+  const {
+    lines: known,
+    value: before,
+  } = written
+  const value = history as Record<string, unknown>
 
-  if (!known) {
-    known = loadLines({ path })
-    knownLines.set(
-      path,
-      known,
-    )
+  if (before === value) {
+    return
   }
+
+  const entries: [string | number, unknown][] = Array.isArray(history)
+    ? [...history.entries()]
+    : Object.entries(history)
 
   let text = ''
   const changed = new Map<string, string>()
@@ -197,6 +208,13 @@ function appendChangedHistory({
     key,
     item,
   ] of entries) {
+    if (before && Object.is(
+      before[key],
+      item,
+    )) {
+      continue
+    }
+
     const json = JSON.stringify(item)
 
     if (known.get(String(key)) !== json) {
@@ -211,8 +229,10 @@ function appendChangedHistory({
     }
   }
 
-  const present = new Set(entries.map(([key]) => String(key)))
-  const removed = list ? [] : [...known.keys()].filter(key => !present.has(key))
+  const removed = Array.isArray(history) ? [] : [...known.keys()].filter(key => !Object.hasOwn(
+    history,
+    key,
+  ))
 
   for (const key of removed) {
     text += `${JSON.stringify([key])}\n`
@@ -239,30 +259,47 @@ function appendChangedHistory({
         json,
       )
     }
-
-    knownLines.set(
-      path,
-      known,
-    )
   }
+
+  knownLines.set(
+    path,
+    {
+      lines: known,
+      value,
+    },
+  )
 }
 
-const parentOf = ({
+// Copies the objects on the way to the last key, so it can be replaced without changing the saved state.
+function ownParent({
   root,
   path,
+  copied,
 }: {
   root: Record<string, unknown>
   path: string[]
-}) => path.slice(
-  0,
-  -1,
-).reduce<Record<string, unknown> | undefined>(
-  (
-    node,
-    key,
-  ) => node?.[key] as Record<string, unknown> | undefined,
-  root,
-)
+  copied: Set<unknown>
+}): Record<string, unknown> | undefined {
+  let node = root
+
+  for (const key of path.slice(
+    0,
+    -1,
+  )) {
+    const child = node[key] as Record<string, unknown> | undefined
+
+    if (!child) {
+      return undefined
+    }
+
+    const own = copied.has(child) ? child : { ...child }
+    copied.add(own)
+    node[key] = own
+    node = own
+  }
+
+  return node
+}
 
 function separateHistory({
   state,
@@ -273,16 +310,18 @@ function separateHistory({
   rules: Rule[]
   dir: string
 }): Record<string, unknown> {
-  const slim = structuredClone(state)
+  const slim = { ...state }
+  const copied = new Set<unknown>()
   const histories: Record<string, Pointer> = {}
 
   for (const {
     path,
     keepInState,
   } of rules) {
-    const parent = parentOf({
+    const parent = ownParent({
       root: slim,
       path,
+      copied,
     })
     const last = path.at(-1)
 
@@ -290,7 +329,7 @@ function separateHistory({
       continue
     }
 
-    const value = parent?.[last]
+    const value = parent?.[last] as History | undefined
 
     if (!parent || !value) {
       continue
@@ -299,37 +338,28 @@ function separateHistory({
     const name = path.join('.')
     const file = `${name}.jsonl`
     const list = Array.isArray(value)
-    const entries: [string | number, unknown][] = list
-      ? value.map((
-        item,
-        index,
-      ) => [
-        index,
-        item,
-      ])
-      : Object.entries(value)
+    const { length: count } = Array.isArray(value) ? value : Object.keys(value)
 
     const historyPath = join(
       dir,
       file,
     )
 
-    if (!entries.length && (list || !existsSync(historyPath))) {
+    if (!count && (list || !existsSync(historyPath))) {
       continue
     }
 
     appendChangedHistory({
       path: historyPath,
-      entries,
-      list,
+      history: value,
     })
 
-    if (!entries.length) {
+    if (!count) {
       continue
     }
 
     histories[name] = {
-      count: entries.length,
+      count,
       file,
       prefixBytes: statSync(historyPath).size,
     }
