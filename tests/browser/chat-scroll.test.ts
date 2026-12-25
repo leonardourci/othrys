@@ -41,6 +41,7 @@ const STATUS_CHANGE_STEPS = 15
 const LONG_DAY_ROUNDS = 12
 const TURNS_PER_ROUND = 30
 const ROUNDS_PAST_LETTING_GO = 6
+const ROUNDS_TO_LET_GO = 2
 const LEVEL_RATIO = 1.3
 const ROWS_READ_BACK = 100
 
@@ -1355,7 +1356,7 @@ test(
       session,
       chat,
       from: TURNS_PER_ROUND * (ROUNDS_PAST_LETTING_GO + 1),
-      rounds: 1,
+      rounds: ROUNDS_TO_LET_GO,
     })
     await expect.poll(() => commented.count()).toBe(0)
   },
@@ -1429,7 +1430,7 @@ test(
       session: worker,
       chat,
       from: TURNS_PER_ROUND * ROUNDS_PAST_LETTING_GO,
-      rounds: 1,
+      rounds: ROUNDS_TO_LET_GO,
     })
     await expect.poll(() => row.evaluate(element => element.isConnected)).toBe(false)
   },
