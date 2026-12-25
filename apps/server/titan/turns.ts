@@ -83,6 +83,11 @@ function conversationContext({
 }
 
 // Titan's turns: admitting and starting one, the context its session opens with, and what Titan's live session does as a turn starts, finishes or ends.
+interface ReadReport {
+  session: string
+  at: string
+}
+
 export function createTitanTurns({
   titanId,
   live,
@@ -225,6 +230,26 @@ export function createTitanTurns({
     }
 
     contextPresented.add(note.id)
+  }
+
+  const reportsRead = new Map<string, ReadReport>()
+  const reportsInTurn = new Map<string, ReadReport>()
+
+  const reportsStillInContext = ({
+    state,
+    session,
+  }: {
+    state: TitanState
+    session: string
+  }): Set<string> => {
+    const operations = state.cards[TITAN_CARD]?.compaction?.operations ?? []
+    const compactions = operations.filter(operation => operation.state === 'done')
+      .map(operation => operation.endedAt ?? operation.startedAt)
+
+    return new Set([...reportsRead].filter(([
+      , report,
+    ]) => report.session === session && compactions.every(compacted => compacted < report.at))
+      .map(([id]) => id))
   }
 
   const helperBatchesPresented = new Set<string>()
@@ -1126,8 +1151,17 @@ export function createTitanTurns({
           note.helper && !note.shown && isUpdate({ note }))
         const turnPending = continuingTurn ? joinedNotes : pendingNotes
         const notes = compacting ? [] : turnPending
-        const context = contextNoteBlock({
+        const session = sessionId({ agent: claimed.agent })
+        const given = turnNotes({
           notes,
+          state: contextState,
+          read: reportsStillInContext({
+            state: contextState,
+            session,
+          }),
+        })
+        const context = contextNoteBlock({
+          given,
           records: recordContext({ titanId }),
           state: contextState,
         })
@@ -1135,10 +1169,17 @@ export function createTitanTurns({
           updates,
           context: asides,
           routine,
-        } = turnNotes({
-          notes,
-          state: contextState,
-        })
+        } = given
+
+        for (const id of given.inFull) {
+          reportsInTurn.set(
+            id,
+            {
+              session,
+              at: at(),
+            },
+          )
+        }
 
         for (const note of [
           ...updates,
@@ -1363,6 +1404,20 @@ export function createTitanTurns({
         }
       }
 
+      if (!failed) {
+        for (const [
+          id,
+          report,
+        ] of reportsInTurn) {
+          reportsRead.set(
+            id,
+            report,
+          )
+        }
+      }
+
+      reportsInTurn.clear()
+
       if (contextPresented.size > 0) {
         applyDecision({
           writer,
@@ -1415,6 +1470,7 @@ export function createTitanTurns({
     run: async () => {
       const ids = [...contextPresented]
       contextPresented.clear()
+      reportsInTurn.clear()
 
       if (ids.length) {
         turnOutcome({ failed: true })

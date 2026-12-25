@@ -896,7 +896,7 @@ if (branch === 'iris/target') {
         'no',
       ],
     })
-    await othrys.start()
+    await (await othrys.start()).open({ id: titan.id })
     await titan.task({ key: sourceId })
     expect(readFileSync(
       kept,
@@ -933,7 +933,7 @@ if (branch === 'iris/target') {
       error: expect.stringContaining('unresolved handoff'),
     })
     expect(existsSync(cwd)).toBe(true)
-    await othrys.restart()
+    await othrys.restart({ restored: titan })
     const source = (await titan.owner({
       args: [
         'task',
@@ -998,7 +998,7 @@ if (branch === 'iris/target') {
       committedWork,
       'keep committed-checkout work',
     )
-    await othrys.start()
+    await (await othrys.start()).open({ id: titan.id })
     expect((await titan.ownerRefused({
       args: [
         'reply',
@@ -1053,7 +1053,10 @@ if (branch === 'iris/target') {
       'utf8',
     )).toBe('keep committed-checkout work')
     rmSync(committedWork)
-    await othrys.restart({ queueDelay: HANDOFF_QUEUE_DELAY_MS })
+    await othrys.restart({
+      queueDelay: HANDOFF_QUEUE_DELAY_MS,
+      restored: titan,
+    })
     const committedTarget = (await titan.owner({
       args: [
         'task',

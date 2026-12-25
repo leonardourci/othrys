@@ -18,7 +18,7 @@ import type { Presence } from './presence.ts'
 import type { HostedSession, Provider } from './provider.ts'
 import { mainAnswers, sessionCommand } from './session-seam.ts'
 import { DEFAULT_PROVIDER, PROVIDERS, harnessOf, knownProvider } from './providers.ts'
-import { sessionId, withoutInterrupted } from './session-attachments.ts'
+import { sessionId, withoutInterrupted, replacedSessionEventId } from './session-attachments.ts'
 import { decideSession } from './sessions.ts'
 import { freeTask } from './start.ts'
 import { titanEvent } from '#titan/titan.ts'
@@ -485,7 +485,7 @@ export function createWorkerStarts({
               task: null,
               meta: {
                 ...meta,
-                id: `${id}:detach`,
+                id: replacedSessionEventId({ start: id }),
               },
             }),
           })

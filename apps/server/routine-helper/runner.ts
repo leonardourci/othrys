@@ -537,7 +537,7 @@ export function createRoutineHelper({
       const state = loadTitan({ titanId }).state
 
       if (!canRun()) {
-        return
+        throw new Error('Helper turn was stopped')
       }
 
       const current = await configuredAgent({ state })
