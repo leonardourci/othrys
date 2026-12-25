@@ -60,7 +60,7 @@ Folders are moving to one folder per program in `apps/`. When a path from an old
 | `apps/server/chat/` | Titan chat capture from open pages, startup recovery from events and transcripts, the log writer, pager and `titan chat` command |
 | `apps/server/machines/` | the owner's machines: `machines.service.ts` reads each one from the `othrys-vitals` on it, and finds, adds and names them; it saves only their addresses, in `settings.json` |
 | `apps/server/memory/` | the Markdown memory files under the home (owner, polis, Titan and project) and the owner's polis |
-| `apps/server/documents/` | the shared `documents/` folder, its header template and the migration from `research/` |
+| `apps/server/documents/` | the shared `documents/` folder, its header template, an HTML document as a page in the locked frame of a drawing, with its packed pages kept in `runtime/document-pages/`, and the migration from `research/` |
 | `apps/server/drawings/` | drawings on a task: packing a page with `lavish-axi export`, its versions in the task's folder, the `drawing` command and the locked address each version opens at |
 | `apps/server/programs/` | programs Othrys starts as processes of their own, such as the voice server: `programs.service.ts` starts one, finds it again after a restart, follows its events, replaces it when its file changed and stops it |
 | `apps/server/projects/` | attached projects, their identity and refresh, disposable copies and their Git helpers |

@@ -87,7 +87,22 @@ export const IN_THE_PAGE = `<script>
 
   // A page made for Lavish switches Play / Comment with this key.
   addEventListener('keydown', event => { if (event.key === 'i' && (event.metaKey || event.ctrlKey)) tell({ othrysToggle: true }) })
-  addEventListener('scroll', () => tell({ othrysScroll: { x: scrollX, y: scrollY } }), { passive: true })
+  const topOf = element => element.getBoundingClientRect().top
+  const staysPut = element => {
+    for (let at = element; at; at = at.parentElement) if (['fixed', 'sticky'].includes(getComputedStyle(at).position)) return true
+    return false
+  }
+  const firstInView = () => {
+    for (let y = 8; y < innerHeight; y += 12) {
+      const element = placeAt({ clientX: innerWidth / 2, clientY: y })
+      if (element.getBoundingClientRect().height < innerHeight && !staysPut(element)) return element
+    }
+    return document.body
+  }
+  addEventListener('scroll', () => {
+    const element = firstInView()
+    tell({ othrysScroll: { x: scrollX, y: scrollY, selector: pathTo(element).slice(0, 600), top: topOf(element) } })
+  }, { passive: true })
   addEventListener('resize', draw)
   new ResizeObserver(draw).observe(document.documentElement)
   addEventListener('message', ({ source, data }) => {
@@ -99,7 +114,13 @@ export const IN_THE_PAGE = `<script>
     document.documentElement.style.colorScheme = base.scheme
     document.documentElement.style.cursor = commenting ? 'crosshair' : ''
     draw()
-    if (base.scrollTo) scrollTo(base.scrollTo.x, base.scrollTo.y)
+    if (base.scrollTo) {
+      const { x, y, selector, top } = base.scrollTo
+      const seen = selector && find(selector)
+      scrollTo({ left: x, top: y, behavior: 'instant' })
+      if (seen) scrollBy({ top: topOf(seen) - top, behavior: 'instant' })
+      tell({ othrysPlaced: true })
+    }
     const shown = base.reveal && find(base.reveal)
     const root = document.documentElement
     if (!commenting) root.style.minHeight = ''
