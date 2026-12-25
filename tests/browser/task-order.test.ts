@@ -322,3 +322,71 @@ test(
     expect(await review.locator('.activity-needs-you').isVisible()).toBe(true)
   },
 )
+
+test(
+  'the tag of a dragged task stays inside the window, and the project below keeps its name',
+  async () => {
+    const titan = await othrys.titan()
+
+    for (const key of [
+      'target',
+      'dragged',
+    ]) {
+      await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--key',
+          key,
+          '--title',
+          key,
+          '--no-start',
+        ],
+      })
+    }
+
+    const { keys } = loadTitan({ titanId: titan.id }).state
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: {
+        width: 1000,
+        height: 900,
+      },
+      reducedMotion: true,
+    })
+    const cardOf = ({ key }: { key: string }) => page.locator(`[data-task="${keys[key]}"]`)
+    const boundsOf = async ({ key }: { key: string }) => (await cardOf({ key }).boundingBox())!
+    await cardOf({ key: 'dragged' }).waitFor()
+    const dragged = await boundsOf({ key: 'dragged' })
+    const target = await boundsOf({ key: 'target' })
+    const name = page.locator(`[data-titan-workspace="${titan.id}"] [data-column-heading="ideas"]`)
+
+    await page.mouse.move(
+      dragged.x + 20,
+      dragged.y + 16,
+    )
+    await page.mouse.down()
+    await page.mouse.move(
+      dragged.x + 35,
+      dragged.y + 16,
+    )
+    await page.mouse.move(
+      target.x + target.width - 12,
+      target.y + target.height / 2,
+      { steps: 8 },
+    )
+    const tag = page.locator('[data-drag-nest-hint]')
+    await tag.waitFor()
+    const card = (await page.locator('[data-drag-preview]').boundingBox())!
+    expect(card.x + card.width).toBeGreaterThan(1000)
+    await expect.poll(async () => {
+      const shown = (await tag.boundingBox())!
+
+      return shown.x + shown.width
+    }).toBeLessThanOrEqual(1000)
+    expect(await name.innerText()).toBe('Ideas')
+    expect(await name.isVisible()).toBe(true)
+    await page.mouse.up()
+  },
+)
