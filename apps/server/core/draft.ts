@@ -5,7 +5,7 @@ interface Unwrapped {
   child({ key }: { key: string }): unknown
 }
 
-// Finds entries of a large record without drafting each one. `value` is only for reading: write through the record.
+// KEEP: `value` is only for reading; write through the record, or the change is lost.
 export function keysWhere<Value>({
   record,
   matches,
@@ -107,8 +107,9 @@ export function draft<T extends object>({
                   key,
                 )
 
-                // A child drafted before may hold changes that only its proxy shows.
-                return child && typeof child === 'object' ? branches.get(child)?.proxy ?? child : child
+                const draftedBefore = child && typeof child === 'object' ? branches.get(child)?.proxy : undefined
+
+                return draftedBefore ?? child
               },
             } satisfies Unwrapped
           }

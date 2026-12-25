@@ -81,8 +81,7 @@ type History = unknown[] | Record<string, unknown>
 
 interface KnownHistory {
   lines: Map<string, string>
-  // What the lines were written from: an item that is the same object in it is already in the file.
-  value?: Record<string, unknown>
+  writtenFrom?: Record<string, unknown>
 }
 
 const knownLines = new Map<string, KnownHistory>()
@@ -189,7 +188,7 @@ function appendChangedHistory({
   const written: KnownHistory = knownLines.get(path) ?? { lines: loadLines({ path }) }
   const {
     lines: known,
-    value: before,
+    writtenFrom: before,
   } = written
   const value = history as Record<string, unknown>
 
@@ -265,13 +264,12 @@ function appendChangedHistory({
     path,
     {
       lines: known,
-      value,
+      writtenFrom: value,
     },
   )
 }
 
-// Copies the objects on the way to the last key, so it can be replaced without changing the saved state.
-function ownParent({
+function copyPathToParent({
   root,
   path,
   copied = new Set(),
@@ -318,7 +316,7 @@ function separateHistory({
     path,
     keepInState,
   } of rules) {
-    const parent = ownParent({
+    const parent = copyPathToParent({
       root: slim,
       path,
       copied,
@@ -731,7 +729,7 @@ function restoreSavedHistory({
       prefixBytes,
     })
     const path = name.split('.')
-    const parent = ownParent({
+    const parent = copyPathToParent({
       root: state as Record<string, unknown>,
       path,
     })
