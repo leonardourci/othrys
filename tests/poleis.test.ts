@@ -52,6 +52,59 @@ test(
 )
 
 test(
+  'a new home names in its polis the accounts its agents start on, and still starts them once a folder is saved there',
+  async () => {
+    settingsKeptAfter()
+    editSettings({
+      change: ({ document }) => {
+        const settings: Partial<typeof document> = document
+        delete settings.poleis
+        delete settings.dispatch
+        document.accounts = {}
+        delete document.titans[titan.id]!.polis
+      },
+    })
+    const { accounts } = await titan.owner({
+      args: [
+        'account',
+        'list',
+      ],
+    }) as { accounts: Record<string, { provider: string }> }
+    const claude = Object.keys(accounts)
+      .filter(name => accounts[name]!.provider === 'claude')
+    await until({
+      what: 'the page to show the accounts in use',
+      check: () => claude.every(name =>
+        othrys.home().settings.settings.poleis.shared?.accounts.includes(name)),
+    })
+    const folder = titan.folder({ name: 'new-home' })
+    await titan.owner({
+      args: [
+        'polis',
+        '--name',
+        'shared',
+        '--folders',
+        folder,
+      ],
+    })
+    await created({
+      key: 'new-home',
+      folder,
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        'new-home',
+        '--harness',
+        'claude',
+      ],
+    })
+    expect((await titan.agent({ cwd: folder })).provider).toBe('claude')
+  },
+)
+
+test(
   'a suggested polis name is unused after the city names are taken',
   () => {
     const names = [

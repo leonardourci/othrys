@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { sameProjectPath } from '#projects/identity.ts'
 import { agentAccounts, type SettingsDocument } from '#settings/file.ts'
 import { within } from '#store/paths.ts'
-import { defaultLogin, loginFolder, type Account, type Harness } from '#workers/dispatch-config.ts'
+import { defaultLogin, loginFolder, templateAccounts, type Account, type Harness } from '#workers/dispatch-config.ts'
 import { fallbackAccount, HARNESSES } from '#workers/providers.ts'
 import { realFolder } from './folders.ts'
 import { DEFAULT_POLIS } from '#memory/owner-polis.ts'
@@ -412,8 +412,17 @@ export function withPoleis<Document extends OldSettings>({
   return next
 }
 
+const withAccountsInUse = ({ document }: { document: SettingsDocument }): SettingsDocument =>
+  document.dispatch ? document : {
+    ...document,
+    accounts: {
+      ...templateAccounts().accounts,
+      ...document.accounts,
+    },
+  }
+
 export const withPoleisInUse = ({ document }: { document: SettingsDocument }): SettingsDocument =>
   Object.keys(document.poleis ?? {}).length ? document : {
     ...document,
-    ...poleisWithEveryAccount({ document }),
+    ...poleisWithEveryAccount({ document: withAccountsInUse({ document }) }),
   }
