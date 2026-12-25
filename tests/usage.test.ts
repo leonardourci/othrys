@@ -1158,6 +1158,68 @@ test(
   },
 )
 
+test(
+  'a helper turn\'s cost is counted once when the next turn writes to the same transcript',
+  async () => {
+    const dir = mkdtempSync(join(
+      tmpdir(),
+      'helper-next-turn-',
+    ))
+    onTestFinished(() => rmSync(
+      dir,
+      {
+        recursive: true,
+        force: true,
+      },
+    ))
+    const transcript = join(
+      dir,
+      'session.jsonl',
+    )
+    const reply = ({ id }: { id: string }) => `${assistant({
+      id,
+      usage: {
+        input_tokens: 1,
+        output_tokens: 1,
+      },
+    })}\n`
+    const lines = () => ledger().filter(line => line.transcript === transcript)
+    writeFileSync(
+      transcript,
+      reply({ id: 'first-turn' }),
+    )
+    queueSpend({
+      jobs: [
+        {
+          titan: 'helper-next-turn',
+          session: transcript,
+          provider: 'claude-code',
+          transcriptPath: transcript,
+          turnEnd: true,
+          helper: true,
+          cost: 0.5,
+        },
+      ],
+    })
+    await until({
+      what: 'the first turn in the ledger',
+      check: () => lines().length === 1,
+    })
+    appendFileSync(
+      transcript,
+      reply({ id: 'second-turn' }),
+    )
+    await until({
+      what: 'the second turn\'s first reply in the ledger',
+      check: () => lines().length === 2,
+    })
+    expect(lines().map(line => line.cost)).toEqual([
+      0.5,
+      undefined,
+    ])
+  },
+)
+
 const accountState = async ({
   titan,
   name,
