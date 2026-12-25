@@ -13,6 +13,11 @@ import { editSettings } from './setup/settings-file.ts'
 import { workerLine } from './setup/worker-log.ts'
 import { observedStatus } from '#web-tasks/observed-status.ts'
 
+const FIRST_ACCOUNTS = [
+  'claude:test',
+  'codex:test',
+]
+
 let app: Othrys
 beforeAll(async () => {
   app = await startOthrys()
@@ -33,6 +38,8 @@ afterEach(async () => {
       editSettings({
         change: ({ document }) => {
           document.global.quotaWarningPercent = 10
+          document.accounts = Object.fromEntries(Object.entries(document.accounts)
+            .filter(([name]) => FIRST_ACCOUNTS.includes(name)))
         },
       })
     },
@@ -280,6 +287,8 @@ test(
         'task',
         'start',
         'limited',
+        '--account',
+        'claude:test',
       ],
     })).code).toBe('OUT_OF_QUOTA')
     expect(loadTitan({ titanId: titan.id }).state.contextNotes?.filter(note => note.quotaAccount === 'claude:test')).toHaveLength(1)
@@ -3349,5 +3358,292 @@ test.each([
         folder,
       }),
     })
+  },
+)
+
+const SECOND_ACCOUNT = 'claude:second'
+
+function addSecondAccount({ titan }: { titan: Titan }) {
+  editSettings({
+    change: ({ document }) => {
+      document.accounts[SECOND_ACCOUNT] = {
+        provider: 'claude',
+        folder: titan.folder({ name: 'second-account' }),
+      }
+    },
+  })
+}
+
+async function stoppedByLimit({
+  titan,
+  key,
+  account = 'claude:test',
+  resetsAt = '2099-01-01T21:00:00Z',
+}: {
+  titan: Titan
+  key: string
+  account?: string
+  resetsAt?: string
+}) {
+  app.claude.plan({
+    titan: titan.id,
+    match: ({ text }) => text.includes(`Brief for ${key}`),
+    hold: true,
+    quota: {
+      status: 'rejected',
+      rateLimitType: 'five_hour',
+      resetsAt: Date.parse(resetsAt) / 1000,
+    },
+  })
+  const started = await startWorker({
+    titan,
+    key,
+    account,
+  })
+  await until({
+    what: `${key} to stop for the limit of ${account}`,
+    check: () => {
+      const { state } = loadTitan({ titanId: titan.id })
+      const card = Object.values(state.cards).find(saved => saved.key === key)
+
+      return started.worker.closed && state.accountWaits?.[account] && card?.interruptedWork
+    },
+  })
+
+  return started
+}
+
+const sendTo = ({
+  titan,
+  key,
+  account,
+  text,
+}: {
+  titan: Titan
+  key: string
+  account: string
+  text: string
+}) => titan.owner({
+  args: [
+    'task',
+    'send',
+    key,
+    '--harness',
+    'claude',
+    '--account',
+    account,
+    '--text',
+    text,
+  ],
+})
+
+const accountOf = ({
+  titan,
+  key,
+}: {
+  titan: Titan
+  key: string
+}) => {
+  const cards = Object.values(loadTitan({ titanId: titan.id }).state.cards)
+
+  return cards.find(card => card.key === key)?.agent?.account
+}
+
+const sessionsIn = ({ folder }: { folder: string }) =>
+  app.claude.sessions.filter(session => session.cwd === folder)
+
+test(
+  'a start that names an account with room moves a task its limit stopped, and the old account coming back wakes nothing',
+  async () => {
+    const clock = useFakeClock({
+      now: '2026-12-24T01:00:00Z',
+      dateOnly: true,
+    })
+    const titan = await app.titan()
+    addSecondAccount({ titan })
+    const {
+      worker,
+      folder,
+    } = await stoppedByLimit({
+      titan,
+      key: 'moved',
+      resetsAt: '2026-12-24T01:00:01Z',
+    })
+    await sendTo({
+      titan,
+      key: 'moved',
+      account: 'claude:test',
+      text: 'Also check the totals',
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        'moved',
+        '--harness',
+        'claude',
+        '--account',
+        SECOND_ACCOUNT,
+      ],
+    })
+    const heardByNext = () => sessionsIn({ folder })[1]?.received ?? []
+    await until({
+      what: 'the waiting message to reach the session on the second account',
+      check: () => heardByNext().some(text => text.includes('Also check the totals')),
+    })
+    expect(heardByNext()[0]).toContain(`Continue the work of the previous session "claude-code:${worker.id}".`)
+    expect(accountOf({
+      titan,
+      key: 'moved',
+    })).toBe(SECOND_ACCOUNT)
+
+    clock.set({ at: '2026-12-24T01:01:00Z' })
+    await until({
+      what: 'the first account to come back',
+      check: () => waits()['claude:test'] === undefined,
+    })
+    await sendTo({
+      titan,
+      key: 'moved',
+      account: SECOND_ACCOUNT,
+      text: 'Sent after the first account came back',
+    })
+    await until({
+      what: 'the last message',
+      check: () => heardByNext().some(text => text.includes('Sent after the first account came back')),
+    })
+    expect(heardByNext()).toHaveLength(3)
+    expect(sessionsIn({ folder })).toHaveLength(2)
+  },
+)
+
+test(
+  'a start that names an account that is out too says so and when it is back, and leaves the task as it was',
+  async () => {
+    const titan = await app.titan()
+    addSecondAccount({ titan })
+    const { folder } = await stoppedByLimit({
+      titan,
+      key: 'stays',
+    })
+    await stoppedByLimit({
+      titan,
+      key: 'spends-second',
+      account: SECOND_ACCOUNT,
+      resetsAt: '2099-02-02T09:00:00Z',
+    })
+    const refusal = await titan.ownerRefused({
+      args: [
+        'task',
+        'start',
+        'stays',
+        '--harness',
+        'claude',
+        '--account',
+        SECOND_ACCOUNT,
+      ],
+    })
+    expect(refusal.code).toBe('OUT_OF_QUOTA')
+    expect(refusal.error).toContain(`${SECOND_ACCOUNT} has 0% left`)
+    expect(refusal.error).toContain('resets 2099-02-02T09:00Z')
+    expect(sessionsIn({ folder })).toHaveLength(1)
+    expect(accountOf({
+      titan,
+      key: 'stays',
+    })).toBe('claude:test')
+  },
+)
+
+test(
+  'an owner pause still holds a stopped task whose start names an account with room',
+  async () => {
+    const titan = await app.titan()
+    addSecondAccount({ titan })
+    const { folder } = await stoppedByLimit({
+      titan,
+      key: 'paused-too',
+    })
+    const { id } = await titan.task({ key: 'paused-too' })
+    await titan.owner({
+      args: [
+        'pause',
+        '--task',
+        id,
+      ],
+    })
+    expect((await titan.ownerRefused({
+      args: [
+        'task',
+        'start',
+        'paused-too',
+        '--harness',
+        'claude',
+        '--account',
+        SECOND_ACCOUNT,
+      ],
+    })).code).toBe('PAUSED')
+    expect(sessionsIn({ folder })).toHaveLength(1)
+  },
+)
+
+test(
+  'a start by level moves a task its limit stopped to the next account of the level that has room',
+  async () => {
+    const titan = await app.titan()
+    addSecondAccount({ titan })
+    const { folder } = await stoppedByLimit({
+      titan,
+      key: 'by-level',
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        'by-level',
+        '--level',
+        'medium',
+      ],
+    })
+    await until({
+      what: 'a session on the next account',
+      check: () => sessionsIn({ folder }).length === 2,
+    })
+    expect(accountOf({
+      titan,
+      key: 'by-level',
+    })).toBe(SECOND_ACCOUNT)
+  },
+)
+
+test(
+  'a card message on another account takes the messages that wait for the spent account with it',
+  async () => {
+    const titan = await app.titan()
+    addSecondAccount({ titan })
+    const { folder } = await stoppedByLimit({
+      titan,
+      key: 'by-message',
+    })
+    await sendTo({
+      titan,
+      key: 'by-message',
+      account: 'claude:test',
+      text: 'Written while the account was out',
+    })
+    await sendTo({
+      titan,
+      key: 'by-message',
+      account: SECOND_ACCOUNT,
+      text: 'Go on with the second account',
+    })
+    const heardByNext = () => (sessionsIn({ folder })[1]?.received ?? []).join('\n')
+    await until({
+      what: 'both messages to reach the session on the second account',
+      check: () => heardByNext().includes('Go on with the second account'),
+    })
+    expect(heardByNext().indexOf('Written while the account was out')).toBeGreaterThanOrEqual(0)
+    expect(heardByNext().indexOf('Written while the account was out'))
+      .toBeLessThan(heardByNext().indexOf('Go on with the second account'))
+    expect(sessionsIn({ folder })).toHaveLength(2)
   },
 )

@@ -7,6 +7,7 @@ import type { PlanWindow } from './provider.ts'
 import { TitanError } from '#store/errors.ts'
 import type { DispatchRecord, StartOverride } from './model.ts'
 import { inPolis, outsidePolis, requireInPolis, type PolisLimit } from '#poleis/poleis.service.ts'
+import { accountOut } from './account-waits.ts'
 import { harnessAccounts } from './account-choice.ts'
 import { effortProblem, fallbackAccount, fitEffort, offered, ONE_MILLION } from './dispatch-check.ts'
 import { LEVELS, LEVELS_COMMAND, levelSetting, orderedModels, requireLevel, type LevelName } from './levels.ts'
@@ -813,7 +814,12 @@ async function chooseCandidate({
         })
       }
 
-      if (!override?.account && rows.some(scope => exhausted({ effective: scope }))) {
+      const out = rows.some(scope => exhausted({ effective: scope })) || accountOut({
+        account: key,
+        model,
+      })
+
+      if (!override?.account && out) {
         fallbacks.push({
           choice,
           warning: `${model ? `${key}/${model}` : key} reads as out of quota; started anyway`,

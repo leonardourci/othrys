@@ -227,6 +227,9 @@ const COMMAND_REGISTRY = {
   changelog: {
     scope: { reads: [''] },
   },
+  clean: {
+    scope: { reads: [''] },
+  },
   voice: {
     repeatable: true,
     scope: {
