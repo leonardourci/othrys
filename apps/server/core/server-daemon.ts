@@ -7,7 +7,7 @@ import { checkHeat, hotMachines, onHeatChange, readChartsAhead, tellRunsOfBefore
 import { isInstallPath, serveInstall } from '#machines/serve-install.ts'
 import { createVoiceService } from '#voice/service.ts'
 import { voiceRoute } from '#voice/routes.ts'
-import { activatePendingBuild } from '#upgrade/pending.ts'
+import { activatePendingBuild, reclaimInactiveBuilds } from '#upgrade/pending.ts'
 import { startStartup, startupPhase } from '#diagnostics/startup.ts'
 import { ensureHomeFormat } from '#store/home-format.ts'
 import { ensureDocumentsFolder } from '#documents/folder.ts'
@@ -1245,13 +1245,9 @@ export async function startServer({
     return (await mount({ id })).url
   }
 
-  titanRemoval.replace = async ({
-    titanId: replacedId,
-    polis,
-  }) => {
+  titanRemoval.replace = async ({ polis }) => {
     const freshId = await createTitan({
       name: '',
-      attempt: `replace-${replacedId}`,
       polis,
     })
     await open({ id: freshId })
@@ -1828,6 +1824,18 @@ export async function startServer({
         void tellRunsOfBefore()
         await startOver.promise
         await readChartsAhead()
+      }
+    },
+  })
+
+  background({
+    name: 'old build cleanup',
+    run: async () => {
+      if (!closed && options.upgradeRoot) {
+        await reclaimInactiveBuilds({
+          root: options.upgradeRoot,
+          stopped: () => closed,
+        })
       }
     },
   })

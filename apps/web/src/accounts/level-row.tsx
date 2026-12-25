@@ -9,27 +9,9 @@ import { SelectionMenu } from './account-model-picker.tsx'
 import { ModelPicker } from './model-menu.tsx'
 import { LEVEL_TEXT, LevelBars } from './level-bars.tsx'
 import { ModelChip, type ChipActions } from './model-chip.tsx'
-import { levelIn, type Levels } from './use-levels.ts'
+import { indexOfChip, levelIn, sameEntry, sameModel, type ChipPlace, type Levels } from './use-levels.ts'
 import { runOrder } from './run-order.ts'
 import { DraggableChip } from './chip-drag.tsx'
-
-interface Pair {
-  a: Candidate
-  b: Candidate
-}
-
-const sameModel = ({
-  a,
-  b,
-}: Pair) => a.harness === b.harness && a.model === b.model
-
-const sameEntry = ({
-  a,
-  b,
-}: Pair) => sameModel({
-  a,
-  b,
-}) && (a.account ?? '') === (b.account ?? '')
 
 const modelLine = ({ candidate }: { candidate: Candidate }): Candidate => ({
   harness: candidate.harness,
@@ -39,22 +21,44 @@ const modelLine = ({ candidate }: { candidate: Candidate }): Candidate => ({
 
 function chipActions({
   levels,
-  level,
-  index,
+  chip,
 }: {
   levels: Levels
-  level: LevelName
-  index: number
+  chip: ChipPlace
 }): ChipActions {
-  type Change = ({ models }: { models: Candidate[] }) => Candidate[]
+  type Change = ({
+    models,
+    index,
+  }: {
+    models: Candidate[]
+    index: number
+  }) => Candidate[]
   const edit = ({ change }: { change: Change }) => void levels.editModels({
-    level,
-    edit: change,
+    level: chip.level,
+    edit: ({ models }) => change({
+      models,
+      index: indexOfChip({
+        models,
+        chip,
+      }),
+    }),
+  })
+  const remove = () => edit({
+    change: ({
+      models,
+      index,
+    }) => models.filter((
+      _,
+      at,
+    ) => at !== index),
   })
 
   return {
     setAccount: ({ account }) => edit({
-      change: ({ models }) => models.map((
+      change: ({
+        models,
+        index,
+      }) => models.map((
         model,
         at,
       ) => at === index ? modelLine({
@@ -65,14 +69,20 @@ function chipActions({
       }) : model),
     }),
     move: ({ by }) => edit({
-      change: ({ models }) => {
+      change: ({
+        models,
+        index,
+      }) => {
         const next = [...models]
         const [moved] = next.splice(
           index,
           1,
         )
         next.splice(
-          index + by,
+          Math.max(
+            0,
+            index + by,
+          ),
           0,
           moved,
         )
@@ -80,49 +90,44 @@ function chipActions({
         return next
       },
     }),
-    remove: () => edit({
-      change: ({ models }) => models.filter((
-        _,
-        at,
-      ) => at !== index),
-    }),
+    remove,
     toggleLevel: ({ level: other }) => {
-      const document = levels.document
+      if (other === chip.level) {
+        remove()
+
+        return
+      }
+
+      const { document } = levels
 
       if (!document) {
         return
       }
 
-      const candidate = levelIn({
+      const isListed = ({ models }: { models: Candidate[] }) => models.some(model => sameModel({
+        a: model,
+        b: chip.model,
+      }))
+      const takesOut = isListed(levelIn({
         document,
-        level,
-      }).models[index]
-
-      if (other === level) {
-        edit({
-          change: ({ models }) => models.filter((
-            _,
-            at,
-          ) => at !== index),
-        })
-
-        return
-      }
+        level: other,
+      }))
 
       void levels.editModels({
         level: other,
-        edit: ({ models }) => models.some(model => sameModel({
-          a: model,
-          b: candidate,
-        }))
-          ? models.filter(model => !sameModel({
-            a: model,
-            b: candidate,
-          }))
-          : [
+        edit: ({ models }) => {
+          if (takesOut) {
+            return models.filter(model => !sameModel({
+              a: model,
+              b: chip.model,
+            }))
+          }
+
+          return isListed({ models }) ? models : [
             ...models,
-            modelLine({ candidate }),
-          ],
+            modelLine({ candidate: chip.model }),
+          ]
+        },
       })
     },
   }
@@ -248,15 +253,16 @@ export function LevelRow({
         ) => (
           <DraggableChip
             key={`${candidate.harness}:${candidate.model}:${candidate.account ?? ''}`}
-            id={`model:${level}:${index}`}
+            id={`model:${level}:${candidate.harness}:${candidate.model}:${candidate.account ?? ''}`}
             source={{
               kind: 'model',
               level,
               index,
+              model: candidate,
             }}
             target={{
               level,
-              index,
+              before: candidate,
             }}
           >
             <ModelChip
@@ -278,8 +284,11 @@ export function LevelRow({
               last={index === models.length - 1}
               actions={chipActions({
                 levels,
-                level,
-                index,
+                chip: {
+                  level,
+                  index,
+                  model: candidate,
+                },
               })}
             />
           </DraggableChip>

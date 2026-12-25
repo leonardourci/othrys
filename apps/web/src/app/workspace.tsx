@@ -1357,6 +1357,8 @@ export function TitanView({
                         <SortGroup id={`project-rows:${navigation.titanId}`} items={columns.map(column => column.id)}>
                           {columns.map(c => {
                             const items = c.cards
+                            const firstSibling = items.find(card =>
+                              card.parentId === creatingTask?.parent)
 
                             return (
                               <ProjectRow
@@ -1395,19 +1397,15 @@ export function TitanView({
                                         group={c.id}
                                         repositories={repositoryOptions.filter(option =>
                                           c.repositories.includes(option.value))}
-                                        before={items[0] && {
-                                          task: items[0].id,
+                                        before={firstSibling && {
+                                          task: firstSibling.id,
                                           repositories: c.repositories,
                                         }}
                                         command={command}
                                         connected={connected}
                                         notify={notify}
                                         close={() => setCreatingTask(null)}
-                                        savedCard={({ attempt }) => {
-                                          const card = state.cards[state.keys[`task:${attempt}`] ?? '']
-
-                                          return card?.updatedAt ? card : undefined
-                                        }}
+                                        savedCard={({ attempt }) => state.cards[state.keys[`task:${attempt}`] ?? '']}
                                         reopen={({ attempt }) => {
                                           const current = taskFormVersion.current
                                                   === creatingTask.version

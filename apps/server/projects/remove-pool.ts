@@ -109,6 +109,13 @@ export async function titanPool({ titanId }: { titanId: string }) {
   const state = loadTitan({ titanId }).state
   const attachedProjects = repoProjects({ projects: state.projects ?? [] })
   const copies = Object.values(state.cards).flatMap(card => card.copy ? [card.copy] : [])
+  const madeByCommand = titanIds({ includeRemoved: true })
+    .flatMap(id => Object.values(loadTitan({ titanId: id }).state.cards))
+    .flatMap(({ copy }) => copy?.via === 'command' ? [canonicalPath({ path: copy.path })] : [])
+  const kept = [
+    ...survivors,
+    ...madeByCommand,
+  ]
   const projects = new Set([
     ...attachedProjects.map(project => project.path),
     ...copies.map(copy => copy.project),
@@ -190,9 +197,9 @@ export async function titanPool({ titanId }: { titanId: string }) {
         })
       }
 
-      const survives = survivors.some(survivor => overlaps({
+      const survives = kept.some(path => overlaps({
         left: canonical,
-        right: survivor,
+        right: path,
       }))
 
       if (insideRoot && (insideFolder || !existsSync(path)) && !survives) {
