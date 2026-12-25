@@ -696,7 +696,11 @@ const homeWithTilde = () => {
   const kept = process.env.HOME
   process.env.HOME = dirname(othrysHome())
   onTestFinished(() => {
-    process.env.HOME = kept
+    if (kept === undefined) {
+      delete process.env.HOME
+    } else {
+      process.env.HOME = kept
+    }
   })
 
   return `~/${basename(othrysHome())}`

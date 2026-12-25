@@ -195,7 +195,9 @@ function paragraphPictures({
           end = to
         }
 
-        alone &&= NOTHING_ELSE.test(rest + text.slice(end))
+        if (!NOTHING_ELSE.test(rest + text.slice(end))) {
+          alone = false
+        }
       }
     }
   }
