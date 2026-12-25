@@ -6,7 +6,6 @@ import { join } from 'node:path'
 import { onTestFinished, vi } from 'vitest'
 import { readBody } from '#core/server-http.ts'
 
-// What the program itself answered, kept with its own tests.
 const recorded = ({ name }: { name: 'now' | 'points' | 'minutes' }) => JSON.parse(readFileSync(
   join(
     import.meta.dirname,
@@ -118,9 +117,7 @@ export async function fakeVitals({
   saysHeat = true,
 }: {
   history?: 'points' | 'minutes' | 'filled'
-  // Some computers do not say how hot they are.
   saysHeat?: boolean
-  // How long the filled history goes back; for years without it.
   watchedMs?: number
 } = {}) {
   const asked: string[] = []
