@@ -64,7 +64,6 @@ export interface TurnTiming {
   task?: string
 }
 
-// Leaves out a last line that is only the quiet reply. While text is streaming, a last line that may become it waits too.
 export function withoutQuietLine({ entry }: { entry: ThreadEntry }): ThreadEntry {
   if (entry.kind !== 'message' || !entry.role.startsWith('assistant')) {
     return entry
@@ -73,9 +72,11 @@ export function withoutQuietLine({ entry }: { entry: ThreadEntry }): ThreadEntry
   const text = entry.text.trimEnd()
   const lastLineStart = text.lastIndexOf('\n') + 1
   const lastLine = text.slice(lastLineStart).trim()
-  const quiet = entry.streaming ? QUIET_REPLY.startsWith(lastLine) : lastLine === QUIET_REPLY
+  const lastLineIsOrMayBecomeQuietReply = entry.streaming
+    ? QUIET_REPLY.startsWith(lastLine)
+    : lastLine === QUIET_REPLY
 
-  return quiet ? {
+  return lastLineIsOrMayBecomeQuietReply ? {
     ...entry,
     text: text.slice(
       0,
