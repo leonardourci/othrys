@@ -6060,6 +6060,51 @@ test(
 )
 
 test(
+  'a worker whose turn failed reads ended, also after a restart, and its task.json does not say it works',
+  async () => {
+    const titan = await othrys.titan()
+    const { task } = await createdTask({
+      titan,
+      key: 'failed-turn',
+    })
+    othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes(task),
+      claudeTurnError: 'API Error: 529 Overloaded',
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        task,
+        '--level',
+        'medium',
+      ],
+    })
+    const status = async () => (await titan.task({ key: task })).status
+    await until({
+      what: 'the failed turn to end the worker',
+      check: async () => await status() === 'ended',
+    })
+    const taskJson = () => JSON.parse(readFileSync(
+      join(
+        taskFolder({ task }),
+        'task.json',
+      ),
+      'utf8',
+    )).status
+    await until({
+      what: 'task.json to follow',
+      check: () => taskJson() === 'waiting',
+    })
+
+    await othrys.restart({ restored: titan })
+    expect(await status()).toBe('ended')
+    expect(taskJson()).toBe('waiting')
+  },
+)
+
+test(
   'a model no catalog lists starts with a warning on a named harness, and is refused only when no agent is named',
   async () => {
     const titan = await othrys.titan()

@@ -195,6 +195,8 @@ export interface Card {
   // The change that ended the session's last working turn.
   turnEndedSeq?: number
   turnEndedAt?: string
+  // The session's last working turn ended on an error or with its process, not by itself.
+  turnFailed?: true
   stoppedAt?: string
   agent?: AgentRef
   launch?: AgentLaunch

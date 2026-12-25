@@ -224,6 +224,7 @@ export interface AgentSession {
   turnStartedAt?: string
   turnEndedSeq?: number
   turnEndedAt?: string
+  turnFailed?: true
   id: string
   agent: AgentRef
   launch?: AgentLaunch

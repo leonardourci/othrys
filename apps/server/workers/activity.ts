@@ -4,6 +4,8 @@ import { rootSessionId } from './session-attachments.ts'
 
 export const REFUSED_TURN = 'hook:turn-refused:'
 
+export const failedTurn = ({ id }: { id: string }) => id.endsWith(':failed')
+
 export function findSessionsWithWorkingChild({
   sessions,
 }: {

@@ -4,7 +4,7 @@ import type { TitanEvent, TitanState } from '#core/model.ts'
 import { author, type NativeFact } from '#core/native-state.ts'
 import { STATE_KIND } from '#store/log.ts'
 import { projectPause } from '#pauses/gate.ts'
-import { findSessionsWithWorkingChild } from '#workers/activity.ts'
+import { failedTurn, findSessionsWithWorkingChild } from '#workers/activity.ts'
 import { cardStatus, neverStarted, type CardStatus } from './card-status.ts'
 import type { Card } from './model.ts'
 
@@ -55,11 +55,7 @@ const fromPerson = ({ event }: { event: TitanEvent }) => [
 ].includes(author({ actor: event.actor }))
 
 function needsYouReason({ card }: { card: Card }): string {
-  if (!card.needsYou) {
-    return 'Titan missed an update'
-  }
-
-  return card.needsYou.actor.startsWith('worker:') ? 'worker asked' : 'Titan asked'
+  return card.needsYou?.actor.startsWith('worker:') ? 'worker asked' : 'Titan asked'
 }
 
 function turnReason({
@@ -86,11 +82,11 @@ function turnReason({
     return PAUSED
   }
 
-  if (to === ENDED) {
-    return 'turn stopped'
+  if (failedTurn({ id: turn.id })) {
+    return 'turn failed'
   }
 
-  return turn.id.endsWith(':failed') ? 'turn failed' : 'turn ended'
+  return to === ENDED ? 'turn stopped' : 'turn ended'
 }
 
 function changeReason({
