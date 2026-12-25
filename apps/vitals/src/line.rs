@@ -73,6 +73,24 @@ pub struct Job {
 pub enum State {
     Waiting,
     Running,
+    /// Taken out by somebody; kept until whoever waits has heard it.
+    Removed,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+pub struct Change {
+    pub id: String,
+    #[serde(flatten)]
+    pub action: Action,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(tag = "action", rename_all = "camelCase")]
+pub enum Action {
+    StartNow,
+    ToFront,
+    MoveBefore { before: String },
+    Remove,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
@@ -114,6 +132,7 @@ pub struct Machine {
 #[derive(Debug)]
 pub enum Refusal {
     Wrong(&'static str),
+    NotWaiting,
     TooMany,
 }
 
@@ -216,6 +235,47 @@ impl WaitingLine {
         Ok(self.job(&id))
     }
 
+    /// Changes only what still waits. `who` goes into the log.
+    pub fn change(
+        &mut self,
+        change: &Change,
+        who: &'static str,
+        machine: impl FnOnce() -> Machine,
+        using: impl Fn(&str) -> Option<Using>,
+        now: DateTime<Utc>,
+        home: &Home,
+    ) -> Result<Shown, Refusal> {
+        let at = self.waits_at(&change.id)?;
+        let to = match &change.action {
+            Action::ToFront => 0,
+            Action::MoveBefore { before } => self.waits_at(before)?,
+            Action::StartNow | Action::Remove => at,
+        };
+        self.places[at]
+            .log(change.action.word())
+            .name(who)
+            .write(home);
+        match change.action {
+            Action::StartNow => self.start(at, "now", now, home),
+            Action::Remove => self.places[at].job.state = State::Removed,
+            Action::ToFront | Action::MoveBefore { .. } => {
+                let place = self.places.remove(at);
+                self.places.insert(to - usize::from(at < to), place);
+            }
+        }
+        self.is_changed = true;
+        self.decide(&machine(), using, now, home);
+        self.save(home);
+        Ok(self.shown())
+    }
+
+    fn waits_at(&self, id: &str) -> Result<usize, Refusal> {
+        self.places
+            .iter()
+            .position(|place| place.job.id == id && place.is(State::Waiting))
+            .ok_or(Refusal::NotWaiting)
+    }
+
     /// Whether a job of the line has this id; most runs never were in it.
     pub fn end(&mut self, id: &str) -> bool {
         let before = self.places.len();
@@ -287,11 +347,20 @@ impl WaitingLine {
     }
 
     fn job(&self, id: &str) -> Job {
-        let Shown {
-            running, waiting, ..
-        } = self.shown();
-        let mut jobs = running.into_iter().chain(waiting);
-        jobs.find(|job| job.id == id).expect("it has a place")
+        let mut waiting = self.shown().waiting.into_iter();
+        let others = || {
+            Some(
+                self.places
+                    .iter()
+                    .find(|place| place.job.id == id)?
+                    .job
+                    .clone(),
+            )
+        };
+        waiting
+            .find(|job| job.id == id)
+            .or_else(others)
+            .expect("it has a place")
     }
 
     fn join(&mut self, asked: Asked, needs: Needs, machine: &Machine, now: DateTime<Utc>) -> usize {
@@ -480,7 +549,7 @@ impl Place {
 
     /// Its process lives but no longer asks: it started by itself while nobody answered.
     fn is_silent(&mut self) -> bool {
-        if !self.is(State::Waiting) {
+        if self.is(State::Running) {
             return false;
         }
         self.looks += 1;
@@ -511,6 +580,17 @@ impl Place {
         Line::info(LOGGED_AS)
             .action(action)
             .correlation_id(&self.job.id)
+    }
+}
+
+impl Action {
+    fn word(&self) -> &'static str {
+        match self {
+            Self::StartNow => "start_now",
+            Self::ToFront => "to_front",
+            Self::MoveBefore { .. } => "move_before",
+            Self::Remove => "remove",
+        }
     }
 }
 
@@ -639,6 +719,7 @@ impl fmt::Display for Refusal {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Wrong(why) => out.write_str(why),
+            Self::NotWaiting => out.write_str("No job with this id waits in the line."),
             Self::TooMany => write!(out, "{MOST_JOBS} jobs are in the line already."),
         }
     }

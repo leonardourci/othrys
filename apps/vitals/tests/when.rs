@@ -336,6 +336,45 @@ fn while_vitals_is_away_for_long_the_first_starts_alone_and_the_rest_come_back()
 }
 
 #[test]
+fn the_commands_change_who_is_next_and_a_removed_job_runs_nothing() {
+    let computer = Computer::watched();
+    let jobs = ["first", "second", "third", "fourth"].map(|name| {
+        let job = computer.start(name, &ALONE);
+        computer.until_noted("start first");
+        job
+    });
+    let port = computer.port.to_string();
+    let id = |place: usize| {
+        let id = &computer.line()["waiting"][place]["id"];
+        id.as_str().unwrap().to_owned()
+    };
+    let change = |args: &[&str]| {
+        let args = [&["line", "--port", &port], args].concat();
+        computer.vitals(&args).output().unwrap()
+    };
+    let (second, fourth) = (id(0), id(2));
+    assert!(change(&["before", &fourth, &second]).status.success());
+    assert!(change(&["remove", &second]).status.success());
+    assert_eq!(names(&computer.line()["waiting"]), ["fourth", "third"]);
+    assert!(change(&["front", &id(1)]).status.success());
+    let refused = change(&["front", "nobody"]);
+    assert_eq!(refused.status.code(), Some(2));
+    assert_eq!(refused.stderr, b"No job with this id waits in the line.\n");
+    assert!(change(&["start", &fourth]).status.success());
+    computer.until_noted("start fourth");
+
+    let [first, second, third, fourth] = jobs;
+    let (code, said) = finish(second);
+    assert_eq!(code, Some(75));
+    assert!(said.contains("nothing ran"), "{said}");
+    computer.let_go("all");
+    for job in [first, third, fourth] {
+        assert_eq!(finish(job).0, Some(0));
+    }
+    assert!(!computer.notes().contains(&"start second".to_owned()));
+}
+
+#[test]
 fn without_vitals_a_job_starts_by_itself_with_one_line_about_it() {
     let mut computer = Computer::watched();
     computer.kill_vitals();

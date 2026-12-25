@@ -2,7 +2,9 @@ use chrono::{DateTime, TimeDelta, Utc};
 use othrys_vitals::{
     history::CoresUsed,
     home::Home,
-    line::{Alone, Asked, Job, Machine, Needs, Refusal, State, WaitingLine, WaitsFor},
+    line::{
+        Action, Alone, Asked, Change, Job, Machine, Needs, Refusal, State, WaitingLine, WaitsFor,
+    },
     log,
     processes::{Process, Processes},
     reading::Space,
@@ -126,6 +128,19 @@ impl Computer {
     fn end(&mut self, id: &str) {
         assert!(self.line.end(id));
         self.look();
+    }
+
+    fn change(&mut self, id: &str, action: Action) -> Result<(), Refusal> {
+        let (home, machine) = (self.home(), self.machine());
+        let change = Change {
+            id: id.to_owned(),
+            action,
+        };
+        let using = |id: &str| self.using.get(id).copied();
+        let who = "this_computer";
+        self.line
+            .change(&change, who, || machine, using, self.now, &home)
+            .map(drop)
     }
 
     fn uses(&mut self, id: &str, cores: f64, gigabytes: u64) {
@@ -544,4 +559,80 @@ fn a_call_that_makes_no_sense_is_refused() {
         assert!(matches!(refused, Err(Refusal::Wrong(_))), "{refused:?}");
     }
     assert!(computer.line.is_empty());
+}
+
+fn four_with_one_running() -> Computer {
+    let mut computer = Computer::new();
+    for id in ["a", "b", "c", "d"] {
+        computer.ask(asked(id, 4.0, 20));
+    }
+    computer
+}
+
+fn before(other: &str) -> Action {
+    Action::MoveBefore {
+        before: other.to_owned(),
+    }
+}
+
+#[test]
+fn a_waiting_job_can_be_moved_and_the_new_order_outlives_a_restart() {
+    let mut computer = four_with_one_running();
+    computer.change("d", Action::ToFront).unwrap();
+    assert_eq!(computer.waiting(), ["d", "b", "c"]);
+    computer.change("d", before("c")).unwrap();
+    assert_eq!(computer.waiting(), ["b", "d", "c"]);
+    computer.change("c", before("d")).unwrap();
+    assert_eq!(computer.waiting(), ["b", "c", "d"]);
+    computer.change("c", before("c")).unwrap();
+    computer.change("c", Action::ToFront).unwrap();
+    computer.line = WaitingLine::open(&computer.home());
+    computer.looks(1);
+    assert_eq!(computer.waiting(), ["c", "b", "d"]);
+    computer.end("a");
+    assert_eq!(computer.running(), ["c"]);
+}
+
+#[test]
+fn moving_a_job_while_the_first_one_starts_loses_nobody() {
+    let mut computer = four_with_one_running();
+    assert!(computer.line.end("a"));
+    computer.change("d", Action::ToFront).unwrap();
+    assert_eq!(computer.running(), ["d"]);
+    assert!(matches!(
+        computer.change("d", Action::ToFront),
+        Err(Refusal::NotWaiting)
+    ));
+    assert!(matches!(
+        computer.change("b", before("d")),
+        Err(Refusal::NotWaiting)
+    ));
+    computer.end("d");
+    computer.end("b");
+    assert_eq!(computer.running(), ["c"]);
+}
+
+#[test]
+fn start_now_needs_no_room() {
+    let mut computer = four_with_one_running();
+    computer.change("c", Action::StartNow).unwrap();
+    assert_eq!(computer.running(), ["a", "c"]);
+    assert_eq!(computer.waiting(), ["b", "d"]);
+}
+
+#[test]
+fn a_removed_job_hears_it_and_holds_nobody_back() {
+    let mut computer = four_with_one_running();
+    computer.change("b", Action::Remove).unwrap();
+    assert_eq!(computer.waiting(), ["c", "d"]);
+    computer.line = WaitingLine::open(&computer.home());
+    assert_eq!(computer.ask(asked("b", 4.0, 20)).state, State::Removed);
+    computer.end("a");
+    assert_eq!(computer.running(), ["c"]);
+    let said = ["remove", "this_computer", "b"].map(str::to_owned);
+    assert!(computer.log().contains(&said));
+    assert!(matches!(
+        computer.change("b", Action::StartNow),
+        Err(Refusal::NotWaiting)
+    ));
 }

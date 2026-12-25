@@ -12,6 +12,7 @@ othrys-vitals run -- ./gradlew assemble            # run a command and keep what
 othrys-vitals runs                                 # what ran, how long and what it used
 othrys-vitals when --memory 6G -- pnpm test        # wait until that much is free, then run it
 othrys-vitals line                                 # what runs from the line, what waits and what for
+othrys-vitals line front <id>                      # move a waiting job; also start, before and remove
 othrys-vitals name "Homelab"                       # the name shown for this computer
 othrys-vitals serve                                # watch, keep the history and answer over HTTP
 othrys-vitals install                              # start it now and at every login
@@ -105,6 +106,20 @@ The command is a child of `when`, with its output and its exit code, and is kept
 
 **Order.** A later job starts earlier only when it fits and those before it do not, and nobody is passed more than five times.
 
+**Change it.** Everything works on a job that still waits:
+
+| Command | `action` for `PUT /v1/line` | What it does |
+| --- | --- | --- |
+| `line start <id>` | `startNow` | starts it whether there is room or not |
+| `line front <id>` | `toFront` | moves it to the front |
+| `line before <id> <other id>` | `moveBefore`, with the other id in `before` | moves it before another waiting job |
+| `line remove <id>` | `remove` | takes it out. Its command does not run, and its `when` says so and ends with 75 |
+
+```sh
+curl -X PUT -H "Content-Type: application/json" http://127.0.0.1:4748/v1/line \
+  -d '{"id": "run-5377-1766635900000", "action": "toFront"}'
+```
+
 **The line delays work; it never forbids it.**
 
 | When | What happens |
@@ -125,7 +140,7 @@ Another program can use the line without `when`: send the job to `POST /v1/line`
 | `pid` | the process that waits. When it is gone, so is its place |
 | `cores`, `memoryBytes`, `diskBytes` | what it needs. The disk is the one with your home folder, and its promise counts until the job ends |
 | `now` | `true` starts it at once |
-| `state` | `waiting` or `running` |
+| `state` | `waiting` or `running`; `removed` when somebody took it out, so its work must not start |
 | `since`, `start` | when it came and when it could start |
 | `position` | its place among those that wait, from 1 |
 | `waitsFor` | `memory`, `cores`, `disk` or `turn` |
@@ -208,6 +223,7 @@ What the computer does not say is `null`. A later version may add fields. Renami
 | `POST /v1/runs` | takes one call about a run and answers the run |
 | `GET /v1/line` | `running` and `waiting` jobs of the line in their order, and `stuckSince` |
 | `POST /v1/line` | takes a job that wants to start and answers how it stands |
+| `PUT /v1/line` | changes a waiting job and answers the line |
 | `PUT /v1/name` | takes `{"name": "Homelab"}` and answers `name` and `computer`; `null` or an empty name goes back to the computer's own |
 
 ```sh
@@ -226,7 +242,7 @@ The program listens on its own computer only. To reach it from your other comput
 tailscale serve --bg --https=4748 4748
 ```
 
-**Who can do what.** There is no password. Every program on the computer can read and rename. Once you pass the port on, so can everybody your tailnet lets reach that port, which your Tailscale access rules decide. From another computer, renaming is the only thing anybody can change: what runs or waits is told only by programs on the computer itself. Web pages can do neither: the program refuses every request a browser sends for a page, and every request that reached it through a domain other than `.ts.net`.
+**Who can do what.** There is no password. Every program on the computer can read, rename and change the line. Once you pass the port on, so can everybody your tailnet lets reach that port, which your Tailscale access rules decide. From another computer, anybody it lets in can rename the computer, and can start, move and remove jobs that already wait in the line; the log says that such a change came from another computer. Nobody can add a job or say what runs from there: only programs on the computer itself do, so no other computer decides which command runs. Web pages can do neither: the program refuses every request a browser sends for a page, and every request that reached it through a domain other than `.ts.net`.
 
 ## When a computer is hot
 
@@ -267,7 +283,7 @@ Everything is in `~/.othrys-vitals`, or in the folder `OTHRYS_VITALS_HOME` names
 | `vitals.rename` | somebody named the computer (`set`) or went back to its own name (`reset`) |
 | `vitals.request` | a request was refused, with a `code` such as `HTTP_404`, or took more than a second (`slow`) |
 | `vitals.runs` | what ran could not be saved. Runs themselves get no line, because they have their own record |
-| `vitals.line` | a job of the line, named by its `id` in `correlationId`. `wait` comes once for each thing it waited for, in `name`: `memory`, `cores`, `disk` or `turn`. `start` says why in `name`: `room`, `now` or `waited_long_enough`, and in `ms` how long it waited. `gone` and `silent` gave a place back, `idle` and `works_again` are a job that hangs, `stuck` and `back` the whole line, and `read`, `save` and `saved` its file |
+| `vitals.line` | a job of the line, named by its `id` in `correlationId`. `wait` comes once for each thing it waited for, in `name`: `memory`, `cores`, `disk` or `turn`. `start` says why in `name`: `room`, `now` or `waited_long_enough`, and in `ms` how long it waited. `gone` and `silent` gave a place back, `start_now`, `to_front`, `move_before` and `remove` are changes, with `this_computer` or `another_computer` in `name`. `idle` and `works_again` are a job that hangs, `stuck` and `back` the whole line, and `read`, `save` and `saved` its file |
 | `vitals.sample` | reading the computer took more than a second (`slow`) |
 | `vitals.history`, `vitals.cleanup` | a minute could not be saved, or old days not deleted; `back` when it works again |
 

@@ -9,6 +9,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// What a shell calls a temporary failure: try again later.
+const NOTHING_RAN: i32 = 75;
 const ASK_EVERY: Duration = Duration::from_secs(5);
 /// Long enough for a restart of the service.
 const PATIENCE: Duration = Duration::from_secs(15);
@@ -19,16 +21,28 @@ pub fn run(asked: Asked, wanted: Wanted) -> io::Result<i32> {
     if wanted.command.is_empty() {
         return Err(io::Error::other("Say what to run: when -- <command>."));
     }
-    let is_kept = wait(asked, wanted.port);
-    if !is_kept {
-        let port = wanted.port;
-        eprintln!("othrys-vitals does not answer on port {port}, so this starts without its turn and is not kept.");
-    }
+    let port = wanted.port;
+    let is_kept = match wait(asked, port) {
+        Turn::Given => true,
+        Turn::NobodyAnswers => {
+            eprintln!("othrys-vitals does not answer on port {port}, so this starts without its turn and is not kept.");
+            false
+        }
+        Turn::Removed => {
+            eprintln!("Taken out of the line, so nothing ran.");
+            return Ok(NOTHING_RAN);
+        }
+    };
     run_command::run(Wanted { is_kept, ..wanted })
 }
 
-/// Whether the service gave the turn, instead of not answering.
-fn wait(mut asked: Asked, port: u16) -> bool {
+enum Turn {
+    Given,
+    Removed,
+    NobodyAnswers,
+}
+
+fn wait(mut asked: Asked, port: u16) -> Turn {
     let mut heard = Instant::now();
     let mut said = false;
     loop {
@@ -43,15 +57,17 @@ fn wait(mut asked: Asked, port: u16) -> bool {
                 say(&job);
                 said = true;
             }
-            if job.state == State::Running {
-                return true;
+            match job.state {
+                State::Running => return Turn::Given,
+                State::Removed => return Turn::Removed,
+                State::Waiting => {}
             }
             heard = Instant::now();
             asked.position = job.position;
         } else {
             let left = give_up_after.saturating_sub(heard.elapsed());
             if left.is_zero() {
-                return false;
+                return Turn::NobodyAnswers;
             }
             pause = pause.min(left);
         }
