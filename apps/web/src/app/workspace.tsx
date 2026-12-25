@@ -3,6 +3,7 @@ import { showTitan } from '#web-titan/titan-in-view.ts'
 import { useSessionView, sessionViewKey } from './session-view.ts'
 import { useWorkspaceViewport } from './workspace-viewport.tsx'
 import { afterTaskLayout, afterSteadyLayout } from '#web-tasks/scroll-task.ts'
+import { editsTask } from '#web-tasks/task-view.ts'
 import { phoneLayout } from '#web-shared/card-sizing.ts'
 import { ProjectTasks } from '#web-tasks/project-tasks.tsx'
 import { ProfileSurface } from './profile-surface.tsx'
@@ -1062,7 +1063,14 @@ export function TitanView({
     false,
   )
   const inView = active && !covered
-  const workspaceReady = ready && (inView || preparedWhenQuiet)
+
+  const holdsOpenForm = () => creatingTask !== null || editsTask({
+    titanId: navigation.titanId,
+    tasks: Object.keys(state.cards),
+  })
+
+  // A click elsewhere saves an open form, so the form has to stand there before the first click.
+  const workspaceReady = ready && (inView || preparedWhenQuiet || holdsOpenForm())
   const paused = Boolean(state.pause)
   const canStop = inView && ready
   const {
