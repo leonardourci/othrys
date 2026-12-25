@@ -640,6 +640,12 @@ const PHONE = {
   height: 844,
 }
 
+// High enough that every picture of the test is in sight, since one far away loads later.
+const WHOLE_CHAT = {
+  width: 1440,
+  height: 2400,
+}
+
 const savePicture = ({ path }: { path: string }) => {
   mkdirSync(
     dirname(path),
@@ -706,6 +712,7 @@ test(
       port: othrys.port(),
       titanId: asker.id,
       engine: 'chromium',
+      viewport: WHOLE_CHAT,
     })
     let release = () => {}
     const held = new Promise<void>(resolve => {
@@ -721,7 +728,8 @@ test(
     await page.reload()
     const reply = page.locator('.titan-chat .message-block')
     const pictures = page.locator('.titan-chat .chat-picture')
-    await pictures.nth(3).waitFor()
+    const loading = page.locator('.titan-chat .chat-picture-place[data-loading]')
+    await expect.poll(() => loading.count()).toBe(5)
     const below = reply.getByText('Not ours: ~/Desktop/shown.png')
     const gone = page.locator('.titan-chat .chat-picture-place').last()
     const stream = page.locator('.titan-chat .chat-stream')
@@ -730,23 +738,14 @@ test(
     const { height: placeOfGone } = (await gone.boundingBox())!
     release()
     await reply.getByText('Not there: documents/shown/gone.png').waitFor()
-    const shown = async () => Promise.all((await pictures.all()).map(async picture => {
-      await picture.scrollIntoViewIfNeeded()
-
-      return {
-        label: await picture.getAttribute('aria-label'),
-        loaded: await picture.locator('img').evaluate(image => (image as HTMLImageElement).naturalWidth),
-      }
-    }))
-    await expect.poll(shown).toEqual([
+    await expect.poll(() => loading.count()).toBe(0)
+    const labels = await Promise.all((await pictures.all()).map(picture => picture.getAttribute('aria-label')))
+    expect(labels).toEqual([
       'one.png',
       'two.png',
       'The third',
       'The fourth',
-    ].map(label => ({
-      label,
-      loaded: 1,
-    })))
+    ])
     expect(before - await room()).toBeGreaterThanOrEqual(placeOfGone)
     expect(before - await room()).toBeLessThan(placeOfGone * 1.2)
     await reply.getByText('It is in one.png now.').waitFor()
@@ -870,8 +869,8 @@ test(
     })
     await asker.owner({
       args: [
-        'task',
         'send',
+        '--task',
         'draws',
         '--text',
         'Where is it?',
