@@ -378,7 +378,8 @@ export const TitanCard = memo(function TitanCard({
     card,
     colors: labelColors,
   })
-  const said = currentState({ card })
+  const answered = card.workerLog?.latest.code === 'needs-you' && !card.needsYou
+  const said = answered ? undefined : currentState({ card })
   const stateSource = said ? STATE_SOURCE[said.source] : undefined
   const factual = said ? {
     role: 'assistant' as const,
