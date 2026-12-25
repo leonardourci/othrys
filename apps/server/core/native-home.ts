@@ -523,21 +523,13 @@ export class NativeHome {
 
     for (const titan of this.files.titans()) {
       this.saveNumbers({ titan })
-      const dir = titanFiles({
-        home: path,
-        titan,
-      })
-      rmSync(
-        join(
-          dir,
-          'harvest.json',
-        ),
-        { force: true },
-      )
       // KEEP: an earlier version reads the snapshot it once wrote, so a step back must not find an outdated one.
       rmSync(
         join(
-          dir,
+          titanFiles({
+            home: path,
+            titan,
+          }),
           'snapshot.json',
         ),
         { force: true },
