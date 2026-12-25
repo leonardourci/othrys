@@ -1810,13 +1810,14 @@ test(
     const workspace = page.locator('[data-titan-workspace][data-active=true]')
     const card = workspace.locator('[data-task]').first()
     await card.hover()
-    await card.getByRole(
+    const remind = card.getByRole(
       'button',
       {
         name: 'Remind',
         exact: true,
       },
-    ).hover()
+    )
+    await remind.hover()
     const hint = page.getByRole('tooltip').filter({ hasText: 'Remind' })
     await hint.waitFor()
 
@@ -1827,8 +1828,11 @@ test(
     })
     expect(await hint.count()).toBe(1)
 
+    await card.hover()
+    await remind.focus()
+    await hint.waitFor()
     await workspace.locator('.project-rows').evaluate(rows => rows.scrollBy({
-      top: 40,
+      top: 10,
       behavior: 'instant',
     }))
     await hint.waitFor({ state: 'detached' })
