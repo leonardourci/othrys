@@ -261,6 +261,102 @@ test(
   },
 )
 
+test(
+  'text typed in a memory window is kept when Settings closes under it, by its shortcut or by Back',
+  async () => {
+    const file = 'projects/left-open.md'
+    const path = memoryFilePath({ file })
+    mkdirSync(
+      dirname(path),
+      { recursive: true },
+    )
+    writeFileSync(
+      path,
+      'start',
+    )
+    const saves: string[] = []
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: (await othrys.titan()).id,
+      beforeLoad: async ({ page }) => {
+        page.on(
+          'websocket',
+          socket => socket.on(
+            'framesent',
+            ({ payload }) => {
+              const sent = JSON.parse(String(payload))
+
+              if (sent.name === 'memory' && sent.args?.[0] === 'save') {
+                saves.push(sent.args[2])
+              }
+            },
+          ),
+        )
+      },
+    })
+    const dialog = page.getByRole(
+      'dialog',
+      { name: file },
+    )
+    const text = dialog.getByRole(
+      'textbox',
+      { name: `${file} text` },
+    )
+    const changedOnDisk = dialog.getByText('This file changed on disk while you edited it.')
+
+    const open = async () => {
+      await page.getByRole(
+        'button',
+        {
+          name: 'Memory',
+          exact: true,
+        },
+      ).click()
+      await page.getByRole(
+        'button',
+        { name: /^projects\/left-open\.md/ },
+      ).click()
+      await dialog.getByRole(
+        'radio',
+        { name: 'Raw' },
+      ).click()
+    }
+
+    await open()
+    await text.fill('mine')
+    writeFileSync(
+      path,
+      'from an agent',
+    )
+    await changedOnDisk.waitFor()
+    await text.fill('mine, typed before the shortcut')
+    await page.keyboard.press('ControlOrMeta+Comma')
+    await dialog.waitFor({ state: 'detached' })
+
+    await open()
+    await changedOnDisk.waitFor()
+    expect(await text.inputValue()).toBe('mine, typed before the shortcut')
+    await dialog.getByRole(
+      'button',
+      { name: 'Keep mine' },
+    ).click()
+    await changedOnDisk.waitFor({ state: 'hidden' })
+
+    const last = 'mine, typed before Back'
+    await text.fill(last)
+    await page.goBack()
+    await dialog.waitFor({ state: 'detached' })
+    await until({
+      what: 'the last text on disk',
+      check: () => readFileSync(
+        path,
+        'utf8',
+      ) === last,
+    })
+    expect(saves.filter(saved => saved === last)).toHaveLength(1)
+  },
+)
+
 const paste = ({
   page,
   text,
