@@ -27,7 +27,8 @@ pnpm install
 pnpm run lint    # tsc --noEmit for the CLI and the web Titan, then ESLint
 pnpm lint:fix    # ESLint --fix for spacing and line breaks; agents run it before committing
 pnpm test        # builds the CLI and web Titan, then runs the Vitest suite
-pnpm test:quick <files> # runs only these test files on GitHub for the pushed branch; never the green check
+pnpm test:quick <files> # checks the types and runs only these test files on GitHub for the pushed branch; never the green check
+pnpm test:quick --types # checks only the types there
 pnpm run web:dev # Vite dev server for the Titan
 ```
 
@@ -114,4 +115,4 @@ CodeRabbit is the on-request challenger before merge, replacing a separate agent
 
 ## Runtime data
 
-An Othrys home is `~/.othrys`, or `$OTHRYS_HOME` when set. `settings.json` holds every setting, which the owner and agents may edit directly, and `settings-changes.jsonl` one line per applied change. `memory/` holds the Markdown memory files. `usage/` holds the spend ledger, one append-only file per month. Each `titans/<titan>/` holds `titan.log`, `activity.log`, `snapshot.json`, `tasks/<task>/task.log` and `activity.log`, the task's `worker.log`, derived `brief.md`, `state.md` and `task.json`, `oracle.db` (a derived search index), transcript cursors, spool files and `agent/`. Copies live under the home’s `copies/`; stable worker runtime files live under `runtime/tasks/<task>/`. Moving a task renames its folder while preserving its captured report path. New installations start in an empty home. Nothing at runtime writes inside the repository.
+An Othrys home is `~/.othrys`, or `$OTHRYS_HOME` when set. `settings.json` holds every setting, which the owner and agents may edit directly, and `settings-changes.jsonl` one line per applied change. `memory/` holds the Markdown memory files. `usage/` holds the spend ledger, one append-only file per month. `ran/` holds what ran, one derived file per day. Each `titans/<titan>/` holds `titan.log`, `activity.log`, `snapshot.json`, `tasks/<task>/task.log` and `activity.log`, the task's `worker.log`, derived `brief.md`, `state.md` and `task.json`, `oracle.db` (a derived search index), transcript cursors, spool files and `agent/`. Copies live under the home’s `copies/`; stable worker runtime files live under `runtime/tasks/<task>/`. Moving a task renames its folder while preserving its captured report path. New installations start in an empty home. Nothing at runtime writes inside the repository.

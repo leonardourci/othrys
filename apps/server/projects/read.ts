@@ -10,7 +10,7 @@ import { titanIds } from '#core/home-migration.ts'
 import { loadTitan } from '#core/store.ts'
 import { ownerPolis } from '#memory/owner-polis.ts'
 
-export function projectsFor({ state }: { state: TitanState }): TitanProject[] {
+export function projectsFor({ state }: { state: Pick<TitanState, 'projects'> }): TitanProject[] {
   return [...state.projects ?? []].sort((
     a,
     b,
@@ -120,7 +120,7 @@ export function folderColumns({
   state,
   folder,
 }: {
-  state: TitanState
+  state: Pick<TitanState, 'projects'>
   folder: string
 }): string[] {
   return repoProjects({ projects: projectsFor({ state }) }).filter(project => {

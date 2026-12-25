@@ -1,9 +1,10 @@
-import { Fragment, memo, useMemo, useState } from 'react'
+import { Fragment, memo, useEffect, useMemo, useState } from 'react'
 import { filterRows, prepareRow, type Range } from '#titan/suggestion-matches.ts'
 import { useStableActions } from '#web-shared/stable.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { MatchedText } from '#web-shared/ui/matched-text.tsx'
 import { SearchedList, useListSearch } from '#web-shared/ui/searched-list.tsx'
+import { WhenSeen } from '#web-shared/ui/when-seen.tsx'
 import { placeIn, WIDTH } from './chart.tsx'
 import type { RangeId, Span } from './ranges.ts'
 import { RowDetails, type RowActions } from './row-details.tsx'
@@ -30,11 +31,23 @@ export const runningAt = ({
   at: number
 }) => rows.filter(row => row.spans.some(span => span.from <= at && at < span.to))
 
-export function runningText({ running }: { running: ShownRow[] }): string {
-  const count = running.length
+export function runningText({
+  counted: {
+    from,
+    to,
+    all,
+    tasks,
+  },
+  at,
+}: {
+  counted: RanView['counted']
+  at: number
+}): string | undefined {
+  const part = Math.floor((at - from) / (to - from) * all.length)
+  const count = all[part]
 
-  if (running.some(row => !row.opens?.task)) {
-    return `${count} running`
+  if (count === undefined || count !== tasks[part]) {
+    return count === undefined ? undefined : `${count} running`
   }
 
   return count === 1 ? '1 task running' : `${count} tasks running`
@@ -144,7 +157,10 @@ export function RanRows({
   ran: {
     rows,
     span,
+    hasMore,
   },
+  loadMore,
+  loadAll,
   running,
   pale,
   at,
@@ -152,6 +168,8 @@ export function RanRows({
   actions,
 }: {
   ran: RanView
+  loadMore(): void
+  loadAll({ wanted }: { wanted: boolean }): void
   running: ShownRow[]
   pale: boolean
   at: number
@@ -181,6 +199,15 @@ export function RanRows({
   })
   const runningNow = new Set(running)
   const search = useListSearch()
+  const searching = search.query.trim() !== ''
+  const waits = searching && hasMore
+  useEffect(
+    () => loadAll({ wanted: searching }),
+    [
+      loadAll,
+      searching,
+    ],
+  )
   const prepared = useMemo(
     () => rows.map(item => prepareRow({ item })),
     [rows],
@@ -215,7 +242,8 @@ export function RanRows({
       <SearchedList
         label="Search what ran here"
         search={search}
-        hits={found.length}
+        hits={waits && !found.length ? undefined : found.length}
+        pending={waits}
         inline
         open={openRow}
       >
@@ -255,6 +283,7 @@ export function RanRows({
               )}
             </Fragment>
           ))}
+          {hasMore && !searching && <li key={`more ${rows.length}`}><WhenSeen load={loadMore} /></li>}
         </ul>
       </SearchedList>
     </div>

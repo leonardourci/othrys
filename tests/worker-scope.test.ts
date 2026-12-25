@@ -688,7 +688,7 @@ test(
     })
     expect(stopped.stopped).toMatch(/^task-/)
     expect(stopped.notices).toBeDefined()
-    expect((await titan.task({ key: 'target' })).status).toBe('ended')
+    expect((await titan.task({ key: 'target' })).status).toBe('stopped')
     othrys.claude.plan({
       titan: titan.id,
       text: 'Look at the result',

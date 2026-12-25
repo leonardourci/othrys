@@ -379,8 +379,10 @@ function countSpend({
   let counted = false
 
   for (const job of jobs) {
+    const late = { ...job }
+
     if (job.turnEnd && readLateWrites) {
-      followLateWrites({ job })
+      followLateWrites({ job: late })
     }
 
     const copiedTranscriptCursor = saved.bySession.get(job.session)
@@ -394,6 +396,8 @@ function countSpend({
 
     if (main) {
       counted = true
+      // The next write may already belong to the next turn, which reports its own cost.
+      delete late.cost
       saved.bySession.set(
         job.session,
         main,

@@ -2,7 +2,9 @@ import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { memo, useContext, useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ATTACHMENT_NAME, imageLine, imageType } from '#titan/images.ts'
+import { pictureRoute } from './chat-pictures.ts'
 import { DocumentPlaceContext, documentFile } from './document-place.ts'
+import { homeFileSource } from './home-file-source.ts'
 import { ImageViewport } from './image-viewport.tsx'
 import { AttachmentCard } from './attachment-card.tsx'
 import { Dialog } from '#web-shared/ui/dialog.tsx'
@@ -16,9 +18,10 @@ function attachmentSource({ path }: { path: string }) {
   const served = /\/titans\/([a-z0-9][a-z0-9._-]{0,63})\/(attachments\/[^/]+|copies\/.+)$/.exec(path)
   const token = document.querySelector<HTMLMetaElement>('meta[name=othrys-token]')?.content
 
-  if (token && path.startsWith('documents/') && imageType({ path })) {
-    return `${path.split('/').map(encodeURIComponent)
-      .join('/')}?token=${encodeURIComponent(token)}`
+  const inHome = pictureRoute({ path })
+
+  if (token && inHome) {
+    return homeFileSource({ route: inHome })
   }
 
   const route = served?.[2]
@@ -89,11 +92,13 @@ export function shownImageData({ path }: { path: string }) {
 // The viewer is portaled out so the conversation's caret host never edits it.
 export function ImageViewer({
   path,
+  src = attachmentSource({ path }),
   label,
   opener,
   close,
 }: {
   path: string
+  src?: string
   label: string
   opener?: HTMLElement
   close(): void
@@ -103,7 +108,6 @@ export function ImageViewer({
 
     return source?.closest('dialog:modal') ?? document.body
   })
-  const src = attachmentSource({ path })
   const marker = useId()
   const effectAttached = useRef(false)
   const backRequested = useRef(false)

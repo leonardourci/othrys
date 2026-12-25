@@ -2300,6 +2300,56 @@ test(
 )
 
 test(
+  'a release tag that moved on origin after it was fetched does not stop the upgrade to it',
+  async () => {
+    const tag = 'v0.4.0'
+    folder.release({
+      tag,
+      commit: folder.first,
+    })
+    git({
+      cwd: folder.install,
+      args: [
+        'fetch',
+        '-q',
+        '--tags',
+        'origin',
+      ],
+    })
+    const repaired = folder.publish({
+      files: { 'build.sh': building({ version: 'repaired' }) },
+      message: 'repaired release',
+    })
+    git({
+      cwd: folder.authorCheckout,
+      args: [
+        'tag',
+        '--force',
+        tag,
+        repaired,
+      ],
+    })
+    git({
+      cwd: folder.authorCheckout,
+      args: [
+        'push',
+        '-q',
+        '--force',
+        'origin',
+        `refs/tags/${tag}`,
+      ],
+    })
+
+    const result = await runUpgrade({
+      root: folder.install,
+      channel: 'stable',
+    })
+    expect(result).toMatchObject({ state: 'upgraded' })
+    expect(folder.head()).toBe(repaired)
+  },
+)
+
+test(
   'a backward switch refuses local-only commits and a target format older than the home',
   async () => {
     folder.release({

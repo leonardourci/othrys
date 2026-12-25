@@ -195,6 +195,7 @@ export interface Card {
   // The change that ended the session's last working turn.
   turnEndedSeq?: number
   turnEndedAt?: string
+  stopCause?: import('#workers/activity.ts').StopCause
   stoppedAt?: string
   agent?: AgentRef
   launch?: AgentLaunch
@@ -298,6 +299,7 @@ export type RepliedEvent = EventBase & {
     control?: boolean
     taskMessage?: boolean
     resumes?: boolean
+    answersTitan?: true
     // When the agent's harness took the message, not only when Othrys handed it over.
     received?: string
   }

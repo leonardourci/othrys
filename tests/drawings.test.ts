@@ -3,9 +3,15 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { localToken } from '#core/server-state.ts'
+import { loadTitan } from '#core/store.ts'
 import { taskFiles } from '#store/file-home.ts'
 import { othrysHome } from '#store/storage.ts'
+import { sentComments } from '#titan/comment-message.ts'
+import { taskStateLines } from '#titan/digest.ts'
+import { commentReply } from '#web-chat/chat.ts'
+import { useFakeClock } from './setup/clock.ts'
 import { fakeLavish } from './setup/lavish.ts'
+import { forgetQuota } from './setup/quota.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
 
 let othrys: Othrys
@@ -186,5 +192,193 @@ test(
       vi.unstubAllEnvs()
     })
     expect((await titan.ownerRefused({ args: show({ file: page }) })).error).toContain('lavish-axi is not installed')
+  },
+)
+
+const AWKWARD_TITLE = 'Limits "of"\nan account, version 9'
+const AWKWARD_SELECTOR = '#b`c > [title="x\\\\y"]'
+
+async function drawnTask({
+  key,
+  title = 'Limits of an account',
+  selector = '#b',
+}: {
+  key: string
+  title?: string
+  selector?: string
+}) {
+  fakeLavish()
+  const titan = await othrys.titan()
+  const { worker } = await titan.startTask({ key })
+  const {
+    page,
+    draw,
+  } = pageIn({ folder: key })
+  draw({ body: 'A or B' })
+  await titan.owner({
+    args: [
+      'drawing',
+      '--task',
+      key,
+      '--page',
+      page,
+    ],
+  })
+  const text = commentReply({
+    draft: '',
+    comments: [
+      {
+        id: 'first',
+        messageId: `drawing:${key}:1`,
+        block: 0,
+        offset: 0,
+        quote: 'B',
+        text: 'This one',
+        drawing: {
+          name: key,
+          title,
+          version: 1,
+          selector,
+        },
+      },
+    ],
+  })
+  const comment = () => titan.owner({
+    args: [
+      'task',
+      'send',
+      key,
+      '--text',
+      text,
+      '--harness',
+      'claude',
+    ],
+  })
+  const laterSessionHearsIt = () => until({
+    what: 'a new session of the task to receive the comment',
+    check: () => othrys.claude.sessions.some(session => session.cwd === worker.cwd
+      && session !== worker
+      && session.received.some(received => received.includes('This one') && received.includes(JSON.stringify(selector)))),
+  })
+
+  return {
+    text,
+    titan,
+    worker,
+    comment,
+    laterSessionHearsIt,
+  }
+}
+
+test(
+  'comments on a drawing wake the task’s worker, also after Othrys was started again and its session is closed',
+  async () => {
+    const {
+      comment,
+      laterSessionHearsIt,
+    } = await drawnTask({ key: 'asleep' })
+    await othrys.restart()
+    await comment()
+    await laterSessionHearsIt()
+  },
+)
+
+test(
+  'comments on a drawing wait on the card while the worker’s account is out, and reach the worker once it has room again',
+  async () => {
+    const clock = useFakeClock({
+      now: '2026-12-24T01:00:00Z',
+      dateOnly: true,
+    })
+    const {
+      titan,
+      worker,
+      comment,
+      laterSessionHearsIt,
+    } = await drawnTask({ key: 'empty' })
+    onTestFinished(forgetQuota)
+    const refused = othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Comments on your drawing'),
+      hold: true,
+      quota: {
+        status: 'rejected',
+        rateLimitType: 'five_hour',
+        resetsAt: Date.parse('2026-12-24T01:00:05Z') / 1000,
+      },
+    })
+    onTestFinished(() => refused.stop())
+    await comment()
+    const { id } = await titan.task({ key: 'empty' })
+    await until({
+      what: 'the refused comment to wait on the card',
+      check: () => {
+        const reply = loadTitan({ titanId: titan.id }).state.cards[id]?.replies?.at(-1)
+
+        return worker.closed && reply?.state === 'queued' && reply.text?.includes('This one')
+      },
+    })
+    clock.set({ at: '2026-12-24T01:01:00Z' })
+    await laterSessionHearsIt()
+  },
+)
+
+test(
+  'a title and a place with quotes, backticks and line breaks reach the worker and Titan as they are',
+  async () => {
+    const {
+      text,
+      titan,
+      comment,
+      laterSessionHearsIt,
+    } = await drawnTask({
+      key: 'awkward',
+      title: AWKWARD_TITLE,
+      selector: AWKWARD_SELECTOR,
+    })
+    expect(sentComments({ text })?.comments).toEqual([
+      expect.objectContaining({
+        words: 'This one',
+        drawing: {
+          title: AWKWARD_TITLE,
+          version: 1,
+          selector: AWKWARD_SELECTOR,
+        },
+      }),
+    ])
+    await othrys.restart()
+    await comment()
+    await laterSessionHearsIt()
+    const { state } = loadTitan({ titanId: titan.id })
+    const { id } = await titan.task({ key: 'awkward' })
+    expect(taskStateLines({
+      state,
+      card: state.cards[id]!,
+    })).toContain('owner: on "B" in the drawing Limits "of" an account, version 9, version 1: This one')
+  },
+)
+
+test(
+  'a worker learns at its start that it can show a drawing, and the command it reads works as written',
+  async () => {
+    fakeLavish()
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'told' })
+    const [
+      , hint,
+    ] = /`othrys (drawing --page) <file\.html>`/.exec(worker.received[0] ?? '') ?? []
+    expect(hint).toBeDefined()
+    const {
+      page,
+      draw,
+    } = pageIn({ folder: 'told' })
+    draw({ body: 'Seen' })
+    const shown = await titan.as({ session: worker }).run({
+      args: [
+        ...hint!.split(' '),
+        page,
+      ],
+    })
+    expect(shown.version).toBe(1)
   },
 )

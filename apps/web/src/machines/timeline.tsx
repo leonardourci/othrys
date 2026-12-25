@@ -38,6 +38,8 @@ export function Timeline({
   drag,
   ran,
   ranPale,
+  loadMore,
+  loadAll,
   rowActions,
   children,
 }: {
@@ -50,6 +52,8 @@ export function Timeline({
   drag?({ ms }: { ms: number }): void
   ran?: RanView
   ranPale: boolean
+  loadMore(): void
+  loadAll({ wanted }: { wanted: boolean }): void
   rowActions: RowActions
   children?: ReactNode
 }) {
@@ -73,7 +77,11 @@ export function Timeline({
     rows,
     at: shownAt,
   })
-  const momentLine = rows.length ? `${time} · ${runningText({ running })}` : time
+  const count = ran && rows.length ? runningText({
+    counted: ran.counted,
+    at: shownAt,
+  }) : undefined
+  const momentLine = count === undefined ? time : `${time} · ${count}`
 
   return (
     <div
@@ -90,6 +98,8 @@ export function Timeline({
       {ran && (
         <RanRows
           ran={ran}
+          loadMore={loadMore}
+          loadAll={loadAll}
           running={running}
           pale={ranPale && !pale}
           at={shownAt}

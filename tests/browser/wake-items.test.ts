@@ -1,4 +1,7 @@
-import { beforeAll, test } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { beforeAll, expect, test } from 'vitest'
+import { flushLogs } from '#core/diagnostics.ts'
+import { logFiles } from '#diagnostics/log-files.ts'
 import { loadTitan } from '#core/store.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { workerLine } from '../setup/worker-log.ts'
@@ -11,7 +14,7 @@ beforeAll(async () => {
 })
 
 test(
-  'an update missed twice is visible on its card until Titan processes it',
+  'an update Titan missed twice leaves its card and the waiting number alone, and is written to the log',
   async () => {
     const titan = await app.titan()
     const main = await titan.chat({text:'Watch the synthetic export.'})
@@ -38,23 +41,20 @@ test(
       key:task.id,
       line:'waiting: Export review until 2099-01-01T21:00:00Z',
     })
-    const note = await until({
+    await until({
       what:'the result to be missed twice',
       check:()=>(loadTitan({titanId:titan.id}).state.contextNotes??[])
         .find(note=>note.task===task.id && (note.deliveries??0)===2),
     })
-    const badge=card.locator('.activity-text').filter({hasText:'Titan missed an update'})
-    await badge.waitFor()
-    await card.locator('.card-open').click()
-    await card.getByText(/The synthetic export result needs handling/).waitFor()
-    await titan.owner({
-      args:[
-        'titan',
-        'processed',
-        note.id,
-      ],
-    })
-    await badge.waitFor({state:'hidden'})
-    await card.getByText(/Export review/).waitFor()
+    await expect.poll(() => card.locator('.agent-activity').first()
+      .textContent()).toBe('Waiting · Export review, Jan 1')
+    expect(await page.locator('.waiting-count').count()).toBe(0)
+    await flushLogs()
+    const missed = logFiles().flatMap(file => readFileSync(
+      file.path,
+      'utf8',
+    ).split('\n'))
+      .filter(line => line.includes('titan.update-missed') && line.includes(task.id))
+    expect(missed).toHaveLength(1)
   },
 )

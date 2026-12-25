@@ -3,6 +3,7 @@ import { createChatFollow, END_ROUNDING_TOLERANCE_PX, watchHistoryFocus } from '
 import { MESSAGE_SCROLL } from './comment-motion.ts'
 import { applyRuntimeStyle } from '#web-shared/ui/runtime-style.ts'
 
+const TWO_PICTURES_PX = 408
 const OPENING_KEYS = new Set([
   'Enter',
   ' ',
@@ -136,6 +137,7 @@ export function useChatScroll() {
       }
 
       let appliedGutter = ''
+      let appliedWidth = 0
 
       const sizes = new ResizeObserver(() => {
         const frame = element.closest<HTMLElement>('.chat-frame')
@@ -146,6 +148,19 @@ export function useChatScroll() {
           applyRuntimeStyle({
             element: frame,
             values: { chatScrollbar: gutterSide },
+          })
+        }
+
+        const width = rows.clientWidth
+
+        if (frame && appliedWidth !== width) {
+          appliedWidth = width
+          applyRuntimeStyle({
+            element: frame,
+            values: {
+              chatWidth: `${width}px`,
+              picturesInRow: width >= TWO_PICTURES_PX ? '2' : '1',
+            },
           })
         }
 
