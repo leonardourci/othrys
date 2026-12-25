@@ -610,7 +610,7 @@ function chatLinesInFile({ path }: { path: string }): ChatLine[] {
     .flatMap(text => parseChatLine({ text }) ?? []) : []
 }
 
-async function* chatFileLines({ path }: { path: string }): AsyncGenerator<ChatLine> {
+export async function* chatFileLines({ path }: { path: string }): AsyncGenerator<ChatLine> {
   let file
 
   try {

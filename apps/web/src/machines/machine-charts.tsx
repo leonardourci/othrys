@@ -1,12 +1,13 @@
-import { useMemo, type ReactNode } from 'react'
+import { useMemo } from 'react'
 import type { MachineReading } from '#machines/model.ts'
-import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
 import { Chart, ChartScale, type Measure } from './chart.tsx'
 import type { MachineMeasures } from './measures.ts'
-import { momentText, timeMarks, type RangeId, type TimeMark } from './ranges.ts'
+import { momentIn, timeMarks, type RangeId, type TimeMark } from './ranges.ts'
+import type { RowActions } from './row-details.tsx'
 import { memoryGb } from './readings.ts'
+import { Timeline } from './timeline.tsx'
 import type { HistoryView, ShownPoint } from './use-history.ts'
-import { usePointerTime } from './use-pointer-time.ts'
+import type { RanView } from './use-ran.ts'
 
 const pointAt = ({
   view,
@@ -87,12 +88,14 @@ function ChartRow({
   view,
   measure,
   marks,
+  range,
   value,
   tone = '',
 }: {
   view: HistoryView
   measure: Measure
   marks: TimeMark[]
+  range: RangeId
   value: string
   tone?: string
 }) {
@@ -104,29 +107,12 @@ function ChartRow({
       </div>
       <ChartScale scale={measure.scale} />
       <div className="touch-pan-y" data-plot>
-        <Chart view={view} measure={measure} marks={marks} />
-      </div>
-    </div>
-  )
-}
-
-function TimeAxis({ marks }: { marks: TimeMark[] }) {
-  const inside = marks.filter(mark => mark.left > 2 && mark.left < 97)
-
-  return (
-    <div className="-mt-2 mb-3.5 grid h-4 grid-cols-machine-chart max-phone:grid-cols-machine-chart-phone" aria-hidden="true">
-      <div className="relative col-start-3 max-phone:col-start-2">
-        {inside.map((
-          mark,
-          index,
-        ) => (
-          <span
-            key={mark.at}
-            className={`absolute -translate-x-1/2 text-meta whitespace-nowrap text-muted tabular-nums ${index % 2 ? 'max-phone:hidden' : ''}`}
-            style={runtimeStyle({ left: `${mark.left}%` })}
-          >{mark.text}
-          </span>
-        ))}
+        <Chart
+          view={view}
+          measure={measure}
+          marks={marks}
+          range={range}
+        />
       </div>
     </div>
   )
@@ -141,7 +127,9 @@ export function MachineCharts({
   at,
   setAt,
   drag,
-  children,
+  ran,
+  ranPale,
+  rowActions,
 }: {
   view: HistoryView
   range: RangeId
@@ -151,7 +139,9 @@ export function MachineCharts({
   at?: number
   setAt({ at }: { at: number }): void
   drag?({ ms }: { ms: number }): void
-  children?: ReactNode
+  ran?: RanView
+  ranPale: boolean
+  rowActions: RowActions
 }) {
   const marks = useMemo(
     () => timeMarks({
@@ -163,35 +153,39 @@ export function MachineCharts({
       view.span,
     ],
   )
-  const pointer = usePointerTime({
-    span: view.span,
-    show: setAt,
-    drag,
-  })
-  const inView = at !== undefined && at >= view.span.from && at < view.span.to
-  const point = inView ? pointAt({
-    view,
+  const moment = momentIn({
     at,
-  }) : undefined
-  const shown = inView ? shownAt({
-    point,
-    measures,
-  }) : shownNow({
+    span: view.span,
+  })
+  const shown = moment === undefined ? shownNow({
     reading,
     measures,
+  }) : shownAt({
+    point: pointAt({
+      view,
+      at: moment,
+    }),
+    measures,
   })
-  const place = inView ? (at - view.span.from) / (view.span.to - view.span.from) * 100 : 100
 
   return (
-    <div
-      ref={pointer.plots}
-      className={`machine-charts relative ${pale ? 'opacity-40' : ''} ${drag ? 'cursor-grab active:cursor-grabbing' : ''}`}
-      {...pointer.handlers}
+    <Timeline
+      span={view.span}
+      marks={marks}
+      range={range}
+      pale={pale}
+      at={at}
+      setAt={setAt}
+      drag={drag}
+      ran={ran}
+      ranPale={ranPale}
+      rowActions={rowActions}
     >
       <ChartRow
         view={view}
         measure={measures.heat}
         marks={marks}
+        range={range}
         value={shown.heat}
         tone={shown.hot ? 'text-red' : ''}
       />
@@ -199,6 +193,7 @@ export function MachineCharts({
         view={view}
         measure={measures.cores}
         marks={marks}
+        range={range}
         value={shown.cores}
       />
       {measures.memory && (
@@ -206,27 +201,10 @@ export function MachineCharts({
           view={view}
           measure={measures.memory}
           marks={marks}
+          range={range}
           value={shown.memory}
         />
       )}
-      <TimeAxis marks={marks} />
-      <div className="grid grid-cols-machine-chart max-phone:grid-cols-machine-chart-phone">
-        <span className="machine-moment-time col-start-3 text-meta text-muted tabular-nums max-phone:col-start-2">
-          {inView ? momentText({
-            at,
-            range,
-          }) : 'Now'}
-        </span>
-      </div>
-      {children}
-      <div className="pointer-events-none absolute inset-0 grid grid-cols-machine-chart overflow-hidden max-phone:grid-cols-machine-chart-phone" aria-hidden="true">
-        <div className="col-start-3 overflow-hidden max-phone:col-start-2">
-          <div
-            className="machine-moment h-full w-full border-l-2 border-ink opacity-55"
-            style={runtimeStyle({ transform: `translateX(calc(${place}% - 2px))` })}
-          />
-        </div>
-      </div>
-    </div>
+    </Timeline>
   )
 }

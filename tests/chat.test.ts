@@ -393,6 +393,22 @@ test(
 )
 
 test(
+  'the first message to a Titan that saw a restart before it starts its session and makes no task',
+  async () => {
+    const titan = await othrys.titan()
+    await othrys.restart()
+
+    const session = await titan.chat({ text: 'good morning' })
+    await until({
+      what: 'the first answer',
+      check: () => session.answered === 1,
+    })
+
+    expect(Object.keys(loadTitan({ titanId: titan.id }).state.cards)).toEqual([TITAN_CARD])
+  },
+)
+
+test(
   'after a restart Titan resumes its own session with its conversation, and the next message reaches it once',
   async () => {
     const titan = await othrys.titan()

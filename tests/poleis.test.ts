@@ -1,12 +1,14 @@
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import * as eventLog from '#core/event-log.ts'
 import { loadTitan } from '#core/store.ts'
 import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 import { memoryDir, memoryPath, readMemory, saveMemory } from '#memory/files.ts'
 import { POLIS_ICONS, pickPolis } from '#poleis/looks.ts'
-import { settingsChangesPath, settingsPath } from '#settings/file.ts'
+import { pageProjects } from '#poleis/poleis.service.ts'
+import { readSettingsFile, settingsChangesPath, settingsPath } from '#settings/file.ts'
 import { operation, othrys as runOthrys, parsed, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { forgetQuota } from './setup/quota.ts'
 import { editSettings, savedSettings } from './setup/settings-file.ts'
@@ -916,6 +918,14 @@ test(
       ],
     })
     expect(released.login).toBe(personalLogin)
+    const takenOff = await startIn({
+      name: 'taken-off',
+      poleis: [
+        'work',
+        'personal',
+      ],
+    })
+    expect(takenOff.login).toBe(personalLogin)
     expect((await startIn({
       name: 'only-work',
       poleis: ['work'],
@@ -972,6 +982,10 @@ test(
         cwd: released.cwd,
       },
       {
+        key: 'taken-off',
+        cwd: takenOff.cwd,
+      },
+      {
         key: 'by-folder',
         cwd: byFolder.cwd,
       },
@@ -995,6 +1009,16 @@ test(
         delete document.projects.released!.poleis
       },
     })
+    await titan.owner({
+      args: [
+        'polis',
+        '--name',
+        'personal',
+        '--detach',
+        'taken-off',
+      ],
+    })
+    expect(savedSettings().projects['taken-off']).not.toHaveProperty('poleis')
 
     const goesOn = async ({
       key,
@@ -1037,6 +1061,12 @@ test(
     await goesOn({
       key: 'released',
       cwd: released.cwd,
+      polis: 'personal',
+      login: personalLogin,
+    })
+    await goesOn({
+      key: 'taken-off',
+      cwd: takenOff.cwd,
       polis: 'personal',
       login: personalLogin,
     })
@@ -1778,6 +1808,207 @@ test(
       'personal',
       'guests',
     ])
+  },
+)
+
+test(
+  'a project attached to a second polis keeps the one of its folder, goes back to its folder when taken off, and follows a polis that is renamed or removed',
+  async () => {
+    settingsKeptAfter()
+    editSettings({
+      change: ({ document }) => {
+        const { accounts } = document.poleis!.work!
+        document.poleis!.third = {
+          folders: [],
+          accounts,
+        }
+        document.projects.app = {
+          repo: titan.folder({ name: 'work/app' }),
+          titans: [titan.id],
+        }
+        document.projects.loose = { titans: [] }
+      },
+    })
+    const polis = ({ args }: { args: string[] }) => titan.owner({
+      args: [
+        'polis',
+        '--name',
+        ...args,
+      ],
+    })
+    const listOf = ({ project }: { project: string }) => savedSettings().projects[project]!.poleis
+
+    await polis({
+      args: [
+        'personal',
+        '--attach',
+        'app',
+      ],
+    })
+    expect(listOf({ project: 'app' })).toEqual([
+      'work',
+      'personal',
+    ])
+    expect((await polis({
+      args: [
+        'work',
+        '--attach',
+        'app',
+      ],
+    })).changed).toEqual([])
+
+    await polis({
+      args: [
+        'personal',
+        '--detach',
+        'app',
+      ],
+    })
+    expect(savedSettings().projects.app).not.toHaveProperty('poleis')
+    const stays = await polis({
+      args: [
+        'work',
+        '--detach',
+        'app',
+      ],
+    })
+    expect(stays.changed).toEqual([])
+    expect(JSON.stringify(stays)).toContain('Project app stays in polis work')
+
+    for (const project of [
+      'app',
+      'loose',
+    ]) {
+      await polis({
+        args: [
+          'third',
+          '--attach',
+          project,
+        ],
+      })
+    }
+
+    await polis({
+      args: [
+        'work',
+        '--detach',
+        'app',
+      ],
+    })
+    expect(listOf({ project: 'app' })).toEqual(['third'])
+    await polis({
+      args: [
+        'third',
+        '--rename',
+        'guests',
+      ],
+    })
+    expect(listOf({ project: 'app' })).toEqual(['guests'])
+    expect(listOf({ project: 'loose' })).toEqual(['guests'])
+    await polis({
+      args: [
+        'personal',
+        '--attach',
+        'loose',
+      ],
+    })
+    await polis({
+      args: [
+        'guests',
+        '--remove',
+      ],
+    })
+    expect(savedSettings().projects.app).not.toHaveProperty('poleis')
+    expect(listOf({ project: 'loose' })).toEqual(['personal'])
+
+    for (const [
+      args,
+      error,
+    ] of [
+        [
+          [
+            'personal',
+            '--attach',
+            'nothing-here',
+          ],
+          'there is no project nothing-here',
+        ],
+        [
+          [
+            'nowhere',
+            '--attach',
+            'app',
+          ],
+          'there is no polis nowhere',
+        ],
+        [
+          [
+            'personal',
+            '--attach',
+            'app',
+            '--detach',
+            'loose',
+          ],
+          'each go alone',
+        ],
+      ] as [string[], string][]) {
+      expect((await titan.ownerRefused({
+        args: [
+          'polis',
+          '--name',
+          ...args,
+        ],
+      })).error).toContain(error)
+    }
+  },
+)
+
+test(
+  'the page learns that a project is in its only polis by itself through a Titan, or through its folder when its list says the same, and not when only its list puts it there',
+  () => {
+    settingsKeptAfter()
+    editSettings({
+      change: ({ document }) => {
+        document.projects['of-titan'] = {
+          repo: join(
+            homedir(),
+            'of-titan',
+          ),
+          titans: [titan.id],
+        }
+        document.projects['of-neighbor'] = {
+          repo: `${homedir()}-neighbor/app`,
+          titans: [],
+        }
+        document.projects['of-folder-and-list'] = {
+          repo: titan.folder({ name: 'work/listed' }),
+          titans: [],
+          poleis: ['work'],
+        }
+        document.projects['of-list'] = {
+          repo: titan.folder({ name: 'work/elsewhere' }),
+          titans: [],
+          poleis: ['personal'],
+        }
+      },
+    })
+
+    expect(pageProjects({ document: readSettingsFile().document })).toMatchObject({
+      'of-titan': {
+        folder: '~/of-titan',
+        poleis: ['personal'],
+        byItself: true,
+      },
+      'of-neighbor': { folder: `${homedir()}-neighbor/app` },
+      'of-folder-and-list': {
+        poleis: ['work'],
+        byItself: true,
+      },
+      'of-list': {
+        poleis: ['personal'],
+        byItself: false,
+      },
+    })
   },
 )
 
