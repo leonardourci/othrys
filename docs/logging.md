@@ -1,6 +1,6 @@
 # Logging
 
-Othrys writes diagnostic JSON lines for actions and failures. An agent can use them to investigate why something was slow or broken. The standard for separate programs, such as the voice server, is described below; the voice server follows it together with Othrys, and the log files of a program that runs alone, with `--no-log-files`, are not yet implemented.
+Othrys writes diagnostic JSON lines for actions and failures. An agent can use them to investigate why something was slow or broken. The standard for separate programs, such as the voice server, is described below.
 
 Logs are only for debugging. They never change Titan data and the page never shows them.
 
