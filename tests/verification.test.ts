@@ -2873,14 +2873,14 @@ esac
 `,
       { mode: 0o755 },
     )
-    const step = readWorkflow({ file: 'quick-tests.yml' }).jobs.quick.steps
-      .find((step: { name?: string }) => step.name === 'Types and build')
+    const typesAndBuild = readWorkflow({ file: 'quick-tests.yml' }).jobs.quick.steps
+      .find((candidate: { name?: string }) => candidate.name === 'Types and build')
     const result = spawnSync(
       '/bin/bash',
       [
         '-e',
         '-c',
-        step.run,
+        typesAndBuild.run,
       ],
       {
         encoding: 'utf8',

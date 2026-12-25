@@ -1,6 +1,5 @@
 name: Quick tests
 
-# KEEP: it proves nothing for a merge, only `Lint, build and tests` does.
 on:
   workflow_dispatch:
     inputs:
