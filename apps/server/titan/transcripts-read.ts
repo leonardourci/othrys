@@ -1,5 +1,6 @@
 import { knownProvider } from '#workers/providers.ts'
 import { taskSessions } from '#workers/session-history.ts'
+import type { EventSelection } from '#core/event-index.ts'
 import { readEvents } from '#core/event-log.ts'
 import { TITAN_ACTOR, localAgentName } from '#core/actors.ts'
 import { log } from '#core/diagnostics.ts'
@@ -1125,6 +1126,8 @@ export function transcriptRowsFrom({
   return found
 }
 
+type ReadEvents = ({ ...selection }: EventSelection & { atOrAfter: string }) => TitanEvent[]
+
 type ThreadRead = {
   titanId: string
   state: TitanState
@@ -1133,7 +1136,7 @@ type ThreadRead = {
   selectedSession?: boolean
   allTraces?: boolean
   thinkingFrom?: string | null
-  saved?: boolean
+  savedEvents?: ReadEvents
   fromTranscript?: boolean
 }
 
@@ -1146,7 +1149,7 @@ export function readThread({
   selectedSession,
   allTraces,
   thinkingFrom,
-  saved,
+  savedEvents,
   fromTranscript,
 }: ThreadRead): ThreadPage {
   const started = performance.now()
@@ -1158,7 +1161,7 @@ export function readThread({
     selectedSession,
     allTraces,
     thinkingFrom,
-    saved,
+    savedEvents,
     fromTranscript,
   })
   log({
@@ -1182,7 +1185,7 @@ function readThreadPage(
     selectedSession,
     allTraces,
     thinkingFrom,
-    saved,
+    savedEvents,
     fromTranscript,
   }: ThreadRead,
 ): ThreadPage {
@@ -1211,7 +1214,7 @@ function readThreadPage(
   })
   const tools = allTraces || card.id === TITAN_CARD || selected.tools
   const thinking = allTraces || selected.thinking
-  const logReadable = card.id === TITAN_CARD && !saved && !selectedSession && !fromTranscript
+  const logReadable = card.id === TITAN_CARD && !savedEvents && !selectedSession && !fromTranscript
   const logCursor = nativeCursor?.startsWith('L') ? Number(nativeCursor.slice(1)) : undefined
 
   const logRequested = logReadable && (before === undefined || logCursor !== undefined)
@@ -1313,9 +1316,9 @@ function readThreadPage(
     titanId,
     state,
     card,
-    selectedSession: saved || selectedSession,
+    selectedSession: savedEvents !== undefined || selectedSession,
   })
-  const logged = saved ? [] : threadEvents({
+  const logged = savedEvents ? [] : threadEvents({
     titanId,
     card: state.cards[card.id] ?? card,
   })
@@ -1673,10 +1676,10 @@ function readThreadPage(
   result.entries = page.filter(candidate => card.id !== TITAN_CARD || !candidate.message)
     .map(candidate => candidate.item)
 
-  if (card.id === TITAN_CARD && !saved) {
+  if (card.id === TITAN_CARD) {
     const firstAt = page[0]?.item.at
     const beforeAt = excludedAt.toSorted()[0]
-    const events = firstAt === undefined ? [] : readEvents({
+    const events = firstAt === undefined ? [] : (savedEvents ?? readEvents)({
       titanId,
       atOrAfter: firstAt,
       atOrBefore: beforeAt,
