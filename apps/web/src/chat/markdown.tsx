@@ -39,7 +39,6 @@ type TaskLink = {
     tone: string
   }
   images?: Map<string, string>
-  // The chat the text is in, whose pictures show; elsewhere an image is a chip.
   place?: ChatPlace
 }
 
@@ -130,7 +129,6 @@ const writtenPicture = ({
 
 const NOTHING_ELSE = /^[\s,;]*$/
 
-// The pictures a paragraph names, in order, and whether it holds nothing else.
 function paragraphPictures({
   tokens,
   place,

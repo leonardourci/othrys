@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { ImageViewer } from './attached-image.tsx'
 import type { Picture } from './chat-pictures.ts'
@@ -7,30 +7,41 @@ import { homeFileSource } from './home-file-source.ts'
 import { Sourced } from './sourced.tsx'
 
 const missing = new Set<string>()
-const listeners = new Set<() => void>()
+const changes = new EventTarget()
 
-// eslint-disable-next-line othrys/object-params -- React owns the subscribe signature.
-const subscribe = (listener: () => void) => {
-  listeners.add(listener)
-
-  return () => {
-    listeners.delete(listener)
-  }
-}
-
-const tell = () => listeners.forEach(listener => listener())
+const tell = () => changes.dispatchEvent(new Event('change'))
 
 function setMissing({ src }: { src: string }) {
   missing.add(src)
   tell()
 }
 
-const useMissing = ({ src }: { src: string }) => useSyncExternalStore(
-  subscribe,
-  () => missing.has(src),
-)
+function useMissing({ src }: { src: string }) {
+  const [
+    isMissing,
+    setIsMissing,
+  ] = useState(() => missing.has(src))
 
-// Asks beside the page, so the text stays until the picture is really there.
+  useEffect(
+    () => {
+      const update = () => setIsMissing(missing.has(src))
+      update()
+      changes.addEventListener(
+        'change',
+        update,
+      )
+
+      return () => changes.removeEventListener(
+        'change',
+        update,
+      )
+    },
+    [src],
+  )
+
+  return isMissing
+}
+
 function lookAgain({ src }: { src: string }) {
   const image = new Image()
 
@@ -184,7 +195,6 @@ function ShownPicture({
   )
 }
 
-// Alone, a picture stands for its path; under a sentence, the sentence still names it.
 export function PictureRow({
   pictures,
   place,
