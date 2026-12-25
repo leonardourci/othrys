@@ -298,7 +298,10 @@ test(
         ],
       }),
     })
-    expect(await loginOf({ cwd: outsideProject })).toBe(personalLogin)
+    expect((await titan.agent({ cwd: outsideProject })).env).toMatchObject({
+      CLAUDE_CONFIG_DIR: personalLogin,
+      OTHRYS_POLIS: 'personal',
+    })
 
     const savedFolder = titan.folder({ name: 'saved-unlisted-folder' })
     await titan.owner({

@@ -64,9 +64,11 @@ export function createWorkerStarts({
   }): Provider
   environment({
     task,
+    folder,
     steeringWorker,
   }: {
     task?: string
+    folder?: string
     steeringWorker?: string
   }): NodeJS.ProcessEnv
   open({
@@ -365,10 +367,12 @@ export function createWorkerStarts({
           },
           env: environment({
             task: target.id,
+            folder: cwd,
             steeringWorker: `${id}:attach`,
           }),
         }) : environment({
           task: target.id,
+          folder: cwd,
           steeringWorker: `${id}:attach`,
         }),
         signal: taskController({
