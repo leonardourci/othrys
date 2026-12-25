@@ -2180,11 +2180,11 @@ test(
     await card.getByRole(
       'button',
       {
-        name: 'Edit task',
+        name: 'Remind',
         exact: true,
       },
     ).hover()
-    const hint = page.getByRole('tooltip').filter({ hasText: 'Edit task' })
+    const hint = page.getByRole('tooltip').filter({ hasText: 'Remind' })
     await hint.waitFor()
 
     await workspace.locator('.titan-chat').dispatchEvent('scroll')
