@@ -12,6 +12,7 @@ import type { Link, Outcome } from '#tasks/delivery/model.ts'
 import { unwatchedPullRequests } from '#tasks/delivery/following.ts'
 import { taskReadiness } from '#tasks/dependencies.ts'
 import { queuePosition, workerQueue } from '#workers/queue.ts'
+import { sentComments } from './comment-message.ts'
 import { titanConfig } from './config.ts'
 import { TITAN_CARD } from './identity.ts'
 import { taskProjectGroup } from '#tasks/order.ts'
@@ -23,6 +24,8 @@ import { liveTask, rankOf, taskDone } from '#tasks/select.ts'
 export const TEMPLATE_NUDGE = 'Titan dispatch uses the shipped template until you save rules in Settings'
 
 const TASK_LIMIT = 40
+const OWNER_WORDS_LIMIT = 2000
+const COMMENT_QUOTE_LIMIT = 80
 const DIGEST_HASH_CHARS = 12
 const DIGEST_CHECKPOINT_VERSION = 3
 const SHARED_CHECKPOINT_LIMIT = 20
@@ -52,6 +55,27 @@ function memoryFileNotice({
 
 const latestOwnerMessage = ({ card }: { card: Card }) =>
   card.replies?.findLast(reply => reply.worker && reply.text?.trim())
+
+function ownerWords({ text }: { text: string }): string {
+  const sent = sentComments({ text })
+
+  if (!sent) {
+    return text
+  }
+
+  const comments = sent.comments.map(({
+    quote,
+    words,
+  }) => `on "${clip({
+    text: quote,
+    size: COMMENT_QUOTE_LIMIT,
+  })}": ${words}`)
+
+  return [
+    ...comments,
+    sent.message,
+  ].filter(Boolean).join('; ')
+}
 
 function overdueSuffix({
   card,
@@ -198,7 +222,7 @@ export function taskStateLines({
     }
 
     if (record.ownerQuote) {
-      lines.push(`owner quote: ${clip({ text: record.ownerQuote })}`)
+      lines.push(`owner quote: ${clip({ text: ownerWords({ text: record.ownerQuote }) })}`)
     }
 
     if (record.lastGood.length) {
@@ -207,7 +231,10 @@ export function taskStateLines({
   }
 
   if (ownerMessage?.text) {
-    lines.push(`owner: ${clip({ text: ownerMessage.text })}`)
+    lines.push(`owner: ${clip({
+      text: ownerWords({ text: ownerMessage.text }),
+      size: OWNER_WORDS_LIMIT,
+    })}`)
   }
 
   if (latest) {

@@ -1,3 +1,7 @@
+import { recoveryCandidates } from '#diagnostics/recovery-state.ts'
+import type { NativeHealth } from '#diagnostics/health.ts'
+import { emptyTitan } from '#core/reducer.ts'
+import type { TitanState } from '#core/model.ts'
 import { logPageLines } from '#diagnostics/page-lines.ts'
 import { titanDir } from '#core/home-migration.ts'
 import { spoolDir } from '#store/storage.ts'
@@ -942,5 +946,59 @@ test(
       },
     })
     expect(lines().filter(line => line.requestId === requestId && line.operation === 'events.index')).toEqual([])
+  },
+)
+
+test(
+  'the check for messages to send again reads the log only for a task that is still open',
+  () => {
+    const agent = {
+      host: 'othrys',
+      provider: 'claude-code',
+      sessionId: 'worker',
+    }
+    const task = {
+      id: 'task',
+      agent,
+      steeringGeneration: 1,
+      attention: [],
+      links: [],
+      replies: [
+        {
+          id: 'message',
+          state: 'failed',
+        },
+      ],
+    }
+    const events = vi.fn(() => [])
+    const reasons = ({ card }: { card: object }) => recoveryCandidates({
+      state: {
+        ...emptyTitan(),
+        cards: { task: card },
+      } as unknown as TitanState,
+      sessions: [
+        {
+          sessionId: 'claude-code:worker',
+          taskId: 'task',
+          generation: 1,
+          attached: true,
+          work: {},
+        },
+      ] as unknown as NativeHealth[],
+      events,
+      enabled: true,
+      now: 0,
+    }).map(({ reason }) => reason)
+
+    expect(reasons({
+      card: {
+        ...task,
+        outcome: { state: 'done' },
+      },
+    })).toEqual(['task is held or no longer active'])
+    expect(events).not.toHaveBeenCalled()
+
+    expect(reasons({ card: task })).toEqual(['the original assignment is not current'])
+    expect(events).toHaveBeenCalledOnce()
   },
 )
