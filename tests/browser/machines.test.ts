@@ -629,6 +629,29 @@ test(
   },
 )
 
+const reachesBack = ({
+  vitals,
+  days,
+}: {
+  vitals: Vitals
+  days: number
+}) => {
+  const spans = vitals.asked.filter(asked => asked.startsWith('GET /v1/history')).map(asked => {
+    const { searchParams } = new URL(
+      asked.slice('GET '.length),
+      vitals.address,
+    )
+
+    return {
+      from: Date.parse(searchParams.get('from')!),
+      to: Date.parse(searchParams.get('to')!),
+    }
+  })
+  const newest = Math.max(...spans.map(span => span.to))
+
+  return spans.some(span => newest - span.from >= days * 24 * 60 * MINUTE_MS)
+}
+
 test(
   'All time asks for older days only when they come into view',
   async () => {
@@ -639,7 +662,6 @@ test(
     } = await openMachines({ here })
     await openMachine({ usage })
     await usage.locator('.machine-charts').waitFor()
-    const beforeAllTime = historiesAsked({ vitals: here })
     await chooseTime({
       usage,
       name: 'All time',
@@ -651,10 +673,17 @@ test(
     await later.waitFor()
     await until({
       what: 'the newest 30 days',
-      check: () => historiesAsked({ vitals: here }) === beforeAllTime + 1,
+      check: () => reachesBack({
+        vitals: here,
+        days: 30,
+      }),
     })
     await usage.locator('.machine-charts:not(.opacity-40)').waitFor()
     expect(await later.isDisabled()).toBe(true)
+    expect(reachesBack({
+      vitals: here,
+      days: 60,
+    })).toBe(false)
 
     const plot = await plotOf({ usage })
     await page.mouse.move(
@@ -670,9 +699,98 @@ test(
     await page.mouse.up()
     await until({
       what: 'the 30 days before',
-      check: () => historiesAsked({ vitals: here }) === beforeAllTime + 2,
+      check: () => reachesBack({
+        vitals: here,
+        days: 60,
+      }),
     })
     expect(await later.isDisabled()).toBe(false)
+  },
+)
+
+test(
+  'a drag counts every step and stays where it ended, also when the page is too busy to draw in between',
+  async () => {
+    const here = await fakeVitals({ history: 'filled' })
+    const {
+      page,
+      usage,
+    } = await openMachines({ here })
+    await openMachine({ usage })
+    await usage.locator('.machine-charts').waitFor()
+    await chooseTime({
+      usage,
+      name: 'All time',
+    })
+    await until({
+      what: 'the newest 30 days',
+      check: () => reachesBack({
+        vitals: here,
+        days: 30,
+      }),
+    })
+    await usage.locator('.machine-charts:not(.opacity-40)').waitFor()
+
+    await page.evaluate(() => {
+      const plot = document.querySelector('.machine-charts [data-plot] svg')!
+      const {
+        left,
+        width,
+      } = plot.getBoundingClientRect()
+      const frames: FrameRequestCallback[] = []
+      const { requestAnimationFrame } = window
+      const { setPointerCapture } = Element.prototype
+      // eslint-disable-next-line othrys/object-params -- the browser owns this callback signature.
+      window.requestAnimationFrame = callback => frames.push(callback)
+      Element.prototype.setPointerCapture = () => {}
+
+      const point = ({
+        type,
+        share,
+      }: {
+        type: string
+        share: number
+      }) => {
+        plot.dispatchEvent(new PointerEvent(
+          type,
+          {
+            bubbles: true,
+            clientX: left + width * share,
+          },
+        ))
+        frames.splice(0).forEach(frame => frame(0))
+      }
+
+      point({
+        type: 'pointerdown',
+        share: 0,
+      })
+      point({
+        type: 'pointermove',
+        share: 0.6,
+      })
+      point({
+        type: 'pointermove',
+        share: 1.2,
+      })
+      point({
+        type: 'pointerup',
+        share: 1.2,
+      })
+      point({
+        type: 'pointermove',
+        share: 0.5,
+      })
+      window.requestAnimationFrame = requestAnimationFrame
+      Element.prototype.setPointerCapture = setPointerCapture
+    })
+    await until({
+      what: 'the days that only both steps together reach',
+      check: () => reachesBack({
+        vitals: here,
+        days: 90,
+      }),
+    })
   },
 )
 
