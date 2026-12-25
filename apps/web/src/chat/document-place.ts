@@ -7,7 +7,10 @@ interface DocumentPlace {
 
 export const DocumentPlaceContext = createContext<DocumentPlace | undefined>(undefined)
 
-const DOCUMENT = /^documents\/.+\.(?:md|html)$/
+const IN_DOCUMENTS = /^(?:tasks\/[^/]+\/)?documents\//
+const DOCUMENT = /^(?:tasks\/[^/]+\/)?documents\/.+\.(?:md|html)$/
+
+export const isInDocuments = ({ file }: { file: string }) => IN_DOCUMENTS.test(file)
 
 export function documentFile({
   place,
@@ -28,7 +31,7 @@ export function documentFile({
   try {
     const file = decodeURIComponent(pathname.slice(1))
 
-    return file.startsWith('documents/') ? file : undefined
+    return isInDocuments({ file }) ? file : undefined
   } catch (error) {
     if (error instanceof URIError) {
       return undefined
