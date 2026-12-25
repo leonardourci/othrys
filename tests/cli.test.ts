@@ -1589,12 +1589,10 @@ it(
   async () => {
     const refused = await run({
       args: [
-        'task',
-        'list',
-        '--fields',
-        'colour',
+        'setup',
+        'nowhere',
       ],
     })
-    expect(refused.stderr).toContain('unknown field: colour\nUse --fields with any of')
+    expect(refused.stderr).toContain('unknown setup target: nowhere\nRun `othrys setup`')
   },
 )
