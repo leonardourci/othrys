@@ -1,5 +1,5 @@
 import { loadTitan } from '#core/store.ts'
-import { readFileSync, realpathSync } from 'node:fs'
+import { readFileSync, realpathSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 import { MAX_BRIEF_LENGTH } from '#tasks/model.ts'
 import type { Locator } from 'playwright-core'
@@ -3034,6 +3034,89 @@ test(
     } finally {
       await page.context().close()
     }
+  },
+)
+
+test(
+  'a saved card whose start failed starts after an edit, once for a double press',
+  async () => {
+    const titan = await othrys.titan()
+    const folder = titan.folder({ name: 'Ladder' })
+    const movedFolder = `${folder}-moved`
+    await titan.owner({
+      args: [
+        'project',
+        'add',
+        folder,
+      ],
+    })
+    const { card } = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--reason',
+        'saved by the owner',
+        '--title',
+        'Add a ladder',
+        '--brief',
+        'Reach the books.',
+        '--project',
+        folder,
+      ],
+    })
+    const id = card.id as string
+    const saved = () => loadTitan({ titanId: titan.id }).state.cards[id]
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const shown = page.locator(`[data-titan-workspace][data-active=true] [data-task="${id}"]`)
+    const start = shown.getByRole(
+      'button',
+      {
+        name: 'Start',
+        exact: true,
+      },
+    )
+    renameSync(
+      folder,
+      movedFolder,
+    )
+    await shown.hover()
+    await start.click()
+    await until({
+      what: 'the start to fail without the project folder',
+      check: () => saved()?.replies?.some(reply => reply.state === 'failed'),
+    })
+    renameSync(
+      movedFolder,
+      folder,
+    )
+    await titan.owner({
+      args: [
+        'task',
+        'brief',
+        id,
+        '--brief',
+        'Reach the top shelf.',
+      ],
+    })
+    await expect.poll(() => shown.innerText()).toContain('Reach the top shelf.')
+
+    await shown.hover()
+    await start.dblclick()
+    const agent = await until({
+      what: 'the edited card to start',
+      check: () => saved()?.agent,
+    })
+    const worker = await titan.agent({ cwd: agent.cwd })
+    await until({
+      what: 'the description to reach the worker',
+      check: () => worker.answered === 1,
+    })
+    expect(worker.received[0]?.split('Reach the top shelf.')).toHaveLength(2)
+    expect(saved()?.sessionIds).toHaveLength(1)
   },
 )
 
