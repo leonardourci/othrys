@@ -216,7 +216,7 @@ test(
 )
 
 test(
-  'a project is attached to a second polis and taken off on the card, stands on the card of each of its poleis, and has no cross where only its folder puts it',
+  'a project stands in the list of all with its folder and on the card of each of its poleis with the others named, is attached to a second polis and taken off there, and has no cross where only its folder puts it',
   async () => {
     const {
       page,
@@ -260,9 +260,25 @@ test(
       'button',
       { name: 'Take off shared-app' },
     )
+    const alsoIn = ({
+      polis,
+      other,
+    }: {
+      polis: string
+      other: string
+    }) => projectOn({ polis }).getByRole(
+      'img',
+      { name: `Also in ${other}` },
+    )
     await projectOn({ polis: 'theirs' }).waitFor()
     expect(await cross({ polis: 'theirs' }).count()).toBe(0)
+    expect(await projectOn({ polis: 'theirs' }).getByRole('img')
+      .count()).toBe(0)
     expect(await projectOn({ polis: 'mine' }).count()).toBe(0)
+    expect(await card({
+      page,
+      name: 'Projects',
+    }).textContent()).toContain('/theirs/shared-app')
 
     await card({
       page,
@@ -282,6 +298,14 @@ test(
     ).click()
     await cross({ polis: 'mine' }).waitFor()
     await cross({ polis: 'theirs' }).waitFor()
+    await alsoIn({
+      polis: 'mine',
+      other: 'theirs',
+    }).waitFor()
+    await alsoIn({
+      polis: 'theirs',
+      other: 'mine',
+    }).waitFor()
     expect(savedSettings().projects['shared-app']!.poleis).toEqual([
       'theirs',
       'mine',
@@ -353,5 +377,39 @@ test(
     })
     await keepers.first().waitFor()
     expect(await keepers.count()).toBe(2)
+  },
+)
+
+test(
+  'the + beside the Titans of a polis makes a Titan in that polis',
+  async () => {
+    const { page } = await openPoleis({
+      change: () => ({
+        mine: {
+          folders: [],
+          accounts: ['claude:test'],
+        },
+        newcomers: {
+          folders: [],
+          accounts: ['claude:test'],
+        },
+      }),
+    })
+    await card({
+      page,
+      name: 'newcomers',
+    }).getByRole(
+      'button',
+      { name: 'New Titan in newcomers' },
+    )
+      .click()
+    await page.getByRole(
+      'button',
+      { name: 'Add to newcomers' },
+    ).click()
+    await until({
+      what: 'a Titan in the polis',
+      check: () => Object.values(savedSettings().titans).some(({ polis }) => polis === 'newcomers'),
+    })
   },
 )

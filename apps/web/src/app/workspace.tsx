@@ -1239,13 +1239,8 @@ export function TitanView({
                   polis={shownTitan?.polis ?? DEFAULT_POLIS}
                   connected={connected}
                   command={command}
-                  create={async ({ titan: created }) => {
-                    try {
-                      await titan.createTitan(created)
-                    } catch (error) {
-                      notify({ text: error instanceof Error ? error.message : String(error) })
-                    }
-                  }}
+                  createTitan={titan.createTitan}
+                  notify={notify}
                 />
               )}
             />

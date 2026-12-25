@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import * as eventLog from '#core/event-log.ts'
 import { loadTitan } from '#core/store.ts'
@@ -1968,7 +1969,17 @@ test(
     settingsKeptAfter()
     editSettings({
       change: ({ document }) => {
-        document.projects['of-titan'] = { titans: [titan.id] }
+        document.projects['of-titan'] = {
+          repo: join(
+            homedir(),
+            'of-titan',
+          ),
+          titans: [titan.id],
+        }
+        document.projects['of-neighbor'] = {
+          repo: `${homedir()}-neighbor/app`,
+          titans: [],
+        }
         document.projects['of-folder-and-list'] = {
           repo: titan.folder({ name: 'work/listed' }),
           titans: [],
@@ -1984,9 +1995,11 @@ test(
 
     expect(pageProjects({ document: readSettingsFile().document })).toMatchObject({
       'of-titan': {
+        folder: '~/of-titan',
         poleis: ['personal'],
         byItself: true,
       },
+      'of-neighbor': { folder: `${homedir()}-neighbor/app` },
       'of-folder-and-list': {
         poleis: ['work'],
         byItself: true,

@@ -7,6 +7,7 @@ import type { Polis } from '#poleis/poleis.service.ts'
 import { projectFolderName } from '#projects/folder-name.ts'
 import { TITAN_MARK } from '#titan/titan-names.ts'
 import type { Command } from '#web-app/connection.ts'
+import { NewMenu, type CreateTitan } from '#web-app/new-menu.tsx'
 import { polisGroups } from '#web-app/polis-bar.tsx'
 import { lookCommand, polisTone } from '#web-app/polis-looks.tsx'
 import { titanTitle } from '#web-app/view.ts'
@@ -20,12 +21,13 @@ import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { ChipButton, ChipList } from '#web-shared/ui/chip.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { polisIconId } from '#web-shared/ui/icons/identity.ts'
+import { Place } from '#web-shared/ui/suggestion-picker.tsx'
 import { useTitanDispatch } from '#web-workers/heads-dispatch.ts'
 import { AddFolder } from './add-folder.tsx'
 import { DocumentsDialog } from './documents-dialog.tsx'
 import { LooksDialog } from './looks-dialog.tsx'
 import { MemoryTiles } from './memory-tiles.tsx'
-import { AddAccount, AttachProject, NameChips } from './polis-chips.tsx'
+import { AddAccount, AlsoIn, AttachProject, NameChips } from './polis-chips.tsx'
 import { PolisName } from './polis-name.tsx'
 import { PolisRow, PolisSection, polisAnchor } from './polis-section.tsx'
 import { TitanDialog, type TitanWorkspace } from './titan-dialog.tsx'
@@ -111,6 +113,7 @@ function polisMemories({
 
 export function PoleisSettings({
   titans,
+  createTitan,
   poleis,
   workspaces,
   hidden,
@@ -125,6 +128,7 @@ export function PoleisSettings({
   connected,
 }: {
   titans: TitanSummary[]
+  createTitan: CreateTitan
   poleis: Record<string, Polis>
   workspaces: TitanWorkspace[]
   hidden: string[]
@@ -260,12 +264,13 @@ export function PoleisSettings({
     list,
   })
   const allProjects = usePageProjects()
+  const projectRows = Object.entries(allProjects)
   const groups = polisGroups({
     titans,
     poleis,
   }).map(group => {
     const icon = polisIconId({ icon: group.icon ?? 'temple' })
-    const projects = Object.entries(allProjects).flatMap(([
+    const projects = projectRows.flatMap(([
       name,
       { poleis },
     ]) => poleis.includes(group.name) ? [name] : [])
@@ -426,6 +431,18 @@ export function PoleisSettings({
           />
         </PolisRow>
       </PolisSection>
+      {projectRows.length > 0 && (
+        <PolisSection name="Projects" icon={<Icon name="project" size={ICON_SIZE.heading} />}>
+          {projectRows.map(([
+            name,
+            { folder },
+          ]) => (
+            <PolisRow key={name} label={<b className="min-w-0 wrap-anywhere text-ink">{name}</b>}>
+              {folder && <Place path={folder} />}
+            </PolisRow>
+          ))}
+        </PolisSection>
+      )}
       {groups.map(group => (
         <PolisSection
           key={group.name}
@@ -474,6 +491,16 @@ export function PoleisSettings({
                   </ChipButton>
                 </span>
               ))}
+              <NewMenu
+                label={`New Titan in ${group.name}`}
+                titans={titans}
+                poleis={poleis}
+                polis={group.name}
+                connected={connected}
+                command={command}
+                createTitan={createTitan}
+                notify={notify}
+              />
             </ChipList>
           </PolisRow>
           <PolisRow label="Attached projects">
@@ -483,6 +510,11 @@ export function PoleisSettings({
               icon="project"
               removeLabel="Take off"
               stays={({ name }) => Boolean(allProjects[name]?.byItself)}
+              mark={({ name }) => (
+                <AlsoIn
+                  poleis={groups.filter(other => other !== group && other.projects.includes(name))}
+                />
+              )}
               remove={({ name }) => void changePolis({
                 name: group.name,
                 args: [
