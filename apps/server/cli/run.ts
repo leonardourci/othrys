@@ -68,7 +68,7 @@ othrys serve [--port <n>]
 othrys runner start --hub <host:port> [--name <runner>]
 othrys export --out <file>
 othrys restore <file> [--apply]
-othrys setup [check|remote|hooks|skills] [--preview]
+othrys setup [check|remote|hooks|skills|quota-axi] [--preview]
 othrys debug health|performance|timeline
 othrys debug cpu-profile --out <file> [--seconds <n>]
 othrys logs [clean]

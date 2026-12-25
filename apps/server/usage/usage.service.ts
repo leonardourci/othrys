@@ -7,6 +7,8 @@ import { readSettingsFile } from '#settings/file.ts'
 import { TitanError } from '#store/errors.ts'
 import { effectiveDispatch, loginFolder, namedCandidates, type Account, type Harness } from '#workers/dispatch-config.ts'
 import { readQuotaAxi, readQuotaAxiModels } from './quota-axi.ts'
+import { readToolUpdate, runToolUpdate, type ToolUpdate } from './quota-tool.ts'
+import { background } from '#core/background.ts'
 import { loginStatus, piReady } from './login-status.ts'
 import { storedLoginModels } from '#workers/model-catalog.ts'
 import { keepReading, keepUsage, keptReading, keptUsage } from '#workers/quota-store.ts'
@@ -47,6 +49,8 @@ interface Kept {
   seeded?: true
 }
 
+const TOOL_CHECK_MS = 24 * 60 * MINUTE_MS
+
 const kept = new Map<string, Kept>()
 const listeners = new Set<() => void>()
 let version = 0
@@ -66,6 +70,25 @@ export function onAccountsChanged({ changed }: { changed(): void }): () => void 
 
   return () => {
     listeners.delete(changed)
+  }
+}
+
+let toolUpdate: ToolUpdate | undefined
+let toolCheckedAt = -Infinity
+
+export async function checkQuotaTool(): Promise<ToolUpdate | undefined> {
+  toolCheckedAt = Date.now()
+  toolUpdate = await readToolUpdate()
+  accountsChanged()
+
+  return toolUpdate
+}
+
+export async function updateQuotaTool(): Promise<void> {
+  try {
+    await runToolUpdate()
+  } finally {
+    await checkQuotaTool()
   }
 }
 
@@ -532,6 +555,16 @@ const usageOf = ({
 export async function accountsUsage({
   refresh = false,
 }: { refresh?: boolean } = {}): Promise<AccountUsage[]> {
+  // An update made in a terminal leaves an offer behind here, so an open offer is checked again.
+  const toolCheckDue = toolUpdate !== undefined || Date.now() - toolCheckedAt > TOOL_CHECK_MS
+
+  if (toolCheckDue) {
+    background({
+      name: 'quota tool check',
+      run: checkQuotaTool,
+    })
+  }
+
   const usages = await Promise.all(Object.entries(effectiveDispatch().accounts).map(async ([
     name,
     account,
@@ -592,6 +625,7 @@ export interface PageAccount extends Omit<AccountView, 'state'> {
 
 export interface PageAccounts {
   list: PageAccount[]
+  toolUpdate?: ToolUpdate
   error?: string
 }
 
@@ -638,7 +672,10 @@ export function pageAccounts(): PageAccounts {
   let accounts: PageAccounts
 
   try {
-    accounts = { list: keptUsages().map(usage => pageAccount({ usage })) }
+    accounts = {
+      list: keptUsages().map(usage => pageAccount({ usage })),
+      ...(toolUpdate ? { toolUpdate } : {}),
+    }
   } catch (error) {
     if (!(error instanceof TitanError)) {
       throw error
