@@ -386,6 +386,43 @@ test(
 )
 
 test(
+  'on a phone no settings page moves sideways, and a switch that is off has no word that says it is on',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: {
+        width: 390,
+        height: 844,
+      },
+    })
+
+    for (const section of [
+      'poleis',
+      'cards',
+      'about',
+    ]) {
+      await page.goto(`http://127.0.0.1:${othrys.port()}/settings/${section}/`)
+      const content = page.locator('.settings-content')
+      await content.waitFor()
+      await content.hover()
+      await page.mouse.wheel(
+        200,
+        0,
+      )
+      await nextFrames({
+        page,
+        count: 2,
+      })
+      expect(await content.evaluate(element => element.scrollLeft)).toBe(0)
+      const switches = await content.getByRole('switch').allInnerTexts()
+      expect(switches.filter(Boolean)).toEqual([])
+    }
+  },
+)
+
+test(
   'resets ask before going back to the default, and Reset all leaves once nothing differs',
   async () => {
     const titan = await othrys.titan()

@@ -14,6 +14,36 @@ import { forgetQuota } from './setup/quota.ts'
 import { editSettings, savedSettings } from './setup/settings-file.ts'
 
 test(
+  'a home without poleis shows its first one with every account, and the first change to it saves it without shutting an account out',
+  async () => {
+    editSettings({
+      change: ({ document }) => {
+        delete document.poleis
+      },
+    })
+    const accounts = Object.keys(savedSettings().accounts).toSorted()
+    await until({
+      what: 'the page to show the first polis',
+      check: () => othrys.home().settings.settings.poleis.shared?.accounts.toSorted().join() === accounts.join(),
+    })
+    expect(savedSettings().poleis).toBeUndefined()
+    const folder = titan.folder({ name: 'first-folder' })
+    await titan.owner({
+      args: [
+        'polis',
+        '--name',
+        'shared',
+        '--folders',
+        folder,
+      ],
+    })
+    const saved = savedSettings().poleis!.shared!
+    expect(saved.folders).toEqual([folder])
+    expect(saved.accounts.toSorted()).toEqual(accounts)
+  },
+)
+
+test(
   'a suggested polis name is unused after the city names are taken',
   () => {
     const names = [
