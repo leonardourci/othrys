@@ -6,17 +6,17 @@ export interface PageProject {
   byItself: boolean
 }
 
-const known = new WeakMap<SettingsDocument, Record<string, PageProject>>()
+const projectsOfDocument = new WeakMap<SettingsDocument, Record<string, PageProject>>()
 
 export function pageProjects({
   document,
 }: {
   document: SettingsDocument
 }): Record<string, PageProject> {
-  const kept = known.get(document)
+  const cached = projectsOfDocument.get(document)
 
-  if (kept) {
-    return kept
+  if (cached) {
+    return cached
   }
 
   const projects = Object.fromEntries(Object.entries(document.projects).map(([
@@ -27,7 +27,7 @@ export function pageProjects({
       document,
       project,
     })
-    const [only] = poleisOfProject({
+    const [polisWithoutList] = poleisOfProject({
       document,
       project: {
         ...project,
@@ -39,11 +39,11 @@ export function pageProjects({
       name,
       {
         poleis,
-        byItself: poleis.length === 1 && poleis[0] === only,
+        byItself: poleis.length === 1 && poleis[0] === polisWithoutList,
       },
     ]
   }))
-  known.set(
+  projectsOfDocument.set(
     document,
     projects,
   )
