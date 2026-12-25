@@ -83,7 +83,7 @@ What took over two seconds in the last hour?
 jq -Rc 'fromjson? | select(.at > (now - 3600 | todate) and .ms > 2000 and .operation != "process") | {at, operation, name, ms, taskId}' *.jsonl
 ```
 
-Why was it slow at that moment? This lists logged actions whose recorded duration includes that time. A `loop.freeze` line means the server itself stood still, and its `stacks` say where. Use a UTC timestamp with milliseconds and `Z`.
+Why was it slow at that moment? This lists logged actions whose recorded duration includes that time. A `loop.freeze` line means the server itself stood still, and for a stop above a second its `stacks` say where. Use a UTC timestamp with milliseconds and `Z`.
 
 ```sh
 jq -Rc --arg t 2026-12-24T18:57:00.000Z 'fromjson? | select(.startedAt != null and .startedAt <= $t and .at >= $t and .ms != null) | {operation, name, ms, taskId, stacks}' *.jsonl

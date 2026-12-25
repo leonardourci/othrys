@@ -1,5 +1,6 @@
 import { requireWorkerInPolis } from '#poleis/poleis.service.ts'
 import { mayRun, requireNotPaused, workToResume } from '#pauses/gate.ts'
+import { workTakenUp } from '#pauses/taken-up.ts'
 import { markQuotaWaiting, recordQuotaObservation } from './quota-observation.ts'
 import { accountAnswered, endAccountTry } from './account-waits.ts'
 import { unreadHeatLines } from '#machines/machines.service.ts'
@@ -379,6 +380,15 @@ export function createLiveSessions({
         model: loadTitan({ titanId: currentOwner().titanId }).state.cards[card.id]?.settings?.model,
         turnStartedAt,
       })
+
+      if (loadTitan({ titanId: currentOwner().titanId }).state.cards[card.id]?.interruptedWork) {
+        note({
+          fn: ({ writer }) => workTakenUp({
+            writer,
+            card: card.id,
+          }),
+        })
+      }
     }
 
     const env = environment(card.id === TITAN_CARD ? { titan: true } : {
@@ -983,23 +993,17 @@ export function createLiveSessions({
             })
           }
 
-          if (pause && receipt.phase === 'confirmed') {
+          const accountStillSpent = accountWait({
+            waits: loadTitan({ titanId: currentOwner().titanId }).state.accountWaits,
+            account: card.agent.account,
+          }) !== undefined
+
+          if (pause && receipt.phase === 'confirmed' && !accountStillSpent) {
             note({
-              fn: ({ writer }) => applyDecision({
+              fn: ({ writer }) => workTakenUp({
                 writer,
-                decision: titanEvent({
-                  state: writer.state,
-                  cardId: card.id,
-                  meta: {
-                    actor: 'othrys',
-                    at: at(),
-                    id: `${pause}:resumed:${card.id}`,
-                  },
-                  change: {
-                    type: 'task.pause-resumed',
-                    data: { pause },
-                  },
-                }),
+                card: card.id,
+                pause,
               }),
             })
           }

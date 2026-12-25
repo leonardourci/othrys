@@ -5,6 +5,8 @@ import { parentPort, workerData } from 'node:worker_threads'
 import { TEXT_MAX, type LogLine } from '#core/log-line.ts'
 
 const FREEZE_MS = 200
+// KEEP: a look holds the main thread longer the more memory it uses, so a short stop is only timed.
+const LOOK_AFTER_MS = 1000
 const STACK_EVERY_MS = 500
 const PAUSE_TIMEOUT_MS = 2000
 const MAX_STACKS = 2
@@ -153,6 +155,7 @@ let changedAt = performance.now()
 let sampledAt = changedAt
 let stacks: FreezeStacks = []
 let sampling = false
+let frozen = false
 let recoveredAt: number | undefined
 
 parentPort?.postMessage('ready' satisfies FreezeMessage)
@@ -175,7 +178,7 @@ setInterval(
     if (current !== lastBeat) {
       closeSession()
 
-      if (sampledAt > changedAt) {
+      if (frozen) {
         parentPort?.postMessage({
           blockedMs: Math.round((recoveredAt ?? now) - changedAt),
           stacks,
@@ -183,6 +186,7 @@ setInterval(
         stacks = []
       }
 
+      frozen = false
       lastBeat = current
       recoveredAt = undefined
       changedAt = now
@@ -191,7 +195,8 @@ setInterval(
       return
     }
 
-    const interval = sampledAt > changedAt ? STACK_EVERY_MS : FREEZE_MS
+    frozen = now - changedAt >= FREEZE_MS
+    const interval = sampledAt > changedAt ? STACK_EVERY_MS : LOOK_AFTER_MS
 
     if (stacks.length >= MAX_STACKS) {
       closeSession()
