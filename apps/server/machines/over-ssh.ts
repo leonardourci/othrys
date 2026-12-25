@@ -19,7 +19,7 @@ const SSH_OPTIONS = [
 const KEY_CHANGED = /IDENTIFICATION HAS CHANGED|Host key verification failed/
 const USER_REFUSED = /Permission denied|Too many authentication failures/
 
-export type SshRefusal = 'closed' | 'user'
+type SshRefusal = 'closed' | 'user'
 
 class SshRefused extends Error {
   readonly why: SshRefusal
