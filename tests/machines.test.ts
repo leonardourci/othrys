@@ -6,6 +6,7 @@ import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { flushLogs } from '#core/diagnostics.ts'
 import { readEvents } from '#core/event-log.ts'
 import { isHeatLine } from '#machines/heat-text.ts'
+import type { Machine } from '#machines/model.ts'
 import { updateProgram } from '#machines/machines.service.ts'
 import { othrysHome } from '#store/paths.ts'
 import { watchAgent } from '#workers/agent-memory.ts'
@@ -919,6 +920,70 @@ test(
           usedBytes: 34_201_269_043,
         },
       },
+    ])
+  },
+)
+
+test(
+  'the machines answer together with their charts and never wait for one that is slow',
+  async () => {
+    const quick = await fakeVitals({ history: 'filled' })
+    const slow = await fakeVitals({ history: 'filled' })
+    const titan = await useMachines({
+      here: quick.address,
+      others: [slow.address],
+    })
+
+    const read = async () => {
+      const { machines } = await titan.owner({
+        args: [
+          'machines',
+          '--last',
+          '1h',
+          '--points',
+          '75',
+        ],
+      })
+
+      return (machines as Machine[]).map(({
+        asking,
+        reading,
+        history,
+      }) => ({
+        asking,
+        answers: reading !== undefined,
+        charts: history !== undefined,
+      }))
+    }
+
+    const complete = {
+      asking: undefined,
+      answers: true,
+      charts: true,
+    }
+    const release = slow.holdHistory()
+    await until({
+      what: 'the quick machine with its chart',
+      check: async () => (await read())[0]!.charts,
+    })
+    expect(await read()).toEqual([
+      complete,
+      {
+        asking: true,
+        answers: true,
+        charts: false,
+      },
+    ])
+
+    release()
+    await until({
+      what: 'the slow machine with its chart',
+      check: async () => (await read())[1]!.charts,
+    })
+    slow.holdHistory()
+    expect(await read()).toEqual([
+      complete,
+      complete,
     ])
   },
 )

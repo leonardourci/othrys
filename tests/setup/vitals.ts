@@ -155,7 +155,10 @@ export async function fakeVitals({
   let name = 'studio'
   let heat: Heat | undefined
   let awake = true
-  let held: Promise<void> | undefined
+  let held: {
+    promise: Promise<void>
+    longerThanMs: number
+  } | undefined
   let keptRuns: Ran[] | undefined
 
   const server = createServer(async (
@@ -251,7 +254,15 @@ export async function fakeVitals({
       })
     }
 
-    await held
+    const span = new URL(
+      req.url,
+      'http://vitals',
+    ).searchParams
+    const length = Date.parse(span.get('to')!) - Date.parse(span.get('from')!)
+
+    if (held && length > held.longerThanMs) {
+      await held.promise
+    }
 
     return answer({
       body: {
@@ -301,12 +312,15 @@ export async function fakeVitals({
     wake: () => {
       awake = true
     },
-    holdHistory: () => {
+    holdHistory: ({ longerThanMs = 0 }: { longerThanMs?: number } = {}) => {
       const {
         promise,
         resolve,
       } = Promise.withResolvers<void>()
-      held = promise
+      held = {
+        promise,
+        longerThanMs,
+      }
 
       return resolve
     },

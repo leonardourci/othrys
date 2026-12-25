@@ -3,7 +3,7 @@ import { pageDocument } from '#workers/page-dispatch.ts'
 import { forgetReadings, onAccountsChanged, pageAccounts } from '#usage/usage.service.ts'
 import type { VoiceProgramOptions } from '#voice/program.ts'
 import { runningVoice } from '#voice/cli.ts'
-import { checkHeat, hotMachines, onHeatChange, tellRunsOfBefore, updateProgram } from '#machines/machines.service.ts'
+import { checkHeat, hotMachines, onHeatChange, readChartsAhead, tellRunsOfBefore, updateProgram } from '#machines/machines.service.ts'
 import { createVoiceService } from '#voice/service.ts'
 import { voiceRoute } from '#voice/routes.ts'
 import { activatePendingBuild } from '#upgrade/pending.ts'
@@ -1799,6 +1799,8 @@ export async function startServer({
       if (!closed) {
         await updateProgram()
         tellRunsOfBefore()
+        await startOver.promise
+        await readChartsAhead()
       }
     },
   })

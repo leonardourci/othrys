@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { MachineHistory } from '#machines/model.ts'
+import type { Machine, MachineHistory } from '#machines/model.ts'
 import type { Command } from '#web-connection/connection.ts'
 import { failureText } from '#web-accounts/account-row.tsx'
 import { receiveValue, useReceivedValue } from '#web-shared/cached-list.ts'
@@ -38,6 +38,59 @@ const keyOf = ({
   address: string
   page: Span
 }) => `${address} ${page.from} ${page.to}`
+
+async function readHistory({
+  command,
+  address,
+  page,
+  parts,
+  last,
+}: {
+  command: Command
+  address: string
+  page: Span
+  parts: number
+  last?: string
+}): Promise<MachineHistory> {
+  const ask = ({ args }: { args: string[] }) => command({
+    name: 'machines',
+    args: [
+      '--address',
+      address,
+      '--points',
+      String(parts),
+      ...args,
+    ],
+  })
+
+  const to = new Date(page.to).toISOString()
+
+  if (last !== undefined) {
+    const { machines } = await ask({
+      args: [
+        '--last',
+        last,
+        '--to',
+        to,
+      ],
+    }) as unknown as { machines: Machine[] }
+
+    if (machines[0]?.history) {
+      return machines[0].history
+    }
+  }
+
+  const { history } = await ask({
+    args: [
+      '--from',
+      new Date(page.from).toISOString(),
+      '--to',
+      to,
+    ],
+  })
+
+  return history as MachineHistory
+}
 
 export function usePages({
   command,
@@ -106,23 +159,17 @@ export function usePages({
         }
 
         asked.current.add(key)
-        command({
-          name: 'machines',
-          args: [
-            '--address',
-            address,
-            '--from',
-            new Date(page.from).toISOString(),
-            '--to',
-            new Date(page.to).toISOString(),
-            '--points',
-            String(parts),
-          ],
+        readHistory({
+          command,
+          address,
+          page,
+          parts,
+          last: moves ? rangeOf({ id: range }).last : undefined,
         }).then(
-          answer => {
+          history => {
             setKnown(old => new Map(moves ? [] : old).set(
               key,
-              answer.history as MachineHistory,
+              history,
             ))
             setError(undefined)
           },
@@ -138,6 +185,7 @@ export function usePages({
       moves,
       pages,
       parts,
+      range,
     ],
   )
 
