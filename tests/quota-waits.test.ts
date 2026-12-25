@@ -3059,8 +3059,9 @@ test(
         const { cards } = loadTitan({ titanId: titan.id }).state
 
         const stopped = Object.values(cards).filter(card => card.interruptedWork).length
-        const closed = app.claude.sessions.filter(session => resumed.some(key => folders.get(key) === session.cwd))
-          .every(session => session.closed)
+        const resumedSessions = app.claude.sessions
+          .filter(session => resumed.some(key => folders.get(key) === session.cwd))
+        const closed = resumedSessions.every(session => session.closed)
 
         return stopped >= resumed.length && closed
       },
