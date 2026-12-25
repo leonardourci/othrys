@@ -274,11 +274,11 @@ function appendChangedHistory({
 function ownParent({
   root,
   path,
-  copied,
+  copied = new Set(),
 }: {
   root: Record<string, unknown>
   path: string[]
-  copied: Set<unknown>
+  copied?: Set<unknown>
 }): Record<string, unknown> | undefined {
   let node = root
 
@@ -731,7 +731,7 @@ function restoreSavedHistory({
       prefixBytes,
     })
     const path = name.split('.')
-    const parent = parentOf({
+    const parent = ownParent({
       root: state as Record<string, unknown>,
       path,
     })
