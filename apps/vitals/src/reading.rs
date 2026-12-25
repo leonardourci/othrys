@@ -2,6 +2,7 @@ use crate::{
     disk, history,
     home::Home,
     name::{names, Names},
+    own_use::OwnUse,
     sample::{Battery, CoreTimes, HeatSignal, HeatState, Sample},
 };
 use chrono::{DateTime, SubsecRound, Utc};
@@ -24,6 +25,8 @@ pub struct Reading {
     pub memory: Option<Space>,
     pub disk: Option<DiskNow>,
     pub battery: Option<Battery>,
+    #[serde(rename = "self")]
+    pub own_use: Option<OwnUse>,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -94,6 +97,7 @@ impl Reading {
             memory: memory(),
             disk: home_disk().map(|space| DiskNow::of(home, at, space)),
             battery: samples.last().and_then(|sample| sample.battery),
+            own_use: None,
         }
     }
 }
@@ -225,6 +229,9 @@ impl fmt::Display for Reading {
         }
         if let Some(battery) = &self.battery {
             writeln!(out, "Battery  {battery}")?;
+        }
+        if let Some(own_use) = &self.own_use {
+            writeln!(out, "Vitals   {own_use}")?;
         }
         Ok(())
     }

@@ -2,15 +2,28 @@ use super::Process;
 use std::{mem, ptr, time::Duration};
 
 pub fn all() -> Vec<Process> {
+    let ticks = ticks();
+    ids()
+        .into_iter()
+        .filter_map(|id| process(id, ticks))
+        .collect()
+}
+
+pub fn one(id: u32) -> Option<Process> {
+    process(id.try_into().ok()?, ticks())
+}
+
+pub fn written_bytes(id: u32) -> Option<u64> {
+    Some(use_of(id.try_into().ok()?)?.ri_diskio_byteswritten)
+}
+
+fn ticks() -> TicksToNanoseconds {
     let mut ticks = TicksToNanoseconds {
         numerator: 1,
         denominator: 1,
     };
     unsafe { mach_timebase_info(&mut ticks) };
-    ids()
-        .into_iter()
-        .filter_map(|id| process(id, ticks))
-        .collect()
+    ticks
 }
 
 #[repr(C)]
@@ -42,11 +55,7 @@ fn process(id: libc::pid_t, ticks: TicksToNanoseconds) -> Option<Process> {
     if written != size {
         return None;
     }
-    let mut used: libc::rusage_info_v2 = unsafe { mem::zeroed() };
-    let into = ptr::from_mut(&mut used).cast();
-    if unsafe { libc::proc_pid_rusage(id, libc::RUSAGE_INFO_V2, into) } != 0 {
-        return None;
-    }
+    let used = use_of(id)?;
     let time = |units: u64| {
         let nanoseconds =
             u128::from(units) * u128::from(ticks.numerator) / u128::from(ticks.denominator.max(1));
@@ -62,6 +71,13 @@ fn process(id: libc::pid_t, ticks: TicksToNanoseconds) -> Option<Process> {
         memory_bytes: used.ri_phys_footprint,
         occupied_bytes: used.ri_resident_size.min(used.ri_phys_footprint),
     })
+}
+
+fn use_of(id: libc::pid_t) -> Option<libc::rusage_info_v2> {
+    let mut used: libc::rusage_info_v2 = unsafe { mem::zeroed() };
+    let into = ptr::from_mut(&mut used).cast();
+    let answer = unsafe { libc::proc_pid_rusage(id, libc::RUSAGE_INFO_V2, into) };
+    (answer == 0).then_some(used)
 }
 
 fn name_of(about: &libc::proc_bsdinfo) -> String {
