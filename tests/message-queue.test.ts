@@ -1322,6 +1322,9 @@ test(
       hold: true,
     })
     let handingOver = true
+    onTestFinished(() => {
+      handingOver = false
+    })
 
     const roundTripBetweenSaves = async () => {
       while (handingOver) {
