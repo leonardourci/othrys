@@ -164,8 +164,8 @@ export function createServerRoutes({
         })
       }
 
-      const homeOrTitan = image.startsWith('documents/') ? othrysHome() : dir
-      const folder = taskPicture ? ownTaskFolder({ task: taskPicture[1]! }) : homeOrTitan
+      const sharedFolder = image.startsWith('documents/') ? othrysHome() : dir
+      const folder = taskPicture ? ownTaskFolder({ task: taskPicture[1]! }) : sharedFolder
       const served = folder === undefined ? undefined : titanImageFile({
         dir: folder,
         route: image,
