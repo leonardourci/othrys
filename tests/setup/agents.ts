@@ -90,6 +90,8 @@ interface TurnPlan {
   refuse?: boolean
   withoutReceipt?: boolean
   claudeTurnError?: string
+  // Claude ends the turn as a result marked as an error, as it does when nobody is signed in.
+  claudeErrorResult?: string
   earlierTurnEndsBeforeReceivingInput?: boolean
   tool?: {
     id: string
@@ -630,6 +632,20 @@ export function fakeClaude() {
           yield {
             ...stoppedResult({ message }),
             errors: [plan.claudeTurnError],
+          } as SDKMessage
+          stop = undefined
+          session.answered = session.received.length
+          continue
+        }
+
+        if (plan?.claudeErrorResult) {
+          yield {
+            ...claudeRecording.turn.find(recorded => recorded.type === 'result')!,
+            session_id: id,
+            is_error: true,
+            user_message_uuids: [message.uuid],
+            queued_turn_count: 0,
+            result: plan.claudeErrorResult,
           } as SDKMessage
           stop = undefined
           session.answered = session.received.length
