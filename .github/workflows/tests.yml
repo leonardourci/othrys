@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+# Git ends a transfer that stays silent for 30 seconds, and actions/checkout then tries again, three times in all.
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1
+  GIT_HTTP_LOW_SPEED_TIME: 30
+
 concurrency:
   group: tests-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -187,26 +192,31 @@ jobs:
         name: Find these tests in an earlier run of the same code
         if: env.CODE != ''
         uses: actions/cache/restore@v4
+        timeout-minutes: 2
         with:
           path: ${{ runner.temp }}/test-reports
           key: part-passed-${{ env.CODE }}-${{ env.PART }}
 
       - &checkout
         uses: actions/checkout@v4
+        timeout-minutes: 4
         with:
           fetch-depth: 0
           persist-credentials: false
 
       - &node
         uses: actions/setup-node@v4
+        timeout-minutes: 2
         with:
           node-version: 24
 
       - &corepack
         run: corepack enable
+        timeout-minutes: 2
 
       - &install
         run: pnpm install --frozen-lockfile
+        timeout-minutes: 3
 
       - &browsers
         name: Install Playwright browsers
@@ -217,6 +227,7 @@ jobs:
       - &hook-program
         name: Take the hook program from the cache
         uses: actions/cache/restore@v4
+        timeout-minutes: 2
         with:
           path: apps/hook/built
           key: hook-program-${{ hashFiles('apps/hook/src/**', 'apps/hook/Cargo.toml', 'apps/hook/Cargo.lock', 'apps/hook/rust-toolchain.toml', '.github/workflows/hook-program.yml') }}
@@ -393,6 +404,7 @@ jobs:
         working-directory: apps/hook
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 4
         with:
           persist-credentials: false
       - run: cargo fmt --check
@@ -414,12 +426,15 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 4
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
+        timeout-minutes: 3
         with:
           components: rustfmt, clippy
       - run: sudo apt-get update && sudo apt-get install -y cmake ninja-build
+        timeout-minutes: 5
       - name: Set portable voice build options
         run: cat scripts/voice-server/portable.env >> "$GITHUB_ENV"
       - name: Format
@@ -441,14 +456,18 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 4
         with:
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
+        timeout-minutes: 2
         with:
           node-version: 24
       - run: corepack enable
+        timeout-minutes: 2
       - run: pnpm install --frozen-lockfile
+        timeout-minutes: 3
       - name: Record voice build inputs
         run: node --conditions=source scripts/voice-server/prepare.ts prepare
       - name: Look up the voice programs
@@ -456,6 +475,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node --conditions=source scripts/voice-server/prepare.ts missing
       - uses: dtolnay/rust-toolchain@stable
+        timeout-minutes: 3
         with:
           components: clippy
       - name: Set portable voice build options
