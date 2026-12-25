@@ -3,12 +3,12 @@ import type { Card, SavedLabelColor } from '#tasks/model.ts'
 import { Label } from '#web-shared/ui/label.tsx'
 import { Icon } from '#web-shared/icons.tsx'
 import { Tooltip } from '#web-shared/ui/tooltip.tsx'
-import { harnessName } from '#web-workers/view.ts'
+import { harnessName } from '#web-agents/view.ts'
 import type { ObservedStatus } from './observed-status.ts'
 import { CardState } from './card-state.tsx'
 import { CardTitle } from './card-title.tsx'
 import { CardHeading } from './card-shell.tsx'
-import { cardLaunchLevel, LevelBars } from '#web-models/level-bars.tsx'
+import { cardLaunchLevel, LevelBars } from '#web-accounts/level-bars.tsx'
 
 export function cardTint({
   card,

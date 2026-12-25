@@ -1,4 +1,4 @@
-import { tokens } from '#web-workers/usage.tsx'
+import { tokens } from './usage.tsx'
 
 interface HelperAccount {
   name: string

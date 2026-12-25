@@ -1,7 +1,7 @@
-import { useTitanDispatch } from '#web-workers/heads-dispatch.ts'
+import { useTitanDispatch } from '#web-accounts/heads-dispatch.ts'
 import type { TitanState } from '#core/model.ts'
 import type { AgentConfig } from '#workers/model.ts'
-import { AgentPickers } from '#web-workers/agent-pickers.tsx'
+import { AgentPickers } from '#web-agents/agent-pickers.tsx'
 import type { Command } from '#web-app/connection.ts'
 
 export function TitanAgent({

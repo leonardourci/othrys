@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Command } from '#web-app/connection.ts'
-import { failureText } from '#web-models/account-row.tsx'
+import { failureText } from '#web-accounts/account-row.tsx'
 
 type Step = 'install' | 'uninstall'
 

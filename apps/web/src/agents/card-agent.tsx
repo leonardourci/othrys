@@ -6,7 +6,7 @@ import { DEFAULT_HARNESS, harnessOf } from '#workers/providers.ts'
 import type { Command } from '#web-app/connection.ts'
 import { Select } from '#web-shared/ui/controls.tsx'
 import { AgentPickers } from './agent-pickers.tsx'
-import { useTitanDispatch } from './heads-dispatch.ts'
+import { useTitanDispatch } from '#web-accounts/heads-dispatch.ts'
 
 export interface RepositoryOption {
   value: string
