@@ -38,6 +38,8 @@ The workspace pieces and shared composer use Tailwind utilities on theme tokens:
 
 Instructions always show in full. Worker chat uses the same Composer as Titan chat, including task/file mentions, skills, commands, images and file attachments. Pending replies retain one event ID through uncertain delivery and reconnect. Titan sends use the connection’s existing saved-command outbox, so delivery resumes after reload while the owning Titan is off-screen. A visible composer joins that request; a definite refusal is stored and shown when its chat mounts. A resize starts only on its visible captured grip; a release or a gesture begun elsewhere cannot resize a project.
 
+A chat shows a picture where its path is written: a file of the home's `documents/` folder in every chat, written in full, from `~` or as `documents/<name>.png`, and a file of the task's own `documents/` or `pictures/` folder in that task's chat. A paragraph that holds only pictures shows them in place of their paths; a sentence keeps their words or file names and shows them below. Each picture has a frame of a fixed shape before it loads, two stand side by side where they fit, and a press opens it large. A path without a file, of another type or over the size limit stays text.
+
 Direct worker starts and switches (task `task-9115947a`, included here by owner direction):
 
 - Sending from a task without a worker starts it directly in its normal repository copy. Titan learns through its normal since-last-turn notes, without a coordination turn. A message sent while that worker is still starting goes to it, whatever agent the message names, so one start never becomes two workers (#724).
