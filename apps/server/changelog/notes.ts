@@ -61,10 +61,10 @@ export const dayUtc = ({ date }: { date: Date }) => date.toISOString().slice(
 
 export const todayUtc = () => dayUtc({ date: new Date() })
 
-/** The UTC day each pull request merged, from the output of `git` with `MERGE_LOG`. */
 export function mergeDays({ log }: { log: string }): Map<number, string> {
-  // The log starts at the newest merge, and the newest merge of a pull request counts.
-  return new Map(log.split('\n').toReversed()
+  const oldestFirst = log.split('\n').toReversed()
+
+  return new Map(oldestFirst
     .flatMap(line => {
       const merge = PULL_REQUEST_MERGE.exec(line)
 
@@ -650,7 +650,7 @@ export function changelogOf({
   }
 }
 
-function mergeLog({ root }: { root: string }): string {
+function mergeLogOrEmptyWithoutGit({ root }: { root: string }): string {
   try {
     return execFileSync(
       'git',
@@ -667,7 +667,6 @@ function mergeLog({ root }: { root: string }): string {
       },
     )
   } catch {
-    // Source without git history: every note keeps the date in its name.
     return ''
   }
 }
@@ -697,6 +696,6 @@ export function changelogData({ root }: { root: string }): Changelog {
 
   return changelogOf({
     files: Object.fromEntries(files),
-    merged: mergeDays({ log: mergeLog({ root }) }),
+    merged: mergeDays({ log: mergeLogOrEmptyWithoutGit({ root }) }),
   })
 }
