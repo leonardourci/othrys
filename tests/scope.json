@@ -69,7 +69,7 @@
     "apps/web/src/agents": ["browser/agent-icons", "browser/composer", "browser/quota-waits", "browser/refresh", "browser/settings", "browser/status", "workers"],
     "apps/web/src/app": ["browser/*", "send-timings", "socket-connection", "starting-board", "ui-metrics"],
     "apps/web/src/changelog": ["browser/whats-new", "changelog-notes"],
-    "apps/web/src/chat": ["browser/agent-icons", "browser/chat*", "browser/comment*", "browser/composer", "browser/composer-queue", "browser/connection", "browser/drafts", "browser/images", "browser/input", "browser/phone", "browser/pickers", "browser/polis-warning", "browser/quota-waits", "browser/starting-board", "browser/touch-selection", "drafts", "paging", "pickers", "touch-selection-words"],
+    "apps/web/src/chat": ["browser/agent-icons", "browser/chat*", "browser/comment*", "browser/composer", "browser/composer-queue", "browser/connection", "browser/documents", "browser/drafts", "browser/images", "browser/input", "browser/phone", "browser/pickers", "browser/polis-warning", "browser/quota-waits", "browser/starting-board", "browser/touch-selection", "drafts", "paging", "pickers", "touch-selection-words"],
     "apps/web/src/connection": ["browser/*", "send-timings", "socket-connection", "starting-board", "ui-metrics"],
     "apps/web/src/index.css": ["browser/*", "ui-standards-lint"],
     "apps/web/src/main.tsx": ["browser/*"],
