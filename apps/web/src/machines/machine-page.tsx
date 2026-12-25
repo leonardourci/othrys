@@ -99,9 +99,15 @@ interface Place {
   at?: number
 }
 
-const AT_NOW: Pick<Place, 'back' | 'at'> = {
+const placeIn = ({
+  place,
+  range,
+}: {
+  place: Place
+  range: RangeId
+}): Place => place.range === range ? place : {
+  range,
   back: 0,
-  at: undefined,
 }
 
 function MachineTimeline({
@@ -133,7 +139,10 @@ function MachineTimeline({
   const {
     back,
     at,
-  } = place.range === range ? place : AT_NOW
+  } = placeIn({
+    place,
+    range,
+  })
   const {
     view,
     pale,
@@ -184,21 +193,26 @@ function MachineTimeline({
     0,
     view.span.from + back - view.since,
   )
-  const goBack = ({ ms }: { ms: number }) => setPlace({
+  const goBack = ({ ms }: { ms: number }) => setPlace(last => ({
     range,
     back: Math.min(
       farthest,
       Math.max(
         0,
-        back + ms,
+        placeIn({
+          place: last,
+          range,
+        }).back + ms,
       ),
     ),
-  })
-  const show = ({ at: moment }: { at: number }) => setPlace({
-    range,
-    back,
+  }))
+  const show = ({ at: moment }: { at: number }) => setPlace(last => ({
+    ...placeIn({
+      place: last,
+      range,
+    }),
     at: moment,
-  })
+  }))
 
   return (
     <>
