@@ -36,6 +36,10 @@ othrys task hide <task> [--reason <why>]
 othrys task unhide <task>
 othrys task merge <task> [--url <pull-request>]
 othrys task project <task> --project <name|path>
+othrys task times <task> [--from <time>] [--to <time>]
+othrys task times --from <time> [--to <time>]
+  Shows how long a task ran, waited and needed you, why each change came, and its longest
+  commands. Without a task it lists what ran in that span on every Titan.
 othrys send --text <message> [--task <id> [--to-owner]] [--queue] [--idempotency-key <key>]
 othrys outcome <task> done|cancelled [--note <why>]
 othrys outcome <task> --clear
@@ -140,6 +144,7 @@ const ROUTES: Record<string, {
       'merge',
       'project',
       'queued',
+      'times',
       ...REPORT_VERBS,
     ],
   },
@@ -518,6 +523,7 @@ export async function runCli({
   try {
     const parsed = cliArguments({ argv })
     json = parsed.json
+    requestInvocation().plain = !json
     const args = parsed.argv
     requestInvocation().name = invocationOf({ argv: parsed.tokens.flatMap(token => token.kind === 'positional' ? [token.value] : []) }).name
 

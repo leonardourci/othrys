@@ -1,7 +1,7 @@
 import { loadTitan } from '#core/store.ts'
 import { log } from '#core/diagnostics.ts'
 import { OTHRYS_ACTOR } from '#core/actors.ts'
-import { pullRequestMergeEvidence } from '#integrations/github/merge-evidence.ts'
+import { pullRequestMergeEvidence } from '#github/merge-evidence.ts'
 import { mergeCommand } from './merge.ts'
 import { completedOutcome, failedChecks, pendingChecks, ranChecks, type Link } from './model.ts'
 import { taskLanding } from './rule.ts'

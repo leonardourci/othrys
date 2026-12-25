@@ -7,26 +7,29 @@ import type { Polis } from '#poleis/poleis.service.ts'
 import { projectFolderName } from '#projects/folder-name.ts'
 import { TITAN_MARK } from '#titan/titan-names.ts'
 import type { Command } from '#web-app/connection.ts'
+import { NewMenu, type CreateTitan } from '#web-app/new-menu.tsx'
 import { polisGroups } from '#web-app/polis-bar.tsx'
 import { lookCommand, polisTone } from '#web-app/polis-looks.tsx'
 import { titanTitle } from '#web-app/view.ts'
 import { MemoryDialog, type OpenMemory } from '#web-memory/memory-dialog.tsx'
 import { RepositoryOwnership } from '#web-projects/ownership.tsx'
 import { RemoveTitanDialog } from '#web-settings/remove-titan-dialog.tsx'
+import { usePageProjects } from '#web-settings/shared-settings.ts'
 import type { Save } from '#web-settings/titan-settings.tsx'
 import { useCachedList } from '#web-shared/cached-list.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { ChipButton, ChipList } from '#web-shared/ui/chip.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { polisIconId } from '#web-shared/ui/icons/identity.ts'
+import { Place } from '#web-shared/ui/suggestion-picker.tsx'
 import { useTitanDispatch } from '#web-workers/heads-dispatch.ts'
 import { AddFolder } from './add-folder.tsx'
 import { DocumentsDialog } from './documents-dialog.tsx'
 import { LooksDialog } from './looks-dialog.tsx'
 import { MemoryTiles } from './memory-tiles.tsx'
-import { AddAccount, NameChips } from './polis-chips.tsx'
+import { AddAccount, AlsoIn, AttachProject, NameChips } from './polis-chips.tsx'
 import { PolisName } from './polis-name.tsx'
-import { PolisRow, PolisSection } from './polis-section.tsx'
+import { PolisRow, PolisSection, polisAnchor } from './polis-section.tsx'
 import { TitanDialog, type TitanWorkspace } from './titan-dialog.tsx'
 
 const NO_POLIS: Pick<Polis, 'folders' | 'accounts'> = {
@@ -110,6 +113,7 @@ function polisMemories({
 
 export function PoleisSettings({
   titans,
+  createTitan,
   poleis,
   workspaces,
   hidden,
@@ -124,6 +128,7 @@ export function PoleisSettings({
   connected,
 }: {
   titans: TitanSummary[]
+  createTitan: CreateTitan
   poleis: Record<string, Polis>
   workspaces: TitanWorkspace[]
   hidden: string[]
@@ -222,6 +227,13 @@ export function PoleisSettings({
     },
     [counts.error],
   )
+  useEffect(
+    () => {
+      const card = document.getElementById(location.hash.slice(1))
+      card?.scrollIntoView()
+    },
+    [location.hash],
+  )
 
   const documentsOf = ({ polis }: { polis: string }) => {
     const count = counts.value?.[polis]
@@ -251,13 +263,17 @@ export function PoleisSettings({
     },
     list,
   })
+  const allProjects = usePageProjects()
+  const projectRows = Object.entries(allProjects)
   const groups = polisGroups({
     titans,
     poleis,
   }).map(group => {
     const icon = polisIconId({ icon: group.icon ?? 'temple' })
-    const attached = group.titans.flatMap(titan => titan.projects.map(({ name }) => name))
-    const projects = [...new Set(attached)]
+    const projects = projectRows.flatMap(([
+      name,
+      { poleis },
+    ]) => poleis.includes(group.name) ? [name] : [])
 
     return {
       ...group,
@@ -415,9 +431,22 @@ export function PoleisSettings({
           />
         </PolisRow>
       </PolisSection>
+      {projectRows.length > 0 && (
+        <PolisSection name="Projects" icon={<Icon name="project" size={ICON_SIZE.heading} />}>
+          {projectRows.map(([
+            name,
+            { folder },
+          ]) => (
+            <PolisRow key={name} label={<b className="min-w-0 wrap-anywhere text-ink">{name}</b>}>
+              {folder && <Place path={folder} />}
+            </PolisRow>
+          ))}
+        </PolisSection>
+      )}
       {groups.map(group => (
         <PolisSection
           key={group.name}
+          id={polisAnchor({ polis: group.name })}
           name={group.name}
           tone={polisTone(group)}
           title={group.saved ? (
@@ -462,10 +491,53 @@ export function PoleisSettings({
                   </ChipButton>
                 </span>
               ))}
+              <NewMenu
+                label={`New Titan in ${group.name}`}
+                titans={titans}
+                poleis={poleis}
+                polis={group.name}
+                connected={connected}
+                command={command}
+                createTitan={createTitan}
+                notify={notify}
+              />
             </ChipList>
           </PolisRow>
-          <PolisRow label="Projects">
-            <NameChips label="Projects" names={group.projects} icon="project" />
+          <PolisRow label="Attached projects">
+            <NameChips
+              label="Attached projects"
+              names={group.projects}
+              icon="project"
+              removeLabel="Take off"
+              stays={({ name }) => Boolean(allProjects[name]?.byItself)}
+              mark={({ name }) => (
+                <AlsoIn
+                  poleis={groups.filter(other => other !== group && other.projects.includes(name))}
+                />
+              )}
+              remove={({ name }) => void changePolis({
+                name: group.name,
+                args: [
+                  '--detach',
+                  name,
+                ],
+              })}
+            >
+              {group.saved && (
+                <AttachProject
+                  projects={allProjects}
+                  polis={group.name}
+                  connected={connected}
+                  attach={({ project }) => void changePolis({
+                    name: group.name,
+                    args: [
+                      '--attach',
+                      project,
+                    ],
+                  })}
+                />
+              )}
+            </NameChips>
           </PolisRow>
           <PolisRow label="Folders">
             <NameChips
@@ -534,11 +606,14 @@ export function PoleisSettings({
           </PolisRow>
         </PolisSection>
       ))}
-      <RepositoryOwnership
-        titans={titans}
-        commandFor={commandFor}
-        connected={connected}
-      />
+      {groups.map(group => (
+        <RepositoryOwnership
+          key={group.name}
+          titans={group.titans}
+          commandFor={commandFor}
+          connected={connected}
+        />
+      ))}
       {list !== undefined && (
         <DocumentsDialog
           key={list}

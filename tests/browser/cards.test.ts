@@ -24,12 +24,12 @@ const taskLog = ({ task }: { task: string }) => readFileSync(
   'utf8',
 ).trim()
   .split('\n')
-  .map(line => (JSON.parse(line) as {
-    event: {
+  .flatMap(line => (JSON.parse(line) as {
+    event?: {
       type: string
       actor: string
     }
-  }).event)
+  }).event ?? [])
 const PROJECTS = 8
 const HISTORY_EDITS = 65
 const REVEAL_PROJECTS = 4

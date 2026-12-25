@@ -36,7 +36,6 @@ impl Process {
     }
 }
 
-/// What a process and everything it started use together.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Tree {
     pub started: u64,

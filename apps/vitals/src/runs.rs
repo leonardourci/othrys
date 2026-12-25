@@ -24,6 +24,8 @@ const TIME_TO_TELL: TimeDelta = TimeDelta::seconds(60);
 const PAUSE: TimeDelta = TimeDelta::seconds(20);
 const SHORTEST_FOR_MOST: TimeDelta = TimeDelta::seconds(1);
 const BETWEEN_SAVES: TimeDelta = TimeDelta::minutes(1);
+const CLOCK_DIFFERENCE_ALLOWED: TimeDelta = TimeDelta::minutes(1);
+const LONGEST: TimeDelta = TimeDelta::days(366);
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -142,9 +144,7 @@ impl Runs {
                 return Ok(active.shown());
             }
             let end = told.end.unwrap_or(now);
-            if end < active.run.start {
-                return Err(Refusal::Wrong("A run cannot end before it starts."));
-            }
+            check_times(active.run.start, end, now)?;
             active.look(now, &look());
             return self.finish(&told.id, end, told.exit_code, home);
         }
@@ -198,7 +198,6 @@ impl Runs {
         Ok(())
     }
 
-    /// The runs that touch the span, the newest start first.
     pub fn between(&self, home: &Home, from: DateTime<Utc>, to: DateTime<Utc>) -> Vec<Run> {
         let mut seen = HashSet::new();
         let days = home.day_files(FOLDER).into_iter();
@@ -346,11 +345,7 @@ impl Told {
         let name = self.name.ok_or(Refusal::Wrong("Send a name."))?;
         let start = self.start.unwrap_or(now);
         let end = ended.then(|| self.end.unwrap_or(now));
-        if start > now + TimeDelta::minutes(1) || end.is_some_and(|end| end < start) {
-            return Err(Refusal::Wrong(
-                "A run starts in the past and ends after its start.",
-            ));
-        }
+        check_times(start, end.unwrap_or(now.max(start)), now)?;
         Ok(Run {
             id: self.id,
             name,
@@ -365,6 +360,22 @@ impl Told {
             memory: None,
         })
     }
+}
+
+fn check_times(
+    start: DateTime<Utc>,
+    end: DateTime<Utc>,
+    now: DateTime<Utc>,
+) -> Result<(), Refusal> {
+    if start > end || end > now + CLOCK_DIFFERENCE_ALLOWED {
+        return Err(Refusal::Wrong(
+            "A run starts before it ends, and neither is in the future.",
+        ));
+    }
+    if end - start > LONGEST {
+        return Err(Refusal::Wrong("A run lasts at most a year."));
+    }
+    Ok(())
 }
 
 fn already_ended(home: &Home, told: &Told, now: DateTime<Utc>) -> Option<Run> {

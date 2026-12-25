@@ -17,7 +17,8 @@ pub struct Wanted {
     pub command: Vec<String>,
 }
 
-/// Runs the command as if it had been typed alone. Gives its exit code.
+const NOT_STARTED: i32 = 127;
+
 pub fn run(wanted: Wanted) -> io::Result<i32> {
     let [program, args @ ..] = &wanted.command[..] else {
         return Err(io::Error::other("Say what to run: run -- <command>."));
@@ -38,7 +39,7 @@ pub fn run(wanted: Wanted) -> io::Result<i32> {
     let is_kept = tell(wanted.port, &started);
     let outcome = Command::new(program).args(args).spawn().and_then(|child| {
         signals::leave_to(&child);
-        wait(child)
+        child.wait()
     });
     let code = outcome.as_ref().map_or(NOT_STARTED, exit_code);
     if is_kept {
@@ -56,12 +57,6 @@ pub fn run(wanted: Wanted) -> io::Result<i32> {
             format!("{program} could not be started: {error}"),
         )
     })
-}
-
-const NOT_STARTED: i32 = 127;
-
-fn wait(mut child: process::Child) -> io::Result<ExitStatus> {
-    child.wait()
 }
 
 fn tell(port: u16, told: &Told) -> bool {

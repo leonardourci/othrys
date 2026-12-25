@@ -231,6 +231,20 @@ fn a_call_that_makes_no_sense_is_refused() {
         ..build()
     };
     assert!(matches!(refused(backwards), Refusal::Wrong(_)));
+    let day = TimeDelta::days(1);
+    for (start, end) in [(-20_000, 0), (0, 20_000), (1, 2)] {
+        let far_off = Told {
+            start: Some(time("09:00:00") + day * start),
+            end: Some(time("09:30:00") + day * end),
+            ..build()
+        };
+        assert!(matches!(refused(far_off), Refusal::Wrong(_)));
+    }
+    let still_going = Told {
+        start: Some(time("09:00:00") - day * 20_000),
+        ..build()
+    };
+    assert!(matches!(refused(still_going), Refusal::Wrong(_)));
     assert_eq!(computer.day(), []);
 }
 

@@ -1,6 +1,6 @@
 # othrys-vitals
 
-Says how a computer is doing: cores in use, heat, memory, disk and battery. It is one small program without a window, needs no admin rights and uses nothing from Othrys. It only reads the computer; all it saves is its own history, log and the computer's name.
+Says how a computer is doing: cores in use, heat, memory, disk and battery. It is one small program without a window, needs no admin rights and uses nothing from Othrys. It only reads the computer and the processes of the runs it is told about; all it saves is its own history, log, runs and the computer's name.
 
 ## Use it
 
@@ -25,7 +25,7 @@ Disk     237 of 452 GB in use
 Battery  100%, plugged in
 ```
 
-`now` takes about a second, because core use is measured between two moments. `now`, `day`, `history` and `name` take `--json`.
+`now` takes about a second, because core use is measured between two moments. `now`, `day`, `history`, `runs` and `name` take `--json`.
 
 `day` and `history` show what `serve` watched. A row says how much was used on average and at most, in the time zone of the computer:
 
@@ -55,9 +55,9 @@ It runs at normal priority. With low priority a Mac under load read up to 20 sec
 `othrys-vitals run -- <command>` runs a command as if you had typed it alone, with its own input, output and exit code, and keeps how long it took and what it used. `--name` gives it a name, `--kind` a kind and `--ref` a pointer of yours, such as the ID of a ticket. When `serve` does not run, the command runs all the same and only the record is missing.
 
 ```text
-Started       Took       Cores           Memory                Name
-Dec 24 15:31  4 s so far 0.4 (most 1)    210 MB (most 230 MB)  Titan's turn
-Dec 24 15:02  18 min     6.1 (most 8)    9.0 GB (most 14.0 GB)  Android build, exit code 1
+Started       Took              Cores           Memory                  Name
+Dec 24 15:31  4 s so far        0.4 (most 1)    210 MB (most 230 MB)    Titan's turn
+Dec 24 15:02  18 min            6.1 (most 8)    9.0 GB (most 14.0 GB)   Android build, exit code 1
 ```
 
 Other programs on the computer can say what they run, too, with one call when it starts and one when it ends:
@@ -76,7 +76,7 @@ curl -X POST -H "Content-Type: application/json" http://127.0.0.1:4748/v1/runs \
 | `kind`, `ref` | yours; the program keeps and answers them, and never reads them |
 | `pid` | the process to measure, with everything it started. Without it only the times are kept |
 | `state` | `running` or `ended`. A call that says `ended`, or carries `end` or `exitCode`, ends the run |
-| `start`, `end` | the times; without them it is now. A run that is over can be sent later in one call with both |
+| `start`, `end` | the times; without them it is now. A run that is over can be sent later in one call with both. A run lasts at most a year |
 | `exitCode` | what it ended with; `null` when nobody said |
 | `cores` | `average` and `most`, in full cores |
 | `memory` | `averageBytes` and `mostBytes`; memory that several processes share counts in each of them on Linux and Windows |
@@ -117,7 +117,9 @@ A run whose process is gone ends by itself after a minute, at the time it was la
 | `memory`, `disk` | bytes in all and bytes in use; the disk is the one with the home folder, and what is not in use is what you can still write |
 | `battery.pluggedIn` | `false` while the computer runs on its battery |
 
-`day`, `history`, `GET /v1/day` and `GET /v1/history` answer `version`, `name`, `computer`, `from`, `to` and `minutes`: one entry for each minute, with `at` (when it began), `cores` (`total` and `inUse`), `heat`, `memory`, `disk` and `battery`. **A minute that is missing was not watched**, because the computer slept or the program was off. Draw a gap there, not a line.
+`day`, `history`, `GET /v1/day` and `GET /v1/history` answer `version`, `name`, `computer`, `from`, `to` and `minutes`: one entry for each minute, with `at` (when it began), `cores` (`total` and `inUse`), `heat`, `memory`, `disk` and `battery`. `busiest` names up to five programs that used the most cores in that minute, such as `[{ "name": "node", "cores": 3.2 }]`. Processes of one program count together, and children that came and went within the minute count for the program that started them. Only names are kept, never arguments or paths. It is `null` for the first minute after a start or a pause, which has nothing to compare with.
+
+**A minute that is missing was not watched**, because the computer slept or the program was off. Draw a gap there, not a line.
 
 ### A long span as few points
 
@@ -201,7 +203,7 @@ Everything is in `~/.othrys-vitals`, or in the folder `OTHRYS_VITALS_HOME` names
 | `logs/<day>.jsonl` | what the program did, in one file for each UTC day | today and the 7 days before it; a day takes every line up to 2 MB, then only warnings and errors up to 4 MB |
 | `runs/<day>.jsonl`, `runs/active.json` | what ran, in the file of each UTC day it touched, and what runs now | kept for ever; about 0.4 KB a run |
 | `name` | the name you gave the computer | 60 characters on one line |
-| `settings.json` | your settings, such as `{"keepMinutesDays": 90}`; you write it, and `serve` reads it when it starts and when a day begins | |
+| `settings.json` | your settings, such as `{"keepMinutesDays": 90, "busiestPrograms": false}`; you write it. `keepMinutesDays` counts when `serve` starts and when a day begins, `busiestPrograms` from the next minute on | |
 
 ## What it logs
 

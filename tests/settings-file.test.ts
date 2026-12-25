@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { loadTitan } from '#core/store.ts'
 import { othrysHome } from '#store/paths.ts'
-import { settingsChangesPath, settingsPath, settingsReplacement, updateSettingsFile } from '#settings/file.ts'
+import { settingsChangesPath, settingsPath, updateSettingsFile } from '#settings/file.ts'
 import type { Polis } from '#poleis/poleis.service.ts'
 import { schemaText } from '#settings/schema-file.ts'
 import type { SettingsText } from '#settings/text.ts'
@@ -722,54 +722,6 @@ test(
   },
 )
 
-test(
-  'dispatch rules and accounts live in settings.json',
-  async () => {
-    const titan = await othrys.titan()
-    const { revision } = await titan.owner({
-      args: [
-        'rule',
-        'show',
-      ],
-    })
-    await titan.owner({
-      args: [
-        'rule',
-        'apply',
-        '--json',
-        JSON.stringify({
-          version: 1,
-          expected: { revision },
-          patch: {
-            rules: {
-              docs: {
-                when: 'Use for docs work',
-                candidates: [{ harness: 'claude' }],
-              },
-            },
-          },
-        }),
-      ],
-    })
-    expect(savedSettings().dispatch.rules!.docs).toEqual({
-      when: 'Use for docs work',
-      candidates: [{ harness: 'claude' }],
-    })
-    expect(Object.keys(savedSettings().accounts)).toContain('claude:test')
-    editSettings({
-      change: ({ document }) => {
-        delete document.dispatch.rules!.docs
-      },
-    })
-    expect((await titan.owner({
-      args: [
-        'rule',
-        'show',
-      ],
-    })).document.rules.docs).toBeUndefined()
-  },
-)
-
 const LEVEL = {
   effort: 'high',
   models: [
@@ -807,7 +759,7 @@ async function applyLevels({
 }
 
 test(
-  'dispatch levels are saved when valid, even with an effort a model lacks, and refused with the reason when not',
+  'dispatch levels live in settings.json: saved when valid, even with an effort a model lacks, gone when a hand edit takes one out, and refused with the reason when not',
   async () => {
     const titan = await othrys.titan()
     const original = savedSettings().dispatch
@@ -898,6 +850,18 @@ test(
     }
 
     expect(savedSettings().dispatch.levels).toEqual(expected)
+
+    editSettings({
+      change: ({ document }) => {
+        delete document.dispatch.levels!.hard
+      },
+    })
+    expect((await titan.owner({
+      args: [
+        'rule',
+        'show',
+      ],
+    })).document.levels.hard).toBeUndefined()
 
     for (const {
       models,
@@ -1617,7 +1581,7 @@ test(
 )
 
 test(
-  'an export holds settings.json and the memory files; restore shows what it would replace and changes nothing until --apply, and names another version',
+  'an export holds settings.json and the memory files; restore shows what it would replace, also a setting this version does not know, changes nothing until --apply, and names another version',
   async () => {
     const titan = await othrys.titan()
     saveMemory({
@@ -1659,6 +1623,17 @@ test(
     ))).toEqual(saved)
 
     const addedFile = `projects/${titan.id}-restore.md`
+    const futureSection = { enabled: true }
+    onTestFinished(() => {
+      const document = savedSettings()
+      writeFileSync(
+        settingsPath(),
+        JSON.stringify({
+          ...document,
+          futureSection: undefined,
+        }),
+      )
+    })
 
     editSettings({
       change: ({ document }) => {
@@ -1678,6 +1653,10 @@ test(
       JSON.stringify({
         ...saved,
         othrys: '0.0.1 (aaaaaaa)',
+        settings: {
+          ...saved.settings,
+          futureSection,
+        },
         memory: {
           ...saved.memory,
           [addedFile]: 'New project notes\n',
@@ -1692,7 +1671,10 @@ test(
     })
     expect(preview).toMatchObject({
       applied: false,
-      settings: ['global.theme'],
+      settings: expect.arrayContaining([
+        'global.theme',
+        'futureSection',
+      ]),
       overwritten: ['owner.md'],
       added: [addedFile],
       leftAlone: expect.arrayContaining(['polis-notes.md']),
@@ -1708,7 +1690,11 @@ test(
         '--apply',
       ],
     })
-    expect(savedSettings().global.theme).toBe(saved.settings.global.theme)
+    await othrys.restart()
+    expect(savedSettings()).toMatchObject({
+      global: { theme: saved.settings.global.theme },
+      futureSection,
+    })
     expect(readMemory({ file: 'owner.md' })).toBe('Exported owner notes\n')
     expect(readMemory({ file: addedFile })).toBe('New project notes\n')
     expect(readMemory({ file: 'polis-notes.md' })).toBe('Not in the export\n')
@@ -2027,35 +2013,41 @@ test(
 )
 
 test(
-  'a settings replacement that changes only an unknown root field survives restart',
+  'a hand edit during a save is kept, and the save is refused',
   async () => {
     const original = savedSettings()
-    const futureSection = { enabled: true }
     onTestFinished(() => {
       writeFileSync(
         settingsPath(),
         JSON.stringify(original),
       )
     })
-
-    const replacement = settingsReplacement({
-      value: {
-        ...original,
-        futureSection,
-      },
-    })
-    expect(replacement.changed).toEqual(['futureSection'])
-    const saved = updateSettingsFile({
+    const byHand = original.global.theme === 'dark' ? 'light' : 'dark'
+    expect(() => updateSettingsFile({
       meta: {
         actor: 'owner',
         at: new Date().toISOString(),
       },
-      update: () => replacement.document,
-    })
-    expect(saved.changed).toEqual(['futureSection'])
+      update: ({ document }) => {
+        editSettings({
+          change: ({ document: file }) => {
+            file.global.theme = byHand
+          },
+        })
 
-    await othrys.restart()
-    expect(savedSettings()).toMatchObject({ futureSection })
+        return {
+          ...document,
+          global: {
+            ...document.global,
+            fontSize: 19,
+          },
+        }
+      },
+    })).toThrow(expect.objectContaining({ code: 'REVISION_CONFLICT' }))
+    expect(savedSettings().global).toEqual({
+      ...original.global,
+      theme: byHand,
+    })
   },
 )
 

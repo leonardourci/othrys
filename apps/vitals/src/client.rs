@@ -6,7 +6,6 @@ use std::{
 
 const PATIENCE: Duration = Duration::from_secs(2);
 
-/// Asks the program that watches this computer. Gives the status and the body.
 pub fn ask(port: u16, method: &str, path: &str, body: &str) -> io::Result<(u16, String)> {
     let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
     let mut stream = TcpStream::connect_timeout(&address, PATIENCE)?;

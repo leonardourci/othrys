@@ -214,3 +214,202 @@ test(
     expect(Object.keys(savedSettings().poleis!)).toEqual(['mine'])
   },
 )
+
+test(
+  'a project stands in the list of all with its folder and on the card of each of its poleis with the others named, is attached to a second polis and taken off there, and has no cross where only its folder puts it',
+  async () => {
+    const {
+      page,
+      titan,
+    } = await openPoleis({
+      change: ({ titan }) => ({
+        mine: {
+          folders: [],
+          accounts: ['claude:test'],
+        },
+        theirs: {
+          folders: [titan.folder({ name: 'theirs' })],
+          accounts: ['claude:test'],
+        },
+      }),
+    })
+    const kept = savedSettings().projects
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        document.projects = kept
+      },
+    }))
+    editSettings({
+      change: ({ document }) => {
+        document.projects['shared-app'] = {
+          repo: titan.folder({ name: 'theirs/shared-app' }),
+          titans: [],
+        }
+      },
+    })
+    const projectOn = ({ polis }: { polis: string }) => card({
+      page,
+      name: polis,
+    }).getByRole(
+      'list',
+      { name: 'Attached projects' },
+    )
+      .getByRole('listitem')
+      .filter({ hasText: 'shared-app' })
+    const cross = ({ polis }: { polis: string }) => projectOn({ polis }).getByRole(
+      'button',
+      { name: 'Take off shared-app' },
+    )
+    const alsoIn = ({
+      polis,
+      other,
+    }: {
+      polis: string
+      other: string
+    }) => projectOn({ polis }).getByRole(
+      'img',
+      { name: `Also in ${other}` },
+    )
+    await projectOn({ polis: 'theirs' }).waitFor()
+    expect(await cross({ polis: 'theirs' }).count()).toBe(0)
+    expect(await projectOn({ polis: 'theirs' }).getByRole('img')
+      .count()).toBe(0)
+    expect(await projectOn({ polis: 'mine' }).count()).toBe(0)
+    expect(await card({
+      page,
+      name: 'Projects',
+    }).textContent()).toContain('/theirs/shared-app')
+
+    await card({
+      page,
+      name: 'mine',
+    }).getByRole(
+      'button',
+      { name: 'Attach project' },
+    )
+      .click()
+    await page.getByRole(
+      'textbox',
+      { name: 'Project' },
+    ).fill('shared')
+    await page.getByRole(
+      'option',
+      { name: /^shared-app.*theirs$/ },
+    ).click()
+    await cross({ polis: 'mine' }).waitFor()
+    await cross({ polis: 'theirs' }).waitFor()
+    await alsoIn({
+      polis: 'mine',
+      other: 'theirs',
+    }).waitFor()
+    await alsoIn({
+      polis: 'theirs',
+      other: 'mine',
+    }).waitFor()
+    expect(savedSettings().projects['shared-app']!.poleis).toEqual([
+      'theirs',
+      'mine',
+    ])
+
+    await cross({ polis: 'mine' }).click()
+    await projectOn({ polis: 'mine' }).waitFor({ state: 'detached' })
+    await cross({ polis: 'theirs' }).waitFor({ state: 'detached' })
+    await projectOn({ polis: 'theirs' }).waitFor()
+    expect(savedSettings().projects['shared-app']).not.toHaveProperty('poleis')
+  },
+)
+
+test(
+  'the choice of a keeper names only the Titans of one polis, not one of another polis that shows the project too',
+  async () => {
+    const kept = savedSettings().projects
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        document.projects = kept
+      },
+    }))
+    const {
+      page,
+      titan,
+    } = await openPoleis({
+      change: () => ({
+        mine: {
+          folders: [],
+          accounts: ['claude:test'],
+        },
+        theirs: {
+          folders: [],
+          accounts: ['claude:test'],
+        },
+      }),
+    })
+    const second = await othrys.titan()
+    const elsewhere = await othrys.titan()
+    editSettings({
+      change: ({ document }) => {
+        document.titans[second.id]!.polis = 'theirs'
+        document.titans[elsewhere.id]!.polis = 'theirs'
+        document.projects['shared-app'] = {
+          repo: titan.folder({ name: 'shared-app' }),
+          titans: [
+            titan.id,
+            elsewhere.id,
+          ],
+        }
+      },
+    })
+    await card({
+      page,
+      name: 'theirs',
+    }).getByText('shared-app')
+      .first()
+      .waitFor()
+    const keepers = page.getByRole(
+      'button',
+      { name: /^Keep shared-app in / },
+    )
+    expect(await keepers.count()).toBe(0)
+
+    editSettings({
+      change: ({ document }) => {
+        document.projects['shared-app']!.titans.push(second.id)
+      },
+    })
+    await keepers.first().waitFor()
+    expect(await keepers.count()).toBe(2)
+  },
+)
+
+test(
+  'the + beside the Titans of a polis makes a Titan in that polis',
+  async () => {
+    const { page } = await openPoleis({
+      change: () => ({
+        mine: {
+          folders: [],
+          accounts: ['claude:test'],
+        },
+        newcomers: {
+          folders: [],
+          accounts: ['claude:test'],
+        },
+      }),
+    })
+    await card({
+      page,
+      name: 'newcomers',
+    }).getByRole(
+      'button',
+      { name: 'New Titan in newcomers' },
+    )
+      .click()
+    await page.getByRole(
+      'button',
+      { name: 'Add to newcomers' },
+    ).click()
+    await until({
+      what: 'a Titan in the polis',
+      check: () => Object.values(savedSettings().titans).some(({ polis }) => polis === 'newcomers'),
+    })
+  },
+)

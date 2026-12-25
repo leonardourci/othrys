@@ -4,7 +4,7 @@ import { pickPolis } from '#poleis/looks.ts'
 import type { Polis } from '#poleis/poleis.service.ts'
 import { pickName } from '#titan/titan-names.ts'
 import { filterRows, prepareRow } from '#titan/suggestion-matches.ts'
-import type { Command } from '#web-app/connection.ts'
+import type { Command, useTitan } from '#web-app/connection.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { AddChip, Chip } from '#web-shared/ui/chip.tsx'
 import { Button, Input, useBusy } from '#web-shared/ui/controls.tsx'
@@ -28,6 +28,8 @@ interface NewTitan {
   icon: string
   polis: string
 }
+
+export type CreateTitan = ReturnType<typeof useTitan>['createTitan']
 
 function NewTitanForm({
   titans,
@@ -407,28 +409,40 @@ export function NewPolisForm({
 }
 
 export function NewMenu({
+  label = 'New Titan or polis',
   titans,
   poleis,
   polis,
   connected,
   command,
-  create,
+  createTitan,
+  notify,
 }: {
+  label?: string
   titans: TitanSummary[]
   poleis: Record<string, Polis>
   polis: string
   connected: boolean
   command: Command
-  create({ titan }: { titan: NewTitan }): void
+  createTitan: CreateTitan
+  notify({ text }: { text: string }): void
 }) {
   const [
     form,
     setForm,
   ] = useState<'titan' | 'polis'>('titan')
 
+  const create = async ({ titan }: { titan: NewTitan }) => {
+    try {
+      await createTitan(titan)
+    } catch (error) {
+      notify({ text: error instanceof Error ? error.message : String(error) })
+    }
+  }
+
   return (
     <Popover
-      label="New Titan or polis"
+      label={label}
       below
       disabled={!connected}
       className="new-menu flex flex-none"

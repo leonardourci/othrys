@@ -2,24 +2,26 @@ use super::Process;
 use std::{mem, ptr, time::Duration};
 
 pub fn all() -> Vec<Process> {
-    let mut scale = Scale { above: 1, below: 1 };
-    unsafe { mach_timebase_info(&mut scale) };
+    let mut ticks = TicksToNanoseconds {
+        numerator: 1,
+        denominator: 1,
+    };
+    unsafe { mach_timebase_info(&mut ticks) };
     ids()
         .into_iter()
-        .filter_map(|id| process(id, scale))
+        .filter_map(|id| process(id, ticks))
         .collect()
 }
 
-/// Turns the Mac's own time units into nanoseconds.
 #[repr(C)]
 #[derive(Clone, Copy)]
-struct Scale {
-    above: u32,
-    below: u32,
+struct TicksToNanoseconds {
+    numerator: u32,
+    denominator: u32,
 }
 
 unsafe extern "C" {
-    fn mach_timebase_info(scale: *mut Scale) -> libc::c_int;
+    fn mach_timebase_info(ticks: *mut TicksToNanoseconds) -> libc::c_int;
 }
 
 fn ids() -> Vec<libc::pid_t> {
@@ -31,7 +33,7 @@ fn ids() -> Vec<libc::pid_t> {
     ids
 }
 
-fn process(id: libc::pid_t, scale: Scale) -> Option<Process> {
+fn process(id: libc::pid_t, ticks: TicksToNanoseconds) -> Option<Process> {
     let mut about: libc::proc_bsdinfo = unsafe { mem::zeroed() };
     let size = size_of::<libc::proc_bsdinfo>() as libc::c_int;
     let kind = libc::PROC_PIDTBSDINFO;
@@ -47,7 +49,7 @@ fn process(id: libc::pid_t, scale: Scale) -> Option<Process> {
     }
     let time = |units: u64| {
         let nanoseconds =
-            u128::from(units) * u128::from(scale.above) / u128::from(scale.below.max(1));
+            u128::from(units) * u128::from(ticks.numerator) / u128::from(ticks.denominator.max(1));
         Duration::from_nanos(nanoseconds as u64)
     };
     Some(Process {

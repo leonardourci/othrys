@@ -1,7 +1,8 @@
 import { defineCommand, UsageError } from '#cli/define-command.ts'
 import { integer, meta } from '#core/cli-support.ts'
 import { requestEnv } from '#core/request-context.ts'
-import { addMachine, findMachines, machineHistory, readMachines, renameMachine } from '#machines/machines.service.ts'
+import { addMachine, findMachines, installProgram, machineHistory, ranOnMachine, readMachines, removeProgram, renameMachine } from '#machines/machines.service.ts'
+import { timeOf } from '#tasks/times.ts'
 
 const DEFAULT_POINTS = 24
 const MOST_POINTS = 2_000
@@ -35,6 +36,10 @@ export const machinesCommand = defineCommand({
       placeholder: '<n>',
       description: `At most this many readings, each the average and the highest of its part of the time; ${DEFAULT_POINTS} when left out, ${MOST_POINTS} at most.`,
     },
+    ran: {
+      type: 'boolean',
+      description: 'What ran there in that time instead of its readings: one row for each task, the longest first. Then --points leaves out pauses shorter than one such part of the time.',
+    },
     find: {
       type: 'boolean',
       description: 'List your machines on Tailscale instead and whether othrys-vitals answers there.',
@@ -49,9 +54,11 @@ export const machinesCommand = defineCommand({
       })
     }
 
-    if (input.from === undefined && (input.to !== undefined || input.points !== undefined)) {
+    const needsFrom = input.to !== undefined || input.points !== undefined || input.ran
+
+    if (input.from === undefined && needsFrom) {
       throw new UsageError({
-        message: '--to and --points need --from',
+        message: '--to, --points and --ran need --from',
         fix: 'add --from with the time the readings begin',
       })
     }
@@ -68,6 +75,23 @@ export const machinesCommand = defineCommand({
   run: async ({ input }) => {
     if (input.find) {
       return findMachines()
+    }
+
+    if (input.address !== undefined && input.from !== undefined && input.ran) {
+      return {
+        ran: await ranOnMachine({
+          address: input.address,
+          from: timeOf({
+            value: input.from,
+            flag: '--from',
+          })!,
+          to: timeOf({
+            value: input.to ?? new Date().toISOString(),
+            flag: '--to',
+          })!,
+          parts: input.points === undefined ? undefined : pointsOf(input),
+        }),
+      }
     }
 
     if (input.address !== undefined && input.from !== undefined) {
@@ -88,13 +112,12 @@ export const machinesCommand = defineCommand({
 
 export const machineCommand = defineCommand({
   name: 'machine',
-  summary: 'Adds another machine to Othrys, or names one.',
+  summary: 'Adds another machine to Othrys, names one, or installs and removes othrys-vitals on this one.',
   example: 'othrys machine --address 192.168.0.20:4748 --add',
   flags: {
     address: {
       type: 'string',
-      required: true,
-      description: 'Where othrys-vitals answers, such as homelab.tail1234.ts.net or 192.168.0.20:4748.',
+      description: 'Where othrys-vitals answers, such as homelab.tail1234.ts.net or 192.168.0.20:4748; --add and --name need it.',
     },
     add: {
       type: 'boolean',
@@ -103,6 +126,14 @@ export const machineCommand = defineCommand({
     name: {
       type: 'string',
       description: 'The name to show for it, kept by othrys-vitals on that machine; an empty one goes back to its own.',
+    },
+    install: {
+      type: 'boolean',
+      description: 'Install othrys-vitals on this machine, or start it again. It then starts at every login.',
+    },
+    uninstall: {
+      type: 'boolean',
+      description: 'Stop othrys-vitals on this machine and take it away. Its history and the machine’s name stay.',
     },
     actor: {
       type: 'string',
@@ -114,13 +145,24 @@ export const machineCommand = defineCommand({
     },
   },
   check: ({ input }) => {
-    const adds = input.add === true
-    const names = input.name !== undefined
+    const steps = [
+      input.add,
+      input.name !== undefined,
+      input.install,
+      input.uninstall,
+    ].filter(Boolean)
 
-    if (adds === names) {
+    if (steps.length !== 1) {
       throw new UsageError({
-        message: adds ? '--add and --name are two steps' : 'nothing to do',
-        fix: 'use either --add or --name',
+        message: steps.length ? 'one step at a time' : 'nothing to do',
+        fix: 'use one of --add, --name, --install and --uninstall',
+      })
+    }
+
+    if ((input.add || input.name !== undefined) && input.address === undefined) {
+      throw new UsageError({
+        message: 'missing --address',
+        fix: 'add --address with where othrys-vitals answers',
       })
     }
   },
@@ -128,15 +170,29 @@ export const machineCommand = defineCommand({
     input,
     titanId,
   }) => {
+    if (input.install) {
+      await installProgram()
+
+      return { installed: true }
+    }
+
+    if (input.uninstall) {
+      await removeProgram()
+
+      return { installed: false }
+    }
+
+    const address = input.address!
+
     if (input.name !== undefined) {
       return renameMachine({
-        address: input.address,
+        address,
         name: input.name,
       })
     }
 
     return addMachine({
-      text: input.address,
+      text: address,
       titanId,
       meta: meta({
         values: {

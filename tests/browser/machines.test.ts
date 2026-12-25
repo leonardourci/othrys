@@ -1,8 +1,9 @@
 import type { Locator, Page } from 'playwright-core'
-import { beforeAll, expect, test } from 'vitest'
+import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { editSettings } from '../setup/settings-file.ts'
-import { fakeVitals } from '../setup/vitals.ts'
+import { fakeVitals, fakeVitalsProgram } from '../setup/vitals.ts'
+import { holdTurn, MINUTE_MS, minutesFrom, runLongCommand, workedTask } from '../setup/worked-task.ts'
 import { nextFrames, openTitan } from './page.ts'
 
 let app: Othrys
@@ -20,21 +21,21 @@ async function openMachines({
   others = [],
   phone = false,
 }: {
-  here: Vitals
+  here?: Vitals
   others?: Vitals[]
   phone?: boolean
 }) {
   editSettings({
     change: ({ document }) => {
       document.global.machines = {
-        here: here.address,
+        here: here?.address ?? '',
         others: others.map(vitals => vitals.address),
       }
     },
   })
   await until({
     what: 'the machines in the page settings',
-    check: () => app.home().settings.settings.machines.here === here.address,
+    check: () => app.home().settings.settings.machines.here === (here?.address ?? ''),
   })
   const titan = await app.titan()
   const page = await openTitan({
@@ -156,9 +157,17 @@ for (const phone of [
 }
 
 test(
-  'moving over 30 days updates once a frame, without measuring the page or drawing the charts again',
+  'moving over 30 days updates once a frame, without measuring the page or drawing the charts and rows again',
   async () => {
     const here = await fakeVitals({ history: 'filled' })
+    here.keepRuns({
+      runs: [
+        {
+          name: 'Android build',
+          start: '2020-01-01T00:00:00Z',
+        },
+      ],
+    })
     const {
       page,
       usage,
@@ -176,7 +185,7 @@ test(
     const plot = await plotOf({ usage })
     const moment = usage.locator('.machine-moment-time')
     const now = await moment.boundingBox()
-    expect(await moment.innerText()).toBe('Now')
+    expect(await moment.innerText()).toBe('Now · 1 running')
     await page.mouse.move(
       plot.x + 4,
       plot.y + 20,
@@ -218,14 +227,21 @@ test(
         const drawing = new MutationObserver(changes => {
           count.redrawn += changes.length
         })
-        drawing.observe(
+
+        for (const drawn of [
           target,
-          {
-            subtree: true,
-            childList: true,
-            attributes: true,
-          },
-        )
+          charts.querySelector('.ran-bars path')!,
+        ]) {
+          drawing.observe(
+            drawn,
+            {
+              subtree: true,
+              childList: true,
+              attributes: true,
+            },
+          )
+        }
+
         const moving = new MutationObserver(changes => {
           count.moved += changes.length
         })
@@ -278,6 +294,286 @@ test(
   },
 )
 
+const rowOf = ({
+  usage,
+  title,
+}: {
+  usage: Locator
+  title: string
+}) => usage.locator('.ran-row').filter({ hasText: title })
+
+test(
+  'what ran stands below the charts with the count at the line, and a row leads to its task in its Titan',
+  async () => {
+    const here = await fakeVitals({ history: 'filled' })
+    const other = await app.titan()
+    await other.startTask({ key: 'elsewhere' })
+    const { id } = await other.task({ key: 'elsewhere' })
+    here.keepRuns({
+      runs: [
+        {
+          name: 'Othrys task',
+          ref: id as string,
+          start: '2026-01-05T10:20:00Z',
+          end: '2026-01-05T10:40:00Z',
+        },
+        {
+          name: 'Android build',
+          start: '2026-01-05T10:48:00Z',
+        },
+      ],
+    })
+    const {
+      page,
+      usage,
+    } = await openMachines({ here })
+    await page.clock.setSystemTime('2026-01-05T11:00:00Z')
+    await openMachine({ usage })
+    const task = rowOf({
+      usage,
+      title: 'Task elsewhere',
+    })
+    const build = rowOf({
+      usage,
+      title: 'Android build',
+    })
+    await task.waitFor()
+    const moment = usage.locator('.machine-moment-time')
+    const weightOf = ({ row }: { row: Locator }) => row.getByText(/Task|Android/)
+      .evaluate(element => Number(getComputedStyle(element).fontWeight))
+    expect(await moment.innerText()).toBe('Now · 1 running')
+    expect(await weightOf({ row: build })).toBeGreaterThan(await weightOf({ row: task }))
+
+    const strip = await plotOf({ usage })
+    await build.scrollIntoViewIfNeeded()
+    const buildBars = await build.locator('[data-plot]').boundingBox()
+    await page.mouse.move(
+      strip.x + strip.width / 2,
+      buildBars!.y + 5,
+    )
+    await until({
+      what: 'the count half an hour ago',
+      check: async () => /^\d.* · 1 task running$/.test(await moment.innerText()),
+    })
+    expect(await weightOf({ row: task })).toBeGreaterThan(await weightOf({ row: build }))
+    expect(await build.getByRole('button').count()).toBe(0)
+
+    await chooseTime({
+      usage,
+      name: 'All time',
+    })
+    await usage.locator('.machine-charts:not(.opacity-40)').waitFor()
+    await task.locator('[data-plot]').click()
+    await usage.getByRole(
+      'button',
+      { name: 'Open task' },
+    ).click()
+    await page.locator(`[data-titan-workspace="${other.id}"] .card.selected`).getByText('Task elsewhere')
+      .first()
+      .waitFor()
+    expect(await usage.count()).toBe(0)
+  },
+)
+
+test(
+  'a row shows the long commands of the moment it was clicked at, also of a task in another Titan',
+  async () => {
+    const here = await fakeVitals({ history: 'filled' })
+    const titan = await app.titan()
+    const {
+      id,
+      worker,
+    } = await workedTask({
+      titan,
+      key: 'built',
+    })
+    const command = await runLongCommand({
+      app,
+      titan,
+      key: 'built',
+      worker,
+      command: 'pnpm run build-everything',
+    })
+    here.keepRuns({
+      runs: [
+        {
+          name: 'Othrys task',
+          ref: id,
+          start: minutesFrom({
+            time: command.from,
+            minutes: -20,
+          }),
+          end: minutesFrom({
+            time: command.to,
+            minutes: 1,
+          }),
+        },
+      ],
+    })
+    const {
+      page,
+      usage,
+    } = await openMachines({ here })
+    const now = minutesFrom({
+      time: command.to,
+      minutes: 3,
+    })
+    await page.clock.setSystemTime(now)
+    await openMachine({ usage })
+    const row = rowOf({
+      usage,
+      title: 'Task built',
+    })
+    await row.waitFor()
+    await row.scrollIntoViewIfNeeded()
+    const strip = (await row.locator('[data-plot]').boundingBox())!
+    const lastMinute = Math.floor(Date.parse(now) / MINUTE_MS) * MINUTE_MS
+    const clickAt = ({ time }: { time: string }) => page.mouse.click(
+      strip.x + strip.width * (1 - (lastMinute - Date.parse(time)) / (60 * MINUTE_MS)),
+      strip.y + 5,
+    )
+    const commands = usage.getByRole(
+      'list',
+      { name: 'Commands of 10 seconds or more' },
+    )
+
+    await clickAt({
+      time: minutesFrom({
+        time: command.from,
+        minutes: 0.25,
+      }),
+    })
+    await commands.getByText('pnpm run build-everything').waitFor()
+    expect(await commands.innerText()).toContain('30 s')
+
+    await clickAt({
+      time: minutesFrom({
+        time: command.from,
+        minutes: -10,
+      }),
+    })
+    await usage.getByText('No command of 10 seconds or more ran then.').waitFor()
+    expect(await commands.count()).toBe(0)
+
+    await row.getByText('Task built').click()
+    expect(await usage.getByRole(
+      'button',
+      { name: 'Open task' },
+    ).count()).toBe(0)
+  },
+)
+
+test(
+  'the heat line in a chat opens the machine at that moment, and the usage icon says it until the heat is over',
+  async () => {
+    const here = await fakeVitals({ history: 'filled' })
+    const titan = await app.titan()
+    const { worked } = await workedTask({
+      titan,
+      key: 'heating',
+    })
+    editSettings({
+      change: ({ document }) => {
+        document.global.machines = {
+          here: here.address,
+          others: [],
+        }
+      },
+    })
+    const turn = await holdTurn({
+      app,
+      titan,
+      key: 'heating',
+    })
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      viewport: {
+        width: 1280,
+        height: 900,
+      },
+      engine: 'chromium',
+      reducedMotion: true,
+    })
+    here.setHeat({
+      state: 'hot',
+      celsius: 91.4,
+      hotSince: worked,
+    })
+    await titan.owner({ args: ['machines'] })
+    await page.getByRole(
+      'button',
+      { name: 'Usage, a machine is slowing down because of heat' },
+    ).waitFor()
+    await page.clock.setSystemTime(minutesFrom({
+      time: worked,
+      minutes: 90,
+    }))
+    await page.getByRole(
+      'button',
+      { name: 'studio is slowing down because of heat · 91 °C' },
+    ).click()
+
+    const usage = page.getByRole(
+      'dialog',
+      { name: 'Usage' },
+    )
+    await usage.getByRole(
+      'button',
+      { name: 'Rename studio' },
+    ).waitFor()
+    await usage.locator('.machine-charts').waitFor()
+    expect(await chosenTime({ usage })).toBe('6 hours')
+    expect(await usage.locator('.machine-moment-time').innerText()).toMatch(/^\d/)
+
+    turn.release()
+    here.setHeat({
+      state: 'normal',
+      celsius: 60,
+    })
+    await titan.owner({ args: ['machines'] })
+    await page.locator('nav [data-ui-action=quota]').waitFor()
+  },
+)
+
+test(
+  'without othrys-vitals the tab still shows what ran on this machine',
+  async () => {
+    const here = await fakeVitals()
+    here.sleep()
+    const { worked } = await workedTask({
+      titan: await app.titan(),
+      key: 'unwatched',
+    })
+    const {
+      page,
+      usage,
+    } = await openMachines({ here })
+    // The rows end at the last full minute, and this task only just worked.
+    await page.clock.setSystemTime(minutesFrom({
+      time: worked,
+      minutes: 2,
+    }))
+    await usage.getByRole(
+      'tab',
+      { name: 'Accounts' },
+    ).click()
+    await usage.getByRole(
+      'tab',
+      { name: 'Machines' },
+    ).click()
+
+    await usage.getByRole(
+      'list',
+      { name: 'What ran here' },
+    ).getByRole(
+      'button',
+      { name: 'Task unwatched' },
+    )
+      .waitFor()
+  },
+)
+
 test(
   'the last chart stays, pale, until the readings of another time are there',
   async () => {
@@ -310,6 +606,53 @@ test(
 )
 
 test(
+  'a machine watched for twenty minutes says since what time, and since what day in a longer span',
+  async () => {
+    const here = await fakeVitals({
+      history: 'filled',
+      watchedMs: 20 * 60_000,
+    })
+    const { usage } = await openMachines({ here })
+    await openMachine({ usage })
+    const text = usage.getByText(/^No readings before/).first()
+    await text.waitFor()
+    expect(await text.innerText()).toMatch(/before \d{1,2}:\d{2}/)
+
+    await chooseTime({
+      usage,
+      name: '30 days',
+    })
+    await until({
+      what: 'the day of the first reading',
+      check: async () => /before [A-Z][a-z]{2} \d/.test(await text.innerText()),
+    })
+  },
+)
+
+const reachesBack = ({
+  vitals,
+  days,
+}: {
+  vitals: Vitals
+  days: number
+}) => {
+  const spans = vitals.asked.filter(asked => asked.startsWith('GET /v1/history')).map(asked => {
+    const { searchParams } = new URL(
+      asked.slice('GET '.length),
+      vitals.address,
+    )
+
+    return {
+      from: Date.parse(searchParams.get('from')!),
+      to: Date.parse(searchParams.get('to')!),
+    }
+  })
+  const newest = Math.max(...spans.map(span => span.to))
+
+  return spans.some(span => newest - span.from >= days * 24 * 60 * MINUTE_MS)
+}
+
+test(
   'All time asks for older days only when they come into view',
   async () => {
     const here = await fakeVitals({ history: 'filled' })
@@ -319,7 +662,6 @@ test(
     } = await openMachines({ here })
     await openMachine({ usage })
     await usage.locator('.machine-charts').waitFor()
-    const beforeAllTime = historiesAsked({ vitals: here })
     await chooseTime({
       usage,
       name: 'All time',
@@ -331,10 +673,17 @@ test(
     await later.waitFor()
     await until({
       what: 'the newest 30 days',
-      check: () => historiesAsked({ vitals: here }) === beforeAllTime + 1,
+      check: () => reachesBack({
+        vitals: here,
+        days: 30,
+      }),
     })
     await usage.locator('.machine-charts:not(.opacity-40)').waitFor()
     expect(await later.isDisabled()).toBe(true)
+    expect(reachesBack({
+      vitals: here,
+      days: 60,
+    })).toBe(false)
 
     const plot = await plotOf({ usage })
     await page.mouse.move(
@@ -350,9 +699,97 @@ test(
     await page.mouse.up()
     await until({
       what: 'the 30 days before',
-      check: () => historiesAsked({ vitals: here }) === beforeAllTime + 2,
+      check: () => reachesBack({
+        vitals: here,
+        days: 60,
+      }),
     })
     expect(await later.isDisabled()).toBe(false)
+  },
+)
+
+test(
+  'a drag counts every step and stays where it ended, also when the page is too busy to draw in between',
+  async () => {
+    const here = await fakeVitals({ history: 'filled' })
+    const {
+      page,
+      usage,
+    } = await openMachines({ here })
+    await openMachine({ usage })
+    await usage.locator('.machine-charts').waitFor()
+    await chooseTime({
+      usage,
+      name: 'All time',
+    })
+    await until({
+      what: 'the newest 30 days',
+      check: () => reachesBack({
+        vitals: here,
+        days: 30,
+      }),
+    })
+    await usage.locator('.machine-charts:not(.opacity-40)').waitFor()
+
+    await page.evaluate(() => {
+      const plot = document.querySelector('.machine-charts [data-plot] svg')!
+      const {
+        left,
+        width,
+      } = plot.getBoundingClientRect()
+      const frames: FrameRequestCallback[] = []
+      const { requestAnimationFrame } = window
+      const { setPointerCapture } = Element.prototype
+      window.requestAnimationFrame = frames.push.bind(frames)
+      Element.prototype.setPointerCapture = () => {}
+
+      const point = ({
+        type,
+        share,
+      }: {
+        type: string
+        share: number
+      }) => {
+        plot.dispatchEvent(new PointerEvent(
+          type,
+          {
+            bubbles: true,
+            clientX: left + width * share,
+          },
+        ))
+        frames.splice(0).forEach(frame => frame(0))
+      }
+
+      point({
+        type: 'pointerdown',
+        share: 0,
+      })
+      point({
+        type: 'pointermove',
+        share: 0.6,
+      })
+      point({
+        type: 'pointermove',
+        share: 1.2,
+      })
+      point({
+        type: 'pointerup',
+        share: 1.2,
+      })
+      point({
+        type: 'pointermove',
+        share: 0.5,
+      })
+      window.requestAnimationFrame = requestAnimationFrame
+      Element.prototype.setPointerCapture = setPointerCapture
+    })
+    await until({
+      what: 'the days that only both steps together reach',
+      check: () => reachesBack({
+        vitals: here,
+        days: 90,
+      }),
+    })
   },
 )
 
@@ -457,5 +894,77 @@ test(
       .waitFor()
     expect(await rows.nth(1).innerText()).toContain('of 15 cores')
     expect(await rows.nth(0).innerText()).not.toContain('does not answer')
+  },
+)
+
+test(
+  'one click installs othrys-vitals and shows this machine, a failure stays in the window, and Remove asks first',
+  async () => {
+    const program = fakeVitalsProgram()
+    const vitals = await fakeVitals({ history: 'filled' })
+    const realFetch = fetch
+
+    // eslint-disable-next-line othrys/object-params -- fetch owns this callback signature.
+    const reroutedFetch: typeof fetch = (
+      input,
+      init,
+    ) => realFetch(
+      String(input).replace(
+        'http://127.0.0.1:4748',
+        program.installed() ? vitals.address : 'http://127.0.0.1:9',
+      ),
+      init,
+    )
+
+    vi.stubGlobal(
+      'fetch',
+      reroutedFetch,
+    )
+    onTestFinished(() => void vi.unstubAllGlobals())
+    const {
+      page,
+      usage,
+    } = await openMachines({})
+    const install = usage.getByRole(
+      'button',
+      { name: 'Install' },
+    )
+    program.refuse({ why: 'Port 4748 already has an answer.' })
+    await install.click()
+    await usage.getByRole('alert').getByText('Port 4748 already has an answer.')
+      .waitFor()
+    expect(await page.getByText('Port 4748 already has an answer.').count()).toBe(1)
+
+    program.accept()
+    await install.click()
+    await openMachine({ usage })
+    await usage.getByText('othrys-vitals 0.1.0').waitFor()
+    expect(await usage.getByRole('alert').count()).toBe(0)
+
+    const remove = usage.getByRole(
+      'button',
+      {
+        name: 'Remove',
+        exact: true,
+      },
+    )
+    const question = page.getByRole(
+      'dialog',
+      { name: 'Remove othrys-vitals?' },
+    )
+    await remove.click()
+    await question.getByRole(
+      'button',
+      { name: 'Keep' },
+    ).click()
+    expect(program.installed()).toBeDefined()
+
+    await remove.click()
+    await question.getByRole(
+      'button',
+      { name: 'Remove' },
+    ).click()
+    await install.waitFor()
+    expect(program.installed()).toBeUndefined()
   },
 )
