@@ -1264,7 +1264,7 @@ test(
 
     await othrys.restart()
     await claude({ args: ['--refresh'] })
-    expect(othrys.home().accounts.list.find(account => account.name === 'claude:test')).toMatchObject(last)
+    await expect.poll(() => othrys.home().accounts.list.find(account => account.name === 'claude:test')).toMatchObject(last)
   },
 )
 
