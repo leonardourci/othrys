@@ -18,8 +18,7 @@ const RUNS_OUT_ID_PREFIX = 'quota-runs-out:'
 const TELL_AHEAD_MS = 5 * 60 * 60_000
 const RESET_STEP_MS = 10 * 60_000
 
-// The first few percent of a window say little about how the rest of it goes.
-const ENOUGH_USED = 10
+const MIN_PERCENT_USED_TO_TELL = 10
 
 export const runsOutNote = ({ note: { id } }: { note: { id: string } }): boolean =>
   id.startsWith(RUNS_OUT_ID_PREFIX)
@@ -37,7 +36,7 @@ function emptyingWindow({ usage }: { usage: AccountUsage }): EmptyingWindow | un
       emptyAt,
       resetsAt,
     } = window
-    const tells = !window.forModel && window.used >= ENOUGH_USED
+    const tells = !window.forModel && window.used >= MIN_PERCENT_USED_TO_TELL
 
     if (!tells || !emptyAt || !resetsAt) {
       continue

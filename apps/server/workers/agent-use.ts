@@ -5,12 +5,10 @@ const HOUR_MS = 60 * 60_000
 const FULL_PERCENT = 100
 const SAME_RESET_MS = 10 * 60_000
 
-// Measured on real tasks: three of four worked an hour or less in their first five hours.
 const USUAL_WORK_HOURS = 1
 
-// Percentages arrive as whole numbers, so less than this says nothing about one agent.
-const ENOUGH_PERCENT = 3
-const ENOUGH_AGENT_HOURS = 0.25
+const MIN_WHOLE_PERCENT_SEEN = 3
+const MIN_AGENT_HOURS_SEEN = 0.25
 
 interface Use {
   used: number
@@ -94,7 +92,7 @@ function agentsThatFit({
     account,
     window,
   }))
-  const measured = use && use.percent >= ENOUGH_PERCENT && use.agentHours >= ENOUGH_AGENT_HOURS
+  const measured = use && use.percent >= MIN_WHOLE_PERCENT_SEEN && use.agentHours >= MIN_AGENT_HOURS_SEEN
 
   if (!measured || window.timeLeft === undefined || window.hours === undefined) {
     return undefined
