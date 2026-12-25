@@ -95,7 +95,30 @@ export function matches({
   }))
 }
 
-function firstIndexAtOrAfterSeq<Item>({
+function firstIndex({
+  length,
+  reached,
+}: {
+  length: number
+  reached({ at }: { at: number }): boolean
+}): number {
+  let low = 0
+  let high = length
+
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2)
+
+    if (reached({ at: middle })) {
+      high = middle
+    } else {
+      low = middle + 1
+    }
+  }
+
+  return low
+}
+
+const firstIndexAtOrAfterSeq = <Item>({
   list,
   seq,
   eventOf,
@@ -103,22 +126,10 @@ function firstIndexAtOrAfterSeq<Item>({
   list: readonly Item[]
   seq: number
   eventOf: EventOf<Item>
-}): number {
-  let low = 0
-  let high = list.length
-
-  while (low < high) {
-    const middle = Math.floor((low + high) / 2)
-
-    if (eventOf({ item: list[middle]! }).seq < seq) {
-      low = middle + 1
-    } else {
-      high = middle
-    }
-  }
-
-  return low
-}
+}): number => firstIndex({
+  length: list.length,
+  reached: ({ at }) => eventOf({ item: list[at]! }).seq >= seq,
+})
 
 export function selectSortedEvents<Item>({
   list,
@@ -186,6 +197,8 @@ const headOf = ({ item }: { item: IndexedEvent }) => item.head
 
 class SortedRows {
   readonly rows: IndexedEvent[] = []
+  // The latest time up to each row: rows follow their numbers, and a moved task brings older times with new numbers.
+  private readonly latestTimes: string[] = []
   private unsorted = false
 
   add({ row }: { row: IndexedEvent }): void {
@@ -200,10 +213,26 @@ class SortedRows {
         a,
         b,
       ) => a.head.seq - b.head.seq)
+      this.latestTimes.length = 0
       this.unsorted = false
     }
 
     return this.rows
+  }
+
+  since({ time }: { time: string }): IndexedEvent[] {
+    const rows = this.sorted()
+
+    for (let at = this.latestTimes.length; at < rows.length; at += 1) {
+      const own = rows[at]!.head.at
+      const before = this.latestTimes[at - 1]
+      this.latestTimes.push(before !== undefined && before > own ? before : own)
+    }
+
+    return rows.slice(firstIndex({
+      length: rows.length,
+      reached: ({ at }) => this.latestTimes[at]! >= time,
+    }))
   }
 }
 
@@ -314,7 +343,16 @@ export class EventIndex {
       ))
     }
 
-    const keyed = ({ key }: { key: string }) => this.lists.get(key)?.sorted() ?? []
+    const { atOrAfter } = selection
+    const inTime = ({ list }: { list: SortedRows }) =>
+      atOrAfter === undefined ? list.sorted() : list.since({ time: atOrAfter })
+
+    const keyed = ({ key }: { key: string }) => {
+      const list = this.lists.get(key)
+
+      return list ? inTime({ list }) : []
+    }
+
     const cards = selectedCards({ selection })
     const groups = [
       cards?.flatMap(card => [
@@ -335,7 +373,7 @@ export class EventIndex {
     return groups.sort((
       a,
       b,
-    ) => size({ group: a }) - size({ group: b }))[0] ?? [this.all.sorted()]
+    ) => size({ group: a }) - size({ group: b }))[0] ?? [inTime({ list: this.all })]
   }
 
   select({ selection }: { selection: EventSelection }): IndexedEvent[] {
