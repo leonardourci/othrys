@@ -30,10 +30,12 @@ export const imageType = ({ path }: { path: string }): ImageType | undefined =>
 // Recognize image references in written text; only tokens are sent to agents as images.
 // A path with spaces is recognized quoted ("/My Shots/a.png") or shell-escaped (/My\ Shots/a.png),
 // since an unquoted space cannot be told from the sentence around it.
-export const SHOWN_IMAGE = new RegExp(
-  `\\[image: (\\/[^\\]\\n]+)\\]|"(\\/[^"\\n]+?\\.(?:${EXTENSIONS}))"|(?<![\\w/.:~-])(\\/(?:\\\\ |[^\\s\\[\\]<>"'\`])+?\\.(?:${EXTENSIONS}))(?![\\w/]|\\.\\w)`,
+const imagePattern = ({ start }: { start: string }) => new RegExp(
+  `\\[image: (\\/[^\\]\\n]+)\\]|"(${start}[^"\\n]+?\\.(?:${EXTENSIONS}))"|(?<![\\w/.:~-])(${start}(?:\\\\ |[^\\s\\[\\]<>"'\`])+?\\.(?:${EXTENSIONS}))(?![\\w/]|\\.\\w)`,
   'g',
 )
+const SHOWN_IMAGE = imagePattern({ start: '\\/' })
+export const WRITTEN_IMAGE = imagePattern({ start: '(?:~?\\/|documents\\/)' })
 // Code and link targets do not contribute image-token numbers.
 const LITERAL = /^(`{3,}|~{3,})[^\n]*\n[\s\S]*?^\1|`[^`\n]+`|\]\([^)\n]*\)/gm
 
