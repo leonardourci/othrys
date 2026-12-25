@@ -11,7 +11,7 @@ import { withAccount, titanCandidate } from '#titan/agent-choice.ts'
 import { accountUsers } from './account-users.ts'
 import { endAccountTry, observeAccountQuota } from './account-waits.ts'
 import { effectiveDispatch, type Candidate } from './dispatch-config.ts'
-import { accountWait, quotaReason, quotaWaitId, quotaResetTime, type AccountWait } from './quota-state.ts'
+import { accountWait, quotaReason, quotaWaitId, runsOutNote, quotaResetTime, type AccountWait } from './quota-state.ts'
 import type { HostedQuota } from './provider.ts'
 import { cardStatus } from '#tasks/card-status.ts'
 import { serverCommandText } from '#upgrade/model.ts'
@@ -313,7 +313,8 @@ function quotaNotices({ state }: { state: TitanState }) {
       return `${card.id} (${card.title})${reset}`
     })
     const text = `${reason}. Waiting cards: ${descriptions.join(', ')}.`
-    const existing = state.contextNotes?.find(note => note.quotaAccount === account)
+    const existing = state.contextNotes?.find(note =>
+      note.quotaAccount === account && !runsOutNote({ note }))
     const newEpisode = state.eventIds[`${episode}:workers`] === undefined
     const changed = existing && existing.text !== text
 
@@ -330,7 +331,7 @@ function quotaNotices({ state }: { state: TitanState }) {
 }
 
 const resolvedQuotaNotes = ({ state }: { state: TitanState }) =>
-  (state.contextNotes ?? []).filter(note => note.quotaAccount
+  (state.contextNotes ?? []).filter(note => note.quotaAccount && !runsOutNote({ note })
     && (!accountWait({
       waits: state.accountWaits,
       account: note.quotaAccount,

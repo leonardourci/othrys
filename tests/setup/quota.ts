@@ -1,4 +1,4 @@
-import { rmSync, writeFileSync } from 'node:fs'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { onTestFinished } from 'vitest'
 import { forgetReadings } from '#usage/usage.service.ts'
@@ -34,4 +34,48 @@ export function oldQuotaTool({ stuck = false }: { stuck?: boolean } = {}): () =>
   onTestFinished(update)
 
   return update
+}
+
+export type QuotaAnswer =
+  | 'codex-week'
+  | 'ends-soon'
+  | 'even'
+  | 'five-hours-going'
+  | 'half-an-hour-later'
+  | 'one-hour-in'
+  | 'spent'
+  | 'week-only'
+
+const RECORDED_TIME = /\d{4}-\d{2}-\d{2}T[\d:.]+Z/g
+
+export function answerQuota({
+  login,
+  answer,
+  at = new Date().toISOString(),
+}: {
+  login: string
+  answer: QuotaAnswer
+  at?: string
+}): void {
+  const recorded = readFileSync(
+    join(
+      import.meta.dirname,
+      'fixtures',
+      'quota-axi',
+      `${answer}.json`,
+    ),
+    'utf8',
+  )
+  const { generatedAt } = JSON.parse(recorded) as { generatedAt: string }
+  const since = Date.parse(at) - Date.parse(generatedAt)
+  writeFileSync(
+    join(
+      login,
+      'answer.json',
+    ),
+    recorded.replace(
+      RECORDED_TIME,
+      time => new Date(Date.parse(time) + since).toISOString(),
+    ),
+  )
 }

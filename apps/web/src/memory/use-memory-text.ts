@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { MemoryFile } from '#memory/files.ts'
 import type { Command } from '#web-connection/connection.ts'
 import { receiveValue, useCachedList } from '#web-shared/cached-list.ts'
+import { useStableActions } from '#web-shared/stable.ts'
 
 const AUTOSAVE_MS = 800
 
@@ -145,6 +146,37 @@ export function useMemoryText({
     ],
   )
 
+  const { finish } = useStableActions({
+    actions: {
+      finish() {
+        if (!draft) {
+          unsavedDrafts.delete(file)
+
+          return
+        }
+
+        draftAtClose.current = draft
+
+        if (changedUnderEdits) {
+          unsavedDrafts.set(
+            file,
+            draft,
+          )
+        } else if (!saving) {
+          void save(draft)
+        }
+      },
+    },
+  })
+  useEffect(
+    () => {
+      draftAtClose.current = undefined
+
+      return finish
+    },
+    [finish],
+  )
+
   return {
     text: draft?.text ?? loaded,
     error,
@@ -163,24 +195,6 @@ export function useMemoryText({
     takeFile() {
       unsavedDrafts.delete(file)
       setDraft(undefined)
-    },
-    finish() {
-      if (!draft) {
-        unsavedDrafts.delete(file)
-
-        return
-      }
-
-      draftAtClose.current = draft
-
-      if (changedUnderEdits) {
-        unsavedDrafts.set(
-          file,
-          draft,
-        )
-      } else if (!saving) {
-        void save(draft)
-      }
     },
   }
 }

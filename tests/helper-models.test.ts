@@ -448,6 +448,50 @@ test(
 )
 
 test(
+  'titan show names the helper that runs while dispatch.helper is set, and setting a Titan\'s own helper says it does not run',
+  async () => {
+    const titan = await othrys.titan()
+    const helper = {
+      effort: 'low',
+      models: [
+        {
+          harness: 'codex' as const,
+          model: 'gpt-6-luna',
+        },
+      ],
+    }
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        delete document.dispatch.helper
+      },
+    }))
+    editSettings({
+      change: ({ document }) => {
+        document.dispatch.helper = helper
+      },
+    })
+    const shownHelper = async () => (await titan.owner({
+      args: [
+        'titan',
+        'show',
+      ],
+    })).settings.helper
+    expect(await shownHelper()).toEqual(helper)
+
+    const set = await titan.owner({
+      args: [
+        'titan',
+        'set',
+        '--helper',
+        'claude',
+      ],
+    })
+    expect(set.notices).toContainEqual(expect.objectContaining({ reason: expect.stringContaining('dispatch.helper') }))
+    expect(await shownHelper()).toEqual(helper)
+  },
+)
+
+test(
   'the global helper takes its account from the Titan\'s polis, like any other start',
   async () => {
     const titan = await othrys.titan()

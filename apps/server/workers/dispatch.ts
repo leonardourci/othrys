@@ -1,4 +1,4 @@
-import { accountsChanged, lastReading, readAccount, readAccountModels, USAGE_MS, type EffectiveQuota, type ModelQuota } from '#usage/usage.service.ts'
+import { accountsChanged, lastReading, readAccount, readAccountModels, USAGE_MS, type EffectiveQuota, type ModelQuota, type QuotaWindow } from '#usage/usage.service.ts'
 import { log } from '#core/diagnostics.ts'
 import { HARNESSES, knownHarness } from './providers.ts'
 import { isDeepStrictEqual } from 'node:util'
@@ -8,11 +8,12 @@ import { TitanError } from '#store/errors.ts'
 import type { DispatchRecord, StartOverride } from './model.ts'
 import { inPolis, outsidePolis, requireInPolis, type PolisLimit } from '#poleis/poleis.service.ts'
 import { accountOut } from './account-waits.ts'
-import { harnessAccounts } from './account-choice.ts'
+import { accountLabel, harnessAccounts } from './account-choice.ts'
+import { crowdedWords } from './agent-use.ts'
+import { accountStanding, agentsOnAccounts, sparesRoom, startChosen } from './account-room.ts'
 import { effortProblem, fallbackAccount, fitEffort, offered, ONE_MILLION } from './dispatch-check.ts'
 import { LEVELS, LEVELS_COMMAND, levelSetting, orderedModels, requireLevel, type LevelName } from './levels.ts'
 import { modelEfforts } from './model-catalog.ts'
-import { spendPriority } from './quota-order.ts'
 import { keepReading, keptReading } from './quota-store.ts'
 import { candidates as parseCandidates, defaultLogin, effectiveDispatch, isDefaultLogin, loginFolder, loginVariable, type Account, type Candidate, type EffectiveDispatch, type Harness, type Level, type TitanDispatch } from './dispatch-config.ts'
 
@@ -20,6 +21,7 @@ export interface QuotaReading {
   auth: 'usable' | 'signed-out' | 'unknown'
   models?: ModelQuota[]
   effective?: EffectiveQuota
+  windows?: QuotaWindow[]
   lastGoodReadAt?: string
 }
 type ReadQuota = ({
@@ -100,9 +102,6 @@ export function accountEnvironment({
   }
 }
 
-const MINUTE_MS = 60_000
-const MINUTES_PER_HOUR = 60
-
 export async function readQuota({ account }: { account: Account }): Promise<QuotaReading> {
   if (account.provider === 'agent') {
     return { auth: 'usable' }
@@ -119,6 +118,7 @@ export async function readQuota({ account }: { account: Account }): Promise<Quot
   const quota: QuotaReading = {
     auth: reading.auth,
     effective: reading.effective,
+    windows: reading.windows,
   }
 
   if (Date.parse(reading.retryAfter ?? '') > Date.now()) {
@@ -395,36 +395,6 @@ const described = ({ override }: { override?: Override }) => Object.entries(over
   ]) => `${key} ${value === true ? 'on' : value === false ? 'off' : value}`)
   .join(', ')
 
-function howChosen({
-  ownerOverride,
-  tied,
-  best,
-}: {
-  ownerOverride: boolean
-  tied: number
-  best?: number
-}): string {
-  if (ownerOverride) {
-    return 'owner override; quota does not veto an explicit choice'
-  }
-
-  if (tied > 1) {
-    return `${best === undefined ? 'quota unknown' : `tie at spendPriority ${best}`}; first listed candidate`
-  }
-
-  return best === undefined ? 'only usable candidate; quota unknown' : 'selected by highest known spendPriority; unknown quota ranks below known'
-}
-
-function ageText({ readAt }: { readAt: string }): string {
-  const minutes = Math.max(
-    0,
-    Math.round((Date.now() - Date.parse(readAt)) / MINUTE_MS),
-  )
-  const hours = Math.floor(minutes / MINUTES_PER_HOUR)
-
-  return hours ? `${hours}h ${minutes % MINUTES_PER_HOUR}m` : `${minutes}m`
-}
-
 const readQuotaWithFallback: ReadQuota = async ({
   name,
   account,
@@ -448,6 +418,7 @@ const readQuotaWithFallback: ReadQuota = async ({
       return {
         ...live,
         effective: live.effective ?? kept?.effective,
+        windows: live.effective ? live.windows : kept?.windows,
         models: kept?.models,
       }
     } catch (error) {
@@ -463,7 +434,7 @@ const readQuotaWithFallback: ReadQuota = async ({
   }
 
   const effective = live.effective
-  const readable = effective && (effective.status === 'known' || exhausted({ effective }) || spendPriority({ row: effective }) !== undefined)
+  const readable = effective && (effective.status === 'known' || exhausted({ effective }))
 
   if (readable) {
     keepReading({
@@ -481,12 +452,12 @@ const readQuotaWithFallback: ReadQuota = async ({
   return kept ? {
     ...live,
     effective: kept.effective,
+    windows: kept.windows,
     models: live.models?.length ? live.models : kept.models,
     lastGoodReadAt: kept.readAt,
   } : live
 }
 
-// Known spendPriority ranks first and unknown quota after it; list order breaks a tie.
 async function chooseCandidate({
   config,
   level,
@@ -497,6 +468,7 @@ async function chooseCandidate({
   override,
   quota = readQuotaWithFallback,
   offers,
+  task,
 }: {
   config: EffectiveDispatch
   level?: string
@@ -507,6 +479,7 @@ async function chooseCandidate({
   override?: Override
   quota?: ReadQuota
   offers?: Partial<Record<Harness, string[]>>
+  task?: string
 }): Promise<DispatchChoice> {
   const {
     dispatch,
@@ -623,7 +596,7 @@ async function chooseCandidate({
     return started
   }
 
-  const evidence = new Set<string>()
+  const evidence = new Map<string, string>()
   const skipped: Skipped[] = []
   const outside: string[] = []
   const lastGood: DispatchRecord['lastGood'] = []
@@ -632,7 +605,10 @@ async function chooseCandidate({
     who,
     reason,
   }: Skipped) => {
-    evidence.add(`${who}: ${reason}`)
+    evidence.set(
+      who,
+      `${who}: ${reason}`,
+    )
     skipped.push({
       who,
       reason,
@@ -641,12 +617,13 @@ async function chooseCandidate({
 
   const choices: {
     choice: Omit<DispatchChoice, 'reason'>
-    priority?: number
+    perAgent?: number
   }[] = []
   const fallbacks: {
     choice: Omit<DispatchChoice, 'reason'>
     warning: string
     skipped: Skipped
+    kept?: true
   }[] = []
 
   for (const candidate of candidates) {
@@ -708,10 +685,15 @@ async function chooseCandidate({
         account: name,
       }) && (account.provider === 'agent' || existsSync(loginFolder({ account })))
     })
-    await Promise.all(usable.map(name => readingOf({
+    const read = new Map(await Promise.all(usable.map(async name => [
       name,
-      account: logins[name]!,
-    })))
+      await readingOf({
+        name,
+        account: logins[name]!,
+      }),
+    ] as const)))
+    // KEEP: nothing awaits between this count and startChosen, so starts at the same moment each count the ones chosen before them.
+    const agentsOn = agentsOnAccounts()
 
     for (const key of order) {
       const account = Object.hasOwn(
@@ -754,14 +736,25 @@ async function chooseCandidate({
         continue
       }
 
-      const reading = await readingOf({
+      const reading = read.get(key)!
+      const shownAs = accountLabel({
         name: key,
         account,
+      })
+      const agents = agentsOn.get(key) ?? 0
+      const crowded = crowdedWords({
+        account: key,
+        label: shownAs,
+        windows: reading.windows,
+        agents,
       })
 
       const choice = {
         rule: label,
-        ...(warnings.length ? { warnings } : {}),
+        warnings: [
+          ...warnings,
+          ...crowded ? [crowded] : [],
+        ],
         ...(level === undefined ? {} : { level }),
         candidate,
         ...(ownerOverride ? { ownerOverride: true as const } : {}),
@@ -774,7 +767,10 @@ async function chooseCandidate({
       }
 
       if (reading.auth === 'signed-out') {
-        evidence.add(`${key}: reads as signed out`)
+        evidence.set(
+          key,
+          `${shownAs}: reads as signed out`,
+        )
         fallbacks.push({
           choice,
           warning: `${key} reads as signed out; started anyway`,
@@ -799,13 +795,23 @@ async function chooseCandidate({
         row?.state?.stale ? undefined : row?.effective,
       ]
         .filter((scope): scope is EffectiveQuota => Boolean(scope))
-      const percents = rows.flatMap(scope => scope.status === 'known' && scope.effectivePercentRemaining !== undefined ? [scope.effectivePercentRemaining] : [])
-      const scores = rows.flatMap(scope => spendPriority({ row: scope }) ?? [])
-      const priority = scores.length && scores.length === rows.length
-        ? Math.min(...scores) : undefined
-      const measured = percents.length ? `${Math.min(...percents)}%` : 'quota unknown'
-      const aged = reading.lastGoodReadAt ? `, last good reading ${ageText({ readAt: reading.lastGoodReadAt })} old` : ''
-      evidence.add(`${key}${model ? `/${model}` : ''}: ${measured}${aged}${priority === undefined ? '' : `, spendPriority ${priority}`}`)
+      const {
+        room,
+        perAgent,
+        keepsRoom,
+        words,
+      } = accountStanding({
+        name: key,
+        scopes: rows,
+        windows: reading.windows,
+        lastGoodReadAt: reading.lastGoodReadAt,
+        agents,
+        limit: selectedAccount ? undefined : limit,
+      })
+      evidence.set(
+        key,
+        `${shownAs}: ${words}`,
+      )
 
       if (reading.lastGoodReadAt && !lastGood.some(kept => kept.account === key)) {
         lastGood.push({
@@ -814,7 +820,8 @@ async function chooseCandidate({
         })
       }
 
-      const out = rows.some(scope => exhausted({ effective: scope })) || accountOut({
+      const usedUp = room ? room.left <= 0 : rows.some(scope => exhausted({ effective: scope }))
+      const out = usedUp || accountOut({
         account: key,
         model,
       })
@@ -831,9 +838,22 @@ async function chooseCandidate({
         continue
       }
 
+      if (keepsRoom && !sparesRoom({ perAgent })) {
+        fallbacks.push({
+          choice,
+          warning: `${key} ${keepsRoom}; started anyway`,
+          skipped: {
+            who: key,
+            reason: keepsRoom,
+          },
+          kept: true,
+        })
+        continue
+      }
+
       choices.push({
         choice,
-        priority: override?.account ? undefined : priority,
+        perAgent: override?.account ? undefined : perAgent,
       })
     }
 
@@ -843,48 +863,59 @@ async function chooseCandidate({
   }
 
   const ranked = choices
-    .flatMap(c => c.priority === undefined ? [] : [
+    .flatMap(c => c.perAgent === undefined ? [] : [
       {
         ...c,
-        priority: c.priority,
+        perAgent: c.perAgent,
       },
     ])
     .sort((
       a,
       b,
-    ) => b.priority - a.priority)
-  const best = ranked[0]
-  const tied = best ? ranked.filter(c => c.priority === best.priority) : choices
+    ) => b.perAgent - a.perAgent)
+  const best = ranked[0] ?? choices[0]
 
-  const fallback = choices.length ? undefined : fallbacks[0]
+  const fallback = best ? undefined : fallbacks.find(({ kept }) => kept) ?? fallbacks[0]
 
   for (const unused of fallbacks.filter(item => item !== fallback)) {
     skipped.push(unused.skipped)
   }
 
-  if (!choices.length && !fallback && outside.length === skipped.length) {
+  if (!best && !fallback && outside.length === skipped.length) {
     throw outsidePolis({
       limit,
       what: level === undefined ? `every ${outside.join(' and ')} account` : `every agent of level ${level} (${outside.join(', ')})`,
     })
   }
 
-  if (!choices.length && !fallback) {
+  const chosen = (fallback ?? best)?.choice
+
+  if (!chosen) {
     throw new TitanError({
-      message: `no usable candidates for ${level === undefined ? 'rule' : 'level'} ${label}; start stopped: ${[...evidence].join('; ')}`,
+      message: `no usable candidates for ${level === undefined ? 'rule' : 'level'} ${label}; start stopped: ${[...evidence.values()].join('; ')}`,
       code: 'DISPATCH_EXHAUSTED',
       help: ['Tell the owner; Othrys never switches to a weaker rule or an unlisted account'],
     })
   }
 
-  const chosen = fallback?.choice ?? (best ?? tied[0]!).choice
-  const firstUsable = tied.length === choices.length ? 'first usable model' : 'first usable model, on the account with the most quota to spare'
-  const how = fallback ? 'nothing else left' : takesFirstUsable ? firstUsable : howChosen({
-    ownerOverride,
-    tied: tied.length,
-    best: best?.priority,
-  })
   checkEffort({ choice: chosen })
+
+  if (task) {
+    startChosen({
+      task,
+      account: chosen.account,
+    })
+  }
+
+  const why = [
+    evidence.get(chosen.account),
+    ...[...evidence].filter(([who]) => who !== chosen.account).map(([
+      ,
+      text,
+    ]) => text),
+    ...fallback ? ['nothing else left'] : [],
+    ...ownerOverride ? ['owner override; quota does not veto an explicit choice'] : [],
+  ].join('; ')
   const { note } = level === undefined || chosen.override?.effort ? {} : levelEffort({
     dispatch: config.dispatch,
     level: requireLevel({ name: level }),
@@ -907,7 +938,7 @@ async function chooseCandidate({
       ],
     } : {}),
     ...(ownerQuote && quoteConfirmsChoice ? { ownerQuote } : {}),
-    reason: `${label}: ${chosen.override?.model ?? chosen.candidate.model ?? `${chosen.provider} default`} on ${chosen.account}; ${[...evidence].sort().join('; ')}; ${how}${changed ? `; override ${changed}` : ''}${once ? `; one-off outside polis ${limit.polis}` : ''}`,
+    reason: `${label}: ${chosen.override?.model ?? chosen.candidate.model ?? `${chosen.provider} default`} on ${why}${changed ? `; override ${changed}` : ''}${once ? `; one-off outside polis ${limit.polis}` : ''}`,
   }
 }
 
@@ -919,6 +950,7 @@ export async function dispatchTask({
   harness,
   override,
   offers,
+  task,
 }: {
   level?: string
   ask?: string
@@ -927,6 +959,7 @@ export async function dispatchTask({
   harness?: string
   override?: Override
   offers?: Partial<Record<Harness, string[]>>
+  task?: string
 }): Promise<DispatchChoice> {
   return chooseCandidate({
     config: effectiveDispatch(),
@@ -937,6 +970,7 @@ export async function dispatchTask({
     harness,
     override,
     offers,
+    task,
   })
 }
 
@@ -955,9 +989,12 @@ const lastQuota: ReadQuota = ({
     provider: account.provider,
   })
 
+  const measured = reading?.effective ? reading : kept
+
   return {
     auth: reading?.auth ?? 'unknown',
-    effective: reading?.effective ?? kept?.effective,
+    effective: measured?.effective,
+    windows: measured?.windows,
     models: kept?.models,
   }
 }

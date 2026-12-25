@@ -11,70 +11,12 @@ import { ChipDragArea, DropLevel, type ChipSource, type ChipTarget } from './chi
 import { LevelRow } from './level-row.tsx'
 import { shortModel } from './model-chip.tsx'
 import { useFreshReadings } from './use-account-readings.ts'
-import { levelIn, useLevels, type Levels } from './use-levels.ts'
+import { sameEntry, useLevels } from './use-levels.ts'
 
 interface AccountDrop {
   level: LevelName
   account: string
   harness: Harness
-}
-
-const moveModel = ({
-  levels,
-  from,
-  index,
-  target,
-}: {
-  levels: Levels
-  from: LevelName
-  index: number
-  target: ChipTarget
-}) => {
-  const document = levels.document
-
-  if (!document) {
-    return
-  }
-
-  const moved = levelIn({
-    document,
-    level: from,
-  }).models[index]
-
-  if (!moved) {
-    return
-  }
-
-  if (target.level === from) {
-    void levels.editModels({
-      level: from,
-      edit: ({ models }) => {
-        const rest = models.filter((
-          _,
-          at,
-        ) => at !== index)
-        const removedBeforeTarget = target.index !== undefined && target.index > index ? 1 : 0
-        const before = target.index ?? rest.length + removedBeforeTarget
-        const landing = before - removedBeforeTarget
-        rest.splice(
-          landing,
-          0,
-          moved,
-        )
-
-        return rest
-      },
-    })
-
-    return
-  }
-
-  void levels.moveModel({
-    from,
-    index,
-    to: target.level,
-    before: target.index,
-  })
 }
 
 function AccountDropMenu({
@@ -174,12 +116,18 @@ export function AccountsAndLevels({
     target: ChipTarget
   }) => {
     if (source.kind === 'model') {
-      moveModel({
-        levels,
-        from: source.level,
-        index: source.index,
-        target,
+      const isOnItself = target.level === source.level && target.before && sameEntry({
+        a: target.before,
+        b: source.model,
       })
+
+      if (!isOnItself) {
+        void levels.moveModel({
+          chip: source,
+          to: target.level,
+          before: target.before,
+        })
+      }
 
       return
     }

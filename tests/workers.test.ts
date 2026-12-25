@@ -34,7 +34,7 @@ import { codexProcesses } from '#workers/codex-processes.ts'
 import type { HostedEvent, HostedSession } from '#workers/provider.ts'
 import { mainAnswers } from '#workers/session-seam.ts'
 import { fakeClaude, fakeCodex } from './setup/agents.ts'
-import { forgetQuota } from './setup/quota.ts'
+import { answerQuota, forgetQuota } from './setup/quota.ts'
 import { CLI, othrys as runOthrys, parsed, operation, startOthrys, until, type AgentSession, type Titan, type Othrys } from './setup/othrys.ts'
 import { removeScratch } from './setup/scratch.ts'
 
@@ -5343,38 +5343,18 @@ test(
       root,
       'codex-login',
     )
-    const mark = ({
-      login,
-      name,
-      text,
-    }: {
-      login: string
-      name: string
-      text: string
-    }) => writeFileSync(
-      join(
-        login,
-        name,
-      ),
-      text,
-    )
     onTestFinished(() => {
       for (const login of [
         claude,
         codex,
       ]) {
-        for (const name of [
-          'percent',
-          'priority',
-        ]) {
-          rmSync(
-            join(
-              login,
-              name,
-            ),
-            { force: true },
-          )
-        }
+        rmSync(
+          join(
+            login,
+            'answer.json',
+          ),
+          { force: true },
+        )
       }
 
       removeScratch({
@@ -5405,15 +5385,13 @@ test(
         }
       },
     })
-    mark({
-      login: codex,
-      name: 'percent',
-      text: '90',
+    answerQuota({
+      login: claude,
+      answer: 'even',
     })
-    mark({
+    answerQuota({
       login: codex,
-      name: 'priority',
-      text: '9',
+      answer: 'codex-week',
     })
 
     const levelStart = async ({ key }: { key: string }) => {
@@ -5437,10 +5415,9 @@ test(
     const first = await levelStart({ key: 'first-model' })
     expect((await titan.agent({ cwd: first.folder })).provider).toBe('claude')
 
-    mark({
+    answerQuota({
       login: claude,
-      name: 'percent',
-      text: '0',
+      answer: 'spent',
     })
     const next = await levelStart({ key: 'next-model' })
     expect((await titan.agent({ cwd: next.folder })).provider).toBe('codex')

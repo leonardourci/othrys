@@ -1,13 +1,14 @@
 import { listenWhileStarting } from '#core/startup/http.ts'
 import { pageDocument } from '#workers/page-dispatch.ts'
-import { forgetReadings, onAccountsChanged, pageAccounts } from '#usage/usage.service.ts'
+import { forgetReadings, onAccountsChanged, pageAccounts, USAGE_MS } from '#usage/usage.service.ts'
+import { checkAccountsAtWork, tellAccountsRunningOut } from '#workers/running-out.ts'
 import type { VoiceProgramOptions } from '#voice/program.ts'
 import { runningVoice } from '#voice/cli.ts'
 import { checkHeat, hotMachines, onHeatChange, readChartsAhead, tellRunsOfBefore, updateProgram } from '#machines/machines.service.ts'
 import { isInstallPath, serveInstall } from '#machines/serve-install.ts'
 import { createVoiceService } from '#voice/service.ts'
 import { voiceRoute } from '#voice/routes.ts'
-import { activatePendingBuild } from '#upgrade/pending.ts'
+import { activatePendingBuild, reclaimInactiveBuilds } from '#upgrade/pending.ts'
 import { startStartup, startupPhase } from '#diagnostics/startup.ts'
 import { ensureHomeFormat } from '#store/home-format.ts'
 import { ensureDocumentsFolder } from '#documents/folder.ts'
@@ -119,6 +120,7 @@ export async function startServer({
   // How often the process line is written; tests shorten it.
   processLineMs?: number
   heatCheckMs?: number
+  accountCheckMs?: number
   calmAfterStartMs?: number
   upgradeCheckNow?(): number
   mergeChecks?: {
@@ -1245,13 +1247,9 @@ export async function startServer({
     return (await mount({ id })).url
   }
 
-  titanRemoval.replace = async ({
-    titanId: replacedId,
-    polis,
-  }) => {
+  titanRemoval.replace = async ({ polis }) => {
     const freshId = await createTitan({
       name: '',
-      attempt: `replace-${replacedId}`,
       polis,
     })
     await open({ id: freshId })
@@ -1542,6 +1540,12 @@ export async function startServer({
     interval: CREATION_POLL_MS,
   })
   const stopAccounts = onAccountsChanged({ changed: titansChanged })
+  const stopRunningOut = onAccountsChanged({
+    changed: () => background({
+      name: 'accounts running out',
+      run: tellAccountsRunningOut,
+    }),
+  })
   const stopMemory = onMemoryChange({
     changed: () => {
       if (!closed) {
@@ -1562,6 +1566,13 @@ export async function startServer({
       run: checkHeat,
     }),
     options.heatCheckMs ?? HEAT_CHECK_MS,
+  ).unref()
+  const accountCheck = setInterval(
+    () => background({
+      name: 'accounts at work',
+      run: checkAccountsAtWork,
+    }),
+    options.accountCheckMs ?? USAGE_MS,
   ).unref()
   const retry = setInterval(
     () => {
@@ -1614,8 +1625,10 @@ export async function startServer({
     memory.close()
     stopMemory()
     stopAccounts()
+    stopRunningOut()
     stopHeat()
     clearInterval(heat)
+    clearInterval(accountCheck)
     clearInterval(retry)
     clearInterval(upgradeTimer)
     pendingLogs.forEach(stop => stop())
@@ -1828,6 +1841,18 @@ export async function startServer({
         void tellRunsOfBefore()
         await startOver.promise
         await readChartsAhead()
+      }
+    },
+  })
+
+  background({
+    name: 'old build cleanup',
+    run: async () => {
+      if (!closed && options.upgradeRoot) {
+        await reclaimInactiveBuilds({
+          root: options.upgradeRoot,
+          stopped: () => closed,
+        })
       }
     },
   })

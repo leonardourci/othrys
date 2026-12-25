@@ -1,3 +1,4 @@
+import { readableTitans } from '#core/home-migration.ts'
 import { nativeHome } from '#core/native-home.ts'
 import { loadTitan } from '#core/store.ts'
 import { pointerOf, TITAN_POINTER } from '#tasks/ran-days.ts'
@@ -43,12 +44,6 @@ const taskSubject = ({
     task,
   },
 })
-
-export function readableTitans(): string[] {
-  const { files } = nativeHome()
-
-  return files.titans().filter(titan => !files.segments({ titan })?.issue)
-}
 
 function subjectOf({
   pointer,
