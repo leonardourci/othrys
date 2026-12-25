@@ -894,6 +894,7 @@ export function createTitanConnection() {
               ...withDefaults({ stored: home.settings.settings }),
               titans: home.settings.settings.titans,
               poleis: home.settings.settings.poleis,
+              projects: home.settings.settings.projects,
             },
             revision: home.settings.revision,
           },
