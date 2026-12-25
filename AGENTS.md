@@ -55,11 +55,12 @@ Folders are moving to one folder per program in `apps/`. When a path from an old
 | `apps/server/store/` | storage primitives: private folders, durable writes, spool files, native log headers, event ids and `TitanError` |
 | `apps/server/tasks/` | tasks, cards and columns, holds and dependencies, reminders and retention; delivery (links, outcomes, landing and merges) in `apps/server/tasks/delivery/` |
 | `apps/server/workers/` | dispatch, launch and sessions, the Claude and Codex providers, replies, steering, the queue and spend; compaction in `apps/server/workers/compaction/` |
-| `apps/server/titan/` | Titan's identity and configuration, wakes, stalls and review, its session and commands, transcripts and the catalog, mentions and attachments |
+| `apps/server/titan/` | Titan's identity, configuration, turns and session, its wakes, stalls, digest and review, and its commands |
 | `apps/server/message-queue/` | the owner's queued messages for Titan and for task workers: when they go, holding them after Stop or a failed turn, and the `titan queue` and `task queued` commands |
-| `apps/server/chat/` | Titan chat capture from open pages, startup recovery from events and transcripts, the log writer, pager and `titan chat` command |
+| `apps/server/chat/` | reading a conversation: transcripts and their catalog, threads, mentions, attachments and drafts; the `log-*` files save Titan's chat, from open pages and at startup, and hold the pager and the `titan chat` command |
+| `apps/server/messages/` | messages to Titan: sending, the queue before a turn, and what was received and processed |
 | `apps/server/machines/` | the owner's machines: `machines.service.ts` reads each one from the `othrys-vitals` on it, and finds, adds and names them; it saves only their addresses, in `settings.json` |
-| `apps/server/memory/` | the Markdown memory files under the home (owner, polis, Titan and project) and the owner's polis |
+| `apps/server/memory/` | the Markdown memory files under the home (owner, polis, Titan and project) the owner's polis, and `inscribe` |
 | `apps/server/documents/` | the shared `documents/` folder, its header template, an HTML document as a page in the locked frame of a drawing, with its packed pages kept in `runtime/document-pages/`, and the migration from `research/` |
 | `apps/server/drawings/` | drawings on a task: packing a page with `lavish-axi export`, its versions in the task's folder, the `drawing` command and the locked address each version opens at |
 | `apps/server/programs/` | programs Othrys starts as processes of their own, such as the voice server: `programs.service.ts` starts one, finds it again after a restart, follows its events, replaces it when its file changed and stops it |
