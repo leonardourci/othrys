@@ -1,5 +1,5 @@
 import { loadTitan } from '#core/store.ts'
-import { readFileSync, realpathSync, renameSync } from 'node:fs'
+import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { MAX_BRIEF_LENGTH } from '#tasks/model.ts'
 import type { Locator, Page } from 'playwright-core'
@@ -12,7 +12,6 @@ import { columnOf, editSettings, savedSettings } from '../setup/settings-file.ts
 import { git } from '../setup/upgrade.ts'
 import { taskFolder } from '../setup/task-folder.ts'
 import { workerLine } from '../setup/worker-log.ts'
-import { writeFileSync } from 'node:fs'
 
 const COLUMN_TASKS = 61
 const LONG_DESCRIPTION_LINES = 30
