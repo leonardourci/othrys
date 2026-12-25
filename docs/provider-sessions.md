@@ -28,7 +28,7 @@ Redaction happens before transport offsets are assigned, so a later read cannot 
 
 ## Usage
 
-Each provider's adapter reads usage from its own transcript format and emits neutral `HostedUsage` events for live readings; `apps/server/workers/usage.ts` picks the transcript reader by harness. Consumers never interpret vendor fields. `apps/server/workers/usage.ts` combines those readings, recorded task totals and quota plan windows into `AgentUsage`. The server pushes that derived shape over the existing WebSocket; both the composer and task card render `apps/web/src/workers/usage.tsx`. The browser keeps spend and usage in a separate live map and merges them into the displayed cards; its saved Titan state contains only confirmed event state.
+Each provider's adapter reads usage from its own transcript format and emits neutral `HostedUsage` events for live readings; `apps/server/workers/usage.ts` picks the transcript reader by harness. Consumers never interpret vendor fields. `apps/server/workers/usage.ts` combines those readings, recorded task totals and quota plan windows into `AgentUsage`. The server pushes that derived shape over the existing WebSocket; both the composer and task card render `apps/web/src/accounts/usage.tsx`. The browser keeps spend and usage in a separate live map and merges them into the displayed cards; its saved Titan state contains only confirmed event state.
 
 Current context comes from the latest request. A transcript compaction boundary replaces it with the recorded compacted size or clears it if the boundary has no size. Synthetic assistant records do not change usage. Transcript fragments and task totals never substitute for current context. Recorded task tokens retain their worker and attributed Titan breakdown.
 
@@ -54,7 +54,7 @@ Failed tool reopening uses the host's existing delays and stops after as many at
 
 MCP servers, plugins and apps use the harness’s own configuration and need no task grant. Older MCP and plugin selections remain in event history.
 
-A worker requests a capability by appending `needs-you: I need <capability> to <action>` to its assigned `worker.log`. A grant enables a tool. Writes by the tool still require the applicable authorization.
+A worker requests a capability by appending `reply: I need <capability> to <action>` to its assigned `worker.log`. A grant enables a tool. Writes by the tool still require the applicable authorization.
 
 Othrys records each selection in the event log, waits for native turns, tools, background work, queues, pending controls and accepted inputs to settle, then reopens the same saved conversation with the selection. It confirms application after the replacement accepts input. Pending grants recover after restart. Discussion holds block tool changes; a previously pending grant waits for release. Pending application also waits for copy settlement and resumes afterward if its session folder remains available. Grants belong to the task; another task starts empty. Outside launch routes retain their own configuration and refuse dispatch tool flags.
 

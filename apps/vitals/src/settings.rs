@@ -8,12 +8,14 @@ const FILE: &str = "settings.json";
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
     pub keep_minutes_days: u32,
+    pub busiest_programs: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Self {
             keep_minutes_days: 30,
+            busiest_programs: true,
         }
     }
 }

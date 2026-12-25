@@ -7,6 +7,9 @@ use std::{
     process::{Child, Command, Output, Stdio},
 };
 
+#[cfg(unix)]
+const LONGEST_LIFE_SECONDS: u32 = 120;
+
 struct Vitals {
     home: tempfile::TempDir,
     server: Child,
@@ -16,8 +19,23 @@ struct Vitals {
 fn command(home: &Path, args: &[&str]) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_othrys-vitals"));
     command.args(args).env("OTHRYS_VITALS_HOME", home);
+    end_by_itself(&mut command);
     command
 }
+
+/// A test that is killed cannot clean up, so the system ends what it started.
+#[cfg(unix)]
+fn end_by_itself(command: &mut Command) {
+    use std::os::unix::process::CommandExt;
+    let set_alarm = || {
+        unsafe { libc::alarm(LONGEST_LIFE_SECONDS) };
+        Ok(())
+    };
+    unsafe { command.pre_exec(set_alarm) };
+}
+
+#[cfg(windows)]
+fn end_by_itself(_command: &mut Command) {}
 
 impl Vitals {
     fn serving() -> Self {
@@ -296,6 +314,166 @@ fn a_taken_port_is_said_and_logged() {
     let log = vitals.log();
     assert_eq!(log[1]["operation"], "vitals.start");
     assert_eq!(log[1]["code"], "IO_ADDRINUSE");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_command_runs_as_if_typed_alone_and_is_kept_with_what_it_used() {
+    let vitals = Vitals::serving();
+    let port = vitals.address.rsplit(':').next().unwrap();
+    let busy = "i=0; while [ $i -lt 300000 ]; do i=$((i+1)); done";
+    let script = format!("sh -c '{busy}'; echo out; echo err >&2; exit 3");
+    let output = vitals.run(&[
+        "run",
+        "--port",
+        port,
+        "--name",
+        "A busy loop",
+        "--ref",
+        "task-1",
+        "--",
+        "sh",
+        "-c",
+        &script,
+    ]);
+    assert_eq!(output.status.code(), Some(3));
+    assert_eq!(output.stdout, b"out\n");
+    assert_eq!(output.stderr, b"err\n");
+
+    let runs = vitals.get("/v1/runs")["runs"].clone();
+    let [run] = &runs.as_array().unwrap()[..] else {
+        panic!("{runs}");
+    };
+    assert_eq!(run["name"], "A busy loop");
+    assert_eq!(
+        (&run["kind"], &run["ref"]),
+        (&json!("command"), &json!("task-1"))
+    );
+    assert_eq!(
+        (&run["state"], &run["exitCode"]),
+        (&json!("ended"), &json!(3))
+    );
+    assert!(run["cores"]["average"].as_f64().unwrap() > 0.0, "{run}");
+    assert!(run["memory"]["mostBytes"].as_u64().unwrap() > 0, "{run}");
+    let text = String::from_utf8(vitals.run(&["runs"]).stdout).unwrap();
+    assert!(text.contains("A busy loop, exit code 3"), "{text}");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_command_runs_also_when_nobody_keeps_it() {
+    let home = tempfile::tempdir().unwrap();
+    let nobody = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = nobody.local_addr().unwrap().port().to_string();
+    drop(nobody);
+    let run = |command: &[&str]| {
+        let args = [&["run", "--port", &port, "--"], command].concat();
+        self::command(home.path(), &args).output().unwrap()
+    };
+    let output = run(&["sh", "-c", "echo out; exit 4"]);
+    assert_eq!(output.status.code(), Some(4));
+    assert_eq!(output.stdout, b"out\n");
+    let error = String::from_utf8(output.stderr).unwrap();
+    assert!(error.contains("is not kept"), "{error}");
+    assert_eq!(run(&["no-such-program"]).status.code(), Some(127));
+}
+
+#[cfg(windows)]
+#[test]
+fn a_run_ends_with_the_whole_exit_code() {
+    let home = tempfile::tempdir().unwrap();
+    let args = ["run", "--port", "1", "--", "cmd", "/C", "exit 256"];
+    let output = command(home.path(), &args).output().unwrap();
+    assert_eq!(output.status.code(), Some(256));
+}
+
+#[cfg(unix)]
+#[test]
+fn stopping_the_run_stops_its_command() {
+    let vitals = Vitals::serving();
+    let port = vitals.address.rsplit(':').next().unwrap();
+    let args = [
+        "run",
+        "--port",
+        port,
+        "--",
+        "sh",
+        "-c",
+        "echo ready; exec sleep 20",
+    ];
+    let mut run = command(vitals.home.path(), &args)
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut ready = String::new();
+    let mut output = BufReader::new(run.stdout.take().unwrap());
+    output.read_line(&mut ready).unwrap();
+    let stop = format!("kill {}", run.id());
+    assert!(Command::new("sh")
+        .args(["-c", &stop])
+        .status()
+        .unwrap()
+        .success());
+    assert_eq!(run.wait().unwrap().code(), Some(128 + 15));
+    assert_eq!(output.read_line(&mut ready).unwrap(), 0);
+    assert_eq!(vitals.get("/v1/runs")["runs"][0]["exitCode"], 143);
+}
+
+#[cfg(unix)]
+struct Stopped(Child);
+
+#[cfg(unix)]
+impl Drop for Stopped {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_run_shows_its_use_while_it_goes_on_and_after_a_restart() {
+    let mut vitals = Vitals::serving();
+    let mut busy = Command::new("sh");
+    busy.args(["-c", "while :; do sleep 0.05; done"]);
+    end_by_itself(&mut busy);
+    let busy = Stopped(busy.spawn().unwrap());
+    let start = json!({ "id": "1", "name": "Busy", "pid": busy.0.id() }).to_string();
+    let json = "Content-Type: application/json";
+    assert_eq!(vitals.ask("POST /v1/runs", &[json], &start).0, 200);
+    let is_measured = (0..100).any(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        vitals.get("/v1/runs")["runs"][0]["cores"].is_object()
+    });
+    assert!(is_measured);
+
+    let stop = format!("kill {}", vitals.server.id());
+    let stopped = Command::new("sh").args(["-c", &stop]).status();
+    assert!(stopped.unwrap().success());
+    vitals.server.wait().unwrap();
+    let kept = vitals.run(&["runs", "--json"]).stdout;
+    let kept: Value = serde_json::from_slice(&kept).unwrap();
+    assert_eq!(kept["runs"][0]["state"], "running");
+    assert!(kept["runs"][0]["cores"].is_object(), "{kept}");
+}
+
+#[test]
+fn only_programs_on_this_computer_say_what_runs_here() {
+    let vitals = Vitals::serving();
+    let json = "Content-Type: application/json";
+    let body = r#"{"id":"1","name":"Taken over"}"#;
+    for headers in [
+        [json, "Host: homelab.tail1234.ts.net"],
+        [json, "X-Forwarded-For: 100.64.0.9"],
+        [json, "Origin: https://page.example"],
+    ] {
+        assert_eq!(vitals.ask("POST /v1/runs", &headers, body).0, 403);
+    }
+    let answer = vitals.get("/v1/runs");
+    assert_eq!(answer["runs"], json!([]));
+    let (status, _) = vitals.ask("GET /v1/runs", &["Host: homelab.tail1234.ts.net"], "");
+    assert_eq!(status, 200);
+    assert_eq!(vitals.ask("POST /v1/runs", &[json], body).0, 200);
 }
 
 fn same_shape(recorded: &Value, given: &Value, place: &str) {

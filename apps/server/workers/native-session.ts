@@ -121,6 +121,7 @@ export function nativeSession({ native }: { native: NativeSession }): HostedSess
       inputIds,
       status: result.status,
       stoppedProcesses: result.stoppedProcesses,
+      ...(settled ? {} : { cut: true as const }),
       at: new Date().toISOString(),
       assistant: [...texts].map(([
         id,

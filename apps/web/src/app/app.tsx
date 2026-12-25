@@ -1,5 +1,5 @@
 import { DesktopSetup } from '#web-shell/setup.tsx'
-import { UsageWindow } from '#web-usage/usage-window.tsx'
+import { UsageWindow } from '#web-accounts/usage-window.tsx'
 import { openTaskFamily } from '#web-tasks/task-view.ts'
 import { openWorkspaceTarget } from './workspace-target.ts'
 import { WorkspaceViewport } from './workspace-viewport.tsx'

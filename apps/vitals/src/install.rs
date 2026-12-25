@@ -1,11 +1,10 @@
 use crate::{
+    client,
     home::{self, Home},
     login, serve,
 };
 use std::{
     env, fs, io,
-    io::{Read, Write},
-    net::{Ipv4Addr, TcpStream},
     path::PathBuf,
     thread,
     time::{Duration, Instant},
@@ -69,14 +68,6 @@ pub fn uninstall(home: &Home) -> io::Result<String> {
 }
 
 fn answers() -> bool {
-    ask().is_ok_and(|answer| answer.contains(env!("CARGO_PKG_NAME")))
-}
-
-fn ask() -> io::Result<String> {
-    let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, serve::PORT))?;
-    stream.set_read_timeout(Some(Duration::from_secs(5)))?;
-    stream.write_all(b"GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")?;
-    let mut answer = String::new();
-    stream.read_to_string(&mut answer)?;
-    Ok(answer)
+    client::ask(serve::PORT, "GET", "/", "")
+        .is_ok_and(|(_, answer)| answer.contains(env!("CARGO_PKG_NAME")))
 }

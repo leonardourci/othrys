@@ -114,13 +114,16 @@ test(
 )
 
 test(
-  'Enter pressed again while the form of a new account closes adds the account once',
+  'the form of a new account closes as its row arrives, and Enter pressed again before that adds the account once',
   async () => {
     const titan = await app.titan()
     const folder = titan.folder({ name: 'pressed-twice' })
     let saves = 0
-    const postSaveReads: string[] = []
-    const held: (() => void)[] = []
+    let holdsRow = true
+    let holdsAnswer = true
+    const saveIds: string[] = []
+    const heldRow: (() => void)[] = []
+    const heldAnswers: (() => void)[] = []
     const page = await openTitan({
       port: app.port(),
       titanId: titan.id,
@@ -143,21 +146,30 @@ test(
 
               if (name === 'rule' && args?.[0] === 'apply') {
                 saves += 1
-              } else if (name === 'rule' && args?.[0] === 'show' && saves) {
-                postSaveReads.push(id)
+                saveIds.push(id)
               }
 
               server.send(message)
             })
             server.onMessage(message => {
-              const { id } = JSON.parse(String(message)) as { id?: string }
+              const text = String(message)
+              const {
+                id,
+                type,
+              } = JSON.parse(text) as {
+                id?: string
+                type: string
+              }
+              const bringsRow = type === 'home.delta' && (heldRow.length > 0 || text.includes('Pressed twice'))
+              const answersSave = id !== undefined && saveIds.includes(id)
+              const send = () => socket.send(message)
 
-              const formCompletionRead = id !== undefined && postSaveReads.includes(id)
-
-              if (formCompletionRead) {
-                held.push(() => socket.send(message))
+              if (holdsRow && bringsRow) {
+                heldRow.push(send)
+              } else if (holdsAnswer && answersSave) {
+                heldAnswers.push(send)
               } else {
-                socket.send(message)
+                send()
               }
             })
           },
@@ -206,26 +218,35 @@ test(
     await row.getByLabel('Home folder').fill(folder)
     await row.getByText(`CLAUDE_CONFIG_DIR=${folder} claude auth login`).waitFor()
     await row.getByLabel('Home folder').press('Enter')
+    await until({
+      what: 'the row and the answer to the save',
+      check: () => heldRow.length > 0 && heldAnswers.length > 0,
+    })
+    await row.getByLabel('Home folder').press('Enter')
+
+    holdsRow = false
+
+    for (const show of heldRow.splice(0)) {
+      show()
+    }
+
     await usage.getByRole(
       'button',
       { name: 'Edit Pressed twice' },
     ).waitFor()
-    await until({
-      what: 'the read the form waits for',
-      check: () => held.length > 0,
-    })
-    await row.getByLabel('Home folder').press('Enter')
+    expect(await row.count()).toBe(0)
 
-    for (const answer of held.splice(0)) {
-      answer()
-    }
-
-    await row.waitFor({ state: 'detached' })
-    // KEEP: a second save would be sent only after the held read is answered; the sign-in command of a reopened form is answered after anything already sent.
     await usage.getByRole(
       'button',
       { name: 'Add account' },
     ).click()
+    holdsAnswer = false
+
+    for (const answer of heldAnswers.splice(0)) {
+      answer()
+    }
+
+    // KEEP: a second save would be sent only after the first is answered; the sign-in command of the next form is answered after anything already sent.
     await row.getByLabel('Home folder').fill(folder)
     await row.getByText(`CLAUDE_CONFIG_DIR=${folder} claude auth login`).waitFor()
     expect(saves).toBe(1)
