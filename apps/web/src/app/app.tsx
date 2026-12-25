@@ -608,6 +608,10 @@ export function App() {
         press.current = null
       }
 
+      const forgetOwnerScrollOnResize = () => {
+        ownerAxisScroll.current = false
+      }
+
       const controller = new AbortController()
       const options = {
         passive: true,
@@ -649,6 +653,11 @@ export function App() {
       addEventListener(
         'pointercancel',
         up,
+        options,
+      )
+      addEventListener(
+        'resize',
+        forgetOwnerScrollOnResize,
         options,
       )
 
