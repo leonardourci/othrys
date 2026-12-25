@@ -552,11 +552,13 @@ export function createHost({
     writer,
     agent,
     note,
+    actor = 'othrys',
     resumeAttemptId,
   }: {
     writer: Writer
     agent: AgentRef
     note: string
+    actor?: string
     resumeAttemptId?: string
   }) => {
     // A turn Othrys resumes is not reported as stopped; its card asks only when the resume is not sent or cannot reopen.
@@ -565,7 +567,7 @@ export function createHost({
       writer,
       agent,
       input: { activity: 'interrupted' },
-      actor: 'othrys',
+      actor,
       eventId: resumeAttemptId,
     })
     const session = writer.state.sessions?.[sessionId({ agent })]
@@ -616,14 +618,20 @@ export function createHost({
     }
   }
 
-  const agentPolis = ({ task }: { task?: string }): string => {
+  const agentPolis = ({
+    task,
+    folder,
+  }: {
+    task?: string
+    folder?: string
+  }): string => {
     const state = loadTitan({ titanId }).state
     const card = task ? state.cards[task] : undefined
     const limit = card ? taskPolis({
       titanId,
       state,
       card,
-      folder: card.agent?.cwd,
+      folder: folder ?? card.agent?.cwd,
     }) : polisFor({ titanId })
 
     return limit.polis
@@ -633,17 +641,22 @@ export function createHost({
   const environment = ({
     titan = false,
     task,
+    folder,
     steeringWorker,
   }: {
     titan?: boolean
     task?: string
+    folder?: string
     steeringWorker?: string
   } = {}) => ({
     ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !INHERITED.test(name))),
     OTHRYS_HOME: othrysHome(),
     OTHRYS_TITAN: titanId,
     OTHRYS_HOSTED: titan ? 'titan' : 'worker',
-    OTHRYS_POLIS: agentPolis({ task }),
+    OTHRYS_POLIS: agentPolis({
+      task,
+      folder,
+    }),
     OTHRYS_AGENT: `${encodeURIComponent(othrysHome())}:${task ?? titanId}`,
     PATH: [
       ownStopsFolder(),
@@ -1292,7 +1305,13 @@ export function createHost({
     return { stopped: 'titan' }
   }
 
-  const stopWorker = async ({ ref }: { ref: string }) => {
+  const stopWorker = async ({
+    ref,
+    actor,
+  }: {
+    ref: string
+    actor?: string
+  }) => {
     const card = findCard({
       state: loadTitan({ titanId }).state,
       ref,
@@ -1352,7 +1371,8 @@ export function createHost({
           interrupt({
             writer,
             agent: card.agent!,
-            note: 'The owner stopped this agent',
+            note: `${actor === TITAN_ACTOR ? 'Titan' : 'The owner'} stopped this agent`,
+            actor,
           })
         }
       },
@@ -1605,6 +1625,7 @@ export function createHost({
     stop: async ({
       card: ref = TITAN_CARD,
       cancel,
+      actor,
     } = {}) => {
       if (cancel) {
         const ownerMessage = loadTitan({ titanId }).state.titanMessages
@@ -1668,7 +1689,10 @@ export function createHost({
         return { cancelled: cancel }
       }
 
-      return ref === TITAN_CARD ? await stopTitan() : await stopWorker({ ref })
+      return ref === TITAN_CARD ? await stopTitan() : await stopWorker({
+        ref,
+        actor,
+      })
     },
     usageViews: usageTracker.usageViews,
     usage: usageTracker.usage,

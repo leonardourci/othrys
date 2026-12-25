@@ -195,6 +195,7 @@ export interface Card {
   // The change that ended the session's last working turn.
   turnEndedSeq?: number
   turnEndedAt?: string
+  stopCause?: import('#workers/activity.ts').StopCause
   stoppedAt?: string
   agent?: AgentRef
   launch?: AgentLaunch

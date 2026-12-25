@@ -429,7 +429,7 @@ test(
       },
     ).click()
     await card.getByText(
-      'Paused · conversation kept',
+      'Waiting · this task is paused',
       { exact: true },
     ).waitFor()
     const first = await until({
@@ -470,7 +470,7 @@ test(
       { exact: true },
     ).waitFor()
     await card.getByText(
-      'Paused · conversation kept',
+      'Waiting · this task is paused',
       { exact: true },
     ).waitFor()
     expect(app.home().scopes[titan.id].state.cards[created.card.id].pause).toBeDefined()
