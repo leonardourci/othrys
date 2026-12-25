@@ -37,6 +37,8 @@ Set `OTHRYS_ACTOR=agent:claude-cli` when running `othrys send` to identify the s
 
 For a scripted upgrade, pass `--event-id <id>` and reuse it if the receipt is lost.
 
+`setup check` also names a newer quota-axi, the tool that reads the accounts. **Update** under the accounts in the usage window, or `othrys setup quota-axi`, runs the tool's own `quota-axi update`; Othrys never updates it by itself. Othrys looks for a newer one at most once a day, when somebody opens the accounts.
+
 `setup check` reports project memory files with no matching project, tasks whose projects are missing from `settings.json`, and GitHub repositories listed by more than one project.
 
 `export --out <file>` creates a new JSON file containing `settings.json`, every memory file and the installed Othrys version. The command requires an unused output path. `restore <file>` previews the settings keys that differ and lists the memory files it would overwrite, add or leave alone. Pass `--apply` to replace the settings and write new or changed memory files. Restore validates the exported settings before applying them. If the export came from another Othrys version, restore names both versions and directs you to your Titan. Only the owner and Titan can run these commands.
