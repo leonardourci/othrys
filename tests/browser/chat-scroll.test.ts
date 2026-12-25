@@ -1343,7 +1343,8 @@ test(
     await comment.getByRole(
       'button',
       { name: 'Remove comment' },
-    ).click()
+    ).evaluate(button => (button as HTMLElement).click())
+    await comment.waitFor({ state: 'detached' })
     await composer({ page }).click()
 
     if (await jumpButton({ page }).count()) {
