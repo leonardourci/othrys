@@ -63,7 +63,6 @@ export function CardSummary({
   open,
   agentDetails,
   heading,
-  editing = false,
   expanded = false,
   tabIndex = -1,
 }: {
@@ -78,7 +77,6 @@ export function CardSummary({
   open?({ pointer }: { pointer: boolean }): void
   agentDetails?: ReactNode
   heading?: ReactNode
-  editing?: boolean
   expanded?: boolean
   tabIndex?: number
 }) {
@@ -110,7 +108,7 @@ export function CardSummary({
         childrenOpen={childrenOpen}
         toggleChildren={toggleChildren}
       >
-        {heading ?? (!editing && (
+        {heading ?? (
           <CardTitle
             title={card.title}
             expanded={expanded}
@@ -118,7 +116,7 @@ export function CardSummary({
             data-card={card.id}
             tabIndex={tabIndex}
           />
-        ))}
+        )}
       </CardHeading>
       <TaskLabels
         card={card}

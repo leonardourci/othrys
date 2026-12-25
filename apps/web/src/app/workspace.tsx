@@ -524,7 +524,6 @@ export function TitanView({
   const cardActions = useStableActions({
     actions: {
       notify,
-      onEdit: cancelOpen,
       recoverSelection: ({ id }: { id: string }) => setPageView(view => {
         const recovered = view.selected && view.expanded.length
 
@@ -1022,7 +1021,6 @@ export function TitanView({
         notify={cardActions.notify}
         action={actions[item.id]}
         selected={opened}
-        onEdit={cardActions.onEdit}
         recoverSelection={cardActions.recoverSelection}
         open={cardActions.open}
         command={command}
