@@ -1,3 +1,4 @@
+// Runs for: apps/server/chat, apps/server/message-queue, apps/server/task-sources, apps/server/titan, apps/server/workers, apps/web/src/chat, skills
 import { taskFolder } from './setup/task-folder.ts'
 import * as eventLog from '#core/event-log.ts'
 import { randomUUID } from 'node:crypto'

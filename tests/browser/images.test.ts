@@ -1,3 +1,4 @@
+// Runs for: apps/web/src/chat, apps/web/src/projects, apps/web/src/tasks
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import type { Locator, Page, WebSocketRoute } from 'playwright-core'

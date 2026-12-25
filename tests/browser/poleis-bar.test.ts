@@ -1,3 +1,4 @@
+// Runs for: apps/server/memory, apps/server/poleis, apps/server/settings, apps/web/src/pauses, apps/web/src/poleis
 import type { Locator, Page } from 'playwright-core'
 import { beforeAll, beforeEach, expect, test } from 'vitest'
 import { loadTitan } from '#core/store.ts'

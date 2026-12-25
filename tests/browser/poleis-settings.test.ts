@@ -1,3 +1,4 @@
+// Runs for: apps/server/poleis, apps/web/src/poleis
 import { rmSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { Page } from 'playwright-core'

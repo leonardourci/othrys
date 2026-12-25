@@ -1,3 +1,4 @@
+// Runs for: apps/server/usage, apps/server/workers, apps/web/src/accounts, apps/web/src/agents, apps/web/src/settings
 import { readFileSync, writeFileSync, rmSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'

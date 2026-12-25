@@ -1,3 +1,4 @@
+// Runs for: apps/server/changelog, apps/server/upgrade, apps/web/src/changelog, apps/web/src/upgrade
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from 'playwright-core'

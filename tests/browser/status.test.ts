@@ -1,3 +1,4 @@
+// Runs for: apps/server/tasks, apps/server/workers, apps/web/src/accounts, apps/web/src/agents, apps/web/src/oracle, apps/web/src/tasks
 import { observedStatus } from '#web-tasks/observed-status.ts'
 import { readEvents } from '#core/event-log.ts'
 import type { Card } from '#tasks/model.ts'

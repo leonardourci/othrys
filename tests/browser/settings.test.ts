@@ -1,3 +1,4 @@
+// Runs for: apps/server/cli/version-name.ts, apps/server/settings, apps/web/src/accounts, apps/web/src/agents, apps/web/src/memory, apps/web/src/poleis, apps/web/src/preferences, apps/web/src/settings, apps/web/src/tasks, apps/web/src/upgrade
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { readdirSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'

@@ -1,3 +1,4 @@
+// Runs for: apps/server/documents, apps/server/drawings, apps/web/src/chat, apps/web/src/drawings, apps/web/src/memory, apps/web/src/poleis
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'

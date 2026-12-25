@@ -1,3 +1,4 @@
+// Runs for: apps/server/core
 import { readEvents } from '#core/event-log.ts'
 import { recoverOwnerCommands } from '#core/confirmations.ts'
 import { applyDecision } from '#core/decision.ts'

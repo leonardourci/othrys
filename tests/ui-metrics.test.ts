@@ -1,3 +1,4 @@
+// Runs for: apps/server/diagnostics, apps/web/src/app, apps/web/src/connection, apps/web/src/poleis/polis-bar.tsx, apps/web/src/poleis/polis-last-titan.ts, apps/web/src/poleis/polis-looks.tsx, apps/web/src/titan
 /* eslint-disable othrys/object-params -- These fakes implement browser-owned callback and constructor signatures. */
 import { afterEach, expect, test, vi } from 'vitest'
 import { recordUIRender, setUIMetricsEnabled, startUIMetrics, timeUIFlow, trackUIDrag, UI_METRICS_INTERVAL_MS } from '../apps/web/src/app/ui-metrics.ts'

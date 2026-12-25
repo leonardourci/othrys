@@ -1,3 +1,4 @@
+// Runs for: apps/server/memory, apps/web/src/memory
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { expect, test } from 'vitest'

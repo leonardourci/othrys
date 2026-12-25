@@ -1,3 +1,4 @@
+// Runs for: apps/server/cli/version-name.ts, apps/server/cli/version.ts, apps/server/github, apps/server/upgrade, apps/web/src/upgrade
 import { fakeGithubTools } from './setup/github.ts'
 import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'

@@ -1,3 +1,4 @@
+// Runs for: apps/server/workers
 import { beforeAll, expect, test } from 'vitest'
 import { loadTitan } from '#core/store.ts'
 import type { AgentSession } from './setup/agents.ts'

@@ -1,3 +1,4 @@
+// Runs for: apps/server/workers
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'

@@ -1,3 +1,4 @@
+// Runs for: apps/hook, apps/server/memory, apps/server/poleis, apps/web/src/poleis
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'

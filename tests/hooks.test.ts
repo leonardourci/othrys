@@ -1,3 +1,4 @@
+// Runs for: apps/hook, apps/server/agents, apps/server/hooks, apps/server/setup, apps/server/setup/integrations-cli.ts, scripts/hook, setup, skills
 import { tmpdir } from 'node:os'
 import { base as eventBase } from '#core/command-meta.ts'
 import { withWriter } from '#core/writer.ts'

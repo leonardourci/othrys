@@ -1,3 +1,4 @@
+// Runs for: apps/server/tasks, apps/server/workers
 import { existsSync, lstatSync, mkdirSync, readFileSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'

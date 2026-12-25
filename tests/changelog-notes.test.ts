@@ -1,3 +1,4 @@
+// Runs for: apps/server/changelog, apps/server/upgrade, apps/web/src/changelog
 import { execFileSync } from 'node:child_process'
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'

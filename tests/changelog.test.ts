@@ -1,3 +1,4 @@
+// Runs for: apps/server/changelog, apps/server/upgrade, apps/web/src/changelog
 import type { ChangelogItem, ChangelogRelease } from '#changelog/notes.ts'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

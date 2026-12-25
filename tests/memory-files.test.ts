@@ -1,3 +1,4 @@
+// Runs for: apps/server/memory, apps/web/src/memory
 import { memoryFilePath } from './setup/memory-path.ts'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'

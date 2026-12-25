@@ -1,3 +1,4 @@
+// Runs for: apps/server/preferences, apps/server/titan, apps/web/src/preferences, apps/web/src/tasks
 import { beforeAll, expect, test } from 'vitest'
 import type { Locator, Page } from 'playwright-core'
 import { DEFAULT_VIEW } from '#preferences/view.ts'

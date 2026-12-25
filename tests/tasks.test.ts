@@ -1,3 +1,4 @@
+// Runs for: apps/server/tasks, apps/web/src/tasks
 import { withWriter } from '#core/writer.ts'
 import { loadTitan } from '#core/store.ts'
 import { workerLine } from './setup/worker-log.ts'

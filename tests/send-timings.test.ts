@@ -1,3 +1,4 @@
+// Runs for: apps/server/diagnostics, apps/web/src/app, apps/web/src/connection, apps/web/src/poleis/polis-bar.tsx, apps/web/src/poleis/polis-last-titan.ts, apps/web/src/poleis/polis-looks.tsx, apps/web/src/titan
 import { beforeAll, expect, test, vi } from 'vitest'
 import { randomUUID } from 'node:crypto'
 import { TITAN_CARD } from '#titan/identity.ts'

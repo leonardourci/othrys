@@ -1,3 +1,4 @@
+// Runs for: apps/web/src/chat
 import type { Locator } from 'playwright-core'
 import { beforeAll, expect, test } from 'vitest'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'

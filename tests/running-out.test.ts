@@ -1,3 +1,4 @@
+// Runs for: apps/server/usage, apps/server/workers
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'

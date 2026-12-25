@@ -1,3 +1,4 @@
+// Runs for: apps/server/preferences, apps/web/src/tasks
 import { beforeAll, expect, test } from 'vitest'
 import type { CDPSession, Locator, Page } from 'playwright-core'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'

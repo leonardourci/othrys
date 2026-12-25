@@ -1,3 +1,4 @@
+// Runs for: apps/server/memory, apps/server/titan, apps/web/src/memory
 import { loadTitan } from '#core/store.ts'
 import { memoryFilePath } from './setup/memory-path.ts'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'

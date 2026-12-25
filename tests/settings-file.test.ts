@@ -1,3 +1,4 @@
+// Runs for: apps/server/poleis, apps/server/preferences, apps/server/settings, apps/server/titan, apps/web/src/settings, scripts/settings-schema, settings.schema.json
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'

@@ -1,3 +1,4 @@
+// Runs for: apps/server/message-queue, apps/web/src/accounts, apps/web/src/agents, apps/web/src/chat
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'

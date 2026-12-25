@@ -1,3 +1,4 @@
+// Runs for: apps/desktop, apps/mobile, apps/server/setup, scripts/desktop
 import { taskFolder } from './setup/task-folder.ts'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'

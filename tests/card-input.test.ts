@@ -1,3 +1,4 @@
+// Runs for: apps/server/tasks, apps/server/workers, apps/web/src/tasks
 import { appendFileSync } from 'node:fs'
 import { prepareWorkerLogFile } from './setup/worker-log.ts'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'

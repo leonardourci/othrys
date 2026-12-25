@@ -1,3 +1,4 @@
+// Runs for: apps/server/chat, apps/web/src/chat, apps/web/src/pauses, apps/web/src/tasks
 import { loadTitan } from '#core/store.ts'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'

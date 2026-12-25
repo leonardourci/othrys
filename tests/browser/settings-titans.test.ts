@@ -1,3 +1,4 @@
+// Runs for: apps/server/settings, apps/web/src/poleis, apps/web/src/settings
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from 'playwright-core'

@@ -1,3 +1,4 @@
+// Runs for: apps/server/memory, apps/web/src/memory, apps/web/src/poleis
 import { mkdirSync, readFileSync, renameSync, utimesSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { Page, WebSocketRoute } from 'playwright-core'

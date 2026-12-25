@@ -1,3 +1,4 @@
+// Runs for: apps/server/projects, apps/server/titan, apps/web/src/chat, apps/web/src/projects, apps/web/src/titan
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'

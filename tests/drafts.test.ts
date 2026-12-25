@@ -1,3 +1,4 @@
+// Runs for: apps/server/titan, apps/web/src/chat, apps/web/src/tasks, apps/web/src/titan
 import { TITAN_CARD } from '#titan/identity.ts'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

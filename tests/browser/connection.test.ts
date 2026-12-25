@@ -1,3 +1,4 @@
+// Runs for: apps/web/src/chat, apps/web/src/shell
 import { beforeAll, expect, test } from 'vitest'
 import type { Page } from 'playwright-core'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'

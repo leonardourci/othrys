@@ -1,3 +1,4 @@
+// Runs for: apps/server/machines, apps/server/setup, apps/vitals/tests/recorded/answers, apps/web/src/machines
 import type { ChildProcess } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import { mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'

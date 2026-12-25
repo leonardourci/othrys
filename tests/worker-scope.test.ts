@@ -1,3 +1,4 @@
+// Runs for: apps/server/settings, apps/server/task-sources, apps/server/titan, apps/server/workers
 import { taskFolder } from './setup/task-folder.ts'
 import { readEvents } from '#core/event-log.ts'
 import { execFile } from 'node:child_process'

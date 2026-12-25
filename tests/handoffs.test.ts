@@ -1,3 +1,4 @@
+// Runs for: apps/server/projects, apps/server/tasks, apps/server/workers
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

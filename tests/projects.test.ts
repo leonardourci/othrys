@@ -1,3 +1,4 @@
+// Runs for: apps/server/changelog, apps/server/github, apps/server/projects, apps/server/tasks, apps/web/src/projects
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'

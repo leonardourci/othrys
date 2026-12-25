@@ -1,3 +1,4 @@
+// Runs for: apps/server/titan, apps/web/src/titan
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { rmSync } from 'node:fs'

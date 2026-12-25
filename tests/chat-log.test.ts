@@ -1,3 +1,4 @@
+// Runs for: apps/server/chat, apps/server/task-sources, apps/server/titan, apps/web/src/chat
 import fs, { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { syncBuiltinESMExports } from 'node:module'
 import { join } from 'node:path'

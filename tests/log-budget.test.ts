@@ -1,3 +1,4 @@
+// Runs for: apps/server/diagnostics
 import { readFileSync, writeFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, expect, test, vi } from 'vitest'

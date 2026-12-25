@@ -1,3 +1,4 @@
+// Runs for: apps/server/machines, apps/vitals/tests/recorded/answers, apps/web/src/accounts, apps/web/src/machines
 import type { Locator, Page } from 'playwright-core'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'

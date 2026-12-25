@@ -1,3 +1,4 @@
+// Runs for: apps/desktop, apps/mobile, apps/server/setup, scripts/desktop
 import { createServer } from 'node:http'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'

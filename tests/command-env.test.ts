@@ -1,3 +1,4 @@
+// Runs for: apps/server/agents, apps/server/hooks, apps/server/setup/integrations-cli.ts
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, expect, test, vi } from 'vitest'

@@ -1,3 +1,4 @@
+// Runs for: apps/server/oracle, apps/web/src/oracle
 import { readEvents } from '#core/event-log.ts'
 import { workerLine } from './setup/worker-log.ts'
 import { sqlite } from '#store/sqlite.ts'

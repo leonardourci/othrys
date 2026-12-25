@@ -1,3 +1,4 @@
+// Runs for: apps/server/chat, apps/server/titan, apps/web/src/chat, apps/web/src/titan
 import { beforeAll, expect, test } from 'vitest'
 import fs, { appendFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

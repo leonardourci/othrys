@@ -1,3 +1,4 @@
+// Runs for: apps/server/settings, apps/web/src/settings
 import { cpSync, renameSync } from 'node:fs'
 import type { Page } from 'playwright-core'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'

@@ -1,3 +1,4 @@
+// Runs for: apps/desktop, apps/mobile, apps/server/setup, apps/web/src/shell, scripts/desktop
 import { expect, test, vi } from 'vitest'
 import { connectionRequest } from '../apps/web/src/shell/connection.ts'
 import { archiveDesktop } from '../scripts/desktop/archive-desktop.ts'

@@ -1,3 +1,4 @@
+// Runs for: .github
 import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -407,19 +408,17 @@ const writeTestMap = ({ root }: { root: string }) => {
     ),
     'tests/scope.json': JSON.stringify({
       always: ['basics'],
-      paths: {
-        'docs': [],
-        'apps/server/core': ['*'],
-        'apps/server/tasks': ['cards'],
-        'skills': ['cards'],
-        'tests/browser': ['browser/*'],
-      },
+      everything: ['apps/server/core'],
+      browser: ['tests/browser'],
+      nothing: ['docs'],
     }),
-    'tests/basics.test.ts': '',
-    'tests/cards.test.ts': '',
-    'tests/tasks.test.ts': '',
-    'tests/browser/tasks-board.test.ts': '',
+    'tests/basics.test.ts': '// Runs for: apps/server/core\n',
+    'tests/cards.test.ts': '// Runs for: apps/server/tasks, skills\n',
+    'tests/release.test.ts': '// Runs for: apps/server/core/version.ts\n',
+    'tests/tasks.test.ts': '// Runs for: apps/server/tasks\n',
+    'tests/browser/tasks-board.test.ts': '// Runs for: apps/server/tasks\n',
     'apps/server/core/store.ts': '',
+    'apps/server/core/version.ts': '',
     'apps/server/tasks/model.ts': '',
     'skills/othrys-use-cli/SKILL.md': '',
     'docs/testing.md': '',
@@ -559,6 +558,18 @@ test.each([
       '`apps/server/core/store.ts` is shared code (`apps/server/core`)',
       '- `tests/cards.test.ts`',
     ],
+    status: 0,
+  },
+  {
+    name: 'a file that a test names more exactly than its folder',
+    paths: ['apps/server/core/version.ts'],
+    output: 'tests=tests/basics.test.ts tests/release.test.ts\nvoice=false\nhooks=false\n',
+    status: 0,
+  },
+  {
+    name: 'code that every browser test uses',
+    paths: ['tests/browser/page.ts'],
+    output: 'tests=tests/basics.test.ts tests/browser/tasks-board.test.ts\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
@@ -1190,21 +1201,15 @@ esac
 )
 
 test(
-  'the test map check names feature folders and test files the map misses and entries that are gone',
+  'the check of the test scope names a test file without its line, and folders and tests that are gone',
   () => {
     const root = mkdtempSync(join(
       tmpdir(),
-      'test-map-',
+      'test-scope-',
     ))
     temporaryFolders.push(root)
     writeTestMap({ root })
-    mkdirSync(
-      join(
-        root,
-        'apps/web/src',
-      ),
-      { recursive: true },
-    )
+
     const check = () => spawnSync(
       process.execPath,
       [
@@ -1223,65 +1228,47 @@ test(
       clean.stderr,
     ).toBe(0)
 
-    for (const folder of [
-      'apps/server/voice',
-      'apps/web/src/voice',
-    ]) {
-      mkdirSync(
+    for (const [
+      file,
+      text,
+    ] of [
+        [
+          'tests/new.test.ts',
+          "import { test } from 'vitest'\n// Runs for: apps/server/tasks\n",
+        ],
+        [
+          'tests/browser/moved.test.ts',
+          '// Runs for: apps/server/gone\n',
+        ],
+      ]) {
+      writeFileSync(
         join(
           root,
-          folder,
+          file,
         ),
-        { recursive: true },
+        text,
       )
     }
 
-    writeFileSync(
-      join(
-        root,
-        'tests/orphan.test.ts',
-      ),
-      '',
-    )
-    writeFileSync(
-      join(
-        root,
-        'tests/browser/orphan.test.ts',
-      ),
-      '',
-    )
+    rmSync(join(
+      root,
+      'tests/basics.test.ts',
+    ))
     rmSync(
       join(
         root,
-        'apps/server/core',
+        'docs',
       ),
       { recursive: true },
     )
-    const map = JSON.parse(readFileSync(
-      join(
-        root,
-        'tests/scope.json',
-      ),
-      'utf8',
-    ))
-    map.paths['apps/server/tasks'].push('gone')
-    writeFileSync(
-      join(
-        root,
-        'tests/scope.json',
-      ),
-      JSON.stringify(map),
-    )
     const result = check()
     expect(result.status).toBe(1)
-    const problems = result.stderr.trim().split('\n')
-    expect(problems.sort()).toEqual([
-      'apps/server/voice has no entry in tests/scope.json',
-      'apps/web/src/voice has no entry in tests/scope.json',
-      'tests/browser/orphan.test.ts is in no entry of tests/scope.json',
-      'tests/orphan.test.ts is in no entry of tests/scope.json',
-      'tests/scope.json names apps/server/core, which does not exist',
-      'tests/scope.json names gone, which matches no test file',
+    expect(result.stderr.trim().split('\n')
+      .sort()).toEqual([
+      'tests/browser/moved.test.ts runs for apps/server/gone, which does not exist',
+      'tests/new.test.ts does not say which changes it runs for: start it with a line such as "// Runs for: apps/server/tasks, apps/web/src/tasks"',
+      'tests/scope.json names basics, which is no test file',
+      'tests/scope.json names docs, which does not exist',
     ])
   },
 )

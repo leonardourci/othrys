@@ -1,3 +1,4 @@
+// Runs for: apps/server/drawings, apps/web/src/drawings, apps/web/src/tasks
 import { globSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

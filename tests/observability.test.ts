@@ -1,3 +1,4 @@
+// Runs for: apps/server/diagnostics
 import { recoveryCandidates } from '#diagnostics/recovery-state.ts'
 import type { NativeHealth } from '#diagnostics/health.ts'
 import { emptyTitan } from '#core/reducer.ts'

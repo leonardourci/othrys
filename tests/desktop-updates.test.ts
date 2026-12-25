@@ -1,3 +1,4 @@
+// Runs for: apps/desktop, apps/mobile, apps/server/cli/version.ts, apps/server/setup, apps/server/upgrade, scripts/desktop
 import { expect, onTestFinished, test } from 'vitest'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'

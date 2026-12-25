@@ -1,3 +1,4 @@
+// Runs for: apps/server/core
 import { isDeepStrictEqual } from 'node:util'
 import { beforeAll, expect, test } from 'vitest'
 import type { TitanState } from '#core/model.ts'

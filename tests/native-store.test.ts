@@ -1,3 +1,4 @@
+// Runs for: apps/server/core
 import { taskFolder } from './setup/task-folder.ts'
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, existsSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'

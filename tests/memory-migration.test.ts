@@ -1,3 +1,4 @@
+// Runs for: apps/server/memory, apps/server/preferences, apps/web/src/memory
 import { memoryFilePath } from './setup/memory-path.ts'
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'

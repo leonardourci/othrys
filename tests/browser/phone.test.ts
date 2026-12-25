@@ -1,3 +1,4 @@
+// Runs for: apps/server/pauses, apps/web/src/chat, apps/web/src/pauses, apps/web/src/tasks
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Locator, Page } from 'playwright-core'

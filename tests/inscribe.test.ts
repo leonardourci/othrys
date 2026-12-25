@@ -1,3 +1,4 @@
+// Runs for: apps/server/memory, skills
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'

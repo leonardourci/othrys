@@ -1,3 +1,4 @@
+// Runs for: apps/server/settings, apps/web/src/poleis, apps/web/src/settings
 import { beforeAll, expect, test } from 'vitest'
 import { titanIds } from '#core/home-migration.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'

@@ -1,3 +1,4 @@
+// Runs for: apps/server/tasks, apps/web/src/accounts, apps/web/src/pauses, apps/web/src/projects, apps/web/src/tasks
 import { loadTitan } from '#core/store.ts'
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

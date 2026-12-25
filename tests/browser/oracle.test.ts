@@ -1,3 +1,4 @@
+// Runs for: apps/server/oracle, apps/web/src/oracle
 import { beforeAll, expect, test } from 'vitest'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { openTitan } from './page.ts'

@@ -1,3 +1,4 @@
+// Runs for: apps/server/preferences, apps/web/src/oracle, apps/web/src/preferences, apps/web/src/tasks
 import type { Page } from 'playwright-core'
 import { beforeAll, expect, test } from 'vitest'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
