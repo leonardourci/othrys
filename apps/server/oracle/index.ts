@@ -6,7 +6,7 @@ import type { TitanEvent } from '#core/model.ts'
 import { titanDir } from '#core/home-migration.ts'
 import { nativeEvent } from '#core/native-state.ts'
 import { NativePositions } from '#core/native-positions.ts'
-import { readLog, type LogPosition } from '#store/log.ts'
+import { readLog, STATE_KIND, type LogPosition } from '#store/log.ts'
 import { TitanError } from '#store/errors.ts'
 import { log } from '#core/diagnostics.ts'
 import { privateDir } from '#store/storage.ts'
@@ -233,8 +233,9 @@ function catchUp({
 
   for (const source of sources) {
     let cursor = getCursor.get(source.key) as unknown as Cursor | undefined
+    const lastRecord = cursor && source.accepted.get(cursor.event)
     const belongs = !cursor || (cursor.pos <= source.position.bytes
-      && source.accepted.get(cursor.event)?.n === cursor.n)
+      && lastRecord !== undefined && lastRecord.n <= cursor.n)
 
     if (!belongs) {
       transaction({
@@ -271,7 +272,10 @@ function catchUp({
             readOnly: true,
             limit: CATCH_UP_BATCH_EVENTS,
             accept: ({ entry }) => {
-              last = entry.id
+              if (entry.t !== STATE_KIND) {
+                last = entry.id
+              }
+
               const event = nativeEvent({
                 entry,
                 ids: indexedPositions,

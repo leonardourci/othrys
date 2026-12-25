@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from 'node:util'
 import type { TitanState } from '#core/model.ts'
 import type { Meta } from '#core/command-meta.ts'
 import type { Output } from '#core/cli-support.ts'
+import { pageProjects } from '#poleis/poleis.service.ts'
 import { viewFor } from '#preferences/view.ts'
 import { TitanError } from '#store/errors.ts'
 import { withAsyncRegistryLock } from '#store/storage.ts'
@@ -265,6 +266,7 @@ export function pageSettings(): PageSettings {
       },
     ])),
     poleis: structuredClone(document.poleis ?? {}),
+    projects: pageProjects({ document }),
   }
 }
 

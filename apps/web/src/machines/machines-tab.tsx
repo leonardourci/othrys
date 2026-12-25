@@ -1,23 +1,16 @@
 import { useState } from 'react'
 import type { Command } from '#web-app/connection.ts'
-import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
+import { ICON_SIZE } from '#web-shared/icons.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { AddMachine } from './add-machine.tsx'
+import { InstallOffer } from './install-offer.tsx'
 import { MachineList } from './machine-list.tsx'
 import { MachinePage } from './machine-page.tsx'
+import { RanHere } from './ran-here.tsx'
+import type { RowActions } from './row-details.tsx'
 import { RangeChoice } from './range-choice.tsx'
 import type { RangeId } from './ranges.ts'
 import type { Machines } from './use-machines.ts'
-
-function NoReadings() {
-  return (
-    <div className="grid justify-items-center gap-1 px-2.5 py-6 text-center">
-      <Icon name="laptop" size={ICON_SIZE.control} />
-      <h4 className="font-bold">See how this machine is doing</h4>
-      <p className="max-w-prose text-muted">Heat, cores in use and memory, read by othrys-vitals, a small program that only reads. It isn’t running on this machine yet.</p>
-    </div>
-  )
-}
 
 export function MachinesTab({
   command,
@@ -28,20 +21,29 @@ export function MachinesTab({
   range,
   setRange,
   opened,
+  startAt,
   open,
+  rowActions,
+  leave,
 }: {
   command: Command
   machines: Machines
   range: RangeId
   setRange({ range }: { range: RangeId }): void
   opened?: string
+  startAt?: number
   open({ address }: { address: string }): void
+  rowActions: RowActions
+  leave(): void
 }) {
   const [
     adding,
     setAdding,
   ] = useState(false)
-  const machine = machines.find(({ address }) => address === opened)
+  const machine = machines.find(({
+    address,
+    reach,
+  }) => address === opened || reach === opened)
 
   if (machine) {
     return (
@@ -49,18 +51,25 @@ export function MachinesTab({
         key={machine.address}
         command={command}
         machine={machine}
+        startAt={startAt}
         range={range}
         setRange={setRange}
+        rowActions={rowActions}
         renamed={() => read({ address: machine.address })}
+        removed={async () => {
+          await read({ address: machine.address })
+          leave()
+        }}
       />
     )
   }
 
-  const nothingHere = machines.every(({
+  const missing = machines.find(({
     reach,
     state,
     reading,
   }) => reach === 'here' && state === 'away' && !reading)
+  const shown = machines.filter(known => known !== missing)
 
   return (
     <section className="text-ui" aria-label="Machines">
@@ -76,15 +85,28 @@ export function MachinesTab({
             onClick={() => setAdding(!adding)}
           />
         </span>
-        <RangeChoice range={range} setRange={setRange} />
+        {machines.length > 0 && <RangeChoice range={range} setRange={setRange} />}
       </div>
       {adding && <AddMachine command={command} />}
-      {nothingHere ? <NoReadings /> : (
-        <MachineList
+      {missing && (
+        <InstallOffer
           command={command}
-          machines={machines}
+          program={missing.program}
+          changed={() => read({ address: missing.address })}
+        />
+      )}
+      <MachineList
+        command={command}
+        machines={shown}
+        range={range}
+        open={open}
+      />
+      {missing && (
+        <RanHere
+          command={command}
+          address={missing.address}
           range={range}
-          open={open}
+          rowActions={rowActions}
         />
       )}
     </section>

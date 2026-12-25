@@ -1,4 +1,4 @@
-use crate::{history::Minute, sample::HeatState};
+use crate::{history::Minute, points::average_and_most, sample::HeatState};
 use chrono::{DateTime, Local, TimeDelta, Utc};
 use std::fmt::Write;
 
@@ -58,12 +58,6 @@ fn summary(minutes: &[Minute]) -> String {
     let memory = average_and_most(memory.map(|memory| memory.used_bytes as f64 / GIGABYTE))
         .map_or(String::new(), |(average, _)| format!("{average:.0} GB"));
     format!("{cores:<15}  {degrees:<17}  {memory}")
-}
-
-fn average_and_most(values: impl Iterator<Item = f64>) -> Option<(f64, f64)> {
-    let values: Vec<f64> = values.collect();
-    let most = values.iter().copied().max_by(f64::total_cmp)?;
-    Some((values.iter().sum::<f64>() / values.len() as f64, most))
 }
 
 fn heat_summary(minutes: &[Minute]) -> String {

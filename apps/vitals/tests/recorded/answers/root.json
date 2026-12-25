@@ -1,0 +1,10 @@
+{
+  "program": "othrys-vitals",
+  "version": "0.1.0",
+  "addresses": [
+    "GET /v1/now",
+    "GET /v1/day",
+    "GET /v1/history?from=<time>&to=<time>&points=<number>",
+    "PUT /v1/name"
+  ]
+}

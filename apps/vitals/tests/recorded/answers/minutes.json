@@ -1,0 +1,81 @@
+{
+  "version": "0.1.0",
+  "name": "studio",
+  "computer": "studio",
+  "from": "2026-12-24T19:00:00Z",
+  "to": "2026-12-24T21:00:00Z",
+  "minutes": [
+    {
+      "at": "2026-12-24T19:03:00Z",
+      "cores": {
+        "total": 15,
+        "inUse": 5.2
+      },
+      "heat": {
+        "celsius": 83.8,
+        "limitCelsius": null,
+        "state": "warm"
+      },
+      "memory": {
+        "totalBytes": 51539607552,
+        "usedBytes": 34477522944
+      },
+      "disk": {
+        "totalBytes": 994610155520,
+        "usedBytes": 929152011712
+      },
+      "battery": {
+        "percent": 100,
+        "pluggedIn": true
+      }
+    },
+    {
+      "at": "2026-12-24T19:04:00Z",
+      "cores": {
+        "total": 15,
+        "inUse": 6.5
+      },
+      "heat": {
+        "celsius": 87.4,
+        "limitCelsius": null,
+        "state": "warm"
+      },
+      "memory": {
+        "totalBytes": 51539607552,
+        "usedBytes": 35642818560
+      },
+      "disk": {
+        "totalBytes": 994610155520,
+        "usedBytes": 928920214976
+      },
+      "battery": {
+        "percent": 100,
+        "pluggedIn": true
+      }
+    },
+    {
+      "at": "2026-12-24T19:05:00Z",
+      "cores": {
+        "total": 15,
+        "inUse": 6.4
+      },
+      "heat": {
+        "celsius": 89.1,
+        "limitCelsius": null,
+        "state": "warm"
+      },
+      "memory": {
+        "totalBytes": 51539607552,
+        "usedBytes": 36095655936
+      },
+      "disk": {
+        "totalBytes": 994610155520,
+        "usedBytes": 928971132352
+      },
+      "battery": {
+        "percent": 100,
+        "pluggedIn": true
+      }
+    }
+  ]
+}
