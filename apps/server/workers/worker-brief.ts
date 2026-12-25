@@ -126,8 +126,8 @@ export function previousSessionNote({
       titanId,
       task: card.id,
     }),
-    `Read the previous session ${JSON.stringify(sessionId({ agent: card.agent }))} completely before continuing.`,
-    transcriptPath && `Its recorded transcript is ${JSON.stringify(transcriptPath)}.`,
+    `Continue the work of the previous session ${JSON.stringify(sessionId({ agent: card.agent }))}. Read the task's state.md, its worker.log and the changes in your folder first.`,
+    transcriptPath && `Its transcript ${JSON.stringify(transcriptPath)} can be very long: look there only for what is still missing, newest part first, and do not read it whole.`,
   ].filter(Boolean).join(' ')
 }
 

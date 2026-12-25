@@ -3365,7 +3365,7 @@ test(
       what: 'the waiting message to reach the session on the second account',
       check: () => heardByNext().some(text => text.includes('Also check the totals')),
     })
-    expect(heardByNext()[0]).toContain(`Read the previous session "claude-code:${worker.id}" completely before continuing.`)
+    expect(heardByNext()[0]).toContain(`Continue the work of the previous session "claude-code:${worker.id}".`)
     expect((await titan.task({ key: 'moved' })).agent.account).toBe(SECOND_ACCOUNT)
 
     clock.set({ at: '2026-12-24T01:01:00Z' })
