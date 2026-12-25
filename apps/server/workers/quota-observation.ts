@@ -297,7 +297,7 @@ function quotaNotices({ state }: { state: TitanState }) {
         })
         notices.push({
           id:`${selectedEpisode}:notice`,
-          text:`${selectedReason}${usedBy}. I try again every few minutes and go on once it answers. To continue now, switch my agent below.`,
+          text:`${selectedReason}${usedBy}. I keep trying, less often as time goes by, and go on once it answers. To continue now, switch my agent below.`,
         })
       }
     }

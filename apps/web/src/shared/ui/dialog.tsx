@@ -5,6 +5,7 @@ import { useLayoutEffect, useId, useRef, useState, type ComponentProps, type Rea
 import { motion } from 'motion/react'
 
 import { IconButton } from './icon-button.tsx'
+import { NewerVersionNotice } from './newer-version-notice.tsx'
 
 const AnimatedOverlaySurface = motion.create(OverlaySurface)
 
@@ -181,6 +182,8 @@ function OpenDialog({
         />
       </header>
       {children}
+      {/* The page's own notice cannot be pressed while a dialog is open. */}
+      <NewerVersionNotice />
     </AnimatedOverlaySurface>
   )
 

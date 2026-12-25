@@ -4,7 +4,7 @@ Nothing.
 
 ## Improved
 
-- **Usage limits only inform.** What you write or start goes out at once, and after a refusal Othrys tries again every few minutes instead of waiting for the reset.
+- **Usage limits only inform.** What you write or start goes out at once, and after a refusal Othrys keeps trying by itself instead of waiting for the reset.
 
 ## Fixed
 
@@ -16,7 +16,7 @@ Nothing.
 
 ## For agents
 
-- `othrys task start` never answers `OUT_OF_QUOTA`: the start is tried at once, and a refused one waits on its card and is tried again every few minutes.
+- `othrys task start` never answers `OUT_OF_QUOTA`: the start is tried at once, and a refused one waits on its card and is tried again by itself.
 
 ## Internal
 

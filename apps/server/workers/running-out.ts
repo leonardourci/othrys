@@ -7,7 +7,7 @@ import { inPolis, polisFor } from '#poleis/poleis.service.ts'
 import type { Card } from '#tasks/model.ts'
 import { decideChatLine } from '#titan/chat-line.ts'
 import { keptUsages, readAccount, USAGE_MS, type AccountUsage, type QuotaWindow } from '#usage/usage.service.ts'
-import { accountOut } from './account-waits.ts'
+import { accountOut, accountsOut, noteRoom } from './account-waits.ts'
 import { accountStanding, agentsOnAccounts, sparesRoom } from './account-room.ts'
 import { countAgentUse } from './agent-use.ts'
 import { effectiveDispatch, loginFolder } from './dispatch-config.ts'
@@ -18,6 +18,7 @@ const TELL_AHEAD_MS = 5 * 60 * 60_000
 const RESET_STEP_MS = 10 * 60_000
 
 const MIN_PERCENT_USED_TO_TELL = 10
+const MIN_PERCENT_LEFT_TO_TRY = 5
 
 type EmptyingWindow = QuotaWindow & {
   emptyAt: string
@@ -197,6 +198,15 @@ export async function tellAccountsRunningOut(): Promise<void> {
       })
     }
 
+    const left = usage.reading?.effective?.effectivePercentRemaining
+
+    if (left !== undefined) {
+      noteRoom({
+        account: usage.name,
+        hasRoom: left >= MIN_PERCENT_LEFT_TO_TRY,
+      })
+    }
+
     const window = emptyingWindow({ usage })
 
     if (!window) {
@@ -250,6 +260,13 @@ export async function tellAccountsRunningOut(): Promise<void> {
 }
 
 export async function checkAccountsAtWork(): Promise<void> {
-  await readAccounts({ names: [...agentsOnAccounts().keys()] })
+  await readAccounts({
+    names: [
+      ...new Set([
+        ...agentsOnAccounts().keys(),
+        ...accountsOut(),
+      ]),
+    ],
+  })
   await tellAccountsRunningOut()
 }

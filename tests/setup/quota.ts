@@ -1,8 +1,9 @@
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { onTestFinished } from 'vitest'
+import { onTestFinished, vi } from 'vitest'
 import { forgetReadings } from '#usage/usage.service.ts'
 import { othrysHome } from '#store/paths.ts'
+import type { Othrys } from './othrys.ts'
 import { removeScratch } from './scratch.ts'
 
 // A reading another test left for a shared login would pick the next test's account.
@@ -78,4 +79,47 @@ export function answerQuota({
       time => new Date(Date.parse(time) + since).toISOString(),
     ),
   )
+}
+
+export const TRY_MESSAGE_MARK = 'Othrys: Resumed after a pause.'
+
+export function refuseTries({
+  claude,
+  titanId,
+}: {
+  claude: Othrys['claude']
+  titanId: string
+}): {
+  times: string[]
+  stop(): void
+} {
+  const times: string[] = []
+  const { stop } = claude.plan({
+    titan: titanId,
+    match: ({ text }) => {
+      const isTry = text.includes(TRY_MESSAGE_MARK)
+
+      if (isTry) {
+        times.push(vi.getMockedSystemTime()!.toISOString().slice(
+          11,
+          16,
+        ))
+      }
+
+      return isTry
+    },
+    hold: true,
+    repeat: true,
+    quota: {
+      status: 'rejected',
+      rateLimitType: 'five_hour',
+      resetsAt: Date.parse('2099-01-01T21:00:00Z') / 1000,
+    },
+  })
+  onTestFinished(stop)
+
+  return {
+    times,
+    stop,
+  }
 }

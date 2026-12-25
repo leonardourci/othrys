@@ -93,6 +93,47 @@ export async function openTitan({
   return page
 }
 
+export async function outdatePage({ page }: { page: Page }) {
+  const reconnected = Promise.withResolvers<void>()
+  let greeted = false
+  page.on(
+    'websocket',
+    socket => socket.on(
+      'framereceived',
+      ({ payload }) => {
+        greeted ||= payload.includes('"type":"hello"')
+
+        if (greeted && payload.includes('"type":"latest"')) {
+          reconnected.resolve()
+        }
+      },
+    ),
+  )
+  await page.evaluate(() => {
+    Reflect.set(
+      window,
+      'openedBeforeUpgrade',
+      true,
+    )
+    document.querySelector('meta[name=othrys-build]')!.setAttribute(
+      'content',
+      'an-earlier-build',
+    )
+  })
+
+  return {
+    reconnected: reconnected.promise,
+    stillOpen: () => page.evaluate(() => Reflect.has(
+      window,
+      'openedBeforeUpgrade',
+    )),
+    newBuildLoaded: () => page.waitForFunction(() => !Reflect.has(
+      window,
+      'openedBeforeUpgrade',
+    )),
+  }
+}
+
 export const nextFrames = ({
   page,
   count,
