@@ -5,6 +5,8 @@ import { titanImageFile } from '#titan/image-files.ts'
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, imageExtension, imageLine } from '#titan/images.ts'
 import { listFolders } from '#projects/folders.ts'
 import { othrysHome, privateDir } from '#store/storage.ts'
+import { drawingPlace } from '#drawings/files.ts'
+import { serveDrawing } from '#drawings/serve.ts'
 import { buildId, readBytes, reply, serveStatic } from './server-http.ts'
 import { pageRoute, type TitanRequest } from './server-transport.ts'
 
@@ -178,6 +180,20 @@ export function createServerRoutes({
         },
       )
         .end(served.body)
+    }
+
+    const drawing = drawingPlace({
+      titan: titanId,
+      path,
+    })
+
+    if (drawing) {
+      return serveDrawing({
+        res,
+        place: drawing,
+        token: token.toString(),
+        search,
+      })
     }
 
     if (path === '/folders') {

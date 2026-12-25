@@ -1,0 +1,190 @@
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
+import { localToken } from '#core/server-state.ts'
+import { taskFiles } from '#store/file-home.ts'
+import { othrysHome } from '#store/storage.ts'
+import { fakeLavish } from './setup/lavish.ts'
+import { startOthrys, until, type Othrys } from './setup/othrys.ts'
+
+let othrys: Othrys
+
+beforeAll(async () => {
+  othrys = await startOthrys()
+})
+
+const pageIn = ({ folder }: { folder: string }) => {
+  const path = join(
+    mkdtempSync(join(
+      tmpdir(),
+      'pages-',
+    )),
+    folder,
+  )
+  mkdirSync(path)
+  const page = join(
+    path,
+    'index.html',
+  )
+
+  return {
+    page,
+    draw: ({ body }: { body: string }) => writeFileSync(
+      page,
+      `<!doctype html><title>Limits of an account</title>${body}`,
+    ),
+  }
+}
+
+test(
+  'a page shown again becomes the next version of the drawing, and every version keeps opening at its own address',
+  async () => {
+    fakeLavish()
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'limits' })
+    const { id } = await titan.task({ key: 'limits' })
+    const {
+      page,
+      draw,
+    } = pageIn({ folder: 'limits' })
+    const show = () => titan.as({ session: worker }).run({
+      args: [
+        'drawing',
+        '--page',
+        page,
+      ],
+    })
+
+    draw({ body: '<h1>A or B</h1>' })
+    const first = await show()
+    expect(first).toMatchObject({
+      task: id,
+      drawing: 'Limits of an account',
+      version: 1,
+    })
+    expect(first.notices ?? []).toEqual([])
+    expect((await show()).version).toBe(1)
+
+    draw({ body: '<h1>B</h1>' })
+    const second = await show()
+    expect(second.version).toBe(2)
+    expect(await (await fetch(first.address)).text()).toContain('A or B')
+    expect(await (await fetch(second.address)).text()).toContain('<h1>B</h1>')
+
+    const stateFile = join(
+      taskFiles({
+        home: othrysHome(),
+        titan: titan.id,
+        task: id,
+      }),
+      'state.md',
+    )
+    await until({
+      what: 'state.md to name the drawing',
+      check: () => readFileSync(
+        stateFile,
+        'utf8',
+      ).includes('drawing: Limits of an account, version 2'),
+    })
+  },
+)
+
+test(
+  'an address opens one version, locked in, and tells the page nothing that opens Othrys',
+  async () => {
+    fakeLavish()
+    const titan = await othrys.titan()
+    await titan.startTask({ key: 'locked' })
+    const {
+      page,
+      draw,
+    } = pageIn({ folder: 'locked' })
+    const show = () => titan.owner({
+      args: [
+        'drawing',
+        '--task',
+        'locked',
+        '--page',
+        page,
+      ],
+    })
+    draw({ body: 'one' })
+    const first = new URL((await show()).address)
+    draw({ body: 'two' })
+    const second = new URL((await show()).address)
+
+    const opened = await fetch(first)
+    const policy = opened.headers.get('content-security-policy')
+    expect(opened.status).toBe(200)
+    expect(policy).toMatch(/^sandbox [^;]*allow-scripts/)
+    expect(policy).not.toContain('allow-same-origin')
+    expect(policy).not.toContain('allow-top-navigation')
+    expect(policy).toContain("default-src 'none'")
+    expect(policy).not.toContain('connect-src')
+    expect(policy).toContain("form-action 'none'")
+    expect(first.href).not.toContain(localToken())
+
+    const borrowed = new URL(second)
+    borrowed.search = first.search
+    expect((await fetch(borrowed)).status).toBe(401)
+    expect((await fetch(new URL(
+      second.pathname,
+      second,
+    ))).status).toBe(401)
+  },
+)
+
+test(
+  'a worker hears what the page would load from outside, and why a page cannot be shown',
+  async () => {
+    fakeLavish()
+    const titan = await othrys.titan()
+    await titan.startTask({ key: 'gaps' })
+    const {
+      page,
+      draw,
+    } = pageIn({ folder: 'gaps' })
+    const show = ({ file }: { file: string }) => [
+      'drawing',
+      '--task',
+      'gaps',
+      '--page',
+      file,
+    ]
+    draw({
+      body: `<style>body { background: url(https://cdn.example.com/paper.png) }</style>
+      <script src="https://cdn.example.com/chart.js"></script>
+      <script>const row = '<img src="https://cdn.example.com/only-text.png">', drawn = 'panda.png'</script>
+      <img src="missing.png"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
+      <a href="https://example.com/read">Read more</a>`,
+    })
+    writeFileSync(
+      join(
+        dirname(page),
+        'panda.png',
+      ),
+      '',
+    )
+    const shown = await titan.owner({ args: show({ file: page }) })
+    expect(shown.version).toBe(1)
+    expect([...shown.missing].sort()).toEqual([
+      'https://cdn.example.com/chart.js',
+      'https://cdn.example.com/paper.png',
+      'missing.png',
+      'panda.png',
+    ])
+
+    const nowhere = `${page}.gone`
+    expect((await titan.ownerRefused({ args: show({ file: nowhere }) })).error).toContain(`File not found: ${nowhere}`)
+
+    vi.stubEnv(
+      'PATH',
+      '/usr/bin:/bin',
+    )
+    onTestFinished(() => {
+      vi.unstubAllEnvs()
+    })
+    expect((await titan.ownerRefused({ args: show({ file: page }) })).error).toContain('lavish-axi is not installed')
+  },
+)
