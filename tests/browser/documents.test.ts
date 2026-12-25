@@ -450,6 +450,15 @@ test(
     two.searchParams.delete('key')
     expect((await fetch(two)).status).toBe(401)
     expect(await ask({ file: 'documents/../settings.json' })).toMatchObject({ type: 'error' })
+    expect(await page.send({
+      name: 'documents',
+      args: [
+        'page',
+        'documents/locked/one.html',
+        'packed',
+        'extra',
+      ],
+    })).toMatchObject({ type: 'error' })
     page.close()
   },
 )
@@ -491,12 +500,6 @@ test(
     }
     expect(plain.whole).toBe(false)
     expect(await ask({ args: ['packed'] })).toMatchObject({ type: 'error' })
-    expect(await ask({
-      args: [
-        'packed',
-        'extra',
-      ],
-    })).toMatchObject({ type: 'error' })
     const opened = await fetch(new URL(
       plain.address,
       `http://127.0.0.1:${othrys.port()}`,
