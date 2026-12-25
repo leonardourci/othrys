@@ -138,6 +138,7 @@ export async function serveGuardedCopy({
         'SIGTERM',
         stop,
       )
+
       const forgetSignals = () => {
         process.off(
           'SIGINT',
@@ -148,6 +149,7 @@ export async function serveGuardedCopy({
           stop,
         )
       }
+
       server.once(
         'error',
         error => {
