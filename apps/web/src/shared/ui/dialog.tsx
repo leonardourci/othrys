@@ -182,6 +182,7 @@ function OpenDialog({
         />
       </header>
       {children}
+      {/* The page's own notice cannot be pressed while a dialog is open. */}
       <NewerVersionNotice />
     </AnimatedOverlaySurface>
   )
