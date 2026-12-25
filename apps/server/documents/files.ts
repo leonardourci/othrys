@@ -15,6 +15,7 @@ const HEADER = /^(?:<!--\s*)?---\n([\s\S]*?)\n---/
 const TITLE = /^# (.+)$|<title>([^<]+)<\/title>/m
 
 interface Head {
+  hasHeader: boolean
   title?: string
   titan?: string
   project?: string
@@ -88,10 +89,16 @@ function readHead({ path }: { path: string }): Head {
     pageTitle,
   ] = TITLE.exec(text) ?? []
 
-  return {
-    title: words({ value: title }) ?? heading ?? pageTitle,
+  const named = {
+    title: words({ value: title }),
     titan: words({ value: titan }),
     project: words({ value: project }),
+  }
+
+  return {
+    ...named,
+    hasHeader: Object.values(named).some(Boolean),
+    title: named.title ?? heading ?? pageTitle,
     date: /^\d{4}-\d{2}-\d{2}/.exec(words({ value: date }) ?? '')?.[0],
   }
 }

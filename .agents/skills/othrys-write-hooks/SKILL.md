@@ -5,7 +5,7 @@ paths:
   - "apps/hook/**"
   - "apps/server/setup/hooks.ts"
   - "apps/server/setup/hook-program.ts"
-  - "apps/server/integrations/hooks/**"
+  - "apps/server/hooks/**"
 ---
 
 # Write a hook

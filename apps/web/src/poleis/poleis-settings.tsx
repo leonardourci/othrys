@@ -26,7 +26,7 @@ import { LooksDialog } from './looks-dialog.tsx'
 import { MemoryTiles } from './memory-tiles.tsx'
 import { AddAccount, NameChips } from './polis-chips.tsx'
 import { PolisName } from './polis-name.tsx'
-import { PolisRow, PolisSection } from './polis-section.tsx'
+import { PolisRow, PolisSection, polisAnchor } from './polis-section.tsx'
 import { TitanDialog, type TitanWorkspace } from './titan-dialog.tsx'
 
 const NO_POLIS: Pick<Polis, 'folders' | 'accounts'> = {
@@ -221,6 +221,13 @@ export function PoleisSettings({
       }
     },
     [counts.error],
+  )
+  useEffect(
+    () => {
+      const card = document.getElementById(location.hash.slice(1))
+      card?.scrollIntoView()
+    },
+    [location.hash],
   )
 
   const documentsOf = ({ polis }: { polis: string }) => {
@@ -418,6 +425,7 @@ export function PoleisSettings({
       {groups.map(group => (
         <PolisSection
           key={group.name}
+          id={polisAnchor({ polis: group.name })}
           name={group.name}
           tone={polisTone(group)}
           title={group.saved ? (

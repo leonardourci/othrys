@@ -260,7 +260,7 @@ test(
         ],
       },
       {
-        path: 'apps/web/src/titan/titan-chat.tsx',
+        path: 'apps/web/src/chat/titan-chat.tsx',
         commands: ['format'],
         instructions: [
           'review-code',
@@ -324,7 +324,7 @@ test(
       paths: [
         'docs/testing.md',
         'tests/access.test.ts',
-        'apps/web/src/titan/titan-chat.tsx',
+        'apps/web/src/chat/titan-chat.tsx',
         '.github/workflows/tests.yml',
       ],
     })

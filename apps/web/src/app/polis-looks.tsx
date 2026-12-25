@@ -1,7 +1,6 @@
 import { POLIS_COLORS, POLIS_ICONS } from '#poleis/looks.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
-import { IconPicker } from '#web-shared/ui/icon-picker.tsx'
 import { polisIconId } from '#web-shared/ui/icons/identity.ts'
 
 export const POLIS_ICON_IDS = POLIS_ICONS.map(icon => polisIconId({ icon }))
@@ -88,36 +87,5 @@ export function ColorChoices({
         />
       ))}
     </div>
-  )
-}
-
-export function PolisLooks({
-  name,
-  icon,
-  color,
-  change,
-}: {
-  name: string
-  icon?: string
-  color?: string
-  change({
-    icon,
-    color,
-  }: {
-    icon?: string
-    color?: string
-  }): void
-}) {
-  return (
-    <span className="flex items-center text-polis [&_.icon-picker>.button]:min-h-0 [&_.icon-picker>.button]:p-0">
-      <IconPicker
-        label={`Change the icon and color of ${name}`}
-        value={polisIconId({ icon: icon ?? POLIS_ICONS[0]! })}
-        choices={POLIS_ICON_IDS}
-        size={ICON_SIZE.control}
-        pick={({ icon: id }) => change({ icon: polisIconOf({ id }) })}
-        footer={<ColorChoices color={color} pick={change} />}
-      />
-    </span>
   )
 }

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { appendNote } from '#integrations/hooks/harvest.ts'
+import { appendNote } from '#hooks/harvest.ts'
 import { ownerActor } from '#core/actors.ts'
 import { liveTask } from '#tasks/select.ts'
 import { taggedParagraphs, taskMentions } from '#titan/mentions.ts'

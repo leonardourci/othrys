@@ -2,7 +2,7 @@ import { VOICE_API_VERSION } from './protocol.ts'
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { chmod, copyFile, lstat, mkdtemp, open, readdir, readFile, rename, rm, rmdir } from 'node:fs/promises'
-import { basename, dirname, join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { othrysHome, privateDir, replaceFile } from '#store/storage.ts'
 import { VOICE_CANARY_WORKFLOW, VoiceAssetUnavailable, voiceCanaryArtifactName, voiceAssetRecord, type VoiceAsset } from './asset-source.ts'
 import { downloadCanaryArtifact } from '#upgrade/artifacts.ts'
@@ -155,6 +155,7 @@ export function voiceAssetCache({
       return undefined
     }
 
+    const answers = format.apiVersion === VOICE_API_VERSION
     const versionMatches = version === undefined || asset.version === version
 
     const identityMatches = fingerprint === undefined
@@ -163,7 +164,41 @@ export function voiceAssetCache({
 
     return {
       asset,
-      usable: format.apiVersion === VOICE_API_VERSION && versionMatches && identityMatches,
+      answers,
+      usable: answers && versionMatches && identityMatches,
+    }
+  }
+
+  const checkedProgram = async ({ asset }: { asset: Omit<VoiceAsset, 'url'> }) => {
+    const path = paths({ asset }).binary
+
+    try {
+      const size = await lstat(path)
+
+      const previous = verified
+      const sameIdentity = previous?.inode === size.ino && previous.device === size.dev
+      const sameFile = previous?.path === path && sameIdentity
+      const sameSize = size.size === asset.bytes && previous?.size === size.size
+      const sameTimes = previous?.mtime === size.mtimeMs && previous.ctime === size.ctimeMs
+      const unchanged = size.isFile() && sameFile && sameSize && sameTimes
+
+      if (!unchanged) {
+        verified = await checksum({
+          path,
+          asset,
+        })
+      }
+    } catch (error) {
+      if (error instanceof VoiceProgramIntegrityError || (error as NodeJS.ErrnoException).code === 'ENOENT') {
+        return undefined
+      }
+
+      throw error
+    }
+
+    return {
+      path,
+      asset,
     }
   }
 
@@ -175,41 +210,12 @@ export function voiceAssetCache({
     async installed() {
       const program = await recorded()
 
-      if (!program?.usable) {
-        return undefined
-      }
+      return program?.usable ? checkedProgram(program) : undefined
+    },
+    async earlier() {
+      const program = await recorded()
 
-      const { asset } = program
-      const path = paths({ asset }).binary
-
-      try {
-        const size = await lstat(path)
-
-        const previous = verified
-        const sameIdentity = previous?.inode === size.ino && previous.device === size.dev
-        const sameFile = previous?.path === path && sameIdentity
-        const sameSize = size.size === asset.bytes && previous?.size === size.size
-        const sameTimes = previous?.mtime === size.mtimeMs && previous.ctime === size.ctimeMs
-        const unchanged = size.isFile() && sameFile && sameSize && sameTimes
-
-        if (!unchanged) {
-          verified = await checksum({
-            path,
-            asset,
-          })
-        }
-      } catch (error) {
-        if (error instanceof VoiceProgramIntegrityError || (error as NodeJS.ErrnoException).code === 'ENOENT') {
-          return undefined
-        }
-
-        throw error
-      }
-
-      return {
-        path,
-        asset,
-      }
+      return program?.answers && !program.usable ? checkedProgram(program) : undefined
     },
     async download({
       asset,
@@ -413,16 +419,16 @@ export function voiceAssetCache({
       return binary
     },
     async removeOlder() {
-      if (!verified) {
+      const program = await recorded()
+
+      if (!program?.usable) {
         return
       }
-
-      const current = basename(dirname(verified.path))
 
       for (const name of await readdir(directory)) {
         const sha256 = DOWNLOADED.exec(name)?.[1]
 
-        if (!sha256 || sha256 === current) {
+        if (!sha256 || sha256 === program.asset.sha256) {
           continue
         }
 

@@ -36,7 +36,7 @@ import type { Host, Live } from '#core/host-types.ts'
 import { loadTitan } from '#core/store.ts'
 import type { TitanState } from '#core/model.ts'
 import type { Writer } from '#core/writer.ts'
-import { harvestTranscripts } from '#integrations/hooks/harvest.ts'
+import { harvestTranscripts } from '#hooks/harvest.ts'
 import { activeHelperBatches, pendingHelperBatches, helperLeases } from '#routine-helper/state.ts'
 import { setupCheck, setupDigest } from '#setup/check.ts'
 import { prepareTitanFolder } from '#setup/skills.ts'
@@ -88,6 +88,7 @@ export function createTitanTurns({
   queuedTitan,
   messageQueue,
   closing,
+  restartGivenUp,
   changed,
   queued,
   controller,
@@ -120,6 +121,7 @@ export function createTitanTurns({
   queuedTitan: Set<string>
   messageQueue: MessageQueue
   closing(): boolean
+  restartGivenUp(): Promise<void> | undefined
   changed(): void
   queued(): void
   controller: AbortController
@@ -1239,6 +1241,7 @@ export function createTitanTurns({
       titanTurn = (async () => {
         try {
           await previous
+          await restartGivenUp()
           await run()
         } catch (error) {
           log({
