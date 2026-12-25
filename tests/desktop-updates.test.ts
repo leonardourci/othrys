@@ -2,6 +2,7 @@
 import { expect, onTestFinished, test } from 'vitest'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { installedVersion } from '#cli/version.ts'
 import { localToken } from '#core/server-state.ts'
 import { updateDesktopService } from '#setup/desktop.ts'
 import { serviceFile } from '#setup/service.ts'
@@ -24,7 +25,7 @@ test(
     })
     const titan = await app.titan()
     const endpoint = `http://127.0.0.1:${app.port()}/api/desktop-update`
-    const request = () => fetch(
+    const request = ({ version = 'v99.0.0' } = {}) => fetch(
       endpoint,
       {
         method: 'POST',
@@ -32,7 +33,7 @@ test(
           Authorization: `Bearer ${localToken()}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ version: 'v99.0.0' }),
+        body: JSON.stringify({ version }),
       },
     )
     expect((await fetch(
@@ -154,6 +155,8 @@ test(
       what: 'agent between turns',
       check: async () => await working() === false,
     })
+    expect(await (await request({ version: installedVersion() })).json()).toEqual({ update: 'current' })
+    expect(restarts).toBe(0)
     expect(await (await request()).json()).toEqual({ update: 'restarting' })
     expect(restarts).toBe(1)
     expect(await (await request()).json()).toEqual({ update: 'waiting' })

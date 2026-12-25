@@ -131,6 +131,13 @@ jobs:
           OTHRYS_DESKTOP_VERSION="$(node -p 'JSON.parse(require("node:fs").readFileSync("package.json", "utf8")).version')"
           export OTHRYS_DESKTOP_VERSION
           pnpm shell:desktop "$ARCHITECTURE"
+      - name: Check the app inside the download
+        env:
+          ARCHITECTURE: ${{ matrix.architecture }}
+        run: |
+          ditto -x -k "apps/desktop/build/Othrys-darwin-$ARCHITECTURE/Othrys-mac-$ARCHITECTURE.zip" "$RUNNER_TEMP/download"
+          codesign --verify --deep --strict "$RUNNER_TEMP/download/Othrys.app"
+          test -x "$RUNNER_TEMP/download/Othrys.app/Contents/Resources/app/server/dist/hook-program/darwin-$ARCHITECTURE/othrys-hook"
       - uses: actions/upload-artifact@v4
         with:
           name: mac-${{ matrix.architecture }}

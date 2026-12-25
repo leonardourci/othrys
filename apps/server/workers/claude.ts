@@ -68,6 +68,9 @@ function content({
   ]
 }
 
+const resultError = ({ message }: { message: Extract<SDKMessage, { type: 'result' }> }): string =>
+  ('errors' in message ? message.errors.join('; ') : message.result) || 'Claude Code could not complete this turn'
+
 function consumedInputs({
   message,
   nativeInputs,
@@ -865,7 +868,7 @@ export function claudeProvider({
                 status = 'interrupted'
               } else if (message.is_error) {
                 status = 'failed'
-                error = 'errors' in message ? message.errors.join('; ') : 'Claude Code could not complete this turn'
+                error = resultError({ message })
               }
 
               emit({
@@ -897,7 +900,7 @@ export function claudeProvider({
 
             // A turn the owner stopped ends as an error result; it is a finished turn, not a failure.
             if (message.type === 'result' && message.is_error && !interrupted) {
-              throw new Error('errors' in message ? message.errors.join('; ') : 'Claude Code could not complete this turn')
+              throw new Error(resultError({ message }))
             }
 
             if (activity === 'finished') {

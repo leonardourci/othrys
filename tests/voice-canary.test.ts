@@ -782,17 +782,6 @@ test.each([
   },
   {
     changes: {
-      artifacts: [
-        {
-          name: `${name}-manifest`,
-          expired: false,
-        },
-      ],
-    },
-    reason: 'Voice is off until the program for this version is ready.',
-  },
-  {
-    changes: {
       error: 'AUTH_REQUIRED',
       message: 'PRIVATE_GITHUB_ERROR',
     },

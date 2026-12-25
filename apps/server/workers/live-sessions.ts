@@ -46,6 +46,7 @@ import { nativeIdle } from './native-session.ts'
 import type { TurnOutcome, HostedSession, HostedUsage, Provider, UsageReading } from './provider.ts'
 import { mainAnswers, sessionCommand } from './session-seam.ts'
 import { logMessageHops, ownerMessageHops, type MessageHop } from './message-hops.ts'
+import { agentTrouble } from './agent-trouble.ts'
 import { harnessOf, providerLabel } from './providers.ts'
 import { sessionId } from './session-attachments.ts'
 import { steeringWorkerIdentity } from './steering.ts'
@@ -405,8 +406,19 @@ export function createLiveSessions({
       })
     }
 
+    const adviceFor = ({ error }: { error?: string }) => {
+      const trouble = error && agentTrouble({
+        harness: harnessOf({ provider: card.agent.provider }),
+        error,
+        account: card.agent.account,
+      })
+
+      return trouble ? `${trouble}, then send your message again.` : undefined
+    }
+
     const recordTurnOutcome = async ({ outcome }: { outcome: TurnOutcome }) => {
       const cost = outcome.usage?.cost
+      const advice = outcome.status === 'failed' ? adviceFor(outcome) : undefined
       note({
         fn: ({ writer }) => {
           if (card.id === TITAN_CARD && outcome.status === 'failed') {
@@ -437,8 +449,12 @@ export function createLiveSessions({
         },
       })
 
-      if (card.id === TITAN_CARD && outcome.status === 'failed' && outcome.error
-        && !outcome.errorShown && !entry.replaced && !entry.stopping) {
+      const isTitan = card.id === TITAN_CARD
+      const hasNotice = isTitan ? !outcome.errorShown : advice !== undefined
+      const titanFailure = `${providerLabel({ provider: card.agent.provider })} turn failed: ${outcome.error}`
+      const noticeText = isTitan ? advice ?? titanFailure : `${card.title} stopped. ${advice}`
+
+      if (hasNotice && outcome.status === 'failed' && outcome.error && !entry.replaced && !entry.stopping) {
         const owner = currentOwner()
         const state = loadTitan({ titanId: owner.titanId }).state
 
@@ -450,7 +466,7 @@ export function createLiveSessions({
             titanId: owner.titanId,
             id: `turn-error:${key}:${outcome.turn}`,
             at: outcome.at,
-            text: `${providerLabel({ provider: card.agent.provider })} turn failed: ${outcome.error}`,
+            text: noticeText,
             multiline: true,
           })
         }
@@ -1610,7 +1626,7 @@ export function createLiveSessions({
         }
       } else {
         const name = providerLabel({ provider: card.agent.provider })
-        const text = `${name} stopped during this turn${failure ? `: ${failure.slice(
+        const text = adviceFor({ error: failure }) ?? `${name} stopped during this turn${failure ? `: ${failure.slice(
           0,
           300,
         )}` : ''}. Send a message to continue it.`
