@@ -40,7 +40,7 @@ export function titanImageFile({
   ] = parts
   const attachment = folder === 'attachments' && rest.length === 1 && ATTACHMENT_NAME.test(rest[0]!)
   const copied = folder === 'copies' && rest.length > 0
-  const documented = folder === 'documents' && rest.length > 0
+  const documented = (folder === 'documents' || folder === 'pictures') && rest.length > 0
   const home = attachment || copied || documented ? resolved({ path: dir }) : undefined
 
   if (!home) {
@@ -108,6 +108,7 @@ export function titanImageFile({
       body: readFileSync(fd),
       type,
       stored: attachment,
+      version: `"${opened.size}-${opened.mtimeMs}"`,
     }
   } finally {
     closeSync(fd)

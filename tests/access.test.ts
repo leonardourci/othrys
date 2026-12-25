@@ -6,6 +6,7 @@ import { withWriter, type Writer } from '#core/writer.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { workerLine } from './setup/worker-log.ts'
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
+import { taskFolder } from './setup/task-folder.ts'
 import { request, type IncomingHttpHeaders } from 'node:http'
 import { dirname, join } from 'node:path'
 import { brotliDecompressSync } from 'node:zlib'
@@ -338,6 +339,107 @@ test(
         outside,
       ).toBe(404)
     }
+  },
+)
+
+test(
+  'a picture in a task\'s documents and pictures folders is served to its own Titan only, and nothing else of that folder',
+  async () => {
+    const titan = await othrys.titan()
+    const other = await othrys.titan()
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Has pictures',
+        '--key',
+        'pictured',
+      ],
+    })
+    const task = (await titan.task({ key: 'pictured' })).id as string
+    const folder = taskFolder({ task })
+
+    for (const name of [
+      'documents',
+      'pictures',
+      'outputs',
+    ]) {
+      mkdirSync(
+        join(
+          folder,
+          name,
+        ),
+        { recursive: true },
+      )
+      writeFileSync(
+        join(
+          folder,
+          name,
+          'shot.png',
+        ),
+        image,
+      )
+    }
+
+    symlinkSync(
+      join(
+        folder,
+        'outputs',
+      ),
+      join(
+        folder,
+        'pictures',
+        'linked',
+      ),
+    )
+    const token = localToken()
+    const status = async ({
+      titanId = titan.id,
+      file,
+      query = `?token=${token}`,
+      headers,
+    }: {
+      titanId?: string
+      file: string
+      query?: string
+      headers?: Record<string, string>
+    }) => (await raw({
+      path: `/titan/${titanId}/tasks/${file}${query}`,
+      headers,
+    })).status
+
+    expect(await status({ file: `${task}/pictures/shot.png` })).toBe(200)
+    expect(await status({ file: `${task}/documents/shot.png` })).toBe(200)
+
+    for (const refused of [
+      { file: `${task}/outputs/shot.png` },
+      { file: `${task}/pictures/../outputs/shot.png` },
+      { file: `${task}/pictures/linked/shot.png` },
+      { file: `${task}/pictures/missing.png` },
+      { file: 'task-unknown/pictures/shot.png' },
+      {
+        file: `${task}/pictures/shot.png`,
+        titanId: other.id,
+      },
+    ]) {
+      expect(
+        await status(refused),
+        JSON.stringify(refused),
+      ).not.toBe(200)
+    }
+
+    expect(await status({
+      file: `${task}/pictures/shot.png`,
+      query: '',
+    })).toBe(401)
+    const address = `http://127.0.0.1:${othrys.port()}/titan/${titan.id}/tasks/${task}/pictures/shot.png?token=${token}`
+    const version = (await fetch(address)).headers.get('etag')!
+    expect((await fetch(
+      address,
+      { headers: { 'if-none-match': version } },
+    )).status).toBe(304)
   },
 )
 
