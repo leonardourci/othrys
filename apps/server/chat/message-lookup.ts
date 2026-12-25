@@ -1,6 +1,6 @@
 import { TitanError } from '#store/errors.ts'
 import { countTokens } from '#workers/token-count.ts'
-import { TITAN_CARD } from './identity.ts'
+import { TITAN_CARD } from '#titan/identity.ts'
 import { HISTORY_BUDGET } from './history.ts'
 import { compareMessages, type MessageRecord } from './message-records.ts'
 

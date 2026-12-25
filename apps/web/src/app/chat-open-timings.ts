@@ -1,4 +1,4 @@
-import type { ThreadPage } from '#titan/transcripts-read.ts'
+import type { ThreadPage } from '#chat/transcripts-read.ts'
 import { log } from './log.ts'
 import { connectionKind, pageHidden } from './page-timing.ts'
 

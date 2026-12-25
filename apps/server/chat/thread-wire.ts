@@ -1,5 +1,5 @@
 import { callOf, obj } from './calls.ts'
-import { TITAN_CARD } from './identity.ts'
+import { TITAN_CARD } from '#titan/identity.ts'
 import { showsKind, threadToolCallKey, type ThreadEntry, type ThreadPage } from './transcripts-read.ts'
 import { transcriptCall } from '#workers/transcript-content.ts'
 

@@ -1,8 +1,8 @@
 import type { TitanState } from '#core/model.ts'
-import type { TitanMessage } from './model.ts'
+import type { TitanMessage } from '#titan/model.ts'
 import type { ThreadEntry } from './transcripts-read.ts'
 import { deliveredWords, messageInConversation, normalizedMessageText, ownMessage } from './chat-messages.ts'
-import { titanConfig } from './config.ts'
+import { titanConfig } from '#titan/config.ts'
 
 export const MESSAGE_WINDOW = 32
 

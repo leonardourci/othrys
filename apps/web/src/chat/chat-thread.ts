@@ -1,4 +1,4 @@
-import type { ThreadPage } from '#titan/transcripts-read.ts'
+import type { ThreadPage } from '#chat/transcripts-read.ts'
 import type { Command } from '#web-connection/connection.ts'
 import { CommandFailure } from '#web-shared/pending-intents.ts'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'

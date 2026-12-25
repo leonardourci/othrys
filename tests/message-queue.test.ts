@@ -1,4 +1,4 @@
-// Runs for: apps/server/message-queue, apps/server/titan
+// Runs for: apps/server/chat, apps/server/memory, apps/server/message-queue, apps/server/messages, apps/server/titan
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { loadTitan } from '#core/store.ts'
 import { TITAN_CARD } from '#titan/identity.ts'

@@ -5,7 +5,7 @@ import type { Card } from '#tasks/model.ts'
 import { liveTask, rankOf } from '#tasks/select.ts'
 import { cardDoneDeadline, HOUR_MS } from '#tasks/retention-rules.ts'
 import { elapsedTime } from '#web-shared/time.ts'
-import type { CurrentAction } from '#titan/calls.ts'
+import type { CurrentAction } from '#chat/calls.ts'
 import { observedStatus, type ObservedStatus } from './observed-status.ts'
 import type { DoneAfterHours } from '#settings/model.ts'
 

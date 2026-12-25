@@ -3,7 +3,7 @@ import { eventPositions, eventSeq, replySeq, seqsAround } from '#core/event-log.
 import { loadTitan } from '#core/store.ts'
 import { findCard } from '#tasks/push-rules.ts'
 import type { TitanState } from '#core/model.ts'
-import { TITAN_CARD } from './identity.ts'
+import { TITAN_CARD } from '#titan/identity.ts'
 import { lookupMessages, type LookupThread } from './message-lookup.ts'
 import { messageRecords } from './message-records.ts'
 import { messageWindow } from './message-window.ts'

@@ -227,17 +227,17 @@ test(
     const cases = [
       {
         source: 'const ids = Object.keys(state.cards)',
-        filePath: 'apps/server/titan/send-cli.ts',
+        filePath: 'apps/server/messages/send-cli.ts',
         errors: 1,
       },
       {
         source: 'for (const session of Object.values(snapshot.sessions)) session.id',
-        filePath: 'apps/server/chat/capture.ts',
+        filePath: 'apps/server/chat/log-capture.ts',
         errors: 1,
       },
       {
         source: 'const copy = structuredClone(state)',
-        filePath: 'apps/server/chat/rows.ts',
+        filePath: 'apps/server/chat/log-rows.ts',
         errors: 1,
       },
       {
@@ -247,12 +247,12 @@ test(
       },
       {
         source: "import fs from 'node:fs'; const names = fs.readdirSync(folder)",
-        filePath: 'apps/server/chat/read.ts',
+        filePath: 'apps/server/chat/log-read.ts',
         errors: 1,
       },
       {
         source: 'const labels = Object.keys(message.labels)',
-        filePath: 'apps/server/titan/send-cli.ts',
+        filePath: 'apps/server/messages/send-cli.ts',
         errors: 0,
       },
       {

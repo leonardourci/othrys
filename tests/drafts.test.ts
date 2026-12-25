@@ -1,12 +1,12 @@
-// Runs for: apps/server/titan, apps/web/src/chat, apps/web/src/tasks, apps/web/src/titan
+// Runs for: apps/server/chat, apps/server/messages, apps/server/titan, apps/web/src/chat, apps/web/src/tasks, apps/web/src/titan
 // Holds: draft file persistence, push to a second client, last-edit-wins and clear tombstones, rejected saves, synchronous typing during pending saves and offline reconnect recovery, fake-timer cache/socket debounce, page-hide and visibility flushes, portable draft filenames and server save measurements.
 import { TITAN_CARD } from '#titan/identity.ts'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test, vi } from 'vitest'
-import { draftsDir } from '#titan/drafts/files.ts'
+import { draftsDir } from '#chat/drafts/files.ts'
 import { createDraftStore, watchDraftLifecycle } from '#web-chat/draft-store.ts'
-import type { ComposerDraft } from '#titan/drafts/model.ts'
+import type { ComposerDraft } from '#chat/drafts/model.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
 import { openHomePage } from './setup/home-page.ts'
 

@@ -1,6 +1,6 @@
 import type { Changelog } from '#changelog/notes.ts'
 import type { EventBase } from '#store/events.ts'
-import type { Suggestion } from '#titan/transcripts-catalog.ts'
+import type { Suggestion } from '#chat/transcripts-catalog.ts'
 
 export const UPGRADE_COMMAND = '/upgrade'
 export const RESTART_COMMAND = '/restart'

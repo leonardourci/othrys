@@ -1,5 +1,5 @@
 import type { TitanEvent } from '#core/model.ts'
-import type { TitanMessage } from './model.ts'
+import type { TitanMessage } from '#titan/model.ts'
 import type { ThreadEntry, ThreadPage } from './transcripts-read.ts'
 import { titanMessages, leadingTask, ownMessage, quietReply, type TurnTiming } from './chat-messages.ts'
 import { relevantUpdate, type TaskUpdate } from '#tasks/updates.ts'

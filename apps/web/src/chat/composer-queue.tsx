@@ -18,7 +18,7 @@ import {
 import type { SendWay } from '#settings/model.ts'
 import { DEFAULT_SETTINGS } from '#settings/settings.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
-import type { ThreadEntry } from '#titan/transcripts-read.ts'
+import type { ThreadEntry } from '#chat/transcripts-read.ts'
 import type { Command } from '#web-connection/connection.ts'
 import { composing } from '#web-shared/ime.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'

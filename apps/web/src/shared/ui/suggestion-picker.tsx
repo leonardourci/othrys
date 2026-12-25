@@ -1,7 +1,7 @@
 import { applyRuntimeStyle } from './runtime-style.ts'
 import { FloatingPanel } from './floating-panel.tsx'
 import { MatchedText } from './matched-text.tsx'
-import type { Range, RowMatch } from '#titan/suggestion-matches.ts'
+import type { Range, RowMatch } from '#chat/suggestion-matches.ts'
 import { useStableActions } from '#web-shared/stable.ts'
 import { memo, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { Button } from './controls.tsx'

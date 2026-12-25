@@ -7,7 +7,7 @@ import { titanFiles } from '#store/file-home.ts'
 import { LOADING_YIELD_MS } from '#store/loading.ts'
 import { othrysHome } from '#store/paths.ts'
 import { redact } from '#oracle/text.ts'
-import { firstLine, type ToolCall } from '#titan/calls.ts'
+import { firstLine, type ToolCall } from './calls.ts'
 
 const HISTORY_WRITE_ROWS = 128
 

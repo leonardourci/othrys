@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
-import { filterRows, prepareRow } from '#titan/suggestion-matches.ts'
+import { filterRows, prepareRow } from '#chat/suggestion-matches.ts'
 import { AddChip } from '#web-shared/ui/chip.tsx'
 import { Popover } from '#web-shared/ui/popover.tsx'
 import { SearchBar } from '#web-shared/ui/search-bar.tsx'

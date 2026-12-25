@@ -1,8 +1,8 @@
 import { existsSync } from 'node:fs'
-import type { ThreadEntry } from '#titan/transcripts-read.ts'
-import { readBackfillState } from './backfill.ts'
+import type { ThreadEntry } from './transcripts-read.ts'
+import { readBackfillState } from './log-backfill.ts'
 import { chatDir, chatLogPath, type ChatKind, type ChatLine } from './log.ts'
-import { expandChat, lineAtOrAfter, readChat } from './read.ts'
+import { expandChat, lineAtOrAfter, readChat } from './log-read.ts'
 
 const TRANSCRIPT_KINDS: ChatKind[] = [
   'agent',

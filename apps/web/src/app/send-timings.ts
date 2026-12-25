@@ -1,4 +1,4 @@
-import type { ThreadPage } from '#titan/transcripts-read.ts'
+import type { ThreadPage } from '#chat/transcripts-read.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { PendingIntent } from '#web-shared/pending-intents.ts'
 import type { PendingTurn } from '#web-agents/pending-turns.ts'

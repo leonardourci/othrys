@@ -1,12 +1,12 @@
-// Runs for: apps/server/chat, apps/server/titan, apps/web/src/chat
+// Runs for: apps/server/chat, apps/server/messages, apps/server/titan, apps/web/src/chat
 import { expect, test } from 'vitest'
 import { emptyTitan } from '#core/reducer.ts'
 import type { TitanState } from '#core/model.ts'
-import { titanMessages } from '#titan/chat-messages.ts'
+import { titanMessages } from '#chat/chat-messages.ts'
 import { titanConfig } from '#titan/config.ts'
-import { MESSAGE_WINDOW, messageIndex, windowMessages } from '#titan/message-index.ts'
+import { MESSAGE_WINDOW, messageIndex, windowMessages } from '#chat/message-index.ts'
 import type { TitanMessage } from '#titan/model.ts'
-import type { ThreadEntry } from '#titan/transcripts-read.ts'
+import type { ThreadEntry } from '#chat/transcripts-read.ts'
 
 const titan = titanConfig({ state: emptyTitan() }).titan.id
 const at = ({ minute }: { minute: number }) => new Date(Date.UTC(

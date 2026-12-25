@@ -4,7 +4,7 @@ import { ownerActor } from '#core/actors.ts'
 import type { TitanEvent, TitanState } from '#core/model.ts'
 import { refreshTasks } from '#tasks/refresh.ts'
 import { touch } from '#tasks/touch.ts'
-import { operationLabel } from './operation-label.ts'
+import { operationLabel } from '#chat/operation-label.ts'
 import { TITAN_CARD } from './identity.ts'
 import { titanConfig } from './config.ts'
 

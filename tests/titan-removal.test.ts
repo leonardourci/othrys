@@ -1,4 +1,4 @@
-// Runs for: apps/server/titan, apps/server/upgrade, apps/web/src/titan
+// Runs for: apps/server/chat, apps/server/messages, apps/server/titan, apps/server/upgrade, apps/web/src/titan
 import { taskLease } from '#routine-helper/leases.ts'
 import { loadTitan } from '#core/store.ts'
 import { readEvents } from '#core/event-log.ts'

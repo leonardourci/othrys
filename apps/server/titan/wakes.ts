@@ -7,14 +7,14 @@ import { sessionFields } from '#workers/session-facts.ts'
 import type { TitanState } from '#core/model.ts'
 import { QUIET_REPLY, reportActor } from './titan.ts'
 import { ownerActor } from '#core/actors.ts'
-import { taskMention } from './mentions.ts'
+import { taskMention } from '#chat/mentions.ts'
 import type { AgentRef } from '#workers/model.ts'
 import { readChanges, scanChanges } from '#core/event-log.ts'
 import { TITAN_CARD } from './identity.ts'
 import { MAX_RESUMES, resumesInARow, type CutCause } from '#workers/host.ts'
-import { missingFromTitan } from './received.ts'
+import { missingFromTitan } from '#messages/received.ts'
 import { sessionId } from '#workers/session-attachments.ts'
-import type { TitanChatQueue } from './chat-queue.ts'
+import type { TitanChatQueue } from '#messages/chat-queue.ts'
 
 // One change Titan has not read yet: its event and the card it is about.
 export interface QueuedUpdate {
