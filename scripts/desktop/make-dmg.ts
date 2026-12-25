@@ -35,8 +35,8 @@ export function makeDmg({
     specification,
     JSON.stringify({
       title: `Othrys — ${architecture === 'arm64' ? 'Apple Silicon' : 'Intel'}`,
-      icon: resolve('shells/desktop/othrys.icns'),
-      background: resolve('shells/desktop/dmg-background.png'),
+      icon: resolve('apps/desktop/othrys.icns'),
+      background: resolve('apps/desktop/dmg-background.png'),
       'icon-size': 96,
       window: {
         size: {

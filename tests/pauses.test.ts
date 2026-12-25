@@ -2,7 +2,7 @@ import { readFileSync, rmSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
-import { loadTitan } from '#core/store.ts'
+import { holdTitan, loadTitan } from '#core/store.ts'
 import { withWriter } from '#core/writer.ts'
 import { applyDecision } from '#core/decision.ts'
 import { titanEvent } from '#titan/titan.ts'
@@ -10,6 +10,7 @@ import { readEvents } from '#core/event-log.ts'
 import { taskChildren } from '#core/task-runtime.ts'
 import { fireReminders } from '#tasks/fire-reminders.ts'
 import { requestPause } from '#pauses/request.ts'
+import { recordPause } from '#pauses/change.ts'
 import { workerLine } from './setup/worker-log.ts'
 import { legacyTaskPause } from './setup/legacy.ts'
 import { taskFolder } from './setup/task-folder.ts'
@@ -596,6 +597,75 @@ test.each([
     })
     expect(resumed.closed).toBe(false)
     expect((await titan.task({ key: 'interrupted' })).pause).toBeUndefined()
+  },
+)
+
+test(
+  'a project stop and its resume saved by one Titan reach another Titan that did not change',
+  async () => {
+    const first = await app.titan()
+    const second = await app.titan()
+    const folder = first.folder({ name: 'saved-by-one' })
+
+    for (const titan of [
+      first,
+      second,
+    ]) {
+      await titan.owner({
+        args: [
+          'project',
+          'add',
+          folder,
+        ],
+      })
+    }
+
+    const recordInFirst = ({
+      id,
+      resume,
+    }: {
+      id: string
+      resume: boolean
+    }) => withWriter({
+      titanId: first.id,
+      fn: ({ writer }) => recordPause({
+        writer,
+        scope: { project: 'saved-by-one' },
+        resume,
+        meta: {
+          id,
+          actor: 'cli',
+          at: '2026-12-21T10:00:00Z',
+        },
+      }),
+    })
+    const pauseInSecond = () => loadTitan({ titanId: second.id }).state.projectPauses?.['saved-by-one']
+
+    await app.restart({
+      restored: { id: second.id },
+      whileStopped: async () => {
+        const release = await holdTitan({
+          titanId: second.id,
+          changed: () => {},
+        })
+
+        try {
+          expect(pauseInSecond()).toBeUndefined()
+          await recordInFirst({
+            id: 'stop-saved-by-one',
+            resume: false,
+          })
+          expect(pauseInSecond()?.id).toBe('stop-saved-by-one')
+          await recordInFirst({
+            id: 'resume-saved-by-one',
+            resume: true,
+          })
+          expect(pauseInSecond()).toBeUndefined()
+        } finally {
+          await release()
+        }
+      },
+    })
   },
 )
 

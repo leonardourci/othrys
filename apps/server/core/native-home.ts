@@ -1,4 +1,4 @@
-import { withPauseFiles, clearPauseFiles } from '#pauses/files.ts'
+import { withPauseFiles, clearPauseFiles, pauseFilesRevision } from '#pauses/files.ts'
 import { withWakeAttention } from '#titan/wake-items.ts'
 import { withAccountWaits } from '#workers/account-waits.ts'
 import { finishLoading, finishLoadingAsync } from '#store/loading.ts'
@@ -38,6 +38,10 @@ export interface NativeHeld {
   pending: TitanEvent[]
   stale?: boolean
   appliedSettings?: SettingsDocument
+  refreshed?: {
+    state: TitanState
+    pauses: number
+  }
   changed(): void
 }
 
@@ -59,11 +63,23 @@ function refreshRecordSettings({
     record.appliedSettings = read.document
   }
 
-  record.state = withPauseFiles({
-    state: record.state,
-    titanId: titan,
+  const state = withAccountWaits({ state: record.state })
+  const pauses = pauseFilesRevision()
+
+  if (record.refreshed?.state === state && record.refreshed.pauses === pauses) {
+    return record
+  }
+
+  record.state = withWakeAttention({
+    state: withPauseFiles({
+      state,
+      titanId: titan,
+    }),
   })
-  record.state = withWakeAttention({ state: withAccountWaits({ state: record.state }) })
+  record.refreshed = {
+    state: record.state,
+    pauses,
+  }
 
   return record
 }

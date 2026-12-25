@@ -26,6 +26,7 @@ import { WAIT_RECHECK_MS, declaredWaitDeadline, waitingOnOwner, waitClockText } 
 const MINUTE_MS = 60_000
 const PENDING_CHECKS_RECHECK_MS = 20 * MINUTE_MS
 const RUNNING_CHECKS_STALL_MS = 45 * MINUTE_MS
+const UNSTARTED_CHECKS_STALL_MS = 180 * MINUTE_MS
 const MAX_WRITE_SCAN_ENTRIES = 2000
 const UNSCANNED_NAMES = new Set([
   '.git',
@@ -189,7 +190,7 @@ export function createStallChecks({
 
       const overdue = link.pendingWorkflows?.map(run => ({
         ...run,
-        threshold: run.status === 'in_progress' ? RUNNING_CHECKS_STALL_MS : PENDING_CHECKS_RECHECK_MS,
+        threshold: run.status === 'in_progress' ? RUNNING_CHECKS_STALL_MS : UNSTARTED_CHECKS_STALL_MS,
       })).find(run => run.since && now - Date.parse(run.since) >= run.threshold)
       const fallbackDue = !link.pendingWorkflows?.length
         && now - Date.parse(link.pendingChecksSince) >= PENDING_CHECKS_RECHECK_MS
@@ -198,9 +199,14 @@ export function createStallChecks({
         return []
       }
 
-      const observation = overdue
-        ? `workflow:${link.checksHead ?? 'unknown'}:${overdue.id}`
-        : `no-active-workflow:${link.checksHead ?? 'unknown'}:${link.pendingChecksSince}`
+      let observation = `no-active-workflow:${link.checksHead ?? 'unknown'}:${link.pendingChecksSince}`
+
+      if (overdue) {
+        observation = overdue.status === 'in_progress'
+          ? `workflow:${link.checksHead ?? 'unknown'}:${overdue.id}`
+          : 'unstarted-workflow'
+      }
+
       const detail = overdue
         ? `checks are still pending: workflow ${overdue.id} is ${overdue.status} after ${overdue.threshold / MINUTE_MS} minutes (${link.checks}). Inspect the workflow and nudge the worker.`
         : `checks are still pending after ${PENDING_CHECKS_RECHECK_MS / MINUTE_MS} minutes (${link.checks}). No active workflow was found. Inspect the checks and nudge the worker.`

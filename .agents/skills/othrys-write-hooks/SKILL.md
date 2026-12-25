@@ -1,8 +1,8 @@
 ---
 name: othrys-write-hooks
-description: Rules for adding or changing a hook that Othrys installs in Claude Code or Codex, such as a check before a tool call, a report after one or a rule that blocks an action. Covers whether a hook is needed at all, choosing the event and matcher, silence, speed, failing open and testing. Read before writing in hook-program/ or changing which hook events Othrys registers.
+description: Rules for adding or changing a hook that Othrys installs in Claude Code or Codex, such as a check before a tool call, a report after one or a rule that blocks an action. Covers whether a hook is needed at all, choosing the event and matcher, silence, speed, failing open and testing. Read before writing in apps/hook/ or changing which hook events Othrys registers.
 paths:
-  - "hook-program/**"
+  - "apps/hook/**"
   - "apps/server/setup/hooks.ts"
   - "apps/server/setup/hook-program.ts"
   - "apps/server/integrations/hooks/**"
@@ -20,7 +20,7 @@ The agent waits for every hook, in every session on the computer. Each one has t
 
 ## Write the rule
 
-- [ ] Add one entry to `RULES` in `hook-program/src/rules.rs`. It names the harnesses, event, matcher and check, which answers with nothing, a report or a refusal. Setup reads the list from the program, so the event is registered nowhere else.
+- [ ] Add one entry to `RULES` in `apps/hook/src/rules.rs`. It names the harnesses, event, matcher and check, which answers with nothing, a report or a refusal. Setup reads the list from the program, so the event is registered nowhere else.
 - [ ] Choose the narrowest event and matcher, so the harness does not start the hook at all for other calls. For Claude Code, use `only` to filter by command. Codex cannot filter by command, so the check must turn the others down at once.
 - [ ] Keep one rule for each event of a harness, and let its check cover the cases. A test enforces this.
 - [ ] Set `hosted` only when Othrys's own stream cannot give the fact.

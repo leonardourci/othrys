@@ -14,7 +14,7 @@ if (process.platform === 'darwin' && existsSync(installed)) {
     ],
     { stdio: 'inherit' },
   )
-  const source = `shells/desktop/build/Othrys-darwin-${process.arch}/Othrys.app`
+  const source = `apps/desktop/build/Othrys-darwin-${process.arch}/Othrys.app`
   execFileSync(
     'codesign',
     [

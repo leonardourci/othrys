@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { TitanSummary } from '#core/server-titans.ts'
 import type { MemoryFile } from '#memory/files.ts'
 import { ARCHIVE_FILE, OWNER_FILE, WORKERS_FILE } from '#memory/names.ts'
@@ -14,12 +14,14 @@ import { MemoryDialog, type OpenMemory } from '#web-memory/memory-dialog.tsx'
 import { RepositoryOwnership } from '#web-projects/ownership.tsx'
 import { RemoveTitanDialog } from '#web-settings/remove-titan-dialog.tsx'
 import type { Save } from '#web-settings/titan-settings.tsx'
+import { useCachedList } from '#web-shared/cached-list.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { ChipButton, ChipList } from '#web-shared/ui/chip.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { polisIconId } from '#web-shared/ui/icons/identity.ts'
 import { useTitanDispatch } from '#web-workers/heads-dispatch.ts'
 import { AddFolder } from './add-folder.tsx'
+import { DocumentsDialog } from './documents-dialog.tsx'
 import { LooksDialog } from './looks-dialog.tsx'
 import { MemoryTiles } from './memory-tiles.tsx'
 import { AddAccount, NameChips } from './polis-chips.tsx'
@@ -59,6 +61,10 @@ type Opened = {
 } | {
   kind: 'memory'
   memory: OpenMemory
+  list?: string
+} | {
+  kind: 'documents'
+  list: string
 }
 
 function polisMemories({
@@ -66,12 +72,16 @@ function polisMemories({
   icon,
   titans,
   projects,
+  files,
 }: {
   polis: string
   icon: string
   titans: TitanSummary[]
   projects: string[]
+  files: MemoryFile[]
 }): OpenMemory[] {
+  const archive = `archive/${polis}.md`
+
   return [
     {
       file: `poleis/${polis}.md`,
@@ -88,6 +98,13 @@ function polisMemories({
       name,
       icon: 'project',
     })),
+    ...files.some(({ file }) => file === archive) ? [
+      {
+        file: archive,
+        name: 'Archive',
+        icon: 'archive',
+      },
+    ] : [],
   ]
 }
 
@@ -188,6 +205,52 @@ export function PoleisSettings({
     kind: 'memory',
     memory,
   })
+  const counts = useCachedList<Record<string, number>>({
+    key: 'document-counts',
+    connected,
+    open: true,
+    fetch: async () => (await command({
+      name: 'documents',
+      args: ['count'],
+    })).counts as Record<string, number>,
+  })
+  useEffect(
+    () => {
+      if (counts.error) {
+        notify({ text: counts.error })
+      }
+    },
+    [counts.error],
+  )
+
+  const documentsOf = ({ polis }: { polis: string }) => {
+    const count = counts.value?.[polis]
+
+    return count ? {
+      count,
+      open: () => setOpened({
+        kind: 'documents',
+        list: polis,
+      }),
+    } : undefined
+  }
+
+  const list = opened && 'list' in opened ? opened.list : undefined
+  const openDocument = ({
+    file,
+    title,
+  }: {
+    file: string
+    title?: string
+  }) => setOpened({
+    kind: 'memory',
+    memory: {
+      file,
+      name: title ?? file.slice(file.lastIndexOf('/') + 1),
+      icon: 'file',
+    },
+    list,
+  })
   const groups = polisGroups({
     titans,
     poleis,
@@ -206,6 +269,7 @@ export function PoleisSettings({
         icon,
         titans: group.titans,
         projects,
+        files,
       }),
     }
   })
@@ -220,6 +284,10 @@ export function PoleisSettings({
   }))
 
   const windowFor = (): ReactNode => {
+    if (opened?.kind === 'documents') {
+      return null
+    }
+
     if (opened?.kind === 'memory') {
       return (
         <MemoryDialog
@@ -229,7 +297,11 @@ export function PoleisSettings({
           command={command}
           connected={connected}
           notify={notify}
-          close={close}
+          openDocument={openDocument}
+          close={list === undefined ? close : () => setOpened({
+            kind: 'documents',
+            list,
+          })}
         />
       )
     }
@@ -331,13 +403,14 @@ export function PoleisSettings({
   return (
     <div ref={section} tabIndex={-1} className="outline-none">
       <PolisSection name="Shared by all" icon={<Icon name="file" size={ICON_SIZE.heading} />}>
-        <PolisRow label="Memories">
+        <PolisRow label="Memories and documents">
           <MemoryTiles
             memories={[
               ...SHARED,
               ...unclaimed,
             ]}
             files={files}
+            documents={documentsOf({ polis: '' })}
             open={openMemory}
           />
         </PolisRow>
@@ -451,8 +524,13 @@ export function PoleisSettings({
               )}
             </NameChips>
           </PolisRow>
-          <PolisRow label="Memories">
-            <MemoryTiles memories={group.memories} files={files} open={openMemory} />
+          <PolisRow label="Memories and documents">
+            <MemoryTiles
+              memories={group.memories}
+              files={files}
+              documents={documentsOf({ polis: group.name })}
+              open={openMemory}
+            />
           </PolisRow>
         </PolisSection>
       ))}
@@ -461,6 +539,16 @@ export function PoleisSettings({
         commandFor={commandFor}
         connected={connected}
       />
+      {list !== undefined && (
+        <DocumentsDialog
+          key={list}
+          polis={list}
+          titanName={({ id }) => titans.find(titan => titan.id === id)?.name ?? id}
+          command={command}
+          open={({ document }) => openDocument(document)}
+          close={close}
+        />
+      )}
       {windowFor()}
     </div>
   )

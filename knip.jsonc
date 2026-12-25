@@ -4,8 +4,8 @@
   "entry": [
     // Worker URLs select the source or built extension at runtime.
     "apps/server/oracle/search-worker.ts",
-    "shells/desktop/main.ts",
-    "shells/mobile/capacitor.config.ts",
+    "apps/desktop/main.ts",
+    "apps/mobile/capacitor.config.ts",
     "apps/web/shell.vite.config.ts",
     "apps/web/src/shell/main.tsx",
     "apps/server/setup/hook-context.ts",
@@ -16,7 +16,7 @@
   // Capacitor sync and Gradle consume these native runtime packages.
   "ignoreDependencies": ["@capacitor/android", "@capacitor/core"],
   "ignoreIssues": {
-    "shells/mobile/capacitor.config.ts": ["exports"],
+    "apps/mobile/capacitor.config.ts": ["exports"],
     "apps/web/shell.vite.config.ts": ["exports"]
   },
   "ignoreBinaries": [

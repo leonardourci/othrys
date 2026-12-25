@@ -81,14 +81,14 @@ function fixture() {
       bin,
       'pnpm',
     ),
-    body: 'if [ "$CHANGE_CHECKOUT" = yes ]; then printf "changed" > package.json; fi\nmkdir -p shells/mobile/android/app/build/outputs/apk/debug\nprintf "signed apk" > shells/mobile/android/app/build/outputs/apk/debug/app-debug.apk',
+    body: 'if [ "$CHANGE_CHECKOUT" = yes ]; then printf "changed" > package.json; fi\nmkdir -p apps/mobile/android/app/build/outputs/apk/debug\nprintf "signed apk" > apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk',
   })
   command({
     path: join(
       sdk,
       'build-tools/36.0.0/apksigner',
     ),
-    body: 'if [ "$INVALID_SIGNATURE" = yes ]; then exit 1; fi\ncat "$3" > "$VERIFIED"\nif [ "$REPLACE_APK" = yes ]; then printf "replacement apk" > shells/mobile/android/app/build/outputs/apk/debug/app-debug.apk; fi\necho "Signer #1 certificate SHA-256 digest: $FINGERPRINT"\nif [ "$ADDITIONAL_SIGNER" = yes ]; then echo "Signer #2 certificate SHA-256 digest: another-certificate"; fi',
+    body: 'if [ "$INVALID_SIGNATURE" = yes ]; then exit 1; fi\ncat "$3" > "$VERIFIED"\nif [ "$REPLACE_APK" = yes ]; then printf "replacement apk" > apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk; fi\necho "Signer #1 certificate SHA-256 digest: $FINGERPRINT"\nif [ "$ADDITIONAL_SIGNER" = yes ]; then echo "Signer #2 certificate SHA-256 digest: another-certificate"; fi',
   })
   mkdirSync(join(
     directory,
@@ -118,7 +118,7 @@ function fixture() {
       directory,
       '.gitignore',
     ),
-    'shells/\nverified.apk\nuploaded.apk\ncalls\n',
+    'apps/\nverified.apk\nuploaded.apk\ncalls\n',
   )
   git({
     cwd: directory,
@@ -398,7 +398,7 @@ test(
     expect(readFileSync(
       join(
         release.directory,
-        'shells/mobile/android/app/build/outputs/apk/debug/app-debug.apk',
+        'apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk',
       ),
       'utf8',
     )).toBe('replacement apk')

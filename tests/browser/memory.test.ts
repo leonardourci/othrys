@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync, renameSync, utimesSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
+import type { Page } from 'playwright-core'
 import { beforeAll, expect, test } from 'vitest'
 import { memoryFilePath } from '../setup/memory-path.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
@@ -9,6 +10,8 @@ const PHONE = {
   width: 390,
   height: 844,
 }
+
+const PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
 
 let othrys: Othrys
 
@@ -255,5 +258,156 @@ test(
       path,
       'utf8',
     )).toBe('from an agent')
+  },
+)
+
+const paste = ({
+  page,
+  text,
+  picture = false,
+}: {
+  page: Page
+  text?: string
+  picture?: boolean
+}) => page.evaluate(
+  ({
+    text,
+    pixel,
+  }) => {
+    const clipboardData = new DataTransfer()
+
+    if (text) {
+      clipboardData.setData(
+        'text/plain',
+        text,
+      )
+    }
+
+    if (pixel) {
+      clipboardData.items.add(new File(
+        [
+          Uint8Array.from(
+            atob(pixel),
+            character => character.charCodeAt(0),
+          ),
+        ],
+        'shot.png',
+        { type: 'image/png' },
+      ))
+    }
+
+    document.activeElement!.dispatchEvent(new ClipboardEvent(
+      'paste',
+      {
+        clipboardData,
+        bubbles: true,
+        cancelable: true,
+      },
+    ))
+  },
+  {
+    text,
+    pixel: picture ? PIXEL : undefined,
+  },
+)
+
+test(
+  'a pasted picture and link go to the caret of the raw text and to the end of the Markdown, and a link pasted over words links them',
+  async () => {
+    const file = 'projects/pasted.md'
+    const path = memoryFilePath({ file })
+    mkdirSync(
+      dirname(path),
+      { recursive: true },
+    )
+    writeFileSync(
+      path,
+      'See the guide.\n',
+    )
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: (await othrys.titan()).id,
+    })
+    await page.getByRole(
+      'button',
+      {
+        name: 'Memory',
+        exact: true,
+      },
+    ).click()
+    await page.getByRole(
+      'button',
+      { name: /^projects\/pasted\.md/ },
+    ).click()
+    const dialog = page.getByRole(
+      'dialog',
+      { name: file },
+    )
+    const document = dialog.getByRole('document')
+    await document.getByText('See the guide.').waitFor()
+    const onDisk = () => readFileSync(
+      path,
+      'utf8',
+    )
+
+    await paste({
+      page,
+      picture: true,
+    })
+    await until({
+      what: 'the picture at the end of the file',
+      check: () => /^See the guide\.\n\n\[image: \/[^\]]+\.png\]\n$/.test(onDisk()),
+    })
+    const [
+      , picture,
+    ] = /\[image: (.+)\]/.exec(onDisk())!
+    expect(readFileSync(picture!).toString('base64')).toBe(PIXEL)
+    const image = document.locator('img').first()
+    await until({
+      what: 'the picture to show',
+      check: () => image.evaluate(element => (element as HTMLImageElement).naturalWidth === 1),
+    })
+    await paste({
+      page,
+      text: 'https://example.com/end',
+    })
+    await until({
+      what: 'the link at the end of the file',
+      check: () => onDisk().endsWith('.png]\n\nhttps://example.com/end\n'),
+    })
+
+    await dialog.getByRole(
+      'radio',
+      { name: 'Raw' },
+    ).click()
+    const text = dialog.getByRole(
+      'textbox',
+      { name: `${file} text` },
+    )
+    await text.fill('See the guide.')
+    await text.evaluate(element => (element as HTMLTextAreaElement).setSelectionRange(
+      'See '.length,
+      'See the guide'.length,
+    ))
+    await paste({
+      page,
+      text: 'https://example.com/guide',
+    })
+    await until({
+      what: 'the words to become a link',
+      check: () => onDisk() === 'See [the guide](https://example.com/guide).',
+    })
+    await text.evaluate(element => (element as HTMLTextAreaElement).setSelectionRange(
+      0,
+      0,
+    ))
+    await paste({
+      page,
+      picture: true,
+    })
+    await until({
+      what: 'the picture at the caret',
+      check: () => /^\[image: \/[^\]]+\.png\]See \[the guide\]/.test(onDisk()),
+    })
   },
 )

@@ -3,8 +3,8 @@ import { expect, test } from 'vitest'
 import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { startOthrys } from './setup/othrys.ts'
-import { androidVersionCode } from '#shell-scripts/android-version.ts'
-import { publishAndroidUpdate } from '#shell-scripts/refresh-android.ts'
+import { androidVersionCode } from '../scripts/mobile/android-version.ts'
+import { publishAndroidUpdate } from '../scripts/mobile/refresh-android.ts'
 
 test(
   'Android updates keep a published download valid when the manifest changes',

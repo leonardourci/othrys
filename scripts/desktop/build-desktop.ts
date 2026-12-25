@@ -19,7 +19,7 @@ if ((process.platform !== 'darwin' && process.platform !== 'linux') || (architec
   throw new Error('Build the desktop app on an arm64 or x64 Mac or Linux machine.')
 }
 
-const output = 'shells/desktop/build/app'
+const output = 'apps/desktop/build/app'
 await rm(
   output,
   {
@@ -38,7 +38,7 @@ await mkdir(
   { recursive: true },
 )
 await cp(
-  'shells/.build/ui',
+  'apps/.build/ui',
   join(
     output,
     dirname(START_PAGE),
@@ -54,7 +54,7 @@ for (const name of [
   'permissions',
 ]) {
   const source = await readFile(
-    `shells/desktop/${name}.ts`,
+    `apps/desktop/${name}.ts`,
     'utf8',
   )
   const compiled = ts.transpileModule(
@@ -100,11 +100,11 @@ await writeFile(
 )
 const paths = await packager({
   dir: output,
-  out: 'shells/desktop/build',
+  out: 'apps/desktop/build',
   name: 'Othrys',
   platform: process.platform,
   arch: architecture,
-  icon: process.platform === 'darwin' ? 'shells/desktop/othrys.icns' : undefined,
+  icon: process.platform === 'darwin' ? 'apps/desktop/othrys.icns' : undefined,
   appBundleId: 'app.othrys.desktop',
   buildVersion: buildNumber,
   extendInfo: { NSMicrophoneUsageDescription: 'Othrys uses your microphone to transcribe voice input into your messages.' },

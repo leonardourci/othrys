@@ -50,7 +50,7 @@ pnpm shell:android
 staging=$(mktemp -d)
 trap 'rm -rf "$staging"' EXIT
 asset="$staging/Othrys-$version-android.apk"
-cp shells/mobile/android/app/build/outputs/apk/debug/app-debug.apk "$asset"
+cp apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk "$asset"
 verified=$("$apksigner" verify --print-certs "$asset")
 printf '%s\n' "$verified"
 signer=$(printf '%s\n' "$verified" | sed -n 's/^Signer #[0-9][0-9]* certificate SHA-256 digest: //p')

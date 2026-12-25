@@ -5,8 +5,11 @@ dist.old/
 *.log
 .DS_Store
 .vitest/
-shells/.build/
-shells/desktop/build/
+apps/.build/
+apps/desktop/build/
+# Build output that checkouts from before the move still hold.
+/shells/
+/hook-program/
 
 *.keystore
 *.jks
@@ -17,9 +20,9 @@ shells/desktop/build/
 .agents/worktrees/
 
 voice-server/target/
-hook-program/target/
+apps/hook/target/
 apps/vitals/target/
-hook-program/built/
+apps/hook/built/
 .othrys-build-*/
 .othrys-download-*/
 .othrys-upgrade/

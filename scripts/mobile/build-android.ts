@@ -3,7 +3,7 @@ import { homedir } from 'node:os'
 import { execFileSync } from 'node:child_process'
 import { buildVersion, releaseLine, RELEASE_TAG } from '#cli/version.ts'
 import { androidVersionCode } from './android-version.ts'
-import { buildShellUi } from './build-ui.ts'
+import { buildShellUi } from '#shell-scripts/build-ui.ts'
 import { publishAndroidUpdate } from './refresh-android.ts'
 import { resolve } from 'node:path'
 
@@ -29,7 +29,7 @@ const versionCode = androidVersionCode(release ? {
   commit: version.commit ?? 'HEAD',
 }))
 const versionName = release ? version.label.slice(1) : version.label
-const apk = 'shells/mobile/android/app/build/outputs/apk/debug/app-debug.apk'
+const apk = 'apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk'
 
 await buildShellUi()
 execFileSync(
@@ -41,19 +41,19 @@ execFileSync(
     'android',
   ],
   {
-    cwd: 'shells/mobile',
+    cwd: 'apps/mobile',
     stdio: 'inherit',
   },
 )
 execFileSync(
-  resolve('shells/mobile/android/gradlew'),
+  resolve('apps/mobile/android/gradlew'),
   [
     'assembleDebug',
     `-PothrysVersionCode=${versionCode}`,
     `-PothrysVersionName=${versionName}`,
   ],
   {
-    cwd: 'shells/mobile/android',
+    cwd: 'apps/mobile/android',
     stdio: 'inherit',
     env: {
       ...process.env,

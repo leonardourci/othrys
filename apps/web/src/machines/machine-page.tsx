@@ -8,6 +8,7 @@ import { HotLine } from './hot-line.tsx'
 import { MachineCharts } from './machine-charts.tsx'
 import { MachineName } from './machine-name.tsx'
 import { measuresOf } from './measures.ts'
+import { ProgramLine } from './program-line.tsx'
 import { RangeChoice } from './range-choice.tsx'
 import { dayText, isLong, momentText, MONTH_MS, type RangeId } from './ranges.ts'
 import { diskGb, isHot, machineName, reachText, systemText } from './readings.ts'
@@ -216,12 +217,14 @@ export function MachinePage({
   range,
   setRange,
   renamed,
+  removed,
 }: {
   command: Command
   machine: ShownMachine
   range: RangeId
   setRange({ range }: { range: RangeId }): void
   renamed(): Promise<void>
+  removed(): Promise<void>
 }) {
   const { reading } = machine
   const about = [
@@ -254,6 +257,9 @@ export function MachinePage({
           range={range}
         />
       ) : <p className="py-4 text-muted">{machine.state === 'asking' ? 'Asking this machine…' : 'This machine does not answer.'}</p>}
+      {machine.program?.installed && reading && (
+        <ProgramLine command={command} version={reading.version} removed={removed} />
+      )}
     </section>
   )
 }
