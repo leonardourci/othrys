@@ -169,6 +169,7 @@ export interface Host {
     attempt?: string
     direct?: boolean
     inputId?: string
+    unlessInterrupted?: boolean
   }): Promise<{
     deferred?: boolean
     queued?: boolean

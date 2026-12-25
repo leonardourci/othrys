@@ -21,6 +21,7 @@ import { applyDecision } from '#core/decision.ts'
 import type { Live } from '#core/host-types.ts'
 import type { Writer } from '#core/writer.ts'
 import { sessionCommand } from './session-seam.ts'
+import { wasInterrupted } from './activity.ts'
 
 // A message reaching a hosted agent: persisted steering or a direct input, and the direct reply settled on the provider's receipt.
 export function createHostedDelivery({
@@ -199,6 +200,7 @@ export function createHostedDelivery({
     attempt,
     direct,
     inputId,
+    unlessInterrupted = false,
   }: {
     card: string
     text: string
@@ -209,6 +211,7 @@ export function createHostedDelivery({
     attempt?: string
     direct?: boolean
     inputId?: string
+    unlessInterrupted?: boolean
   }) => {
     if (attempt !== undefined && (!attempt.trim() || !steering)) {
       throw new TitanError({
@@ -227,6 +230,13 @@ export function createHostedDelivery({
             writer,
             ref,
           })
+
+          if (unlessInterrupted && wasInterrupted({ card })) {
+            throw new TitanError({
+              message: 'The agent was stopped before it got this message',
+              code: 'CONFLICT',
+            })
+          }
 
           requireHandoffAvailable({
             titanId,

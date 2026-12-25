@@ -1,5 +1,6 @@
 // Runs for: apps/server/chat, apps/server/memory, apps/server/message-queue, apps/server/messages, apps/server/titan
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
+import { nativeHome } from '#core/native-home.ts'
 import { loadTitan } from '#core/store.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
@@ -11,6 +12,7 @@ beforeAll(async () => {
   othrys = await startOthrys()
 })
 
+const QUEUED_CRATES = 30
 const SAVES_IN_THE_GAP = 20
 const COMMAND_ASK = 'Run the inscribe skill now: the owner sent /inscribe-compact'
 
@@ -401,6 +403,105 @@ test(
     expect(turn!.indexOf('Third thing')).toBeGreaterThanOrEqual(0)
     expect(turn!.indexOf('Third thing')).toBeLessThan(turn!.indexOf('First thing'))
     expect(turn!.indexOf('First thing')).toBeLessThan(turn!.indexOf('Second thing'))
+  },
+)
+
+test(
+  'after a restart that cuts its turn Titan is told to answer the message of that turn, and neither one still queued nor one the owner removed',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.chat({ text: 'Open the garden' })
+    await idle({ titan })
+    busyTurn({
+      titan,
+      text: 'Rake the leaves',
+    })
+    await titan.chat({ text: 'Rake the leaves' })
+    const queued = [
+      await queueMessage({
+        titan,
+        text: 'Trim the hedge',
+      }),
+      await queueMessage({
+        titan,
+        text: 'Burn the old bench',
+      }),
+    ]
+    await titan.owner({
+      args: [
+        'titan',
+        'cancel',
+        queued[1]!,
+      ],
+    })
+    await othrys.restart({ restored: titan })
+    const resumed = await until({
+      what: 'Titan to hear of the cut turn',
+      check: () => titanInputs({ titan }).find(input => input.includes('restart cut your last turn')),
+    })
+    const { titanMessages } = loadTitan({ titanId: titan.id }).state
+    const cut = titanMessages!.find(message => message.text === 'Rake the leaves')!.id
+    const named = [...resumed.matchAll(/Read owner message "([^"]+)"/g)].map(([
+      , id,
+    ]) => id)
+    expect(named).toEqual([cut])
+    await until({
+      what: 'the queued message to reach Titan',
+      check: () => inputsWith({
+        titan,
+        text: 'Trim the hedge',
+      }).length === 1,
+    })
+    expect(inputsWith({
+      titan,
+      text: 'Burn the old bench',
+    })).toEqual([])
+  },
+)
+
+test(
+  'a queued message Titan was working on when a restart cut its turn comes back in the resumed turn and not again after it',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.chat({ text: 'Open the pier' })
+    await idle({ titan })
+    othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Paint the railing'),
+      hold: true,
+    })
+    await queueMessage({
+      titan,
+      text: 'Paint the railing',
+    })
+    await until({
+      what: 'Titan to work on the message',
+      check: () => inputsWith({
+        titan,
+        text: 'Paint the railing',
+      }).length === 1,
+    })
+    await queueMessage({
+      titan,
+      text: 'Sweep the pier',
+    })
+    await othrys.restart({ restored: titan })
+    await until({
+      what: 'the message behind it to follow the resumed turn',
+      check: () => inputsWith({
+        titan,
+        text: 'Sweep the pier',
+      }).length === 1,
+    })
+    const [
+      , again,
+      ...more
+    ] = inputsWith({
+      titan,
+      text: 'Paint the railing',
+    })
+    expect(again).toContain('restart cut your last turn')
+    expect(more).toEqual([])
   },
 )
 
@@ -1162,6 +1263,111 @@ test(
     const sentNow = worker.received.findIndex(input => input.includes('Lock the drawer first'))
     expect(sentNow).toBeGreaterThanOrEqual(0)
     expect(sentNow).toBeLessThan(worker.received.findIndex(input => input.includes('Then sweep the floor')))
+  },
+)
+
+test(
+  'Stop while a task\'s queue is handed over keeps the rest of it in the queue until the owner writes again',
+  async () => {
+    const titan = await othrys.titan()
+    const key = 'harbour'
+    const { worker } = await titan.startTask({ key })
+    const { id } = await titan.task({ key })
+    const busy = othrys.claude.plan({
+      titan: titan.id,
+      hold: true,
+    })
+    await sendToTask({
+      titan,
+      key,
+      text: 'Moor the boats',
+    })
+    await until({
+      what: 'the worker\'s turn to be held',
+      check: () => heardBy({
+        worker,
+        text: 'Moor the boats',
+      }).length === 1,
+    })
+
+    for (let crate = 1; crate <= QUEUED_CRATES; crate++) {
+      await sendToTask({
+        titan,
+        key,
+        text: `Unload crate ${crate}.`,
+        queue: true,
+      })
+    }
+
+    const page = await titan.page()
+    const other = await titan.page()
+    const stopped = Promise.withResolvers<Awaited<ReturnType<typeof page.send>>>()
+    othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => {
+        const handingOver = text.includes('Unload crate 1.')
+
+        if (handingOver) {
+          void page.send({
+            name: 'task',
+            args: [
+              'stop',
+              key,
+            ],
+          }).then(stopped.resolve)
+        }
+
+        return handingOver
+      },
+      hold: true,
+    })
+    let handingOver = true
+    onTestFinished(() => {
+      handingOver = false
+    })
+
+    const roundTripBetweenSaves = async () => {
+      while (handingOver) {
+        await nativeHome().run({
+          fn: () => other.send({
+            name: 'no such command',
+            args: [],
+          }),
+        })
+      }
+    }
+
+    const slowed = roundTripBetweenSaves()
+    busy.release()
+    expect(await stopped.promise).toMatchObject({ type: 'receipt' })
+    const card = () => loadTitan({ titanId: titan.id }).state.cards[id]
+    await until({
+      what: 'the hand-over to end',
+      check: () => !card()?.replies?.some(reply => reply.state === 'queued' && reply.worker?.session),
+    })
+    handingOver = false
+    await slowed
+    page.close()
+    other.close()
+    expect(heardBy({
+      worker,
+      text: 'Unload crate',
+    })).toEqual([expect.stringContaining('Unload crate 1.')])
+    expect(card()?.messageQueue?.held?.reason).toBe('stopped')
+    const last = `Unload crate ${QUEUED_CRATES}.`
+
+    await sendToTask({
+      titan,
+      key,
+      text: 'Go on unloading',
+    })
+    await until({
+      what: 'the rest to follow the owner\'s new message',
+      check: () => heardBy({
+        worker,
+        text: last,
+      }).length === 1,
+    })
   },
 )
 
