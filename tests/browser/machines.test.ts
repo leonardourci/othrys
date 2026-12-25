@@ -466,8 +466,7 @@ test(
     await page.clock.setSystemTime('2026-01-05T11:00:00Z')
     await openMachine({ usage })
     const rows = usage.locator('.ran-row')
-    await rows.first().waitFor()
-    expect(await rows.first().textContent()).toBe('Build 0')
+    await expect.poll(() => rows.first().textContent()).toBe('Build 0')
     expect(await rows.count()).toBeLessThan(builds)
     const field = usage.getByRole(
       'combobox',
