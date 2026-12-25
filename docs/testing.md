@@ -4,9 +4,10 @@ The suite runs on [Vitest](https://vitest.dev). Most of it drives a real Othrys 
 
 ```text
 tests/
-├── <area>.test.ts      one file per area: its integration tests and its tricky edge cases
-├── browser/            targeted checks in isolated headless browsers
-└── setup/              the shared setup: scratch files, the server, fake agents, fixtures
+├── <feature>/                    a feature's tests, under the name it has in apps/server/
+│   ├── <name>.test.ts            its integration tests and its tricky edge cases
+│   └── <name>.browser.test.ts    targeted checks in isolated headless browsers
+└── setup/                        the shared setup: scratch files, the server, fake agents, fixtures
 ```
 
 ## Running
@@ -16,12 +17,12 @@ The targeted browser checks require an installed Chrome and Playwright's Chromiu
 Run:
 
 ```sh
-pnpm test                                   # builds, then runs everything
-pnpm exec vitest run tests/chat/chat.test.ts     # one file, after a build
-pnpm exec vitest run --project integration  # the integration suite
-pnpm exec vitest run --project browser      # targeted browser checks
+pnpm test                                               # builds, then runs everything
+pnpm exec vitest run tests/chat/chat.test.ts            # one file, after a build
+pnpm exec vitest run --project integration              # the integration suite
+pnpm exec vitest run --project browser                  # targeted browser checks
 pnpm exec vitest run tests/tasks/status.browser.test.ts # shared status across the page and CLI
-pnpm exec vitest run -t "outside hooks"         # tests whose name matches
+pnpm exec vitest run -t "outside hooks"                 # tests whose name matches
 ```
 
 The tests run the built CLI and serve the built page, so run `pnpm run build` after changing code under `apps/server/` or `apps/web/` before a focused run. CI builds first.
@@ -85,13 +86,13 @@ A green run with such a warning still needs follow-up. The PR's worker names eac
 
 Every change to behaviour adds or updates the tests for it; documentation-only and behaviour-preserving changes need none. A bug fix starts with a test that reproduces the bug. Before the PR is ready, revert the behaviour change in a throwaway copy, run each new test of that behaviour and see it fail; the PR's Validation names the test and what failed.
 
-Add to the area's file, or start a new `tests/<area>.test.ts` for a new area. Its first line names [the folders it runs for](#which-tests-a-pull-request-runs). A second line, `// Holds: …`, can say what the file covers; keep it true when you change the tests. A shared server starts in `beforeAll`:
+Add to the file that covers it, or start a new one in the feature's folder, such as `tests/chat/<name>.test.ts`. A test that is about no feature goes to `desktop/`, `mobile/` or `repository/` (CI, lint and releases). `setup/` never holds a test: what covers `apps/server/setup/` goes to the feature it sets up. Its first line names [the folders it runs for](#which-tests-a-pull-request-runs). A second line, `// Holds: …`, can say what the file covers; keep it true when you change the tests. A shared server starts in `beforeAll`:
 
 ```ts
 // Runs for: apps/server/workers, apps/web/src/tasks
 // Holds: how a reply reaches the worker.
 import { beforeAll, expect, test } from 'vitest'
-import { startOthrys, until, type Othrys } from './setup/othrys.ts'
+import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 
 let othrys: Othrys
 
@@ -123,16 +124,16 @@ Rules:
 - Check the refusal's `code`, and at most one fact of its text; never a whole English sentence.
 - Wait with `until` on an observable condition. No fixed sleeps and no retries: a test that fails now and then is a bug.
 - Use the IDs a command returned. Expected values are written out, not computed.
-- Edge cases of tricky logic go in the same area file, calling the function directly only when the server cannot reach the case cheaply.
+- Edge cases of tricky logic go in the same file, calling the function directly only when the server cannot reach the case cheaply.
 - No duplicate, cosmetic or snapshot tests, and none that break on a rename that keeps behaviour. A new case that fits an existing test becomes assertions in it, and a flow that differs only in its input runs once with an assertion per input.
 - Share one server per file unless a test needs to control the server's lifecycle or isolate state shared across the home.
-- A browser check in `browser/` earns its place only for what needs a real page, such as rendering or scrolling, and guards one behaviour. It waits on real state: the page's rows, its socket frames or a number of painted frames, never a timer.
+- A browser check (`*.browser.test.ts`) earns its place only for what needs a real page, such as rendering or scrolling, and guards one behaviour. It waits on real state: the page's rows, its socket frames or a number of painted frames, never a timer.
 - A wait on one of the server's intervals shortens that interval through the server's option (`followDelay`, `queueDelay`, `stopGrace`), never by raising the wait's bound.
 - Nothing outside the test's scratch folders: never a real home, agent, terminal or GitHub.
 - A test that pins a known bug is wrong; skip it with a note naming the task that fixes the bug. `tests/hooks/hooks.test.ts` holds one such skipped case.
 - A hook, or any command a harness waits on, is judged by its outcome (it ended by itself, exit code, output), never by a wall-clock bound.
 
-ESLint enforces what it can see on the lines a branch adds or changes in test files against `origin/main`; untracked and new files count as changed throughout, and untouched lines of older tests stay as they are. It rejects the real clock (`Date.now()`, `performance.now()`, `new Date()` without a value), sleeps (`setTimeout`, `setInterval`, `waitForTimeout`), fake timers set up in a test instead of through `useFakeClock` from `tests/setup/clock.ts`, `vi.mock` of Othrys's own modules, and raised time limits (a test's or hook's timeout, `timeoutMs` on `until`, `timeout` on `expect.poll`, `vi.waitFor` or a Playwright wait). Each message says what to do instead. Lint cannot see shared state between tests, order, randomness, the network, waiting on a side effect instead of the recorded outcome, `vi.spyOn` on Othrys code, or reading internals or the newest instance of something: the review's test audit covers those.
+ESLint enforces what it can see on the lines a branch adds or changes in test files against `origin/main`; untracked and new files count as changed throughout, and untouched lines of older tests stay as they are, also when their file moves. It rejects the real clock (`Date.now()`, `performance.now()`, `new Date()` without a value), sleeps (`setTimeout`, `setInterval`, `waitForTimeout`), fake timers set up in a test instead of through `useFakeClock` from `tests/setup/clock.ts`, `vi.mock` of Othrys's own modules, and raised time limits (a test's or hook's timeout, `timeoutMs` on `until`, `timeout` on `expect.poll`, `vi.waitFor` or a Playwright wait). Each message says what to do instead. Lint cannot see shared state between tests, order, randomness, the network, waiting on a side effect instead of the recorded outcome, `vi.spyOn` on Othrys code, or reading internals or the newest instance of something: the review's test audit covers those.
 
 ## The fakes
 
