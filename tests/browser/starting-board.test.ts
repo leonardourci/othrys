@@ -4,13 +4,12 @@ import { closeNativeHomes } from '#core/native-home.ts'
 import { startOthrys, until } from '../setup/othrys.ts'
 import { nextFrames, openTitan } from './page.ts'
 
-// Only a pause of the start itself counts: the stopped server may still be writing its chat history.
 const gate = await vi.hoisted(async () => {
   const { AsyncLocalStorage } = await import('node:async_hooks')
 
   return {
     armed: false,
-    start: new AsyncLocalStorage<boolean>(),
+    insideStart: new AsyncLocalStorage<boolean>(),
     entered: () => {},
     wait: Promise.resolve(),
   }
@@ -24,7 +23,7 @@ vi.mock(
       ...timers,
       // eslint-disable-next-line othrys/object-params -- Node owns the timer signature.
       setImmediate: async (...args: Parameters<typeof timers.setImmediate>) => {
-        if (gate.armed && gate.start.getStore()) {
+        if (gate.armed && gate.insideStart.getStore()) {
           gate.armed = false
           gate.entered()
           await gate.wait
@@ -50,7 +49,7 @@ async function pausedStart() {
   gate.wait = loading.promise
   gate.entered = () => paused.resolve(true)
   gate.armed = true
-  const starting = gate.start.run(
+  const starting = gate.insideStart.run(
     true,
     () => app.start(),
   )
