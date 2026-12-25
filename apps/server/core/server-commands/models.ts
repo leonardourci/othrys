@@ -1,5 +1,6 @@
 import { TitanError } from '#store/errors.ts'
-import { knownHarness } from '#workers/providers.ts'
+import { agentTrouble } from '#workers/agent-trouble.ts'
+import { knownHarness, PROVIDERS } from '#workers/providers.ts'
 import type { createHost } from '#core/host.ts'
 import type { CommandRequest } from './dispatch.ts'
 
@@ -40,8 +41,16 @@ export function modelsCommand({
         models,
       },
     }))
-    .catch((error: Error) => fail({
-      error: error instanceof TitanError ? error.message : 'Harness model catalog unavailable. Reload to try again.',
-      code: error instanceof TitanError ? error.code : 'CATALOG_UNAVAILABLE',
-    }))
+    .catch((error: Error) => {
+      const trouble = agentTrouble({
+        harness,
+        error: error.message,
+      })
+      const advice = trouble ? `${trouble}, then reload.`
+        : `The models of ${PROVIDERS[harness].name} could not be read. Reload to try again.`
+      fail({
+        error: error instanceof TitanError ? error.message : advice,
+        code: error instanceof TitanError ? error.code : 'CATALOG_UNAVAILABLE',
+      })
+    })
 }
