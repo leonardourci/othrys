@@ -6,16 +6,15 @@ use chrono::{DateTime, DurationRound, TimeDelta, Utc};
 use std::{fs, io};
 
 const FILE: &str = "disk-nearly-full-since";
-const NEARLY_FULL: f64 = 0.85;
-/// A little more room, so that a disk around the limit does not warn again and again.
-const ROOM_AGAIN: f64 = 0.83;
+const BECOMES_NEARLY_FULL_AT: f64 = 0.85;
+const STAYS_NEARLY_FULL_UNTIL_BELOW: f64 = 0.83;
 
 pub fn nearly_full_since(home: &Home, now: DateTime<Utc>, disk: Space) -> Option<DateTime<Utc>> {
     let saved = saved(home);
     let limit = if saved.is_some() {
-        ROOM_AGAIN
+        STAYS_NEARLY_FULL_UNTIL_BELOW
     } else {
-        NEARLY_FULL
+        BECOMES_NEARLY_FULL_AT
     };
     let share_used = disk.used_bytes as f64 / disk.total_bytes.max(1) as f64;
     let this_minute = now.duration_trunc(TimeDelta::minutes(1)).unwrap_or(now);
