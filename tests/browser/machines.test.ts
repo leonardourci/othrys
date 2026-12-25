@@ -663,6 +663,81 @@ test(
 )
 
 test(
+  'a nearly full disk is said below its machine with the free space, after the heat, and not while there is room or nobody says it',
+  async () => {
+    const here = await fakeVitals({ disk: 'nearly full' })
+    const roomy = await fakeVitals()
+    const older = await fakeVitals({ disk: 'not said' })
+    const {
+      page,
+      usage,
+    } = await openMachines({
+      here,
+      others: [
+        roomy,
+        older,
+      ],
+    })
+    const since = '2026-12-24T19:40:00Z'
+    const {
+      day,
+      clock,
+    } = await page.evaluate(
+      ({ at }) => ({
+        day: new Date(at).toLocaleDateString(
+          [],
+          {
+            month: 'short',
+            day: 'numeric',
+          },
+        ),
+        clock: new Date(at).toLocaleTimeString(
+          [],
+          {
+            hour: 'numeric',
+            minute: '2-digit',
+          },
+        ),
+      }),
+      { at: since },
+    )
+    const line = usage.getByText('Disk nearly full')
+    const saysSince = ({ text }: { text: string }) => until({
+      what: `the disk line with ${text}`,
+      check: async () => await line.innerText() === `Disk nearly full since ${text} · 100 GB free`,
+    })
+    await page.clock.setSystemTime(minutesFrom({
+      time: since,
+      minutes: 3 * 24 * 60,
+    }))
+    await saysSince({ text: `${day}, ${clock}` })
+    await until({
+      what: 'all three machines with their disk',
+      check: async () => await usage.getByRole(
+        'progressbar',
+        { name: 'Disk used' },
+      ).count() === 3,
+    })
+    expect(await line.count()).toBe(1)
+
+    await page.clock.setSystemTime(minutesFrom({
+      time: since,
+      minutes: 5,
+    }))
+    here.setHeat({
+      state: 'hot',
+      celsius: 98.3,
+      hotSince: since,
+    })
+    await openMachine({ usage })
+    const heat = usage.getByText('Slowing down because of heat since')
+    await heat.waitFor()
+    await saysSince({ text: clock })
+    expect((await heat.boundingBox())!.y).toBeLessThan((await line.boundingBox())!.y)
+  },
+)
+
+test(
   'without othrys-vitals the tab still shows what ran on this machine',
   async () => {
     const here = await fakeVitals()

@@ -74,7 +74,7 @@ export default defineConfig({
     host: '127.0.0.1',
     strictPort: true,
     proxy: {
-      '^/titan/[^/]+/(?:drawings|documents|attachments|copies|tasks)/': {
+      '^/titan/[^/]+/(?:(?:drawings|documents|attachments|copies|tasks)/|document-page\\?)': {
         target: SERVER,
         changeOrigin: true,
       },

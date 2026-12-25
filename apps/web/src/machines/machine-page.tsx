@@ -4,18 +4,18 @@ import type { Command } from '#web-connection/connection.ts'
 import { ICON_SIZE } from '#web-shared/icons.tsx'
 import { ChipButton, ChipList } from '#web-shared/ui/chip.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
-import { HotLine } from './hot-line.tsx'
 import { MachineCharts } from './machine-charts.tsx'
 import { MachineName } from './machine-name.tsx'
 import { measuresOf } from './measures.ts'
 import { ProgramLine } from './program-line.tsx'
 import { RangeChoice } from './range-choice.tsx'
 import { dayText, isLong, MINUTE_MS, momentText, MONTH_MS, tookText, type RangeId } from './ranges.ts'
-import { diskGb, isHot, reachText, systemText } from './readings.ts'
+import { diskGb, reachText, systemText } from './readings.ts'
 import type { RowActions } from './row-details.tsx'
 import { recentView, useHistory, type HistoryView } from './use-history.ts'
 import { chartIn, type ShownMachine } from './use-machines.ts'
 import { useRan } from './use-ran.ts'
+import { Warnings } from './warnings.tsx'
 
 function Facts({
   view,
@@ -299,7 +299,7 @@ export function MachinePage({
         </div>
         <RangeChoice range={range} setRange={setRange} />
       </div>
-      {reading && isHot({ reading }) && <div className="mt-2"><HotLine reading={reading} /></div>}
+      {reading && <div className="mt-2 grid gap-1 empty:hidden"><Warnings reading={reading} /></div>}
       {reading ? (
         <MachineTimeline
           command={command}

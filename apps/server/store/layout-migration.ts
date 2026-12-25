@@ -652,10 +652,7 @@ export function verifyNewLayout({ home }: { home: string }): string[] {
     return problems
   }
 
-  const loaded = readHomeFiles({
-    home,
-    checkSnapshot: () => false,
-  })
+  const loaded = readHomeFiles({ home })
 
   for (const item of manifest.items) {
     const titan = [...loaded.values()].find(files => Object.hasOwn(
@@ -937,10 +934,7 @@ function auditCleanup({ home }: { home: string }): {
     }
   }
 
-  const loaded = readHomeFiles({
-    home,
-    checkSnapshot: () => false,
-  })
+  const loaded = readHomeFiles({ home })
 
   for (const item of manifest.items) {
     const titan = loaded.get(item.titan)

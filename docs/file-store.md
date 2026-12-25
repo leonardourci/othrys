@@ -25,7 +25,7 @@ $OTHRYS_HOME/
     ├── titan.log
     ├── activity.log
     ├── times.jsonl
-    ├── snapshot.json
+    ├── state.json, runtime.json   the Titan's saved state (derived)
     ├── memory.md
     └── ideas/<task>/      older tasks with no project, same files
 ```
@@ -46,13 +46,13 @@ Each log line is newline-terminated JSON. Its header is `n`, `v`, `at`, `by`, `t
 
 Reference conversion applies to application sequence fields and history boundaries. Opaque tool inputs retain literal fields named `native` or `seq`. Compaction and current inscribe cutoffs use their durable decisions as anchors when the preceding live observation has no log entry.
 
-The first Titan fact is `config` and the first task fact is `created`. The task's `owner` file identifies its Titan even if a snapshot lists a previous owner. If the file is missing, Othrys reads `titanId` from the created event. The application creates task UUIDs. The store refuses a second task with the same ID anywhere in its open home.
+The first Titan fact is `config` and the first task fact is `created`. The task's `owner` file identifies its Titan even if saved state lists a previous owner. If the file is missing, Othrys reads `titanId` from the created event. The application creates task UUIDs. The store refuses a second task with the same ID anywhere in its open home.
 
 At startup, Othrys copies format 1 tasks and memory to the folders above. It checks the copied logs and their Titan assignments before writing format 2 to `home-format.json`. To run the migration manually, stop the server and run `pnpm migrate-projects-as-folders` with the intended `OTHRYS_HOME`. The originals remain until you run `pnpm migrate-projects-as-folders cleanup`. Cleanup checks the copies against the migration manifest and refuses if their contents or locations have changed.
 
 Only the daemon opens the store for writing or recovery. Workers read files and append to their own `worker.log`; they must not use the daemon's log repair functions. The host owns the single daemon instance. The store does not acquire filesystem or database locks.
 
-Within a process, opening the same canonical home twice refuses with `STORE_OPEN`, including through a symlink alias. `close()` releases that ownership after draining its queue, including when the final snapshot fails. The daemon’s server claim enforces a single process.
+Within a process, opening the same canonical home twice refuses with `STORE_OPEN`, including through a symlink alias. `close()` releases that ownership after draining its queue. The daemon’s server claim enforces a single process.
 
 ## Store interface
 
@@ -69,20 +69,19 @@ Within a process, opening the same canonical home twice refuses with `STORE_OPEN
 | `titans()` | Lists the native Titans loaded in memory. |
 | `read({titan})` | Returns a copy of its state, task states, worker cursors and scope errors. |
 | `locateTask({task})` | Resolves the task's current Titan and folder. |
-| `snapshot()` | Writes atomic snapshots after earlier queued writes finish, skipping a Titan unchanged since this store last wrote its snapshot. |
-| `close()` | Stops accepting commands, drains earlier writes and snapshots the state. |
+| `close()` | Stops accepting commands, and finishes the earlier writes. |
 
 A decision receives its scope's state and a `read({titan})` function for the staged home. It sees the preceding accepted decisions, including ones waiting in the same disk batch. A refused decision discards its draft without discarding adjacent valid commands.
 
 Local setup reads replay native files without opening the writer, repairing tails or completing pending moves.
 
-The application calls `snapshot()` every five minutes after changes and `close()` on clean stop. It rebuilds observations from native harness files. Runtime observation handling, socket transport, worker-file following, copy creation and Oracle indexing sit above this interface.
+The application writes the state files after each change and calls `close()` on clean stop. It rebuilds observations from native harness files. Runtime observation handling, socket transport, worker-file following, copy creation and Oracle indexing sit above this interface.
 
 ## Receipts and failures
 
 One ordered queue collects commands for up to five milliseconds. The store appends each touched file once and calls `fdatasync` before resolving any receipt from the batch. A decision that reads another scope first commits pending writes, so a dependent fact cannot survive without the fact it read. A command that changes several scopes reads the durable prefix and validates all its scopes before any of its facts are appended. This starts a new batch when needed. A receipt contains the original native ID, its file's line number and its accepted timestamp.
 
-Repeating an accepted ID with the same contents returns its original receipt with `duplicate: true`. A different timestamp is a retry of the same intent. Changing the contents or author role refuses with `IDEMPOTENCY_CONFLICT`. Accepted IDs follow a task when its folder moves and survive snapshots and restart.
+Repeating an accepted ID with the same contents returns its original receipt with `duplicate: true`. A different timestamp is a retry of the same intent. Changing the contents or author role refuses with `IDEMPOTENCY_CONFLICT`. Accepted IDs follow a task when its folder moves and survive a restart.
 
 The retained internal batch operation keeps its completed command receipt in the originating Titan log, including when the command changes nothing. That receipt stays with the Titan when a touched task moves. General multi-scope decisions still have the partial-write limits below.
 
@@ -96,13 +95,13 @@ Changing the project moves the folder to the new project. Clearing the project m
 
 A worker handoff retains its checkout intent until both task logs and the checkout agree. If a crash records the handoff in only one task log, startup completes the other projection using the same decision ID. Changed checkout contents keep both tasks fenced until recovery can verify the recorded branch and commit.
 
-## Snapshots and recovery
+## Saved state and recovery
 
-Snapshots contain state, accepted native IDs and the byte and line position covered in each log. They also keep the Titan and task folded worker byte cursors. Their checksum combines the positions with a checksum of each log's cached content. A cache saved by an earlier version, whose checksum covers the whole cached state at once, still loads. The store validates that cache before using its offsets for reads or repairs. A malformed, unsupported, unreadable or changed cache falls back to the logs, as does a snapshot path that points to a symlink or another nonregular file. A valid cache replays only each file's tail; a task absent from the cache is read from its first line.
+Each task's and Titan's folder holds its saved state: `state.json`, `accepted.jsonl` with the accepted native IDs, one file for each long history, and `runtime.json` with the byte and line position covered in the log, the worker byte cursor and a checksum over all of it. Othrys writes them after every change. The checksum is checked before the positions are used for reads or repairs. When it does not match, as after a kill between two of the files, or a file is missing, malformed or from another cache version, that log is read from its first line; without the Titan's own saved state, all its tasks' logs are. Otherwise only the lines after the covered position are replayed. A start deletes the `snapshot.json` that earlier versions wrote, so that going back to one of them never finds an outdated file.
 
-Worker facts carry `off`, the byte immediately after the consumed worker line, `gen`, which counts the different files read as that worker.log, and `tail`, a hash of the bytes just before `off`. A worker line's record id is `worker:<task>:<gen>:<off>`, so the same line keeps one id. A `needs-you` line marks the card for the owner and does not wake Titan; the worker's next line or the next message to it clears it. A new worker fact advances the cursor within the same file identity, the file's inode. A file under another inode or device whose bytes before `off` hash to `tail` is the same history, moved or copied: reading continues at `off` and a `worker-log` fact saves the new identity. Any other file starts the next generation from its first byte. A same-offset truncation warning is retained; a retry uses the same native ID. The cursor is rebuilt from native facts if the snapshot is absent.
+Worker facts carry `off`, the byte immediately after the consumed worker line, `gen`, which counts the different files read as that worker.log, and `tail`, a hash of the bytes just before `off`. A worker line's record id is `worker:<task>:<gen>:<off>`, so the same line keeps one id. A `needs-you` line marks the card for the owner and does not wake Titan; the worker's next line or the next message to it clears it. A new worker fact advances the cursor within the same file identity, the file's inode. A file under another inode or device whose bytes before `off` hash to `tail` is the same history, moved or copied: reading continues at `off` and a `worker-log` fact saves the new identity. Any other file starts the next generation from its first byte. A same-offset truncation warning is retained; a retry uses the same native ID. The cursor is rebuilt from native facts if the saved state is absent.
 
-The daemon truncates an unterminated final line or invalid JSON at the end of a log. Corruption before the tail in bytes that replay reads reports the file and byte position as `LOG_CORRUPT`. Bytes covered by a valid snapshot are not reread on open, so corruption in them is not reported then. A permission-denied canonical log reports `LOG_UNREADABLE`. The affected task remains visible with an error and refuses changes; other healthy tasks continue. A corrupt Titan log refuses changes to that Titan. Legacy folders without `titan.log` are left untouched.
+The daemon truncates an unterminated final line or invalid JSON at the end of a log. Corruption before the tail in bytes that replay reads reports the file and byte position as `LOG_CORRUPT`. Bytes covered by valid saved state are not reread on open, so corruption in them is not reported then. A permission-denied canonical log reports `LOG_UNREADABLE`. The affected task remains visible with an error and refuses changes; other healthy tasks continue. A corrupt Titan log refuses changes to that Titan. Legacy folders without `titan.log` are left untouched.
 
 Task cards keep owner text and briefs, worker.log lines, links, unanswered messages, holds, dependencies and outcomes. Running and idle are native session facts. Hidden lifecycle columns, placement rules and task declarations are absent. Native task transcript summaries are not copied into task notes; Inscribe and compaction milestones retain their durable recovery records.
 

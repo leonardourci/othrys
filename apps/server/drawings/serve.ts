@@ -21,6 +21,29 @@ const SCRIPTS_WITHOUT_ORIGIN_OR_NETWORK = [
   "frame-ancestors 'self'",
 ].join('; ')
 
+export function serveLockedIn({
+  res,
+  html,
+  cache,
+}: {
+  res: ServerResponse
+  html: string | Buffer
+  cache: string
+}): void {
+  res.writeHead(
+    200,
+    {
+      'content-type': 'text/html; charset=utf-8',
+      'content-security-policy': SCRIPTS_WITHOUT_ORIGIN_OR_NETWORK,
+      'x-content-type-options': 'nosniff',
+      'referrer-policy': 'no-referrer',
+      'cache-control': cache,
+    },
+  )
+  res.write(html)
+  res.end(IN_THE_PAGE)
+}
+
 export function serveDrawing({
   res,
   place,
@@ -65,16 +88,9 @@ export function serveDrawing({
     })
   }
 
-  res.writeHead(
-    200,
-    {
-      'content-type': 'text/html; charset=utf-8',
-      'content-security-policy': SCRIPTS_WITHOUT_ORIGIN_OR_NETWORK,
-      'x-content-type-options': 'nosniff',
-      'referrer-policy': 'no-referrer',
-      'cache-control': 'private, max-age=31536000, immutable',
-    },
-  )
-  res.write(html)
-  res.end(IN_THE_PAGE)
+  serveLockedIn({
+    res,
+    html,
+    cache: 'private, max-age=31536000, immutable',
+  })
 }

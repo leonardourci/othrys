@@ -5,15 +5,15 @@ import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { Bar } from '#web-accounts/plan-windows.tsx'
 import { Spark, type Measure } from './chart.tsx'
-import { HotLine } from './hot-line.tsx'
 import { measuresOf } from './measures.ts'
 import type { RangeId } from './ranges.ts'
-import { diskGb, isHot, memoryGb, reachText, systemText } from './readings.ts'
+import { diskGb, memoryGb, reachText, systemText } from './readings.ts'
 import { minuteNow } from './newest-minute.ts'
 import { recentView, type HistoryView } from './use-history.ts'
 import { chartIn, type ShownMachine } from './use-machines.ts'
 import { useLastShown } from './use-pages.ts'
 import { readRanAhead } from './use-ran.ts'
+import { Warnings } from './warnings.tsx'
 
 function Stat({
   value,
@@ -38,7 +38,7 @@ function DiskStat({ disk }: { disk: NonNullable<MachineReading['disk']> }) {
 
   return (
     <Stat value={used} unit={`of ${total} GB disk`}>
-      <span className="mt-0.5 flex h-machine-spark flex-col justify-center"><Bar used={Math.round(disk.usedBytes / disk.totalBytes * 100)} label="Disk used" tone="" /></span>
+      <span className="mt-0.5 flex h-machine-spark flex-col justify-center"><Bar used={Math.round(disk.usedBytes / disk.totalBytes * 100)} label="Disk used" tone={disk.nearlyFullSince ? 'usage-warning' : ''} /></span>
     </Stat>
   )
 }
@@ -150,7 +150,7 @@ function MachineRow({
       </span>
       {reading && <Stats reading={reading} view={view} pale={pale} />}
       <span className="col-start-6 text-muted max-phone:hidden"><Icon name="chevron_right" size={ICON_SIZE.inline} /></span>
-      {reading && isHot({ reading }) && <HotLine reading={reading} />}
+      {reading && <Warnings reading={reading} />}
     </Button>
   )
 }
