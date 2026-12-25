@@ -334,6 +334,7 @@ const ledger = () => {
         account?: string
         helper?: boolean
         model: string
+        cost?: number
         tokens: Record<'input' | 'output' | 'cacheRead' | 'cacheWrite', number>
         transcript: string
       })) : []
