@@ -1,11 +1,12 @@
 /* eslint-disable othrys/object-params -- Playwright owns the signature of route handlers. */
 import { beforeAll, expect, test } from 'vitest'
-import type { Page } from 'playwright-core'
+import type { Page, Route } from 'playwright-core'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { openTitan } from './page.ts'
 import { nameInPolis } from './titans.ts'
 
 type MicrophoneTestWindow = Window & {
+  microphone?: MediaStream
   voiceGain?: GainNode
   voiceCloses?: number
   resumeWaveform?: () => void
@@ -89,6 +90,7 @@ const stubMicrophone = ({
         tone.connect(gain)
         gain.connect(destination)
         tone.start()
+        state.microphone = destination.stream
 
         return destination.stream
       }
@@ -817,35 +819,6 @@ test(
 )
 
 test(
-  'opening Settings while recording turns the microphone off and keeps the draft',
-  async () => {
-    const {
-      page,
-      workspace,
-      composer,
-      stop,
-    } = await openChat({})
-    await composer.fill('keep this')
-    await composer.press('Alt+KeyT')
-    await stop.waitFor()
-    await page.keyboard.press('ControlOrMeta+Comma')
-    await page.getByRole(
-      'navigation',
-      { name: 'Settings sections' },
-    ).waitFor()
-    await page.keyboard.press('ControlOrMeta+Comma')
-    await workspace.getByRole(
-      'button',
-      {
-        name: 'Dictate reply',
-        exact: true,
-      },
-    ).waitFor()
-    expect(await composer.textContent()).toBe('keep this')
-  },
-)
-
-test(
   'a recorder error keeps the draft and discards the partial recording',
   async () => {
     const {
@@ -1141,6 +1114,90 @@ test(
     await stop.waitFor({ state: 'detached' })
     await workspace.getByRole('alert').filter({ hasText: 'Couldn’t transcribe this recording.' })
       .waitFor()
+  },
+)
+
+test(
+  'opening Settings turns the microphone off and what was said still reaches the draft, also after a failed clip is retried',
+  async () => {
+    const {
+      page,
+      workspace,
+      composer,
+      stop,
+    } = await openChat({ mock: false })
+    const clips: Route[] = []
+    await page.route(
+      '**/api/voice/warm',
+      route => route.fulfill({
+        json: {
+          lease: 'lease-1',
+          phase: 'ready',
+          status: status({ phase: 'ready' }),
+        },
+      }),
+    )
+    await page.route(
+      '**/api/voice/transcribe',
+      route => {
+        clips.push(route)
+      },
+    )
+
+    const answer = async ({ transcript }: { transcript: { text?: string } }) => {
+      const clip = await until({
+        what: 'a clip to transcribe',
+        check: () => clips.shift(),
+      })
+      await clip.fulfill({ json: transcript })
+    }
+
+    const sections = page.getByRole(
+      'navigation',
+      { name: 'Settings sections' },
+    )
+
+    const openSettings = async () => {
+      await page.keyboard.press('ControlOrMeta+Comma')
+      await sections.waitFor()
+    }
+
+    const closeSettings = async () => {
+      await page.keyboard.press('ControlOrMeta+Comma')
+      await sections.waitFor({ state: 'hidden' })
+    }
+
+    await composer.fill('keep this')
+    await composer.press('Alt+KeyT')
+    await stop.waitFor()
+    await openSettings()
+    const microphoneOn = () => page.evaluate(() => {
+      const { microphone } = window as MicrophoneTestWindow
+
+      return microphone?.active
+    })
+    await expect.poll(microphoneOn).toBe(false)
+    await page.keyboard.press('Escape')
+    await answer({ transcript: { text: 'said while recording' } })
+    await closeSettings()
+    await expect.poll(() => composer.textContent()).toBe('keep this said while recording')
+
+    await composer.press('End')
+    await composer.press('Alt+KeyT')
+    await stop.click()
+    await openSettings()
+    await answer({ transcript: {} })
+    await closeSettings()
+    const failed = workspace.getByRole('alert').filter({ hasText: 'Couldn’t transcribe this recording.' })
+    await failed.waitFor()
+    await openSettings()
+    await closeSettings()
+    await failed.getByRole(
+      'button',
+      { name: 'Retry' },
+    ).click()
+    await answer({ transcript: { text: 'and retried' } })
+    await expect.poll(() => composer.textContent()).toBe('keep this said while recording and retried')
   },
 )
 
