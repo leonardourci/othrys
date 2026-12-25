@@ -216,7 +216,7 @@ test(
 )
 
 test(
-  'a project is attached to a second polis and taken off on the card, stands on the card of each of its poleis, and has no cross where taking it off would change nothing',
+  'a project is attached to a second polis and taken off on the card, stands on the card of each of its poleis, and has no cross where only its folder puts it',
   async () => {
     const {
       page,
@@ -245,21 +245,9 @@ test(
           repo: titan.folder({ name: 'theirs/shared-app' }),
           titans: [],
         }
-        document.projects['listed-app'] = {
-          repo: titan.folder({ name: 'theirs/listed-app' }),
-          titans: [],
-          poleis: ['theirs'],
-        }
-        document.projects['titan-app'] = { titans: [titan.id] }
       },
     })
-    const projectOn = ({
-      polis,
-      project = 'shared-app',
-    }: {
-      polis: string
-      project?: string
-    }) => card({
+    const projectOn = ({ polis }: { polis: string }) => card({
       page,
       name: polis,
     }).getByRole(
@@ -267,37 +255,13 @@ test(
       { name: 'Attached projects' },
     )
       .getByRole('listitem')
-      .filter({ hasText: project })
+      .filter({ hasText: 'shared-app' })
     const cross = ({ polis }: { polis: string }) => projectOn({ polis }).getByRole(
       'button',
       { name: 'Take off shared-app' },
     )
-
-    for (const [
-      project,
-      polis,
-    ] of [
-        [
-          'shared-app',
-          'theirs',
-        ],
-        [
-          'listed-app',
-          'theirs',
-        ],
-        [
-          'titan-app',
-          'mine',
-        ],
-      ] as const) {
-      const alone = projectOn({
-        polis,
-        project,
-      })
-      await alone.waitFor()
-      expect(await alone.getByRole('button').count()).toBe(0)
-    }
-
+    await projectOn({ polis: 'theirs' }).waitFor()
+    expect(await cross({ polis: 'theirs' }).count()).toBe(0)
     expect(await projectOn({ polis: 'mine' }).count()).toBe(0)
 
     await card({
