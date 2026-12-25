@@ -43,7 +43,7 @@ test(
         own: { id: 'own' },
       },
     } as unknown as TitanState
-    const fact = nativeFact({
+    const saved = nativeFact({
       event: {
         id: 'left-event',
         seq: 1,
@@ -60,7 +60,7 @@ test(
       },
     })
 
-    expect(fact.change).toEqual([
+    expect(saved.change).toEqual([
       {
         path: [
           'sessions',

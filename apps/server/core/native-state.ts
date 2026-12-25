@@ -893,20 +893,30 @@ const sessionIn = ({
   return task === undefined ? owner === TITAN_CARD || !state.cards[owner] : owner === task
 }
 
-// `unlike` leaves out what is the same object in that state, so a comparison of two states converts only what may differ.
 export function projectNative({
   state,
-  unlike,
+  omitSameAs,
   task,
   ids = new NativePositions({ entries: Object.entries(state.eventIds) }),
 }: {
   state: TitanState
-  unlike?: TitanState
+  omitSameAs?: TitanState
   task?: string
   ids?: NativePositions
 }): NativeState {
   const id = task ?? TITAN_CARD
   const card = state.cards[id]
+  const sameSession = ({
+    key,
+    session,
+  }: {
+    key: string
+    session: AgentSession
+  }): boolean => omitSameAs !== undefined && omitSameAs.sessions?.[key] === session && sessionIn({
+    state: omitSameAs,
+    session,
+    task,
+  })
   const sessions = Object.fromEntries(Object.entries(state.sessions ?? {}).filter(([
     key,
     session,
@@ -914,14 +924,13 @@ export function projectNative({
     state,
     session,
     task,
-  }) && !(unlike && unlike.sessions?.[key] === session && sessionIn({
-    state: unlike,
+  }) && !sameSession({
+    key,
     session,
-    task,
-  }))))
+  })))
   const projected: NativeState = { sessions }
 
-  if (card && card !== unlike?.cards[id]) {
+  if (card && card !== omitSameAs?.cards[id]) {
     projected.card = card
   }
 
@@ -929,7 +938,7 @@ export function projectNative({
     const fields = Object.entries(state).filter(([
       key,
       value,
-    ]) => !METADATA.has(key) && !(unlike && unlike[key as keyof TitanState] === value))
+    ]) => !METADATA.has(key) && !(omitSameAs && omitSameAs[key as keyof TitanState] === value))
     projected.fields = Object.fromEntries(fields)
   }
 
@@ -1115,19 +1124,19 @@ export function nativeFact({
     change: nativeDecisionChanges({
       before: projectNative({
         state: before,
-        unlike: after,
+        omitSameAs: after,
         task,
         ids,
       }),
       after: projectNative({
         state: after,
-        unlike: before,
+        omitSameAs: before,
         task,
         ids,
       }),
       basis: basis ?? projectNative({
         state: before,
-        unlike: after,
+        omitSameAs: after,
         task,
         ids,
       }),
