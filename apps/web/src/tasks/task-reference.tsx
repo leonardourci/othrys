@@ -161,8 +161,11 @@ export function TaskReferenceText({ text }: { text: string }) {
   ) => {
     const id = index % 2 === 1 ? context.names.get(part) : undefined
 
-    return id && id !== own ? <span key={index} {...{ [CHIP_SOURCE]: part }}><TaskReference id={id} /></span>
-      : <Fragment key={index}>{part}</Fragment>
+    if (!id || id === own) {
+      return <Fragment key={index}>{part}</Fragment>
+    }
+
+    return <span key={index} {...{ [CHIP_SOURCE]: part }}><TaskReference id={id} /></span>
   })
 }
 
