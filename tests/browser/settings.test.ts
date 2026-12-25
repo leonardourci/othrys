@@ -718,6 +718,60 @@ test(
 )
 
 test(
+  'Access adds a host name with its + and takes one away with its cross, each saved at once, and refuses what is not a host name',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/access/`)
+    const add = page.getByRole(
+      'button',
+      {
+        name: 'Add host name',
+        exact: true,
+      },
+    )
+    const field = page.getByRole(
+      'textbox',
+      {
+        name: 'Host name',
+        exact: true,
+      },
+    )
+    const allowedHosts = () => savedSettings().global.allowedHosts ?? []
+
+    await add.click()
+    await field.fill('https://mac')
+    await page.getByText('This is not a host name.').waitFor()
+    await field.press('Enter')
+    expect(allowedHosts()).toEqual([])
+
+    await field.fill('Mac.example.ts.net')
+    await field.press('Enter')
+    await expect.poll(allowedHosts).toEqual(['mac.example.ts.net'])
+
+    await add.click()
+    await field.fill('studio.example.ts.net')
+    await field.press('Enter')
+    await expect.poll(allowedHosts).toEqual([
+      'mac.example.ts.net',
+      'studio.example.ts.net',
+    ])
+
+    await page.getByRole(
+      'button',
+      {
+        name: 'Remove mac.example.ts.net',
+        exact: true,
+      },
+    ).click()
+    await expect.poll(allowedHosts).toEqual(['studio.example.ts.net'])
+  },
+)
+
+test(
   'the search count stays on the input’s line for one match, many matches and none, and highlights only the matched word',
   async () => {
     const titan = await othrys.titan()

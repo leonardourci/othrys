@@ -453,7 +453,7 @@ export function SettingControl({
         />
       )
     case 'allowedHosts':
-      return <AllowedHosts settings={settings} save={save} />
+      return <AllowedHosts settings={settings} save={save} connected={connected} />
     case 'models':
       return (
         <ModelsSettings
