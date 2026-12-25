@@ -166,8 +166,9 @@ export function DrawingView({
     ...current,
     ...next,
   }))
+  const section = useRef<HTMLElement>(null)
   const escape = useEffectEvent(({ event }: { event: KeyboardEvent }) => {
-    if (plainEscape({ event })) {
+    if (section.current?.checkVisibility() && plainEscape({ event })) {
       event.preventDefault()
       close()
     }
@@ -270,7 +271,7 @@ export function DrawingView({
   const bar = <DrawingBar base={base} change={change} />
 
   return (
-    <section aria-label={`Drawing ${drawing.title}`} className="flex min-w-0 flex-1 flex-col bg-surface max-phone:pt-window-top">
+    <section ref={section} aria-label={`Drawing ${drawing.title}`} className="flex min-w-0 flex-1 flex-col bg-surface max-phone:pt-window-top">
       <header className="flex min-h-12 items-center gap-2 border-b border-line py-1.5 pr-2 pl-4 max-phone:pl-3">
         <div className="flex min-w-0 flex-1 items-center gap-2 max-phone:flex-col max-phone:items-start max-phone:gap-0">
           <h2 className="m-0 max-w-full truncate text-ui font-bold">{drawing.title}</h2>

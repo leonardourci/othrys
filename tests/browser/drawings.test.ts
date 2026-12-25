@@ -317,6 +317,41 @@ test(
   },
 )
 
+test(
+  'Escape in Settings leaves the drawing behind it open',
+  async () => {
+    const {
+      titan,
+      id,
+    } = await taskWithDrawing({ body: '<h1>Still here</h1>' })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    await pressInChat({
+      page,
+      id,
+    })
+    const { inside } = openDrawing({ page })
+    await inside.getByText('Still here').waitFor()
+    await page.getByRole(
+      'button',
+      {
+        name: 'Settings',
+        exact: true,
+      },
+    ).click()
+    const back = page.getByRole(
+      'button',
+      { name: 'Close Settings' },
+    )
+    await back.waitFor()
+    await page.keyboard.press('Escape')
+    await back.click()
+    await inside.getByText('Still here').waitFor()
+  },
+)
+
 test.for([
   {
     name: 'computer',
