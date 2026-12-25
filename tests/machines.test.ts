@@ -631,10 +631,15 @@ test(
     })
     const titan = await othrys.titan()
     vitals.sleep()
+    vitals.asked.length = 0
     await titan.owner({ args: ['machines'] })
     const { id } = await workedTask({
       titan,
       key: 'missed-early',
+    })
+    await until({
+      what: 'the call that nobody answers',
+      check: () => vitals.asked.includes('POST /v1/runs'),
     })
     vitals.wake()
     await until({
