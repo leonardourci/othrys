@@ -69,13 +69,16 @@ pub fn uninstall(home: &Home) -> io::Result<String> {
 
 fn take_away(program: &Path) -> io::Result<()> {
     match home::remove(program) {
-        // Windows deletes no program while it runs, such as this one, but lets it move.
-        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
-            let name = format!("{}-{}.exe", env!("CARGO_PKG_NAME"), std::process::id());
-            fs::rename(program, env::temp_dir().join(name))
+        Err(error) if cfg!(windows) && error.kind() == io::ErrorKind::PermissionDenied => {
+            move_to_temp_folder(program)
         }
         removed => removed,
     }
+}
+
+fn move_to_temp_folder(program: &Path) -> io::Result<()> {
+    let name = format!("{}-{}.exe", env!("CARGO_PKG_NAME"), std::process::id());
+    fs::rename(program, env::temp_dir().join(name))
 }
 
 pub fn answers() -> bool {
