@@ -546,9 +546,8 @@ test.each([
       home,
       task,
     })
-    // The new state is saved just after the command has answered.
     const before = await until({
-      what: 'the owner wait to be saved as a state',
+      what: 'the owner wait to be saved as a state line after the command answered',
       check: () => {
         const text = read({
           dir: taskDir,
