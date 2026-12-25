@@ -10,6 +10,7 @@ import type { Card } from '#tasks/model.ts'
 import { findCard } from '#tasks/push-rules.ts'
 import { drawingAddress, saveDrawing } from './files.ts'
 import { missingFrom, packPage } from './pack.ts'
+import { tooWideOnPhone } from './too-wide.ts'
 
 const TITLE = /<title>([^<]+)<\/title>/i
 const DIGEST_LENGTH = 16
@@ -130,6 +131,7 @@ export async function showDrawing({
     html,
     page,
   })
+  const tooWide = await tooWideOnPhone({ html })
   const server = await readServer({ titanId })
   const address = drawingAddress({
     token: localToken(),
@@ -145,5 +147,6 @@ export async function showDrawing({
       server.url,
     ).href : address,
     ...(missing.length ? { missing } : {}),
+    ...(tooWide.length ? { tooWide } : {}),
   }
 }
