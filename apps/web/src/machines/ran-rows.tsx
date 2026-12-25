@@ -202,7 +202,11 @@ export function RanRows({
   const searching = search.query.trim() !== ''
   const waits = searching && hasMore
   useEffect(
-    () => loadAll({ wanted: searching }),
+    () => {
+      loadAll({ wanted: searching })
+
+      return () => loadAll({ wanted: false })
+    },
     [
       loadAll,
       searching,
