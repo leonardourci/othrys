@@ -8,6 +8,7 @@ import { decideSessionFacts } from '#workers/session-facts.ts'
 import { socketPath } from '#core/server-state.ts'
 import * as ingest from '#hooks/ingest.ts'
 import { terminalNotice } from '#hooks/terminal.ts'
+import * as installation from '#store/installation.ts'
 import type { TerminalRoute } from '#workers/reply-route.ts'
 import * as transcriptReader from '#workers/transcript-read.ts'
 import { flushLogs } from '#core/diagnostics.ts'
@@ -2818,5 +2819,69 @@ test(
       'Bash(gh-axi pr create *)',
     ])
     expect(parsed(await install()).hooks).toContainEqual(expect.objectContaining({ change: 'unchanged' }))
+  },
+)
+
+test(
+  'a build without the hook program says how to add it, in the check and when the hooks are set up',
+  async () => {
+    const titan = await othrys.titan()
+    const program = join(
+      process.env.OTHRYS_HOME!,
+      'hooks',
+      'othrys-hook',
+    )
+    const away = `${program}.away`
+    const { builtFile } = installation
+    const built = vi.spyOn(
+      installation,
+      'builtFile',
+    ).mockImplementation(({ path }) => path[0] === 'hook-program' ? undefined : builtFile({ path }))
+    const installed = existsSync(program)
+
+    if (installed) {
+      renameSync(
+        program,
+        away,
+      )
+    }
+
+    onTestFinished(() => {
+      built.mockRestore()
+
+      if (installed) {
+        renameSync(
+          away,
+          program,
+        )
+      }
+    })
+
+    const { missing } = parsed(await operation({
+      env: process.env,
+      args: [
+        'setup',
+        'check',
+        '--titan',
+        titan.id,
+      ],
+    })) as {
+      missing: {
+        name: string
+        fix: string
+      }[]
+    }
+    const way = 'https://rustup.rs'
+    expect(missing.find(({ name }) => name === 'hooks')?.fix).toContain(way)
+
+    const refused = await titan.ownerRefused({
+      args: [
+        'setup',
+        'hooks',
+        '--harness',
+        'claude',
+      ],
+    })
+    expect(refused.help?.join('\n')).toContain(way)
   },
 )

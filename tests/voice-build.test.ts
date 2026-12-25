@@ -1,4 +1,4 @@
-// Runs for: apps/server/cli/version-name.ts, apps/server/cli/version.ts, apps/server/cli/voice-inputs.ts, apps/server/programs, apps/server/upgrade, apps/server/voice, apps/web/src/voice, scripts/vitals, scripts/voice, voice-server
+// Runs for: apps/server/cli/version-name.ts, apps/server/cli/version.ts, apps/server/cli/voice-inputs.ts, apps/server/programs, apps/server/upgrade, apps/server/voice, apps/web/src/voice, scripts/build, scripts/vitals, scripts/voice, voice-server
 import { spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -9,7 +9,7 @@ import { RUNTIME_LAYOUT } from '#upgrade/artifacts.ts'
 const BUILD_TIMEOUT_MS = 30_000
 
 test(
-  'the build entry bundles the native executable, permits source builds and refuses an incomplete release',
+  'the build entry bundles the native executable, permits source builds, refuses an incomplete release, and ends with what matters while the bundler writes to a log',
   () => {
     const root = join(
       process.env.TMPDIR!,
@@ -271,6 +271,19 @@ test(
       optional.status,
       optional.stdout + optional.stderr,
     ).toBe(0)
+    const bundlerWords = /vite v/
+    expect(optional.stdout + optional.stderr).not.toMatch(bundlerWords)
+    expect(optional.stdout.trim().split('\n')
+      .at(-1)).toBe('Othrys is built. What the page\'s bundler had to say is in dist/build.log.')
+    expect(optional.stderr.trim().split('\n')
+      .at(-1)).toContain('install Rust from https://rustup.rs')
+    expect(readFileSync(
+      join(
+        root,
+        'dist/build.log',
+      ),
+      'utf8',
+    )).toMatch(bundlerWords)
     const version = JSON.parse(readFileSync(
       join(
         root,
@@ -330,6 +343,17 @@ test(
     const incomplete = build({ required: true })
     expect(incomplete.status).toBe(1)
     expect(incomplete.stderr).toContain('Build the voice server with pnpm voice:build')
+
+    writeFileSync(
+      join(
+        root,
+        'apps/web/index.html',
+      ),
+      '<html><body><script type="module" src="./missing.ts"></script></body></html>',
+    )
+    const broken = build({ required: false })
+    expect(broken.status).toBe(1)
+    expect(broken.stderr).toContain('missing.ts')
     expect(readFileSync(
       destination,
       'utf8',
