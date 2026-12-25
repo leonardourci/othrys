@@ -1,4 +1,4 @@
-import { githubErrorCode, githubRefused, githubApi, githubApiPages } from './api.ts'
+import { githubErrorCode, githubRefused, githubApiPages, githubQuery } from './api.ts'
 import { pullRequestDetails, pullRequestRef } from './pull-request.ts'
 
 interface RequiredCheck {
@@ -124,14 +124,7 @@ async function readClassicRequirements({
   ] = repo.split('/')
   const query = `query { repository(owner:${JSON.stringify(owner)},name:${JSON.stringify(name)}) { ref(qualifiedName:${JSON.stringify(`refs/heads/${base}`)}) { branchProtectionRule { requiresStatusChecks requiredStatusChecks { context app { databaseId } } } } } }`
   const response = object({
-    value: await githubApi({
-      args: [
-        'POST',
-        'graphql',
-        '--field',
-        `query=${query}`,
-      ],
-    }),
+    value: await githubQuery({ query }),
   })
 
   if (response.errors) {
@@ -377,14 +370,7 @@ export async function pullRequestMergeOutcome({ url }: { url: string }): Promise
     ] = pr.repo.split('/')
     const query = `query { repository(owner:${JSON.stringify(owner)},name:${JSON.stringify(name)}) { pullRequest(number:${pr.number}) { isInMergeQueue } } }`
     const response = object({
-      value: await githubApi({
-        args: [
-          'POST',
-          'graphql',
-          '--field',
-          `query=${query}`,
-        ],
-      }),
+      value: await githubQuery({ query }),
     })
 
     if (response.errors) {

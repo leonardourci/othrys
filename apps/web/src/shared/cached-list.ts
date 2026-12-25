@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
-import { save, stored } from '#web-app/connection-storage.ts'
+import { save, stored } from '#web-connection/connection-storage.ts'
 import { useStableActions } from './stable.ts'
 
 export interface CachedList<T> {
@@ -124,8 +124,26 @@ function read<T>({
       })
     }
 
+    const before = entry.list.value
+
     try {
       const next = await fetch({ refresh })
+
+      const receivedMeanwhile = entry.list.value !== before
+
+      if (receivedMeanwhile) {
+        publish({
+          key,
+          entry,
+          list: {
+            ...entry.list,
+            reloading: false,
+          },
+        })
+
+        return
+      }
+
       const same = JSON.stringify(next) === JSON.stringify(entry.list.value)
       publish({
         key,

@@ -1,4 +1,5 @@
-import { requireMayRun } from '#pauses/gate.ts'
+import { requireNotPaused, stoppedByLimit } from '#pauses/gate.ts'
+import { accountOut } from './account-waits.ts'
 import { inform } from '#core/command-notices.ts'
 import { requireHandoffAvailable } from './handoff-checkout.ts'
 import { taskLease } from '#routine-helper/leases.ts'
@@ -6,7 +7,7 @@ import { copySettling, requireCopyAvailable } from '#projects/copy-lease.ts'
 import { startBlockers } from '#tasks/dependencies.ts'
 import { noteOnce } from '#tasks/notes.ts'
 import type { Blocker } from '#tasks/holds.ts'
-import { chosenSettings, dispatchTask, ruleCandidates, startCandidates, type DispatchChoice, type Override } from './dispatch.ts'
+import { dispatchTask, ruleCandidates, startCandidates, type DispatchChoice, type Override } from './dispatch.ts'
 import { modelIds, type ModelOption } from './provider.ts'
 import { effectiveDispatch } from './dispatch-config.ts'
 import { randomUUID } from 'node:crypto'
@@ -24,7 +25,7 @@ import { loadTitan } from '#core/store.ts'
 import { withWriter } from '#core/writer.ts'
 import type { Output } from '#core/cli-support.ts'
 import { applyDecision } from '#core/decision.ts'
-import { taskPrompt } from './worker-brief.ts'
+import { CONTINUE_STOPPED_WORK, previousSessionNote, taskPrompt } from './worker-brief.ts'
 import { namedProjectCommand, startCommand } from './start-command.ts'
 import { decideQueue } from './queue-decisions.ts'
 import { sendReply } from './reply.ts'
@@ -457,11 +458,17 @@ export async function startTask({
     ref: task,
   })
 
-  requireMayRun({
+  requireNotPaused({
     state,
     card,
-    account: replacement ? null : card.agent?.account ?? null,
-    model: override?.model,
+  })
+  const choosesAgent = Boolean(level || harness || override?.account || override?.model)
+  const idle = stoppedByLimit({ card }) || (card.sessionActivity ?? card.activity) !== 'working'
+  const spent = card.agent?.account
+  const mayLeave = how === 'othrys' && choosesAgent && idle && !replacement && override?.account !== spent
+  const leavesSpentAccount = mayLeave && spent !== undefined && accountOut({
+    account: spent,
+    model: override?.model ?? card.settings?.model,
   })
 
   requireHandoffAvailable({
@@ -487,6 +494,18 @@ export async function startTask({
 
   const worker = card.sessionIds?.[0]
 
+  if (worker && leavesSpentAccount) {
+    replacement = worker
+    given ??= card.folder
+    prompt = [
+      previousSessionNote({
+        titanId,
+        card,
+      }),
+      prompt,
+    ].filter(Boolean).join('\n\n')
+  }
+
   if (worker && !replacement) {
     requireLiveTask({
       card,
@@ -501,7 +520,7 @@ export async function startTask({
       titanId,
       card,
       worker,
-      prompt,
+      prompt: prompt ?? (stoppedByLimit({ card }) ? CONTINUE_STOPPED_WORK : undefined),
       unapplied: unappliedFlags({
         given: {
           via,
@@ -619,11 +638,9 @@ export async function startTask({
     }
 
     const agent = dispatch?.candidate
-    requireMayRun({
+    requireNotPaused({
       state: loadTitan({ titanId }).state,
       card,
-      account: dispatch?.account ?? card.agent?.account,
-      model: dispatch ? chosenSettings({choice:dispatch}).model : undefined,
     })
 
     const command = how === 'command' || !agent

@@ -1,10 +1,11 @@
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { readdirSync, readFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { logsDir } from '#core/diagnostics.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
-import { openTitan } from './page.ts'
+import { nextFrames, openTitan } from './page.ts'
 
 let othrys: Othrys
 
@@ -386,6 +387,73 @@ test(
 )
 
 test(
+  'on a phone no settings page moves sideways, and a switch that is off has no word that says it is on',
+  async () => {
+    const titan = await othrys.titan()
+    const longFolder = `${homedir()}/${'a-long-folder-name/'.repeat(6)}claude`
+    await titan.owner({
+      args: [
+        'account',
+        'set',
+        'claude:long',
+        '--provider',
+        'claude',
+        '--folder',
+        longFolder,
+      ],
+    })
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        delete document.accounts['claude:long']
+      },
+    }))
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: {
+        width: 390,
+        height: 844,
+      },
+    })
+
+    const texts = {
+      models: longFolder.replace(
+        homedir(),
+        '~',
+      ),
+      poleis: 'Attached projects',
+      cards: 'Focus mode',
+      about: 'Version and upgrade',
+    }
+
+    for (const [
+      section,
+      text,
+    ] of Object.entries(texts)) {
+      await page.goto(`http://127.0.0.1:${othrys.port()}/settings/${section}/`)
+      const content = page.locator('.settings-content')
+      await content.getByText(
+        text,
+        { exact: true },
+      ).first()
+        .waitFor()
+      await content.hover()
+      await page.mouse.wheel(
+        200,
+        0,
+      )
+      await nextFrames({
+        page,
+        count: 2,
+      })
+      expect(await content.evaluate(element => element.scrollLeft)).toBe(0)
+      const switches = await content.getByRole('switch').allInnerTexts()
+      expect(switches.filter(Boolean)).toEqual([])
+    }
+  },
+)
+
+test(
   'resets ask before going back to the default, and Reset all leaves once nothing differs',
   async () => {
     const titan = await othrys.titan()
@@ -677,6 +745,60 @@ test(
       'Log size limit',
       { exact: true },
     ).waitFor({ state: 'hidden' })
+  },
+)
+
+test(
+  'Access adds a host name with its + and takes one away with its cross, each saved at once, and refuses what is not a host name',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/access/`)
+    const add = page.getByRole(
+      'button',
+      {
+        name: 'Add host name',
+        exact: true,
+      },
+    )
+    const field = page.getByRole(
+      'textbox',
+      {
+        name: 'Host name',
+        exact: true,
+      },
+    )
+    const allowedHosts = () => savedSettings().global.allowedHosts ?? []
+
+    await add.click()
+    await field.fill('https://mac')
+    await page.getByText('This is not a host name.').waitFor()
+    await field.press('Enter')
+    expect(allowedHosts()).toEqual([])
+
+    await field.fill('Mac.example.ts.net')
+    await field.press('Enter')
+    await expect.poll(allowedHosts).toEqual(['mac.example.ts.net'])
+
+    await add.click()
+    await field.fill('studio.example.ts.net')
+    await field.press('Enter')
+    await expect.poll(allowedHosts).toEqual([
+      'mac.example.ts.net',
+      'studio.example.ts.net',
+    ])
+
+    await page.getByRole(
+      'button',
+      {
+        name: 'Remove mac.example.ts.net',
+        exact: true,
+      },
+    ).click()
+    await expect.poll(allowedHosts).toEqual(['studio.example.ts.net'])
   },
 )
 
@@ -1108,6 +1230,13 @@ test(
         exact: true,
       },
     ).click()
+    expect(await accounts.getByRole(
+      'button',
+      {
+        name: 'Add account',
+        exact: true,
+      },
+    ).isDisabled()).toBe(true)
     await accounts.getByRole(
       'combobox',
       {

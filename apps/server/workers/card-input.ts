@@ -1,10 +1,11 @@
-import { mayRun } from '#pauses/gate.ts'
+import { commentsOnDrawing } from '#titan/comment-message.ts'
+import { mayRun, runBlocker } from '#pauses/gate.ts'
 import { changePause } from '#pauses/change.ts'
 import { inform } from '#core/command-notices.ts'
 import { randomUUID } from 'node:crypto'
 import { background } from '#core/background.ts'
 import { applyDecision } from '#core/decision.ts'
-import { ownerActor } from '#core/actors.ts'
+import { ownerActor, triesAtOnce } from '#core/actors.ts'
 import { agentRequest } from '#core/request-context.ts'
 import type { Meta } from '#core/command-meta.ts'
 import type { Host, Live } from '#core/host-types.ts'
@@ -12,19 +13,19 @@ import type { TitanState } from '#core/model.ts'
 import { loadTitan } from '#core/store.ts'
 import { withWriter } from '#core/writer.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
-import { recordContext } from '#titan/file-context.ts'
+import { previousSessionNote } from './worker-brief.ts'
 import { TitanError } from '#store/errors.ts'
 import { findCard } from '#tasks/push-rules.ts'
 import type { Card } from '#tasks/model.ts'
 import { candidateIssues } from './dispatch-check.ts'
 import { waitingCardInput, type AgentConfig, type Reply } from './model.ts'
 import { harnessOf } from './providers.ts'
-import { decideReply } from './reply-rules.ts'
+import { decideReply, moveWaitingInputs } from './reply-rules.ts'
 import { sessionId } from './session-attachments.ts'
+import { createWakeLine, WAKE_ORDER } from './wake-line.ts'
 import { startTask } from './start.ts'
 import { sessionCommand } from './session-seam.ts'
-import { probeAccountQuota } from './account-waits.ts'
-import { recordQuotaWaitingInput } from './quota-observation.ts'
+import { quietlyTryAccount, tryAccount } from './account-waits.ts'
 import { requireInPolis, taskPolis } from '#poleis/poleis.service.ts'
 import { harnessAccount } from './account-choice.ts'
 import { polisDispatch, requireAccount } from './titan-dispatch.ts'
@@ -124,6 +125,33 @@ function inputAccount({
   })
 }
 
+function leavesSpentAccount({
+  titanId,
+  state,
+  card,
+  from,
+  to,
+}: {
+  titanId: string
+  state: TitanState
+  card: Card
+  from: AgentConfig
+  to: AgentConfig
+}): boolean {
+  const spent = ({ agent }: { agent: AgentConfig }) => runBlocker({
+    state,
+    card,
+    account: inputAccount({
+      titanId,
+      agent,
+      card,
+    }),
+    model: agent.model,
+  })?.account !== undefined
+
+  return spent({ agent: from }) && !spent({ agent: to })
+}
+
 export function validateCardInput({
   text,
   agent,
@@ -219,7 +247,27 @@ export async function queueCardInput({
         })
       }
 
-      const selectedAgent = startingAgent({ card }) ?? agent
+      const waitingAgent = startingAgent({ card })
+      const leavesAccount = !!waitingAgent && leavesSpentAccount({
+        titanId,
+        state: writer.state,
+        card,
+        from: waitingAgent,
+        to: agent,
+      })
+
+      if (leavesAccount) {
+        moveWaitingInputs({
+          writer,
+          card: card.id,
+          agent,
+          meta,
+        })
+      }
+
+      const answersTitan = card.needsYou?.audience === 'owner' && ownerActor({ actor: meta.actor })
+        && commentsOnDrawing({ text })
+      const selectedAgent = leavesAccount ? agent : waitingAgent ?? agent
       applyDecision({
         writer,
         decision: decideReply({
@@ -234,6 +282,7 @@ export async function queueCardInput({
               agent: selectedAgent,
               ...(afterTurn ? { afterTurn } : {}),
             },
+            ...(answersTitan ? { answersTitan } : {}),
           },
           meta: {
             ...meta,
@@ -242,34 +291,23 @@ export async function queueCardInput({
         }),
       })
 
-      if (!agentRequest() && ownerActor({ actor: meta.actor }) && !meta.actor.startsWith('agent:')) {
-        const account = inputAccount({
-          titanId,
-          agent: selectedAgent,
-          card,
-        })
-        const current = writer.state.cards[card.id]
-        const first = current?.replies?.find(reply => waitingCardInput({ reply }))
+      const asked = triesAtOnce({ actor: meta.actor }) && mayRun({
+        state: writer.state,
+        card: writer.state.cards[card.id],
+        account: null,
+      })
 
-        if (mayRun({
-          state: writer.state,
-          card: writer.state.cards[card.id],
-          account: null,
-        })) {
-          probeAccountQuota({
-            account,
-            model: selectedAgent?.model ?? card.settings?.model,
+      if (asked) {
+        tryAccount({
+          account: inputAccount({
             titanId,
-            task: card.id,
-            input: first?.id ?? id,
-            request: id,
-          })
-        }
-
-        recordQuotaWaitingInput({
-          writer,
+            agent: selectedAgent,
+            card,
+          }),
+          model: selectedAgent?.model ?? card.settings?.model,
+          titanId,
           task: card.id,
-          account,
+          inputs: [id],
         })
       }
 
@@ -356,6 +394,29 @@ export function createCardInputs({
   host(): Host
 }) {
   const sending = new Set<string>()
+  const wakeLine = createWakeLine({
+    retry: () => background({
+      name: 'card.wake',
+      context: { titanId },
+      run: () => host().reconcile({ state: loadTitan({ titanId }).state }),
+    }),
+  })
+
+  const heldBack = new Set<string>()
+  let started = false
+
+  const mayStart = ({ reply }: { reply: Reply }) => {
+    if (heldBack.has(reply.id) && !wakeLine.mayWake({
+      id: reply.id,
+      order: WAKE_ORDER.asked,
+    })) {
+      return false
+    }
+
+    heldBack.delete(reply.id)
+
+    return true
+  }
 
   const record = async ({
     card,
@@ -446,19 +507,6 @@ export function createCardInputs({
 
       if (change === 'session') {
         const previous = current && sessionId({ agent: current })
-        const history: string[] = []
-
-        if (previous) {
-          history.push(recordContext({
-            titanId,
-            task: card.id,
-          }))
-          history.push(`Read the previous session ${JSON.stringify(previous)} completely before continuing.`)
-
-          if (current?.transcriptPath) {
-            history.push(`Its recorded transcript is ${JSON.stringify(current.transcriptPath)}.`)
-          }
-        }
 
         if (previous) {
           const released = await host().release({ task: card.id })
@@ -483,7 +531,10 @@ export function createCardInputs({
           folder: previous ? card.folder : undefined,
           inputId: reply.id,
           prompt: [
-            history.join(' '),
+            previousSessionNote({
+              titanId,
+              card,
+            }),
             repeatsBrief ? undefined : reply.text,
           ].filter(Boolean).join('\n\n') || undefined,
           meta: {
@@ -696,15 +747,50 @@ export function createCardInputs({
       const reply = waiting.find(saved => !saved.worker?.afterTurn)
       const queued = waiting[0]
 
-      if (!reply && queued && !sending.has(card.id) && readyCardBatch({
+      if (!queued || sending.has(card.id)) {
+        continue
+      }
+
+      const next = reply ?? queued
+      const account = inputAccount({
+        titanId,
+        agent: next.worker!.agent,
+        card,
+      })
+
+      const model = next.worker!.agent?.model
+      const runs = mayRun({
         state,
         card,
-        account: inputAccount({
+        account,
+        model,
+      })
+
+      if (!started || !runs) {
+        heldBack.add(next.id)
+      }
+
+      const paused = !mayRun({
+        state,
+        card,
+        account: null,
+      })
+
+      if (!runs && !paused) {
+        quietlyTryAccount({
+          account,
+          model: model ?? card.settings?.model,
           titanId,
-          agent: queued.worker!.agent,
-          card,
-        }),
-      })) {
+          task: card.id,
+          inputs: [next.id],
+        })
+      }
+
+      if (!reply && readyCardBatch({
+        state,
+        card,
+        account,
+      }) && mayStart({ reply: queued })) {
         sending.add(card.id)
         setImmediate(() => background({
           name: 'card.queue',
@@ -718,16 +804,7 @@ export function createCardInputs({
         continue
       }
 
-      if (!reply || sending.has(card.id) || !mayRun({
-        state,
-        card,
-        account: inputAccount({
-          titanId,
-          agent: reply.worker!.agent,
-          card,
-        }),
-        model: reply.worker!.agent?.model,
-      })) {
+      if (!reply || !runs || !mayStart({ reply })) {
         continue
       }
 
@@ -756,6 +833,8 @@ export function createCardInputs({
         })
       })
     }
+
+    started = true
   }
 
   return { reconcile }

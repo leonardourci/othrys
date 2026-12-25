@@ -27,16 +27,25 @@ export function filterCards({
 }): Card[] {
   const words = tokens({ text: query })
 
+  const badgeWords = ({ card }: { card: Card }) => {
+    const {
+      text,
+      reason = '',
+    } = observedStatus({
+      card,
+      state,
+      action: actions?.[card.id],
+    })
+
+    return `${text} ${reason}`
+  }
+
   return Object.values(state.cards).filter(c => liveTask({ card: c })
     && words.every(w => [
       c.title,
       c.project ?? '',
       c.key,
-      observedStatus({
-        card: c,
-        state,
-        action: actions?.[c.id],
-      }).text,
+      badgeWords({ card: c }),
       ...c.tags,
       ...c.links.map(l => `${l.number ?? ''} ${l.title ?? ''}`),
     ].join(' ').toLowerCase()
@@ -85,16 +94,6 @@ export function cardState({
           at: card.doneAt,
           now,
         })}`,
-    }
-  }
-
-  if (status.kind === 'stopped' && status.at) {
-    return {
-      ...status,
-      text: `stopped · ${elapsedTime({
-        at: status.at,
-        now,
-      })}`,
     }
   }
 

@@ -19,7 +19,7 @@ import type { SendWay } from '#settings/model.ts'
 import { DEFAULT_SETTINGS } from '#settings/settings.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { ThreadEntry } from '#titan/transcripts-read.ts'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import { composing } from '#web-shared/ime.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { useTouch } from '#web-shared/screen.ts'
@@ -334,21 +334,12 @@ function QueueEdit({
 }
 
 function QueueActions({
-  edit,
   run,
 }: {
-  edit(): void
   run({ change }: { change: QueueChange }): Promise<boolean>
 }) {
   return (
     <>
-      <IconButton
-        size="small"
-        icon="edit"
-        iconSize={ICON_SIZE.inline}
-        label="Edit queued message"
-        onClick={edit}
-      />
       <IconButton
         size="small"
         icon="send"
@@ -384,7 +375,7 @@ function QueuedMessageLine({
     setRevealed,
   ] = useState(false)
   const showsActions = !touch || revealed
-  const press = touch ? () => setRevealed(shown => !shown) : edit
+  const press = showsActions ? edit : () => setRevealed(true)
 
   return (
     <>
@@ -397,7 +388,7 @@ function QueuedMessageLine({
         {held && <span className="shrink-0 text-muted">Held ·</span>}
         <span className="min-w-0 truncate">{queuedLine({ text: message.text })}</span>
       </Button>
-      {showsActions && <QueueActions edit={edit} run={run} />}
+      {showsActions && <QueueActions run={run} />}
     </>
   )
 }

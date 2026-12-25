@@ -414,7 +414,10 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
                 continue
               }
 
-              const issue = home.files.positions({ titan: id })?.tasks.get(task)?.issue
+              const issue = home.files.saved({
+                titan: id,
+                task,
+              })?.issue
 
               if (issue) {
                 if (event.cardId === task) {
@@ -689,7 +692,7 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
             || stagesWithSavedTurns.has(stage.id)
 
           if (logSaved) {
-            home.writeTaskStatesNow({
+            home.writeChangedTaskStates({
               titan: stage.id,
               changed: [
                 ...stage.facts.keys(),
@@ -772,7 +775,7 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
             writeTaskStates({
               home: home.path,
               titan: stage.id,
-              state: stage.held.state,
+              state: () => stage.held.state,
               written: home.writtenTaskStates,
             })
           }

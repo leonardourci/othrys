@@ -61,6 +61,7 @@ export async function fireReminders({
         if (!mayRun({
           state: writer.state,
           card,
+          account: null,
         })) {
           return false
         }

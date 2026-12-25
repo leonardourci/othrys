@@ -334,6 +334,7 @@ const ledger = () => {
         account?: string
         helper?: boolean
         model: string
+        cost?: number
         tokens: Record<'input' | 'output' | 'cacheRead' | 'cacheWrite', number>
         transcript: string
       })) : []
@@ -1158,6 +1159,68 @@ test(
   },
 )
 
+test(
+  'a helper turn\'s cost is counted once when the next turn writes to the same transcript',
+  async () => {
+    const dir = mkdtempSync(join(
+      tmpdir(),
+      'helper-next-turn-',
+    ))
+    onTestFinished(() => rmSync(
+      dir,
+      {
+        recursive: true,
+        force: true,
+      },
+    ))
+    const transcript = join(
+      dir,
+      'session.jsonl',
+    )
+    const reply = ({ id }: { id: string }) => `${assistant({
+      id,
+      usage: {
+        input_tokens: 1,
+        output_tokens: 1,
+      },
+    })}\n`
+    const lines = () => ledger().filter(line => line.transcript === transcript)
+    writeFileSync(
+      transcript,
+      reply({ id: 'first-turn' }),
+    )
+    queueSpend({
+      jobs: [
+        {
+          titan: 'helper-next-turn',
+          session: transcript,
+          provider: 'claude-code',
+          transcriptPath: transcript,
+          turnEnd: true,
+          helper: true,
+          cost: 0.5,
+        },
+      ],
+    })
+    await until({
+      what: 'the first turn in the ledger',
+      check: () => lines().length === 1,
+    })
+    appendFileSync(
+      transcript,
+      reply({ id: 'second-turn' }),
+    )
+    await until({
+      what: 'the second turn\'s first reply in the ledger',
+      check: () => lines().length === 2,
+    })
+    expect(lines().map(line => line.cost)).toEqual([
+      0.5,
+      undefined,
+    ])
+  },
+)
+
 const accountState = async ({
   titan,
   name,
@@ -1210,6 +1273,69 @@ test(
       titan,
       name: 'codex:test',
     })).toBe('unreadable')
+  },
+)
+
+test(
+  'an account whose read fails keeps its last numbers with the time they were read, also after a restart',
+  async () => {
+    const titan = await othrys.titan()
+    const claude = async ({ args }: { args: string[] }) => ((await titan.owner({
+      args: [
+        'usage',
+        ...args,
+      ],
+    })).accounts as {
+      name: string
+      state: string
+      left?: number
+      windows: { used: number }[]
+      readAt: string
+    }[]).find(account => account.name === 'claude:test')!
+    mark({
+      harness: 'claude',
+      name: 'percent',
+      text: '40',
+    })
+    mark({
+      harness: 'claude',
+      name: 'windows',
+      text: JSON.stringify([
+        {
+          label: 'week',
+          percentRemaining: 40,
+          resetsAt: '2099-01-04T09:00:00Z',
+        },
+      ]),
+    })
+    const read = await claude({ args: ['--refresh'] })
+    expect(read).toMatchObject({
+      state: 'usable',
+      left: 40,
+    })
+    const last = {
+      ...read,
+      state: 'unreadable',
+    }
+
+    mark({
+      harness: 'claude',
+      name: 'unreadable',
+    })
+    loginClis()
+    expect(await claude({ args: ['--refresh'] })).toEqual(last)
+
+    await othrys.restart()
+    await claude({ args: ['--refresh'] })
+    await expect.poll(() => othrys.home().accounts.list.find(account => account.name === 'claude:test')).toMatchObject(last)
+
+    mark({
+      harness: 'claude',
+      name: 'signed-out',
+    })
+    const signedOut = await claude({ args: ['--refresh'] })
+    expect(signedOut.state).toBe('signed-out')
+    expect(signedOut).not.toHaveProperty('left')
   },
 )
 

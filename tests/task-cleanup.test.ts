@@ -306,7 +306,12 @@ test(
         '-p',
       ],
     })).toContain('+stashed work')
-    expect(line).toMatchObject({ count: removed.length })
+    expect(line).toMatchObject({
+      count: [
+        cutOff,
+        ...removed,
+      ].length,
+    })
     expect(line.bytes).toBeGreaterThan(0)
   },
 )
@@ -380,6 +385,7 @@ test(
         'du',
       ),
       `#!/bin/sh
+case "$*" in *${task.id}*) ;; *) exec /usr/bin/du "$@";; esac
 touch '${held}'
 polls=0
 while [ ! -f '${release}' ] && [ $polls -lt ${HOLD_POLLS} ]; do sleep 0.05; polls=$((polls + 1)); done
@@ -459,6 +465,263 @@ test(
       task.folder,
       cutOff,
     ))).toBe(true)
+  },
+)
+
+const inPlaceOf = ({
+  titan,
+  command,
+  script,
+}: {
+  titan: Titan
+  command: 'du' | 'find'
+  script: string
+}) => {
+  const bin = titan.folder({ name: `${command}-bin` })
+  writeFileSync(
+    join(
+      bin,
+      command,
+    ),
+    `#!/bin/sh\n${script}\nexec /usr/bin/${command} "$@"\n`,
+    { mode: 0o755 },
+  )
+
+  return `${bin}:${process.env.PATH}`
+}
+
+test(
+  'packages that change between the two checks are put back, with the new file in them',
+  async () => {
+    await cleanAfter({ hours: 0 })
+    const titan = await othrys.titan()
+    const task = await saveTask({
+      titan,
+      key: 'changed',
+    })
+    const written = join(
+      task.folder,
+      'node_modules/pkg/patched.js',
+    )
+    const path = process.env.PATH
+    process.env.PATH = inPlaceOf({
+      titan,
+      command: 'du',
+      script: `echo new > '${written}'`,
+    })
+    onTestFinished(() => {
+      process.env.PATH = path
+    })
+    await finish({
+      titan,
+      key: 'changed',
+    })
+    const line = await cleanupLine({ task: task.id })
+    expect(line.status).toMatch(/^skipped: .*node_modules: it changed while it was checked$/)
+    expect(existsSync(written)).toBe(true)
+    expect(existsSync(task.packages)).toBe(true)
+  },
+)
+
+test(
+  'a server killed while packages are aside puts them back at its next start, and a later cleanup removes them',
+  async () => {
+    await cleanAfter({ hours: 1000 })
+    const titan = await othrys.titan()
+    const task = await saveTask({
+      titan,
+      key: 'killed',
+    })
+    await finish({
+      titan,
+      key: 'killed',
+    })
+    await othrys.stop()
+    onTestFinished(() => othrys.restart())
+    editSettings({
+      change: ({ document }) => {
+        document.global.doneAfterHours = 0
+      },
+    })
+    const server = spawn(
+      process.execPath,
+      [
+        '--conditions=source',
+        join(
+          import.meta.dirname,
+          'setup/fixtures/handoff-server.ts',
+        ),
+      ],
+      {
+        env: {
+          ...process.env,
+          OTHRYS_CRASH_TITAN: titan.id,
+          PATH: inPlaceOf({
+            titan,
+            command: 'find',
+            script: 'case "$1" in *.checking) kill -9 "$OTHRYS_HANDOFF_CRASH_PID"; exit 1;; esac',
+          }),
+        },
+        stdio: 'ignore',
+      },
+    )
+    const [
+      , signal,
+    ] = await once(
+      server,
+      'exit',
+    )
+    expect(signal).toBe('SIGKILL')
+    const aside = () => readdirSync(task.folder).filter(name => name.startsWith('node_modules.'))
+    expect(existsSync(task.packages)).toBe(false)
+    expect(aside()).toEqual([expect.stringMatching(/\.checking$/)])
+
+    editSettings({
+      change: ({ document }) => {
+        document.global.doneAfterHours = 1000
+      },
+    })
+    await othrys.restart({ restored: titan })
+    expect(existsSync(task.packages)).toBe(true)
+    expect(aside()).toEqual([])
+
+    await cleanAfter({ hours: 0 })
+    await saveTask({
+      titan,
+      key: 'after-crash',
+    })
+    expect((await cleanupLine({ task: task.id })).status).toMatch(/^cleaned/)
+    expect(existsSync(task.packages)).toBe(false)
+  },
+)
+
+test(
+  'a task cleaned before the cleanup learned to remove more is cleaned once more',
+  async () => {
+    await cleanAfter({ hours: 1000 })
+    const titan = await othrys.titan()
+    const task = await saveTask({
+      titan,
+      key: 'cleaned-before',
+    })
+    await finish({
+      titan,
+      key: 'cleaned-before',
+    })
+    const { doneAt } = (await titan.owner({
+      args: [
+        'task',
+        'show',
+        'cleaned-before',
+        '--full',
+      ],
+    })).task
+    expect(doneAt).toEqual(expect.any(String))
+    writeFileSync(
+      join(
+        task.folder,
+        'cleaned.json',
+      ),
+      JSON.stringify({ doneAt }),
+    )
+    await cleanAfter({ hours: 0 })
+    await saveTask({
+      titan,
+      key: 'after-old-mark',
+    })
+    await cleanupLine({ task: task.id })
+    expect(existsSync(task.packages)).toBe(false)
+  },
+)
+
+test(
+  'a finished task keeps a build that holds a phone app\'s release files and loses its other builds',
+  async () => {
+    await cleanAfter({ hours: 0 })
+    const titan = await othrys.titan()
+    const task = await saveTask({
+      titan,
+      key: 'release',
+    })
+    const app = join(
+      task.folder,
+      'app',
+    )
+    write({
+      root: app,
+      files: [
+        'build/shop.aab',
+        'dist/index.js',
+      ],
+    })
+    writeFileSync(
+      join(
+        app,
+        '.gitignore',
+      ),
+      'build\ndist\n',
+    )
+    git({
+      cwd: app,
+      args: [
+        'init',
+        '-q',
+      ],
+    })
+    await finish({
+      titan,
+      key: 'release',
+    })
+    const line = await cleanupLine({ task: task.id })
+    expect(existsSync(join(
+      app,
+      'build/shop.aab',
+    ))).toBe(true)
+    expect(existsSync(join(
+      app,
+      'dist/index.js',
+    ))).toBe(false)
+    expect(line.status).toContain('app/build: it holds a phone app\'s release files')
+  },
+)
+
+test(
+  'a finished task waits while a program started elsewhere has a file of its folder open',
+  async () => {
+    await cleanAfter({ hours: 0 })
+    const titan = await othrys.titan()
+    const task = await saveTask({
+      titan,
+      key: 'open-file',
+    })
+    const reader = spawn(
+      process.execPath,
+      [
+        '--eval',
+        "process.stdin.once('data', path => { require('node:fs').openSync(String(path)); process.stdout.write('ready') })",
+      ],
+      { cwd: titan.folder({ name: 'elsewhere' }) },
+    )
+    const closed = once(
+      reader,
+      'close',
+    )
+    onTestFinished(async () => {
+      reader.kill()
+      await closed
+    })
+    reader.stdin.write(task.packages)
+    await once(
+      reader.stdout,
+      'data',
+    )
+    await finish({
+      titan,
+      key: 'open-file',
+    })
+    const line = await cleanupLine({ task: task.id })
+    expect(line.status).toBe('skipped: a running process uses its folder')
+    expect(existsSync(task.packages)).toBe(true)
   },
 )
 

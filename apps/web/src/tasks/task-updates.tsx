@@ -1,7 +1,8 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import type { Card } from '#tasks/model.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
-import type { Command } from '#web-app/connection.ts'
+import { WhenSeen } from '#web-shared/ui/when-seen.tsx'
+import type { Command } from '#web-connection/connection.ts'
 import { groupUpdates, taskTimeline, updateLayout } from './task-updates.ts'
 import { UpdateRow } from './update-rows.tsx'
 import { useCardUpdates } from './use-card-updates.ts'
@@ -9,33 +10,6 @@ import { TouchSelectionLayer } from '#web-chat/touch-selection-layer.tsx'
 import { useOwnSelectionEnabled } from '#web-chat/touch-selection.ts'
 
 const updateOf = ({ target }: { target: Element }) => target.closest('[data-update]')
-
-function OlderUpdatesSentinel({ load }: { load(): void }) {
-  const sentinel = useRef<HTMLDivElement>(null)
-
-  useEffect(
-    () => {
-      const node = sentinel.current
-
-      if (!node) {
-        return
-      }
-
-      const observer = new IntersectionObserver(entries => {
-        if (entries.some(entry => entry.isIntersecting)) {
-          observer.disconnect()
-          load()
-        }
-      })
-      observer.observe(node)
-
-      return () => observer.disconnect()
-    },
-    [load],
-  )
-
-  return <div ref={sentinel} className="h-px" aria-hidden="true" />
-}
 
 export function TaskUpdates({
   card,
@@ -128,7 +102,7 @@ export function TaskUpdates({
         </Button>
       </div>
       {error && <p role="alert">{error} <Button onClick={retry}>Try again</Button></p>}
-      {hasOlder && oldestFirst && <OlderUpdatesSentinel load={loadOlder} />}
+      {hasOlder && oldestFirst && <WhenSeen load={loadOlder} />}
       {shown.length > 0 && (
         <ul role="list">
           {rows.map(item => (
@@ -144,7 +118,7 @@ export function TaskUpdates({
           ))}
         </ul>
       )}
-      {hasOlder && !oldestFirst && <OlderUpdatesSentinel load={loadOlder} />}
+      {hasOlder && !oldestFirst && <WhenSeen load={loadOlder} />}
       {loading && <p className="muted" role="status">Loading updates…</p>}
       {ownSelection && (
         <TouchSelectionLayer

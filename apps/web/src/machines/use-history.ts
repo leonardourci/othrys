@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import type { HistoryPoint, MachineHistory } from '#machines/model.ts'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import { MINUTE_MS, type RangeId, type Span } from './ranges.ts'
 import { useLastShown, usePages } from './use-pages.ts'
 
@@ -128,6 +128,19 @@ function viewOf({
   }
 }
 
+export function recentView({ history }: { history: MachineHistory }): HistoryView {
+  const span = {
+    from: Date.parse(history.from),
+    to: Date.parse(history.to),
+  }
+
+  return viewOf({
+    span,
+    pages: [span],
+    answers: [history],
+  })!
+}
+
 export function useHistory({
   command,
   address,
@@ -150,13 +163,12 @@ export function useHistory({
     pages,
     answers,
     error,
-  } = usePages<MachineHistory>({
+  } = usePages({
     command,
     address,
     range,
     back,
     parts: points,
-    wanted: 'history',
   })
   const view = useMemo(
     () => viewOf({
@@ -174,6 +186,8 @@ export function useHistory({
     value: view,
     address,
     range,
+    back,
+    what: `history:${points}`,
   })
 
   return {

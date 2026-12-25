@@ -5,11 +5,12 @@ import { TitanError } from '#store/errors.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { Pause, PauseScope } from './model.ts'
 import { projectFolderName } from '#projects/folder-name.ts'
-import { accountWait, quotaReason, quotaWaitId } from '#workers/quota-state.ts'
+import { accountTryKey, accountWait, quotaReason, quotaWaitId } from '#workers/quota-state.ts'
 import { agentActivity } from '#workers/activity.ts'
 import { pendingSteering } from '#workers/steering.ts'
 import type { AgentSession } from '#workers/model.ts'
 import { ownerActor } from '#core/actors.ts'
+import type { TitanMessage } from '#titan/model.ts'
 
 export function projectPause({
   pauses,
@@ -48,6 +49,25 @@ export function scopeIncludes({
 export const workToResume = ({ card }: { card: Card }) =>
   taskDone({ card }) ? undefined : card.interruptedWork
 
+const QUOTA_STOP = 'quota:'
+
+export const waitsForQuota = ({ message }: { message: TitanMessage }) =>
+  typeof message.quotaWaiting === 'string' && !message.received && !message.stopped && !message.failure
+
+export const stoppedByLimit = ({ card }: { card?: Pick<Card, 'interruptedWork'> }) =>
+  card?.interruptedWork?.id.startsWith(QUOTA_STOP) === true
+
+export const workerWaitsForAccount = ({ card }: { card: Card }): boolean =>
+  !!card.replies?.some(reply => reply.worker && reply.state === 'queued')
+  || stoppedByLimit({ card }) && !taskDone({ card }) || pendingSteering({ card }).length > 0
+
+export const titanWaitsForAccount = ({
+  state,
+}: {
+  state: Pick<TitanState, 'cards' | 'titanMessages'>
+}): boolean => stoppedByLimit({ card: state.cards[TITAN_CARD] })
+  || !!state.titanMessages?.some(message => waitsForQuota({ message }))
+
 export function workerNeedsAccount({
   card,
   sessions,
@@ -60,9 +80,8 @@ export function workerNeedsAccount({
     sessions,
     ownSessionOnly: true,
   }) === 'working'
-  const queued = card.replies?.some(reply => reply.worker && reply.state === 'queued')
 
-  return working || !!queued || !!workToResume({ card }) || pendingSteering({ card }).length > 0
+  return working || !!workToResume({ card }) || workerWaitsForAccount({ card })
 }
 
 export const titanNeedsAccount = ({
@@ -80,7 +99,7 @@ export function runBlocker({
   inputs,
   now = Date.now(),
 }: {
-  state: Pick<TitanState, 'pause' | 'projectPauses' | 'accountWaits' | 'accountProbes' | 'accountLabels' | 'config' | 'titanAgent'>
+  state: Pick<TitanState, 'pause' | 'projectPauses' | 'accountWaits' | 'accountTries' | 'accountLabels' | 'config' | 'titanAgent'>
   card?: Pick<Card, 'id' | 'project' | 'pause' | 'agent' | 'settings'>
   account?: string | null
   model?: string
@@ -117,11 +136,14 @@ export function runBlocker({
     account: selected ?? undefined,
     model: selectedModel,
   })
-  const probe = selected && state.accountProbes?.[selected]
-  const probing = probe && probe.scope === `${state.config?.id}:${card?.id ?? TITAN_CARD}`
-    && (!inputs || inputs.includes(probe.input))
+  const tried = selected && state.accountTries?.[accountTryKey({
+    account: selected,
+    titanId: state.config?.id,
+    task: card?.id ?? TITAN_CARD,
+  })]
+  const trying = tried && (!inputs || inputs.some(input => tried.inputs.includes(input)))
 
-  if (!selected || !wait || probing || wait.until && Date.parse(wait.until) <= now) {
+  if (!selected || !wait || trying || wait.until && Date.parse(wait.until) <= now) {
     return
   }
 
@@ -146,15 +168,21 @@ export function mayRun({ ...input }: Parameters<typeof runBlocker>[0]): boolean 
   return runBlocker(input) === undefined
 }
 
-export function requireMayRun({ ...input }: Parameters<typeof runBlocker>[0]): void {
-  const pause = runBlocker(input)
+export function requireNotPaused({
+  state,
+  card,
+}: Pick<Parameters<typeof runBlocker>[0], 'state' | 'card'>): void {
+  const pause = runBlocker({
+    state,
+    card,
+    account: null,
+  })
 
   if (pause) {
-    const scope = input.card?.id ?? TITAN_CARD
     throw new TitanError({
-      code: pause.account ? 'OUT_OF_QUOTA' : 'PAUSED',
-      message: pause.account ? pause.reason : `Work is paused: ${pause.reason}`,
-      help: [`Resume ${scope} or send a message; a project or Titan pause must also be resumed`],
+      code: 'PAUSED',
+      message: `Work is paused: ${pause.reason}`,
+      help: [`Resume ${card?.id ?? TITAN_CARD} or send a message; a project or Titan pause must also be resumed`],
     })
   }
 }

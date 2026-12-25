@@ -13,7 +13,7 @@ import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Popover } from '#web-shared/ui/popover.tsx'
 import { ComposerField, type ComposerFieldHandle } from './composer-field.tsx'
 import { commentReply, sendableComment, type ChatComment } from './chat.ts'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import { composing } from '#web-shared/ime.ts'
 import { CommentsDialog, CommentsPill } from './comments-dialog.tsx'
 import { fileBlock } from '#titan/attachments.ts'
@@ -26,6 +26,9 @@ import { VoiceControl } from '#web-voice/voice-control.tsx'
 import { isCapturing } from '#web-voice/voice-input.ts'
 import { replyArgs } from './chat-send.ts'
 import { keySendWay, SEND_WAY, SendControl, useEnterWay } from './composer-queue.tsx'
+
+const onReply = ({ comment }: { comment: ChatComment }) => !comment.drawing
+  && sendableComment({ comment })
 
 export function Composer({
   titanId,
@@ -144,7 +147,7 @@ export function Composer({
   }))
   const commented = useSyncExternalStore(
     drafts.subscribe,
-    () => drafts.read().comments.filter(comment => sendableComment({ comment })).length,
+    () => drafts.read().comments.filter(comment => onReply({ comment })).length,
   )
   const disabled = useSyncExternalStore(
     drafts.subscribe,
@@ -384,8 +387,10 @@ export function Composer({
         <CommentsPill
           count={commented}
           open={() => setListing(drafts.read().comments
-            .filter(comment => sendableComment({ comment })).map(c => c.id))}
-          remove={() => setComments({ items: [] })}
+            .filter(comment => onReply({ comment })).map(c => c.id))}
+          remove={() => setComments({
+            items: drafts.read().comments.filter(({ drawing }) => drawing),
+          })}
         />
       )}
       {listing && (

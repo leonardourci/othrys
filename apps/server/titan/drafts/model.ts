@@ -1,3 +1,10 @@
+interface DrawingPlace {
+  name: string
+  title: string
+  version: number
+  selector: string
+}
+
 export interface DraftComment {
   id: string
   messageId: string
@@ -14,6 +21,7 @@ export interface DraftComment {
   paragraph?: string
   at?: string
   images?: string[]
+  drawing?: DrawingPlace
 }
 
 export interface ComposerDraft {
@@ -59,10 +67,16 @@ export function draftComment({ value }: { value: unknown }): DraftComment | unde
   const validStrings = strings.every(text => text === undefined || typeof text === 'string')
   const validEnd = comment.end === undefined || (!!comment.end && typeof comment.end === 'object'
     && Number.isSafeInteger(comment.end.position) && Number.isSafeInteger(comment.end.offset))
+  const { drawing } = comment
+  const validDrawing = drawing === undefined || (!!drawing && [
+    drawing.name,
+    drawing.title,
+    drawing.selector,
+  ].every(text => typeof text === 'string') && Number.isSafeInteger(drawing.version))
   const validImages = comment.images === undefined
     || (Array.isArray(comment.images) && comment.images.every(path => typeof path === 'string'))
 
-  if (validIdentity && validIndices && validStrings && validEnd && validImages) {
+  if (validIdentity && validIndices && validStrings && validEnd && validImages && validDrawing) {
     return comment
   }
 }

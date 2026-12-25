@@ -3,6 +3,7 @@ pub mod client;
 pub mod history;
 pub mod home;
 pub mod install;
+pub mod line;
 pub mod linux;
 pub mod log;
 pub mod login;
@@ -17,10 +18,12 @@ pub mod runs;
 pub mod sample;
 pub mod serve;
 pub mod settings;
+pub mod share;
 #[cfg(target_os = "macos")]
 pub mod smc;
 pub mod table;
 pub mod watch;
+pub mod when;
 #[cfg(windows)]
 pub mod windows;
 

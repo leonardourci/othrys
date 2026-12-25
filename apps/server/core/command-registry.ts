@@ -188,6 +188,9 @@ const COMMAND_REGISTRY = {
     page: true,
     scope: { own: [''] },
   },
+  drawing: {
+    scope: { own: [''] },
+  },
   outcome: { page: true },
   undo: { page: true },
   view: {
@@ -225,6 +228,9 @@ const COMMAND_REGISTRY = {
     scope: { reads: [''] },
   },
   changelog: {
+    scope: { reads: [''] },
+  },
+  clean: {
     scope: { reads: [''] },
   },
   voice: {

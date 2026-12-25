@@ -1,6 +1,6 @@
 # othrys-vitals
 
-Says how a computer is doing: cores in use, heat, memory, disk and battery. It is one small program without a window, needs no admin rights and uses nothing from Othrys. It only reads: what the computer measures, and the name, processor time and memory of its processes, never their arguments. All it saves is its own history, log, runs and the computer's name.
+Says how a computer is doing: cores in use, heat, memory, disk and battery. It is one small program without a window, needs no admin rights and uses nothing from Othrys. It only reads: what the computer measures, and the name, processor time and memory of its processes, never their arguments. All it saves is its own history, log, runs, waiting line and the computer's name.
 
 ## Use it
 
@@ -10,9 +10,13 @@ othrys-vitals day                                  # the last 24 hours
 othrys-vitals history --from 2026-12-24T15:00:00Z  # any time it was watched; --to ends it
 othrys-vitals run -- ./gradlew assemble            # run a command and keep what it used
 othrys-vitals runs                                 # what ran, how long and what it used
+othrys-vitals when --memory 6G -- pnpm test        # wait until that much is free, then run it
+othrys-vitals line                                 # what runs from the line, what waits and what for
+othrys-vitals line front <id>                      # move a waiting job; also start, before and remove
 othrys-vitals name "Homelab"                       # the name shown for this computer
 othrys-vitals serve                                # watch, keep the history and answer over HTTP
 othrys-vitals install                              # start it now and at every login
+othrys-vitals share                                # let your other computers on Tailscale ask this one
 othrys-vitals logs                                 # what the program itself did
 ```
 
@@ -25,7 +29,7 @@ Disk     237 of 452 GB in use
 Battery  100%, plugged in
 ```
 
-`now` takes about a second, because core use is measured between two moments. `now`, `day`, `history`, `runs` and `name` take `--json`.
+`now` takes about a second, because core use is measured between two moments. `now`, `day`, `history`, `runs`, `line` and `name` take `--json`.
 
 `day` and `history` show what `serve` watched. A row says how much was used on average and at most, in the time zone of the computer:
 
@@ -82,6 +86,66 @@ curl -X POST -H "Content-Type: application/json" http://127.0.0.1:4748/v1/runs \
 | `memory` | `averageBytes` and `mostBytes`; memory that several processes share counts in each of them on Linux and Windows |
 
 A run whose process is gone ends by itself after a minute, at the time it was last seen. Processes are looked at every five seconds and at the start and the end of a run, and only while one with a `pid` goes on. On a Mac and on Linux the time of children that are already gone counts, which is most of a build; on Windows it does not. At most 1,000 runs can go on at once.
+
+## Wait for room
+
+`othrys-vitals when -- <command>` starts heavy work when the computer has room for it, first come, first served:
+
+```sh
+othrys-vitals when --cpu 4 --memory 6G --disk 20G --name "Browser tests" -- pnpm test
+```
+
+```text
+runs     12 min    Android build  (run-5310-1766635200000)
+1        4 min     Browser tests, waits for 6.0 GB of memory  (run-5342-1766635680000)
+2        20 s      Lint, waits for 4 free cores  (run-5377-1766635900000)
+```
+
+The command is a child of `when`, with its output and its exit code, and is kept as a run. It gets no input unless you add `--stdin`, because a job that stops at a question would hold its room for nothing. `--now` starts it without waiting, and `--name`, `--kind` and `--ref` are those of `run`. Start it with `nice` if it should make way for the rest of the computer.
+
+**What a job needs.** Free is what the computer has, less what other programs use now and what the started jobs were promised, or use if that is more. What you do not say is the highest of the last three runs with the same name in 14 days: the average cores and the most memory. Without such a run, or when a job wants all the computer has or more, it takes its turn and nothing runs beside it.
+
+**Order.** A later job starts earlier only when it fits and those before it do not, and nobody is passed more than five times.
+
+**Change it.** Everything works on a job that still waits:
+
+| Command | `action` for `PUT /v1/line` | What it does |
+| --- | --- | --- |
+| `line start <id>` | `startNow` | starts it whether there is room or not |
+| `line front <id>` | `toFront` | moves it to the front |
+| `line before <id> <other id>` | `moveBefore`, with the other id in `before` | moves it before another waiting job |
+| `line remove <id>` | `remove` | takes it out. Its command does not run, and its `when` says so and ends with 75 |
+
+```sh
+curl -X PUT -H "Content-Type: application/json" http://127.0.0.1:4748/v1/line \
+  -d '{"id": "run-5377-1766635900000", "action": "toFront"}'
+```
+
+**The line delays work; it never forbids it.**
+
+| When | What happens |
+| --- | --- |
+| Other programs keep the computer busy and no job of the line runs | the first job starts after ten minutes all the same |
+| A started job uses less than a twentieth of a core for ten minutes | its promise stops counting and only what it uses does, until it works again |
+| Nothing has started for half an hour and jobs wait | `line` shows it as a problem, and `GET /v1/line` in `stuckSince` |
+| `when` is ended while it waits | its place is free within seconds |
+| `when` is ended while its command runs | the command gets the signal, too. After a `kill -9` it goes on as any other program |
+| `serve` stops | running commands do not notice. A waiting job gives it 15 seconds to come back; then the first one starts by itself with one line about it, and each one behind it a minute later |
+| `serve` comes back | the jobs that still wait stand in the line as before, also when its file was damaged |
+
+Another program can use the line without `when`: send the job to `POST /v1/line` and repeat the same call every five seconds with the `position` of the last answer. When `state` is `running`, start the work, tell `POST /v1/runs` that a run with this `id` started, and later that it ended, which gives the room back. A job that does not ask for half a minute loses its place.
+
+| Field | Meaning |
+| --- | --- |
+| `id`, `name`, `kind`, `ref` | as in a run; the `id` has only letters, digits, dots, dashes and underscores |
+| `pid` | the process that waits. When it is gone, so is its place |
+| `cores`, `memoryBytes`, `diskBytes` | what it needs. The disk is the one with your home folder. Nobody measures what a job writes there, so its promise counts in full until it ends or hangs |
+| `now` | `true` starts it at once |
+| `state` | `waiting` or `running`; `removed` when somebody took it out, so its work must not start |
+| `since`, `start` | when it came and when it could start |
+| `position` | its place among those that wait, from 1 |
+| `waitsFor` | `memory`, `cores`, `disk` or `turn` |
+| `alone` | why nothing runs beside it: `unknownNeeds` or `allThereIs`; otherwise `null` |
 
 ## The JSON
 
@@ -146,6 +210,8 @@ Points lie on an even grid that starts at `from`, and each covers the same numbe
 
 `hottest` and `hot` count every minute of the span, so they do not depend on how many points you ask for. `times` is how often heat began, and a pause begins a new time. `since` is the first minute this computer has at all.
 
+**Days older than 30** are kept for ever as one line for each hour, with the same fields as a point. They are in `points` and in the table of `history`, but not in `minutes`. A span that reaches one of these days has points of at least an hour, on whole hours; `hottest.at` and `hot.first` then name the hour, and hours in a row that were hot count as one time. `keepMinutesDays` in the settings changes the 30.
+
 What the computer does not say is `null`. A later version may add fields. Renaming or removing one means new addresses under `/v2`, so what you build on `/v1` keeps working.
 
 ## Ask it over HTTP
@@ -154,12 +220,15 @@ What the computer does not say is `null`. A later version may add fields. Renami
 
 | Address | Answer |
 | --- | --- |
-| `GET /` | the program, its version and these addresses |
+| `GET /` | the program, its version, `sharedAt` with the addresses your other computers can ask, and these addresses |
 | `GET /v1/now` | the last minute; core use is from the last five seconds |
 | `GET /v1/day` | the last 24 hours |
 | `GET /v1/history?from=<time>&to=<time>` | any span; without `to` until now; with `&points=<number>` as at most so many points |
-| `GET /v1/runs?from=<time>&to=<time>` | `runs` that touch the span, the newest start first; without times the last 24 hours |
+| `GET /v1/runs?from=<time>&to=<time>` | `runs` that touch the span, the newest start first; without times the last 24 hours; with `&limit=<number>` at most so many, up to 1,000 |
 | `POST /v1/runs` | takes one call about a run and answers the run |
+| `GET /v1/line` | `running` and `waiting` jobs of the line in their order, and `stuckSince` |
+| `POST /v1/line` | takes a job that wants to start and answers how it stands |
+| `PUT /v1/line` | changes a waiting job and answers the line |
 | `PUT /v1/name` | takes `{"name": "Homelab"}` and answers `name` and `computer`; `null` or an empty name goes back to the computer's own |
 
 ```sh
@@ -168,17 +237,23 @@ curl "http://127.0.0.1:4748/v1/history?from=2026-12-24T15:00:00Z&to=2026-12-24T1
 curl -X PUT -H "Content-Type: application/json" -d '{"name": "Homelab"}' http://127.0.0.1:4748/v1/name
 ```
 
-Times are written like `2026-12-24T15:00:00Z`. A refused request answers `{"error": "..."}` with a status of 400 or more.
+Times are written like `2026-12-24T15:00:00Z`. When `limit` leaves out runs, `older` in the answer says where to go on: ask the same span again with `&before=` and that text, encoded for an address. It is `null` when nothing older is left. A refused request answers `{"error": "..."}` with a status of 400 or more.
 
 ### From another computer
 
-The program listens on its own computer only. To reach it from your other computers, pass the port on inside your tailnet:
+The program listens on its own computer only. With [Tailscale](https://tailscale.com) your other computers can ask it, too:
 
-```sh
-tailscale serve --bg --https=4748 4748
+```console
+$ othrys-vitals share
+Your other computers on Tailscale can ask this one at http://100.101.102.103:4748
+Everybody your tailnet lets reach this port can read, rename and change the waiting line. Stop it with: othrys-vitals share --off
 ```
 
-**Who can do what.** There is no password. Every program on the computer can read and rename. Once you pass the port on, so can everybody your tailnet lets reach that port, which your Tailscale access rules decide. From another computer, renaming is the only thing anybody can change: what ran is told only by programs on the computer itself. Web pages can do neither: the program refuses every request a browser sends for a page, and every request that reached it through a domain other than `.ts.net`.
+It needs no admin rights and is remembered, also by a later `install`; `install --share` does both, and `uninstall` ends it. The program then listens on the addresses of Tailscale's own network interface and on no other, so your home network gets no answer. When Tailscale starts later or gets another address, it follows within seconds. The name of the computer in your tailnet works in place of the address. The address starts with `http`, because Tailscale already encrypts everything on the way.
+
+When something else uses the port on that address, often `tailscale serve`, the log says so once and sharing begins as soon as the port is free. Passing the port on with `tailscale serve --bg --https=4748 4748` still works, too.
+
+**Who can do what.** There is no password. Every program on the computer can read, rename and change the line. Once you share it, so can everybody your tailnet lets reach that port, which your Tailscale access rules decide. From another computer, anybody it lets in can rename the computer, and can start, move and remove jobs that already wait in the line; the log says that such a change came from another computer. Nobody can add a job or say what runs from there: only programs on the computer itself do, so no other computer decides which command runs. What counts is the address a call comes from, not what it says about itself, and a caller that is neither on the computer nor in a tailnet gets no answer to anything. Web pages can do neither: the program refuses every request a browser sends for a page, and every request that reached it through a domain other than `.ts.net`.
 
 ## When a computer is hot
 
@@ -200,8 +275,11 @@ Everything is in `~/.othrys-vitals`, or in the folder `OTHRYS_VITALS_HOME` names
 | File | Holds | Limit |
 | --- | --- | --- |
 | `history/<day>.jsonl` | one line for each minute watched from its start to its end, in one file for each UTC day | today and the 30 days before it, or as many as `keepMinutesDays` in the settings says; about 0.6 MB a day |
+| `hours/<day>.jsonl` | the older days, with one line for each hour | kept for ever; about 5 KB a day |
 | `logs/<day>.jsonl` | what the program did, in one file for each UTC day | today and the 7 days before it; a day takes every line up to 2 MB, then only warnings and errors up to 4 MB |
 | `runs/<day>.jsonl`, `runs/active.json` | what ran, in the file of each UTC day it touched, and what runs now | kept for ever; about 0.4 KB a run |
+| `line.json` | the jobs that wait, in their order, and those that started, with what each was promised | up to 1,000 jobs |
+| `shared` | nothing; it is there while the computer is shared | |
 | `name` | the name you gave the computer | 60 characters on one line |
 | `settings.json` | your settings, such as `{"keepMinutesDays": 90, "busiestPrograms": false}`; you write it. `keepMinutesDays` counts when `serve` starts and when a day begins, `busiestPrograms` from the next minute on | |
 
@@ -218,6 +296,8 @@ Everything is in `~/.othrys-vitals`, or in the folder `OTHRYS_VITALS_HOME` names
 | `vitals.rename` | somebody named the computer (`set`) or went back to its own name (`reset`) |
 | `vitals.request` | a request was refused, with a `code` such as `HTTP_404`, or took more than a second (`slow`) |
 | `vitals.runs` | what ran could not be saved. Runs themselves get no line, because they have their own record |
+| `vitals.line` | a job of the line, named by its `id` in `correlationId`. `wait` comes once for each thing it waited for, in `name`: `memory`, `cores`, `disk` or `turn`. `start` says why in `name`: `room`, `now` or `waited_long_enough`, and in `ms` how long it waited. `gone` and `silent` gave a place back, `start_now`, `to_front`, `move_before` and `remove` are changes, with `this_computer` or `another_computer` in `name`. `idle` and `works_again` are a job that hangs, `stuck` and `back` the whole line, and `read`, `save` and `saved` its file |
+| `vitals.share` | it answers on Tailscale (`on`), Tailscale is gone (`away`) or sharing ended (`off`); an error with a `code` such as `IO_ADDRINUSE` when it could not listen there |
 | `vitals.sample` | reading the computer took more than a second (`slow`) |
 | `vitals.history`, `vitals.cleanup` | a minute could not be saved, or old days not deleted; `back` when it works again |
 

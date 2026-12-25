@@ -79,8 +79,18 @@ test.each([
     })
     const card = page.locator(`[data-task="${created.card.id}"]`)
     const chat = page.locator(`[data-titan-workspace="${titan.id}"] .titan-chat`)
-    await card.getByText(/^Waiting · claude:test has 0% left of its week \(resets Thursday 6:00 PM\)$/).waitFor()
-    expect(await chat.getByText(/claude:test has 0% left/).count()).toBe(0)
+    await expect.poll(() => card.locator('.agent-activity').textContent()).toBe('Waiting · claude:test, Jan 1')
+    expect(await chat.getByText(/claude:test refused the last try/).count()).toBe(0)
+    app.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Keep this message while quota waits'),
+      hold: true,
+      quota: {
+        status: 'rejected',
+        rateLimitType: 'seven_day',
+        resetsAt: Date.parse('2099-01-01T21:00:00Z') / 1000,
+      },
+    })
     await titan.owner({
       args: [
         'send',
@@ -90,12 +100,12 @@ test.each([
     })
     const notice = chat.getByRole(
       'separator',
-      { name: /claude:test has 0% left of its week \(resets Thursday 6:00 PM\) · Titan and 1 worker use it\. .+switch my agent below/ },
+      { name: /claude:test refused the last try, its week is used up \(resets Thursday 6:00 PM\) · Titan and 1 worker use it\. .+switch my agent below/ },
     )
 
     await notice.waitFor({ state: 'visible' })
 
-    await chat.getByText(/^Waiting · claude:test has 0% left of its week \(resets Thursday 6:00 PM\)$/).waitFor()
+    await chat.getByText(/^Waiting · claude:test refused the last try, its week is used up \(resets Thursday 6:00 PM\) · trying again every few minutes$/).waitFor()
     const users = notice.getByText(
       'Titan and 1 worker use it',
       { exact: true },

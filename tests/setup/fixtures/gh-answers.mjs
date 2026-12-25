@@ -115,9 +115,10 @@ const checkStateCounts = ({ checks }) => {
   const passed = count({ word: 'passed' })
   const failed = count({ word: 'failed' })
   const skipped = count({ word: 'skipped' })
+  const cancelled = count({ word: 'cancelled' })
   const running = Math.max(
     0,
-    count({ word: 'total' }) - passed - failed - skipped,
+    count({ word: 'total' }) - passed - failed - skipped - cancelled,
   )
 
   return [
@@ -134,11 +135,22 @@ const checkStateCounts = ({ checks }) => {
       count: skipped,
     },
     {
+      state: 'CANCELLED',
+      count: cancelled,
+    },
+    {
       state: 'IN_PROGRESS',
       count: running,
     },
   ]
 }
+
+const workflowRun = ({ id }) => ({
+  workflowRun: {
+    databaseId: id,
+    workflow: { databaseId: 1 },
+  },
+})
 
 const mergeableState = ({ pr }) => {
   if (pr.state !== 'open' || pr.conflicts === null) {
@@ -455,8 +467,19 @@ if (args[0] === 'api') {
                   {
                     commit: {
                       oid: head,
+                      checkSuites: { nodes: (pr.runs ?? []).map(id => workflowRun({ id })) },
                       statusCheckRollup: {
                         contexts: {
+                          nodes: (pr.cancelled ?? []).map(({
+                            check,
+                            run,
+                            note,
+                          }) => ({
+                            databaseId: check,
+                            conclusion: 'CANCELLED',
+                            checkSuite: workflowRun({ id: run }),
+                            annotations: { nodes: [{ message: note }] },
+                          })),
                           checkRunCountsByState: checkStateCounts({ checks: pr.checks ?? '' }),
                           statusContextCountsByState: [],
                         },

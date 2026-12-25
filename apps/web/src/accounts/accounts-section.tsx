@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import type { Harness } from '#workers/dispatch-config.ts'
 import { ICON_SIZE } from '#web-shared/icons.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
@@ -9,6 +9,7 @@ import { AccountRow } from './account-row.tsx'
 import type { PageAccount } from '#usage/usage.service.ts'
 import { AccountStatus } from './account-status.tsx'
 import { useAccountWrites } from './account-writes.ts'
+import { QuotaToolLine } from './quota-tool-line.tsx'
 import { DraggableChip } from './chip-drag.tsx'
 import { useAccountReadings } from './use-account-readings.ts'
 
@@ -49,17 +50,15 @@ export function AccountsSection({
     <section className={`flex flex-col ${sectionClass}`} aria-label="Accounts">
       <span className="flex items-center justify-between">
         <h3 className="eyebrow">Accounts</h3>
-        {!adding && (
-          <IconButton
-            className="add-account"
-            size="small"
-            icon="plus"
-            iconSize={ICON_SIZE.inline}
-            label="Add account"
-            disabled={!writes.ready}
-            onClick={() => setNewId(crypto.randomUUID())}
-          />
-        )}
+        <IconButton
+          className="add-account"
+          size="small"
+          icon="plus"
+          iconSize={ICON_SIZE.inline}
+          label="Add account"
+          disabled={adding || !writes.ready}
+          onClick={() => setNewId(crypto.randomUUID())}
+        />
       </span>
       {error && <p className="text-ui text-red" role="alert">{error}</p>}
       {!accounts && !error && <p className="text-ui text-muted">Reading accounts…</p>}
@@ -96,6 +95,7 @@ export function AccountsSection({
           ))}
         </ul>
       )}
+      <QuotaToolLine command={command} />
       {adding && (
         <AccountAddRow
           key={newId}

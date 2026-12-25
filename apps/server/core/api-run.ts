@@ -6,7 +6,7 @@ import { runCli } from '#cli/run.ts'
 import { cliArguments } from '#cli/arguments.ts'
 import { log } from './diagnostics.ts'
 import { commandTitan } from './cli-support.ts'
-import { IDENTITY, requestExitCode, requestInvocation, runForClient } from './request-context.ts'
+import { IDENTITY, requestEnv, requestExitCode, requestInvocation, runForClient } from './request-context.ts'
 
 type RunRequest = {
   argv: string[]
@@ -18,6 +18,7 @@ type RunRequest = {
 export type RunAnswer = {
   stdout: string
   exitCode: number
+  stdoutHoldsError?: boolean
 }
 
 const strings = ({ value }: { value: unknown }) => Array.isArray(value) && value.every(item => typeof item === 'string')
@@ -75,7 +76,8 @@ export async function runForRequest({
   }
 
   let stdout = ''
-  const sink = new Writable({
+  let stdoutHoldsError = false
+  const sink = ({ error }: { error: boolean }) => new Writable({
     // eslint-disable-next-line othrys/object-params -- Node's Writable owns the write signature.
     write(
       chunk,
@@ -83,6 +85,11 @@ export async function runForRequest({
       done,
     ) {
       stdout += String(chunk)
+
+      if (error) {
+        stdoutHoldsError = true
+      }
+
       done()
     },
   })
@@ -96,7 +103,8 @@ export async function runForRequest({
       const titanId = namedTitan({ argv })
       await runCli({
         argv,
-        stdout: sink,
+        stdout: sink({ error: false }),
+        stderr: sink({ error: true }),
         remote: true,
         beforeCommand: () => waitForTitanRestore({ titanId }),
       })
@@ -106,7 +114,7 @@ export async function runForRequest({
         operation: 'command.cli',
         name: requestInvocation().name,
         // An unlabelled command line is the owner's terminal, as its events record it.
-        actor: env.OTHRYS_ACTOR || 'cli',
+        actor: requestEnv().OTHRYS_ACTOR || 'cli',
         titanId,
         taskId: env.OTHRYS_TASK,
         exitCode,
@@ -117,6 +125,7 @@ export async function runForRequest({
       return {
         stdout,
         exitCode,
+        stdoutHoldsError,
       }
     },
   })

@@ -13,7 +13,7 @@ import { privateDir, withRegistryLock, writeDurably } from '#store/storage.ts'
 import type { Landing, Merger } from '#tasks/delivery/model.ts'
 import type { Account, TitanDispatch } from '#workers/dispatch-config.ts'
 import { checkDispatch } from '#workers/dispatch-check.ts'
-import { DEFAULT_SETTINGS } from './settings.ts'
+import { DEFAULT_SETTINGS, MAX_LOG_DAYS, MAX_LOG_MB } from './settings.ts'
 import { SETTINGS_SCHEMA } from './schema.ts'
 import { schemaFile } from './schema-file.ts'
 import { issuesText, schemaIssues, type SettingIssue } from './schema-check.ts'
@@ -292,14 +292,36 @@ function completeDocument({ value }: { value: unknown }): SettingsDocument {
   return document
 }
 
+// Settings that are gone; a file written before still holds them.
+const RETIRED_GLOBAL_KEYS = new Set(['lastMessageOnCards'])
+
+function withoutRetiredSettings({ value }: { value: unknown }): unknown {
+  if (value === null || typeof value !== 'object' || !('global' in value)) {
+    return value
+  }
+
+  const { global } = value
+
+  if (global === null || typeof global !== 'object' || Array.isArray(global)) {
+    return value
+  }
+
+  return {
+    ...value,
+    global: Object.fromEntries(Object.entries(global)
+      .filter(([key]) => !RETIRED_GLOBAL_KEYS.has(key))),
+  }
+}
+
 function examineDocument({ value }: { value: unknown }): {
   document?: SettingsDocument
   issues: SettingIssue[]
 } {
+  const current = withoutRetiredSettings({ value })
   const issues = [
     ...schemaIssues({
       schema: SETTINGS_SCHEMA,
-      value,
+      value: current,
       path: [],
     }),
   ]
@@ -308,7 +330,7 @@ function examineDocument({ value }: { value: unknown }): {
     return { issues }
   }
 
-  const document = completeDocument({ value })
+  const document = completeDocument({ value: current })
 
   return {
     document,
@@ -328,6 +350,17 @@ function checkSettingsDocument({ value }: { value: unknown }): SettingsDocument 
 }
 
 const emptySettings = (): SettingsDocument => checkSettingsDocument({ value: {} })
+
+// The owner's own limits are unknown, so nothing is hidden or deleted for its age.
+const settingsWhileUnread = (): SettingsDocument => checkSettingsDocument({
+  value: {
+    global: {
+      doneAfterHours: 'off',
+      logDays: MAX_LOG_DAYS,
+      logMaxMB: MAX_LOG_MB,
+    },
+  },
+})
 
 const serializeWithSchema = ({ document }: { document: SettingsDocument }) => `${JSON.stringify(
   {
@@ -597,7 +630,7 @@ export function readSettingsFile(): SettingsFileRead {
       key: stat?.key ?? 'unreadable',
       issue,
     }
-    const document = previous?.document ?? emptySettings()
+    const document = previous?.document ?? settingsWhileUnread()
 
     if (!previous) {
       applied = {

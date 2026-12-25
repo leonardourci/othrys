@@ -1,7 +1,7 @@
 import { withPauseFiles, clearPauseFiles, pauseFilesRevision } from '#pauses/files.ts'
 import { withWakeAttention } from '#titan/wake-items.ts'
 import { withAccountWaits } from '#workers/account-waits.ts'
-import { finishLoading, finishLoadingAsync } from '#store/loading.ts'
+import { finishLoading, finishLoadingAsync, LOADING_YIELD_MS } from '#store/loading.ts'
 import { startupPhase } from '#diagnostics/startup.ts'
 import { randomUUID } from 'node:crypto'
 import { recordEventId } from './command-meta.ts'
@@ -20,6 +20,7 @@ import { assembleNative, reduceNative, nativeReferences, nativeId, nativeEventId
 import { snapshotFromStateFiles, snapshotFromStateFilesSteps } from './card-files.ts'
 import { saveExistingEventNumbersOnce } from './numbers-file.ts'
 import { NativePositions, nextNativePosition } from './native-positions.ts'
+import { background } from './background.ts'
 import { log } from './diagnostics.ts'
 import { withSettings } from '#settings/overlay.ts'
 import { readSettingsFile, type SettingsDocument } from '#settings/file.ts'
@@ -43,6 +44,12 @@ export interface NativeHeld {
     pauses: number
   }
   changed(): void
+}
+
+interface TaskStatePass {
+  titan: string
+  changed?: Iterable<string>
+  onlyChanged?: boolean
 }
 
 function refreshRecordSettings({
@@ -329,6 +336,7 @@ export class NativeHome {
   private readonly activity = new Map<string, ActivityLog>()
   readonly writtenTaskStates = new Map<string, string>()
   private readonly pendingTaskStates = new Map<string, Set<string>>()
+  private readonly taskStatePasses = new Set<string>()
   readonly writtenCardFiles = new Map<string, string>()
   private readonly timelines = new Map<string, NativePositions>()
   private readonly clocks = new Map<string, number>()
@@ -959,32 +967,84 @@ export class NativeHome {
     this.dirty = this.dirty || dirty
   }
 
-  writeTaskStatesNow({
+  writeChangedTaskStates({
     titan,
-    changed = [],
+    changed,
   }: {
     titan: string
-    changed?: Iterable<string>
+    changed: Iterable<string>
   }): void {
+    this.writeTaskStates({
+      titan,
+      changed,
+      onlyChanged: true,
+    })
+    this.scheduleTaskStates({ titan })
+  }
+
+  writeTaskStatesNow({ titan }: { titan: string }): void {
     clearTimeout(this.taskStateTimers.get(titan))
     this.taskStateTimers.delete(titan)
-    const pending = new Set<string>()
-    const more = writeTaskStates({
-      home: this.path,
-      titan,
-      state: this.read({ titan }).state,
-      written: this.writtenTaskStates,
-      limit: TASK_STATE_WRITES_PER_PASS,
-      changed: new Set([
-        ...changed,
-        ...this.pendingTaskStates.get(titan) ?? [],
-      ]),
-      pending,
-    })
+    this.writeTaskStates({ titan })
+  }
+
+  private async writeTaskStatesInTurns({ titan }: { titan: string }): Promise<void> {
+    this.taskStateTimers.delete(titan)
+
+    if (this.taskStatePasses.has(titan)) {
+      this.scheduleTaskStates({ titan })
+
+      return
+    }
+
+    this.taskStatePasses.add(titan)
+
+    try {
+      await finishLoadingAsync({
+        steps: this.untilClosing({ steps: this.taskStateSteps({ titan }) }),
+        yieldAfterMs: LOADING_YIELD_MS,
+      })
+    } finally {
+      this.taskStatePasses.delete(titan)
+    }
+  }
+
+  private* untilClosing({ steps }: { steps: Generator<void> }): Generator<void> {
+    while (!this.closing && !steps.next().done) {
+      yield
+    }
+  }
+
+  private writeTaskStates({ ...options }: TaskStatePass): void {
+    finishLoading({ steps: this.taskStateSteps(options) })
+  }
+
+  private* taskStateSteps({
+    titan,
+    changed = [],
+    onlyChanged = false,
+  }: TaskStatePass): Generator<void> {
+    this.read({ titan })
+    const pending = this.pendingTaskStates.get(titan) ?? new Set<string>()
     this.pendingTaskStates.set(
       titan,
       pending,
     )
+    const due = new Set([
+      ...changed,
+      ...pending,
+    ])
+    pending.clear()
+    const more = yield* writeTaskStateSteps({
+      home: this.path,
+      titan,
+      state: () => this.records.get(titan)?.state,
+      written: this.writtenTaskStates,
+      limit: TASK_STATE_WRITES_PER_PASS,
+      changed: due,
+      onlyChanged,
+      pending,
+    })
 
     if (more) {
       this.scheduleTaskStates({
@@ -1008,18 +1068,11 @@ export class NativeHome {
     this.taskStateTimers.set(
       titan,
       setTimeout(
-        () => {
-          try {
-            this.writeTaskStatesNow({ titan })
-          } catch (error) {
-            log({
-              level: 'error',
-              operation: 'native.task-states',
-              titanId: titan,
-              error,
-            })
-          }
-        },
+        () => background({
+          name: 'native.task-states',
+          context: { titanId: titan },
+          run: () => this.writeTaskStatesInTurns({ titan }),
+        }),
         delayMs,
       ).unref(),
     )
@@ -1070,7 +1123,7 @@ export class NativeHome {
           a,
           b,
         ) => a.n - b.n)) {
-          if (ownerAt !== owner && !this.files.positions({ titan: ownerAt })?.issue) {
+          if (ownerAt !== owner && !this.files.saved({ titan: ownerAt })?.issue) {
             const original = this.read({ titan: ownerAt }).state
             recordEventId({
               state: original,
@@ -1090,7 +1143,7 @@ export class NativeHome {
         }
 
         for (const move of moves) {
-          if (move.from === owner || this.files.positions({ titan: move.from })?.issue) {
+          if (move.from === owner || this.files.saved({ titan: move.from })?.issue) {
             continue
           }
 
@@ -1146,20 +1199,26 @@ export function keepNativeHomeClosed(): void {
 
 export function openedNativeHome(): NativeHome | undefined {
   const requested = resolve(othrysHome())
+  const known = homes.get(requested)
+
+  if (known) {
+    return known
+  }
 
   return homes.get(canonical({ path: requested }) ?? requested)
 }
 
 export function nativeHome(): NativeHome {
-  const requested = resolve(othrysHome())
-  privateDir({ dir: dirname(requested) })
-  privateDir({ dir: requested })
-  const path = canonical({ path: requested })!
-  const known = homes.get(path)
+  const known = openedNativeHome()
 
   if (known) {
     return known
   }
+
+  const requested = resolve(othrysHome())
+  privateDir({ dir: dirname(requested) })
+  privateDir({ dir: requested })
+  const path = canonical({ path: requested })!
 
   if (keptClosed.has(path)) {
     throw new TitanError({
@@ -1176,14 +1235,15 @@ export function nativeHome(): NativeHome {
   home.restoreMoves()
 
   for (const titan of home.files.titans()) {
-    if (home.files.positions({ titan })?.issue) {
+    if (home.files.saved({ titan })?.issue) {
       continue
     }
 
+    const { state } = home.read({ titan })
     writeTaskStates({
       home: path,
       titan,
-      state: home.read({ titan }).state,
+      state: () => state,
       written: home.writtenTaskStates,
     })
   }
@@ -1232,11 +1292,12 @@ export async function openNativeHome({
 
     for (const titan of files.titans()) {
       if (!files.segments({ titan })?.issue) {
+        const { state } = home.read({ titan })
         await finishLoadingAsync({
           steps: writeTaskStateSteps({
             home: path,
             titan,
-            state: home.read({ titan }).state,
+            state: () => state,
             written: home.writtenTaskStates,
           }),
         })

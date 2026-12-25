@@ -1,7 +1,7 @@
 import { POLIS_ICONS } from '#poleis/looks.ts'
 import type { Polis } from '#poleis/poleis.service.ts'
 import { useState } from 'react'
-import { ColorChoices, POLIS_ICON_IDS, polisIconOf, type PolisLook } from '#web-app/polis-looks.tsx'
+import { ColorChoices, POLIS_ICON_IDS, polisIconOf, type PolisLook } from './polis-looks.tsx'
 import { ConfirmDialog } from '#web-shared/ui/confirm-dialog.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { Dialog } from '#web-shared/ui/dialog.tsx'

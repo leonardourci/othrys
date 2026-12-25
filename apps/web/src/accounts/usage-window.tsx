@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import type { Machine } from '#machines/model.ts'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import type { RowActions } from '#web-machines/row-details.tsx'
 import { MachinesTab } from '#web-machines/machines-tab.tsx'
-import { rangeReaching, type RangeId } from '#web-machines/ranges.ts'
+import { filledRange, rangeReaching, type RangeId } from '#web-machines/ranges.ts'
 import { isHot } from '#web-machines/readings.ts'
-import { useMachines } from '#web-machines/use-machines.ts'
+import { openedMachine, useMachines, useReadingMachines, type ShownMachine } from '#web-machines/use-machines.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Dialog } from '#web-shared/ui/dialog.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
@@ -17,6 +17,7 @@ const PREFIX = 'usage'
 const ACCOUNTS = 'accounts'
 const MACHINES = 'machines'
 const HERE: Machine['reach'] = 'here'
+const ANY_MACHINES = '*'
 
 function MachinesLabel({ hot }: { hot: boolean }) {
   return (
@@ -25,6 +26,39 @@ function MachinesLabel({ hot }: { hot: boolean }) {
       {hot && <span className="text-red" role="img" aria-label="A machine is slowing down because of heat"><Icon name="temperature" size={ICON_SIZE.toolbar} /></span>}
     </span>
   )
+}
+
+interface Choice {
+  range: RangeId
+  madeFor?: string
+}
+
+function shownRange({
+  choice: {
+    range,
+    madeFor,
+  },
+  watchedNow,
+  machines,
+}: {
+  choice: Choice
+  watchedNow: string
+  machines: ShownMachine[]
+}): RangeId {
+  const now = Date.now()
+  const watchedMs = machines.flatMap(({ watchedSince }) => {
+    if (watchedSince === undefined) {
+      return []
+    }
+
+    return [watchedSince === null ? 0 : now - watchedSince]
+  })
+  const chosen = madeFor === ANY_MACHINES || madeFor === watchedNow
+
+  return chosen || !watchedMs.length ? range : filledRange({
+    range,
+    watchedMs: Math.max(...watchedMs),
+  })
 }
 
 export function UsageWindow({
@@ -53,9 +87,9 @@ export function UsageWindow({
     setTab,
   ] = useState(ACCOUNTS)
   const [
-    range,
-    setRange,
-  ] = useState<RangeId>('hour')
+    choice,
+    setChoice,
+  ] = useState<Choice>({ range: 'hour' })
   const [
     opened,
     setOpened,
@@ -71,17 +105,17 @@ export function UsageWindow({
     if (moment !== undefined) {
       setTab(MACHINES)
       setOpened(HERE)
-      setRange(rangeReaching({
-        at: moment,
-        now: Date.now(),
-      }))
+      setChoice({
+        range: rangeReaching({
+          at: moment,
+          now: Date.now(),
+        }),
+        madeFor: ANY_MACHINES,
+      })
     }
   }
 
-  const machines = useMachines({
-    command,
-    active: open,
-  })
+  const machines = useMachines({ command })
 
   const accounts = useAccounts({
     command,
@@ -89,11 +123,28 @@ export function UsageWindow({
     active: open,
   })
 
+  const showsMachines = tab === MACHINES
+  const openedOne = openedMachine({
+    machines: machines.machines,
+    opened,
+  })
+  const watched = machines.machines.filter(machine => machine.watchedSince !== undefined)
+  const watchedNow = watched.map(machine => machine.address).join(' ')
+  const range = shownRange({
+    choice,
+    watchedNow,
+    machines: openedOne ? [openedOne] : watched,
+  })
+
+  useReadingMachines({
+    machines,
+    range,
+    active: open,
+  })
+
   if (!open) {
     return null
   }
-
-  const showsMachines = tab === MACHINES
 
   const rowActions: RowActions = {
     commandFor,
@@ -165,7 +216,10 @@ export function UsageWindow({
             command={command}
             machines={machines}
             range={range}
-            setRange={({ range: next }) => setRange(next)}
+            setRange={({ range: next }) => setChoice({
+              range: next,
+              madeFor: watchedNow,
+            })}
             opened={opened}
             startAt={opened === HERE ? moment : undefined}
             open={({ address }) => setOpened(address)}

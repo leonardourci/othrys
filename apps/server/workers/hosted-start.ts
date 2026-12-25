@@ -1,8 +1,9 @@
-import { requireMayRun } from '#pauses/gate.ts'
+import { requireNotPaused } from '#pauses/gate.ts'
+import { endAccountTry, tryAccount } from './account-waits.ts'
 import { nativeIdle } from './native-session.ts'
 import { taskChildren, taskController } from '#core/task-runtime.ts'
 import { inform } from '#core/command-notices.ts'
-import { decideReply } from './reply-rules.ts'
+import { decideReply, moveWaitingInputs } from './reply-rules.ts'
 import { requireHandoffAvailable } from './handoff-checkout.ts'
 import { realpathSync } from 'node:fs'
 import { BROWSER_TOOL, toolNames, writeTools } from './tools.ts'
@@ -17,7 +18,7 @@ import type { Presence } from './presence.ts'
 import type { HostedSession, Provider } from './provider.ts'
 import { mainAnswers, sessionCommand } from './session-seam.ts'
 import { DEFAULT_PROVIDER, PROVIDERS, harnessOf, knownProvider } from './providers.ts'
-import { sessionId, withoutInterrupted } from './session-attachments.ts'
+import { sessionId, withoutInterrupted, replacedSessionEventId } from './session-attachments.ts'
 import { decideSession } from './sessions.ts'
 import { freeTask } from './start.ts'
 import { titanEvent } from '#titan/titan.ts'
@@ -64,9 +65,11 @@ export function createWorkerStarts({
   }): Provider
   environment({
     task,
+    folder,
     steeringWorker,
   }: {
     task?: string
+    folder?: string
     steeringWorker?: string
   }): NodeJS.ProcessEnv
   open({
@@ -201,8 +204,8 @@ export function createWorkerStarts({
       ref,
     })
 
-    if (inputId && card.agent?.host === 'othrys') {
-      const queued = card.replies?.find(reply => reply.id === inputId && reply.state === 'queued' && reply.worker)
+    if (card.agent?.host === 'othrys') {
+      const queued = !inputId || card.replies?.some(reply => reply.id === inputId && reply.state === 'queued' && reply.worker)
       const current = sessionId({ agent: card.agent })
       const running = live.get(current)
       const busy = running && (running.activity === 'working' || !running.session
@@ -286,11 +289,9 @@ export function createWorkerStarts({
       },
     })
 
-    requireMayRun({
+    requireNotPaused({
       state: loadTitan({ titanId }).state,
       card: target,
-      account: dispatch?.account,
-      model: settings.model,
     })
 
     if (duplicate) {
@@ -333,8 +334,16 @@ export function createWorkerStarts({
       throw new Error('Othrys is stopping')
     }
 
+    const firstInput = inputId ?? `${id}:launch-input`
     starting.add(target.id)
     const finishStart = trackStart()
+    tryAccount({
+      account: dispatch?.account,
+      model: settings.model,
+      titanId,
+      task: target.id,
+      inputs: [firstInput],
+    })
     let session: HostedSession | undefined
     let entry: Live | undefined
 
@@ -365,10 +374,12 @@ export function createWorkerStarts({
           },
           env: environment({
             task: target.id,
+            folder: cwd,
             steeringWorker: `${id}:attach`,
           }),
         }) : environment({
           task: target.id,
+          folder: cwd,
           steeringWorker: `${id}:attach`,
         }),
         signal: taskController({
@@ -396,11 +407,9 @@ export function createWorkerStarts({
       } : undefined
 
       const claim = ({ writer }: { writer: Writer }) => {
-        requireMayRun({
+        requireNotPaused({
           state: writer.state,
           card: writer.state.cards[target.id],
-          account: dispatch?.account,
-          model: settings.model,
         })
         const card = findCard({
           state: writer.state,
@@ -480,7 +489,7 @@ export function createWorkerStarts({
               task: null,
               meta: {
                 ...meta,
-                id: `${id}:detach`,
+                id: replacedSessionEventId({ start: id }),
               },
             }),
           })
@@ -621,6 +630,18 @@ export function createWorkerStarts({
           })
         }
 
+        if (replacement && !inputId && dispatch) {
+          moveWaitingInputs({
+            writer,
+            card: card.id,
+            agent: {
+              harness: dispatch.provider,
+              account: dispatch.account,
+            },
+            meta,
+          })
+        }
+
         // The receipt is saved in the log, so it names the card rather than copying it.
         return {
           task: card.id,
@@ -684,7 +705,7 @@ export function createWorkerStarts({
         command: {
           kind: 'send',
           input: {
-            id: inputId ?? `${id}:launch-input`,
+            id: firstInput,
             text: prompt,
           },
         },
@@ -702,6 +723,11 @@ export function createWorkerStarts({
       }
     } catch (error) {
       session?.close()
+      endAccountTry({
+        account: dispatch?.account,
+        titanId,
+        task: target.id,
+      })
       throw error
     } finally {
       finishStart()
@@ -732,7 +758,7 @@ export function createWorkerStarts({
           ref: task,
         })
 
-        requireMayRun({
+        requireNotPaused({
           state: writer.state,
           card,
         })

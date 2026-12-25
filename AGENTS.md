@@ -11,12 +11,12 @@ Share one UI in `apps/web/` across platforms. Use platform-specific code only wh
 | When | Rule |
 | --- | --- |
 | A platform needs a separate implementation | Put `.web.ts`, `.android.ts`, `.ios.ts` or `.desktop.ts` variants beside the base `.ts` file and give them the same public contract. Use `.tsx` for components and `.desktop` for Electron. Import the base path including its extension, for example `./device-feedback.ts`. |
-| A line or a few props vary by platform | Keep the difference inline and put all platform detection in `apps/web/src/core/platform.ts`. |
+| A line or a few props vary by platform | Keep the difference inline and put all platform detection in `apps/web/src/shared/platform.ts`. |
 | Layout changes with screen size | Choose the layout by width through one shared hook. |
 | A control appears on hover | Keep the control visible when hover is unavailable and make it usable by touch. |
 | A platform needs a native shell | Put Electron in `apps/desktop/` and Capacitor in `apps/mobile/`. Limit shells to host integration and keep screens and components in `apps/web/`. |
 
-Othrys runs in the browser, in a Mac Electron app that bundles or attaches to the local server, and in a Capacitor Android shell that loads the interface from the owner’s server. The shared connection/offline page lives in `apps/web/src/shell/`; shell folders hold only host integration. Build with `pnpm shell:desktop` or `pnpm shell:android`; see [App shells](docs/shells.md). iOS, `apps/web/src/core/platform.ts` and platform file resolution are still unimplemented. Add them only when needed and verify that imports select the correct implementation.
+Othrys runs in the browser, in a Mac Electron app that bundles or attaches to the local server, and in a Capacitor Android shell that loads the interface from the owner’s server. The shared connection/offline page lives in `apps/web/src/shell/`; shell folders hold only host integration. Build with `pnpm shell:desktop` or `pnpm shell:android`; see [App shells](docs/shells.md). iOS, `apps/web/src/shared/platform.ts` and platform file resolution are still unimplemented. Add them only when needed and verify that imports select the correct implementation.
 
 ## Build and test
 
@@ -27,7 +27,8 @@ pnpm install
 pnpm run lint    # tsc --noEmit for the CLI and the web Titan, then ESLint
 pnpm lint:fix    # ESLint --fix for spacing and line breaks; agents run it before committing
 pnpm test        # builds the CLI and web Titan, then runs the Vitest suite
-pnpm test:quick <files> # runs only these test files on GitHub for the pushed branch; never the green check
+pnpm test:quick <files> # checks the types and runs only these test files on GitHub for the pushed branch; never the green check
+pnpm test:quick --types # checks only the types there
 pnpm run web:dev # Vite dev server for the Titan
 ```
 
@@ -60,6 +61,7 @@ Folders are moving to one folder per program in `apps/`. When a path from an old
 | `apps/server/machines/` | the owner's machines: `machines.service.ts` reads each one from the `othrys-vitals` on it, and finds, adds and names them; it saves only their addresses, in `settings.json` |
 | `apps/server/memory/` | the Markdown memory files under the home (owner, polis, Titan and project) and the owner's polis |
 | `apps/server/documents/` | the shared `documents/` folder, its header template and the migration from `research/` |
+| `apps/server/drawings/` | drawings on a task: packing a page with `lavish-axi export`, its versions in the task's folder, the `drawing` command and the locked address each version opens at |
 | `apps/server/programs/` | programs Othrys starts as processes of their own, such as the voice server: `programs.service.ts` starts one, finds it again after a restart, follows its events, replaces it when its file changed and stops it |
 | `apps/server/projects/` | attached projects, their identity and refresh, disposable copies and their Git helpers |
 | `apps/server/poleis/` | poleis: the folders, accounts, icon and color of each, their settings definition and checks; other features import `poleis.service.ts` |
@@ -108,9 +110,9 @@ CodeRabbit is the on-request challenger before merge, replacing a separate agent
 - The reducer is pure and deterministic: no I/O, clock or randomness inside it. Applying the same changes to the same starting state gives the same Titan. Restart loads a snapshot and each log tail, then reads each transcript from its last saved turn record.
 - No AI model calls or model tokens anywhere in the Titan's logic. Oracle searches tasks, events and notes with a derived SQLite index, never agent transcripts. Queries catch up only unread events; no index work runs in the background. The server's only token is a local per-install auth token for writes. The browser reads Titan state, shared settings, agent activity, conversation pages and command receipts through one authenticated WebSocket. Reconnect resumes retained home changes by epoch and sequence, with a fresh snapshot when the cursor is unavailable.
 - Hooks are fast and always exit 0, and they never wait on a network call, browser or model. They print nothing, with two exceptions: the session-start hook prints a short summary of the Titan's open work for the session's project, and a rule that blocks a tool call prints the harness's own denial with its reason.
-- GitHub is called only through `githubApi` in `apps/server/github/api.ts`: every call is one `gh api -i`, so an unchanged REST read costs nothing, a refusal is waited out and an error carries GitHub's own status. Canary builds are downloaded with `gh run download`.
+- GitHub is called only through `githubApi` and `githubQuery` in `apps/server/github/api.ts`: every call is one `gh api -i`, so an unchanged REST read costs nothing, a refusal is waited out and an error carries GitHub's own status. Canary builds are downloaded with `gh run download`.
 - The CLI handles immediate actions with plain text output and optional `--json`. Titan and workers read each task's derived `state.md` first. For history, they read `titan.log`, `tasks/<task>/task.log` (a new task's folder is `<YYYY-MM-DD>-<HHMM>--<uuid>`, a sub-task's sits in its parent's `subtasks/`), the relevant `activity.log`, `worker.log` and the optional snapshot. Workers append their assigned `worker.log`.
 
 ## Runtime data
 
-An Othrys home is `~/.othrys`, or `$OTHRYS_HOME` when set. `settings.json` holds every setting, which the owner and agents may edit directly, and `settings-changes.jsonl` one line per applied change. `memory/` holds the Markdown memory files. `usage/` holds the spend ledger, one append-only file per month. Each `titans/<titan>/` holds `titan.log`, `activity.log`, `snapshot.json`, `tasks/<task>/task.log` and `activity.log`, the task's `worker.log`, derived `brief.md`, `state.md` and `task.json`, `oracle.db` (a derived search index), transcript cursors, spool files and `agent/`. Copies live under the home’s `copies/`; stable worker runtime files live under `runtime/tasks/<task>/`. Moving a task renames its folder while preserving its captured report path. New installations start in an empty home. Nothing at runtime writes inside the repository.
+An Othrys home is `~/.othrys`, or `$OTHRYS_HOME` when set. `settings.json` holds every setting, which the owner and agents may edit directly, and `settings-changes.jsonl` one line per applied change. `memory/` holds the Markdown memory files. `usage/` holds the spend ledger, one append-only file per month. `ran/` holds what ran, one derived file per day. Each `titans/<titan>/` holds `titan.log`, `activity.log`, `snapshot.json`, `tasks/<task>/task.log` and `activity.log`, the task's `worker.log`, derived `brief.md`, `state.md` and `task.json`, `oracle.db` (a derived search index), transcript cursors, spool files and `agent/`. Copies live under the home’s `copies/`; stable worker runtime files live under `runtime/tasks/<task>/`. Moving a task renames its folder while preserving its captured report path. New installations start in an empty home. Nothing at runtime writes inside the repository.

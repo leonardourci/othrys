@@ -10,6 +10,7 @@ import { TEMPLATE_NUDGE } from '#titan/digest.ts'
 import type { TitanProject } from '#projects/model.ts'
 import { effectiveDispatch, loginFolder, namedCandidates, onTemplate, type Account, type Harness } from '#workers/dispatch-config.ts'
 import { accountEnvironment } from '#workers/dispatch.ts'
+import { checkQuotaTool } from '#usage/usage.service.ts'
 import { hookStatus } from './hook-program.ts'
 import { hookLogins, setupHooks } from './hooks.ts'
 import { skillStatus } from './skills.ts'
@@ -380,6 +381,17 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
     }
   })
 
+  const quotaTool = async () => {
+    const update = findProgram({ command: 'quota-axi' }) && await checkQuotaTool()
+
+    return update ? {
+      name: 'quota-axi',
+      missing: `quota-axi ${update.latest} is out and ${update.current} is installed`,
+      by: 'owner' as const,
+      fix: 'press Update under Usage › Accounts, or run `othrys setup quota-axi`',
+    } : undefined
+  }
+
   const availableHarnesses = ([
     'claude',
     'codex',
@@ -429,15 +441,25 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
   const defaultChecks = accounts.length
     ? []
     : availableHarnesses.map(name => authenticated({ name }))
+
+  const remoteCheck = async () => {
+    const server = await readHomeServer()
+
+    return server ? remoteIssues({ remote: await remoteAccess({ port: server.port }) }) : []
+  }
+
   const [
     results,
     defaultLogins,
+    remoteItems,
   ] = await Promise.all([
     Promise.all([
       ...toolChecks,
       ...accountChecks,
+      quotaTool(),
     ]),
     Promise.all(defaultChecks),
+    remoteCheck(),
   ])
 
   for (const item of results) {
@@ -464,12 +486,7 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
     })
   }
 
-  const server = await readHomeServer()
-
-  if (server) {
-    const remote = await remoteAccess({ port: server.port })
-    items.push(...remoteIssues({ remote }))
-  }
+  items.push(...remoteItems)
 
   if (!items.length) {
     return {

@@ -259,10 +259,6 @@ const RAW_GLOBAL_SCHEMA = {
       'global.thinkingDetails',
     ],
   }),
-  lastMessageOnCards: bool({
-    description: 'Show each worker’s latest message at the bottom of its card.',
-    default: DEFAULT_SETTINGS.lastMessageOnCards,
-  }),
   toolDetails: {
     ...bool({
       description: 'Open tool rows so their input and output show without a click.',
@@ -398,7 +394,7 @@ const RAW_GLOBAL_SCHEMA = {
   }),
   allowedHosts: {
     type: 'array',
-    description: 'Names besides this computer that may open Othrys, each also allowed as its https address, such as a Tailscale name. Anyone who can reach a listed name gets in, so list only names you control; [] allows only this computer.',
+    description: 'Anyone who can reach one of these names gets into Othrys without a password, so list only names you control.',
     items: text({
       description: 'A lowercase host name, with an optional port',
       pattern: HOST_HEADER,

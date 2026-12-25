@@ -1,15 +1,17 @@
 import { randomUUID } from 'node:crypto'
+import { existsSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { WebSocket } from 'ws'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { localToken } from '#core/server-state.ts'
-import { startOthrys, until, type Othrys } from './setup/othrys.ts'
+import { openPage, startOthrys, until, type Othrys } from './setup/othrys.ts'
 import { connectPage } from './setup/connection-page.ts'
 import { emptyTitan } from '#core/reducer.ts'
 import type { TitanSummary } from '#core/server-titans.ts'
-import { createConnectionRequests } from '#web-app/connection-requests.ts'
-import type { Request, Scope } from '#web-app/connection-model.ts'
-import { pendingTitan } from '#web-app/pending-state.ts'
+import { createConnectionRequests } from '#web-connection/connection-requests.ts'
+import type { Request, Scope } from '#web-connection/connection-model.ts'
+import { pendingTitan } from '#web-connection/pending-state.ts'
 import { createSendTimings } from '#web-app/send-timings.ts'
 import { createPendingResource } from '#web-shared/pending-intents.ts'
 import { createPendingTurns } from '#web-agents/pending-turns.ts'
@@ -181,6 +183,71 @@ test(
 )
 
 test(
+  'opening a page with many cards takes a handful of messages and brings every card\'s activity',
+  async () => {
+    const titan = await othrys.titan()
+    const keys = Array.from(
+      { length: 40 },
+      (
+        _,
+        index,
+      ) => `card-${index}`,
+    )
+
+    for (const key of keys) {
+      await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--no-start',
+          '--key',
+          key,
+          '--title',
+          key,
+        ],
+      })
+    }
+
+    const tasks = await Promise.all(keys.map(key => titan.task({ key })))
+
+    const openUntilComplete = async () => {
+      const waiting = new Set(tasks.map(task => task.id))
+      let messages = 0
+      const page = await openPage({
+        port: othrys.port(),
+        titanId: titan.id,
+        receive({ message }) {
+          if (message.type !== 'latest' || !waiting.size) {
+            return
+          }
+
+          messages += 1
+
+          for (const id of Object.keys(message.spend ?? {})) {
+            waiting.delete(id)
+          }
+        },
+      })
+
+      try {
+        await until({
+          what: 'the activity of every card',
+          check: () => !waiting.size,
+        })
+      } finally {
+        page.close()
+      }
+
+      return messages
+    }
+
+    // The first page waits for the server to count spend, so the second gets it all on connecting.
+    await openUntilComplete()
+    expect(await openUntilComplete()).toBeLessThan(5)
+  },
+)
+
+test(
   'a worker chat reopens from cache and older closed pages are evicted',
   async () => {
     const primary = await othrys.titan()
@@ -316,6 +383,93 @@ test(
         check: () => client.snapshot().offline,
       })
     } finally {
+      unsubscribe()
+      close()
+    }
+  },
+)
+
+test(
+  'a message sent while the server is closing reaches Titan through the next one, without an error',
+  async () => {
+    const primary = await othrys.titan()
+    const {
+      client,
+      sockets,
+      close,
+    } = connectPage({
+      port: othrys.port(),
+      primary: primary.id,
+    })
+    const bin = primary.folder({ name: 'slow-claude' })
+    const answering = join(
+      bin,
+      'answering',
+    )
+    const finish = join(
+      bin,
+      'finish',
+    )
+    writeFileSync(
+      join(
+        bin,
+        'claude',
+      ),
+      `#!/bin/sh\n: > '${answering}'\nwhile [ ! -e '${finish}' ]; do sleep 0.05; done\n`,
+      { mode: 0o755 },
+    )
+    vi.stubEnv(
+      'PATH',
+      `${bin}:${process.env.PATH}`,
+    )
+    const command = client.commandFor({ id: primary.id })
+    const errors: string[] = []
+    const unsubscribe = client.subscribe(() => errors.push(client.snapshot().error))
+
+    try {
+      await until({
+        what: 'the Titan to connect',
+        check: () => !!client.snapshot().connected,
+      })
+      command({
+        name: 'setup',
+        args: ['check'],
+      })
+        .catch(() => {})
+      await until({
+        what: 'a command that keeps the server closing',
+        check: () => existsSync(answering),
+      })
+      const restarted = othrys.restart()
+      const text = 'Sent while Othrys was closing'
+      const sent = command({
+        name: 'titan',
+        args: [
+          'send',
+          `--text=${text}`,
+          '--event-id',
+          'sent-while-closing',
+        ],
+      })
+      expect(sockets).toHaveLength(1)
+      writeFileSync(
+        finish,
+        '',
+      )
+      await restarted
+      await sent
+      const arrived = () => othrys.claude.sessions
+        .filter(session => session.env.OTHRYS_TITAN === primary.id)
+        .flatMap(session => session.received)
+        .filter(received => received.includes(text)).length
+      await until({
+        what: 'the message to reach Titan',
+        check: () => arrived() > 0,
+      })
+      expect(arrived()).toBe(1)
+      expect(errors.filter(Boolean)).toEqual([])
+    } finally {
+      vi.unstubAllEnvs()
       unsubscribe()
       close()
     }

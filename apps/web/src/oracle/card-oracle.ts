@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ScopedHit as Hit } from './workspaces.ts'
 import type { SearchFilters } from '#oracle/filters.ts'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 
 // Typing waits this long before searching; a Titan event refreshes the results at most this often.
 const SEARCH_DELAY = 180

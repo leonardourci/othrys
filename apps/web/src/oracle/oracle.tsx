@@ -12,7 +12,7 @@ import type { CurrentAction } from '#titan/calls.ts'
 import { TITAN_MARK } from '#titan/titan-names.ts'
 import type { ViewPreferences } from '#preferences/model.ts'
 import type { UpgradeStatus } from '#upgrade/model.ts'
-import type { Command,Receipt } from '#web-app/connection.ts'
+import type { Command,Receipt } from '#web-connection/connection.ts'
 import { focusElement } from '#web-shared/ui/focus.ts'
 import { useSharedSettings } from '#web-settings/shared-settings.ts'
 import { composing } from '#web-shared/ime.ts'
@@ -210,7 +210,6 @@ export function Oracle({
   // A request is not a search, so Ask mode reads no filters and sends no query.
   const token = ask ? null : filterToken({ query })
   const text = ask ? '' : queryText({ query })
-  const terms = tokens({ text })
   // A time badge's start holds still until the badges change or the Oracle reopens, so typing keeps one search key.
   const filterNow = useMemo(
     () => Date.now(),
@@ -234,6 +233,20 @@ export function Oracle({
       now: filterNow,
     }),
   })
+  const answered = useRef({
+    text,
+    badges,
+  })
+
+  if (!found.pending) {
+    answered.current = {
+      text,
+      badges,
+    }
+  }
+
+  const listed = answered.current
+  const terms = tokens({ text: listed.text })
   const menu = token ? filterMenu({
     token,
     badges,
@@ -258,19 +271,19 @@ export function Oracle({
   const globalGroups = open && !ask ? workspaceResults({
     workspaces,
     hits: found.hits,
-    text,
-    badges,
+    text: listed.text,
+    badges: listed.badges,
     now,
   }) : []
-  const localGroups = open && !ask && (text || badges.length) ? oracleResults({
+  const localGroups = open && !ask && (listed.text || listed.badges.length) ? oracleResults({
     state,
     hits: [],
     projects: [],
     actions,
     cardActions,
     titan,
-    text,
-    badges,
+    text: listed.text,
+    badges: listed.badges,
     now,
   }).filter(group => group.label === 'Settings and actions') : []
   const groups = open && !ask ? [
@@ -279,8 +292,8 @@ export function Oracle({
   ] : []
   const results = groups.flatMap(group => group.results)
   const resultKey = JSON.stringify([
-    text,
-    badgeIds,
+    listed.text,
+    listed.badges.map(badge => badge.id),
   ])
   const selected = selectedId({
     ids: results.map(result => result.id),
@@ -750,7 +763,8 @@ export function Oracle({
     },
   ]
   const shownBadges = ask ? askBadges : searchBadges
-  const resultCount = countLabel({
+  const asked = Boolean(text || badges.length)
+  const resultCount = !asked && !results.length ? '' : countLabel({
     pending: found.pending,
     failed: found.failed,
     count: results.length,
@@ -790,7 +804,7 @@ export function Oracle({
   const dimmed = found.pending && !token && !ask
   const empty = token
     ? <EmptyResult>Nothing matches “{token.text}” here. Esc drops it.</EmptyResult>
-    : <EmptyResult>{nothing}</EmptyResult>
+    : asked && <EmptyResult>{nothing}</EmptyResult>
   const listLabel = token ? MENU_LABEL : 'Oracle results'
   const searchPlaceholder = 'Search…'
 

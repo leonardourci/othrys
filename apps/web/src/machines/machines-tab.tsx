@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import { ICON_SIZE } from '#web-shared/icons.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { AddMachine } from './add-machine.tsx'
@@ -10,7 +10,7 @@ import { RanHere } from './ran-here.tsx'
 import type { RowActions } from './row-details.tsx'
 import { RangeChoice } from './range-choice.tsx'
 import type { RangeId } from './ranges.ts'
-import type { Machines } from './use-machines.ts'
+import { openedMachine, type Machines } from './use-machines.ts'
 
 export function MachinesTab({
   command,
@@ -40,10 +40,10 @@ export function MachinesTab({
     adding,
     setAdding,
   ] = useState(false)
-  const machine = machines.find(({
-    address,
-    reach,
-  }) => address === opened || reach === opened)
+  const machine = openedMachine({
+    machines,
+    opened,
+  })
 
   if (machine) {
     return (
@@ -55,9 +55,9 @@ export function MachinesTab({
         range={range}
         setRange={setRange}
         rowActions={rowActions}
-        renamed={() => read({ address: machine.address })}
+        renamed={() => read({ range })}
         removed={async () => {
-          await read({ address: machine.address })
+          await read({ range })
           leave()
         }}
       />
@@ -92,7 +92,7 @@ export function MachinesTab({
         <InstallOffer
           command={command}
           program={missing.program}
-          changed={() => read({ address: missing.address })}
+          changed={() => read({ range })}
         />
       )}
       <MachineList

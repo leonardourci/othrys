@@ -5,7 +5,7 @@ import { findCard } from '#tasks/push-rules.ts'
 import { decideLink } from './links.ts'
 import { OTHRYS_ACTOR, TITAN_ACTOR, ownerActor } from '#core/actors.ts'
 import { TitanError } from '#store/errors.ts'
-import { completedOutcome, type Link } from './model.ts'
+import { checksCancelled, completedOutcome, type Link } from './model.ts'
 import { pullRequestMergeEvidence, pullRequestMergeOutcome, type MergeEvidence } from '#github/merge-evidence.ts'
 import { githubRefused } from '#github/api.ts'
 import { MergeRejectedError, markPullRequestReady, mergePullRequest, pullRequestStatus, type PullRequestStatus } from '#github/pull-request.ts'
@@ -170,6 +170,10 @@ function mergeNotices({ status }: { status: PullRequestStatus }): void {
 
   if (status.checks.failed > 0) {
     reasons.push(`Checks are red: ${status.checks.summary}`)
+  }
+
+  if (checksCancelled({ checks: status.checks.summary })) {
+    reasons.push(`Checks were cancelled: ${status.checks.summary}`)
   }
 
   if (status.checks.pending > 0) {

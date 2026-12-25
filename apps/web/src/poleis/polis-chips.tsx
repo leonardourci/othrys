@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import type { PageSettings } from '#settings/model.ts'
-import { polisTone } from '#web-app/polis-looks.tsx'
+import { polisTone } from './polis-looks.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Chip, ChipList } from '#web-shared/ui/chip.tsx'
 import { Tooltip } from '#web-shared/ui/tooltip.tsx'

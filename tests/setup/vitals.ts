@@ -108,7 +108,7 @@ function readingsRisingAndFalling({
       minutes: 1,
       first: at({ time: from }),
     },
-    since: at({ time: since }),
+    since: starts.length ? at({ time: since }) : null,
   }
 }
 
@@ -155,7 +155,10 @@ export async function fakeVitals({
   let name = 'studio'
   let heat: Heat | undefined
   let awake = true
-  let held: Promise<void> | undefined
+  let held: {
+    promise: Promise<void>
+    longerThanMs: number
+  } | undefined
   let keptRuns: Ran[] | undefined
 
   const server = createServer(async (
@@ -218,6 +221,13 @@ export async function fakeVitals({
     }
 
     if (req.url?.startsWith('/v1/runs')) {
+      const asked = new URL(
+        req.url,
+        'http://vitals',
+      ).searchParams
+      const from = asked.get('from') ?? ''
+      const to = asked.get('to') ?? '~'
+
       return keptRuns ? answer({
         body: {
           runs: keptRuns.map((
@@ -226,7 +236,7 @@ export async function fakeVitals({
           ) => fullRunAnswer({
             id,
             run,
-          })),
+          })).filter(run => run.start < to && (run.end ?? '~') > from),
         },
       }) : answer({
         status: 404,
@@ -244,7 +254,15 @@ export async function fakeVitals({
       })
     }
 
-    await held
+    const span = new URL(
+      req.url,
+      'http://vitals',
+    ).searchParams
+    const length = Date.parse(span.get('to')!) - Date.parse(span.get('from')!)
+
+    if (held && length > held.longerThanMs) {
+      await held.promise
+    }
 
     return answer({
       body: {
@@ -294,12 +312,15 @@ export async function fakeVitals({
     wake: () => {
       awake = true
     },
-    holdHistory: () => {
+    holdHistory: ({ longerThanMs = 0 }: { longerThanMs?: number } = {}) => {
       const {
         promise,
         resolve,
       } = Promise.withResolvers<void>()
-      held = promise
+      held = {
+        promise,
+        longerThanMs,
+      }
 
       return resolve
     },

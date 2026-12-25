@@ -12,7 +12,10 @@ import { READINESS_INSTRUCTIONS, taskStops } from '#tasks/delivery/rule.ts'
 import { dirname, join } from 'node:path'
 import { currentState } from '#tasks/card-status.ts'
 import type { Card } from '#tasks/model.ts'
+import { sessionId } from './session-attachments.ts'
 import { loadTitan } from '#core/store.ts'
+
+export const CONTINUE_STOPPED_WORK = 'Read the current task state and continue the work that was stopped.'
 
 const TITAN_SKILL = join(
   OTHRYS_ROOT,
@@ -45,6 +48,8 @@ function tempFolderLines({ task }: { task: string }): string[] {
     + 'It belongs to this task only and may be deleted once the task is closed, and the system itself may empty old temp files after some days. Keep anything worth keeping, such as notes, results and logs, in the task folder or in documents/.',
   ]
 }
+
+const DRAWINGS_HINT = 'Othrys can show drawings. When something is easier to see than to read, or the owner asks for something visual, you can write an HTML page and run `othrys drawing --page <file.html>`: it opens on your task, and what the owner marks and writes on it reaches you as a message. A picture or a small drawing in the chat is just as fine.'
 
 function workerHeader({
   titanId,
@@ -82,6 +87,8 @@ function workerHeader({
     'Use `needs-you: <message>` only for what the owner alone can decide or do, such as a sign-in, money, a real release or a choice of taste. It marks the card for the owner and does not wake Titan; your next line or the next message to you clears it.',
     `Run heavy local jobs (suites, builds, emulators) through heavy-run, as the shared worker rules describe. Before asking Titan for permission or starting a long or heavy job, read the shared worker rules at "${sharedWorkerRules}" if the file exists. This read is allowed outside your task folder.`,
     ...tempFolderLines({ task: id }),
+    'To show a picture in the chat, write its path in your message, such as documents/<name>.png: the picture itself shows. Keep it in the home\'s documents/ folder, or in documents/ or pictures/ of your task folder and write its full path.',
+    DRAWINGS_HINT,
     READINESS_INSTRUCTIONS,
     ...stops,
     '</othrys-worker>',
@@ -105,6 +112,29 @@ function replacingNote({
   }
 
   return lines.join(' ')
+}
+
+export function previousSessionNote({
+  titanId,
+  card,
+}: {
+  titanId: string
+  card: Card
+}): string | undefined {
+  if (!card.agent) {
+    return undefined
+  }
+
+  const { transcriptPath } = card.agent
+
+  return [
+    recordContext({
+      titanId,
+      task: card.id,
+    }),
+    `Continue the work of the previous session ${JSON.stringify(sessionId({ agent: card.agent }))}. Read the task's state.md, its worker.log and the changes in your folder first.`,
+    transcriptPath && `Its transcript ${JSON.stringify(transcriptPath)} can be very long: look there only for what is still missing, newest part first, and do not read it whole.`,
+  ].filter(Boolean).join(' ')
 }
 
 export async function taskPrompt({

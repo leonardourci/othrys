@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { ConfirmDialog } from '#web-shared/ui/confirm-dialog.tsx'
 import { RichText } from '#web-shared/ui/rich-text.tsx'
@@ -57,7 +57,7 @@ export function KeptCopy({
 
   return (
     <div className="copy-warning flex flex-col items-start gap-1.5 text-meta text-gold">
-      <RichText text={reason} />
+      <RichText text={`The copy is kept: ${reason}`} />
       {canDiscard && <Button variant="surface" disabled={!connected || discarding} onClick={() => setConfirming(true)}>Discard work…</Button>}
       {confirming && (
         <ConfirmDialog

@@ -3,6 +3,8 @@ import { pause, resume } from './pause.ts'
 import { dispatchCommand } from './dispatch.ts'
 import { usageCommand } from './usage.ts'
 import { checkUpgradeCommand } from './check-upgrade.ts'
+import { cleanCommand } from './clean.ts'
+import { drawingCommand } from './drawing.ts'
 import { polisCommand } from './polis.ts'
 import { machineCommand, machinesCommand } from './machines.ts'
 
@@ -12,6 +14,8 @@ export const COMMANDS: Command[] = [
   pause,
   resume,
   checkUpgradeCommand,
+  cleanCommand,
+  drawingCommand,
   polisCommand,
   machinesCommand,
   machineCommand,

@@ -15,6 +15,7 @@ fn process(id: u32, parent: u32, name: &str, own: u64, children: u64) -> Process
         own: Duration::from_secs(own),
         ended_children: Duration::from_secs(children),
         memory_bytes: 0,
+        occupied_bytes: 0,
     }
 }
 

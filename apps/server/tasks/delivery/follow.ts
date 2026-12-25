@@ -8,7 +8,7 @@ import { decideLink } from './links.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { TitanState } from '#core/model.ts'
 import type { Card } from '#tasks/model.ts'
-import { failedChecks, newChangeRequests, newlyConflicting, ranChecks, type Link, type PendingWorkflow } from './model.ts'
+import { checksGreen, failedChecks, newChangeRequests, newlyConflicting, type Link, type PendingWorkflow } from './model.ts'
 import { liveTask, taskDone } from '#tasks/select.ts'
 import { githubErrorCode, githubRefused } from '#github/api.ts'
 import { pullRequestChangeRequests, pullRequestRef, pullRequestObservation, type PullRequestMergeability, type PullRequestObservation } from '#github/pull-request.ts'
@@ -116,14 +116,17 @@ function workerNews({
     news.push(`Checks failed on ${observed.url}: ${checks.summary}. Read them with \`gh-axi pr checks ${number}${repo}\`, fix them on your branch and push. If you cannot fix them, append a blocked line to worker.log with what you found.`)
   }
 
+  if (checks?.cancelledRun && observed.cancelledRun !== link.cancelledRun) {
+    news.push(`The checks on ${observed.url} were cancelled: ${checks.summary}. Nothing failed. When you want them, start them again with \`gh-axi run rerun ${checks.cancelledRun.id}${repo}\`.`)
+  }
+
   if (link.comments !== undefined && status.comments > link.comments) {
     const count = status.comments - link.comments
     news.push(`${count} new review ${count === 1 ? 'comment' : 'comments'} on ${observed.url}. Read them with \`gh-axi pr view ${number}${repo} --comments --reviews\`, address each one on your branch and push. Do not reply on the pull request: your replies would come back to you as new comments. For a comment that asks for something outside this task, ask Titan: append \`reply: <question>\` to \`$OTHRYS_TASK_DIR/worker.log\`, and end the turn on \`waiting: Titan: <what>\`.`)
   }
 
   const finished = checks && link.checks !== undefined
-    && link.checks !== checks.summary
-    && ranChecks({ checks: checks.summary }) && checks.pending === 0 && checks.failed === 0
+    && link.checks !== checks.summary && checksGreen({ checks: checks.summary })
 
   if (finished && (card.sessionActivity ?? card.activity) !== 'working') {
     news.push(`Checks finished on ${observed.url}: ${checks.summary}.`)
@@ -176,19 +179,18 @@ async function recordUnreadLink({
   titanId,
   card,
   link,
-  why,
-  clear,
+  reason,
+  clear = '',
   readStillCurrent,
 }: {
   titanId: string
   card: Card
   link: Link
-  why: string
-  clear: string
+  reason: string
+  clear?: string
   readStillCurrent: () => boolean
 }): Promise<void> {
   const at = new Date().toISOString()
-  const reason = `Othrys could not read ${link.url}: ${why}`
 
   await withWriter({
     titanId,
@@ -368,8 +370,10 @@ export async function followPullRequests({
             card,
             link,
             readStillCurrent,
-            why: `its last ${FAILED_READ_NOTICE_THRESHOLD} reads failed${code ? ` (GitHub: ${code})` : ''}`,
-            clear: 'Run `othrys setup check` and check the login with `gh auth status`; the server log has each error as follow.read',
+            ...code === 'AUTH_REQUIRED' ? {
+              reason: 'GitHub is signed out',
+              clear: 'gh auth login',
+            } : { reason: 'GitHub can’t be reached, trying again' },
           })
         }
 
@@ -402,8 +406,7 @@ export async function followPullRequests({
           card,
           link,
           readStillCurrent,
-          why: `${UNRESOLVED_RETRIES} reads found no pull request, so Othrys stopped following it`,
-          clear: `Check the link, then run \`othrys task refresh-links ${card.id}\``,
+          reason: 'GitHub has no pull request at this link',
         })
       }
 
@@ -459,6 +462,9 @@ export async function followPullRequests({
     const sameUrl = status.url === undefined || link.url === status.url
     const workflowTimingUnavailable = status.pendingWorkflows === null
     const checksHead = checks ? status.head : link.checksHead
+    const cancelledRun = checks?.cancelledRun
+      ? `${checks.cancelledRun.id}:${checks.cancelledRun.lastCheck}`
+      : link.cancelledRun
     const at = new Date().toISOString()
     const mergeFailed = link.mergeAttempt && outcome && attemptFailed({
       attempt: link.mergeAttempt,
@@ -496,7 +502,7 @@ export async function followPullRequests({
       && link.reviewedReviewCount === reviewedReviewCount
       && (status.title === undefined || link.title === status.title)
       && sameOutcome && !mergeFailed && !link.unread && pendingStateUnchanged
-      && link.checksHead === checksHead
+      && link.checksHead === checksHead && link.cancelledRun === cancelledRun
       && Boolean(link.checksVerificationUnavailable) === !checks
       && (!checks || Boolean(link.workflowTimingUnavailable) === workflowTimingUnavailable)
       && JSON.stringify(link.pendingWorkflows) === JSON.stringify(workflowsFor({ current: link }))
@@ -534,6 +540,7 @@ export async function followPullRequests({
           checks: checks?.summary ?? current.checks,
           pendingChecksSince,
           checksHead: checks ? checksHead : current.checksHead,
+          cancelledRun,
           checksVerificationUnavailable: checks ? undefined : true,
           pendingWorkflows: workflowsFor({ current }),
           workflowTimingUnavailable: timingUnavailable,

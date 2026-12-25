@@ -90,20 +90,10 @@ export function recoverySubjects({ state }: { state: TitanState }) {
     || item.attempts.some(attempt => attempt.status === 'reserved' || attempt.status === 'unknown')))
 }
 
-export function recoveryCandidates({
-  state,
-  sessions,
-  events,
-  enabled,
-  now,
-}: {
-  state: TitanState
-  sessions: NativeHealth[]
-  events: TitanEvent[]
-  enabled: boolean
-  now: number
-}) {
-  const originals = new Map<string, Extract<TitanEvent, { type: 'card.replied' }>>()
+type OwnerReply = Extract<TitanEvent, { type: 'card.replied' }>
+
+function firstReplies({ events }: { events: TitanEvent[] }): Map<string, OwnerReply> {
+  const replies = new Map<string, OwnerReply>()
 
   for (const event of events) {
     if (event.type === 'card.replied') {
@@ -112,8 +102,8 @@ export function recoveryCandidates({
         message: event.data.reply,
       })
 
-      if (!originals.has(key)) {
-        originals.set(
+      if (!replies.has(key)) {
+        replies.set(
           key,
           event,
         )
@@ -121,17 +111,29 @@ export function recoveryCandidates({
     }
   }
 
+  return replies
+}
+
+export function recoveryCandidates({
+  state,
+  sessions,
+  lazyEvents,
+  enabled,
+  now,
+}: {
+  state: TitanState
+  sessions: NativeHealth[]
+  lazyEvents(): TitanEvent[]
+  enabled: boolean
+  now: number
+}) {
+  let replies: Map<string, OwnerReply> | undefined
+
   return recoverySubjects({ state }).map(({
     card,
     reply,
     attempts,
   }) => {
-    const key = recoveryKey({
-      task: card.id,
-      message: reply.id,
-    })
-    const original = originals.get(key)
-    const originalAt = original ? Date.parse(original.at) : Number.NaN
     const agent = card.agent
     const session = agent && sessions.find(entry => entry.sessionId === sessionId({ agent })
         && entry.taskId === card.id && entry.generation === card.steeringGeneration)
@@ -146,36 +148,47 @@ export function recoveryCandidates({
       reason = 'task is held or no longer active'
     } else if (card.agent?.host !== 'othrys' || !session?.attached || !session.work) {
       reason = 'native ownership is unknown'
-    } else if (!original || original.sessionId !== session.sessionId
-        || card.steeringGeneration === undefined || original.seq < card.steeringGeneration) {
-      reason = 'the original assignment is not current'
-    } else if (!Number.isFinite(originalAt) || now < originalAt
-        || now - originalAt > RECOVERY_WINDOW_MS) {
-      reason = 'the failed message is too old for automatic recovery'
-    } else if (session.leased !== false) {
-      reason = 'task ownership is leased'
-    } else if (session.stale || session.inputs.length || !nativeIdle({ work: session.work })) {
-      reason = 'native work is unsettled'
-    } else if (activeHelperBatches({ state }).some(batch => batch.tasks.includes(card.id))) {
-      reason = 'the helper still owns this task'
-    } else if (card.attention.some(item => item.blocking && !item.answered)) {
-      reason = 'a request is waiting for an answer'
-    } else if (!original?.data.text || original.data.route !== 'othrys'
-        || original.data.state !== 'queued'
-        || original.data.worker || original.data.control || original.data.taskMessage
-        || original.data.answers || original.data.accepted
-        || reply.accepted || /^\s*\//.test(original.data.text)) {
-      reason = 'the original plain message is not proven safe to resend'
-    } else if (card.steering?.some(message => message.id === reply.id
-        || message.reply === reply.id)) {
-      reason = 'the instruction is already in the durable inbox'
-    } else if (attempts.some(attempt => attempt.status === 'reserved'
-        || attempt.status === 'unknown')) {
-      reason = 'an earlier recovery attempt is unconfirmed'
-    } else if (attempts.some(attempt => attempt.status === 'delivered')) {
-      reason = 'recovery already delivered this message'
-    } else if (attempts.length >= RECOVERY_ATTEMPTS) {
-      reason = 'recovery budget exhausted'
+    }
+
+    if (reason === undefined && session?.work) {
+      replies ??= firstReplies({ events: lazyEvents() })
+      const original = replies.get(recoveryKey({
+        task: card.id,
+        message: reply.id,
+      }))
+      const originalAt = original ? Date.parse(original.at) : Number.NaN
+
+      if (!original || original.sessionId !== session.sessionId
+          || card.steeringGeneration === undefined || original.seq < card.steeringGeneration) {
+        reason = 'the original assignment is not current'
+      } else if (!Number.isFinite(originalAt) || now < originalAt
+          || now - originalAt > RECOVERY_WINDOW_MS) {
+        reason = 'the failed message is too old for automatic recovery'
+      } else if (session.leased !== false) {
+        reason = 'task ownership is leased'
+      } else if (session.stale || session.inputs.length || !nativeIdle({ work: session.work })) {
+        reason = 'native work is unsettled'
+      } else if (activeHelperBatches({ state }).some(batch => batch.tasks.includes(card.id))) {
+        reason = 'the helper still owns this task'
+      } else if (card.attention.some(item => item.blocking && !item.answered)) {
+        reason = 'a request is waiting for an answer'
+      } else if (!original?.data.text || original.data.route !== 'othrys'
+          || original.data.state !== 'queued'
+          || original.data.worker || original.data.control || original.data.taskMessage
+          || original.data.answers || original.data.accepted
+          || reply.accepted || /^\s*\//.test(original.data.text)) {
+        reason = 'the original plain message is not proven safe to resend'
+      } else if (card.steering?.some(message => message.id === reply.id
+          || message.reply === reply.id)) {
+        reason = 'the instruction is already in the durable inbox'
+      } else if (attempts.some(attempt => attempt.status === 'reserved'
+          || attempt.status === 'unknown')) {
+        reason = 'an earlier recovery attempt is unconfirmed'
+      } else if (attempts.some(attempt => attempt.status === 'delivered')) {
+        reason = 'recovery already delivered this message'
+      } else if (attempts.length >= RECOVERY_ATTEMPTS) {
+        reason = 'recovery budget exhausted'
+      }
     }
 
     return {

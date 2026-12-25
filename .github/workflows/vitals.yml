@@ -20,7 +20,7 @@ jobs:
     name: Vitals on ${{ matrix.runner }}
     environment: ci
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 10
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -35,6 +35,11 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+      - name: Fill the machine with real jobs that wait for each other
+        run: cargo test --locked --test when -- --ignored --test-threads 1
+      - name: Share it with another computer on a pretended Tailscale
+        if: runner.os == 'Linux'
+        run: cargo test --locked --test tailnet -- --ignored
       - name: Let the runner's user have services
         if: runner.os == 'Linux'
         run: |

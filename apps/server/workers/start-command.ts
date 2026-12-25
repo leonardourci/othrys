@@ -1,4 +1,4 @@
-import { requireMayRun } from '#pauses/gate.ts'
+import { requireNotPaused } from '#pauses/gate.ts'
 import { loadTitan } from '#core/store.ts'
 import { workerTaskDir } from './worker-log.ts'
 import { randomUUID } from 'node:crypto'
@@ -81,7 +81,7 @@ export async function startCommand({
         ref: task!,
       }).id : TITAN_CARD
 
-      requireMayRun({
+      requireNotPaused({
         state: writer.state,
         card: writer.state.cards[target],
       })
@@ -185,7 +185,7 @@ export async function startCommand({
     prompt,
   }) : prompt ?? titanPrompt({ titanId })
   const current = loadTitan({ titanId }).state
-  requireMayRun({
+  requireNotPaused({
     state: current,
     card: current.cards[target],
   })

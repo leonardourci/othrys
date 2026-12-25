@@ -7,7 +7,7 @@ import type { TitanSummary } from '#core/server-titans.ts'
 import { BottomSheet } from '#web-shared/ui/bottom-sheet.tsx'
 import { useTouch } from '#web-shared/screen.ts'
 import { NavChip } from './nav-chip.tsx'
-import type { NavigationSheet } from './polis-bar.tsx'
+import type { NavigationSheet } from '#web-poleis/polis-bar.tsx'
 import { TitanLabel } from '#web-titan/titan-title.tsx'
 import { UsageButton } from '#web-accounts/usage-button.tsx'
 import { shortcutLabel } from '#web-shared/shortcuts.ts'
@@ -55,14 +55,12 @@ function useTopEdgePeek({ enabled }: { enabled: boolean }) {
   return peeking
 }
 
-function Brand({ offline }: { offline: boolean }) {
-  return <div className="brand flex shrink-0 items-center gap-2 text-pane font-bold text-gold max-phone:[&>span]:hidden"><Icon name="othrys" size={ICON_SIZE.brand} /><span>othrys</span>{offline && <span className="offline font-sans text-meta font-normal tracking-normal text-red" role="status">offline</span>}</div>
+function Brand() {
+  return <div className="brand flex shrink-0 items-center gap-2 text-pane font-bold text-gold max-phone:[&>span]:hidden"><Icon name="othrys" size={ICON_SIZE.brand} /><span>othrys</span></div>
 }
 
 export function Panel({
   shown,
-  connected,
-  offline,
   news,
   page,
   navigate,
@@ -76,8 +74,6 @@ export function Panel({
   bar,
 }: {
   shown: boolean
-  connected: boolean
-  offline: boolean
   news: ReactNode
   page: string
   navigate({ page }: { page: string }): void
@@ -151,7 +147,7 @@ export function Panel({
   )
   const mainPages = (
     <nav className="ml-auto flex flex-none items-center gap-1.5" aria-label="Main pages">
-      {connected && news}
+      {news}
       <UsageButton />
       {oracle}
       {!(compact && phone) && (
@@ -191,7 +187,6 @@ export function Panel({
               }}
             />
           ) : bar({ navigation: navigation({ onlyWhenTitansHidden: false }) })}
-          {offline && <span className="offline text-meta text-red" role="status">offline</span>}
           {mainPages}
         </header>
         {navigationSheet}
@@ -207,7 +202,7 @@ export function Panel({
         className={BAR}
         aria-label="Othrys navigation"
       >
-        <Brand offline={offline} />
+        <Brand />
         {bar({ navigation: navigation({ onlyWhenTitansHidden: !phone }) })}
         {mainPages}
       </motion.header>

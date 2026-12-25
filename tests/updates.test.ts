@@ -1,6 +1,7 @@
-import { beforeAll, expect, test } from 'vitest'
+import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { agentCli, startOthrys, until, type AgentSession, type Othrys, type Titan } from './setup/othrys.ts'
 import { workerLine } from './setup/worker-log.ts'
+import { readEvents } from '#core/event-log.ts'
 import { loadTitan } from '#core/store.ts'
 import { emptyTitan, reduce } from '#core/reducer.ts'
 import type { TitanEvent } from '#core/model.ts'
@@ -334,6 +335,95 @@ test.each([
 )
 
 test(
+  'a helper nudges its granted worker as its own batch, even when it sets a made-up helper name',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'titan',
+        'set',
+        '--helper',
+        'auto',
+      ],
+    })
+    await turn({
+      titan,
+      text: 'Watch the worker.',
+    })
+    await titan.startTask({ key: 'nudged' })
+    const { id: task } = await titan.task({ key: 'nudged' })
+    const helperTurn = othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Granted tasks:'),
+      hold: true,
+    })
+    onTestFinished(() => helperTurn.release())
+    await workerLine({
+      titan,
+      key: 'nudged',
+      line: 'blocked: Retry the synthetic check',
+    })
+    const helper = await until({
+      what: 'the helper to receive its grant',
+      check: () => othrys.claude.sessions.find(session => session.env.OTHRYS_TITAN === titan.id
+        && session.received.some(text => text.includes('Granted tasks:'))),
+    })
+    const [batch] = Object.keys(loadTitan({ titanId: titan.id }).state.helper?.runs ?? {})
+    const actor = `helper:${batch}`
+    expect(helper.env.OTHRYS_ACTOR).toBe(actor)
+
+    for (const {
+      name,
+      flags,
+    } of [
+        {
+          name: actor,
+          flags: [],
+        },
+        {
+          name: 'helper:default',
+          flags: [],
+        },
+        {
+          name: actor,
+          flags: [
+            '--actor',
+            'helper:default',
+          ],
+        },
+      ]) {
+      const text = `Retry the check, sent as ${name} ${flags.join(' ')}`
+      await titan.as({
+        session: helper,
+        env: {
+          ...helper.env,
+          OTHRYS_ACTOR: name,
+        },
+      }).run({
+        args: [
+          'send',
+          '--task',
+          task,
+          '--text',
+          text,
+          ...flags,
+        ],
+      })
+      const sent = readEvents({
+        titanId: titan.id,
+        cardId: task,
+      }).filter(event => event.type === 'card.replied' && event.data.text === text)
+      expect(sent).not.toHaveLength(0)
+
+      for (const event of sent) {
+        expect(event.actor).toBe(actor)
+        expect(event.notices ?? []).toEqual([])
+      }
+    }
+  },
+)
+
+test(
   'compacting, changing model and restarting keep the pending update, and processing it leaves a newer one',
   async () => {
     const titan = await othrys.titan()
@@ -552,5 +642,185 @@ test.each([
     expect(first.heard.includes('Reran the flaky check.')).toBe(!silent)
     expect(second.heard).not.toContain('Reran the flaky check.')
     expect(session.received.join('\n').split('Reran the flaky check.')).toHaveLength(shown)
+  },
+)
+
+const LONG_REPORT = 'Every row keeps its order and the page shows it without a jump. '.repeat(6)
+
+test(
+  'twenty open reports reach Titan in one turn, the newest whole and the older ones on a line each, and one command closes them all',
+  async () => {
+    const titan = await othrys.titan()
+    await turn({
+      titan,
+      text: 'Watch the synthetic batch.',
+    })
+    await titan.owner({ args: ['pause'] })
+
+    for (let index = 0; index < 20; index++) {
+      const created = await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--no-start',
+          '--title',
+          `Synthetic piece ${index}`,
+        ],
+      })
+      await workerLine({
+        titan,
+        key: created.card.id,
+        line: `reply: Piece ${index} begins. ${LONG_REPORT}Piece ${index} ends.`,
+      })
+    }
+
+    await titan.owner({ args: ['resume'] })
+    const session = await until({
+      what: 'Titan to hear the newest report',
+      check: () => othrys.claude.sessions.find(candidate => candidate.env.OTHRYS_TITAN === titan.id
+        && candidate.received.some(text => text.includes('Piece 19 ends.'))),
+    })
+    const wake = session.received.find(text => text.includes('Piece 19 ends.'))
+    const ids = notes({ titan }).filter(note => note.report)
+      .map(note => note.id)
+    expect(ids).toHaveLength(20)
+
+    for (const id of ids) {
+      expect(wake).toContain(`- record ${JSON.stringify(id)}`)
+    }
+
+    expect(wake).toContain('Piece 0 begins.')
+    expect(wake).not.toContain('Piece 0 ends.')
+    const run = await agentCli({
+      titan,
+      session,
+      args: [
+        'titan',
+        'processed',
+        ...ids,
+      ],
+    })
+    expect(run.output).toMatchObject({ processed: ids })
+  },
+)
+
+test(
+  'a report Titan has read takes one line in its next turn, and comes whole again after a compaction',
+  async () => {
+    const titan = await othrys.titan()
+    const { session } = await turn({
+      titan,
+      text: 'Watch the long report.',
+    })
+    await titan.startTask({ key: 'long-report' })
+    await workerLine({
+      titan,
+      key: 'long-report',
+      line: `done: The report begins. ${LONG_REPORT}The report ends.`,
+    })
+    await reportWake({
+      session,
+      report: 'The report ends.',
+    })
+    await until({
+      what: 'Titan to finish the turn with the report',
+      check: () => notes({ titan }).some(note => note.shown),
+    })
+    await idle({ titan })
+
+    const next = await turn({
+      titan,
+      text: 'Anything new?',
+    })
+    expect(next.heard).toContain('The report begins.')
+    expect(next.heard).not.toContain('The report ends.')
+
+    othrys.claude.plan({
+      titan: titan.id,
+      text: '/compact',
+      compacting: true,
+      compactTo: 1000,
+    })
+    await turn({
+      titan,
+      text: '/compact',
+    })
+    const afterCompaction = await turn({
+      titan,
+      text: 'What is still open?',
+    })
+    expect(afterCompaction.heard).toContain('The report ends.')
+  },
+)
+
+test(
+  'a task that goes on with another agent frees no slot, and workers that leave give Titan one line with the number of waiting cards',
+  async () => {
+    const titan = await othrys.titan()
+    await turn({
+      titan,
+      text: 'Watch the backlog.',
+    })
+
+    for (const title of [
+      'First waiting card',
+      'Second waiting card',
+    ]) {
+      await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--no-start',
+          '--title',
+          title,
+        ],
+      })
+    }
+
+    const { folder } = await titan.startTask({ key: 'moves-on' })
+
+    for (const key of [
+      'leaves-first',
+      'leaves-second',
+    ]) {
+      await titan.startTask({ key })
+    }
+
+    const slotLines = () => notes({ titan }).filter(note => note.text.includes('slot free'))
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'moves-on',
+        '--harness',
+        'codex',
+        '--text',
+        'Go on with the other agent',
+      ],
+    })
+    await until({
+      what: 'the other agent to take the task over',
+      check: () => othrys.codex.sessions.some(session => session.cwd === folder
+        && session.received.some(text => text.includes('Go on with the other agent'))),
+    })
+    expect(slotLines()).toEqual([])
+
+    for (const key of [
+      'leaves-first',
+      'leaves-second',
+    ]) {
+      await titan.owner({
+        args: [
+          'task',
+          'detach',
+          key,
+        ],
+      })
+    }
+
+    const readyAgain = 2
+    const neverStarted = 2
+    expect(slotLines()).toHaveLength(1)
+    expect(slotLines()[0]!.text).toContain(`${readyAgain + neverStarted} cards are ready in Backlog`)
   },
 )

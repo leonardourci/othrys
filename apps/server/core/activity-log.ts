@@ -1,8 +1,7 @@
-import { REFUSED_TURN } from '#workers/activity.ts'
+import { REFUSED_TURN, stopCause } from '#workers/activity.ts'
 import { migrateLegacyQuestions } from '#store/legacy-questions.ts'
 import { finishLoading } from '#store/loading.ts'
 import { lstatSync } from 'node:fs'
-import { join } from 'node:path'
 import { appendLog, readLogSteps, type LogEntry, type LogFact, type LogPosition } from '#store/log.ts'
 import type { AgentSession } from '#workers/model.ts'
 import { projectSession, sessionId } from '#workers/session-attachments.ts'
@@ -23,6 +22,7 @@ const RESTORED_TURN_FIELDS = [
   'turnStartedAt',
   'turnEndedSeq',
   'turnEndedAt',
+  'stopCause',
   'transcriptPos',
   'activity',
   'sessionActivity',
@@ -49,10 +49,8 @@ export interface ActivityLog {
 export const isTurnRecord = ({ event }: { event: TitanEvent }) =>
   event.type === 'session.observed' && durableEvent({ event })
 
-export const activityPath = ({ dir }: { dir: string }) => join(
-  dir,
-  ACTIVITY_FILE,
-)
+// KEEP: asked for every task at every read of events: `join` would check the whole path again each time.
+export const activityPath = ({ dir }: { dir: string }) => `${dir}/${ACTIVITY_FILE}`
 
 export function turnSession({
   event,
@@ -226,6 +224,11 @@ export function restoreTurns({
 
       if (!working) {
         session.turnEndedAt ??= entry.at
+        session.stopCause ??= latest.get(id)?.session.stopCause ?? stopCause({
+          id: entry.id,
+          actor: entry.event.actor,
+          activity: session.sessionActivity,
+        })
       }
 
       latest.set(

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
-import { machineName, type MachineReading } from '#machines/model.ts'
-import type { Command } from '#web-app/connection.ts'
+import { CHART_POINTS, machineName, type MachineReading } from '#machines/model.ts'
+import type { Command } from '#web-connection/connection.ts'
 import { ICON_SIZE } from '#web-shared/icons.tsx'
 import { ChipButton, ChipList } from '#web-shared/ui/chip.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
@@ -13,11 +13,9 @@ import { RangeChoice } from './range-choice.tsx'
 import { dayText, isLong, MINUTE_MS, momentText, MONTH_MS, tookText, type RangeId } from './ranges.ts'
 import { diskGb, isHot, reachText, systemText } from './readings.ts'
 import type { RowActions } from './row-details.tsx'
-import { useHistory, type HistoryView } from './use-history.ts'
-import type { ShownMachine } from './use-machines.ts'
+import { recentView, useHistory, type HistoryView } from './use-history.ts'
+import { chartIn, type ShownMachine } from './use-machines.ts'
 import { useRan } from './use-ran.ts'
-
-const CHART_POINTS = 300
 
 function Facts({
   view,
@@ -143,20 +141,35 @@ function MachineTimeline({
     place,
     range,
   })
+  const read = useHistory({
+    command,
+    address: machine.address,
+    range,
+    points: CHART_POINTS.page,
+    back,
+  })
+  const listed = chartIn({
+    machine,
+    range,
+  })
+  const coarse = useMemo(
+    () => listed && recentView({ history: listed }),
+    [listed],
+  )
+  const waitsWithCoarse = coarse !== undefined && back === 0 && (read.pale || !read.view)
   const {
     view,
     pale,
     error,
-  } = useHistory({
-    command,
-    address: machine.address,
-    range,
-    points: CHART_POINTS,
-    back,
-  })
+  } = waitsWithCoarse ? {
+    view: coarse,
+    pale: false,
+    error: undefined,
+  } : read
   const {
     ran,
     pale: ranPale,
+    loadMore,
   } = useRan({
     command,
     address: machine.address,
@@ -236,6 +249,7 @@ function MachineTimeline({
         drag={range === 'all' ? ({ ms }) => goBack({ ms: -ms }) : undefined}
         ran={ran}
         ranPale={ranPale}
+        loadMore={loadMore}
         rowActions={rowActions}
       />
     </>
