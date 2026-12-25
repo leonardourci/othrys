@@ -1,6 +1,5 @@
 import { requireWorkerInPolis } from '#poleis/poleis.service.ts'
 import { mayRun } from '#pauses/gate.ts'
-import { accountOut } from './account-waits.ts'
 import { requireHandoffAvailable } from './handoff-checkout.ts'
 import { copySettling, requireCopyAvailable } from '#projects/copy-lease.ts'
 import { randomUUID } from 'node:crypto'
@@ -78,10 +77,12 @@ export function createHostedDelivery({
     state,
     detail,
     received,
+    backInLine = false,
   }: {
     card: string
     inputId: string
     state: 'delivered' | 'failed' | 'delivery_unknown'
+    backInLine?: boolean
     detail?: string
     received?: string
   }) => note({
@@ -98,19 +99,13 @@ export function createHostedDelivery({
         route: 'othrys',
       }
 
-      const current = writer.state.cards[card]
-      const account = current?.agent?.account
-      const refused = account !== undefined && accountOut({
-        account,
-        model: current?.settings?.model,
-      })
       const paused = !mayRun({
         state: writer.state,
-        card: current,
+        card: writer.state.cards[card],
         account: null,
       })
 
-      if (state === 'failed' && reply.worker && (refused || paused)) {
+      if (state === 'failed' && reply.worker && (backInLine || paused)) {
         data.state = 'queued'
         data.worker = { agent: reply.worker.agent }
       }

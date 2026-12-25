@@ -367,11 +367,10 @@ export function createLiveSessions({
 
     const triedInputs = new Set<string>()
     let opensToTry = accountTry() !== undefined
-    let providerRefused = false
     let turnStartedAt: number | undefined
 
     const turnAnswered = () => {
-      if (providerRefused || turnStartedAt === undefined) {
+      if (entry.refused || turnStartedAt === undefined) {
         return
       }
 
@@ -541,7 +540,7 @@ export function createLiveSessions({
           ]
           const tried = accountTry()?.inputs.some(input => inputs.includes(input)) ?? false
 
-          if (providerRefused && !tried) {
+          if (entry.refused && !tried) {
             await note({
               fn: ({ writer }) => markQuotaWaiting({
                 writer,
@@ -883,9 +882,9 @@ export function createLiveSessions({
         }
 
         if (typeof received === 'object' && received.type === 'quota') {
-          providerRefused = received.blocked
+          entry.refused = received.blocked
 
-          if (providerRefused) {
+          if (entry.refused) {
             triedInputs.clear()
             opensToTry = false
           }
@@ -899,7 +898,7 @@ export function createLiveSessions({
             jobs: [...entry.toolNames.values()],
           })
 
-          if (providerRefused) {
+          if (entry.refused) {
             for (const [
               inputId,
               pending,
@@ -908,6 +907,7 @@ export function createLiveSessions({
                 card: pending.card,
                 inputId,
                 state: 'failed',
+                backInLine: true,
               })
             }
 
@@ -1541,7 +1541,8 @@ export function createLiveSessions({
         directReply({
           card: pending.card,
           inputId,
-          state: pending.taken ? 'delivery_unknown' : 'failed',
+          state: pending.taken && !entry.refused ? 'delivery_unknown' : 'failed',
+          backInLine: entry.refused,
           detail: pending.taken
             ? `the agent stopped before confirming this message${failure ? `: ${failure.slice(
               0,
@@ -1709,7 +1710,7 @@ export function createLiveSessions({
     const retireStale = staleIdle && running.session
       && nativeIdle({ work: running.session.snapshot().work })
 
-    if (running && (reassigned || retireStale)) {
+    if (running && (reassigned || retireStale || running.refused)) {
       running.replaced = true
       retire({
         key,
