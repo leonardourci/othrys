@@ -20,6 +20,7 @@ import type { ObservedStatus } from './observed-status.ts'
 import { clickTogglesCard } from './card-click.ts'
 import type { Command } from '#web-connection/connection.ts'
 import { cardState } from './view.ts'
+import { savedWorkNote } from '#projects/model.ts'
 import { currentState, neverStarted } from '#tasks/card-status.ts'
 import { waitingCardInput } from '#workers/model.ts'
 import { useCardAgent } from '#web-agents/card-agent.tsx'
@@ -34,7 +35,7 @@ import { Icon } from '#web-shared/icons.tsx'
 import { relativeTime } from './brief.ts'
 import { CardLinks } from './card-links.tsx'
 import { TaskTotals } from './task-totals.tsx'
-import { KeptCopy } from './kept-copy.tsx'
+import { KeptCopy, SavedWork } from './kept-copy.tsx'
 import { CardState } from './card-state.tsx'
 import { ACTIONS_TRIGGER, HoverActions } from '#web-shared/ui/hover-actions.tsx'
 import type { CurrentAction } from '#titan/calls.ts'
@@ -656,6 +657,8 @@ export const TitanCard = memo(function TitanCard({
     ],
   )
 
+  const savedWork = savedWorkNote({ copy: card.copy })
+
   const cardShell = ({ floating }: { floating: boolean }) => (
     <TaskCardDrag
       item={{
@@ -815,6 +818,9 @@ export const TitanCard = memo(function TitanCard({
                     command={command}
                     notify={notify}
                   />
+                )}
+                {card.copy?.state !== 'flagged' && savedWork && (
+                  <SavedWork note={savedWork} />
                 )}
                 {editing && (
                   <TaskEditor

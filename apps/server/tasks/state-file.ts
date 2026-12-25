@@ -8,6 +8,7 @@ import { replaceFile } from '#store/storage.ts'
 import { taskStateLines } from '#titan/digest.ts'
 import { TASK_JSON, taskJsonText } from './task-json.ts'
 import { applyTaskJsonEdit, findTaskJsonEdit, reportTaskJsonProblem } from './task-json-edit.ts'
+import { savedWorkNote } from '#projects/model.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { liveTask } from './select.ts'
 import { findSessionsWithWorkingChild } from '#workers/activity.ts'
@@ -33,6 +34,12 @@ function taskStateText({
 
   if (card.copy && card.copy.state !== 'removed') {
     lines.push(`copy: ${card.copy.path}`)
+  }
+
+  const savedWork = savedWorkNote({ copy: card.copy })
+
+  if (savedWork) {
+    lines.push(`saved work: ${savedWork}`)
   }
 
   return `# ${card.title}\n\n${lines.map(line => `- ${line}`).join('\n')}\n`
