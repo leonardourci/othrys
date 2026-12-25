@@ -877,6 +877,7 @@ export function createLiveSessions({
           givenBeforeTurn = []
         }
 
+        // A refused turn runs no tool, so a tool shows that the provider took this turn.
         if (typeof received === 'object' && received.type === 'tool') {
           turnAnswered()
         }
