@@ -150,7 +150,7 @@ try {
       })
 
       if (process.env.OTHRYS_REQUIRE_HOOKS === '1' && !hooksBundled) {
-        throw new Error('This build has no hook program: hook-program/built is empty and cargo did not build one')
+        throw new Error('This build has no hook program: apps/hook/built is empty and cargo did not build one')
       }
 
       if (!hooksBundled) {

@@ -110,7 +110,7 @@ export function bundleHookProgram({
 }): boolean {
   const source = join(
     root,
-    'hook-program',
+    'apps/hook',
   )
   const folder = join(
     out,

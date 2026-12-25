@@ -42,8 +42,8 @@ jobs:
       - name: Take the hook program from the cache
         uses: actions/cache/restore@v4
         with:
-          path: hook-program/built
-          key: hook-program-${{ hashFiles('hook-program/src/**', 'hook-program/Cargo.toml', 'hook-program/Cargo.lock', 'hook-program/rust-toolchain.toml', '.github/workflows/hook-program.yml') }}
+          path: apps/hook/built
+          key: hook-program-${{ hashFiles('apps/hook/src/**', 'apps/hook/Cargo.toml', 'apps/hook/Cargo.lock', 'apps/hook/rust-toolchain.toml', '.github/workflows/hook-program.yml') }}
 
       - run: pnpm run build
         env:

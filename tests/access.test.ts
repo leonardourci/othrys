@@ -234,7 +234,7 @@ test(
 )
 
 test(
-  'an image outside the Titan\'s folder is never served, whether asked for through .. or through a linked copy folder',
+  'an image outside the Titan\'s folder and the documents is never served, whether asked for through .. or through a linked folder',
   async () => {
     const titan = await othrys.titan()
     const home = join(
@@ -289,10 +289,42 @@ test(
       ),
     )
 
-    const inside = await raw({ path: `/titan/${titan.id}/copies/app/logo.png?token=${token}` })
-    expect(inside.status).toBe(200)
+    const documents = join(
+      process.env.OTHRYS_HOME!,
+      'documents',
+    )
+    mkdirSync(
+      documents,
+      { recursive: true },
+    )
+    writeFileSync(
+      join(
+        documents,
+        'shot.png',
+      ),
+      image,
+    )
+    symlinkSync(
+      elsewhere,
+      join(
+        documents,
+        'linked',
+      ),
+    )
+
+    for (const inside of [
+      `/titan/${titan.id}/copies/app/logo.png?token=${token}`,
+      `/titan/${titan.id}/documents/shot.png?token=${token}`,
+    ]) {
+      expect(
+        (await raw({ path: inside })).status,
+        inside,
+      ).toBe(200)
+    }
 
     for (const outside of [
+      `/titan/${titan.id}/documents/../outside.png?token=${token}`,
+      `/titan/${titan.id}/documents/linked/secret.png?token=${token}`,
       `/titan/${titan.id}/copies/../../../outside.png?token=${token}`,
       `/titan/${titan.id}/copies/app/../../../../outside.png?token=${token}`,
       `/titan/${titan.id}/copies/linked/secret.png?token=${token}`,

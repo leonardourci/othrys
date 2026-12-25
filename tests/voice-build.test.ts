@@ -25,7 +25,7 @@ test(
 
     for (const folder of [
       'scripts/build',
-      'scripts/hook-program',
+      'scripts/hook',
       'scripts/voice',
     ]) {
       cpSync(
@@ -193,7 +193,7 @@ test(
       'voice-server/Cargo.toml',
       'voice-server/Cargo.lock',
       'apps/server/voice/protocol.ts',
-      '.github/workflows/voice-build.yml',
+      '.github/workflows/voice-programs.yml',
     ]) {
       const destination = join(
         root,

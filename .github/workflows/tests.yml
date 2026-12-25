@@ -98,9 +98,10 @@ jobs:
               path === 'package.json' ||
               path === 'pnpm-lock.yaml' ||
               path === '.github/workflows/voice-build.yml' ||
+              path === '.github/workflows/voice-programs.yml' ||
               path === '.github/workflows/tests.yml' ||
               path === '.github/workflows/release.yml')
-            const hooks = paths.some(path => path.startsWith('hook-program/') || path === '.github/workflows/hook-program.yml')
+            const hooks = paths.some(path => path.startsWith('apps/hook/') || path === '.github/workflows/hook-program.yml')
             console.log(selected.checks.includes('Lint, build and tests') + ' ' + voice + ' ' + hooks)
           " "$RUNNER_TEMP/paths")
           read -r wants_tests voice hooks <<< "$scope"
@@ -233,8 +234,8 @@ jobs:
         if: env.COVERED != 'true'
         uses: actions/cache/restore@v4
         with:
-          path: hook-program/built
-          key: hook-program-${{ hashFiles('hook-program/src/**', 'hook-program/Cargo.toml', 'hook-program/Cargo.lock', 'hook-program/rust-toolchain.toml', '.github/workflows/hook-program.yml') }}
+          path: apps/hook/built
+          key: hook-program-${{ hashFiles('apps/hook/src/**', 'apps/hook/Cargo.toml', 'apps/hook/Cargo.lock', 'apps/hook/rust-toolchain.toml', '.github/workflows/hook-program.yml') }}
 
       - name: Lint and build
         if: env.COVERED != 'true'
@@ -395,7 +396,7 @@ jobs:
         runner: [macos-15-intel, ubuntu-24.04, windows-2025]
     defaults:
       run:
-        working-directory: hook-program
+        working-directory: apps/hook
     steps:
       - uses: actions/checkout@v4
         with:
@@ -456,10 +457,10 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Record voice build inputs
         run: node --conditions=source scripts/voice/prepare.ts prepare
-      - name: Check voice program reuse
+      - name: Look up the voice programs
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node --conditions=source scripts/voice/prepare.ts reuse
+        run: node --conditions=source scripts/voice/prepare.ts missing
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy

@@ -162,9 +162,12 @@ export function createPauseControl({
   }) => {
     const restarted: string[] = []
 
-    for (const task of Object.keys(loadTitan({ titanId }).state.cards)) {
+    const interrupted = Object.values(loadTitan({ titanId }).state.cards)
+      .filter(card => card.id !== TITAN_CARD && card.interruptedWork)
+
+    for (const { id } of interrupted) {
       const state = loadTitan({ titanId }).state
-      const card = state.cards[task]!
+      const card = state.cards[id]!
       const work = card.interruptedWork
       const quotaWaiting = quotaOnly && accountWait({
         waits: state.accountWaits,
@@ -174,7 +177,7 @@ export function createPauseControl({
       const running = [...live.values()].some(entry => entry.task === card.id && entry.activity === 'working')
       const key = `${work?.id}:${card.id}`
 
-      if (card.id === TITAN_CARD || !work || quotaWaiting || quotaOnly && running
+      if (!work || quotaWaiting || quotaOnly && running
         || quotaOnly && (!work.id.startsWith('quota:') || quotaResumes.has(key)) || !mayRun({
         state,
         card,

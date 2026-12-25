@@ -52,7 +52,7 @@ jobs:
         if: steps.publisher.outputs.available == 'true'
         with:
           name: hook-program
-          path: hook-program/built
+          path: apps/hook/built
       - run: pnpm run build
         if: steps.publisher.outputs.available == 'true'
         env:
@@ -70,7 +70,7 @@ jobs:
           fi
       - name: Set up the hooks from the finished package
         if: steps.publisher.outputs.available == 'true'
-        run: node --conditions=source scripts/hook-program/check-package.ts server-build/*.tar.gz
+        run: node --conditions=source scripts/hook/check-package.ts server-build/*.tar.gz
       - uses: actions/upload-artifact@v4
         if: steps.publisher.outputs.available == 'true'
         with:

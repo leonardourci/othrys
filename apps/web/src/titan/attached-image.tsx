@@ -1,7 +1,8 @@
 import { Tooltip } from '#web-shared/ui/tooltip.tsx'
-import { memo, useEffect, useEffectEvent, useId, useRef, useState } from 'react'
+import { memo, useContext, useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ATTACHMENT_NAME, imageLine, imageType } from '#titan/images.ts'
+import { DocumentPlaceContext, documentFile } from './document-place.ts'
 import { ImageViewport } from './image-viewport.tsx'
 import { AttachmentCard } from './attachment-card.tsx'
 import { Dialog } from '#web-shared/ui/dialog.tsx'
@@ -15,6 +16,12 @@ const SHOW_IMAGE = 'Show image'
 function attachmentSource({ path }: { path: string }) {
   const served = /\/titans\/([a-z0-9][a-z0-9._-]{0,63})\/(attachments\/[^/]+|copies\/.+)$/.exec(path)
   const token = document.querySelector<HTMLMetaElement>('meta[name=othrys-token]')?.content
+
+  if (token && path.startsWith('documents/') && imageType({ path })) {
+    return `${path.split('/').map(encodeURIComponent)
+      .join('/')}?token=${encodeURIComponent(token)}`
+  }
+
   const route = served?.[2]
   const stored = route?.startsWith('attachments/') && ATTACHMENT_NAME.test(route.slice('attachments/'.length))
   const copied = route?.startsWith('copies/') && imageType({ path: route })
@@ -259,8 +266,13 @@ export function MessageImage({
   title?: string
 }) {
   const label = alt || 'Image'
+  const place = useContext(DocumentPlaceContext)
+  const path = documentFile({
+    place,
+    href: src,
+  }) ?? src
 
-  if (!attachmentSource({ path: src })) {
+  if (!attachmentSource({ path })) {
     return (
       <Tooltip asChild content={title}>
         <span className="message-image-fallback inline text-meta text-muted">Image unavailable: {label}</span>
@@ -268,5 +280,5 @@ export function MessageImage({
     )
   }
 
-  return <ImageChip path={src} label={label} />
+  return <ImageChip path={path} label={label} />
 }

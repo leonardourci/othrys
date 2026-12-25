@@ -116,7 +116,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: hook-program
-          path: hook-program/built
+          path: apps/hook/built
       - name: Build release app
         env:
           OTHRYS_REQUIRE_HOOKS: '1'
@@ -175,7 +175,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: hook-program
-          path: hook-program/built
+          path: apps/hook/built
       - name: Build release app
         env:
           OTHRYS_REQUIRE_HOOKS: '1'

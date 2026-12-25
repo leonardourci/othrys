@@ -1,9 +1,9 @@
 import js from '@eslint/js'
-import appShortcuts from './eslint/app-shortcuts.js'
-import itemNewline from './eslint/item-newline.js'
-import nativeUi from './eslint/native-ui.js'
-import objectParams from './eslint/object-params.js'
-import testDeterminism from './eslint/test-determinism.js'
+import appShortcuts from './scripts/eslint/app-shortcuts.js'
+import itemNewline from './scripts/eslint/item-newline.js'
+import nativeUi from './scripts/eslint/native-ui.js'
+import objectParams from './scripts/eslint/object-params.js'
+import testDeterminism from './scripts/eslint/test-determinism.js'
 import stylistic from '@stylistic/eslint-plugin'
 import globals from 'globals'
 import tseslint from 'typescript-eslint'
@@ -229,7 +229,6 @@ export default tseslint.config(
       'apps/desktop/**',
       'apps/mobile/**',
       'scripts/**',
-      'eslint/**',
       'tests/**',
       '*.js',
       '*.ts',
