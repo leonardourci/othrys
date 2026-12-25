@@ -60,6 +60,7 @@ fn process(id: libc::pid_t, ticks: TicksToNanoseconds) -> Option<Process> {
         own: time(used.ri_user_time + used.ri_system_time),
         ended_children: time(used.ri_child_user_time + used.ri_child_system_time),
         memory_bytes: used.ri_phys_footprint,
+        occupied_bytes: used.ri_resident_size.min(used.ri_phys_footprint),
     })
 }
 

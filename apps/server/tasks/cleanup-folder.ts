@@ -1,410 +1,478 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync } from 'node:fs'
-import { readdir, rename } from 'node:fs/promises'
+import { existsSync, lstatSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative } from 'node:path'
-import { processPaths } from '#core/process-paths.ts'
-import { anotherTaskUsesCopy } from '#projects/copy-pool.ts'
+import { log } from '#core/diagnostics.ts'
+import { programsInUse } from '#core/process-paths.ts'
 import { git } from '#projects/git.ts'
-import { othrysHome, within } from '#store/paths.ts'
+import { othrysHome, taskRuntimeDir } from '#store/paths.ts'
+import { replaceFile } from '#store/storage.ts'
+import { candidates, folderInUse, isClone, leftoversIn, linksTo, REMOVING, taskFolders, type Leftover, type TaskFolder } from './leftovers.ts'
+import type { Card } from './model.ts'
+import type { RunQuietly } from './run-quietly.ts'
+import { missingOnRemote } from './unsaved-work.ts'
 
-const PACKAGES = 'node_modules'
-const BUILDS = [
-  'dist',
-  'build',
-  'target',
-  'coverage',
-  '.next',
-  '.vite',
-  '.cache',
-  'DerivedData',
-]
-const LINKING_FOLDERS = [
-  'documents',
-  'memory',
-  'projects',
-  'titans',
-]
-const LINKING_FILES = [
-  '*.md',
-  '*.html',
-  'task.json',
-  'worker.log',
-]
-const REMOVING = /\.[a-f0-9-]{36}\.removing$/
-const KIB = 1024
-const OUTSIDE_GIT = 'fatal: not a git repository (or any'
-
-export type RunQuietly = ({
-  command,
-  args,
-}: {
-  command: string
-  args: string[]
-}) => Promise<string>
+const STARTED_FILE = 'cleanup-started'
+const ACTIVE_AGAIN = 'the task is active again'
 
 interface Cleaned {
   count: number
   bytes: number
   kept: string[]
+  later?: string
 }
 
-async function removableFolders({
-  root,
-  runQuietly,
-}: {
-  root: string
-  runQuietly: RunQuietly
-}): Promise<string[]> {
-  const builds = BUILDS.flatMap(name => [
-    '-o',
-    '-name',
-    name,
-  ]).slice(1)
-  const found = await runQuietly({
-    command: 'find',
-    args: [
-      root,
-      '-name',
-      '.git',
-      '-prune',
-      '-o',
-      '-type',
-      'd',
-      '(',
-      '-name',
-      PACKAGES,
-      '-prune',
-      '-print0',
-      '-o',
-      '(',
-      ...builds,
-      ')',
-      '-print0',
-      ')',
-    ],
-  })
-
-  return found.split('\0').filter(Boolean)
+interface Move {
+  from: string
+  checking: string
+  removing: string
 }
 
-async function linesLinkingTo({
-  task,
-  runQuietly,
-}: {
-  task: string
-  runQuietly: RunQuietly
-}): Promise<string> {
-  const folders = LINKING_FOLDERS.map(name => join(
-    othrysHome(),
-    name,
-  )).filter(existsSync)
+let moving = false
+
+const movePath = () => join(
+  othrysHome(),
+  'runtime',
+  'cleanup-move.json',
+)
+
+const exists = ({ path }: { path: string }) => lstatSync(
+  path,
+  { throwIfNoEntry: false },
+) !== undefined
+
+const forgetMove = () => rmSync(
+  movePath(),
+  { force: true },
+)
+
+function savedMove(): Move | undefined {
+  if (!existsSync(movePath())) {
+    return undefined
+  }
 
   try {
-    return await runQuietly({
-      command: 'grep',
-      args: [
-        '-rhF',
-        ...LINKING_FILES.map(name => `--include=${name}`),
-        '-e',
-        `/${task}/`,
-        ...folders,
-      ],
-    })
+    const move = JSON.parse(readFileSync(
+      movePath(),
+      'utf8',
+    )) as Move
+
+    return REMOVING.test(move.removing) ? move : undefined
   } catch (error) {
-    const noMatch = (error as { code?: unknown }).code === 1
+    log({
+      level: 'error',
+      operation: 'task.cleanup-restore',
+      file: movePath(),
+      error,
+    })
 
-    if (noMatch) {
-      return ''
-    }
-
-    throw error
+    return undefined
   }
 }
 
-function linked({
-  root,
-  path,
-  task,
-  lines,
-}: {
-  root: string
-  path: string
-  task: string
-  lines: string
-}): boolean {
-  const linksInside = lines.includes(`/${task}/${relative(
-    root,
-    path,
-  )}`)
-
-  if (linksInside || basename(path) === PACKAGES) {
-    return linksInside
+function putBack({ move }: { move: Move }): void {
+  if (exists({ path: move.from })) {
+    log({
+      level: 'error',
+      operation: 'task.cleanup-restore',
+      file: move.checking,
+      error: new Error('its old place is taken, so it stays beside it'),
+    })
+  } else {
+    renameSync(
+      move.checking,
+      move.from,
+    )
   }
 
-  const links = lines.matchAll(new RegExp(
-    `/${task}/([^\\s"'\`<>()\\[\\]]+)`,
-    'g',
-  ))
-
-  return [...links].some(([
-    , link,
-  ]) => within({
-    root: join(
-      root,
-      link.replace(
-        /[.,;:]+$/,
-        '',
-      ),
-    ),
-    path,
-  }))
+  forgetMove()
 }
 
-async function reasonToKeep({
-  root,
-  path,
-  task,
-  lines,
+export function putBackCutOffMove(): void {
+  const move = moving ? undefined : savedMove()
+
+  if (move && exists({ path: move.checking })) {
+    putBack({ move })
+  }
+}
+
+async function deleteAside({
+  move,
+  due,
   runQuietly,
 }: {
-  root: string
-  path: string
-  task: string
-  lines: string
+  move: Move
+  due(): boolean
   runQuietly: RunQuietly
-}): Promise<string | undefined> {
-  const packages = basename(path) === PACKAGES
-  // Lists tracked files and new files git does not ignore, so an empty list means nothing in the folder is work.
-  const work = await git({
-    cwd: dirname(path),
+}): Promise<boolean> {
+  const remove = () => runQuietly({
+    command: 'rm',
     args: [
-      'ls-files',
-      '--cached',
-      '--others',
-      '--exclude-standard',
-      '--',
-      basename(path),
+      '-rf',
+      move.removing,
     ],
-    // A repository around the Othrys home says nothing about the task's own files.
-    env: { GIT_CEILING_DIRECTORIES: dirname(root) },
   })
-  const outsideGit = !work.ok && work.err.startsWith(OUTSIDE_GIT)
+  const makeWritable = () => runQuietly({
+    command: 'chmod',
+    args: [
+      '-R',
+      'u+w',
+      move.removing,
+    ],
+  })
 
-  if (!work.ok && !outsideGit) {
-    return 'git cannot read its checkout'
+  try {
+    try {
+      await remove()
+    } catch {
+      await makeWritable()
+      await remove()
+    }
+  } catch (error) {
+    if (!due()) {
+      throw error
+    }
+
+    log({
+      level: 'error',
+      operation: 'task.cleanup-delete',
+      file: move.removing,
+      error,
+    })
   }
 
-  if (outsideGit && !packages) {
-    return 'no git checkout says it is a build'
-  }
+  forgetMove()
 
-  if (work.out) {
-    return 'git does not ignore it'
-  }
+  return !exists({ path: move.removing })
+}
 
-  if (linked({
-    root,
-    path,
-    task,
-    lines,
-  })) {
-    return 'a card or document links to it'
-  }
-
-  const resultFiles = packages ? [] : [
+async function changedSince({
+  path,
+  started,
+  runQuietly,
+}: {
+  path: string
+  started: string
+  runQuietly: RunQuietly
+}): Promise<boolean> {
+  // KEEP: the move touches only the folder's own entry, and packages share files with the pnpm store, whose links change on their own.
+  const changes = lstatSync(path).isDirectory() ? [
+    '-mindepth',
+    '1',
+    '(',
+    '-newer',
+    started,
     '-o',
-    '-name',
-    '*.log',
+    '-cnewer',
+    started,
+    '(',
+    '-type',
+    'd',
     '-o',
-    '-iname',
-    '*screenshot*',
+    '-links',
+    '1',
+    ')',
+    ')',
+  ] : [
+    '-newer',
+    started,
   ]
-  const result = await runQuietly({
+  const changed = await runQuietly({
     command: 'find',
     args: [
       path,
-      '(',
-      '-name',
-      '.git',
-      ...resultFiles,
-      ')',
+      ...changes,
       '-print',
       '-quit',
     ],
   })
 
-  return result ? 'it holds a checkout, log or screenshot' : undefined
+  return changed !== ''
 }
 
-const removeFolder = ({
-  path,
-  runQuietly,
-}: {
-  path: string
-  runQuietly: RunQuietly
-}) => runQuietly({
-  command: 'rm',
-  args: [
-    '-rf',
-    path,
-  ],
-})
-
-async function finishCutOffRemovals({
-  root,
-  runQuietly,
-  names,
+async function removeLeftover({
+  leftover,
+  started,
   due,
+  inUse,
+  runQuietly,
 }: {
-  root: string
-  runQuietly: RunQuietly
-  names: string[]
+  leftover: Leftover
+  started: string
   due(): boolean
-}): Promise<boolean> {
-  for (const name of names) {
-    if (REMOVING.test(name)) {
-      if (!due()) {
-        return false
-      }
+  inUse(): Promise<string | undefined>
+  runQuietly: RunQuietly
+}): Promise<string | undefined> {
+  const id = randomUUID()
+  const name = leftover.path.replace(
+    REMOVING,
+    '',
+  )
+  const move: Move = {
+    from: leftover.path,
+    checking: `${name}.${id}.checking`,
+    removing: `${name}.${id}.removing`,
+  }
+  replaceFile({
+    path: movePath(),
+    text: JSON.stringify(move),
+  })
+  renameSync(
+    move.from,
+    move.checking,
+  )
 
-      await removeFolder({
-        path: join(
-          root,
-          name,
-        ),
-        runQuietly,
-      })
+  let reason: string | undefined
+
+  try {
+    const changed = await changedSince({
+      path: move.checking,
+      started,
+      runQuietly,
+    })
+    reason = changed ? 'it changed while it was checked' : await inUse()
+  } catch (error) {
+    putBack({ move })
+
+    throw error
+  }
+
+  if (!due()) {
+    reason = ACTIVE_AGAIN
+  }
+
+  if (reason) {
+    putBack({ move })
+
+    return reason
+  }
+
+  renameSync(
+    move.checking,
+    move.removing,
+  )
+  const deleted = await deleteAside({
+    move,
+    due,
+    runQuietly,
+  })
+
+  return deleted ? undefined : 'it could not be deleted'
+}
+
+async function clonesStay({ leftover }: { leftover: Leftover }): Promise<string | undefined> {
+  for (const path of leftover.checkouts.filter(path => isClone({ path }))) {
+    const reason = await missingOnRemote({ path })
+
+    if (reason) {
+      return reason
     }
   }
 
-  return true
+  return undefined
 }
 
-export async function cleanFolder({
+async function worktreeRecords({ leftover }: { leftover: Leftover }): Promise<string[]> {
+  const records: string[] = []
+
+  for (const path of leftover.checkouts.filter(path => !isClone({ path }))) {
+    const record = await git({
+      cwd: path,
+      args: [
+        'rev-parse',
+        '--absolute-git-dir',
+      ],
+    })
+
+    if (record.ok && basename(dirname(record.out)) === 'worktrees') {
+      records.push(record.out)
+    }
+  }
+
+  return records
+}
+
+async function holdsSomething({
+  folder,
+  runQuietly,
+}: {
+  folder: TaskFolder
+  runQuietly: RunQuietly
+}): Promise<boolean> {
+  if (folder.temp) {
+    return true
+  }
+
+  return (await candidates({
+    folder,
+    runQuietly,
+  })).length > 0
+}
+
+async function clean({
   titanId,
-  task,
-  root,
+  card,
+  started,
   due,
   runQuietly,
 }: {
   titanId: string
-  task: string
-  root: string
+  card: Card
+  started: string
   due(): boolean
   runQuietly: RunQuietly
-}): Promise<Cleaned | { skipped: string }> {
-  const kept: string[] = []
-  const removed: string[] = []
-  let bytes = 0
-  const names = await readdir(root)
-  const folders = await removableFolders({
-    root,
-    runQuietly,
-  })
+}): Promise<Cleaned> {
+  const result: Cleaned = {
+    count: 0,
+    bytes: 0,
+    kept: [],
+  }
+  const cutOff = savedMove()
 
-  if (!folders.length && !names.some(name => REMOVING.test(name))) {
-    return {
-      count: 0,
-      bytes,
-      kept,
+  if (cutOff && exists({ path: cutOff.removing })) {
+    await deleteAside({
+      move: cutOff,
+      due,
+      runQuietly,
+    })
+  }
+
+  if (card.copy?.state === 'active') {
+    result.later = 'its copy is not settled yet'
+  }
+
+  const folders: TaskFolder[] = []
+
+  for (const folder of taskFolders({ card })) {
+    if (await holdsSomething({
+      folder,
+      runQuietly,
+    })) {
+      folders.push(folder)
     }
   }
 
-  if (anotherTaskUsesCopy({
-    titanId,
-    task,
-    path: root,
-  })) {
-    return { skipped: 'another task uses its folder' }
+  if (!folders.length) {
+    return result
   }
 
-  const runtimeFolder = join(
-    'runtime',
-    'tasks',
-    task,
+  writeFileSync(
+    started,
+    '',
   )
-
-  if ((await processPaths()).some(path => path.includes(runtimeFolder) || path.includes(root))) {
-    return { skipped: 'a running process uses its folder' }
-  }
-
-  const finishedRemovals = await finishCutOffRemovals({
-    root,
-    runQuietly,
-    names,
-    due,
-  })
-
-  if (!finishedRemovals) {
-    return { skipped: 'the task is active again' }
-  }
-
-  const lines = await linesLinkingTo({
-    task,
+  const links = await linksTo({
+    folders,
     runQuietly,
   })
 
-  for (const path of folders) {
-    const alreadyRemoved = removed.some(root => within({
-      root,
-      path,
-    }))
+  for (const folder of folders) {
+    const inUse = async () => folderInUse({
+      titanId,
+      task: card.id,
+      folder,
+      programs: await programsInUse(),
+    })
 
-    if (alreadyRemoved) {
+    const wholeInUse = await inUse()
+
+    if (wholeInUse) {
+      result.later = wholeInUse
       continue
     }
 
-    const reason = await reasonToKeep({
-      root,
-      path,
-      task,
-      lines,
+    const leftovers = await leftoversIn({
+      folder,
+      links,
       runQuietly,
     })
 
-    if (reason) {
-      kept.push(`${relative(
-        root,
-        path,
-      )}: ${reason}`)
-      continue
+    for (const leftover of leftovers) {
+      const name = join(
+        basename(folder.path),
+        relative(
+          folder.path,
+          leftover.path,
+        ),
+      )
+
+      const keep = leftover.keep ?? await clonesStay({ leftover })
+
+      if (keep) {
+        result.kept.push(`${name}: ${keep}`)
+        continue
+      }
+
+      const records = await worktreeRecords({ leftover })
+      const stayed = due() ? await removeLeftover({
+        leftover,
+        started,
+        due,
+        inUse,
+        runQuietly,
+      }) : ACTIVE_AGAIN
+
+      if (stayed === ACTIVE_AGAIN) {
+        result.later = stayed
+
+        return result
+      }
+
+      if (stayed) {
+        result.later = `${name}: ${stayed}`
+        continue
+      }
+
+      for (const record of records) {
+        rmSync(
+          record,
+          {
+            recursive: true,
+            force: true,
+          },
+        )
+      }
+
+      result.count++
+      result.bytes += leftover.bytes
     }
 
-    const size = await runQuietly({
-      command: 'du',
-      args: [
-        '-sk',
-        path,
-      ],
-    })
-
-    if (!due()) {
-      return { skipped: 'the task is active again' }
+    if (folder.temp && !readdirSync(folder.path).length) {
+      rmdirSync(folder.path)
     }
-
-    // A stop can cut the deletion off, and a half-deleted folder would look installed to a reopened task.
-    const removing = join(
-      root,
-      `${basename(path)}.${randomUUID()}.removing`,
-    )
-    await rename(
-      path,
-      removing,
-    )
-    await removeFolder({
-      path: removing,
-      runQuietly,
-    })
-    removed.push(path)
-    bytes += Number.parseInt(
-      size,
-      10,
-    ) * KIB
   }
 
-  return {
-    count: removed.length,
-    bytes,
-    kept,
+  return result
+}
+
+export async function cleanTask({
+  titanId,
+  card,
+  due,
+  runQuietly,
+}: {
+  titanId: string
+  card: Card
+  due(): boolean
+  runQuietly: RunQuietly
+}): Promise<Cleaned> {
+  const started = join(
+    taskRuntimeDir({ task: card.id }),
+    STARTED_FILE,
+  )
+  moving = true
+
+  try {
+    return await clean({
+      titanId,
+      card,
+      started,
+      due,
+      runQuietly,
+    })
+  } finally {
+    moving = false
+    rmSync(
+      started,
+      { force: true },
+    )
   }
 }

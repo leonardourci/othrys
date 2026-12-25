@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { ConfirmDialog } from '#web-shared/ui/confirm-dialog.tsx'
 import { RichText } from '#web-shared/ui/rich-text.tsx'

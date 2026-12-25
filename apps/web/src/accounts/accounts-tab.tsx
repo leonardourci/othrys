@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import type { PageAccount } from '#usage/usage.service.ts'
 import type { PlanWindow } from '#workers/provider.ts'
 import { RefreshButton } from '#web-shared/ui/refresh-button.tsx'
@@ -8,7 +8,7 @@ import { useTouch } from '#web-shared/screen.ts'
 import { ICON_SIZE } from '#web-shared/icons.tsx'
 import { Segmented } from '#web-shared/ui/segmented.tsx'
 import { AccountsAndLevels } from './accounts-and-levels.tsx'
-import { checksAgain, quotaTone, TONE_BAR, useQuotaWarning } from './account-status.tsx'
+import { checksAgain, PALE, quotaTone, showsLastNumbers, TONE_BAR, useQuotaWarning } from './account-status.tsx'
 import { useAccountReadings } from './use-account-readings.ts'
 import { useCachedList } from '#web-shared/cached-list.ts'
 import { SpentLists, type Spent } from './spent.tsx'
@@ -67,9 +67,11 @@ function PlanBar({ account }: { account: PageAccount }) {
 }
 
 function AccountPlan({ account }: { account: PageAccount }) {
+  const bar = <PlanBar account={account} />
+
   return (
     <>
-      <PlanBar account={account} />
+      {showsLastNumbers({ account }) ? <div className={PALE}>{bar}</div> : bar}
       {account.nextReadAt && <span className="usage-next-read text-meta text-muted">{checksAgain({ at: account.nextReadAt })}</span>}
     </>
   )

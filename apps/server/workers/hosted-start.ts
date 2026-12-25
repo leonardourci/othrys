@@ -2,7 +2,7 @@ import { requireMayRun } from '#pauses/gate.ts'
 import { nativeIdle } from './native-session.ts'
 import { taskChildren, taskController } from '#core/task-runtime.ts'
 import { inform } from '#core/command-notices.ts'
-import { decideReply } from './reply-rules.ts'
+import { decideReply, moveWaitingInputs } from './reply-rules.ts'
 import { requireHandoffAvailable } from './handoff-checkout.ts'
 import { realpathSync } from 'node:fs'
 import { BROWSER_TOOL, toolNames, writeTools } from './tools.ts'
@@ -17,7 +17,7 @@ import type { Presence } from './presence.ts'
 import type { HostedSession, Provider } from './provider.ts'
 import { mainAnswers, sessionCommand } from './session-seam.ts'
 import { DEFAULT_PROVIDER, PROVIDERS, harnessOf, knownProvider } from './providers.ts'
-import { sessionId, withoutInterrupted } from './session-attachments.ts'
+import { sessionId, withoutInterrupted, replacedSessionEventId } from './session-attachments.ts'
 import { decideSession } from './sessions.ts'
 import { freeTask } from './start.ts'
 import { titanEvent } from '#titan/titan.ts'
@@ -201,8 +201,8 @@ export function createWorkerStarts({
       ref,
     })
 
-    if (inputId && card.agent?.host === 'othrys') {
-      const queued = card.replies?.find(reply => reply.id === inputId && reply.state === 'queued' && reply.worker)
+    if (card.agent?.host === 'othrys') {
+      const queued = !inputId || card.replies?.some(reply => reply.id === inputId && reply.state === 'queued' && reply.worker)
       const current = sessionId({ agent: card.agent })
       const running = live.get(current)
       const busy = running && (running.activity === 'working' || !running.session
@@ -480,7 +480,7 @@ export function createWorkerStarts({
               task: null,
               meta: {
                 ...meta,
-                id: `${id}:detach`,
+                id: replacedSessionEventId({ start: id }),
               },
             }),
           })
@@ -618,6 +618,18 @@ export function createWorkerStarts({
               },
               meta,
             }),
+          })
+        }
+
+        if (replacement && !inputId && dispatch) {
+          moveWaitingInputs({
+            writer,
+            card: card.id,
+            agent: {
+              harness: dispatch.provider,
+              account: dispatch.account,
+            },
+            meta,
           })
         }
 

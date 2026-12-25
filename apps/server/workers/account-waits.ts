@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { othrysHome } from '#store/paths.ts'
 import { replaceFile } from '#store/storage.ts'
@@ -10,7 +10,7 @@ import { effectiveDispatch, loginFolder, type Account } from './dispatch-config.
 import { accountWait, quotaLimits, quotaLimitApplies, quotaModelFamily, type QuotaLimitWait, type AccountWait, type AccountProbe } from './quota-state.ts'
 
 interface AccountState {
-  text?: string
+  file?: string
   waits: Record<string, AccountWait>
   probes: Record<string, AccountProbe>
   listeners: Set<() => void>
@@ -18,6 +18,7 @@ interface AccountState {
 
 const homes = new Map<string, AccountState>()
 const MAX_TIMER_MS = 2_147_483_647
+const MISSING_FILE = 'missing'
 const accountsPath = () => join(
   othrysHome(),
   'accounts.json',
@@ -39,35 +40,35 @@ function accounts(): AccountState {
     )
   }
 
-  let text = '{}'
+  const file = fileVersion()
 
-  try {
-    text = readFileSync(
+  if (file !== current.file) {
+    const text = file === MISSING_FILE ? '{}' : readFileSync(
       accountsPath(),
       'utf8',
     )
-  } catch (error) {
-    if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
-      throw error
-    }
-  }
-
-  if (text !== current.text) {
-    const parsed = JSON.parse(text) as Record<string, AccountWait>
-    current.waits = parsed
-    current.text = text
+    current.waits = JSON.parse(text) as Record<string, AccountWait>
+    current.file = file
   }
 
   return current
 }
 
+function fileVersion(): string {
+  const stat = statSync(
+    accountsPath(),
+    { throwIfNoEntry: false },
+  )
+
+  return stat ? `${stat.ino}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}` : MISSING_FILE
+}
+
 function save({ current }: { current: AccountState }): void {
-  const text = `${JSON.stringify(current.waits)}\n`
   replaceFile({
     path: accountsPath(),
-    text,
+    text: `${JSON.stringify(current.waits)}\n`,
   })
-  current.text = text
+  current.file = fileVersion()
 
   for (const changed of current.listeners) {
     changed()
@@ -306,6 +307,22 @@ export function observeAccountReading({
       }
     }
   }
+}
+
+export function accountOut({
+  account,
+  model,
+}: {
+  account: string
+  model?: string
+}): boolean {
+  const wait = accountWait({
+    waits: accounts().waits,
+    account,
+    model,
+  })
+
+  return !!wait && (!wait.until || Date.parse(wait.until) > Date.now())
 }
 
 export function withAccountWaits({ state }: { state: TitanState }): TitanState {

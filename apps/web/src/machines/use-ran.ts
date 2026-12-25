@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import type { RanRow } from '#machines/model.ts'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import type { RangeId, Span } from './ranges.ts'
 import { useLastShown, usePages } from './use-pages.ts'
 
@@ -126,6 +126,8 @@ export function useRan({
     value: view,
     address,
     range,
+    back,
+    what: 'ran',
   })
 
   return {

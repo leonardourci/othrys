@@ -1,4 +1,4 @@
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import type { Harness } from '#workers/dispatch-config.ts'
 import { writeAccount } from './account-settings.tsx'
 import { useDispatchDocument, useTitanDispatch } from './heads-dispatch.ts'

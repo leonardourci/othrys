@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import { failureText } from '#web-accounts/account-row.tsx'
+import { receiveValue, useReceivedValue } from '#web-shared/cached-list.ts'
 import { MINUTE_MS, rangeOf, type RangeId, type Span } from './ranges.ts'
 
 const minuteNow = () => Math.floor(Date.now() / MINUTE_MS) * MINUTE_MS
@@ -187,14 +188,20 @@ export function useLastShown<T>({
   value,
   address,
   range,
+  back = 0,
+  what,
 }: {
   value?: T
   address: string
   range: RangeId
+  back?: number
+  what: string
 }): {
   value?: T
   pale: boolean
 } {
+  const key = `machine:${what}:${address}:${range}`
+  const newest = useReceivedValue<T>({ key })
   const [
     shown,
     setShown,
@@ -212,7 +219,28 @@ export function useLastShown<T>({
     })
   }
 
-  const last = shown?.address === address ? shown : undefined
+  useEffect(
+    () => {
+      if (value && back === 0) {
+        receiveValue({
+          key,
+          value,
+        })
+      }
+    },
+    [
+      back,
+      key,
+      value,
+    ],
+  )
+
+  const drawn = shown?.address === address ? shown : undefined
+  const opened = newest && {
+    range,
+    value: newest,
+  }
+  const last = drawn?.range === range ? drawn : opened ?? drawn
 
   return {
     value: value ?? last?.value,

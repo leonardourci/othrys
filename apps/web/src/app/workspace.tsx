@@ -1,8 +1,9 @@
 import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
-import { showTitan } from './titan-in-view.ts'
+import { showTitan } from '#web-titan/titan-in-view.ts'
 import { useSessionView, sessionViewKey } from './session-view.ts'
 import { useWorkspaceViewport } from './workspace-viewport.tsx'
 import { afterTaskLayout, afterSteadyLayout } from '#web-tasks/scroll-task.ts'
+import { editsTask } from '#web-tasks/task-view.ts'
 import { phoneLayout } from '#web-shared/card-sizing.ts'
 import { ProjectTasks } from '#web-tasks/project-tasks.tsx'
 import { ProfileSurface } from './profile-surface.tsx'
@@ -56,12 +57,12 @@ import { FloatingCards, useBackClosesCard, useFloatingPlaces } from '#web-tasks/
 import { TaskReferencesProvider } from '#web-tasks/task-reference.tsx'
 import { useTaskReferences } from '#web-tasks/task-references.ts'
 import { useCallback,useDeferredValue,useEffect,useLayoutEffect,useMemo,useRef,useState } from 'react'
-import { useTitan } from './connection.ts'
-import { useTitanEdits } from './titan-edits.ts'
+import { useTitan } from '#web-connection/connection.ts'
+import { useTitanEdits } from '#web-titan/titan-edits.ts'
 import { SortGroup, movedOrder, type SortMove } from '#web-shared/ui/sortable.tsx'
-import { PolisBar, titanWaiting } from './polis-bar.tsx'
+import { PolisBar, titanWaiting } from '#web-poleis/polis-bar.tsx'
 import { polisAnchor } from '#web-poleis/polis-section.tsx'
-import { OtherTitanMenu } from './titan-menu.tsx'
+import { OtherTitanMenu } from '#web-titan/titan-menu.tsx'
 import { shortcutLabel } from '#web-shared/shortcuts.ts'
 import { SortableMenuItem } from '#web-shared/ui/sortable-chip.tsx'
 import { useTouch } from '#web-shared/screen.ts'
@@ -73,7 +74,7 @@ import { WaitingCount } from '#web-shared/ui/waiting-count.tsx'
 import { Panel } from './panel.tsx'
 import { titanViews,openingView,restoreView,usePersistView } from './restore.ts'
 import { titanTitle } from './view.ts'
-import { WhatsNew } from '#web-whats-new/whats-new.tsx'
+import { WhatsNew } from '#web-changelog/whats-new.tsx'
 import { askForUpgradeCheck } from '#web-upgrade/check-upgrade.ts'
 
 const NAV_SHORTCUT_LABEL = shortcutLabel({ id: 'hide-nav' })
@@ -1057,13 +1058,21 @@ export function TitanView({
   }
 
   const ready = loaded || titan.creating
-  const preparedBehindPage = useDeferredValue(
+  const preparedWhenQuiet = useDeferredValue(
     ready,
     false,
   )
-  const workspaceReady = ready && (!covered || preparedBehindPage)
+  const inView = active && !covered
+
+  const holdsOpenForm = () => creatingTask !== null || editsTask({
+    titanId: navigation.titanId,
+    tasks: Object.keys(state.cards),
+  })
+
+  // A click elsewhere saves an open form, so the form has to stand there before the first click.
+  const workspaceReady = ready && (inView || preparedWhenQuiet || holdsOpenForm())
   const paused = Boolean(state.pause)
-  const canStop = active && ready && !covered
+  const canStop = inView && ready
   const {
     question: stopQuestion,
     ...stopEverything
@@ -1135,7 +1144,6 @@ export function TitanView({
           titan={shownTitan}
           waiting={titanNeedsYou}
           sheet={navSheet}
-          connected={connected}
           offline={offline}
           news={(
             <WhatsNew

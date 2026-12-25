@@ -47,6 +47,7 @@ export function createServerTick({
   followDelay,
   queueDelay,
   spoolDelay = SPOOL_BATCH_MS,
+  cleanupDelay,
   reminderScheduler,
   runWorker,
   triedResends,
@@ -63,6 +64,7 @@ export function createServerTick({
   followDelay: number
   queueDelay: number
   spoolDelay?: number
+  cleanupDelay?: number
   reminderScheduler: ReminderScheduler
   runWorker: ServerWorkers['runWorker']
   triedResends: ServerWorkers['triedResends']
@@ -502,6 +504,7 @@ export function createServerTick({
     state,
     changed: kick,
     closing,
+    firstPassDelay: cleanupDelay,
   })
 
   return {

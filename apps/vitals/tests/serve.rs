@@ -468,12 +468,73 @@ fn only_programs_on_this_computer_say_what_runs_here() {
         [json, "Origin: https://page.example"],
     ] {
         assert_eq!(vitals.ask("POST /v1/runs", &headers, body).0, 403);
+        let job = r#"{"id":"1","name":"Taken over","pid":1}"#;
+        assert_eq!(vitals.ask("POST /v1/line", &headers, job).0, 403);
     }
+    assert_eq!(vitals.get("/v1/line")["waiting"], json!([]));
+    assert_eq!(vitals.get("/v1/line")["running"], json!([]));
     let answer = vitals.get("/v1/runs");
     assert_eq!(answer["runs"], json!([]));
     let (status, _) = vitals.ask("GET /v1/runs", &["Host: homelab.tail1234.ts.net"], "");
     assert_eq!(status, 200);
     assert_eq!(vitals.ask("POST /v1/runs", &[json], body).0, 200);
+}
+
+#[test]
+fn another_computer_may_change_the_line_but_add_nothing_to_it() {
+    let vitals = Vitals::serving();
+    let json = "Content-Type: application/json";
+    let pid = std::process::id();
+    for id in ["1", "2", "3"] {
+        let job = json!({ "id": id, "name": "Build", "pid": pid, "memoryBytes": 1_u64 << 60 });
+        let (status, _) = vitals.ask("POST /v1/line", &[json], &job.to_string());
+        assert_eq!(status, 200);
+    }
+    let change = r#"{"id":"3","action":"moveBefore","before":"2"}"#;
+    let page = [json, "Origin: https://page.example"];
+    assert_eq!(vitals.ask("PUT /v1/line", &page, change).0, 403);
+    let tailnet = [json, "Host: homelab.tail1234.ts.net"];
+    let (status, line) = vitals.ask("PUT /v1/line", &tailnet, change);
+    assert_eq!((status, &line["waiting"][0]["id"]), (200, &json!("3")));
+    let gone = r#"{"id":"9","action":"toFront"}"#;
+    assert_eq!(vitals.ask("PUT /v1/line", &[json], gone).0, 404);
+    let wrong = r#"{"id":"3","action":"run"}"#;
+    assert_eq!(vitals.ask("PUT /v1/line", &[json], wrong).0, 400);
+    let log = vitals.log();
+    let moved = log.iter().find(|line| line["action"] == "move_before");
+    let moved = moved.unwrap();
+    assert_eq!(
+        (&moved["name"], &moved["correlationId"]),
+        (&json!("another_computer"), &json!("3"))
+    );
+}
+
+#[test]
+fn a_list_of_runs_can_be_asked_for_in_pages() {
+    let vitals = Vitals::serving();
+    let json = "Content-Type: application/json";
+    for id in ["first", "second & last"] {
+        let body = json!({ "id": id, "name": id }).to_string();
+        assert_eq!(vitals.ask("POST /v1/runs", &[json], &body).0, 200);
+    }
+    assert_eq!(vitals.get("/v1/runs")["older"], Value::Null);
+    let newest = vitals.get("/v1/runs?limit=1");
+    assert_eq!(newest["runs"].as_array().unwrap().len(), 1);
+    assert_eq!(newest["runs"][0]["id"], "second & last");
+
+    let older = newest["older"].as_str().unwrap();
+    let encoded: String = form_urlencoded::byte_serialize(older.as_bytes()).collect();
+    let next = vitals.get(&format!("/v1/runs?limit=1&before={encoded}"));
+    assert_eq!(next["runs"][0]["id"], "first");
+    assert_eq!(next["older"], Value::Null);
+    let args = ["runs", "--limit", "1", "--before", older, "--json"];
+    let printed: Value = serde_json::from_slice(&vitals.run(&args).stdout).unwrap();
+    assert_eq!(printed["runs"], next["runs"]);
+
+    for wrong in ["limit=0", "limit=1001", "before=yesterday"] {
+        let path = format!("GET /v1/runs?{wrong}");
+        assert_eq!(vitals.ask(&path, &[], "").0, 400, "{wrong}");
+    }
 }
 
 fn same_shape(recorded: &Value, given: &Value, place: &str) {

@@ -1,6 +1,6 @@
 import type { Card } from '#tasks/model.ts'
 import { accountLabel } from '#workers/account-choice.ts'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import { Disclosure } from '#web-shared/ui/disclosure.tsx'
 import { TooltipPanel, TooltipSection } from '#web-shared/ui/tooltip.tsx'
 import { useTitanDispatch } from '#web-accounts/heads-dispatch.ts'

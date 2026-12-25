@@ -1,4 +1,4 @@
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import type { AgentConfig } from '#workers/model.ts'
 import { DEFAULT_HARNESS } from '#workers/providers.ts'
 import { TITAN_CARD } from '#titan/identity.ts'

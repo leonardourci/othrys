@@ -1,4 +1,4 @@
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import type { Harness } from '#workers/dispatch-config.ts'
 import type { HelperSetting, Settings } from '#settings/model.ts'
 import { useTitanDispatch } from './heads-dispatch.ts'

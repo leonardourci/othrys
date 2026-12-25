@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import type { MemoryFile } from '#memory/files.ts'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Button, Textarea } from '#web-shared/ui/controls.tsx'
 import { Dialog } from '#web-shared/ui/dialog.tsx'

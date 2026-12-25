@@ -18,7 +18,7 @@ import { CardShell, CardContent, CardHeading, CardPanel, CardSection } from './c
 import { TaskEditor, type TaskDraft } from './task-editor.tsx'
 import type { ObservedStatus } from './observed-status.ts'
 import { clickTogglesCard } from './card-click.ts'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import { cardState } from './view.ts'
 import { currentState, neverStarted } from '#tasks/card-status.ts'
 import { waitingCardInput } from '#workers/model.ts'

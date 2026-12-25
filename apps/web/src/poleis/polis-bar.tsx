@@ -13,8 +13,8 @@ import { WaitingCount } from '#web-shared/ui/waiting-count.tsx'
 import { TitanNameEditor, type TitanIdentity } from '#web-titan/titan-title.tsx'
 import { polisTone } from './polis-looks.tsx'
 import { lastTitanIn, useRememberLastTitan } from './polis-last-titan.ts'
-import { TitanMenu, type TitanMenuPlace } from './titan-menu.tsx'
-import { titanTitle } from './view.ts'
+import { TitanMenu, type TitanMenuPlace } from '#web-titan/titan-menu.tsx'
+import { titanTitle } from '#web-app/view.ts'
 
 const FIT = {
   othersFolded: 1,
@@ -649,7 +649,7 @@ export function PolisBar({
         />
       ))}
       {hidden.length > 0 && <MorePoleis groups={hidden} navigation={navigation} />}
-      {create}
+      {titans.length > 0 && create}
       {place && menuTitan && (
         <TitanMenu
           titan={menuTitan}

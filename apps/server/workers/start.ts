@@ -1,4 +1,4 @@
-import { requireMayRun } from '#pauses/gate.ts'
+import { requireMayRun, runBlocker } from '#pauses/gate.ts'
 import { inform } from '#core/command-notices.ts'
 import { requireHandoffAvailable } from './handoff-checkout.ts'
 import { taskLease } from '#routine-helper/leases.ts'
@@ -24,7 +24,7 @@ import { loadTitan } from '#core/store.ts'
 import { withWriter } from '#core/writer.ts'
 import type { Output } from '#core/cli-support.ts'
 import { applyDecision } from '#core/decision.ts'
-import { taskPrompt } from './worker-brief.ts'
+import { previousSessionNote, taskPrompt } from './worker-brief.ts'
 import { namedProjectCommand, startCommand } from './start-command.ts'
 import { decideQueue } from './queue-decisions.ts'
 import { sendReply } from './reply.ts'
@@ -457,12 +457,19 @@ export async function startTask({
     ref: task,
   })
 
-  requireMayRun({
+  const currentRun = {
     state,
     card,
     account: replacement ? null : card.agent?.account ?? null,
     model: override?.model,
-  })
+  }
+  const choosesAgent = Boolean(level || harness || override?.account || override?.model)
+  const leavesSpentAccount = how === 'othrys' && choosesAgent
+    && runBlocker(currentRun)?.account !== undefined
+
+  if (!leavesSpentAccount) {
+    requireMayRun(currentRun)
+  }
 
   requireHandoffAvailable({
     titanId,
@@ -486,6 +493,18 @@ export async function startTask({
   }
 
   const worker = card.sessionIds?.[0]
+
+  if (worker && leavesSpentAccount) {
+    replacement = worker
+    given ??= card.folder
+    prompt = [
+      previousSessionNote({
+        titanId,
+        card,
+      }),
+      prompt,
+    ].filter(Boolean).join('\n\n')
+  }
 
   if (worker && !replacement) {
     requireLiveTask({

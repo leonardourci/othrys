@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { machineName, type MachineReading } from '#machines/model.ts'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import { ICON_SIZE } from '#web-shared/icons.tsx'
 import { ChipButton, ChipList } from '#web-shared/ui/chip.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
@@ -14,7 +14,7 @@ import { dayText, isLong, MINUTE_MS, momentText, MONTH_MS, tookText, type RangeI
 import { diskGb, isHot, reachText, systemText } from './readings.ts'
 import type { RowActions } from './row-details.tsx'
 import { useHistory, type HistoryView } from './use-history.ts'
-import type { ShownMachine } from './use-machines.ts'
+import type { NoteWatched, ShownMachine } from './use-machines.ts'
 import { useRan } from './use-ran.ts'
 
 const CHART_POINTS = 300
@@ -116,6 +116,7 @@ function MachineTimeline({
   reading,
   startAt,
   range,
+  noteWatched,
   rowActions,
 }: {
   command: Command
@@ -123,6 +124,7 @@ function MachineTimeline({
   startAt?: number
   reading: MachineReading
   range: RangeId
+  noteWatched: NoteWatched
   rowActions: RowActions
 }) {
   const [
@@ -153,6 +155,7 @@ function MachineTimeline({
     range,
     points: CHART_POINTS,
     back,
+    noteWatched,
   })
   const {
     ran,
@@ -248,6 +251,7 @@ export function MachinePage({
   startAt,
   range,
   setRange,
+  noteWatched,
   rowActions,
   renamed,
   removed,
@@ -257,6 +261,7 @@ export function MachinePage({
   startAt?: number
   range: RangeId
   setRange({ range }: { range: RangeId }): void
+  noteWatched: NoteWatched
   rowActions: RowActions
   renamed(): Promise<void>
   removed(): Promise<void>
@@ -291,6 +296,7 @@ export function MachinePage({
           reading={reading}
           startAt={startAt}
           range={range}
+          noteWatched={noteWatched}
           rowActions={rowActions}
         />
       ) : <p className="py-4 text-muted">{machine.state === 'asking' ? 'Asking this machine…' : 'This machine does not answer.'}</p>}
