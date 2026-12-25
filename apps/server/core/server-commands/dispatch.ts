@@ -213,6 +213,11 @@ export function createServerCommands({
         }
       }
 
+      // The page sends an unanswered command again, so the next server runs what this closing one cannot.
+      if (closed()) {
+        return
+      }
+
       send({
         ws,
         message: {
