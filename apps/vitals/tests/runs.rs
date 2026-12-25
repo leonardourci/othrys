@@ -301,22 +301,19 @@ fn the_last_runs_of_a_name_are_the_newest_three_that_were_measured() {
     };
     assert_eq!(last("2026-12-24"), ["3", "2", "1"]);
     assert_eq!(last("2027-01-08"), [""; 0]);
+}
 
-    let over_midnight = Told {
-        id: "6".to_owned(),
-        name: Some("Tests".to_owned()),
-        pid: Some(SHELL),
-        start: Some(time("00:00:00") - TimeDelta::hours(1)),
-        ..Told::default()
-    };
+#[test]
+fn a_run_over_midnight_is_one_of_the_last_runs_and_not_two() {
+    let mut computer = Computer::new();
     let all = || vec![process(SHELL, 1, 5, 10)];
-    computer.tell("10:10:00", over_midnight, all()).unwrap();
-    let ended = Told {
-        id: "6".to_owned(),
-        ..end(0)
+    let over_midnight = Told {
+        start: Some(time("00:00:00") - TimeDelta::hours(1)),
+        ..build()
     };
-    computer.tell("10:11:00", ended, all()).unwrap();
-    let last = last_named(&computer.home(), "Tests", time("11:00:00").date_naive());
-    let ids: Vec<String> = last.into_iter().map(|run| run.id).collect();
-    assert_eq!(ids, ["6", "3", "2"]);
+    computer.tell("10:00:00", over_midnight, all()).unwrap();
+    computer.tell("10:01:00", end(0), all()).unwrap();
+    let today = time("11:00:00").date_naive();
+    let last = last_named(&computer.home(), "Android build", today);
+    assert_eq!(last.len(), 1);
 }
