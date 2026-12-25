@@ -64,7 +64,7 @@ pub fn run(home: Home, port: u16) -> io::Result<()> {
         }
     };
     let sensors = Sensors::open();
-    let mut watch = Watch::default();
+    let mut watch = Watch::new(reading::home_disk);
     for sample in crate::two_samples(&sensors) {
         watch.add(sample, &home);
     }

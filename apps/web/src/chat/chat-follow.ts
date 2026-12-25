@@ -26,6 +26,7 @@ export function createChatFollow({ changed }: { changed({ away }: { away: boolea
     stop: () => follow({ on: false }),
     resume: () => follow({ on: true }),
     movedUp,
+    lastTop: () => lastTop,
     recordTop({ top }: { top: number }) {
       lastTop = top
     },

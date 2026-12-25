@@ -1,5 +1,5 @@
 import { closeSync, openSync, readdirSync, readSync, statSync } from 'node:fs'
-import { extname, join, relative, sep } from 'node:path'
+import { basename, extname, join, relative, sep } from 'node:path'
 import { parseDocument } from 'yaml'
 import { othrysHome } from '#store/paths.ts'
 import { documentsDir, TEMPLATE_NAME } from './folder.ts'
@@ -135,6 +135,18 @@ function headOf({
   )
 
   return head
+}
+
+export function titleOf({ path }: { path: string }): string {
+  const {
+    size,
+    mtimeMs,
+  } = statSync(path)
+
+  return headOf({
+    path,
+    key: `${size}:${mtimeMs}`,
+  }).title ?? basename(path)
 }
 
 const isDocument = ({ name }: { name: string }) =>

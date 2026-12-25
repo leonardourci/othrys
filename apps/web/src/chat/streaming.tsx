@@ -3,7 +3,7 @@ import { motionDuration, REDUCED_MOTION } from '#web-shared/motion.ts'
 import { noteFrame } from '#web-app/log.ts'
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type RefObject } from 'react'
 import { shownImageNames } from '#titan/images.ts'
-import { ChatPlaceContext } from './chat-pictures.ts'
+import { ChatPlaceContext } from './home-route.ts'
 import { Markdown, MarkdownBlocks } from './markdown.tsx'
 import { markdown } from './markdown-text.ts'
 import {

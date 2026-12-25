@@ -1,5 +1,4 @@
-import { DOCUMENTS } from '#documents/files.ts'
-import { readDocument, saveDocument } from '#documents/list.ts'
+import { isDocumentFile, readDocument, saveDocument } from '#documents/list.ts'
 import { readMemory, saveMemory } from '#memory/files.ts'
 import { TitanError } from '#store/errors.ts'
 import type { CommandRequest } from './dispatch.ts'
@@ -9,7 +8,8 @@ export function memoryCommand({
   id,
   args,
   send,
-}: Omit<CommandRequest, 'fail'>) {
+  titanId,
+}: Omit<CommandRequest, 'fail'> & { titanId: string }) {
   const [
     action,
     file,
@@ -29,7 +29,7 @@ export function memoryCommand({
   const [
     read,
     save,
-  ] = file.startsWith(DOCUMENTS) ? [
+  ] = isDocumentFile({ file }) ? [
     readDocument,
     saveDocument,
   ] : [
@@ -37,8 +37,13 @@ export function memoryCommand({
     saveMemory,
   ]
 
+  const opened = {
+    file,
+    titanId,
+  }
+
   if (saving) {
-    if (read({ file }) !== base) {
+    if (read(opened) !== base) {
       throw new TitanError({
         message: `${file} changed since you opened it`,
         code: 'REVISION_CONFLICT',
@@ -46,7 +51,7 @@ export function memoryCommand({
     }
 
     save({
-      file,
+      ...opened,
       text,
     })
   }
@@ -56,7 +61,7 @@ export function memoryCommand({
     message: {
       type: 'receipt',
       id,
-      text: saving ? text : read({ file }),
+      text: saving ? text : read(opened),
     },
   })
 }

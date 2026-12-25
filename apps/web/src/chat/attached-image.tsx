@@ -3,7 +3,7 @@ import { memo, useContext, useEffect, useEffectEvent, useId, useRef, useState } 
 import { createPortal } from 'react-dom'
 import { ATTACHMENT_NAME, imageLine, imageType } from '#titan/images.ts'
 import { pictureRoute } from './chat-pictures.ts'
-import { DocumentPlaceContext, documentFile } from './document-place.ts'
+import { DocumentPlaceContext, documentFile, isInDocuments } from './document-place.ts'
 import { homeFileSource } from './home-file-source.ts'
 import { ImageViewport } from './image-viewport.tsx'
 import { AttachmentCard } from './attachment-card.tsx'
@@ -18,7 +18,8 @@ function attachmentSource({ path }: { path: string }) {
   const served = /\/titans\/([a-z0-9][a-z0-9._-]{0,63})\/(attachments\/[^/]+|copies\/.+)$/.exec(path)
   const token = document.querySelector<HTMLMetaElement>('meta[name=othrys-token]')?.content
 
-  const inHome = pictureRoute({ path })
+  const besideDocument = isInDocuments({ file: path }) && imageType({ path })
+  const inHome = besideDocument ? path : pictureRoute({ path })
 
   if (token && inHome) {
     return homeFileSource({ route: inHome })

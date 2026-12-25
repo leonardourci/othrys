@@ -41,6 +41,8 @@ Instructions always show in full. Worker chat uses the same Composer as Titan ch
 
 A chat shows a picture where its path is written: a file of the home's `documents/` folder in every chat, written in full, from `~` or as `documents/<name>.png`, and a file of the task's own `documents/` or `pictures/` folder in that task's chat. A paragraph that holds only pictures shows them in place of their paths; a sentence keeps their words or file names and shows them below. The height of a picture is known before it loads: that of a 16 to 10 picture as wide as the message, or as half of it for two in a row. The picture stands at the left in its own shape, two stand side by side where they fit, below each other on a phone, and a press opens it large. A path without a file, of another type or over the size limit stays text; the page looks for the file once more after four seconds, when the text comes into view again and when the connection is back.
 
+The path of a document, a `.md` or `.html` file in the same folders except a task's `pictures/`, is a link in a chat, also in a table, a list or backticks. It reads as the document's title, or as its words when it is written as a Markdown link, and opens the document in the same window as Settings does. A path without a document stays text.
+
 Direct worker starts and switches (task `task-9115947a`, included here by owner direction):
 
 - Sending from a task without a worker starts it directly in its normal repository copy. Titan learns through its normal since-last-turn notes, without a coordination turn. A message sent while that worker is still starting goes to it, whatever agent the message names, so one start never becomes two workers (#724).

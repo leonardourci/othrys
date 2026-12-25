@@ -38,7 +38,8 @@
   },
   "disk": {
     "totalBytes": 994610155520,
-    "usedBytes": 780971494848
+    "usedBytes": 780971494848,
+    "nearlyFullSince": null
   },
   "battery": {
     "percent": 100,
