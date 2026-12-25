@@ -10,6 +10,13 @@ const MESSAGE_BOX = '.composer-text'
 const OWN_ESCAPE = 'dialog, [popover], [role=menu], [role=listbox]'
 const CARD_ENTRY = 'floatingCard'
 
+export function plainEscape({ event }: { event: KeyboardEvent }): boolean {
+  const modified = event.shiftKey || event.altKey || event.ctrlKey || event.metaKey
+  const owned = event.target instanceof Element && !!event.target.closest(OWN_ESCAPE)
+
+  return event.key === 'Escape' && !event.defaultPrevented && !event.isComposing && !modified && !owned
+}
+
 const Layer = createContext<HTMLElement | null>(null)
 
 const placesInWindow = ({ width }: { width: number }) => {
@@ -155,11 +162,7 @@ export function FloatingCards({
       window.addEventListener(
         'keydown',
         (event: KeyboardEvent) => {
-          const modified = event.shiftKey || event.altKey || event.ctrlKey || event.metaKey
-          const owned = event.target instanceof Element && !!event.target.closest(OWN_ESCAPE)
-          const ignored = event.defaultPrevented || event.isComposing || modified || owned
-
-          if (event.key !== 'Escape' || ignored || !layer.querySelector(FLOATING_CARD)) {
+          if (!plainEscape({ event }) || !layer.querySelector(FLOATING_CARD)) {
             return
           }
 
@@ -191,13 +194,21 @@ export function FloatingCards({
   )
 }
 
+const DRAWING_SHELL = 'fixed inset-x-0 top-topbar-height bottom-0 max-phone:top-0'
+const CARD_BESIDE_DRAWING = 'flex h-full w-floating-card flex-none border-l border-line [&>.card]:rounded-none [&>.card]:border-0'
+const CHAT_OVER_DRAWING = 'max-phone:absolute max-phone:inset-x-0 max-phone:bottom-0 max-phone:h-3/4 max-phone:w-full max-phone:border-t max-phone:border-l-0 max-phone:bg-surface max-phone:shadow-dialog max-phone:[&>.card]:pt-2.25'
+
 export function FloatingCard({
   id,
   title,
+  drawing,
+  chatShown = false,
   children,
 }: {
   id: string
   title: string
+  drawing?: ReactNode
+  chatShown?: boolean
   children: ReactNode
 }) {
   const layer = useContext(Layer)
@@ -211,9 +222,10 @@ export function FloatingCard({
       role="dialog"
       aria-label={title}
       data-floating-card={id}
-      className="pointer-events-auto flex h-full w-floating-card min-w-0 flex-none rounded-card bg-surface shadow-dialog max-phone:w-full max-phone:rounded-none"
+      className={`pointer-events-auto flex min-w-0 flex-none bg-surface ${drawing ? DRAWING_SHELL : 'h-full w-floating-card rounded-card shadow-dialog max-phone:w-full max-phone:rounded-none'}`}
     >
-      {children}
+      {drawing}
+      <div className={drawing ? `${CARD_BESIDE_DRAWING} ${CHAT_OVER_DRAWING} ${chatShown ? '' : 'max-phone:hidden'}` : 'contents'}>{children}</div>
     </div>,
     layer,
   )
