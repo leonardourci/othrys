@@ -48,6 +48,10 @@ export function useCardUpdates({
   })
   const readingOlder = useRef(false)
   const [
+    loadingMissed,
+    setLoadingMissed,
+  ] = useState(false)
+  const [
     loadingOlder,
     setLoadingOlder,
   ] = useState(false)
@@ -161,6 +165,7 @@ export function useCardUpdates({
 
           while (!cancelled && page.older !== undefined && newestHeld !== undefined
             && (page.events.at(-1)?.seq ?? 0) > newestHeld) {
+            setLoadingMissed(true)
             const older = await read({ before: page.older })
             page = {
               events: [
@@ -188,6 +193,7 @@ export function useCardUpdates({
         } finally {
           if (!cancelled) {
             setLoading(false)
+            setLoadingMissed(false)
           }
         }
       }
@@ -214,7 +220,7 @@ export function useCardUpdates({
 
   return {
     list,
-    loading: (loading && !list) || loadingOlder,
+    loading: (loading && !list) || loadingMissed || loadingOlder,
     error: error ?? olderError,
     loadOlder,
     retry: () => {

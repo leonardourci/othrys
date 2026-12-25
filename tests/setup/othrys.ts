@@ -330,6 +330,7 @@ export interface OthrysOptions {
   stopGrace?: number
   probeTimeout?: number
   taskFilesRecheckMs?: number
+  heatCheckMs?: number
   build?: string
   keepHelperOff?: boolean
 }
@@ -351,6 +352,7 @@ export async function startOthrys({
   stopGrace,
   probeTimeout,
   taskFilesRecheckMs,
+  heatCheckMs,
   build,
   keepHelperOff = true,
 }: OthrysOptions = {}) {
@@ -411,6 +413,7 @@ export async function startOthrys({
       stopGrace,
       probeTimeout,
       taskFilesRecheckMs,
+      heatCheckMs,
       build,
       keepHelperOff,
     })

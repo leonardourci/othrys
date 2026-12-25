@@ -4,6 +4,7 @@ import { inform } from '#core/command-notices.ts'
 import type { Meta } from '#core/command-meta.ts'
 import { titanExists } from '#core/store.ts'
 import { withWriter } from '#core/writer.ts'
+import { DEFAULT_POLIS } from '#memory/owner-polis.ts'
 import { titanProjects } from '#settings/overlay.ts'
 import { titanEvent } from '#titan/titan.ts'
 import type { ProjectSettings, SettingsDocument } from '#settings/file.ts'
@@ -85,7 +86,9 @@ export function attachProject({
     repo: path,
     titans: [],
   }
-  const others = project.titans.filter(id => id !== titanId)
+  const polisOf = ({ id }: { id: string }) => document.titans[id]?.polis ?? DEFAULT_POLIS
+  const polis = polisOf({ id: titanId })
+  const others = project.titans.filter(id => id !== titanId && polisOf({ id }) === polis)
 
   if (!project.titans.includes(titanId) && others.length) {
     inform({

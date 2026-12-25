@@ -180,6 +180,30 @@ test(
     expect(shared).not.toContain('Part of a drawing')
     expect(shared).not.toContain('Copy in a drawing')
 
+    editSettings({
+      change: ({ document }) => {
+        document.projects['Shared App'] = {
+          titans: [],
+          poleis: [
+            'mine',
+            'theirs',
+          ],
+        }
+      },
+    })
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        delete document.projects['Shared App']
+      },
+    }))
+    const ofBoth = write({
+      file: 'belongs/both.md',
+      content: '---\ntitle: For both\nproject: Shared App\ndate: 2026-10-30\n---\n',
+    })
+    expect(await titles({ polis: 'mine' })).toContain('For both')
+    expect(await titles({ polis: 'theirs' })).toContain('For both')
+    rmSync(ofBoth)
+
     const longAgo = new Date('2026-01-01T00:00:00.000Z')
     utimesSync(
       dirname(named),

@@ -53,6 +53,12 @@ export interface Machine {
 const reachOf = ({ address }: { address: string }): Machine['reach'] =>
   URL.parse(address)?.hostname.endsWith(TAILNET_NAME) ? 'tailscale' : 'address'
 
+export const machineName = ({
+  address,
+  reading,
+}: Pick<Machine, 'address' | 'reading'>) => reading?.name ?? reading?.computer
+  ?? URL.parse(address)?.hostname ?? address
+
 export const machinesIn = ({ settings }: { settings: MachinesSettings }): Machine[] => [
   {
     address: settings.here || HERE,
@@ -103,4 +109,18 @@ export interface MachineHistory {
     first: string | null
   }
   since: string | null
+}
+
+export interface RanRow {
+  id: string
+  title: string
+  opens?: {
+    titan: string
+    task?: string
+  }
+  ms: number
+  spans: {
+    from: string
+    to: string
+  }[]
 }

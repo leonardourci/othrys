@@ -6,6 +6,7 @@ import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { useFakeClock } from '../setup/clock.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
+import { forgetQuota } from '../setup/quota.ts'
 import { nextFrames, openTitan } from './page.ts'
 
 let app: Othrys
@@ -151,7 +152,7 @@ test(
             server.onMessage(message => {
               const { id } = JSON.parse(String(message)) as { id?: string }
 
-              const formCompletionRead = id !== undefined && postSaveReads.indexOf(id) > 0
+              const formCompletionRead = id !== undefined && postSaveReads.includes(id)
 
               if (formCompletionRead) {
                 held.push(() => socket.send(message))
@@ -220,6 +221,13 @@ test(
     }
 
     await row.waitFor({ state: 'detached' })
+    // KEEP: a second save would be sent only after the held read is answered; the sign-in command of a reopened form is answered after anything already sent.
+    await usage.getByRole(
+      'button',
+      { name: 'Add account' },
+    ).click()
+    await row.getByLabel('Home folder').fill(folder)
+    await row.getByText(`CLAUDE_CONFIG_DIR=${folder} claude auth login`).waitFor()
     expect(saves).toBe(1)
     expect(await added()).toHaveLength(1)
   },
@@ -551,10 +559,13 @@ test(
       limited,
       new Date(new Date(now).getTime() + minutes * 60_000).toISOString(),
     )
-    onTestFinished(() => rmSync(
-      limited,
-      { force: true },
-    ))
+    onTestFinished(async () => {
+      rmSync(
+        limited,
+        { force: true },
+      )
+      await forgetQuota()
+    })
     limitUntil({ minutes: 1 })
     const page = await openTitan({
       port: app.port(),

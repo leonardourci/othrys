@@ -27,6 +27,7 @@ export interface HomePage {
   memory: MemoryFile[]
   accounts: PageAccounts
   dispatch: PageDispatchDocument
+  hotMachines: string[]
   scopes: Record<string, TitanPage>
 }
 
