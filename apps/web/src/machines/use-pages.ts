@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Command } from '#web-app/connection.ts'
-import { failureText } from '#web-models/account-row.tsx'
+import { failureText } from '#web-accounts/account-row.tsx'
 import { MINUTE_MS, rangeOf, type RangeId, type Span } from './ranges.ts'
 
 const minuteNow = () => Math.floor(Date.now() / MINUTE_MS) * MINUTE_MS
