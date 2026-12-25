@@ -1,14 +1,43 @@
 export const COMMENTS_HEADING = '## Comments on your reply from '
 export const COMMENT_HEADING = '### Comment '
+const DRAWING_HEADING = '## Comments on your drawing '
+const DRAWING_LINE = /^## Comments on your drawing "(.*)", version (\d+)$/
+const PLACE_LINE = /^- (\d+): `(.+)`$/
 export const MESSAGE_SECTION = '## Message\n'
 const COMMENT_LINE = new RegExp(`^${COMMENT_HEADING}\\d+$`)
 const ESCAPED_LINE = /^(\s*)\\([>#])/
+
+export interface SentPlace {
+  title: string
+  version: number
+  selector?: string
+}
 
 interface SentComment {
   text: string
   quote: string
   words: string
+  drawing?: SentPlace
 }
+
+export const drawingSection = ({
+  title,
+  version,
+  selectors,
+}: {
+  title: string
+  version: number
+  selectors: string[]
+}) => [
+  `${DRAWING_HEADING}"${title}", version ${version}`,
+  `Places in the page:\n${selectors.map((
+    selector,
+    index,
+  ) => `- ${index + 1}: \`${selector}\``).join('\n')}`,
+].join('\n\n')
+
+export const commentsOnDrawing = ({ text }: { text: string }) =>
+  text.split('\n').some(line => DRAWING_LINE.test(line))
 
 const oneLine = ({ lines }: { lines: string[] }) => lines.join(' ')
   .replace(
@@ -42,18 +71,54 @@ const wordsOf = ({ lines }: { lines: string[] }) => oneLine({
   )),
 })
 
-function commentLines({ text }: { text: string }): string[][] {
-  const comments: string[][] = []
+function sentSections({ text }: { text: string }): {
+  lines: string[]
+  drawing?: SentPlace
+}[] {
+  const comments: {
+    lines: string[]
+    drawing?: SentPlace
+  }[] = []
   let comment: string[] | undefined
+  let drawing: SentPlace | undefined
+  let places = new Map<string, string>()
 
   for (const line of text.split('\n')) {
-    if (line.startsWith(COMMENTS_HEADING)) {
+    const [
+      , title,
+      version,
+    ] = DRAWING_LINE.exec(line) ?? []
+
+    if (title !== undefined || line.startsWith(COMMENTS_HEADING)) {
       comment = undefined
+      places = new Map()
+      drawing = title === undefined ? undefined : {
+        title,
+        version: Number(version),
+      }
     } else if (COMMENT_LINE.test(line)) {
       comment = []
-      comments.push(comment)
+      comments.push({
+        lines: comment,
+        drawing: drawing && {
+          ...drawing,
+          selector: places.get(line.slice(COMMENT_HEADING.length)),
+        },
+      })
+    } else if (comment) {
+      comment.push(line)
     } else {
-      comment?.push(line)
+      const [
+        , number,
+        selector,
+      ] = PLACE_LINE.exec(line) ?? []
+
+      if (number && selector) {
+        places.set(
+          number,
+          selector,
+        )
+      }
     }
   }
 
@@ -64,7 +129,7 @@ export function sentComments({ text }: { text: string }): {
   comments: [SentComment, ...SentComment[]]
   message: string
 } | undefined {
-  if (!text.startsWith(COMMENTS_HEADING)) {
+  if (!text.startsWith(COMMENTS_HEADING) && !text.startsWith(DRAWING_HEADING)) {
     return undefined
   }
 
@@ -72,12 +137,16 @@ export function sentComments({ text }: { text: string }): {
   const [
     first,
     ...others
-  ] = commentLines({
+  ] = sentSections({
     text: messageAt < 0 ? text : text.slice(
       0,
       messageAt,
     ),
-  }).map(lines => ({
+  }).map(({
+    lines,
+    drawing,
+  }) => ({
+    drawing,
     text: lines.join('\n').trim(),
     quote: quoteWithoutParagraph({ lines }),
     words: wordsOf({ lines }),

@@ -1,3 +1,4 @@
+import { commentsOnDrawing } from '#titan/comment-message.ts'
 import { mayRun, runBlocker } from '#pauses/gate.ts'
 import { changePause } from '#pauses/change.ts'
 import { inform } from '#core/command-notices.ts'
@@ -265,6 +266,8 @@ export async function queueCardInput({
         })
       }
 
+      const answersTitan = card.needsYou?.audience === 'owner' && ownerActor({ actor: meta.actor })
+        && commentsOnDrawing({ text })
       const selectedAgent = leavesAccount ? agent : waitingAgent ?? agent
       applyDecision({
         writer,
@@ -280,6 +283,7 @@ export async function queueCardInput({
               agent: selectedAgent,
               ...(afterTurn ? { afterTurn } : {}),
             },
+            ...(answersTitan ? { answersTitan } : {}),
           },
           meta: {
             ...meta,

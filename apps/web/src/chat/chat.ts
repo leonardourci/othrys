@@ -1,4 +1,4 @@
-import { COMMENT_HEADING, COMMENTS_HEADING, MESSAGE_SECTION, sentComments } from '#titan/comment-message.ts'
+import { COMMENT_HEADING, COMMENTS_HEADING, drawingSection, MESSAGE_SECTION, sentComments } from '#titan/comment-message.ts'
 import { messageLookupCommand } from '#titan/message-reference.ts'
 import { taskMention } from '#titan/mentions.ts'
 import type { TitanStatus } from '#titan/model.ts'
@@ -243,8 +243,12 @@ export function commentReply({
     })
     const reference = first.reference ? `${MESSAGE_REFERENCE}${first.reference}\n` : ''
     const lookup = command ? `\n\n${reference}${SURROUNDING_MESSAGES}\`${command}\`` : ''
+    const heading = first.drawing ? drawingSection({
+      ...first.drawing,
+      selectors: items.map(({ drawing }) => drawing?.selector ?? ''),
+    }) : `${COMMENTS_HEADING}${first.at ?? first.messageId}${lookup}`
 
-    return `${COMMENTS_HEADING}${first.at ?? first.messageId}${lookup}\n\n${items.map((
+    return `${heading}\n\n${items.map((
       comment,
       index,
     ) => quotedComment({
@@ -292,7 +296,17 @@ export function commentReplySummary({ text }: { text: string }) {
   return {
     line: `${comments.length} ${noun}: "${cutComment({ text: comments[0].words })}"`,
     parts: [
-      ...comments.map(comment => comment.text),
+      ...comments.map((
+        comment,
+        index,
+      ) => {
+        const { drawing } = comment
+        const before = comments[index - 1]?.drawing
+        const sameAsBefore = drawing?.title === before?.title
+          && drawing?.version === before?.version
+
+        return drawing && !sameAsBefore ? `*${drawing.title}, version ${drawing.version}*\n\n${comment.text}` : comment.text
+      }),
       message,
     ].filter(Boolean),
   }
