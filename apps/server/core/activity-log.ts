@@ -48,7 +48,7 @@ export interface ActivityLog {
 export const isTurnRecord = ({ event }: { event: TitanEvent }) =>
   event.type === 'session.observed' && durableEvent({ event })
 
-// Asked for every task at every read of events: `join` would check the whole path again each time.
+// KEEP: asked for every task at every read of events: `join` would check the whole path again each time.
 export const activityPath = ({ dir }: { dir: string }) => `${dir}/${ACTIVITY_FILE}`
 
 export function turnSession({
