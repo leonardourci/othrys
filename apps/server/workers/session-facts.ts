@@ -1,3 +1,4 @@
+import { stopCause, type StopCause } from './activity.ts'
 import { keysWhere } from '#core/draft.ts'
 import { statSync } from 'node:fs'
 import { decided } from '#core/decision.ts'
@@ -74,16 +75,19 @@ function sessionActivity({
   activity,
   at,
   seq,
+  cause,
 }: {
-  target: Pick<Card, 'activity' | 'sessionActivity' | 'workingSince' | 'turnStartedAt' | 'turnEndedSeq' | 'turnEndedAt' | 'stoppedAt'>
+  target: Pick<Card, 'activity' | 'sessionActivity' | 'workingSince' | 'turnStartedAt' | 'turnEndedSeq' | 'turnEndedAt' | 'stopCause' | 'stoppedAt'>
   activity: string
   at: string
   seq: number
+  cause?: StopCause
 }): void {
   target.activity = activity
 
   if (activity === 'working') {
     delete target.turnEndedAt
+    delete target.stopCause
 
     if (target.sessionActivity !== 'working' || !target.workingSince) {
       target.workingSince = at
@@ -96,6 +100,8 @@ function sessionActivity({
     }
 
     delete target.workingSince
+
+    target.stopCause ??= cause
   }
 
   if (activity === 'ended') {
@@ -500,6 +506,11 @@ export function applySessionFacts({
       activity: fields.activity,
       at: event.at,
       seq: event.seq,
+      cause: stopCause({
+        id: event.id,
+        actor: event.actor,
+        activity: fields.activity,
+      }),
     })
     session.activityObservedAt = activityAt
 

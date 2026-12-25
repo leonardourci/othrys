@@ -123,6 +123,7 @@ async function hostRequestUnlocked({
     case 'cancel':
     case 'stop':
       return host.stop({
+        actor,
         cancel: body.action === 'cancel' ? field({
           body,
           name: 'message',
