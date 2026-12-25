@@ -37,10 +37,13 @@ pub fn run(wanted: Wanted) -> io::Result<i32> {
         ..Told::default()
     };
     let is_kept = tell(wanted.port, &started);
-    let outcome = Command::new(program).args(args).spawn().and_then(|child| {
-        signals::leave_to(&child);
-        child.wait()
-    });
+    let outcome = Command::new(program)
+        .args(args)
+        .spawn()
+        .and_then(|mut child| {
+            signals::leave_to(&child);
+            child.wait()
+        });
     let code = outcome.as_ref().map_or(NOT_STARTED, exit_code);
     if is_kept {
         let ended = Told {
