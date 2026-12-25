@@ -292,14 +292,36 @@ function completeDocument({ value }: { value: unknown }): SettingsDocument {
   return document
 }
 
+// Settings that are gone; a file written before still holds them.
+const RETIRED_GLOBAL_KEYS = new Set(['lastMessageOnCards'])
+
+function withoutRetiredSettings({ value }: { value: unknown }): unknown {
+  if (value === null || typeof value !== 'object' || !('global' in value)) {
+    return value
+  }
+
+  const { global } = value
+
+  if (global === null || typeof global !== 'object' || Array.isArray(global)) {
+    return value
+  }
+
+  return {
+    ...value,
+    global: Object.fromEntries(Object.entries(global)
+      .filter(([key]) => !RETIRED_GLOBAL_KEYS.has(key))),
+  }
+}
+
 function examineDocument({ value }: { value: unknown }): {
   document?: SettingsDocument
   issues: SettingIssue[]
 } {
+  const current = withoutRetiredSettings({ value })
   const issues = [
     ...schemaIssues({
       schema: SETTINGS_SCHEMA,
-      value,
+      value: current,
       path: [],
     }),
   ]
@@ -308,7 +330,7 @@ function examineDocument({ value }: { value: unknown }): {
     return { issues }
   }
 
-  const document = completeDocument({ value })
+  const document = completeDocument({ value: current })
 
   return {
     document,

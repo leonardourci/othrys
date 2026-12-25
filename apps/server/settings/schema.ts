@@ -259,10 +259,6 @@ const RAW_GLOBAL_SCHEMA = {
       'global.thinkingDetails',
     ],
   }),
-  lastMessageOnCards: bool({
-    description: 'Show each worker’s latest message at the bottom of its card.',
-    default: DEFAULT_SETTINGS.lastMessageOnCards,
-  }),
   toolDetails: {
     ...bool({
       description: 'Open tool rows so their input and output show without a click.',
