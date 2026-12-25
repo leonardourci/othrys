@@ -67,9 +67,11 @@ function PlanBar({ account }: { account: PageAccount }) {
 }
 
 function AccountPlan({ account }: { account: PageAccount }) {
+  const bar = <PlanBar account={account} />
+
   return (
     <>
-      {showsLastNumbers({ account }) ? <div className={PALE}><PlanBar account={account} /></div> : <PlanBar account={account} />}
+      {showsLastNumbers({ account }) ? <div className={PALE}>{bar}</div> : bar}
       {account.nextReadAt && <span className="usage-next-read text-meta text-muted">{checksAgain({ at: account.nextReadAt })}</span>}
     </>
   )
