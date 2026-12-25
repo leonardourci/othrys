@@ -280,7 +280,7 @@ export async function fakeVitals({
       state,
       celsius,
       hotSince = null,
-    }: Omit<Heat, 'limitCelsius' | 'hotSince'> & { hotSince?: string }) => {
+    }: Omit<Heat, 'limitCelsius' | 'hotSince'> & { hotSince?: string | null }) => {
       heat = {
         state,
         celsius,
