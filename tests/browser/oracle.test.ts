@@ -68,6 +68,8 @@ test(
     release()
     await nothingFound.first().waitFor()
     await search.fill('')
+    await nothingFound.first().waitFor({ state: 'hidden' })
+    expect(await nothingFound.count()).toBe(0)
     await page.keyboard.press('Escape')
 
     await titan.owner({
