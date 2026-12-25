@@ -21,6 +21,7 @@ struct Computer {
     now: DateTime<Utc>,
     pids: Vec<u32>,
     using: HashMap<String, Using>,
+    cpu: HashMap<u32, Duration>,
     cores_in_use: f64,
     memory_in_use: u64,
 }
@@ -53,6 +54,7 @@ impl Computer {
             now: "2026-12-25T10:00:00Z".parse().unwrap(),
             pids: Vec::new(),
             using: HashMap::new(),
+            cpu: HashMap::new(),
             cores_in_use: 2.0,
             memory_in_use: 8,
         }
@@ -90,11 +92,15 @@ impl Computer {
     }
 
     fn look(&mut self) {
+        for (id, using) in &self.using {
+            let cpu = self.cpu.entry(unknown(id).pid).or_default();
+            *cpu += Duration::from_secs(5).mul_f64(using.cores);
+        }
         let processes = self.pids.iter().map(|id| Process {
             id: *id,
             parent: 1,
             started: 1,
-            cpu: Duration::ZERO,
+            cpu: self.cpu.get(id).copied().unwrap_or_default(),
             memory_bytes: 0,
         });
         let processes = Processes::of(processes.collect());
@@ -240,6 +246,43 @@ fn a_small_job_passes_a_large_one_but_not_for_ever() {
 }
 
 #[test]
+fn many_that_could_start_at_once_do_not_pass_a_large_job_together() {
+    let mut computer = Computer::new();
+    computer.ask(unknown("alone"));
+    computer.ask(asked("large", 1.0, 28));
+    for id in ["1", "2", "3", "4", "5", "6", "7"] {
+        computer.ask(asked(id, 0.1, 1));
+    }
+    computer.memory_in_use = 10;
+    computer.end("alone");
+    assert_eq!(computer.running(), ["1", "2", "3", "4", "5"]);
+    assert_eq!(computer.waiting(), ["large", "6", "7"]);
+}
+
+#[test]
+fn a_job_whose_process_cannot_be_seen_keeps_its_place_and_its_time() {
+    let mut computer = Computer::new();
+    computer.cores_in_use = 15.0;
+    computer.ask(asked("a", 4.0, 1));
+    for _ in 0..TEN_MINUTES {
+        computer.kill("a");
+        let again = Asked {
+            position: Some(1),
+            ..asked("a", 4.0, 1)
+        };
+        computer.ask(again);
+        computer.kill("a");
+        computer.look();
+    }
+    let said: Vec<String> = computer
+        .log()
+        .into_iter()
+        .map(|[action, ..]| action)
+        .collect();
+    assert_eq!(said, ["wait", "start"]);
+}
+
+#[test]
 fn a_job_nobody_knows_takes_its_turn_alone() {
     let mut computer = Computer::new();
     computer.ask(asked("a", 1.0, 1));
@@ -326,6 +369,11 @@ fn a_job_that_hangs_keeps_no_room_until_it_works_again() {
     assert!(computer
         .log()
         .contains(&["idle", "", "hangs"].map(str::to_owned)));
+
+    computer.cpu.clear();
+    computer.looks(1);
+    let losing_a_child_is_work = ["works_again", "", "hangs"].map(str::to_owned);
+    assert!(computer.log().contains(&losing_a_child_is_work));
 
     computer.uses("hangs", 3.0, 2);
     computer.looks(1);
@@ -421,6 +469,9 @@ fn a_restart_keeps_the_order_and_what_was_promised() {
     computer.ask(asked("a", 4.0, 20));
     computer.ask(asked("b", 4.0, 20));
     computer.ask(asked("c", 4.0, 20));
+    computer.look();
+    let saved = fs::read_to_string(computer.folder.path().join("line.json")).unwrap();
+    assert!(!saved.contains(r#""process":null"#), "{saved}");
     computer.line = WaitingLine::open(&computer.home());
     computer.looks(3);
     assert_eq!(computer.running(), ["a"]);
@@ -433,7 +484,7 @@ fn a_damaged_line_is_built_again_in_the_old_order() {
     fs::write(computer.folder.path().join("line.json"), "[{\"job\":").unwrap();
     computer.line = WaitingLine::open(&computer.home());
     assert_eq!(computer.log()[0][0], "read");
-    for (id, position) in [("c", 3), ("a", 1), ("d", 4), ("b", 2)] {
+    for (id, position) in [("c", 3), ("a", 1), ("c", 2), ("d", 4), ("b", 2)] {
         let back = Asked {
             position: Some(position),
             ..asked(id, 4.0, 20)
