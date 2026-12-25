@@ -404,6 +404,11 @@ test(
   'words find every document of the polis by title, Titan, project, date and text, in any order, without accents and written together, titles first',
   async () => {
     const { mine } = await inPoleis()
+    editSettings({
+      change: ({ document }) => {
+        document.titans[mine.id]!.name = 'Atalanta'
+      },
+    })
 
     for (let index = 0; index < MORE_THAN_A_PAGE; index++) {
       write({
@@ -488,7 +493,7 @@ test(
     expect(friend!.excerpt!.text).toContain('asked & got none')
 
     expect(await titles({ query: 'silva jobboard 2026-10-21 bring' })).toEqual(['Bring a friend'])
-    expect(await titles({ query: `${mine.id} costs` })).toEqual(['Prices'])
+    expect(await titles({ query: 'atalanta costs' })).toEqual(['Prices'])
     expect(await titles({ query: 'concealed' })).toEqual([])
     expect(await titles({ query: 'hidden.example' })).toEqual([])
     expect(await titles({ query: 'printer zeppelin' })).toEqual([])
