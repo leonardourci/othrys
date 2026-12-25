@@ -1,4 +1,5 @@
 /* eslint-disable */
+import { Session } from 'node:inspector/promises'
 import { beforeAll, expect, test } from 'vitest'
 import { heldTitan } from '#core/store.ts'
 import { nativeHome } from '#core/native-home.ts'
@@ -37,6 +38,7 @@ test('twenty agents at work in an old Titan', async () => {
   const page = await titan.page()
   await page.send({ name: 'thread', args: [TITAN_CARD] } as never)
   await new Promise(r => setTimeout(r, 3000))
+  const spy = new Session(); spy.connect(); await spy.post('Profiler.enable'); await spy.post('Profiler.setSamplingInterval', { interval: 1000 }); await spy.post('Profiler.start')
   const gaps: number[] = []; let last = performance.now(); const begin = last
   const beat = setInterval(() => { const now = performance.now(); if (now - last > 35) gaps.push(now - last - 10); last = now }, 10)
   const cpu = process.cpuUsage(); let sent = 0; const waits: number[] = []
@@ -56,5 +58,15 @@ test('twenty agents at work in an old Titan', async () => {
   say('messages sent', sent, 'in s', (wall / 1000).toFixed(1), 'processor s', ((used.user + used.system) / 1e6).toFixed(1))
   say('stops over 50 ms', over(50).length, 'together s', sum(over(50)), 'over 100 ms', over(100).length, 'together s', sum(over(100)), 'longest ms', gaps.slice(0, 5).map(g => g.toFixed(0)).join(' '))
   say('sending a message ms: median', waits[waits.length >> 1]!.toFixed(0), 'slowest', waits.at(-1)!.toFixed(0))
+  const { profile } = await spy.post('Profiler.stop'); spy.disconnect()
+  const nodes = new Map(profile.nodes.map(n => [n.id, n])), up = new Map<number, number>(); profile.nodes.forEach(n => n.children?.forEach(c => up.set(c, n.id)))
+  const name = (id: number) => { const f = nodes.get(id)!.callFrame; return `${f.functionName || '(anonymous)'} ${f.url.split('/').pop()}:${f.lineNumber + 1}` }
+  const self = new Map<string, number>(), total = new Map<string, number>()
+  // Samples in a row without an idle one are one stretch of work; long stretches are the stops.
+  let stretch: [number, number][] = [], length = 0
+  const close = () => { if (length > 50_000) for (const [id, d] of stretch) { self.set(name(id), (self.get(name(id)) ?? 0) + d); const seen = new Set<string>(); for (let q: number | undefined = id; q; q = up.get(q)) { const n = name(q); if (!seen.has(n)) { seen.add(n); total.set(n, (total.get(n) ?? 0) + d) } } } stretch = []; length = 0 }
+  profile.samples!.forEach((id, i) => { const d = profile.timeDeltas![i]!; if (/^\((idle|program)\)/.test(name(id))) close(); else { stretch.push([id, d]); length += d } }); close()
+  const show = (m: Map<string, number>, k: number) => [...m].filter(([n]) => !/node:|node_modules/.test(n)).sort((a, b) => b[1] - a[1]).slice(0, k).forEach(([n, d]) => say('  ', (d / 1000).toFixed(0), n))
+  say('SELF ms in stretches over 50 ms'); show(self, 25); say('TOTAL'); show(total, 45)
   page.close()
 }, 600000)
