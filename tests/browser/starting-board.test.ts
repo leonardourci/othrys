@@ -363,3 +363,58 @@ test(
     expect(await page.locator('html').getAttribute('data-others-drawn')).toBe('false')
   },
 )
+
+test(
+  'the top bar has its gift from the first picture, and its + only with the Titans it stands behind',
+  async () => {
+    const titan = await app.titan()
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      engine: 'chromium',
+      beforeLoad: async ({ page }) => {
+        await page.addInitScript(() => {
+          const inBar = ({ selector }: { selector: string }) =>
+            document.querySelector(`header ${selector}`) !== null
+          const observer = new MutationObserver(() => {
+            const { dataset } = document.documentElement
+
+            if (inBar({ selector: '[aria-label="Usage"]' }) && !inBar({ selector: '.whats-new' })) {
+              dataset.giftLate = 'true'
+            }
+
+            if (inBar({ selector: '[aria-label="New Titan or polis"]' }) && !inBar({ selector: '.polis-badge' })) {
+              dataset.createEarly = 'true'
+            }
+          })
+          observer.observe(
+            document,
+            {
+              childList: true,
+              subtree: true,
+            },
+          )
+        })
+      },
+    })
+    const bar = page.getByRole(
+      'banner',
+      { name: 'Othrys navigation' },
+    )
+    await page.locator('[data-titan-workspace][data-active=true][data-connected=true]').waitFor()
+
+    for (const name of [
+      /^What's new/,
+      'New Titan or polis',
+    ]) {
+      await bar.getByRole(
+        'button',
+        { name },
+      ).waitFor()
+    }
+
+    const root = page.locator('html')
+    expect.soft(await root.getAttribute('data-gift-late')).toBe(null)
+    expect.soft(await root.getAttribute('data-create-early')).toBe(null)
+  },
+)

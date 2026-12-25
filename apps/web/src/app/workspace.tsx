@@ -1136,7 +1136,6 @@ export function TitanView({
           titan={shownTitan}
           waiting={titanNeedsYou}
           sheet={navSheet}
-          connected={connected}
           offline={offline}
           news={(
             <WhatsNew
