@@ -6,11 +6,11 @@ mod macos;
 mod windows;
 
 #[cfg(target_os = "linux")]
-use linux::all;
+use linux::{all, one, written_bytes};
 #[cfg(target_os = "macos")]
-use macos::all;
+use macos::{all, one, written_bytes};
 #[cfg(windows)]
-use windows::all;
+use windows::{all, one, written_bytes};
 
 use std::{
     collections::{HashMap, HashSet},
@@ -35,6 +35,21 @@ impl Process {
     pub fn cpu(&self) -> Duration {
         self.own + self.ended_children
     }
+}
+
+pub struct Used {
+    pub cpu: Duration,
+    pub memory_bytes: u64,
+    pub written_bytes: Option<u64>,
+}
+
+pub fn used_by(id: u32) -> Option<Used> {
+    let process = one(id)?;
+    Some(Used {
+        cpu: process.own,
+        memory_bytes: process.memory_bytes,
+        written_bytes: written_bytes(id),
+    })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

@@ -162,6 +162,10 @@ fn old_hour(at: &str, minutes: usize, in_use: f64, hot_minutes: usize) -> Point 
             hot_minutes: Some(hot_minutes),
         },
         memory: None,
+        disk: Some(Space {
+            total_bytes: 500 * GIGABYTE,
+            used_bytes: minutes as u64 * GIGABYTE,
+        }),
     }
 }
 
@@ -210,4 +214,22 @@ fn an_hour_that_was_watched_for_less_counts_for_less() {
     let answer = points::of(saved, time("16:00:00"), time("18:00:00"), 1);
     assert_eq!(answer.points[0].cores.in_use, 2.0);
     assert_eq!(answer.points[0].minutes, 80);
+}
+
+#[test]
+fn a_disk_shows_its_last_state_and_not_an_average() {
+    let mut without_a_disk = old_hour("17:30:00", 60, 1.0, 0);
+    without_a_disk.disk = None;
+    let saved = Saved {
+        hours: vec![
+            old_hour("16:00:00", 60, 1.0, 0),
+            old_hour("17:00:00", 20, 1.0, 0),
+            without_a_disk,
+        ],
+        minutes: std::iter::empty(),
+    };
+    let answer = points::of(saved, time("16:00:00"), time("18:00:00"), 1);
+    let disk = answer.points[0].disk.unwrap();
+    assert_eq!(disk.used_bytes, 20 * GIGABYTE);
+    assert_eq!(disk.total_bytes, 500 * GIGABYTE);
 }
