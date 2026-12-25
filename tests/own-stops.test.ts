@@ -27,6 +27,7 @@ case "$1" in
   new-session) for mark; do :; done; printf %s "$mark" > ${scratch}/mark ;;
   list-panes) cat ${scratch}/panes ;;
   list-sessions) cat ${scratch}/sessions ;;
+  kill-session) [ "$3" != '$9' ] ;;
 esac
 `,
     { mode: 0o755 },
@@ -402,6 +403,17 @@ ${IDLE}`,
       'utf8',
     ).split('\n')
       .filter(call => call.startsWith('kill-'))).toEqual(['kill-session -t $1'])
+
+    writeFileSync(
+      file({ name: 'sessions' }),
+      `$1 ${marks.agent} builds\n$9 ${marks.agent} stuck\n`,
+    )
+    const stuck = run({
+      env: agent.env,
+      command: 'tmux kill-server',
+    })
+    expect(stuck.stderr).toBe('tmux: ended builds\ntmux: could not end stuck\n')
+    expect(stuck.status).toBe(3)
   },
 )
 

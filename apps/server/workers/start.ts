@@ -7,6 +7,7 @@ import { copySettling, requireCopyAvailable } from '#projects/copy-lease.ts'
 import { startBlockers } from '#tasks/dependencies.ts'
 import { noteOnce } from '#tasks/notes.ts'
 import type { Blocker } from '#tasks/holds.ts'
+import { startSettled } from './account-room.ts'
 import { dispatchTask, ruleCandidates, startCandidates, type DispatchChoice, type Override } from './dispatch.ts'
 import { modelIds, type ModelOption } from './provider.ts'
 import { effectiveDispatch } from './dispatch-config.ts'
@@ -634,6 +635,7 @@ export async function startTask({
         harness,
         override,
         offers,
+        task: card.id,
       })
     }
 
@@ -711,6 +713,8 @@ export async function startTask({
       started: {
         ...started,
         level: dispatch?.level,
+        why: dispatch?.reason,
+        warnings: dispatch?.warnings,
       },
       unqueued,
     })
@@ -726,6 +730,7 @@ export async function startTask({
 
     throw error
   } finally {
+    startSettled({ task: card.id })
     release()
   }
 }

@@ -10,6 +10,7 @@ interface KeptReading {
   provider: string
   readAt: string
   effective: NonNullable<QuotaReading['effective']>
+  windows?: QuotaReading['windows']
   models?: QuotaReading['models']
 }
 
@@ -44,6 +45,7 @@ export function keepReading({
     provider,
     readAt: at.toISOString(),
     effective: reading.effective,
+    ...(reading.windows ? { windows: reading.windows } : {}),
     ...(reading.models ? { models: reading.models } : {}),
   }
   replaceFile({
@@ -71,9 +73,12 @@ export function keptReading({
       return undefined
     }
 
-    const invalidModels = reading.models !== undefined && !Array.isArray(reading.models)
+    const invalidLists = [
+      reading.models,
+      reading.windows,
+    ].some(list => list !== undefined && !Array.isArray(list))
 
-    if (!Number.isFinite(Date.parse(reading.readAt)) || invalidModels) {
+    if (!Number.isFinite(Date.parse(reading.readAt)) || invalidLists) {
       return undefined
     }
 

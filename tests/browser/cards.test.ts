@@ -1,5 +1,5 @@
 import { loadTitan } from '#core/store.ts'
-import { readFileSync, realpathSync } from 'node:fs'
+import { readFileSync, realpathSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 import { MAX_BRIEF_LENGTH } from '#tasks/model.ts'
 import type { Locator, Page } from 'playwright-core'
@@ -2751,7 +2751,7 @@ test(
 )
 
 test(
-  'a new card keeps what was typed through a reload, a dropped save and a refused one, and saves once',
+  'a new card keeps what was typed through a reload, a dropped save and a refused one, saves once, and lets the owner save another card before it is confirmed',
   async () => {
     const titan = await othrys.titan()
     const folder = titan.folder({ name: 'Archive' })
@@ -2763,7 +2763,8 @@ test(
       ],
     })
     const column = columnOf({ path: folder })
-    let next: 'drop' | 'refuse' | 'pass' = 'pass'
+    let next: 'drop' | 'refuse' | 'hold' | 'pass' = 'pass'
+    let release: (() => void) | undefined
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
@@ -2793,6 +2794,13 @@ test(
                   error: 'Synthetic create refused',
                   saved: false,
                 }))
+
+                return
+              }
+
+              if (create && next === 'hold') {
+                next = 'pass'
+                release = () => server.send(message)
 
                 return
               }
@@ -2876,6 +2884,23 @@ test(
       await openForm()
       expect(await title.inputValue()).toBe('')
       expect(titled({ name: 'Kept through a reload' })).toHaveLength(1)
+
+      next = 'hold'
+      await title.fill('Saved while the server is slow')
+      await save.click()
+      await openForm()
+      expect(await title.inputValue()).toBe('Saved while the server is slow')
+      await save.click()
+      await openForm()
+      await title.fill('Written before the first was confirmed')
+      await save.click()
+      await expect.poll(() => form.count()).toBe(0)
+      release?.()
+      await until({
+        what: 'the second card to reach the server',
+        check: () => titled({ name: 'Written before the first was confirmed' }).length === 1,
+      })
+      expect(titled({ name: 'Saved while the server is slow' })).toHaveLength(1)
     } finally {
       await page.context().close()
     }
@@ -3069,6 +3094,80 @@ test(
     } finally {
       await page.context().close()
     }
+  },
+)
+
+test(
+  'a new card saves in a row that shows only the sub-task of a hidden task',
+  async () => {
+    const titan = await othrys.titan()
+
+    for (const args of [
+      [
+        'create',
+        '--no-start',
+        '--key',
+        'hidden-parent',
+        '--title',
+        'Hidden task',
+      ],
+      [
+        'create',
+        '--no-start',
+        '--key',
+        'shown-child',
+        '--title',
+        'Its sub-task',
+        '--parent',
+        'hidden-parent',
+      ],
+      [
+        'hide',
+        'hidden-parent',
+      ],
+    ]) {
+      await titan.owner({
+        args: [
+          'task',
+          ...args,
+        ],
+      })
+    }
+
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const workspace = page.locator('[data-titan-workspace][data-active=true]')
+    await workspace.getByText('Its sub-task').first()
+      .waitFor()
+    await workspace.getByRole(
+      'button',
+      {
+        name: 'New task in Ideas',
+        exact: true,
+      },
+    ).click()
+    const form = workspace.locator('.task-create')
+    await form.getByRole(
+      'textbox',
+      {
+        name: 'Task title',
+        exact: true,
+      },
+    ).fill('Beside the sub-task')
+    await form.getByRole(
+      'button',
+      {
+        name: 'Save task',
+        exact: true,
+      },
+    ).click()
+    await until({
+      what: 'the new card to be saved',
+      check: () => Object.values(loadTitan({ titanId: titan.id }).state.cards)
+        .some(card => card.title === 'Beside the sub-task'),
+    })
   },
 )
 
@@ -3499,6 +3598,89 @@ test(
 
     await page.setViewportSize(KEYBOARD_OPEN)
     await expect.poll(caret).toBeLessThan(KEYBOARD_OPEN.height)
+  },
+)
+
+test(
+  'a saved card whose start failed starts after an edit, once for a double press',
+  async () => {
+    const titan = await othrys.titan()
+    const folder = titan.folder({ name: 'Ladder' })
+    const movedFolder = `${folder}-moved`
+    await titan.owner({
+      args: [
+        'project',
+        'add',
+        folder,
+      ],
+    })
+    const { card } = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--reason',
+        'saved by the owner',
+        '--title',
+        'Add a ladder',
+        '--brief',
+        'Reach the books.',
+        '--project',
+        folder,
+      ],
+    })
+    const id = card.id as string
+    const saved = () => loadTitan({ titanId: titan.id }).state.cards[id]
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const shown = page.locator(`[data-titan-workspace][data-active=true] [data-task="${id}"]`)
+    const start = shown.getByRole(
+      'button',
+      {
+        name: 'Start',
+        exact: true,
+      },
+    )
+    renameSync(
+      folder,
+      movedFolder,
+    )
+    await shown.hover()
+    await start.click()
+    await until({
+      what: 'the start to fail without the project folder',
+      check: () => saved()?.replies?.some(reply => reply.state === 'failed'),
+    })
+    renameSync(
+      movedFolder,
+      folder,
+    )
+    await titan.owner({
+      args: [
+        'task',
+        'brief',
+        id,
+        '--brief',
+        'Reach the top shelf.',
+      ],
+    })
+    await expect.poll(() => shown.innerText()).toContain('Reach the top shelf.')
+
+    await shown.hover()
+    await start.dblclick()
+    const agent = await until({
+      what: 'the edited card to start',
+      check: () => saved()?.agent,
+    })
+    const worker = await titan.agent({ cwd: agent.cwd })
+    await until({
+      what: 'the description to reach the worker',
+      check: () => worker.answered === 1,
+    })
+    expect(worker.received[0]?.split('Reach the top shelf.')).toHaveLength(2)
+    expect(saved()?.sessionIds).toHaveLength(1)
   },
 )
 

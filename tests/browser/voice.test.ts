@@ -1,11 +1,12 @@
 /* eslint-disable othrys/object-params -- Playwright owns the signature of route handlers. */
 import { beforeAll, expect, test } from 'vitest'
-import type { Page } from 'playwright-core'
+import type { Page, Route } from 'playwright-core'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { openTitan } from './page.ts'
 import { nameInPolis } from './titans.ts'
 
 type MicrophoneTestWindow = Window & {
+  microphone?: MediaStream
   voiceGain?: GainNode
   voiceCloses?: number
   resumeWaveform?: () => void
@@ -89,6 +90,7 @@ const stubMicrophone = ({
         tone.connect(gain)
         gain.connect(destination)
         tone.start()
+        state.microphone = destination.stream
 
         return destination.stream
       }
@@ -817,35 +819,6 @@ test(
 )
 
 test(
-  'opening Settings while recording turns the microphone off and keeps the draft',
-  async () => {
-    const {
-      page,
-      workspace,
-      composer,
-      stop,
-    } = await openChat({})
-    await composer.fill('keep this')
-    await composer.press('Alt+KeyT')
-    await stop.waitFor()
-    await page.keyboard.press('ControlOrMeta+Comma')
-    await page.getByRole(
-      'navigation',
-      { name: 'Settings sections' },
-    ).waitFor()
-    await page.keyboard.press('ControlOrMeta+Comma')
-    await workspace.getByRole(
-      'button',
-      {
-        name: 'Dictate reply',
-        exact: true,
-      },
-    ).waitFor()
-    expect(await composer.textContent()).toBe('keep this')
-  },
-)
-
-test(
   'a recorder error keeps the draft and discards the partial recording',
   async () => {
     const {
@@ -1141,6 +1114,288 @@ test(
     await stop.waitFor({ state: 'detached' })
     await workspace.getByRole('alert').filter({ hasText: 'Couldn’t transcribe this recording.' })
       .waitFor()
+  },
+)
+
+const microphoneOn = ({ page }: { page: Page }) => page.evaluate(() => {
+  const { microphone } = window as MicrophoneTestWindow
+
+  return microphone?.active
+})
+
+async function holdClips({ page }: { page: Page }) {
+  const clips: Route[] = []
+  const warms: unknown[] = []
+  await page.route(
+    '**/api/voice/warm',
+    route => {
+      warms.push(route.request().postDataJSON())
+
+      return route.fulfill({
+        json: {
+          lease: 'lease-1',
+          phase: 'ready',
+          status: status({ phase: 'ready' }),
+        },
+      })
+    },
+  )
+  await page.route(
+    '**/api/voice/transcribe',
+    route => {
+      clips.push(route)
+    },
+  )
+
+  return {
+    warms,
+    answer: async ({ transcript }: { transcript: { text?: string } }) => {
+      const clip = await until({
+        what: 'a clip to transcribe',
+        check: () => clips.shift(),
+      })
+      await clip.fulfill({ json: transcript })
+    },
+  }
+}
+
+test(
+  'opening Settings turns the microphone off and what was said still reaches the draft, also after a failed clip is retried',
+  async () => {
+    const {
+      page,
+      workspace,
+      composer,
+      stop,
+    } = await openChat({ mock: false })
+    const { answer } = await holdClips({ page })
+    const sections = page.getByRole(
+      'navigation',
+      { name: 'Settings sections' },
+    )
+
+    const openSettings = async () => {
+      await page.keyboard.press('ControlOrMeta+Comma')
+      await sections.waitFor()
+    }
+
+    const closeSettings = async () => {
+      await page.keyboard.press('ControlOrMeta+Comma')
+      await sections.waitFor({ state: 'hidden' })
+    }
+
+    await composer.fill('keep this')
+    await composer.press('Alt+KeyT')
+    await stop.waitFor()
+    await openSettings()
+    await expect.poll(() => microphoneOn({ page })).toBe(false)
+    await page.keyboard.press('Escape')
+    await answer({ transcript: { text: 'said while recording' } })
+    await closeSettings()
+    await expect.poll(() => composer.textContent()).toBe('keep this said while recording')
+
+    await composer.press('End')
+    await composer.press('Alt+KeyT')
+    await stop.click()
+    await openSettings()
+    await answer({ transcript: {} })
+    await closeSettings()
+    const failed = workspace.getByRole('alert').filter({ hasText: 'Couldn’t transcribe this recording.' })
+    await failed.waitFor()
+    await openSettings()
+    await closeSettings()
+    await failed.getByRole(
+      'button',
+      { name: 'Retry' },
+    ).press('Enter')
+    await answer({ transcript: { text: 'and retried' } })
+    await expect.poll(() => composer.textContent()).toBe('keep this said while recording and retried')
+  },
+)
+
+test(
+  'a card closed while dictating in it gets the words in its unsent text and gives back the microphone and the lease',
+  async () => {
+    const {
+      titan,
+      page,
+    } = await openChat({ mock: false })
+    const {
+      warms,
+      answer,
+    } = await holdClips({ page })
+
+    const addCard = async ({ key }: { key: string }) => {
+      await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--no-start',
+          '--key',
+          key,
+          '--title',
+          `Task ${key}`,
+        ],
+      })
+      const id = (await titan.task({ key })).id as string
+      const card = page.locator(`[data-floating-card="${id}"]`)
+
+      return {
+        id,
+        card,
+        box: card.getByRole(
+          'textbox',
+          {
+            name: 'Message worker',
+            exact: true,
+          },
+        ),
+        open: async () => {
+          await page.locator(`[data-column] [data-card="${id}"]`).press('Enter')
+          await until({
+            what: 'focus inside the opened card',
+            check: () => card.evaluate(element => element.contains(document.activeElement)),
+          })
+        },
+      }
+    }
+
+    const dictated = await addCard({ key: 'dictated' })
+    const other = await addCard({ key: 'other' })
+    const press = ({ name }: { name: string }) => dictated.card.getByRole(
+      'button',
+      {
+        name,
+        exact: true,
+      },
+    ).click()
+
+    const openOther = async () => {
+      await other.open()
+      await dictated.card.waitFor({ state: 'detached' })
+    }
+
+    await other.open()
+    await other.box.fill('Other card')
+    await dictated.open()
+    await dictated.box.fill('Keep')
+    let kept = 'Keep'
+
+    for (const state of [
+      'recording',
+      'paused',
+      'transcribing',
+    ]) {
+      await dictated.box.press('Home')
+      await press({ name: 'Dictate reply' })
+
+      if (state === 'paused') {
+        await press({ name: 'Pause recording' })
+      } else if (state === 'transcribing') {
+        await press({ name: 'Stop and keep' })
+      } else {
+        await dictated.card.getByRole(
+          'button',
+          { name: 'Stop and keep' },
+        ).waitFor()
+      }
+
+      await openOther()
+      await expect.poll(() => microphoneOn({ page })).toBe(false)
+      await expect.poll(() => warms).toEqual([
+        {},
+        {
+          lease: 'lease-1',
+          release: true,
+        },
+      ])
+      warms.length = 0
+      await answer({ transcript: { text: state } })
+      kept = `${state} ${kept}`
+      await until({
+        what: `what was said while ${state} in the saved draft of the closed card`,
+        check: () => othrys.home().scopes[titan.id]?.drafts[dictated.id]?.text === kept,
+      })
+      expect(await other.box.textContent()).toBe('Other card')
+      await dictated.open()
+      await expect.poll(() => dictated.box.textContent()).toBe(kept)
+    }
+
+    await press({ name: 'Dictate reply' })
+    await press({ name: 'Stop and keep' })
+    await openOther()
+    await dictated.open()
+    await dictated.box.fill('Typed since')
+    await press({ name: 'Dictate reply' })
+    await press({ name: 'Stop and keep' })
+    await answer({ transcript: { text: 'said before' } })
+    await expect.poll(() => dictated.box.textContent()).toBe('Typed since said before')
+    await answer({ transcript: { text: 'said after' } })
+    await expect.poll(() => dictated.box.textContent()).toBe('Typed since said before said after')
+
+    await press({ name: 'Dictate reply' })
+    await press({ name: 'Stop and keep' })
+    await openOther()
+    await answer({ transcript: {} })
+    await page.getByRole('status').filter({ hasText: 'Couldn’t transcribe the recording you closed.' })
+      .waitFor()
+  },
+)
+
+test(
+  'a comment dictated while its chat is folded is there when the chat opens again',
+  async () => {
+    const sentence = 'Comment on this and fold the chat.'
+    const {
+      page,
+      workspace,
+      stop,
+    } = await openChat({
+      mock: false,
+      reply: sentence,
+    })
+    const { answer } = await holdClips({ page })
+    const press = ({ name }: { name: string }) => workspace.getByRole(
+      'button',
+      {
+        name,
+        exact: true,
+      },
+    ).click()
+
+    const dictateAndFold = async ({
+      mic,
+      said,
+    }: {
+      mic: string
+      said: string
+    }) => {
+      await press({ name: mic })
+      await stop.waitFor()
+      await press({ name: 'Fold chat' })
+      await answer({ transcript: { text: said } })
+      await press({ name: 'Unfold chat' })
+    }
+
+    await workspace.getByText(
+      sentence,
+      { exact: true },
+    ).last()
+      .evaluate(element => getSelection()!.selectAllChildren(element))
+    await dictateAndFold({
+      mic: 'Dictate comment on selection',
+      said: 'first words',
+    })
+    const comment = workspace.getByRole(
+      'group',
+      { name: /^Comment \d+$/ },
+    )
+    await expect.poll(() => comment.getByRole('textbox').textContent()).toBe('first words')
+    await dictateAndFold({
+      mic: 'Dictate comment',
+      said: 'and more',
+    })
+    await expect.poll(() => comment.getByRole('textbox').textContent()).toBe('first words and more')
   },
 )
 

@@ -3,7 +3,7 @@ import { CHIP_CHARACTER,mentionQuery,reference } from '#titan/mentions.ts'
 import { skillReference } from '#titan/transcripts-skill-reference.ts'
 import { ImageViewer } from './attached-image.tsx'
 import { embedImages,imagesHtml } from './clipboard.ts'
-import { copyDraft,draftView,isPendingImage,placeBlock,removeChip,replaceDisplay,shownDraft,type PlacedChip } from './draft.ts'
+import { copyDraft,draftView,isPendingImage,placeBlock,placeDictation,removeChip,replaceDisplay,shownDraft,type PlacedChip } from './draft.ts'
 import { pastedImages } from './image-upload.ts'
 import { MentionPicker,type MentionItem } from './mention-picker.tsx'
 import { completePath,splitPath,typedListing } from './path-completion.ts'
@@ -978,28 +978,11 @@ export function ComposerField({
     spot: DictationSpot
   }) => {
     const target = spot.text === current.current ? spot : caret()
-    const shown = draftView({ text: current.current }).display
-    const start = Math.min(
-      target.start,
-      shown.length,
-    )
-    const end = Math.min(
-      target.end,
-      shown.length,
-    )
-    const before = shown.slice(
-      0,
-      start,
-    )
-    const after = shown.slice(end)
-    const leadingSpace = /\S$/.test(before) ? ' ' : ''
-    const trailingSpace = /^\S/.test(after) ? ' ' : ''
-    const spaced = `${leadingSpace}${text.trim()}${trailingSpace}`
-    write(replaceDisplay({
+    write(placeDictation({
       text: current.current,
-      from: start,
-      to: end,
-      insert: spaced,
+      spoken: text,
+      from: target.start,
+      to: target.end,
     }))
     input.current?.focus()
   }

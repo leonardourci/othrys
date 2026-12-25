@@ -57,7 +57,7 @@ export const setup = guard({
     if (browserCommand.getStore()) {
       throw new TitanError({
         code: 'VALIDATION_ERROR',
-        message: 'The page can only check setup. Run setup changes from a terminal.',
+        message: 'The page can only check setup and update quota-axi. Run other setup changes from a terminal.',
       })
     }
 

@@ -676,6 +676,60 @@ test(
 )
 
 test(
+  'an upgrade cut right after it stashed local work is followed by one that names that stash, and not an older one',
+  async () => {
+    const titan = await othrys.titan()
+    folder.publish({
+      files: { 'incoming.txt': 'incoming\n' },
+      message: 'add an incoming file',
+    })
+
+    const stash = ({ edit }: { edit: string }) => {
+      writeFileSync(
+        inInstall({ path: 'build.sh' }),
+        edit,
+      )
+      git({
+        cwd: folder.install,
+        args: [
+          'stash',
+          'push',
+          '-m',
+          'Othrys upgrade saved local work',
+        ],
+      })
+
+      return git({
+        cwd: folder.install,
+        args: [
+          'rev-parse',
+          'refs/stash',
+        ],
+      })
+    }
+
+    const older = stash({ edit: 'echo saved by an older upgrade\n' })
+    const saved = stash({ edit: 'echo saved by the cut upgrade\n' })
+    writeFileSync(
+      inInstall({ path: '.git/othrys-upgrade-from' }),
+      JSON.stringify({
+        from: folder.head(),
+        stashes: [],
+        stashBefore: older,
+      }),
+    )
+
+    await upgrade({ titan })
+    const { reasons } = await settled({
+      titan,
+      state: 'restarting',
+    })
+    expect(reasons?.filter(reason => reason.startsWith('Saved local work as')))
+      .toEqual([expect.stringContaining(saved)])
+  },
+)
+
+test(
   'an upgrade cut after its pull finishes on the commit it pulled, even when origin has moved on',
   async () => {
     const titan = await othrys.titan()
@@ -2150,6 +2204,50 @@ test(
     expect(result.state).toBe('failed')
     expect(result.error).toContain('HEAD changed outside the upgrade')
     expect(folder.head()).toBe(concurrent)
+    expect(folder.built()).toBe('one')
+  },
+)
+
+test(
+  'a commit made in the checkout during a local build fails the upgrade and leaves no build to start but the old one',
+  async () => {
+    const root = folder.install
+    folder.publish({
+      files: {
+        'build.sh': `${building({ version: 'two' })}echo '{"label":"v0.5.0","commit":"'$(git rev-parse HEAD)'"}' > dist/version.json\n`,
+      },
+      message: 'two',
+    })
+    let ownerCommit: string | undefined
+    const result = await runUpgrade({
+      root,
+      channel: 'canary',
+      progress: ({ steps }) => {
+        const buildRuns = steps.some(step => step.step === 'build' && step.state === 'running')
+
+        if (!buildRuns || ownerCommit) {
+          return
+        }
+
+        git({
+          cwd: root,
+          args: [
+            'commit',
+            '--allow-empty',
+            '-m',
+            'Work of the owner',
+          ],
+        })
+        ownerCommit = folder.head()
+      },
+    })
+    expect(result).toMatchObject({
+      state: 'failed',
+      failed: 'build',
+      error: expect.stringContaining('moved to another commit during the build'),
+    })
+    expect(folder.head()).toBe(ownerCommit)
+    expect(activatePendingBuild({ root })).toBe(false)
     expect(folder.built()).toBe('one')
   },
 )
