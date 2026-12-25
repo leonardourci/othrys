@@ -1,7 +1,9 @@
 use crate::{
+    busiest,
     history::{self, CoresUsed, Minute},
     home::Home,
     log::{self, Line},
+    processes::Processes,
     reading::{self, Reading, Unit},
     sample::{HeatState, Sample},
     settings::Settings,
@@ -13,10 +15,12 @@ pub const EVERY: TimeDelta = TimeDelta::seconds(5);
 const MINUTE: TimeDelta = TimeDelta::minutes(1);
 /// Longer without a sample means that the computer slept or its clock was set.
 const GAP: TimeDelta = TimeDelta::seconds(20);
+const LONGEST_COMPARED: Duration = Duration::from_secs(80);
 
 #[derive(Default)]
 pub struct Watch {
     samples: Vec<Sample>,
+    processes: Option<(DateTime<Utc>, Processes)>,
     cleaned: Option<NaiveDate>,
     hot_minutes: u32,
     lost: Vec<&'static str>,
@@ -41,6 +45,7 @@ impl Watch {
         let last = self.samples.last().map(|last| last.at);
         if last.is_some_and(|last| !(TimeDelta::zero()..=GAP).contains(&(sample.at - last))) {
             self.samples.clear();
+            self.processes = None;
             self.hot_minutes = 0;
         }
         self.notice_sensors(&sample, home);
@@ -79,9 +84,22 @@ impl Watch {
             memory: reading::memory(),
             disk: reading::home_disk(),
             battery: last.battery,
+            busiest: self.busiest_since_the_last_look(home),
         };
         self.notice_heat(&minute, home);
         self.notice("vitals.history", history::append(home, &minute), home);
+    }
+
+    fn busiest_since_the_last_look(&mut self, home: &Home) -> Option<Vec<busiest::Program>> {
+        if !Settings::read(home).unwrap_or_default().busiest_programs {
+            self.processes = None;
+            return None;
+        }
+        let now = (self.samples.last()?.at, Processes::now());
+        let (at, before) = self.processes.replace(now)?;
+        let (now, after) = self.processes.as_ref()?;
+        let passed = (*now - at).to_std().ok()?;
+        (passed <= LONGEST_COMPARED).then(|| busiest::between(&before, after, passed))
     }
 
     fn delete_older_days(&mut self, today: NaiveDate, home: &Home) {
