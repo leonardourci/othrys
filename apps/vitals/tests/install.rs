@@ -52,4 +52,9 @@ fn it_installs_updates_itself_and_leaves_only_its_history() {
     assert!(folder.join("logs").is_dir());
     assert!(!folder.join("shared").exists());
     vitals(&built, "uninstall");
+
+    vitals(&built, "install");
+    vitals(&installed, "uninstall");
+    assert!(answer().is_none());
+    assert!(!installed.exists());
 }
