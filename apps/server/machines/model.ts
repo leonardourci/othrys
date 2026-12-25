@@ -124,3 +124,12 @@ export interface RanRow {
     to: string
   }[]
 }
+
+export interface RanAnswer {
+  ran: RanRow[]
+  total: number
+  running?: {
+    all: number[]
+    tasks: number[]
+  }
+}

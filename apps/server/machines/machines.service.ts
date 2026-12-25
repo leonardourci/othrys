@@ -3,7 +3,7 @@ import type { Meta } from '#core/command-meta.ts'
 import { readSettings, saveSettings } from '#settings/store.ts'
 import { tailnetStatus, type TailnetStatus } from '#setup/tailscale.ts'
 import { TitanError } from '#store/errors.ts'
-import { machinesIn, TAILNET_NAME, VITALS_PORT, type FoundMachine, type Machine, type MachineHistory, type MachineReading, type RanRow } from './model.ts'
+import { machinesIn, TAILNET_NAME, VITALS_PORT, type FoundMachine, type Machine, type MachineHistory, type MachineReading, type RanAnswer } from './model.ts'
 import { isSlowed, noteHeat } from './heat.ts'
 import { installProgram as installOwnProgram, machineProgram } from './program.ts'
 import { ranOn } from './ran.ts'
@@ -151,7 +151,8 @@ export const ranOnMachine = ({
   from: string
   to: string
   parts?: number
-}): Promise<RanRow[]> => ranOn({
+  most?: number
+}): Promise<RanAnswer> => ranOn({
   machine: knownMachine({ address }),
   ...span,
 })

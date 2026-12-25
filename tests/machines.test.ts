@@ -340,6 +340,100 @@ test(
 )
 
 test(
+  'a question for few rows gets the longest ones and the count of all at each part, and asks the machine only for what is new',
+  async () => {
+    const laptop = await fakeVitals()
+    const titan = await useMachines({
+      here: NOBODY,
+      others: [laptop.address],
+    })
+    const start = '2026-01-05T10:00:00.000Z'
+    const run = ({
+      name,
+      from,
+      to,
+    }: {
+      name: string
+      from: number
+      to: number
+    }) => ({
+      id: name,
+      name,
+      start: minutesFrom({
+        time: start,
+        minutes: from,
+      }),
+      end: minutesFrom({
+        time: start,
+        minutes: to,
+      }),
+    })
+    laptop.keepRuns({
+      runs: [
+        run({
+          name: 'short',
+          from: 0,
+          to: 10,
+        }),
+        run({
+          name: 'long',
+          from: 5,
+          to: 40,
+        }),
+        run({
+          name: 'middle',
+          from: 20,
+          to: 45,
+        }),
+      ],
+    })
+    const read = () => titan.owner({
+      args: [
+        'machines',
+        '--address',
+        laptop.address,
+        '--from',
+        start,
+        '--to',
+        minutesFrom({
+          time: start,
+          minutes: 60,
+        }),
+        '--points',
+        '6',
+        '--ran',
+        '--rows',
+        '2',
+      ],
+    })
+    const {
+      ran,
+      total,
+      running,
+    } = await read()
+
+    expect((ran as RanRow[]).map(row => row.title)).toEqual([
+      'long',
+      'middle',
+    ])
+    expect(total).toBe(3)
+    expect(running.all).toEqual([
+      2,
+      1,
+      2,
+      2,
+      0,
+      0,
+    ])
+
+    laptop.asked.length = 0
+    await read()
+    const asked = laptop.asked.filter(url => url.startsWith('GET /v1/runs'))
+    expect(asked.filter(url => url.includes('2026-01-05'))).toEqual([])
+  },
+)
+
+test(
   'without othrys-vitals this machine still shows its own tasks, and another machine only what it kept itself',
   async () => {
     const laptop = await fakeVitals()

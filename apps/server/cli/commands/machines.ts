@@ -40,6 +40,11 @@ export const machinesCommand = defineCommand({
       type: 'boolean',
       description: 'What ran there in that time instead of its readings: one row for each task, the longest first. Then --points leaves out pauses shorter than one such part of the time.',
     },
+    rows: {
+      type: 'string',
+      placeholder: '<n>',
+      description: 'With --ran: only the longest rows; the answer still counts them all.',
+    },
     find: {
       type: 'boolean',
       description: 'List your machines on Tailscale instead and whether othrys-vitals answers there.',
@@ -79,7 +84,7 @@ export const machinesCommand = defineCommand({
 
     if (input.address !== undefined && input.from !== undefined && input.ran) {
       return {
-        ran: await ranOnMachine({
+        ...await ranOnMachine({
           address: input.address,
           from: timeOf({
             value: input.from,
@@ -90,6 +95,10 @@ export const machinesCommand = defineCommand({
             flag: '--to',
           })!,
           parts: input.points === undefined ? undefined : pointsOf(input),
+          most: integer({
+            value: input.rows,
+            flag: '--rows',
+          }),
         }),
       }
     }

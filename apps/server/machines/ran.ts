@@ -1,10 +1,11 @@
 import { nativeHome } from '#core/native-home.ts'
 import { loadTitan } from '#core/store.ts'
 import { pointerOf, TITAN_POINTER } from '#tasks/ran-days.ts'
-import { stretchesBetween } from '#tasks/times.ts'
+import { stretchesBetween, type RanStretch } from '#tasks/times.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
-import type { Machine, RanRow } from './model.ts'
-import { askRuns } from './vitals.ts'
+import type { Machine, RanAnswer, RanRow } from './model.ts'
+import { runsOn } from './kept-runs.ts'
+import type { MachineRun } from './vitals.ts'
 
 interface Span {
   from: number
@@ -49,9 +50,13 @@ export function readableTitans(): string[] {
   return files.titans().filter(titan => !files.segments({ titan })?.issue)
 }
 
-function pointedAt({ pointer }: { pointer: string }): Subject | undefined {
-  const readable = readableTitans()
-
+function subjectOf({
+  pointer,
+  readable,
+}: {
+  pointer: string
+  readable: string[]
+}): Subject | undefined {
   if (pointer.startsWith(TITAN_POINTER)) {
     const titan = readable.find(id => id === pointer.slice(TITAN_POINTER.length))
 
@@ -71,6 +76,25 @@ function pointedAt({ pointer }: { pointer: string }): Subject | undefined {
     task: pointer,
     title: card.title,
   })
+}
+
+function subjectsByPointer(): ({ pointer }: { pointer: string }) => Subject | undefined {
+  const readable = readableTitans()
+  const known = new Map<string, Subject | undefined>()
+
+  return ({ pointer }) => {
+    if (!known.has(pointer)) {
+      known.set(
+        pointer,
+        subjectOf({
+          pointer,
+          readable,
+        }),
+      )
+    }
+
+    return known.get(pointer)
+  }
 }
 
 function joined({
@@ -120,41 +144,20 @@ const within = ({
 
 const timeText = ({ at }: { at: number }) => new Date(at).toISOString()
 
-export async function ranOn({
-  machine: {
-    address,
-    reach,
-  },
-  from,
-  to,
-  parts,
+interface Ran {
+  subject: Subject
+  spans: Span[]
+}
+
+function groupedBySubject({
+  runs,
+  own,
 }: {
-  machine: Machine
-  from: string
-  to: string
-  parts?: number
-}): Promise<RanRow[]> {
-  const here = reach === 'here'
-  const period = {
-    from: Date.parse(from),
-    to: Date.parse(to),
-  }
-  const asked = askRuns({
-    address,
-    from,
-    to,
-  })
-  const [
-    runs,
-    own,
-  ] = await Promise.all([
-    here ? asked.catch(() => []) : asked,
-    here ? stretchesBetween({ period }) : [],
-  ])
-  const rows = new Map<string, {
-    subject: Subject
-    spans: Span[]
-  }>()
+  runs: MachineRun[]
+  own: RanStretch[]
+}): Ran[] {
+  const pointedAt = subjectsByPointer()
+  const rows = new Map<string, Ran>()
 
   const add = ({
     subject,
@@ -179,8 +182,7 @@ export async function ranOn({
   }
 
   for (const stretch of own) {
-    const pointer = pointerOf(stretch)
-    const subject = rows.get(pointer)?.subject ?? pointedAt({ pointer })
+    const subject = pointedAt({ pointer: pointerOf(stretch) })
 
     if (subject) {
       add({
@@ -193,7 +195,7 @@ export async function ranOn({
   for (const run of runs) {
     const pointer = run.ref ?? ''
     add({
-      subject: rows.get(pointer)?.subject ?? pointedAt({ pointer }) ?? {
+      subject: pointedAt({ pointer }) ?? {
         id: `${pointer} ${run.name}`,
         title: run.name,
       },
@@ -201,40 +203,130 @@ export async function ranOn({
     })
   }
 
-  const pauseMs = parts === undefined ? 0 : (period.to - period.from) / parts
+  return [...rows.values()]
+}
 
-  return [...rows.values()].map(({
+function countsAtEnds({
+  ran,
+  period,
+  parts,
+}: {
+  ran: Ran[]
+  period: Span
+  parts: number
+}): number[] {
+  const step = (period.to - period.from) / parts
+  const changes = Array<number>(parts + 1).fill(0)
+  const firstEndAfter = ({ at }: { at: number }) => Math.ceil((at + 1 - period.from) / step) - 1
+
+  for (const {
+    from,
+    to,
+  } of ran.flatMap(({ spans }) => spans)) {
+    changes[firstEndAfter({ at: from })]! += 1
+    changes[firstEndAfter({ at: to })]! -= 1
+  }
+
+  let running = 0
+
+  return changes.slice(
+    0,
+    parts,
+  ).map(change => running += change)
+}
+
+export async function ranOn({
+  machine: {
+    address,
+    reach,
+  },
+  from,
+  to,
+  parts,
+  most,
+}: {
+  machine: Machine
+  from: string
+  to: string
+  parts?: number
+  most?: number
+}): Promise<RanAnswer> {
+  const here = reach === 'here'
+  const period = {
+    from: Date.parse(from),
+    to: Date.parse(to),
+  }
+  const asked = runsOn({
+    address,
+    period,
+    leaveOutOwnTurns: here,
+  })
+  const [
+    runs,
+    own,
+  ] = await Promise.all([
+    here ? asked.catch(() => []) : asked,
+    here ? stretchesBetween({ period }) : [],
+  ])
+  const lengthOf = ({ spans }: Ran) => spans.reduce(
+    (
+      sum,
+      span,
+    ) => sum + span.to - span.from,
+    0,
+  )
+  const ran = groupedBySubject({
+    runs,
+    own,
+  }).map(({
     subject,
     spans,
-  }) => {
-    const ran = joined({
+  }) => ({
+    subject,
+    spans: joined({
       spans: spans.map(span => within({
         span,
         period,
       })).filter(span => span.from < span.to),
       pauseMs: 0,
-    })
+    }),
+  }))
+    .filter(({ spans }) => spans.length > 0)
+    .sort((
+      a,
+      b,
+    ) => lengthOf(b) - lengthOf(a))
+  const pauseMs = parts === undefined ? 0 : (period.to - period.from) / parts
 
-    return {
-      ...subject,
-      ms: ran.reduce(
-        (
-          sum,
-          span,
-        ) => sum + span.to - span.from,
-        0,
-      ),
+  return {
+    ran: ran.slice(
+      0,
+      most,
+    ).map(row => ({
+      ...row.subject,
+      ms: lengthOf(row),
       spans: joined({
-        spans: ran,
+        spans: row.spans,
         pauseMs,
       }).map(span => ({
         from: timeText({ at: span.from }),
         to: timeText({ at: span.to }),
       })),
-    }
-  }).filter(row => row.spans.length > 0)
-    .sort((
-      a,
-      b,
-    ) => b.ms - a.ms)
+    })),
+    total: ran.length,
+    ...(parts === undefined ? {} : {
+      running: {
+        all: countsAtEnds({
+          ran,
+          period,
+          parts,
+        }),
+        tasks: countsAtEnds({
+          ran: ran.filter(({ subject }) => subject.opens?.task),
+          period,
+          parts,
+        }),
+      },
+    }),
+  }
 }

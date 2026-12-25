@@ -218,6 +218,13 @@ export async function fakeVitals({
     }
 
     if (req.url?.startsWith('/v1/runs')) {
+      const asked = new URL(
+        req.url,
+        'http://vitals',
+      ).searchParams
+      const from = asked.get('from') ?? ''
+      const to = asked.get('to') ?? '~'
+
       return keptRuns ? answer({
         body: {
           runs: keptRuns.map((
@@ -226,7 +233,7 @@ export async function fakeVitals({
           ) => fullRunAnswer({
             id,
             run,
-          })),
+          })).filter(run => run.start < to && (run.end ?? '~') > from),
         },
       }) : answer({
         status: 404,

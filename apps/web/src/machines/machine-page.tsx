@@ -160,6 +160,7 @@ function MachineTimeline({
   const {
     ran,
     pale: ranPale,
+    loadMore,
   } = useRan({
     command,
     address: machine.address,
@@ -239,6 +240,7 @@ function MachineTimeline({
         drag={range === 'all' ? ({ ms }) => goBack({ ms: -ms }) : undefined}
         ran={ran}
         ranPale={ranPale}
+        loadMore={loadMore}
         rowActions={rowActions}
       />
     </>

@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import type { MachineHistory } from '#machines/model.ts'
 import type { Command } from '#web-connection/connection.ts'
 import { failureText } from '#web-accounts/account-row.tsx'
 import { receiveValue, useReceivedValue } from '#web-shared/cached-list.ts'
-import { MINUTE_MS, rangeOf, type RangeId, type Span } from './ranges.ts'
-
-const minuteNow = () => Math.floor(Date.now() / MINUTE_MS) * MINUTE_MS
+import { useNewestMinute } from './newest-minute.ts'
+import { rangeOf, type RangeId, type Span } from './ranges.ts'
 
 function pagesOf({
   range,
@@ -39,56 +39,35 @@ const keyOf = ({
   page: Span
 }) => `${address} ${page.from} ${page.to}`
 
-export function usePages<T>({
+export function usePages({
   command,
   address,
   range,
   back,
   parts,
-  wanted,
 }: {
   command: Command
   address: string
   range: RangeId
   back: number
   parts: number
-  wanted: 'history' | 'ran'
 }): {
   span: Span
   pages: Span[]
-  answers: (T | undefined)[]
+  answers: (MachineHistory | undefined)[]
   error?: string
 } {
-  const [
-    newest,
-    setNewest,
-  ] = useState(minuteNow)
+  const newest = useNewestMinute({ range })
   const [
     known,
     setKnown,
-  ] = useState<ReadonlyMap<string, T>>(new Map())
+  ] = useState<ReadonlyMap<string, MachineHistory>>(new Map())
   const [
     error,
     setError,
   ] = useState<string>()
   const asked = useRef(new Set<string>())
   const moves = range !== 'all'
-
-  useEffect(
-    () => {
-      if (!moves) {
-        return
-      }
-
-      const timer = setInterval(
-        () => setNewest(minuteNow()),
-        MINUTE_MS,
-      )
-
-      return () => clearInterval(timer)
-    },
-    [moves],
-  )
 
   const span = useMemo(
     () => ({
@@ -138,13 +117,12 @@ export function usePages<T>({
             new Date(page.to).toISOString(),
             '--points',
             String(parts),
-            ...(wanted === 'ran' ? ['--ran'] : []),
           ],
         }).then(
           answer => {
             setKnown(old => new Map(moves ? [] : old).set(
               key,
-              answer[wanted] as T,
+              answer.history as MachineHistory,
             ))
             setError(undefined)
           },
@@ -160,7 +138,6 @@ export function usePages<T>({
       moves,
       pages,
       parts,
-      wanted,
     ],
   )
 
@@ -184,6 +161,16 @@ export function usePages<T>({
   }
 }
 
+export const lastShownKey = ({
+  what,
+  address,
+  range,
+}: {
+  what: string
+  address: string
+  range: RangeId
+}) => `machine:${what}:${address}:${range}`
+
 export function useLastShown<T>({
   value,
   address,
@@ -200,7 +187,11 @@ export function useLastShown<T>({
   value?: T
   pale: boolean
 } {
-  const key = `machine:${what}:${address}:${range}`
+  const key = lastShownKey({
+    what,
+    address,
+    range,
+  })
   const newest = useReceivedValue<T>({ key })
   const [
     shown,

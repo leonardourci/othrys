@@ -386,6 +386,50 @@ test(
 )
 
 test(
+  'the longest rows come first and scrolling brings the others',
+  async () => {
+    const here = await fakeVitals({ history: 'filled' })
+    const builds = 70
+    here.keepRuns({
+      runs: Array.from(
+        { length: builds },
+        (
+          _,
+          index,
+        ) => ({
+          name: `Build ${index}`,
+          start: minutesFrom({
+            time: '2026-01-05T10:05:00Z',
+            minutes: index / 2,
+          }),
+          end: '2026-01-05T10:50:00Z',
+        }),
+      ),
+    })
+    const {
+      page,
+      usage,
+    } = await openMachines({ here })
+    await page.clock.setSystemTime('2026-01-05T11:00:00Z')
+    await openMachine({ usage })
+    const rows = usage.locator('.ran-row')
+    await rows.first().waitFor()
+    expect(await rows.first().innerText()).toBe('Build 0')
+    expect(await rows.count()).toBeLessThan(builds)
+
+    await until({
+      what: 'every row after scrolling to the end',
+      check: async () => {
+        await rows.last().scrollIntoViewIfNeeded()
+
+        return await rows.count() === builds
+      },
+    })
+    expect(await rows.last().innerText()).toBe(`Build ${builds - 1}`)
+  },
+)
+
+test(
   'a row shows the long commands of the moment it was clicked at, also of a task in another Titan',
   async () => {
     const here = await fakeVitals({ history: 'filled' })

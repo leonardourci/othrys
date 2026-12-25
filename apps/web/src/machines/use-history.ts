@@ -153,13 +153,12 @@ export function useHistory({
     pages,
     answers,
     error,
-  } = usePages<MachineHistory>({
+  } = usePages({
     command,
     address,
     range,
     back,
     parts: points,
-    wanted: 'history',
   })
   const view = useMemo(
     () => viewOf({
