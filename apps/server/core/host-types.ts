@@ -252,7 +252,6 @@ export interface Live {
   sentAt?: number
   // A setting this process could not take: it is replaced once its turn is over.
   stale?: boolean
-  // The provider refused its turn: it is about to close, so a new message opens another session.
   refused?: boolean
   toolResume?: string
   toolsRevision?: string

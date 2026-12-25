@@ -207,7 +207,6 @@ async function sendCardRefused({
   ...limit
 }: Parameters<typeof refuse>[0] & {
   key: string
-  // The message at the head of the card's line, when an earlier one still waits there.
   tried?: string
 }) {
   refuse({
@@ -3346,7 +3345,6 @@ test(
     await runTitanOnCodex({ titan })
     const folders = new Map<string, string>()
 
-    // Cards join the line in the order they were made, so only the waking order can turn this list around.
     for (const key of [
       'rest-one',
       'rest-two',
