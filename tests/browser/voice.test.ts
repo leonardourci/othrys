@@ -2,7 +2,7 @@
 import { beforeAll, expect, test } from 'vitest'
 import type { Locator, Page, Route } from 'playwright-core'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
-import { openTitan } from './page.ts'
+import { openTitan, outdatePage } from './page.ts'
 import { nameInPolis } from './titans.ts'
 
 type MicrophoneTestWindow = Window & {
@@ -326,21 +326,7 @@ test.each([
       composer,
       stop,
     } = await openChat({})
-    const reconnected = Promise.withResolvers<void>()
-    let greeted = false
-    page.on(
-      'websocket',
-      socket => socket.on(
-        'framereceived',
-        ({ payload }) => {
-          greeted ||= payload.includes('"type":"hello"')
-
-          if (greeted && payload.includes('"type":"latest"')) {
-            reconnected.resolve()
-          }
-        },
-      ),
-    )
+    const outdated = await outdatePage({ page })
     await workspace.getByRole(
       'button',
       {
@@ -360,28 +346,11 @@ test.each([
       ).click()
     }
 
-    await page.evaluate(() => {
-      Reflect.set(
-        window,
-        'openedBeforeUpgrade',
-        true,
-      )
-      document.querySelector('meta[name=othrys-build]')!.setAttribute(
-        'content',
-        'an-earlier-build',
-      )
-    })
     await othrys.restart()
-    await reconnected.promise
-    expect(await page.evaluate(() => Reflect.has(
-      window,
-      'openedBeforeUpgrade',
-    ))).toBe(true)
+    await outdated.reconnected
+    expect(await outdated.stillOpen()).toBe(true)
     await stop.click()
-    await page.waitForFunction(() => !Reflect.has(
-      window,
-      'openedBeforeUpgrade',
-    ))
+    await outdated.newBuildLoaded()
     await composer.getByText(MOCKED).waitFor()
   },
 )

@@ -660,11 +660,7 @@ export function verifyNewLayout({ home }: { home: string }): string[] {
       item.task,
     ))
 
-    const issue = titan?.tasks[item.task]?.issue
-    // The copy is compared with its original, so damage in it was there before; its card is marked and the others go on.
-    const cameDamaged = issue?.code === 'LOG_CORRUPT'
-
-    if (!titan || titan.titan.issue || issue && !cameDamaged) {
+    if (!titan || titan.titan.issue || titan.tasks[item.task]?.issue) {
       problems.push(`${item.task}: not loaded under Titan ${item.titan}`)
     } else if (!sameLog({
       home,

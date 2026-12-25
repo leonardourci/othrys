@@ -1,5 +1,4 @@
 import { readSettingsFile } from '#settings/file.ts'
-import { accountLabel } from '#workers/account-choice.ts'
 import { readLedger, type SpendLine } from './spend-ledger.ts'
 
 export const PERIODS = [
@@ -101,28 +100,14 @@ export function spentUsage({
     '0',
   )}`
   const lines = readLedger({ from: month }).filter(line => Date.parse(line.at) >= from.getTime())
-  const {
-    titans,
-    accounts,
-  } = readSettingsFile().document
-
+  const titans = readSettingsFile().document.titans
   const labelOf = ({
     cut,
     name,
   }: {
     cut: Cut
     name: string
-  }) => {
-    if (cut === 'accounts') {
-      return accountLabel({
-        name,
-        account: accounts?.[name],
-      })
-    }
-
-    return cut === 'titans' ? titans[name]?.name ?? name : name
-  }
-
+  }) => cut === 'titans' ? titans[name]?.name ?? name : name
   const sorted = <T extends { tokens: number }>({ items }: { items: T[] }) => items.sort((
     a,
     b,
@@ -215,26 +200,11 @@ export function spentUsage({
       cut,
       cutBy({ cut }),
     ])) as Record<Cut, SpentItem[]>,
-    helper: helperSpent({
-      lines: lines.filter(line => line.helper),
-      labelOf,
-    }),
+    helper: helperSpent({ lines: lines.filter(line => line.helper) }),
   }
 }
 
-function helperSpent({
-  lines,
-  labelOf,
-}: {
-  lines: SpendLine[]
-  labelOf({
-    cut,
-    name,
-  }: {
-    cut: Cut
-    name: string
-  }): string
-}) {
+function helperSpent({ lines }: { lines: SpendLine[] }) {
   const accounts = new Map<string, SpendLine[]>()
 
   for (const line of lines) {
@@ -276,10 +246,6 @@ function helperSpent({
 
       return {
         name,
-        label: labelOf({
-          cut: 'accounts',
-          name,
-        }),
         tokens: group.reduce(
           (
             sum,

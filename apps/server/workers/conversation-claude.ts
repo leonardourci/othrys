@@ -1,6 +1,6 @@
 import { contentParts } from './conversation.ts'
 import type { ConversationBlock, ConversationContent, ConversationEntry, ConversationReader } from './conversation.ts'
-import { blockText, transcriptString, writtenOnResume } from './transcript-content.ts'
+import { blockText, transcriptString } from './transcript-content.ts'
 import { object } from './transcript-usage.ts'
 
 const BOOKKEEPING_ATTACHMENTS = new Set([
@@ -173,7 +173,7 @@ export const readClaudeConversation: ConversationReader = ({
     }
   }
 
-  if ((entry.type !== 'user' && entry.type !== 'assistant') || writtenOnResume({ entry })) {
+  if (entry.type !== 'user' && entry.type !== 'assistant') {
     return undefined
   }
 

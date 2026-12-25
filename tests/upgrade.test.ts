@@ -12,20 +12,42 @@ import { dirname, join } from 'node:path'
 import { afterAll, beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { useFakeClock } from './setup/clock.ts'
 import { startOthrys, until, type Titan, type Othrys } from './setup/othrys.ts'
-import { building, fakeReleases, git, upgradeFolder } from './setup/upgrade.ts'
+import { building, git, upgradeFolder } from './setup/upgrade.ts'
 
 let othrys: Othrys
 let owner: Titan
 let folder: ReturnType<typeof upgradeFolder>
 let restarts = 0
-const unpublished = new Set<string>()
 const root = join(
   process.env.TMPDIR!,
   'upgrades',
 )
 
 beforeAll(async () => {
-  fakeReleases({ unpublished })
+  const originalFetch = globalThis.fetch
+
+  // eslint-disable-next-line othrys/object-params -- fetch owns this callback signature.
+  const fetchWithoutReleaseAssets: typeof fetch = async (
+    input,
+    init,
+  ) => {
+    if (String(input).startsWith('https://github.com/leonardourci/othrys/releases/download/')) {
+      return new Response(
+        null,
+        { status: 404 },
+      )
+    }
+
+    return originalFetch(
+      input,
+      init,
+    )
+  }
+
+  vi.spyOn(
+    globalThis,
+    'fetch',
+  ).mockImplementation(fetchWithoutReleaseAssets)
 
   mkdirSync(root)
   folder = upgradeFolder({ root })
@@ -1916,7 +1938,7 @@ test(
       titan,
       state: 'failed',
     })
-    expect(unreleased.error).toContain('There is no release yet')
+    expect(unreleased.error).toContain('no release tag')
     expect(folder.head()).toBe(previous)
     expect(readFileSync(
       localNotes,
@@ -2365,41 +2387,6 @@ test(
       inInstall({ path: 'notes.txt' }),
       'utf8',
     )).toBe('local edit')
-  },
-)
-
-test(
-  'stable takes a pushed tag only once its release is published, and the release before it until then',
-  async () => {
-    const released = folder.publish({
-      files: { 'build.sh': building({ version: 'released' }) },
-      message: 'released',
-    })
-    const waiting = folder.publish({
-      files: { 'build.sh': building({ version: 'waiting' }) },
-      message: 'its workflow still runs',
-    })
-    folder.release({
-      tag: 'v0.9.0',
-      commit: released,
-    })
-    folder.release({
-      tag: 'v0.10.0',
-      commit: waiting,
-    })
-    unpublished.add('v0.10.0')
-    onTestFinished(() => unpublished.clear())
-
-    const upgradeToStable = () => runUpgrade({
-      root: folder.install,
-      channel: 'stable',
-    })
-    expect(await upgradeToStable()).toMatchObject({ state: 'upgraded' })
-    expect(folder.head()).toBe(released)
-
-    unpublished.clear()
-    expect(await upgradeToStable()).toMatchObject({ state: 'upgraded' })
-    expect(folder.head()).toBe(waiting)
   },
 )
 

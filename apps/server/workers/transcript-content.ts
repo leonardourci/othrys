@@ -1,5 +1,5 @@
 import { commandOf } from './tool-input.ts'
-import { object, textContent } from './transcript-usage.ts'
+import { object } from './transcript-usage.ts'
 import { visibleText, wakeInput } from '#oracle/text.ts'
 
 const WORKER_HEADER = /<othrys-worker[\s>]/
@@ -22,13 +22,6 @@ export const transcriptString = ({ value }: { value: unknown }): string | undefi
 
 export const trimmedString = ({ value }: { value: unknown }): string | undefined =>
   transcriptString({ value })?.trim()
-
-// Claude Code writes this line itself when it resumes a cut turn. Its error messages name the same model and are real.
-export function writtenOnResume({ entry }: { entry: Record<string, unknown> }): boolean {
-  const message = object({ value: entry.message })
-
-  return message.model === '<synthetic>' && textContent({ value: message.content }).trim() === 'No response requested.'
-}
 
 export function blockText({ value }: { value: unknown }): string {
   if (typeof value === 'string') {

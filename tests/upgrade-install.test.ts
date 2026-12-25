@@ -1,7 +1,6 @@
 import { execFileSync, spawn } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { parse } from 'yaml'
 import { RELEASE_TAG } from '#cli/version.ts'
@@ -173,11 +172,9 @@ afterAll(async () => {
 async function startInstalledVersion({
   name,
   commit,
-  releases,
 }: {
   name: string
   commit: string
-  releases: string
 }) {
   const folder = join(
     root,
@@ -237,7 +234,7 @@ async function startInstalledVersion({
       home,
       'settings.json',
     ),
-    JSON.stringify({ global: { upgradeChannel: 'stable' } }),
+    JSON.stringify({ global: { upgradeChannel: 'canary' } }),
   )
   writeFileSync(
     join(
@@ -254,11 +251,6 @@ async function startInstalledVersion({
   const env = {
     ...process.env,
     OTHRYS_HOME: home,
-    OTHRYS_FAKE_RELEASES: releases,
-    NODE_OPTIONS: `--import=${pathToFileURL(join(
-      import.meta.dirname,
-      'setup/fixtures/releases.mjs',
-    )).href}`,
   }
   const child = spawn(
     process.execPath,
@@ -410,80 +402,8 @@ const latestRelease = () => {
   return release
 }
 
-const publishNextRelease = (): string => {
-  const version = '99.0.0'
-  const folder = join(
-    root,
-    'next-release',
-  )
-  const versionFile = join(
-    folder,
-    'dist/version.json',
-  )
-  cpSync(
-    join(
-      source,
-      'dist',
-    ),
-    join(
-      folder,
-      'dist',
-    ),
-    { recursive: true },
-  )
-  writeFileSync(
-    join(
-      folder,
-      'package.json',
-    ),
-    JSON.stringify({ version }),
-  )
-  writeFileSync(
-    versionFile,
-    JSON.stringify({
-      ...JSON.parse(readFileSync(
-        versionFile,
-        'utf8',
-      )),
-      commit: head,
-    }),
-  )
-  execFileSync(
-    process.execPath,
-    [
-      '--conditions=source',
-      join(
-        source,
-        'scripts/build/package-artifact.ts',
-      ),
-      '--stable',
-    ],
-    {
-      cwd: folder,
-      env: {
-        ...process.env,
-        GITHUB_OUTPUT: '',
-      },
-      stdio: 'pipe',
-    },
-  )
-  git({
-    cwd: origin,
-    args: [
-      'tag',
-      `v${version}`,
-      head,
-    ],
-  })
-
-  return join(
-    folder,
-    'server-build',
-  )
-}
-
 test(
-  'upgrading from the latest release takes the ready build of the next one, hook program included, restarts on it and keeps every local file',
+  'upgrading from the latest release restarts on the new commit and keeps every local file',
   async () => {
     const files = [
       '.claude/settings.local.json',
@@ -491,11 +411,9 @@ test(
       '.claude/notes.md',
       'docs/local-notes.md',
     ]
-    const release = latestRelease()
     const installed = await startInstalledVersion({
       name: 'release',
-      commit: release,
-      releases: publishNextRelease(),
+      commit: latestRelease(),
     })
     writeLocal({
       folder: installed.folder,
@@ -520,20 +438,6 @@ test(
         'HEAD',
       ],
     })).toBe(head)
-    const active = JSON.parse(readFileSync(
-      join(
-        installed.folder,
-        'dist/active-build.json',
-      ),
-      'utf8',
-    )) as { directory: string }
-    expect(existsSync(join(
-      installed.folder,
-      active.directory,
-      'hook-program',
-      `${process.platform}-${process.arch}`,
-      'othrys-hook',
-    ))).toBe(true)
     expect(git({
       cwd: installed.folder,
       args: [

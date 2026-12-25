@@ -75,7 +75,7 @@
     "apps/web/src/index.css": ["browser/*", "ui-standards-lint"],
     "apps/web/src/main.tsx": ["browser/*"],
     "apps/web/src/machines": ["browser/usage-window"],
-    "apps/web/src/memory": ["browser/documents", "browser/reopen", "browser/settings"],
+    "apps/web/src/memory": ["browser/documents", "browser/refresh", "browser/reopen", "browser/settings"],
     "apps/web/src/poleis": ["browser/documents", "browser/memory", "browser/reopen", "browser/settings", "browser/settings-last-titan", "browser/settings-titans"],
     "apps/web/src/oracle": ["browser/nav", "browser/oracle", "browser/status"],
     "apps/web/src/pauses": ["browser/cards", "browser/chat", "browser/phone", "browser/poleis-bar"],

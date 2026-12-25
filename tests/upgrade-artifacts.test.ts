@@ -8,7 +8,7 @@ import { parse } from 'yaml'
 import { runUpgrade } from '#upgrade/runner.ts'
 import { activatePendingBuild, activeBuildDirectory } from '#upgrade/pending.ts'
 import { RUNTIME_LAYOUT } from '#upgrade/artifacts.ts'
-import { building, fakeReleases, git, upgradeFolder } from './setup/upgrade.ts'
+import { building, git, upgradeFolder } from './setup/upgrade.ts'
 
 const root = join(
   process.env.TMPDIR!,
@@ -433,10 +433,30 @@ test.each([
   },
 )
 
-const serveAssets = () => {
-  const downloaded: string[] = []
-  fakeReleases({
-    asset: ({ url }) => {
+test(
+  'stable downloads public release assets without invoking the GitHub CLI',
+  async () => {
+    folder.release({
+      tag: 'v0.3.1',
+      commit,
+    })
+    const originalFetch = globalThis.fetch
+    const downloaded: string[] = []
+
+    // eslint-disable-next-line othrys/object-params -- fetch owns this callback signature.
+    const fetchAssets: typeof fetch = async (
+      input,
+      init,
+    ) => {
+      const url = String(input)
+
+      if (!url.startsWith('https://github.com/leonardourci/othrys/releases/download/v0.3.1/')) {
+        return originalFetch(
+          input,
+          init,
+        )
+      }
+
       downloaded.push(url)
 
       return new Response(readFileSync(join(
@@ -446,20 +466,12 @@ const serveAssets = () => {
           '',
         ),
       )))
-    },
-  })
+    }
 
-  return downloaded
-}
-
-test(
-  'stable downloads public release assets without invoking the GitHub CLI',
-  async () => {
-    folder.release({
-      tag: 'v0.3.1',
-      commit,
-    })
-    const downloaded = serveAssets()
+    vi.spyOn(
+      globalThis,
+      'fetch',
+    ).mockImplementation(fetchAssets)
     const operation = await upgrade({
       state: 'upgraded',
       channel: 'stable',
@@ -507,7 +519,38 @@ test(
       folder.install,
       '.git/othrys-upgrade-from',
     )
-    const downloaded = serveAssets()
+    const downloaded: string[] = []
+    const originalFetch = globalThis.fetch
+
+    // eslint-disable-next-line othrys/object-params -- fetch owns this callback signature.
+    const fetchAssets: typeof fetch = async (
+      input,
+      init,
+    ) => {
+      const url = String(input)
+
+      if (!url.startsWith('https://github.com/leonardourci/othrys/releases/download/')) {
+        return originalFetch(
+          input,
+          init,
+        )
+      }
+
+      downloaded.push(url)
+
+      return new Response(readFileSync(join(
+        assets,
+        url.split('/').at(-1)!.replace(
+          '-v0.3.1',
+          '',
+        ),
+      )))
+    }
+
+    vi.spyOn(
+      globalThis,
+      'fetch',
+    ).mockImplementation(fetchAssets)
     let interruptedRecord = ''
     const first = await runUpgrade({
       root: folder.install,
@@ -815,12 +858,30 @@ test.each([
       tag: 'v0.3.1',
       commit,
     })
-    fakeReleases({
-      asset: () => new Response(
-        null,
-        { status },
-      ),
-    })
+    const originalFetch = globalThis.fetch
+
+    // eslint-disable-next-line othrys/object-params -- fetch owns this callback signature.
+    const fetchFailedAssets: typeof fetch = async (
+      input,
+      init,
+    ) => {
+      if (String(input).startsWith('https://github.com/leonardourci/othrys/releases/download/')) {
+        return new Response(
+          null,
+          { status },
+        )
+      }
+
+      return originalFetch(
+        input,
+        init,
+      )
+    }
+
+    vi.spyOn(
+      globalThis,
+      'fetch',
+    ).mockImplementation(fetchFailedAssets)
     const operation = await upgrade({
       state,
       channel: 'stable',

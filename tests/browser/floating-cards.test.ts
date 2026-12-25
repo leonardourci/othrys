@@ -4,6 +4,7 @@ import { beforeAll, expect, test } from 'vitest'
 import type { Page } from 'playwright-core'
 import { logsDir } from '#core/diagnostics.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
+import { UI_METRICS_INTERVAL_MS } from '#web-app/ui-metrics.ts'
 import { nextFrames, openTitan } from './page.ts'
 
 let othrys: Othrys
@@ -138,7 +139,7 @@ const cardFlows = ({ titan }: { titan: Titan }) => readdirSync(logsDir())
   .map(line => line.action as string)
 
 test(
-  'a clicked card floats beside the chat with focus inside, and Escape closes it back to its row card',
+  'a clicked card floats beside the chat with focus inside, grows with the window, and Escape closes it back to its row card',
   async () => {
     const {
       titan,
@@ -148,6 +149,7 @@ test(
       port: othrys.port(),
       titanId: titan.id,
       viewport: LAPTOP,
+      beforeLoad: ({ page }) => page.clock.install(),
     })
     await rowTitle({
       page,
@@ -185,6 +187,17 @@ test(
       id: card!,
     }).getAttribute('aria-expanded')).toBe('true')
 
+    const height = async () => (await cardWindow.boundingBox())!.height
+    const before = await height()
+    await page.setViewportSize({
+      ...LAPTOP,
+      height: LAPTOP.height + 200,
+    })
+    await until({
+      what: 'the card to follow the taller window',
+      check: async () => await height() > before + 100,
+    })
+
     await page.keyboard.press('Escape')
     await cardWindow.waitFor({ state: 'detached' })
     await until({
@@ -194,6 +207,7 @@ test(
         id: card!,
       }).evaluate(element => element === document.activeElement),
     })
+    await page.clock.fastForward(UI_METRICS_INTERVAL_MS)
     await until({
       what: 'the card opening and closing in the page log',
       check: () => {
