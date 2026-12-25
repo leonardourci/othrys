@@ -7,6 +7,7 @@ import { loadTitan } from '#core/store.ts'
 import { taskFiles } from '#store/file-home.ts'
 import { othrysHome } from '#store/storage.ts'
 import { commentReply } from '#web-chat/chat.ts'
+import { useFakeClock } from './setup/clock.ts'
 import { fakeLavish } from './setup/lavish.ts'
 import { forgetQuota } from './setup/quota.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
@@ -192,8 +193,6 @@ test(
   },
 )
 
-const SECONDS_UNTIL_ROOM = 2
-
 async function drawnTask({ key }: { key: string }) {
   fakeLavish()
   const titan = await othrys.titan()
@@ -272,6 +271,10 @@ test(
 test(
   'comments on a drawing wait on the card while the worker’s account is out, and reach the worker once it has room again',
   async () => {
+    const clock = useFakeClock({
+      now: '2026-12-24T01:00:00Z',
+      dateOnly: true,
+    })
     const {
       titan,
       comment,
@@ -284,7 +287,7 @@ test(
       quota: {
         status: 'rejected',
         rateLimitType: 'five_hour',
-        resetsAt: Math.ceil(Date.now() / 1000) + SECONDS_UNTIL_ROOM,
+        resetsAt: Date.parse('2026-12-24T01:00:01Z') / 1000,
       },
     })
     await comment()
@@ -294,6 +297,7 @@ test(
     })
     const { id } = await titan.task({ key: 'empty' })
     expect(loadTitan({ titanId: titan.id }).state.cards[id]?.replies?.at(-1)?.text).toContain('This one')
+    clock.set({ at: '2026-12-24T01:01:00Z' })
     await laterSessionHearsIt()
   },
 )
