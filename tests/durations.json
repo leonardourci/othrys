@@ -3,7 +3,6 @@
   "tests/account-room.test.ts": 5,
   "tests/agent-priority.test.ts": 1,
   "tests/android-updates.test.ts": 2,
-  "tests/browser/agent-icons.test.ts": 2,
   "tests/browser/card-links.test.ts": 2,
   "tests/browser/card-words.test.ts": 6,
   "tests/browser/cards.test.ts": 122,
