@@ -476,7 +476,7 @@ export async function startOthrys({
 
   const testOfTitan = new Map<string, ReturnType<typeof TestRunner.getCurrentTest>>()
 
-  // Read from the test itself: its result is set before afterEach, while onTestFinished runs after it.
+  // KEEP: read from the test itself: its result is set before afterEach, while onTestFinished runs after it.
   const testPassed = ({ id }: { id: string }) => testOfTitan.get(id)?.result?.state === 'pass'
 
   const forgetFinishedTitans = () => {
