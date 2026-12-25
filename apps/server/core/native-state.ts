@@ -1149,6 +1149,7 @@ export function assembleNative({
 
   if (titan?.card) {
     state.cards[TITAN_CARD] = titan.card
+    state.keys[TITAN_CARD] = TITAN_CARD
   }
 
   state.sessions = { ...titan?.sessions }
