@@ -7,11 +7,11 @@ interface OpenedDocument {
 }
 
 let current: OpenedDocument | undefined
-const listeners = new Set<() => void>()
+const changes = new EventTarget()
 
 const show = ({ next }: { next?: OpenedDocument }) => {
   current = next
-  listeners.forEach(listener => listener())
+  changes.dispatchEvent(new Event('change'))
 }
 
 export const openDocument = ({ ...opened }: OpenedDocument) => show({ next: opened })
@@ -19,12 +19,16 @@ export const closeDocument = () => show({})
 
 export function useOpenedDocument() {
   const subscribe = useCallback<Parameters<typeof useSyncExternalStore>[0]>(
-    listener => {
-      listeners.add(listener)
+    update => {
+      changes.addEventListener(
+        'change',
+        update,
+      )
 
-      return () => {
-        listeners.delete(listener)
-      }
+      return () => changes.removeEventListener(
+        'change',
+        update,
+      )
     },
     [],
   )
