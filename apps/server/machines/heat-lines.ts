@@ -13,7 +13,7 @@ import { machineName, type Machine, type MachineReading } from './model.ts'
 import { readableTitans } from './ran.ts'
 
 const HOUR_MS = 60 * 60_000
-const HEAT_LINE = 'machine-heat:'
+const HEAT_LINE_ID_PREFIX = 'machine-heat:'
 
 const heatLinesAfter = ({
   state,
@@ -24,7 +24,7 @@ const heatLinesAfter = ({
   task?: string
   time: number
 }): TitanMessage[] => (state.titanMessages ?? []).filter(message => {
-  const ofThisChat = message.id.startsWith(HEAT_LINE) && message.task === task
+  const ofThisChat = message.id.startsWith(HEAT_LINE_ID_PREFIX) && message.task === task
 
   return ofThisChat && Date.parse(message.at) > time
 })
@@ -97,7 +97,7 @@ export async function writeHeatLines({
             writer,
             decision: decideChatLine({
               state: writer.state,
-              id: `${HEAT_LINE}${since}${task === undefined ? '' : `:${task}`}`,
+              id: `${HEAT_LINE_ID_PREFIX}${since}${task === undefined ? '' : `:${task}`}`,
               text,
               task,
             }),
