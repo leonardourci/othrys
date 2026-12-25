@@ -766,7 +766,7 @@ test(
       },
     )
     const field = page.getByRole(
-      'textbox',
+      'combobox',
       {
         name: 'Host name',
         exact: true,

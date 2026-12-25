@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { filterRows, prepareRow } from '#titan/suggestion-matches.ts'
 import { changelogGroups, type ChangelogGroup } from '#changelog/groups.ts'
 import { linkedText, type Changelog, type ChangelogItem } from '#changelog/notes.ts'
 import { isNew, sameSeen, seenAfter, type SeenChanges } from '#changelog/seen.ts'
@@ -11,6 +12,7 @@ import { Dialog } from '#web-shared/ui/dialog.tsx'
 import { Disclosure } from '#web-shared/ui/disclosure.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { RichText } from '#web-shared/ui/rich-text.tsx'
+import { SearchedList, useListSearch } from '#web-shared/ui/searched-list.tsx'
 
 function useChangelog() {
   const [
@@ -36,11 +38,50 @@ function useChangelog() {
   return changelog
 }
 
+function groupsWith({
+  groups,
+  query,
+}: {
+  groups: ChangelogGroup[]
+  query: string
+}): ChangelogGroup[] {
+  if (!query.trim()) {
+    return groups
+  }
+
+  const rows = groups.flatMap(group => group.items.map(item => prepareRow({
+    item: {
+      title: item.text,
+      item,
+    },
+    fallback: `${group.label} ${item.section} ${item.text}`,
+  })))
+  const found = new Set(filterRows({
+    rows,
+    query,
+  }).map(({ row }) => row.item.item))
+
+  return groups.map(group => ({
+    ...group,
+    items: group.items.filter(item => found.has(item)),
+  })).filter(group => group.items.length)
+}
+
+const countItems = ({ groups }: { groups: ChangelogGroup[] }) => groups.reduce(
+  (
+    sum,
+    { items },
+  ) => sum + items.length,
+  0,
+)
+
 function Items({
   items,
   sections,
   unread,
+  searching,
 }: {
+  searching: boolean
   items: ChangelogItem[]
   sections: string[]
   unread({ item }: { item: ChangelogItem }): boolean
@@ -61,7 +102,13 @@ function Items({
     )
 
     return inSection[0]?.fold ? (
-      <Disclosure key={section} title={section} className="text-muted">{list}</Disclosure>
+      <Disclosure
+        key={section}
+        title={section}
+        className="text-muted"
+        open={searching || undefined}
+      >{list}
+      </Disclosure>
     ) : (
       <section key={section} className="grid gap-1.5" aria-label={section}>
         <span className="eyebrow">{section}</span>
@@ -75,8 +122,10 @@ function Group({
   group,
   sections,
   unread,
+  searching,
   installed = false,
 }: {
+  searching: boolean
   group: ChangelogGroup
   sections: string[]
   unread({ item }: { item: ChangelogItem }): boolean
@@ -92,7 +141,12 @@ function Group({
         {installed && <Chip look="selected">You have this</Chip>}
       </div>
       {group.intro && <RichText text={group.intro} />}
-      <Items items={group.items} sections={sections} unread={unread} />
+      <Items
+        items={group.items}
+        sections={sections}
+        unread={unread}
+        searching={searching}
+      />
     </section>
   )
 }
@@ -120,6 +174,9 @@ export function WhatsNew({
     setBoundary,
   ] = useState<SeenChanges>()
   const marked = useRef('')
+  const search = useListSearch()
+  const { query } = search
+  const searching = query.trim() !== ''
   const items = changelog?.items ?? []
   const releases = changelog?.releases ?? []
   const sections = changelog?.sections ?? []
@@ -138,11 +195,18 @@ export function WhatsNew({
     setBoundary(seen)
   }
 
-  const installed = changelogGroups({
+  const allInstalled = changelogGroups({
     items,
     releases,
   })
-  const comingGroups = coming ? changelogGroups(coming) : []
+  const installed = groupsWith({
+    groups: allInstalled,
+    query,
+  })
+  const comingGroups = groupsWith({
+    groups: coming ? changelogGroups(coming) : [],
+    query,
+  })
   const unread = ({ item }: { item: ChangelogItem }) => boundary !== undefined && isNew({
     item,
     seen: boundary,
@@ -182,6 +246,7 @@ export function WhatsNew({
 
   const open = () => {
     checkUpgrade()
+    search.type({ query: '' })
     setOpened(true)
     setBoundary(seen)
   }
@@ -200,55 +265,65 @@ export function WhatsNew({
       {opened && createPortal(
         <Dialog
           title="What's new"
-          className="whats-new-window w-dialog-wide! max-phone:m-0 max-phone:h-dvh! max-phone:max-h-none! max-phone:w-screen! max-phone:max-w-none! max-phone:rounded-none max-phone:border-0"
+          className="whats-new-window h-dialog-height w-dialog-wide! max-phone:m-0 max-phone:h-dvh! max-phone:max-h-none! max-phone:w-screen! max-phone:max-w-none! max-phone:rounded-none max-phone:border-0"
           close={close}
         >
-          <div className="dialog-body relative grid min-h-0 content-start gap-5 overflow-auto px-4 pt-3 pb-3.5">
-            {available && (
-              <div className="upgrade-offer grid gap-4 rounded-md border border-gold-line bg-gold-wash px-3 py-2">
-                <div className="flex items-center gap-3 max-phone:flex-wrap">
-                  <span className="min-w-0 flex-1">
-                    {upgradeStatus({ upgrade: status })}
-                    {' '}Upgrading restarts Othrys. Workers stop for a moment and pick up where they were.
-                  </span>
-                  <Button
-                    className="shrink-0"
-                    variant="primary"
-                    onClick={() => {
-                      close(); upgrade()
-                    }}
-                  >Upgrade
-                  </Button>
+          <SearchedList
+            label="Search what's new"
+            search={search}
+            hits={countItems({
+              groups: [
+                ...comingGroups,
+                ...installed,
+              ],
+            })}
+          >
+            <div className="dialog-body relative grid min-h-0 flex-1 content-start gap-5 overflow-auto px-4 pt-1.5 pb-3.5">
+              {available && (
+                <div className="upgrade-offer grid gap-4 rounded-md border border-gold-line bg-gold-wash px-3 py-2">
+                  <div className="flex items-center gap-3 max-phone:flex-wrap">
+                    <span className="min-w-0 flex-1">
+                      {upgradeStatus({ upgrade: status })}
+                      {' '}Upgrading restarts Othrys. Workers stop for a moment and pick up where they were.
+                    </span>
+                    <Button
+                      className="shrink-0"
+                      variant="primary"
+                      onClick={() => {
+                        close(); upgrade()
+                      }}
+                    >Upgrade
+                    </Button>
+                  </div>
+                  {comingGroups.length > 0 && (
+                    <section className="grid gap-4" aria-label="Not installed yet">
+                      <span className="eyebrow">Not installed yet</span>
+                      {comingGroups.map(group => (
+                        <Group
+                          key={group.id}
+                          group={group}
+                          sections={coming?.sections ?? sections}
+                          unread={unread}
+                          searching={searching}
+                        />
+                      ))}
+                    </section>
+                  )}
                 </div>
-                {comingGroups.length > 0 && (
-                  <section className="grid gap-4" aria-label="Not installed yet">
-                    <span className="eyebrow">Not installed yet</span>
-                    {comingGroups.map(group => (
-                      <Group
-                        key={group.id}
-                        group={group}
-                        sections={coming?.sections ?? sections}
-                        unread={unread}
-                      />
-                    ))}
-                  </section>
-                )}
-              </div>
-            )}
-            {installed.map((
-              group,
-              index,
-            ) => (
-              <Group
-                key={group.id}
-                group={group}
-                sections={sections}
-                unread={unread}
-                installed={index === 0}
-              />
-            ))}
-            {!installed.length && !available && <p className="m-0 text-muted">No changes recorded in this build yet.</p>}
-          </div>
+              )}
+              {installed.map(group => (
+                <Group
+                  key={group.id}
+                  group={group}
+                  sections={sections}
+                  unread={unread}
+                  searching={searching}
+                  installed={group.id === allInstalled[0]!.id}
+                />
+              ))}
+              {!allInstalled.length && !available && <p className="m-0 text-muted">No changes recorded in this build yet.</p>}
+            </div>
+          </SearchedList>
         </Dialog>,
         document.body,
       )}

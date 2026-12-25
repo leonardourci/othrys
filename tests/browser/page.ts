@@ -107,3 +107,30 @@ export const nextFrames = ({
   },
   count,
 )
+
+export async function holdSends({ page }: { page: Page }): Promise<() => Promise<void>> {
+  await page.evaluate(() => {
+    const send = WebSocket.prototype.send
+    const held: (() => void)[] = []
+
+    // eslint-disable-next-line othrys/object-params -- the browser owns the send signature.
+    WebSocket.prototype.send = function (message) {
+      held.push(() => send.call(
+        this,
+        message,
+      ))
+    }
+
+    Object.assign(
+      window,
+      {
+        letGo: () => {
+          WebSocket.prototype.send = send
+          held.forEach(sendHeld => sendHeld())
+        },
+      },
+    )
+  })
+
+  return () => page.evaluate(() => (window as unknown as { letGo(): void }).letGo())
+}
