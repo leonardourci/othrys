@@ -27,7 +27,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Record voice inputs
         id: inputs
-        run: node --conditions=source scripts/voice/prepare.ts prepare
+        run: node --conditions=source scripts/voice-server/prepare.ts prepare
 
   programs:
     name: Voice programs

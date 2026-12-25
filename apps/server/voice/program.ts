@@ -40,7 +40,7 @@ function programPaths() {
     )),
     join(
       OTHRYS_ROOT,
-      'voice-server/target/release',
+      'apps/voice-server/target/release',
       name,
     ),
   ]

@@ -504,8 +504,8 @@ test.each([
       'docs/naïve.md',
       'docs/line\nbreak.md',
       'docs/"quoted".md',
-      'voice-server/README.md',
-      'scripts/voice/README.md',
+      'apps/voice-server/README.md',
+      'scripts/voice-server/README.md',
     ],
     output: 'tests=none\nvoice=false\nhooks=false\n',
     status: 0,
@@ -616,13 +616,13 @@ test.each([
   },
   {
     name: 'native voice source',
-    paths: ['voice-server/src/service.rs'],
+    paths: ['apps/voice-server/src/service.rs'],
     output: 'tests=all\nvoice=true\nhooks=false\n',
     status: 0,
   },
   {
     name: 'voice build options',
-    paths: ['scripts/voice/portable.env'],
+    paths: ['scripts/voice-server/portable.env'],
     output: 'tests=all\nvoice=true\nhooks=false\n',
     status: 0,
   },
@@ -647,7 +647,7 @@ test.each([
   {
     name: 'a push of only release notes after a green run',
     paths: [
-      'voice-server/src/service.rs',
+      'apps/voice-server/src/service.rs',
       'apps/hook/src/main.rs',
     ],
     onlyNotes: true,

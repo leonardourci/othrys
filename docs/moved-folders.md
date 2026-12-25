@@ -13,11 +13,13 @@ Files keep their name when a folder moves, so take the old path and change its s
 | `scripts/shells/` | `scripts/desktop/`, and for Android `scripts/mobile/` |
 | `hook-program/` | `apps/hook/` |
 | `scripts/hook-program/` | `scripts/hook/` |
+| `voice-server/` | `apps/voice-server/` |
+| `scripts/voice/` | `scripts/voice-server/` |
 | `eslint/` | `scripts/eslint/` |
 
 In imports these moves changed nothing: `#tasks/model.ts` is `apps/server/tasks/model.ts` and `#web-tasks/card.tsx` is `apps/web/src/tasks/card.tsx`.
 
-Git does not move files it ignores. If you build the Android app and keep its SDK path in `shells/mobile/android/local.properties`, copy that file to `apps/mobile/android/`.
+Git does not move files it ignores. If you build the Android app and keep its SDK path in `shells/mobile/android/local.properties`, copy that file to `apps/mobile/android/`. A voice server you built yourself stays in `voice-server/target/`, where Othrys no longer looks: run `pnpm voice:build` again.
 
 ## Folders taken apart
 
