@@ -92,10 +92,15 @@ jobs:
         run: |
           gh issue close "${{ steps.issue.outputs.number }}" --comment "Green again: $RUN"
 
-      - name: Open it after a red run
-        if: needs.checks.result != 'success' && steps.issue.outputs.number == ''
+      - name: Open it after a failure
+        if: needs.checks.result != 'success'
+        env:
+          ISSUE: ${{ steps.issue.outputs.number }}
         run: |
-          jobs=$(gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '.jobs[]
-            | select(.conclusion == "failure" or .conclusion == "cancelled")
-            | "- \(.name): " + (if (.steps | length) == 0 then "GitHub had no machine for it, so run it again" else "failed" end)')
-          gh issue create --title "$TITLE" --body "$(printf '%s\n\n%s\n\nNothing waits for this run. The next green run on main closes this issue.' "$jobs" "$RUN")"
+          red=$(gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '.jobs[]
+            | select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out")
+            | (if (.steps | length) == 0 then "no machine: " else "failed: " end) + .name')
+          failed=$(sed -n 's/^failed: /- /p' <<< "$red")
+          sed -n 's/^no machine: \(.*\)/GitHub had no machine for \1. The next change of the program tries again./p' <<< "$red" >> "$GITHUB_STEP_SUMMARY"
+          if [ -z "$failed" ] || [ -n "$ISSUE" ]; then exit 0; fi
+          gh issue create --title "$TITLE" --body "$(printf 'Failed:\n\n%s\n\n%s\n\nNothing waits for this run. The next green run on main closes this issue.' "$failed" "$RUN")"
