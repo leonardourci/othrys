@@ -676,6 +676,60 @@ test(
 )
 
 test(
+  'an upgrade cut right after it stashed local work is followed by one that names that stash, and not an older one',
+  async () => {
+    const titan = await othrys.titan()
+    folder.publish({
+      files: { 'incoming.txt': 'incoming\n' },
+      message: 'add an incoming file',
+    })
+
+    const stash = ({ edit }: { edit: string }) => {
+      writeFileSync(
+        inInstall({ path: 'build.sh' }),
+        edit,
+      )
+      git({
+        cwd: folder.install,
+        args: [
+          'stash',
+          'push',
+          '-m',
+          'Othrys upgrade saved local work',
+        ],
+      })
+
+      return git({
+        cwd: folder.install,
+        args: [
+          'rev-parse',
+          'refs/stash',
+        ],
+      })
+    }
+
+    const older = stash({ edit: 'echo saved by an older upgrade\n' })
+    const saved = stash({ edit: 'echo saved by the cut upgrade\n' })
+    writeFileSync(
+      inInstall({ path: '.git/othrys-upgrade-from' }),
+      JSON.stringify({
+        from: folder.head(),
+        stashes: [],
+        stashBefore: older,
+      }),
+    )
+
+    await upgrade({ titan })
+    const { reasons } = await settled({
+      titan,
+      state: 'restarting',
+    })
+    expect(reasons?.filter(reason => reason.startsWith('Saved local work as')))
+      .toEqual([expect.stringContaining(saved)])
+  },
+)
+
+test(
   'an upgrade cut after its pull finishes on the commit it pulled, even when origin has moved on',
   async () => {
     const titan = await othrys.titan()
