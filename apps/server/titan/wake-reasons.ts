@@ -18,6 +18,7 @@ import {
 } from '#tasks/delivery/model.ts'
 import { taskDone } from '#tasks/select.ts'
 import { taskMention } from './mentions.ts'
+import { ownerWords } from './owner-words.ts'
 import { doneCheckText } from '#tasks/delivery/done-check-text.ts'
 
 export type WakeKind = 'declared' | 'report' | 'turn ended' | 'checks' | 'comments' | 'conflicts'
@@ -340,6 +341,17 @@ function ordinaryReasons({
           },
         ] : []
     }
+    case 'card.replied':
+      return event.data.answersTitan && event.data.text ? [
+        {
+          kind: 'reply',
+          card: card.id,
+          detail: `the owner answered you on the drawing, the worker has it too: ${clip({
+            text: ownerWords({ text: event.data.text }),
+            size: QUOTE_CHARS,
+          })}`,
+        },
+      ] : []
     case 'task.done-checked':
       return [
         {

@@ -66,6 +66,10 @@ export default defineConfig({
     host: '127.0.0.1',
     strictPort: true,
     proxy: {
+      '^/titan/[^/]+/drawings/': {
+        target: SERVER,
+        changeOrigin: true,
+      },
       '/folders': {
         target: SERVER,
         changeOrigin: true,

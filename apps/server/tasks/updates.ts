@@ -253,7 +253,7 @@ function updateRow({
 
       return undefined
     }
-    case 'task.worker-line': return {
+    case 'task.worker-line': return data.code === 'link' ? undefined : {
       kind: data.code === 'done' ? 'done' : 'status',
       state: String(data.code),
       note: String(data.text),
@@ -270,6 +270,11 @@ function updateRow({
         PROVIDERS[String(data.harness) as Harness]?.name,
         event.reason,
       ].filter(Boolean).join('. '),
+    }
+    case 'task.drawing': return {
+      kind: 'plain',
+      state: `Drawing, version ${(data.version as { number: number }).number}`,
+      note: String(data.title),
     }
     case 'task.brief': return {
       kind: 'plain',

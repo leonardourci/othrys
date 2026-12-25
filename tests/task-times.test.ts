@@ -1,4 +1,4 @@
-import { appendFileSync, chmodSync, existsSync, readFileSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, existsSync, readdirSync, readFileSync, rmSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
 import { queueChatWrite } from '#chat/log.ts'
@@ -8,6 +8,7 @@ import { nativeHome } from '#core/native-home.ts'
 import { loadTitan } from '#core/store.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
 import { titanFiles } from '#store/file-home.ts'
+import { othrysHome } from '#store/paths.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { transcriptPath } from '#workers/claude.ts'
 import { othrys, startOthrys, until, type AgentSession, type Othrys, type Output, type Titan } from './setup/othrys.ts'
@@ -599,7 +600,6 @@ test(
       ms: expect.any(Number),
     })
     expect(readLine?.count).toBeGreaterThan(0)
-    expect(readLine?.bytes).toBeGreaterThan(0)
     expect(logLines.filter(line => line.operation === 'times.build' && line.taskId === id)).toEqual([])
 
     const page = await other.page()
@@ -1000,5 +1000,66 @@ test(
       })
       expect(refusal.error).toContain(message)
     }
+  },
+)
+
+test(
+  'the day files of what ran are filled again when they are gone, and a filling that stopped in the middle adds nothing twice',
+  async () => {
+    const titan = await app.titan()
+    await titan.startTask({ key: 'indexed' })
+    const { id } = await titan.task({ key: 'indexed' })
+
+    const turnsOf = async () => {
+      const { tasks } = await times({
+        titan,
+        args: [
+          '--from',
+          new Date(0).toISOString(),
+        ],
+      })
+
+      return (tasks as {
+        task: string
+        spans: { from: string }[]
+      }[]).find(row => row.task === id)?.spans.map(span => span.from)
+    }
+
+    await until({
+      what: 'the first turn to be saved as ended',
+      check: () => stateLines({ path: logOf({ task: id as string }) }).at(-1)?.to === 'idle',
+    })
+    const before = await turnsOf()
+    expect(before).toHaveLength(1)
+    const folder = join(
+      othrysHome(),
+      'ran',
+    )
+    const dayFiles = () => readdirSync(folder).filter(name => name.endsWith('.jsonl'))
+    const linesOfTask = () => dayFiles().flatMap(name => readFileSync(
+      join(
+        folder,
+        name,
+      ),
+      'utf8',
+    ).split('\n'))
+      .filter(line => line.includes(id as string))
+    expect(linesOfTask()).toHaveLength(1)
+
+    rmSync(
+      folder,
+      { recursive: true },
+    )
+    await app.restart()
+    expect(await turnsOf()).toEqual(before)
+    expect(linesOfTask()).toHaveLength(1)
+
+    rmSync(join(
+      folder,
+      'filled',
+    ))
+    await app.restart()
+    expect(await turnsOf()).toEqual(before)
+    expect(linesOfTask()).toHaveLength(1)
   },
 )

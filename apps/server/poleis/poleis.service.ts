@@ -1,5 +1,5 @@
 export { poleisIssues, poleisWarnings } from './check.ts'
-export { withPoleis, type OldSettings } from './from-orders.ts'
+export { withPoleis, withPoleisInUse, type OldSettings } from './from-orders.ts'
 export { polisHook } from './hook.ts'
 export { inPolis, type PolisLimit } from './limit.ts'
 export { pageProjects, type PageProject } from './page-projects.ts'

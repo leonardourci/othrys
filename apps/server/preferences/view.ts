@@ -16,7 +16,6 @@ export const DEFAULT_VIEW: ViewPreferences = {
   workspace: DEFAULT_WORKSPACE,
   theme: 'system',
   focusMode: true,
-  lastMessageOnCards: true,
   titanWidth: DEFAULT_WIDTHS.titan,
   defaultTitanWidth: DEFAULT_WIDTHS.titan,
   rowsWidth: DEFAULT_WIDTHS.rows,
@@ -269,7 +268,7 @@ export function patchView({
         ...VIEW_SIZE_LIMITS.rowsWidth,
         key,
       }); break
-      case 'toolDetails': case 'thinkingDetails': case 'focusMode': case 'lastMessageOnCards':
+      case 'toolDetails': case 'thinkingDetails': case 'focusMode':
         if (typeof value !== 'boolean') {
           return invalid({ detail: key })
         }

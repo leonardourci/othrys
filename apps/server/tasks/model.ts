@@ -211,6 +211,7 @@ export interface Card {
   // KEEP: Legacy replay treats null as an explicit clear.
   needsYou?: NeedsYou | null
   links: Link[]
+  drawings?: import('#drawings/model.ts').Drawing[]
   sourceRefs: SourceRef[]
   outcome?: Outcome
   replies?: Reply[]
@@ -297,6 +298,7 @@ export type RepliedEvent = EventBase & {
     control?: boolean
     taskMessage?: boolean
     resumes?: boolean
+    answersTitan?: true
     // When the agent's harness took the message, not only when Othrys handed it over.
     received?: string
   }

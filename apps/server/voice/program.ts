@@ -163,7 +163,7 @@ export function voiceProgram({ ...options }: VoiceProgramOptions = {}) {
           state = {
             ...state,
             available: false,
-            error: error instanceof VoiceAssetUnavailable ? error.message : 'Voice server build information is unavailable. Try refreshing its status.',
+            error: error instanceof VoiceAssetUnavailable ? error.message : 'The voice program can’t be found right now. Try again.',
           }
         })
     }

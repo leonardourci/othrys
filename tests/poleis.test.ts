@@ -14,6 +14,42 @@ import { answerQuota, forgetQuota } from './setup/quota.ts'
 import { editSettings, savedSettings } from './setup/settings-file.ts'
 
 test(
+  'a home without poleis shows the one its Titan is in with both accounts of a harness, and its first folder saves it with both',
+  async () => {
+    settingsKeptAfter()
+    editSettings({
+      change: ({ document }) => {
+        delete document.poleis
+        delete document.titans[titan.id]!.polis
+      },
+    })
+    const bothClaudeAccounts = [
+      'claude:test',
+      'claude:work',
+    ]
+    await until({
+      what: 'the page to show the polis',
+      check: () => bothClaudeAccounts.every(account =>
+        othrys.home().settings.settings.poleis.shared?.accounts.includes(account)),
+    })
+    expect(savedSettings().poleis).toBeUndefined()
+    const folder = titan.folder({ name: 'first-folder' })
+    await titan.owner({
+      args: [
+        'polis',
+        '--name',
+        'shared',
+        '--folders',
+        folder,
+      ],
+    })
+    const saved = savedSettings().poleis!.shared!
+    expect(saved.folders).toEqual([folder])
+    expect(saved.accounts).toEqual(expect.arrayContaining(bothClaudeAccounts))
+  },
+)
+
+test(
   'a suggested polis name is unused after the city names are taken',
   () => {
     const names = [
@@ -1338,6 +1374,64 @@ test(
       && session.env.OTHRYS_ACTOR === 'titan')!
     expect(own.env.OTHRYS_POLIS).toBe('personal')
     expect(JSON.stringify(own.config?.settings)).toContain(`Read(/${work}/**)`)
+  },
+)
+
+test(
+  'the first polis takes no account from the Titans already there, and once the last one is removed any account may be used again',
+  async () => {
+    settingsKeptAfter()
+    editSettings({
+      change: ({ document }) => {
+        delete document.poleis
+        delete document.titans[titan.id]!.polis
+      },
+    })
+    await titan.owner({
+      args: [
+        'polis',
+        '--new',
+        '--name',
+        'athens',
+        '--accounts',
+        'claude:work',
+      ],
+    })
+    expect(savedSettings().poleis!.athens!.accounts).toEqual(['claude:work'])
+    expect(savedSettings().poleis!.shared!.accounts).toEqual(expect.arrayContaining([
+      'claude:test',
+      'claude:work',
+    ]))
+    const first = titan.folder({ name: 'after-first-polis' })
+    await created({
+      key: 'after-first-polis',
+      folder: first,
+    })
+    await titan.owner({
+      args: startArgs({
+        key: 'after-first-polis',
+        extra: [
+          '--account',
+          'claude:test',
+        ],
+      }),
+    })
+    expect(await loginOf({ cwd: first })).toBe(personalLogin)
+
+    editSettings({
+      change: ({ document }) => {
+        document.poleis = { athens: document.poleis!.athens! }
+      },
+    })
+    await titan.owner({
+      args: [
+        'polis',
+        '--name',
+        'athens',
+        '--remove',
+      ],
+    })
+    expect(savedSettings().poleis).toBeUndefined()
   },
 )
 
