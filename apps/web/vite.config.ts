@@ -74,7 +74,11 @@ export default defineConfig({
     host: '127.0.0.1',
     strictPort: true,
     proxy: {
-      '^/titan/[^/]+/drawings/': {
+      '^/titan/[^/]+/(?:drawings|documents|attachments|copies|tasks)/': {
+        target: SERVER,
+        changeOrigin: true,
+      },
+      '/changelog.json': {
         target: SERVER,
         changeOrigin: true,
       },
