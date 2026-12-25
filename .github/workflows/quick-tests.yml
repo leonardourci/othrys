@@ -1,6 +1,6 @@
 name: Quick tests
 
-# Checks the types and runs named test files for a branch. It proves nothing for a merge: only `Lint, build and tests` does.
+# KEEP: it proves nothing for a merge, only `Lint, build and tests` does.
 on:
   workflow_dispatch:
     inputs:
