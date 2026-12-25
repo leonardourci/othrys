@@ -38,6 +38,8 @@ const TaskReferences = createContext<{
   pattern?: RegExp
 } | undefined>(undefined)
 export const SavedTaskLabels = createContext(false)
+// The task whose own card holds the text; its title there is plain text.
+export const OwnTask = createContext<string | undefined>(undefined)
 
 function nameIndex({ titles }: { titles: string }) {
   const entries = JSON.parse(titles) as [string, string][]
@@ -148,6 +150,7 @@ export function TaskReferencesProvider({
 
 export function TaskReferenceText({ text }: { text: string }) {
   const context = useContext(TaskReferences)
+  const own = useContext(OwnTask)
 
   if (!context?.pattern) {
     return text
@@ -159,7 +162,7 @@ export function TaskReferenceText({ text }: { text: string }) {
   ) => {
     const id = index % 2 === 1 ? context.names.get(part) : undefined
 
-    return id ? <span key={index} {...{ [CHIP_SOURCE]: part }}><TaskReference id={id} /></span>
+    return id && id !== own ? <span key={index} {...{ [CHIP_SOURCE]: part }}><TaskReference id={id} /></span>
       : <Fragment key={index}>{part}</Fragment>
   })
 }
