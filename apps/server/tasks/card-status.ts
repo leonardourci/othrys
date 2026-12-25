@@ -16,12 +16,10 @@ export function cardStatus({
   card,
   cards,
   sessions,
-  sessionsWithWorkingChild,
 }: {
   card: Card
   cards?: Record<string, Card>
   sessions?: Record<string, AgentSession>
-  sessionsWithWorkingChild?: ReadonlySet<string>
 }): CardStatus {
   if (card.needsYou) {
     return {
@@ -47,7 +45,6 @@ export function cardStatus({
     card,
     cards,
     sessions,
-    sessionsWithWorkingChild,
     ownSessionOnly: true,
   }) !== 'working') {
     return {
@@ -70,7 +67,6 @@ export function cardStatus({
     card,
     cards,
     sessions,
-    sessionsWithWorkingChild,
   })
 
   if (activity === 'working') {

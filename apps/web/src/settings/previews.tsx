@@ -266,18 +266,6 @@ export function TitanPreview({
   )
 }
 
-export function CardUpdatesPreview({ view }: { view: ViewPreferences }) {
-  return (
-    <Preview>
-      <PreviewCard >
-        <PreviewTitle >Fix login redirect loop</PreviewTitle>
-        <PreviewMeta ><Icon name="in_progress" size={ICON_SIZE.badge} /> In progress · <Icon name="codex" size={ICON_SIZE.badge} /> Codex · 4 min</PreviewMeta>
-        {view.lastMessageOnCards && <span className="preview-card-latest border-t border-subtle pt-1 text-meta [&_b]:font-medium [&_b]:text-muted"><b>Latest:</b> Found it: the session cookie is set after the redirect. Writing the fix now.</span>}
-      </PreviewCard>
-    </Preview>
-  )
-}
-
 const THINKING = 'The empty report path skips the header row, so the CSV has no columns…'
 
 // open shows the conversation as Focus mode off would, so the tool and thinking switches have something to open.

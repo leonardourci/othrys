@@ -89,14 +89,15 @@ export function createDiagnosticRecovery({
   }) =>
     attempt ? Date.parse(attempt.at) + pause - at : 0
 
-  const originalsFor = ({
-    subjects,
-  }: {
-    subjects: {
-      task: string
-      message: string
-    }[]
-  }): TitanEvent[] => {
+  const originalsFor = ({ current }: { current: TitanState }): TitanEvent[] => {
+    const subjects = recoverySubjects({ state: current }).map(({
+      card,
+      reply,
+    }) => ({
+      task: card.id,
+      message: reply.id,
+    }))
+
     if (!subjects.length) {
       return []
     }
@@ -113,34 +114,25 @@ export function createDiagnosticRecovery({
 
   const inputs = () => {
     const current = state()
-    const subjects = recoverySubjects({ state: current }).map(({
-      card,
-      reply,
-    }) => ({
-      task: card.id,
-      message: reply.id,
-    }))
+    let found: TitanEvent[] | undefined
 
     return {
       state: current,
-      subjects,
-      originals: originalsFor({ subjects }),
+      originals: () => found ??= originalsFor({ current }),
     }
   }
 
-  const candidatesFrom = ({ current }: { current: ReturnType<typeof inputs> }) => {
-    if (!current.subjects.length) {
-      return []
-    }
-
-    return recoveryCandidates({
-      state: current.state,
-      sessions: sessions(),
-      enabled: enabled(),
-      now: clock.now(),
-      events: current.originals,
-    })
-  }
+  const candidatesFrom = ({
+    current,
+  }: {
+    current: ReturnType<typeof inputs>
+  }) => recoveryCandidates({
+    state: current.state,
+    sessions: sessions(),
+    enabled: enabled(),
+    now: clock.now(),
+    lazyEvents: current.originals,
+  })
 
   const record = async ({
     task,
@@ -283,7 +275,7 @@ export function createDiagnosticRecovery({
       task,
       message,
     })
-    const original = current.originals.find(event => replyKeys({ event }).includes(key))
+    const original = current.originals().find(event => replyKeys({ event }).includes(key))
 
     if (original?.type !== 'card.replied' || !original.data.text) {
       return
@@ -439,7 +431,7 @@ export function createDiagnosticRecovery({
   }
 
   return {
-    originals: () => inputs().originals,
+    originals: () => inputs().originals(),
     blocked: () => [...blocked.values()].map(incident => ({ ...incident })),
     async reconcile() {
       if (closed) {

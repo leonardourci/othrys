@@ -15,7 +15,7 @@ import type { Card } from '#tasks/model.ts'
 import { mayRun, projectPause, runBlocker, scopeIncludes, stoppedByLimit, waitsForQuota, workToResume } from './gate.ts'
 import { changePause, recordPause } from './change.ts'
 import { pendingSteering } from '#workers/steering.ts'
-import { quietlyTryAccount, quietTryDue, tryAccount } from '#workers/account-waits.ts'
+import { endAccountTry, quietlyTryAccount, quietTryDue, tryAccount } from '#workers/account-waits.ts'
 import { OTHRYS_ACTOR, ownerActor, triesAtOnce } from '#core/actors.ts'
 import { unreadSettings } from '#settings/file.ts'
 import { titanNotice } from '#titan/settings-notice.ts'
@@ -23,12 +23,13 @@ import { withAccount, titanCandidate } from '#titan/agent-choice.ts'
 import { effectiveDispatch } from '#workers/dispatch-config.ts'
 import { titanDelivery } from '#titan/titan.ts'
 import { heldByCompaction, titanInputDispatched, untakenInputs } from '#titan/received.ts'
-import { markQuotaWaiting } from '#workers/quota-observation.ts'
+import { leaveWorkToAccount, markQuotaWaiting } from '#workers/quota-observation.ts'
 import { accountWait } from '#workers/quota-state.ts'
 import { CONTINUE_STOPPED_WORK } from '#workers/worker-brief.ts'
 import { createWakeLine, WAKE_ORDER } from '#workers/wake-line.ts'
 import { taskPolis } from '#poleis/poleis.service.ts'
 import { background } from '#core/background.ts'
+import type { AgentRef } from '#workers/model.ts'
 
 const RESUME_DETAIL_CHARS = 160
 const UNREAD_SETTINGS_PAUSE_PREFIX = 'settings:'
@@ -42,6 +43,7 @@ export function createPauseControl({
   host,
   stopHelper,
   trackedTools,
+  interrupt,
 }: {
   titanId: string
   live: Map<string, Live>
@@ -50,6 +52,15 @@ export function createPauseControl({
   host(): Host
   stopHelper(): void
   trackedTools(): Set<string>
+  interrupt({
+    writer,
+    agent,
+    note,
+  }: {
+    writer: Writer
+    agent: AgentRef
+    note: string
+  }): void
 }) {
   const pausedStops = new Set<string>()
   const quotaResumes = new Set<string>()
@@ -188,6 +199,34 @@ export function createPauseControl({
     return hasAnother ? WAKE_ORDER.rest : WAKE_ORDER.onlyAccount
   }
 
+  const reportNotRestarted = async ({
+    card,
+    error,
+  }: {
+    card: Card
+    error: unknown
+  }): Promise<string> => {
+    const reason = error instanceof Error ? error.message : String(error)
+    endAccountTry({
+      account: card.agent?.account,
+      titanId,
+      task: card.id,
+    })
+    await write({
+      fn: ({ writer }) => {
+        if (card.agent) {
+          interrupt({
+            writer,
+            agent: card.agent,
+            note: `Could not go on with the stopped work: ${reason}. Send a message to try again.`,
+          })
+        }
+      },
+    })
+
+    return `${card.id} (${reason})`
+  }
+
   const resumeWorkers = async ({
     input,
     quotaOnly = false,
@@ -196,6 +235,7 @@ export function createPauseControl({
     quotaOnly?: boolean
   }) => {
     const restarted: string[] = []
+    const notRestarted: string[] = []
 
     const interrupted = Object.values(loadTitan({ titanId }).state.cards)
       .filter(card => card.id !== TITAN_CARD && card.interruptedWork)
@@ -248,10 +288,24 @@ export function createPauseControl({
         if (!trying) {
           continue
         }
-      } else if (quotaOnly && quotaResumes.has(key) || !mayRun({
+      } else if (quotaOnly && quotaResumes.has(key)) {
+        continue
+      }
+
+      const blocker = refused ? undefined : runBlocker({
         state,
         card,
-      })) {
+      })
+
+      if (blocker) {
+        await write({
+          fn: ({ writer }) => leaveWorkToAccount({
+            writer,
+            card: writer.state.cards[card.id]!,
+            id: blocker.id,
+          }),
+        })
+
         continue
       }
 
@@ -292,19 +346,31 @@ export function createPauseControl({
           quotaResumes.add(key)
         }
 
-        await host().send({
-          card: card.id,
-          actor: 'othrys',
-          text: steering ? '' : CONTINUE_STOPPED_WORK,
-          steering: steering?.id,
-          inputId,
-        })
+        try {
+          await host().send({
+            card: card.id,
+            actor: 'othrys',
+            text: steering ? '' : CONTINUE_STOPPED_WORK,
+            steering: steering?.id,
+            inputId,
+          })
+        } catch (error) {
+          notRestarted.push(await reportNotRestarted({
+            card,
+            error,
+          }))
+
+          continue
+        }
       }
 
       restarted.push(card.id)
     }
 
-    return restarted
+    return {
+      restarted,
+      notRestarted,
+    }
   }
 
   const pauseNow = async ({
@@ -491,12 +557,18 @@ export function createPauseControl({
         return [`- ${card.title}: ${detail}`]
       })
     const recap = changed.length ? `Changes recorded while paused:\n${changed.join('\n')}` : 'No task changes were recorded while paused.'
-    const restarted = await resumeWorkers({ input })
+    const {
+      restarted,
+      notRestarted,
+    } = await resumeWorkers({ input })
     const workers = restarted.length ? restarted.join(', ') : 'none'
-    const summary = `Work resumed. Restarted workers: ${workers}.\n${recap}`
+    const failures = notRestarted.length ? ` Not restarted: ${notRestarted.join(', ')}.` : ''
+    const summary = `Work resumed. Restarted workers: ${workers}.${failures}\n${recap}`
 
+    const workersTouched = restarted.length > 0 || notRestarted.length > 0
+    const titanStopped = state.pause || state.cards[TITAN_CARD]?.interruptedWork
     const notifyTitan = input !== TITAN_CARD && mayRun({ state: loadTitan({ titanId }).state })
-      && (state.pause || restarted.length || triesTitan || state.cards[TITAN_CARD]?.interruptedWork)
+      && (titanStopped || workersTouched || triesTitan)
 
     if (notifyTitan) {
       await host().titan({

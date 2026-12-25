@@ -150,19 +150,16 @@ export function taskStateLines({
   card,
   links = card.links,
   queued = state,
-  sessionsWithWorkingChild,
 }: {
   state: TitanState
   card: Card
   links?: Link[]
   queued?: TitanState
-  sessionsWithWorkingChild?: ReadonlySet<string>
 }): string[] {
   const status = cardStatus({
     card,
     cards: state.cards,
     sessions: state.sessions,
-    sessionsWithWorkingChild,
   })
   const latest = currentState({
     card,
@@ -252,6 +249,10 @@ export function taskStateLines({
 
   if (unwatched.length) {
     lines.push(`unwatched pull request: ${unwatched.map(l => l.url).join(', ')} (no worker to wake with its news)`)
+  }
+
+  for (const drawing of card.drawings ?? []) {
+    lines.push(`drawing: ${drawing.title}, version ${drawing.versions.at(-1)?.number}`)
   }
 
   for (const link of links) {
