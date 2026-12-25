@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { beforeAll, expect, test } from 'vitest'
 import { titanDir } from '#core/home-migration.ts'
-import { ingestSpool } from '#integrations/hooks/ingest.ts'
+import { ingestSpool } from '#hooks/ingest.ts'
 import { spoolDir } from '#store/storage.ts'
 import { startOthrys, type Othrys } from './setup/othrys.ts'
 
