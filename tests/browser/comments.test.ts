@@ -772,7 +772,13 @@ for (const engine of ['chromium'] as const) {
 
         return ranges
       })
-      await taskTitle.click()
+      await task.getByRole(
+        'button',
+        {
+          name: 'Close',
+          exact: true,
+        },
+      ).click()
       await task.locator('.card-open-content').waitFor({ state: 'detached' })
       expect(await stylesheets()).toEqual(before)
       expect(await highlightedPassages({ target: reply })).toEqual([

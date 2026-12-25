@@ -27,6 +27,9 @@ import { isCapturing } from '#web-voice/voice-input.ts'
 import { replyArgs } from './chat-send.ts'
 import { keySendWay, SEND_WAY, SendControl, useEnterWay } from './composer-queue.tsx'
 
+const onReply = ({ comment }: { comment: ChatComment }) => !comment.drawing
+  && sendableComment({ comment })
+
 export function Composer({
   titanId,
   storageIdentity,
@@ -147,7 +150,7 @@ export function Composer({
   }))
   const commented = useSyncExternalStore(
     drafts.subscribe,
-    () => drafts.read().comments.filter(comment => sendableComment({ comment })).length,
+    () => drafts.read().comments.filter(comment => onReply({ comment })).length,
   )
   const disabled = useSyncExternalStore(
     drafts.subscribe,
@@ -387,8 +390,10 @@ export function Composer({
         <CommentsPill
           count={commented}
           open={() => setListing(drafts.read().comments
-            .filter(comment => sendableComment({ comment })).map(c => c.id))}
-          remove={() => setComments({ items: [] })}
+            .filter(comment => onReply({ comment })).map(c => c.id))}
+          remove={() => setComments({
+            items: drafts.read().comments.filter(({ drawing }) => drawing),
+          })}
         />
       )}
       {listing && (

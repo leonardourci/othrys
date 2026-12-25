@@ -1,4 +1,4 @@
-import { COMMENT_HEADING, COMMENTS_HEADING, MESSAGE_SECTION, sentComments } from '#titan/comment-message.ts'
+import { COMMENT_HEADING, COMMENTS_HEADING, drawingSection, MESSAGE_SECTION, sentComments, type SentPlace } from '#titan/comment-message.ts'
 import { messageLookupCommand } from '#titan/message-reference.ts'
 import { taskMention } from '#titan/mentions.ts'
 import type { TitanStatus } from '#titan/model.ts'
@@ -243,8 +243,12 @@ export function commentReply({
     })
     const reference = first.reference ? `${MESSAGE_REFERENCE}${first.reference}\n` : ''
     const lookup = command ? `\n\n${reference}${SURROUNDING_MESSAGES}\`${command}\`` : ''
+    const heading = first.drawing ? drawingSection({
+      ...first.drawing,
+      selectors: items.map(({ drawing }) => drawing?.selector ?? ''),
+    }) : `${COMMENTS_HEADING}${first.at ?? first.messageId}${lookup}`
 
-    return `${COMMENTS_HEADING}${first.at ?? first.messageId}${lookup}\n\n${items.map((
+    return `${heading}\n\n${items.map((
       comment,
       index,
     ) => quotedComment({
@@ -276,6 +280,21 @@ const cutComment = ({ text }: { text: string }) => {
   return `${words}…`
 }
 
+const plainMarkdown = ({ text }: { text: string }) => text.replace(
+  /\s+/g,
+  ' ',
+).replace(
+  /[\\`*_[\]<>#]/g,
+  '\\$&',
+)
+
+export interface SentPart {
+  heading?: string
+  place?: SentPlace
+  quote?: string
+  text: string
+}
+
 export function commentReplySummary({ text }: { text: string }) {
   const sent = sentComments({ text })
 
@@ -292,9 +311,31 @@ export function commentReplySummary({ text }: { text: string }) {
   return {
     line: `${comments.length} ${noun}: "${cutComment({ text: comments[0].words })}"`,
     parts: [
-      ...comments.map(comment => comment.text),
-      message,
-    ].filter(Boolean),
+      ...comments.map((
+        comment,
+        index,
+      ): SentPart => {
+        const { drawing } = comment
+
+        if (!drawing) {
+          return { text: comment.text }
+        }
+
+        const before = comments[index - 1]?.drawing
+        const sameAsBefore = drawing.title === before?.title && drawing.version === before.version
+        const named = `*${plainMarkdown({ text: drawing.title })}, version ${drawing.version}*`
+
+        return {
+          heading: sameAsBefore ? undefined : named,
+          place: drawing,
+          quote: comment.quote,
+          text: comment.text.split('\n').filter(line => !line.startsWith('>'))
+            .join('\n')
+            .trim(),
+        }
+      }),
+      ...message ? [{ text: message }] : [],
+    ],
   }
 }
 

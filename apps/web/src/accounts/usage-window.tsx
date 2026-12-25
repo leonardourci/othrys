@@ -5,7 +5,7 @@ import type { RowActions } from '#web-machines/row-details.tsx'
 import { MachinesTab } from '#web-machines/machines-tab.tsx'
 import { filledRange, rangeReaching, type RangeId } from '#web-machines/ranges.ts'
 import { isHot } from '#web-machines/readings.ts'
-import { openedMachine, useMachines, type ShownMachine } from '#web-machines/use-machines.ts'
+import { openedMachine, useMachines, useReadingMachines, type ShownMachine } from '#web-machines/use-machines.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Dialog } from '#web-shared/ui/dialog.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
@@ -115,20 +115,13 @@ export function UsageWindow({
     }
   }
 
-  const machines = useMachines({
-    command,
-    active: open,
-  })
+  const machines = useMachines({ command })
 
   const accounts = useAccounts({
     command,
     connected,
     active: open,
   })
-
-  if (!open) {
-    return null
-  }
 
   const showsMachines = tab === MACHINES
   const openedOne = openedMachine({
@@ -142,6 +135,16 @@ export function UsageWindow({
     watchedNow,
     machines: openedOne ? [openedOne] : watched,
   })
+
+  useReadingMachines({
+    machines,
+    range,
+    active: open,
+  })
+
+  if (!open) {
+    return null
+  }
 
   const rowActions: RowActions = {
     commandFor,

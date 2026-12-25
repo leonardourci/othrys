@@ -539,10 +539,11 @@ test(
     withholding = false
     await phone.goto(url)
     const confirmed = phone.locator(`[data-task="${confirmedId}"]`)
-    const toggle = confirmed.locator('.card-open')
+    const title = confirmed.locator('.card-open')
+    await title.waitFor()
 
-    if (await toggle.getAttribute('aria-expanded') !== 'true') {
-      await toggle.click()
+    if (await phone.locator('[data-floating-card]').count() === 0) {
+      await title.click()
     }
 
     await expect.poll(() => confirmed.getByRole(

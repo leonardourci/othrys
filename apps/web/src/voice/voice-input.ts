@@ -574,7 +574,7 @@ export function useVoiceInput<Saved>({
 
       if (isCapturing({ phase: phaseRef.current })) {
         stop()
-      } else if (!kept.current && phaseRef.current !== 'stopping') {
+      } else if (phaseRef.current !== 'stopping') {
         discard()
       }
     },

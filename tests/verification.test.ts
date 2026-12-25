@@ -2650,7 +2650,7 @@ test(
 )
 
 test(
-  'the quick run starts the named test files for a pushed commit and shows the log of a failure',
+  'the quick run starts the named test files or only the type check for a pushed commit, and shows the log of a failure',
   () => {
     const folder = mkdtempSync(join(
       tmpdir(),
@@ -2797,6 +2797,10 @@ esac
     const missing = quick({ files: ['tests/gone.test.ts'] })
     expect(missing.status).toBe(1)
     expect(missing.calls).toBe('')
+    const unnamed = quick({ files: [] })
+    expect(unnamed.status).toBe(1)
+    expect(unnamed.stderr).toContain('--types')
+    expect(unnamed.calls).toBe('')
 
     const passed = quick({ files })
     expect(
@@ -2805,6 +2809,7 @@ esac
     ).toBe(0)
     expect(passed.calls).toContain('workflow run quick-tests.yml --ref change --raw-field files=tests/area.test.ts\n')
     expect(passed.calls).toContain('run watch 42 --exit-status --interval 60\n')
+    expect(quick({ files: ['--types'] }).calls).toContain('workflow run quick-tests.yml --ref change --raw-field files=\n')
 
     const failed = quick({
       files,
@@ -2813,5 +2818,88 @@ esac
     expect(failed.status).toBe(1)
     expect(failed.stdout).toContain('AssertionError: expected 1 to be 2')
     expect(failed.stderr).toContain('watch failed')
+  },
+)
+
+test.each([
+  {
+    name: 'passes when the types and the build are right',
+    types: 0,
+    build: 0,
+    status: 0,
+    shown: [],
+    hidden: ['build log'],
+  },
+  {
+    name: 'fails with only the type error, also when the build fails too',
+    types: 2,
+    build: 1,
+    status: 2,
+    shown: ['error TS2322'],
+    hidden: ['build log'],
+  },
+  {
+    name: 'fails with the log of a broken build',
+    types: 0,
+    build: 1,
+    status: 1,
+    shown: ['build log'],
+    hidden: ['error TS2322'],
+  },
+])(
+  'the check before the quick tests $name',
+  ({
+    types,
+    build,
+    status,
+    shown,
+    hidden,
+  }) => {
+    const folder = mkdtempSync(join(
+      tmpdir(),
+      'quick-types-',
+    ))
+    temporaryFolders.push(folder)
+    writeFileSync(
+      join(
+        folder,
+        'pnpm',
+      ),
+      `#!/bin/sh
+case "$2" in
+  typecheck) if [ ${types} != 0 ]; then echo 'error TS2322'; fi; exit ${types} ;;
+  build) echo 'build log'; exit ${build} ;;
+esac
+`,
+      { mode: 0o755 },
+    )
+    const typesAndBuild = readWorkflow({ file: 'quick-tests.yml' }).jobs.quick.steps
+      .find((candidate: { name?: string }) => candidate.name === 'Types and build')
+    const result = spawnSync(
+      '/bin/bash',
+      [
+        '-e',
+        '-c',
+        typesAndBuild.run,
+      ],
+      {
+        encoding: 'utf8',
+        timeout: CHILD_PROCESS_TIMEOUT_MS,
+        env: {
+          ...process.env,
+          PATH: `${folder}:${process.env.PATH}`,
+          RUNNER_TEMP: folder,
+        },
+      },
+    )
+    expect(result.status).toBe(status)
+
+    for (const text of shown) {
+      expect(result.stdout).toContain(text)
+    }
+
+    for (const text of hidden) {
+      expect(result.stdout).not.toContain(text)
+    }
   },
 )
