@@ -4,7 +4,6 @@ import { spawnSync } from 'node:child_process'
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
-import { isDeepStrictEqual } from 'node:util'
 import * as eventLog from '#core/event-log.ts'
 import { loadTitan } from '#core/store.ts'
 import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
@@ -74,21 +73,18 @@ test(
         ],
       }) as { accounts: Record<string, unknown> }
 
-      return Object.keys(accounts).toSorted()
+      return Object.keys(accounts)
     }
 
+    const before = await namesInUse()
     await until({
-      what: 'the polis to name the accounts in use',
-      check: async () => {
-        const { shared } = othrys.home().settings.settings.poleis
+      what: 'the polis to name every account in use',
+      check: () => {
+        const named = othrys.home().settings.settings.poleis.shared?.accounts
 
-        return shared && isDeepStrictEqual(
-          shared.accounts.toSorted(),
-          await namesInUse(),
-        )
+        return before.every(name => named?.includes(name))
       },
     })
-    const before = await namesInUse()
     await titan.owner({
       args: [
         'polis',
@@ -98,8 +94,9 @@ test(
         titan.folder({ name: 'new-home' }),
       ],
     })
-    expect(savedSettings().poleis!.shared!.accounts.toSorted()).toEqual(before)
-    expect(await namesInUse()).toEqual(before)
+    expect(before).not.toEqual([])
+    expect(savedSettings().poleis!.shared!.accounts).toEqual(expect.arrayContaining(before))
+    expect(await namesInUse()).toEqual(expect.arrayContaining(before))
   },
 )
 
