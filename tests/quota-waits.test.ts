@@ -3821,12 +3821,6 @@ test(
           task,
           'state.json',
         ))
-        rmSync(join(
-          process.env.OTHRYS_HOME!,
-          'titans',
-          titan.id,
-          'snapshot.json',
-        ))
       },
     })
     await expect.poll(() => cardOf({
