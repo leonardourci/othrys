@@ -101,7 +101,13 @@ export const IN_THE_PAGE = `<script>
     draw()
     if (base.scrollTo) scrollTo(base.scrollTo.x, base.scrollTo.y)
     const shown = base.reveal && find(base.reveal)
-    if (shown) scrollBy({ top: shown.getBoundingClientRect().top - 24, behavior: 'smooth' })
+    const root = document.documentElement
+    if (!commenting) root.style.minHeight = ''
+    if (shown) {
+      const top = Math.max(0, shown.getBoundingClientRect().top + scrollY - 24)
+      if (top + innerHeight > root.scrollHeight) root.style.minHeight = top + innerHeight + 'px'
+      scrollTo({ top, behavior: 'smooth' })
+    }
   })
 
   window.lavish ??= {
