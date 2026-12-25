@@ -223,11 +223,10 @@ export function nextBatch({ state }: { state: TitanState }): TitanMessage[] | un
   const queue = queuedTitanMessages({ state })
   const first = queue[0]
 
-  const leavesRefusedToNextTry = queue.some(message => waitsForQuota({ message }))
+  // Refused messages go out again with the account's next try, so the queue must not hand them over itself.
+  const refused = queue.some(message => waitsForQuota({ message }))
 
-  const handed = state.messageQueue?.handed?.length
-
-  if (titanQueueHeld({ state }) || handed || leavesRefusedToNextTry || !first) {
+  if (titanQueueHeld({ state }) || state.messageQueue?.handed?.length || refused || !first) {
     return undefined
   }
 
