@@ -480,6 +480,34 @@ fn only_programs_on_this_computer_say_what_runs_here() {
     assert_eq!(vitals.ask("POST /v1/runs", &[json], body).0, 200);
 }
 
+#[test]
+fn a_list_of_runs_can_be_asked_for_in_pages() {
+    let vitals = Vitals::serving();
+    let json = "Content-Type: application/json";
+    for id in ["first", "second & last"] {
+        let body = json!({ "id": id, "name": id }).to_string();
+        assert_eq!(vitals.ask("POST /v1/runs", &[json], &body).0, 200);
+    }
+    assert_eq!(vitals.get("/v1/runs")["older"], Value::Null);
+    let newest = vitals.get("/v1/runs?limit=1");
+    assert_eq!(newest["runs"].as_array().unwrap().len(), 1);
+    assert_eq!(newest["runs"][0]["id"], "second & last");
+
+    let older = newest["older"].as_str().unwrap();
+    let encoded: String = form_urlencoded::byte_serialize(older.as_bytes()).collect();
+    let next = vitals.get(&format!("/v1/runs?limit=1&before={encoded}"));
+    assert_eq!(next["runs"][0]["id"], "first");
+    assert_eq!(next["older"], Value::Null);
+    let args = ["runs", "--limit", "1", "--before", older, "--json"];
+    let printed: Value = serde_json::from_slice(&vitals.run(&args).stdout).unwrap();
+    assert_eq!(printed["runs"], next["runs"]);
+
+    for wrong in ["limit=0", "limit=1001", "before=yesterday"] {
+        let path = format!("GET /v1/runs?{wrong}");
+        assert_eq!(vitals.ask(&path, &[], "").0, 400, "{wrong}");
+    }
+}
+
 fn same_shape(recorded: &Value, given: &Value, place: &str) {
     match (recorded, given) {
         (Value::Null, _) | (_, Value::Null) => {}
