@@ -2,7 +2,7 @@ use chrono::{DateTime, TimeDelta, Utc};
 use othrys_vitals::{
     home::Home,
     processes::{Process, Processes},
-    runs::{last_named, Cores, Memory, Refusal, Run, Runs, State, Told},
+    runs::{last_named, Cores, Memory, Page, Refusal, Run, Runs, State, Told},
     table,
 };
 use std::time::Duration;
@@ -61,8 +61,13 @@ impl Computer {
     }
 
     fn day(&self) -> Vec<Run> {
+        self.between(time("00:00:00"), time("23:59:59"))
+    }
+
+    fn between(&self, from: DateTime<Utc>, to: DateTime<Utc>) -> Vec<Run> {
         self.runs
-            .between(&self.home(), time("00:00:00"), time("23:59:59"))
+            .between(&self.home(), from, to, &Page::default())
+            .runs
     }
 }
 
@@ -201,14 +206,10 @@ fn a_run_missed_while_the_program_was_off_can_be_told_later_once() {
     let day = TimeDelta::days(1);
     for (days_ago, count) in [(0, 0), (1, 1), (2, 1), (3, 0)] {
         let from = time("00:00:00") - day * days_ago;
-        let found = computer.runs.between(&computer.home(), from, from + day);
+        let found = computer.between(from, from + day);
         assert_eq!(found.len(), count, "{days_ago} days ago");
     }
-    let both = computer.runs.between(
-        &computer.home(),
-        time("00:00:00") - day * 2,
-        time("00:00:00"),
-    );
+    let both = computer.between(time("00:00:00") - day * 2, time("00:00:00"));
     assert_eq!(both, [run]);
 }
 
@@ -263,6 +264,67 @@ fn the_newest_run_comes_first() {
     }
     let ids: Vec<String> = computer.day().into_iter().map(|run| run.id).collect();
     assert_eq!(ids, ["b", "c", "a"]);
+}
+
+#[test]
+fn pages_lead_through_every_run_once() {
+    let mut computer = Computer::new();
+    for (id, start, end) in [
+        ("a", "2026-12-21T09:00:00Z", "2026-12-21T09:01:00Z"),
+        (
+            "over/midnight",
+            "2026-12-21T23:00:00Z",
+            "2026-12-23T01:00:00Z",
+        ),
+        ("days-1", "2026-12-21T22:00:00Z", "2026-12-24T01:00:00Z"),
+        ("days-2", "2026-12-21T22:30:00Z", "2026-12-24T02:00:00Z"),
+        ("b", "2026-12-23T10:00:00Z", "2026-12-23T10:01:00Z"),
+        ("same-start", "2026-12-23T10:00:00Z", "2026-12-23T10:02:00Z"),
+        ("c", "2026-12-24T08:00:00Z", "2026-12-24T08:01:00Z"),
+    ] {
+        let over = Told {
+            id: id.to_owned(),
+            pid: None,
+            start: Some(start.parse().unwrap()),
+            end: Some(end.parse().unwrap()),
+            ..build()
+        };
+        computer.tell("10:00:00", over, vec![]).unwrap();
+    }
+    let goes_on = Told {
+        pid: None,
+        ..build()
+    };
+    computer.tell("10:00:00", goes_on, vec![]).unwrap();
+
+    let (from, to) = (time("00:00:00") - TimeDelta::days(9), time("23:00:00"));
+    let all = [
+        "build-1",
+        "c",
+        "same-start",
+        "b",
+        "over/midnight",
+        "days-2",
+        "days-1",
+        "a",
+    ];
+    for limit in 1..=all.len() {
+        let mut page = Page {
+            limit: Some(limit),
+            before: None,
+        };
+        let mut ids = Vec::new();
+        loop {
+            let found = computer.runs.between(&computer.home(), from, to, &page);
+            assert!((1..=limit).contains(&found.runs.len()));
+            ids.extend(found.runs.into_iter().map(|run| run.id));
+            let Some(older) = found.older else {
+                break;
+            };
+            page.before = Some(older.to_string().parse().unwrap());
+        }
+        assert_eq!(ids, all, "{limit} at a time");
+    }
 }
 
 #[test]

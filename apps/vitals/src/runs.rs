@@ -3,20 +3,23 @@ use crate::{
     processes::{Processes, Tree},
     reading::rounded,
 };
-use chrono::{DateTime, Days, NaiveDate, TimeDelta, Utc};
+use chrono::{DateTime, Days, NaiveDate, SecondsFormat, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
 use std::{
+    cmp::Reverse,
     collections::{BTreeMap, HashSet},
     fmt,
     fs::{self, OpenOptions},
     io::{self, Write},
     path::Path,
+    str::FromStr,
     time::Duration,
 };
 
 pub const FOLDER: &str = "runs";
 const ACTIVE: &str = "runs/active.json";
 const MOST_ACTIVE: usize = 1_000;
+pub const LARGEST_PAGE: u32 = 1_000;
 const LONGEST_NAME: usize = 200;
 const LONGEST_REF: usize = 1_000;
 /// Whoever started a run may still tell its end and exit code after the process is gone.
@@ -81,6 +84,23 @@ pub struct Told {
     pub start: Option<DateTime<Utc>>,
     pub end: Option<DateTime<Utc>>,
     pub exit_code: Option<i64>,
+}
+
+#[derive(Default)]
+pub struct Page {
+    pub limit: Option<usize>,
+    pub before: Option<Place>,
+}
+
+pub struct Found {
+    pub runs: Vec<Run>,
+    pub older: Option<Place>,
+}
+
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub struct Place {
+    start: DateTime<Utc>,
+    id: String,
 }
 
 #[derive(Debug)]
@@ -215,19 +235,39 @@ impl Runs {
         Ok(())
     }
 
-    pub fn between(&self, home: &Home, from: DateTime<Utc>, to: DateTime<Utc>) -> Vec<Run> {
+    pub fn between(
+        &self,
+        home: &Home,
+        from: DateTime<Utc>,
+        to: DateTime<Utc>,
+        Page { limit, before }: &Page,
+    ) -> Found {
+        let is_wanted = |run: &Run| {
+            let is_older = before.as_ref().is_none_or(|before| run.place() < *before);
+            is_older && run.start < to && run.end.is_none_or(|end| end >= from)
+        };
+        let limit = limit.unwrap_or(usize::MAX);
+        let last_day = before.as_ref().map_or(to, |before| to.min(before.start));
         let mut seen = HashSet::new();
-        let days = home.day_files(FOLDER).into_iter();
-        let ended = days
-            .filter(|(day, _)| (from.date_naive()..=to.date_naive()).contains(day))
-            .flat_map(|(_, file)| lines(&file));
-        let mut runs: Vec<Run> = ended
-            .chain(self.active.values().map(Active::shown))
-            .filter(|run| run.start < to && run.end.is_none_or(|end| end >= from))
-            .filter(|run| seen.insert(run.id.clone()))
-            .collect();
-        runs.sort_by(|one, other| (other.start, &other.id).cmp(&(one.start, &one.id)));
-        runs
+        let mut runs: Vec<Run> = Vec::new();
+        for (day, file) in home.day_files(FOLDER).into_iter().rev() {
+            if !(from.date_naive()..=last_day.date_naive()).contains(&day) {
+                continue;
+            }
+            let starts_later = |run: &&Run| run.start.date_naive() > day;
+            if runs.iter().filter(starts_later).count() > limit {
+                break;
+            }
+            let more = lines(&file).into_iter().filter(is_wanted);
+            runs.extend(more.filter(|run| seen.insert(run.id.clone())));
+        }
+        let active = self.active.values().map(Active::shown).filter(is_wanted);
+        runs.extend(active.filter(|run| seen.insert(run.id.clone())));
+        runs.sort_by_key(|run| Reverse(run.place()));
+        let is_cut = runs.len() > limit;
+        runs.truncate(limit);
+        let older = runs.last().filter(|_| is_cut).map(Run::place);
+        Found { runs, older }
     }
 
     fn save_active(&self, home: &Home) -> io::Result<()> {
@@ -255,6 +295,37 @@ impl Runs {
         self.active.remove(id);
         self.save_active(home)?;
         Ok(run)
+    }
+}
+
+impl Run {
+    fn place(&self) -> Place {
+        Place {
+            start: self.start,
+            id: self.id.clone(),
+        }
+    }
+}
+
+impl fmt::Display for Place {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let start = self.start.to_rfc3339_opts(SecondsFormat::AutoSi, true);
+        write!(out, "{start}/{}", self.id)
+    }
+}
+
+impl FromStr for Place {
+    type Err = &'static str;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        text.split_once('/')
+            .and_then(|(start, id)| {
+                Some(Self {
+                    start: start.parse().ok()?,
+                    id: id.to_owned(),
+                })
+            })
+            .ok_or("before takes the older of the last answer.")
     }
 }
 
