@@ -88,7 +88,7 @@ export function cardState({
     }
   }
 
-  if (status.kind === 'stopped' && status.at) {
+  if ((status.kind === 'stopped' || status.kind === 'failed') && status.at) {
     return {
       ...status,
       text: `stopped · ${elapsedTime({
