@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useCovered } from '#web-shared/covered.tsx'
 import { TranscriptionError, download, failure, release as releaseLease, renew, transcribe, voiceStatus, warm } from './transcribe.ts'
 import { downloadProgress, isUsable, type VoiceStatus } from './voice-api.ts'
-import { markDictation } from './unfinished.ts'
+import { markUnfinished } from '#web-shared/unfinished.ts'
 
 export type VoicePhase =
   | 'idle' | 'opening' | 'recording' | 'paused' | 'stopping' | 'transcribing' | 'starting'
@@ -125,7 +125,7 @@ export function useVoiceInput<Saved>({
         activeVoiceInputs.add(owner)
       }
 
-      markDictation({
+      markUnfinished({
         owner,
         finished: kept.current === null && !VOICE_RECORDING.includes(to),
       })

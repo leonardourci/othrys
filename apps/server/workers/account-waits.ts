@@ -6,13 +6,16 @@ import type { TitanState } from '#core/model.ts'
 import type { HostedQuota } from './provider.ts'
 import { accountTryKey, accountWait, quotaLimits, quotaLimitApplies, quotaModelFamily, type QuotaLimitWait, type AccountWait, type AccountTry } from './quota-state.ts'
 
-const QUIET_TRY_MS = 5 * 60_000
+const FIRST_TRY_MS = 5 * 60_000
+const LONGEST_GAP_MS = 60 * 60_000
 
 interface AccountState {
   file?: string
   waits: Record<string, AccountWait>
   tries: Record<string, AccountTry>
   triedAt: Map<string, number>
+  hasRoom: Set<string>
+  tryNow: Set<string>
   listeners: Set<() => void>
 }
 
@@ -32,6 +35,8 @@ function accounts(): AccountState {
       waits: {},
       tries: {},
       triedAt: new Map(),
+      hasRoom: new Set(),
+      tryNow: new Set(),
       listeners: new Set(),
     }
     homes.set(
@@ -76,13 +81,25 @@ function lastTriedAt({
   current: AccountState
   account: string
 }): number {
-  const limits = quotaLimits({ wait: current.waits[account] })
-  const refusals = limits.map(limit => Date.parse(limit.seenAt))
-
   return current.triedAt.get(account) ?? Math.max(
     0,
-    ...refusals,
+    ...refusedAt({
+      current,
+      account,
+    }),
   )
+}
+
+function refusedAt({
+  current,
+  account,
+}: {
+  current: AccountState
+  account: string
+}): number[] {
+  const limits = quotaLimits({ wait: current.waits[account] })
+
+  return limits.map(limit => Date.parse(limit.seenAt))
 }
 
 function save({ current }: { current: AccountState }): void {
@@ -192,6 +209,7 @@ export function observeAccountQuota({
     account,
     Date.now(),
   )
+  current.tryNow.delete(account)
   const futureReset = quota.until && Date.parse(quota.until)>Date.parse(at)
   const until = futureReset ? quota.until : undefined
   const wait: QuotaLimitWait = {
@@ -281,18 +299,64 @@ export function tryAccount({
     account,
     Date.now(),
   )
+  current.tryNow.delete(account)
   announce({ current })
 
   return true
 }
 
+export const accountsOut = (): string[] => Object.keys(accounts().waits)
+
+// KEEP: an account can refuse while its readings show room all along, so only a change to room starts a try.
+export function noteRoom({
+  account,
+  hasRoom,
+}: {
+  account: string
+  hasRoom: boolean
+}): void {
+  const current = accounts()
+
+  if (!hasRoom) {
+    current.hasRoom.delete(account)
+
+    return
+  }
+
+  const roomIsNew = !current.hasRoom.has(account)
+  current.hasRoom.add(account)
+
+  if (roomIsNew && current.waits[account]) {
+    current.tryNow.add(account)
+    announce({ current })
+  }
+}
+
+// KEEP: the time since the first refusal gives the gap to the next try: 5 minutes, then 10, 20, 40 and at most an hour.
 export function quietTryDue({ account }: { account: string }): boolean {
   const current = accounts()
 
-  return Date.now() - lastTriedAt({
+  if (current.tryNow.has(account)) {
+    return true
+  }
+
+  const triedAt = lastTriedAt({
     current,
     account,
-  }) >= QUIET_TRY_MS
+  })
+  const outFor = triedAt - Math.min(
+    triedAt,
+    ...refusedAt({
+      current,
+      account,
+    }),
+  )
+  const gap = Math.min(
+    outFor + FIRST_TRY_MS,
+    LONGEST_GAP_MS,
+  )
+
+  return Date.now() - triedAt >= gap
 }
 
 export function quietlyTryAccount({ ...input }: Parameters<typeof tryAccount>[0]): boolean {
@@ -407,7 +471,7 @@ export function watchAccountQuota({ changed }: { changed(): void }): () => void 
           0,
           nextReset - Date.now(),
         ),
-        QUIET_TRY_MS,
+        FIRST_TRY_MS,
       )
       timer = setTimeout(
         () => nextReset <= Date.now() ? dropPassedWaits() : arm(),
@@ -428,6 +492,8 @@ export function watchAccountQuota({ changed }: { changed(): void }): () => void 
     if (!current.listeners.size) {
       current.tries = {}
       current.triedAt.clear()
+      current.hasRoom.clear()
+      current.tryNow.clear()
     }
   }
 }

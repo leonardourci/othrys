@@ -1,5 +1,5 @@
-// Runs for: apps/server/memory, skills
-// Holds: where an inscribe pass's sweep starts, that plain `/compact`, high context usage and agent changes leave inscribe alone, and that `/inscribe-compact` holds later messages and compacts only after its pass succeeds.
+// Runs for: apps/server/memory, apps/server/titan, skills
+// Holds: where an inscribe pass's sweep starts, that plain `/compact`, high context usage and agent changes leave inscribe alone, that `/inscribe-compact` holds later messages and compacts only after its pass succeeds, and that a request the agent refused, or one a Stop or a restart cut, lets them through.
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
@@ -410,6 +410,147 @@ test(
       check: () => session.received.includes('/compact'),
     })
     expect(failure()).toBeUndefined()
+  },
+)
+
+const titanHeard = ({
+  titan,
+  text,
+}: {
+  titan: Titan
+  text: string
+}) => [
+  ...othrys.claude.sessions,
+  ...othrys.codex.sessions,
+].some(session => session.env.OTHRYS_TITAN === titan.id && session.env.OTHRYS_ACTOR === 'titan'
+  && session.received.some(input => input.includes(text)))
+
+const nextMessageArrives = async ({ titan }: { titan: Titan }) => {
+  const text = `Go on with the archive ${randomUUID()}`
+  await send({
+    titan,
+    text,
+  })
+  await until({
+    what: 'the next message to reach Titan',
+    check: () => titanHeard({
+      titan,
+      text,
+    }),
+  })
+}
+
+const commandFailure = ({ titan }: { titan: Titan }) => {
+  const { titanMessages } = loadTitan({ titanId: titan.id }).state
+
+  return titanMessages?.findLast(message => message.text === '/inscribe-compact')?.failure
+}
+
+test(
+  'an /inscribe-compact whose request the agent refuses fails, and the next message reaches Titan',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await titan.page()
+    await page.send({
+      name: 'titan-agent',
+      args: [JSON.stringify({ harness: 'codex' })],
+    })
+    page.close()
+    othrys.codex.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes(COMMAND_ASK),
+      refuse: true,
+    })
+    await send({
+      titan,
+      text: '/inscribe-compact',
+    })
+    await until({
+      what: 'the agent to refuse the request',
+      check: () => titanHeard({
+        titan,
+        text: COMMAND_ASK,
+      }),
+    })
+    await nextMessageArrives({ titan })
+    expect(commandFailure({ titan })).toContain('did not compact')
+  },
+)
+
+test(
+  'an /inscribe-compact stopped before Titan took its request fails, and the next message reaches Titan',
+  async () => {
+    const titan = await othrys.titan()
+    const session = await titan.chat({ text: 'Plan the shelves' })
+    await idle({ titan })
+    othrys.claude.plan({
+      titan: titan.id,
+      text: 'Sort the boxes',
+      hold: true,
+      earlierTurnEndsBeforeReceivingInput: true,
+    })
+    await titan.chat({ text: 'Sort the boxes' })
+    await idle({ titan })
+    await send({
+      titan,
+      text: '/inscribe-compact',
+    })
+    await until({
+      what: 'the request to wait inside the session',
+      check: () => session.arrivedPrompts?.some(text => text.includes(COMMAND_ASK)) === true,
+    })
+    await titan.owner({
+      args: [
+        'titan',
+        'stop',
+      ],
+    })
+    await nextMessageArrives({ titan })
+    expect(asked({
+      session,
+      ask: COMMAND_ASK,
+    })).toBe(0)
+    expect(commandFailure({ titan })).toContain('did not compact')
+  },
+)
+
+test(
+  'an /inscribe-compact whose request a restart cuts is asked for again, and the next message reaches Titan',
+  async () => {
+    const titan = await othrys.titan()
+    const session = await titan.chat({ text: 'Plan the reading room' })
+    await idle({ titan })
+    othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes(COMMAND_ASK),
+      hold: true,
+    })
+    await send({
+      titan,
+      text: '/inscribe-compact',
+    })
+    await until({
+      what: 'Titan to be asked to inscribe',
+      check: () => asked({
+        session,
+        ask: COMMAND_ASK,
+      }) === 1,
+    })
+    await othrys.restart({ restored: titan })
+    await nextMessageArrives({ titan })
+    const requests = othrys.claude.sessions.filter(({ env }) => env.OTHRYS_TITAN === titan.id)
+      .reduce(
+        (
+          count,
+          session,
+        ) => count + asked({
+          session,
+          ask: COMMAND_ASK,
+        }),
+        0,
+      )
+    expect(requests).toBe(2)
+    expect(commandFailure({ titan })).toContain('did not compact')
   },
 )
 
