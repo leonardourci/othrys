@@ -2,6 +2,7 @@ import type { TitanState } from '#core/model.ts'
 import type { Card } from '#tasks/model.ts'
 import { cardStatus, isParked } from '#tasks/card-status.ts'
 import { completedOutcome } from '#tasks/delivery/model.ts'
+import { liveTask } from '#tasks/select.ts'
 
 const TASK_JSON_VERSION = 1
 export const TASK_JSON = 'task.json'
@@ -77,6 +78,17 @@ function completedOutcomeSummary({ card }: { card: Card }) {
   }
 }
 
+export interface TaskJson {
+  id: string
+  title: string
+  project: string | null
+  titan: string
+  rank: number | null
+  status: TaskJsonStatus | null
+  outcome: ReturnType<typeof completedOutcomeSummary>
+  hidden?: boolean
+}
+
 export function taskJsonText({
   state,
   card,
@@ -106,6 +118,7 @@ export function taskJsonText({
       sessionsWithWorkingChild,
     }),
     outcome: completedOutcomeSummary({ card }),
+    hidden: !liveTask({ card }),
     dispatch: card.agent ? {
       harness: card.agent.provider,
       model: session?.settings?.model ?? null,

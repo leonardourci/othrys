@@ -10,10 +10,10 @@ import type { TerminalRoute } from '#workers/reply-route.ts'
 import * as transcriptReader from '#workers/transcript-read.ts'
 import { flushLogs } from '#core/diagnostics.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { syncBuiltinESMExports } from 'node:module'
-import fs, { chmodSync, existsSync, lstatSync, symlinkSync, mkdirSync, mkdtempSync, rmSync, readdirSync, readFileSync, renameSync, utimesSync, writeFileSync } from 'node:fs'
+import fs, { chmodSync, cpSync, existsSync, lstatSync, symlinkSync, mkdirSync, mkdtempSync, rmSync, readdirSync, readFileSync, renameSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { parsed, operation, othrys as runOthrys, startOthrys, until, type Othrys } from './setup/othrys.ts'
@@ -23,6 +23,12 @@ import { removeScratch } from './setup/scratch.ts'
 const INSTALLATION = join(
   import.meta.dirname,
   '..',
+)
+const SUMMARY = join(
+  INSTALLATION,
+  'dist',
+  'setup',
+  'hook-context.js',
 )
 const HOOK = join(
   INSTALLATION,
@@ -866,6 +872,22 @@ test(
         'finished-checkout',
         'cancelled',
       ],
+      [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'hidden-checkout',
+        '--title',
+        'Hidden checkout',
+        '--project',
+        'checkout',
+      ],
+      [
+        'task',
+        'hide',
+        'hidden-checkout',
+      ],
     ]) {
       expect((await operation({
         args: [
@@ -952,6 +974,49 @@ test(
     expect(inProject.stdout).toContain('Speed up checkout')
     expect(inProject.stdout).toContain('Merged checkout Titan has not closed')
     expect(inProject.stdout).not.toContain('Finished checkout with a PR still open')
+    expect(inProject.stdout).not.toContain('Hidden checkout')
+
+    const homeWithoutLogs = mkdtempSync(join(
+      process.env.TMPDIR!,
+      'without-logs-',
+    ))
+
+    for (const name of [
+      'settings.json',
+      'projects',
+    ]) {
+      cpSync(
+        join(
+          process.env.OTHRYS_HOME!,
+          name,
+        ),
+        join(
+          homeWithoutLogs,
+          name,
+        ),
+        {
+          recursive: true,
+          // eslint-disable-next-line othrys/object-params -- Node owns the argument signature.
+          filter: source => !source.endsWith('.log'),
+        },
+      )
+    }
+
+    expect(execFileSync(
+      'node',
+      [
+        SUMMARY,
+        'default',
+      ],
+      {
+        cwd: project,
+        env: {
+          ...process.env,
+          OTHRYS_HOME: homeWithoutLogs,
+        },
+        encoding: 'utf8',
+      },
+    )).toContain('project checkout: 2 open tasks.')
 
     const resumed = await hook({
       command: installedCommand,
