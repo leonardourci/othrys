@@ -3439,8 +3439,7 @@ test(
       text: 'continue the work that was stopped',
     })
     await titan.owner({ args: ['resume'] })
-    // The brief is each worker's first input; a repeated message names only its ID, so its words cannot be asked for.
-    const wentOn = () => folders.filter(folder => taken({
+    const foldersTakingASecondInput = () => folders.filter(folder => taken({
       titan: titan.id,
       folder,
     }).length > 1)
@@ -3453,7 +3452,7 @@ test(
         return waiting.length === folders.length
       },
     })
-    expect(wentOn()).toEqual([])
+    expect(foldersTakingASecondInput()).toEqual([])
     await minutesLater({
       titan,
       clock,
@@ -3461,7 +3460,7 @@ test(
     })
     await until({
       what: 'both workers to go on',
-      check: () => wentOn().length === folders.length,
+      check: () => foldersTakingASecondInput().length === folders.length,
     })
   },
 )
