@@ -1,3 +1,4 @@
+// Runs for: apps/desktop, apps/mobile, apps/server/setup, scripts/desktop
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'

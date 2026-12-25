@@ -1,3 +1,4 @@
+// Runs for: .agents/skills/ship-release, apps/desktop, apps/mobile, apps/server/upgrade, scripts/desktop
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'

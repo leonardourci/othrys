@@ -1,3 +1,5 @@
+// Runs for: apps/hook, apps/server/agents, apps/server/hooks, apps/server/setup, apps/server/setup/integrations-cli.ts, scripts/hook, setup, skills
+// Holds: outside sessions reporting through the installed hook, with the server up or down.
 import { tmpdir } from 'node:os'
 import { base as eventBase } from '#core/command-meta.ts'
 import { withWriter } from '#core/writer.ts'

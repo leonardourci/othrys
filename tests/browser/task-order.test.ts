@@ -1,3 +1,4 @@
+// Runs for: apps/server/tasks, apps/web/src/tasks
 import { beforeAll, expect, test } from 'vitest'
 import { loadTitan } from '#core/store.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'

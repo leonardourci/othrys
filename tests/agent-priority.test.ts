@@ -1,3 +1,4 @@
+// Runs for: apps/server/workers
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { getPriority } from 'node:os'

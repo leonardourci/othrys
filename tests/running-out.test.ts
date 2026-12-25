@@ -1,3 +1,5 @@
+// Runs for: apps/server/usage, apps/server/workers
+// Holds: the one word that wakes Titan before an account is empty, with its tasks there and the accounts with room, and the warning of a start when more agents are on an account than fit until its reset, and the try that a reading with new room starts on an account that is out.
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'

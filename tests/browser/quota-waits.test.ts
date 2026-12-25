@@ -1,3 +1,4 @@
+// Runs for: apps/server/usage, apps/web/src/accounts, apps/web/src/agents, apps/web/src/chat, apps/web/src/settings, apps/web/src/tasks
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeAll, expect, test } from 'vitest'

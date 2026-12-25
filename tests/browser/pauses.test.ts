@@ -1,3 +1,4 @@
+// Runs for: apps/server/pauses, apps/web/src/pauses, apps/web/src/tasks
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { openTitan } from './page.ts'

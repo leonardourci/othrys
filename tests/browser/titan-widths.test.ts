@@ -1,3 +1,5 @@
+// Runs for: apps/server/preferences, apps/server/titan, apps/web/src/preferences, apps/web/src/tasks
+// Holds: dragging the line that ends the project rows sets their width, which survives a reload and resets on a double click, and the next Titan starts where they end. Rows saved wider than the window keep that line in it, clear of the cards. With two Titans in view, using one opens it and the page stays still; a click in a Titan partly in the window still works and brings it in whole. A phone ignores the saved width.
 import { beforeAll, expect, test } from 'vitest'
 import type { Locator, Page } from 'playwright-core'
 import { DEFAULT_VIEW } from '#preferences/view.ts'

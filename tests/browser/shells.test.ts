@@ -1,3 +1,4 @@
+// Runs for: apps/desktop, apps/mobile, apps/web/src/shell, scripts/desktop
 import type {} from '#web-shell/native-surface-state.ts'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { existsSync } from 'node:fs'

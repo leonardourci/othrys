@@ -1,3 +1,5 @@
+// Runs for: apps/server/memory, apps/web/src/memory
+// Holds: the startup growth check without a server: silent first baselines, growth past each threshold reported once, the startup budget, files that come and go, and the daily gate.
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { expect, test } from 'vitest'

@@ -1,3 +1,4 @@
+// Runs for: apps/server/core
 import { spawnSync } from 'node:child_process'
 import { startDesktop } from '#setup/desktop.ts'
 import { othrysHome } from '#store/paths.ts'

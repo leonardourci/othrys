@@ -1,3 +1,4 @@
+// Runs for: apps/server/core
 import { draft, keysWhere } from '#core/draft.ts'
 import { expect, test } from 'vitest'
 import type { TitanEvent, TitanState } from '#core/model.ts'

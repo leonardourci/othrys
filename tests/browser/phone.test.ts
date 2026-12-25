@@ -1,3 +1,5 @@
+// Runs for: apps/server/pauses, apps/web/src/chat, apps/web/src/pauses, apps/web/src/tasks
+// Holds: in Chromium and WebKit on a touch phone, the chat fills the screen under the top bar, nothing scrolls sideways, and the nav sheet opens each project's row on the rows screen even when it was closed. A card shows its agent beside the actions button, in its row and open, and a long task name in a message wraps like the text around it. In WebKit at 320, 375 and 390px, the working bar stays on one line: the status label stays whole, the action ends at its task with the verb uncut, the queued updates show as a count while screen readers still hear them in words, and a long tool name is cut short. A wide screen shows the whole action and no count. At 320px an error, a notice and the connection status stay inside the screen on the chat and the rows, with 44px dismiss buttons.
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Locator, Page } from 'playwright-core'

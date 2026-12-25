@@ -1,3 +1,4 @@
+// Runs for: apps/desktop, apps/mobile, apps/server/cli/version.ts, apps/server/upgrade, scripts/desktop
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { expect, test } from 'vitest'

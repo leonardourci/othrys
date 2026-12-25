@@ -1,3 +1,5 @@
+// Runs for: apps/server/changelog, apps/server/upgrade, apps/web/src/changelog
+// Holds: the startup's comparison with the build the home last started, the For agents message it posts once in each Titan's chat, inline or as a pointer, and `othrys changelog` over the build's own changelog with `--since`, `--agents` and `--last-upgrade`.
 import type { ChangelogItem, ChangelogRelease } from '#changelog/notes.ts'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

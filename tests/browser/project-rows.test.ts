@@ -1,3 +1,5 @@
+// Runs for: apps/server/preferences, apps/web/src/tasks
+// Holds: a closed project row is one line with only its counts and opens and closes from its header by a click and by Enter with focus kept, and by Space on Ideas; a card alone in its line is as wide as the cards of a full line and opening a card moves none of them; the buttons of a hovered card cover neither its first line nor its row's buttons; an open row without cards takes only its header; an Ideas card dragged onto a closed project row moves into that project while a project card dragged there stays; dragging a row reorders the rows and survives a reload, Ideas stays first, and the keyboard reorders from the row's header with Space and the arrows, with focus kept and the row neither opened nor closed; on a touch phone a long press on a row's header drags it and saves the order, a quick swipe over a header scrolls the rows and moves nothing, and a tap opens and closes the row.
 import { beforeAll, expect, test } from 'vitest'
 import type { CDPSession, Locator, Page } from 'playwright-core'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
