@@ -1,5 +1,6 @@
 // Runs for: apps/server/message-queue, apps/server/titan
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
+import { nativeHome } from '#core/native-home.ts'
 import { loadTitan } from '#core/store.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
@@ -1122,6 +1123,7 @@ test(
     }
 
     const page = await titan.page()
+    const other = await titan.page()
     const stopped = Promise.withResolvers<Awaited<ReturnType<typeof page.send>>>()
     othrys.claude.plan({
       titan: titan.id,
@@ -1142,18 +1144,37 @@ test(
       },
       hold: true,
     })
+    let handingOver = true
+
+    const roundTripBetweenSaves = async () => {
+      while (handingOver) {
+        await nativeHome().run({
+          fn: () => other.send({
+            name: 'no such command',
+            args: [],
+          }),
+        })
+      }
+    }
+
+    const slowed = roundTripBetweenSaves()
     busy.release()
     expect(await stopped.promise).toMatchObject({ type: 'receipt' })
-    const last = `Unload crate ${QUEUED_CRATES}.`
+    const card = () => loadTitan({ titanId: titan.id }).state.cards[id]
     await until({
-      what: 'the rest to be back in the queue',
-      check: () => loadTitan({ titanId: titan.id }).state.cards[id]?.messageQueue?.held?.reason === 'stopped',
+      what: 'the hand-over to end',
+      check: () => !card()?.replies?.some(reply => reply.state === 'queued' && reply.worker?.session),
     })
+    handingOver = false
+    await slowed
+    page.close()
+    other.close()
     expect(heardBy({
       worker,
-      text: last,
-    })).toEqual([])
-    page.close()
+      text: 'Unload crate',
+    })).toEqual([expect.stringContaining('Unload crate 1.')])
+    expect(card()?.messageQueue?.held?.reason).toBe('stopped')
+    const last = `Unload crate ${QUEUED_CRATES}.`
 
     await sendToTask({
       titan,
