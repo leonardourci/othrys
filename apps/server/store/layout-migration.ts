@@ -368,23 +368,6 @@ export function readManifest({ home }: { home: string }): Manifest | undefined {
     : undefined
 }
 
-const samePlan = ({
-  current,
-  manifest,
-}: {
-  current: Manifest
-  manifest: Manifest
-}) => isDeepStrictEqual(
-  current,
-  {
-    ...manifest,
-    items: manifest.items.map(item => ({
-      ...item,
-      copied: false,
-    })),
-  },
-)
-
 function checkedManifest({ home }: { home: string }): Manifest {
   const current = plan({ home })
   const manifest = readManifest({ home })
@@ -393,10 +376,16 @@ function checkedManifest({ home }: { home: string }): Manifest {
     return current
   }
 
-  if (!samePlan({
+  if (!isDeepStrictEqual(
     current,
-    manifest,
-  })) {
+    {
+      ...manifest,
+      items: manifest.items.map(item => ({
+        ...item,
+        copied: false,
+      })),
+    },
+  )) {
     throw new TitanError({
       code: 'VALIDATION_ERROR',
       message: 'The new layout is not verified: the originals changed during migration',
@@ -553,76 +542,6 @@ export function copyIntoNewLayout({ home }: { home: string }): Manifest {
   return manifest
 }
 
-function copyProblems({
-  home,
-  item,
-}: {
-  home: string
-  item: Item
-}): string[] {
-  const problems: string[] = []
-
-  if (!sameLog({
-    home,
-    item,
-    dir: item.to,
-  })) {
-    problems.push(`${item.task}: task log is not an exact copy`)
-  }
-
-  const owner = join(
-    item.to,
-    'owner',
-  )
-
-  if (!lstatSync(
-    owner,
-    { throwIfNoEntry: false },
-  )?.isFile() || readFileSync(
-    owner,
-    'utf8',
-  ).trim() !== item.titan) {
-    problems.push(`${item.task}: expected owner ${item.titan}`)
-  }
-
-  if (!existsSync(item.from)) {
-    return problems
-  }
-
-  for (const name of [
-    'activity.log',
-    'worker.log',
-  ]) {
-    const original = join(
-      item.from,
-      name,
-    )
-    const copy = join(
-      item.to,
-      name,
-    )
-
-    const source = lstatSync(
-      original,
-      { throwIfNoEntry: false },
-    )
-    const same = source ? source.isFile() && matchesCopy({
-      home,
-      path: copy,
-      expected: sha({ path: original }),
-    }) : !lstatSync(
-      copy,
-      { throwIfNoEntry: false },
-    )
-
-    if (!same) {
-      problems.push(`${item.task}: ${name} is not an exact copy`)
-    }
-  }
-
-  return problems
-}
-
 export function verifyNewLayout({ home }: { home: string }): string[] {
   const manifest = readManifest({ home })
 
@@ -630,10 +549,67 @@ export function verifyNewLayout({ home }: { home: string }): string[] {
     return ['no manifest: run the copy first']
   }
 
-  const problems = manifest.items.flatMap(item => item.copied ? copyProblems({
-    home,
-    item,
-  }) : [`${item.task}: not copied`])
+  const problems: string[] = []
+
+  for (const item of manifest.items) {
+    if (!item.copied || !sameLog({
+      home,
+      item,
+      dir: item.to,
+    })) {
+      problems.push(`${item.task}: task log is not an exact copy`)
+    }
+
+    const owner = join(
+      item.to,
+      'owner',
+    )
+
+    if (!lstatSync(
+      owner,
+      { throwIfNoEntry: false },
+    )?.isFile() || readFileSync(
+      owner,
+      'utf8',
+    ).trim() !== item.titan) {
+      problems.push(`${item.task}: expected owner ${item.titan}`)
+    }
+
+    if (!existsSync(item.from)) {
+      continue
+    }
+
+    for (const name of [
+      'activity.log',
+      'worker.log',
+    ]) {
+      const original = join(
+        item.from,
+        name,
+      )
+      const copy = join(
+        item.to,
+        name,
+      )
+
+      const source = lstatSync(
+        original,
+        { throwIfNoEntry: false },
+      )
+      const same = source ? source.isFile() && matchesCopy({
+        home,
+        path: copy,
+        expected: sha({ path: original }),
+      }) : !lstatSync(
+        copy,
+        { throwIfNoEntry: false },
+      )
+
+      if (!same) {
+        problems.push(`${item.task}: ${name} is not an exact copy`)
+      }
+    }
+  }
 
   for (const {
     to,
@@ -1163,19 +1139,6 @@ function setAsideEarlierTry({ home }: { home: string }): void {
   )
 }
 
-// Copies that already match their originals would come out the same, and every failed start would keep one more set of them.
-function copyingAgainHelps({ home }: { home: string }): boolean {
-  const manifest = readManifest({ home })!
-
-  return !samePlan({
-    current: plan({ home }),
-    manifest,
-  }) || manifest.items.some(item => existsSync(item.to) && copyProblems({
-    home,
-    item,
-  }).length > 0)
-}
-
 export function migrateOldLayout({ home }: { home: string }): boolean {
   const version = homeVersion({ home })
 
@@ -1202,7 +1165,7 @@ export function migrateOldLayout({ home }: { home: string }): boolean {
     copyIntoNewLayout({ home })
     switchHomeFormat({ home })
   } catch (error) {
-    if (!triedBefore || !copyingAgainHelps({ home })) {
+    if (!triedBefore) {
       throw error
     }
 
