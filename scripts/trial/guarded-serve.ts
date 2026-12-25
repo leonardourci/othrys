@@ -78,16 +78,6 @@ export async function serveGuardedCopy({
     throw new Error(`${copy} is not a copy made by trial-guarded-copy`)
   }
 
-  const temp = join(
-    copy,
-    'tmp',
-  )
-  mkdirSync(
-    temp,
-    { recursive: true },
-  )
-  const env = Object.fromEntries(Object.entries(process.env)
-    .filter(([name]) => !name.startsWith('OTHRYS_')))
   const [
     command = process.execPath,
     ...args
@@ -103,6 +93,16 @@ export async function serveGuardedCopy({
     '--port',
     '0',
   ]
+  const temp = join(
+    copy,
+    'tmp',
+  )
+  mkdirSync(
+    temp,
+    { recursive: true },
+  )
+  const env = Object.fromEntries(Object.entries(process.env)
+    .filter(([name]) => !name.startsWith('OTHRYS_')))
   copyFileSync(
     keptFormat({ copy }),
     formatOf({ folder: copy }),
