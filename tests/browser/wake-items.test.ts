@@ -51,7 +51,7 @@ test(
     expect(await page.locator('.waiting-count').count()).toBe(0)
     await flushLogs()
     const missed = logFiles().flatMap(file => readFileSync(
-      file,
+      file.path,
       'utf8',
     ).split('\n'))
       .filter(line => line.includes('titan.update-missed') && line.includes(task.id))
