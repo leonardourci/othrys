@@ -1,0 +1,67 @@
+import { resolve } from 'node:path'
+import { defineCommand, UsageError } from '#cli/define-command.ts'
+import { meta } from '#core/cli-support.ts'
+import { requestCwd, requestEnv } from '#core/request-context.ts'
+import { showDrawing } from '#drawings/show.ts'
+
+export const drawingCommand = defineCommand({
+  name: 'drawing',
+  summary: 'Shows an HTML page on a task as a drawing. The same page shown again becomes its next version; older versions stay.',
+  example: 'othrys drawing --page limits.html',
+  flags: {
+    page: {
+      type: 'string',
+      required: true,
+      placeholder: '<file.html>',
+      description: 'The page. The pictures, fonts and scripts its markup loads are packed into it, so keep them beside it.',
+    },
+    task: {
+      type: 'string',
+      description: 'The task it belongs to; a worker’s own task when left out.',
+    },
+    actor: {
+      type: 'string',
+      description: 'The caller’s identity.',
+    },
+    'event-id': {
+      type: 'string',
+      description: 'A stable ID for retrying this action.',
+    },
+  },
+  run: async ({
+    input,
+    titanId,
+  }) => {
+    const {
+      OTHRYS_ACTOR: actor,
+      OTHRYS_TASK: ownTask,
+    } = requestEnv()
+    const task = input.task ?? ownTask
+
+    if (!task) {
+      throw new UsageError({
+        message: 'no task to show the drawing on',
+        fix: 'add --task with the ID of the task',
+      })
+    }
+
+    return await showDrawing({
+      titanId,
+      task,
+      page: resolve(
+        requestCwd(),
+        input.page,
+      ),
+      meta: meta({
+        values: {
+          ...input,
+          actor: input.actor ?? actor,
+        },
+      }),
+    })
+  },
+  hints: () => [
+    'Look at the drawing at its address; a page there has no network, so what it cannot load is named under missing',
+    'Put a missing file beside the page and load it in the markup, or write it into the page as a data: address, then show the page again',
+  ],
+})

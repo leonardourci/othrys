@@ -36,6 +36,16 @@ const COMMAND_OPTIONS = new Map<string, Options>([
     'titan',
     TITAN_OPTIONS,
   ],
+  [
+    'drawing',
+    {
+      titan: { type: 'string' },
+      task: { type: 'string' },
+      page: { type: 'string' },
+      actor: { type: 'string' },
+      'event-id': { type: 'string' },
+    },
+  ],
 ])
 
 const startsWith = ({
@@ -105,6 +115,10 @@ function targetOf({
 
   if (name === 'link') {
     return words[0]
+  }
+
+  if (name === 'drawing') {
+    return typeof values.task === 'string' ? values.task : requestEnv().OTHRYS_TASK
   }
 
   return NESTED_TASK_COMMANDS.has(words[0] ?? '') ? words[2] : words[1]
