@@ -526,10 +526,12 @@ test(
     await expect(serveGuardedCopy({
       copy,
       build,
-      box: () => [join(
-        build,
-        'no-such-sandbox',
-      )],
+      box: () => [
+        join(
+          build,
+          'no-such-sandbox',
+        ),
+      ],
     })).rejects.toThrow(/ENOENT/)
     expect(JSON.parse(readFileSync(
       join(
