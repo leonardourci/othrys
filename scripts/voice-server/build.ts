@@ -15,6 +15,7 @@ const result = spawnSync(
     '--manifest-path',
     join(
       root,
+      'apps',
       'voice-server',
       'Cargo.toml',
     ),

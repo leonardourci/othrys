@@ -107,7 +107,7 @@ jobs:
       - name: Build voice server
         run: pnpm voice:build
       - name: Package native voice asset
-        run: node --conditions=source scripts/voice/assets.ts package voice-assets "$(node -p 'require("./package.json").version')" voice-server/target/release/othrys-voice-server
+        run: node --conditions=source scripts/voice-server/assets.ts package voice-assets "$(node -p 'require("./package.json").version')" apps/voice-server/target/release/othrys-voice-server
       - uses: actions/upload-artifact@v4
         with:
           name: voice-${{ runner.os }}-${{ matrix.architecture }}
@@ -167,11 +167,11 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - uses: dtolnay/rust-toolchain@stable
       - name: Set portable voice build options
-        run: cat scripts/voice/portable.env >> "$GITHUB_ENV"
+        run: cat scripts/voice-server/portable.env >> "$GITHUB_ENV"
       - name: Build voice server
         run: pnpm voice:build
       - name: Package native voice asset
-        run: node --conditions=source scripts/voice/assets.ts package voice-assets "$(node -p 'require("./package.json").version')" voice-server/target/release/othrys-voice-server
+        run: node --conditions=source scripts/voice-server/assets.ts package voice-assets "$(node -p 'require("./package.json").version')" apps/voice-server/target/release/othrys-voice-server
       - uses: actions/upload-artifact@v4
         with:
           name: voice-${{ runner.os }}-${{ matrix.architecture }}
@@ -218,14 +218,14 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Set portable voice build options
         shell: bash
-        run: cat scripts/voice/portable.env scripts/voice/windows.env >> "$GITHUB_ENV"
+        run: cat scripts/voice-server/portable.env scripts/voice-server/windows.env >> "$GITHUB_ENV"
       - name: Build voice server
-        run: node scripts/voice/build.ts
+        run: node scripts/voice-server/build.ts
       - name: Check native HTTP API
-        run: cargo test --locked --manifest-path voice-server/Cargo.toml --test http
+        run: cargo test --locked --manifest-path apps/voice-server/Cargo.toml --test http
       - name: Package native voice asset
         shell: bash
-        run: node --conditions=source scripts/voice/assets.ts package voice-assets "$(node -p 'require("./package.json").version')" voice-server/target/release/othrys-voice-server.exe
+        run: node --conditions=source scripts/voice-server/assets.ts package voice-assets "$(node -p 'require("./package.json").version')" apps/voice-server/target/release/othrys-voice-server.exe
       - uses: actions/upload-artifact@v4
         with:
           name: voice-Windows-x64
@@ -279,5 +279,5 @@ jobs:
           } > "$RUNNER_TEMP/notes.md"
 
           node scripts/desktop/prepare-release.ts release-assets "$version" "$downloads"
-          node --conditions=source scripts/voice/assets.ts manifest release-assets "$version"
+          node --conditions=source scripts/voice-server/assets.ts manifest release-assets "$version"
           gh release create "$TAG" release-assets/* --verify-tag --latest --title "$title" --notes-file "$RUNNER_TEMP/notes.md"

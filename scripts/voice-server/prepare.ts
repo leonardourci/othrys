@@ -13,7 +13,7 @@ const RUNNERS: Record<string, string> = {
 
 const [
   operation,
-  directory = 'voice-server/target/othrys-build',
+  directory = 'apps/voice-server/target/othrys-build',
 ] = process.argv.slice(2)
 
 const report = async ({ outputs }: { outputs: string }) => {
