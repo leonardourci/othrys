@@ -515,6 +515,7 @@ export function Messages({
   const dictated = useRef<CommentPassage | null>(null)
   const livePassage = () => selectedPassage({ messages: root.current })
   const selectionVoice = useVoiceInput<CommentPassage | null>({
+    notify,
     save: () => {
       const passage = livePassage() ?? selection
       dictated.current = passage
