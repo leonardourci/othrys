@@ -487,6 +487,30 @@ test(
       whole: undefined,
     })
 
+    const neighbour = `${copy}2`
+    mkdirSync(neighbour)
+    const program = spawn(
+      process.execPath,
+      [
+        '--eval',
+        "process.stdin.resume(); process.stdout.write('ready')",
+      ],
+      { cwd: neighbour },
+    )
+    const closed = once(
+      program,
+      'close',
+    )
+    onTestFinished(async () => {
+      program.stdin.end()
+      await closed
+    })
+    await once(
+      program.stdout,
+      'data',
+    )
+    expect((await list()).whole).toBeUndefined()
+
     const other = join(
       dirname(copy),
       'kept-99',
