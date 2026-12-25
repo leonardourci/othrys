@@ -1,8 +1,39 @@
 import type { AgentSession } from './model.ts'
 import type { Card } from '#tasks/model.ts'
 import { rootSessionId } from './session-attachments.ts'
+import { ownerActor, TITAN_ACTOR } from '#core/actors.ts'
 
 export const REFUSED_TURN = 'hook:turn-refused:'
+
+export type StopCause = 'owner' | 'titan' | 'failed' | 'died'
+
+export function stopCause({
+  id,
+  actor,
+  activity,
+}: {
+  id: string
+  actor?: string
+  activity?: string
+}): StopCause | undefined {
+  if (id.endsWith(':died')) {
+    return 'died'
+  }
+
+  if (id.endsWith(':failed')) {
+    return 'failed'
+  }
+
+  if (activity !== 'interrupted' || !actor) {
+    return undefined
+  }
+
+  if (actor === TITAN_ACTOR) {
+    return 'titan'
+  }
+
+  return ownerActor({ actor }) ? 'owner' : undefined
+}
 
 type Sessions = Record<string, AgentSession>
 

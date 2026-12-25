@@ -1428,6 +1428,8 @@ export function createTitanTurns({
       reportsInTurn.clear()
 
       if (contextPresented.size > 0) {
+        const seenOnce = new Set((writer.state.contextNotes ?? [])
+          .flatMap(note => contextPresented.has(note.id) && note.deliveries === 1 ? [note.id] : []))
         applyDecision({
           writer,
           decision: titanEvent({
@@ -1448,6 +1450,20 @@ export function createTitanTurns({
           }),
         })
         contextPresented.clear()
+
+        for (const note of writer.state.contextNotes ?? []) {
+          const countsAsMissed = !note.checkOnce && !note.quotaAccount
+          const missedNow = note.deliveries === 2 && seenOnce.has(note.id)
+
+          if (note.task && countsAsMissed && missedNow) {
+            log({
+              level: 'warn',
+              operation: 'titan.update-missed',
+              titanId,
+              taskId: note.task,
+            })
+          }
+        }
       }
 
       const batches = [...helperBatchesPresented]

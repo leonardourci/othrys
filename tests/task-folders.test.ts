@@ -281,7 +281,7 @@ test(
           'hand',
           'edited',
         ],
-        status: 'done',
+        status: 'idle',
       })}\n`,
     )
     await runStatePassWithWorkerLine()
@@ -291,7 +291,7 @@ test(
     })
     await until({
       what: 'the derived status to be written back',
-      check: () => read().status !== 'done' && read().tags.join() === 'hand,edited',
+      check: () => read().status !== 'idle' && read().tags.join() === 'hand,edited',
     })
     expect(read().title).toBe('Edited by hand')
 

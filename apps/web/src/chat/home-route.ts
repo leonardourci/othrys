@@ -7,6 +7,7 @@ export interface ChatPlace {
 
 // KEEP: apart from the place, so a lost connection redraws only what waits for a file.
 export const ChatConnectedContext = createContext(true)
+
 // KEEP: an agent may write a path a moment before its file is there, so the page looks once more.
 export const SECOND_LOOK_MS = 4000
 
