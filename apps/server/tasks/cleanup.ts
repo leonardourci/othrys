@@ -14,7 +14,7 @@ import { quietRunner } from './run-quietly.ts'
 
 const CLEANED_FILE = 'cleaned.json'
 // KEEP: raise it when the cleanup learns to remove more, so tasks closed before are cleaned once more.
-const CLEANED_COVERS = 2
+const CLEANED_COVERS = 3
 const RETRY_MS = HOUR_MS
 const FIRST_PASS_DELAY_MS = 10 * 60 * 1000
 

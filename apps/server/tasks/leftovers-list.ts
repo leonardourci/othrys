@@ -141,9 +141,19 @@ export async function listLeftovers({
             reason: keep,
           })
         } else {
+          const steps = [from]
+
+          if (checkouts.some(path => isClone({ path }))) {
+            steps.push('asks the remote first')
+          }
+
+          if (kind === 'copy') {
+            steps.push('saves its work first')
+          }
+
           goes.push({
             ...listed,
-            from: checkouts.some(path => isClone({ path })) ? `${from}, asks the remote first` : from,
+            from: steps.join(', '),
           })
         }
       }
