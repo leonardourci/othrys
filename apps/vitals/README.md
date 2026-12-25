@@ -16,6 +16,7 @@ othrys-vitals line front <id>                      # move a waiting job; also st
 othrys-vitals name "Homelab"                       # the name shown for this computer
 othrys-vitals serve                                # watch, keep the history and answer over HTTP
 othrys-vitals install                              # start it now and at every login
+othrys-vitals share                                # let your other computers on Tailscale ask this one
 othrys-vitals logs                                 # what the program itself did
 ```
 
@@ -219,7 +220,7 @@ What the computer does not say is `null`. A later version may add fields. Renami
 
 | Address | Answer |
 | --- | --- |
-| `GET /` | the program, its version and these addresses |
+| `GET /` | the program, its version, `sharedAt` with the addresses your other computers can ask, and these addresses |
 | `GET /v1/now` | the last minute; core use is from the last five seconds |
 | `GET /v1/day` | the last 24 hours |
 | `GET /v1/history?from=<time>&to=<time>` | any span; without `to` until now; with `&points=<number>` as at most so many points |
@@ -240,13 +241,19 @@ Times are written like `2026-12-24T15:00:00Z`. When `limit` leaves out runs, `ol
 
 ### From another computer
 
-The program listens on its own computer only. To reach it from your other computers, pass the port on inside your tailnet:
+The program listens on its own computer only. With [Tailscale](https://tailscale.com) your other computers can ask it, too:
 
-```sh
-tailscale serve --bg --https=4748 4748
+```console
+$ othrys-vitals share
+Your other computers on Tailscale can ask this one at http://100.101.102.103:4748
+Everybody your tailnet lets reach this port can read, rename and change the waiting line. Stop it with: othrys-vitals share --off
 ```
 
-**Who can do what.** There is no password. Every program on the computer can read, rename and change the line. Once you pass the port on, so can everybody your tailnet lets reach that port, which your Tailscale access rules decide. From another computer, anybody it lets in can rename the computer, and can start, move and remove jobs that already wait in the line; the log says that such a change came from another computer. Nobody can add a job or say what runs from there: only programs on the computer itself do, so no other computer decides which command runs. Web pages can do neither: the program refuses every request a browser sends for a page, and every request that reached it through a domain other than `.ts.net`.
+It needs no admin rights and is remembered, also by a later `install`; `install --share` does both, and `uninstall` ends it. The program then listens on the addresses of Tailscale's own network interface and on no other, so your home network gets no answer. When Tailscale starts later or gets another address, it follows within seconds. The name of the computer in your tailnet works in place of the address. The address starts with `http`, because Tailscale already encrypts everything on the way.
+
+When something else uses the port on that address, often `tailscale serve`, the log says so once and sharing begins as soon as the port is free. Passing the port on with `tailscale serve --bg --https=4748 4748` still works, too.
+
+**Who can do what.** There is no password. Every program on the computer can read, rename and change the line. Once you share it, so can everybody your tailnet lets reach that port, which your Tailscale access rules decide. From another computer, anybody it lets in can rename the computer, and can start, move and remove jobs that already wait in the line; the log says that such a change came from another computer. Nobody can add a job or say what runs from there: only programs on the computer itself do, so no other computer decides which command runs. What counts is the address a call comes from, not what it says about itself, and a caller that is neither on the computer nor in a tailnet gets no answer to anything. Web pages can do neither: the program refuses every request a browser sends for a page, and every request that reached it through a domain other than `.ts.net`.
 
 ## When a computer is hot
 
@@ -272,6 +279,7 @@ Everything is in `~/.othrys-vitals`, or in the folder `OTHRYS_VITALS_HOME` names
 | `logs/<day>.jsonl` | what the program did, in one file for each UTC day | today and the 7 days before it; a day takes every line up to 2 MB, then only warnings and errors up to 4 MB |
 | `runs/<day>.jsonl`, `runs/active.json` | what ran, in the file of each UTC day it touched, and what runs now | kept for ever; about 0.4 KB a run |
 | `line.json` | the jobs that wait, in their order, and those that started, with what each was promised | up to 1,000 jobs |
+| `shared` | nothing; it is there while the computer is shared | |
 | `name` | the name you gave the computer | 60 characters on one line |
 | `settings.json` | your settings, such as `{"keepMinutesDays": 90, "busiestPrograms": false}`; you write it. `keepMinutesDays` counts when `serve` starts and when a day begins, `busiestPrograms` from the next minute on | |
 
@@ -289,6 +297,7 @@ Everything is in `~/.othrys-vitals`, or in the folder `OTHRYS_VITALS_HOME` names
 | `vitals.request` | a request was refused, with a `code` such as `HTTP_404`, or took more than a second (`slow`) |
 | `vitals.runs` | what ran could not be saved. Runs themselves get no line, because they have their own record |
 | `vitals.line` | a job of the line, named by its `id` in `correlationId`. `wait` comes once for each thing it waited for, in `name`: `memory`, `cores`, `disk` or `turn`. `start` says why in `name`: `room`, `now` or `waited_long_enough`, and in `ms` how long it waited. `gone` and `silent` gave a place back, `start_now`, `to_front`, `move_before` and `remove` are changes, with `this_computer` or `another_computer` in `name`. `idle` and `works_again` are a job that hangs, `stuck` and `back` the whole line, and `read`, `save` and `saved` its file |
+| `vitals.share` | it answers on Tailscale (`on`), Tailscale is gone (`away`) or sharing ended (`off`); an error with a `code` such as `IO_ADDRINUSE` when it could not listen there |
 | `vitals.sample` | reading the computer took more than a second (`slow`) |
 | `vitals.history`, `vitals.cleanup` | a minute could not be saved, or old days not deleted; `back` when it works again |
 
