@@ -176,19 +176,19 @@ async function recordUnreadLink({
   titanId,
   card,
   link,
-  why,
-  clear,
+  reason,
+  clear = '',
   readStillCurrent,
 }: {
   titanId: string
   card: Card
   link: Link
-  why: string
-  clear: string
+  reason: string
+  // What a person must do about it; empty while Othrys keeps trying by itself.
+  clear?: string
   readStillCurrent: () => boolean
 }): Promise<void> {
   const at = new Date().toISOString()
-  const reason = `Othrys could not read ${link.url}: ${why}`
 
   await withWriter({
     titanId,
@@ -368,8 +368,10 @@ export async function followPullRequests({
             card,
             link,
             readStillCurrent,
-            why: `its last ${FAILED_READ_NOTICE_THRESHOLD} reads failed${code ? ` (GitHub: ${code})` : ''}`,
-            clear: 'Run `othrys setup check` and check the login with `gh auth status`; the server log has each error as follow.read',
+            ...code === 'AUTH_REQUIRED' ? {
+              reason: 'GitHub is signed out',
+              clear: 'gh auth login',
+            } : { reason: 'GitHub can’t be reached, trying again' },
           })
         }
 
@@ -402,8 +404,7 @@ export async function followPullRequests({
           card,
           link,
           readStillCurrent,
-          why: `${UNRESOLVED_RETRIES} reads found no pull request, so Othrys stopped following it`,
-          clear: `Check the link, then run \`othrys task refresh-links ${card.id}\``,
+          reason: 'GitHub has no pull request at this link',
         })
       }
 
