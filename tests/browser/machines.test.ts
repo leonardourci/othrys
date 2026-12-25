@@ -4,7 +4,7 @@ import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { editSettings } from '../setup/settings-file.ts'
 import { fakeVitals, fakeVitalsProgram } from '../setup/vitals.ts'
 import { holdTurn, MINUTE_MS, minutesFrom, runLongCommand, workedTask } from '../setup/worked-task.ts'
-import { nextFrames, openTitan } from './page.ts'
+import { holdSends, nextFrames, openTitan } from './page.ts'
 
 let app: Othrys
 
@@ -473,7 +473,11 @@ test(
       'combobox',
       { name: 'Search what ran here' },
     )
+    const letGo = await holdSends({ page })
     await field.fill(`build ${builds - 1}`)
+    await usage.locator('[data-pending]').waitFor()
+    expect(await rows.count()).toBeGreaterThan(1)
+    await letGo()
     await expect.poll(() => rows.allTextContents()).toEqual([`Build ${builds - 1}`])
     await field.press('Escape')
     await until({

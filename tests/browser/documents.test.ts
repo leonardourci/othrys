@@ -7,7 +7,7 @@ import { othrysHome } from '#store/paths.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { removeScratch } from '../setup/scratch.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
-import { openTitan } from './page.ts'
+import { holdSends, openTitan } from './page.ts'
 
 const PIXEL = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
@@ -621,33 +621,12 @@ test(
     const size = await list.boundingBox()
     await expect.poll(hasCursor).toBe(true)
 
-    await page.evaluate(() => {
-      const send = WebSocket.prototype.send
-      const held: (() => void)[] = []
-
-      // eslint-disable-next-line othrys/object-params -- the browser owns the send signature.
-      WebSocket.prototype.send = function (message) {
-        held.push(() => send.call(
-          this,
-          message,
-        ))
-      }
-
-      Object.assign(
-        window,
-        {
-          letGo: () => {
-            WebSocket.prototype.send = send
-            held.forEach(sendHeld => sendHeld())
-          },
-        },
-      )
-    })
+    const letGo = await holdSends({ page })
     await page.keyboard.type('soup')
     await list.locator('[data-pending]').waitFor()
     expect(await rows.count()).toBe(3)
     await page.keyboard.press('Enter')
-    await page.evaluate(() => (window as unknown as { letGo(): void }).letGo())
+    await letGo()
     await page.getByRole(
       'dialog',
       { name: 'Soup' },

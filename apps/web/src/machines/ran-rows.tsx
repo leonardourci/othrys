@@ -215,11 +215,12 @@ export function RanRows({
   const found = useMemo(
     () => filterRows({
       rows: prepared,
-      query: search.query,
+      query: waits ? '' : search.query,
     }),
     [
       prepared,
       search.query,
+      waits,
     ],
   )
 
@@ -242,7 +243,7 @@ export function RanRows({
       <SearchedList
         label="Search what ran here"
         search={search}
-        hits={waits && !found.length ? undefined : found.length}
+        hits={found.length}
         pending={waits}
         inline
         open={openRow}
