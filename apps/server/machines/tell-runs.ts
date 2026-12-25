@@ -176,8 +176,7 @@ export function tellRuns({ since }: { since?: string } = {}): void {
   }
 }
 
-// A turn is saved as running before its process is opened.
-async function waitForProcess({ turn }: { turn: Turn }): Promise<void> {
+async function waitForProcessOpenedAfterRunningIsSaved({ turn }: { turn: Turn }): Promise<void> {
   const until = Date.now() + PROCESS_WITHIN_MS
 
   while (agentPid(turn) === undefined && Date.now() < until) {
@@ -195,7 +194,7 @@ async function tellNow({ turn }: { turn: Turn }): Promise<void> {
   }
 
   if (turn.to === undefined) {
-    await waitForProcess({ turn })
+    await waitForProcessOpenedAfterRunningIsSaved({ turn })
   }
 
   try {
