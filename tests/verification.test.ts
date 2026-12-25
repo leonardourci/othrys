@@ -219,7 +219,7 @@ const config = validateConfig({
 })
 
 test(
-  'each kind of change is reviewed with its own skills, and every instruction file exists',
+  'the shared verifier selects CI checks and Othrys review instructions',
   () => {
     expect(config.fallbackLint).toBe(false)
 
@@ -323,53 +323,69 @@ test(
 
     for (const {
       path,
-      reviewed,
-    } of [
-        {
-          path: 'apps/server/core/server.ts',
-          reviewed: [
-            'review-code',
-            'audit-tests',
-          ],
-        },
-        {
-          path: 'docs/testing.md',
-          reviewed: [],
-        },
-        {
-          path: 'tests/access.test.ts',
-          reviewed: ['audit-tests'],
-        },
-        {
-          path: 'apps/web/src/chat/titan-chat.tsx',
-          reviewed: [
-            'review-code',
-            'audit-tests',
-            'write-front-end',
-          ],
-        },
-        {
-          path: '.github/workflows/tests.yml',
-          reviewed: [
-            'review-code',
-            'audit-tests',
-            'write-ci-workflow',
-          ],
-        },
-      ]) {
-      const selection = select({
+      commands,
+      instructions,
+    } of cases) {
+      const selected = select({
         config,
         paths: [path],
       })
       expect(
-        skills.filter(skill => selection.instructions.includes(skill)),
+        selected.commands,
         path,
-      ).toEqual(reviewed)
-      expect(() => instructionsFor({
-        root: policyRoot,
-        config,
-        selection,
-      })).not.toThrow()
+      ).toEqual(commands)
+      expect(
+        selected.instructions,
+        path,
+      ).toEqual(expect.arrayContaining(instructions))
+      expect(
+        selected.instructions,
+        path,
+      ).toHaveLength(instructions.length)
+    }
+
+    const selected = select({
+      config,
+      paths: [
+        'docs/testing.md',
+        'tests/access.test.ts',
+        'apps/web/src/chat/titan-chat.tsx',
+        '.github/workflows/tests.yml',
+      ],
+    })
+    expect(selected.commands).toEqual(['format'])
+    expect(selected.checks).toEqual(expect.arrayContaining([
+      'Test scope',
+      'Lint, build and tests',
+    ]))
+    expect(selected.instructions).toEqual(expect.arrayContaining([
+      'project',
+      'follow-conventions',
+      'review-code',
+      'audit-tests',
+      'kill-ai-slop',
+      'write-front-end',
+      'write-ci-workflow',
+    ]))
+    const reviewText = instructionsFor({
+      root: policyRoot,
+      config,
+      selection: selected,
+    })
+
+    for (const file of [
+      'AGENTS.md',
+      '.agents/skills/follow-conventions/SKILL.md',
+      '.agents/skills/write-front-end/SKILL.md',
+      '.agents/skills/write-ci-workflow/SKILL.md',
+    ]) {
+      expect(reviewText).toContain(readFileSync(
+        join(
+          policyRoot,
+          file,
+        ),
+        'utf8',
+      ))
     }
   },
 )
