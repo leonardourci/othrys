@@ -2,7 +2,7 @@ use chrono::{DateTime, TimeDelta, Utc};
 use othrys_vitals::{
     home::Home,
     processes::{Process, Processes},
-    runs::{Cores, Memory, Refusal, Run, Runs, State, Told},
+    runs::{last_named, Cores, Memory, Refusal, Run, Runs, State, Told},
 };
 use std::time::Duration;
 
@@ -259,4 +259,43 @@ fn the_newest_run_comes_first() {
     }
     let ids: Vec<String> = computer.day().into_iter().map(|run| run.id).collect();
     assert_eq!(ids, ["b", "c", "a"]);
+}
+
+#[test]
+fn what_a_run_uses_now_follows_every_look() {
+    let mut computer = Computer::new();
+    computer.start("10:00:00", vec![process(SHELL, 1, 0, 10)]);
+    computer.look("10:00:10", vec![process(SHELL, 1, 30, 400)]);
+    let using = computer.runs.using("build-1").unwrap();
+    assert_eq!((using.cores, using.memory_bytes), (3.0, 400 * MEGABYTE));
+    computer.look("10:00:20", vec![process(SHELL, 1, 30, 20)]);
+    let using = computer.runs.using("build-1").unwrap();
+    assert_eq!((using.cores, using.memory_bytes), (0.0, 20 * MEGABYTE));
+    computer.tell("10:00:30", end(0), vec![]).unwrap();
+    assert!(computer.runs.using("build-1").is_none());
+}
+
+#[test]
+fn the_last_runs_of_a_name_are_the_newest_three_that_were_measured() {
+    let mut computer = Computer::new();
+    for number in 1..=5 {
+        let id = number.to_string();
+        let told = Told {
+            id: id.clone(),
+            pid: (number != 4).then_some(SHELL),
+            name: Some(if number == 5 { "Lint" } else { "Tests" }.to_owned()),
+            ..Told::default()
+        };
+        let at = format!("10:0{number}:00");
+        let all = || vec![process(SHELL, 1, 5, 10)];
+        computer.tell(&at, told, all()).unwrap();
+        let ended = Told { id, ..end(0) };
+        computer.tell(&at, ended, all()).unwrap();
+    }
+    let last = |today: &str| {
+        let runs = last_named(&computer.home(), "Tests", today.parse().unwrap());
+        runs.into_iter().map(|run| run.id).collect::<Vec<_>>()
+    };
+    assert_eq!(last("2026-12-24"), ["3", "2", "1"]);
+    assert_eq!(last("2027-01-08"), [""; 0]);
 }
