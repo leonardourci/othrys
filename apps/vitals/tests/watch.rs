@@ -111,6 +111,32 @@ fn no_minute_is_lost_when_readings_come_late() {
 }
 
 #[test]
+fn the_busiest_programs_are_kept_unless_a_setting_says_no() {
+    for (setting, is_kept) in [("{}", true), (r#"{"busiestPrograms": false}"#, false)] {
+        let mut computer = Computer::starting("2026-12-24T10:00:00Z");
+        fs::write(computer.folder.path().join("settings.json"), setting).unwrap();
+        computer.run(125, Some(60.0), HeatState::Normal);
+        let minutes = computer.minutes();
+        assert!(minutes[0].busiest.is_none());
+        assert_eq!(minutes[1].busiest.is_some(), is_kept);
+    }
+}
+
+#[test]
+fn the_first_minute_after_a_pause_names_no_programs() {
+    let mut computer = Computer::starting("2026-12-24T10:00:00Z");
+    computer.run(125, Some(60.0), HeatState::Normal);
+    computer.sleep(60);
+    computer.run(180, Some(60.0), HeatState::Normal);
+    let named = computer.minutes();
+    let named: Vec<bool> = named
+        .iter()
+        .map(|minute| minute.busiest.is_some())
+        .collect();
+    assert_eq!(named, [false, true, false, true]);
+}
+
+#[test]
 fn a_computer_that_slept_leaves_a_gap() {
     let mut computer = Computer::starting("2026-12-24T10:00:00Z");
     computer.run(90, Some(60.0), HeatState::Normal);
