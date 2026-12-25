@@ -37,7 +37,7 @@ export function lockGuardedCopy({ copy }: { copy: string }): void {
 }
 
 // The copied state names task folders and running processes of the real home, which a server may delete or stop.
-export function macBox({ copy }: { copy: string }): string[] {
+function macBox({ copy }: { copy: string }): string[] {
   if (process.platform !== 'darwin') {
     throw new Error('a guarded copy can only be served on a Mac: its box is macOS\'s sandbox-exec')
   }
