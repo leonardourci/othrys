@@ -1,39 +1,45 @@
+import { RANGE_MS } from '#machines/model.ts'
 import { clock } from '#web-shared/time.ts'
 
 export const MINUTE_MS = 60_000
-const HOUR_MS = 60 * MINUTE_MS
-const DAY_MS = 24 * HOUR_MS
-export const MONTH_MS = 30 * DAY_MS
+const HOUR_MS = RANGE_MS.hour
+const DAY_MS = RANGE_MS.day
+export const MONTH_MS = RANGE_MS.month
 
 export const RANGES = [
   {
     value: 'hour',
     label: 'Hour',
     ms: HOUR_MS,
+    last: '1h',
     mark: 10 * MINUTE_MS,
   },
   {
     value: 'six-hours',
     label: '6 hours',
-    ms: 6 * HOUR_MS,
+    ms: RANGE_MS.sixHours,
+    last: '6h',
     mark: HOUR_MS,
   },
   {
     value: 'day',
     label: 'Day',
     ms: DAY_MS,
+    last: '1d',
     mark: 3 * HOUR_MS,
   },
   {
     value: 'month',
     label: '30 days',
     ms: MONTH_MS,
+    last: '30d',
     mark: 4 * DAY_MS,
   },
   {
     value: 'all',
     label: 'All time',
     ms: MONTH_MS,
+    last: '30d',
     mark: 4 * DAY_MS,
   },
 ] as const
