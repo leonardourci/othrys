@@ -4,6 +4,7 @@ import { appendFileSync, existsSync, fdatasyncSync, fsyncSync, mkdirSync, mkdtem
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { expect, test, vi } from 'vitest'
+import { applyFileFacts, emptyFileSegment } from '#store/file-memory.ts'
 import { appendLog, readLog, type LogEntry, type LogFact, type LogPosition } from '#store/log.ts'
 import { readSnapshot, writeSnapshot } from '#store/snapshot.ts'
 import { createTitanFiles } from '#store/file-home.ts'
@@ -184,6 +185,66 @@ test(
       expect(syncs.synced.has(inode)).toBe(true)
     } finally {
       syncs.restore()
+    }
+  },
+)
+
+test(
+  'a fact that adds something other than plain JSON to the state is refused, wherever it adds it',
+  () => {
+    const kept = { title: 'Unchanged' }
+    const after = ({ change }: { change: object }) => applyFileFacts({
+      segment: {
+        ...emptyFileSegment<object>(),
+        value: {
+          kept,
+          list: [kept],
+          nested: { count: 1 },
+        },
+      },
+      facts: [
+        message({
+          id: 'changes-state',
+          text: 'Change the state',
+        }),
+      ],
+      reduce: ({ state }) => ({
+        ...state,
+        ...change,
+      }),
+      path: 'task.log',
+      id: 'task',
+    }).segment.value
+
+    const change = {
+      list: [
+        kept,
+        { title: 'New' },
+      ],
+      nested: { count: 2 },
+    }
+    expect(after({ change })).toEqual({
+      kept,
+      ...change,
+    })
+
+    for (const refused of [
+      { added: new Date(0) },
+      {
+        list: [
+          kept,
+          undefined,
+        ],
+      },
+      { nested: { count: Number.NaN } },
+      {
+        nested: {
+          count: 1,
+          missing: undefined,
+        },
+      },
+    ]) {
+      expect(() => after({ change: refused })).toThrow(/plain JSON/)
     }
   },
 )
