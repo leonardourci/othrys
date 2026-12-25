@@ -1207,7 +1207,7 @@ test(
     await failed.getByRole(
       'button',
       { name: 'Retry' },
-    ).click()
+    ).press('Enter')
     await answer({ transcript: { text: 'and retried' } })
     await expect.poll(() => composer.textContent()).toBe('keep this said while recording and retried')
   },
