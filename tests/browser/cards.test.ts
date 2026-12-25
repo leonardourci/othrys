@@ -2461,7 +2461,7 @@ test(
 )
 
 test(
-  'a new card keeps what was typed through a reload, a dropped save and a refused one, and saves once',
+  'a new card keeps what was typed through a reload, a dropped save and a refused one, saves once, and lets the owner save another card before it is confirmed',
   async () => {
     const titan = await othrys.titan()
     const folder = titan.folder({ name: 'Archive' })
@@ -2473,7 +2473,8 @@ test(
       ],
     })
     const column = columnOf({ path: folder })
-    let next: 'drop' | 'refuse' | 'pass' = 'pass'
+    let next: 'drop' | 'refuse' | 'hold' | 'pass' = 'pass'
+    let release: (() => void) | undefined
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
@@ -2503,6 +2504,13 @@ test(
                   error: 'Synthetic create refused',
                   saved: false,
                 }))
+
+                return
+              }
+
+              if (create && next === 'hold') {
+                next = 'pass'
+                release = () => server.send(message)
 
                 return
               }
@@ -2586,6 +2594,23 @@ test(
       await openForm()
       expect(await title.inputValue()).toBe('')
       expect(titled({ name: 'Kept through a reload' })).toHaveLength(1)
+
+      next = 'hold'
+      await title.fill('Saved while the server is slow')
+      await save.click()
+      await openForm()
+      expect(await title.inputValue()).toBe('Saved while the server is slow')
+      await save.click()
+      await openForm()
+      await title.fill('Written before the first was confirmed')
+      await save.click()
+      await expect.poll(() => form.count()).toBe(0)
+      release?.()
+      await until({
+        what: 'the second card to reach the server',
+        check: () => titled({ name: 'Written before the first was confirmed' }).length === 1,
+      })
+      expect(titled({ name: 'Saved while the server is slow' })).toHaveLength(1)
     } finally {
       await page.context().close()
     }
