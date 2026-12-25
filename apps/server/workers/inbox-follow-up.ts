@@ -42,6 +42,27 @@ export function steeringToFollow({ state }: { state: TitanState }): boolean {
   })
 }
 
+function followUpDue({
+  message,
+  now,
+}: {
+  message: SteeringMessage
+  now: number
+}): boolean {
+  const recovery = message.recovery ?? []
+
+  if (recovery.some(attempt => attempt.result === 'exhausted')) {
+    return false
+  }
+
+  const lastAt = Math.max(
+    Date.parse(message.at),
+    ...recovery.map(attempt => Date.parse(attempt.at)),
+  )
+
+  return now - lastAt >= STEERING_GRACE_MS
+}
+
 function recordRecovery({
   writer,
   card,
@@ -91,6 +112,15 @@ export async function followUpSteering({
       continue
     }
 
+    const unread = oldestUnread({ card: previous })
+
+    if (!unread || !followUpDue({
+      message: unread,
+      now,
+    })) {
+      continue
+    }
+
     const cardId = previous.id
     const claim = steeringClaim({ card: previous })
     const session = claim && observed.sessions?.[claim.session]
@@ -102,7 +132,7 @@ export async function followUpSteering({
     }) === 'working'
     let gone: SteeringClaim | undefined
 
-    if (terminal && working && oldestUnread({ card: previous })) {
+    if (terminal && working) {
       const presence = await probe({ session })
 
       if (presence.state === 'gone') {
@@ -136,21 +166,14 @@ export async function followUpSteering({
           return
         }
 
+        if (!followUpDue({
+          message,
+          now,
+        })) {
+          return
+        }
+
         const recovery = message.recovery ?? []
-
-        if (recovery.some(attempt => attempt.result === 'exhausted')) {
-          return
-        }
-
-        const lastAt = Math.max(
-          Date.parse(message.at),
-          ...recovery.map(attempt => Date.parse(attempt.at)),
-        )
-
-        if (now - lastAt < STEERING_GRACE_MS) {
-          return
-        }
-
         const deferrals = recovery.filter(attempt => attempt.result === 'deferred' && !attempt.busy).length
         const rings = recovery.filter(attempt => attempt.result !== 'deferred').length
         const exhausted = rings >= STEERING_RING_LIMIT || deferrals >= STEERING_DEFERRAL_LIMIT

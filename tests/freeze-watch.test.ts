@@ -7,6 +7,7 @@ import { logFiles } from '#diagnostics/log-files.ts'
 import { until } from './setup/until.ts'
 
 const FREEZE_MS = 2500
+const SHORT_FREEZE_MS = 500
 
 afterAll(() => closeLogs())
 
@@ -27,12 +28,21 @@ function spinWithoutYielding() {
   }
 }
 
+function blockBriefly() {
+  Atomics.wait(
+    new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT)),
+    0,
+    0,
+    SHORT_FREEZE_MS,
+  )
+}
+
 function spinAgainWithoutYielding() {
   spinWithoutYielding()
 }
 
 test(
-  'each freeze of the event loop logs the JavaScript stack that held it',
+  'a freeze of the event loop is logged with its length, and a long one with the JavaScript stack that held it',
   async () => {
     setLogMode({ mode: 'on' })
     openLogs()
@@ -44,6 +54,18 @@ test(
         what: 'the freeze watch to start',
         check: async () => watch.ready ? true : undefined,
       })
+      blockBriefly()
+      const short = await until({
+        what: 'the line of the short freeze',
+        check: async () => {
+          await flushLogs()
+
+          return freezeLines()[0]
+        },
+      })
+      expect(short.ms).toBeGreaterThanOrEqual(200)
+      expect(short.stacks).toEqual([])
+
       const at = Date.now()
       spinWithoutYielding()
       const spinning = await until({
@@ -58,7 +80,7 @@ test(
       })
       expect(spinning.level).toBe('warn')
       expect(spinning.ms).toBeGreaterThanOrEqual(200)
-      expect(spinning.stacks[0].afterMs).toBeGreaterThanOrEqual(200)
+      expect(spinning.stacks[0].afterMs).toBeGreaterThanOrEqual(1000)
       await until({
         what: 'the loop delay to record the freeze',
         check: () => loopPeakSince({ at }) >= 200,

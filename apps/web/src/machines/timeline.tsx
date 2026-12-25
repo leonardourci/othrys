@@ -39,6 +39,7 @@ export function Timeline({
   ran,
   ranPale,
   loadMore,
+  loadAll,
   rowActions,
   children,
 }: {
@@ -52,6 +53,7 @@ export function Timeline({
   ran?: RanView
   ranPale: boolean
   loadMore(): void
+  loadAll({ wanted }: { wanted: boolean }): void
   rowActions: RowActions
   children?: ReactNode
 }) {
@@ -97,6 +99,7 @@ export function Timeline({
         <RanRows
           ran={ran}
           loadMore={loadMore}
+          loadAll={loadAll}
           running={running}
           pale={ranPale && !pale}
           at={shownAt}

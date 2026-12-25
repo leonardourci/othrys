@@ -194,6 +194,7 @@ export function useMemoryText({
 
   return {
     text: draft?.text ?? loaded,
+    saved: loaded,
     error,
     changedUnderEdits,
     keepMine: () => draft && !saving && save({

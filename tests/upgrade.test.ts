@@ -1006,13 +1006,6 @@ test(
 
     await othrys.restart({
       whileStopped: () => {
-        rmSync(
-          join(
-            saved,
-            'snapshot.json',
-          ),
-          { force: true },
-        )
         writeFileSync(
           log,
           killed,

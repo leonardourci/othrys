@@ -12,6 +12,7 @@ import { activatePendingBuild, reclaimInactiveBuilds } from '#upgrade/pending.ts
 import { startStartup, startupPhase } from '#diagnostics/startup.ts'
 import { ensureHomeFormat } from '#store/home-format.ts'
 import { ensureDocumentsFolder } from '#documents/folder.ts'
+import { clearOldPages } from '#documents/kept-pages.ts'
 import { othrysHome } from '#store/paths.ts'
 import { migrateOldLayout } from '#store/layout-migration.ts'
 import { serveAndroidUpdate } from '#upgrade/android.ts'
@@ -1863,6 +1864,11 @@ export async function startServer({
         })
       }
     },
+  })
+
+  background({
+    name: 'old document pages cleanup',
+    run: clearOldPages,
   })
 
   background({

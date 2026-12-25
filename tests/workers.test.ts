@@ -6086,12 +6086,6 @@ test(
     await othrys.restart({
       restored: titan,
       whileStopped: () => {
-        rmSync(join(
-          process.env.OTHRYS_HOME!,
-          'titans',
-          titan.id,
-          'snapshot.json',
-        ))
         writeFileSync(
           activity,
           readFileSync(

@@ -39,13 +39,7 @@ export async function legacyDuplicate({
   return titan
 }
 
-export async function legacyTaskPause({
-  task,
-  titan,
-}: {
-  task: string
-  titan: string
-}): Promise<string> {
+export async function legacyTaskPause({ task }: { task: string }): Promise<string> {
   await closeNativeHomes()
 
   const folder = taskFolder({ task })
@@ -101,7 +95,6 @@ export async function legacyTaskPause({
   for (const name of [
     'state.json',
     'runtime.json',
-    'snapshot.json',
   ]) {
     rmSync(
       join(
@@ -111,16 +104,6 @@ export async function legacyTaskPause({
       { force: true },
     )
   }
-
-  rmSync(
-    join(
-      process.env.OTHRYS_HOME!,
-      'titans',
-      titan,
-      'snapshot.json',
-    ),
-    { force: true },
-  )
 
   return text
 }
@@ -161,7 +144,6 @@ export async function legacyQuotaMarks({ titan }: { titan: string }): Promise<vo
   for (const name of [
     'state.json',
     'runtime.json',
-    'snapshot.json',
   ]) {
     rmSync(
       join(

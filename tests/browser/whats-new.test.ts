@@ -489,6 +489,40 @@ test(
 )
 
 test(
+  'words find a change, also in a folded section or by its release, and the window keeps its size',
+  async () => {
+    await noUpgradeOut()
+    const page = await open({ titanId: owner.id })
+    await gift({ page }).click()
+    const window = page.locator('.whats-new-window')
+    const field = window.getByRole(
+      'combobox',
+      { name: 'Search what\'s new' },
+    )
+    const changes = window.locator('.dialog-body li:visible')
+    await window.getByText('A gift shows what changed.').waitFor()
+    const size = await window.boundingBox()
+
+    await field.fill('changed gift')
+    await expect.poll(() => changes.count()).toBe(1)
+    await window.getByText('You have this').waitFor()
+    await field.fill('lazily')
+    await window.getByText('Boards load lazily now.').waitFor()
+    expect(await window.getByText('You have this').count()).toBe(0)
+    await field.fill('0.6.0 faster')
+    await window.getByText('Boards open faster.').waitFor()
+    await field.fill('zeppelin')
+    await window.getByText('Nothing found.').waitFor()
+    expect(await window.boundingBox()).toEqual(size)
+
+    await field.press('Escape')
+    await window.getByText('A gift shows what changed.').waitFor()
+    await field.press('Escape')
+    await window.waitFor({ state: 'detached' })
+  },
+)
+
+test(
   'the list keeps a release together when an unreleased change falls between its items',
   async () => {
     const titan = await othrys.titan()

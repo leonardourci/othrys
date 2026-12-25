@@ -8,7 +8,6 @@ import { createTitanFiles, readHomeFiles } from '#store/file-home.ts'
 import { closeNativeHomes } from '#core/native-home.ts'
 import { startOthrys } from './setup/othrys.ts'
 import { taskFolder } from './setup/task-folder.ts'
-import { writeSnapshot } from '#store/snapshot.ts'
 
 const AT = '2026-11-21T03:00:00.000Z'
 const line = ({
@@ -535,12 +534,9 @@ test(
   },
 )
 
-test.each([
-  { withSnapshot: false },
-  { withSnapshot: true },
-])(
-  'a task whose log is damaged moves as it is, marked, beside the healthy ones, and its original stays (snapshot present: $withSnapshot)',
-  ({ withSnapshot }) => {
+test(
+  'a task whose log is damaged moves as it is, marked, beside the healthy ones, and its original stays',
+  () => {
     const home = oldHome()
     const log = join(
       home,
@@ -559,47 +555,13 @@ test.each([
       }),
     )
 
-    if (withSnapshot) {
-      const dir = join(
-        home,
-        'titans/a',
-      )
-      writeSnapshot({
-        dir,
-        snapshot: {
-          v: 1,
-          at: AT,
-          titan: {
-            n: 1,
-            bytes: readFileSync(join(
-              dir,
-              'titan.log',
-            )).length,
-          },
-          tasks: {
-            'in-project': {
-              task: {
-                n: 3,
-                bytes: readFileSync(log).length,
-              },
-              worker: 0,
-            },
-          },
-          state: { tasks: ['in-project'] },
-        },
-      })
-    }
-
     const damaged = readFileSync(
       log,
       'utf8',
     )
 
     expect(migrateOldLayout({ home })).toBe(true)
-    const { tasks } = readHomeFiles({
-      home,
-      checkSnapshot: () => false,
-    }).get('a')!
+    const { tasks } = readHomeFiles({ home }).get('a')!
     expect(tasks['in-project']?.issue?.code).toBe('LOG_CORRUPT')
     expect(tasks['changed-project']?.issue).toBeUndefined()
 

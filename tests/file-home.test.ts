@@ -5,7 +5,6 @@ import { expect, test } from 'vitest'
 import { appendLog, type LogFact } from '#store/log.ts'
 import { createTitanFiles, createTaskFiles, moveTaskFiles, readHomeFiles, readTitanFiles, taskFiles } from '#store/file-home.ts'
 import { relocateTaskFolder } from '#store/task-index.ts'
-import { writeSnapshot } from '#store/snapshot.ts'
 
 const AT = '2026-11-21T03:00:00.000Z'
 const homeFolder = () => mkdtempSync(join(
@@ -31,7 +30,7 @@ const configured = (): LogFact => ({
 })
 
 test(
-  'task directory membership overrides old snapshots and new tasks are read from their first native line',
+  'task directory membership overrides older saved state and new tasks are read from their first native line',
   () => {
     const home = homeFolder()
     const titan = createTitanFiles({
@@ -44,34 +43,6 @@ test(
       titan: 'a',
       task: 'first',
       entries: [created({ id: 'native-first' })],
-    })
-    writeSnapshot({
-      dir: join(
-        home,
-        'titans',
-        'a',
-      ),
-      snapshot: {
-        v: 1,
-        at: AT,
-        titan,
-        tasks: {
-          first: {
-            task,
-            worker: 0,
-          },
-          removed: {
-            task,
-            worker: 0,
-          },
-        },
-        state: {
-          tasks: [
-            'first',
-            'removed',
-          ],
-        },
-      },
     })
     createTaskFiles({
       home,
@@ -99,9 +70,24 @@ test(
         },
       ],
     })
+    const segment = ({ position }: { position: typeof task }) => ({
+      position,
+      accepted: new Map(),
+      worker: 0,
+    })
     const files = readTitanFiles({
       home,
       titan: 'a',
+      readSavedMemory: () => ({
+        titan: segment({ position: titan }),
+        tasks: new Map([
+          'first',
+          'removed',
+        ].map(id => [
+          id,
+          segment({ position: task }),
+        ])),
+      }),
     })
     expect(Object.keys(files.tasks).sort()).toEqual([
       'first',
