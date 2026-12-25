@@ -3295,3 +3295,119 @@ test(
     }
   },
 )
+
+test(
+  'after a limit the owner\'s message goes first, then the task whose polis has no other account, then the rest',
+  async () => {
+    const clock = useFakeClock({
+      now: '2026-12-24T01:00:00Z',
+      dateOnly: true,
+    })
+    const roomy = await app.titan()
+    const single = await app.titan()
+    editSettings({
+      change: ({ document }) => {
+        document.poleis = {
+          roomy: {
+            folders: [],
+            accounts: [
+              'claude:test',
+              'codex:test',
+            ],
+          },
+          single: {
+            folders: [],
+            accounts: ['claude:test'],
+          },
+        }
+        document.titans[roomy.id]!.polis = 'roomy'
+        document.titans[single.id]!.polis = 'single'
+      },
+    })
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        delete document.poleis
+        delete document.titans[roomy.id]!.polis
+        delete document.titans[single.id]!.polis
+      },
+    }))
+    await runTitanOnCodex({ titan: roomy })
+    const roomyFolders: string[] = []
+
+    for (const key of [
+      'roomy-one',
+      'roomy-two',
+    ]) {
+      roomyFolders.push((await stoppedByLimit({
+        titan: roomy,
+        key,
+      })).folder)
+    }
+
+    const { folder: singleFolder } = await stoppedByLimit({
+      titan: single,
+      key: 'single-one',
+    })
+    await sendRefused({
+      titan: single,
+      text: 'What the owner waits for',
+    })
+    const order: string[] = []
+
+    const note = ({
+      name,
+      awake,
+    }: {
+      name: string
+      awake: boolean
+    }) => {
+      if (awake && !order.includes(name)) {
+        order.push(name)
+      }
+    }
+
+    clock.set({ at: '2026-12-24T01:06:00Z' })
+    await Promise.all([
+      roomy,
+      single,
+    ].map(titan => titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Any change',
+      ],
+    })))
+    await until({
+      what: 'everything that waited to go on',
+      check: () => {
+        note({
+          name: 'message',
+          awake: taken({ titan: single.id }).some(text => text.includes('What the owner waits for')),
+        })
+        note({
+          name: 'only account',
+          awake: taken({
+            titan: single.id,
+            folder: singleFolder,
+          }).length > 0,
+        })
+        note({
+          name: 'rest',
+          awake: roomyFolders.some(folder => taken({
+            titan: roomy.id,
+            folder,
+          }).length > 0),
+        })
+
+        return order.length === 3
+      },
+    })
+    expect(order).toEqual([
+      'message',
+      'only account',
+      'rest',
+    ])
+  },
+)
