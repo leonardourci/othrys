@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { othrysHome } from '#store/paths.ts'
 import { filterRows, prepareRow, type Range } from '#titan/suggestion-matches.ts'
-import { foldText, placeInText, textWords, type TextWord } from '#titan/text-matches.ts'
+import { foldKeepingLength, placeInText, textWords, type TextWord } from '#titan/text-matches.ts'
 import { HEADER } from './files.ts'
 
 const EXCERPT_LENGTH = 110
@@ -99,7 +99,7 @@ function textOf({
   const text = {
     key,
     plain,
-    folded: foldText({ text: plain }),
+    folded: foldKeepingLength({ text: plain }),
   }
   knownTexts.set(
     file,

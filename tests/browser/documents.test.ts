@@ -442,6 +442,15 @@ test(
       file: 'found/friend.html',
       content: `<!--\n---\ntitle: Bring a friend\ntitan: ${mine.id}\nproject: Job Board\ndate: 2026-10-21\n---\n--><script>const concealed = 1</script><p>João&nbsp;Silva asked &amp; got none</p>`,
     })
+    write({
+      file: 'found/stops.md',
+      content: headed({
+        title: 'Waiting',
+        titan: mine.id,
+        date: '2026-10-19',
+        text: 'Then a Titan stops.',
+      }),
+    })
     const page = await mine.page()
     const search = async ({
       query,
@@ -497,6 +506,8 @@ test(
     expect(await titles({ query: 'concealed' })).toEqual([])
     expect(await titles({ query: 'hidden.example' })).toEqual([])
     expect(await titles({ query: 'printer zeppelin' })).toEqual([])
+    expect(await titles({ query: 'titans' })).toEqual([])
+    expect(await titles({ query: 'titan stops' })).toEqual(['Waiting'])
 
     const firstPage = await search({ query: 'filler' })
     const secondPage = await search({
@@ -604,9 +615,8 @@ test(
       const send = WebSocket.prototype.send
       const held: (() => void)[] = []
 
-      // eslint-disable-next-line othrys/object-params -- the browser owns the send signature.
-      WebSocket.prototype.send = function (message) {
-        held.push(() => send.call(
+      WebSocket.prototype.send = function (...message: Parameters<WebSocket['send']>) {
+        held.push(() => send.apply(
           this,
           message,
         ))

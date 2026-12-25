@@ -51,9 +51,7 @@ export function SearchedList({
 }: {
   label: string
   search: ReturnType<typeof useListSearch>
-  // Undefined until the first answer.
   hits?: number
-  // The rows still answer the words typed before.
   pending?: boolean
   open({ index }: { index: number }): void
   children: ReactNode
