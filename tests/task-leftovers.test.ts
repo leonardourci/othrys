@@ -1522,6 +1522,65 @@ test(
 )
 
 test(
+  'new files over the limit for Git move to the task\'s folder, and the save holds the others',
+  async () => {
+    const titan = await othrys.titan()
+    const {
+      copy,
+      id,
+      project,
+    } = await closeWithWork({
+      titan,
+      key: 'heavy',
+      files: {
+        'videos/tour.mp4': 'long video',
+        'notes/plan.md': 'plan',
+      },
+    })
+    const path = process.env.PATH
+    process.env.PATH = pathWith({
+      titan,
+      command: 'du',
+      script: `case "$*" in *'${copy}/videos'*) /usr/bin/du "$@" | sed 's#^[0-9]*\\(.*/videos\\)$#300000\\1#'; exit 0;; esac`,
+    })
+    onTestFinished(() => {
+      process.env.PATH = path
+    })
+    await cleanAfter({ hours: 0 })
+    const { reason } = await removedCopy({
+      titan,
+      key: 'heavy',
+    })
+    const ref = `refs/othrys/discarded/${id}`
+    expect(reason).toContain('too big for it')
+    expect(git({
+      cwd: project,
+      args: [
+        'ls-tree',
+        '-r',
+        '--name-only',
+        ref,
+      ],
+    }).split('\n')
+      .sort()).toEqual([
+      '.gitignore',
+      'README.md',
+      'notes/plan.md',
+      'src/done.ts',
+      'src/new.ts',
+    ])
+    expect(readFileSync(
+      join(
+        fromCopy({ id }),
+        'videos/tour.mp4',
+      ),
+      'utf8',
+    )).toBe('long video')
+    expect(existsSync(copy)).toBe(false)
+  },
+)
+
+test(
   'the list still names the rest when a folder goes while it is made',
   async () => {
     const titan = await othrys.titan()

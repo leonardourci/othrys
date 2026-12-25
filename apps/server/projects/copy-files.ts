@@ -3,7 +3,7 @@ import { cp, lstat, mkdir, readdir, readFile, readlink, rename } from 'node:fs/p
 import { basename, dirname, join } from 'node:path'
 import { TitanError } from '#store/errors.ts'
 import { taskRuntimeDir } from '#store/paths.ts'
-import { copyFolder, goesWithItsFolder, linksInto, linksTo } from '#tasks/leftovers.ts'
+import { bytesOf, copyFolder, goesWithItsFolder, linksInto, linksTo } from '#tasks/leftovers.ts'
 import { quietRunner } from '#tasks/run-quietly.ts'
 import { changesIn } from '#tasks/unsaved-work.ts'
 import { FROM_COPY, type TaskCopy } from './model.ts'
@@ -13,6 +13,8 @@ const PRIVATE = {
   mode: 0o700,
 }
 const COMPARED_BYTES = 16 * 1024 * 1024
+// KEEP: what a save puts into the project's repository stays there for good.
+const NEW_FILES_IN_GIT_BYTES = 200 * 1000 * 1000
 const LEFT_OUT = new Set([
   '.git',
   'node_modules',
@@ -146,18 +148,62 @@ const linkedNames = ({
   })),
 ]
 
-async function moveIgnoredFiles({
+export async function tooBigForGit({ path }: { path: string }): Promise<string[]> {
+  const changes = await changesIn({ path })
+  const names = changes?.untracked ?? []
+  const pathOf = ({ name }: { name: string }) => join(
+    path,
+    name,
+  )
+  const sizes = await bytesOf({
+    paths: names.map(name => pathOf({ name })),
+    runQuietly: quietRunner(),
+  })
+  const largestFirst = names.map(name => ({
+    name,
+    bytes: sizes.get(pathOf({ name })) ?? 0,
+  })).sort((
+    left,
+    right,
+  ) => right.bytes - left.bytes)
+  let left = largestFirst.reduce(
+    (
+      sum,
+      { bytes },
+    ) => sum + bytes,
+    0,
+  )
+  const tooBig: string[] = []
+
+  for (const {
+    name,
+    bytes,
+  } of largestFirst) {
+    if (left <= NEW_FILES_IN_GIT_BYTES) {
+      break
+    }
+
+    tooBig.push(name)
+    left -= bytes
+  }
+
+  return tooBig
+}
+
+async function moveFilesOutsideGit({
   path,
   copy,
   to,
   builds,
   stay = [],
+  tooBig = [],
 }: {
   path: string
   copy: TaskCopy
   to: string
   builds: boolean
   stay?: string[]
+  tooBig?: string[]
 }): Promise<string[]> {
   const changes = await changesIn({ path })
 
@@ -168,7 +214,10 @@ async function moveIgnoredFiles({
     })
   }
 
-  for (const name of changes.ignored) {
+  for (const name of [
+    ...changes.ignored,
+    ...tooBig,
+  ]) {
     const from = join(
       path,
       name,
@@ -210,7 +259,7 @@ export async function emptyForPool({
   task: string
   links: string
 }): Promise<void> {
-  await moveIgnoredFiles({
+  await moveFilesOutsideGit({
     path: copy.path,
     copy,
     to: fromCopyFolder({ task }),
@@ -229,6 +278,7 @@ export async function takeOutFiles({
   task,
   links,
   builds,
+  tooBig,
 }: {
   path: string
   inside: string
@@ -236,17 +286,19 @@ export async function takeOutFiles({
   task: string
   links: string
   builds: boolean
+  tooBig: string[]
 }): Promise<void> {
   const root = fromCopyFolder({ task })
   const to = join(
     root,
     inside,
   )
-  const entries = await moveIgnoredFiles({
+  const entries = await moveFilesOutsideGit({
     path,
     copy,
     to,
     builds,
+    tooBig: inside ? [] : tooBig,
   })
   const names = linkedNames({
     copy,

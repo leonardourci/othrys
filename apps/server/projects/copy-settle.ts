@@ -19,7 +19,7 @@ import { applyDecision } from '#core/decision.ts'
 import { checkCopy, removeCopy, type CheckAside, type CopyCheck } from './copy-check.ts'
 import { pushFolder } from './copy-create.ts'
 import { anotherTaskUsesCopy, RELEASED_COPY_KEPT, staysInPool } from './copy-pool.ts'
-import { emptyForPool, filesFromCopy, linksToCopy, takeOutFiles } from './copy-files.ts'
+import { emptyForPool, filesFromCopy, linksToCopy, takeOutFiles, tooBigForGit } from './copy-files.ts'
 import { checkSavedWork, lastSavedWork, saveDiscardedWork, savedWorkText, type SavedWork } from './copy-discard.ts'
 import { ownerActor } from '#core/actors.ts'
 
@@ -169,7 +169,7 @@ export async function settleCopy({
       }
 
       if (ownFiles) {
-        places.push(`the files Git ignored in it are in \`${ownFiles}\``)
+        places.push(`files that Git ignores or that are too big for it are in \`${ownFiles}\``)
       }
 
       return places.map(place => `; ${place}`).join('')
@@ -208,6 +208,7 @@ export async function settleCopy({
             copy,
             at: meta.at,
             landedHead: 'reason' in check ? undefined : check.head,
+            leftOut: await tooBigForGit({ path: copy.path }),
           })
         }
 
@@ -237,6 +238,7 @@ export async function settleCopy({
             task: card.id,
             links: linksThere,
             builds: mode === 'save',
+            tooBig: saved?.leftOut ?? [],
           }),
           stillAvailable: () => !anotherTaskUsesCopy({
             titanId,

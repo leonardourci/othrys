@@ -567,6 +567,7 @@ export async function trimPool({
             task: owner.card.id,
             links,
             builds: false,
+            tooBig: [],
           }),
           force: false,
           checkedHead: check.head,

@@ -26,6 +26,7 @@ export interface SavedWork {
   head: string
   stagedTree: string
   workingTree: string
+  leftOut: string[]
 }
 
 type RunGit = ({
@@ -40,10 +41,12 @@ async function snapshot({
   run,
   index,
   task,
+  leftOut,
 }: {
   run: RunGit
   index: string
   task: string
+  leftOut: string[]
 }): Promise<Omit<SavedWork, 'ref'>> {
   const head = await run({
     args: [
@@ -95,6 +98,9 @@ async function snapshot({
       'add',
       '--all',
       '--sparse',
+      '--',
+      '.',
+      ...leftOut.map(name => `:(exclude,literal)${name}`),
     ],
   })
   const workingTree = await run({ args: ['write-tree'] })
@@ -124,16 +130,19 @@ async function snapshot({
     head,
     stagedTree,
     workingTree,
+    leftOut,
   }
 }
 
 async function withScratchIndex<T>({
   cwd,
   task,
+  leftOut,
   use,
 }: {
   cwd: string
   task: string
+  leftOut: string[]
   use({
     run,
     takeSnapshot,
@@ -184,6 +193,7 @@ async function withScratchIndex<T>({
         run,
         index,
         task,
+        leftOut,
       }),
     })
   } finally {
@@ -251,15 +261,18 @@ export async function saveDiscardedWork({
   copy,
   at,
   landedHead,
+  leftOut,
 }: {
   task: string
   copy: TaskCopy
   at: string
+  leftOut: string[]
   landedHead?: string
 }): Promise<SavedWork> {
   return withScratchIndex({
     cwd: copy.path,
     task,
+    leftOut,
     use: async ({
       run,
       takeSnapshot,
@@ -393,6 +406,7 @@ export async function checkSavedWork({
   const now = await withScratchIndex({
     cwd: path,
     task,
+    leftOut: saved.leftOut,
     use: ({ takeSnapshot }) => takeSnapshot(),
   })
 

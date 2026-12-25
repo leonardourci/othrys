@@ -549,15 +549,34 @@ async function sizes({
   items: Omit<Leftover, 'bytes'>[]
   runQuietly: RunQuietly
 }): Promise<Leftover[]> {
-  if (!items.length) {
-    return []
-  }
-
-  const listed = await listedSizes({
+  const sized = await bytesOf({
     paths: items.map(({ path }) => path),
     runQuietly,
   })
-  const kilobytes = new Map(listed.split('\n').filter(Boolean)
+
+  return items.map(item => ({
+    ...item,
+    bytes: sized.get(item.path) ?? 0,
+  }))
+}
+
+export async function bytesOf({
+  paths,
+  runQuietly,
+}: {
+  paths: string[]
+  runQuietly: RunQuietly
+}): Promise<Map<string, number>> {
+  if (!paths.length) {
+    return new Map()
+  }
+
+  const listed = await listedSizes({
+    paths,
+    runQuietly,
+  })
+
+  return new Map(listed.split('\n').filter(Boolean)
     .map(line => {
       const tab = line.indexOf('\t')
 
@@ -566,14 +585,9 @@ async function sizes({
         Number.parseInt(
           line,
           10,
-        ),
+        ) * KIB,
       ]
     }))
-
-  return items.map(item => ({
-    ...item,
-    bytes: (kilobytes.get(item.path) ?? 0) * KIB,
-  }))
 }
 
 export const isCopy = ({ folder }: { folder: TaskFolder }) => dirname(folder.path) === copiesDir()
