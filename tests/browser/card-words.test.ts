@@ -2,6 +2,7 @@ import { beforeAll, expect, test } from 'vitest'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { workerLine } from '../setup/worker-log.ts'
 import { openTitan } from './page.ts'
+import { filterCards } from '#web-tasks/view.ts'
 
 const COLORS_OF_FAILURE = [
   'Blocked · no access to the shop',
@@ -166,6 +167,15 @@ test(
         `${text} in red`,
       ).toBe(COLORS_OF_FAILURE.includes(text))
     }
+
+    const { state } = othrys.home().scopes[titan.id]!
+    expect(filterCards({
+      state: {
+        ...state,
+        eventIds: {},
+      },
+      query: 'stopped by titan',
+    }).map(card => card.key)).toEqual(['titan-stops'])
 
     await titan.owner({
       args: [
