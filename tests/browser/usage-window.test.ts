@@ -1119,7 +1119,7 @@ test(
     ).click()
     await usage.locator('[data-level="hard"]').getByRole(
       'button',
-      { name: /^default model on claude:work: .* Each start takes the one with the most room: claude:\w+, claude:\w+$/ },
+      { name: /^default model on claude:work: .* Each start takes the one with the most quota: claude:\w+, claude:\w+$/ },
     )
       .waitFor()
   },

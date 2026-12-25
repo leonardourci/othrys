@@ -156,7 +156,7 @@ export function ModelChip({
   const listed = severalAccounts ? `${usable.length} accounts` : onlyAccount ?? `no ${PROVIDER_SHORT[candidate.harness]} account`
   const account = nowOn ?? listed
   const single = onlyAccount ? `Runs on ${onlyAccount}` : `No ${PROVIDER_SHORT[candidate.harness]} account in the polis`
-  const uses = severalAccounts ? `Each start takes the one with the most room: ${usable.join(', ')}` : single
+  const uses = severalAccounts ? `Each start takes the one with the most quota: ${usable.join(', ')}` : single
 
   return (
     <Chip
