@@ -84,7 +84,6 @@ pub struct Told {
     pub exit_code: Option<i64>,
 }
 
-/// Which part of a list of runs, the newest first; the standard one is all of it.
 #[derive(Default)]
 pub struct Page {
     pub limit: Option<usize>,
@@ -96,7 +95,6 @@ pub struct Found {
     pub older: Option<Place>,
 }
 
-/// Where a run stands in the list.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct Place {
     start: DateTime<Utc>,

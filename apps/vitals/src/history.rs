@@ -39,7 +39,6 @@ pub struct CoresUsed {
     pub in_use: f64,
 }
 
-/// What is known of a span: hours of the older days, minutes of the newer ones.
 pub struct Saved<Minutes> {
     pub hours: Vec<Point>,
     pub minutes: Minutes,
@@ -114,8 +113,7 @@ pub fn since(home: &Home) -> Option<DateTime<Utc>> {
     })
 }
 
-/// The minutes of each day before the newest `keep` go on as one line for each hour.
-pub fn thin_out(home: &Home, today: NaiveDate, keep: u32) -> io::Result<()> {
+pub fn turn_older_days_into_hours(home: &Home, today: NaiveDate, keep: u32) -> io::Result<()> {
     for (day, file) in home.older_days(MINUTES, today, keep)? {
         let hours = home.day_file(HOURS, day);
         if !hours.exists() {
@@ -131,12 +129,15 @@ pub fn thin_out(home: &Home, today: NaiveDate, keep: u32) -> io::Result<()> {
                 .collect();
             home.create_private(HOURS)?;
             home.replace(&format!("{HOURS}/{day}.jsonl"), &text)?;
-            // The minutes go next, so the hours must be on the disk and not only on their way.
-            OpenOptions::new().append(true).open(&hours)?.sync_all()?;
         }
+        write_through_to_the_disk(&hours)?;
         remove(&file)?;
     }
     Ok(())
+}
+
+fn write_through_to_the_disk(file: &Path) -> io::Result<()> {
+    OpenOptions::new().append(true).open(file)?.sync_all()
 }
 
 fn lines_in<Line: DeserializeOwned>(file: &Path) -> Vec<Line> {

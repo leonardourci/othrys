@@ -110,7 +110,9 @@ impl Watch {
         }
         self.cleaned = Some(today);
         let cleaned = Settings::read(home)
-            .and_then(|settings| history::thin_out(home, today, settings.keep_minutes_days))
+            .and_then(|settings| {
+                history::turn_older_days_into_hours(home, today, settings.keep_minutes_days)
+            })
             .and_then(|()| {
                 let logs = home.older_days(log::FOLDER, today, log::KEEP_DAYS)?;
                 logs.iter().try_for_each(|(_, file)| remove(file))

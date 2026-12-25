@@ -15,7 +15,6 @@ pub struct Points {
     pub hot: Hot,
 }
 
-/// One minute, or several of them together.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct Point {
     pub at: DateTime<Utc>,
@@ -150,7 +149,6 @@ impl From<&Minute> for Point {
     }
 }
 
-/// Nothing without points.
 pub fn merged(at: DateTime<Utc>, points: &[Point]) -> Option<Point> {
     let average = |value: fn(&Point) -> Option<f64>| {
         let known = points

@@ -5,7 +5,6 @@ use std::{
     net::TcpStream,
     path::Path,
     process::{Child, Command, Output, Stdio},
-    time::Duration,
 };
 
 #[cfg(unix)]
@@ -484,7 +483,6 @@ fn a_list_of_runs_can_be_asked_for_in_pages() {
     for id in ["first", "second & last"] {
         let body = json!({ "id": id, "name": id }).to_string();
         assert_eq!(vitals.ask("POST /v1/runs", &[json], &body).0, 200);
-        std::thread::sleep(Duration::from_millis(5));
     }
     assert_eq!(vitals.get("/v1/runs")["older"], Value::Null);
     let newest = vitals.get("/v1/runs?limit=1");
