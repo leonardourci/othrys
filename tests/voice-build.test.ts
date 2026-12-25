@@ -26,6 +26,7 @@ test(
     for (const folder of [
       'scripts/build',
       'scripts/hook',
+      'scripts/vitals',
       'scripts/voice',
     ]) {
       cpSync(

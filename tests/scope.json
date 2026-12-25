@@ -20,6 +20,7 @@
     "scripts/settings-schema": ["settings", "settings-file"],
     "scripts/desktop": ["android-updates", "browser/shells", "desktop*", "release-assets", "shells"],
     "scripts/trial": ["guarded-copy"],
+    "scripts/vitals": ["vitals-build", "voice-build"],
     "scripts/voice": ["browser/voice*", "voice*"],
     "apps/server/changelog": ["browser/whats-new", "changelog", "projects"],
     "apps/server/chat": ["conversation", "paging"],

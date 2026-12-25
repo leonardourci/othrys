@@ -61,7 +61,7 @@ impl Computer {
 
     fn minutes(&self) -> Vec<Minute> {
         let day = TimeDelta::days(1);
-        history::between(&self.home(), self.at - day, self.at + day)
+        history::between(&self.home(), self.at - day, self.at + day).collect()
     }
 
     fn log(&self) -> Vec<Value> {

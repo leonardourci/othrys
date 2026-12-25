@@ -910,7 +910,7 @@ test(
 )
 
 test(
-  'clicking a polis opens the Titan last used there, else its first',
+  'clicking a polis opens the Titan last used there, else its first, and clicking the open one or one without Titans shows its card in Settings',
   async () => {
     const page = await openTitan({
       port: othrys.port(),
@@ -940,6 +940,44 @@ test(
       name: 'personal: open Artemis',
     }).click()
     await page.waitForURL(`${root}/titan/${artemis.id}/`)
+
+    await page.setViewportSize({
+      width: 1440,
+      height: 400,
+    })
+    await button({
+      within: personal,
+      name: 'personal: open in Settings',
+    }).click()
+    await page.waitForURL(`${root}/settings/poleis/#polis-personal`)
+    const showsCard = ({ name }: { name: string }) => until({
+      what: `the card of ${name} to be scrolled to the top`,
+      check: () => page.getByRole(
+        'region',
+        {
+          name,
+          exact: true,
+        },
+      ).evaluate(element => {
+        const { top } = element.getBoundingClientRect()
+
+        return top >= 0 && top < innerHeight / 2
+      }),
+    })
+    await showsCard({ name: 'personal' })
+    editSettings({
+      change: ({ document }) => {
+        document.poleis!.empty = {
+          folders: [],
+          accounts: ['claude:test'],
+        }
+      },
+    })
+    await page.getByRole(
+      'button',
+      { name: 'empty: open in Settings' },
+    ).click()
+    await showsCard({ name: 'empty' })
   },
 )
 

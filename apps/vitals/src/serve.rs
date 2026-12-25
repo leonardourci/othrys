@@ -3,6 +3,7 @@ use crate::{
     home::Home,
     log::{Line, Repeats},
     name::{self, names, Names},
+    points::{self, Points},
     watch::{Watch, EVERY},
     Sensors,
 };
@@ -24,7 +25,7 @@ const TOO_SLOW: Duration = Duration::from_secs(1);
 const ADDRESSES: [&str; 4] = [
     "GET /v1/now",
     "GET /v1/day",
-    "GET /v1/history?from=<time>&to=<time>",
+    "GET /v1/history?from=<time>&to=<time>&points=<number>",
     "PUT /v1/name",
 ];
 
@@ -146,7 +147,14 @@ impl Service {
             (Method::Get, "/v1/day") => Ok(span(&self.home, to - TimeDelta::days(1), to)),
             (Method::Get, "/v1/history") => {
                 let from = time(query, "from")?.ok_or_else(|| Refused::bad("Say from when."))?;
-                Ok(span(&self.home, from, time(query, "to")?.unwrap_or(to)))
+                let to = time(query, "to")?.unwrap_or(to);
+                match value(query, "points") {
+                    Some(most) => {
+                        let most = parse_points(&most).map_err(|why| Refused::bad(&why))?;
+                        Ok(thinned(&self.home, from, to, most))
+                    }
+                    None => Ok(span(&self.home, from, to)),
+                }
             }
             (Method::Put, "/v1/name") => self.rename(request),
             (_, path) if address(path) == UNKNOWN => Err(Refused {
@@ -216,6 +224,26 @@ impl Service {
 }
 
 pub fn span(home: &Home, from: DateTime<Utc>, to: DateTime<Utc>) -> Value {
+    let mut answer = heading(home, from, to);
+    answer["minutes"] = json!(history::between(home, from, to).collect::<Vec<_>>());
+    answer
+}
+
+pub fn thinned(home: &Home, from: DateTime<Utc>, to: DateTime<Utc>, most: u32) -> Value {
+    let Points {
+        points,
+        hottest,
+        hot,
+    } = points::of(history::between(home, from, to), from, to, most);
+    let mut answer = heading(home, from, to);
+    answer["points"] = json!(points);
+    answer["hottest"] = json!(hottest);
+    answer["hot"] = json!(hot);
+    answer["since"] = json!(history::since(home));
+    answer
+}
+
+fn heading(home: &Home, from: DateTime<Utc>, to: DateTime<Utc>) -> Value {
     let Names { name, computer } = names(home);
     json!({
         "version": env!("CARGO_PKG_VERSION"),
@@ -223,8 +251,14 @@ pub fn span(home: &Home, from: DateTime<Utc>, to: DateTime<Utc>) -> Value {
         "computer": computer,
         "from": from.trunc_subsecs(0),
         "to": to.trunc_subsecs(0),
-        "minutes": history::between(home, from, to),
     })
+}
+
+pub fn parse_points(text: &str) -> Result<u32, String> {
+    text.parse()
+        .ok()
+        .filter(|most| (1..=points::MOST).contains(most))
+        .ok_or_else(|| format!("points is a number from 1 to {}.", points::MOST))
 }
 
 impl Refused {
@@ -281,13 +315,16 @@ fn header<'a>(request: &'a Request, name: &'static str) -> Option<&'a str> {
         .map(|header| header.value.as_str())
 }
 
+fn value(query: &str, name: &str) -> Option<String> {
+    form_urlencoded::parse(query.as_bytes())
+        .find(|(key, _)| key == name)
+        .map(|(_, value)| value.into_owned())
+}
+
 fn time(query: &str, name: &str) -> Result<Option<DateTime<Utc>>, Refused> {
-    let Some((_, text)) = form_urlencoded::parse(query.as_bytes()).find(|(key, _)| key == name)
-    else {
-        return Ok(None);
-    };
-    parse_time(&text)
-        .map(Some)
+    value(query, name)
+        .map(|text| parse_time(&text))
+        .transpose()
         .map_err(|why| Refused::bad(&why))
 }
 
