@@ -1,10 +1,10 @@
 use chrono::{TimeDelta, Utc};
-use othrys_vitals::processes;
+use othrys_vitals::{client, processes};
 use serde_json::{json, Value};
 use std::{
     fs,
-    io::{BufRead, BufReader, Read, Write},
-    net::TcpStream,
+    io::{self, BufRead, BufReader, Read, Write},
+    net::{Ipv4Addr, TcpListener, TcpStream},
     path::Path,
     process::{Child, Command, Output, Stdio},
     time::{Duration, Instant},
@@ -109,6 +109,32 @@ impl Drop for Vitals {
     fn drop(&mut self) {
         let _ = self.server.kill();
         let _ = self.server.wait();
+    }
+}
+
+#[test]
+fn it_serves_on_when_nobody_reads_what_it_prints() {
+    let home = tempfile::tempdir().unwrap();
+    let in_the_way_of_the_log = home.path().join("logs");
+    fs::write(in_the_way_of_the_log, "").unwrap();
+    let free = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let port = free.local_addr().unwrap().port();
+    drop(free);
+    let (reader, writer) = io::pipe().unwrap();
+    drop(reader);
+    let server = command(home.path(), &["serve", "--port", &port.to_string()])
+        .stdout(writer.try_clone().unwrap())
+        .stderr(writer)
+        .spawn()
+        .unwrap();
+    let mut vitals = Vitals {
+        home,
+        server,
+        address: format!("127.0.0.1:{port}"),
+    };
+    while client::ask(port, "GET", "/", "").is_err() {
+        assert_eq!(vitals.server.try_wait().unwrap(), None);
+        std::thread::sleep(Duration::from_millis(50));
     }
 }
 

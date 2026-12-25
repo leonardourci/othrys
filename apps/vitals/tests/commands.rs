@@ -1,4 +1,7 @@
-use std::process::{Command, Output};
+use std::{
+    io::{self, PipeWriter},
+    process::{Command, Output},
+};
 
 fn vitals(args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_othrys-vitals"))
@@ -48,4 +51,37 @@ fn an_unknown_command_fails_and_shows_the_help() {
     let error = String::from_utf8(output.stderr).unwrap();
     assert!(error.contains("Unknown command: later"));
     assert!(error.contains("Usage: othrys-vitals"));
+}
+
+fn nobody_reads() -> PipeWriter {
+    let (_reader, writer) = io::pipe().unwrap();
+    writer
+}
+
+#[test]
+fn a_reader_that_stops_early_ends_a_command_quietly() {
+    let home = tempfile::tempdir().unwrap();
+    for args in [&["--help"][..], &["now"], &["runs", "--json"]] {
+        let output = Command::new(env!("CARGO_BIN_EXE_othrys-vitals"))
+            .args(args)
+            .env("OTHRYS_VITALS_HOME", home.path())
+            .stdout(nobody_reads())
+            .output()
+            .unwrap();
+        let error = String::from_utf8(output.stderr).unwrap();
+        assert!(output.status.success(), "{args:?}: {error}");
+        assert_eq!(error, "", "{args:?}");
+    }
+}
+
+#[test]
+fn a_failure_that_nobody_reads_keeps_its_exit_code() {
+    for (args, code) in [(&["later"][..], 2), (&["run", "--unknown"], 127)] {
+        let status = Command::new(env!("CARGO_BIN_EXE_othrys-vitals"))
+            .args(args)
+            .stderr(nobody_reads())
+            .status()
+            .unwrap();
+        assert_eq!(status.code(), Some(code), "{args:?}");
+    }
 }
