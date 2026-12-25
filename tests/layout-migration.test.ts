@@ -8,7 +8,6 @@ import { createTitanFiles, readHomeFiles } from '#store/file-home.ts'
 import { closeNativeHomes } from '#core/native-home.ts'
 import { startOthrys } from './setup/othrys.ts'
 import { taskFolder } from './setup/task-folder.ts'
-import { writeSnapshot } from '#store/snapshot.ts'
 
 const AT = '2026-11-21T03:00:00.000Z'
 const line = ({
@@ -539,12 +538,9 @@ test(
   },
 )
 
-test.each([
-  { withSnapshot: false },
-  { withSnapshot: true },
-])(
-  'a byte-identical task with a corrupt interior record blocks the switch (snapshot present: $withSnapshot)',
-  ({ withSnapshot }) => {
+test(
+  'a byte-identical task with a corrupt interior record blocks the switch',
+  () => {
     const home = oldHome()
     const log = join(
       home,
@@ -562,37 +558,6 @@ test.each([
         event: {},
       }),
     )
-
-    if (withSnapshot) {
-      const dir = join(
-        home,
-        'titans/a',
-      )
-      writeSnapshot({
-        dir,
-        snapshot: {
-          v: 1,
-          at: AT,
-          titan: {
-            n: 1,
-            bytes: readFileSync(join(
-              dir,
-              'titan.log',
-            )).length,
-          },
-          tasks: {
-            'in-project': {
-              task: {
-                n: 3,
-                bytes: readFileSync(log).length,
-              },
-              worker: 0,
-            },
-          },
-          state: { tasks: ['in-project'] },
-        },
-      })
-    }
 
     expect(() => migrateOldLayout({ home })).toThrow(/not verified/)
     expect(existsSync(join(

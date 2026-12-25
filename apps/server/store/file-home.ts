@@ -3,7 +3,7 @@ import { existsSync, linkSync, lstatSync, mkdtempSync, readdirSync, renameSync, 
 import { dirname, join, resolve } from 'node:path'
 import { TitanError } from './errors.ts'
 import { appendLog, readLogSteps, type LogEntry, type LogFact, type LogPosition } from './log.ts'
-import { readSnapshot, type FileSnapshot } from './snapshot.ts'
+import type { TitanMemory } from './file-memory.ts'
 import { privateDir, syncDirectory } from './storage.ts'
 import { TITAN_ID } from '#titan/identity.ts'
 import { COMPONENT, hasTaskFolder, ideasDir, indexTaskFolders, indexedTaskFolder, indexedTaskOwner, indexedTasksOf, isSubtaskFolder, placeTask, projectTasksDir, requireLayoutDirectories, SUBTASKS_FOLDER, taskFolderName } from './task-index.ts'
@@ -23,26 +23,25 @@ interface TaskLocation extends TitanLocation {
   task: string
 }
 
-type SnapshotCheck = ({ snapshot }: { snapshot: FileSnapshot }) => boolean
+type SavedMemory = TitanMemory<unknown, unknown>
 type MoveCheck = ({
   task,
   log,
   path,
-  snapshot,
+  saved,
 }: {
   task: string
   log: FileLog
   path: string
-  snapshot?: FileSnapshot
+  saved?: SavedMemory
 }) => Generator<void, TitanError | undefined>
 
-export type SnapshotReader = ({ dir }: { dir: string }) =>
-  FileSnapshot | undefined | Generator<void, FileSnapshot | undefined>
+export type SavedMemoryReader = ({ dir }: { dir: string }) =>
+  SavedMemory | undefined | Generator<void, SavedMemory | undefined>
 
 interface RecoveryChecks {
-  checkSnapshot?: SnapshotCheck
   checkMove?: MoveCheck
-  snapshotFromStateFiles?: SnapshotReader
+  readSavedMemory?: SavedMemoryReader
 }
 
 export interface FileLog {
@@ -54,7 +53,7 @@ export interface FileLog {
 
 export interface TitanFiles {
   dir: string
-  snapshot?: FileSnapshot
+  saved?: SavedMemory
   titan: FileLog
   tasks: Record<string, FileLog>
   relocated: string[]
@@ -549,9 +548,8 @@ export function moveTaskFiles({
 function* readTitanFilesSteps({
   home,
   titan,
-  checkSnapshot,
   checkMove,
-  snapshotFromStateFiles,
+  readSavedMemory,
 }: TitanLocation & RecoveryChecks): Generator<void, TitanFiles> {
   const dir = titanFiles({
     home,
@@ -560,11 +558,8 @@ function* readTitanFilesSteps({
   requireDirectory({ dir })
   syncDirectory({ dir: dirname(dir) })
   syncDirectory({ dir })
-  let snapshot = readSnapshot({ dir })
-
-  if (snapshot && checkSnapshot && !checkSnapshot({ snapshot })) {
-    snapshot = undefined
-  }
+  const reading = readSavedMemory?.({ dir })
+  const saved = reading && 'next' in reading ? yield* reading : reading
 
   const directories = indexedTasksOf({
     home,
@@ -573,15 +568,6 @@ function* readTitanFilesSteps({
 
   const tasks: [string, FileLog][] = []
   const relocated: string[] = []
-
-  if (!snapshot) {
-    const saved = snapshotFromStateFiles?.({ dir })
-    const rebuilt = saved && 'next' in saved ? yield* saved : saved
-
-    if (rebuilt && (!checkSnapshot || checkSnapshot({ snapshot: rebuilt }))) {
-      snapshot = rebuilt
-    }
-  }
 
   for (const name of directories) {
     yield
@@ -594,14 +580,9 @@ function* readTitanFilesSteps({
       }),
       'task.log',
     )
-    const previous = snapshot && Object.hasOwn(
-      snapshot.tasks,
-      name,
-    )
-      ? snapshot.tasks[name]?.task : undefined
     let task = yield* readFileLogSteps({
       path,
-      after: previous,
+      after: saved?.tasks.get(name)?.position,
     })
 
     if (!task.issue && task.fromStart && task.entries[0]?.t !== 'created') {
@@ -621,7 +602,7 @@ function* readTitanFilesSteps({
           task: name,
           log: task,
           path,
-          snapshot,
+          saved,
         }))
 
         if (issue) {
@@ -677,7 +658,7 @@ function* readTitanFilesSteps({
   )
   let titanLog = yield* readFileLogSteps({
     path: titanLogPath,
-    after: snapshot?.titan,
+    after: saved?.titan.position,
   })
 
   if (!titanLog.issue && titanLog.fromStart && titanLog.entries[0]?.t !== 'config') {
@@ -691,7 +672,7 @@ function* readTitanFilesSteps({
 
   return {
     dir,
-    snapshot,
+    saved,
     titan: titanLog,
     tasks: Object.fromEntries(tasks),
     relocated,
@@ -701,17 +682,15 @@ function* readTitanFilesSteps({
 function* readKnownTitanSteps({
   home,
   titan,
-  checkSnapshot,
   checkMove,
-  snapshotFromStateFiles,
+  readSavedMemory,
 }: TitanLocation & RecoveryChecks): Generator<void, TitanFiles> {
   try {
     return yield* readTitanFilesSteps({
       home,
       titan,
-      checkSnapshot,
       checkMove,
-      snapshotFromStateFiles,
+      readSavedMemory,
     })
   } catch (error) {
     if (!(error instanceof TitanError)) {
@@ -733,9 +712,8 @@ function* readKnownTitanSteps({
 
 export function* readHomeFilesSteps({
   home,
-  checkSnapshot,
   checkMove,
-  snapshotFromStateFiles,
+  readSavedMemory,
 }: {
   home: string
 } & RecoveryChecks): Generator<void, Map<string, TitanFiles>> {
@@ -783,9 +761,8 @@ export function* readHomeFilesSteps({
       yield* readKnownTitanSteps({
         home,
         titan,
-        checkSnapshot,
         checkMove,
-        snapshotFromStateFiles,
+        readSavedMemory,
       }),
     )
   }
@@ -798,9 +775,8 @@ export function* readHomeFilesSteps({
       yield* readKnownTitanSteps({
         home,
         titan,
-        checkSnapshot,
         checkMove,
-        snapshotFromStateFiles,
+        readSavedMemory,
       }),
     )
   }
