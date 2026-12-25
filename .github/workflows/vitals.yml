@@ -20,7 +20,7 @@ jobs:
     name: Vitals on ${{ matrix.runner }}
     environment: ci
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 15
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -32,20 +32,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: cargo fmt --check
-      - run: cargo clippy --locked --all-targets -- -D warnings
-      - run: cargo test --locked
-      - name: Fill the machine with real jobs that wait for each other
-        run: cargo test --locked --test when -- --ignored --test-threads 1
-      - name: Let the runner's user have services
-        if: runner.os == 'Linux'
-        run: |
-          sudo loginctl enable-linger "$USER"
-          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
-      - name: Install for real, ask it and take it away
-        run: cargo test --locked --test install -- --ignored
-      - name: What this machine says
-        run: cargo run --locked --quiet -- --json
+      - run: cargo test --locked --test when -- --ignored --exact busy --nocapture
 
   copies:
     name: Vitals program

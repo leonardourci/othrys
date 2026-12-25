@@ -10,8 +10,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-const LONGEST_JOB: Duration = Duration::from_secs(100);
-const LONGEST_WAIT: Duration = Duration::from_secs(90);
+const LONGEST_JOB: Duration = Duration::from_secs(1200);
+const LONGEST_WAIT: Duration = Duration::from_secs(1000);
 const MORE_THAN_THERE_IS: &str = "1000T";
 const GIGABYTE: f64 = 1024.0 * 1024.0 * 1024.0;
 
@@ -474,4 +474,36 @@ fn fifty_that_wait_at_once_all_run_once_in_the_order_they_came() {
         .skip(1)
         .collect();
     assert_eq!(started, came);
+}
+
+#[test]
+#[ignore = "keeps every core busy for ten minutes"]
+fn busy() {
+    let computer = Computer::watched();
+    let cores = computer.ask("/v1/now")["cores"]["total"].as_f64().unwrap();
+    let hog = Command::new(env::current_exe().unwrap())
+        .args(["--exact", "job", "--nocapture"])
+        .env("JOB", "hog")
+        .env("JOB_CORES", cores.to_string())
+        .env("JOB_FOLDER", computer.folder.path())
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    let hog = Ended(hog);
+    thread::sleep(Duration::from_secs(20));
+    let started = Instant::now();
+    let half = (cores / 2.0).to_string();
+    let job = computer.start("patient", &["--cpu", &half, "--memory", "1M"]);
+    thread::sleep(Duration::from_secs(6));
+    eprintln!("{}", computer.line());
+    assert_eq!(computer.line()["waiting"][0]["waitsFor"], "cores");
+    computer.until_noted("start patient");
+    eprintln!("started after {:?}", started.elapsed());
+    for line in computer.log() {
+        eprintln!("{line}");
+    }
+    assert!((580..700).contains(&started.elapsed().as_secs()));
+    computer.let_go("all");
+    assert_eq!(finish(job).0, Some(0));
+    drop(hog);
 }
