@@ -585,6 +585,7 @@ export const TitanChat = memo(function TitanChat({
         card={TITAN_CARD}
         messages={chatQueue.queued}
         held={state.messageQueue?.held?.reason}
+        drafts={drafts}
         command={command}
         notify={notify}
       />
