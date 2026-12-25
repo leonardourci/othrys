@@ -9,6 +9,7 @@ import { taskFiles } from '#store/file-home.ts'
 import { readLog } from '#store/log.ts'
 import { othrysHome } from '#store/paths.ts'
 import { knownCards } from '#tasks/select.ts'
+import { TITAN_CARD } from '#titan/identity.ts'
 
 // Task events straight from the logs of the tasks that changed in the selected time, before the home is loaded.
 export function readTaskEvents({
@@ -20,7 +21,8 @@ export function readTaskEvents({
   ids: NativePositions
   selection: EventSelection & { atOrAfter: string }
 }): TitanEvent[] {
-  const changed = Object.values(knownCards({ state })).filter(card => (card.updatedAt ?? '') >= selection.atOrAfter)
+  const changed = Object.values(knownCards({ state }))
+    .filter(card => card.id !== TITAN_CARD && (card.updatedAt ?? '') >= selection.atOrAfter)
   const events: TitanEvent[] = []
 
   const readTask = ({ id }: { id: string }) => {
