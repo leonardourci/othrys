@@ -14,6 +14,7 @@ import { TITAN_CARD } from '#titan/identity.ts'
 import type { Card } from '#tasks/model.ts'
 import { mayRun, projectPause, runBlocker, scopeIncludes, stoppedByLimit, waitsForQuota, workToResume } from './gate.ts'
 import { changePause, recordPause } from './change.ts'
+import { workTakenUp } from './taken-up.ts'
 import { pendingSteering } from '#workers/steering.ts'
 import { endAccountTry, quietlyTryAccount, quietTryDue, tryAccount } from '#workers/account-waits.ts'
 import { OTHRYS_ACTOR, ownerActor, triesAtOnce } from '#core/actors.ts'
@@ -314,21 +315,10 @@ export function createPauseControl({
 
       if (!workToResume({ card })) {
         await write({
-          fn: ({ writer }) => applyDecision({
+          fn: ({ writer }) => workTakenUp({
             writer,
-            decision: titanEvent({
-              state: writer.state,
-              cardId: card.id,
-              meta: {
-                actor: 'othrys',
-                at: new Date().toISOString(),
-                id: `${work.id}:resumed:${card.id}`,
-              },
-              change: {
-                type: 'task.pause-resumed',
-                data: { pause: work.id },
-              },
-            }),
+            card: card.id,
+            pause: work.id,
           }),
         })
 

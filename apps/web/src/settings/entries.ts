@@ -1,4 +1,5 @@
 import { tokens } from '#oracle/query.ts'
+import { foldKeepingLength, placeInText, textWords, type TextWord } from '#titan/text-matches.ts'
 import { GLOBAL_SCHEMA, SETTINGS_SCHEMA, TITAN_SCHEMA, type SettingSchema } from '#settings/schema.ts'
 import type { PageNote } from '#settings/page-notes.ts'
 
@@ -91,36 +92,42 @@ const directText = ({ entry }: { entry: SettingEntry }) => [
   ...entry.options.map(({ label }) => label),
   ...entry.examples,
 ].join(' ')
-  .toLowerCase()
 
-export function searchSettings({
-  query,
-  entries = SETTINGS_ENTRIES,
-}: {
-  query: string
-  entries?: SettingEntry[]
-}): SettingsMatch[] {
-  const asked = tokens({ text: query })
-  const searchable = entries.map(entry => ({
-    entry,
-    text: directText({ entry }),
+const SEARCHED = SETTINGS_ENTRIES.map(entry => ({
+  entry,
+  folded: foldKeepingLength({ text: directText({ entry }) }),
+}))
+
+const entriesWith = ({ word }: { word: TextWord }) => new Set(SEARCHED
+  .filter(({ folded }) => placeInText({
+    folded,
+    word,
   }))
-  const terms = asked.filter(word => searchable.some(({ text }) => text.includes(word)))
-  const keywords = asked.filter(word => !terms.includes(word))
+  .map(({ entry }) => entry))
 
-  return searchable.flatMap(({
+const isRelated = ({
+  entry,
+  word,
+}: {
+  entry: SettingEntry
+  word: string
+}) => entry.keywords.some(keyword => keyword.toLowerCase().startsWith(word))
+
+export function searchSettings({ query }: { query: string }): SettingsMatch[] {
+  const asked = textWords({ query: tokens({ text: query }).join(' ') }).map(word => ({
+    word: word.folded,
+    entries: entriesWith({ word }),
+  }))
+  const terms = asked.filter(({ entries }) => entries.size > 0).map(({ word }) => word)
+
+  return SETTINGS_ENTRIES.filter(entry => asked.every(({
+    word,
+    entries,
+  }) => entries.has(entry) || isRelated({
     entry,
-    text,
-  }) => {
-    const matchesText = terms.every(word => text.includes(word))
-    const matchesKeywords = keywords.every(word => entry.keywords
-      .some(keyword => keyword.toLowerCase().startsWith(word)))
-
-    return matchesText && matchesKeywords ? [
-      {
-        entry,
-        terms,
-      },
-    ] : []
-  })
+    word,
+  }))).map(entry => ({
+    entry,
+    terms,
+  }))
 }
