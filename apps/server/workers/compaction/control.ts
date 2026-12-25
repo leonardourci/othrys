@@ -261,6 +261,7 @@ export function createCompactionControl({
       if ((card.compaction?.inputs.length || finishedCompactionHasStop) && mayRun({
         state,
         card,
+        account: null,
       })) {
         releaseCompact({ card: card.id })
       }
@@ -326,6 +327,7 @@ export function createCompactionControl({
       return !closing() && mayRun({
         state,
         card: state.cards[id],
+        account: null,
       })
     }
 

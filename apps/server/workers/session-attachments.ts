@@ -505,3 +505,10 @@ export const observesPresence = ({
   lastSeen?: string
 }): boolean =>
   !lastSeen || adapter === 'hooks' || adapter === 'transcript'
+
+const REPLACED = ':detach'
+
+export const replacedSessionEventId = ({ start }: { start: string }) => `${start}${REPLACED}`
+
+export const endsReplacedSession = ({ event }: { event: { id: string } }) =>
+  event.id.endsWith(REPLACED)

@@ -1,6 +1,7 @@
 import type { Card, TaskStatus } from './model.ts'
 import type { AgentSession } from '#workers/model.ts'
 import { agentActivity, type StopCause } from '#workers/activity.ts'
+import { stoppedByLimit } from '#pauses/gate.ts'
 import { waitingUntil } from './worker-wait.ts'
 import { completedOutcome } from '#tasks/delivery/model.ts'
 
@@ -19,12 +20,8 @@ const STOP_REASONS: Record<StopCause, string> = {
   failed: 'the turn failed',
   died: 'the agent died',
 }
-const QUOTA_STOP = 'quota:'
 const WAIT_TIME = /\s*\buntil\s+\S.*$/i
 const WAIT_PARTY = /^(Titan|owner):/
-
-export const stoppedByQuota = ({ card }: { card: Card }) =>
-  card.interruptedWork?.id.startsWith(QUOTA_STOP) === true
 
 export const isParked = ({ card }: { card: Card }) => Boolean(card.queue || card.pause || card.wait)
 
@@ -32,12 +29,10 @@ export function cardStatus({
   card,
   cards,
   sessions,
-  sessionsWithWorkingChild,
 }: {
   card: Card
   cards?: Record<string, Card>
   sessions?: Record<string, AgentSession>
-  sessionsWithWorkingChild?: ReadonlySet<string>
 }): CardStatus {
   if (card.needsYou) {
     return {
@@ -53,7 +48,6 @@ export function cardStatus({
     card,
     cards,
     sessions,
-    sessionsWithWorkingChild,
     ownSessionOnly: true,
   }) !== 'working') {
     return {
@@ -76,7 +70,6 @@ export function cardStatus({
     card,
     cards,
     sessions,
-    sessionsWithWorkingChild,
   })
 
   if (activity === 'working') {
@@ -88,7 +81,7 @@ export function cardStatus({
     }
   }
 
-  if (stoppedByQuota({ card })) {
+  if (stoppedByLimit({ card })) {
     return {
       kind: 'waiting',
       text: 'stopped',

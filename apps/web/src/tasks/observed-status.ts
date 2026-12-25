@@ -1,5 +1,5 @@
 import { withDeviceTimes } from '#web-shared/time.ts'
-import { projectPause, runBlocker, titanNeedsAccount, workerNeedsAccount } from '#pauses/gate.ts'
+import { projectPause, runBlocker, titanWaitsForAccount, workerWaitsForAccount } from '#pauses/gate.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { TitanState } from '#core/model.ts'
 import type { Card } from '#tasks/model.ts'
@@ -74,14 +74,13 @@ export function observedStatus({
     card,
   })
 
-  const needsAccount = card && card.id !== TITAN_CARD
-    ? workerNeedsAccount({
-      card,
-      sessions: state?.sessions,
-    })
-    : state && titanNeedsAccount({ state })
+  const activity = card?.sessionActivity ?? card?.activity
+  const active = activity === 'working'
+  const waitsForAccount = card && card.id !== TITAN_CARD
+    ? workerWaitsForAccount({ card })
+    : state && titanWaitsForAccount({ state })
 
-  if (pause && (!pause.account || needsAccount || pending)) {
+  if (pause && (!pause.account || waitsForAccount && !active)) {
     const reason = withDeviceTimes({ text: pause.reason })
     let paused = 'this task is paused'
 
@@ -101,12 +100,9 @@ export function observedStatus({
       text: 'waiting',
       reason: paused,
       until: pause.until ? Date.parse(pause.until) : undefined,
-      details: reason,
+      details: pause.account ? `${reason} · trying again every few minutes` : reason,
     }
   }
-
-  const activity = card?.sessionActivity ?? card?.activity
-  const active = activity === 'working'
 
   const startingWorker = card?.replies?.some(reply => waitingCardInput({ reply }))
 

@@ -481,6 +481,35 @@ fn only_programs_on_this_computer_say_what_runs_here() {
 }
 
 #[test]
+fn another_computer_may_change_the_line_but_add_nothing_to_it() {
+    let vitals = Vitals::serving();
+    let json = "Content-Type: application/json";
+    let pid = std::process::id();
+    for id in ["1", "2", "3"] {
+        let job = json!({ "id": id, "name": "Build", "pid": pid, "memoryBytes": 1_u64 << 60 });
+        let (status, _) = vitals.ask("POST /v1/line", &[json], &job.to_string());
+        assert_eq!(status, 200);
+    }
+    let change = r#"{"id":"3","action":"moveBefore","before":"2"}"#;
+    let page = [json, "Origin: https://page.example"];
+    assert_eq!(vitals.ask("PUT /v1/line", &page, change).0, 403);
+    let tailnet = [json, "Host: homelab.tail1234.ts.net"];
+    let (status, line) = vitals.ask("PUT /v1/line", &tailnet, change);
+    assert_eq!((status, &line["waiting"][0]["id"]), (200, &json!("3")));
+    let gone = r#"{"id":"9","action":"toFront"}"#;
+    assert_eq!(vitals.ask("PUT /v1/line", &[json], gone).0, 404);
+    let wrong = r#"{"id":"3","action":"run"}"#;
+    assert_eq!(vitals.ask("PUT /v1/line", &[json], wrong).0, 400);
+    let log = vitals.log();
+    let moved = log.iter().find(|line| line["action"] == "move_before");
+    let moved = moved.unwrap();
+    assert_eq!(
+        (&moved["name"], &moved["correlationId"]),
+        (&json!("another_computer"), &json!("3"))
+    );
+}
+
+#[test]
 fn a_list_of_runs_can_be_asked_for_in_pages() {
     let vitals = Vitals::serving();
     let json = "Content-Type: application/json";

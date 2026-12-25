@@ -20,11 +20,10 @@ import type { Delivery } from '#hooks/terminal.ts'
 import { withWriter } from '#core/writer.ts'
 import { drainSpool } from '#hooks/ingest.ts'
 import { isManagedTask } from '#tasks/select.ts'
-import { ownerActor } from '#core/actors.ts'
+import { ownerActor, triesAtOnce } from '#core/actors.ts'
 import { changePause } from '#pauses/change.ts'
 import { agentRequest } from '#core/request-context.ts'
-import { probeAccountQuota } from './account-waits.ts'
-import { recordQuotaWaitingInput } from './quota-observation.ts'
+import { tryAccount } from './account-waits.ts'
 
 export interface ReplyRequest {
   card: string
@@ -221,27 +220,19 @@ export async function sendReply({
         writer.append({ event: decision.event })
       }
 
-      const ownerInput = !agentRequest() && ownerActor({ actor }) && !actor.startsWith('agent:')
+      const asked = triesAtOnce({ actor }) && route?.kind === 'othrys' && mayRun({
+        state: writer.state,
+        card: writer.state.cards[card.id],
+        account: null,
+      })
 
-      if (ownerInput && route?.kind === 'othrys') {
-        if (mayRun({
-          state: writer.state,
-          card: writer.state.cards[card.id],
-          account: null,
-        })) {
-          probeAccountQuota({
-            account: card.agent?.account,
-            model: card.settings?.model,
-            titanId,
-            task: card.id,
-            input: reply,
-          })
-        }
-
-        recordQuotaWaitingInput({
-          writer,
-          task: card.id,
+      if (asked) {
+        tryAccount({
           account: card.agent?.account,
+          model: card.settings?.model,
+          titanId,
+          task: card.id,
+          inputs: [reply],
         })
       }
 

@@ -3,9 +3,8 @@ import { statSync } from 'node:fs'
 import type { TitanEvent, TitanState } from '#core/model.ts'
 import { author, type NativeFact } from '#core/native-state.ts'
 import { STATE_KIND } from '#store/log.ts'
-import { projectPause } from '#pauses/gate.ts'
-import { findSessionsWithWorkingChild } from '#workers/activity.ts'
-import { cardStatus, neverStarted, stoppedByQuota, type CardStatus } from './card-status.ts'
+import { projectPause, stoppedByLimit } from '#pauses/gate.ts'
+import { cardStatus, neverStarted, type CardStatus } from './card-status.ts'
 import type { Card } from './model.ts'
 
 export const NOT_STARTED = 'not started'
@@ -41,14 +40,11 @@ function stateWord({ status }: { status: CardStatus }): string {
 }
 
 function stateWords({ state }: { state: TitanState }): ({ card }: { card: Card }) => string {
-  const sessionsWithWorkingChild = findSessionsWithWorkingChild({ sessions: state.sessions ?? {} })
-
   return ({ card }) => stateWord({
     status: cardStatus({
       card,
       cards: state.cards,
       sessions: state.sessions,
-      sessionsWithWorkingChild,
     }),
   })
 }
@@ -71,7 +67,7 @@ function turnReason({
   card: Card
   state: TitanState
 }): string {
-  if (stoppedByQuota({ card })) {
+  if (stoppedByLimit({ card })) {
     return 'account out'
   }
 

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync, symlinkSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { runInNewContext } from 'node:vm'
 import { parse } from 'yaml'
 import { afterEach, expect, test } from 'vitest'
 import { git } from './setup/upgrade.ts'
@@ -2031,140 +2032,261 @@ test.each([
   },
 )
 
-const waitStep = workflow.jobs.test.steps.find((step: { name?: string }) => step.name === 'Wait for the other parts')
-const ended = ({
-  part,
-  conclusion = 'success',
-}: {
-  part: number
-  conclusion?: string
-}) => ({
-  name: `Tests part (${part})`,
-  status: 'completed',
-  conclusion,
-})
+type Outcome = 'success' | 'failure' | 'cancelled'
+type WorkflowJob = {
+  if: string
+  needs: string | string[]
+  environment?: string
+}
+type CheckStep = {
+  env: Record<string, string>
+  run: string
+}
 
-test.each([
-  {
-    name: 'passes once the last part ends green',
-    answers: [
+const verdictOf = ({
+  event = 'pull_request',
+  scope,
+  outputs = {},
+  first = 'success',
+  others = 'success',
+}: {
+  event?: string
+  scope: Outcome
+  outputs?: Record<string, string>
+  first?: Outcome
+  others?: Outcome | 'skipped'
+}) => {
+  const needs: Record<string, {
+    result: string
+    outputs: Record<string, string>
+  }> = {
+    scope: {
+      result: scope,
+      outputs: {
+        tests: 'tests/a.test.ts tests/b.test.ts',
+        parts: '{"1":"tests/a.test.ts","2":"tests/b.test.ts"}',
+        others: '["2"]',
+        covered: 'false',
+        ...outputs,
+      },
+    },
+  }
+
+  const evaluate = ({ text }: { text: string }) => runInNewContext(
+    text.replace(
+      /^\$\{\{(.*)\}\}$/s,
+      '$1',
+    ),
+    {
+      needs,
+      github: {
+        event_name: event,
+        event: { repository: { private: false } },
+      },
+      cancelled: () => false,
+    },
+  )
+
+  const starts = ({ job }: { job: WorkflowJob }) => {
+    const allPassed = [job.needs].flat().every(name => needs[name].result === 'success')
+
+    return (allPassed || job.if.includes('cancelled()')) && Boolean(evaluate({ text: job.if }))
+  }
+
+  const approvals: string[] = []
+
+  for (const [
+    name,
+    result,
+  ] of [
       [
-        ended({ part: 2 }),
-        {
-          name: 'Tests part (3)',
-          status: 'in_progress',
-          conclusion: null,
-        },
+        'first',
+        first,
       ],
       [
-        ended({ part: 2 }),
-        ended({ part: 3 }),
+        'part',
+        others,
       ],
+    ]) {
+    const job: WorkflowJob = workflow.jobs[name]
+    const started = starts({ job })
+    needs[name] = {
+      result: started ? result : 'skipped',
+      outputs: {},
+    }
+
+    if (started) {
+      approvals.push(evaluate({ text: job.environment! }))
+    }
+  }
+
+  const { result: last } = workflow.jobs
+
+  if (!starts({ job: last })) {
+    return {
+      check: 'skipped',
+      approvals,
+    }
+  }
+
+  const [step]: CheckStep[] = last.steps
+  const { status } = spawnSync(
+    '/bin/bash',
+    [
+      '-e',
+      '-c',
+      step.run,
     ],
-    status: 0,
+    {
+      timeout: CHILD_PROCESS_TIMEOUT_MS,
+      env: Object.fromEntries(Object.entries(step.env).map(([
+        name,
+        text,
+      ]) => [
+        name,
+        evaluate({ text }),
+      ])),
+    },
+  )
+
+  return {
+    check: status === 0 ? 'green' : 'red',
+    approvals: last.environment ? approvals.concat(last.environment) : approvals,
+  }
+}
+
+const BOTH_PARTS = [
+  'ci',
+  'ci',
+]
+
+test.each<{
+  name: string
+  run: Parameters<typeof verdictOf>[0]
+  check: string
+  approvals: string[]
+}>([
+  {
+    name: 'green when every part passed',
+    run: { scope: 'success' },
+    check: 'green',
+    approvals: BOTH_PARTS,
   },
   {
-    name: 'fails when a part failed',
-    answers: [
-      [
-        ended({
-          part: 2,
-          conclusion: 'failure',
-        }),
-        ended({ part: 3 }),
-      ],
-    ],
-    status: 1,
+    name: 'green when part 1 is the only one',
+    run: {
+      scope: 'success',
+      outputs: { others: '[]' },
+    },
+    check: 'green',
+    approvals: ['ci'],
   },
   {
-    name: 'fails when a part was cancelled',
-    answers: [
-      [
-        ended({ part: 2 }),
-        ended({
-          part: 3,
-          conclusion: 'cancelled',
-        }),
-      ],
-    ],
-    status: 1,
+    name: 'green without a part or an approval when an earlier run covers the changes',
+    run: {
+      scope: 'success',
+      outputs: { covered: 'true' },
+    },
+    check: 'green',
+    approvals: [],
   },
   {
-    name: 'fails when a part never started',
-    answers: [[ended({ part: 2 })]],
-    status: 1,
+    name: 'skipped, which GitHub counts as passed, when the change needs no tests',
+    run: {
+      scope: 'success',
+      outputs: {
+        tests: 'none',
+        parts: '',
+        others: '',
+      },
+    },
+    check: 'skipped',
+    approvals: [],
+  },
+  {
+    name: 'green on main only after every part, without an approval, also when the change needs no tests',
+    run: {
+      event: 'push',
+      scope: 'success',
+      outputs: { tests: 'none' },
+    },
+    check: 'green',
+    approvals: [
+      '',
+      '',
+    ],
+  },
+  {
+    name: 'red when part 1 failed',
+    run: {
+      scope: 'success',
+      first: 'failure',
+    },
+    check: 'red',
+    approvals: BOTH_PARTS,
+  },
+  {
+    name: 'red when another part failed',
+    run: {
+      scope: 'success',
+      others: 'failure',
+    },
+    check: 'red',
+    approvals: BOTH_PARTS,
+  },
+  {
+    name: 'red when a part was cancelled',
+    run: {
+      scope: 'success',
+      others: 'cancelled',
+    },
+    check: 'red',
+    approvals: BOTH_PARTS,
+  },
+  {
+    name: 'red when a planned part never ran',
+    run: {
+      scope: 'success',
+      others: 'skipped',
+    },
+    check: 'red',
+    approvals: BOTH_PARTS,
+  },
+  {
+    name: 'red when the scope job failed',
+    run: {
+      scope: 'failure',
+      outputs: { tests: 'none' },
+    },
+    check: 'red',
+    approvals: [],
+  },
+  {
+    name: 'red when the scope job failed after it found an earlier run',
+    run: {
+      scope: 'failure',
+      outputs: { covered: 'true' },
+    },
+    check: 'red',
+    approvals: [],
+  },
+  {
+    name: 'red when the scope job was cancelled',
+    run: { scope: 'cancelled' },
+    check: 'red',
+    approvals: [],
   },
 ])(
-  'the wait for the other parts $name',
+  'the required check is $name',
   ({
-    answers,
-    status,
+    run,
+    check,
+    approvals,
   }) => {
-    const bin = mkdtempSync(join(
-      tmpdir(),
-      'test-wait-',
-    ))
-    temporaryFolders.push(bin)
-
-    for (const [
-      index,
-      jobs,
-    ] of answers.entries()) {
-      writeFileSync(
-        join(
-          bin,
-          `${index + 1}.json`,
-        ),
-        JSON.stringify({ jobs }),
-      )
-    }
-
-    const fakes = {
-      gh: `#!/bin/sh
-echo call >> "${bin}/calls"
-call=$(wc -l < "${bin}/calls" | tr -d ' ')
-if [ "$call" -gt ${answers.length} ]; then call=${answers.length}; fi
-for filter; do :; done
-jq "$filter" "${bin}/$call.json"
-`,
-      sleep: '#!/bin/sh\n',
-    }
-
-    for (const [
-      command,
-      text,
-    ] of Object.entries(fakes)) {
-      writeFileSync(
-        join(
-          bin,
-          command,
-        ),
-        text,
-        { mode: 0o755 },
-      )
-    }
-
-    const result = spawnSync(
-      '/bin/bash',
-      [
-        '-e',
-        '-c',
-        waitStep.run,
-      ],
-      {
-        encoding: 'utf8',
-        timeout: CHILD_PROCESS_TIMEOUT_MS,
-        env: {
-          ...process.env,
-          PATH: `${bin}:${process.env.PATH}`,
-          OTHERS: '["2","3"]',
-        },
-      },
-    )
-    expect(
-      result.status,
-      result.stderr,
-    ).toBe(status)
+    expect(verdictOf(run)).toEqual({
+      check,
+      approvals,
+    })
   },
 )
 
@@ -2174,7 +2296,7 @@ type PreparedRun = {
   junit?: string
 }
 
-const testsStep = workflow.jobs.test.steps.find((step: { name?: string }) => step.name === 'Tests')
+const testsStep = workflow.jobs.first.steps.find((step: { name?: string }) => step.name === 'Tests')
 const flakyFile = join(
   policyRoot,
   'tests/area.test.ts',

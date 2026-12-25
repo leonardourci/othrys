@@ -5785,7 +5785,7 @@ test(
 )
 
 test(
-  'branch discovery asks GitHub once for every due copy of a repository, links each task to its own pull request but never to a fork’s, and sees a copy change branch',
+  'branch discovery asks GitHub once for every due copy of a repository, links each task to its own pull request but never to a fork’s, and sees a copy change to a branch and a repository named only with digits',
   async () => {
     const titan = await othrys.titan()
     const project = await createProject({
@@ -5922,7 +5922,7 @@ test(
 
     publish({
       number: 303,
-      branch: 'discover-renamed',
+      branch: '1234',
     })
     git({
       cwd: first.cwd,
@@ -5930,7 +5930,7 @@ test(
         'checkout',
         '-q',
         '-b',
-        'discover-renamed',
+        '1234',
       ],
     })
     await titan.owner({
@@ -5946,16 +5946,16 @@ test(
     })
 
     publish({
-      repository: 'other',
+      repository: '2048',
       number: 304,
-      branch: 'discover-renamed',
+      branch: '1234',
     })
     git({
       cwd: project,
       args: [
         'config',
         'remote.origin.url',
-        'https://github.com/o/other.git',
+        'https://github.com/o/2048.git',
       ],
     })
     await titan.owner({
@@ -5967,7 +5967,7 @@ test(
     })
     await linked({
       key: first.key,
-      url: 'https://github.com/o/other/pull/304',
+      url: 'https://github.com/o/2048/pull/304',
     })
   },
 )
