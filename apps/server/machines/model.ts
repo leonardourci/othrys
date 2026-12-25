@@ -30,6 +30,10 @@ export interface Space {
   usedBytes: number
 }
 
+export interface Disk extends Space {
+  nearlyFullSince: string | null
+}
+
 export interface MachineReading {
   version: string
   at: string
@@ -48,7 +52,7 @@ export interface MachineReading {
     hotSince: string | null
   }
   memory: Space | null
-  disk: Space | null
+  disk: Disk | null
 }
 
 export interface MachineProgram {

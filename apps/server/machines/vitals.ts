@@ -1,5 +1,5 @@
 import { TitanError } from '#store/errors.ts'
-import { TAILNET_NAME, type HistoryPoint, type MachineHistory, type MachineReading, type Space } from './model.ts'
+import { TAILNET_NAME, type Disk, type HistoryPoint, type MachineHistory, type MachineReading, type Space } from './model.ts'
 
 const ANSWER_MS = 3_000
 const HISTORY_MS = 10_000
@@ -163,6 +163,15 @@ function spaceOf({ value }: { value: unknown }): Space | null {
   }
 }
 
+function diskOf({ value }: { value: unknown }): Disk | null {
+  const space = spaceOf({ value })
+
+  return space && {
+    ...space,
+    nearlyFullSince: textOf({ value: fieldsOf({ value }).nearlyFullSince }),
+  }
+}
+
 const HEAT_STATES = [
   'normal',
   'warm',
@@ -203,7 +212,7 @@ export async function askNow({ address }: { address: string }): Promise<MachineR
       hotSince: textOf({ value: heat.hotSince }),
     },
     memory: spaceOf({ value: answer.memory }),
-    disk: spaceOf({ value: answer.disk }),
+    disk: diskOf({ value: answer.disk }),
   }
 }
 
