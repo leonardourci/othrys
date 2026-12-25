@@ -14,36 +14,38 @@ export function applyDrawing({
 
   const card = state.cards[event.cardId]
 
-  if (card) {
-    const {
-      name,
-      title,
-      version,
-    } = event.data
-    const drawings = card.drawings ?? []
-    const known = drawings.find(drawing => drawing.name === name)
-    const drawing = {
-      name,
-      title,
-      versions: [
-        ...known?.versions ?? [],
-        {
-          ...version,
-          at: event.at,
-        },
-      ],
-    }
-    card.drawings = known
-      ? drawings.map(other => other === known ? drawing : other)
-      : [
-        ...drawings,
-        drawing,
-      ]
-    touch({
-      card,
-      event,
-    })
+  if (!card) {
+    return true
   }
+
+  const {
+    name,
+    title,
+    version,
+  } = event.data
+  const drawings = card.drawings ?? []
+  const known = drawings.find(drawing => drawing.name === name)
+  const drawing = {
+    name,
+    title,
+    versions: [
+      ...known?.versions ?? [],
+      {
+        ...version,
+        at: event.at,
+      },
+    ],
+  }
+  card.drawings = known
+    ? drawings.map(other => other === known ? drawing : other)
+    : [
+      ...drawings,
+      drawing,
+    ]
+  touch({
+    card,
+    event,
+  })
 
   return true
 }

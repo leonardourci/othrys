@@ -3,8 +3,7 @@ import { reply } from '#core/server-http.ts'
 import { othrysHome } from '#store/storage.ts'
 import { opensDrawing, readDrawing, type DrawingPlace } from './files.ts'
 
-// An agent wrote the page: it runs its own scripts, without an origin, a network or a way into Othrys.
-const LOCKED_IN = [
+const SCRIPTS_WITHOUT_ORIGIN_OR_NETWORK = [
   'sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox',
   "default-src 'none'",
   "script-src 'unsafe-inline'",
@@ -65,7 +64,7 @@ export function serveDrawing({
     200,
     {
       'content-type': 'text/html; charset=utf-8',
-      'content-security-policy': LOCKED_IN,
+      'content-security-policy': SCRIPTS_WITHOUT_ORIGIN_OR_NETWORK,
       'x-content-type-options': 'nosniff',
       'referrer-policy': 'no-referrer',
       'cache-control': 'private, max-age=31536000, immutable',

@@ -12,8 +12,7 @@ const LOADED_BY_TAG = /<(?:script|img|source|video|audio|iframe|embed|link)\b[^>
 const LOADED_BY_STYLE = /(?:url\(\s*|@import\s+)["']?([^"')\s;]+)/gi
 const INSIDE_THE_PAGE = /^(?:data:|blob:|about:|#)/i
 
-// Lavish packs what the markup loads, not a file that only a script names.
-function filesNamedInScripts({
+function filesNamedOnlyInScripts({
   html,
   page,
 }: {
@@ -55,7 +54,7 @@ export function missingFrom({
   return [
     ...new Set([
       ...loaded.filter(address => !INSIDE_THE_PAGE.test(address)),
-      ...filesNamedInScripts({
+      ...filesNamedOnlyInScripts({
         html,
         page,
       }),

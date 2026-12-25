@@ -15,8 +15,7 @@ const TITLE = /<title>([^<]+)<\/title>/i
 const DIGEST_LENGTH = 16
 const NAME_LENGTH = 80
 
-// Pages called index.html are told apart by their folder.
-function nameOf({ page }: { page: string }): string {
+function nameFromFileOrFolder({ page }: { page: string }): string {
   const file = basename(
     page,
     extname(page),
@@ -56,7 +55,7 @@ export async function showDrawing({
     ref: task,
   })
   const html = await packPage({ page })
-  const name = nameOf({ page })
+  const name = nameFromFileOrFolder({ page })
   const title = TITLE.exec(html)?.[1]?.trim() || name
   const digest = createHash('sha256').update(html)
     .digest('hex')

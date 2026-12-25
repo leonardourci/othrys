@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { onTestFinished, vi } from 'vitest'
 
-// Answers as lavish-axi 0.1.96 does. Like it, a file it cannot pack stays as a reference and the export still succeeds.
+// KEEP: answers as lavish-axi 0.1.96 does. Like it, a file it cannot pack stays as a reference and the export still succeeds.
 export function fakeLavish(): void {
   const folder = mkdtempSync(join(
     tmpdir(),
