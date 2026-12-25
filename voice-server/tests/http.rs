@@ -104,6 +104,9 @@ fn commands_answer_people_in_text_and_agents_in_json() {
         let answer: Value = serde_json::from_slice(&refused.stdout).unwrap();
         assert!(answer["error"].as_str().unwrap().contains(reason));
     }
+    let refused = command(cache.path(), &["transcribe", recording, "--language"]);
+    assert!(!refused.status.success());
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("--language requires"));
 }
 
 #[test]

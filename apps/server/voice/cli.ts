@@ -14,27 +14,31 @@ const unavailable = () => new TitanError({
   help: ['Run `othrys voice status` again; Settings > Voice shows the same state'],
 })
 
-const shown = ({ status }: { status: VoiceStatus }) => ({
-  phase: status.phase,
-  ...status.server ? {
-    program: {
-      installed: status.server.installed,
-      ...status.server.version ? { version: status.server.version } : {},
-      ...status.server.updating ? { updating: true } : {},
-      ...status.server.installed ? {} : {
-        bytes: status.server.bytes,
-        downloadedBytes: status.server.downloadedBytes,
+const shown = ({ status }: { status: VoiceStatus }) => {
+  const error = status.server?.error ?? status.error
+
+  return {
+    phase: status.phase,
+    ...status.server ? {
+      program: {
+        installed: status.server.installed,
+        ...status.server.version ? { version: status.server.version } : {},
+        ...status.server.updating ? { updating: true } : {},
+        ...status.server.installed ? {} : {
+          bytes: status.server.bytes,
+          downloadedBytes: status.server.downloadedBytes,
+        },
       },
+    } : {},
+    model: {
+      name: status.model.name,
+      installed: status.model.installed,
+      bytes: status.model.bytes,
+      downloadedBytes: status.downloadedBytes,
     },
-  } : {},
-  model: {
-    name: status.model.name,
-    installed: status.model.installed,
-    bytes: status.model.bytes,
-    downloadedBytes: status.downloadedBytes,
-  },
-  ...status.server?.error ?? status.error ? { error: status.server?.error ?? status.error } : {},
-})
+    ...error ? { error } : {},
+  }
+}
 
 function nextStep({ status }: { status: VoiceStatus }): string {
   if (status.model.installed && status.server?.installed !== false) {
