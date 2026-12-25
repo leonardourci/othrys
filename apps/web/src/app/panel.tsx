@@ -55,13 +55,12 @@ function useTopEdgePeek({ enabled }: { enabled: boolean }) {
   return peeking
 }
 
-function Brand({ offline }: { offline: boolean }) {
-  return <div className="brand flex shrink-0 items-center gap-2 text-pane font-bold text-gold max-phone:[&>span]:hidden"><Icon name="othrys" size={ICON_SIZE.brand} /><span>othrys</span>{offline && <span className="offline font-sans text-meta font-normal tracking-normal text-red" role="status">offline</span>}</div>
+function Brand() {
+  return <div className="brand flex shrink-0 items-center gap-2 text-pane font-bold text-gold max-phone:[&>span]:hidden"><Icon name="othrys" size={ICON_SIZE.brand} /><span>othrys</span></div>
 }
 
 export function Panel({
   shown,
-  offline,
   news,
   page,
   navigate,
@@ -75,7 +74,6 @@ export function Panel({
   bar,
 }: {
   shown: boolean
-  offline: boolean
   news: ReactNode
   page: string
   navigate({ page }: { page: string }): void
@@ -189,7 +187,6 @@ export function Panel({
               }}
             />
           ) : bar({ navigation: navigation({ onlyWhenTitansHidden: false }) })}
-          {offline && <span className="offline text-meta text-red" role="status">offline</span>}
           {mainPages}
         </header>
         {navigationSheet}
@@ -205,7 +202,7 @@ export function Panel({
         className={BAR}
         aria-label="Othrys navigation"
       >
-        <Brand offline={offline} />
+        <Brand />
         {bar({ navigation: navigation({ onlyWhenTitansHidden: !phone }) })}
         {mainPages}
       </motion.header>

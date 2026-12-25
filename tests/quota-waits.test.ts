@@ -3399,3 +3399,107 @@ test(
     ])
   },
 )
+
+test(
+  'work the owner stopped and resumed while the account was out goes on once the limit ends, every worker of it',
+  async () => {
+    const clock = useFakeClock({
+      now: '2026-12-24T01:00:00Z',
+      dateOnly: true,
+    })
+    const titan = await app.titan()
+    const other = await app.titan()
+    await runTitanOnCodex({ titan })
+    await runTitanOnCodex({ titan: other })
+    const folders: string[] = []
+
+    for (const key of [
+      'stopped-one',
+      'stopped-two',
+    ]) {
+      const held = app.claude.plan({
+        titan: titan.id,
+        match: ({ text }) => text.includes(`Brief for ${key}`),
+        hold: true,
+      })
+      onTestFinished(() => held.release())
+      folders.push((await startWorker({
+        titan,
+        key,
+      })).folder)
+    }
+
+    await titan.owner({ args: ['pause'] })
+    await stoppedByLimit({
+      titan: other,
+      key: 'spends-the-account',
+    })
+    refuse({
+      titan,
+      text: 'continue the work that was stopped',
+    })
+    await titan.owner({ args: ['resume'] })
+    const foldersTakingASecondInput = () => folders.filter(folder => taken({
+      titan: titan.id,
+      folder,
+    }).length > 1)
+    await until({
+      what: 'both workers to wait for the account after the refused try',
+      check: () => {
+        const { cards } = loadTitan({ titanId: titan.id }).state
+        const waiting = Object.values(cards).filter(card => card.interruptedWork?.id.startsWith('quota:'))
+
+        return waiting.length === folders.length
+      },
+    })
+    expect(foldersTakingASecondInput()).toEqual([])
+    await minutesLater({
+      titan,
+      clock,
+      at: '2026-12-24T01:06:00Z',
+    })
+    await until({
+      what: 'both workers to go on',
+      check: () => foldersTakingASecondInput().length === folders.length,
+    })
+  },
+)
+
+test(
+  'a worker\'s report wakes Titan on the agent the owner switched to while the old account is out',
+  async () => {
+    const titan = await app.titan()
+    const other = await app.titan()
+    await send({
+      titan,
+      text: 'Work on the first account',
+    })
+    await titanSettled({ titan })
+    const { worker } = await startWorker({
+      titan,
+      key: 'reports-after-switch',
+      harness: 'codex',
+    })
+    await until({
+      what: 'the worker to finish its launch turns',
+      check: () => worker.answered === worker.received.length,
+    })
+    await stoppedByLimit({
+      titan: other,
+      key: 'uses-up-the-first',
+    })
+    await runTitanOnCodex({ titan })
+    await workerLine({
+      titan,
+      key: 'reports-after-switch',
+      line: 'done: The export is written',
+    })
+    await until({
+      what: 'the report to reach Titan on the other agent',
+      check: () => app.codex.sessions.some(session => session.env.OTHRYS_TITAN === titan.id
+        && session.env.OTHRYS_ACTOR === 'titan'
+        && session.received.some(text => text.includes('The export is written'))),
+    })
+    expect(waits()['claude:test']).toBeDefined()
+  },
+)

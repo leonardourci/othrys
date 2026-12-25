@@ -1,5 +1,6 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { onTestFinished } from 'vitest'
 import { forgetReadings } from '#usage/usage.service.ts'
 import { othrysHome } from '#store/paths.ts'
 import { removeScratch } from './scratch.ts'
@@ -14,6 +15,25 @@ export async function forgetQuota(): Promise<void> {
       'quota',
     ),
   })
+}
+
+export function oldQuotaTool({ stuck = false }: { stuck?: boolean } = {}): () => void {
+  const path = join(
+    process.env.TMPDIR!,
+    'othrys-run',
+    'quota-axi-old',
+  )
+  writeFileSync(
+    path,
+    stuck ? 'stuck' : '',
+  )
+  const update = () => rmSync(
+    path,
+    { force: true },
+  )
+  onTestFinished(update)
+
+  return update
 }
 
 export type QuotaAnswer =
