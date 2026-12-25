@@ -2,14 +2,14 @@ use crate::{
     history::CoresUsed,
     home::Home,
     log::Line,
-    processes::Processes,
+    processes::{Processes, Tree},
     reading::Space,
     runs::{Run, Using},
     watch::EVERY,
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use std::{fmt, fs, io};
+use std::{fmt, fs, io, time::Duration};
 
 const FILE: &str = "line.json";
 const LOGGED_AS: &str = "vitals.line";
@@ -108,7 +108,8 @@ pub enum WaitsFor {
     Turn,
 }
 
-const IDLE_CORES: f64 = 0.05;
+/// A twentieth of a core between two looks; a hanging program still wakes up now and then.
+const IDLE_CPU: Duration = Duration::from_millis(250);
 const RESOURCES: [WaitsFor; 3] = [WaitsFor::Memory, WaitsFor::Cores, WaitsFor::Disk];
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -147,7 +148,7 @@ pub struct WaitingLine {
 #[serde(rename_all = "camelCase")]
 struct Place {
     job: Job,
-    process_started: Option<u64>,
+    process: Option<Seen>,
     last_heard: Option<usize>,
     passed: u32,
     looks: u32,
@@ -155,6 +156,12 @@ struct Place {
     looks_for_others: u32,
     looks_idle: u32,
     logged: Vec<WaitsFor>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+struct Seen {
+    started: u64,
+    cpu: Duration,
 }
 
 impl WaitingLine {
@@ -210,9 +217,13 @@ impl WaitingLine {
     ) -> Result<Job, Refusal> {
         asked.check()?;
         let id = asked.id.clone();
+        let is_coming_back = self.is_coming_back();
         let known = self.places.iter_mut().find(|place| place.job.id == id);
         if let Some(place) = known {
-            place.last_heard = asked.position;
+            // While others are still missing, the place it hears now is not the one it had.
+            if !is_coming_back {
+                place.last_heard = asked.position;
+            }
             place.looks_without_a_word = 0;
             return Ok(self.job(&id));
         }
@@ -290,7 +301,7 @@ impl WaitingLine {
         self.let_go(processes, home);
         for place in &mut self.places {
             if place.is(State::Running) {
-                place.notice_idle(using(&place.job.id), home);
+                place.notice_idle(processes.tree(place.job.pid), home);
             }
         }
         self.looks_to_come_back = self.looks_to_come_back.map(|looks| looks.saturating_sub(1));
@@ -307,7 +318,7 @@ impl WaitingLine {
         now: DateTime<Utc>,
         home: &Home,
     ) {
-        if self.looks_to_come_back.is_some_and(|looks| looks > 0) {
+        if self.is_coming_back() {
             return;
         }
         let mut nobody_may_pass = false;
@@ -325,9 +336,18 @@ impl WaitingLine {
                     self.places[at].wait_for(missing, home);
                     nobody_may_pass |= self.places[at].passed >= MOST_PASSES;
                 }
-                None => self.start(at, "room", now, home),
+                None => {
+                    self.start(at, "room", now, home);
+                    let is_passed_enough =
+                        |place: &Place| place.is(State::Waiting) && place.passed >= MOST_PASSES;
+                    nobody_may_pass = self.places[..at].iter().any(is_passed_enough);
+                }
             }
         }
+    }
+
+    fn is_coming_back(&self) -> bool {
+        self.looks_to_come_back.is_some_and(|looks| looks > 0)
     }
 
     fn waiting(&self) -> impl Iterator<Item = &Place> {
@@ -384,7 +404,7 @@ impl WaitingLine {
         };
         let place = Place {
             job,
-            process_started: None,
+            process: None,
             last_heard: asked.position,
             passed: 0,
             looks: 0,
@@ -450,8 +470,7 @@ impl WaitingLine {
     }
 
     fn stop_waiting_for_others(&mut self, now: DateTime<Utc>, home: &Home) {
-        let is_coming_back = self.looks_to_come_back.is_some_and(|looks| looks > 0);
-        if is_coming_back || self.holding().next().is_some() {
+        if self.is_coming_back() || self.holding().next().is_some() {
             return;
         }
         let first = self
@@ -489,18 +508,21 @@ impl WaitingLine {
 
     fn let_go(&mut self, processes: &Processes, home: &Home) {
         let before = self.places.len();
+        let mut is_newly_seen = false;
         self.places.retain_mut(|place| {
+            let was_seen = place.process.is_some();
             let why = if !place.is_alive(processes) {
                 "gone"
             } else if place.is_silent() {
                 "silent"
             } else {
+                is_newly_seen |= !was_seen && place.process.is_some();
                 return true;
             };
             place.log(why).write(home);
             false
         });
-        self.is_changed |= self.places.len() < before;
+        self.is_changed |= is_newly_seen || self.places.len() < before;
     }
 
     pub fn save(&mut self, home: &Home) {
@@ -531,10 +553,11 @@ impl Place {
     }
 
     fn is_alive(&mut self, processes: &Processes) -> bool {
-        let Some(process) = processes.tree(self.job.pid) else {
-            return false;
+        let Some(Tree { started, cpu, .. }) = processes.tree(self.job.pid) else {
+            // A container may hide it. Then only silence says that nobody waits any more.
+            return self.process.is_none() && self.is(State::Waiting);
         };
-        *self.process_started.get_or_insert(process.started) == process.started
+        self.process.get_or_insert(Seen { started, cpu }).started == started
     }
 
     /// It started by itself while nobody answered, so its process lives but asks no more.
@@ -547,9 +570,14 @@ impl Place {
         self.looks_without_a_word > LOOKS_WITHOUT_A_WORD
     }
 
-    fn notice_idle(&mut self, using: Option<Using>, home: &Home) {
+    fn notice_idle(&mut self, tree: Option<Tree>, home: &Home) {
+        let (Some(tree), Some(seen)) = (tree, &mut self.process) else {
+            return;
+        };
+        let has_lost_a_child = tree.cpu < seen.cpu;
+        let works = has_lost_a_child || tree.cpu - seen.cpu >= IDLE_CPU;
+        seen.cpu = tree.cpu;
         let was_idle = self.is_idle();
-        let works = using.is_some_and(|using| using.cores >= IDLE_CORES);
         self.looks_idle = if works { 0 } else { self.looks_idle + 1 };
         if self.is_idle() != was_idle {
             let action = if was_idle { "works_again" } else { "idle" };

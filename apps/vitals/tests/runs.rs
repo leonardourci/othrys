@@ -271,6 +271,9 @@ fn what_a_run_uses_now_follows_every_look() {
     computer.look("10:00:20", vec![process(SHELL, 1, 30, 20)]);
     let using = computer.runs.using("build-1").unwrap();
     assert_eq!((using.cores, using.memory_bytes), (0.0, 20 * MEGABYTE));
+    computer.look("10:00:25", vec![process(SHELL, 1, 3, 20)]);
+    computer.look("10:00:27", vec![process(SHELL, 1, 7, 20)]);
+    assert_eq!(computer.runs.using("build-1").unwrap().cores, 2.0);
     computer.tell("10:00:30", end(0), vec![]).unwrap();
     assert!(computer.runs.using("build-1").is_none());
 }
@@ -298,4 +301,19 @@ fn the_last_runs_of_a_name_are_the_newest_three_that_were_measured() {
     };
     assert_eq!(last("2026-12-24"), ["3", "2", "1"]);
     assert_eq!(last("2027-01-08"), [""; 0]);
+}
+
+#[test]
+fn a_run_over_midnight_is_one_of_the_last_runs_and_not_two() {
+    let mut computer = Computer::new();
+    let all = || vec![process(SHELL, 1, 5, 10)];
+    let over_midnight = Told {
+        start: Some(time("00:00:00") - TimeDelta::hours(1)),
+        ..build()
+    };
+    computer.tell("10:00:00", over_midnight, all()).unwrap();
+    computer.tell("10:01:00", end(0), all()).unwrap();
+    let today = time("11:00:00").date_naive();
+    let last = last_named(&computer.home(), "Android build", today);
+    assert_eq!(last.len(), 1);
 }

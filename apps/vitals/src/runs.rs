@@ -111,6 +111,8 @@ struct Meter {
     most_memory: u64,
     #[serde(default)]
     using: Using,
+    #[serde(default)]
+    cpu_at_last_look: Duration,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize)]
@@ -294,6 +296,7 @@ impl Meter {
                 cores: 0.0,
                 memory_bytes: tree.memory_bytes,
             },
+            cpu_at_last_look: tree.cpu,
         }
     }
 
@@ -307,10 +310,12 @@ impl Meter {
             if since >= SHORTEST_FOR_MOST || self.most_cores.is_none() {
                 let cores = used.as_secs_f64() / watched.as_secs_f64();
                 self.most_cores = Some(self.most_cores.map_or(cores, |most| most.max(cores)));
-                self.using.cores = cores;
+                let used = tree.cpu.saturating_sub(self.cpu_at_last_look);
+                self.using.cores = used.as_secs_f64() / watched.as_secs_f64();
             }
         }
         self.looked = now;
+        self.cpu_at_last_look = tree.cpu;
         self.cpu = self.cpu.max(tree.cpu);
         self.looks += 1;
         self.memory_sum += u128::from(tree.memory_bytes);
@@ -404,10 +409,12 @@ fn check_times(
 
 pub fn last_named(home: &Home, name: &str, today: NaiveDate) -> Vec<Run> {
     let oldest = today - DAYS_TO_LOOK_BACK;
+    let mut seen = HashSet::new();
     let days = home.day_files(FOLDER).into_iter().rev();
     days.take_while(|(day, _)| *day >= oldest)
         .flat_map(|(_, file)| lines(&file).into_iter().rev())
         .filter(|run| run.name == name && run.memory.is_some())
+        .filter(|run| seen.insert(run.id.clone()))
         .take(RUNS_TO_LEARN_FROM)
         .collect()
 }
