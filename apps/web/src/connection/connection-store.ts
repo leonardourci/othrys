@@ -37,8 +37,8 @@ import { hasUnfinishedDictation } from '#web-voice/unfinished.ts'
 import { shareUnchangedBranches } from '#web-shared/stable.ts'
 
 const HEARTBEAT_INTERVAL_MS = 3_000
-// A busy server can stop answering for up to six seconds; one unanswered ping is no lost line yet.
-const UNANSWERED_PINGS_LIMIT = 2
+// A busy server stops answering for up to nine seconds, which is no lost line; lower this to 2 once no stop passes one second.
+const UNANSWERED_PINGS_LIMIT = 4
 const RECOVERY_TIMEOUT_MS = 25_000
 const TOKEN_REFRESH_TIMEOUT_MS = 5_000
 const NO_TOKEN_MESSAGE = 'This page has no connection token. Reload to connect.'
