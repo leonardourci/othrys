@@ -296,6 +296,14 @@ export function TaskTitle({
   )
 }
 
+function blockedReason({ text }: { text: string }) {
+  if (hasPendingImage({ text })) {
+    return 'Images are still loading'
+  }
+
+  return descriptionExceedsLimit({ text }) ? DESCRIPTION_LIMIT_MESSAGE : undefined
+}
+
 export function TaskDescription({
   titanId,
   card,
@@ -359,9 +367,7 @@ export function TaskDescription({
     },
     [editing],
   )
-  const blocked = draft === undefined ? undefined
-    : hasPendingImage({ text: draft }) ? 'Images are still loading'
-      : descriptionExceedsLimit({ text: draft }) ? DESCRIPTION_LIMIT_MESSAGE : undefined
+  const blocked = draft === undefined ? undefined : blockedReason({ text: draft })
 
   const close = () => {
     if (draft === undefined) {
