@@ -230,7 +230,6 @@ export function findTitanTurnToResume({
     finishedThrough ?? lastFinishedTurn?.seq ?? 0,
     source ? source.seq - 1 : Infinity,
   )
-  // The queue delivers what still waits there itself, and what the owner stopped or removed needs no answer.
   const notForThisTurn = new Set((state.titanMessages ?? [])
     .filter(message => message.stopped || message.queued && !message.received)
     .map(message => message.id))

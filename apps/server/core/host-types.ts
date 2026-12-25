@@ -169,7 +169,6 @@ export interface Host {
     attempt?: string
     direct?: boolean
     inputId?: string
-    // Refuses the message once a Stop interrupted the agent, instead of starting it again.
     unlessInterrupted?: boolean
   }): Promise<{
     deferred?: boolean

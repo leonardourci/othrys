@@ -11,7 +11,6 @@ beforeAll(async () => {
   othrys = await startOthrys()
 })
 
-// Enough messages that a Stop sent with the first one lands before the last.
 const QUEUED_CRATES = 30
 const COMMAND_ASK = 'Run the inscribe skill now: the owner sent /inscribe-compact'
 

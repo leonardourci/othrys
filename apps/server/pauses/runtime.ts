@@ -678,14 +678,13 @@ export function createPauseControl({
       const work = titan?.interruptedWork
       const interrupted = stoppedByLimit({ card: titan })
       const held = heldByCompaction({ state })
-      const queue = queuedTitanMessages({ state }).map(message => message.id)
-      // Queued messages go in the owner's order, after the ones sent directly.
+      const ownerQueueOrder = queuedTitanMessages({ state }).map(message => message.id)
       const pending = (state.titanMessages ?? []).filter(message => waitsForQuota({ message })
         && !held.has(message.id) && !quotaInputs.has(message.id))
         .toSorted((
           a,
           b,
-        ) => queue.indexOf(a.id) - queue.indexOf(b.id))
+        ) => ownerQueueOrder.indexOf(a.id) - ownerQueueOrder.indexOf(b.id))
       const paused = !mayRun({
         state,
         card: titan,
