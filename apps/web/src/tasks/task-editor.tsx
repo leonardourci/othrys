@@ -9,7 +9,6 @@ import { hasPendingImage } from '#web-chat/draft.ts'
 import { DESCRIPTION_LIMIT_MESSAGE, descriptionExceedsLimit, taskDescription } from './description.ts'
 import type { Command } from '#web-connection/connection.ts'
 
-// What the owner typed; null leaves a field on the card's own text.
 export interface TaskDraft {
   title: string | null
   brief: string | null

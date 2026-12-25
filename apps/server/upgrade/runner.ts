@@ -985,7 +985,6 @@ const startCommitFile = async ({ root }: { root: string }) => resolve(
 function upgradeStart({ startFile }: { startFile: string }): {
   from: string
   stashes: string[]
-  // Set only while tracked changes are being saved: the newest stash before that, or '' for none.
   stashBefore?: string
   mergeTarget?: string
   targetRef?: string

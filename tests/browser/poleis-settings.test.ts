@@ -200,7 +200,6 @@ test(
       { name: /^Remove (claude|codex):test$/ },
     )
     await crosses.nth(1).waitFor()
-    // One step of the page holds both clicks, so no answer can arrive between them.
     await crosses.evaluateAll(({
       0: first,
       1: second,
