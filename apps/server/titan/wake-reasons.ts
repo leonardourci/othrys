@@ -9,6 +9,7 @@ import type { TitanEvent, TitanState } from '#core/model.ts'
 import type { Card, PushedEvent } from '#tasks/model.ts'
 import {
   cardLanding,
+  checksCancelled,
   failedChecks,
   newChangeRequests,
   newlyConflicting,
@@ -18,6 +19,7 @@ import {
 } from '#tasks/delivery/model.ts'
 import { taskDone } from '#tasks/select.ts'
 import { taskMention } from './mentions.ts'
+import { ownerWords } from './owner-words.ts'
 import { doneCheckText } from '#tasks/delivery/done-check-text.ts'
 
 export type WakeKind = 'declared' | 'report' | 'turn ended' | 'checks' | 'comments' | 'conflicts'
@@ -65,7 +67,8 @@ function checksSettled({
   const changed = after.checks !== before?.checks || Boolean(before?.draft) || before?.state !== 'open'
 
   const { checks } = after
-  const finished = ranChecks({ checks }) && pendingChecks({ checks }) === 0
+  const ended = ranChecks({ checks }) && pendingChecks({ checks }) === 0
+  const finished = ended && !checksCancelled({ checks })
 
   return ready && changed && finished
 }
@@ -105,8 +108,16 @@ function slotFree({ state }: { state: TitanState }): WakeReason[] {
   ]
 }
 
+const checksWord = ({ checks }: { checks?: string }) => {
+  if (failedChecks({ checks })) {
+    return 'red'
+  }
+
+  return checksCancelled({ checks }) ? 'cancelled' : 'green'
+}
+
 const checksDetail = ({ link }: { link: Link }) =>
-  `${link.url} ${failedChecks({ checks: link.checks }) ? 'red' : 'green'} (${link.checks})`
+  `${link.url} ${checksWord({ checks: link.checks })} (${link.checks})`
 
 function linkReasons({
   state,
@@ -155,6 +166,9 @@ function linkReasons({
 
   const unwatched = unwatchedPullRequests({ card }).length > 0
   const failed = failedChecks({ checks: after.checks })
+  const failedMore = failed > failedChecks({ checks: before?.checks })
+  const { cancelledRun } = after
+  const runCancelled = cancelledRun !== undefined && cancelledRun !== before?.cancelledRun
   const reasons: WakeReason[] = []
   const othrysMerges = !failed && cardLanding({
     card,
@@ -170,7 +184,7 @@ function linkReasons({
       card: card.id,
       detail: checksDetail({ link: after }),
     })
-  } else if (unwatched && failed > failedChecks({ checks: before?.checks })) {
+  } else if (unwatched && (failedMore || runCancelled)) {
     reasons.push({
       kind: 'checks',
       card: card.id,
@@ -340,6 +354,17 @@ function ordinaryReasons({
           },
         ] : []
     }
+    case 'card.replied':
+      return event.data.answersTitan && event.data.text ? [
+        {
+          kind: 'reply',
+          card: card.id,
+          detail: `the owner answered you on the drawing, the worker has it too: ${clip({
+            text: ownerWords({ text: event.data.text }),
+            size: QUOTE_CHARS,
+          })}`,
+        },
+      ] : []
     case 'task.done-checked':
       return [
         {

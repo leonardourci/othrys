@@ -9,6 +9,7 @@ import { appendOldMessages, markEveryOldMessage } from './setup/old-home.ts'
 import { startOthrys, until, type AgentSession, type Othrys, type Titan } from './setup/othrys.ts'
 import { forgetQuota } from './setup/quota.ts'
 import { editSettings } from './setup/settings-file.ts'
+import { taskFolder } from './setup/task-folder.ts'
 import { workerLine } from './setup/worker-log.ts'
 import { observedStatus } from '#web-tasks/observed-status.ts'
 
@@ -987,7 +988,10 @@ test(
         titan: titan.id,
       }).filter(text => text.includes('Keep this Titan message until the online reset')).length === 1,
     })
-    expect(waits()['claude:test']).toBeUndefined()
+    await until({
+      what: 'the passed wait to be dropped',
+      check: () => !waits()['claude:test'],
+    })
     expect(received({
       harness: 'claude',
       folder,
@@ -1687,14 +1691,14 @@ test(
           ...state,
           eventIds: {},
         },
-      }).text
+      })
     }
 
     await until({
       what: 'the page of the quiet Titan to know the account is out',
       check: () => app.home().scopes[quiet.id]?.state.accountWaits?.['claude:test'],
     })
-    expect(status()).toBe('idle')
+    expect(status().text).toBe('idle')
     await sendCardRefused({
       titan: quiet,
       key: 'idle-here',
@@ -1702,7 +1706,7 @@ test(
     })
     await until({
       what: 'the card to wait once it has work for the account',
-      check: () => status().startsWith('Waiting · claude:test refused the last try, its 5-hour limit is used up'),
+      check: () => status().details.startsWith('claude:test refused the last try, its 5-hour limit is used up'),
     })
     await until({
       what: 'the item naming the card that waits now',
@@ -2979,12 +2983,12 @@ test(
           ...state,
           eventIds: {},
         },
-      }).text
+      }).details
     }
 
     await until({
       what: 'the card to name the account that refused it now',
-      check: () => statusText().startsWith(`Waiting · ${SECOND_ACCOUNT} refused the last try, its 5-hour limit is used up`),
+      check: () => statusText().startsWith(`${SECOND_ACCOUNT} refused the last try, its 5-hour limit is used up`),
     })
     expect(statusText()).toContain('trying again every few minutes')
     expect(nextSessions({
@@ -3397,5 +3401,137 @@ test(
       'rest-one',
       'rest-two',
     ])
+  },
+)
+
+test(
+  'work the owner stopped and resumed while the account was out goes on once the limit ends, every worker of it',
+  async () => {
+    const clock = useFakeClock({
+      now: '2026-12-24T01:00:00Z',
+      dateOnly: true,
+    })
+    const titan = await app.titan()
+    const other = await app.titan()
+    await runTitanOnCodex({ titan })
+    await runTitanOnCodex({ titan: other })
+    const folders: string[] = []
+
+    for (const key of [
+      'stopped-one',
+      'stopped-two',
+    ]) {
+      const held = app.claude.plan({
+        titan: titan.id,
+        match: ({ text }) => text.includes(`Brief for ${key}`),
+        hold: true,
+      })
+      onTestFinished(() => held.release())
+      folders.push((await startWorker({
+        titan,
+        key,
+      })).folder)
+    }
+
+    await titan.owner({ args: ['pause'] })
+    await stoppedByLimit({
+      titan: other,
+      key: 'spends-the-account',
+    })
+    refuse({
+      titan,
+      text: 'continue the work that was stopped',
+    })
+    await titan.owner({ args: ['resume'] })
+    const foldersTakingASecondInput = () => folders.filter(folder => taken({
+      titan: titan.id,
+      folder,
+    }).length > 1)
+    await until({
+      what: 'both workers to wait for the account after the refused try',
+      check: () => {
+        const { cards } = loadTitan({ titanId: titan.id }).state
+        const waiting = Object.values(cards).filter(card => card.interruptedWork?.id.startsWith('quota:'))
+
+        return waiting.length === folders.length
+      },
+    })
+    expect(foldersTakingASecondInput()).toEqual([])
+    await minutesLater({
+      titan,
+      clock,
+      at: '2026-12-24T01:06:00Z',
+    })
+    await until({
+      what: 'both workers to go on',
+      check: () => foldersTakingASecondInput().length === folders.length,
+    })
+  },
+)
+
+test(
+  'a worker\'s report wakes Titan on the agent the owner switched to while the old account is out',
+  async () => {
+    const titan = await app.titan()
+    const other = await app.titan()
+    await send({
+      titan,
+      text: 'Work on the first account',
+    })
+    await titanSettled({ titan })
+    const { worker } = await startWorker({
+      titan,
+      key: 'reports-after-switch',
+      harness: 'codex',
+    })
+    await until({
+      what: 'the worker to finish its launch turns',
+      check: () => worker.answered === worker.received.length,
+    })
+    await stoppedByLimit({
+      titan: other,
+      key: 'uses-up-the-first',
+    })
+    await runTitanOnCodex({ titan })
+    await workerLine({
+      titan,
+      key: 'reports-after-switch',
+      line: 'done: The export is written',
+    })
+    await until({
+      what: 'the report to reach Titan on the other agent',
+      check: () => app.codex.sessions.some(session => session.env.OTHRYS_TITAN === titan.id
+        && session.env.OTHRYS_ACTOR === 'titan'
+        && session.received.some(text => text.includes('The export is written'))),
+    })
+    expect(waits()['claude:test']).toBeDefined()
+  },
+)
+
+test(
+  'a worker its limit stopped is saved as ended, because its account ran out',
+  async () => {
+    const titan = await app.titan()
+    await stoppedByLimit({
+      titan,
+      key: 'cut-by-limit',
+    })
+    const { id } = await titan.task({ key: 'cut-by-limit' })
+    const lastState = () => readFileSync(
+      join(
+        taskFolder({ task: id }),
+        'task.log',
+      ),
+      'utf8',
+    ).trimEnd()
+      .split('\n')
+      .map(line => JSON.parse(line) as { t?: string })
+      .findLast(line => line.t === 'state')
+
+    await expect.poll(lastState).toMatchObject({
+      from: 'running',
+      to: 'ended',
+      why: 'account out',
+    })
   },
 )

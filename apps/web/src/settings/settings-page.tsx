@@ -29,7 +29,7 @@ import { SettingRow, SettingStack, SettingsRows } from '#web-shared/ui/setting-r
 import { usePoleis, useSharedSettings } from './shared-settings.ts'
 import { helperForEveryTitan } from '#web-accounts/save-helper.ts'
 import { ModelsSettings } from '#web-accounts/models-settings.tsx'
-import { TitanPreview, CardTextPreview, CardUpdatesPreview, ChatTextPreview, CodeTextPreview, ConversationPreview, DonePreview, LogDaysPreview, LogLinesPreview, LogSizePreview, ResetPreview, SendMenuPreview, ThemePreview } from './previews.tsx'
+import { TitanPreview, CardTextPreview, ChatTextPreview, CodeTextPreview, ConversationPreview, DonePreview, LogDaysPreview, LogLinesPreview, LogSizePreview, ResetPreview, SendMenuPreview, ThemePreview } from './previews.tsx'
 import { Help, HideDone } from './titan-settings.tsx'
 import { changedIds, resetPatch } from './changed.ts'
 import { AllowedHosts } from './allowed-hosts.tsx'
@@ -53,7 +53,6 @@ export const SETTING_PREVIEWS = new Set([
   'codeFontSize',
   'defaultTitanWidth',
   'resetWidths',
-  'lastMessageOnCards',
   'focusMode',
   'toolDetails',
   'thinkingDetails',
@@ -98,14 +97,7 @@ const SEND_WAY_OPTIONS = SEND_WAYS.map(way => ({
   label: SEND_WAY[way].name,
 }))
 
-type Toggle = 'lastMessageOnCards' | 'focusMode' | 'toolDetails' | 'thinkingDetails'
-
-const CAPTIONS: Record<Toggle, string> = {
-  lastMessageOnCards: 'Show',
-  focusMode: 'On',
-  toolDetails: 'Expanded',
-  thinkingDetails: 'Expanded',
-}
+type Toggle = 'focusMode' | 'toolDetails' | 'thinkingDetails'
 
 const WIDE_SETTING = 'settings-wide min-w-0 px-5 py-4 has-[>.models-settings]:p-0 has-[>.voice-settings]:p-0'
 const FORMS = [
@@ -184,8 +176,6 @@ export function SettingPreview({
       return <TitanPreview state={state} view={view} />
     case 'resetWidths':
       return <ResetPreview state={state} view={view} />
-    case 'lastMessageOnCards':
-      return <CardUpdatesPreview view={view} />
     case 'focusMode':
       return <ConversationPreview view={view} />
     case 'toolDetails':
@@ -317,7 +307,7 @@ export function SettingControl({
     <SettingStack >
       <Switch
         label={entry.label}
-        caption={CAPTIONS[key]}
+        quiet
         checked={view[key]}
         disabled={hidden}
         onChange={({ value }) => save({ patch: { [key]: value } })}
@@ -374,7 +364,6 @@ export function SettingControl({
       )
     case 'resetWidths':
       return <ResetWidths command={command} notify={notify} />
-    case 'lastMessageOnCards':
     case 'focusMode':
     case 'toolDetails':
     case 'thinkingDetails':
@@ -438,7 +427,7 @@ export function SettingControl({
       return (
         <Switch
           label={entry.label}
-          caption="On"
+          quiet
           checked={settings[entry.id]}
           onChange={({ value }) => save({ patch: { [entry.id]: value } })}
         />
@@ -464,7 +453,7 @@ export function SettingControl({
         />
       )
     case 'allowedHosts':
-      return <AllowedHosts settings={settings} save={save} />
+      return <AllowedHosts settings={settings} save={save} connected={connected} />
     case 'models':
       return (
         <ModelsSettings

@@ -1,16 +1,19 @@
 import type { ChildProcess } from 'node:child_process'
 import { EventEmitter } from 'node:events'
-import { readdirSync, readFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { flushLogs } from '#core/diagnostics.ts'
 import { readEvents } from '#core/event-log.ts'
 import { isHeatLine } from '#machines/heat-text.ts'
+import type { Machine } from '#machines/model.ts'
 import { updateProgram } from '#machines/machines.service.ts'
 import { othrysHome } from '#store/paths.ts'
 import { watchAgent } from '#workers/agent-memory.ts'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
+import { removeScratch } from './setup/scratch.ts'
 import { editSettings, savedSettings } from './setup/settings-file.ts'
+import { remoteComputer } from './setup/remote-computer.ts'
 import { fakeTailscale } from './setup/tailscale.ts'
 import { fakeVitals, fakeVitalsProgram } from './setup/vitals.ts'
 import { holdTurn, MINUTE_MS, minutesFrom, workedTask } from './setup/worked-task.ts'
@@ -340,6 +343,100 @@ test(
 )
 
 test(
+  'a question for few rows gets the longest ones and the count of all at each part, and asks the machine only for what is new',
+  async () => {
+    const laptop = await fakeVitals()
+    const titan = await useMachines({
+      here: NOBODY,
+      others: [laptop.address],
+    })
+    const start = '2026-01-05T10:00:00.000Z'
+    const run = ({
+      name,
+      from,
+      to,
+    }: {
+      name: string
+      from: number
+      to: number
+    }) => ({
+      id: name,
+      name,
+      start: minutesFrom({
+        time: start,
+        minutes: from,
+      }),
+      end: minutesFrom({
+        time: start,
+        minutes: to,
+      }),
+    })
+    laptop.keepRuns({
+      runs: [
+        run({
+          name: 'short',
+          from: 0,
+          to: 10,
+        }),
+        run({
+          name: 'long',
+          from: 5,
+          to: 40,
+        }),
+        run({
+          name: 'middle',
+          from: 20,
+          to: 45,
+        }),
+      ],
+    })
+    const read = () => titan.owner({
+      args: [
+        'machines',
+        '--address',
+        laptop.address,
+        '--from',
+        start,
+        '--to',
+        minutesFrom({
+          time: start,
+          minutes: 60,
+        }),
+        '--points',
+        '6',
+        '--ran',
+        '--rows',
+        '2',
+      ],
+    })
+    const {
+      ran,
+      total,
+      running,
+    } = await read()
+
+    expect((ran as RanRow[]).map(row => row.title)).toEqual([
+      'long',
+      'middle',
+    ])
+    expect(total).toBe(3)
+    expect(running.all).toEqual([
+      2,
+      1,
+      2,
+      2,
+      0,
+      0,
+    ])
+
+    laptop.asked.length = 0
+    await read()
+    const asked = laptop.asked.filter(url => url.startsWith('GET /v1/runs'))
+    expect(asked.filter(url => url.includes('2026-01-05'))).toEqual([])
+  },
+)
+
+test(
   'without othrys-vitals this machine still shows its own tasks, and another machine only what it kept itself',
   async () => {
     const laptop = await fakeVitals()
@@ -515,6 +612,98 @@ test(
 
     expect(vitals.asked.filter(url => url.startsWith('GET /v1/runs'))).toEqual([])
     expect(logLines({ operation: 'times.read' }).filter(line => line.count !== undefined && line.at > worked)).toEqual([])
+  },
+)
+
+test(
+  'a missed turn is told as soon as othrys-vitals is back, also before the old days are filled in',
+  async () => {
+    const vitals = await fakeVitals()
+    vitals.keepRuns({ runs: [] })
+    await useMachines({ here: vitals.address })
+    await othrys.restart({
+      calmAfterStartMs: 60 * MINUTE_MS,
+      whileStopped: () => removeScratch({
+        path: join(
+          othrysHome(),
+          'ran',
+        ),
+      }),
+    })
+    const titan = await othrys.titan()
+    vitals.sleep()
+    vitals.asked.length = 0
+    await titan.owner({ args: ['machines'] })
+    const { id } = await workedTask({
+      titan,
+      key: 'missed-early',
+    })
+    await until({
+      what: 'the call that nobody answers',
+      check: () => vitals.asked.includes('POST /v1/runs'),
+    })
+    vitals.wake()
+    await until({
+      what: 'the missed turn in othrys-vitals',
+      check: async () => {
+        await titan.owner({ args: ['machines'] })
+
+        return vitals.keptRuns().some(run => run.ref === id && run.end)
+      },
+    })
+    await othrys.restart()
+  },
+)
+
+test(
+  'a turn that cannot be written to the file of its day is told all the same, and the next start finds it',
+  async () => {
+    const vitals = await fakeVitals()
+    vitals.keepRuns({ runs: [] })
+    const titan = await useMachines({ here: vitals.address })
+
+    const turnOf = async ({ key }: { key: string }) => {
+      const task = await workedTask({
+        titan,
+        key,
+      })
+      await until({
+        what: `the turn of ${key} in othrys-vitals`,
+        check: () => vitals.keptRuns().some(run => run.ref === task.id && run.end),
+      })
+
+      return task
+    }
+
+    const { worked } = await turnOf({ key: 'before-the-full-disk' })
+    const today = join(
+      othrysHome(),
+      'ran',
+      `${worked.slice(
+        0,
+        10,
+      )}.jsonl`,
+    )
+    rmSync(today)
+    mkdirSync(today)
+    await turnOf({ key: 'on-the-full-disk' })
+    rmSync(
+      today,
+      { recursive: true },
+    )
+    const { worked: last } = await turnOf({ key: 'after-the-full-disk' })
+
+    await othrys.restart()
+    vitals.keepRuns({ runs: [] })
+    const { ran } = await titan.owner(ranInTheHourBefore({
+      address: vitals.address,
+      time: last,
+    }))
+    expect((ran as RanRow[]).map(row => row.title)).toEqual(expect.arrayContaining([
+      'Task before-the-full-disk',
+      'Task on-the-full-disk',
+      'Task after-the-full-disk',
+    ]))
   },
 )
 
@@ -773,6 +962,76 @@ test(
           usedBytes: 34_201_269_043,
         },
       },
+    ])
+  },
+)
+
+test(
+  'the machines answer together with their charts and never wait for one that is slow',
+  async () => {
+    const quick = await fakeVitals({ history: 'filled' })
+    const slow = await fakeVitals({ history: 'filled' })
+    const titan = await useMachines({
+      here: quick.address,
+      others: [slow.address],
+    })
+
+    const read = async () => {
+      const { machines } = await titan.owner({
+        args: [
+          'machines',
+          '--last',
+          '1h',
+          '--points',
+          '75',
+        ],
+      })
+
+      return (machines as Machine[]).map(({
+        asking,
+        reading,
+        history,
+      }) => ({
+        asking,
+        answers: reading !== undefined,
+        charts: history !== undefined,
+      }))
+    }
+
+    const complete = {
+      asking: undefined,
+      answers: true,
+      charts: true,
+    }
+    const release = slow.holdHistory()
+    await until({
+      what: 'the quick machine with its chart',
+      check: async () => (await read())[0]!.charts,
+    })
+    expect(await read()).toEqual([
+      complete,
+      {
+        asking: true,
+        answers: true,
+        charts: false,
+      },
+    ])
+
+    const asked = () => slow.asked.filter(url => url.startsWith('GET /v1/history')).length
+    const askedWhileSlow = asked()
+    await read()
+    await read()
+    expect(asked()).toBe(askedWhileSlow)
+
+    release()
+    await until({
+      what: 'the slow machine with its chart',
+      check: async () => (await read())[1]!.charts,
+    })
+    slow.holdHistory()
+    expect(await read()).toEqual([
+      complete,
+      complete,
     ])
   },
 )
@@ -1137,5 +1396,195 @@ test(
     expect(program.installed()).toBeDefined()
     expect(program.calls()).toEqual(['install'])
     expect((await titan.owner({ args: ['machines'] })).machines[0].program).toBeUndefined()
+  },
+)
+
+const installOn = ({
+  address,
+  user,
+}: {
+  address: string
+  user?: string
+}) => ({
+  args: [
+    'machine',
+    '--install',
+    '--address',
+    address,
+    ...(user === undefined ? [] : [
+      '--user',
+      user,
+    ]),
+  ],
+})
+
+const addedMachines = () => savedSettings().global.machines.others
+
+test(
+  'one command installs othrys-vitals over ssh on another computer of the owner, shares it and adds it',
+  async () => {
+    const titan = await useMachines({ here: NOBODY })
+    const homelab = await remoteComputer({ port: othrys.port() })
+
+    const answer = await titan.owner(installOn({ address: homelab.address }))
+    expect(answer).toMatchObject({ installed: true })
+    expect(homelab.program.calls()).toEqual(['install --share'])
+    expect(homelab.lingers()).toEqual(process.platform === 'linux' ? ['enable-linger'] : [])
+    expect(homelab.leftCopy()).toBe(false)
+    expect(homelab.sshCalls().length).toBeGreaterThan(0)
+    expect(homelab.sshCalls().filter(call => !call.includes('BatchMode=yes'))).toEqual([])
+    expect(addedMachines()).toEqual([homelab.address])
+
+    const { machines } = await titan.owner({ args: ['machines'] })
+    expect(machines[1]).toMatchObject({
+      address: homelab.address,
+      reach: 'tailscale',
+      reading: { name: 'studio' },
+    })
+    expect((await titan.owner({
+      args: [
+        'machines',
+        '--find',
+      ],
+    })).found[0].install).toBeUndefined()
+  },
+)
+
+test(
+  'a computer that lets nobody in over ssh gets a line to paste, and is added once that line ran there',
+  async () => {
+    const titan = await useMachines({ here: NOBODY })
+    const homelab = await remoteComputer({ port: othrys.port() })
+    homelab.refuseSsh({ why: 'ssh: connect to host homelab port 22: Connection refused' })
+
+    const {
+      installed,
+      asksUser,
+      line,
+    } = await titan.owner(installOn({ address: homelab.address }))
+    expect({
+      installed,
+      asksUser,
+      line,
+    }).toEqual({
+      installed: false,
+      asksUser: false,
+      line: 'curl -fsS https://studio.tail1234.ts.net/vitals | sh',
+    })
+    expect(addedMachines()).toEqual([])
+
+    await homelab.paste({ line })
+    expect(homelab.program.calls()).toEqual(['install --share'])
+    expect(homelab.leftCopy()).toBe(false)
+    await until({
+      what: 'the machine to be added without anybody looking',
+      check: () => addedMachines().includes(homelab.address),
+    })
+  },
+)
+
+test(
+  'another user name is asked only when ssh refuses this one, and goes to ssh as it is',
+  async () => {
+    const titan = await useMachines({ here: NOBODY })
+    const homelab = await remoteComputer({ port: othrys.port() })
+    homelab.letInOnly({ user: 'nina' })
+
+    expect(await titan.owner(installOn({ address: homelab.address }))).toMatchObject({
+      installed: false,
+      asksUser: true,
+      line: expect.stringContaining('/vitals'),
+    })
+    expect(homelab.program.calls()).toEqual([])
+
+    expect(await titan.owner(installOn({
+      address: homelab.address,
+      user: 'nina',
+    }))).toMatchObject({ installed: true })
+    expect(addedMachines()).toEqual([homelab.address])
+  },
+)
+
+test(
+  'a changed ssh key and a damaged copy stop the install before anything starts there',
+  async () => {
+    const titan = await useMachines({ here: NOBODY })
+    const homelab = await remoteComputer({ port: othrys.port() })
+    homelab.damageCopies()
+    expect(await titan.ownerRefused(installOn({ address: homelab.address }))).toMatchObject({
+      code: 'VITALS_FAILED',
+      error: expect.stringContaining('checksum'),
+    })
+    expect(homelab.leftCopy()).toBe(false)
+
+    homelab.refuseSsh({ why: '@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @\nHost key verification failed.' })
+    expect(await titan.ownerRefused(installOn({ address: homelab.address }))).toMatchObject({ code: 'HOST_KEY_CHANGED' })
+    expect(homelab.program.calls()).toEqual([])
+    expect(addedMachines()).toEqual([])
+  },
+)
+
+test(
+  'ssh is only used for the owner’s own computers, and a user name cannot carry an ssh option',
+  async () => {
+    const titan = await useMachines({ here: NOBODY })
+    const homelab = await remoteComputer({ port: othrys.port() })
+
+    expect(await titan.ownerRefused(installOn({ address: 'https://elsewhere.example:4748' }))).toMatchObject({ code: 'NOT_FOUND' })
+    expect(await titan.ownerRefused({
+      args: [
+        ...installOn({ address: homelab.address }).args,
+        '--user=-oProxyCommand=true',
+      ],
+    })).toMatchObject({ error: expect.stringContaining('--user') })
+    expect(homelab.sshCalls()).toEqual([])
+  },
+)
+
+test(
+  'the address of the pasted line answers PowerShell in its own language, and says when it has no program for a system',
+  async () => {
+    await useMachines({ here: NOBODY })
+    const ask = ({
+      path,
+      agent,
+    }: {
+      path: string
+      agent: string
+    }) => fetch(
+      `http://127.0.0.1:${othrys.port()}${path}`,
+      { headers: { 'user-agent': agent } },
+    )
+    const forWindows = await (await ask({
+      path: '/vitals',
+      agent: 'Mozilla/5.0 (Windows NT 10.0; en-US) WindowsPowerShell/5.1.26100.1',
+    })).text()
+    expect(forWindows).toContain('Invoke-WebRequest')
+    expect(await (await ask({
+      path: '/vitals',
+      agent: 'curl/8.7.1',
+    })).text()).not.toContain('Invoke-WebRequest')
+    expect((await ask({
+      path: '/vitals/linux-riscv64',
+      agent: 'curl/8.7.1',
+    })).status).toBe(404)
+  },
+)
+
+test(
+  'a Windows computer gets the line for PowerShell at once, without trying ssh',
+  async () => {
+    const titan = await useMachines({ here: NOBODY })
+    const laptop = await remoteComputer({
+      port: othrys.port(),
+      name: 'laptop',
+      os: 'windows',
+    })
+
+    expect(await titan.owner(installOn({ address: laptop.address }))).toMatchObject({
+      installed: false,
+      line: 'irm https://studio.tail1234.ts.net/vitals | iex',
+    })
+    expect(laptop.sshCalls()).toEqual([])
   },
 )

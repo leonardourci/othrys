@@ -5,7 +5,7 @@ use crate::{
 };
 use std::{
     env, fs, io,
-    path::PathBuf,
+    path::{Path, PathBuf},
     thread,
     time::{Duration, Instant},
 };
@@ -60,11 +60,25 @@ pub fn install(home: &Home) -> io::Result<String> {
 pub fn uninstall(home: &Home) -> io::Result<String> {
     let program = program(home);
     login::remove(&program)?;
-    home::remove(&program)?;
+    take_away(&program)?;
     Ok(format!(
         "othrys-vitals is stopped and no longer starts by itself. Its history is still in {}.\n",
         home.path("").display()
     ))
+}
+
+fn take_away(program: &Path) -> io::Result<()> {
+    match home::remove(program) {
+        Err(error) if cfg!(windows) && error.kind() == io::ErrorKind::PermissionDenied => {
+            move_to_temp_folder(program)
+        }
+        removed => removed,
+    }
+}
+
+fn move_to_temp_folder(program: &Path) -> io::Result<()> {
+    let name = format!("{}-{}.exe", env!("CARGO_PKG_NAME"), std::process::id());
+    fs::rename(program, env::temp_dir().join(name))
 }
 
 pub fn answers() -> bool {

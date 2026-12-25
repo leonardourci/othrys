@@ -6,7 +6,7 @@ import { brotliCompress, constants } from 'node:zlib'
 import { join, normalize, extname } from 'node:path'
 import { MAX_BODY, WEB_ROOT, MIME } from './server-transport.ts'
 import { TitanError } from '#store/errors.ts'
-import { localToken, titanIdentity } from './server-state.ts'
+import { writtenHomeNames, localToken, titanIdentity } from './server-state.ts'
 import { runningVersion } from '#cli/version.ts'
 
 export function readBytes({
@@ -274,13 +274,15 @@ export function serveStatic({
         )
         const html = raw.replace(
           '</head>',
-          `<base href="${page.base}" />\n<meta name="othrys-token" content="${page.token}" />\n<meta name="othrys-build" content="${buildOf({ html: raw })}" />\n<meta name="othrys-version" content="${runningVersion.label}" />\n<meta name="othrys-titan" content="${page.identity}" />\n<meta name="othrys-installation" content="${titanIdentity({ titanId: '' })}" />\n</head>`,
+          `<base href="${page.base}" />\n<meta name="othrys-token" content="${page.token}" />\n<meta name="othrys-home" content="${writtenHomeNames()}" />\n<meta name="othrys-build" content="${buildOf({ html: raw })}" />\n<meta name="othrys-version" content="${runningVersion.label}" />\n<meta name="othrys-titan" content="${page.identity}" />\n<meta name="othrys-installation" content="${titanIdentity({ titanId: '' })}" />\n</head>`,
         )
         res.writeHead(
           200,
           {
             'content-type': MIME['.html'],
             'cache-control': 'no-store',
+            // A drawing's frame can never leave Othrys for another site.
+            'content-security-policy': "frame-src 'self'",
           },
         ).end(html)
 

@@ -1,17 +1,23 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
+import { logsDir } from '#core/diagnostics.ts'
+import { logDay } from '#core/log-line.ts'
 import { loadTitan } from '#core/store.ts'
+import { logFiles } from '#diagnostics/log-files.ts'
+import { hideDone } from '#tasks/retention.ts'
 import { othrysHome } from '#store/paths.ts'
 import { settingsChangesPath, settingsPath, updateSettingsFile } from '#settings/file.ts'
 import type { Polis } from '#poleis/poleis.service.ts'
 import { schemaText } from '#settings/schema-file.ts'
 import type { SettingsText } from '#settings/text.ts'
 import { readMemory, saveMemory } from '#memory/files.ts'
+import { useFakeClock } from './setup/clock.ts'
 import { operation, parsed, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { appendOldCardProject, appendOldProject, appendOldView } from './setup/old-home.ts'
 import { editSettings, savedSettings } from './setup/settings-file.ts'
 
+const DAY_MS = 24 * 60 * 60_000
 let othrys: Othrys
 
 beforeAll(async () => {
@@ -301,6 +307,38 @@ test(
 )
 
 test(
+  'a settings.json that still holds a setting Othrys no longer has keeps loading, and the next save drops it',
+  async () => {
+    const titan = await othrys.titan()
+    editSettings({
+      change: ({ document }) => {
+        Object.assign(
+          document.global,
+          {
+            lastMessageOnCards: false,
+            theme: 'dark',
+          },
+        )
+      },
+    })
+    await until({
+      what: 'the edit to reach the page',
+      check: () => othrys.home().settings.settings.theme === 'dark',
+    })
+    await titan.owner({
+      args: [
+        'titan',
+        'set',
+        '--name',
+        'Saved again',
+      ],
+    })
+    expect(savedSettings().global).toMatchObject({ theme: 'dark' })
+    expect(savedSettings().global).not.toHaveProperty('lastMessageOnCards')
+  },
+)
+
+test(
   'a start that cannot read settings.json says where it is wrong, starts no agent and goes on by itself once the file is right',
   async () => {
     const stopped = await othrys.titan()
@@ -429,6 +467,75 @@ test(
       ],
     })).toMatchObject({ mayRun: false })
     expect(changeLines()).toHaveLength(recorded)
+  },
+)
+
+test(
+  'a start that cannot read settings.json hides no finished task and deletes no log for its age',
+  async () => {
+    const titan = await othrys.titan()
+    editSettings({
+      change: ({ document }) => {
+        document.global.doneAfterHours = 'off'
+        document.global.logDays = 365
+      },
+    })
+    const saved = statSync(settingsPath()).mtimeMs
+    const oldDay = logDay({ at: new Date(saved - 30 * DAY_MS).toISOString() })
+    useFakeClock({
+      now: '2026-01-05T10:00:00Z',
+      dateOnly: true,
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Finished long ago',
+        '--key',
+        'finished',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'outcome',
+        'finished',
+        'done',
+      ],
+    })
+    vi.useRealTimers()
+    const right = readFileSync(
+      settingsPath(),
+      'utf8',
+    )
+    onTestFinished(() => writeFileSync(
+      settingsPath(),
+      right,
+    ))
+    await othrys.restart({
+      restored: titan,
+      whileStopped: () => {
+        writeFileSync(
+          join(
+            logsDir(),
+            `${oldDay}.jsonl`,
+          ),
+          '{}\n',
+        )
+        writeFileSync(
+          settingsPath(),
+          right.replace(
+            ',\n',
+            '\n',
+          ),
+        )
+      },
+    })
+
+    expect(await hideDone({ titanId: titan.id })).toBe(0)
+    expect((await titan.task({ key: 'finished' })).hidden).toBeFalsy()
+    expect(logFiles().map(file => file.day)).toContain(oldDay)
   },
 )
 

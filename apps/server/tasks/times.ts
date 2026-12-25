@@ -1,15 +1,15 @@
-import { setImmediate } from 'node:timers/promises'
+import { setTimeout as sleep } from 'node:timers/promises'
 import type { Output } from '#core/cli-support.ts'
 import { log } from '#core/diagnostics.ts'
 import { nativeHome } from '#core/native-home.ts'
 import { requestInvocation } from '#core/request-context.ts'
 import { loadTitan } from '#core/store.ts'
 import { TitanError } from '#store/errors.ts'
-import { LOADING_YIELD_MS } from '#store/loading.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { neverStarted } from './card-status.ts'
 import type { Card } from './model.ts'
 import { findCard } from './push-rules.ts'
+import { forgetDays, markFilled, pointerOf, savedStretches, saveStretches, turnsMayBeMissingFrom, type Period as MsPeriod, type Stretch } from './ran-days.ts'
 import { NOT_STARTED, RUNNING, type SavedStatus } from './state-changes.ts'
 import { taskTimes, type TaskTimes, type TimeChange, type TimeCommand } from './times-file.ts'
 
@@ -17,6 +17,9 @@ const LONGEST_COMMANDS = 10
 const SECOND_MS = 1000
 const MINUTE_SECONDS = 60
 const HOUR_MINUTES = 60
+const LOOK_AGAIN_MS = 250
+const PAUSE_BETWEEN_STEPS_MS = 25
+const STRETCHES_IN_A_STEP = 500
 const PARTIAL = 'This time is from before state lines: it shows only turns and outcomes, without needs you, pauses or reasons.'
 
 interface Period {
@@ -182,124 +185,302 @@ function timesOf({
   })
 }
 
-function mayHaveRun({
-  card,
-  status,
-  period,
-}: {
+interface Subject {
+  titan: string
+  titanDir: string
   card: Card
-  status?: SavedStatus
-  period: Period
-}): boolean {
-  if (neverStarted({ card }) || (card.createdAt && card.createdAt >= period.to)) {
-    return false
-  }
-
-  const running = status?.state === RUNNING || card.sessionActivity === 'working'
-  const lastChange = [
-    status?.at,
-    card.turnEndedAt,
-  ].filter(at => at !== undefined).sort()
-    .at(-1)
-
-  return running || !lastChange || lastChange >= period.from
 }
 
-export async function ranBetween({
-  period,
-  now,
-}: {
-  period: Period
-  now: string
-}): Promise<RanBetween> {
-  const started = performance.now()
+function* readableCards(): Generator<Subject> {
   const { files } = nativeHome()
-  const titans = files.titans()
-  const unreadable = titans.filter(titan => files.segments({ titan })?.issue)
-  const tasks: TaskRow[] = []
-  const commands: RanBetween['commands'] = []
-  let nextYield = performance.now() + LOADING_YIELD_MS
-  let filesRead = 0
-  let bytes = 0
 
-  for (const titan of titans.filter(titan => !unreadable.includes(titan))) {
+  for (const titan of files.titans().filter(id => !files.segments({ titan: id })?.issue)) {
     const {
       dir,
       state,
     } = loadTitan({ titanId: titan })
 
     for (const card of Object.values(state.cards)) {
-      const ofTitan = card.id === TITAN_CARD
       const saved = files.saved({
         titan,
-        task: ofTitan ? undefined : card.id,
-      })
-      const readable = saved && !saved.issue
-
-      if (!readable || !mayHaveRun({
-        card,
-        status: saved.value?.status,
-        period,
-      })) {
-        continue
-      }
-
-      if (performance.now() >= nextYield) {
-        await setImmediate()
-        nextYield = performance.now() + LOADING_YIELD_MS
-      }
-
-      const times = await timesOf({
-        titan,
-        titanDir: dir,
-        task: card.id,
-        from: period.from,
-      })
-      filesRead += 1
-      bytes += times.bytes
-      const spans = spansWithin({
-        changes: times.changes,
-        period,
-        now,
-      }).filter(span => span.state === RUNNING)
-
-      if (!spans.length) {
-        continue
-      }
-
-      tasks.push({
-        task: card.id,
-        title: ofTitan ? `Titan ${titan}` : card.title,
-        titan,
-        project: card.project,
-        ms: spans.reduce(
-          (
-            sum,
-            span,
-          ) => sum + span.ms,
-          0,
-        ),
-        spans,
+        task: card.id === TITAN_CARD ? undefined : card.id,
       })
 
-      for (const command of commandsWithin({
-        commands: times.commands,
-        period,
-      })) {
-        commands.push({
-          ...command,
-          task: card.id,
-        })
+      if (saved && !saved.issue && !neverStarted({ card })) {
+        yield {
+          titan,
+          titanDir: dir,
+          card,
+        }
       }
     }
   }
+}
 
+function changedAfter({
+  subject: {
+    titan,
+    card,
+  },
+  at,
+}: {
+  subject: Subject
+  at: number
+}): boolean {
+  const changes = [
+    savedStatus({
+      titan,
+      task: card.id,
+    })?.at,
+    card.turnEndedAt,
+  ].filter(change => change !== undefined)
+
+  return !changes.length || changes.some(change => Date.parse(change) > at)
+}
+
+const finishedStretches = ({
+  titan,
+  task,
+  changes,
+  now,
+}: {
+  titan: string
+  task: string
+  changes: TimeChange[]
+  now: string
+}): Stretch[] => spansWithin({
+  changes,
+  period: {},
+  now,
+}).filter(span => span.state === RUNNING && !span.open)
+  .map(span => ({
+    titan,
+    task,
+    from: Date.parse(span.from),
+    to: Date.parse(span.to),
+  }))
+
+let firstFilling: Promise<void> | undefined
+
+export const daysFilled = () => firstFilling ?? Promise.resolve()
+
+let somebodyWaits = false
+
+const nextStep = () => sleep(somebodyWaits ? 0 : PAUSE_BETWEEN_STEPS_MS)
+
+async function fillDays({
+  missingFrom,
+  stopped,
+}: {
+  missingFrom?: number
+  stopped(): boolean
+}): Promise<void> {
+  const started = performance.now()
+  let count = 0
+
+  for (const subject of readableCards()) {
+    if (missingFrom !== undefined && !changedAfter({
+      subject,
+      at: missingFrom,
+    })) {
+      continue
+    }
+
+    await nextStep()
+
+    if (stopped()) {
+      return
+    }
+
+    const {
+      titan,
+      titanDir,
+      card: { id: task },
+    } = subject
+    const { changes } = await timesOf({
+      titan,
+      titanDir,
+      task,
+      from: missingFrom === undefined ? undefined : new Date(missingFrom).toISOString(),
+    })
+    const stretches = finishedStretches({
+      titan,
+      task,
+      changes,
+      now: new Date().toISOString(),
+    }).filter(({ to }) => to > (missingFrom ?? 0))
+
+    for (let first = 0; first < stretches.length; first += STRETCHES_IN_A_STEP) {
+      await nextStep()
+      saveStretches({
+        stretches: stretches.slice(
+          first,
+          first + STRETCHES_IN_A_STEP,
+        ),
+      })
+    }
+
+    count += 1
+  }
+
+  markFilled()
   log({
-    operation: 'times.read',
-    count: filesRead,
-    bytes,
+    operation: 'ran.fill',
+    count,
     ms: performance.now() - started,
   })
+}
+
+export function fillRanDays({
+  startOver,
+  calmMs,
+  stopped,
+}: {
+  startOver: Promise<void>
+  calmMs: number
+  stopped(): boolean
+}): void {
+  forgetDays()
+  somebodyWaits = false
+  const missingFrom = turnsMayBeMissingFrom()
+
+  const calm = async () => {
+    const until = Date.now() + calmMs
+
+    while (!somebodyWaits && !stopped() && Date.now() < until) {
+      await sleep(LOOK_AGAIN_MS)
+    }
+  }
+
+  const filled = startOver.then(calm).then(() => fillDays({
+    missingFrom,
+    stopped,
+  }))
+    .catch(error => log({
+      level: 'error',
+      operation: 'ran.fill',
+      error,
+    }))
+  firstFilling = missingFrom === undefined ? filled : undefined
+}
+
+function runningNow({ now }: { now: number }): (Stretch & { open: true })[] {
+  return [...readableCards()].flatMap(({
+    titan,
+    card: { id: task },
+  }) => {
+    const status = savedStatus({
+      titan,
+      task,
+    })
+
+    return status?.state === RUNNING ? [
+      {
+        titan,
+        task,
+        from: Date.parse(status.at),
+        to: now,
+        open: true as const,
+      },
+    ] : []
+  })
+}
+
+export type RanStretch = Stretch & { open?: true }
+
+export function stretchesSaved({ period }: { period: MsPeriod }): RanStretch[] {
+  const started = performance.now()
+  const stretches = [
+    ...savedStretches({ period }),
+    ...runningNow({ now: Date.now() }).filter(({ from }) => from < period.to),
+  ]
+  log({
+    operation: 'times.read',
+    count: stretches.length,
+    ms: performance.now() - started,
+  })
+
+  return stretches
+}
+
+export async function stretchesBetween({ period }: { period: MsPeriod }): Promise<RanStretch[]> {
+  if (firstFilling) {
+    somebodyWaits = true
+    await firstFilling
+  }
+
+  return stretchesSaved({ period })
+}
+
+async function ranBetween({
+  period,
+  now,
+}: {
+  period: Period
+  now: string
+}): Promise<RanBetween> {
+  const { files } = nativeHome()
+  const unreadable = files.titans().filter(titan => files.segments({ titan })?.issue)
+  const ran = await stretchesBetween({
+    period: {
+      from: Date.parse(period.from),
+      to: Date.parse(period.to),
+    },
+  })
+  const pointers = new Set(ran.map(pointerOf))
+  const tasks: TaskRow[] = []
+  const commands: RanBetween['commands'] = []
+
+  for (const {
+    titan,
+    titanDir,
+    card,
+  } of readableCards()) {
+    const pointer = pointerOf({
+      titan,
+      task: card.id,
+    })
+
+    if (!pointers.has(pointer)) {
+      continue
+    }
+
+    const times = await timesOf({
+      titan,
+      titanDir,
+      task: card.id,
+      from: period.from,
+    })
+    const spans = spansWithin({
+      changes: times.changes,
+      period,
+      now,
+    }).filter(span => span.state === RUNNING)
+    tasks.push({
+      task: card.id,
+      title: card.id === TITAN_CARD ? `Titan ${titan}` : card.title,
+      titan,
+      project: card.project,
+      ms: spans.reduce(
+        (
+          sum,
+          span,
+        ) => sum + span.ms,
+        0,
+      ),
+      spans,
+    })
+
+    for (const command of commandsWithin({
+      commands: times.commands,
+      period,
+    })) {
+      commands.push({
+        ...command,
+        task: card.id,
+      })
+    }
+  }
 
   return {
     ...period,

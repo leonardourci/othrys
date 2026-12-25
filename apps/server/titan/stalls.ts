@@ -18,7 +18,7 @@ import type { WakeReason } from './wake-reasons.ts'
 import { agentActivity, REFUSED_TURN } from '#workers/activity.ts'
 import { readSettings, titanHidden } from '#settings/store.ts'
 import { taskDone } from '#tasks/select.ts'
-import { failedChecks, pendingChecks, ranChecks, readyForReview } from '#tasks/delivery/model.ts'
+import { checksGreen, pendingChecks, readyForReview } from '#tasks/delivery/model.ts'
 import { currentWorkerLine, owesReport } from '#workers/final-report.ts'
 import { isParked } from '#tasks/card-status.ts'
 import { WAIT_RECHECK_MS, declaredWaitDeadline, waitingOnOwner, waitClockText } from '#tasks/worker-wait.ts'
@@ -445,9 +445,7 @@ export function createStallChecks({
     const openPullRequests = card.links.filter(link =>
       link.kind === 'github_pr' && link.state === 'open')
     const allOpenPullRequestsReady = openPullRequests.length > 0 && openPullRequests.every(link =>
-      readyForReview({ link })
-      && ranChecks({ checks: link.checks }) && failedChecks({ checks: link.checks }) === 0
-      && pendingChecks({ checks: link.checks }) === 0)
+      readyForReview({ link }) && checksGreen({ checks: link.checks }))
 
     if (allOpenPullRequestsReady) {
       return []

@@ -10,7 +10,11 @@ import { TitanError } from '#store/errors.ts'
 import { builtFile } from '#store/installation.ts'
 import type { MachineProgram } from './model.ts'
 
-const PROGRAM = process.platform === 'win32' ? 'othrys-vitals.exe' : 'othrys-vitals'
+const OWN_PLATFORM = `${process.platform}-${process.arch}`
+
+const programName = ({ platform }: { platform: string }) =>
+  platform.startsWith('win32') ? 'othrys-vitals.exe' : 'othrys-vitals'
+
 const PROGRAM_TIMEOUT_MS = 45_000
 const REFUSAL_LENGTH = 200
 
@@ -20,24 +24,26 @@ const installedProgram = () => join(
     '.othrys-vitals',
   ),
   'bin',
-  PROGRAM,
+  programName({ platform: OWN_PLATFORM }),
 )
 
-function ownProgram(): string | undefined {
+export function programFor({ platform }: { platform: string }): string | undefined {
   const chosen = process.env.OTHRYS_VITALS_PROGRAM
 
-  if (chosen !== undefined) {
+  if (chosen !== undefined && platform === OWN_PLATFORM) {
     return existsSync(chosen) ? chosen : undefined
   }
 
   return builtFile({
     path: [
       'vitals',
-      `${process.platform}-${process.arch}`,
-      PROGRAM,
+      platform,
+      programName({ platform }),
     ],
   })
 }
+
+const ownProgram = () => programFor({ platform: OWN_PLATFORM })
 
 const managed = () => readSettings().settings.machines.here === ''
 

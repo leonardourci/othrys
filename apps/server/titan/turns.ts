@@ -1,5 +1,5 @@
 import { mayRun, runBlocker, waitsForQuota } from '#pauses/gate.ts'
-import { endAccountTry, tryAccount } from '#workers/account-waits.ts'
+import { accountOut, endAccountTry, tryAccount } from '#workers/account-waits.ts'
 import { recordContext } from './file-context.ts'
 import { projectsFor } from '#projects/read.ts'
 
@@ -576,10 +576,19 @@ export function createTitanTurns({
       return Promise.resolve({ state: 'cancelled' })
     }
 
-    const keepsLastAgent = !ownerActor({ actor }) && !startsFromSummary({ state: queuedState })
+    const mayKeepLastAgent = !ownerActor({ actor }) && !startsFromSummary({ state: queuedState })
+    const lastAgent = mayKeepLastAgent && queuedState.titanAgent ? withAccount({
+      state: queuedState,
+      agent: queuedState.titanAgent,
+    }) : undefined
+    const lastAgentIsOut = lastAgent?.account !== undefined && accountOut({
+      account: lastAgent.account,
+      model: lastAgent.model,
+    })
+    const keptAgent = lastAgentIsOut ? undefined : lastAgent
     const chosenAgent = withAccount({
       state: queuedState,
-      agent: selected ?? (keepsLastAgent ? queuedState.titanAgent : undefined) ?? titanCandidate({
+      agent: selected ?? keptAgent ?? titanCandidate({
         state: queuedState,
         dispatch: effectiveDispatch().dispatch,
       }),
@@ -1419,6 +1428,8 @@ export function createTitanTurns({
       reportsInTurn.clear()
 
       if (contextPresented.size > 0) {
+        const seenOnce = new Set((writer.state.contextNotes ?? [])
+          .flatMap(note => contextPresented.has(note.id) && note.deliveries === 1 ? [note.id] : []))
         applyDecision({
           writer,
           decision: titanEvent({
@@ -1439,6 +1450,20 @@ export function createTitanTurns({
           }),
         })
         contextPresented.clear()
+
+        for (const note of writer.state.contextNotes ?? []) {
+          const countsAsMissed = !note.checkOnce && !note.quotaAccount
+          const missedNow = note.deliveries === 2 && seenOnce.has(note.id)
+
+          if (note.task && countsAsMissed && missedNow) {
+            log({
+              level: 'warn',
+              operation: 'titan.update-missed',
+              titanId,
+              taskId: note.task,
+            })
+          }
+        }
       }
 
       const batches = [...helperBatchesPresented]

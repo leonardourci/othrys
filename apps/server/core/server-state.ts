@@ -1,3 +1,4 @@
+import { homedir } from 'node:os'
 import { canonical } from '#store/paths.ts'
 import { sqlite } from '#store/sqlite.ts'
 import { ensureHomeFormat } from '#store/home-format.ts'
@@ -229,6 +230,17 @@ export async function askHost({
   }
 
   return ask({ body })
+}
+
+export function writtenHomeNames(): string {
+  const home = othrysHome()
+  const owner = homedir()
+  const names = home.startsWith(`${owner}/`) ? [
+    home,
+    `~${home.slice(owner.length)}`,
+  ] : [home]
+
+  return names.map(encodeURIComponent).join(' ')
 }
 
 export function titanIdentity({ titanId }: { titanId: string }): string {
