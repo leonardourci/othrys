@@ -45,7 +45,7 @@ description: Coding conventions for Othrys code that AGENTS.md and ESLint do not
 
 ## Provider boundaries
 
-- Provider-specific usage formats and names belong in that provider's adapter, with display metadata in `apps/server/workers/providers.ts`. Live readings and transcript parsing go through the shared provider interface. Server consumers and UI use the neutral usage shape and shared mapping in `apps/server/workers/usage.ts`; neither interprets raw provider fields. Both usage surfaces render `apps/web/src/workers/usage.tsx` without provider branches or token counting.
+- Provider-specific usage formats and names belong in that provider's adapter, with display metadata in `apps/server/workers/providers.ts`. Live readings and transcript parsing go through the shared provider interface. Server consumers and UI use the neutral usage shape and shared mapping in `apps/server/workers/usage.ts`; neither interprets raw provider fields. Both usage surfaces render `apps/web/src/accounts/usage.tsx` without provider branches or token counting.
 
 ## Changes
 

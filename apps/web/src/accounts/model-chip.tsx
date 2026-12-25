@@ -6,7 +6,7 @@ import { Button } from '#web-shared/ui/controls.tsx'
 import { Chip, ChipTrigger } from '#web-shared/ui/chip.tsx'
 import { Popover } from '#web-shared/ui/popover.tsx'
 import { Tooltip } from '#web-shared/ui/tooltip.tsx'
-import { providerFor } from '#web-workers/account-model-picker.tsx'
+import { providerFor } from './account-model-picker.tsx'
 import { LevelBars } from './level-bars.tsx'
 
 const PROVIDER_SHORT: Record<Harness, string> = {

@@ -29,6 +29,7 @@ import { randomUUID, timingSafeEqual } from 'node:crypto'
 import { basename, dirname, join } from 'node:path'
 import { mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { WebSocketServer } from 'ws'
+import { constants } from 'node:zlib'
 import { createSocketOutbox, MAX_SOCKET_BYTES } from './socket-outbox.ts'
 import { createSocketHistory, type SocketCursor, type SocketFrame } from './socket-history.ts'
 import { pageChanges, type HomeMessage, type HomePage, type PageChanges } from './socket-state.ts'
@@ -68,6 +69,7 @@ import { splitArchive } from '#memory/archive.ts'
 import { onMemoryChange, watchMemory } from '#memory/watch.ts'
 
 const COMMAND_RESTORE_TIMEOUT_MS = 60_000
+const SOCKET_DEFLATE_MIN_BYTES = 1024
 const HEAT_CHECK_MS = 30_000
 
 // A page's open cards as page command arguments, from its subscribe message or its socket URL.
@@ -271,6 +273,11 @@ export async function startServer({
   const wss = new WebSocketServer({
     noServer: true,
     maxPayload: MAX_MESSAGE_BYTES,
+    perMessageDeflate: {
+      serverNoContextTakeover: true,
+      threshold: SOCKET_DEFLATE_MIN_BYTES,
+      zlibDeflateOptions: { level: constants.Z_BEST_SPEED },
+    },
   })
   let importing = true
   const startingTitans = new Set([

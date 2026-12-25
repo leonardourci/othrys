@@ -3,9 +3,9 @@ import type { Candidate } from '#workers/dispatch-config.ts'
 import type { DispatchDocument } from '#workers/dispatch-check.ts'
 import { levelSetting, type LevelName } from '#workers/levels.ts'
 import { CommandFailure } from '#web-shared/pending-intents.ts'
-import { useStarts } from '#web-workers/dispatch-resource.ts'
+import { useStarts } from './dispatch-resource.ts'
 import { startsNow } from './starts-now.ts'
-import { showingAfter, useDispatchDocument, useTitanDispatch } from '#web-workers/heads-dispatch.ts'
+import { showingAfter, useDispatchDocument, useTitanDispatch } from './heads-dispatch.ts'
 
 export const levelIn = ({
   document,

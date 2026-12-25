@@ -23,7 +23,7 @@ import { TitanChat } from '#web-chat/titan-chat.tsx'
 import { TitanLabel, type TitanIdentity } from '#web-titan/titan-title.tsx'
 import { storageKey } from '#web-chat/outbox.ts'
 import { Oracle } from '#web-oracle/oracle.tsx'
-import { helperForEveryTitan } from '#web-models/save-helper.ts'
+import { helperForEveryTitan } from '#web-accounts/save-helper.ts'
 import { ProjectPauseControl, StopEverythingButton, StopEverythingRow, useStopEverything } from '#web-pauses/pause-control.tsx'
 import { workspaceSearch } from '#web-oracle/workspaces.ts'
 import { focusElement } from '#web-shared/ui/focus.ts'
@@ -1272,7 +1272,7 @@ export function TitanView({
             document.body,
           )}
           <div className="contents max-phone:sticky max-phone:left-0 max-phone:flex max-phone:w-screen max-phone:flex-col max-phone:gap-2 max-phone:empty:hidden">
-            {!starting && (loading || !loaded || titan.offline) && (
+            {!starting && (!loaded || titan.offline) && (
               <StatusMessage role="status">
                 {titan.offline && 'Connection lost. Reconnecting automatically.'}
                 {!titan.offline && <>{titan.creating ? 'Creating Titan' : <>Loading {opening ? <TitanLabel name={opening.name} icon={opening.icon} size={ICON_SIZE.inline} /> : 'Titan'}</>}…</>}
