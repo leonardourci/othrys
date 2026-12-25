@@ -83,10 +83,12 @@ export function runForClient<T>({
     }
   }
 
-  env.OTHRYS_ACTOR = trueHelper({
-    actor: env.OTHRYS_ACTOR,
-    env,
-  })
+  if (env.OTHRYS_ACTOR !== undefined) {
+    env.OTHRYS_ACTOR = trueHelper({
+      actor: env.OTHRYS_ACTOR,
+      env,
+    })
+  }
 
   return current.run(
     {
