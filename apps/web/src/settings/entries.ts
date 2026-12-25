@@ -1,5 +1,5 @@
 import { tokens } from '#oracle/query.ts'
-import { foldText, placeInText, textWords, type TextWord } from '#titan/text-matches.ts'
+import { foldKeepingLength, placeInText, textWords, type TextWord } from '#titan/text-matches.ts'
 import { GLOBAL_SCHEMA, SETTINGS_SCHEMA, TITAN_SCHEMA, type SettingSchema } from '#settings/schema.ts'
 import type { PageNote } from '#settings/page-notes.ts'
 
@@ -95,7 +95,7 @@ const directText = ({ entry }: { entry: SettingEntry }) => [
 
 const SEARCHED = SETTINGS_ENTRIES.map(entry => ({
   entry,
-  folded: foldText({ text: directText({ entry }) }),
+  folded: foldKeepingLength({ text: directText({ entry }) }),
 }))
 
 const entriesWith = ({ word }: { word: TextWord }) => new Set(SEARCHED
