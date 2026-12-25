@@ -76,7 +76,7 @@ export function CardPanel({
   className = '',
   ...props
 }: ComponentProps<'div'>) {
-  return <div {...props} role="tabpanel" className={`card-panel flex min-h-0 min-w-0 flex-1 flex-col gap-2.25 overflow-auto [&>.detail]:flex-none [&>.detail]:overflow-visible [&[hidden]]:hidden ${className}`} />
+  return <div {...props} role="tabpanel" className={`card-panel -mx-2.25 flex min-h-0 min-w-0 flex-1 flex-col gap-2.25 overflow-auto px-2.25 [&>.detail]:flex-none [&>.detail]:overflow-visible [&[hidden]]:hidden ${className}`} />
 }
 
 export function CardSection({
