@@ -14,6 +14,12 @@ const REPORT_CHARS = 2000
 const OUTCOME_CHARS = 600
 const ROUTINE_TURN_CHARS = 2000
 const UPDATES_TURN_CHARS = 3000
+const BRIEF_UPDATE_CHARS = 120
+const WORKER_REPORT_KINDS: WakeReason['kind'][] = [
+  'report',
+  'declared',
+  'reply',
+]
 
 export interface ContextNote {
   topic?: string
@@ -328,13 +334,20 @@ const escaped = ({ text }: { text: string }) => text.replace(
 function noteLine({
   note,
   state,
+  brief = false,
 }: {
   note: ContextNote
   state: TitanState
+  brief?: boolean
 }): string {
   if (!note.report) {
     return `- ${line({ text: escaped({ text: note.text }) })}`
   }
+
+  const briefText = line({
+    text: note.text,
+    limit: BRIEF_UPDATE_CHARS,
+  })
 
   const status = contextReportStatus({
     note,
@@ -353,7 +366,11 @@ function noteLine({
       limit: OUTCOME_CHARS,
     }) : note.text
 
-    return `${record} ${mention} [${status}]: ${escaped({ text: summary })}`
+    return `${record} ${mention} [${status}]: ${escaped({ text: brief ? briefText : summary })}`
+  }
+
+  if (brief) {
+    return `${record} ${note.task ?? 'no task'} [${status}]: ${escaped({ text: briefText })}`
   }
 
   const from = note.from ? ` (from ${note.from})` : ''
@@ -362,42 +379,54 @@ function noteLine({
   return `${record} ${note.task ?? 'no task'} [${status}]: ${escaped({ text: note.text })}${from}${source}`
 }
 
-export function turnNotes({
-  notes,
-  state,
-}: {
-  notes: ContextNote[]
-  state: TitanState
-}): {
+export interface TurnNotes {
   updates: ContextNote[]
+  inFull: Set<string>
   context: ContextNote[]
   routine: ContextNote[]
   held: number
-} {
+}
+
+export function turnNotes({
+  notes,
+  state,
+  read,
+}: {
+  notes: ContextNote[]
+  state: TitanState
+  read: ReadonlySet<string>
+}): TurnNotes {
   const listable = notes.filter(note => isUpdate({ note }) && contextReportStatus({
     note,
     state,
   }) !== 'helper handling')
   const due = listable.filter(note => wakeItemDue({note}))
-  const ordered = [
+  const updates = [
     ...due.filter(note=>!note.shown),
     ...due.filter(note=>note.shown),
     ...listable.filter(note=>!wakeItemDue({note})),
   ]
-  const updates: ContextNote[] = []
+  const alarms = listable.filter(note => note.wake && !WORKER_REPORT_KINDS.includes(note.wake.kind))
+  const reports = listable.filter(note => !alarms.includes(note))
+  const newestUnread = reports.filter(note => !read.has(note.id)).toSorted((
+    a,
+    b,
+  ) => b.seq - a.seq)
+  const inFull = new Set(alarms.map(note => note.id))
   let used = 0
 
-  for (const note of ordered) {
-    used += noteLine({
+  for (const note of newestUnread) {
+    const { length } = noteLine({
       note,
       state,
-    }).length
+    })
 
-    if (updates.length && used > UPDATES_TURN_CHARS) {
+    if (used && used + length > UPDATES_TURN_CHARS) {
       break
     }
 
-    updates.push(note)
+    used += length
+    inFull.add(note.id)
   }
 
   const routine = notes.filter(note => note.routine)
@@ -409,9 +438,10 @@ export function turnNotes({
 
   return {
     updates,
+    inFull,
     context,
     routine,
-    held: listable.length - updates.length + others.length - context.length,
+    held: others.length - context.length,
   }
 }
 
@@ -458,30 +488,30 @@ function routineLines({
 }
 
 export function contextNoteBlock({
-  notes,
+  given,
   records,
   state,
 }: {
-  notes: ContextNote[]
+  given: TurnNotes
   records: string
   state: TitanState
 }): string {
-  if (!notes.length) {
-    return ''
-  }
-
   const {
     updates,
+    inFull,
     context,
     routine,
     held,
-  } = turnNotes({
-    notes,
-    state,
-  })
+  } = given
+
+  if (!updates.length && !context.length && !routine.length) {
+    return ''
+  }
+
   const render = ({ note }: { note: ContextNote }) => noteLine({
     note,
     state,
+    brief: isUpdate({ note }) && !inFull.has(note.id),
   })
   const outcomes = updates.filter(note => note.helper).map(note => render({ note }))
   const lines = [
@@ -497,10 +527,14 @@ export function contextNoteBlock({
   }
 
   if (held) {
-    lines.push(`- ${held} more worker reports and context notes; read the remaining native records.`)
+    lines.push(`- ${held} more context notes; read the remaining native records.`)
   }
 
-  if (held || updates.some(note => note.text.split('\n').some(part => part.endsWith('…')))) {
+  const onOneLine = updates.filter(note => !inFull.has(note.id))
+  const cutToOneLine = onOneLine.some(note => note.text.length > BRIEF_UPDATE_CHARS)
+  const savedCut = updates.some(note => note.text.split('\n').some(part => part.endsWith('…')))
+
+  if (cutToOneLine || savedCut) {
     lines.push('- Reports here may be cut short; their full text is in each task\'s worker.log.')
   }
 
