@@ -1,3 +1,4 @@
+import { keysWhere } from '#core/draft.ts'
 import { inform } from '#core/command-notices.ts'
 import type { TitanEvent, TitanState } from '#core/model.ts'
 import { taskMention } from '#titan/mentions.ts'
@@ -139,13 +140,14 @@ export function stopReminders({
   state: TitanState
   event: TitanEvent
 }) {
-  for (const card of Object.values(state.cards)) {
-    const repeat = card.reminder?.repeat
+  const repeating = keysWhere({
+    record: state.cards,
+    matches: ({ value }) => Boolean(value.reminder?.repeat),
+  })
 
-    if (!repeat) {
-      continue
-    }
-
+  for (const id of repeating) {
+    const card = state.cards[id]!
+    const repeat = card.reminder!.repeat!
     const workerStarted = (event.type === 'task.launched' && event.cardId === card.id)
       || (event.type === 'task.session' && event.data.after === card.id && (event.data.working || event.data.handoff))
 

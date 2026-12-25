@@ -1,3 +1,4 @@
+import { keysWhere } from '#core/draft.ts'
 import { statSync } from 'node:fs'
 import { decided } from '#core/decision.ts'
 import type { Decision, TitanEvent, TitanState, SourceRef, SessionRun } from '#core/model.ts'
@@ -120,17 +121,20 @@ export function endChildSessions({
   at: string
   seq: number
 }): void {
-  for (const child of Object.values(state.sessions ?? {})) {
-    const ofRoot = child.agent.agentId && rootSessionId({ agent: child.agent }) === root
+  const sessions = state.sessions ?? {}
+  const working = keysWhere({
+    record: sessions,
+    matches: ({ value }) => Boolean(value.agent.agentId) && sessionWorking({ session: value })
+      && rootSessionId({ agent: value.agent }) === root,
+  })
 
-    if (ofRoot && sessionWorking({ session: child })) {
-      sessionActivity({
-        target: child,
-        activity: 'ended',
-        at,
-        seq,
-      })
-    }
+  for (const id of working) {
+    sessionActivity({
+      target: sessions[id]!,
+      activity: 'ended',
+      at,
+      seq,
+    })
   }
 }
 
