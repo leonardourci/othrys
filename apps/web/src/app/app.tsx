@@ -5,6 +5,7 @@ import { openTaskFamily } from '#web-tasks/task-view.ts'
 import { openWorkspaceTarget } from './workspace-target.ts'
 import { WorkspaceViewport } from './workspace-viewport.tsx'
 import { useMotionDuration, MOTION_EASING } from '#web-shared/motion.ts'
+import { NewerVersionNotice } from '#web-shared/ui/newer-version-notice.tsx'
 import { StatusNotice } from '#web-shared/ui/status-message.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from 'react'
@@ -823,6 +824,7 @@ export function App() {
         />
         </StatusNotice>
       )}
+      <NewerVersionNotice />
       <UsageWindow
         command={titan.command}
         connected={titan.connected}

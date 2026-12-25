@@ -25,7 +25,6 @@ import { TITAN_CARD } from '#titan/identity.ts'
 import { ownerActor } from '#core/actors.ts'
 import type { TitanState } from '#core/model.ts'
 import { failTitanInput, receivedWith, untakenInputs } from '#titan/received.ts'
-import { inscribeAskInput } from '#titan/inscribe-compact.ts'
 import { titanNotice } from '#titan/settings-notice.ts'
 import { accountTryKey, accountWait } from './quota-state.ts'
 import type { createTitanTurns } from '#titan/turns.ts'
@@ -279,14 +278,11 @@ export function createLiveSessions({
     entry.untaken.delete(input)
     note({
       fn: ({ writer }) => {
-        for (const message of [
-          ...receivedWith({
-            state: writer.state,
-            input,
-            carried,
-          }),
-          ...inscribeAskInput({ id: input }) ? [input] : [],
-        ]) {
+        for (const message of receivedWith({
+          state: writer.state,
+          input,
+          carried,
+        })) {
           applyDecision({
             writer,
             decision: titanEvent({
