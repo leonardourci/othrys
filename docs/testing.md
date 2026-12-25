@@ -34,16 +34,22 @@ Each test file runs in its own process with a scratch `HOME` and `OTHRYS_HOME`, 
 
 ## Which tests a pull request runs
 
-On a pull request, CI runs only the test files for what the pull request changes; every push to `main` runs them all, and canary follows only a `main` commit whose full run passed. `tests/scope.json` holds the map:
+On a pull request, CI runs only the test files for what the pull request changes; every push to `main` runs them all, and canary follows only a `main` commit whose full run passed. The first line of every test file says which folders or files it runs for:
+
+```ts
+// Runs for: apps/server/tasks, apps/web/src/tasks
+```
+
+A changed path belongs to the longest path that a test file or `tests/scope.json` names, and runs the test files that name it. So a more exact path, such as `apps/server/cli/version.ts`, replaces its folder. A changed test file always runs. `tests/scope.json` holds only the rules no single test can state:
 
 - `always` lists the basics every run checks: the server starts, a Titan opens, a message gets its reply, a card is created and starts its worker, and an upgrade restarts onto its build.
-- `paths` maps a folder or file to test names, written without `tests/` and `.test.ts`, such as `browser/cards`. A name ending in `*` takes every test it starts, and `*` alone takes every test file. A changed path uses its longest matching entry.
-- A `apps/server/<name>` or `apps/web/src/<name>` entry also takes the tests named after its folder: `<name>`, `<name>-*`, `browser/<name>` and `browser/<name>-*`. List only the tests whose names differ.
-- A changed test file always runs.
+- `everything` lists shared code, where a change runs every test file.
+- `browser` lists the parts of the page where a change runs every browser test, beside the tests that name it.
+- `nothing` lists paths that need no tests.
 
-When in doubt the run takes everything. A change to shared code (`apps/server/core`, `apps/server/store`, `apps/server/cli`, `tests/setup`) and any file no entry covers, such as build, lint, CI and package files or `tests/scope.json` itself, runs every test file. Markdown outside `skills/` chooses no tests of its own.
+When in doubt the run takes everything: a changed path that nothing names, such as a new feature folder without a test, build, lint and package files or `tests/scope.json` itself, runs every test file. Markdown outside `skills/` chooses no tests of its own.
 
-`scripts/ci/test-scope.ts` makes the choice, and the Test scope job's summary lists each chosen file with the change that chose it. `pnpm run lint` and CI's lint step run `node scripts/ci/test-scope.ts --check`, which fails when a `apps/server/` or `apps/web/src/` folder has no entry, a test file is in no entry, or an entry names a path or test that is gone, so a new feature folder or test file gets its entry in the same pull request.
+`scripts/ci/test-scope.ts` makes the choice, and the Test scope job's summary lists each chosen file with the change that chose it. `pnpm run lint` and CI's lint step run `node scripts/ci/test-scope.ts --check`, which fails when a test file does not start with its line, or when a line or `tests/scope.json` names something that is gone.
 
 ## Test parts
 
