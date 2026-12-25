@@ -1,6 +1,8 @@
 import type { PlanWindow } from '#workers/provider.ts'
 import type { Account } from '#workers/dispatch-config.ts'
 
+export const USAGE_MS = 5 * 60_000
+
 export interface EffectiveQuota {
   status?: string
   effectivePercentRemaining?: number

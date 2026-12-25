@@ -20,6 +20,7 @@ import { canonical } from '#store/paths.ts'
 import { othrysHome } from '#store/storage.ts'
 import type { Card } from '#tasks/model.ts'
 import { decideNote } from '#tasks/notes.ts'
+import { taskTempEnvironment } from '#tasks/temp-folder.ts'
 import { freeTask } from './start.ts'
 import { checkRevision, findCard } from '#tasks/push-rules.ts'
 import { titanPrompt, taskPrompt } from './worker-brief.ts'
@@ -189,10 +190,13 @@ export async function startCommand({
     card: current.cards[target],
   })
 
+  const tempEnvironment = role === 'worker' ? taskTempEnvironment({ task: target }) : {}
+
   const { pid } = runCommand({
     command: claimed.command,
     cwd: claimed.cwd,
     env: {
+      ...tempEnvironment,
       OTHRYS_HOME: othrysHome(),
       OTHRYS_TITAN: titanId,
       OTHRYS_WORKER_HOME: othrysHome(),
