@@ -1189,6 +1189,7 @@ async function upgrade({
           args: [
             'fetch',
             '--tags',
+            '--force',
             '--no-write-fetch-head',
             'origin',
             stable?.ref ?? `+${targetRef}:${CANARY_REF}`,
