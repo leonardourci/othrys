@@ -35,7 +35,7 @@ othrys task start <task> --level <level> [--ask <owner words>]
 othrys task ack <task> <instruction> --session <session> --generation <reference>
 othrys task hide <task> [--reason <why>]
 othrys task unhide <task>
-othrys task merge <task> [--url <pull-request>]
+othrys task merge <task> [--url <pull-request>] [--into <branch>]
 othrys task project <task> --project <name|path>
 othrys task times <task> [--from <time>] [--to <time>]
 othrys task times --from <time> [--to <time>]

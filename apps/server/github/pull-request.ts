@@ -16,7 +16,8 @@ const MERGE_REJECTIONS = new Set([
   'HTTP_409',
 ])
 const PR_URL = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)\/?$/
-const PULL_REQUEST_QUERY = 'query($owner:String!,$repo:String!,$number:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$number){url title state isDraft mergeable baseRefName headRefName headRefOid headRepository{nameWithOwner} author{login} comments{totalCount} reviews{totalCount} commits(last:1){nodes{commit{oid statusCheckRollup{contexts{checkRunCountsByState{state count} statusContextCountsByState{state count}}}}}}}}}'
+const PULL_REQUEST_QUERY = 'query($owner:String!,$repo:String!,$number:Int!){repository(owner:$owner,name:$repo){defaultBranchRef{name} pullRequest(number:$number){id url title state isDraft mergeable baseRefName headRefName headRefOid headRepository{nameWithOwner} author{login} comments{totalCount} reviews{totalCount} commits(last:1){nodes{commit{oid statusCheckRollup{contexts{checkRunCountsByState{state count} statusContextCountsByState{state count}}}}}}}}}'
+const READY_MUTATION = 'mutation($id:ID!){markPullRequestReadyForReview(input:{pullRequestId:$id}){pullRequest{isDraft}}}'
 const PASSED_CHECK_STATES = new Set([
   'SUCCESS',
   'NEUTRAL',
@@ -234,6 +235,7 @@ interface CheckStateCount {
 }
 
 interface PullRequestNode {
+  id?: unknown
   url?: unknown
   title?: unknown
   state?: unknown
@@ -279,6 +281,8 @@ export interface PullRequestObservation {
   comments: number
   reviewCount: number
   mergeability?: PullRequestMergeability
+  id?: string
+  defaultBranch?: string
 }
 
 export interface PullRequestStatus extends PullRequestObservation {
@@ -367,7 +371,14 @@ async function readPullRequestStatus({
       '--field',
       `number=${pr.number}`,
     ],
-  }) as { data?: { repository?: { pullRequest?: PullRequestNode | null } | null } } | null
+  }) as {
+    data?: {
+      repository?: {
+        defaultBranchRef?: { name?: string } | null
+        pullRequest?: PullRequestNode | null
+      } | null
+    }
+  } | null
   const node = response?.data?.repository?.pullRequest
   const state = typeof node?.state === 'string' ? node.state.toLowerCase() : undefined
 
@@ -438,6 +449,8 @@ async function readPullRequestStatus({
   const reviewCount = totalCount({ connection: node.reviews })
 
   return {
+    id: typeof node.id === 'string' ? node.id : undefined,
+    defaultBranch: response?.data?.repository?.defaultBranchRef?.name,
     url: canonicalUrl,
     head,
     pendingWorkflows,
@@ -654,6 +667,19 @@ export async function pullRequestChangeRequests({
   return reviewersRequestingChanges({
     reviews: reviews as (Review | null)[],
     author,
+  })
+}
+
+export async function markPullRequestReady({ id }: { id: string }): Promise<void> {
+  await githubApi({
+    args: [
+      'POST',
+      'graphql',
+      '--field',
+      `query=${READY_MUTATION}`,
+      '--field',
+      `id=${id}`,
+    ],
   })
 }
 
