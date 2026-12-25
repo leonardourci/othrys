@@ -602,48 +602,53 @@ test(
 )
 
 test(
-  'the heat round asks nothing of a program that is not installed, and little of a machine that is away',
+  'the heat round leaves a program alone that is not installed, and asks a machine that is away only now and then',
   async () => {
     const program = fakeVitalsProgram()
+    const startedByHand = await fakeVitals()
     const awake = await fakeVitals()
     const away = await fakeVitals()
     away.sleep()
     const realFetch = fetch
-    const asked: string[] = []
 
     // eslint-disable-next-line othrys/object-params -- fetch owns this callback signature.
-    const watchedFetch: typeof fetch = (
+    const reroutedFetch: typeof fetch = (
       input,
       init,
-    ) => {
-      asked.push(String(input))
-
-      return realFetch(
-        input,
-        init,
-      )
-    }
+    ) => realFetch(
+      String(input).replace(
+        'http://127.0.0.1:4748',
+        startedByHand.address,
+      ),
+      init,
+    )
 
     vi.stubGlobal(
       'fetch',
-      watchedFetch,
+      reroutedFetch,
     )
     onTestFinished(() => void vi.unstubAllGlobals())
-    await useMachines({
+    const titan = await useMachines({
       here: '',
       others: [
         awake.address,
         away.address,
       ],
     })
+    await titan.owner({ args: ['machines'] })
+    const heard = {
+      startedByHand: startedByHand.asked.length,
+      awake: awake.asked.length,
+      away: away.asked.length,
+    }
     await until({
       what: 'several rounds',
-      check: () => awake.asked.length > 4,
+      check: () => awake.asked.length > heard.awake + 4,
     })
 
     expect(program.installed()).toBeUndefined()
-    expect(asked.filter(url => url.startsWith('http://127.0.0.1:4748'))).toEqual([])
-    expect(away.asked).toHaveLength(1)
+    expect(startedByHand.asked).toHaveLength(heard.startedByHand)
+    expect(away.asked).toHaveLength(heard.away)
   },
 )
 
