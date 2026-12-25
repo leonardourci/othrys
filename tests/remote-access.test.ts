@@ -135,6 +135,7 @@ test(
         document.global.allowedHosts = [NAME]
       },
     })
+
     const issue = async () => {
       const [first] = remoteIssues({ remote: await remoteAccess({ port }) })
 
@@ -144,6 +145,7 @@ test(
 
       return first
     }
+
     fakeTailscale({
       status: running,
       serve: { TCP: { 443: { HTTPS: true } } },
