@@ -5,6 +5,7 @@ import { promisify } from 'node:util'
 import { readFileSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { WAIT_MS } from './setup/until.ts'
+import { appendOldLavishSource } from './setup/old-home.ts'
 import { workerLine } from './setup/worker-log.ts'
 import { beforeAll, expect, test } from 'vitest'
 import { CLI, operation, parsed, startOthrys, until, type AgentSession, type Titan, type Othrys } from './setup/othrys.ts'
@@ -880,5 +881,40 @@ test(
       ],
     })
     expect(output.notices).toEqual(expect.arrayContaining([expect.objectContaining({ reason: `Worker ${mine.id} changed another task` })]))
+  },
+)
+
+test(
+  'a task saved with a Lavish source still opens, and its finished round is not listened to again',
+  async () => {
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'reviewed',
+        '--title',
+        'Reviewed on a page',
+      ],
+    })
+    const { id } = await titan.task({ key: 'reviewed' })
+    await appendOldLavishSource({
+      titanId: titan.id,
+      card: id,
+    })
+    await othrys.restart()
+    const read = await titan.owner({
+      args: [
+        'task',
+        'source',
+        'read',
+        'reviewed',
+        'page',
+        '--all',
+      ],
+    })
+    expect(read.state).toBe('retired')
+    expect(read.results).toEqual([expect.objectContaining({ stdout: 'session:\n  status: feedback\n' })])
   },
 )
