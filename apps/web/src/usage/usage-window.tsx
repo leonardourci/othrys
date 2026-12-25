@@ -1,8 +1,9 @@
 import { useState } from 'react'
+import type { Machine } from '#machines/model.ts'
 import type { Command } from '#web-app/connection.ts'
 import type { RowActions } from '#web-machines/row-details.tsx'
 import { MachinesTab } from '#web-machines/machines-tab.tsx'
-import type { RangeId } from '#web-machines/ranges.ts'
+import { rangeReaching, type RangeId } from '#web-machines/ranges.ts'
 import { isHot } from '#web-machines/readings.ts'
 import { useMachines } from '#web-machines/use-machines.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
@@ -15,6 +16,7 @@ import { closeUsage, useUsageOpen } from './usage-open.ts'
 const PREFIX = 'usage'
 const ACCOUNTS = 'accounts'
 const MACHINES = 'machines'
+const HERE: Machine['reach'] = 'here'
 
 function MachinesLabel({ hot }: { hot: boolean }) {
   return (
@@ -42,7 +44,10 @@ export function UsageWindow({
     id?: string
   }): void
 }) {
-  const open = useUsageOpen()
+  const {
+    open,
+    moment,
+  } = useUsageOpen()
   const [
     tab,
     setTab,
@@ -55,6 +60,24 @@ export function UsageWindow({
     opened,
     setOpened,
   ] = useState<string>()
+  const [
+    shownMoment,
+    setShownMoment,
+  ] = useState<number>()
+
+  if (moment !== shownMoment) {
+    setShownMoment(moment)
+
+    if (moment !== undefined) {
+      setTab(MACHINES)
+      setOpened(HERE)
+      setRange(rangeReaching({
+        at: moment,
+        now: Date.now(),
+      }))
+    }
+  }
+
   const machines = useMachines({
     command,
     active: open,
@@ -144,6 +167,7 @@ export function UsageWindow({
             range={range}
             setRange={({ range: next }) => setRange(next)}
             opened={opened}
+            startAt={moment}
             open={({ address }) => setOpened(address)}
             rowActions={rowActions}
             leave={() => setOpened(undefined)}

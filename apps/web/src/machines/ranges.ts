@@ -56,6 +56,16 @@ export const momentIn = ({
 
 export const rangeOf = ({ id }: { id: RangeId }): Range => RANGES.find(range => range.value === id)!
 
+const SHARE_BEFORE_MOMENT = 0.9
+
+export const rangeReaching = ({
+  at,
+  now,
+}: {
+  at: number
+  now: number
+}): RangeId => RANGES.find(({ ms }) => now - at < ms * SHARE_BEFORE_MOMENT)?.value ?? 'all'
+
 export const isLong = ({ id }: { id: RangeId }) => id === 'month' || id === 'all'
 
 export const dayText = ({ at }: { at: number }) => new Date(at).toLocaleDateString(

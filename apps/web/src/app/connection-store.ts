@@ -13,6 +13,7 @@ import type { TitanQueue } from '#titan/wakes.ts'
 import type { UpgradeStatus } from '#upgrade/model.ts'
 import type { MemoryFile } from '#memory/files.ts'
 import { receiveDispatch } from '#web-workers/dispatch-resource.ts'
+import { receiveHotMachines } from '#web-machines/hot-machines.ts'
 import { receiveAccounts } from '#web-models/use-account-readings.ts'
 import { readSavedCommands,saveCommands } from '#web-chat/outbox.ts'
 import { sharedSettings } from '#web-settings/shared-settings.ts'
@@ -901,6 +902,7 @@ export function createTitanConnection() {
         upgrade = home.upgrade ?? undefined
         memory = home.memory
         receiveAccounts({ accounts: home.accounts })
+        receiveHotMachines({ addresses: home.hotMachines })
         receiveDispatch({ home })
 
         for (const [
