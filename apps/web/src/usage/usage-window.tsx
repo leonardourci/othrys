@@ -167,7 +167,7 @@ export function UsageWindow({
             range={range}
             setRange={({ range: next }) => setRange(next)}
             opened={opened}
-            startAt={moment}
+            startAt={opened === HERE ? moment : undefined}
             open={({ address }) => setOpened(address)}
             rowActions={rowActions}
             leave={() => setOpened(undefined)}
