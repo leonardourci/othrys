@@ -2,7 +2,6 @@ import { log } from '#core/diagnostics.ts'
 import { existsSync, watch, type FSWatcher } from 'node:fs'
 import { join } from 'node:path'
 import { accountLabel } from '#workers/account-choice.ts'
-import { observeAccountReading } from '#workers/account-waits.ts'
 import { readSettingsFile } from '#settings/file.ts'
 import { TitanError } from '#store/errors.ts'
 import { effectiveDispatch, loginFolder, namedCandidates, type Account, type Harness } from '#workers/dispatch-config.ts'
@@ -360,13 +359,6 @@ async function read({
       account,
       entry,
     })
-
-    if (reading.auth === 'usable') {
-      observeAccountReading({
-        account,
-        reading,
-      })
-    }
 
     return reading
   }
