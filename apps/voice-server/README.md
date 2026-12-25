@@ -44,7 +44,7 @@ Building requires a stable Rust toolchain, CMake and a C++ compiler. End users o
 
 ```sh
 pnpm voice:build
-voice-server/target/release/othrys-voice-server --port 8080
+apps/voice-server/target/release/othrys-voice-server --port 8080
 ```
 
 The program binds to loopback and prints its listener URL as one JSON line. Othrys starts it on an ephemeral loopback port and forwards recordings through its authenticated address. For a remote program, expose its loopback listener through a reverse proxy restricted to the Othrys host at the network level, for example through Tailscale access controls. Set `global.voice.serverUrl` in `settings.json` to that private base URL. Othrys sends no upstream authorization header. Phones connect only to Othrys.
@@ -95,7 +95,7 @@ Downloads use the pinned Hugging Face revision and SHA256, shared cache locks, r
 
 ## Logs
 
-Every start, stop, model download, check, load, unload, transcription and failure is one JSON line, in the form [Logging](../docs/logging.md#a-program-of-its-own) sets for every program Othrys works with: `v`, `at` (UTC), `level`, `source`, `pid` and `operation`, with `ms` for how long it took. No line holds audio, text, paths or error messages; a failure has the step in `action` and its cause in `code`, such as `TIMEOUT`, `HTTP_503`, `IO_NOTFOUND` or `VOICE_ENGINE_FAILED`.
+Every start, stop, model download, check, load, unload, transcription and failure is one JSON line, in the form [Logging](../../docs/logging.md#a-program-of-its-own) sets for every program Othrys works with: `v`, `at` (UTC), `level`, `source`, `pid` and `operation`, with `ms` for how long it took. No line holds audio, text, paths or error messages; a failure has the step in `action` and its cause in `code`, such as `TIMEOUT`, `HTTP_503`, `IO_NOTFOUND` or `VOICE_ENGINE_FAILED`.
 
 | Operation | Says |
 | --- | --- |

@@ -5,7 +5,7 @@ description: Decide whether a part of Othrys should be a program of its own, and
 
 # Build an integration
 
-A first-class integration is a program that is useful without Othrys, and that Othrys makes feel built in. [othrys-vitals](../../../apps/vitals/README.md) and the [voice server](../../../voice-server/README.md) are the two examples.
+A first-class integration is a program that is useful without Othrys, and that Othrys makes feel built in. [othrys-vitals](../../../apps/vitals/README.md) and the [voice server](../../../apps/voice-server/README.md) are the two examples.
 
 ## Should it be a program of its own?
 

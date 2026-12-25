@@ -1,4 +1,4 @@
-// Runs for: apps/server/cli/version-name.ts, apps/server/cli/version.ts, apps/server/github, apps/server/programs, apps/server/upgrade, apps/server/voice, apps/web/src/voice, scripts/voice, voice-server
+// Runs for: apps/server/cli/version-name.ts, apps/server/cli/version.ts, apps/server/github, apps/server/programs, apps/server/upgrade, apps/server/voice, apps/voice-server, apps/web/src/voice, scripts/voice-server
 import { fakeGithubTools } from './setup/github.ts'
 import { VOICE_API_VERSION } from '#voice/protocol.ts'
 import { spawn } from 'node:child_process'
