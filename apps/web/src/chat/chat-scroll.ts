@@ -17,6 +17,9 @@ const rowTopInContent = ({
   row: HTMLElement
 }) => row.getBoundingClientRect().top - element.getBoundingClientRect().top + element.scrollTop
 
+const remainingBelow = ({ element }: { element: HTMLElement }) =>
+  element.scrollHeight - element.clientHeight - element.scrollTop
+
 export function useChatScroll() {
   const scroller = useRef<HTMLDivElement>(null)
   const content = useRef<HTMLDivElement>(null)
@@ -64,6 +67,7 @@ export function useChatScroll() {
     },
   }))
   const writtenTop = useRef<number>(undefined)
+  const contentHeight = useRef(0)
 
   const scrollToEnd = () => {
     const element = scroller.current
@@ -72,9 +76,7 @@ export function useChatScroll() {
       return
     }
 
-    const remaining = element.scrollHeight - element.clientHeight - element.scrollTop
-
-    if (remaining > END_ROUNDING_TOLERANCE_PX) {
+    if (remainingBelow({ element }) > END_ROUNDING_TOLERANCE_PX) {
       element.scrollTop = element.scrollHeight
       writtenTop.current = element.scrollTop
     }
@@ -96,10 +98,12 @@ export function useChatScroll() {
       row,
     })
     const moved = rowTop - held.topInContent
+    const top = moved < 0 && remainingBelow({ element }) <= END_ROUNDING_TOLERANCE_PX
+      ? follow.lastTop() : element.scrollTop
 
     if (Math.abs(moved) >= 1) {
       held.topInContent = rowTop
-      const requestedTop = element.scrollTop + moved + scrollRemainder.current
+      const requestedTop = top + moved + scrollRemainder.current
       element.scrollTop = requestedTop
       const rounding = requestedTop - element.scrollTop
       scrollRemainder.current = Math.abs(rounding) < 1 ? rounding : 0
@@ -111,12 +115,19 @@ export function useChatScroll() {
   const keepPlace = () => {
     const element = scroller.current
 
-    if (element && follow.following() && follow.movedUp({ top: element.scrollTop })) {
-      follow.scrolled({
-        top: element.scrollTop,
-        remaining: element.scrollHeight - element.clientHeight - element.scrollTop,
-        programmatic: false,
-      })
+    if (element) {
+      const remaining = remainingBelow({ element })
+      const shrankToEnd = element.scrollHeight < contentHeight.current
+        && remaining <= END_ROUNDING_TOLERANCE_PX
+      contentHeight.current = element.scrollHeight
+
+      if (follow.following() && !shrankToEnd && follow.movedUp({ top: element.scrollTop })) {
+        follow.scrolled({
+          top: element.scrollTop,
+          remaining,
+          programmatic: false,
+        })
+      }
     }
 
     if (!follow.following() || selectionOrFocusInside.current) {
@@ -247,6 +258,7 @@ export function useChatScroll() {
       scrollToEnd()
     },
     stopFollowing: follow.stop,
+    atRest: () => follow.following() && !selectionOrFocusInside.current,
   }
 }
 
