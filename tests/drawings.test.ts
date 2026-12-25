@@ -5,6 +5,7 @@ import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { localToken } from '#core/server-state.ts'
 import { taskFiles } from '#store/file-home.ts'
 import { othrysHome } from '#store/storage.ts'
+import { commentReply } from '#web-chat/chat.ts'
 import { fakeLavish } from './setup/lavish.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
 
@@ -186,5 +187,64 @@ test(
       vi.unstubAllEnvs()
     })
     expect((await titan.ownerRefused({ args: show({ file: page }) })).error).toContain('lavish-axi is not installed')
+  },
+)
+
+test(
+  'comments on a drawing wake the task’s worker, also after Othrys was started again and its session is closed',
+  async () => {
+    fakeLavish()
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'asleep' })
+    const {
+      page,
+      draw,
+    } = pageIn({ folder: 'asleep' })
+    draw({ body: 'A or B' })
+    await titan.owner({
+      args: [
+        'drawing',
+        '--task',
+        'asleep',
+        '--page',
+        page,
+      ],
+    })
+    await othrys.restart()
+    const text = commentReply({
+      draft: '',
+      comments: [
+        {
+          id: 'first',
+          messageId: 'drawing:asleep:1',
+          block: 0,
+          offset: 0,
+          quote: 'B',
+          text: 'This one',
+          drawing: {
+            name: 'asleep',
+            title: 'Limits of an account',
+            version: 1,
+            selector: '#b',
+          },
+        },
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'asleep',
+        '--text',
+        text,
+        '--harness',
+        'claude',
+      ],
+    })
+    await until({
+      what: 'a session of the task to receive the comment',
+      check: () => othrys.claude.sessions.some(session => session.cwd === worker.cwd
+        && session !== worker && session.received.some(received => received.includes('This one') && received.includes('`#b`'))),
+    })
   },
 )

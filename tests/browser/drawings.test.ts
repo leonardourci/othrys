@@ -1,10 +1,11 @@
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { beforeAll, expect, test } from 'vitest'
-import type { Page } from 'playwright-core'
+import { beforeAll, expect, test, vi } from 'vitest'
+import { chromium, type Page } from 'playwright-core'
+import { loadTitan } from '#core/store.ts'
 import { fakeLavish } from '../setup/lavish.ts'
-import { startOthrys, type Othrys } from '../setup/othrys.ts'
+import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { openTitan } from './page.ts'
 
 let othrys: Othrys
@@ -26,7 +27,7 @@ const PRESS = 'What is waiting for me?'
 async function taskWithDrawing({ body }: { body: string }) {
   fakeLavish()
   const titan = await othrys.titan()
-  await titan.startTask({ key: 'limits' })
+  const { worker } = await titan.startTask({ key: 'limits' })
   const { id } = await titan.task({ key: 'limits' })
   const file = join(
     mkdtempSync(join(
@@ -58,12 +59,14 @@ async function taskWithDrawing({ body }: { body: string }) {
     text: PRESS,
     reply: `One choice: [@Task limits](othrys-task:${id})`,
   })
-  await titan.chat({ text: PRESS })
+  const titanSession = await titan.chat({ text: PRESS })
 
   return {
     titan,
     id,
     show,
+    worker,
+    titanSession,
   }
 }
 
@@ -314,6 +317,124 @@ test(
   },
 )
 
+test.for([
+  {
+    name: 'computer',
+    viewport: COMPUTER,
+    touch: false,
+  },
+  {
+    name: 'phone',
+    viewport: PHONE,
+    touch: true,
+  },
+])(
+  '$name: marked places wait for one Send, which answers Titan’s question and reaches the worker, and a new version waits for them',
+  async ({
+    viewport,
+    touch,
+  }) => {
+    const {
+      titan,
+      id,
+      show,
+      worker,
+      titanSession,
+    } = await taskWithDrawing({ body: '<h1>First</h1><button>Pick A</button><p>Then B</p>' })
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        'limits',
+        '--to-owner',
+        '--text',
+        'A or B?',
+      ],
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport,
+      touch,
+    })
+    await pressInChat({
+      page,
+      id,
+    })
+    const {
+      view,
+      inside,
+    } = openDrawing({ page })
+    const card = page.locator(`[data-floating-card="${id}"]`)
+    await inside.getByText('First').waitFor()
+    await view.getByRole(
+      'radio',
+      { name: 'Comment' },
+    ).click()
+
+    const note = async ({
+      place,
+      words,
+    }: {
+      place: string
+      words: string
+    }) => {
+      await inside.getByText(place).click()
+      const field = card.locator('.comment-card').filter({ hasText: place })
+        .locator('.composer-text')
+      await field.fill(words)
+
+      if (touch) {
+        await card.getByRole(
+          'button',
+          { name: 'Close chat' },
+        ).click()
+      }
+    }
+
+    await note({
+      place: 'Pick A',
+      words: 'This one',
+    })
+    await note({
+      place: 'Then B',
+      words: 'Not this',
+    })
+
+    await show({ body: '<h1>Second</h1>' })
+    await view.getByText('Version 2 is here.').waitFor()
+    await inside.getByText('First').waitFor()
+
+    if (touch) {
+      await view.getByRole(
+        'button',
+        { name: 'Chat' },
+      ).click()
+    }
+
+    await card.getByRole(
+      'button',
+      { name: 'Send to worker and Titan' },
+    ).click()
+    await inside.getByText('Second').waitFor()
+    await card.getByText('Limits of an account, version 1').waitFor()
+    await until({
+      what: 'the worker to receive both notes',
+      check: () => worker.received.some(text => text.includes('This one') && text.includes('Not this')
+        && text.includes('Comments on your drawing "Limits of an account", version 1')),
+    })
+    await until({
+      what: 'the question to be answered',
+      check: () => !loadTitan({ titanId: titan.id }).state.cards[id]?.needsYou,
+    })
+    await until({
+      what: 'Titan to be woken with the owner’s words',
+      check: () => titanSession.received
+        .some(text => text.includes('on "Pick A" in the drawing Limits of an account, version 1: This one')),
+    })
+  },
+)
+
 test(
   'a drawing cannot read Othrys around it, ask its server or leave for another site',
   async () => {
@@ -350,5 +471,51 @@ test(
     )
     await expect.poll(() => page.frames().some(frame => frame.url().startsWith('chrome-error:'))).toBe(true)
     expect(new URL(page.url()).pathname).toBe(`/titan/${titan.id}/`)
+  },
+)
+
+test(
+  'the worker hears which parts of a page run out of a phone, and the drawing is shown all the same',
+  async () => {
+    const { titan } = await taskWithDrawing({ body: '<p>Fits</p>' })
+    const folder = mkdtempSync(join(
+      tmpdir(),
+      'shell-',
+    ))
+    const shell = join(
+      folder,
+      'chrome-headless-shell',
+    )
+    writeFileSync(
+      shell,
+      `#!/bin/sh\nexec "${chromium.executablePath()}" --no-sandbox "$@"\n`,
+    )
+    chmodSync(
+      shell,
+      0o755,
+    )
+    vi.stubEnv(
+      'PATH',
+      `${folder}:${process.env.PATH}`,
+    )
+    const page = join(
+      folder,
+      'wide.html',
+    )
+    writeFileSync(
+      page,
+      '<!doctype html><title>Wide</title><p>Fits</p><div class="row" style="width: 600px">Resets on Monday</div>',
+    )
+    const shown = await titan.owner({
+      args: [
+        'drawing',
+        '--task',
+        'limits',
+        '--page',
+        page,
+      ],
+    })
+    expect(shown.version).toBe(1)
+    expect(shown.tooWide).toEqual([expect.stringMatching(/^div\.row "Resets on Monday" ends at 6\d\d px$/)])
   },
 )
