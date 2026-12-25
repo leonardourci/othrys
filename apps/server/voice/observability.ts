@@ -1,5 +1,5 @@
-import { logAt } from '#core/diagnostics.ts'
-import type { LogLine } from '#core/log-line.ts'
+import { logAt } from '#diagnostics/diagnostics.ts'
+import type { LogLine } from '#diagnostics/log-line.ts'
 import { VOICE_MODEL } from './model.ts'
 
 const MAX_EVENT_CHARS = 4096

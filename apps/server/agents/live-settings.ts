@@ -1,5 +1,5 @@
-import type { Host, Live } from '#core/host-types.ts'
-import type { Writer } from '#core/writer.ts'
+import type { Host, Live } from '#workers/hosting/host-types.ts'
+import type { Writer } from '#store/writer.ts'
 import { TitanError } from '#store/errors.ts'
 import { sessionCommand } from '#workers/session-seam.ts'
 import type { Card } from '#tasks/model.ts'

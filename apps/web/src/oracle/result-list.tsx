@@ -1,6 +1,6 @@
 import type { CurrentAction } from '#chat/calls.ts'
 import type { OracleWorkspace } from './workspaces.ts'
-import type { TitanState } from '#core/model.ts'
+import type { TitanState } from '#store/model.ts'
 import { TITAN_MARK } from '#titan/titan-names.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Highlight } from '#web-shared/ui/setting-row.tsx'

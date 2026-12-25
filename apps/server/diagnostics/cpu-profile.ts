@@ -4,8 +4,8 @@ import { Session } from 'node:inspector/promises'
 import type { Profiler, Runtime } from 'node:inspector'
 import { setTimeout as delay } from 'node:timers/promises'
 import { writeOpenFile } from '#store/storage.ts'
-import { log } from '#core/diagnostics.ts'
-import { oneDecimal } from '#core/log-line.ts'
+import { log } from './diagnostics.ts'
+import { oneDecimal } from './log-line.ts'
 import { TitanError } from '#store/errors.ts'
 
 export const PROFILE_SECONDS = 10

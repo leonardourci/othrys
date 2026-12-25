@@ -1,14 +1,14 @@
 import { parseArgs } from 'node:util'
-import { inform } from '#core/command-notices.ts'
-import { TASK_OPTIONS } from '#core/task-cli.ts'
+import { inform } from '#cli/command-notices.ts'
+import { TASK_OPTIONS } from '#tasks/task-cli.ts'
 import { TITAN_OPTIONS } from './cli.ts'
-import { DEFAULT_TITAN } from '#core/home-migration.ts'
-import { TITAN_ACTOR } from '#core/actors.ts'
-import { guard, WRITE, type Options } from '#core/cli-support.ts'
-import { agentNoticeCommand } from '#core/command-registry.ts'
-import { requestEnv } from '#core/request-context.ts'
+import { DEFAULT_TITAN } from '#store/home-migration.ts'
+import { TITAN_ACTOR } from './actors.ts'
+import { guard, WRITE, type Options } from '#cli/cli-support.ts'
+import { agentNoticeCommand } from '#cli/command-registry.ts'
+import { requestEnv } from '#cli/request-context.ts'
 import { settingsNotice } from './settings-notice.ts'
-import { asRecord } from '#core/command-validation.ts'
+import { asRecord } from '#cli/command-validation.ts'
 
 type Command = ReturnType<typeof guard>
 

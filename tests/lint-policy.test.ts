@@ -242,7 +242,7 @@ test(
       },
       {
         source: "import { readdirSync } from 'node:fs'; const names = readdirSync(folder)",
-        filePath: 'apps/server/core/server-state.ts',
+        filePath: 'apps/server/app/server-state.ts',
         errors: 1,
       },
       {
@@ -295,8 +295,8 @@ const REJECTED_IN_TESTS = [
   'vi.setSystemTime(0)',
   'vi.runAllTicks()',
   'vi.runToLastTimerAsync()',
-  "vi.mock('#core/store.ts')",
-  "vi.mock('../apps/server/core/store.ts', () => ({}))",
+  "vi.mock('#store/store.ts')",
+  "vi.mock('../apps/server/store/store.ts', () => ({}))",
   "test('saves', async () => {}, 60_000)",
   'beforeAll(async () => {}, 60_000)',
   "await until({ what: 'the card', check: () => card, timeoutMs: 60_000 })",
@@ -359,7 +359,7 @@ test(
       )
       writeFileSync(
         old,
-        `vi.useFakeTimers()\nconst started = Date.now()\nvi.\n  useRealTimers\n  ()\n${mockOf({ path: '#core/store.ts' })}`,
+        `vi.useFakeTimers()\nconst started = Date.now()\nvi.\n  useRealTimers\n  ()\n${mockOf({ path: '#store/store.ts' })}`,
       )
 
       for (const args of [
@@ -387,7 +387,7 @@ test(
 
       writeFileSync(
         old,
-        `vi.useFakeTimers()\nconst started = Date.now()\nvi.\n  useFakeTimers\n  ()\nconst today = new Date()\n${mockOf({ path: '#store/store.ts' })}vi.mock('#tasks/cards.ts')\n`,
+        `vi.useFakeTimers()\nconst started = Date.now()\nvi.\n  useFakeTimers\n  ()\nconst today = new Date()\n${mockOf({ path: '#tasks/store.ts' })}vi.mock('#tasks/cards.ts')\n`,
       )
       writeFileSync(
         added,

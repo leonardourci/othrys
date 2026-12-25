@@ -1,7 +1,7 @@
 import { TitanError } from '#store/errors.ts'
-import { readInput } from '#core/request-context.ts'
-import { loadTitan } from '#core/store.ts'
-import { COMMON, guard, meta, parse, required, type Options, type Output } from '#core/cli-support.ts'
+import { readInput } from '#cli/request-context.ts'
+import { loadTitan } from '#store/store.ts'
+import { COMMON, guard, meta, parse, required, type Options, type Output } from '#cli/cli-support.ts'
 import { sendReply } from './reply.ts'
 
 export const reply = guard({

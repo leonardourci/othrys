@@ -1,6 +1,6 @@
-import { log } from '#core/diagnostics.ts'
-import { nativeHome } from '#core/native-home.ts'
-import { loadTitan } from '#core/store.ts'
+import { log } from '#diagnostics/diagnostics.ts'
+import { nativeHome } from '#store/native-home.ts'
+import { loadTitan } from '#store/store.ts'
 import { sendReply } from '#messages/reply.ts'
 
 interface FolderNotice {

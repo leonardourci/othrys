@@ -1,6 +1,6 @@
 import type { Writable } from 'node:stream'
 import { hostname } from 'node:os'
-import { parse } from '#core/cli-support.ts'
+import { parse } from '#cli/cli-support.ts'
 import { TitanError } from '#store/errors.ts'
 import { installedVersion } from '#cli/version.ts'
 import { runRunner } from './process.ts'

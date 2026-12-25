@@ -1,7 +1,7 @@
 import type { AgentSession } from './model.ts'
 import type { Card } from '#tasks/model.ts'
 import { rootSessionId } from './session-attachments.ts'
-import { ownerActor, TITAN_ACTOR } from '#core/actors.ts'
+import { ownerActor, TITAN_ACTOR } from '#titan/actors.ts'
 
 export const REFUSED_TURN = 'hook:turn-refused:'
 

@@ -56,7 +56,7 @@ async function selectBuild() {
     return selectActiveBuild({ root: OTHRYS_ROOT })
   }
 
-  const { claimServer } = await import('#core/server-state.ts')
+  const { claimServer } = await import('#app/server-state.ts')
   const selected = startupBuildDirectory({ root: OTHRYS_ROOT })
   let active: string | undefined
 

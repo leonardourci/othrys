@@ -6,7 +6,7 @@ import { existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, 
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
-import { DEFAULT_PORT, localToken, readHomeServer } from '#core/server-state.ts'
+import { DEFAULT_PORT, localToken, readHomeServer } from '#app/server-state.ts'
 import { configuredHome, othrysHome } from '#store/paths.ts'
 import { desktopServiceMarker, launchdArguments, systemdArguments, setupService, serviceFile, startService } from './service.ts'
 

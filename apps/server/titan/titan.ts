@@ -1,6 +1,6 @@
-import { reportActor, localAgentName } from '#core/actors.ts'
-import type { TitanState, TitanChange, Decision } from '#core/model.ts'
-import type { Meta } from '#core/command-meta.ts'
+import { reportActor, localAgentName } from './actors.ts'
+import type { TitanState, TitanChange, Decision } from '#store/model.ts'
+import type { Meta } from '#cli/command-meta.ts'
 import { TitanError } from '#store/errors.ts'
 import { EVENT_VERSION } from '#store/events.ts'
 import type { TitanMessage } from './model.ts'
@@ -60,7 +60,7 @@ export function titanEvent({
 // Titan ends a turn that needs nothing from the owner with only this reply, which its chat hides.
 export const QUIET_REPLY = 'NO_REPLY'
 
-export { agentActor, reportActor } from '#core/actors.ts'
+export { agentActor, reportActor } from './actors.ts'
 
 // The exact text Titan receives, so its transcript copy of a report is known by identity, never by markup.
 export function titanDelivery({ message }: { message: Pick<TitanMessage, 'id' | 'actor' | 'task' | 'kind' | 'text' | 'details' | 'context'> }) {

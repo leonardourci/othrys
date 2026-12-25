@@ -1,7 +1,7 @@
 // Runs for: apps/server/chat, apps/server/memory, apps/server/messages, apps/server/titan
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
-import { nativeHome } from '#core/native-home.ts'
-import { loadTitan } from '#core/store.ts'
+import { nativeHome } from '#store/native-home.ts'
+import { loadTitan } from '#store/store.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { workerLine } from './setup/worker-log.ts'

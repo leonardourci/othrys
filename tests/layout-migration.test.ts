@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto'
 import { expect, onTestFinished, test } from 'vitest'
 import { copyIntoNewLayout, hasOldTaskFolders, migrateOldLayout, readManifest, removeOldLayout, switchHomeFormat, verifyNewLayout } from '#store/layout-migration.ts'
 import { createTitanFiles, readHomeFiles } from '#store/file-home.ts'
-import { closeNativeHomes } from '#core/native-home.ts'
+import { closeNativeHomes } from '#store/native-home.ts'
 import { startOthrys } from './setup/othrys.ts'
 import { taskFolder } from './setup/task-folder.ts'
 

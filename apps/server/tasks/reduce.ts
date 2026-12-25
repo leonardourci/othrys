@@ -1,5 +1,5 @@
 import { REFUSED_ALARM_PREFIX } from './model.ts'
-import type { TitanEvent, TitanState } from '#core/model.ts'
+import type { TitanEvent, TitanState } from '#store/model.ts'
 import { refreshTasks } from './refresh.ts'
 import { touch } from './touch.ts'
 import { applySteering } from '#messages/steering.ts'

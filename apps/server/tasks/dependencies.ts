@@ -1,5 +1,5 @@
 import { holdBlocker, type Blocker } from './holds.ts'
-import type { TitanEvent, TitanState } from '#core/model.ts'
+import type { TitanEvent, TitanState } from '#store/model.ts'
 import { TitanError } from '#store/errors.ts'
 import type { Card } from './model.ts'
 import { completedOutcome } from '#tasks/delivery/model.ts'

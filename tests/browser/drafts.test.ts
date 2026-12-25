@@ -3,7 +3,7 @@
 import { draftsDir } from '#chat/drafts/files.ts'
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { logsDir } from '#core/diagnostics.ts'
+import { logsDir } from '#diagnostics/diagnostics.ts'
 import { beforeAll, expect, test } from 'vitest'
 import type { Page } from 'playwright-core'
 import { TITAN_CARD } from '#titan/identity.ts'

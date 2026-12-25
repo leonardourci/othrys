@@ -2,7 +2,7 @@
 import { appendFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
-import { loadTitan } from '#core/store.ts'
+import { loadTitan } from '#store/store.ts'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { stallClock } from './setup/stall-clock.ts'
 import { workerLine } from './setup/worker-log.ts'

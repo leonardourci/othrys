@@ -2,7 +2,7 @@ import type { Debugger } from 'node:inspector'
 import { Session } from 'node:inspector/promises'
 import { clearTimeout, setTimeout } from 'node:timers'
 import { parentPort, workerData } from 'node:worker_threads'
-import { TEXT_MAX, type LogLine } from '#core/log-line.ts'
+import { TEXT_MAX, type LogLine } from './log-line.ts'
 
 const FREEZE_MS = 200
 // KEEP: a look holds the main thread longer the more memory it uses, so a short stop is only timed.

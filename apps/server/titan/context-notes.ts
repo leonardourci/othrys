@@ -1,5 +1,5 @@
-import type { TitanEvent, TitanState } from '#core/model.ts'
-import { reportActor } from '#core/actors.ts'
+import type { TitanEvent, TitanState } from '#store/model.ts'
+import { reportActor } from './actors.ts'
 import { UPGRADE_NOTES_ID_PREFIX } from '#upgrade/model.ts'
 import { activeHelperBatches, needsMain } from '#routine-helper/state.ts'
 import { TITAN_CARD } from './identity.ts'

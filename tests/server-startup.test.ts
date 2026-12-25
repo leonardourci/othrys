@@ -1,4 +1,4 @@
-// Runs for: apps/server/cli/version.ts, apps/server/core, apps/server/upgrade
+// Runs for: apps/server/app, apps/server/cli/version.ts, apps/server/connection, apps/server/store, apps/server/upgrade
 import * as processIdentity from '#store/process-identity.ts'
 import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
@@ -7,8 +7,8 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
 import { expect, onTestFinished, test, vi } from 'vitest'
-import { claimServer, infoPath } from '#core/server-state.ts'
-import { startServer } from '#core/server-daemon.ts'
+import { claimServer, infoPath } from '#app/server-state.ts'
+import { startServer } from '#app/server-daemon.ts'
 import { othrys, parsed, startOthrys, until } from './setup/othrys.ts'
 
 const EARLY_ANSWER_WINDOW_MS = 1000
@@ -23,9 +23,9 @@ const mount = vi.hoisted(() => ({
   closes: 0,
 }))
 vi.mock(
-  '#core/server.ts',
+  '#app/server.ts',
   async () => {
-    const original = await vi.importActual<typeof import('#core/server.ts')>('#core/server.ts')
+    const original = await vi.importActual<typeof import('#app/server.ts')>('#app/server.ts')
 
     return {
       ...original,
@@ -224,7 +224,7 @@ test(
   async () => {
     const module = pathToFileURL(join(
       import.meta.dirname,
-      '../dist/core/server-state.js',
+      '../dist/app/server-state.js',
     )).href
     const holder = spawn(
       process.execPath,

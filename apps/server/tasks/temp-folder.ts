@@ -1,7 +1,7 @@
 import { lstatSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { log } from '#core/diagnostics.ts'
+import { log } from '#diagnostics/diagnostics.ts'
 import { TitanError } from '#store/errors.ts'
 import { privateDir } from '#store/storage.ts'
 

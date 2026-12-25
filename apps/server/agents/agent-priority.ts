@@ -1,6 +1,6 @@
 import { getPriority, setPriority } from 'node:os'
 import type { ChildProcess } from 'node:child_process'
-import { log } from '#core/diagnostics.ts'
+import { log } from '#diagnostics/diagnostics.ts'
 
 const MINIMUM_AGENT_NICE = 10
 

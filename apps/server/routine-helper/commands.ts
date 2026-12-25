@@ -1,17 +1,17 @@
-import { inform } from '#core/command-notices.ts'
+import { inform } from '#cli/command-notices.ts'
 import { requireCopyAvailable } from '#projects/copy-lease.ts'
 import { parseArgs } from 'node:util'
-import { TASK_OPTIONS } from '#core/task-cli.ts'
-import type { TitanState } from '#core/model.ts'
+import { TASK_OPTIONS } from '#tasks/task-cli.ts'
+import type { TitanState } from '#store/model.ts'
 import { TitanError } from '#store/errors.ts'
 import type { Card } from '#tasks/model.ts'
 import { reportActor } from '#titan/titan.ts'
 import { findCard } from '#tasks/push-rules.ts'
-import { loadTitan } from '#core/store.ts'
+import { loadTitan } from '#store/store.ts'
 import { helperGrant } from './route.ts'
-import { HELPER_TASK_WRITES, helperReads } from '#core/command-registry.ts'
+import { HELPER_TASK_WRITES, helperReads } from '#cli/command-registry.ts'
 import { isHelper, taskLease } from './leases.ts'
-import { requestEnv, trueHelper } from '#core/request-context.ts'
+import { requestEnv, trueHelper } from '#cli/request-context.ts'
 
 const TASK_READS = helperReads({ name: 'task' })
 const TASK_WRITES = HELPER_TASK_WRITES

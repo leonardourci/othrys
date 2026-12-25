@@ -194,7 +194,7 @@ const boundary = ({
     return true // A named listener keeps its identity for removal.
   }
 
-  if (filename.endsWith('/server/core/cli-support.ts') && parent.type === 'ReturnStatement'
+  if (filename.endsWith('/server/cli/cli-support.ts') && parent.type === 'ReturnStatement'
     && owner({
       node,
       types: ['FunctionDeclaration'],

@@ -2,7 +2,7 @@
 import { readFileSync, writeFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, expect, test, vi } from 'vitest'
-import { closeLogs, flushLogs, log, openLogs, setLogBudget } from '#core/diagnostics.ts'
+import { closeLogs, flushLogs, log, openLogs, setLogBudget } from '#diagnostics/diagnostics.ts'
 import { cleanLogs, logFiles } from '#diagnostics/log-files.ts'
 
 const OLDER_LOG_BYTES = 4000

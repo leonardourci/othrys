@@ -1,4 +1,4 @@
-import type { TitanEvent } from '#core/model.ts'
+import type { TitanEvent } from '#store/model.ts'
 import type { Attention } from '#workers/model.ts'
 
 // About 256 tokens at 3 characters a token.

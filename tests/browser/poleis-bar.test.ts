@@ -2,7 +2,7 @@
 // Holds: the top bar shows one badge per polis with its Titans and waiting counts and marks the open one; at 1280px eight poleis fold instead of scrolling and on a phone the open Titan opens the nav sheet; a 900px window that hides the open polis's other Titans reaches them through the nav sheet; the stop in the open Titan's segment asks first and its play resumes; the + makes a Titan in the polis picked from the list; and New polis suggests a free city, icon and color and saves through `othrys polis`; a Titan's menu renames it and changes its icon in place, and a long press opens it on a phone; Titans drag inside their polis with the mouse and the keyboard but never into another; and a polis opens the Titan last used there.
 import type { Locator, Page } from 'playwright-core'
 import { beforeAll, beforeEach, expect, test } from 'vitest'
-import { loadTitan } from '#core/store.ts'
+import { loadTitan } from '#store/store.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
 import { nextFrames, openTitan } from './page.ts'

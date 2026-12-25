@@ -1,6 +1,6 @@
 // Runs for: apps/server/accounts, apps/server/agents, apps/server/messages, apps/server/tasks, apps/server/upgrade, apps/server/workers
-import { taskChildren } from '#core/task-runtime.ts'
-import { processStart } from '#core/server-state.ts'
+import { taskChildren } from '#workers/task-runtime.ts'
+import { processStart } from '#app/server-state.ts'
 import { once } from 'node:events'
 import { spawn, spawnSync } from 'node:child_process'
 import { relative } from 'node:path'

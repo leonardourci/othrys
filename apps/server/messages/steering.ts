@@ -1,5 +1,5 @@
 import { activeCompaction } from '#agents/compaction/state.ts'
-import type { TitanEvent, TitanState } from '#core/model.ts'
+import type { TitanEvent, TitanState } from '#store/model.ts'
 import type { Card } from '#tasks/model.ts'
 import type { SteeringClaim } from '#workers/model.ts'
 import { cardSessionId } from '#workers/session-attachments.ts'

@@ -1,7 +1,7 @@
 import { withDeviceTimes } from '#web-shared/time.ts'
 import { projectPause, runBlocker, stoppedByLimit, titanWaitsForAccount, workerWaitsForAccount } from '#pauses/gate.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
-import type { TitanState } from '#core/model.ts'
+import type { TitanState } from '#store/model.ts'
 import type { Card } from '#tasks/model.ts'
 import { cardStatus, statusLabel, type CardStatus } from '#tasks/card-status.ts'
 import { knownCards, taskDone } from '#tasks/select.ts'

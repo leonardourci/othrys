@@ -1,6 +1,6 @@
-import { applyDecision } from '#core/decision.ts'
-import { ownerActor } from '#core/actors.ts'
-import type { Writer } from '#core/writer.ts'
+import { applyDecision } from '#store/decision.ts'
+import { ownerActor } from './actors.ts'
+import type { Writer } from '#store/writer.ts'
 import { titanEvent } from './titan.ts'
 import { TITAN_CARD } from './identity.ts'
 

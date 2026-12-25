@@ -2,8 +2,8 @@ import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'nod
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { findProgram } from '#core/find-program.ts'
-import { runProcess } from '#core/run-process.ts'
+import { findProgram } from '#app/find-program.ts'
+import { runProcess } from '#app/run-process.ts'
 import { NO_NETWORK } from './serve.ts'
 
 const PHONE_WIDTH = 390

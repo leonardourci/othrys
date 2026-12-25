@@ -1,8 +1,8 @@
-// Runs for: apps/server/core, apps/server/diagnostics
-import { closeNativeHomes } from '#core/native-home.ts'
-import { startServer } from '#core/server-daemon.ts'
-import { titanDir } from '#core/home-migration.ts'
-import { flushLogs } from '#core/diagnostics.ts'
+// Runs for: apps/server/app, apps/server/connection, apps/server/diagnostics, apps/server/store
+import { closeNativeHomes } from '#store/native-home.ts'
+import { startServer } from '#app/server-daemon.ts'
+import { titanDir } from '#store/home-migration.ts'
+import { flushLogs } from '#diagnostics/diagnostics.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

@@ -15,9 +15,9 @@ const scan = vi.hoisted(() => ({
 }))
 
 vi.mock(
-  '#core/run-process.ts',
+  '#app/run-process.ts',
   async () => {
-    const real = await vi.importActual<typeof import('#core/run-process.ts')>('#core/run-process.ts')
+    const real = await vi.importActual<typeof import('#app/run-process.ts')>('#app/run-process.ts')
 
     return {
       ...real,

@@ -1,6 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises'
-import { background } from '#core/background.ts'
-import { loadTitan } from '#core/store.ts'
+import { background } from '#app/background.ts'
+import { loadTitan } from '#store/store.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { titanNotice } from '#titan/settings-notice.ts'
 import type { ProcessEnd } from '#agents/provider.ts'

@@ -1,4 +1,4 @@
-import { runProcess } from '#core/run-process.ts'
+import { runProcess } from '#app/run-process.ts'
 import { TitanError } from '#store/errors.ts'
 import { platformCommand, readProgram, shellPlatform, stepCommands, type InstallStep } from './install-script.ts'
 

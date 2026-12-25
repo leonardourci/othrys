@@ -1,7 +1,7 @@
 import { harvestTranscripts } from '#hooks/harvest.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { randomUUID } from 'node:crypto'
-import type { Writer } from '#core/writer.ts'
+import type { Writer } from '#store/writer.ts'
 import type { CompactionChange } from './model.ts'
 
 export function recordCompaction({

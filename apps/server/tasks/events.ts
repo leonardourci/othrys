@@ -1,5 +1,5 @@
 import { AUTO_TITLE_SOURCES, type Card, type AutoTitle } from './model.ts'
-import type { SourceRef } from '#core/model.ts'
+import type { SourceRef } from '#store/model.ts'
 
 // Keeps the best auto title seen: a better source replaces a worse one, a later
 // session title or folder replaces an earlier one, and the first prompt stays. It

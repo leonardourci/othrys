@@ -1,4 +1,4 @@
-import { guard, WRITE, parse, meta, required, commit, type Options } from '#core/cli-support.ts'
+import { guard, WRITE, parse, meta, required, commit, type Options } from '#cli/cli-support.ts'
 import { planDeliveryChange } from './plans.ts'
 
 export const LINK_OPTIONS: Options = {

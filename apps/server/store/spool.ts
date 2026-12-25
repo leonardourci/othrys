@@ -1,0 +1,48 @@
+import { spoolDir, privateDir } from './storage.ts'
+import { titanDir } from './home-migration.ts'
+import { join } from 'node:path'
+import { writeFileSync, renameSync } from 'node:fs'
+
+// Writes one hook event to the spool without a write of its own. The next write ingests it; the spool is a buffer,
+// never a second writer of the Titan.
+export function spoolWrite({
+  titanId,
+  entry,
+}: {
+  titanId: string
+  entry: {
+    id: string
+  } & Record<string, unknown>
+}): string {
+  const dir = spoolDir({ dir: titanDir({ titanId }) })
+  privateDir({ dir })
+  // Millisecond time orders files across processes; hrtime keeps same-millisecond writes apart.
+  const name = `${String(Date.now()).padStart(
+    15,
+    '0',
+  )}-${process.hrtime.bigint()}-${entry.id.replace(
+    /[^A-Za-z0-9._-]/g,
+    '_',
+  )}.json`
+  const tmp = join(
+    dir,
+    `.tmp-${process.pid}-${name}`,
+  )
+  writeFileSync(
+    tmp,
+    JSON.stringify(entry),
+    { mode: 0o600 },
+  )
+  renameSync(
+    tmp,
+    join(
+      dir,
+      name,
+    ),
+  )
+
+  return join(
+    dir,
+    name,
+  )
+}

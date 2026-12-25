@@ -1,22 +1,22 @@
-// Runs for: apps/server/core
+// Runs for: apps/server/app, apps/server/connection, apps/server/store
 // Holds: durable receipts, task folder moves, corrupt logs and read-only setup.
 import { taskFolder } from './setup/task-folder.ts'
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, existsSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { assert, beforeAll, expect, onTestFinished, test, vi } from 'vitest'
-import { prepareEvents, readEvents } from '#core/event-log.ts'
-import { loadTitan } from '#core/store.ts'
-import { nativeHome, openedNativeHome } from '#core/native-home.ts'
-import { readNativeTitan } from '#core/native-read.ts'
-import { nativeReferences } from '#core/native-state.ts'
-import { NativePositions } from '#core/native-positions.ts'
-import { withWriter } from '#core/writer.ts'
-import { applyDecision } from '#core/decision.ts'
+import { prepareEvents, readEvents } from '#store/event-log.ts'
+import { loadTitan } from '#store/store.ts'
+import { nativeHome, openedNativeHome } from '#store/native-home.ts'
+import { readNativeTitan } from '#store/native-read.ts'
+import { nativeReferences } from '#store/native-state.ts'
+import { NativePositions } from '#store/native-positions.ts'
+import { withWriter } from '#store/writer.ts'
+import { applyDecision } from '#store/decision.ts'
 import { operationEvent } from '#titan/operations.ts'
-import { base } from '#core/command-meta.ts'
+import { base } from '#cli/command-meta.ts'
 import { titanConfig } from '#titan/config.ts'
-import { infoPath } from '#core/server-state.ts'
+import { infoPath } from '#app/server-state.ts'
 import { COPY_LEASE_PREFIX, dropCopyLeases, taskLease, taskLeasePresent } from '#routine-helper/leases.ts'
 import { appendRecords } from './setup/transcripts.ts'
 import type { ThreadPage } from '#chat/transcripts-read.ts'
@@ -617,7 +617,7 @@ test(
       "import assert from 'node:assert/strict'",
       "import {mkdirSync, writeFileSync, rmSync} from 'node:fs'",
       "import {join} from 'node:path'",
-      "import {startServer} from '#core/server-daemon.ts'",
+      "import {startServer} from '#app/server-daemon.ts'",
       'const home = process.env.OTHRYS_HOME',
       'mkdirSync(home, {recursive: true})',
       "const titans = join(home, 'titans')",

@@ -1,4 +1,4 @@
-import type { TitanEvent, TitanState } from '#core/model.ts'
+import type { TitanEvent, TitanState } from '#store/model.ts'
 import type { SavedLabelColor } from './model.ts'
 
 export function labelsForEvent({

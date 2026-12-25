@@ -1,5 +1,5 @@
 import type { AnswerMessage, Card } from '#tasks/model.ts'
-import type { TitanState } from '#core/model.ts'
+import type { TitanState } from './model.ts'
 import type { AgentSession, SteeringMessage } from '#workers/model.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 

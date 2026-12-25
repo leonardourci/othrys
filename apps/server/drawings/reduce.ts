@@ -1,6 +1,6 @@
-import type { TitanEvent, TitanState } from '#core/model.ts'
+import type { TitanEvent, TitanState } from '#store/model.ts'
 import { touch } from '#tasks/touch.ts'
-import { ownerActor } from '#core/actors.ts'
+import { ownerActor } from '#titan/actors.ts'
 
 function cardTheOwnerWroteOn({ event }: { event: TitanEvent }): string | undefined {
   if (!ownerActor({ actor: event.actor })) {

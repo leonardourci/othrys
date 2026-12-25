@@ -1,5 +1,5 @@
-import type { TitanEvent } from '#core/model.ts'
-import { scanEvents } from '#core/event-log.ts'
+import type { TitanEvent } from '#store/model.ts'
+import { scanEvents } from '#store/event-log.ts'
 
 export interface HistoryEntry {
   titan: string

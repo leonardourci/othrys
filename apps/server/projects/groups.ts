@@ -1,4 +1,4 @@
-import type { TitanState } from '#core/model.ts'
+import type { TitanState } from '#store/model.ts'
 import type { TitanProject } from './model.ts'
 
 export function projectGroup({ project }: { project: TitanProject }) {

@@ -1,6 +1,6 @@
-import type { HomeMessage, HomePage } from '#core/socket-state.ts'
-import { applyPageChanges } from '#core/socket-state.ts'
-import type { SocketCursor } from '#core/socket-history.ts'
+import type { HomeMessage, HomePage } from '#connection/socket-state.ts'
+import { applyPageChanges } from '#connection/socket-state.ts'
+import type { SocketCursor } from '#connection/socket-history.ts'
 import { openPage } from './page-socket.ts'
 import { until } from './until.ts'
 

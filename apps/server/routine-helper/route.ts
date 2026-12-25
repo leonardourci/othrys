@@ -7,7 +7,7 @@ import { loginFolder, type EffectiveDispatch } from '#accounts/dispatch-config.t
 import { fittedModels } from '#accounts/dispatch.ts'
 import { harnessAccounts } from '#accounts/account-choice.ts'
 import { accountWait } from '#accounts/quota-state.ts'
-import type { TitanState } from '#core/model.ts'
+import type { TitanState } from '#store/model.ts'
 import type { AgentConfig } from '#workers/model.ts'
 import { type WakeKind } from '#titan/wake-reasons.ts'
 import { readSettings } from '#settings/store.ts'

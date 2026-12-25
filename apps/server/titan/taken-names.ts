@@ -1,5 +1,5 @@
-import { titanIds } from '#core/home-migration.ts'
-import { loadTitan } from '#core/store.ts'
+import { titanIds } from '#store/home-migration.ts'
+import { loadTitan } from '#store/store.ts'
 import { titanConfig } from './config.ts'
 
 // An unreadable Titan counts as none: a repeated name is harmless.

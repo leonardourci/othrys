@@ -1,7 +1,7 @@
 import { recordContext } from '#titan/file-context.ts'
 import { OTHRYS_ROOT } from '#store/installation.ts'
 import { workerTaskDir } from '#messages/worker-log.ts'
-import { runForClient, requestEnv, requestCwd } from '#core/request-context.ts'
+import { runForClient, requestEnv, requestCwd } from '#cli/request-context.ts'
 import { ORCHESTRATE_SKILL, REPORT_PROGRESS_SKILL } from '#setup/skill-names.ts'
 import { taskInstructions } from '#tasks/owner-ask.ts'
 import { taskTempFolder } from '#tasks/temp-folder.ts'
@@ -13,7 +13,7 @@ import { dirname, join } from 'node:path'
 import { currentState } from '#tasks/card-status.ts'
 import type { Card } from '#tasks/model.ts'
 import { sessionId } from './session-attachments.ts'
-import { loadTitan } from '#core/store.ts'
+import { loadTitan } from '#store/store.ts'
 
 export const CONTINUE_STOPPED_WORK = 'Read the current task state and continue the work that was stopped.'
 

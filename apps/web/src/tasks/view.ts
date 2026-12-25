@@ -1,5 +1,5 @@
 import { tokens } from '#oracle/query.ts'
-import type { TitanState } from '#core/model.ts'
+import type { TitanState } from '#store/model.ts'
 import { projectGroups } from '#projects/groups.ts'
 import type { Card } from '#tasks/model.ts'
 import { liveTask, rankOf } from '#tasks/select.ts'

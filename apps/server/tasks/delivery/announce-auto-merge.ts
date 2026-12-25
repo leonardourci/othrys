@@ -1,5 +1,5 @@
-import { withWriter } from '#core/writer.ts'
-import { OTHRYS_ACTOR } from '#core/actors.ts'
+import { withWriter } from '#store/writer.ts'
+import { OTHRYS_ACTOR } from '#titan/actors.ts'
 import { titanConfig } from '#titan/config.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { titanEvent } from '#titan/titan.ts'

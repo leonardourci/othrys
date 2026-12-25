@@ -4,8 +4,8 @@ import { clip } from '#oracle/text.ts'
 import { unwatchedPullRequests } from '#tasks/delivery/following.ts'
 import { agentActor, hostedTitan, othrysRunsTitan, reportActor } from './titan.ts'
 import { TITAN_CARD } from './identity.ts'
-import { OTHRYS_ACTOR, TITAN_ACTOR } from '#core/actors.ts'
-import type { TitanEvent, TitanState } from '#core/model.ts'
+import { OTHRYS_ACTOR, TITAN_ACTOR } from './actors.ts'
+import type { TitanEvent, TitanState } from '#store/model.ts'
 import type { Card, PushedEvent } from '#tasks/model.ts'
 import {
   cardLanding,

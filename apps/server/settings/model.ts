@@ -1,7 +1,7 @@
 import type { CommandAgent } from '#agents/agent-command.ts'
 import type { MachinesSettings } from '#machines/model.ts'
 import type { VoiceSettings } from '#voice/model.ts'
-import type { LogMode } from '#core/log-line.ts'
+import type { LogMode } from '#diagnostics/log-line.ts'
 import type { ViewPreferences } from '#preferences/model.ts'
 import type { UpgradeChannel } from '#upgrade/model.ts'
 import type { AgentConfig } from '#workers/model.ts'

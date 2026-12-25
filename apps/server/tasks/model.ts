@@ -3,7 +3,7 @@ import type { AgentRef, AgentLaunch, TaskQueue, AgentSettings, TerminalFacts, At
 import type { ProjectRefresh } from '#projects/refresh-types.ts'
 import type { TaskSpend } from '#accounts/task-spend.ts'
 import type { TaskCopy } from '#projects/model.ts'
-import type { SourceRef } from '#core/model.ts'
+import type { SourceRef } from '#store/model.ts'
 import type { ExternalSource } from '#task-sources/model.ts'
 import type { EventBase } from '#store/events.ts'
 
@@ -134,7 +134,7 @@ interface WorkerLog {
 
 export interface Card {
   messageQueue?: import('#messages/queue/state.ts').MessageQueueState
-  notices?: import('#core/command-notices.ts').CommandNotice[]
+  notices?: import('#cli/command-notices.ts').CommandNotice[]
   branches?: {
     repository: string
     branch: string

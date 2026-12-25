@@ -1,0 +1,83 @@
+import { CLONE_TIMEOUT_MS } from '#projects/limits.ts'
+import { repeatable, waitsOnAgent } from '#cli/command-registry.ts'
+
+export const MAX_BODY = 1 << 20
+
+export const MAX_MESSAGE_BYTES = 64 * 1024
+export const MAX_SAVE_BYTES = 16 * 1024 * 1024
+
+export const messageLimit = ({ name }: { name: unknown }): number =>
+  name === 'memory' ? MAX_SAVE_BYTES : MAX_MESSAGE_BYTES
+
+const OWNER_COMMAND_TIMEOUT_MS = 60_000
+const REPLY_COMMAND_TIMEOUT_MS = 140_000
+const CLONE_CONFIRMATION_MS = 20_000
+
+export function commandBytes({
+  name,
+  args,
+  id = '0'.repeat(36),
+  scope,
+}: {
+  name: string
+  args: string[]
+  id?: string
+  scope?: string
+}) {
+  return new TextEncoder().encode(JSON.stringify({
+    type: 'command',
+    ...(scope ? { scope } : {}),
+    id,
+    name,
+    args,
+  })).byteLength
+}
+
+function cloningProject({
+  name,
+  args,
+}: {
+  name: string
+  args: string[]
+}): boolean {
+  return name === 'project' && args[0] === 'add'
+    && args.some(arg => arg === '--clone' || arg.startsWith('--clone='))
+}
+
+export function commandTimeout({
+  name,
+  args,
+}: {
+  name: string
+  args: string[]
+}): number {
+  if (cloningProject({
+    name,
+    args,
+  })) {
+    return CLONE_TIMEOUT_MS + CLONE_CONFIRMATION_MS
+  }
+
+  return waitsOnAgent({ name }) ? REPLY_COMMAND_TIMEOUT_MS : OWNER_COMMAND_TIMEOUT_MS
+}
+
+export function retryable({
+  name,
+  args,
+}: {
+  name: string
+  args: string[]
+}): boolean {
+  if (cloningProject({
+    name,
+    args,
+  })) {
+    return false
+  }
+
+  return repeatable({ name }) || args.some(arg => arg === '--event-id' || arg.startsWith('--event-id='))
+    || (name === 'titans' && ([
+      'edit',
+      'move',
+    ].includes(args[0] ?? '') || (args[0] === 'create' && !!args[2])))
+}

@@ -1,5 +1,5 @@
-import type { TitanEvent, TitanState } from '#core/model.ts'
-import { log } from '#core/diagnostics.ts'
+import type { TitanEvent, TitanState } from '#store/model.ts'
+import { log } from '#diagnostics/diagnostics.ts'
 import { reasonLine, triageEvent, type WakeReason, type QuietReason } from './wake-reasons.ts'
 
 function logQuiet({

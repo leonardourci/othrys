@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, symlinkS
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
-import { closeNativeHomes } from '#core/native-home.ts'
+import { closeNativeHomes } from '#store/native-home.ts'
 import { hookProgramPath } from '#setup/hook-program.ts'
 import { serviceFile } from '#setup/service.ts'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'

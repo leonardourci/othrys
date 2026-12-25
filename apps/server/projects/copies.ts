@@ -1,12 +1,12 @@
 import { workerQueue } from '#workers/queue.ts'
 import { handoffPending } from '#workers/handoff-checkout.ts'
 import type { Card } from '#tasks/model.ts'
-import { loadTitan } from '#core/store.ts'
+import { loadTitan } from '#store/store.ts'
 import { finishRemovals } from './copy-check.ts'
 import { settleCopy } from './copy-settle.ts'
 import { copiesDir, trimPool } from './copy-pool.ts'
 import { doneSince } from '#tasks/delivery/model.ts'
-import { log } from '#core/diagnostics.ts'
+import { log } from '#diagnostics/diagnostics.ts'
 
 export const settles = ({
   card,

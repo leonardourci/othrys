@@ -1,5 +1,5 @@
-import { log } from '#core/diagnostics.ts'
-import type { Meta } from '#core/command-meta.ts'
+import { log } from '#diagnostics/diagnostics.ts'
+import type { Meta } from '#cli/command-meta.ts'
 import { readSettings, saveSettings } from '#settings/store.ts'
 import { tailnetStatus, type TailnetStatus } from '#setup/tailscale.ts'
 import { TitanError } from '#store/errors.ts'

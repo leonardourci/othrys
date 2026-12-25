@@ -1,6 +1,6 @@
 import { OTHRYS_ROOT } from '#store/installation.ts'
-import { inform } from '#core/command-notices.ts'
-import { log } from '#core/diagnostics.ts'
+import { inform } from '#cli/command-notices.ts'
+import { log } from '#diagnostics/diagnostics.ts'
 import {
   ORCHESTRATE_SKILL,
   REPORT_PROGRESS_SKILL,

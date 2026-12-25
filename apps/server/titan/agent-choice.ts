@@ -1,5 +1,5 @@
-import type { TitanState } from '#core/model.ts'
-import { log } from '#core/diagnostics.ts'
+import type { TitanState } from '#store/model.ts'
+import { log } from '#diagnostics/diagnostics.ts'
 import { modelOption, type ModelOption } from '#agents/provider.ts'
 import { polisFor } from '#poleis/poleis.service.ts'
 import { harnessAccount, harnessAccounts } from '#accounts/account-choice.ts'

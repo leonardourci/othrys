@@ -1,13 +1,13 @@
 // Runs for: apps/server/tasks, apps/web/src/tasks
 // Holds: the Titan's tasks, dependencies, holds, undo and `apply`.
-import { withWriter } from '#core/writer.ts'
-import { loadTitan } from '#core/store.ts'
+import { withWriter } from '#store/writer.ts'
+import { loadTitan } from '#store/store.ts'
 import { workerLine } from './setup/worker-log.ts'
-import { emptyTitan, reduce, replay } from '#core/reducer.ts'
+import { emptyTitan, reduce, replay } from '#store/reducer.ts'
 import { cardDoneDeadline } from '#tasks/retention-rules.ts'
 import { settles } from '#projects/copies.ts'
 import type { Card } from '#tasks/model.ts'
-import { readEvents } from '#core/event-log.ts'
+import { readEvents } from '#store/event-log.ts'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'

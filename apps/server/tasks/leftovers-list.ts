@@ -1,5 +1,5 @@
-import { programsInUse } from '#core/process-paths.ts'
-import { loadTitan } from '#core/store.ts'
+import { programsInUse } from '#app/process-paths.ts'
+import { loadTitan } from '#store/store.ts'
 import { readSettings } from '#settings/store.ts'
 import { doneSince } from '#tasks/delivery/model.ts'
 import { TitanError } from '#store/errors.ts'

@@ -1,7 +1,7 @@
 import { memoryText, projectFile } from '#memory/files.ts'
 import { projectsFor } from './read.ts'
 import { matchesProject } from './identity.ts'
-import type { TitanState } from '#core/model.ts'
+import type { TitanState } from '#store/model.ts'
 
 export function projectWorkerContext({
   state,

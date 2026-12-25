@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
-import { runProcess, type ProcessResult } from '#core/run-process.ts'
+import { runProcess, type ProcessResult } from '#app/run-process.ts'
 import type { Key } from '#agents/controls.ts'
 import { notificationState, type NotificationResult } from '#messages/inbox-notice.ts'
 import type { Card } from '#tasks/model.ts'

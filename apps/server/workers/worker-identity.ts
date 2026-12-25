@@ -1,4 +1,4 @@
-import { requestEnv } from '#core/request-context.ts'
+import { requestEnv } from '#cli/request-context.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 
 const WORKER_PREFIX = 'worker:'

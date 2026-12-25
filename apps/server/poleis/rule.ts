@@ -1,4 +1,4 @@
-import type { TitanState } from '#core/model.ts'
+import type { TitanState } from '#store/model.ts'
 import { join, relative } from 'node:path'
 import { sourceFolder } from '#projects/git-folder.ts'
 import { projectRepo } from '#projects/read.ts'

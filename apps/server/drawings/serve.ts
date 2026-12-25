@@ -1,5 +1,5 @@
 import type { ServerResponse } from 'node:http'
-import { reply } from '#core/server-http.ts'
+import { reply } from '#connection/server-http.ts'
 import { othrysHome } from '#store/storage.ts'
 import { IN_THE_PAGE } from './frame.ts'
 import { opensDrawing, readDrawing, type DrawingPlace } from './files.ts'

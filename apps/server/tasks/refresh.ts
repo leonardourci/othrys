@@ -1,4 +1,4 @@
-import type { TitanState } from '#core/model.ts'
+import type { TitanState } from '#store/model.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { assignDefined, sessionAttention } from '#workers/session-attachments.ts'
 

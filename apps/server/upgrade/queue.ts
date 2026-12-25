@@ -1,10 +1,10 @@
 import { TitanError } from '#store/errors.ts'
 import { shortHome } from '#store/paths.ts'
-import type { TitanState } from '#core/model.ts'
+import type { TitanState } from '#store/model.ts'
 import type { UpgradeOperation } from './model.ts'
 import { runUpgrade } from './runner.ts'
-import { background } from '#core/background.ts'
-import { log } from '#core/diagnostics.ts'
+import { background } from '#app/background.ts'
+import { log } from '#diagnostics/diagnostics.ts'
 import { readSettings } from '#settings/store.ts'
 import { dropRestartNotice, saveRestartNotice } from './restart-notice.ts'
 

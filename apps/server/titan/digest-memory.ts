@@ -1,6 +1,6 @@
 import { memoryDir, readMemory, titanMemoryFiles } from '#memory/files.ts'
 import { OWNER_FILE } from '#memory/names.ts'
-import type { TitanState } from '#core/model.ts'
+import type { TitanState } from '#store/model.ts'
 
 export interface MemoryText {
   file: string

@@ -1,4 +1,4 @@
-import type { TitanEvent, TitanState } from '#core/model.ts'
+import type { TitanEvent, TitanState } from '#store/model.ts'
 import { taskDone } from '#tasks/select.ts'
 import { eventReasons, reasonLine } from './wake-reasons.ts'
 import { upsertWakeItem, wakeItemTopic } from './wake-items.ts'

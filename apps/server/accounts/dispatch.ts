@@ -1,5 +1,5 @@
 import { accountsChanged, lastReading, readAccount, readAccountModels, USAGE_MS, type EffectiveQuota, type ModelQuota, type QuotaWindow } from './usage.service.ts'
-import { log } from '#core/diagnostics.ts'
+import { log } from '#diagnostics/diagnostics.ts'
 import { HARNESSES, knownHarness } from '#agents/providers.ts'
 import { isDeepStrictEqual } from 'node:util'
 import { existsSync } from 'node:fs'

@@ -1,5 +1,5 @@
 import type { Card } from './model.ts'
-import type { TitanState } from '#core/model.ts'
+import type { TitanState } from '#store/model.ts'
 import { completedOutcome } from '#tasks/delivery/model.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 

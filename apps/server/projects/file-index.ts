@@ -1,7 +1,7 @@
-import { runFile } from '#core/run-process.ts'
+import { runFile } from '#app/run-process.ts'
 import { watch, type FSWatcher } from 'node:fs'
 import { basename } from 'node:path'
-import { log } from '#core/diagnostics.ts'
+import { log } from '#diagnostics/diagnostics.ts'
 
 const FILES_PER_PROJECT = 20_000
 const LIST_BUFFER = 64 * 1024 * 1024

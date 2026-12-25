@@ -1,9 +1,9 @@
-// Runs for: apps/server/core
-import { draft, keysWhere } from '#core/draft.ts'
+// Runs for: apps/server/app, apps/server/connection, apps/server/store
+import { draft, keysWhere } from '#store/draft.ts'
 import { expect, test } from 'vitest'
-import type { TitanEvent, TitanState } from '#core/model.ts'
-import { nativeChanges, nativeFact, reduceNative, type NativeState } from '#core/native-state.ts'
-import { emptyTitan } from '#core/reducer.ts'
+import type { TitanEvent, TitanState } from '#store/model.ts'
+import { nativeChanges, nativeFact, reduceNative, type NativeState } from '#store/native-state.ts'
+import { emptyTitan } from '#store/reducer.ts'
 import type { LogEntry } from '#store/log.ts'
 
 function deepFreeze({ value }: { value: unknown }): void {

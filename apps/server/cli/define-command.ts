@@ -1,4 +1,4 @@
-import { COMMON, parse, type Options } from '#core/cli-support.ts'
+import { COMMON, parse, type Options } from './cli-support.ts'
 import { TitanError } from '#store/errors.ts'
 
 interface FlagBase {

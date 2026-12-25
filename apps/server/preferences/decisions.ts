@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
-import type { TitanState, Decision } from '#core/model.ts'
-import { base, type Meta } from '#core/command-meta.ts'
+import type { TitanState, Decision } from '#store/model.ts'
+import { base, type Meta } from '#cli/command-meta.ts'
 import { TitanError } from '#store/errors.ts'
 import { savedView } from './view.ts'
 

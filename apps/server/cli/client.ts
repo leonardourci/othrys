@@ -1,12 +1,12 @@
 import { TitanError } from '#store/errors.ts'
 import { createReadStream, existsSync, readFileSync } from 'node:fs'
-import { MAX_BODY } from '#core/server-protocol.ts'
+import { MAX_BODY } from '#connection/server-protocol.ts'
 import { request as httpRequest } from 'node:http'
 import { setTimeout as delay } from 'node:timers/promises'
 import { othrysHome } from '#store/paths.ts'
 import { cliArguments } from './arguments.ts'
-import { IDENTITY } from '#core/request-context.ts'
-import type { RunAnswer } from '#core/api-run.ts'
+import { IDENTITY } from './request-context.ts'
+import type { RunAnswer } from './api-run.ts'
 import { join } from 'node:path'
 
 // How long a command waits for a server that is starting; restart waits on its own.

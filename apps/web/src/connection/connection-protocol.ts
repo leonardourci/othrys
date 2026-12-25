@@ -1,7 +1,7 @@
-import type { TitanState } from '#core/model.ts'
+import type { TitanState } from '#store/model.ts'
 import { sessionId } from '#workers/session-attachments.ts'
 
-export { commandTimeout, retryable } from '#core/server-protocol.ts'
+export { commandTimeout, retryable } from '#connection/server-protocol.ts'
 
 export const reconnectDelay = ({ attempt }: { attempt: number }) =>
   Math.min(

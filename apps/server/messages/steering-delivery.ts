@@ -1,4 +1,4 @@
-import { titansDir } from '#core/home-migration.ts'
+import { titansDir } from '#store/home-migration.ts'
 import { attachedImages } from '#chat/images.ts'
 import { acknowledgeSteering, recordSteeringAttempt } from './inbox.ts'
 import { activeCompaction } from '#agents/compaction/state.ts'
@@ -9,8 +9,8 @@ import { TitanError } from '#store/errors.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { Card } from '#tasks/model.ts'
 import { sessionId } from '#workers/session-attachments.ts'
-import type { Live } from '#core/host-types.ts'
-import type { Writer } from '#core/writer.ts'
+import type { Live } from '#workers/hosting/host-types.ts'
+import type { Writer } from '#store/writer.ts'
 import { sessionCommand } from '#workers/session-seam.ts'
 
 function keyForSteering({

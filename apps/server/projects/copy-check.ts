@@ -2,14 +2,14 @@ import { COPY_TIMEOUT_MS, commonDir, git, onBranch } from './git.ts'
 import type { TaskCopy } from './model.ts'
 import { landedWork } from '#tasks/delivery/proof.ts'
 import type { Card } from '#tasks/model.ts'
-import { runProcess } from '#core/run-process.ts'
+import { runProcess } from '#app/run-process.ts'
 import { isFolder } from '#store/folders.ts'
 import { canonical, within } from '#store/paths.ts'
 import { join, relative } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, readdirSync, renameSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
-import { log } from '#core/diagnostics.ts'
+import { log } from '#diagnostics/diagnostics.ts'
 
 const LEFTOVER = /\.[0-9a-f-]{36}\.(?:checking|removing)$/
 const inProgress = new Set<string>()

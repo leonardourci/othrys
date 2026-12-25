@@ -1,6 +1,6 @@
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { inform } from '#core/command-notices.ts'
+import { inform } from '#cli/command-notices.ts'
 import { canonical, othrysHome } from '#store/paths.ts'
 
 export function requireSetupHome({ allowCustomHome }: { allowCustomHome: boolean }) {

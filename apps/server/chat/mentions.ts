@@ -1,4 +1,4 @@
-import type { TitanState } from '#core/model.ts'
+import type { TitanState } from '#store/model.ts'
 import { isManagedTask } from '#tasks/select.ts'
 import { currentState } from '#tasks/card-status.ts'
 import { paragraphs } from '#oracle/text.ts'

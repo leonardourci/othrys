@@ -225,7 +225,7 @@ test(
 
     const cases = [
       {
-        path: 'apps/server/core/server.ts',
+        path: 'apps/server/app/server.ts',
         commands: ['format'],
         instructions: [
           'review-code',
@@ -409,17 +409,17 @@ const writeTestMap = ({ root }: { root: string }) => {
     ),
     'tests/scope.json': JSON.stringify({
       always: ['basics'],
-      everything: ['apps/server/core'],
+      everything: ['apps/server/store'],
       browser: ['tests/browser'],
       nothing: ['docs'],
     }),
-    'tests/basics.test.ts': '// Runs for: apps/server/core\n',
+    'tests/basics.test.ts': '// Runs for: apps/server/store\n',
     'tests/cards.test.ts': '// Runs for: apps/server/tasks, skills\n',
-    'tests/release.test.ts': '// Runs for: apps/server/core/version.ts\n',
+    'tests/release.test.ts': '// Runs for: apps/server/store/version.ts\n',
     'tests/tasks.test.ts': '// Runs for: apps/server/tasks\n',
     'tests/browser/tasks-board.test.ts': '// Runs for: apps/server/tasks\n',
-    'apps/server/core/store.ts': '',
-    'apps/server/core/version.ts': '',
+    'apps/server/store/store.ts': '',
+    'apps/server/store/version.ts': '',
     'apps/server/tasks/model.ts': '',
     'skills/othrys-use-cli/SKILL.md': '',
     'docs/testing.md': '',
@@ -547,18 +547,18 @@ test.each([
     name: 'shared code',
     paths: [
       'apps/server/tasks/model.ts',
-      'apps/server/core/store.ts',
+      'apps/server/store/store.ts',
     ],
     output: 'tests=all\nvoice=false\nhooks=false\n',
     summary: [
-      '`apps/server/core/store.ts` is shared code (`apps/server/core`)',
+      '`apps/server/store/store.ts` is shared code (`apps/server/store`)',
       '- `tests/cards.test.ts`',
     ],
     status: 0,
   },
   {
     name: 'a file that a test names more exactly than its folder',
-    paths: ['apps/server/core/version.ts'],
+    paths: ['apps/server/store/version.ts'],
     output: 'tests=tests/basics.test.ts tests/release.test.ts\nvoice=false\nhooks=false\n',
     status: 0,
   },

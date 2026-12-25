@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
-import { loadTitan } from '#core/store.ts'
+import { loadTitan } from '#store/store.ts'
 import { polisFor, type PolisLimit } from '#poleis/poleis.service.ts'
 import { projectRepo } from '#projects/read.ts'
 import { readSettingsFile } from '#settings/file.ts'

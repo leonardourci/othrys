@@ -1,7 +1,7 @@
 import { TITAN_CARD } from '#titan/identity.ts'
 import { ComposerAction, ComposerBar, ComposerFrame } from './composer-ui.tsx'
 import type { ChatDrafts } from './chat-drafts.ts'
-import { commandBytes, MAX_MESSAGE_BYTES } from '#core/server-protocol.ts'
+import { commandBytes, MAX_MESSAGE_BYTES } from '#connection/server-protocol.ts'
 import { readAttempt, saveAttempt } from './outbox.ts'
 import { revealComment } from './comment-reveal.ts'
 import { chatAround } from './composer-shortcut.ts'

@@ -1,5 +1,5 @@
 import { defineCommand } from '#cli/define-command.ts'
-import { upgradeCheck } from '#core/server-state.ts'
+import { upgradeCheck } from '#app/server-state.ts'
 
 export const checkUpgradeCommand = defineCommand({
   name: 'check-upgrade',

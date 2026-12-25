@@ -1,6 +1,6 @@
-import { inform } from '#core/command-notices.ts'
-import { ownerActor } from '#core/actors.ts'
-import type { TitanState } from '#core/model.ts'
+import { inform } from '#cli/command-notices.ts'
+import { ownerActor } from '#titan/actors.ts'
+import type { TitanState } from '#store/model.ts'
 import { TitanError } from '#store/errors.ts'
 import type { Card, OwnerAsk } from './model.ts'
 

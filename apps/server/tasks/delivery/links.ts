@@ -1,10 +1,10 @@
 import { canonicalPullRequestUrl, LINK_KINDS, LINK_STATES, type Link } from './model.ts'
-import { invalid } from '#core/command-validation.ts'
-import type { TitanState, Decision } from '#core/model.ts'
-import { base, type Meta } from '#core/command-meta.ts'
+import { invalid } from '#cli/command-validation.ts'
+import type { TitanState, Decision } from '#store/model.ts'
+import { base, type Meta } from '#cli/command-meta.ts'
 import { findCard } from '#tasks/push-rules.ts'
 import { isStaleLink } from './events.ts'
-import { decided } from '#core/decision.ts'
+import { decided } from '#store/decision.ts'
 
 export function parseLink({ input }: {
   input: {

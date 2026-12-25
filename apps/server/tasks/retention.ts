@@ -1,7 +1,7 @@
 import { titanEvent } from '#titan/titan.ts'
 import { cardDoneDeadline, doneDeadline } from './retention-rules.ts'
-import { loadTitan } from '#core/store.ts'
-import { withWriter } from '#core/writer.ts'
+import { loadTitan } from '#store/store.ts'
+import { withWriter } from '#store/writer.ts'
 import { readSettings } from '#settings/store.ts'
 
 export async function hideDone({

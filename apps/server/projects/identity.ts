@@ -1,7 +1,7 @@
 import { realpathSync } from 'node:fs'
 import { resolve } from 'node:path'
 import type { TitanProject } from './model.ts'
-import { requestCwd } from '#core/request-context.ts'
+import { requestCwd } from '#cli/request-context.ts'
 
 export function canonicalProjectPath({ path }: { path: string }): string | undefined {
   try {

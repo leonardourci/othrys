@@ -1,7 +1,7 @@
 import type { ChildProcess } from 'node:child_process'
-import { runFile } from '#core/run-process.ts'
-import { log, logMode } from '#core/diagnostics.ts'
-import { logged } from '#core/log-line.ts'
+import { runFile } from '#app/run-process.ts'
+import { log, logMode } from '#diagnostics/diagnostics.ts'
+import { logged } from '#diagnostics/log-line.ts'
 
 const KB = 1024
 // A listing that takes longer is stopped, so a stuck ps never piles up one more process each sample.

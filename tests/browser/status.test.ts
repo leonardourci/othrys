@@ -1,7 +1,7 @@
 // Runs for: apps/server/accounts, apps/server/agents, apps/server/messages, apps/server/tasks, apps/server/workers, apps/web/src/accounts, apps/web/src/agents, apps/web/src/oracle, apps/web/src/tasks
 // Holds: Independent first-send flows for Titan and a task without an attached worker show Starting… on the first animation frame after Send, Thinking at turn start, Working through tools, and no chat status once the turn ends while the pill says Idle. The worker pill and chat agree on each sampled frame. A refused first start shows its server error; later in-place turns follow live lifecycle facts. Refused turns show their error, later turns clear stale failures, outside delivery errors replace pending badges, and Oracle preserves status on tasks with a retention deadline.
 import { observedStatus } from '#web-tasks/observed-status.ts'
-import { readEvents } from '#core/event-log.ts'
+import { readEvents } from '#store/event-log.ts'
 import type { Card } from '#tasks/model.ts'
 import type { Locator, Page } from 'playwright-core'
 import { beforeAll, expect, test } from 'vitest'

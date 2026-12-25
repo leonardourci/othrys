@@ -1,7 +1,7 @@
 import { mayRun } from '#pauses/gate.ts'
 import { waitingOnOwner } from '#tasks/worker-wait.ts'
 import { taskDone } from '#tasks/select.ts'
-import type { TitanEvent, TitanState } from '#core/model.ts'
+import type { TitanEvent, TitanState } from '#store/model.ts'
 import { taskMention } from '#chat/mentions.ts'
 import type { AgentConfig, AgentRef } from '#workers/model.ts'
 

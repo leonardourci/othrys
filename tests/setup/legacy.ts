@@ -5,7 +5,7 @@ import { updateSettingsFile } from '#settings/file.ts'
 import { attachProject } from '#projects/settings.ts'
 import type { RepoProject } from '#projects/model.ts'
 import type { Othrys } from './othrys.ts'
-import { closeNativeHomes } from '#core/native-home.ts'
+import { closeNativeHomes } from '#store/native-home.ts'
 
 export async function legacyDuplicate({
   othrys,
