@@ -43,7 +43,7 @@ export const REMOVING = /\.[a-f0-9-]{36}\.removing$/
 const KIB = 1024
 const OUTSIDE_GIT = 'fatal: not a git repository (or any'
 
-export type LeftoverKind = 'packages' | 'build' | 'cache' | 'python environment' | 'clone' | 'temp files' | 'cut-off cleanup'
+type LeftoverKind = 'packages' | 'build' | 'cache' | 'python environment' | 'clone' | 'temp files' | 'cut-off cleanup'
 
 export interface Leftover {
   path: string
@@ -73,7 +73,7 @@ export const isClone = ({ path }: { path: string }): boolean => isDirectory({
   ),
 })
 
-export function runtimeFolder({ task }: { task: string }): TaskFolder {
+function runtimeFolder({ task }: { task: string }): TaskFolder {
   const path = taskRuntimeDir({ task })
 
   return {
