@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { machineName, type MachineReading } from '#machines/model.ts'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import { ICON_SIZE } from '#web-shared/icons.tsx'
 import { ChipButton, ChipList } from '#web-shared/ui/chip.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'

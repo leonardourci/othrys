@@ -7,7 +7,7 @@ import { Icon } from '#web-shared/icons.tsx'
 import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { Composer } from '#web-chat/composer.tsx'
 import type { ChatDrafts } from '#web-chat/chat-drafts.ts'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import { useAgentLabel } from '#web-agents/agent-label.ts'
 
 const PREVIEW_LENGTH = 60

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import { ConfirmDialog } from '#web-shared/ui/confirm-dialog.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { useProgram } from './use-program.ts'

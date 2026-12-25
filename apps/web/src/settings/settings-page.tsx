@@ -12,7 +12,7 @@ import { SEND_WAYS, type HelperSetting, type Settings } from '#settings/model.ts
 import { DEFAULT_LOG_DAYS, DEFAULT_LOG_MAX_MB, DEFAULT_SETTINGS, MAX_LOG_DAYS, MAX_LOG_MB, MAX_QUOTA_WARNING_PERCENT } from '#settings/settings.ts'
 import type { UpgradeStatus } from '#upgrade/model.ts'
 import type { AgentConfig } from '#workers/model.ts'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import type { TitanSummary } from '#core/server-titans.ts'
 import { SettingsFrame, SettingsSection } from './settings-frame.tsx'
 import { SettingsJson } from './settings-json.tsx'

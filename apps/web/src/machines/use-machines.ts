@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { DEFAULT_MACHINES, machinesIn, type Machine } from '#machines/model.ts'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import { useSharedSettings } from '#web-settings/shared-settings.ts'
 
 const READ_EVERY_MS = 10_000

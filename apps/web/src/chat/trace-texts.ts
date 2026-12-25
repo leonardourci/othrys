@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 
 export type ReadTraceTexts = ({ ids }: { ids: string[] }) => Promise<Record<string, string>>
 

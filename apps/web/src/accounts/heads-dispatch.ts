@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react'
 import type { AgentConfig } from '#workers/model.ts'
 import type { EffectiveDispatch } from '#workers/dispatch-config.ts'
 import { harnessAccount, hasNativeAccounts } from '#workers/account-choice.ts'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 
 // rule apply answers with what changed; reading the document in the same step lets the preview become the saved state without a gap.
 export const showingAfter = ({ command }: { command: Command }): Command => Object.assign(

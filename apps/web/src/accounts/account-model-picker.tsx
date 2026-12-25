@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode 
 import type { AgentConfig } from '#workers/model.ts'
 import type { EffectiveDispatch, Harness } from '#workers/dispatch-config.ts'
 import { accountLabel } from '#workers/account-choice.ts'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { SearchBar } from '#web-shared/ui/search-bar.tsx'

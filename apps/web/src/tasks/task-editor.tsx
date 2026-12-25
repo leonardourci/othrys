@@ -7,7 +7,7 @@ import { useClickAway } from './click-away.ts'
 import { ComposerField, type ComposerFieldHandle } from '#web-chat/composer-field.tsx'
 import { hasPendingImage } from '#web-chat/draft.ts'
 import { DESCRIPTION_LIMIT_MESSAGE, descriptionExceedsLimit, taskDescription } from './description.ts'
-import type { Command } from '#web-app/connection.ts'
+import type { Command } from '#web-connection/connection.ts'
 
 export interface TaskDraft {
   title: string
