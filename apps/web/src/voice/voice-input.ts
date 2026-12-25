@@ -552,13 +552,20 @@ export function useVoiceInput<Saved>({
   const covered = useCovered()
   useEffect(
     () => {
-      if (covered) {
+      if (!covered) {
+        return
+      }
+
+      if (isCapturing({ phase: phaseRef.current })) {
+        stop()
+      } else if (!kept.current && phaseRef.current !== 'stopping') {
         discard()
       }
     },
     [
       covered,
       discard,
+      stop,
     ],
   )
   useEffect(
