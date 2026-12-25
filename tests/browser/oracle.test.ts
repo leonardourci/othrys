@@ -13,7 +13,7 @@ test(
   async () => {
     const titan = await othrys.titan()
     const heldSearches: (() => void)[] = []
-    let holding = true
+    let holding = false
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
@@ -60,8 +60,10 @@ test(
       ],
     })
     await page.locator('.oracle-trigger').click()
+    await search.fill('rename')
     await rows.filter({ hasText: 'Rename the export' }).waitFor()
     const before = await rows.allInnerTexts()
+    holding = true
     await search.fill('voice')
     await until({
       what: 'the search to be on its way',
