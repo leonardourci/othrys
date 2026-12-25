@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
-import type { Locator, Page } from 'playwright-core'
+import type { Locator, Page, WebSocketRoute } from 'playwright-core'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { othrysHome } from '#store/paths.ts'
 import { taskFolder } from '../setup/task-folder.ts'
@@ -890,6 +890,75 @@ test(
       ),
     })
     await scrollTo({ top: 0 })
+    await chat.getByRole(
+      'button',
+      { name: 'one.png' },
+    ).waitFor()
+  },
+)
+
+test(
+  'a picture whose file came while the connection was lost shows once it is back',
+  async () => {
+    const asker = await othrys.titan()
+    othrys.claude.plan({
+      titan: asker.id,
+      text: 'Draw it later',
+      reply: 'It comes: documents/lost/one.png',
+    })
+    await asker.chat({ text: 'Draw it later' })
+    let isLost = false
+    const sockets: WebSocketRoute[] = []
+    let refusals = 0
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: asker.id,
+      engine: 'chromium',
+      beforeLoad: async ({ page }) => {
+        page.on(
+          'response',
+          response => {
+            if (response.url().includes('/documents/lost/') && response.status() === 404) {
+              refusals++
+            }
+          },
+        )
+        await page.routeWebSocket(
+          /\/ws(\?|$)/,
+          socket => {
+            if (isLost) {
+              void socket.close()
+
+              return
+            }
+
+            socket.connectToServer()
+            sockets.push(socket)
+          },
+        )
+      },
+    })
+    const chat = titanChat({
+      page,
+      titanId: asker.id,
+    })
+    await chat.getByText('It comes: documents/lost/one.png').waitFor()
+    await until({
+      what: 'the last look by the clock for the missing picture',
+      check: () => refusals >= 3,
+    })
+    isLost = true
+    await Promise.all(sockets.map(socket => socket.close()))
+    await page.getByText('Connection lost. Reconnecting automatically.').waitFor()
+    savePicture({
+      path: join(
+        othrysHome(),
+        'documents',
+        'lost',
+        'one.png',
+      ),
+    })
+    isLost = false
     await chat.getByRole(
       'button',
       { name: 'one.png' },
