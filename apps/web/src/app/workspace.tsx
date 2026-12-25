@@ -1101,6 +1101,8 @@ export function TitanView({
     },
   })
 
+  const startingMessage = loaded ? 'Starting… Showing last saved data (read-only).' : 'Starting… No saved board is available yet.'
+
   return (
 
     <TitanComposerSources
@@ -1265,8 +1267,7 @@ export function TitanView({
         >
           {(starting || offline) && active && createPortal(
             <StatusMessage viewport role="status">
-              {starting && (loaded ? 'Starting… Showing last saved data (read-only).' : 'Starting… No saved board is available yet.')}
-              {!starting && 'Connection lost. Reconnecting automatically.'}
+              {starting ? startingMessage : 'Connection lost. Reconnecting automatically.'}
             </StatusMessage>,
             document.body,
           )}

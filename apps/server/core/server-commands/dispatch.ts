@@ -213,8 +213,9 @@ export function createServerCommands({
         }
       }
 
-      // The page sends an unanswered command again, so the next server runs what this closing one cannot.
-      if (closed()) {
+      const pageSendsItAgain = closed()
+
+      if (pageSendsItAgain) {
         return
       }
 

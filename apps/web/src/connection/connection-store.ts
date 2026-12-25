@@ -37,7 +37,6 @@ import { hasUnfinishedDictation } from '#web-voice/unfinished.ts'
 import { shareUnchangedBranches } from '#web-shared/stable.ts'
 
 const HEARTBEAT_INTERVAL_MS = 3_000
-// A busy server stops answering for up to nine seconds, which is no lost line; lower this to 2 once no stop passes one second.
 const UNANSWERED_PINGS_LIMIT = 4
 const RECOVERY_TIMEOUT_MS = 25_000
 const TOKEN_REFRESH_TIMEOUT_MS = 5_000
@@ -1288,8 +1287,8 @@ export function createTitanConnection() {
       clearInterval(watchdog)
       offline = true
       ws.close()
-      // The first reconnect repairs a closed socket unseen; behind a silent line it would hang, so that shows at once.
-      failures += opened && !silent ? 0 : 1
+      const repairedUnseen = opened && !silent
+      failures += repairedUnseen ? 0 : 1
 
       if (opened || failures === 1) {
         log({
@@ -1546,7 +1545,6 @@ export function createTitanConnection() {
     reconnectNow()
   }
 
-  // A socket opened on the earlier network does not reach the server from the new one.
   const networkReturned = () => {
     if (active) {
       reconnectNow()
