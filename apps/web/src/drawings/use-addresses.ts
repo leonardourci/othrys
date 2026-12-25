@@ -35,7 +35,10 @@ export function useDrawingAddresses({
     open: false,
     fetch: async () => (await command({
       name: 'drawings',
-      args: [card.id],
+      args: [
+        'addresses',
+        card.id,
+      ],
     })).drawings as Addresses[],
   })
 

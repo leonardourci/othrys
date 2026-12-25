@@ -71,6 +71,7 @@ export function DrawingView({
   phone,
   showVersion,
   showChat,
+  seen,
   close,
 }: {
   drawing: Drawing
@@ -79,6 +80,7 @@ export function DrawingView({
   phone: boolean
   showVersion({ version }: { version?: number }): void
   showChat(): void
+  seen({ version }: { version: number }): void
   close(): void
 }) {
   const [
@@ -120,6 +122,18 @@ export function DrawingView({
   )
   const newest = drawing.versions.at(-1)!
   const shown = drawing.versions.find(({ number }) => number === version) ?? newest
+  const unseen = shown.number > (drawing.seen ?? 0)
+  useEffect(
+    () => {
+      if (unseen) {
+        seen({ version: shown.number })
+      }
+    },
+    [
+      unseen,
+      shown.number,
+    ],
+  )
   const nextPage = address({ version: shown.number })
   // The page before stays until the next one has its address, so the frame keeps its place and never blinks.
   const page = useRef(nextPage)

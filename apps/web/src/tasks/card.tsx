@@ -1,3 +1,4 @@
+import { log } from '#web-app/log.ts'
 import { useRememberedScroll } from '#web-app/remembered-scroll.ts'
 import { forgetSessionView, useSessionView } from '#web-app/session-view.ts'
 import { taskViewKey } from './task-view.ts'
@@ -322,16 +323,17 @@ export const TitanCard = memo(function TitanCard({
   )
   const drawing = selected ? drawingShown({
     open: openDrawing,
-    drawings: card.drawings,
+    card,
   }) : undefined
-  const nothingToOpen = selected && openDrawing !== null && !drawing
+  // Opened by name from here on, so it stays open once this look has made it old news.
+  const asked = selected && openDrawing !== null && openDrawing.name !== drawing?.name
   useEffect(
     () => {
-      if (nothingToOpen) {
-        setOpenDrawing(null)
+      if (asked) {
+        setOpenDrawing(drawing ? { name: drawing.name } : null)
       }
     },
-    [nothingToOpen],
+    [asked],
   )
   const drawingAddress = useDrawingAddresses({
     card,
@@ -1031,6 +1033,23 @@ export const TitanCard = memo(function TitanCard({
                 version,
               })}
               showChat={() => setChatOverDrawing(true)}
+              seen={({ version }) => {
+                command({
+                  name: 'drawings',
+                  args: [
+                    'seen',
+                    card.id,
+                    drawing.name,
+                    String(version),
+                  ],
+                }).catch(error => log({
+                  level: 'warn',
+                  operation: 'page.drawing-seen',
+                  titanId,
+                  taskId: card.id,
+                  error,
+                }))
+              }}
               close={() => setOpenDrawing(null)}
             />
           )}
