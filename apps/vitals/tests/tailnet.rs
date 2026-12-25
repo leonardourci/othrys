@@ -16,7 +16,6 @@ const OTHER: &str = "100.100.1.2";
 const STRANGER: &str = "10.77.0.2";
 const SCRIPT_AS_ADMIN: [&str; 3] = ["-n", "sh", "-ec"];
 
-/// A second computer in a network of its own, at the other end of an interface named like Tailscale's.
 struct Network;
 
 fn as_admin(script: &str) -> bool {
@@ -48,7 +47,6 @@ impl Network {
         )));
     }
 
-    /// The status of an answer that the other computer gets, or nothing.
     fn asks(&self, from: &str, to: &str, call: &[&str]) -> Option<u16> {
         let url = format!("http://{to}:4748{}", call[0]);
         let output = Command::new("sudo")
