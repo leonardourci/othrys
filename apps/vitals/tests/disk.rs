@@ -1,0 +1,65 @@
+use chrono::{DateTime, TimeDelta, Utc};
+use othrys_vitals::{
+    disk::nearly_full_since,
+    home::Home,
+    log,
+    reading::{DiskNow, Space},
+    watch::Watch,
+};
+use serde_json::{json, Value};
+
+fn disk(percent: u64) -> Space {
+    Space {
+        total_bytes: 1_000,
+        used_bytes: percent * 10,
+    }
+}
+
+fn time(text: &str) -> DateTime<Utc> {
+    format!("2026-12-24T{text}Z").parse().unwrap()
+}
+
+#[test]
+fn a_nearly_full_disk_warns_once_until_there_is_room_again() {
+    let folder = tempfile::tempdir().unwrap();
+    let home = Home::at(folder.path());
+    let mut watch = Watch::default();
+    let used = [84, 85, 84, 86, 83, 82, 84, 85];
+    for (minute, percent) in (0..).zip(used) {
+        let at = time("10:00:00") + TimeDelta::minutes(minute);
+        watch.notice_disk(at, Some(disk(percent)), &home);
+    }
+    let actions: Vec<String> = log::saved(&home)
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .map(|line| format!("{} {}", line["level"], line["action"]))
+        .collect();
+    let warning = r#""warn" "nearly-full""#;
+    assert_eq!(actions, [warning, r#""info" "room""#, warning]);
+}
+
+#[test]
+fn the_answer_always_carries_since_when() {
+    let folder = tempfile::tempdir().unwrap();
+    let home = Home::at(folder.path());
+    let answer = |percent| json!(DiskNow::of(&home, time("08:00:40"), disk(percent)));
+    let room = json!({ "totalBytes": 1000, "usedBytes": 840, "nearlyFullSince": null });
+    assert_eq!(answer(84), room);
+    assert_eq!(answer(85)["nearlyFullSince"], "2026-12-24T08:00:00Z");
+}
+
+#[test]
+fn a_restart_neither_warns_again_nor_begins_the_time_again() {
+    let folder = tempfile::tempdir().unwrap();
+    let home = Home::at(folder.path());
+    let since = |at, percent| nearly_full_since(&home, time(at), disk(percent));
+    assert_eq!(since("08:00:40", 84), None);
+    assert_eq!(since("08:00:40", 85), Some(time("08:00:00")));
+
+    for at in ["08:00:00", "23:00:00"] {
+        Watch::default().notice_disk(time(at), Some(disk(90)), &home);
+    }
+    assert_eq!(since("23:30:00", 84), Some(time("08:00:00")));
+    assert_eq!(since("23:30:00", 82), None);
+    assert_eq!(log::saved(&home).lines().count(), 1);
+}
