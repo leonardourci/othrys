@@ -73,6 +73,7 @@ const publish = ({
   }[]
   draft?: boolean
   timingChecks?: readonly object[]
+  cancelled?: readonly object[]
   lostAnswer?: {
     error: string
     merged?: boolean
@@ -471,7 +472,7 @@ const automaticMerge = async ({ number }: { number: number }) => {
 }
 
 test(
-  'the automatic rule leaves a draft alone, and a pull request whose checks failed, still run, have not run or miss a required one',
+  'the automatic rule leaves a draft alone, and a pull request whose checks failed, were cancelled, still run, have not run or miss a required one',
   async () => {
     const titan = await othrys.titan()
     await automaticTask({
@@ -510,6 +511,7 @@ test(
       conclusion?: string
       checks?: string
       draft?: boolean
+      cancelled?: readonly object[]
     }) => {
       const head = String(number).repeat(20)
       publish({
@@ -544,6 +546,17 @@ test(
         number: 81,
         checks: '0 passed, 1 failed, 1 total',
         conclusion: 'failure',
+      }),
+      checked({
+        number: 79,
+        checks: '1 passed, 0 failed, 1 cancelled, 2 total',
+        cancelled: [
+          {
+            check: 1,
+            run: 1,
+            note: 'The run was canceled by @someone.',
+          },
+        ],
       }),
       checked({
         number: 82,
