@@ -2,13 +2,14 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeAll, expect, onTestFinished, test } from 'vitest'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
 
 const IDLE = 'setInterval(() => {}, 1000)'
 const scratch = mkdtempSync(join(
-  process.env.TMPDIR!,
+  tmpdir(),
   'own-stops-',
 ))
 const jobs: ChildProcess[] = []
