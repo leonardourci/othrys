@@ -2726,7 +2726,7 @@ test(
     })
     expect(stopped.notices).toBeDefined()
     expect(stopped.stopped).toMatch(/^task-/)
-    expect((await titan.task({ key: 'stoppable' })).status).toBe('ended')
+    expect((await titan.task({ key: 'stoppable' })).status).toBe('stopped')
     await until({
       what: 'the running turn to end without its reply',
       check: () => worker.answered === 1 || worker.closed,
@@ -3823,7 +3823,7 @@ test(
       what: 'worker log block',
       check: async () => (await full()).workerLog?.status?.code === 'blocked',
     })
-    expect((await titan.task({ key: 'facts' })).status).toBe('idle')
+    expect((await titan.task({ key: 'facts' })).status).toBe('blocked')
     writeFileSync(
       path,
       'note: reviewed café\u2028failure\nneeds-you: choose an account',
@@ -3909,7 +3909,7 @@ test(
       'utf8',
     )))
     expect(done.task.doneAt).toBeUndefined()
-    expect((await titan.task({ key: 'facts' })).status).toBe('idle')
+    expect((await titan.task({ key: 'facts' })).status).toBe('finished')
     await titan.owner({
       args: [
         'task',
@@ -4085,7 +4085,7 @@ test(
       line: 'blocked: bad\0input',
     })
     expect(await titan.task({ key: 'facts' })).toMatchObject({
-      status: 'idle',
+      status: 'finished',
       latest: 'Invalid worker.log line: blocked: bad\\0input',
     })
     await workerLine({
@@ -4102,7 +4102,7 @@ test(
       ],
     })).task.links).toHaveLength(1)
 
-    expect((await titan.task({ key: 'facts' })).status).toBe('idle')
+    expect((await titan.task({ key: 'facts' })).status).toBe('finished')
     expect((await titan.ownerRefused({
       args: [
         'task',
@@ -6033,6 +6033,78 @@ test(
     })
     expect(failures()).toHaveLength(1)
     expect(othrys.claude.sessions.filter(session => session.cwd === only.folder)).toHaveLength(1)
+  },
+)
+
+test(
+  'a worker whose turn failed or whose agent died reads stopped, also after a restart, and its task.json does not say it works',
+  async () => {
+    const titan = await othrys.titan()
+    const { task } = await createdTask({
+      titan,
+      key: 'failed-turn',
+    })
+    othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes(task),
+      claudeTurnError: 'API Error: 529 Overloaded',
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        task,
+        '--level',
+        'medium',
+      ],
+    })
+    const status = async () => (await titan.task({ key: task })).status
+    await until({
+      what: 'the failed turn to end the worker',
+      check: async () => await status() === 'stopped',
+    })
+    const taskJson = () => JSON.parse(readFileSync(
+      join(
+        taskFolder({ task }),
+        'task.json',
+      ),
+      'utf8',
+    )).status
+    await until({
+      what: 'task.json to follow',
+      check: () => taskJson() === 'waiting',
+    })
+
+    await othrys.restart({ restored: titan })
+    expect(await status()).toBe('stopped')
+    expect(taskJson()).toBe('waiting')
+
+    const activity = join(
+      taskFolder({ task }),
+      'activity.log',
+    )
+    await othrys.restart({
+      restored: titan,
+      whileStopped: () => {
+        rmSync(join(
+          process.env.OTHRYS_HOME!,
+          'titans',
+          titan.id,
+          'snapshot.json',
+        ))
+        writeFileSync(
+          activity,
+          readFileSync(
+            activity,
+            'utf8',
+          ).replaceAll(
+            ':failed"',
+            ':died"',
+          ),
+        )
+      },
+    })
+    expect(await status()).toBe('stopped')
   },
 )
 

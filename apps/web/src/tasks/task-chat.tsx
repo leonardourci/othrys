@@ -1,3 +1,4 @@
+import { ChatConnectedContext, ChatPlaceContext } from '#web-chat/chat-pictures.ts'
 import { commentsOnDrawing } from '#titan/comment-message.ts'
 import { DrawingNotes } from '#web-drawings/drawing-notes.tsx'
 import { joinMessageParts } from '#titan/history.ts'
@@ -6,7 +7,7 @@ import type { PendingTurn } from '#web-agents/pending-turns.ts'
 import type { AgentConfig } from '#workers/model.ts'
 import { queuedAgentLabel } from '#workers/providers.ts'
 import { useCardAgent, RepositoryPicker } from '#web-agents/card-agent.tsx'
-import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore, useMemo } from 'react'
 import type { TitanState } from '#core/model.ts'
 import type { Card } from '#tasks/model.ts'
 import { neverStarted } from '#tasks/card-status.ts'
@@ -444,6 +445,16 @@ export function TaskChat({
   const status = liveStatusLabel({
     status: liveStatus,
   })
+  const place = useMemo(
+    () => ({
+      titanId,
+      task: card.id,
+    }),
+    [
+      titanId,
+      card.id,
+    ],
+  )
   const statusLine = (
     <Running
       since={since}
@@ -465,52 +476,56 @@ export function TaskChat({
 
   return (
     <section className={`task-chat flex min-h-0 min-w-0 flex-col border-l border-line ${CHAT_FRAME}`} aria-label={`Worker chat for ${card.title}`}>
-      <TraceTexts.Provider value={readTraces}>
-        <Chat
-          title={card.title}
-          scroll={scroll}
-          older={thread.older}
-          loadingEarlier={thread.loadingEarlier}
-          error={thread.error}
-          status={statusLine}
-        >
-          {live?.unavailable && card.agent && <Tooltip content={live.unavailable}><span aria-label="Conversation unavailable"><Icon name="warning" /></span></Tooltip>}
-          <Messages
-            catalog={catalog}
-            labelColors={state.labelColors}
-            entries={entries}
-            lookup={lookup}
-            drafts={drafts}
-            comments={draft.comments}
-            quote={({ text }) => drafts.setDraft({
-              text: quoteInto({
-                draft: drafts.read().text,
-                text,
-              }),
-            })}
-            timings={new Map(Object.entries(live?.conversation?.timings ?? {}))}
-            folds={new Map(Object.entries(live?.conversation?.folds ?? {}))}
-            trailing={new Map(Object.entries(live?.conversation?.trailing ?? {}))}
-            toolDetails={view.toolDetails}
-            thinkingDetails={view.thinkingDetails}
-            assistantLabel="Worker"
-            notify={notify}
-            retry={({
-              id,
-              replyId,
-              text,
-              targetAgent,
-            }) => {
-              scroll.toEnd()
-              send({
-                id: replyId ?? id,
-                text,
-                targetAgent,
-              })
-            }}
-          />
-        </Chat>
-      </TraceTexts.Provider>
+      <ChatPlaceContext value={place}>
+        <ChatConnectedContext value={connected}>
+          <TraceTexts.Provider value={readTraces}>
+            <Chat
+              title={card.title}
+              scroll={scroll}
+              older={thread.older}
+              loadingEarlier={thread.loadingEarlier}
+              error={thread.error}
+              status={statusLine}
+            >
+              {live?.unavailable && card.agent && <Tooltip content={live.unavailable}><span aria-label="Conversation unavailable"><Icon name="warning" /></span></Tooltip>}
+              <Messages
+                catalog={catalog}
+                labelColors={state.labelColors}
+                entries={entries}
+                lookup={lookup}
+                drafts={drafts}
+                comments={draft.comments}
+                quote={({ text }) => drafts.setDraft({
+                  text: quoteInto({
+                    draft: drafts.read().text,
+                    text,
+                  }),
+                })}
+                timings={new Map(Object.entries(live?.conversation?.timings ?? {}))}
+                folds={new Map(Object.entries(live?.conversation?.folds ?? {}))}
+                trailing={new Map(Object.entries(live?.conversation?.trailing ?? {}))}
+                toolDetails={view.toolDetails}
+                thinkingDetails={view.thinkingDetails}
+                assistantLabel="Worker"
+                notify={notify}
+                retry={({
+                  id,
+                  replyId,
+                  text,
+                  targetAgent,
+                }) => {
+                  scroll.toEnd()
+                  send({
+                    id: replyId ?? id,
+                    text,
+                    targetAgent,
+                  })
+                }}
+              />
+            </Chat>
+          </TraceTexts.Provider>
+        </ChatConnectedContext>
+      </ChatPlaceContext>
       {showRepository && (
         <div className="mx-(--chat-inset)">
           <RepositoryPicker

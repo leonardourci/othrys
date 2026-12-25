@@ -13,7 +13,7 @@ othrys setup hooks --remove           # take Othrys's hooks out again
 
 This adds a reporting hook to `~/.claude/settings.json` and `~/.codex/hooks.json` (`CLAUDE_CONFIG_DIR` and `CODEX_HOME` are honored) and to the login folder of every Claude and Codex account in `settings.json`, keeping every other hook. The hook is one small program, `hooks/othrys-hook` in the Othrys home. It writes each report to a file and never waits for the server.
 
-When a new session starts inside an attached project, the hook prints the project's open tasks. Resumed sessions get no summary.
+When a new session starts inside an attached project, the hook prints the project's open tasks from their `task.json` files. Resumed sessions get no summary.
 
 For each repository in `projects.<name>.github` in `settings.json`, the hook also lists up to 50 open issues and 50 open pull requests with review state, most recently updated first. The hook reads a local cache. While the project has a live task, the server makes one GitHub request per repository at most once every 5 minutes. After a quiet spell, the first session may see old data or no GitHub summary.
 

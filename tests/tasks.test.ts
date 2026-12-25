@@ -1201,7 +1201,7 @@ test(
       line: 'done: release shipped',
     })
     expect(reported.doneAt).toBeUndefined()
-    expect(await status()).toBe('idle')
+    expect(await status()).toBe('finished')
 
     await titan.owner({
       args: [
@@ -1214,7 +1214,7 @@ test(
       ],
     })
     expect((await full()).doneAt).toBeUndefined()
-    expect(await status()).toBe('idle')
+    expect(await status()).toBe('finished')
 
     await titan.owner({
       args: [
