@@ -1,6 +1,9 @@
 import { useState, type ReactNode } from 'react'
 import type { PageSettings } from '#settings/model.ts'
+import { polisTone } from '#web-app/polis-looks.tsx'
+import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Chip, ChipList } from '#web-shared/ui/chip.tsx'
+import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { AddMenu } from './add-menu.tsx'
 
 export function NameChips({
@@ -11,6 +14,7 @@ export function NameChips({
   remove,
   removeLabel = 'Remove',
   stays = () => false,
+  mark,
   children,
 }: {
   label: string
@@ -20,6 +24,7 @@ export function NameChips({
   remove?({ name }: { name: string }): void
   removeLabel?: string
   stays?({ name }: { name: string }): boolean
+  mark?({ name }: { name: string }): ReactNode
   children?: ReactNode
 }) {
   return (
@@ -34,11 +39,40 @@ export function NameChips({
             run: () => remove({ name }),
           } : undefined}
         >
-          {labelOf({ name })}
+          <span className="truncate">{labelOf({ name })}</span>
+          {mark?.({ name })}
         </Chip>
       ))}
       {children}
     </ChipList>
+  )
+}
+
+export function AlsoIn({
+  poleis,
+}: {
+  poleis: {
+    name: string
+    iconId: string
+    color?: string
+  }[]
+}) {
+  if (!poleis.length) {
+    return null
+  }
+
+  const text = `Also in ${poleis.map(({ name }) => name).join(', ')}`
+
+  return (
+    <Tooltip content={text}>
+      <span role="img" aria-label={text} className="inline-flex gap-0.5">
+        {poleis.map(polis => (
+          <span key={polis.name} className={`inline-flex text-polis ${polisTone(polis)}`}>
+            <Icon name={polis.iconId} size={ICON_SIZE.badge} />
+          </span>
+        ))}
+      </span>
+    </Tooltip>
   )
 }
 
