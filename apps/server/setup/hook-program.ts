@@ -23,6 +23,8 @@ const builtProgram = () => builtFile({
   ],
 })
 
+export const buildHasHookProgram = () => builtProgram() !== undefined
+
 function matches({ built }: { built: string }): boolean {
   const installed = hookProgramPath()
 
