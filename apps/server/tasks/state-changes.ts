@@ -4,7 +4,6 @@ import type { TitanEvent, TitanState } from '#core/model.ts'
 import { author, type NativeFact } from '#core/native-state.ts'
 import { STATE_KIND } from '#store/log.ts'
 import { projectPause } from '#pauses/gate.ts'
-import { findSessionsWithWorkingChild } from '#workers/activity.ts'
 import { cardStatus, neverStarted, type CardStatus } from './card-status.ts'
 import type { Card } from './model.ts'
 
@@ -37,14 +36,11 @@ function stateWord({ status }: { status: CardStatus }): string {
 }
 
 function stateWords({ state }: { state: TitanState }): ({ card }: { card: Card }) => string {
-  const sessionsWithWorkingChild = findSessionsWithWorkingChild({ sessions: state.sessions ?? {} })
-
   return ({ card }) => stateWord({
     status: cardStatus({
       card,
       cards: state.cards,
       sessions: state.sessions,
-      sessionsWithWorkingChild,
     }),
   })
 }
