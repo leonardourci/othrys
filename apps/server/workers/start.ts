@@ -463,7 +463,7 @@ export async function startTask({
     card,
   })
   const choosesAgent = Boolean(level || harness || override?.account || override?.model)
-  const idle = (card.sessionActivity ?? card.activity) !== 'working'
+  const idle = stoppedByLimit({ card }) || (card.sessionActivity ?? card.activity) !== 'working'
   const spent = card.agent?.account
   const mayLeave = how === 'othrys' && choosesAgent && idle && !replacement && override?.account !== spent
   const leavesSpentAccount = mayLeave && spent !== undefined && accountOut({

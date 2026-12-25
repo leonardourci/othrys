@@ -898,6 +898,22 @@ export function createLiveSessions({
             inputs: untakenInputs({ entry }),
             jobs: [...entry.toolNames.values()],
           })
+
+          if (providerRefused) {
+            for (const [
+              inputId,
+              pending,
+            ] of entry.pendingDirect) {
+              directReply({
+                card: pending.card,
+                inputId,
+                state: 'failed',
+              })
+            }
+
+            entry.pendingDirect.clear()
+          }
+
           continue
         }
 
