@@ -331,6 +331,21 @@ export function Spark({
       preserveAspectRatio="none"
       aria-hidden="true"
     >
+      <rect
+        className="machine-ground opacity-5"
+        width={WIDTH}
+        height={HEIGHT}
+        fill="currentColor"
+      />
+      <line
+        className="opacity-30"
+        x2={WIDTH}
+        y1={HEIGHT}
+        y2={HEIGHT}
+        stroke="currentColor"
+        strokeWidth={2}
+        vectorEffect="non-scaling-stroke"
+      />
       {view && <Lines view={view} measure={measure} />}
     </svg>
   )

@@ -7,11 +7,33 @@ const READ_EVERY_MS = 10_000
 
 export interface ShownMachine extends Machine {
   state: 'asking' | 'answers' | 'away'
+  // Null while the program has not finished its first minute.
+  watchedSince?: number | null
 }
+
+export type NoteWatched = ({
+  address,
+  since,
+}: {
+  address: string
+  since: number | null
+}) => void
+
+export const openedMachine = ({
+  machines,
+  opened,
+}: {
+  machines: ShownMachine[]
+  opened?: string
+}) => machines.find(({
+  address,
+  reach,
+}) => address === opened || reach === opened)
 
 export interface Machines {
   machines: ShownMachine[]
   read({ address }: { address: string }): Promise<void>
+  noteWatched: NoteWatched
 }
 
 export function useMachines({
@@ -28,6 +50,22 @@ export function useMachines({
     answers,
     setAnswers,
   ] = useState<ReadonlyMap<string, Pick<ShownMachine, 'program' | 'reading' | 'state'>>>(new Map())
+
+  const [
+    watched,
+    setWatched,
+  ] = useState<ReadonlyMap<string, number | null>>(new Map())
+
+  const noteWatched = useCallback<NoteWatched>(
+    ({
+      address,
+      since,
+    }) => setWatched(old => old.get(address) === since ? old : new Map(old).set(
+      address,
+      since,
+    )),
+    [],
+  )
 
   const read = useCallback(
     async ({ address }: { address: string }) => {
@@ -95,7 +133,9 @@ export function useMachines({
       ...machine,
       state: 'asking',
       ...answers.get(machine.address),
+      watchedSince: watched.get(machine.address),
     })),
     read,
+    noteWatched,
   }
 }
