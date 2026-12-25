@@ -1,3 +1,4 @@
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { forgetReadings } from '#usage/usage.service.ts'
 import { othrysHome } from '#store/paths.ts'
@@ -13,4 +14,46 @@ export async function forgetQuota(): Promise<void> {
       'quota',
     ),
   })
+}
+
+// What quota-axi 0.1.75 answered.
+export type QuotaAnswer =
+  | 'codex-week'
+  | 'ends-soon'
+  | 'even'
+  | 'five-hours-going'
+  | 'spent'
+  | 'week-only'
+
+const RECORDED_TIME = /\d{4}-\d{2}-\d{2}T[\d:.]+Z/g
+
+// Moves the recorded times to the present of the test's clock.
+export function answerQuota({
+  login,
+  answer,
+}: {
+  login: string
+  answer: QuotaAnswer
+}): void {
+  const recorded = readFileSync(
+    join(
+      import.meta.dirname,
+      'fixtures',
+      'quota-axi',
+      `${answer}.json`,
+    ),
+    'utf8',
+  )
+  const { generatedAt } = JSON.parse(recorded) as { generatedAt: string }
+  const since = Date.now() - Date.parse(generatedAt)
+  writeFileSync(
+    join(
+      login,
+      'answer.json',
+    ),
+    recorded.replace(
+      RECORDED_TIME,
+      time => new Date(Date.parse(time) + since).toISOString(),
+    ),
+  )
 }
