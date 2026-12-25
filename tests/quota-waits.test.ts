@@ -3323,6 +3323,14 @@ const sendTo = ({
   ],
 })
 
+const accountOf = ({
+  titan,
+  key,
+}: {
+  titan: Titan
+  key: string
+}) => Object.values(loadTitan({ titanId: titan.id }).state.cards).find(card => card.key === key)?.agent?.account
+
 const sessionsIn = ({ folder }: { folder: string }) =>
   app.claude.sessions.filter(session => session.cwd === folder)
 
@@ -3366,7 +3374,10 @@ test(
       check: () => heardByNext().some(text => text.includes('Also check the totals')),
     })
     expect(heardByNext()[0]).toContain(`Continue the work of the previous session "claude-code:${worker.id}".`)
-    expect((await titan.task({ key: 'moved' })).agent.account).toBe(SECOND_ACCOUNT)
+    expect(accountOf({
+      titan,
+      key: 'moved',
+    })).toBe(SECOND_ACCOUNT)
 
     clock.set({ at: '2026-12-24T01:01:00Z' })
     await until({
@@ -3418,7 +3429,10 @@ test(
     expect(refusal.error).toContain(`${SECOND_ACCOUNT} has 0% left`)
     expect(refusal.error).toContain('resets 2099-02-02T09:00Z')
     expect(sessionsIn({ folder })).toHaveLength(1)
-    expect((await titan.task({ key: 'stays' })).agent.account).toBe('claude:test')
+    expect(accountOf({
+      titan,
+      key: 'stays',
+    })).toBe('claude:test')
   },
 )
 
@@ -3476,7 +3490,10 @@ test(
       what: 'a session on the next account',
       check: () => sessionsIn({ folder }).length === 2,
     })
-    expect((await titan.task({ key: 'by-level' })).agent.account).toBe(SECOND_ACCOUNT)
+    expect(accountOf({
+      titan,
+      key: 'by-level',
+    })).toBe(SECOND_ACCOUNT)
   },
 )
 
