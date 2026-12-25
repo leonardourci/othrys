@@ -96,7 +96,7 @@ export function holdRestarts({ busy }: { busy(): boolean }) {
   }
 }
 
-let idleRestartPending = false
+let idleRestart: PromiseWithResolvers<void> | undefined
 let workerStartsPending = 0
 
 function trackWorkerStart() {
@@ -108,14 +108,16 @@ function trackWorkerStart() {
 }
 
 export function reserveIdleRestart() {
-  if (idleRestartPending || workerStartsPending > 0 || agentsMidTurn()) {
+  if (idleRestart || workerStartsPending > 0 || agentsMidTurn()) {
     return undefined
   }
 
-  idleRestartPending = true
+  const reserved = Promise.withResolvers<void>()
+  idleRestart = reserved
 
   return () => {
-    idleRestartPending = false
+    idleRestart = undefined
+    reserved.resolve()
   }
 }
 
@@ -291,7 +293,7 @@ export function createHost({
   })
 
   let closed = false
-  const closing = () => closed || idleRestartPending
+  const closing = () => closed || idleRestart !== undefined
   const queuedTitan = new Set<string>()
 
   const write = async <T>({ fn }: { fn: ({ writer }: { writer: Writer }) => T }): Promise<T> => {
@@ -1013,6 +1015,7 @@ export function createHost({
     queuedTitan,
     messageQueue,
     closing,
+    restartGivenUp: () => idleRestart?.promise,
     changed,
     queued,
     controller,

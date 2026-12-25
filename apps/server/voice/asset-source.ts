@@ -197,7 +197,7 @@ async function readCanaryAsset({
     })
 
     if (unavailable) {
-      throw new VoiceAssetUnavailable(unavailable)
+      throw new VoiceAssetUnavailable(unavailable.startsWith('GitHub ') ? unavailable : 'Voice is off until the program for this version is ready.')
     }
 
     if (!source) {

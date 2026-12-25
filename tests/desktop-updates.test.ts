@@ -8,7 +8,7 @@ import { startOthrys, until } from './setup/othrys.ts'
 import { editSettings } from './setup/settings-file.ts'
 
 test(
-  'app updates authenticate, verify the running service, and reserve an idle restart before admitting more turns',
+  'app updates authenticate, verify the running service, reserve an idle restart before admitting more turns, and deliver what was sent meanwhile when the restart did not happen',
   async () => {
     let releaseRestart = () => {}
     let restarts = 0
@@ -170,5 +170,11 @@ test(
     } finally {
       releaseRestart()
     }
+
+    await until({
+      what: 'the message sent during the reserved restart to reach Titan',
+      check: () => app.claude.sessions.some(session => session.env.OTHRYS_TITAN === titan.id
+        && session.received.some(text => text.includes('queued during restart'))),
+    })
   },
 )
