@@ -12,7 +12,7 @@ export default defineConfig({
     },
   },
   test: {
-    maxWorkers: '50%',
+    maxWorkers: 1,
     pool: 'forks',
     execArgv: [
       '--conditions=source',
