@@ -113,11 +113,11 @@ HOME="${folder}/home" PATH="${folder}/bin:$PATH" exec sh -c "$3"`,
   )
   const realFetch = fetch
 
-  const reroutedFetch: typeof fetch = (...request) => {
-    const [
-      input,
-      init,
-    ] = request
+  // eslint-disable-next-line othrys/object-params -- fetch owns this callback signature.
+  const reroutedFetch: typeof fetch = (
+    input,
+    init,
+  ) => {
     const url = String(input)
     const answersThere = url.startsWith(`http://${name}.${TAILNET}:4748`) && program.installed() !== undefined
 
