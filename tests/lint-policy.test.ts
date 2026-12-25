@@ -387,7 +387,7 @@ test(
 
       writeFileSync(
         old,
-        `vi.useFakeTimers()\nconst started = Date.now()\nvi.\n  useFakeTimers\n  ()\nconst today = new Date()\n${mockOf({ path: '#store/store.ts' })}`,
+        `vi.useFakeTimers()\nconst started = Date.now()\nvi.\n  useFakeTimers\n  ()\nconst today = new Date()\n${mockOf({ path: '#store/store.ts' })}vi.mock('#tasks/cards.ts')\n`,
       )
       writeFileSync(
         added,
@@ -424,6 +424,7 @@ test(
       expect(linesFor({ filePath: old })).toEqual([
         3,
         6,
+        15,
       ])
       expect(linesFor({ filePath: added })).toEqual(rejectedLines)
     } finally {
