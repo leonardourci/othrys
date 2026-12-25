@@ -118,7 +118,13 @@ function targetOf({
   }
 
   if (name === 'drawing') {
-    return typeof values.task === 'string' ? values.task : workerIdentity({ actor: typeof values.actor === 'string' ? values.actor : undefined })?.task
+    if (typeof values.task === 'string') {
+      return values.task
+    }
+
+    const actor = typeof values.actor === 'string' ? values.actor : undefined
+
+    return workerIdentity({ actor })?.task
   }
 
   return NESTED_TASK_COMMANDS.has(words[0] ?? '') ? words[2] : words[1]
