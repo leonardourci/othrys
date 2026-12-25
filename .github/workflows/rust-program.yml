@@ -1,0 +1,132 @@
+name: Rust program
+
+on:
+  workflow_call:
+    inputs:
+      program:
+        type: string
+        required: true
+      folder:
+        type: string
+        required: true
+      max-kib:
+        type: number
+        default: 5120
+
+permissions:
+  contents: read
+
+jobs:
+  cached:
+    name: Find ${{ inputs.program }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+      hit: ${{ steps.cache.outputs.cache-hit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: key
+        env:
+          PROGRAM: ${{ inputs.program }}
+          HASH: ${{ hashFiles(format('{0}/src/**', inputs.folder), format('{0}/Cargo.toml', inputs.folder), format('{0}/Cargo.lock', inputs.folder), format('{0}/rust-toolchain.toml', inputs.folder), '.github/workflows/rust-program.yml') }}
+        run: echo "key=$PROGRAM-$HASH" >> "$GITHUB_OUTPUT"
+      - id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ inputs.folder }}/built
+          key: ${{ steps.key.outputs.key }}
+      - uses: actions/upload-artifact@v4
+        if: steps.cache.outputs.cache-hit == 'true'
+        with:
+          name: ${{ inputs.program }}
+          path: ${{ inputs.folder }}/built
+          if-no-files-found: error
+
+  compile:
+    name: Compile ${{ inputs.program }} on ${{ matrix.runner }}
+    needs: cached
+    if: needs.cached.outputs.hit != 'true'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        include:
+          - runner: macos-15-intel
+            targets: aarch64-apple-darwin=darwin-arm64 x86_64-apple-darwin=darwin-x64
+          - runner: ubuntu-24.04
+            targets: x86_64-unknown-linux-musl=linux-x64 aarch64-unknown-linux-musl=linux-arm64
+          - runner: windows-2025
+            targets: x86_64-pc-windows-msvc=win32-x64
+            suffix: .exe
+    env:
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
+      CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
+      PROGRAM: ${{ inputs.program }}${{ matrix.suffix }}
+      TARGETS: ${{ matrix.targets }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ inputs.folder }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile
+        run: |
+          for pair in $TARGETS; do
+            target=${pair%%=*}
+            platform=${pair#*=}
+            rustup target add "$target"
+            cargo build --locked --release --target "$target"
+            mkdir -p "built/$platform"
+            cp "target/$target/release/$PROGRAM" "built/$platform/"
+          done
+      - name: Check the Mac arm64 signature
+        if: runner.os == 'macOS'
+        run: codesign --verify --strict "built/darwin-arm64/$PROGRAM"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.program }}-${{ matrix.runner }}
+          path: ${{ inputs.folder }}/built
+          if-no-files-found: error
+
+  collect:
+    name: Collect ${{ inputs.program }}
+    needs: [cached, compile]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      PROGRAM: ${{ inputs.program }}
+      FOLDER: ${{ inputs.folder }}
+      MAX_KIB: ${{ inputs.max-kib }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ${{ inputs.program }}-*
+          path: ${{ inputs.folder }}/built
+          merge-multiple: true
+      - name: Check that every platform is there and small
+        run: |
+          cd "$FOLDER/built"
+          for file in darwin-arm64/$PROGRAM darwin-x64/$PROGRAM linux-x64/$PROGRAM linux-arm64/$PROGRAM win32-x64/$PROGRAM.exe; do
+            test -s "$file"
+          done
+          chmod +x */"$PROGRAM"*
+          linux-x64/"$PROGRAM" --version
+          du -k --apparent-size */"$PROGRAM"* | tee -a "$GITHUB_STEP_SUMMARY"
+          total=$(du -ck --apparent-size */"$PROGRAM"* | tail -n 1 | cut -f 1)
+          echo "Total: $total KiB" | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$total" -le "$MAX_KIB"
+      - uses: actions/cache/save@v4
+        with:
+          path: ${{ inputs.folder }}/built
+          key: ${{ needs.cached.outputs.key }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.program }}
+          path: ${{ inputs.folder }}/built
+          if-no-files-found: error

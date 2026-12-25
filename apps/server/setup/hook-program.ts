@@ -1,11 +1,12 @@
 import { spawnSync } from 'node:child_process'
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { OTHRYS_ROOT } from '#store/installation.ts'
+import { builtFile } from '#store/installation.ts'
 import { TitanError } from '#store/errors.ts'
 import { configuredHome } from '#store/paths.ts'
 
 const PROGRAM = process.platform === 'win32' ? 'othrys-hook.exe' : 'othrys-hook'
+const BUILT = 'hook-program'
 const CHECK_TIMEOUT_MS = 3000
 
 export const hookProgramPath = () => join(
@@ -14,25 +15,9 @@ export const hookProgramPath = () => join(
   PROGRAM,
 )
 
-function builtFile({ path }: { path: string[] }): string | undefined {
-  return [
-    join(
-      import.meta.dirname,
-      '..',
-    ),
-    join(
-      OTHRYS_ROOT,
-      'dist',
-    ),
-  ].map(build => join(
-    build,
-    'hook-program',
-    ...path,
-  )).find(file => existsSync(file))
-}
-
 const builtProgram = () => builtFile({
   path: [
+    BUILT,
     `${process.platform}-${process.arch}`,
     PROGRAM,
   ],
@@ -57,7 +42,12 @@ const noProgram = () => new TitanError({
 })
 
 export function hookRules({ harness }: { harness: string }): HookRule[] {
-  const file = builtFile({ path: ['rules.json'] })
+  const file = builtFile({
+    path: [
+      BUILT,
+      'rules.json',
+    ],
+  })
 
   if (!file) {
     throw noProgram()

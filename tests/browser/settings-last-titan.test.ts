@@ -29,6 +29,7 @@ test(
       'list',
       { name: 'Titans' },
     )
+      .getByRole('listitem')
       .getByRole('button')
       .click()
     await page.getByRole(

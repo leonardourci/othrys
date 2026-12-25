@@ -1,4 +1,5 @@
 import { bundleVoice } from '#voice-scripts/bundle.ts'
+import { bundleVitals } from '#vitals-scripts/bundle.ts'
 import { bundleHookProgram } from '#hook-program-scripts/bundle.ts'
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, chmodSync, cpSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -150,11 +151,20 @@ try {
       })
 
       if (process.env.OTHRYS_REQUIRE_HOOKS === '1' && !hooksBundled) {
-        throw new Error('This build has no hook program: hook-program/built is empty and cargo did not build one')
+        throw new Error('This build has no hook program: apps/hook/built is empty and cargo did not build one')
       }
 
       if (!hooksBundled) {
         console.warn('Built without the hook program. Install Rust to report outside sessions through hooks.')
+      }
+
+      const vitals = bundleVitals({
+        root,
+        out,
+      })
+
+      if (process.env.OTHRYS_REQUIRE_VITALS === '1' && !vitals.length) {
+        throw new Error('This build has no othrys-vitals: apps/vitals/built is empty')
       }
 
       const web = join(

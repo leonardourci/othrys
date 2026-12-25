@@ -2,12 +2,13 @@ import { definedCommand } from '#cli/commands/index.ts'
 import { PassThrough } from 'node:stream'
 import { runCli, invocationOf } from '#cli/run.ts'
 import { commands } from '#core/cli.ts'
+import { withCommandNotices } from '#core/command-notices.ts'
 import { approval } from '#core/confirmations.ts'
 import { project } from '#projects/cli.ts'
 import { dispatchCommands } from '#workers/dispatch-cli.ts'
 import { agent } from '#workers/agent-cli.ts'
 import { reply } from '#workers/reply-cli.ts'
-import { integrationsCommand } from '#integrations/cli.ts'
+import { integrationsCommand } from '#setup/integrations-cli.ts'
 import { supervisedCommands } from '#routine-helper/commands.ts'
 import { agentNotices } from '#titan/titan-session.ts'
 import { workerScoped } from '#workers/worker-scope.ts'
@@ -156,7 +157,7 @@ export async function serverOperation({
         const defined = definedCommand({ name })
 
         if (defined) {
-          const output = await defined.execute({ args: rest })
+          const output = await withCommandNotices({ run: () => defined.execute({ args: rest }) })
 
           return {
             status: 0,

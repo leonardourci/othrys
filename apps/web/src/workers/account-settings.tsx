@@ -1,7 +1,7 @@
 import type { Account, Harness } from '#workers/dispatch-config.ts'
 import { ACCOUNT_LABEL_MAX, accountRegistration, LINE_BREAK } from '#workers/account-choice.ts'
 import type { Command } from '#web-app/connection.ts'
-import { DISPATCH_CHANGED, showingAfter, useDispatchDocument, useTitanDispatch } from './heads-dispatch.ts'
+import { showingAfter, useDispatchDocument, useTitanDispatch } from './heads-dispatch.ts'
 
 export const FOLDER_EXAMPLES: Record<Harness, string> = {
   claude: '~/.claude-work',
@@ -51,5 +51,4 @@ export async function writeAccount({
     patch,
     targets: [`account:${key}`],
   })
-  window.dispatchEvent(new Event(DISPATCH_CHANGED))
 }

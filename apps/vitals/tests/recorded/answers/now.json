@@ -1,0 +1,47 @@
+{
+  "version": "0.1.0",
+  "at": "2026-12-24T22:28:55Z",
+  "name": "studio",
+  "computer": "studio",
+  "system": "macOS 26.6.2 Tahoe",
+  "cores": {
+    "total": 15,
+    "inUse": 10.5,
+    "unit": "cores",
+    "each": [
+      0.74,
+      0.68,
+      0.67,
+      0.66,
+      0.66,
+      0.53,
+      0.48,
+      0.48,
+      0.47,
+      0.46,
+      0.95,
+      0.93,
+      0.94,
+      0.94,
+      0.93
+    ]
+  },
+  "heat": {
+    "celsius": 98.3,
+    "limitCelsius": null,
+    "state": "warm",
+    "hotSince": null
+  },
+  "memory": {
+    "totalBytes": 51539607552,
+    "usedBytes": 39765966848
+  },
+  "disk": {
+    "totalBytes": 994610155520,
+    "usedBytes": 780971494848
+  },
+  "battery": {
+    "percent": 100,
+    "pluggedIn": true
+  }
+}

@@ -8,12 +8,12 @@ import { decideLink } from './links.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { TitanState } from '#core/model.ts'
 import type { Card } from '#tasks/model.ts'
-import { failedChecks, newChangeRequests, newlyConflicting, ranChecks, type Link } from './model.ts'
+import { failedChecks, newChangeRequests, newlyConflicting, ranChecks, type Link, type PendingWorkflow } from './model.ts'
 import { liveTask, taskDone } from '#tasks/select.ts'
-import { githubErrorCode, githubRefused } from '#integrations/github/api.ts'
-import { pullRequestChangeRequests, pullRequestRef, pullRequestObservation, type PullRequestMergeability, type PullRequestObservation } from '#integrations/github/pull-request.ts'
-import { pullRequestMergeOutcome, type MergeOutcome } from '#integrations/github/merge-evidence.ts'
-import { drainSpool } from '#integrations/hooks/ingest.ts'
+import { githubErrorCode, githubRefused } from '#github/api.ts'
+import { pullRequestChangeRequests, pullRequestRef, pullRequestObservation, type PullRequestMergeability, type PullRequestObservation } from '#github/pull-request.ts'
+import { pullRequestMergeOutcome, type MergeOutcome } from '#github/merge-evidence.ts'
+import { drainSpool } from '#hooks/ingest.ts'
 import { loadTitan } from '#core/store.ts'
 import { FAILED_READ_NOTICE_THRESHOLD, UNRESOLVED_RETRIES, type followSchedule } from './follow-schedule.ts'
 import { withWriter } from '#core/writer.ts'
@@ -46,6 +46,31 @@ export function needsPullRequestFollow({ state }: { state: TitanState }): boolea
     card,
     link,
   })))
+}
+
+// GitHub's start time is when the run was created, so a run that waited first counts from when Othrys saw it running.
+function pendingSince({
+  run,
+  saved,
+  at,
+}: {
+  run: PendingWorkflow
+  saved?: PendingWorkflow
+  at: string
+}): string {
+  const startedByGithub = run.since ?? saved?.since ?? at
+
+  if (run.status !== 'in_progress' || !saved) {
+    return startedByGithub
+  }
+
+  if (saved.status !== 'in_progress') {
+    return at
+  }
+
+  const seenRunning = saved.since ?? startedByGithub
+
+  return Date.parse(seenRunning) > Date.parse(startedByGithub) ? seenRunning : startedByGithub
 }
 
 function workerNews({
@@ -456,7 +481,11 @@ export async function followPullRequests({
 
       return status.pendingWorkflows?.map(run => ({
         ...run,
-        since: run.since ?? previous?.find(saved => saved.id === run.id)?.since ?? at,
+        since: pendingSince({
+          run,
+          saved: previous?.find(saved => saved.id === run.id),
+          at,
+        }),
       }))
     }
 

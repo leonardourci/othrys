@@ -8,7 +8,7 @@ import { keptDays } from '#diagnostics/retention.ts'
 import { type DoneAfterHours, type SendWay } from '#settings/model.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { columnsFor } from '#web-tasks/view.ts'
-import { SendWayItem, sendKey, sendWays } from '#web-titan/composer-queue.tsx'
+import { SendWayItem, sendKey, sendWays } from '#web-chat/composer-queue.tsx'
 
 // The Titan preview draws a 1440 px screen this many times smaller.
 const TITAN_SCALE = 0.175

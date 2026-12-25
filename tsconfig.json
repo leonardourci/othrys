@@ -24,7 +24,6 @@
   "include": [
     "apps/server",
     "scripts",
-    "eslint",
     "tests",
     "vitest.config.ts"
   ]
