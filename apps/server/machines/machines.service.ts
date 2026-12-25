@@ -332,7 +332,11 @@ export async function installOn({
   user?: string
   titanId: string
   meta: Meta
-}): Promise<{ installed: boolean } & RemoteInstall> {
+}): Promise<{
+  installed: boolean
+  asksUser?: boolean
+  line?: string
+}> {
   const { computers } = await ownComputers()
   const computer = computers.find(own => own.address === address)
 

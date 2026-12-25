@@ -11,6 +11,7 @@ const SSH_OPTIONS = [
   'StrictHostKeyChecking=accept-new',
   'ConnectTimeout=8',
   'ServerAliveInterval=5',
+  'LogLevel=ERROR',
 ].flatMap(option => [
   '-o',
   option,
@@ -77,7 +78,10 @@ async function run({
   }
 
   throw new TitanError({
-    message: stderr.trim().slice(-REFUSAL_LENGTH) || `othrys-vitals did not start on ${host}`,
+    message: stderr.trim().split('\n')[0]!.slice(
+      0,
+      REFUSAL_LENGTH,
+    ) || `othrys-vitals did not start on ${host}`,
     code: 'VITALS_FAILED',
   })
 }
