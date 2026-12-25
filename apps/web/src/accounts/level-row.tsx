@@ -273,6 +273,7 @@ export function LevelRow({
               })}
               effective={levels.effective}
               startsNow={now?.candidate === index}
+              startsOn={now?.candidate === index ? now.account : undefined}
               effort={fittedEffort({
                 now,
                 index,

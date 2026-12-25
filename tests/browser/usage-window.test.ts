@@ -1013,7 +1013,7 @@ test(
 )
 
 test(
-  'a model chip with no fixed account names its provider\'s accounts in the order the server gives the polis',
+  'a model chip with no fixed account names the account its level starts on now, and every account it may take',
   async () => {
     const titan = await app.titan()
     const previous = savedSettings()
@@ -1068,7 +1068,10 @@ test(
         'list',
       ],
     }) as {
-      accounts: Record<string, { provider: string }>
+      accounts: Record<string, {
+        provider: string
+        folder: string
+      }>
       polis?: { accounts?: string[] }
     }
     const claudes = (listed.polis?.accounts ?? []).filter(name => listed.accounts[name]?.provider === 'claude')
@@ -1076,6 +1079,25 @@ test(
       'claude:test',
       'claude:work',
     ])
+    const testLogin = listed.accounts['claude:test']!.folder
+    onTestFinished(async () => {
+      rmSync(
+        join(
+          testLogin,
+          'answer.json',
+        ),
+        { force: true },
+      )
+      await forgetQuota()
+    })
+    answerQuota({
+      login: testLogin,
+      answer: 'spent',
+    })
+    answerQuota({
+      login: workLogin,
+      answer: 'one-hour-in',
+    })
     const page = await openTitan({
       port: app.port(),
       titanId: titan.id,
@@ -1087,17 +1109,18 @@ test(
       'button',
       { name: 'Usage' },
     ).click()
-    await page.getByRole(
+    const usage = page.getByRole(
       'dialog',
       { name: 'Usage' },
-    ).locator('[data-level="hard"]')
-      .getByRole(
-        'button',
-        {
-          name: 'default model on claude:test: account, levels and order. Runs on claude:test, then claude:work',
-          exact: true,
-        },
-      )
+    )
+    await usage.getByRole(
+      'button',
+      { name: 'Read accounts again' },
+    ).click()
+    await usage.locator('[data-level="hard"]').getByRole(
+      'button',
+      { name: /^default model on claude:work: .* Each start takes the one with the most room: claude:\w+, claude:\w+$/ },
+    )
       .waitFor()
   },
 )
