@@ -5,7 +5,7 @@ import { openTitan } from './page.ts'
 
 const HEARTBEAT_MS = 10_000
 const COMMAND_TIMEOUT_MS = 60_000
-const SILENT_LINE_MS = 9_000
+const SILENT_LINE_MS = 15_000
 // One heartbeat of the page.
 const CLOCK_STEP_MS = 3_000
 
