@@ -51,7 +51,7 @@ function statusWord({
     return 'working'
   }
 
-  return card.workerLog?.latest.code === 'blocked' ? 'blocked' : 'waiting'
+  return status.kind === 'blocked' ? 'blocked' : 'waiting'
 }
 
 function completedOutcomeSummary({ card }: { card: Card }) {
