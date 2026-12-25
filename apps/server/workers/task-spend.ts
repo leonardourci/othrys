@@ -1,6 +1,6 @@
 import { isAbsolute } from 'node:path'
 import { TITAN_CARD } from '#titan/identity.ts'
-import { readUsage, usageReader, type RecordedUsage, type UsageReader } from '#integrations/hooks/usage.ts'
+import { readUsage, usageReader, type RecordedUsage, type UsageReader } from '#hooks/usage.ts'
 import type { TitanEvent, TitanState } from '#core/model.ts'
 import type { UsageReading } from './provider.ts'
 import type { AgentRef } from './model.ts'

@@ -1,5 +1,5 @@
-import { githubErrorCode, githubApi } from '#integrations/github/api.ts'
-import { pullRequestDetails, pullRequestRef } from '#integrations/github/pull-request.ts'
+import { githubErrorCode, githubApi } from '#github/api.ts'
+import { pullRequestDetails, pullRequestRef } from '#github/pull-request.ts'
 import { noteFile, noteName, NOTES_FOLDER, todayUtc } from './notes.ts'
 
 export interface DatedNote {

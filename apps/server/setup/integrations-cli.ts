@@ -1,15 +1,15 @@
-import { REPORT_PROGRESS_SKILL, CLI_SKILL } from '#setup/skill-names.ts'
+import { REPORT_PROGRESS_SKILL, CLI_SKILL } from './skill-names.ts'
 import { titanConfig } from '#titan/config.ts'
-import { hookStatus } from '#setup/hook-program.ts'
-import { skillStatus } from '#setup/skills.ts'
+import { hookStatus } from './hook-program.ts'
+import { skillStatus } from './skills.ts'
 import { loadTitan } from '#core/store.ts'
-import { ghInstalled } from '#setup/check.ts'
+import { ghInstalled } from './check.ts'
 import { COMMON, guard, parse, type Output } from '#core/cli-support.ts'
 import { findCard } from '#tasks/push-rules.ts'
-import { pullRequestNote } from '#integrations/github/pull-request.ts'
+import { pullRequestNote } from '#github/pull-request.ts'
 import { withWriter } from '#core/writer.ts'
-import { drainSpool } from '#integrations/hooks/ingest.ts'
-import { harvestTranscripts, appendNote } from '#integrations/hooks/harvest.ts'
+import { drainSpool } from '#hooks/ingest.ts'
+import { harvestTranscripts, appendNote } from '#hooks/harvest.ts'
 
 async function integrations({
   titanId,

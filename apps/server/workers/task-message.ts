@@ -9,7 +9,7 @@ import { inform } from '#core/command-notices.ts'
 import { TitanError } from '#store/errors.ts'
 import type { ReplyState } from './model.ts'
 import { withWriter } from '#core/writer.ts'
-import { drainSpool } from '#integrations/hooks/ingest.ts'
+import { drainSpool } from '#hooks/ingest.ts'
 import { sendReply, type ReplyRequest } from './reply.ts'
 
 export interface TaskDelivery {

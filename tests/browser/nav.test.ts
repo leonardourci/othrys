@@ -612,7 +612,10 @@ test(
     const header = topBar({ page })
     await header.getByRole(
       'button',
-      { name: 'Settings' },
+      {
+        name: 'Settings',
+        exact: true,
+      },
     ).click()
     await page.getByRole(
       'navigation',

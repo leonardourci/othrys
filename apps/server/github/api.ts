@@ -3,6 +3,7 @@ import { runFile } from '#core/run-process.ts'
 import { resolve } from 'node:path'
 
 const CALL_TIMEOUT_MS = 30_000
+const MAX_ANSWER_BYTES = 64 * 1024 * 1024
 const API_PAGE_SIZE = 100
 const KEPT_ANSWERS = 500
 const MS_PER_SECOND = 1000
@@ -228,7 +229,10 @@ async function runGh({
       ],
       input: body === undefined ? undefined : JSON.stringify(body),
       cacheMs,
-      options: { timeout: CALL_TIMEOUT_MS },
+      options: {
+        timeout: CALL_TIMEOUT_MS,
+        maxBuffer: MAX_ANSWER_BYTES,
+      },
     })
     output = result.stdout
   } catch (error) {

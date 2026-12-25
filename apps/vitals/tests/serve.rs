@@ -225,11 +225,14 @@ fn any_span_of_the_history_can_be_asked_for() {
     let printed = vitals.run(&[&args[..], &["--points", "1", "--json"]].concat());
     let printed: Value = serde_json::from_slice(&printed.stdout).unwrap();
     assert_eq!(printed, thinned);
+    assert!(!vitals
+        .run(&[&args[..], &["--points", "1"]].concat())
+        .status
+        .success());
     for points in ["0", "2001", "many"] {
         let path = format!("GET {span}&points={points}");
         assert_eq!(vitals.ask(&path, &[], "").0, 400);
     }
-
     let text = String::from_utf8(vitals.run(&args).stdout).unwrap();
     assert!(text.contains("2.7 (most 3)"), "{text}");
     assert!(text.contains("Hot for 2 minutes"), "{text}");
@@ -295,7 +298,6 @@ fn a_taken_port_is_said_and_logged() {
     assert_eq!(log[1]["code"], "IO_ADDRINUSE");
 }
 
-/// The same fields everywhere; what one computer does not know may be null.
 fn same_shape(recorded: &Value, given: &Value, place: &str) {
     match (recorded, given) {
         (Value::Null, _) | (_, Value::Null) => {}
