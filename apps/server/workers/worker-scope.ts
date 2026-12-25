@@ -118,7 +118,7 @@ function targetOf({
   }
 
   if (name === 'drawing') {
-    return typeof values.task === 'string' ? values.task : requestEnv().OTHRYS_TASK
+    return typeof values.task === 'string' ? values.task : workerIdentity()?.task
   }
 
   return NESTED_TASK_COMMANDS.has(words[0] ?? '') ? words[2] : words[1]

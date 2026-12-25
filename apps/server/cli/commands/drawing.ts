@@ -3,6 +3,7 @@ import { defineCommand, UsageError } from '#cli/define-command.ts'
 import { meta } from '#core/cli-support.ts'
 import { requestCwd, requestEnv } from '#core/request-context.ts'
 import { showDrawing } from '#drawings/show.ts'
+import { workerIdentity } from '#workers/worker-identity.ts'
 
 export const drawingCommand = defineCommand({
   name: 'drawing',
@@ -32,11 +33,7 @@ export const drawingCommand = defineCommand({
     input,
     titanId,
   }) => {
-    const {
-      OTHRYS_ACTOR: actor,
-      OTHRYS_TASK: ownTask,
-    } = requestEnv()
-    const task = input.task ?? ownTask
+    const task = input.task ?? workerIdentity({ actor: input.actor })?.task
 
     if (!task) {
       throw new UsageError({
@@ -55,7 +52,7 @@ export const drawingCommand = defineCommand({
       meta: meta({
         values: {
           ...input,
-          actor: input.actor ?? actor,
+          actor: input.actor ?? requestEnv().OTHRYS_ACTOR,
         },
       }),
     })
