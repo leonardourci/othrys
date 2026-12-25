@@ -38,11 +38,12 @@ function joinLine({
     }
   }
 
+  const since = line.get(id)?.since ?? now
   line.set(
     id,
     {
       order,
-      since: line.get(id)?.since ?? now,
+      since,
       askedAt: now,
     },
   )
@@ -54,13 +55,12 @@ function joinLine({
       , right,
     ],
   ) => left.order - right.order || left.since - right.since)
-  const arrivals = [...line.values()].map(({ since }) => since)
 
   return {
     first: head?.[0] === id,
     opensAt: Math.max(
       lastWake + WAKE_GAP_MS,
-      Math.min(...arrivals) + SETTLE_MS,
+      since + SETTLE_MS,
     ),
   }
 }

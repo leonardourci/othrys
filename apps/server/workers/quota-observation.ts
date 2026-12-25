@@ -1,8 +1,9 @@
-import { mayRun, titanNeedsAccount, waitsForQuota, workerNeedsAccount, workerWaitsForAccount } from '#pauses/gate.ts'
+import { mayRun, stoppedByLimit, titanNeedsAccount, waitsForQuota, workerNeedsAccount, workerWaitsForAccount } from '#pauses/gate.ts'
 import { ownerActor } from '#core/actors.ts'
 import { applyDecision } from '#core/decision.ts'
 import { withWriter, type Writer } from '#core/writer.ts'
 import type { TitanState } from '#core/model.ts'
+import type { Card } from '#tasks/model.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { queuedTitanMessages } from '#message-queue/state.ts'
@@ -100,9 +101,34 @@ function recordRefusedInput({
     return
   }
 
-  const previous = card.interruptedWork
+  leaveWorkToAccount({
+    writer,
+    card,
+    id,
+    jobs,
+  })
+}
 
-  if (previous && (previous.id === id || !previous.id.startsWith('quota:'))) {
+export function leaveWorkToAccount({
+  writer,
+  card,
+  id,
+  jobs = [],
+}: {
+  writer: Writer
+  card: Card
+  id: string
+  jobs?: string[]
+}): void {
+  const previous = card.interruptedWork
+  const paused = !mayRun({
+    state: writer.state,
+    card,
+    account: null,
+  })
+  const belongsToPause = previous && !stoppedByLimit({ card }) && paused
+
+  if (previous?.id === id || belongsToPause) {
     return
   }
 
@@ -110,7 +136,7 @@ function recordRefusedInput({
     writer,
     decision: titanEvent({
       state: writer.state,
-      cardId: task,
+      cardId: card.id,
       meta: {
         actor: 'othrys',
         at: new Date().toISOString(),

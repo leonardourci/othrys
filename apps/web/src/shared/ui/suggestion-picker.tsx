@@ -1,6 +1,7 @@
 import { applyRuntimeStyle } from './runtime-style.ts'
 import { FloatingPanel } from './floating-panel.tsx'
-import type { RowMatch } from '#titan/suggestion-matches.ts'
+import { MatchedText } from './matched-text.tsx'
+import type { Range, RowMatch } from '#titan/suggestion-matches.ts'
 import { useStableActions } from '#web-shared/stable.ts'
 import { memo, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { Button } from './controls.tsx'
@@ -14,8 +15,6 @@ const EXCERPT_LENGTH = 180
 const PICKER_GUTTER = 8
 const PICKER_MAX_HEIGHT = 320
 
-type Range = RowMatch<unknown>['ranges'][number]
-
 export interface PickerItem {
   key: string
   title: string
@@ -27,43 +26,6 @@ export interface PickerItem {
   group?: string
   badge?: ReactNode
   disabled?: boolean
-}
-
-function MatchedText({
-  text,
-  ranges,
-}: {
-  text: string
-  ranges: Range[]
-}) {
-  if (!ranges.length) {
-    return text
-  }
-
-  const parts: ReactNode[] = []
-  let cursor = 0
-
-  for (const {
-    from,
-    to,
-  } of ranges) {
-    parts.push(
-      text.slice(
-        cursor,
-        from,
-      ),
-      <mark key={from}>{text.slice(
-        from,
-        to,
-      )}
-      </mark>,
-    )
-    cursor = to
-  }
-
-  parts.push(text.slice(cursor))
-
-  return parts
 }
 
 function excerptAround({

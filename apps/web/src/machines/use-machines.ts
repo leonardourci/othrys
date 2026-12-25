@@ -49,7 +49,8 @@ function stateOf({ machine }: { machine: Machine }): ShownMachine['state'] {
   return machine.asking ? 'asking' : 'away'
 }
 
-const watchedSinceOf = ({ history: { since } }: { history: MachineHistory }) => since === null ? null : Date.parse(since)
+const watchedSinceOf = ({ history: { since } }: { history: MachineHistory }) =>
+  since === null ? null : Date.parse(since)
 
 function newerAnswer({
   old,

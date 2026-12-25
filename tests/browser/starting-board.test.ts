@@ -4,11 +4,16 @@ import { closeNativeHomes } from '#core/native-home.ts'
 import { startOthrys, until } from '../setup/othrys.ts'
 import { nextFrames, openTitan } from './page.ts'
 
-const gate = vi.hoisted(() => ({
-  armed: false,
-  entered: () => {},
-  wait: Promise.resolve(),
-}))
+const gate = await vi.hoisted(async () => {
+  const { AsyncLocalStorage } = await import('node:async_hooks')
+
+  return {
+    armed: false,
+    insideStart: new AsyncLocalStorage<boolean>(),
+    entered: () => {},
+    wait: Promise.resolve(),
+  }
+})
 vi.mock(
   'node:timers/promises',
   async () => {
@@ -18,7 +23,7 @@ vi.mock(
       ...timers,
       // eslint-disable-next-line othrys/object-params -- Node owns the timer signature.
       setImmediate: async (...args: Parameters<typeof timers.setImmediate>) => {
-        if (gate.armed) {
+        if (gate.armed && gate.insideStart.getStore()) {
           gate.armed = false
           gate.entered()
           await gate.wait
@@ -44,7 +49,10 @@ async function pausedStart() {
   gate.wait = loading.promise
   gate.entered = () => paused.resolve(true)
   gate.armed = true
-  const starting = app.start()
+  const starting = gate.insideStart.run(
+    true,
+    () => app.start(),
+  )
 
   const finish = async () => {
     gate.armed = false
