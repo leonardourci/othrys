@@ -42,7 +42,7 @@ export function DrawingTile({
         <b className="wrap-anywhere">{drawing.title}</b>
         <span className="text-meta text-muted">{shown}</span>
       </span>
-      <Icon name="chevron_right" size={ICON_SIZE.inline} className="ml-auto text-muted" />
+      <span className="ml-auto text-muted"><Icon name="chevron_right" size={ICON_SIZE.inline} /></span>
     </Button>
   )
 }
