@@ -987,7 +987,10 @@ test(
         titan: titan.id,
       }).filter(text => text.includes('Keep this Titan message until the online reset')).length === 1,
     })
-    expect(waits()['claude:test']).toBeUndefined()
+    await until({
+      what: 'the passed wait to be dropped',
+      check: () => !waits()['claude:test'],
+    })
     expect(received({
       harness: 'claude',
       folder,
