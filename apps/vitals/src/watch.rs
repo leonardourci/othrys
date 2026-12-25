@@ -15,8 +15,7 @@ pub const EVERY: TimeDelta = TimeDelta::seconds(5);
 const MINUTE: TimeDelta = TimeDelta::minutes(1);
 /// Longer without a sample means that the computer slept or its clock was set.
 const GAP: TimeDelta = TimeDelta::seconds(20);
-/// A small computer can start in the past, until the network tells it the time.
-const FIRST_YEAR: i32 = 2026;
+const EARLIEST_YEAR_OF_A_SET_CLOCK: i32 = 2026;
 const LONGEST_COMPARED: Duration = Duration::from_secs(80);
 
 #[derive(Default)]
@@ -81,7 +80,7 @@ impl Watch {
             return;
         };
         let missed_its_start = first.at > at && self.samples[0].at >= at;
-        if missed_its_start || at.year() < FIRST_YEAR {
+        if missed_its_start || at.year() < EARLIEST_YEAR_OF_A_SET_CLOCK {
             return;
         }
         let cores = reading::cores(&watched, Unit::Cores);
