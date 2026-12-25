@@ -33,7 +33,7 @@ export function documentPageAddress({
   return `/titan/${opened.titanId}${DOCUMENT_PAGE}?${query}`
 }
 
-async function packed({ ...opened }: OpenedDocument): Promise<string> {
+async function packedOrWithoutItsFiles({ ...opened }: OpenedDocument): Promise<string> {
   try {
     return await packPage({ page: documentPath(opened) })
   } catch (error) {
@@ -41,7 +41,6 @@ async function packed({ ...opened }: OpenedDocument): Promise<string> {
       throw error
     }
 
-    // Without its pictures and styles the page can still be read.
     return readDocument(opened)
   }
 }
@@ -82,7 +81,7 @@ export async function serveDocumentPage({
   try {
     serveLockedIn({
       res,
-      html: await packed(opened),
+      html: await packedOrWithoutItsFiles(opened),
       cache: 'private, no-store',
     })
   } catch (error) {
