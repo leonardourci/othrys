@@ -70,7 +70,7 @@ function VersionPicker({
   )
 }
 
-// The card's chat beside the drawing makes its drafts, so they are there only once both are on the page.
+// KEEP: The card's chat beside the drawing makes its drafts, so they are there only once both are on the page.
 function useMarks({
   titanId,
   task,
@@ -198,7 +198,6 @@ export function DrawingView({
     task,
     drawing: drawing.name,
   })
-  // A new version waits while comments on the one before it are not sent.
   const [
     held,
     setHeld,

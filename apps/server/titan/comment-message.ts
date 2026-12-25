@@ -1,7 +1,7 @@
 export const COMMENTS_HEADING = '## Comments on your reply from '
 export const COMMENT_HEADING = '### Comment '
 const DRAWING_HEADING = '## Comments on your drawing '
-// The title and the places come from a page an agent wrote, so both stand as JSON strings and cannot end their line.
+// KEEP: The title and the places come from a page an agent wrote, so both stand as JSON strings and cannot end their line.
 const DRAWING_LINE = /^## Comments on your drawing ("(?:[^"\\]|\\.)*"), version (\d+)$/
 const PLACE_LINE = /^- (\d+): ("(?:[^"\\]|\\.)*")$/
 export const MESSAGE_SECTION = '## Message\n'

@@ -298,7 +298,6 @@ export type RepliedEvent = EventBase & {
     control?: boolean
     taskMessage?: boolean
     resumes?: boolean
-    // Comments on a drawing also answer the question Titan asked the owner on the card.
     answersTitan?: true
     // When the agent's harness took the message, not only when Othrys handed it over.
     received?: string
