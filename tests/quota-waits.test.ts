@@ -203,13 +203,22 @@ async function sendCardRefused({
   titan,
   key,
   text,
+  tried = text,
   ...limit
-}: Parameters<typeof refuse>[0] & { key: string }) {
+}: Parameters<typeof refuse>[0] & {
+  key: string
+  // The message at the head of the card's line, when an earlier one still waits there.
+  tried?: string
+}) {
   refuse({
     titan,
-    text,
+    text: tried,
     ...limit,
   })
+  const ofTitan = () => app.claude.sessions.filter(session => session.env.OTHRYS_TITAN === titan.id)
+  const refusals = () => ofTitan().flatMap(session => (session.refused ?? [])
+    .filter(index => session.received[index]?.includes(tried)))
+  const before = refusals().length
   await titan.owner({
     args: [
       'task',
@@ -230,8 +239,7 @@ async function sendCardRefused({
       const onCard = app.claude.sessions.filter(session => session.cwd === card?.folder)
       const stopped = onCard.every(session => session.closed)
 
-      const refused = onCard.some(session => session.refused?.some(index =>
-        session.received[index]?.includes(text)))
+      const refused = refusals().length > before
 
       return refused && card?.interruptedWork && reply?.state === 'queued' && !reply.worker?.session && stopped
     },
@@ -619,6 +627,7 @@ test(
         titan,
         key: 'ordered-recovery',
         text: `ordered-card-${suffix}`,
+        tried: 'ordered-card-first',
         resetsAt,
       })
       await sendRefused({
