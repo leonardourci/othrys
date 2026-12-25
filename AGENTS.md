@@ -73,7 +73,7 @@ Folders are moving to one folder per program in `apps/`. When a path from an old
 | `apps/server/setup/` | setup checks, the hook and skill installers, skill names and the login service |
 | `apps/server/upgrade/` | `/upgrade`: the queue, runner and restart |
 | `apps/server/changelog/` | changelog notes: the template's sections, reading, checking and formatting a note, joining notes into a release, and the `changelog.json` the page's What's new window reads |
-| `apps/server/integrations/<name>/` | one source per folder (`hooks`, `github`, `command`); each keeps both its reading side and its reply delivery. Their commands live in `apps/server/integrations/cli.ts` |
+| `apps/server/integrations/<name>/` | one source per folder (`hooks`, `github`, `command`); each keeps both its reading side and its reply delivery. Their commands live in `apps/server/setup/integrations-cli.ts` |
 | `apps/web/` | the React + Vite + Tailwind Titan: its page shell in `apps/web/src/app/`, shared UI primitives in `apps/web/src/shared/ui/`, and one folder per feature beside them |
 | `apps/desktop/`, `apps/mobile/` | Electron desktop and Capacitor Android hosts; UI stays in `apps/web/` |
 | `apps/hook/` | the hook Othrys installs in Claude Code and Codex, one small Rust program |
@@ -106,7 +106,7 @@ CodeRabbit is the on-request challenger before merge, replacing a separate agent
 - The reducer is pure and deterministic: no I/O, clock or randomness inside it. Applying the same changes to the same starting state gives the same Titan. Restart loads a snapshot and each log tail, then reads each transcript from its last saved turn record.
 - No AI model calls or model tokens anywhere in the Titan's logic. Oracle searches tasks, events and notes with a derived SQLite index, never agent transcripts. Queries catch up only unread events; no index work runs in the background. The server's only token is a local per-install auth token for writes. The browser reads Titan state, shared settings, agent activity, conversation pages and command receipts through one authenticated WebSocket. Reconnect resumes retained home changes by epoch and sequence, with a fresh snapshot when the cursor is unavailable.
 - Hooks are fast and always exit 0, and they never wait on a network call, browser or model. They print nothing, with two exceptions: the session-start hook prints a short summary of the Titan's open work for the session's project, and a rule that blocks a tool call prints the harness's own denial with its reason.
-- GitHub is called only through `githubApi` in `apps/server/integrations/github/api.ts`: every call is one `gh api -i`, so an unchanged REST read costs nothing, a refusal is waited out and an error carries GitHub's own status. Canary builds are downloaded with `gh run download`.
+- GitHub is called only through `githubApi` in `apps/server/github/api.ts`: every call is one `gh api -i`, so an unchanged REST read costs nothing, a refusal is waited out and an error carries GitHub's own status. Canary builds are downloaded with `gh run download`.
 - The CLI handles immediate actions with plain text output and optional `--json`. Titan and workers read each task's derived `state.md` first. For history, they read `titan.log`, `tasks/<task>/task.log` (a new task's folder is `<YYYY-MM-DD>-<HHMM>--<uuid>`, a sub-task's sits in its parent's `subtasks/`), the relevant `activity.log`, `worker.log` and the optional snapshot. Workers append their assigned `worker.log`.
 
 ## Runtime data
