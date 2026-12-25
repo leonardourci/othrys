@@ -131,3 +131,37 @@ export function jsonCopyReusing({
     value,
   })
 }
+
+const lastingCopies = new WeakMap<object, unknown>()
+
+export function jsonCopyOfReplacedValue({
+  previous,
+  value,
+}: {
+  previous: unknown
+  value: unknown
+}): unknown {
+  if (value === null || typeof value !== 'object') {
+    return jsonCopyReusing({
+      previous,
+      value,
+    })
+  }
+
+  const known = lastingCopies.get(value)
+
+  if (known !== undefined) {
+    return known
+  }
+
+  const copy = jsonCopyReusing({
+    previous,
+    value,
+  })
+  lastingCopies.set(
+    value,
+    copy,
+  )
+
+  return copy
+}
