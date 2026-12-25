@@ -58,8 +58,9 @@ const cleanAfter = async ({ hours }: { hours: number }) => {
   })
 }
 
-// KEEP: the tests run in any order, and some let the cleanup start at once.
-beforeEach(() => cleanAfter({ hours: 1000 }))
+const HELD_BACK_HOURS = 1000
+
+beforeEach(() => cleanAfter({ hours: HELD_BACK_HOURS }))
 
 const write = ({
   root,
@@ -1618,5 +1619,55 @@ test(
       key: 'vanishing',
       root: folder,
     })).goes).toContain('node_modules')
+  },
+)
+
+test(
+  'a plain file beside the copies changes neither the list nor the cleanup',
+  async () => {
+    const titan = await othrys.titan()
+    const copy = await startCopy({
+      titan,
+      key: 'beside-file',
+    })
+    const stray = join(
+      dirname(copy),
+      'audit.log',
+    )
+    writeFileSync(
+      stray,
+      'left here by hand',
+    )
+    write({
+      root: copy,
+      files: {
+        '.gitignore': 'node_modules\n',
+        'node_modules/pkg/index.js': 'code',
+        'src/new.ts': 'unsaved',
+      },
+    })
+    await closeKeepingCopy({
+      titan,
+      key: 'beside-file',
+    })
+    expect(await listed({
+      titan,
+      key: 'beside-file',
+      root: copy,
+    })).toEqual({
+      goes: ['node_modules'],
+      stays: {},
+      whole: undefined,
+    })
+
+    await cleanAfter({ hours: 0 })
+    await until({
+      what: 'the packages of the copy to go',
+      check: () => !existsSync(join(
+        copy,
+        'node_modules',
+      )),
+    })
+    expect(existsSync(stray)).toBe(true)
   },
 )

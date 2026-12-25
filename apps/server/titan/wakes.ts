@@ -230,19 +230,30 @@ export function findTitanTurnToResume({
     finishedThrough ?? lastFinishedTurn?.seq ?? 0,
     source ? source.seq - 1 : Infinity,
   )
-  const unansweredMessages: string[] = []
+  const written: string[] = []
+  const handedAgain: string[] = []
 
   for (const event of scanChanges({
     titanId,
-    types: ['titan.message'],
+    types: [
+      'titan.message',
+      'titan.input',
+    ],
     after: lastFinishedTurnSeq,
   })) {
-    if (event.type !== 'titan.message' || !ownerActor({ actor: event.actor })) {
-      continue
+    if (event.type === 'titan.message' && ownerActor({ actor: event.actor })) {
+      written.push(event.id)
+    } else if (event.type === 'titan.input' && event.data.state === 'sent') {
+      handedAgain.push(event.data.message)
     }
-
-    unansweredMessages.push(event.id)
   }
+
+  const cutAfterRefusal = (state.titanMessages ?? []).filter(message => !message.received
+    && handedAgain.includes(message.id) && !written.includes(message.id))
+  const unansweredMessages = [
+    ...cutAfterRefusal.map(message => message.id),
+    ...written,
+  ]
 
   const wakeThroughSeq = WAKE_TURN.exec(cutTitanTurn.id)?.[1]
   const isStallCheck = /^(stall|wait|unconfirmed):/.test(cutTitanTurn.id)

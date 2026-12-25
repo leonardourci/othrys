@@ -50,6 +50,26 @@ export const clock = (() => {
   }
 })()
 
+export const momentText = ({
+  at,
+  now,
+}: {
+  at: number
+  now: number
+}) => {
+  const date = new Date(at)
+
+  return date.toDateString() === new Date(now).toDateString()
+    ? clock({ at: date.toISOString() })
+    : date.toLocaleDateString(
+      [],
+      {
+        month: 'short',
+        day: 'numeric',
+      },
+    )
+}
+
 const ACCENTED_CITIES: Record<string, string> = { 'Sao Paulo': 'São Paulo' }
 
 const zoneCity = ({ zone }: { zone: string }) => {

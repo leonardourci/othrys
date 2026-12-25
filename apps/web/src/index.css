@@ -116,6 +116,13 @@
   --spacing-usage-content: calc(100vw - 50px);
   --spacing-usage-tooltip: min(360px, calc(100vw - 16px));
   --spacing-floating-card: 380px;
+  --spacing-drawing-tile: 84px;
+  --spacing-drawing-phone: 390px;
+  --spacing-drawing-computer: 1200px;
+  --spacing-drawing-tile-height: 54px;
+  --spacing-drawing-tile-page: 1200px;
+  --spacing-drawing-tile-page-height: 772px;
+  --scale-drawing-tile: .07;
   --spacing-rows-min: calc(var(--spacing-floating-card) + --spacing(4) + 1px);
   --spacing-settings-content: 880px;
   --spacing-picker-label: 54px;
@@ -146,6 +153,7 @@
   --spacing-popover-height: calc(100dvh - 16px);
   --spacing-message-gap: 18px;
   --spacing-chat-max: 960px;
+  --spacing-picture: min(60vh, 560px);
   --spacing-chat-pad: 24px;
   --spacing-chat-pad-phone: 12px;
   --spacing-chat-gap: 24px;
@@ -528,6 +536,39 @@ kbd {
   --grid-template-columns-dispatch: repeat(3, max-content minmax(calc(var(--settings-column-gap) / 2), 1fr)) max-content;
 }
 @utility leading-browser { --tw-leading: normal; line-height: normal; }
+
+.chat-picture-place {
+  --picture-height: min(var(--spacing-picture), calc(var(--picture-width, var(--chat-width)) * .625));
+
+  height: var(--picture-height);
+  max-width: 100%;
+}
+.chat-picture-place[data-loading] { width: var(--picture-width, var(--chat-width)); }
+
+/* KEEP: two in a row where two fit, never more, so no picture changes its line once it is loaded. */
+.chat-pictures:has(> :nth-child(2)) {
+  --picture-gap: calc((var(--pictures-in-row) - 1) * --spacing(1));
+  --picture-width: calc(var(--chat-width) / var(--pictures-in-row) - var(--picture-gap));
+
+  grid-template-columns: repeat(var(--pictures-in-row), fit-content(calc(100% / var(--pictures-in-row) - var(--picture-gap))));
+}
+.message-block:has(> p[data-pictures]):has(+ .message-block > p[data-pictures]),
+.message-block:has(> p[data-pictures]) + .message-block:has(> p[data-pictures]) {
+  --picture-gap: calc((var(--pictures-in-row) - 1) * --spacing(2));
+  --picture-width: calc(var(--chat-width) / var(--pictures-in-row) - var(--picture-gap));
+
+  display: inline-block;
+  width: calc(100% / var(--pictures-in-row) - var(--picture-gap));
+  margin-inline-end: var(--picture-gap);
+  vertical-align: top;
+}
+
+/* KEEP: the first of exactly two gives its free space away, so tall ones stand close together. */
+:not(.message-block:has(> p[data-pictures])) + .message-block:has(> p[data-pictures]):has(+ .message-block > p[data-pictures]):not(:has(+ .message-block + .message-block > p[data-pictures])),
+.message-block:first-child:has(> p[data-pictures]):has(+ .message-block > p[data-pictures]):not(:has(+ .message-block + .message-block > p[data-pictures])) {
+  width: auto;
+  min-width: calc((2 - var(--pictures-in-row)) * 100%);
+}
 
 @utility skip-offscreen-row { content-visibility: auto; contain-intrinsic-size: auto var(--spacing-chat-row); }
 .project-rows { container-type: size; }

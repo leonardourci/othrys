@@ -1,6 +1,6 @@
 [package]
 name = "othrys-vitals"
-version = "0.7.0"
+version = "0.8.0"
 edition = "2021"
 license = "Apache-2.0"
 
@@ -10,7 +10,7 @@ ctrlc = { version = "3", features = ["termination"] }
 form_urlencoded = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
-sysinfo = { version = "0.40", default-features = false, features = ["disk", "system"] }
+sysinfo = { version = "0.40", default-features = false, features = ["disk", "network", "system"] }
 tiny_http = "0.12"
 
 [target.'cfg(unix)'.dependencies]

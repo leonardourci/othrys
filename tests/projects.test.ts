@@ -1570,8 +1570,9 @@ test(
     })
     const unread = await noticeAfterReads({
       number: 72,
-      reason: 'AUTH_REQUIRED',
+      reason: 'GitHub is signed out',
     })
+    expect(unread).toMatchObject({ clear: 'gh auth login' })
     expect(failedReads()).toBeGreaterThanOrEqual(3)
     expect(await notices()).toEqual([unread])
 
@@ -1598,8 +1599,9 @@ test(
     })
     const otherNotice = await noticeAfterReads({
       number: 720,
-      reason: 'reads failed',
+      reason: 'GitHub can’t be reached, trying again',
     })
+    expect(otherNotice).toMatchObject({ clear: '' })
     expect(await notices()).toEqual([
       unread,
       otherNotice,
@@ -1611,7 +1613,7 @@ test(
     })
     const stopped = await noticeAfterReads({
       number: 72,
-      reason: 'stopped following it',
+      reason: 'GitHub has no pull request at this link',
     })
     expect(stopped.since).toBe(unread.since)
     expect(await notices()).toEqual([
@@ -4408,6 +4410,51 @@ test(
       title: 'Symref',
       key: 'symref',
     })).branch).toBe('head-2/symref')
+  },
+)
+
+test(
+  'a message to a saved idea without a project starts its worker in a scratch folder of its own',
+  async () => {
+    const titan = await othrys.titan()
+    const { card } = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'idea-chat',
+        '--title',
+        'Idea from chat',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'idea-chat',
+        '--text',
+        'Start on the idea',
+        '--harness',
+        'claude',
+      ],
+    })
+    const folder = join(
+      process.env.OTHRYS_HOME!,
+      'runtime',
+      'tasks',
+      card.id,
+      'scratch',
+    )
+    await until({
+      what: 'the scratch folder of the idea',
+      check: () => existsSync(folder),
+    })
+    const worker = await titan.agent({ cwd: realpathSync(folder) })
+    await until({
+      what: 'the idea worker to receive the first message',
+      check: () => worker.received.some(text => text.includes('Start on the idea')),
+    })
   },
 )
 

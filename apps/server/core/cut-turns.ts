@@ -66,6 +66,7 @@ export function createCutTurns({
     if (!mayRun({
       state,
       card: task,
+      account: null,
     })) {
       return undefined
     }

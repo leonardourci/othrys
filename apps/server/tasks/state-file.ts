@@ -11,7 +11,6 @@ import { applyTaskJsonEdit, findTaskJsonEdit, reportTaskJsonProblem } from './ta
 import { savedWorkNote } from '#projects/model.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { liveTask } from './select.ts'
-import { findSessionsWithWorkingChild } from '#workers/activity.ts'
 
 export const STATE_FILE = 'state.md'
 
@@ -135,10 +134,17 @@ function replaceFileWhenChanged({
   )
 }
 
+const queuedTasks = ({ state }: { state: TitanState }): TitanState => ({
+  ...state,
+  cards: Object.fromEntries(Object.entries(state.cards).filter(([
+    , card,
+  ]) => card.queue)),
+})
+
 export function* writeTaskStateSteps({
   home,
   titan,
-  state,
+  state: current,
   written,
   limit = Infinity,
   changed,
@@ -147,7 +153,8 @@ export function* writeTaskStateSteps({
 }: {
   home: string
   titan: string
-  state: TitanState
+  // KEEP: asked again for each task: steps may pause, and an older text must not replace a newer one.
+  state(): TitanState | undefined
   written: Map<string, string>
   limit?: number
   changed?: ReadonlySet<string>
@@ -158,16 +165,13 @@ export function* writeTaskStateSteps({
     left: limit,
     skipped: 0,
   }
-  const cards = Object.values(state.cards)
-  const queued = {
-    ...state,
-    cards: Object.fromEntries(cards.filter(card => card.queue).map(card => [
-      card.id,
-      card,
-    ])),
-  }
-  const sessionsWithWorkingChild = findSessionsWithWorkingChild({ sessions: state.sessions ?? {} })
+  let state = current()
 
+  if (!state) {
+    return false
+  }
+
+  let queued = queuedTasks({ state })
   const now = Date.now()
   const recheckedAtByTitan = writtenFilesRecheckedAt.get(written) ?? new Map<string, number>()
   const lastRecheckedAt = recheckedAtByTitan.get(titan) ?? 0
@@ -185,8 +189,25 @@ export function* writeTaskStateSteps({
     )
   }
 
-  for (const card of cards) {
+  for (const id of Object.keys(state.cards)) {
     yield
+
+    const latest = current()
+
+    if (!latest) {
+      return false
+    }
+
+    if (latest !== state) {
+      state = latest
+      queued = queuedTasks({ state })
+    }
+
+    const card = state.cards[id]
+
+    if (!card) {
+      continue
+    }
 
     const cardChanged = changed?.has(card.id) ?? false
 
@@ -220,7 +241,6 @@ export function* writeTaskStateSteps({
           state,
           card,
           queued,
-          sessionsWithWorkingChild,
         }),
         recheck: recheckWrittenFiles,
         budget,
@@ -272,7 +292,6 @@ export function* writeTaskStateSteps({
           state,
           card,
           titan,
-          sessionsWithWorkingChild,
         }),
         recheck: recheckWrittenFiles,
         budget,

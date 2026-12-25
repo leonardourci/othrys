@@ -775,7 +775,7 @@ export function withWriter<T>({ ...options }: WriterOptions<T>): Promise<T | Out
             writeTaskStates({
               home: home.path,
               titan: stage.id,
-              state: stage.held.state,
+              state: () => stage.held.state,
               written: home.writtenTaskStates,
             })
           }

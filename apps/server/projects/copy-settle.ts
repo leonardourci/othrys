@@ -349,8 +349,7 @@ export async function settleCopy({
         }
 
         if (after.state === 'flagged') {
-          const text = `The copy of task ${now.id} "${now.title}" at ${copy.path} was kept: ${after.reason}. `
-            + 'Once its current work has landed, remove the copy from the task in the UI.'
+          const text = `The copy of ${now.id} is kept: ${after.reason}. Discard it on the task once its work has landed.`
           applyDecision({
             writer,
             decision: titanEvent({

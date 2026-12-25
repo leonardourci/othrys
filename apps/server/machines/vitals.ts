@@ -236,7 +236,7 @@ export async function askHistory({
   }
 }
 
-interface MachineRun {
+export interface MachineRun {
   id: string | null
   name: string
   ref: string | null

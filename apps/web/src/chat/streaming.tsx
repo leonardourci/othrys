@@ -1,8 +1,9 @@
 import { Prose } from './prose.tsx'
 import { motionDuration, REDUCED_MOTION } from '#web-shared/motion.ts'
 import { noteFrame } from '#web-app/log.ts'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type RefObject } from 'react'
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type RefObject } from 'react'
 import { shownImageNames } from '#titan/images.ts'
+import { ChatPlaceContext } from './chat-pictures.ts'
 import { Markdown, MarkdownBlocks } from './markdown.tsx'
 import { markdown } from './markdown-text.ts'
 import {
@@ -443,6 +444,7 @@ function StreamedText({
     setFrame,
   ] = useState(0)
   const render = () => setFrame(n => n + 1)
+  const place = useContext(ChatPlaceContext)
   const reduced = useReducedMotion()
   const host = useRef<HTMLDivElement>(null)
   const state = useRef<Reveal | null>(null)
@@ -616,6 +618,7 @@ function StreamedText({
           openTask={openTask}
           columnLook={columnLook}
           images={images}
+          place={place}
         />
       ))}
     </Prose>

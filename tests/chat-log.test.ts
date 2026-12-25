@@ -2492,7 +2492,7 @@ test(
       reconnected.close()
     }
 
-    const { state } = loadTitan({ titanId: titan.id })
+    const { state } = structuredClone(loadTitan({ titanId: titan.id }))
     const card = state.cards[TITAN_CARD]
     expect.assert(card?.agent)
     card.agent = {
@@ -2532,7 +2532,7 @@ test(
         'between-pages',
       ],
     })
-    const { state } = loadTitan({ titanId: titan.id })
+    const { state } = structuredClone(loadTitan({ titanId: titan.id }))
     const task = Object.values(state.cards).find(card => card.title === 'Between pages')
     expect.assert(task?.createdAt)
     const at = Date.parse(task.createdAt)
@@ -2622,7 +2622,7 @@ test(
 
     const empty = await othrys.titan()
     await prepareChatMigration({ titanId: empty.id })
-    const emptyState = loadTitan({ titanId: empty.id }).state
+    const emptyState = structuredClone(loadTitan({ titanId: empty.id }).state)
     const emptyCard = emptyState.cards[TITAN_CARD]
     expect.assert(emptyCard)
     emptyCard.agent = card.agent

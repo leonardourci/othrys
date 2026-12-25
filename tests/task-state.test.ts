@@ -1,3 +1,7 @@
+import { othrysHome } from '#store/paths.ts'
+import { loadTitan } from '#core/store.ts'
+import { writeTaskStateSteps } from '#tasks/state-file.ts'
+import { finishLoading } from '#store/loading.ts'
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
@@ -337,5 +341,40 @@ test(
       what: 'the remaining state files to be written',
       check: () => paths.every(path => existsSync(path)),
     })
+  },
+)
+
+test(
+  'a pass that paused writes a task as it is by then',
+  async () => {
+    const titan = await app.titan()
+    const task = await create({
+      titan,
+      title: 'Before the pause',
+    })
+    let { state } = loadTitan({ titanId: titan.id })
+    const steps = writeTaskStateSteps({
+      home: othrysHome(),
+      titan: titan.id,
+      state: () => state,
+      written: new Map(),
+    })
+    steps.next()
+    state = {
+      ...state,
+      cards: {
+        ...state.cards,
+        [task.id]: {
+          ...state.cards[task.id]!,
+          title: 'Changed in the pause',
+        },
+      },
+    }
+    finishLoading({ steps })
+
+    expect(readFileSync(
+      task.state,
+      'utf8',
+    )).toContain('Changed in the pause')
   },
 )

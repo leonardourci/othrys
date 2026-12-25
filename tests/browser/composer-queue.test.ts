@@ -289,10 +289,7 @@ test(
       scope: chat,
       text: 'Use the card component',
     })
-    await button({
-      scope: first,
-      name: 'Edit queued message',
-    }).click()
+    await first.locator('[data-queue-message]').click()
     const editor = fieldOf({
       scope: first,
       name: 'Edit queued message',
@@ -483,10 +480,7 @@ test(
       scope: chat,
       text: 'Fill the shelf',
     })
-    await button({
-      scope: edited,
-      name: 'Edit queued message',
-    }).click()
+    await edited.locator('[data-queue-message]').click()
     const editor = fieldOf({
       scope: queueOf({ scope: chat }),
       name: 'Edit queued message',
@@ -629,10 +623,7 @@ test(
       scope: task,
       text: 'Group books by author',
     })
-    await button({
-      scope: row,
-      name: 'Edit queued message',
-    }).click()
+    await row.locator('[data-queue-message]').click()
     const editor = fieldOf({
       scope: task,
       name: 'Edit queued message',
@@ -1007,16 +998,18 @@ test(
     await list.waitFor()
     expect(await list.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true)
     const row = list.getByRole('listitem').first()
-    const edit = button({
-      scope: row,
-      name: 'Edit queued message',
-    })
-    expect(await edit.count()).toBe(0)
-    await row.getByRole(
+    const text = row.getByRole(
       'button',
       { name: /^Export step 1:/ },
-    ).tap()
-    await edit.tap()
+    )
+    const remove = button({
+      scope: row,
+      name: 'Remove queued message',
+    })
+    expect(await remove.count()).toBe(0)
+    await text.tap()
+    await remove.waitFor()
+    await text.tap()
     await fieldOf({
       scope: chat,
       name: 'Edit queued message',
@@ -1049,7 +1042,6 @@ test(
     await short.waitFor()
 
     for (const name of [
-      'Edit queued message',
       'Send queued message now',
       'Remove queued message',
     ]) {
@@ -1343,13 +1335,11 @@ test(
     const firstChat = titanChatOf({ page: firstPage })
     const secondChat = titanChatOf({ page: secondPage })
     await openQueue({ scope: firstChat })
-    await button({
-      scope: rowOf({
-        scope: firstChat,
-        text: 'First note',
-      }),
-      name: 'Edit queued message',
-    }).click()
+    await rowOf({
+      scope: firstChat,
+      text: 'First note',
+    }).locator('[data-queue-message]')
+      .click()
     await openQueue({ scope: secondChat })
     await button({
       scope: rowOf({
@@ -1363,10 +1353,7 @@ test(
       text: 'Second note',
     })
     await remaining.waitFor()
-    await button({
-      scope: remaining,
-      name: 'Edit queued message',
-    }).click()
+    await remaining.locator('[data-queue-message]').click()
     await fieldOf({
       scope: firstChat,
       name: 'Edit queued message',

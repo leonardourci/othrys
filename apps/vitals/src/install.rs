@@ -67,7 +67,7 @@ pub fn uninstall(home: &Home) -> io::Result<String> {
     ))
 }
 
-fn answers() -> bool {
+pub fn answers() -> bool {
     client::ask(serve::PORT, "GET", "/", "")
         .is_ok_and(|(_, answer)| answer.contains(env!("CARGO_PKG_NAME")))
 }
