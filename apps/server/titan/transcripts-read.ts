@@ -1136,7 +1136,6 @@ type ThreadRead = {
   selectedSession?: boolean
   allTraces?: boolean
   thinkingFrom?: string | null
-  // How a page shown before the home is loaded reads the Titan's events.
   savedEvents?: ReadEvents
   fromTranscript?: boolean
 }

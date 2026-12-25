@@ -38,7 +38,6 @@ beforeAll(async () => {
 async function pausedStart() {
   const port = app.port()
   await app.stop()
-  // An open home has nothing to load, so the start would not pause.
   await closeNativeHomes()
   const loading = Promise.withResolvers<void>()
   const paused = Promise.withResolvers<boolean>()

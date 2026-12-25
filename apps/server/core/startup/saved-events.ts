@@ -11,7 +11,6 @@ import { othrysHome } from '#store/paths.ts'
 import { knownCards } from '#tasks/select.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 
-// Task events straight from the logs of the tasks that changed in the selected time, before the home is loaded.
 export function readTaskEvents({
   state,
   ids,
