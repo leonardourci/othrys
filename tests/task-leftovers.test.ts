@@ -43,8 +43,9 @@ const cleanAfter = async ({ hours }: { hours: number }) => {
   })
 }
 
-// KEEP: the tests run in any order, and some let the cleanup start at once.
-beforeEach(() => cleanAfter({ hours: 1000 }))
+const HELD_BACK_HOURS = 1000
+
+beforeEach(() => cleanAfter({ hours: HELD_BACK_HOURS }))
 
 const write = ({
   root,
