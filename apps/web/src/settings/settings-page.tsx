@@ -33,7 +33,7 @@ import { TitanPreview, CardTextPreview, CardUpdatesPreview, ChatTextPreview, Cod
 import { Help, HideDone } from './titan-settings.tsx'
 import { changedIds, resetPatch } from './changed.ts'
 import { AllowedHosts } from './allowed-hosts.tsx'
-import { SEND_WAY } from '#web-titan/composer-queue.tsx'
+import { SEND_WAY } from '#web-chat/composer-queue.tsx'
 import { keysInText, SETTINGS_SECTIONS, searchSettings, type SettingEntry } from './entries.ts'
 
 const UNITS: Record<string, string> = {
