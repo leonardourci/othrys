@@ -227,6 +227,10 @@ export function taskStateLines({
     lines.push(`unwatched pull request: ${unwatched.map(l => l.url).join(', ')} (no worker to wake with its news)`)
   }
 
+  for (const drawing of card.drawings ?? []) {
+    lines.push(`drawing: ${drawing.title}, version ${drawing.versions.at(-1)?.number}`)
+  }
+
   for (const link of links) {
     const details = [
       link.title,
