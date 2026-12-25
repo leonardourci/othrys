@@ -645,9 +645,10 @@ test(
       })
     }
 
+    const waitForRoundsBegunBeforeThePause = () => roundsPassed({ rounds: 2 })
+
     await titan.owner({ args: ['machines'] })
-    // A round that began before this read failed still asks the machine that is away.
-    await roundsPassed({ rounds: 2 })
+    await waitForRoundsBegunBeforeThePause()
     const heard = {
       startedByHand: startedByHand.asked.length,
       away: away.asked.length,
