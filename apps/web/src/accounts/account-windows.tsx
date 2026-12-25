@@ -1,6 +1,6 @@
 import type { PageAccount, QuotaWindow } from '#usage/usage.service.ts'
 import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
-import { quotaTone, showsLastNumbers, TONE_BAR, useQuotaWarning } from './account-status.tsx'
+import { accountLimits, quotaTone, showsLastNumbers, TONE_BAR, useQuotaWarning } from './account-status.tsx'
 import { Bar, timeOrDay } from './plan-windows.tsx'
 
 const FULL_PERCENT = 100
@@ -10,9 +10,6 @@ const LIMIT_NAMES: Record<string, string> = {
   session: '5 hours',
   week: 'Week',
 }
-
-const accountLimits = ({ account }: { account: PageAccount }) =>
-  account.windows.filter(({ forModel }) => !forModel)
 
 export const showsWindows = ({ account }: { account: PageAccount }) => {
   const hasNumbers = account.state === 'usable' || showsLastNumbers({ account })
