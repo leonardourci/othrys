@@ -459,6 +459,7 @@ export type TitanEvent =
   | ObservedEvent
   | LinkedEvent
   | OutcomeEvent
+  | import('#drawings/model.ts').DrawingEvent
   | RepliedEvent
   | NotedEvent
   | ViewEvent
@@ -500,6 +501,7 @@ export const EVENT_TYPES: readonly EventType[] = [
   'card.observed',
   'card.linked',
   'card.outcome',
+  'task.drawing',
   'card.replied',
   'card.noted',
   'titan.view',
