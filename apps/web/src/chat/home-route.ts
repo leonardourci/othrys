@@ -15,7 +15,7 @@ export const ChatPlaceContext = createContext<ChatPlace | undefined>(undefined)
 const DOCUMENTS = 'documents/'
 const TASK_FILE = /(?:^|\/)([^/]+)\/((?:documents|pictures)\/.+)$/
 
-const homeNames = () => (document.querySelector<HTMLMetaElement>('meta[name=othrys-home]')?.content ?? '')
+const writtenHomeNames = () => (document.querySelector<HTMLMetaElement>('meta[name=othrys-home]')?.content ?? '')
   .split(' ')
   .filter(Boolean)
   .map(decodeURIComponent)
@@ -25,7 +25,7 @@ function fileInHome({ path }: { path: string }): string | undefined {
     return path
   }
 
-  const home = homeNames().find(name => path.startsWith(`${name}/`))
+  const home = writtenHomeNames().find(name => path.startsWith(`${name}/`))
 
   return home && path.slice(home.length + 1)
 }

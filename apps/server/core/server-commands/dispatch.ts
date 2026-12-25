@@ -213,6 +213,12 @@ export function createServerCommands({
         }
       }
 
+      const pageSendsItAgain = closed()
+
+      if (pageSendsItAgain) {
+        return
+      }
+
       send({
         ws,
         message: {

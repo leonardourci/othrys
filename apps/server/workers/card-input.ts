@@ -4,7 +4,7 @@ import { inform } from '#core/command-notices.ts'
 import { randomUUID } from 'node:crypto'
 import { background } from '#core/background.ts'
 import { applyDecision } from '#core/decision.ts'
-import { ownerActor } from '#core/actors.ts'
+import { ownerActor, triesAtOnce } from '#core/actors.ts'
 import { agentRequest } from '#core/request-context.ts'
 import type { Meta } from '#core/command-meta.ts'
 import type { Host, Live } from '#core/host-types.ts'
@@ -21,11 +21,10 @@ import { waitingCardInput, type AgentConfig, type Reply } from './model.ts'
 import { harnessOf } from './providers.ts'
 import { decideReply, moveWaitingInputs } from './reply-rules.ts'
 import { sessionId } from './session-attachments.ts'
-import { createWakeLine } from './wake-line.ts'
+import { createWakeLine, WAKE_ORDER } from './wake-line.ts'
 import { startTask } from './start.ts'
 import { sessionCommand } from './session-seam.ts'
-import { probeAccountQuota } from './account-waits.ts'
-import { recordQuotaWaitingInput } from './quota-observation.ts'
+import { quietlyTryAccount, tryAccount } from './account-waits.ts'
 import { requireInPolis, taskPolis } from '#poleis/poleis.service.ts'
 import { harnessAccount } from './account-choice.ts'
 import { polisDispatch, requireAccount } from './titan-dispatch.ts'
@@ -288,34 +287,23 @@ export async function queueCardInput({
         }),
       })
 
-      if (!agentRequest() && ownerActor({ actor: meta.actor }) && !meta.actor.startsWith('agent:')) {
-        const account = inputAccount({
-          titanId,
-          agent: selectedAgent,
-          card,
-        })
-        const current = writer.state.cards[card.id]
-        const first = current?.replies?.find(reply => waitingCardInput({ reply }))
+      const asked = triesAtOnce({ actor: meta.actor }) && mayRun({
+        state: writer.state,
+        card: writer.state.cards[card.id],
+        account: null,
+      })
 
-        if (mayRun({
-          state: writer.state,
-          card: writer.state.cards[card.id],
-          account: null,
-        })) {
-          probeAccountQuota({
-            account,
-            model: selectedAgent?.model ?? card.settings?.model,
+      if (asked) {
+        tryAccount({
+          account: inputAccount({
             titanId,
-            task: card.id,
-            input: first?.id ?? id,
-            request: id,
-          })
-        }
-
-        recordQuotaWaitingInput({
-          writer,
+            agent: selectedAgent,
+            card,
+          }),
+          model: selectedAgent?.model ?? card.settings?.model,
+          titanId,
           task: card.id,
-          account,
+          inputs: [id],
         })
       }
 
@@ -414,7 +402,10 @@ export function createCardInputs({
   let started = false
 
   const mayStart = ({ reply }: { reply: Reply }) => {
-    if (heldBack.has(reply.id) && !wakeLine.mayWake()) {
+    if (heldBack.has(reply.id) && !wakeLine.mayWake({
+      id: reply.id,
+      order: WAKE_ORDER.asked,
+    })) {
       return false
     }
 
@@ -763,13 +754,32 @@ export function createCardInputs({
         card,
       })
 
-      if (!started || !mayRun({
+      const model = next.worker!.agent?.model
+      const runs = mayRun({
         state,
         card,
         account,
-        model: next.worker!.agent?.model,
-      })) {
+        model,
+      })
+
+      if (!started || !runs) {
         heldBack.add(next.id)
+      }
+
+      const paused = !mayRun({
+        state,
+        card,
+        account: null,
+      })
+
+      if (!runs && !paused) {
+        quietlyTryAccount({
+          account,
+          model: model ?? card.settings?.model,
+          titanId,
+          task: card.id,
+          inputs: [next.id],
+        })
       }
 
       if (!reply && readyCardBatch({
@@ -790,12 +800,7 @@ export function createCardInputs({
         continue
       }
 
-      if (!reply || !mayRun({
-        state,
-        card,
-        account,
-        model: reply.worker!.agent?.model,
-      }) || !mayStart({ reply })) {
+      if (!reply || !runs || !mayStart({ reply })) {
         continue
       }
 

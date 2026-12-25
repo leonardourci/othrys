@@ -301,6 +301,38 @@ test(
 )
 
 test(
+  'a settings.json that still holds a setting Othrys no longer has keeps loading, and the next save drops it',
+  async () => {
+    const titan = await othrys.titan()
+    editSettings({
+      change: ({ document }) => {
+        Object.assign(
+          document.global,
+          {
+            lastMessageOnCards: false,
+            theme: 'dark',
+          },
+        )
+      },
+    })
+    await until({
+      what: 'the edit to reach the page',
+      check: () => othrys.home().settings.settings.theme === 'dark',
+    })
+    await titan.owner({
+      args: [
+        'titan',
+        'set',
+        '--name',
+        'Saved again',
+      ],
+    })
+    expect(savedSettings().global).toMatchObject({ theme: 'dark' })
+    expect(savedSettings().global).not.toHaveProperty('lastMessageOnCards')
+  },
+)
+
+test(
   'a start that cannot read settings.json says where it is wrong, starts no agent and goes on by itself once the file is right',
   async () => {
     const stopped = await othrys.titan()
@@ -544,13 +576,19 @@ test(
         }
       },
     })
-    const env: NodeJS.ProcessEnv = {
-      ...process.env,
-      PATH: `${bin}:${process.env.PATH}`,
-    }
-    delete env.CLAUDE_CONFIG_DIR
+    vi.stubEnv(
+      'PATH',
+      `${bin}:${process.env.PATH}`,
+    )
+    vi.stubEnv(
+      'CLAUDE_CONFIG_DIR',
+      undefined,
+    )
+    onTestFinished(() => {
+      vi.unstubAllEnvs()
+    })
     const names = (parsed(await operation({
-      env,
+      env: process.env,
       args: [
         'setup',
         'check',

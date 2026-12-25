@@ -13,9 +13,10 @@ export async function documentsCommand({
     action,
     polis,
     after,
+    query,
   ] = args
   const counting = action === 'count' && args.length === 1
-  const listing = action === 'list' && args.length === 3
+  const listing = action === 'list' && (args.length === 3 || args.length === 4)
 
   if (action === 'title' && args.length === 2) {
     send({
@@ -51,7 +52,7 @@ export async function documentsCommand({
 
   if (!listing || !validOffset || polis === undefined) {
     throw new TitanError({
-      message: 'documents expects count, title <file>, or list <polis> <how many it already has>',
+      message: 'documents expects count, title <file>, or list <polis> <how many it already has> [words to search for]',
       code: 'VALIDATION_ERROR',
     })
   }
@@ -64,6 +65,7 @@ export async function documentsCommand({
       ...await listDocuments({
         polis,
         after: offset,
+        query,
       }),
     },
   })

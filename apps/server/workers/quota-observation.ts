@@ -1,16 +1,15 @@
-import { mayRun, titanNeedsAccount, workerNeedsAccount } from '#pauses/gate.ts'
+import { mayRun, stoppedByLimit, titanNeedsAccount, waitsForQuota, workerNeedsAccount, workerWaitsForAccount } from '#pauses/gate.ts'
 import { ownerActor } from '#core/actors.ts'
 import { applyDecision } from '#core/decision.ts'
-import { loadTitan } from '#core/store.ts'
 import { withWriter, type Writer } from '#core/writer.ts'
 import type { TitanState } from '#core/model.ts'
+import type { Card } from '#tasks/model.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
-import { waitsForQuota } from '#titan/received.ts'
 import { queuedTitanMessages } from '#message-queue/state.ts'
 import { withAccount, titanCandidate } from '#titan/agent-choice.ts'
 import { accountUsers } from './account-users.ts'
-import { observeAccountQuota } from './account-waits.ts'
+import { endAccountTry, observeAccountQuota } from './account-waits.ts'
 import { effectiveDispatch, type Candidate } from './dispatch-config.ts'
 import { accountWait, quotaReason, quotaWaitId, quotaResetTime, type AccountWait } from './quota-state.ts'
 import type { HostedQuota } from './provider.ts'
@@ -67,37 +66,22 @@ export function keepProvenQuotaWaits({ writer }: { writer: Writer }): void {
   })
 }
 
-export function recordQuotaWaitingInput({
+function recordRefusedInput({
   writer,
   task,
   account,
   inputs = [],
-  jobs = [],
-  wait: observed,
+  jobs,
+  wait,
 }: {
   writer: Writer
   task: string
-  account?: string
+  account: string
   inputs?: readonly string[]
-  jobs?: string[]
-  wait?: AccountWait
+  jobs: string[]
+  wait: AccountWait
 }): void {
-  const state = loadTitan({ titanId: writer.state.config!.id }).state
   const card = writer.state.cards[task]
-  const model = task === TITAN_CARD ? titanCandidate({
-    state,
-    dispatch: effectiveDispatch().dispatch,
-  }).model ?? card?.settings?.model : card?.settings?.model
-  const wait = observed ?? accountWait({
-    waits: state.accountWaits,
-    account,
-    model,
-  })
-
-  if (!account || !wait || !card && task !== TITAN_CARD) {
-    return
-  }
-
   const id = quotaWaitId({
     account,
     wait,
@@ -117,9 +101,34 @@ export function recordQuotaWaitingInput({
     return
   }
 
-  const previous = card.interruptedWork
+  leaveWorkToAccount({
+    writer,
+    card,
+    id,
+    jobs,
+  })
+}
 
-  if (previous && (previous.id === id || !previous.id.startsWith('quota:'))) {
+export function leaveWorkToAccount({
+  writer,
+  card,
+  id,
+  jobs = [],
+}: {
+  writer: Writer
+  card: Card
+  id: string
+  jobs?: string[]
+}): void {
+  const previous = card.interruptedWork
+  const paused = !mayRun({
+    state: writer.state,
+    card,
+    account: null,
+  })
+  const belongsToPause = previous && !stoppedByLimit({ card }) && paused
+
+  if (previous?.id === id || belongsToPause) {
     return
   }
 
@@ -127,7 +136,7 @@ export function recordQuotaWaitingInput({
     writer,
     decision: titanEvent({
       state: writer.state,
-      cardId: task,
+      cardId: card.id,
       meta: {
         actor: 'othrys',
         at: new Date().toISOString(),
@@ -172,37 +181,26 @@ export async function recordQuotaObservation({
     quota,
   })
 
-  if (wait && task) {
-    await withWriter({
-      titanId,
-      fn: ({ writer }) => {
-        recordQuotaWaitingInput({
-          writer,
-          account,
-          task,
-          inputs,
-          jobs,
-          wait,
-        })
-        const titanAccount = withAccount({
-          state: writer.state,
-          agent: titanCandidate({
-            state: writer.state,
-            dispatch: effectiveDispatch().dispatch,
-          }),
-        }).account
-
-        if (task !== TITAN_CARD && titanAccount === account) {
-          recordQuotaWaitingInput({
-            writer,
-            account,
-            task: TITAN_CARD,
-            wait,
-          })
-        }
-      },
-    })
+  if (!wait || !task) {
+    return
   }
+
+  endAccountTry({
+    account,
+    titanId,
+    task,
+  })
+  await withWriter({
+    titanId,
+    fn: ({ writer }) => recordRefusedInput({
+      writer,
+      account,
+      task,
+      inputs,
+      jobs,
+      wait,
+    }),
+  })
 }
 
 export function titanAgentInUse({ state }: { state: TitanState }): Candidate | undefined {
@@ -219,7 +217,7 @@ export function titanAgentInUse({ state }: { state: TitanState }): Candidate | u
   })
 }
 
-function waitingQuotaCards({
+function quotaCards({
   state,
   account,
 }: {
@@ -268,10 +266,11 @@ function quotaNotices({ state }: { state: TitanState }) {
       quotaAccount?: string
     }[] = []
 
-    const cards = waitingQuotaCards({
+    const users = quotaCards({
       state,
       account,
     })
+    const cards = users.filter(card => workerWaitsForAccount({ card }))
     const selectedWait = titanAgent?.account === account
       ? accountWait({
         waits:state.accountWaits,
@@ -287,19 +286,18 @@ function quotaNotices({ state }: { state: TitanState }) {
       const legacyNotice = `quota:${account}:${selectedWait.seenAt}:notice`
 
       if (state.eventIds[`${selectedEpisode}:notice`] === undefined && state.eventIds[legacyNotice] === undefined) {
-        const resume = selectedWait.until ? ". I'll resume then." : '.'
         const selectedReason = quotaReason({
           account,
           labels:state.accountLabels,
           wait:selectedWait,
         })
-        const users = accountUsers({
+        const usedBy = accountUsers({
           titan: true,
-          cards,
+          cards: users,
         })
         notices.push({
           id:`${selectedEpisode}:notice`,
-          text:`${selectedReason}${users}${resume} To continue now, switch my agent below.`,
+          text:`${selectedReason}${usedBy}. I try again every few minutes and go on once it answers. To continue now, switch my agent below.`,
         })
       }
     }
@@ -336,10 +334,10 @@ const resolvedQuotaNotes = ({ state }: { state: TitanState }) =>
     && (!accountWait({
       waits: state.accountWaits,
       account: note.quotaAccount,
-    }) || !waitingQuotaCards({
+    }) || !quotaCards({
       state,
       account:note.quotaAccount,
-    }).length))
+    }).some(card => workerWaitsForAccount({ card }))))
 
 export const quotaNoticesPending = ({ state }: { state: TitanState }) =>
   quotaNotices({ state }).length > 0 || resolvedQuotaNotes({ state }).length > 0

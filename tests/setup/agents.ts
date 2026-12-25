@@ -45,6 +45,7 @@ export interface AgentSession {
   env: NodeJS.ProcessEnv
   received: string[]
   arrivedPrompts?: string[]
+  refused?: number[]
   contexts?: string[]
   stopReminders?: string[]
   uuids: (string | undefined)[]
@@ -62,6 +63,7 @@ export interface AgentSession {
 }
 
 interface TurnPlan {
+  repeat?: boolean
   quota?: SDKRateLimitInfo
   rateLimits?: Record<string, unknown>
   codexErrorInfo?: string
@@ -126,7 +128,16 @@ function plans() {
         release()
       }
 
-      return { release }
+      return {
+        release,
+        stop: () => {
+          waiting.splice(
+            0,
+            waiting.length,
+            ...waiting.filter(plan => plan.wait !== wait),
+          )
+        },
+      }
     },
     take: ({
       text,
@@ -137,6 +148,10 @@ function plans() {
     }) => {
       const at = waiting.findIndex(plan => (!plan.titan || plan.titan === env.OTHRYS_TITAN)
         && (plan.match ? plan.match({ text }) : text.endsWith(plan.text ?? '')))
+
+      if (waiting[at]?.repeat) {
+        return waiting[at]
+      }
 
       return at === -1 ? undefined : waiting.splice(
         at,
@@ -667,6 +682,13 @@ export function fakeClaude() {
             }
 
             if (plan?.quota) {
+              if (plan.quota.status === 'rejected') {
+                session.refused = [
+                  ...session.refused ?? [],
+                  session.received.length - 1,
+                ]
+              }
+
               yield {
                 type: 'rate_limit_event',
                 uuid: randomUUID(),
@@ -1211,6 +1233,10 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
         }
 
         if (plan?.refuse) {
+          session.refused = [
+            ...session.refused ?? [],
+            session.received.length - 1,
+          ]
           await plan.wait
 
           if (exited) {

@@ -14,12 +14,13 @@ import { indexedTaskFolder, indexedTaskOwner } from '#store/task-index.ts'
 import type { Card } from '#tasks/model.ts'
 import { documentFileSteps, DOCUMENTS, EXTENSIONS, titleOf, type DocumentFile } from './files.ts'
 import { documentsDir } from './folder.ts'
+import { searchSteps, type Found } from './search.ts'
 
 const PAGE = 40
 const FOLDERS_BELOW = 1
 const NAMED = /documents\/[\w./-]+?\.(?:md|html)/g
 
-export interface DocumentEntry {
+export interface DocumentEntry extends Partial<Found> {
   file: string
   title: string
   titan?: string
@@ -28,26 +29,22 @@ export interface DocumentEntry {
 }
 
 interface Listed extends DocumentEntry {
+  key: string
+  titanName?: string
   changed: number
   poleis: string[]
 }
 
-const polisOfTitan = ({
+const settingsOfTitan = ({
   document,
   titan,
 }: {
   document: SettingsDocument
   titan: string
-}) => {
-  const [
-    , settings,
-  ] = Object.entries(document.titans).find(([
-    id,
-    { name },
-  ]) => id === titan || name === titan) ?? []
-
-  return settings && (settings.polis ?? DEFAULT_POLIS)
-}
+}) => Object.entries(document.titans).find(([
+  id,
+  { name },
+]) => id === titan || name === titan)?.[1]
 
 function poleisOfNamedProject({
   document,
@@ -134,21 +131,25 @@ function* listedSteps(): Generator<void, Listed[]> {
   return files.map(entry => {
     const {
       file,
+      key,
       changed,
       head,
     } = entry
     const titan = namesNobody(entry) ? naming?.get(file) : head.titan
-    const ofTitan = titan && polisOfTitan({
+    const named = titan ? settingsOfTitan({
       document,
       titan,
-    })
+    }) : undefined
+    const ofTitan = named && (named.polis ?? DEFAULT_POLIS)
     const ofProject = head.project ? ofProjects.get(head.project) ?? [] : []
     const belongs = ofTitan ? [ofTitan] : ofProject
 
     return {
       file,
+      key,
       title: head.title ?? basename(file),
       titan,
+      titanName: named?.name ?? titan,
       project: head.project,
       date: head.date ?? new Date(changed).toISOString()
         .slice(
@@ -173,18 +174,27 @@ const allDocuments = () => finishLoadingAsync({
 export async function listDocuments({
   polis,
   after,
+  query = '',
 }: {
   polis: string
   after: number
+  query?: string
 }): Promise<{
   documents: DocumentEntry[]
   total: number
 }> {
   const all = await allDocuments()
   const own = all.filter(({ poleis }) => polis ? poleis.includes(polis) : !poleis.length)
+  const found = await finishLoadingAsync({
+    steps: searchSteps({
+      documents: own,
+      query,
+    }),
+    yieldAfterMs: LOADING_YIELD_MS,
+  })
 
   return {
-    documents: own.slice(
+    documents: found.slice(
       after,
       after + PAGE,
     ).map(({
@@ -193,14 +203,18 @@ export async function listDocuments({
       titan,
       project,
       date,
+      titleRanges,
+      excerpt,
     }) => ({
       file,
       title,
       titan,
       project,
       date,
+      titleRanges,
+      excerpt,
     })),
-    total: own.length,
+    total: found.length,
   }
 }
 

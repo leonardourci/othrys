@@ -77,10 +77,12 @@ export function createHostedDelivery({
     state,
     detail,
     received,
+    backInLine = false,
   }: {
     card: string
     inputId: string
     state: 'delivered' | 'failed' | 'delivery_unknown'
+    backInLine?: boolean
     detail?: string
     received?: string
   }) => note({
@@ -97,10 +99,13 @@ export function createHostedDelivery({
         route: 'othrys',
       }
 
-      if (state === 'failed' && reply.worker && !mayRun({
+      const paused = !mayRun({
         state: writer.state,
         card: writer.state.cards[card],
-      })) {
+        account: null,
+      })
+
+      if (state === 'failed' && reply.worker && (backInLine || paused)) {
         data.state = 'queued'
         data.worker = { agent: reply.worker.agent }
       }
