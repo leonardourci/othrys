@@ -841,7 +841,8 @@ test(
       'textbox',
       { name: 'Reply to Titan' },
     )
-    await expect.poll(() => messageBox.evaluate(field => field === document.activeElement)).toBe(true)
+    const isFocused = () => messageBox.evaluate(field => field === document.activeElement)
+    await expect.poll(isFocused).toBe(true)
     expect(await inPlace.textContent()).toBe('Take A')
 
     await workspace.getByRole(
@@ -863,6 +864,7 @@ test(
     await inWindow.press('ControlOrMeta+Enter')
     await window.waitFor({ state: 'detached' })
     await expect.poll(() => inPlace.textContent()).toBe('Take A now')
-    expect(othrys.claude.sessions.some(({ received }) => received.some(text => text.includes('Take A')))).toBe(false)
+    const received = othrys.claude.sessions.flatMap(session => session.received)
+    expect(received.some(text => text.includes('Take A'))).toBe(false)
   },
 )
