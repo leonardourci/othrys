@@ -442,6 +442,15 @@ test(
       file: 'found/friend.html',
       content: `<!--\n---\ntitle: Bring a friend\ntitan: ${mine.id}\nproject: Job Board\ndate: 2026-10-21\n---\n--><script>const concealed = 1</script><p>João&nbsp;Silva asked &amp; got none</p>`,
     })
+    write({
+      file: 'found/stops.md',
+      content: headed({
+        title: 'Waiting',
+        titan: mine.id,
+        date: '2026-10-19',
+        text: 'Then a Titan stops.',
+      }),
+    })
     const page = await mine.page()
     const search = async ({
       query,
@@ -497,6 +506,8 @@ test(
     expect(await titles({ query: 'concealed' })).toEqual([])
     expect(await titles({ query: 'hidden.example' })).toEqual([])
     expect(await titles({ query: 'printer zeppelin' })).toEqual([])
+    expect(await titles({ query: 'titans' })).toEqual([])
+    expect(await titles({ query: 'titan stops' })).toEqual(['Waiting'])
 
     const firstPage = await search({ query: 'filler' })
     const secondPage = await search({
@@ -681,5 +692,62 @@ test(
     await field.tap()
     await field.fill('phone')
     await expect.poll(() => list.locator('mark').count()).toBeGreaterThan(0)
+  },
+)
+
+test(
+  'a found title and its line read the same as without the search, whatever the order of the words and also when two words share letters',
+  async () => {
+    const { mine } = await inPoleis()
+    write({
+      file: 'marked/person.md',
+      content: headed({
+        title: 'João Silva',
+        titan: mine.id,
+        date: '2026-11-02',
+        text: 'The plan is ready.',
+      }),
+    })
+    write({
+      file: 'marked/plants.md',
+      content: headed({
+        title: 'Planting',
+        titan: mine.id,
+        date: '2026-11-01',
+        text: 'Seeds are ready.',
+      }),
+    })
+    const {
+      field,
+      list,
+    } = await openDocuments({ titanId: mine.id })
+    const titles = list.locator('li b')
+    const lines = list.locator('li b + span')
+    const marks = list.locator('li mark')
+
+    await field.fill('silva joão plan')
+    await expect.poll(() => titles.allTextContents()).toEqual(['João Silva'])
+    expect(await lines.allTextContents()).toEqual(['The plan is ready.'])
+    expect(await marks.allTextContents()).toEqual([
+      'João',
+      'Silva',
+      'plan',
+    ])
+
+    await field.fill('plan pla ready')
+    await expect.poll(() => titles.allTextContents()).toEqual([
+      'João Silva',
+      'Planting',
+    ])
+    expect(await lines.allTextContents()).toEqual([
+      'The plan is ready.',
+      'Seeds are ready.',
+    ])
+    expect(await marks.allTextContents()).toEqual([
+      'plan',
+      'ready',
+      'Plan',
+      'ready',
+    ])
   },
 )

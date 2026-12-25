@@ -6,8 +6,7 @@ const IS_LETTER = new RegExp(
   LETTER,
   'u',
 )
-// As long as the text, so a place in one is the same place in the other.
-export const foldText = ({ text }: { text: string }) => text.replace(
+export const foldKeepingLength = ({ text }: { text: string }) => text.replace(
   /[A-Z]|[^\p{ASCII}]/gu,
   character => {
     const base = foldCharacter({ character }).replace(
@@ -22,20 +21,19 @@ export const foldText = ({ text }: { text: string }) => text.replace(
 export interface TextWord {
   typed: string
   folded: string
-  // The word as whole words written apart: "joaosilva" is "João Silva".
-  apart: RegExp
+  wholeWordsWrittenApart: RegExp
 }
 
 export const textWords = ({ query }: { query: string }): TextWord[] => query.normalize('NFC').split(/\s+/u)
   .filter(typed => IS_LETTER.test(typed))
   .map(typed => {
-    const folded = foldText({ text: typed })
+    const folded = foldKeepingLength({ text: typed })
     const letters = [...folded].filter(character => IS_LETTER.test(character))
 
     return {
       typed,
       folded,
-      apart: new RegExp(
+      wholeWordsWrittenApart: new RegExp(
         `(?<!${LETTER})${letters.join(BETWEEN_LETTERS)}(?!${LETTER})`,
         'u',
       ),
@@ -52,7 +50,7 @@ export function placeInText({
   const first = folded.indexOf(word.folded)
 
   if (first === -1) {
-    const apart = word.apart.exec(folded)
+    const apart = word.wholeWordsWrittenApart.exec(folded)
 
     return apart ? {
       from: apart.index,

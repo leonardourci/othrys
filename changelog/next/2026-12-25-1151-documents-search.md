@@ -1,6 +1,6 @@
 ## New
 
-- **Search your documents.** The documents window has a search field: words from the title or the text, in any order, accents optional. Remembering the title is too.
+- **Search your documents.** The documents window has a search field: words from the title or the text, in any order, accents optional. You no longer need to remember the title.
 
 ## Improved
 

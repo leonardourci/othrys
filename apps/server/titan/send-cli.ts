@@ -15,10 +15,11 @@ import { resolveSkillReferences } from './skill-invocation.ts'
 import { withWriter } from '#core/writer.ts'
 import { applyDecision } from '#core/decision.ts'
 import { TITAN_CARD } from './identity.ts'
-import { failTitanInput, waitsForQuota } from './received.ts'
+import { waitsForQuota } from '#pauses/gate.ts'
+import { failTitanInput } from './received.ts'
+import { isCommand } from '#message-queue/state.ts'
 import { agentRequest } from '#core/request-context.ts'
-import { finishQuotaProbe, probeAccountQuota } from '#workers/account-waits.ts'
-import { recordQuotaWaitingInput } from '#workers/quota-observation.ts'
+import { accountOut } from '#workers/account-waits.ts'
 import { withAccount } from './agent-choice.ts'
 
 export async function titanSend({
@@ -197,7 +198,6 @@ export async function titanSend({
 
   try {
     const state = loadTitan({ titanId }).state
-    const fromOwner = !agentRequest() && ownerActor({ actor: m.actor }) && !m.actor.startsWith('agent:')
     const chosen = withAccount({
       state,
       agent: titanCandidate({
@@ -205,27 +205,10 @@ export async function titanSend({
         dispatch: effective.dispatch,
       }),
     })
-    let probing = false
-
-    if (fromOwner && !result.duplicate) {
-      probing = probeAccountQuota({
-        account: chosen.account,
-        model: chosen.model,
-        titanId,
-        task: TITAN_CARD,
-        input: message.id,
-      })
-      await withWriter({
-        titanId,
-        fn: ({ writer }) => recordQuotaWaitingInput({
-          writer,
-          task: TITAN_CARD,
-          account: chosen.account,
-          inputs: [message.id],
-        }),
-      })
-    }
-
+    const refused = chosen.account !== undefined && accountOut({
+      account: chosen.account,
+      model: chosen.model,
+    })
     const pause = state.pause
     const newOwnerInput = !agentRequest() && ownerActor({ actor: m.actor }) && !m.actor.startsWith('agent:')
       && pause
@@ -251,8 +234,13 @@ export async function titanSend({
     }
 
     const messages = loadTitan({ titanId }).state.titanMessages ?? []
-    const pending = messages.filter(input => probing && input.id !== message.id
+    const waiting = messages.filter(input => input.id !== message.id
       && waitsForQuota({ message: input }) && !input.queued)
+    const goTogether = refused && ![
+      ...waiting,
+      message,
+    ].some(input => isCommand({ message: input }))
+    const pending = goTogether ? waiting : []
     const text = [
       ...pending,
       message,
@@ -275,20 +263,6 @@ export async function titanSend({
       help: ['The Othrys server runs Titan; replies and startup errors appear in its chat'],
     }
   } catch (error) {
-    const state = loadTitan({ titanId }).state
-    finishQuotaProbe({
-      account: withAccount({
-        state,
-        agent: titanCandidate({
-          state,
-          dispatch: effective.dispatch,
-        }),
-      }).account,
-      titanId,
-      task: TITAN_CARD,
-      request: message.id,
-      completed: false,
-    })
     await withWriter({
       titanId,
       fn: ({ writer }) => failTitanInput({

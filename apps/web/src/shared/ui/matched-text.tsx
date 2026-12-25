@@ -1,6 +1,34 @@
 import type { ReactNode } from 'react'
 import type { Range } from '#titan/suggestion-matches.ts'
 
+function inOrderAndApart({ ranges }: { ranges: Range[] }): Range[] {
+  const joined: Range[] = []
+
+  for (const {
+    from,
+    to,
+  } of ranges.toSorted((
+      a,
+      b,
+    ) => a.from - b.from)) {
+    const last = joined.at(-1)
+
+    if (last && from <= last.to) {
+      last.to = Math.max(
+        last.to,
+        to,
+      )
+    } else {
+      joined.push({
+        from,
+        to,
+      })
+    }
+  }
+
+  return joined
+}
+
 export function MatchedText({
   text,
   ranges,
@@ -18,7 +46,7 @@ export function MatchedText({
   for (const {
     from,
     to,
-  } of ranges) {
+  } of inOrderAndApart({ ranges })) {
     parts.push(
       text.slice(
         cursor,

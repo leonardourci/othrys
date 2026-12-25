@@ -13,6 +13,7 @@ test(
   'removing the last Titan from Settings says a fresh one takes its place, and closing opens that one',
   async () => {
     const [last] = othrys.home().titans
+    const remove = `Remove ${last!.name}`
     const page = await openTitan({
       port: othrys.port(),
       titanId: last!.id,
@@ -34,16 +35,25 @@ test(
       .click()
     await page.getByRole(
       'button',
-      { name: /^Remove / },
+      {
+        name: remove,
+        exact: true,
+      },
     ).click()
     const dialog = page.getByRole(
       'dialog',
-      { name: /^Remove / },
+      {
+        name: `${remove}?`,
+        exact: true,
+      },
     )
     await dialog.getByText('a fresh, empty one takes its place').waitFor()
     await dialog.getByRole(
       'button',
-      { name: /^Remove / },
+      {
+        name: remove,
+        exact: true,
+      },
     ).click()
     await dialog.waitFor({ state: 'detached' })
     await until({
