@@ -594,6 +594,48 @@ test(
 )
 
 test(
+  'a nearly full disk is said below its machine with the free space, after the heat, and not while there is room or nobody says it',
+  async () => {
+    const here = await fakeVitals({ disk: 'nearly full' })
+    const roomy = await fakeVitals()
+    const older = await fakeVitals({ disk: 'not said' })
+    const {
+      page,
+      usage,
+    } = await openMachines({
+      here,
+      others: [
+        roomy,
+        older,
+      ],
+    })
+    const line = usage.getByText('Disk nearly full')
+    await line.waitFor()
+    await until({
+      what: 'all three machines with their disk',
+      check: async () => await usage.getByRole(
+        'progressbar',
+        { name: 'Disk used' },
+      ).count() === 3,
+    })
+    expect(await line.count()).toBe(1)
+    expect(await line.innerText()).toMatch(/^Disk nearly full since [A-Z]\w+ \d+, .+ · 100 GB free$/)
+
+    await page.clock.setSystemTime('2026-12-24T20:00:00Z')
+    here.setHeat({
+      state: 'hot',
+      celsius: 98.3,
+      hotSince: '2026-12-24T19:50:00Z',
+    })
+    await openMachine({ usage })
+    const heat = usage.getByText('Slowing down because of heat since')
+    await heat.waitFor()
+    expect(await line.innerText()).toMatch(/^Disk nearly full since \d+:40.* · 100 GB free$/)
+    expect((await heat.boundingBox())!.y).toBeLessThan((await line.boundingBox())!.y)
+  },
+)
+
+test(
   'without othrys-vitals the tab still shows what ran on this machine',
   async () => {
     const here = await fakeVitals()
