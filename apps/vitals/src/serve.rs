@@ -1,7 +1,7 @@
 use crate::{
     history,
     home::Home,
-    line::{self, Asked, Machine, WaitingLine},
+    line::{self, Asked, Change, Machine, WaitingLine},
     log::{Line, Repeats},
     name::{self, names, Names},
     points::{self, Points},
@@ -26,7 +26,7 @@ pub const PORT: u16 = 4748;
 const READERS: usize = 4;
 const LARGEST_BODY: u64 = 16 * 1024;
 const TOO_SLOW: Duration = Duration::from_secs(1);
-const ADDRESSES: [&str; 8] = [
+const ADDRESSES: [&str; 9] = [
     "GET /v1/now",
     "GET /v1/day",
     "GET /v1/history?from=<time>&to=<time>&points=<number>",
@@ -35,6 +35,7 @@ const ADDRESSES: [&str; 8] = [
     "POST /v1/runs",
     "GET /v1/line",
     "POST /v1/line",
+    "PUT /v1/line",
 ];
 
 struct Service {
@@ -224,6 +225,7 @@ impl Service {
             (Method::Post, "/v1/runs") => self.tell_run(request),
             (Method::Get, "/v1/line") => Ok(json!(self.line().shown())),
             (Method::Post, "/v1/line") => self.ask_line(request),
+            (Method::Put, "/v1/line") => self.change_line(request),
             (_, path) if address(path) == UNKNOWN => Err(Refused {
                 status: 404,
                 why: "There is no such address. GET / lists them.".to_owned(),
@@ -296,13 +298,28 @@ impl Service {
                 &self.home,
             )
             .map(|job| json!(job))
-            .map_err(|refusal| Refused {
-                status: match refusal {
-                    line::Refusal::Wrong(_) => 400,
-                    line::Refusal::TooMany => 409,
-                },
-                why: refusal.to_string(),
-            })
+            .map_err(Refused::by_the_line)
+    }
+
+    fn change_line(&self, request: &mut Request) -> Result<Value, Refused> {
+        let who = if is_from_another_computer(request) {
+            "another_computer"
+        } else {
+            "this_computer"
+        };
+        let change: Change = json_body(request)?;
+        let runs = self.runs();
+        self.line()
+            .change(
+                &change,
+                who,
+                || self.machine(true),
+                |id| runs.using(id),
+                Utc::now().trunc_subsecs(3),
+                &self.home,
+            )
+            .map(|line| json!(line))
+            .map_err(Refused::by_the_line)
     }
 
     fn keep_run(&self, told: Told) -> Result<Value, Refused> {
@@ -406,6 +423,17 @@ fn parse_number(name: &str, text: &str, most: u32) -> Result<u32, String> {
 }
 
 impl Refused {
+    fn by_the_line(refusal: line::Refusal) -> Self {
+        Self {
+            status: match refusal {
+                line::Refusal::Wrong(_) => 400,
+                line::Refusal::NotWaiting => 404,
+                line::Refusal::TooMany => 409,
+            },
+            why: refusal.to_string(),
+        }
+    }
+
     fn bad(why: &str) -> Self {
         Self {
             status: 400,
@@ -433,10 +461,13 @@ fn json_body<T: serde::de::DeserializeOwned>(request: &mut Request) -> Result<T,
         .map_err(|_| Refused::bad("The body is not the JSON of this address."))
 }
 
+fn is_from_another_computer(request: &Request) -> bool {
+    header(request, "X-Forwarded-For").is_some()
+        || header(request, "Host").is_some_and(|host| host.contains(".ts.net"))
+}
+
 fn refuse_other_computers(request: &Request) -> Result<(), Refused> {
-    let passed_on = header(request, "X-Forwarded-For").is_some()
-        || header(request, "Host").is_some_and(|host| host.contains(".ts.net"));
-    if passed_on {
+    if is_from_another_computer(request) {
         return Err(Refused {
             status: 403,
             why: "Only programs on this computer can say what runs or waits here.".to_owned(),

@@ -1428,18 +1428,27 @@ test(
       file,
       '',
     )
-    const missing = async ({ gh }: { gh: string }) => (parsed(await operation({
-      env: {
-        ...process.env,
-        OTHRYS_GH: gh,
-      },
-      args: [
-        'setup',
-        'check',
-        '--titan',
-        titan.id,
-      ],
-    })).missing ?? []).map((item: { name: string }) => item.name)
+    onTestFinished(() => {
+      vi.unstubAllEnvs()
+    })
+
+    const missing = async ({ gh }: { gh: string }) => {
+      vi.stubEnv(
+        'OTHRYS_GH',
+        gh,
+      )
+      const checked = await operation({
+        env: process.env,
+        args: [
+          'setup',
+          'check',
+          '--titan',
+          titan.id,
+        ],
+      })
+
+      return (parsed(checked).missing ?? []).map((item: { name: string }) => item.name)
+    }
 
     for (const gh of [
       join(
@@ -1466,6 +1475,62 @@ test(
       '',
     )
     expect(await missing({ gh: file })).not.toContain('gh')
+  },
+)
+
+test(
+  'setup check answers for the running Othrys, and for the terminal itself while Othrys is down',
+  async () => {
+    const titan = await othrys.titan()
+    const folder = titan.folder({ name: 'gh-for-the-server' })
+    const file = join(
+      folder,
+      'gh',
+    )
+    writeFileSync(
+      file,
+      '#!/bin/sh\nexit 0\n',
+      { mode: 0o755 },
+    )
+    vi.stubEnv(
+      'OTHRYS_GH',
+      file,
+    )
+    onTestFinished(() => {
+      vi.unstubAllEnvs()
+    })
+
+    const missingFromTerminalWithoutGh = async () => {
+      const checked = await runOthrys({
+        env: {
+          ...process.env,
+          OTHRYS_GH: join(
+            folder,
+            'absent',
+          ),
+        },
+        args: [
+          'setup',
+          'check',
+          '--titan',
+          titan.id,
+          '--json',
+        ],
+      })
+      expect(checked).toMatchObject({
+        status: 1,
+        stderr: '',
+      })
+
+      return parsed(checked).missing.map((item: { name: string }) => item.name)
+    }
+
+    expect(await missingFromTerminalWithoutGh()).not.toContain('gh')
+    await othrys.restart({
+      whileStopped: async () => {
+        expect(await missingFromTerminalWithoutGh()).toContain('gh')
+      },
+    })
   },
 )
 
