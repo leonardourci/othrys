@@ -367,11 +367,11 @@ export function createLiveSessions({
 
     const triedInputs = new Set<string>()
     let opensToTry = accountTry() !== undefined
-    const refused = false
+    let providerRefused = false
     let turnStartedAt: number | undefined
 
     const turnAnswered = () => {
-      if (refused || turnStartedAt === undefined) {
+      if (providerRefused || turnStartedAt === undefined) {
         return
       }
 
@@ -541,7 +541,7 @@ export function createLiveSessions({
           ]
           const tried = accountTry()?.inputs.some(input => inputs.includes(input)) ?? false
 
-          if (refused && !tried) {
+          if (providerRefused && !tried) {
             await note({
               fn: ({ writer }) => markQuotaWaiting({
                 writer,
@@ -883,9 +883,9 @@ export function createLiveSessions({
         }
 
         if (typeof received === 'object' && received.type === 'quota') {
-          refused = received.blocked
+          providerRefused = received.blocked
 
-          if (refused) {
+          if (providerRefused) {
             triedInputs.clear()
             opensToTry = false
           }
