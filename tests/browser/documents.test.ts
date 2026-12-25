@@ -830,49 +830,54 @@ test.for([
   },
 )
 
-test(
-  'a drawing stands once in the Documents of its polis, is found by the words of its newest version, and opens on its task',
-  async () => {
-    const { mine } = await inPoleis()
-    fakeLavish()
+async function polisWithDrawing({ title }: { title: string }) {
+  const { mine } = await inPoleis()
+  fakeLavish()
+  await mine.owner({
+    args: [
+      'task',
+      'create',
+      '--no-start',
+      '--key',
+      'shelf',
+      '--title',
+      'Sort the shelf',
+    ],
+  })
+  const file = join(
+    mkdtempSync(join(
+      tmpdir(),
+      'pages-',
+    )),
+    'shelf.html',
+  )
+
+  for (const wood of [
+    'walnut',
+    'birch',
+  ]) {
+    writeFileSync(
+      file,
+      `<!doctype html><title>${title}</title><p>All in ${wood}</p>`,
+    )
     await mine.owner({
       args: [
-        'task',
-        'create',
-        '--no-start',
-        '--key',
+        'drawing',
+        '--task',
         'shelf',
-        '--title',
-        'Sort the shelf',
+        '--page',
+        file,
       ],
     })
-    const file = join(
-      mkdtempSync(join(
-        tmpdir(),
-        'pages-',
-      )),
-      'shelf.html',
-    )
+  }
 
-    for (const wood of [
-      'walnut',
-      'birch',
-    ]) {
-      writeFileSync(
-        file,
-        `<!doctype html><title>Three ways to sort</title><p>All in ${wood}</p>`,
-      )
-      await mine.owner({
-        args: [
-          'drawing',
-          '--task',
-          'shelf',
-          '--page',
-          file,
-        ],
-      })
-    }
+  return mine
+}
 
+test(
+  'a drawing stands once in the Documents of its polis and is found by the words of its newest version',
+  async () => {
+    const mine = await polisWithDrawing({ title: 'Three ways to sort' })
     const commands = await mine.page()
     const found = async ({
       polis,
@@ -902,21 +907,27 @@ test(
       query: 'birch',
     })).toEqual([])
     commands.close()
+  },
+)
 
+test(
+  'a drawing found in the Documents opens on its task',
+  async () => {
+    const mine = await polisWithDrawing({ title: 'Two shop windows' })
     const {
       page,
       list,
       field,
     } = await openDocuments({ titanId: mine.id })
-    await field.fill('birch')
+    await field.fill('two shop')
     await expect.poll(() => list.getByRole('listitem').count()).toBe(1)
     await list.getByRole(
       'button',
-      { name: 'Three ways to sort' },
+      { name: 'Two shop windows' },
     ).click()
     const drawing = page.getByRole(
       'region',
-      { name: 'Drawing Three ways to sort' },
+      { name: 'Drawing Two shop windows' },
     )
     await drawing.locator('iframe').contentFrame()
       .getByText('All in birch')
