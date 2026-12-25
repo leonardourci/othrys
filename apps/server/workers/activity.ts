@@ -4,9 +4,11 @@ import { rootSessionId } from './session-attachments.ts'
 
 export const REFUSED_TURN = 'hook:turn-refused:'
 
-const parentsWithWorkingChildBySessions = new WeakMap<Record<string, AgentSession>, ReadonlySet<string>>()
+type Sessions = Record<string, AgentSession>
 
-// KEEP: the cache is only right while the sessions object is replaced, never changed in place, on every change.
+const parentsWithWorkingChildBySessions = new WeakMap<Sessions, ReadonlySet<string>>()
+
+// KEEP: the cache is only right while sessions is replaced, never changed in place, on every change.
 function findSessionsWithWorkingChild({
   sessions,
 }: {
