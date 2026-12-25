@@ -103,13 +103,22 @@ export const dayText = ({ at }: { at: number }) => new Date(at).toLocaleDateStri
 
 const clockText = ({ at }: { at: number }) => clock({ at: new Date(at).toISOString() })
 
+const dayAndClockText = ({ at }: { at: number }) => `${dayText({ at })}, ${clockText({ at })}`
+
+export function sinceText({ at }: { at: string }): string {
+  const since = Date.parse(at)
+  const isToday = dayText({ at: since }) === dayText({ at: Date.now() })
+
+  return isToday ? clockText({ at: since }) : dayAndClockText({ at: since })
+}
+
 export const momentText = ({
   at,
   range,
 }: {
   at: number
   range: RangeId
-}) => isLong({ id: range }) ? `${dayText({ at })}, ${clockText({ at })}` : clockText({ at })
+}) => isLong({ id: range }) ? dayAndClockText({ at }) : clockText({ at })
 
 export function spanText({
   span: {

@@ -5,7 +5,7 @@ import { remoteComputer } from '../setup/remote-computer.ts'
 import { editSettings } from '../setup/settings-file.ts'
 import { fakeVitals, fakeVitalsProgram } from '../setup/vitals.ts'
 import { holdTurn, MINUTE_MS, minutesFrom, runLongCommand, workedTask } from '../setup/worked-task.ts'
-import { nextFrames, openTitan } from './page.ts'
+import { holdSends, nextFrames, openTitan } from './page.ts'
 
 let app: Othrys
 
@@ -389,7 +389,58 @@ test(
 )
 
 test(
-  'the longest rows come first and scrolling brings the others',
+  'what ran is searched by its words above the list, without moving the page, and Enter opens the first hit',
+  async () => {
+    const here = await fakeVitals({ history: 'filled' })
+    const titan = await app.titan()
+    await titan.startTask({ key: 'searched' })
+    const { id } = await titan.task({ key: 'searched' })
+    here.keepRuns({
+      runs: [
+        {
+          name: 'Othrys task',
+          ref: id as string,
+          start: '2026-01-05T10:20:00Z',
+          end: '2026-01-05T10:40:00Z',
+        },
+        {
+          name: 'Android build',
+          start: '2026-01-05T10:48:00Z',
+        },
+      ],
+    })
+    const {
+      page,
+      usage,
+    } = await openMachines({ here })
+    await page.clock.setSystemTime('2026-01-05T11:00:00Z')
+    await openMachine({ usage })
+    const field = usage.getByRole(
+      'combobox',
+      { name: 'Search what ran here' },
+    )
+    const rows = usage.locator('.ran-row')
+    await field.waitFor()
+    await expect.poll(() => rows.count()).toBe(2)
+    expect(await field.evaluate(element => element === document.activeElement)).toBe(false)
+
+    await field.click()
+    const place = await field.boundingBox()
+    await field.fill('searched task')
+    await expect.poll(() => rows.allInnerTexts()).toEqual(['Task searched'])
+    expect(await field.boundingBox()).toEqual(place)
+    await field.press('Enter')
+    await usage.getByRole(
+      'button',
+      { name: 'Open task' },
+    ).waitFor()
+    await field.press('Escape')
+    await expect.poll(() => rows.count()).toBe(2)
+  },
+)
+
+test(
+  'the longest rows come first, a search finds one not loaded yet, and scrolling brings the others',
   async () => {
     const here = await fakeVitals({ history: 'filled' })
     const builds = 70
@@ -416,9 +467,27 @@ test(
     await page.clock.setSystemTime('2026-01-05T11:00:00Z')
     await openMachine({ usage })
     const rows = usage.locator('.ran-row')
-    await rows.first().waitFor()
-    expect(await rows.first().textContent()).toBe('Build 0')
+    await expect.poll(() => rows.first().textContent()).toBe('Build 0')
     expect(await rows.count()).toBeLessThan(builds)
+    const field = usage.getByRole(
+      'combobox',
+      { name: 'Search what ran here' },
+    )
+    const letGo = await holdSends({ page })
+    await field.fill(`build ${builds - 1}`)
+    await usage.locator('[data-pending]').waitFor()
+    expect(await rows.count()).toBeGreaterThan(1)
+    await letGo()
+    await expect.poll(() => rows.allTextContents()).toEqual([`Build ${builds - 1}`])
+    await field.press('Escape')
+    await until({
+      what: 'the short list again after the search',
+      check: async () => {
+        const shown = await rows.count()
+
+        return shown > 1 && shown < builds
+      },
+    })
 
     await until({
       what: 'every row after scrolling to the end',
@@ -590,6 +659,81 @@ test(
     })
     await titan.owner({ args: ['machines'] })
     await page.locator('nav [data-ui-action=quota]').waitFor()
+  },
+)
+
+test(
+  'a nearly full disk is said below its machine with the free space, after the heat, and not while there is room or nobody says it',
+  async () => {
+    const here = await fakeVitals({ disk: 'nearly full' })
+    const roomy = await fakeVitals()
+    const older = await fakeVitals({ disk: 'not said' })
+    const {
+      page,
+      usage,
+    } = await openMachines({
+      here,
+      others: [
+        roomy,
+        older,
+      ],
+    })
+    const since = '2026-12-24T19:40:00Z'
+    const {
+      day,
+      clock,
+    } = await page.evaluate(
+      ({ at }) => ({
+        day: new Date(at).toLocaleDateString(
+          [],
+          {
+            month: 'short',
+            day: 'numeric',
+          },
+        ),
+        clock: new Date(at).toLocaleTimeString(
+          [],
+          {
+            hour: 'numeric',
+            minute: '2-digit',
+          },
+        ),
+      }),
+      { at: since },
+    )
+    const line = usage.getByText('Disk nearly full')
+    const saysSince = ({ text }: { text: string }) => until({
+      what: `the disk line with ${text}`,
+      check: async () => await line.innerText() === `Disk nearly full since ${text} · 100 GB free`,
+    })
+    await page.clock.setSystemTime(minutesFrom({
+      time: since,
+      minutes: 3 * 24 * 60,
+    }))
+    await saysSince({ text: `${day}, ${clock}` })
+    await until({
+      what: 'all three machines with their disk',
+      check: async () => await usage.getByRole(
+        'progressbar',
+        { name: 'Disk used' },
+      ).count() === 3,
+    })
+    expect(await line.count()).toBe(1)
+
+    await page.clock.setSystemTime(minutesFrom({
+      time: since,
+      minutes: 5,
+    }))
+    here.setHeat({
+      state: 'hot',
+      celsius: 98.3,
+      hotSince: since,
+    })
+    await openMachine({ usage })
+    const heat = usage.getByText('Slowing down because of heat since')
+    await heat.waitFor()
+    await saysSince({ text: clock })
+    expect((await heat.boundingBox())!.y).toBeLessThan((await line.boundingBox())!.y)
   },
 )
 

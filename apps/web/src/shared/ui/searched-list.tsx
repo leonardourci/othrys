@@ -46,6 +46,7 @@ export function SearchedList({
   },
   hits,
   pending = false,
+  inline = false,
   open,
   children,
 }: {
@@ -53,7 +54,8 @@ export function SearchedList({
   search: ReturnType<typeof useListSearch>
   hits?: number
   pending?: boolean
-  open({ index }: { index: number }): void
+  inline?: boolean
+  open?({ index }: { index: number }): void
   children: ReactNode
 }) {
   const field = useRef<HTMLTextAreaElement>(null)
@@ -64,7 +66,7 @@ export function SearchedList({
 
   useEffect(
     () => {
-      if (!touch) {
+      if (!touch && !inline) {
         field.current?.focus()
       }
     },
@@ -89,7 +91,7 @@ export function SearchedList({
       entered.current = false
 
       if (markedRow !== undefined) {
-        open({ index: markedRow })
+        open?.({ index: markedRow })
       }
     },
     [pending],
@@ -105,6 +107,10 @@ export function SearchedList({
   }
 
   const keys = ({ event }: { event: KeyboardEvent }) => {
+    if (!open) {
+      return
+    }
+
     const step = STEPS[event.key]
 
     if (step && hits) {
@@ -127,11 +133,12 @@ export function SearchedList({
     }
   }
 
+  const fill = inline ? '' : 'flex min-h-0 flex-1 flex-col'
   const nothing = query.trim() !== '' && hits === 0
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col" onKeyDown={event => empty({ event })}>
-      <div className="flex-none px-4 pt-2.5 pb-1.5">
+    <div className={fill} onKeyDown={event => empty({ event })}>
+      <div className={inline ? 'relative z-1 pb-2' : 'flex-none px-4 pt-2.5 pb-1.5'}>
         <SearchBar
           label={label}
           placeholder={label}
@@ -149,8 +156,8 @@ export function SearchedList({
           onKeyDown={keys}
         />
       </div>
-      <div id={id} data-pending={pending || undefined} className="flex min-h-0 flex-1 flex-col transition-opacity data-pending:opacity-40">
-        {nothing ? <p role="status" className="px-4 py-2 text-ui text-muted">Nothing found.</p> : children}
+      <div id={id} data-pending={pending || undefined} className={`transition-opacity data-pending:opacity-40 ${fill}`}>
+        {nothing ? <p role="status" className={`text-ui text-muted ${inline ? 'py-1' : 'px-4 py-2'}`}>Nothing found.</p> : children}
       </div>
     </div>
   )

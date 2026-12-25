@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { afterEach, beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { readEvents } from '#core/event-log.ts'
 import { loadTitan } from '#core/store.ts'
+import { cardStatus } from '#tasks/card-status.ts'
 import { useFakeClock } from './setup/clock.ts'
 import { legacyQuotaMarks } from './setup/legacy.ts'
 import { appendOldMessages, markEveryOldMessage } from './setup/old-home.ts'
@@ -3608,5 +3609,319 @@ test(
       to: 'ended',
       why: 'account out',
     })
+  },
+)
+
+const GO_ON = 'continue the work that was stopped'
+
+const cardOf = ({
+  titan,
+  key,
+}: {
+  titan: Titan
+  key: string
+}) => Object.values(loadTitan({ titanId: titan.id }).state.cards).find(card => card.key === key)!
+
+const badgeReason = ({
+  titan,
+  key,
+}: {
+  titan: Titan
+  key: string
+}) => cardStatus({
+  card: cardOf({
+    titan,
+    key,
+  }),
+}).reason
+
+const endedNormally = ({
+  titan,
+  key,
+}: {
+  titan: Titan
+  key: string
+}) => {
+  const card = cardOf({
+    titan,
+    key,
+  })
+
+  return card.sessionActivity === 'finished' && !card.stopCause
+}
+
+const newestSession = ({ folder }: { folder: string }) =>
+  app.codex.sessions.findLast(session => session.cwd === folder)!
+
+test.each<{
+  cut: string
+  goOn({
+    titan,
+    clock,
+    key,
+    folder,
+  }: {
+    titan: Titan
+    clock: ReturnType<typeof useFakeClock>
+    key: string
+    folder: string
+  }): Promise<void>
+}>([
+  {
+    cut: 'nothing else',
+    goOn: async () => {},
+  },
+  {
+    cut: 'a crash',
+    goOn: async ({
+      titan,
+      key,
+      folder,
+    }) => {
+      await newestSession({ folder }).die!({ code: 1 })
+      await until({
+        what: 'the card to show that its worker stopped',
+        check: () => cardOf({
+          titan,
+          key,
+        }).sessionActivity !== 'working',
+      })
+      await titan.owner({
+        args: [
+          'task',
+          'send',
+          key,
+          '--harness',
+          'codex',
+          '--text',
+          'Go on after the crash',
+        ],
+      })
+    },
+  },
+  {
+    cut: 'a restart',
+    goOn: async ({
+      titan,
+      clock,
+    }) => {
+      await app.restart({ restored: titan })
+      await minutesLater({
+        titan,
+        clock,
+        at: '2026-12-24T01:18:00Z',
+      })
+    },
+  },
+])(
+  'a card that one limit stopped twice, and then $cut, no longer says that the account ran out once a turn ends normally',
+  async ({ goOn }) => {
+    const clock = useFakeClock({
+      now: '2026-12-24T01:00:00Z',
+      dateOnly: true,
+    })
+    const titan = await app.titan()
+    const key = 'stopped-twice'
+    const out = app.codex.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes(`Brief for ${key}`) || text.includes(GO_ON),
+      repeat: true,
+      codexTurnError: 'You have hit your usage limit',
+      codexErrorInfo: 'usageLimitExceeded',
+    })
+    onTestFinished(() => out.stop())
+    const { folder } = await startWorker({
+      titan,
+      key,
+      harness: 'codex',
+    })
+    const tries = () => received({
+      harness: 'codex',
+      folder,
+    }).filter(text => text.includes(GO_ON)).length
+    const stopped = () => badgeReason({
+      titan,
+      key,
+    }) === 'the account ran out' && newestSession({ folder }).closed
+    await until({
+      what: 'the limit to stop the worker',
+      check: stopped,
+    })
+    await minutesLater({
+      titan,
+      clock,
+      at: '2026-12-24T01:06:00Z',
+    })
+    await until({
+      what: 'the same limit to stop it again at the next try',
+      check: () => tries() === 1 && stopped(),
+    })
+
+    out.stop()
+    const taken = app.codex.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes(GO_ON),
+      hold: true,
+    })
+    onTestFinished(() => taken.release())
+    await minutesLater({
+      titan,
+      clock,
+      at: '2026-12-24T01:12:00Z',
+    })
+    await until({
+      what: 'the account to take the work',
+      check: () => tries() === 2,
+    })
+    await goOn({
+      titan,
+      clock,
+      key,
+      folder,
+    })
+    taken.release()
+    await until({
+      what: 'a turn to end normally',
+      check: () => endedNormally({
+        titan,
+        key,
+      }),
+    })
+    await expect.poll(() => badgeReason({
+      titan,
+      key,
+    })).toBeUndefined()
+  },
+)
+
+test(
+  'a worker that goes on on another account and fails there says that its turn failed, not that the account ran out',
+  async () => {
+    const titan = await app.titan()
+    const key = 'fails-elsewhere'
+    addSecondAccount({ titan })
+    await stoppedByLimit({
+      titan,
+      key,
+    })
+    app.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Continue the work of the previous session'),
+      claudeTurnError: 'API Error: 529 Overloaded',
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        key,
+        '--harness',
+        'claude',
+        '--account',
+        SECOND_ACCOUNT,
+      ],
+    })
+    await expect.poll(() => badgeReason({
+      titan,
+      key,
+    })).toBe('the turn failed')
+  },
+)
+
+test(
+  'a card an older version left marked by a limit, although its worker went on, loses the mark at the next start and its worker hears nothing',
+  async () => {
+    const titan = await app.titan()
+    const key = 'marked-before'
+    addSecondAccount({ titan })
+    const {
+      worker,
+      folder,
+    } = await stoppedByLimit({
+      titan,
+      key,
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        key,
+        '--harness',
+        'claude',
+        '--account',
+        SECOND_ACCOUNT,
+      ],
+    })
+    await until({
+      what: 'the work to be done on the second account',
+      check: () => endedNormally({
+        titan,
+        key,
+      }) && !cardOf({
+        titan,
+        key,
+      }).interruptedWork,
+    })
+    const task = taskFolder({
+      task: cardOf({
+        titan,
+        key,
+      }).id,
+    })
+    const log = join(
+      task,
+      'task.log',
+    )
+
+    await app.restart({
+      restored: titan,
+      whileStopped: () => {
+        const lines = readFileSync(
+          log,
+          'utf8',
+        ).split('\n')
+        const takenUp = lines.findLastIndex(line => line.includes('"task.pause-resumed"'))
+        const {
+          change,
+          ...line
+        } = JSON.parse(lines[takenUp]!) as { change: { path: string[] }[] }
+        lines[takenUp] = JSON.stringify({
+          ...line,
+          change: change.filter(({ path }) => !path.includes('interruptedWork')),
+        })
+        writeFileSync(
+          log,
+          lines.join('\n'),
+        )
+        rmSync(join(
+          task,
+          'state.json',
+        ))
+        rmSync(join(
+          process.env.OTHRYS_HOME!,
+          'titans',
+          titan.id,
+          'snapshot.json',
+        ))
+      },
+    })
+    await expect.poll(() => cardOf({
+      titan,
+      key,
+    }).interruptedWork).toBeUndefined()
+    await sendTo({
+      titan,
+      key,
+      account: SECOND_ACCOUNT,
+      text: 'Sent after the restart',
+    })
+    const heard = () => nextSessions({
+      folder,
+      worker,
+    }).flatMap(session => session.received)
+    await until({
+      what: 'the next message to reach the worker',
+      check: () => heard().some(text => text.includes('Sent after the restart')),
+    })
+    expect(heard()).toHaveLength(2)
   },
 )

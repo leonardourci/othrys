@@ -130,6 +130,7 @@ export function MachineCharts({
   ran,
   ranPale,
   loadMore,
+  loadAll,
   rowActions,
 }: {
   view: HistoryView
@@ -143,6 +144,7 @@ export function MachineCharts({
   ran?: RanView
   ranPale: boolean
   loadMore(): void
+  loadAll({ wanted }: { wanted: boolean }): void
   rowActions: RowActions
 }) {
   const marks = useMemo(
@@ -182,6 +184,7 @@ export function MachineCharts({
       ran={ran}
       ranPale={ranPale}
       loadMore={loadMore}
+      loadAll={loadAll}
       rowActions={rowActions}
     >
       <ChartRow

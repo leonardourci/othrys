@@ -92,15 +92,15 @@ export function startProcessLines({ every = SAMPLE_MS }: { every?: number }) {
         let stateBytes = 0
 
         for (const titan of home?.files.titans() ?? []) {
-          const positions = home?.files.positions({ titan })
+          const segments = home?.files.segments({ titan })
 
-          if (!positions) {
+          if (!segments) {
             continue
           }
 
-          stateBytes += positions.position.bytes
+          stateBytes += segments.position.bytes
 
-          for (const task of positions.tasks.values()) {
+          for (const task of segments.tasks.values()) {
             stateBytes += task.position.bytes
           }
         }

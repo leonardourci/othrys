@@ -1501,22 +1501,7 @@ export const readClaudeTranscript: TranscriptReader = ({
 
   const taskNotification = object({ value: entry.origin }).kind === 'task-notification'
 
-  if (writtenOnResume({ entry })) {
-    parsed.messages = transcriptText({
-      id: transcriptString({ value: entry.uuid }),
-      at,
-      texts: [
-        {
-          text: textContent({ value: object({ value: entry.message }).content }),
-          block: 0,
-        },
-      ],
-    })
-
-    return parsed
-  }
-
-  if (entry.isMeta === true || taskNotification) {
+  if (entry.isMeta === true || taskNotification || writtenOnResume({ entry })) {
     return parsed
   }
 

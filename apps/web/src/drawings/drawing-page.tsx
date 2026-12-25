@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef } from 'react'
+import { useEffect, useEffectEvent, useRef, type RefObject } from 'react'
 
 const LOCKED_IN = 'allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox'
 const LONGEST_WORDS = 2000
@@ -21,9 +21,11 @@ interface Base {
   marks?: Mark[]
 }
 
-interface Scroll {
+export interface Scroll {
   x: number
   y: number
+  selector?: string
+  top?: number
 }
 
 const words = ({ value }: { value: unknown }) => typeof value === 'string'
@@ -39,6 +41,7 @@ function saidByPage({ data }: { data: unknown }): {
   answer?: string
   escape?: boolean
   toggle?: boolean
+  placed?: boolean
 } {
   if (typeof data !== 'object' || data === null) {
     return {}
@@ -50,12 +53,14 @@ function saidByPage({ data }: { data: unknown }): {
     othrysAnswer: answer,
     othrysEscape: escape,
     othrysToggle: toggle,
+    othrysPlaced: placed,
   } = data as {
     othrysScroll?: Partial<Record<keyof Scroll, unknown>>
     othrysPlace?: Partial<Record<keyof Place, unknown>>
     othrysAnswer?: unknown
     othrysEscape?: unknown
     othrysToggle?: unknown
+    othrysPlaced?: unknown
   }
   const selector = words({ value: place?.selector })
 
@@ -63,6 +68,10 @@ function saidByPage({ data }: { data: unknown }): {
     scroll: typeof scroll?.x === 'number' && typeof scroll.y === 'number' ? {
       x: scroll.x,
       y: scroll.y,
+      ...(typeof scroll.top === 'number' ? {
+        selector: words({ value: scroll.selector }),
+        top: scroll.top,
+      } : {}),
     } : undefined,
     place: selector ? {
       selector,
@@ -71,6 +80,7 @@ function saidByPage({ data }: { data: unknown }): {
     answer: words({ value: answer }) || undefined,
     escape: escape === true,
     toggle: toggle === true,
+    placed: placed === true,
   }
 }
 
@@ -82,6 +92,8 @@ export function DrawingPage({
   still = false,
   shownPlace,
   coversBottom = false,
+  scroll,
+  onPlaced,
   onPlace,
   onAnswer,
   onEscape,
@@ -97,16 +109,19 @@ export function DrawingPage({
     at: number
   }
   coversBottom?: boolean
+  scroll?: RefObject<Scroll>
+  onPlaced?(): void
   onPlace?({ place }: { place: Place }): void
   onAnswer?({ text }: { text: string }): void
   onEscape?(): void
   onToggle?(): void
 }) {
   const frame = useRef<HTMLIFrameElement>(null)
-  const scrolled = useRef<Scroll>({
+  const ownScroll = useRef<Scroll>({
     x: 0,
     y: 0,
   })
+  const scrolled = scroll ?? ownScroll
 
   const tell = ({
     scrollTo,
@@ -173,6 +188,10 @@ export function DrawingPage({
 
     if (said.toggle) {
       onToggle?.()
+    }
+
+    if (said.placed) {
+      onPlaced?.()
     }
   })
   useEffect(

@@ -9,6 +9,7 @@ import { lastShownKey, useLastShown } from './use-pages.ts'
 const PARTS = 500
 const ROWS_FIRST = 20
 const MORE_ROWS = 40
+const ALL_ROWS = Number.MAX_SAFE_INTEGER
 const PAUSE_WHILE_DRAGGING_MS = 150
 
 export interface ShownRow extends Pick<RanRow, 'id' | 'title' | 'opens'> {
@@ -187,18 +188,28 @@ export function useRan({
   ran?: RanView
   pale: boolean
   loadMore(): void
+  loadAll({ wanted }: { wanted: boolean }): void
 } {
   const newest = useNewestMinute({ range })
   const [
-    most,
-    setMost,
+    seen,
+    setSeen,
   ] = useState(ROWS_FIRST)
+  const [
+    wantsAll,
+    setWantsAll,
+  ] = useState(false)
+  const most = wantsAll ? ALL_ROWS : seen
   const [
     answered,
     setAnswered,
   ] = useState<Answered>()
   const loadMore = useCallback(
-    () => setMost(old => old + MORE_ROWS),
+    () => setSeen(old => old + MORE_ROWS),
+    [],
+  )
+  const loadAll = useCallback(
+    ({ wanted }: { wanted: boolean }) => setWantsAll(wanted),
     [],
   )
   const lastQuestion = useRef({
@@ -308,5 +319,6 @@ export function useRan({
     ran: value,
     pale,
     loadMore,
+    loadAll,
   }
 }

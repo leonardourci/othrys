@@ -102,6 +102,7 @@ export function AddFolder({
     <AddMenu
       label="Add folder"
       field="Folder"
+      icon="project"
       placeholder="~/projects"
       items={items}
       query={query}

@@ -93,7 +93,7 @@ message that needs the owner's reply; titan cancel <message id> withdraws one.
 --queue holds a message for Titan until it has finished everything it is doing,
 then sends every queued message together in one turn; a /command goes alone.
 --file <path|-> reads message text.
-Read titan.log and snapshot.json in the Titan folder. Read task.log and worker.log
+Read titan.log in the Titan folder. Read task.log and worker.log
 under projects/<project>/tasks/<task>/, projects/ideas/tasks/<task>/ for a task
 with no project, or titans/<titan>/ideas/<task>/ for an older one. A task folder
 is named <YYYY-MM-DD>-<HHMM>--<uuid>, or by the task id for older tasks, and a

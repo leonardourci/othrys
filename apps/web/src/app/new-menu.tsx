@@ -11,6 +11,7 @@ import { Button, Input, useBusy } from '#web-shared/ui/controls.tsx'
 import { IconPicker } from '#web-shared/ui/icon-picker.tsx'
 import { polisIconId } from '#web-shared/ui/icons/identity.ts'
 import { Popover } from '#web-shared/ui/popover.tsx'
+import { SearchBar } from '#web-shared/ui/search-bar.tsx'
 import { SuggestionPicker, type PickerItem } from '#web-shared/ui/suggestion-picker.tsx'
 import { TitanNameEditor, type TitanIdentity } from '#web-titan/titan-title.tsx'
 import { AddFolder } from '#web-poleis/add-folder.tsx'
@@ -151,13 +152,13 @@ function NewTitanForm({
         </span>
       )}
       <span className={EYEBROW}>In polis</span>
-      <Input
-        ref={field}
-        aria-label="Find a polis"
-        placeholder="Type to find a polis"
-        value={query}
-        onChange={event => setQuery(event.target.value)}
-        onKeyDown={event => keys({ event })}
+      <SearchBar
+        inputRef={field}
+        label="Search poleis"
+        placeholder="Search poleis"
+        query={query}
+        setQuery={({ query }) => setQuery(query)}
+        onKeyDown={keys}
       />
       <SuggestionPicker
         id="new-titan-poleis"

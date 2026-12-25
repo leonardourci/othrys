@@ -4,8 +4,7 @@ import { appendFileSync, closeSync, existsSync, openSync, readFileSync, readSync
 import { basename, join } from 'node:path'
 import { indexedTasksOf, taskFolderIn } from '#store/task-index.ts'
 import { titanFiles } from '#store/file-home.ts'
-import { fileMemorySnapshot, STATE_CACHE_VERSION, type AcceptedFact, type FileSegment } from '#store/file-memory.ts'
-import type { FileSnapshot } from '#store/snapshot.ts'
+import { STATE_CACHE_VERSION, type AcceptedFact, type FileSegment, type TitanMemory } from '#store/file-memory.ts'
 import type { LogPosition } from '#store/log.ts'
 import { log } from './diagnostics.ts'
 import type { NativeHome } from './native-home.ts'
@@ -803,6 +802,8 @@ export function isSavedStateOutput({ filename }: { filename?: string }): boolean
 
 type AcceptedRow = [number, string, string]
 
+type SavedNative = TitanMemory<NativeState, NativeState>
+
 interface SavedRuntime {
   version: number
   positions: Record<string, LogPosition>
@@ -921,9 +922,9 @@ function segmentFromStateFiles({
   }
 }
 
-export function* snapshotFromStateFilesSteps({
+export function* readSavedMemorySteps({
   dir,
-}: { dir: string }): Generator<void, FileSnapshot | undefined> {
+}: { dir: string }): Generator<void, SavedNative | undefined> {
   const titan = segmentFromStateFiles({
     dir,
     log: 'titan',
@@ -961,15 +962,12 @@ export function* snapshotFromStateFilesSteps({
     }
   }
 
-  return fileMemorySnapshot({
-    memory: {
-      titan,
-      tasks,
-    },
-    at: new Date().toISOString(),
-  })
+  return {
+    titan,
+    tasks,
+  }
 }
 
-export function snapshotFromStateFiles({ dir }: { dir: string }): FileSnapshot | undefined {
-  return finishLoading({ steps: snapshotFromStateFilesSteps({ dir }) })
+export function readSavedMemory({ dir }: { dir: string }): SavedNative | undefined {
+  return finishLoading({ steps: readSavedMemorySteps({ dir }) })
 }

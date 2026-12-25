@@ -6,6 +6,7 @@ import { IMAGE_TYPES, MAX_IMAGE_BYTES, imageExtension, imageLine } from '#titan/
 import { listFolders } from '#projects/folders.ts'
 import { othrysHome, privateDir } from '#store/storage.ts'
 import { indexedTaskFolder, indexedTaskOwner } from '#store/task-index.ts'
+import { DOCUMENT_PAGE, serveDocumentPage } from '#documents/page.ts'
 import { drawingPlace } from '#drawings/files.ts'
 import { serveDrawing } from '#drawings/serve.ts'
 import { buildId, readBytes, reply, serveStatic } from './server-http.ts'
@@ -210,6 +211,15 @@ export function createServerRoutes({
       return serveDrawing({
         res,
         place: drawing,
+        token: token.toString(),
+        search,
+      })
+    }
+
+    if (path === DOCUMENT_PAGE) {
+      return serveDocumentPage({
+        res,
+        titanId,
         token: token.toString(),
         search,
       })

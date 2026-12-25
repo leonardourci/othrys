@@ -1,16 +1,17 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { beforeAll, expect, onTestFinished, test } from 'vitest'
+import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import type { DocumentEntry } from '#documents/list.ts'
 import { memoryPath, saveMemory } from '#memory/files.ts'
 import { othrysHome } from '#store/paths.ts'
+import { localToken } from '#core/server-state.ts'
 import { fakeLavish } from '../setup/lavish.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { removeScratch } from '../setup/scratch.ts'
 import { taskFolder } from '../setup/task-folder.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
-import { openTitan } from './page.ts'
+import { holdSends, openTitan } from './page.ts'
 
 const PIXEL = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
@@ -380,14 +381,9 @@ test(
       'button',
       { name: 'the page' },
     ).click()
-    const rawPage = page.getByRole(
-      'textbox',
-      { name: 'page.html text' },
-    )
-    await until({
-      what: 'the page to open as raw text',
-      check: async () => await rawPage.inputValue() === '<p>Written as a page</p>',
-    })
+    await page.locator('iframe').contentFrame()
+      .getByText('Written as a page')
+      .waitFor()
     await page.keyboard.press('Escape')
 
     await rows.first().getByRole('button')
@@ -408,6 +404,108 @@ test(
         'utf8',
       ) === 'Changed in Othrys',
     })
+  },
+)
+
+test(
+  'the address of an HTML document opens that one only and is locked in',
+  async () => {
+    const { mine } = await inPoleis()
+    write({
+      file: 'locked/one.html',
+      content: '<title>Page one</title><p>The first</p>',
+    })
+    write({
+      file: 'locked/two.html',
+      content: '<title>Page two</title><p>The second</p>',
+    })
+    const page = await mine.page()
+    const ask = ({ file }: { file: string }) => page.send({
+      name: 'documents',
+      args: [
+        'page',
+        file,
+      ],
+    })
+    const address = async ({ file }: { file: string }) => new URL(
+      (await ask({ file }) as unknown as { address: string }).address,
+      `http://127.0.0.1:${othrys.port()}`,
+    )
+    const one = await address({ file: 'documents/locked/one.html' })
+    const two = await address({ file: 'documents/locked/two.html' })
+    expect(await ask({ file: 'documents/locked/one.html' })).toMatchObject({ whole: true })
+    const opened = await fetch(one)
+    const policy = opened.headers.get('content-security-policy')
+    expect(await opened.text()).toContain('The first')
+    expect(policy).toMatch(/^sandbox [^;]*allow-scripts/)
+    expect(policy).not.toContain('allow-same-origin')
+    expect(policy).toContain("default-src 'none'")
+    expect(one.href).not.toContain(localToken())
+
+    two.searchParams.set(
+      'key',
+      one.searchParams.get('key')!,
+    )
+    expect((await fetch(two)).status).toBe(401)
+    two.searchParams.delete('key')
+    expect((await fetch(two)).status).toBe(401)
+    expect(await ask({ file: 'documents/../settings.json' })).toMatchObject({ type: 'error' })
+    expect(await page.send({
+      name: 'documents',
+      args: [
+        'page',
+        'documents/locked/one.html',
+        'packed',
+        'extra',
+      ],
+    })).toMatchObject({ type: 'error' })
+    page.close()
+  },
+)
+
+test(
+  'without the packer a page with a picture beside it is refused its packed form and still shows as it is',
+  async () => {
+    const { mine } = await inPoleis()
+    vi.stubEnv(
+      'PATH',
+      mkdtempSync(join(
+        tmpdir(),
+        'no-packer-',
+      )),
+    )
+    onTestFinished(() => {
+      vi.unstubAllEnvs()
+    })
+    write({
+      file: 'unpacked/dot.png',
+      content: PIXEL,
+    })
+    write({
+      file: 'unpacked/page.html',
+      content: '<p>Plain words</p><img src="dot.png" alt="A dot">',
+    })
+    const page = await mine.page()
+    const ask = ({ args }: { args: string[] }) => page.send({
+      name: 'documents',
+      args: [
+        'page',
+        'documents/unpacked/page.html',
+        ...args,
+      ],
+    })
+    const plain = await ask({ args: [] }) as unknown as {
+      address: string
+      whole: boolean
+    }
+    expect(plain.whole).toBe(false)
+    expect(await ask({ args: ['packed'] })).toMatchObject({ type: 'error' })
+    const opened = await fetch(new URL(
+      plain.address,
+      `http://127.0.0.1:${othrys.port()}`,
+    ))
+    expect(await opened.text()).toContain('Plain words')
+    page.close()
   },
 )
 
@@ -745,33 +843,12 @@ test(
     const size = await list.boundingBox()
     await expect.poll(hasCursor).toBe(true)
 
-    await page.evaluate(() => {
-      const send = WebSocket.prototype.send
-      const held: (() => void)[] = []
-
-      // eslint-disable-next-line othrys/object-params -- the browser owns the send signature.
-      WebSocket.prototype.send = function (message) {
-        held.push(() => send.call(
-          this,
-          message,
-        ))
-      }
-
-      Object.assign(
-        window,
-        {
-          letGo: () => {
-            WebSocket.prototype.send = send
-            held.forEach(sendHeld => sendHeld())
-          },
-        },
-      )
-    })
+    const letGo = await holdSends({ page })
     await page.keyboard.type('soup')
     await list.locator('[data-pending]').waitFor()
     expect(await rows.count()).toBe(3)
     await page.keyboard.press('Enter')
-    await page.evaluate(() => (window as unknown as { letGo(): void }).letGo())
+    await letGo()
     await page.getByRole(
       'dialog',
       { name: 'Soup' },
@@ -904,18 +981,23 @@ test.for([
     touch: true,
   },
 ])(
-  '$name: an HTML document shows its text, opened from the list and from a link in another document',
+  '$name: an HTML document shows as its page with the picture beside it, its text one press away, opened from the list and from a link in another document',
   async ({
     viewport,
     touch,
   }) => {
     const { mine } = await inPoleis()
+    fakeLavish()
     const source = `<!--\n${headed({
       title: 'A page',
       titan: mine.id,
       date: '2027-01-02',
-    })}--><p>Written as a page</p>`
+    })}--><p>Written by hand</p><img src="dot.png" alt="A dot"><script>document.querySelector('p').textContent = 'Written by its script'</script>`
     write({
+      file: 'pages/dot.png',
+      content: PIXEL,
+    })
+    const path = write({
       file: 'pages/page.html',
       content: source,
     })
@@ -933,18 +1015,42 @@ test.for([
       viewport,
       touch,
     })
-    const text = page.getByRole(
-      'textbox',
-      { name: /text$/ },
-    )
-    const shown = () => text.inputValue()
+    const frame = page.locator('iframe').last()
+    const inside = frame.contentFrame()
+    const hasPicture = () => expect.poll(() => inside.getByAltText('A dot').evaluate(image => (image as HTMLImageElement).naturalWidth)).toBe(1)
     await page.getByRole(
       'button',
       { name: 'A page' },
     ).click()
-    await expect.poll(shown).toContain('Written as a page')
+    await inside.getByText('Written by its script').waitFor()
+    await hasPicture()
+
+    await page.getByRole(
+      'radio',
+      { name: 'Raw' },
+    ).click()
+    const text = page.getByRole(
+      'textbox',
+      { name: 'A page text' },
+    )
+    expect(await text.inputValue()).toBe(source)
+    await text.fill(source.replace(
+      'by its script',
+      'once more',
+    ))
+    await page.getByRole(
+      'radio',
+      { name: 'Page' },
+    ).click()
+    await inside.getByText('Written once more').waitFor()
+    expect(readFileSync(
+      path,
+      'utf8',
+    )).toContain('once more')
+    await hasPicture()
+    await inside.getByText('Written once more').click()
     await page.keyboard.press('Escape')
-    await text.waitFor({ state: 'detached' })
+    await frame.waitFor({ state: 'detached' })
 
     await page.getByRole(
       'button',
@@ -954,7 +1060,93 @@ test.for([
       'button',
       { name: 'the page' },
     ).click()
-    await expect.poll(shown).toContain('Written as a page')
+    await inside.getByText('Written once more').waitFor()
+  },
+)
+
+test(
+  'a page with a picture beside it can be read before the picture is packed, stays where it was read when the picture comes, and is packed again only after a change',
+  async () => {
+    const { mine } = await inPoleis()
+    const packer = fakeLavish()
+    const picture = write({
+      file: 'long/dot.png',
+      content: PIXEL,
+    })
+    const lines = Array.from(
+      { length: 80 },
+      (
+        _,
+        index,
+      ) => `<p>Line ${index}.</p>`,
+    )
+    write({
+      file: 'long/page.html',
+      content: `<!--\n${headed({
+        title: 'A long page',
+        titan: mine.id,
+        date: '2027-01-03',
+      })}--><!doctype html><nav style="position: fixed; top: 0; width: 100%; height: 20px"></nav><img src="dot.png" alt="A dot" style="display: block; width: 300px">${lines.join('')}`,
+    })
+    const { page } = await openDocuments({ titanId: mine.id })
+    const frames = page.locator('iframe')
+    const row = page.getByRole(
+      'button',
+      { name: 'A long page' },
+    )
+
+    const open = async () => {
+      await row.click()
+      const shown = frames.last().contentFrame()
+      await shown.getByText('Line 40.').waitFor()
+
+      return shown
+    }
+
+    const close = async () => {
+      await page.keyboard.press('Escape')
+      await frames.last().waitFor({ state: 'detached' })
+    }
+
+    const pictureHeight = () => frames.last().contentFrame()
+      .getByAltText('A dot')
+      .evaluate(image => image.getBoundingClientRect().height)
+    const place = () => frames.last().contentFrame()
+      .getByText('Line 40.')
+      .evaluate(line => Math.round(line.getBoundingClientRect().top))
+
+    packer.hold()
+    const plain = await open()
+    await plain.getByText('Line 40.').evaluate(line => line.scrollIntoView())
+    await expect.poll(place).toBeLessThan(5)
+    const readAt = await place()
+    expect(await pictureHeight()).toBeLessThan(300)
+    await expect.poll(packer.packings).toBe(1)
+    packer.letGo()
+    await expect.poll(async () => [
+      await frames.count(),
+      await pictureHeight(),
+    ]).toEqual([
+      1,
+      300,
+    ])
+    expect(await place()).toBe(readAt)
+    await close()
+
+    await open()
+    expect(await pictureHeight()).toBe(300)
+    expect(packer.packings()).toBe(1)
+    await close()
+
+    const changed = new Date('2026-01-05T10:00:00Z')
+    utimesSync(
+      picture,
+      changed,
+      changed,
+    )
+    await open()
+    await expect.poll(packer.packings).toBe(2)
+    await expect.poll(pictureHeight).toBe(300)
   },
 )
 

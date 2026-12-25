@@ -1454,7 +1454,7 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
                       status: 'failed',
                       error: {
                         message: plan.codexTurnError,
-                        codexErrorInfo: 'contextWindowExceeded',
+                        codexErrorInfo: plan.codexErrorInfo ?? 'contextWindowExceeded',
                       },
                     },
                   },

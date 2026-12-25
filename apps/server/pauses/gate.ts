@@ -57,9 +57,11 @@ export const waitsForQuota = ({ message }: { message: TitanMessage }) =>
 export const stoppedByLimit = ({ card }: { card?: Pick<Card, 'interruptedWork'> }) =>
   card?.interruptedWork?.id.startsWith(QUOTA_STOP) === true
 
+export const messagesWaitForWorker = ({ card }: { card: Card }): boolean =>
+  !!card.replies?.some(reply => reply.worker && reply.state === 'queued') || pendingSteering({ card }).length > 0
+
 export const workerWaitsForAccount = ({ card }: { card: Card }): boolean =>
-  !!card.replies?.some(reply => reply.worker && reply.state === 'queued')
-  || stoppedByLimit({ card }) && !taskDone({ card }) || pendingSteering({ card }).length > 0
+  messagesWaitForWorker({ card }) || stoppedByLimit({ card }) && !taskDone({ card })
 
 export const titanWaitsForAccount = ({
   state,

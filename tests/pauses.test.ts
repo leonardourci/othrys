@@ -434,10 +434,7 @@ test.each([
     await app.restart({
       restored: { id: titan.id },
       whileStopped: async () => {
-        oldLog = await legacyTaskPause({
-          task: legacy.id,
-          titan: titan.id,
-        })
+        oldLog = await legacyTaskPause({ task: legacy.id })
       },
     })
     const folder = taskFolder({ task: legacy.id })
