@@ -450,8 +450,8 @@ test(
     })
     await titan.owner({
       args: [
-        'task',
         'send',
+        '--task',
         'writes',
         '--text',
         'And yours?',
