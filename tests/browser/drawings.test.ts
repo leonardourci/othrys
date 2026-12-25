@@ -100,7 +100,7 @@ test.for([
     touch: true,
   },
 ])(
-  '$name: one press on a task in Titan’s message opens the task with its drawing already open, also when the task is finished',
+  '$name: one press on a task in Titan’s message opens the task with its new drawing already open',
   async ({
     viewport,
     touch,
@@ -109,13 +109,12 @@ test.for([
       titan,
       id,
     } = await taskWithDrawing({ body: '<h1>A, B or C</h1>' })
-    const open = () => openTitan({
+    const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
       viewport,
       touch,
     })
-    const page = await open()
     await pressInChat({
       page,
       id,
@@ -159,6 +158,91 @@ test.for([
       'button',
       { name: 'Open drawing Limits of an account' },
     ).waitFor()
+  },
+)
+
+test(
+  'a drawing opens by itself only while it is news: not after a look or an answer, again for a new version, also of a finished task, and for a question',
+  async () => {
+    const {
+      titan,
+      id,
+      show,
+    } = await taskWithDrawing({ body: '<h1>First</h1>' })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const {
+      view,
+      inside,
+    } = openDrawing({ page })
+    const card = page.locator(`[data-floating-card="${id}"]`)
+    const tile = card.getByRole(
+      'button',
+      { name: 'Open drawing Limits of an account' },
+    )
+    const press = () => pressInChat({
+      page,
+      id,
+    })
+
+    const closeCard = async () => {
+      await card.getByRole(
+        'button',
+        {
+          name: 'Close',
+          exact: true,
+        },
+      ).click()
+      await card.waitFor({ state: 'detached' })
+    }
+
+    const opensAsBefore = async () => {
+      await press()
+      await tile.waitFor()
+      expect(await view.count()).toBe(0)
+      await closeCard()
+    }
+
+    const opensWithDrawing = async ({ title }: { title: string }) => {
+      await press()
+      await inside.getByText(title).waitFor()
+      await view.getByRole(
+        'button',
+        { name: 'Close drawing' },
+      ).click()
+      await closeCard()
+    }
+
+    await opensWithDrawing({ title: 'First' })
+    await opensAsBefore()
+
+    await show({ body: '<h1>Second</h1>' })
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'limits',
+        '--text',
+        'Take the second',
+        '--harness',
+        'claude',
+      ],
+    })
+    await opensAsBefore()
+
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        'limits',
+        '--to-owner',
+        '--text',
+        'The second in blue?',
+      ],
+    })
+    await opensWithDrawing({ title: 'Second' })
 
     await titan.owner({
       args: [
@@ -174,15 +258,9 @@ test.for([
         'limits',
       ],
     })
-    const later = await open()
-    await pressInChat({
-      page: later,
-      id,
-    })
-    await openDrawing({ page: later }).inside.getByRole(
-      'heading',
-      { name: 'A, B or C' },
-    ).waitFor()
+    await show({ body: '<h1>Third</h1>' })
+    await page.reload()
+    await opensWithDrawing({ title: 'Third' })
   },
 )
 
