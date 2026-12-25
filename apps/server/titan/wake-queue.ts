@@ -1,4 +1,4 @@
-import { mayRun } from '#pauses/gate.ts'
+import { mayRun, titanWaitsForAccount } from '#pauses/gate.ts'
 import { background } from '#core/background.ts'
 import { titanHidden } from '#settings/store.ts'
 import type { Host, Live } from '#core/host-types.ts'
@@ -251,12 +251,13 @@ export function createWakeQueue({
       account:agent.account,
       model:agent.model,
     })
-    const waits = refused && !quietlyTryAccount({
+    const messageGoesFirst = titanWaitsForAccount({ state })
+    const waits = refused && (messageGoesFirst || !quietlyTryAccount({
       ...agent,
       titanId,
       task:TITAN_CARD,
       inputs:[id],
-    })
+    }))
 
     if (waits) {
       return
