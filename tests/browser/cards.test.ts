@@ -1984,6 +1984,66 @@ test(
 )
 
 test(
+  'a hint stays while something else scrolls, and goes when its own button scrolls away',
+  async () => {
+    const titan = await othrys.titan()
+
+    for (const title of [
+      'First',
+      'Second',
+      'Third',
+      'Fourth',
+      'Fifth',
+      'Sixth',
+    ]) {
+      await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--no-start',
+          '--title',
+          title,
+        ],
+      })
+    }
+
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: {
+        width: 1000,
+        height: 360,
+      },
+    })
+    const workspace = page.locator('[data-titan-workspace][data-active=true]')
+    const card = workspace.locator('[data-task]').first()
+    await card.hover()
+    await card.getByRole(
+      'button',
+      {
+        name: 'Edit task',
+        exact: true,
+      },
+    ).hover()
+    const hint = page.getByRole('tooltip').filter({ hasText: 'Edit task' })
+    await hint.waitFor()
+
+    await workspace.locator('.titan-chat').dispatchEvent('scroll')
+    await nextFrames({
+      page,
+      count: 2,
+    })
+    expect(await hint.count()).toBe(1)
+
+    await workspace.locator('.project-rows').evaluate(rows => rows.scrollBy({
+      top: 40,
+      behavior: 'instant',
+    }))
+    await hint.waitFor({ state: 'detached' })
+  },
+)
+
+test(
   'hidden cards have no board list or unhide control and return through the CLI',
   async () => {
     const titan = await othrys.titan()
