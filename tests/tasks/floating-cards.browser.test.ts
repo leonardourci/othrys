@@ -250,7 +250,7 @@ test(
         exact: true,
       },
     ).click()
-    expect(await cursorOver({ place: closed.getByText('Remind me') })).toBe('auto')
+    expect(await cursorOver({ place: closed.locator('form') })).toBe('auto')
     await page.keyboard.press('Escape')
 
     await openFromRow({
