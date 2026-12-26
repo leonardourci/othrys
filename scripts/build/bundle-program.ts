@@ -44,7 +44,14 @@ export function bundleProgram({
     return []
   }
 
-  const platforms = readdirSync(copies)
+  const platforms = readdirSync(copies).filter(platform => existsSync(join(
+    copies,
+    platform,
+    programFor({
+      folder: name,
+      platform,
+    }),
+  )))
 
   for (const platform of platforms) {
     const program = programFor({
