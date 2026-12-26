@@ -1,6 +1,6 @@
 ## New
 
-Nothing.
+- **Pin a chart step.** Click or tap a machine chart to keep its time while you search what ran there.
 
 ## Improved
 
