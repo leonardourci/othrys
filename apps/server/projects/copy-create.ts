@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { lstatSync, mkdirSync, realpathSync } from 'node:fs'
 import { dirname, isAbsolute, join } from 'node:path'
 import { matchesProject, sameProjectPath } from './identity.ts'
-import { COPY_TIMEOUT_MS, branchExists, branchStart, clearDefaultUpstreams, commonDir, git, createTaskBranch, isGitFolder } from './git.ts'
+import { COPY_TIMEOUT_MS, branchExists, branchStart, clearDefaultUpstreams, commonDir, git, createTaskBranch, isGitFolder, readRemoteBranches } from './git.ts'
 import { checkCopy } from './copy-check.ts'
 import { branchTitanName, checkout, copiesDir, freshSlot, liveCopy, recordedBranches, releasedCopyOwner, requireUnlinkedCopyFolder, reusable, slots, take, unclaim } from './copy-pool.ts'
 import { repoProjects, savedWorkNote, type RepoProject, type TaskCopy } from './model.ts'
@@ -242,24 +242,30 @@ async function worktreeCopy({
     { recursive: true },
   )
 
-  const {
-    base,
-    start,
-  } = await branchStart({
-    project,
-    base: card.base,
-  })
+  const previous = card.copy?.via === 'worktree' && sameProjectPath({
+    left: card.copy.project,
+    right: project.path,
+  }) ? card.copy : undefined
+  const previousBranch = previous?.branch
+  const [
+    {
+      base,
+      start,
+    },
+    remoteBranches,
+  ] = await Promise.all([
+    branchStart({
+      project,
+      base: card.base,
+    }),
+    previousBranch ? [] : readRemoteBranches({ cwd: project.path }),
+  ])
   const state = loadTitan({ titanId }).state
   const branches = recordedBranches({
     titanId,
     state,
     project: project.path,
   })
-  const previous = card.copy?.via === 'worktree' && sameProjectPath({
-    left: card.copy.project,
-    right: project.path,
-  }) ? card.copy : undefined
-  const previousBranch = previous?.branch
   const branch = previousBranch ?? await createTaskBranch({
     cwd: project.path,
     titanName: branchTitanName({
@@ -269,6 +275,7 @@ async function worktreeCopy({
     task: card.id,
     title: card.title,
     reserved: branches,
+    remoteBranches,
     start,
   })
 
