@@ -17,6 +17,8 @@ const ownStop = ({ real }: { real: string }) => `exec ${quote({ value: process.e
 const OWN_VARIABLES = [
   'OTHRYS_HOME',
   'OTHRYS_TASK_DIR',
+  'OTHRYS_AGENT',
+  'OTHRYS_POLIS',
   ...IDENTITY.filter(name => name.startsWith('OTHRYS_')),
 ]
 
