@@ -355,9 +355,11 @@ export function runnerSessions({
     entry?.inputs.receive(frame)
   }
 
-  const attach = ({ session: id }: { session: string }) => {
-    const found = opened({ session: id })
-    const { entry } = found
+  const attach = ({ found }: { found: ReturnType<typeof opened> }) => {
+    const {
+      id,
+      entry,
+    } = found
     const { work } = found.session.snapshot()
     entry.attached = true
 
@@ -408,6 +410,27 @@ export function runnerSessions({
     entry?.inputs.receive({})
   }
 
+  // One session that is gone must not take the others down with an error nobody catches.
+  const withSession = ({
+    session,
+    work,
+  }: {
+    session: string
+    work({ found }: { found: ReturnType<typeof opened> }): void
+  }) => {
+    try {
+      work({ found: opened({ session }) })
+    } catch (error) {
+      send({
+        frame: {
+          type: 'ended',
+          session,
+          error: frameError({ error }),
+        },
+      })
+    }
+  }
+
   const answerCall = async ({
     call,
     work,
@@ -443,13 +466,19 @@ export function runnerSessions({
         })
         break
       case 'run':
-        void run(opened(frame))
+        withSession({
+          ...frame,
+          work: ({ found }) => void run(found),
+        })
         break
       case 'input':
         give(frame)
         break
       case 'attach':
-        attach(frame)
+        withSession({
+          ...frame,
+          work: attach,
+        })
         break
       case 'saved':
         held.get(frame.session)?.history.saved(frame)

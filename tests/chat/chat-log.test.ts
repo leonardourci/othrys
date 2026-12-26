@@ -79,8 +79,9 @@ async function converse({
     }
 
     await until({
-      what: `Titan to answer ${turn.text}`,
-      check: () => session.answered === index + 1,
+      what: `Othrys to hear the answer to ${turn.text}`,
+      check: () => session.answered === index + 1
+        && loadTitan({ titanId: titan.id }).state.cards[TITAN_CARD]?.sessionActivity === 'finished',
     })
 
     if (waitForLoggedTurn) {

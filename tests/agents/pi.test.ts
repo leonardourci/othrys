@@ -679,14 +679,17 @@ test(
         model: 'fake/deep',
         effort: 'high',
       })
-      expect((await titan.owner({
-        args: [
-          'titan',
-          'usage',
-          '--task',
-          'pi-live',
-        ],
-      }))).toMatchObject({ recorded: { cost: 0.003 } })
+      await until({
+        what: 'the cost of the third turn to count',
+        check: async () => (await titan.owner({
+          args: [
+            'titan',
+            'usage',
+            '--task',
+            'pi-live',
+          ],
+        })).recorded.cost === 0.003,
+      })
     } finally {
       page.close()
     }
