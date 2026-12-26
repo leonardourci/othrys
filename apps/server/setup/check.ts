@@ -21,7 +21,7 @@ import { readSettingsFile, settingsPath, type SettingsDocument } from '#settings
 import { memoryFiles, projectFile } from '#memory/files.ts'
 import { recordExitCode } from '#cli/request-context.ts'
 import { readHomeServer } from '#app/server-state.ts'
-import { runningRunner } from '#runner/connection.ts'
+import type { RunnerStatus } from '#runner/connection.ts'
 import { remoteAccess, remoteIssues } from './tailscale.ts'
 
 export interface SetupItem {
@@ -340,21 +340,20 @@ async function probeTool({
   }
 }
 
-// The programs that hold the agents, when the agents run outside the server.
-function runnerSummary(): { runner?: string } {
-  const running = runningRunner.connection?.status()
-
-  if (!running) {
-    return {}
-  }
-
-  const lines = running.map(({
+// The programs that hold the agents of the running Othrys, when they run outside the server.
+async function runnerSummary({ port }: { port: number }): Promise<string | undefined> {
+  const response = await fetch(
+    `http://127.0.0.1:${port}/health`,
+    { signal: AbortSignal.timeout(probeTimeout) },
+  )
+  const { runners } = await response.json() as { runners?: RunnerStatus[] }
+  const lines = runners?.map(({
     version,
     pid,
     agents,
   }) => `${version} (process ${pid}) holds ${agents} ${agents === 1 ? 'agent' : 'agents'}`)
 
-  return { runner: lines.join(', ') || 'starts with the next agent' }
+  return lines && (lines.join(', ') || 'starts with the next agent')
 }
 
 export async function setupCheckOutput({ titanId }: { titanId: string }) {
@@ -462,16 +461,15 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
     ? []
     : availableHarnesses.map(name => authenticated({ name }))
 
-  const remoteCheck = async () => {
-    const server = await readHomeServer()
-
-    return server ? remoteIssues({ remote: await remoteAccess({ port: server.port }) }) : []
-  }
+  const server = await readHomeServer()
+  const remoteCheck = async () => server
+    ? remoteIssues({ remote: await remoteAccess({ port: server.port }) }) : []
 
   const [
     results,
     defaultLogins,
     remoteItems,
+    runner,
   ] = await Promise.all([
     Promise.all([
       ...toolChecks,
@@ -480,6 +478,7 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
     ]),
     Promise.all(defaultChecks),
     remoteCheck(),
+    server && runnerSummary({ port: server.port }),
   ])
 
   for (const item of results) {
@@ -507,13 +506,12 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
   }
 
   items.push(...remoteItems)
-  const runner = runnerSummary()
 
   if (!items.length) {
     return {
       titanId,
       setup: 'complete',
-      ...runner,
+      runner,
     }
   }
 
@@ -521,7 +519,7 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
 
   return {
     titanId,
-    ...runner,
+    runner,
     missing: items,
     help: [`Titan runs setup commands directly; login rows need the owner’s credentials; see the ${SET_UP_SKILL} skill`],
   }

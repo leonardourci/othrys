@@ -3,6 +3,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
+import type { RunnerStatus } from '#runner/connection.ts'
 import { othrysHome } from '#store/paths.ts'
 import { processStart } from '#store/process-identity.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
@@ -55,15 +56,12 @@ beforeAll(async () => {
   })
 })
 
-const runnerPid = () => (JSON.parse(readFileSync(
-  join(
-    othrysHome(),
-    'runner',
-    'server',
-    'running.json',
-  ),
-  'utf8',
-)) as { pid: number }).pid
+const runnerPid = async () => {
+  const health = await fetch(`http://127.0.0.1:${othrys.port()}/health`)
+  const { runners } = await health.json() as { runners: RunnerStatus[] }
+
+  return runners[0]!.pid
+}
 
 const heard = () => existsSync(heardPath()) ? readFileSync(
   heardPath(),
@@ -111,7 +109,7 @@ test(
       titan,
       text: 'Work until Othrys stops',
     })
-    const runner = runnerPid()
+    const runner = await runnerPid()
     expect(agent.parent).toBe(runner)
     expect(runner).not.toBe(process.pid)
 
@@ -130,7 +128,7 @@ test(
       titan,
       text: 'Work until the runner dies',
     })
-    const runner = runnerPid()
+    const runner = await runnerPid()
     process.kill(
       runner,
       'SIGKILL',
@@ -141,7 +139,7 @@ test(
       titan,
       text: 'Go on in a new runner',
     })
-    expect(next.parent).toBe(runnerPid())
+    expect(next.parent).toBe(await runnerPid())
     expect(next.parent).not.toBe(runner)
   },
 )

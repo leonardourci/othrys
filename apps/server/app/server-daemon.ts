@@ -3,7 +3,7 @@ import { pageDocument } from '#accounts/page-dispatch.ts'
 import { forgetReadings, onAccountsChanged, pageAccounts, USAGE_MS } from '#accounts/usage.service.ts'
 import { checkAccountsAtWork, tellAccountsRunningOut } from '#accounts/running-out.ts'
 import type { VoiceProgramOptions } from '#voice/program.ts'
-import { connectRunner, runningRunner } from '#runner/connection.ts'
+import { connectRunner } from '#runner/connection.ts'
 import { runningVoice } from '#voice/cli.ts'
 import { checkHeat, hotMachines, onHeatChange, readChartsAhead, tellRunsOfBefore, updateProgram } from '#machines/machines.service.ts'
 import { isInstallPath, serveInstall } from '#machines/serve-install.ts'
@@ -413,7 +413,6 @@ export async function startServer({
 
   if (usesRunner) {
     await runner.findRunning()
-    runningRunner.connection = runner
   } else {
     await runner.close()
   }
@@ -711,7 +710,7 @@ export async function startServer({
         titans,
         skipped,
         midTurn: agentsMidTurn(),
-        runners: usesRunner ? runner.status() : [],
+        runners: usesRunner ? runner.status() : undefined,
       }
 
       return reply({
@@ -1630,10 +1629,6 @@ export async function startServer({
 
     if (runningVoice.service === voice) {
       runningVoice.service = undefined
-    }
-
-    if (runningRunner.connection === runner) {
-      runningRunner.connection = undefined
     }
 
 

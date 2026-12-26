@@ -4,6 +4,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
+import type { RunnerStatus } from '#runner/connection.ts'
 import { applyDecision } from '#store/decision.ts'
 import { othrysHome } from '#store/paths.ts'
 import { processStart } from '#store/process-identity.ts'
@@ -121,12 +122,6 @@ const endsSaved = ({ titan }: { titan: Titan }) => {
     .split('\n')
     .map(line => (JSON.parse(line) as { id: string }).id)
     .filter(id => /^native:.+:(?:completed|interrupted|failed)$/.test(id)) : []
-}
-
-interface RunnerStatus {
-  pid: number
-  version: string
-  agents: number
 }
 
 const runners = async () => (await (await fetch(`http://127.0.0.1:${othrys.port()}/health`)).json() as {
@@ -445,7 +440,7 @@ test(
     const check = await titan.owner({
       args: [
         'setup',
-        '--check',
+        'check',
       ],
     }).catch((error: Error) => ({ runner: error.message }))
     expect(check.runner).toContain('after (process ')
