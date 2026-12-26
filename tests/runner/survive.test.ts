@@ -105,18 +105,33 @@ const finished = ({ titan }: { titan: Titan }) => until({
 })
 
 // How often a turn of this Titan was saved as ended, by its records on disk.
-const endsSaved = ({ titan }: { titan: Titan }) => readFileSync(
-  inHome({ name: join(
-    'titans',
-    titan.id,
-    'activity.log',
-  ) }),
-  'utf8',
-).trim()
-  .split('\n')
-  .map(line => JSON.parse(line) as { id: string })
-  .filter(({ id }) => /^native:.+:(?:completed|interrupted|failed)$/.test(id))
-  .map(({ id }) => id)
+const endsSaved = ({ titan }: { titan: Titan }) => {
+  const path = inHome({
+    name: join(
+      'titans',
+      titan.id,
+      'activity.log',
+    ),
+  })
+
+  return existsSync(path) ? readFileSync(
+    path,
+    'utf8',
+  ).trim()
+    .split('\n')
+    .map(line => (JSON.parse(line) as { id: string }).id)
+    .filter(id => /^native:.+:(?:completed|interrupted|failed)$/.test(id)) : []
+}
+
+interface RunnerStatus {
+  pid: number
+  version: string
+  agents: number
+}
+
+const runners = async () => (await (await fetch(`http://127.0.0.1:${othrys.port()}/health`)).json() as {
+  runners: RunnerStatus[]
+}).runners
 
 const alive = async ({ pid }: { pid: number }) => await processStart({ pid }) !== null
 
@@ -275,10 +290,7 @@ test(
       titan,
       text: 'Lose the runner [hold:lost-runner]',
     })
-    const { pid: runner } = JSON.parse(readFileSync(
-      inHome({ name: 'runner/server/running.json' }),
-      'utf8',
-    )) as { pid: number }
+    const { pid: runner } = (await runners())[0]!
     await othrys.restart({
       whileStopped: async () => {
         process.kill(
@@ -392,16 +404,6 @@ test(
     expect(heard().filter(({ thread }) => thread === agent.thread)).toHaveLength(2)
   },
 )
-
-interface RunnerStatus {
-  pid: number
-  version: string
-  agents: number
-}
-
-const runners = async () => (await (await fetch(`http://127.0.0.1:${othrys.port()}/health`)).json() as {
-  runners: RunnerStatus[]
-}).runners
 
 test(
   'after an upgrade a turn goes on in the old runner, and the next message moves the agent to the new one',
