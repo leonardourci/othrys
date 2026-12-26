@@ -37,6 +37,7 @@ const heard = ({ input }) => {
     `${JSON.stringify({
       input: text,
       thread: threadId,
+      transcript,
       pid: process.pid,
       parent: process.ppid,
     })}\n`,

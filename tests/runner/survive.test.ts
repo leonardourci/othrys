@@ -11,7 +11,7 @@ import { loadTitan } from '#store/store.ts'
 import { withWriter } from '#store/writer.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { titanEvent } from '#titan/titan.ts'
-import { CLI, startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
+import { CLI, othrys as sendCommand, startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { editSettings } from '../setup/settings-file.ts'
 
 let othrys: Othrys
@@ -60,6 +60,7 @@ const heard = () => existsSync(inHome({ name: 'heard.jsonl' })) ? readFileSync(
   .map(line => JSON.parse(line) as {
     input: string
     thread: string
+    transcript: string
     pid: number
   }) : []
 
@@ -77,13 +78,18 @@ async function tell({
   titan: Titan
   text: string
 }) {
-  await titan.owner({
+  const sent = await sendCommand({
     args: [
       'send',
       '--text',
       text,
+      '--titan',
+      titan.id,
+      '--json',
     ],
+    env: process.env,
   })
+  expect(sent.stderr).toBe('')
 
   return await until({
     what: `Titan's agent to hear "${text}"`,
@@ -165,18 +171,13 @@ test(
       titan,
       text: 'Finish while nobody listens [hold:while-away]',
     })
-    const transcript = join(
-      process.env.CODEX_HOME!,
-      'sessions',
-      `${agent.thread}.jsonl`,
-    )
     await othrys.restart({
       whileStopped: async () => {
         letGo({ hold: 'while-away' })
         await until({
           what: 'the turn to end without Othrys',
           check: () => readFileSync(
-            transcript,
+            agent.transcript,
             'utf8',
           ).includes('task_complete'),
         })
@@ -211,7 +212,7 @@ test(
           titanId: titan.id,
           fn: ({ writer }) => {
             const meta = {
-              actor: 'owner',
+              actor: 'cli',
               at: '2026-01-01T00:00:00.000Z',
             }
             const { config } = writer.state
