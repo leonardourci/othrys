@@ -71,7 +71,6 @@ export function motionDuration({
   return durations[speed]
 }
 
-// An endless animation makes the page and the graphics card draw every frame, so none runs while nobody works in the window.
 export function pauseEndlessMotionWhileAway() {
   const update = () => {
     document.documentElement.toggleAttribute(
