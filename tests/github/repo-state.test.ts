@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { beforeAll, expect, test } from 'vitest'
 import { writeRecord } from '../setup/fixtures/write-record.ts'
-import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
+import { CLI, startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { createProject } from '../setup/projects.ts'
 import { editSettings } from '../setup/settings-file.ts'
 
@@ -19,14 +19,11 @@ const hookGithub = join(
   tmpdir(),
   'hook-github',
 )
-const DIST = join(
+const CONTEXT = join(
   import.meta.dirname,
   '..',
   '..',
   'dist',
-)
-const CONTEXT = join(
-  DIST,
   'setup',
   'hook-context.js',
 )
@@ -432,11 +429,7 @@ test(
     const fromTerminalIn = ({ cwd }: { cwd: string }) => promisify(execFile)(
       process.execPath,
       [
-        join(
-          DIST,
-          'cli',
-          'othrys.js',
-        ),
+        CLI,
         'github',
         '--titan',
         titan.id,
