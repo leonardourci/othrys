@@ -226,12 +226,15 @@ test.each([
       types: ['task.worker-line'],
     }).length
     const before = recorded()
-    write({
+    const rewriteTo = ({ lines }: { lines: string[] }) => write({
       path: prepareWorkerLogFile({ taskId: task }),
-      text: `${[
+      text: `${lines.join('\n')}\n`,
+    })
+    rewriteTo({
+      lines: [
         'reply: The first draft is online',
         ...reported.slice(1),
-      ].join('\n')}\n`,
+      ],
     })
     await reportWake({
       session,
@@ -266,12 +269,17 @@ test.each([
     await flushLogs()
     expect(rewritten()).toMatchObject([{ count: 1 }])
 
-    await workerLine({
-      titan,
-      key: task,
-      line: 'reply: The token works',
+    rewriteTo({
+      lines: [
+        'reply: The first draft is final',
+        ...reported.slice(1),
+        'reply: The token works',
+      ],
     })
-    expect(recorded()).toBe(before + 2)
+    await until({
+      what: 'the changed line and the words written a second time to be recorded',
+      check: () => recorded() === before + 3,
+    })
   },
 )
 
