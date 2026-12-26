@@ -3,7 +3,7 @@ import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { CopyButton } from '#web-shared/ui/copy-button.tsx'
 import { SelectionActionButton } from './selection-action-button.tsx'
 import { VoiceControl } from '#web-voice/voice-control.tsx'
-import { isCapturing, type Voice } from '#web-voice/voice-input.ts'
+import { showsRecorder, type Voice } from '#web-voice/voice-input.ts'
 import type { SelectionCopy } from './comment-dock.tsx'
 
 export function CommentPill({
@@ -30,7 +30,7 @@ export function CommentPill({
       role="group"
       aria-label="Actions by selected text"
     >
-      {!isCapturing({ phase: voice.phase }) && (
+      {!showsRecorder({ phase: voice.phase }) && (
         <>
           {copy && (
             <>

@@ -55,10 +55,6 @@ impl Cache {
         }
     }
 
-    pub async fn verify(&self, path: PathBuf) -> Result<()> {
-        verify_artifact(path, self.bytes, self.checksum.to_owned()).await
-    }
-
     #[cfg(test)]
     pub(crate) fn fixture(root: PathBuf) -> Self {
         let cache = Self {
@@ -217,8 +213,6 @@ impl Cache {
                 return Ok(blob);
             }
         } else if let Some(path) = self.path()? {
-            progress(self.bytes, "verifying");
-            self.verify(path.clone()).await?;
             return Ok(path);
         }
         fs::create_dir_all(self.repo().join("blobs"))?;
@@ -283,17 +277,6 @@ impl Cache {
     }
 }
 
-async fn verify_artifact(path: PathBuf, bytes: u64, checksum: String) -> Result<()> {
-    tokio::task::spawn_blocking(move || verify(&path, bytes, &checksum)).await?
-}
-
-fn verify(path: &Path, bytes: u64, checksum: &str) -> Result<()> {
-    if !artifact_matches(path, bytes, checksum)? {
-        bail!("model size or checksum does not match the manifest; delete and download it again")
-    }
-    Ok(())
-}
-
 fn artifact_matches(path: &Path, bytes: u64, checksum: &str) -> Result<bool> {
     let mut file = fs::File::open(path)?;
     if file.metadata()?.len() != bytes {
@@ -315,14 +298,14 @@ fn artifact_matches(path: &Path, bytes: u64, checksum: &str) -> Result<bool> {
 mod tests {
     use super::*;
     #[test]
-    fn verification_rejects_corruption_even_when_the_file_has_the_expected_size() {
+    fn a_corrupt_file_is_told_apart_even_when_it_has_the_expected_size() {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("model");
         fs::write(&path, b"hello").unwrap();
         let hash = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
-        verify(&path, 5, hash).unwrap();
+        assert!(artifact_matches(&path, 5, hash).unwrap());
         fs::write(&path, b"world").unwrap();
-        assert!(verify(&path, 5, hash).is_err());
+        assert!(!artifact_matches(&path, 5, hash).unwrap());
     }
     #[tokio::test]
     async fn deleting_the_selected_model_preserves_other_shared_cache_models() {
