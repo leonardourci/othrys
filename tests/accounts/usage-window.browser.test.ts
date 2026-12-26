@@ -957,6 +957,65 @@ test(
 )
 
 test(
+  'the usage window scrolls only its body: its title stays in view at the end of the list, on a computer and a phone',
+  async () => {
+    const titan = await app.titan()
+
+    for (const screen of [
+      {
+        viewport: {
+          width: 1200,
+          height: 420,
+        },
+        touch: false,
+      },
+      {
+        viewport: {
+          width: 390,
+          height: 600,
+        },
+        touch: true,
+      },
+    ]) {
+      const page = await openTitan({
+        port: app.port(),
+        titanId: titan.id,
+        reducedMotion: true,
+        ...screen,
+      })
+      await page.getByRole(
+        'button',
+        { name: 'Usage' },
+      ).click()
+      const usage = page.getByRole(
+        'dialog',
+        { name: 'Usage' },
+      )
+      await usage.locator('.level-row[data-level="simple"]').waitFor()
+      const body = usage.getByRole('tabpanel')
+
+      for (const area of [
+        body,
+        usage,
+      ]) {
+        await area.evaluate(element => {
+          element.scrollTop = element.scrollHeight
+        })
+      }
+
+      expect(await body.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
+      expect(await usage.evaluate(element => element.scrollHeight - element.clientHeight)).toBe(0)
+      const frame = await usage.boundingBox()
+      const title = await usage.getByRole(
+        'heading',
+        { name: 'Usage' },
+      ).boundingBox()
+      expect(title!.y).toBeGreaterThanOrEqual(frame!.y)
+    }
+  },
+)
+
+test(
   'a newer quota-axi is offered under the accounts, and one click updates it',
   async () => {
     const titan = await app.titan()

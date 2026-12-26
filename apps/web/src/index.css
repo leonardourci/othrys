@@ -343,6 +343,9 @@ a {
 }
 svg {
   @apply shrink-0; }
+/* Without this, a hidden word deep in a long list stretches the window around the list. */
+.overflow-auto, .overflow-y-auto {
+  @apply relative; }
 code, pre {
   @apply font-mono text-code; }
 h1, h2, h3, p {
