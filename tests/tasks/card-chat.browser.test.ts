@@ -1,5 +1,5 @@
 // Runs for: apps/server/chat, apps/server/messages, apps/web/src/accounts, apps/web/src/chat, apps/web/src/tasks
-// Holds: the chat of an open card does what Titan's chat does: it shows how full the worker's context is, and takes a message while the connection is lost, which shows at once and reaches the worker once. The steps of a worker's turn fold behind one line that opens them all, its last message stands in full, and a running turn shows its newest step.
+// Holds: the chat of an open card does what Titan's chat does: it shows how full the worker's context is, and takes a message while the connection is lost, which shows at once and reaches the worker once. The steps of a worker's turn fold behind one line that opens them all, its last message stands in full, a running turn shows its newest step, and the time of an ended one says how long it took.
 import { beforeAll, expect, test } from 'vitest'
 import type { Page } from 'playwright-core'
 import { openTitan } from '../setup/browser/page.ts'
@@ -206,5 +206,10 @@ test(
 
     await message({ text: 'The shed is painted' }).waitFor()
     await message({ text: 'Paint the shed' }).waitFor()
+    await card.locator('.message-row').filter({ has: message({ text: 'The shed is painted' }) })
+      .locator('.turn-foot time')
+      .hover()
+    await page.getByRole('tooltip').filter({ hasText: 'Worked for' })
+      .waitFor()
   },
 )
