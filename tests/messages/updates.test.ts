@@ -157,9 +157,42 @@ test(
   },
 )
 
-test(
-  'a rewritten worker.log tells Titan only the line it never had, and the card keeps the last line',
-  async () => {
+test.each([
+  {
+    how: 'replaced by a new file',
+    write: ({
+      path,
+      text,
+    }: {
+      path: string
+      text: string
+    }) => {
+      writeFileSync(
+        `${path}.new`,
+        text,
+      )
+      renameSync(
+        `${path}.new`,
+        path,
+      )
+    },
+  },
+  {
+    how: 'changed in place',
+    write: ({
+      path,
+      text,
+    }: {
+      path: string
+      text: string
+    }) => writeFileSync(
+      path,
+      text,
+    ),
+  },
+])(
+  'a worker.log $how tells Titan only the line it never had, and the card keeps the last line',
+  async ({ write }) => {
     const titan = await othrys.titan()
     await titan.startTask({ key: 'rewritten' })
     const { id: task } = await titan.task({ key: 'rewritten' })
@@ -193,18 +226,13 @@ test(
       types: ['task.worker-line'],
     }).length
     const before = recorded()
-    const path = prepareWorkerLogFile({ taskId: task })
-    writeFileSync(
-      `${path}.new`,
-      `${[
+    write({
+      path: prepareWorkerLogFile({ taskId: task }),
+      text: `${[
         'reply: The first draft is online',
         ...reported.slice(1),
       ].join('\n')}\n`,
-    )
-    renameSync(
-      `${path}.new`,
-      path,
-    )
+    })
     await reportWake({
       session,
       report: 'The first draft is online',
