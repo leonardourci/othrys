@@ -41,6 +41,11 @@ const PRECEDENCE = {
 
 const homes = new WeakMap<ReturnType<typeof nativeHome>, IndexedHome>()
 
+const withoutReplayChange = ({ entry }: { entry: LogEntry }): LogEntry => ({
+  ...entry,
+  change: undefined,
+})
+
 function* cachedLogEntries({
   logs,
   path,
@@ -74,7 +79,7 @@ function* cachedLogEntries({
       after: cached.position,
       through,
       readOnly: true,
-      accept: ({ entry }) => appended.push(entry),
+      accept: ({ entry }) => appended.push(withoutReplayChange({ entry })),
     })
 
     if (position.bytes > cached.position.bytes) {
