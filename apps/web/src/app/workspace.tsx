@@ -1068,8 +1068,17 @@ export function TitanView({
     tasks: Object.keys(state.cards),
   })
 
+  const [
+    drawn,
+    setDrawn,
+  ] = useState(false)
   // A click elsewhere saves an open form, so the form has to stand there before the first click.
-  const workspaceReady = ready && (inView || preparedWhenQuiet || holdsOpenForm())
+  const workspaceReady = ready && (drawn || inView || preparedWhenQuiet || holdsOpenForm())
+
+  if (workspaceReady && !drawn) {
+    setDrawn(true)
+  }
+
   const paused = Boolean(state.pause)
   const canStop = inView && ready
   const {
