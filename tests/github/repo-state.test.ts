@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
 import { writeRecord } from '../setup/fixtures/write-record.ts'
-import { startOthrys, until } from '../setup/othrys.ts'
+import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { createProject } from '../setup/projects.ts'
 import { editSettings } from '../setup/settings-file.ts'
 
@@ -27,7 +27,9 @@ const CONTEXT = join(
   'hook-context.js',
 )
 
-beforeAll(() => {
+let othrys: Othrys
+
+beforeAll(async () => {
   mkdirSync(
     hookGithub,
     { recursive: true },
@@ -45,6 +47,7 @@ beforeAll(() => {
     process.env,
     fakeGithubTools({ answers: 'gh-answers.mjs' }),
   )
+  othrys = await startOthrys()
 })
 
 test(
@@ -87,7 +90,6 @@ test(
         },
       }),
     })
-    const othrys = await startOthrys()
     const titan = await othrys.titan()
     const path = await createProject({
       titan,
@@ -314,14 +316,14 @@ test(
       folder,
       'repo-state.json',
     )
-    writeRecord({
+    const answerWith = ({ issue }: { issue: string }) => writeRecord({
       file: answer,
       content: JSON.stringify({
         issues: {
           nodes: [
             {
               number: 7,
-              title: 'Receipt is cut off',
+              title: issue,
               author: { login: 'ana' },
             },
           ],
@@ -339,7 +341,7 @@ test(
         },
       }),
     })
-    const othrys = await startOthrys()
+    answerWith({ issue: 'Receipt is cut off' })
     const titan = await othrys.titan()
     await createProject({
       titan,
@@ -364,20 +366,20 @@ test(
       return repositories
     }
 
-    const open = {
+    const listed = ({ issue }: { issue: string }) => ({
       repository: 'o/kiosk',
-      issues: ['#7 Receipt is cut off (ana)'],
+      issues: [`#7 ${issue} (ana)`],
       pullRequests: ['#9 Print the whole receipt (bo, draft)'],
-    }
+    })
     await until({
       what: 'the project to have its repository',
       check: async () => (await lookUp()).length === 1,
     })
     const [first] = await lookUp()
-    expect(first).toMatchObject(open)
+    expect(first).toMatchObject(listed({ issue: 'Receipt is cut off' }))
     expect(first).not.toHaveProperty('problem')
 
-    rmSync(answer)
+    answerWith({ issue: 'Receipt is blank' })
     expect.soft(await lookUp()).toEqual([first])
 
     const home = process.env.OTHRYS_HOME
@@ -390,7 +392,7 @@ test(
       'o__kiosk.json',
     )
     const longAgo = '2026-01-05T10:00:00.000Z'
-    writeRecord({
+    const age = () => writeRecord({
       file: cache,
       content: JSON.stringify({
         ...JSON.parse(readFileSync(
@@ -400,9 +402,16 @@ test(
         fetchedAt: longAgo,
       }),
     })
+    age()
+    const [renewed] = await lookUp()
+    expect.soft(renewed).toMatchObject(listed({ issue: 'Receipt is blank' }))
+    expect.soft(renewed).not.toHaveProperty('problem')
+
+    rmSync(answer)
+    age()
     expect.soft(await lookUp()).toEqual([
       {
-        ...open,
+        ...listed({ issue: 'Receipt is blank' }),
         read: longAgo,
         problem: expect.stringContaining('GitHub gave no new answer'),
       },
@@ -420,19 +429,27 @@ test(
       args: [
         'task',
         'create',
+        '--no-start',
         '--title',
         'Fix the receipt',
         '--key',
         'receipt',
         '--project',
         'kiosk',
+      ],
+    })
+    const { agent } = await titan.owner({
+      args: [
+        'task',
+        'start',
+        'receipt',
         '--harness',
         'claude',
       ],
     })
-    const { agent } = await titan.task({ key: 'receipt' })
     const worker = await titan.agent({ cwd: agent.folder })
     expect.soft(worker.received[0]).toContain('`othrys github`')
-    expect((await titan.as({ session: worker }).run({ args: ['github'] })).repositories[0]).toMatchObject(open)
+    expect((await titan.as({ session: worker }).run({ args: ['github'] })).repositories[0])
+      .toMatchObject(listed({ issue: 'Receipt is blank' }))
   },
 )
