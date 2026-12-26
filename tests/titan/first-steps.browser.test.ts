@@ -3,8 +3,8 @@
 import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
-import type { Page } from 'playwright-core'
-import { startOthrys, type Othrys } from '../setup/othrys.ts'
+import type { Locator, Page } from 'playwright-core'
+import { startOthrys, type Othrys, type Titan } from '../setup/othrys.ts'
 import { savedSettings } from '../setup/settings-file.ts'
 import { forgetQuota } from '../setup/quota.ts'
 import { openTitan } from '../setup/browser/page.ts'
@@ -52,12 +52,20 @@ beforeEach(async () => {
   })
 })
 
-const list = ({ page }: { page: Page }) => page.getByRole(
+const workspaceOf = ({
+  page,
+  titan,
+}: {
+  page: Page
+  titan: Titan
+}) => page.locator(`[data-titan-workspace="${titan.id}"]`)
+
+const list = ({ within }: { within: Locator }) => within.getByRole(
   'list',
   { name: 'First steps' },
 )
 
-const steps = ({ page }: { page: Page }) => expect.poll(() => list({ page }).locator('li:not([inert])')
+const steps = ({ within }: { within: Locator }) => expect.poll(() => list({ within }).locator('li:not([inert])')
   .allTextContents())
 
 test(
@@ -69,21 +77,25 @@ test(
       titanId: titan.id,
     })
     onTestFinished(() => page.close())
-    const press = ({ name }: { name: string }) => page.getByRole(
+    const board = workspaceOf({
+      page,
+      titan,
+    })
+    const press = ({ name }: { name: string }) => board.getByRole(
       'button',
       {
         name,
         exact: true,
       },
     ).click()
-    const boardLink = page.getByRole(
+    const boardLink = board.getByRole(
       'button',
       {
         name: 'Add project',
         exact: true,
       },
     )
-    await steps({ page }).toEqual([
+    await steps({ within: board }).toEqual([
       SIGN_IN,
       ADD_PROJECT,
       WRITE,
@@ -100,7 +112,7 @@ test(
     await usage.waitFor({ state: 'detached' })
     signIn()
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-    await steps({ page }).toEqual([
+    await steps({ within: board }).toEqual([
       ADD_PROJECT,
       WRITE,
     ])
@@ -120,14 +132,14 @@ test(
         titan.folder({ name: 'shop' }),
       ],
     })
-    await steps({ page }).toEqual([WRITE])
+    await steps({ within: board }).toEqual([WRITE])
     await boardLink.waitFor()
 
     await press({ name: WRITE })
     await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute('aria-label'))).toBe('Reply to Titan')
     await page.keyboard.type('Have a look around')
     await page.keyboard.press('Enter')
-    await steps({ page }).toEqual([])
+    await steps({ within: board }).toEqual([])
 
     await titan.owner({
       args: [
@@ -140,7 +152,7 @@ test(
         'First task',
       ],
     })
-    await list({ page }).waitFor({ state: 'detached' })
+    await list({ within: board }).waitFor({ state: 'detached' })
   },
 )
 
@@ -156,19 +168,20 @@ test(
       touch: true,
     })
     onTestFinished(() => page.close())
-    const chat = page.getByRole(
+    const board = workspaceOf({
+      page,
+      titan,
+    })
+    const chat = board.getByRole(
       'region',
       { name: 'Titan conversation' },
     )
-    await chat.getByRole(
-      'list',
-      { name: 'First steps' },
-    ).waitFor()
-    await steps({ page }).toEqual([
+    await list({ within: chat }).waitFor()
+    await steps({ within: board }).toEqual([
       ADD_PROJECT,
       WRITE,
     ])
-    expect(await list({ page }).count()).toBe(1)
-    expect(await page.getByText('What are we working on?').count()).toBe(0)
+    expect(await list({ within: board }).count()).toBe(1)
+    expect(await board.getByText('What are we working on?').count()).toBe(0)
   },
 )
