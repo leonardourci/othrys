@@ -106,10 +106,12 @@ export type FromRunner = {
   type: 'process-ending'
   session: string
   process: string
-} | ({
+} | {
   type: 'process-exited'
   process: string
-} & ProcessEnd)
+  code: ProcessEnd['code']
+  signal: ProcessEnd['signal']
+}
 
 export function frameError({ error }: { error: unknown }): FrameError {
   const message = error instanceof Error ? error.message : String(error)
