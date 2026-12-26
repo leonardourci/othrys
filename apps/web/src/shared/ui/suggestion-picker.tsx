@@ -26,6 +26,7 @@ export interface PickerItem {
   group?: string
   badge?: ReactNode
   disabled?: boolean
+  opens?: boolean
 }
 
 function excerptAround({
@@ -142,6 +143,7 @@ const PickerRow = memo(
             <strong className={item.place === undefined ? 'min-w-0 flex-1 wrap-anywhere' : 'truncate'}><MatchedText text={item.title} ranges={titleRanges} /></strong>
             {item.place !== undefined && <Place path={item.place} />}
             <small>{item.detail}</small>
+            {item.opens && <Icon name="chevron_right" size={ICON_SIZE.inline} />}
           </span>
           {shown && <span className="mention-excerpt text-meta wrap-anywhere whitespace-normal text-muted group-[.slash-menu]/suggestions:truncate"><MatchedText {...shown} /></span>}
         </Button>
