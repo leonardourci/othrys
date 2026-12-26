@@ -179,9 +179,9 @@ export function setupCheck({
   if (!findProgram({ command: 'quota-axi' })) {
     items.push({
       name: 'quota-axi',
-      missing: 'quota-axi not on PATH, so dispatch cannot rank accounts by quota',
+      missing: 'quota-axi is not installed, so starts cannot compare accounts by quota',
       by: 'owner',
-      fix: 'install quota-axi (https://axi.md)',
+      fix: 'press Install under Usage › Accounts, or run `othrys setup quota-axi`',
     })
   }
 
@@ -384,11 +384,11 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
   })
 
   const quotaTool = async () => {
-    const update = findProgram({ command: 'quota-axi' }) && await checkQuotaTool()
+    const offer = await checkQuotaTool()
 
-    return update ? {
+    return offer?.installed ? {
       name: 'quota-axi',
-      missing: `quota-axi ${update.latest} is out and ${update.current} is installed`,
+      missing: `quota-axi ${offer.latest} is out and ${offer.current} is installed`,
       by: 'owner' as const,
       fix: 'press Update under Usage › Accounts, or run `othrys setup quota-axi`',
     } : undefined

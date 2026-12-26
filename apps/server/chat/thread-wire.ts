@@ -17,7 +17,7 @@ const parsedInput = ({ text }: { text: string }) => {
 
 const textId = ({ entry }: { entry: ThreadEntry }) => entry.messageId ?? entry.id
 
-export function toolSummary({
+function toolSummary({
   entry,
   text = entry.text,
 }: {

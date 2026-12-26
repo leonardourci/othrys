@@ -1,19 +1,8 @@
-import { useRef, useState } from 'react'
-import type { FolderListing } from '#projects/folders.ts'
+import { useState } from 'react'
 import type { Polis } from '#poleis/poleis.service.ts'
-import { useFolders } from '#web-projects/folders.ts'
+import { isInside, useFolderList } from '#web-projects/folder-list.ts'
 import { splitPath } from '#web-chat/path-completion.ts'
 import { AddMenu } from './add-menu.tsx'
-
-const HOME = '~'
-
-const isInside = ({
-  folder,
-  root,
-}: {
-  folder: string
-  root: string
-}) => folder === root || folder.startsWith(`${root}/`)
 
 export function AddFolder({
   folders,
@@ -32,23 +21,15 @@ export function AddFolder({
     query,
     setQuery,
   ] = useState('')
-  const home = useFolders({
-    path: HOME,
-    repository: '',
-    connected,
-  })?.listing?.selected?.path
-  const result = useFolders({
-    path: query.trim() || HOME,
-    repository: '',
+  const {
+    listing,
+    loading,
+    empty,
+    short,
+  } = useFolderList({
+    query,
     connected,
   })
-  const listed = useRef<FolderListing>(undefined)
-  listed.current = result?.listing ?? listed.current
-
-  const short = ({ path }: { path: string }) => home && isInside({
-    folder: path,
-    root: home,
-  }) ? `${HOME}${path.slice(home.length)}` : path
 
   const taken = [
     ...folders.map(folder => ({
@@ -68,11 +49,11 @@ export function AddFolder({
     folder: short({ path: entry.folder }),
   }))
   const typed = query.trim()
-  const { selected } = listed.current ?? {}
+  const { selected } = listing ?? {}
   const isWhole = typed !== '' && !typed.endsWith('/') && selected !== undefined
   const items = [
     ...isWhole ? [selected] : [],
-    ...listed.current?.folders ?? [],
+    ...listing?.folders ?? [],
   ].map(({ path }) => {
     const folder = short({ path })
     const owner = taken.find(entry => isInside({
@@ -106,8 +87,8 @@ export function AddFolder({
       placeholder="~/projects"
       items={items}
       query={query}
-      loading={!result}
-      empty={result?.error ?? (result ? 'No folder has this name.' : 'Reading the folders…')}
+      loading={loading}
+      empty={empty}
       disabled={!connected}
       change={({ query }) => setQuery(query)}
       add={({ key }) => add({ folder: key })}

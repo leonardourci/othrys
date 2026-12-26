@@ -34,6 +34,10 @@ const LINKING_FOLDERS = [
   'projects',
   'titans',
 ]
+const PACKAGE_FOLDERS = [
+  PACKAGES,
+  '.git',
+]
 const LINKING_FILES = [
   '*.md',
   '*.html',
@@ -152,6 +156,7 @@ async function linksStarting({
       command: 'grep',
       args: [
         '-rhF',
+        ...PACKAGE_FOLDERS.map(name => `--exclude-dir=${name}`),
         ...LINKING_FILES.map(name => `--include=${name}`),
         ...starts.flatMap(start => [
           '-e',

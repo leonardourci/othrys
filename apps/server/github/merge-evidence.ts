@@ -62,6 +62,12 @@ function requiredCheck({
   }
 }
 
+interface CheckEvidence {
+  problems: string[]
+  required: RequiredCheck[]
+  reported: RequiredCheck[]
+}
+
 async function readBranchRequirements({
   repo,
   base,
@@ -260,80 +266,76 @@ export async function pullRequestMergeEvidence({ url }: { url: string }): Promis
     problems.push('the pull request is still a draft')
   }
 
-  const unreadable = ({
+  const read = async ({
     what,
-    error,
+    from,
   }: {
     what: string
-    error: unknown
-  }) => {
-    if (githubRefused({ error })) {
-      throw error
+    from({ evidence }: { evidence: CheckEvidence }): Promise<void>
+  }): Promise<CheckEvidence> => {
+    const evidence: CheckEvidence = {
+      problems: [],
+      required: [],
+      reported: [],
     }
 
-    problems.push(`${what} unreadable: ${(error as Error).message}`)
+    try {
+      await from({ evidence })
+    } catch (error) {
+      if (githubRefused({ error })) {
+        throw error
+      }
+
+      evidence.problems.push(`${what} unreadable: ${(error as Error).message}`)
+    }
+
+    return evidence
   }
 
-  const required: RequiredCheck[] = []
-
-  try {
-    await readBranchRequirements({
-      repo: pr.repo,
-      base: details.base,
-      required,
-    })
-  } catch (error) {
-    unreadable({
+  const {
+    base,
+    head,
+  } = details
+  const { repo } = pr
+  const parts = await Promise.all([
+    read({
       what: 'branch rules',
-      error,
-    })
-  }
-
-  try {
-    await readClassicRequirements({
-      repo: pr.repo,
-      base: details.base,
-      required,
-    })
-  } catch (error) {
-    unreadable({
+      from: ({ evidence }) => readBranchRequirements({
+        repo,
+        base,
+        required: evidence.required,
+      }),
+    }),
+    read({
       what: 'classic protection',
-      error,
-    })
-  }
-
-  const reported: {
-    context: string
-    app?: number
-  }[] = []
-
-  try {
-    await readCheckRuns({
-      repo: pr.repo,
-      head: details.head,
-      reported,
-      problems,
-    })
-  } catch (error) {
-    unreadable({
+      from: ({ evidence }) => readClassicRequirements({
+        repo,
+        base,
+        required: evidence.required,
+      }),
+    }),
+    read({
       what: 'check producers',
-      error,
-    })
-  }
-
-  try {
-    await readCommitStatuses({
-      repo: pr.repo,
-      head: details.head,
-      reported,
-      problems,
-    })
-  } catch (error) {
-    unreadable({
+      from: ({ evidence }) => readCheckRuns({
+        repo,
+        head,
+        reported: evidence.reported,
+        problems: evidence.problems,
+      }),
+    }),
+    read({
       what: 'commit statuses',
-      error,
-    })
-  }
+      from: ({ evidence }) => readCommitStatuses({
+        repo,
+        head,
+        reported: evidence.reported,
+        problems: evidence.problems,
+      }),
+    }),
+  ])
+  problems.push(...parts.flatMap(part => part.problems))
+  const required = parts.flatMap(part => part.required)
+  const reported = parts.flatMap(part => part.reported)
 
   for (const check of required) {
     const present = reported.some(actual => actual.context === check.context
@@ -345,7 +347,7 @@ export async function pullRequestMergeEvidence({ url }: { url: string }): Promis
   }
 
   return {
-    head: details.head,
+    head,
     problems,
   }
 }

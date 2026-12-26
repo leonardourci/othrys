@@ -1,15 +1,11 @@
-import { setImmediate } from 'node:timers/promises'
-import { link, mkdir, open, rename, rm } from 'node:fs/promises'
-import { closeSync, existsSync, openSync, readFileSync, readSync, readdirSync, statSync } from 'node:fs'
+import { mkdir, open } from 'node:fs/promises'
+import { closeSync, existsSync, openSync, readFileSync, readSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { TitanError } from '#store/errors.ts'
 import { titanFiles } from '#store/file-home.ts'
-import { LOADING_YIELD_MS } from '#store/loading.ts'
 import { othrysHome } from '#store/paths.ts'
 import { redact } from '#oracle/text.ts'
 import { firstLine, type ToolCall } from './calls.ts'
-
-const HISTORY_WRITE_ROWS = 128
 
 export const CHAT_KINDS = [
   'owner',
@@ -67,11 +63,6 @@ export const outputsPath = ({
   dir,
   'outputs',
   file,
-)
-
-export const backfillDir = ({ dir }: { dir: string }) => join(
-  dir,
-  'backfill',
 )
 
 const OUTPUT_POINTER = /^(\d{4}-\d{2}\.log)@(\d+)\+(\d+)$/
@@ -333,36 +324,23 @@ function outputStart({
     return size
   }
 
-  const directory = backfillDir({ dir })
-  const staged = existsSync(directory)
-    ? readdirSync(directory).filter(name => name.endsWith('.jsonl'))
-      .map(name => join(
-        directory,
-        name,
-      ))
-    : []
   let start = 0
 
-  for (const path of [
-    chatLogPath({ dir }),
-    ...staged,
-  ]) {
-    for (const line of chatLinesInFile({ path })) {
-      const pointer = line.full && outputPointer({ pointer: line.full })
+  for (const line of chatLinesInFile({ path: chatLogPath({ dir }) })) {
+    const pointer = line.full && outputPointer({ pointer: line.full })
 
-      if (pointer && pointer.file === file) {
-        start = Math.max(
-          start,
-          pointer.start + pointer.length + 1,
-        )
-      }
+    if (pointer && pointer.file === file) {
+      start = Math.max(
+        start,
+        pointer.start + pointer.length + 1,
+      )
     }
   }
 
   return start
 }
 
-export function toolPreview({ text }: { text: string }): string {
+function toolPreview({ text }: { text: string }): string {
   const [line] = text.split(
     /[\r\n]/,
     1,
@@ -472,6 +450,7 @@ async function write({
   entries: ChatInput[]
 }): Promise<number> {
   const path = chatLogPath({ dir })
+  const missing = !existsSync(path)
   const recovering = !known.has(path)
   const state = load({ path })
   const lines: string[] = []
@@ -500,7 +479,7 @@ async function write({
 
   await flushOutputs({ outputs })
 
-  if (lines.length || state.needsNewline || (recovering && state.ids.size)) {
+  if (missing || lines.length || state.needsNewline || (recovering && state.ids.size)) {
     const separator = state.needsNewline ? '\n' : ''
     await appendSynced({
       path,
@@ -569,39 +548,6 @@ export function appendChat({
   })
 }
 
-export function stageChat({
-  dir,
-  entries,
-  file,
-}: {
-  dir: string
-  entries: ChatInput[]
-  file: string
-}) {
-  return queueWrite({
-    path: chatLogPath({ dir }),
-    run: async () => {
-      const outputs = new Map<string, PendingOutputs>()
-      const lines = entries.map(entry => JSON.stringify(shapeEntry({
-        dir,
-        entry,
-        n: 0,
-        outputs,
-      })))
-
-      await ensureOutputs({ dir })
-      await flushOutputs({ outputs })
-
-      if (lines.length) {
-        await appendSynced({
-          path: file,
-          data: `${lines.join('\n')}\n`,
-        })
-      }
-    },
-  })
-}
-
 function chatLinesInFile({ path }: { path: string }): ChatLine[] {
   return existsSync(path) ? readFileSync(
     path,
@@ -637,148 +583,4 @@ export async function* chatFileLines({ path }: { path: string }): AsyncGenerator
   } finally {
     await file.close()
   }
-}
-
-export async function countChatLines({ path }: { path: string }): Promise<number> {
-  let count = 0
-  const lines = chatFileLines({ path })
-
-  while (!(await lines.next()).done) {
-    count++
-  }
-
-  return count
-}
-
-export function commitHistory({
-  dir,
-  staged,
-  restoreLine,
-}: {
-  dir: string
-  staged: string[]
-  restoreLine?({ line }: { line: ChatLine }): ChatLine
-}): Promise<{
-  expected: number
-  written: number
-}> {
-  const path = chatLogPath({ dir })
-
-  const run = async () => {
-    const lines = new Map<string, ChatLine>()
-    const outputs = new Map<string, PendingOutputs>()
-
-    let nextYield = performance.now() + LOADING_YIELD_MS
-
-    for (const file of [
-      ...staged,
-      path,
-    ]) {
-      for await (const saved of chatFileLines({ path: file })) {
-        if (performance.now() >= nextYield) {
-          await setImmediate()
-          nextYield = performance.now() + LOADING_YIELD_MS
-        }
-
-        if (lines.has(saved.id)) {
-          continue
-        }
-
-        let line = restoreLine ? restoreLine({ line: saved }) : saved
-
-        if (line.kind === 'tool' && !line.full) {
-          line = shapeEntry({
-            dir,
-            entry: line,
-            n: line.n,
-            outputs,
-          })
-        }
-
-        lines.set(
-          line.id,
-          line,
-        )
-      }
-    }
-
-    const ordered = [...lines.values()].toSorted((
-      a,
-      b,
-    ) => a.at.localeCompare(b.at))
-    const next = `${path}.next`
-
-    await ensureOutputs({ dir })
-    await flushOutputs({ outputs })
-    await rm(
-      next,
-      { force: true },
-    )
-    const replacement = await open(
-      next,
-      'w',
-      0o600,
-    )
-
-    try {
-      let batch: string[] = []
-
-      for (const [
-        index,
-        line,
-      ] of ordered.entries()) {
-        if (performance.now() >= nextYield) {
-          await setImmediate()
-          nextYield = performance.now() + LOADING_YIELD_MS
-        }
-
-        batch.push(`${JSON.stringify({
-          ...line,
-          n: index + 1,
-        })}\n`)
-
-        if (batch.length === HISTORY_WRITE_ROWS || index + 1 === ordered.length) {
-          await replacement.writeFile(batch.join(''))
-          batch = []
-        }
-      }
-
-      await replacement.sync()
-    } finally {
-      await replacement.close()
-    }
-
-    const written = await countChatLines({ path: next })
-
-    if (written !== ordered.length) {
-      throw new TitanError({
-        code: 'chat_backfill_count',
-        message: `The replacement chat log holds ${written} lines, expected ${ordered.length}`,
-      })
-    }
-
-    await link(
-      path,
-      `${path}.before-backfill`,
-    ).catch((error: NodeJS.ErrnoException) => {
-      if (error.code !== 'ENOENT' && error.code !== 'EEXIST') {
-        throw error
-      }
-    })
-    await rename(
-      next,
-      path,
-    )
-    known.delete(path)
-
-    return {
-      expected: ordered.length,
-      written,
-    }
-  }
-
-  return queueWrite({
-    path,
-    run,
-  })
 }

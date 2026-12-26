@@ -1,7 +1,7 @@
 // Runs for: apps/server/agents, apps/server/messages, apps/server/workers
-// Holds: a worker that waits hears once when a tmux session it started ends, and hears nothing more when the job’s own message woke it, when it is done, or when the job is another worker’s. A fake `tmux` keeps the sessions in a file.
+// Holds: a worker that waits hears once when a tmux session it started ends, and hears nothing more when the job’s own message woke it, when it is done, when the job is another worker’s, or when tmux did not answer in time. A fake `tmux` keeps the sessions in a file.
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, beforeEach, expect, test } from 'vitest'
@@ -21,6 +21,14 @@ const checksFile = join(
   scratch,
   'checks',
 )
+const stuckFile = join(
+  scratch,
+  'stuck',
+)
+const stoppedFile = join(
+  scratch,
+  'stopped',
+)
 let othrys: Othrys
 
 beforeAll(async () => {
@@ -37,6 +45,12 @@ case "$1" in
     echo "1-\\$$$ $mark $2" >> ${sessionsFile} ;;
   list-sessions)
     echo check >> ${checksFile}
+    if [ -e ${stuckFile} ]; then
+      sleep 30 >/dev/null 2>&1 &
+      sleeper=$!
+      trap 'kill $sleeper; echo stopped >> ${stoppedFile}; exit 0' TERM
+      wait
+    fi
     [ -s ${sessionsFile} ] || { echo 'no server running on /tmp/tmux-1/default' >&2; exit 1; }
     cat ${sessionsFile} ;;
 esac
@@ -225,6 +239,31 @@ test(
       what: 'the worker to end the turn its job started',
       check: () => worker.answered >= 2,
     })
+    await twoChecks()
+    expect(endings({ worker })).toEqual([])
+  },
+)
+
+test(
+  'a waiting worker hears nothing when tmux did not answer in time',
+  async () => {
+    const titan = await othrys.titan()
+    const worker = await workerWithJob({
+      titan,
+      key: 'runs-on',
+      line: 'waiting: the build',
+    })
+    await twoChecks()
+
+    writeFileSync(
+      stuckFile,
+      '',
+    )
+    await until({
+      what: 'a look at tmux to be stopped by its time limit',
+      check: () => existsSync(stoppedFile),
+    })
+    rmSync(stuckFile)
     await twoChecks()
     expect(endings({ worker })).toEqual([])
   },
