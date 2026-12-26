@@ -1495,6 +1495,14 @@ for (const phone of [
         x: heading!.x,
         y: heading!.y,
       })
+      const over = (await plot.boundingBox())!
+      await page.mouse.move(
+        over.x + over.width * 0.9,
+        over.y + 20,
+      )
+      await page.clock.runFor(100)
+      expect(await chart.getAttribute('data-pinned-at')).toBe(pinned)
+      expect(await moment.innerText()).toBe(time)
       await page.mouse.move(
         1,
         1,
