@@ -224,7 +224,7 @@ export function createStallChecks({
       ]
     })
 
-    if (!live.has(sessionId({ agent: card.agent })) && !sessionFolder({ card })) {
+    if (false && !sessionFolder({ card })) {
       return [
         ...pending,
         {
