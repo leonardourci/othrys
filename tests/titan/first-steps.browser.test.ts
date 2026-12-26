@@ -7,6 +7,7 @@ import type { Locator, Page } from 'playwright-core'
 import { startOthrys, type Othrys, type Titan } from '../setup/othrys.ts'
 import { savedSettings } from '../setup/settings-file.ts'
 import { forgetQuota } from '../setup/quota.ts'
+import { loginClis } from '../setup/login-clis.ts'
 import { openTitan } from '../setup/browser/page.ts'
 
 const PHONE = {
@@ -38,6 +39,8 @@ const signIn = () => {
 }
 
 beforeEach(async () => {
+  loginClis()
+
   for (const file of signedOutFiles()) {
     writeFileSync(
       file,

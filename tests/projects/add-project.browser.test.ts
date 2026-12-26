@@ -41,6 +41,17 @@ test(
       )
     }
 
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'idea',
+        '--title',
+        'An idea',
+      ],
+    })
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
