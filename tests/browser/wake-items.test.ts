@@ -1,4 +1,4 @@
-// Runs for: apps/server/titan, apps/web/src/tasks
+// Runs for: apps/server/chat, apps/server/messages, apps/server/titan, apps/web/src/tasks
 import { readFileSync } from 'node:fs'
 import { beforeAll, expect, test } from 'vitest'
 import { flushLogs } from '#core/diagnostics.ts'
