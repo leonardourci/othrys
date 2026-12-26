@@ -92,7 +92,7 @@ export function connectProgram({
     await stopProcess({ name })
     const started = await startProcess({
       name,
-      binary,
+      command: [binary],
       checksum,
       signal: closing.signal,
     })
