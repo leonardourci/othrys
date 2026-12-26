@@ -8,7 +8,7 @@ Nothing.
 
 ## Fixed
 
-Nothing.
+- **The newest message comes last again.** After a long worker turn, an earlier step could stand below the newest one in its card.
 
 ## Upgrade notes
 
