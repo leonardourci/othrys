@@ -521,6 +521,7 @@ test(
   async () => {
     const env = { ...worker.env }
     delete env.OTHRYS_ACTOR
+    delete env.OTHRYS_TASK
     const asUnnamed = titan.as({
       session: worker,
       env,
