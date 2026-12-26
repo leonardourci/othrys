@@ -298,7 +298,8 @@ export async function titanFastReaches({
   })
 }
 
-export interface Provider {
+// Child is what a provider reports of each process it starts: its own child, or the process as Othrys follows it.
+export interface Provider<Child extends AgentProcess = ChildProcess> {
   compact?: true
   // The harness takes a context with its inputs and the reminder at the end of a turn.
   asksOthrys?: true
@@ -348,7 +349,7 @@ export interface Provider {
     env: NodeJS.ProcessEnv
     signal: AbortSignal
     // Each agent process the session starts, so the server can stop one an earlier server left behind.
-    spawned?({ child }: { child: ChildProcess }): void | Promise<void>
+    spawned?({ child }: { child: Child }): void | Promise<void>
   }): Promise<HostedSession>
 }
 

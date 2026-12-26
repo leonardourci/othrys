@@ -6,10 +6,7 @@ import type { ProviderId } from '#agents/providers.ts'
 import type { MainAnswers } from '#workers/session-seam.ts'
 import { errorOf, frameError, type FromRunner, type OpenedSession, type ToRunner } from './frames.ts'
 
-type OpenOptions = Omit<Parameters<Provider['open']>[0], 'spawned'> & {
-  spawned?({ child }: { child: AgentProcess }): unknown
-}
-
+type OpenOptions = Parameters<Provider<AgentProcess>['open']>[0]
 type Call = Extract<ToRunner, { call: string }>
 type SessionFrame = Extract<FromRunner, { session: string }>
 

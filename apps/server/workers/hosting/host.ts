@@ -691,7 +691,7 @@ export function createHost({
     provider: string
     // The task whose agent this opens, Titan's own included, for the agent's log lines.
     taskId?: string
-  }): Provider => {
+  }): Provider<AgentProcess> => {
     const known = knownProvider({ name: provider })
 
     if (!known) {
