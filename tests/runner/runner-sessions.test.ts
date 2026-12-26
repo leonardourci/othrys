@@ -87,6 +87,7 @@ test(
     }
 
     const endings: string[] = []
+
     const read = async () => {
       for await (const event of session.run({ input: input() })) {
         if (typeof event === 'object' && event.type === 'input' && event.receipt.stopped) {
@@ -111,7 +112,10 @@ test(
   async () => {
     const words = Array.from(
       { length: 3000 },
-      (_, index) => `word${index} `,
+      (
+        _,
+        index,
+      ) => `word${index} `,
     )
     const session = await openSession({
       send: async ({
@@ -135,6 +139,7 @@ test(
         return { status: 'completed' }
       },
     })
+
     const once = async function* () {
       yield message({
         id: 'long',
@@ -142,6 +147,7 @@ test(
       })
       await new Promise(() => {})
     }
+
     const events: HostedEvent[] = []
 
     for await (const event of session.run({ input: once() })) {

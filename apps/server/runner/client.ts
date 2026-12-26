@@ -273,10 +273,12 @@ export function runnerClient({ send }: { send({ frame }: { frame: ToRunner }): v
       snapshot: () => ({
         work: {
           ...work,
-          unsettledInputs: [...new Set([
-            ...work.unsettledInputs,
-            ...inputs.ids(),
-          ])],
+          unsettledInputs: [
+            ...new Set([
+              ...work.unsettledInputs,
+              ...inputs.ids(),
+            ]),
+          ],
         },
         outcome,
       }),

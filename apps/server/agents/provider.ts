@@ -193,7 +193,10 @@ export interface ProcessEnd {
 }
 
 export interface AgentProcess extends Pick<ChildProcess, 'pid' | 'exitCode' | 'signalCode'> {
-  once(event: 'exit', listener: () => void): unknown
+  once(
+    event: 'exit',
+    listener: () => void
+  ): unknown
 }
 
 export interface HostedSession {
