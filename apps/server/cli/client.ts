@@ -116,8 +116,7 @@ async function readMessageInput({ source }: {
   return Buffer.concat(chunks).toString('utf8')
 }
 
-// KEEP: a job can outlive its folder, and the message it ends with must still arrive.
-function currentFolder(): string {
+function currentFolderOrHome(): string {
   try {
     return process.cwd()
   } catch (error) {
@@ -141,7 +140,7 @@ async function send({
 }): Promise<RunAnswer> {
   const body = JSON.stringify({
     argv,
-    cwd: currentFolder(),
+    cwd: currentFolderOrHome(),
     env: Object.fromEntries(IDENTITY.flatMap(name => process.env[name] === undefined ? [] : [
       [
         name,
