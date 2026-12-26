@@ -400,14 +400,21 @@ export async function fixRemote({
   }
 
   if (!before.remote.allowed) {
+    const {
+      settings,
+      revision,
+    } = readSettings()
     await saveSettings({
       titanId,
-      meta,
       patch: {
         allowedHosts: [
-          ...readSettings().settings.allowedHosts,
+          ...settings.allowedHosts,
           name,
         ],
+      },
+      meta: {
+        ...meta,
+        ifRevision: revision,
       },
     })
   }
