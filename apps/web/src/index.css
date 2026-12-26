@@ -614,7 +614,6 @@ kbd {
   --chat-ground: var(--color-background);
   @variant max-phone { --chat-ground: var(--color-surface); }
 }
-/* A card has its own edge, so its chat adds none and stands on the card's tint. */
 .task-chat {
   --chat-ground: color-mix(in srgb, var(--label-color, var(--color-card-label-base)) 5%, var(--color-surface));
   --chat-pad: 0px;
