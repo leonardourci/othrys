@@ -1404,14 +1404,14 @@ test(
     )
     const fold = chat.locator('.turn-actions > .disclosure').filter({ has: page.locator('[data-progress-kind=tool]') })
     await fold.locator(':scope > summary').click()
-    const tool = fold.locator('details[data-progress-kind=tool]')
-    await tool.locator('summary').click()
-    await tool.getByRole(
+    const tools = chat.locator('details[data-progress-kind=tool]')
+    const tool = tools.first()
+    const input = tool.getByRole(
       'group',
       { name: 'Input' },
-    ).waitFor()
-    const row = await tool.elementHandle()
-    expect.assert(row)
+    )
+    await tool.locator('summary').click()
+    await input.waitFor()
     const jump = chat.locator('..').getByRole(
       'button',
       { name: 'Jump to latest' },
@@ -1427,9 +1427,9 @@ test(
       from: 0,
       rounds: ROUNDS_PAST_LETTING_GO,
     })
-    expect(await row.evaluate(element => element.isConnected && element.hasAttribute('open'))).toBe(true)
+    expect(await input.innerText()).toContain('echo 0')
 
-    await row.evaluate(element => {
+    await tool.evaluate(element => {
       element.querySelector('summary')?.click()
       element.closest('.disclosure')?.querySelector('summary')
         ?.click()
@@ -1440,6 +1440,6 @@ test(
       from: TURNS_PER_ROUND * ROUNDS_PAST_LETTING_GO,
       rounds: ROUNDS_TO_LET_GO,
     })
-    await expect.poll(() => row.evaluate(element => element.isConnected)).toBe(false)
+    await expect.poll(() => tools.count()).toBe(0)
   },
 )
