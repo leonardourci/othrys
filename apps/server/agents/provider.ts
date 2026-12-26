@@ -1,5 +1,6 @@
 import type { SourceNote } from '#tasks/model.ts'
 import type { ChildProcess } from 'node:child_process'
+import type { EventEmitter } from 'node:events'
 import type { Stats } from 'node:fs'
 import type { HelperUsageTotal } from '#routine-helper/state.ts'
 import type { AgentRef, AgentSettings } from '#workers/model.ts'
@@ -117,7 +118,6 @@ export type HostedInput = {
   text: string
   images: HostedImage[]
   ownerMessageId?: string
-  // What Othrys tells the agent before this input, such as the open work.
   context?: string
   // What Othrys keeps with this input; an Othrys that takes the session over gets it back.
   note?: unknown
@@ -131,7 +131,6 @@ export type InputReceipt = {
   // When the harness took the input, by its own record; without it, the receipt's arrival is that moment.
   at?: string
   stopped?: true
-  // The refused input's context, which the next input carries.
   context?: string
 }
 export type NativeWork = {
@@ -223,10 +222,7 @@ export interface CommandAgent {
   models: string[]
 }
 
-// An agent's process as Othrys follows it, wherever it was started.
-export interface AgentProcess extends Pick<ChildProcess, 'pid' | 'exitCode' | 'signalCode'> {
-  once(event: 'exit', listener: () => void): unknown
-}
+export interface AgentProcess extends Pick<ChildProcess, 'pid' | 'exitCode' | 'signalCode'>, Pick<EventEmitter, 'once'> {}
 
 export interface HostedSession {
   toolsRevision?: string
@@ -331,10 +327,8 @@ export async function titanFastReaches({
   })
 }
 
-// Child is what a provider reports of each process it starts: its own child, or the process as Othrys follows it.
 export interface Provider<Child extends AgentProcess = ChildProcess> {
   compact?: true
-  // The harness takes a context with its inputs and the reminder at the end of a turn.
   asksOthrys?: true
   // KEEP: The provider catalog is independent of folder settings.
   models({

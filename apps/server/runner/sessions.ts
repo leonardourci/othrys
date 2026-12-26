@@ -26,7 +26,6 @@ interface HeldSession {
   ended?: FromRunner
 }
 
-// Asks for one input at a time, so Othrys keeps every input the agent cannot take yet.
 function requestedInputs({ request }: { request(): void }) {
   let waiting: PromiseWithResolvers<HostedInput | undefined> | undefined
 
@@ -66,7 +65,6 @@ function requestedInputs({ request }: { request(): void }) {
   }
 }
 
-// The runner's side of the link: it holds the agents' sessions and knows nothing of tasks or Titans.
 export function runnerSessions({
   providers,
   send,
@@ -192,7 +190,7 @@ export function runnerSessions({
         pid: child.pid,
       },
     })
-    // Codex closes its output before its process ends.
+    // KEEP: Codex closes its output before its process ends.
     child.stdout?.once(
       'end',
       ending,

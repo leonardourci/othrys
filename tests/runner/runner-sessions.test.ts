@@ -1,5 +1,4 @@
 // Runs for: apps/server/runner, apps/server/agents
-// Holds: a session that lives in the runner, driven from Othrys's side of the link.
 import { expect, onTestFinished, test } from 'vitest'
 import { agentSession, type AgentDriver, type AgentEnd } from '#agents/agent-session.ts'
 import { claudeProvider } from '#agents/claude.ts'
@@ -29,8 +28,16 @@ async function openSession({ send }: { send: AgentDriver['send'] }) {
     open: async () => agentSession({
       driver: {
         id: 'in-the-runner',
-        send: async options => await Promise.race([
-          send(options),
+        send: async ({
+          accepted,
+          emit,
+          ...rest
+        }) => await Promise.race([
+          send({
+            accepted,
+            emit,
+            ...rest,
+          }),
           new Promise<AgentEnd>(resolve => {
             stops.add(({ end }) => resolve(end))
           }),
@@ -79,8 +86,8 @@ test(
     const stopping = Promise.withResolvers<void>()
 
     const input = async function* () {
-      // The Stop starts in the same turn of the event loop in which Othrys hands the message over.
-      queueMicrotask(() => queueMicrotask(() => void session.interrupt({ cancelQueued: true }).then(stopping.resolve)))
+      const stop = () => void session.interrupt({ cancelQueued: true }).then(stopping.resolve)
+      queueMicrotask(() => queueMicrotask(stop))
       yield message({
         id: 'stopped',
         text: 'Do not run this',
@@ -89,6 +96,7 @@ test(
     }
 
     const endings: string[] = []
+
     const read = async () => {
       for await (const event of session.run({ input: input() })) {
         if (typeof event === 'object' && event.type === 'input' && event.receipt.stopped) {
@@ -113,7 +121,10 @@ test(
   async () => {
     const words = Array.from(
       { length: 3000 },
-      (_, index) => `word${index} `,
+      (
+        _,
+        index,
+      ) => `word${index} `,
     )
     const session = await openSession({
       send: async ({
@@ -137,6 +148,7 @@ test(
         return { status: 'completed' }
       },
     })
+
     const once = async function* () {
       yield message({
         id: 'long',
@@ -144,10 +156,10 @@ test(
       })
       await new Promise(() => {})
     }
+
     const events: HostedEvent[] = []
 
     for await (const event of session.run({ input: once() })) {
-      // Othrys reads nothing more until the whole turn is over.
       await until({
         what: 'the turn to end',
         check: () => session.snapshot().outcome,

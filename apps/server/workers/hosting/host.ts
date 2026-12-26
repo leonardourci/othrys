@@ -26,6 +26,7 @@ import { pendingSteering, steeringHeld } from '#messages/steering.ts'
 import { createHostedHelper } from '#routine-helper/hosted-helper.ts'
 import { randomUUID } from 'node:crypto'
 import { delimiter } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { claudeProvider, type QueryFn } from '#agents/claude.ts'
 import { codexProvider, type SpawnCodex } from '#agents/codex.ts'
 import { commandAgentOf, commandProvider } from '#agents/command-provider.ts'
@@ -83,6 +84,8 @@ import { sessionCommand } from '#workers/session-seam.ts'
 import { createMessageQueue, holdCardQueue, holdMessageQueue, leftTitanQueue, queuedTitanMessages } from '#messages/queue/message-queue.service.ts'
 
 export type { QueryFn } from '#agents/claude.ts'
+
+const CLOSED_SESSION_READ_MS = 5000
 
 // After a failed start Othrys tries again after each of these waits, then every last one, until a start works.
 const RETRY_MS = [
@@ -752,7 +755,7 @@ export function createHost({
                 })
               }
             } catch (error) {
-              // Without a record nothing could stop this agent later, so it does not run.
+              // KEEP: Without a record nothing could stop this agent later, so it does not run.
               untracked.abort()
               log({
                 level: 'error',
@@ -1824,6 +1827,18 @@ export function createHost({
           }).stop({ task })
         }
       }
+
+      // KEEP: Until a closed session is read to its end, a message its agent took still looks undelivered.
+      await Promise.race([
+        Promise.all(entries.map(([
+          , entry,
+        ]) => entry.consumed)),
+        delay(
+          CLOSED_SESSION_READ_MS,
+          undefined,
+          { ref: false },
+        ),
+      ])
 
       return { released: entries.length }
     },

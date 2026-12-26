@@ -46,7 +46,6 @@ export interface FrameError {
   code?: string
 }
 
-// Othrys names each session when it opens it. `call` and `question` pair an answer with what asked for it.
 export type ToRunner = {
   type: 'open'
   call: string
@@ -67,7 +66,6 @@ export type ToRunner = {
   session: string
   turn: string
 } | {
-  // Answers one `next`; without an input there are no more.
   type: 'input'
   session: string
   input?: HostedInput
@@ -100,14 +98,12 @@ export type FromRunner = {
   value?: unknown
   error?: FrameError
 } | {
-  // The agent can take another input.
   type: 'next'
   session: string
 } | {
   type: 'event'
   session: string
   event: HostedEvent
-  // The session's work when the event was sent; streamed text leaves it out.
   work?: NativeWork
 } | {
   type: 'ended'
@@ -124,7 +120,6 @@ export type FromRunner = {
   process: string
   pid?: number
 } | {
-  // The process closed its output or exited although nobody asked it to stop.
   type: 'process-ending'
   session: string
   process: string

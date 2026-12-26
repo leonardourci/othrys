@@ -1337,7 +1337,6 @@ test(
       ],
     })
     const task = await titan.task({ key: 'resume-retry' })
-    const worker = await titan.agent({ cwd: folder })
     const saved = async () => (await titan.owner({
       args: [
         'task',
@@ -1348,12 +1347,12 @@ test(
     })).task
     await until({
       what: 'Othrys to know the worker\'s job',
-      check: async () => worker.received.length > 0 && JSON.stringify((await titan.owner({
+      check: async () => JSON.stringify(await titan.owner({
         args: [
           'debug',
           'health',
         ],
-      })).sessions).includes('pause-refusal-job'),
+      })).includes('pause-refusal-job'),
     })
     await titan.owner({
       args: [
