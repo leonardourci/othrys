@@ -640,9 +640,52 @@ async function firstCatchUp({ titanId }: { titanId: string }) {
     check: finished,
   })
 
+  const failWrite = async () => {
+    const dir = chatDir({ titanId })
+    const outputs = join(
+      dir,
+      'outputs',
+    )
+    const kept = `${outputs}-kept`
+    renameSync(
+      outputs,
+      kept,
+    )
+    writeFileSync(
+      outputs,
+      '',
+    )
+    await expect(appendChat({
+      dir,
+      entries: [],
+    })).rejects.toThrow()
+    rmSync(outputs)
+    renameSync(
+      kept,
+      outputs,
+    )
+  }
+
   return {
-    logPath,
     finished,
+    async cutOffAfterFirstLine() {
+      await failWrite()
+      const [
+        first,
+        second,
+      ] = readFileSync(
+        logPath,
+        'utf8',
+      ).split('\n')
+      writeFileSync(
+        logPath,
+        `${first}\n${second.slice(
+          0,
+          20,
+        )}`,
+      )
+      rmSync(recoveredPath)
+    },
     forgetRecovery: () => rmSync(recoveredPath),
     forgetLog() {
       rmSync(
@@ -706,23 +749,7 @@ test(
 
     await othrys.restart({
       restored: titan,
-      whileStopped: () => {
-        const [
-          first,
-          second,
-        ] = readFileSync(
-          catchUp.logPath,
-          'utf8',
-        ).split('\n')
-        writeFileSync(
-          catchUp.logPath,
-          `${first}\n${second.slice(
-            0,
-            20,
-          )}`,
-        )
-        catchUp.forgetRecovery()
-      },
+      whileStopped: catchUp.cutOffAfterFirstLine,
     })
     await until({
       what: 'the cut-off log to be completed',
