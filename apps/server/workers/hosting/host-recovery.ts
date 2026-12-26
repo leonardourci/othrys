@@ -13,6 +13,10 @@ import type { Writer } from '#store/writer.ts'
 import { decideSessionFacts, staleChildSessions } from '#workers/session-facts.ts'
 import { titanDelivery, titanEvent, othrysRunsTitan } from '#titan/titan.ts'
 import { undeliveredMessagesSince } from '#messages/chat-queue.ts'
+import { heldByCompaction, titanInputDispatched } from '#messages/received.ts'
+import { activeCompaction } from '#agents/compaction/state.ts'
+import { sessionId } from '#workers/session-attachments.ts'
+import type { createTakeOver } from '#workers/take-over.ts'
 import type { TitanMessage } from '#titan/model.ts'
 import { ownerActor } from '#titan/actors.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
@@ -47,6 +51,8 @@ export function createHostRecovery({
   note,
   closeCutTurn,
   resumeCutTurn,
+  takenOver,
+  directReply,
   endOperation,
   send,
   helper,
@@ -62,6 +68,8 @@ export function createHostRecovery({
   at(): string
   write<T>({ fn }: { fn: ({ writer }: { writer: Writer }) => T }): Promise<T>
   note({ fn }: { fn: ({ writer }: { writer: Writer }) => void }): Promise<void>
+  takenOver: ReturnType<typeof createTakeOver>
+  directReply: ReturnType<typeof createHostedDelivery>['directReply']
   endOperation: ReturnType<typeof createTitanOperations>['endOperation']
   send: ReturnType<typeof createHostedDelivery>['send']
   helper: ReturnType<typeof createRoutineHelper>
@@ -132,7 +140,8 @@ export function createHostRecovery({
     for (const task of notice.tasks) {
       const card = loadTitan({ titanId }).state.cards[task]
 
-      if (!card || !liveTask({ card }) || closedTask({ card }) || card.agent?.host !== 'othrys') {
+      if (!card || !liveTask({ card }) || closedTask({ card }) || card.agent?.host !== 'othrys'
+        || live.has(sessionId({ agent: card.agent }))) {
         continue
       }
 
@@ -159,6 +168,61 @@ export function createHostRecovery({
       clearTitanRestartNotice({
         titanId,
         at: notice.at,
+      })
+    }
+  }
+
+  // Messages the last Othrys saved as sent to Titan's agent, which goes on and never got them.
+  const handOverAgain = async () => {
+    const state = loadTitan({ titanId }).state
+    const agent = state.cards[TITAN_CARD]?.agent
+    const missing = (state.titanMessages ?? []).filter(message => agent !== undefined && !message.toOwner
+      && ownerActor({ actor: message.actor }) && !message.received && !message.stopped && !message.failure
+      && !message.queued && !message.quotaWaiting && titanInputDispatched({
+      state,
+      message,
+    }) && !heldByCompaction({ state }).has(message.id) && takenOver.has({
+      session: sessionId({ agent }),
+      input: message.id,
+    }) === false)
+
+    if (!missing.length) {
+      return
+    }
+
+    await write({
+      fn: ({ writer }) => {
+        for (const message of missing) {
+          applyDecision({
+            writer,
+            decision: titanEvent({
+              state: writer.state,
+              cardId: TITAN_CARD,
+              meta: {
+                at: at(),
+                actor: 'othrys',
+              },
+              change: {
+                type: 'titan.input',
+                data: {
+                  message: message.id,
+                  state: 'retrying',
+                },
+              },
+            }),
+          })
+        }
+      },
+    })
+
+    for (const message of missing) {
+      background({
+        name: 'Titan message handed over again',
+        run: () => host().titan({
+          id: message.id,
+          text: titanDelivery({ message }),
+          actor: message.actor,
+        }),
       })
     }
   }
@@ -206,7 +270,11 @@ export function createHostRecovery({
         })
       },
     })
-    await restoreSessionActivity({ titanId })
+    await takenOver.takeOver()
+    await restoreSessionActivity({
+      titanId,
+      live,
+    })
     // A session whose earlier processes could not be stopped is left interrupted rather than run twice.
     fenced = false
     fenced = await children.sweep()
@@ -262,9 +330,11 @@ export function createHostRecovery({
       },
     })
 
-    const cut = loadTitan({ titanId }).state.titanOperation
+    const { titanOperation: cut, cards } = loadTitan({ titanId }).state
+    const compacting = activeCompaction({ card: cards[TITAN_CARD] })
+    const compactsOn = cut?.kind === 'compaction' && compacting !== undefined && live.has(compacting.session)
 
-    if (cut) {
+    if (cut && !compactsOn) {
       endOperation({
         id: cut.id,
         error: `Othrys restarted during the ${cut.kind}`,
@@ -305,8 +375,16 @@ export function createHostRecovery({
         for (const session of Object.values(writer.state.sessions ?? {})) {
           const wasWorking = (session.sessionActivity ?? session.activity) === 'working'
 
-          if (session.agent.host !== 'othrys' || live.has(session.id) || !wasWorking) {
+          const goesOn = live.has(session.id) && !takenOver.neverStarted({ session: session.id })
+
+          if (session.agent.host !== 'othrys' || goesOn || !wasWorking) {
             continue
+          }
+
+          const waiting = live.get(session.id)
+
+          if (waiting) {
+            waiting.activity = 'interrupted'
           }
 
           const cut = closeCutTurn({
@@ -441,6 +519,11 @@ export function createHostRecovery({
       }
     }
 
+    const neverHanded: {
+      card: string
+      inputId: string
+    }[] = []
+
     // A direct message handed to an agent the restart stopped may or may not have arrived; Othrys never sends it again by itself.
     await note({
       fn: ({ writer }) => {
@@ -458,6 +541,22 @@ export function createHostRecovery({
             // The card's agent is Othrys-hosted, so a reply still queued for it went the Othrys route.
             // A card send not yet handed to a session stays queued for its own reconcile.
             if (reply.state !== 'queued' || held.has(reply.id) || waitingCardInput({ reply })) {
+              continue
+            }
+
+            const reached = takenOver.has({
+              session: sessionId({ agent: card.agent }),
+              input: reply.id,
+            })
+
+            if (reached !== undefined) {
+              if (!reached) {
+                neverHanded.push({
+                  card: card.id,
+                  inputId: reply.id,
+                })
+              }
+
               continue
             }
 
@@ -484,6 +583,16 @@ export function createHostRecovery({
       },
     })
 
+    for (const reply of neverHanded) {
+      directReply({
+        ...reply,
+        state: 'failed',
+        backInLine: true,
+        detail: 'Othrys restarted before it handed this message over; nothing was delivered',
+      })
+    }
+
+    await handOverAgain()
     await helper.recover()
 
     const helperRecords = loadTitan({ titanId }).state.helper

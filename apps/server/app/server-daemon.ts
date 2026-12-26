@@ -407,7 +407,15 @@ export async function startServer({
     })
   }
 
-  const runner = readSettings().settings.agentsInRunner ? connectRunner() : undefined
+  const runner = connectRunner()
+  const usesRunner = readSettings().settings.agentsInRunner
+
+  if (usesRunner) {
+    await runner.find()
+  } else {
+    await runner.stop()
+  }
+
   const voice = createVoiceService(options.voice)
   runningVoice.service = voice
   const releaseRestarts = holdRestarts({ busy: voice.dictations.active })
@@ -1206,7 +1214,7 @@ export async function startServer({
         titansChanged,
         options: {
           ...options,
-          runner,
+          runner: usesRunner ? runner : undefined,
         },
       }).finally(() => opened())
     }
@@ -1621,6 +1629,12 @@ export async function startServer({
       runningVoice.service = undefined
     }
 
+
+    // Left first, so closing the Titans does not close their agents.
+    if (restarting) {
+      await runner.close({ restarting })
+    }
+
     const deadline = Date.now() + BACKGROUND_STOP_MS
     await waitForWork({
       work: {
@@ -1675,7 +1689,9 @@ export async function startServer({
         }
       }))
     } finally {
-      await runner?.close()
+      if (!restarting) {
+        await runner.close()
+      }
 
       for (const ws of wss.clients) {
         ws.terminate()
@@ -1834,6 +1850,7 @@ export async function startServer({
         await Promise.all([...startingTitans].map(id => mountDiscoveredTitan({ id })))
       }
 
+      await runner.closeUnclaimed()
       startup.finish({ status: 'ready' })
       startingTitans.clear()
       startOver.resolve()

@@ -9,6 +9,7 @@ import { refreshLine } from './refresh-line.ts'
 import { titanNotice } from './settings-notice.ts'
 import { carryConversation } from '#agents/provider-switch.ts'
 import { stopTitanInputs } from './stop-inputs.ts'
+import type { ShownWithInput } from '#messages/update-queue.ts'
 import type { MessageQueue } from '#messages/queue/message-queue.service.ts'
 import { titanDeliveryId } from '#messages/received.ts'
 import { heldForOwner, pendingWakeItems, wakeItemDue } from './wake-items.ts'
@@ -1191,11 +1192,13 @@ export function createTitanTurns({
           )
         }
 
-        for (const note of [
+        const shownNotes = [
           ...updates,
           ...asides.filter(note => !isUpdate({ note })),
           ...routine,
-        ]) {
+        ]
+
+        for (const note of shownNotes) {
           readContextNote({
             note,
             state: contextState,
@@ -1270,6 +1273,10 @@ export function createTitanTurns({
               id,
               agent: requestedAgent,
               carried: listed,
+              shown: {
+                notes: shownNotes.map(note => note.id),
+                batches: pendingBatches.map(batch => batch.id),
+              },
             },
           },
         })
@@ -1491,6 +1498,20 @@ export function createTitanTurns({
     }
   }
 
+  // Titan still reads these: an earlier Othrys showed them with an input its turn has.
+  const stillShown = ({
+    notes,
+    batches,
+  }: ShownWithInput) => {
+    for (const id of notes) {
+      contextPresented.add(id)
+    }
+
+    for (const id of batches) {
+      helperBatchesPresented.add(id)
+    }
+  }
+
   const recordInterruptedSessionEnd = () => background({
     name: 'Titan session end',
     run: async () => {
@@ -1536,6 +1557,7 @@ export function createTitanTurns({
     titanSession,
     titan,
     releaseHidden,
+    stillShown,
     startedByOwner,
     turnFinished,
     activityChanged: turnEnded,

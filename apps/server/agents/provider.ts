@@ -230,6 +230,8 @@ export interface AgentProcess extends Pick<ChildProcess, 'pid' | 'exitCode' | 's
 
 export interface HostedSession {
   toolsRevision?: string
+  // Its agent goes on while Othrys restarts.
+  outlivesOthrys?: true
   // How the agent's process ends, once its output or the process ended without Othrys asking.
   processEnd?(): Promise<ProcessEnd> | undefined
   id: string
