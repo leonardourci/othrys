@@ -15,24 +15,22 @@ import type { OthrysLookup } from './othrys-action.ts'
 import { progressRows } from './progress-rows.ts'
 import { ProgressTrace } from './trace-row.tsx'
 
-// A running turn's progress moves from after Titan's latest message to before its reply; an open fold stays open.
+// A running turn's progress moves on to each newest step; an open fold stays open.
 const OPENED_PROGRESS = new Set<string>()
 
 const rememberOpen = ({
-  id,
+  notes,
   open,
 }: {
-  id?: string
+  notes: ThreadEntry[]
   open: boolean
 }) => {
-  if (id === undefined) {
-    return
-  }
-
-  if (open) {
-    OPENED_PROGRESS.add(id)
-  } else {
-    OPENED_PROGRESS.delete(id)
+  for (const { id } of notes) {
+    if (open) {
+      OPENED_PROGRESS.add(id)
+    } else {
+      OPENED_PROGRESS.delete(id)
+    }
   }
 }
 
@@ -50,7 +48,6 @@ export function TurnActionsFold({
   thinkingDetails?: boolean
 }) {
   const rows = progressRows({ notes: fold.notes })
-  const opened = fold.notes[0]?.id
 
   if (!rows.length && !fold.tasks.length) {
     return null
@@ -76,9 +73,9 @@ export function TurnActionsFold({
     <div className="turn-actions mx-0 mt-0.5 mb-3 text-meta text-muted [&>.disclosure:focus-within>summary>.disclosure-chevron]:opacity-100 [&>.disclosure>.disclosure-body]:px-0 [&>.disclosure>.disclosure-body]:pt-2.5 [&>.disclosure>.disclosure-body]:pb-0 [&>.disclosure>summary]:justify-start [&>.disclosure>summary]:gap-1.25 [&>.disclosure>summary]:p-0 [&>.disclosure>summary]:text-inherit-size [&>.disclosure>summary>.disclosure-chevron]:ml-0 [&>.disclosure>summary>.disclosure-chevron]:transition-opacity [&>.disclosure>summary>.disclosure-chevron]:duration-base [&>.disclosure>summary>.disclosure-chevron]:ease-ui [&>.disclosure[open]>summary>.disclosure-chevron]:opacity-100 [@media(hover:hover)]:[&>.disclosure:hover>summary>.disclosure-chevron]:opacity-100 [@media(hover:hover)]:[&>.disclosure>summary>.disclosure-chevron]:opacity-0">
       <Disclosure
         title={label}
-        open={opened !== undefined && OPENED_PROGRESS.has(opened)}
+        open={fold.notes.some(({ id }) => OPENED_PROGRESS.has(id))}
         onToggle={({ open }) => rememberOpen({
-          id: opened,
+          notes: fold.notes,
           open,
         })}
       >
