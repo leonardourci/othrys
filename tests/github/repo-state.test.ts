@@ -1,9 +1,10 @@
 // Runs for: apps/server/agents, apps/server/github, apps/server/hooks, apps/server/setup/integrations-cli.ts
 import { fakeGithubTools } from '../setup/github.ts'
-import { execFileSync } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { promisify } from 'node:util'
 import { beforeAll, expect, test } from 'vitest'
 import { writeRecord } from '../setup/fixtures/write-record.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
@@ -18,11 +19,14 @@ const hookGithub = join(
   tmpdir(),
   'hook-github',
 )
-const CONTEXT = join(
+const DIST = join(
   import.meta.dirname,
   '..',
   '..',
   'dist',
+)
+const CONTEXT = join(
+  DIST,
   'setup',
   'hook-context.js',
 )
@@ -343,7 +347,7 @@ test(
     })
     answerWith({ issue: 'Receipt is cut off' })
     const titan = await othrys.titan()
-    await createProject({
+    const repo = await createProject({
       titan,
       name: 'kiosk',
       landing: 'pr',
@@ -424,6 +428,30 @@ test(
         'nowhere',
       ],
     })).error).toContain('no project named nowhere')
+
+    const fromTerminalIn = ({ cwd }: { cwd: string }) => promisify(execFile)(
+      process.execPath,
+      [
+        join(
+          DIST,
+          'cli',
+          'othrys.js',
+        ),
+        'github',
+        '--titan',
+        titan.id,
+        '--json',
+      ],
+      {
+        cwd,
+        env: process.env,
+      },
+    )
+    expect(JSON.parse((await fromTerminalIn({ cwd: repo })).stdout)).toMatchObject({
+      project: 'kiosk',
+      repositories: [listed({ issue: 'Receipt is blank' })],
+    })
+    await expect(fromTerminalIn({ cwd: tmpdir() })).rejects.toMatchObject({ stderr: expect.stringContaining('no project to look up') })
 
     await titan.owner({
       args: [
