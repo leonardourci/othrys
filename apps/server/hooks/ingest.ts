@@ -138,6 +138,11 @@ function ingest({
     if (session && session.agent.host === 'othrys') {
       card = {
         ...card,
+        // KEEP: a pull request opened from another worktree does not move the session there.
+        agent: {
+          ...o.card.agent as AgentRef,
+          cwd: session.agent.cwd,
+        },
         activity: undefined,
         settings: observedSettings({
           agent: session.agent,

@@ -113,10 +113,13 @@ export function slots({
     ))
 }
 
+export const copyReleased = ({ copy }: { copy: TaskCopy }): boolean =>
+  copy.state === 'removed' || copy.reason?.startsWith(RELEASED_COPY_KEPT) === true
+
 export function ranInReleasedCopy({ card }: { card: Card }): boolean {
   const copy = card.copy
 
-  if (!copy || (copy.state !== 'removed' && !copy.reason?.startsWith(RELEASED_COPY_KEPT))) {
+  if (!copy || !copyReleased({ copy })) {
     return false
   }
 
