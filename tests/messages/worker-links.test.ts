@@ -107,10 +107,9 @@ test(
     expect((await titan.task({ key })).latest).toBe('the review of the plan')
     const { events } = await titan.owner({
       args: [
-        'history',
+        'task',
+        'updates',
         id,
-        '--limit',
-        '100',
       ],
     }) as {
       events: {
