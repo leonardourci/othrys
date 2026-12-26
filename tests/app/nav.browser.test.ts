@@ -380,6 +380,10 @@ test(
     await titanChips.waitFor()
     await page.setViewportSize(WIDE)
     await titanChips.waitFor()
+    await page.mouse.move(
+      600,
+      500,
+    )
     await page.keyboard.press('ControlOrMeta+s')
     await bar.waitFor({ state: 'detached' })
     await page.setViewportSize(PHONE)
