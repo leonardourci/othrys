@@ -153,9 +153,12 @@ test(
   },
 )
 
-test(
-  'Titan hears without delay that a worker cannot be woken when no folder is left',
-  async () => {
+test.each([
+  { question: 'no question is open' },
+  { question: 'a question to the owner is open' },
+])(
+  'Titan hears without delay that a worker cannot be woken when no folder is left and $question',
+  async ({ question }) => {
     const titan = await othrys.titan()
     const main = await titan.chat({ text: 'Watch the workers.' })
     const {
@@ -163,6 +166,22 @@ test(
       worker,
     } = await titan.startTask({ key: 'no-folder' })
     await closed({ worker })
+
+    if (question === 'a question to the owner is open') {
+      await titan.owner({
+        args: [
+          'send',
+          '--task',
+          'no-folder',
+          '--to-owner',
+          '--actor',
+          'titan',
+          '--text',
+          'Which sample comes first?',
+        ],
+      })
+    }
+
     rmSync(
       folder,
       { recursive: true },

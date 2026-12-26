@@ -9,7 +9,11 @@ import { stallClock } from '../setup/stall-clock.ts'
 import { workerLine, prepareWorkerLogFile } from '../setup/worker-log.ts'
 import { loadTitan } from '#store/store.ts'
 import { readEvents } from '#store/event-log.ts'
+import { applyDecision } from '#store/decision.ts'
+import { withWriter } from '#store/writer.ts'
+import { decideReply } from '#messages/reply-rules.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
+import { titanEvent } from '#titan/titan.ts'
 import { readyForReview, type Link } from '#tasks/delivery/model.ts'
 import { pullRequestStatus } from '#github/pull-request.ts'
 import { createProject } from '../setup/projects.ts'
@@ -231,6 +235,11 @@ test(
       await until({
         what: 'the worker to stop',
         check: () => worker.answered === 1,
+      })
+      await workerLine({
+        titan,
+        key: id,
+        line: 'waiting: The next sample until 2099-01-01T00:00:00Z',
       })
       await titan.owner({
         args: [
@@ -1620,6 +1629,215 @@ test(
         text: alarm,
       }) > 0,
     })
+  },
+)
+
+const askOwner = ({
+  titan,
+  task,
+}: {
+  titan: Titan
+  task: string
+}) => titan.owner({
+  args: [
+    'send',
+    '--task',
+    task,
+    '--to-owner',
+    '--actor',
+    'titan',
+    '--text',
+    'Which sample comes first?',
+  ],
+})
+
+const openQuestion = ({
+  titan,
+  task,
+}: {
+  titan: Titan
+  task: string
+}) => loadTitan({ titanId: titan.id }).state.cards[task]?.needsYou?.text
+
+test(
+  'a worker that stops without a final line wakes Titan while a question to the owner is open',
+  async () => {
+    const {
+      titan,
+      main,
+    } = await watchedTitan()
+    stallClockOffsetMs = -10 * MINUTE
+    const { worker } = await titan.startTask({ key: 'stopped-beside-question' })
+    const { id } = await titan.task({ key: 'stopped-beside-question' })
+    await until({
+      what: 'the worker to stop',
+      check: () => worker.answered === 1,
+    })
+    await askOwner({
+      titan,
+      task: id,
+    })
+    stallClockOffsetMs = 2 * STALL_MS
+    await until({
+      what: 'the stopped worker to wake Titan',
+      check: () => main.received.some(text => text.includes(`(othrys-task:${id}) stopped:`)),
+    })
+    expect(openQuestion({
+      titan,
+      task: id,
+    })).toBe('Which sample comes first?')
+  },
+)
+
+test(
+  'a worker that hangs in the middle of a turn wakes Titan while a question to the owner is open',
+  async () => {
+    const {
+      titan,
+      main,
+    } = await watchedTitan()
+    stallClockOffsetMs = -10 * MINUTE
+    const {
+      task,
+      quiet,
+    } = await startHeld({
+      titan,
+      key: 'hung-beside-question',
+    })
+    await askOwner({
+      titan,
+      task,
+    })
+    stallClockOffsetMs = 2 * STALL_MS
+    await until({
+      what: 'the hung worker to wake Titan',
+      check: () => main.received.some(text => text.includes(quiet)),
+    })
+    expect(openQuestion({
+      titan,
+      task,
+    })).toBe('Which sample comes first?')
+  },
+)
+
+test(
+  'a refused turn wakes Titan while a question to the owner is open',
+  async () => {
+    const {
+      titan,
+      main,
+    } = await watchedTitan()
+    await createTask({
+      titan,
+      key: 'refused-beside-question',
+    })
+    const { id } = await titan.task({ key: 'refused-beside-question' })
+    await askOwner({
+      titan,
+      task: id,
+    })
+    othrys.codex.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Brief for refused-beside-question'),
+      refuse: true,
+      refusalReason: 'Synthetic harness refusal',
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        id,
+        '--harness',
+        'codex',
+      ],
+    })
+    await until({
+      what: 'the refused turn to wake Titan',
+      check: () => main.received.some(text => text.includes(`(othrys-task:${id}) stopped: the harness refused the turn`)),
+    })
+    expect(openQuestion({
+      titan,
+      task: id,
+    })).toBe('Which sample comes first?')
+  },
+)
+
+test(
+  'a message a worker never confirmed wakes Titan while a question to the owner is open',
+  async () => {
+    const {
+      titan,
+      main,
+    } = await watchedTitan()
+    await createTask({
+      titan,
+      key: 'unconfirmed-beside-question',
+    })
+    const { id } = await titan.task({ key: 'unconfirmed-beside-question' })
+    await askOwner({
+      titan,
+      task: id,
+    })
+    const reply = 'synthetic-unconfirmed'
+    await withWriter({
+      titanId: titan.id,
+      fn: ({ writer }) => {
+        applyDecision({
+          writer,
+          decision: decideReply({
+            state: writer.state,
+            ref: id,
+            data: {
+              reply,
+              route: 'command',
+              state: 'delivery_unknown',
+              text: 'Synthetic instruction',
+            },
+            meta: {
+              at: '2026-01-05T10:00:00.000Z',
+              actor: 'othrys',
+            },
+          }),
+        })
+        applyDecision({
+          writer,
+          decision: titanEvent({
+            state: writer.state,
+            cardId: TITAN_CARD,
+            meta: {
+              at: '2026-01-05T10:00:00.000Z',
+              actor: 'othrys',
+            },
+            change: {
+              type: 'titan.wakes-observed',
+              data: {
+                checked: [id],
+                items: [
+                  {
+                    card: id,
+                    episode: `unconfirmed:${id}:${reply}`,
+                    reason: {
+                      card: id,
+                      kind: 'not confirmed',
+                      detail: 'the message "Synthetic instruction" never showed up',
+                    },
+                    checkOnce: false,
+                  },
+                ],
+              },
+            },
+          }),
+        })
+      },
+    })
+    await until({
+      what: 'the unconfirmed message to wake Titan',
+      check: () => main.received.some(text => text.includes(`(othrys-task:${id}) not confirmed:`)),
+    })
+    expect(openQuestion({
+      titan,
+      task: id,
+    })).toBe('Which sample comes first?')
   },
 )
 
