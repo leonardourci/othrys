@@ -162,6 +162,7 @@ export function RanRows({
   loadMore,
   loadAll,
   running,
+  pinned,
   pale,
   at,
   range,
@@ -171,6 +172,7 @@ export function RanRows({
   loadMore(): void
   loadAll({ wanted }: { wanted: boolean }): void
   running: ShownRow[]
+  pinned: boolean
   pale: boolean
   at: number
   range: RangeId
@@ -200,21 +202,26 @@ export function RanRows({
   const runningNow = new Set(running)
   const search = useListSearch()
   const searching = search.query.trim() !== ''
-  const waits = searching && hasMore
+  const wanted = searching || pinned
+  const waits = wanted && hasMore
   useEffect(
     () => {
-      loadAll({ wanted: searching })
+      loadAll({ wanted })
 
       return () => loadAll({ wanted: false })
     },
     [
       loadAll,
-      searching,
+      wanted,
     ],
   )
   const prepared = useMemo(
-    () => rows.map(item => prepareRow({ item })),
-    [rows],
+    () => (pinned ? running : rows).map(item => prepareRow({ item })),
+    [
+      rows,
+      pinned,
+      running,
+    ],
   )
   const found = useMemo(
     () => filterRows({

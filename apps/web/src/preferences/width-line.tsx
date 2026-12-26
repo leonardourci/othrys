@@ -1,10 +1,10 @@
 import type { ViewPreferences } from '#preferences/model.ts'
 import { VIEW_SIZE_LIMITS } from '#preferences/view.ts'
-import { Resize, type PanelWidths } from '#web-shared/ui/resize.tsx'
+import { Resize, type PanelEdge, type PanelSize } from '#web-shared/ui/resize.tsx'
 
 const px = ({ value }: { value: string }) => parseFloat(value)
 
-const panelWidths = ({ panel }: { panel: HTMLElement }): PanelWidths => {
+const panelWidths = ({ panel }: { panel: HTMLElement }): PanelSize => {
   const titan = panel.closest<HTMLElement>('.titan-workspace')!
   const rows = titan.querySelector<HTMLElement>('.titan-main')!
   const freeWindowWidth = innerWidth - titan.offsetWidth
@@ -21,14 +21,14 @@ const panelWidths = ({ panel }: { panel: HTMLElement }): PanelWidths => {
 export function WidthLine({
   label,
   field,
-  inside,
+  edge,
   view,
   save,
   preview,
 }: {
   label: string
   field: 'titanWidth' | 'rowsWidth'
-  inside?: boolean
+  edge?: PanelEdge
   view: ViewPreferences
   save({ patch }: { patch: Record<string, unknown> }): Promise<boolean>
   preview({ value }: { value: number | null }): void
@@ -36,7 +36,7 @@ export function WidthLine({
   return (
     <Resize
       label={label}
-      inside={inside}
+      edge={edge}
       value={view[field]}
       min={VIEW_SIZE_LIMITS[field].min}
       measure={panelWidths}

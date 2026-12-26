@@ -1,12 +1,12 @@
 import { useMemo, useSyncExternalStore } from 'react'
 
 const PRESENTATION_KEY = 'othrys:task-presentation'
-const CHAT_ONLY_CHANGED = 'othrys:task-chat-only-changed'
+const PRESENTATION_CHANGED = 'othrys:task-presentation-changed'
 
 // eslint-disable-next-line othrys/object-params -- React owns the subscription callback signature.
-const subscribeChatOnly = (changed: () => void) => {
+const subscribePresentation = (changed: () => void) => {
   addEventListener(
-    CHAT_ONLY_CHANGED,
+    PRESENTATION_CHANGED,
     changed,
   )
   addEventListener(
@@ -16,7 +16,7 @@ const subscribeChatOnly = (changed: () => void) => {
 
   return () => {
     removeEventListener(
-      CHAT_ONLY_CHANGED,
+      PRESENTATION_CHANGED,
       changed,
     )
     removeEventListener(
@@ -28,6 +28,8 @@ const subscribeChatOnly = (changed: () => void) => {
 
 interface TaskPresentation {
   chatOnly?: boolean
+  cardWidth?: number
+  summaryHeight?: number
 }
 
 function readPresentation() {
@@ -40,7 +42,7 @@ function readPresentation() {
 
 function useTaskPresentation() {
   const snapshot = useSyncExternalStore(
-    subscribeChatOnly,
+    subscribePresentation,
     readPresentation,
   )
   const preferences = useMemo(
@@ -67,7 +69,7 @@ function useTaskPresentation() {
         )
       } catch { /* The current page remains usable when browser storage is blocked. */ }
 
-      dispatchEvent(new Event(CHAT_ONLY_CHANGED))
+      dispatchEvent(new Event(PRESENTATION_CHANGED))
     },
   }
 }
@@ -82,5 +84,18 @@ export function useTaskChatOnly() {
   return {
     chatOnly,
     toggleChatOnly: () => change({ patch: { chatOnly: !chatOnly } }),
+  }
+}
+
+export function useCardSize({ field }: { field: 'cardWidth' | 'summaryHeight' }) {
+  const {
+    preferences,
+    change,
+  } = useTaskPresentation()
+  const saved: unknown = preferences[field]
+
+  return {
+    saved: typeof saved === 'number' ? saved : undefined,
+    save: ({ value }: { value?: number }) => change({ patch: { [field]: value } }),
   }
 }
