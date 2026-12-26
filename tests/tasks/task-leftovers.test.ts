@@ -902,6 +902,12 @@ test(
       ...left,
       ...moved,
     ].sort())
+    const line = await until({
+      what: 'the cleanup to be logged',
+      check: async () => (await cleanupLines({ task: id })).at(-1),
+    })
+    expect(line.status).toContain('drafts: it has uncommitted changes')
+    expect(line.status).not.toContain('android/build')
     expect(git({
       cwd: titan.folder({ name: 'cleaned' }),
       args: [
