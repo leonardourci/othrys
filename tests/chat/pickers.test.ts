@@ -343,7 +343,7 @@ test(
     })
     const copy = realpathSync(agent.folder as string)
     expect(basename(dirname(copy))).toBe('copies')
-    const response = await fetch(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/folders?path=`)
+    const response = await fetch(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/folders?path=${encodeURIComponent('/')}`)
     const { recent } = await response.json() as { recent: { path: string }[] }
     const paths = recent.map(({ path }) => path)
     expect(paths).toContain(realpathSync(folder))

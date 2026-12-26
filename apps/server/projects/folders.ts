@@ -151,18 +151,20 @@ export async function listFolders({
   }
 
   const recent: FolderEntry[] = []
-  // Titan's own agent folders and the working copies live under Othrys's home; they are never a project to add.
-  const othrysFolders = await Promise.all([
-    titansDir(),
-    ...withFiles ? [] : [copiesDir()],
-  ].map(path => realpath(path).catch(() => path)))
+  const neverAProject = [titansDir()]
+
+  if (!withFiles) {
+    neverAProject.push(copiesDir())
+  }
+
+  const neverAProjectFolders = await Promise.all(neverAProject.map(path => realpath(path).catch(() => path)))
 
   for (const cwd of candidates) {
     try {
       const path = await realpath(cwd)
-      const belongsToOthrys = othrysFolders.some(folder => path.startsWith(`${folder}${sep}`))
+      const inNeverAProject = neverAProjectFolders.some(folder => path.startsWith(`${folder}${sep}`))
 
-      if (!belongsToOthrys && (await stat(path)).isDirectory()) {
+      if (!inNeverAProject && (await stat(path)).isDirectory()) {
         recent.push(folderEntry({ path }))
       }
     } catch { /* Old working folders can have disappeared. */ }
