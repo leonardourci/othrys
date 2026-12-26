@@ -479,6 +479,7 @@ test(
       const firstNotes = first.thread.entries.flatMap(entry => noteName({ text: entry.text }) ?? [])
       expect(Buffer.byteLength(JSON.stringify(first.thread))).toBeLessThan(512 * 1024)
       expect(firstNotes.at(-1)).toBe(`note ${TURN_NOTES}`)
+      expect(noteName({ text: first.thread.entries.at(-1)!.text })).toBe(`note ${TURN_NOTES}`)
       expect(firstNotes).not.toContain('note 1')
       expect(noteName({ text: first.thread.entries[0]!.text })).toBe(firstNotes[0])
       let older = first.thread.older
