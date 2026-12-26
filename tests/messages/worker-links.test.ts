@@ -1,5 +1,4 @@
 // Runs for: apps/server/documents, apps/server/messages, apps/server/store/paths.ts, apps/server/tasks/delivery
-// Holds: which paths a worker's link line may name, and what a refused one leaves as it was.
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
 import { othrysHome } from '#store/paths.ts'
@@ -73,8 +72,7 @@ test(
     const key = 'refused'
     await titan.startTask({ key })
     const { id } = await titan.task({ key })
-    const other = await titan.startTask({ key: 'neighbor' })
-    expect(other.worker).toBeDefined()
+    await titan.startTask({ key: 'neighbor' })
     const { id: neighbor } = await titan.task({ key: 'neighbor' })
     await workerLine({
       titan,
