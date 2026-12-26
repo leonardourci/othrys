@@ -8,7 +8,7 @@ Nothing.
 
 ## Fixed
 
-- **A finished job wakes its agent.** An agent no longer sleeps on when a long job it left running in tmux ends.
+- **A finished job wakes its agent.** An agent no longer sleeps on when a long job it left running in tmux ends, even when the job's folder is gone.
 
 ## Upgrade notes
 
