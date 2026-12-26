@@ -8,6 +8,7 @@ import { REFUSED_ALARM_PREFIX, type Card, type WorkerLine } from '#tasks/model.t
 import type { TitanState } from '#store/model.ts'
 import { TITAN_CARD } from './identity.ts'
 import { sessionId } from '#workers/session-attachments.ts'
+import { sessionFolder } from '#workers/session-folder.ts'
 import { hostedTitan } from './titan.ts'
 import { background } from '#app/background.ts'
 import { loadTitan } from '#store/store.ts'
@@ -222,6 +223,18 @@ export function createStallChecks({
         },
       ]
     })
+
+    if (!live.has(sessionId({ agent: card.agent })) && !sessionFolder({ card })) {
+      return [
+        ...pending,
+        {
+          id: `folder-gone:${card.id}:${card.agent.cwd}`,
+          card: card.id,
+          kind: 'stopped',
+          detail: `the folder of its session, ${card.agent.cwd ?? 'never recorded'}, is gone, so no message reaches the worker. Make the folder again or start a fresh worker`,
+        },
+      ]
+    }
 
     return [
       ...pending,
