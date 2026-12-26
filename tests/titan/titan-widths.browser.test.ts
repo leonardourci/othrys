@@ -652,6 +652,8 @@ test(
     const boxOf = async ({ panel }: { panel: Locator }) => (await panel.boundingBox())!
     const lineAt = async () => Math.round((await boxOf({ panel: line })).y)
     const usual = await lineAt()
+    // The usual height is half the card, which can end between two pixels.
+    const lineMoved = async ({ by }: { by: number }) => Math.abs(await lineAt() - usual - by) <= 1
 
     await dragBy({
       page,
@@ -659,12 +661,12 @@ test(
       distance: 0,
       down: 80,
     })
-    expect(await lineAt()).toBe(usual + 80)
+    expect(await lineMoved({ by: 80 })).toBe(true)
     await page.reload()
     await line.waitFor()
     await until({
       what: 'the line where it was dragged after a reload',
-      check: async () => await lineAt() === usual + 80,
+      check: () => lineMoved({ by: 80 }),
     })
 
     await dragBy({
@@ -679,7 +681,7 @@ test(
     expect(composer.y + composer.height).toBeLessThan(whole.y + whole.height)
 
     await line.dblclick()
-    expect(await lineAt()).toBe(usual)
+    expect(await lineMoved({ by: 0 })).toBe(true)
     await line.press('ArrowUp')
     expect(await lineAt()).toBeLessThan(usual)
   },
