@@ -1,4 +1,4 @@
-// Runs for: apps/server/core
+// Runs for: apps/server/app, apps/server/connection, apps/server/store
 import { expect, test } from 'vitest'
 import { createSocketHistory } from '#connection/socket-history.ts'
 

@@ -1,4 +1,4 @@
-// Runs for: apps/server/core, apps/server/diagnostics
+// Runs for: apps/server/app, apps/server/connection, apps/server/diagnostics, apps/server/store
 import { closeNativeHomes } from '#store/native-home.ts'
 import { startServer } from '#app/server-daemon.ts'
 import { titanDir } from '#store/home-migration.ts'

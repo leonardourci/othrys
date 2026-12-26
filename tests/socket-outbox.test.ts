@@ -1,4 +1,4 @@
-// Runs for: apps/server/core
+// Runs for: apps/server/app, apps/server/connection, apps/server/store
 import { expect, test, vi } from 'vitest'
 import { createSocketOutbox } from '#connection/socket-outbox.ts'
 import type { ServerMessage } from '#connection/server-transport.ts'

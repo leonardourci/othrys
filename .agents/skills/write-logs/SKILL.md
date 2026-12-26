@@ -15,7 +15,7 @@ description: Add or change a diagnostic log line in the Othrys server, in the pa
 
 ## In the server
 
-- [ ] Call `log()` from `#core/diagnostics.ts` once, when the action ends, with `ms: performance.now() - started`.
+- [ ] Call `log()` from `#diagnostics/diagnostics.ts` once, when the action ends, with `ms: performance.now() - started`.
 - [ ] Name the operation `<area>.<what>` in lower case. Put what varies in `name`, from a small fixed set, so `debug performance` can group it.
 - [ ] Give the ids you have: `titanId`, `taskId`, `sessionId`, and a `correlationId` for an action with several lines. `requestId` is added for you.
 - [ ] For a failure, set `level: 'error'` and pass the caught value as `error`; use `level: 'warn'` when the work goes on. A retry passes the first failure's `operationId`. Never put the error's message in another field.

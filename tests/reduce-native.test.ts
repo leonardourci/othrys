@@ -1,4 +1,4 @@
-// Runs for: apps/server/core
+// Runs for: apps/server/app, apps/server/connection, apps/server/store
 import { draft, keysWhere } from '#store/draft.ts'
 import { expect, test } from 'vitest'
 import type { TitanEvent, TitanState } from '#store/model.ts'

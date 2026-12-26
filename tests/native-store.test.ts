@@ -1,4 +1,4 @@
-// Runs for: apps/server/core
+// Runs for: apps/server/app, apps/server/connection, apps/server/store
 // Holds: durable receipts, task folder moves, corrupt logs and read-only setup.
 import { taskFolder } from './setup/task-folder.ts'
 import { execFileSync } from 'node:child_process'

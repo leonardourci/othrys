@@ -387,7 +387,7 @@ test(
 
       writeFileSync(
         old,
-        `vi.useFakeTimers()\nconst started = Date.now()\nvi.\n  useFakeTimers\n  ()\nconst today = new Date()\n${mockOf({ path: '#store/store.ts' })}vi.mock('#tasks/cards.ts')\n`,
+        `vi.useFakeTimers()\nconst started = Date.now()\nvi.\n  useFakeTimers\n  ()\nconst today = new Date()\n${mockOf({ path: '#tasks/store.ts' })}vi.mock('#tasks/cards.ts')\n`,
       )
       writeFileSync(
         added,

@@ -1,4 +1,4 @@
-// Runs for: apps/server/cli/version.ts, apps/server/core, apps/server/upgrade
+// Runs for: apps/server/app, apps/server/cli/version.ts, apps/server/connection, apps/server/store, apps/server/upgrade
 import * as processIdentity from '#store/process-identity.ts'
 import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
@@ -224,7 +224,7 @@ test(
   async () => {
     const module = pathToFileURL(join(
       import.meta.dirname,
-      '../dist/core/server-state.js',
+      '../dist/app/server-state.js',
     )).href
     const holder = spawn(
       process.execPath,

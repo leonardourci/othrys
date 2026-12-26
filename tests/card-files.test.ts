@@ -1,4 +1,4 @@
-// Runs for: apps/server/core, apps/server/tasks
+// Runs for: apps/server/app, apps/server/connection, apps/server/store, apps/server/tasks
 import { taskFolder } from './setup/task-folder.ts'
 import { createHash } from 'node:crypto'
 import { appendFileSync, cpSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'

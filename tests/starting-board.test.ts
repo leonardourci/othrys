@@ -1,4 +1,4 @@
-// Runs for: apps/server/core, apps/web/src/app, apps/web/src/connection, apps/web/src/poleis/polis-bar.tsx, apps/web/src/poleis/polis-last-titan.ts, apps/web/src/poleis/polis-looks.tsx, apps/web/src/titan
+// Runs for: apps/server/app, apps/server/connection, apps/server/store, apps/web/src/app, apps/web/src/connection, apps/web/src/poleis/polis-bar.tsx, apps/web/src/poleis/polis-last-titan.ts, apps/web/src/poleis/polis-looks.tsx, apps/web/src/titan
 import { connect } from 'node:net'
 import { once } from 'node:events'
 import { listenWhileStarting } from '#connection/startup/http.ts'
