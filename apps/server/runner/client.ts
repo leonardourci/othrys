@@ -51,12 +51,10 @@ class RunnerProcess extends EventEmitter implements AgentProcess {
   }
 }
 
-// Othrys's side of the link: each session it opens lives in the runner and reads here like one of its own.
 export function runnerClient({ send }: { send({ frame }: { frame: ToRunner }): void }) {
   const calls = new Map<string, PromiseWithResolvers<unknown>>()
   const processes = new Map<string, RunnerProcess>()
   const sessions = new Map<string, {
-    main?: MainAnswers
     receive({ frame }: { frame: SessionFrame }): void
   }>()
 
@@ -217,7 +215,6 @@ export function runnerClient({ send }: { send({ frame }: { frame: ToRunner }): v
         close,
       )
 
-      // A session that runs reports its own end; one that never ran has nothing more to say.
       if (!running) {
         sessions.delete(session)
       }

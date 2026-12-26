@@ -1,5 +1,4 @@
 // Runs for: apps/server/runner, apps/server/agents
-// Holds: a session that lives in the runner, driven from Othrys's side of the link.
 import { expect, onTestFinished, test } from 'vitest'
 import { agentSession, type AgentDriver, type AgentEnd } from '#agents/agent-session.ts'
 import { claudeProvider } from '#agents/claude.ts'
@@ -79,7 +78,6 @@ test(
     const stopping = Promise.withResolvers<void>()
 
     const input = async function* () {
-      // The Stop starts in the same turn of the event loop in which Othrys hands the message over.
       queueMicrotask(() => queueMicrotask(() => void session.interrupt({ cancelQueued: true }).then(stopping.resolve)))
       yield message({
         id: 'stopped',
@@ -147,7 +145,6 @@ test(
     const events: HostedEvent[] = []
 
     for await (const event of session.run({ input: once() })) {
-      // Othrys reads nothing more until the whole turn is over.
       await until({
         what: 'the turn to end',
         check: () => session.snapshot().outcome,

@@ -1,6 +1,5 @@
 import type { HostedEvent } from '#agents/provider.ts'
 
-// Keeps every event until its one reader takes it; text that streams while the reader is busy joins into one event.
 export function eventStream() {
   const waiting: HostedEvent[] = []
   let wake = () => {}

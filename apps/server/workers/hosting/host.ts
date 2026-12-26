@@ -746,7 +746,7 @@ export function createHost({
                 })
               }
             } catch (error) {
-              // Without a record nothing could stop this agent later, so it does not run.
+              // KEEP: Without a record nothing could stop this agent later, so it does not run.
               untracked.abort()
               log({
                 level: 'error',
@@ -1786,7 +1786,7 @@ export function createHost({
         }
       }
 
-      // Until a closed session is read to its end, a message its agent took still looks undelivered.
+      // KEEP: Until a closed session is read to its end, a message its agent took still looks undelivered.
       await Promise.race([
         Promise.all(entries.map(([
           , entry,

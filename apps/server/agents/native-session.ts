@@ -519,7 +519,6 @@ export function nativeSession({ native }: { native: NativeSession }): HostedSess
         }
       }
 
-      // The owner catches failure and delivers it to the reader.
       pump().catch(error => finish({ error: error as Error }))
 
       return stream
