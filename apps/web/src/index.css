@@ -312,6 +312,8 @@
   padding-left: max(--spacing(3.5), env(titlebar-area-x, 0px));
   @variant max-phone { padding-left: max(--spacing(3.5), env(titlebar-area-x, 0px) - --spacing(5.5)); }
 }
+/* KEEP: a play state in the animation tokens would restyle the whole page each time the owner enters or leaves the window. */
+:root[data-window-away] :is([class*="animate-spin"], [class*="animate-titan-spin"], [class*="animate-reply-dot"], [class*="animate-spin"] > svg) { animation-play-state: paused; }
 /* The global switch and OS preference also cover third-party and inline animations. */
 :root[data-motion="off"] { --transition-duration-fast: var(--transition-duration-instant); --transition-duration-base: var(--transition-duration-instant); --transition-duration-slow: var(--transition-duration-instant); --transition-duration-ambient: var(--transition-duration-instant); --transition-duration-highlight: var(--transition-duration-instant); }
 :root[data-motion="off"] *, :root[data-motion="off"] *::before, :root[data-motion="off"] *::after { animation-duration: var(--transition-duration-instant)!important; animation-delay: var(--transition-duration-instant)!important; animation-iteration-count: 1!important; transition-duration: var(--transition-duration-instant)!important; transition-delay: var(--transition-duration-instant)!important; }
@@ -614,6 +616,14 @@ kbd {
   --chat-ground: var(--color-background);
   @variant max-phone { --chat-ground: var(--color-surface); }
 }
+.task-chat {
+  --chat-ground: color-mix(in srgb, var(--label-color, var(--color-card-label-base)) 5%, var(--color-surface));
+  --chat-pad: 0px;
+  --chat-inset: max(0px, calc((100% - var(--chat-max)) / 2));
+
+  margin-bottom: calc(--spacing(2.5) * -1);
+}
+.task-chat .chat-viewport { margin-inline: calc(var(--chat-scrollbar, 0px) * -1); }
 .composer-bar { --composer-control-h: var(--spacing-composer-control); }
 .messages { --message-gap: var(--chat-gap, var(--spacing-message-gap)); }
 .copy-host { position: fixed; left: -10000px; top: 0; white-space: pre-wrap; }

@@ -371,7 +371,7 @@ A server killed in between leaves each file in the copy, in the save or in `from
 
 ## Web UI
 
-Motion timing lives in `apps/web/src/shared/motion.ts` and the matching `@theme` tokens in `apps/web/src/index.css`; change `MOTION_MODE` to `off` for instant motion, and keep token values together when changing the timings.
+Motion timing lives in `apps/web/src/shared/motion.ts` and the matching `@theme` tokens in `apps/web/src/index.css`; change `MOTION_MODE` to `off` for instant motion, and keep token values together when changing the timings. Animations that never end stand still while the window is behind another one or not visible; add a new one to the `data-window-away` rule in `index.css`.
 
 Interface icons share `apps/web/src/shared/icons.tsx`: `Icon`, `hasIcon`, `ICON_SIZE` and `ICON_STROKE`. Use the size roles (`badge`, `inline`, `control`, `toolbar`, `heading`, `brand`) instead of pixel literals. Line glyphs use Tabler at a constant 1.5 screen-pixel stroke; identity and provider marks retain their licensed filled artwork. The registry and identity assets live in `apps/web/src/shared/ui/icons/`. All marks resist flex shrinking so adjacent text cannot change their size.
 
