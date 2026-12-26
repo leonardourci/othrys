@@ -111,7 +111,6 @@ export function normalizeWakeItems({ state }: { state: TitanState }): void {
   }
 }
 
-// Only what the stall checks notice joins the owner's next message; news on the card, such as a worker's reply, still wakes Titan.
 export function heldForOwner({
   state,
   note,
@@ -120,8 +119,9 @@ export function heldForOwner({
   note: ContextNote
 }): boolean {
   const card = note.task && state.cards[note.task]
+  const noticedByStallCheck = !!note.episode
 
-  return !!note.episode && !!card && waitingOnOwner({card})
+  return noticedByStallCheck && !!card && waitingOnOwner({card})
 }
 
 export function pendingWakeItems({state}: {state: TitanState}): ContextNote[] {
