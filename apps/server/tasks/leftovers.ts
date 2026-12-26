@@ -43,7 +43,7 @@ const LINKING_FILES = [
 export const REMOVING = /\.[a-f0-9-]{36}\.removing$/
 const KIB = 1024
 export const PROGRAM_USES_IT = 'a running process uses its folder'
-const NOT_PART_OF_PATH = /(?:#.*|(?::\d+)+|[.,;:/]+)+$/
+const NOT_PART_OF_PATH = /(?:[.,;:/]|:\d+)*(?:#.*)?$/
 const OUTSIDE_GIT = 'fatal: not a git repository (or any'
 
 type LeftoverKind = 'packages' | 'build' | 'cache' | 'python environment' | 'clone' | 'temp files' | 'cut-off cleanup' | 'copy' | 'files from its copy'
@@ -484,7 +484,15 @@ export async function candidates({
       PYTHON_MARK,
     ].includes(basename(path)) ? dirname(path) : path)
 
-  return [...new Set(paths)].filter(path => path !== folder.path)
+  const fromCopy = join(
+    folder.path,
+    FROM_COPY,
+  )
+
+  return [...new Set(paths)].filter(path => path !== folder.path && !within({
+    root: fromCopy,
+    path,
+  }))
     .sort((
       left,
       right,

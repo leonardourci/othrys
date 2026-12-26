@@ -268,7 +268,12 @@ export async function settleCopy({
       }
 
       const savedRef = saved?.ref
-      const keptAt = whereKept({ ref: savedRef })
+      const keptAt = whereKept({
+        ref: savedRef ?? await lastSavedWork({
+          project: copy.project,
+          task: card.id,
+        }),
+      })
       let why = 'its work landed'
 
       if (savedRef) {

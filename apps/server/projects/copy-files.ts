@@ -25,7 +25,7 @@ const fromCopyFolder = ({ task }: { task: string }) => join(
   FROM_COPY,
 )
 
-// A path below a plain file names nothing, but lstat throws for it.
+// KEEP: a path below a plain file names nothing, but lstat throws for it.
 function entryAt({ path }: { path: string }): Stats | undefined {
   try {
     return lstatSync(
@@ -379,7 +379,7 @@ export async function takeOutFiles({
   }
 }
 
-// A folder the project has too says nothing by its name, so what is inside it is named instead.
+// KEEP: a folder the project has too says nothing by its name, so what is inside it is named instead.
 function namesIn({
   folder,
   project,
