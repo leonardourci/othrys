@@ -1164,6 +1164,147 @@ test(
   },
 )
 
+const commandBefore = ({
+  name,
+  real,
+  script,
+}: {
+  name: string
+  real: string
+  script({ folder }: { folder: string }): string
+}) => {
+  const folder = mkdtempSync(join(
+    process.env.TMPDIR!,
+    `before-${name}-`,
+  ))
+  const path = join(
+    folder,
+    name,
+  )
+  writeFileSync(
+    path,
+    `#!/bin/sh\n${script({ folder })}\nexec ${real} "$@"\n`,
+    { mode: 0o755 },
+  )
+
+  return {
+    folder,
+    path,
+  }
+}
+
+test(
+  'a merge reads all evidence at the same time and answers while the project still refreshes',
+  async () => {
+    const titan = await othrys.titan()
+    await createProject({
+      titan,
+      landing: 'pr',
+      name: 'quick-merge',
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Merge quickly',
+        '--key',
+        'quick-merge',
+        '--project',
+        'quick-merge',
+      ],
+    })
+    pullRequest({
+      number: 51,
+      state: 'open',
+    })
+    const url = 'https://github.com/o/shop/pull/51'
+    await titan.owner({
+      args: [
+        'link',
+        'quick-merge',
+        '--url',
+        url,
+      ],
+    })
+    const gh = commandBefore({
+      name: 'gh',
+      real: `${process.execPath} ${process.env.OTHRYS_GH}`,
+      script: ({ folder }) => `
+case "$*" in
+  */rules/branches/*) question=rules ;;
+  */check-runs*) question=runs ;;
+  */statuses*) question=statuses ;;
+  *) question= ;;
+esac
+if [ -n "$question" ]; then
+  touch ${folder}/$question
+  tries=0
+  until [ -e ${folder}/rules ] && [ -e ${folder}/runs ] && [ -e ${folder}/statuses ]; do
+    tries=$((tries + 1))
+    [ $tries -lt 100 ] || { echo "$question was asked alone" >&2; exit 1; }
+    sleep 0.05
+  done
+fi`,
+    })
+    const git = commandBefore({
+      name: 'git',
+      real: execFileSync(
+        'sh',
+        [
+          '-c',
+          'command -v git',
+        ],
+        { encoding: 'utf8' },
+      ).trim(),
+      script: ({ folder }) => `
+case "$*" in
+  *ls-remote*) until [ -e ${folder}/release ]; do sleep 0.05; done ;;
+esac`,
+    })
+    const {
+      OTHRYS_GH: usualGh,
+      PATH: usualPath,
+    } = process.env
+    process.env.OTHRYS_GH = gh.path
+    process.env.PATH = `${git.folder}:${usualPath}`
+    const release = () => writeFileSync(
+      join(
+        git.folder,
+        'release',
+      ),
+      '',
+    )
+    onTestFinished(() => {
+      release()
+      process.env.OTHRYS_GH = usualGh
+      process.env.PATH = usualPath
+    })
+    const { id } = await titan.task({ key: 'quick-merge' })
+    const refreshed = () => loadTitan({ titanId: titan.id }).state.cards[id]?.projectRefresh?.[url]
+
+    const answer = await titan.owner({
+      args: [
+        'task',
+        'merge',
+        'quick-merge',
+        '--url',
+        url,
+      ],
+    })
+    expect(answer.merge).toBe('merged')
+    expect(JSON.stringify(answer.notices ?? [])).not.toContain('unreadable')
+    expect(refreshed()).toBeUndefined()
+
+    release()
+    await until({
+      what: 'the project to refresh behind the answer',
+      check: refreshed,
+    })
+  },
+)
+
 test(
   'Titan submits a merge with red checks, shows the facts, and submits once after restart',
   async () => {
