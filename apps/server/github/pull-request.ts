@@ -278,7 +278,7 @@ export interface PullRequestObservation {
   checks?: PullRequestChecks
   head?: string
   pendingWorkflows?: PendingWorkflow[] | null
-  // Conversation comments by people and every review together.
+  // KEEP: the field name hides that robots' plain comments are left out and every review is included.
   comments: number
   reviewCount: number
   mergeability?: PullRequestMergeability
