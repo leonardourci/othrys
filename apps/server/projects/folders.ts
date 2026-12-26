@@ -4,6 +4,7 @@ import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { titanIds, titansDir } from '#store/home-migration.ts'
 import { loadTitan } from '#store/store.ts'
 import { expandHome } from '#store/paths.ts'
+import { copiesDir } from './copy-pool.ts'
 import { CONTENTS_LIMIT, RECENT_LIMIT } from './folder-limit.ts'
 import { hiddenUntilDotTyped, startsWithTyped } from './folder-names.ts'
 
@@ -150,14 +151,18 @@ export async function listFolders({
   }
 
   const recent: FolderEntry[] = []
-  // Titan's own agent folders live under Othrys's home; they are never a project to add.
-  const othrysFolders = await realpath(titansDir()).catch(() => titansDir())
+  // Titan's own agent folders and the working copies live under Othrys's home; they are never a project to add.
+  const othrysFolders = await Promise.all([
+    titansDir(),
+    ...withFiles ? [] : [copiesDir()],
+  ].map(path => realpath(path).catch(() => path)))
 
   for (const cwd of candidates) {
     try {
       const path = await realpath(cwd)
+      const belongsToOthrys = othrysFolders.some(folder => path.startsWith(`${folder}${sep}`))
 
-      if ((await stat(path)).isDirectory() && !path.startsWith(`${othrysFolders}${sep}`)) {
+      if (!belongsToOthrys && (await stat(path)).isDirectory()) {
         recent.push(folderEntry({ path }))
       }
     } catch { /* Old working folders can have disappeared. */ }
