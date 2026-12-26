@@ -134,6 +134,7 @@ export async function startServer({
   taskFilesRecheckMs?: number
   voice?: VoiceProgramOptions
   build?: string
+  runnerVersion?: string
 } & TitanMountOptions): Promise<RunningServer> {
   const starting = performance.now()
 
@@ -407,7 +408,7 @@ export async function startServer({
     })
   }
 
-  const runner = connectRunner()
+  const runner = connectRunner({ version: options.runnerVersion })
   const usesRunner = readSettings().settings.agentsInRunner
 
   if (usesRunner) {

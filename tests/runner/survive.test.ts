@@ -392,3 +392,61 @@ test(
     expect(heard().filter(({ thread }) => thread === agent.thread)).toHaveLength(2)
   },
 )
+
+interface RunnerStatus {
+  pid: number
+  version: string
+  agents: number
+}
+
+const runners = async () => (await (await fetch(`http://127.0.0.1:${othrys.port()}/health`)).json() as {
+  runners: RunnerStatus[]
+}).runners
+
+test(
+  'after an upgrade a turn goes on in the old runner, and the next message moves the agent to the new one',
+  async () => {
+    await othrys.restart({ runnerVersion: 'before' })
+    const titan = await othrys.titan()
+    const agent = await tell({
+      titan,
+      text: 'Go on through an upgrade [hold:through-upgrade]',
+    })
+    expect(await runners()).toEqual([expect.objectContaining({ version: 'before' })])
+    const old = (await runners())[0]!
+
+    await othrys.restart({
+      runnerVersion: 'after',
+      restored: { id: titan.id },
+    })
+    expect(await alive({ pid: agent.pid })).toBe(true)
+    letGo({ hold: 'through-upgrade' })
+    await until({
+      what: 'the turn to end in the records',
+      check: () => endsSaved({ titan }).length === 1,
+    })
+    await gone({ pid: agent.pid })
+    await gone({ pid: old.pid })
+
+    const next = await tell({
+      titan,
+      text: 'Go on in the new runner',
+    })
+    expect(next.thread).toBe(agent.thread)
+    expect(await runners()).toEqual([
+      {
+        pid: expect.any(Number),
+        version: 'after',
+        agents: 1,
+      },
+    ])
+    const check = await titan.owner({
+      args: [
+        'setup',
+        '--check',
+      ],
+    }).catch((error: Error) => ({ runner: error.message }))
+    expect(check.runner).toContain('after (process ')
+    await othrys.restart({ restored: { id: titan.id } })
+  },
+)

@@ -18,7 +18,7 @@ const GREETING_TIMEOUT_MS = 5000
 
 export type RunnerConnection = ReturnType<typeof connectRunner>
 
-const command = () => [
+const command = ({ version }: { version: string }) => [
   process.execPath,
   ...SOURCE_CONDITIONS,
   join(
@@ -26,7 +26,7 @@ const command = () => [
     `program${extname(import.meta.filename)}`,
   ),
   '--version',
-  installedVersion(),
+  version,
 ]
 
 type Connection = Awaited<ReturnType<typeof greet>>
@@ -151,7 +151,7 @@ export const runningRunner: { connection?: RunnerConnection } = {}
 
 // Othrys's connection to the programs that hold its agents. An Othrys that starts takes over what it finds, and the first
 // agent it opens starts a runner of its own version.
-export function connectRunner() {
+export function connectRunner({ version = installedVersion() }: { version?: string } = {}) {
   const closing = new AbortController()
   const runners = new Set<Runner>()
   let current: Promise<Runner> | undefined
@@ -206,19 +206,18 @@ export function connectRunner() {
         run: () => stopUnused({ runner }),
       }),
     })
-    const { version } = connection.greeting
     const runner: Runner = {
       name,
       pid,
-      version,
-      outdated: version !== installedVersion(),
+      version: connection.greeting.version,
+      outdated: connection.greeting.version !== version,
       connection,
     }
     runners.add(runner)
     log({
       operation: 'runner.process.connect',
       action,
-      name: version,
+      name: runner.version,
       pid,
       count: connection.greeting.sessions.length,
       ms: performance.now() - since,
@@ -229,11 +228,11 @@ export function connectRunner() {
 
   const start = async () => {
     const since = performance.now()
-    const name = runnerName({ version: installedVersion() })
+    const name = runnerName({ version })
     const started = await startProcess({
       name,
-      command: command(),
-      checksum: installedVersion(),
+      command: command({ version }),
+      checksum: version,
       signal: closing.signal,
     })
 
