@@ -73,20 +73,17 @@ export function Timeline({
   }
 
   const pinned = pin?.range === range ? pin.at : undefined
+  const counted = ran?.counted
+  const countedWidth = counted ? (counted.to - counted.from) / counted.all.length : 0
   const available = steps ?? Array.from(
-    { length: ran?.counted.all.length ?? 0 },
+    { length: counted?.all.length ?? 0 },
     (
       _,
       index,
-    ) => {
-      const counted = ran!.counted
-      const width = (counted.to - counted.from) / counted.all.length
-
-      return {
-        from: counted.from + index * width,
-        to: counted.from + (index + 1) * width,
-      }
-    },
+    ) => ({
+      from: (counted?.from ?? 0) + index * countedWidth,
+      to: (counted?.from ?? 0) + (index + 1) * countedWidth,
+    }),
   )
   const stepAt = ({ at: time }: { at: number }) => available.find(
     step => step.from <= time && time < step.to,

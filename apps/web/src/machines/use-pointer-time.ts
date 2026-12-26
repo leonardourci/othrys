@@ -187,6 +187,8 @@ export function usePointerTime({
         pointerId,
         button,
       }: PointerEvent) => {
+        pressed.current = null
+
         if (button === 0 && !isOnButton({ target }) && measure({ target })) {
           pressed.current = {
             x: clientX,
