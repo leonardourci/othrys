@@ -37,8 +37,7 @@ export interface PanelSize {
   now: number
   min: number
   max: number
-  // Panels up to this edge that grow together, so the edge stays under the pointer.
-  together?: number
+  panelsGrowingTogether?: number
 }
 
 export function Resize({
@@ -52,12 +51,9 @@ export function Resize({
   onReset,
 }: {
   label: string
-  // The inner right edge keeps the drag area within the panel, for a panel that can end at the window's edge.
   edge?: PanelEdge
-  // Left out while the panel has a default size that follows its surroundings.
   value?: number
   min: number
-  // Read when a gesture starts: the panel may show smaller than its saved size, and its room changes with the window.
   measure({ panel }: { panel: HTMLElement }): PanelSize
   onPreview({ value }: { value: number | null }): void
   onCommit({ value }: { value: number }): unknown
@@ -182,7 +178,7 @@ export function Resize({
 
         if (moved !== 0) {
           showWithin({
-            size: sizes.current.now + direction * moved / (sizes.current.together ?? 1),
+            size: sizes.current.now + direction * moved / (sizes.current.panelsGrowingTogether ?? 1),
             limits: sizes.current,
           })
         } else if (current.current !== null) {

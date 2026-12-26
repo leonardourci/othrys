@@ -237,7 +237,7 @@ const cardWidths = ({
       width: layer.clientWidth,
       cards: open.length,
     }),
-    together: besideDrawing ? 1 : toTheRight,
+    panelsGrowingTogether: besideDrawing ? 1 : toTheRight,
   }
 }
 

@@ -652,8 +652,8 @@ test(
     const boxOf = async ({ panel }: { panel: Locator }) => (await panel.boundingBox())!
     const lineAt = async () => Math.round((await boxOf({ panel: line })).y)
     const usual = await lineAt()
-    // The usual height is half the card, which can end between two pixels.
-    const lineMoved = async ({ by }: { by: number }) => Math.abs(await lineAt() - usual - by) <= 1
+    const halfPixelOfRounding = 1
+    const lineMoved = async ({ by }: { by: number }) => Math.abs(await lineAt() - usual - by) <= halfPixelOfRounding
 
     await dragBy({
       page,
