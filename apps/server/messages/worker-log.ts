@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto'
 import { closeSync, constants, existsSync, fstatSync, openSync, readSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { loadTitan } from '#store/store.ts'
+import { readEvents } from '#store/event-log.ts'
 import { titanDir } from '#store/home-migration.ts'
 import { taskRuntimeDir } from '#store/paths.ts'
 import { withWriter, type Writer } from '#store/writer.ts'
@@ -93,21 +94,22 @@ function resumePoint({
 }): {
   gen: number
   off: number
-  moved: boolean
+  moved?: boolean
+  rewritten?: boolean
 } {
   if (!previous) {
     return {
       gen: 0,
       off: 0,
-      moved: false,
     }
   }
 
-  if (previous.identity === identity) {
+  const sameFile = previous.identity === identity
+
+  if (sameFile && size < previous.off) {
     return {
       gen: previous.gen,
       off: previous.off,
-      moved: false,
     }
   }
 
@@ -120,15 +122,46 @@ function resumePoint({
     return {
       gen: previous.gen,
       off: previous.off,
-      moved: true,
+      moved: !sameFile,
     }
   }
 
   return {
     gen: previous.gen + 1,
     off: 0,
-    moved: false,
+    rewritten: true,
   }
+}
+
+const lineKey = ({
+  code,
+  text,
+}: Pick<WorkerLine, 'code' | 'text'>) => `${code}: ${text}`
+
+function recordedLines({
+  titanId,
+  task,
+}: {
+  titanId: string
+  task: string
+}): Map<string, number> {
+  const recorded = new Map<string, number>()
+
+  for (const event of readEvents({
+    titanId,
+    cardId: task,
+    types: ['task.worker-line'],
+  })) {
+    if (event.type === 'task.worker-line') {
+      const key = lineKey(event.data)
+      recorded.set(
+        key,
+        (recorded.get(key) ?? 0) + 1,
+      )
+    }
+  }
+
+  return recorded
 }
 
 function reportDirectory({
@@ -228,6 +261,7 @@ export function foldWorkerLog({
       gen,
       off,
       moved,
+      rewritten = false,
     } = resumePoint({
       fd,
       size: stat.size,
@@ -295,7 +329,8 @@ export function foldWorkerLog({
       return false
     }
 
-    const bytes = Buffer.alloc(Math.min(
+    // A rewritten file is read in one go, because only this read knows that its lines may be old.
+    const bytes = Buffer.alloc(rewritten ? stat.size : Math.min(
       BATCH_BYTES,
       stat.size - off,
     ))
@@ -315,7 +350,45 @@ export function foldWorkerLog({
       count,
     )
 
-    while (start < count && lines < BATCH_LINES) {
+    const recorded = rewritten && complete.includes(10) ? recordedLines({
+      titanId: basename(writer.dir),
+      task,
+    }) : undefined
+    let reported = 0
+    let lastLineAgain: Pick<WorkerLine, 'off' | 'code' | 'text'> | undefined
+
+    const reportedBefore = ({
+      off: lineOff,
+      code,
+      text,
+    }: Pick<WorkerLine, 'off' | 'code' | 'text'>) => {
+      const key = lineKey({
+        code,
+        text,
+      })
+      const times = recorded?.get(key) ?? 0
+
+      if (!times) {
+        reported++
+        lastLineAgain = undefined
+
+        return false
+      }
+
+      recorded!.set(
+        key,
+        times - 1,
+      )
+      lastLineAgain = {
+        off: lineOff,
+        code,
+        text,
+      }
+
+      return true
+    }
+
+    while (start < count && (rewritten || lines < BATCH_LINES)) {
       const newline = complete.indexOf(
         10,
         start,
@@ -340,6 +413,10 @@ export function foldWorkerLog({
 
         if (discarding) {
           warning.discarding = true
+        } else if (reportedBefore(warning)) {
+          start = next
+          lines++
+          continue
         }
 
         writer.append({
@@ -418,6 +495,16 @@ export function foldWorkerLog({
         }
       }
 
+      if (reportedBefore({
+        off: lineOff,
+        code,
+        text,
+      })) {
+        start = end + 1
+        lines++
+        continue
+      }
+
       writer.append({
         event: {
           v: 1,
@@ -462,9 +549,48 @@ export function foldWorkerLog({
       start = end + 1
       lines++
 
-      if (checkCopy) {
+      if (checkCopy && !rewritten) {
         return lineOff < stat.size
       }
+    }
+
+    if (lastLineAgain) {
+      const {
+        off: lineOff,
+        ...line
+      } = lastLineAgain
+      writer.append({
+        event: {
+          v: 1,
+          seq: writer.state.seq + 1,
+          id: `worker:${task}:${gen}:${lineOff}:again`,
+          at: new Date().toISOString(),
+          cardId: task,
+          actor: `worker:${task}`,
+          type: 'task.worker-log',
+          data: {
+            identity,
+            off: lineOff,
+            gen,
+            tail: hashBefore({
+              fd,
+              end: lineOff,
+            }),
+            line,
+          },
+        },
+      })
+    }
+
+    if (recorded) {
+      log({
+        level: 'warn',
+        operation: 'worker-log.rewritten',
+        titanId: basename(writer.dir),
+        taskId: task,
+        count: reported,
+        bytes: stat.size,
+      })
     }
 
     return stat.size > off + count || lines === BATCH_LINES && start < count

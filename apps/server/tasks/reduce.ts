@@ -1,9 +1,61 @@
-import { REFUSED_ALARM_PREFIX } from './model.ts'
+import { REFUSED_ALARM_PREFIX, type Card, type WorkerLine } from './model.ts'
 import type { TitanEvent, TitanState } from '#store/model.ts'
 import { refreshTasks } from './refresh.ts'
 import { touch } from './touch.ts'
 import { applySteering } from '#messages/steering.ts'
 import { doneSince } from '#tasks/delivery/model.ts'
+
+const sameLine = ({
+  line,
+  other,
+}: {
+  line: Pick<WorkerLine, 'code' | 'text'>
+  other?: Pick<WorkerLine, 'code' | 'text'>
+}) => line.code === other?.code && line.text === other.text
+
+function takeWorkerLine({
+  card,
+  latest,
+  event,
+}: {
+  card: Card
+  latest: WorkerLine
+  event: TitanEvent
+}) {
+  const changesStatus = [
+    'needs-you',
+    'blocked',
+    'done',
+  ].includes(latest.code)
+  card.workerLog = {
+    latest,
+    status: changesStatus ? latest : card.workerLog?.status,
+  }
+
+  if (changesStatus || latest.code === 'waiting') {
+    card.workerAlarmReset = event.id
+    delete card.workerAlarm
+  }
+
+  if (card.needsYou?.audience === 'titan') {
+    card.needsYou = null
+  }
+
+  if (latest.code === 'needs-you' && card.needsYou?.audience !== 'owner') {
+    card.needsYou = {
+      id: event.id,
+      at: event.at,
+      actor: event.actor,
+      audience: 'titan',
+      text: latest.text,
+    }
+  }
+
+  touch({
+    card,
+    event,
+  })
+}
 
 export function applyTask({
   state,
@@ -52,10 +104,41 @@ export function applyTask({
   if (event.type === 'task.worker-log') {
     const workerLog = state.cards[event.cardId]?.workerLog
 
-    if (workerLog) {
+    const {
+      line,
+      ...place
+    } = event.data
+
+    if (workerLog && line && !sameLine({
+      line,
+      other: workerLog.latest,
+    })) {
+      const { status } = workerLog
+      const card = state.cards[event.cardId]!
+      takeWorkerLine({
+        card,
+        latest: {
+          ...place,
+          ...line,
+          at: event.at,
+        },
+        event,
+      })
+
+      if (sameLine({
+        line,
+        other: status,
+      })) {
+        card.workerLog!.status = status
+      }
+    } else if (workerLog) {
       workerLog.latest = {
         ...workerLog.latest,
-        ...event.data,
+        ...place,
+      }
+
+      if (line) {
+        delete workerLog.latest.discarding
       }
     }
 
@@ -105,37 +188,9 @@ export function applyTask({
         ...event.data,
         at: event.at,
       }
-      const changesStatus = [
-        'needs-you',
-        'blocked',
-        'done',
-      ].includes(latest.code)
-      card.workerLog = {
-        latest,
-        status: changesStatus ? latest : card.workerLog?.status,
-      }
-
-      if (changesStatus || latest.code === 'waiting') {
-        card.workerAlarmReset = event.id
-        delete card.workerAlarm
-      }
-
-      if (card.needsYou?.audience === 'titan') {
-        card.needsYou = null
-      }
-
-      if (latest.code === 'needs-you' && card.needsYou?.audience !== 'owner') {
-        card.needsYou = {
-          id: event.id,
-          at: event.at,
-          actor: event.actor,
-          audience: 'titan',
-          text: latest.text,
-        }
-      }
-
-      touch({
+      takeWorkerLine({
         card,
+        latest,
         event,
       })
     }
