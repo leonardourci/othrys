@@ -27,7 +27,6 @@ export function currentWorkerLine({ card }: { card: Card }): WorkerLine | undefi
 
 export function owesReport({ card }: { card: Card }): boolean {
   const parked = isParked({ card }) || taskDone({ card })
-    || card.needsYou?.audience === 'owner'
 
   if (parked) {
     return false

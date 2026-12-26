@@ -2,6 +2,13 @@ import type { TitanState } from '#store/model.ts'
 import type { ContextNote } from './context-notes.ts'
 import { waitingOnOwner } from '#tasks/worker-wait.ts'
 import { TITAN_CARD } from './identity.ts'
+import type { WakeKind } from './wake-reasons.ts'
+
+const HELD_FOR_OWNER = new Set<WakeKind>([
+  'checks',
+  'wait recheck',
+  'no outcome',
+])
 
 export function wakeItemTopic({ note }: { note: ContextNote }): string {
   if (note.topic) {
@@ -119,9 +126,10 @@ export function heldForOwner({
   note: ContextNote
 }): boolean {
   const card = note.task && state.cards[note.task]
-  const noticedByStallCheck = !!note.episode
+  const wakeKind = note.wake?.kind
+  const stallCheckWait = !!note.episode && !!wakeKind && HELD_FOR_OWNER.has(wakeKind)
 
-  return noticedByStallCheck && !!card && waitingOnOwner({card})
+  return stallCheckWait && !!card && waitingOnOwner({card})
 }
 
 export function pendingWakeItems({state}: {state: TitanState}): ContextNote[] {

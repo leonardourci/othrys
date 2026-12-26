@@ -1,4 +1,5 @@
 import { loadTitan } from '#store/store.ts'
+import { heldForOwner } from '#titan/wake-items.ts'
 import { until, type Titan } from './othrys.ts'
 
 export function stallClock({ now }: { now(): number }) {
@@ -22,12 +23,13 @@ export function stallClock({ now }: { now(): number }) {
       await until({
         what: 'Titan to hear every alarm the checks saved',
         check: () => {
-          const {
-            contextNotes = [],
-            cards,
-          } = loadTitan({ titanId: titan.id }).state
+          const { state } = loadTitan({ titanId: titan.id })
 
-          return contextNotes.every(note => !note.wake || note.deliveries || note.helperAttempted || cards[note.task ?? '']?.needsYou)
+          return (state.contextNotes ?? []).every(note =>
+            !note.wake || note.deliveries || note.helperAttempted || heldForOwner({
+              state,
+              note,
+            }))
         },
       })
     },

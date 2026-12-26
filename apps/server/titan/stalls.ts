@@ -260,7 +260,7 @@ export function createStallChecks({
   }): StallItem[] => {
     const refusal = card.attention.find(item => item.key.startsWith(REFUSED_TURN))
 
-    if (refusal && card.needsYou?.audience !== 'owner') {
+    if (refusal) {
       return [
         {
           id: `${REFUSED_ALARM_PREFIX}${card.id}:${refusal.key}`,
@@ -276,7 +276,9 @@ export function createStallChecks({
     const key = sessionId({ agent: card.agent })
     const entry = live.get(key)
 
-    if (waitingOnOwner({
+    const waitsProperly = !owesReport({ card })
+
+    if (waitsProperly && waitingOnOwner({
       card,
       line:current,
     })) {
