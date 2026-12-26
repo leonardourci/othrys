@@ -726,6 +726,7 @@ test(
         {
           type: 'assistant',
           content: 'The native history answer.',
+          message: { stop_reason: 'end_turn' },
         },
       ],
     })
