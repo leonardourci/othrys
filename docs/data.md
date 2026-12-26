@@ -111,3 +111,5 @@ othrys setup hooks --remove
 othrys setup skills --remove
 pnpm remove -g othrys
 ```
+
+In Usage → Machines, clicking or tapping a step pins its time across the charts and What ran here. Search then filters the runs at that time. Clicking that step again, Escape, or the cross beside the time releases it; another step moves it. With the timeline focused, Left and Right move the pin one step. Opening a run keeps the pin, live readings keep its time, and changing the time range clears it.
