@@ -796,3 +796,18 @@ test(
     expect(JSON.parse(result.stdout)).toEqual(args)
   },
 )
+
+test(
+  'a program that ends politely when its time is over has not answered',
+  async () => {
+    const stopped = await runProcess({
+      command: 'sh',
+      args: [
+        '-c',
+        'trap "exit 0" TERM; sleep 30 & wait',
+      ],
+      timeout: 1000,
+    })
+    expect(stopped.status).toBeNull()
+  },
+)
