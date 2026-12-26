@@ -239,8 +239,9 @@ export function createTaskCleanup({
         return
       }
 
-      // KEEP: Git can refuse a copy in one bad moment, so without the mark the next start looks at it again.
-      if (!result.refused) {
+      const lookAgainAtNextStart = result.refused
+
+      if (!lookAgainAtNextStart) {
         replaceFile({
           path: join(
             folder,
