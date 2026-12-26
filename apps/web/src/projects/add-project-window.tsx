@@ -78,8 +78,8 @@ export function AddProjectWindow({
       icons: ['project_add'],
     },
   ] : []
-  // Last while browsing, so that a second Enter never adds a folder just opened.
-  const items = typed.endsWith('/') ? [
+  const browsing = typed.endsWith('/')
+  const items = browsing ? [
     ...folders,
     ...here,
   ] : [

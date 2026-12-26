@@ -26,7 +26,6 @@ export interface PickerItem {
   group?: string
   badge?: ReactNode
   disabled?: boolean
-  // Pressing it goes into it instead of choosing it.
   opens?: boolean
 }
 

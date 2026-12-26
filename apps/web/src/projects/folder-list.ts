@@ -12,7 +12,6 @@ export const isInside = ({
   root: string
 }) => folder === root || folder.startsWith(`${root}/`)
 
-// The folders under the typed path, or under the home folder; the last answer stays while the next one is read.
 export function useFolderList({
   query,
   connected,
@@ -30,11 +29,11 @@ export function useFolderList({
     repository: '',
     connected,
   })
-  const listed = useRef<FolderListing>(undefined)
-  listed.current = result?.listing ?? listed.current
+  const lastListing = useRef<FolderListing>(undefined)
+  lastListing.current = result?.listing ?? lastListing.current
 
   return {
-    listing: listed.current,
+    listing: lastListing.current,
     loading: !result,
     empty: result?.error ?? (result ? 'No folder has this name.' : 'Reading the folders…'),
     short: ({ path }: { path: string }) => home && isInside({

@@ -1,5 +1,4 @@
 // Runs for: apps/server/projects, apps/web/src/poleis, apps/web/src/projects
-// Holds: "Add project" at the end of the board: its window opens a folder that is no repository, adds a repository at once, shows what this Titan has as added, and adds a plain folder from inside it; Enter right after opening a folder adds no more than the first repository in it.
 import { execFileSync } from 'node:child_process'
 import { dirname, join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
@@ -14,7 +13,7 @@ beforeAll(async () => {
 })
 
 test(
-  'Add project on the board opens folders, adds a repository at once and a plain folder from inside it',
+  'Add project on the board opens plain folders, adds a repository at once, marks added ones, adds a plain folder from inside it, and Enter right after opening a folder adds only its first repository',
   async () => {
     const titan = await othrys.titan()
     const work = titan.folder({ name: 'work' })
