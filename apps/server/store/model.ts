@@ -90,8 +90,7 @@ export type TitanChange = EventBase & (
   | {
     type: 'task.worker-log'
     data: Pick<import('#tasks/model.ts').WorkerLine, 'identity' | 'off' | 'gen' | 'tail'> & {
-      // The last line of a rewritten worker.log, when it was reported before.
-      line?: Pick<import('#tasks/model.ts').WorkerLine, 'code' | 'text'>
+      lastLineAgain?: Pick<import('#tasks/model.ts').WorkerLine, 'code' | 'text'>
     }
   }
   | {

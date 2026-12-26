@@ -105,7 +105,7 @@ export function applyTask({
     const workerLog = state.cards[event.cardId]?.workerLog
 
     const {
-      line,
+      lastLineAgain: line,
       ...place
     } = event.data
 

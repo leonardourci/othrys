@@ -329,8 +329,8 @@ export function foldWorkerLog({
       return false
     }
 
-    // A rewritten file is read in one go, because only this read knows that its lines may be old.
-    const bytes = Buffer.alloc(rewritten ? stat.size : Math.min(
+    const readWhole = rewritten
+    const bytes = Buffer.alloc(readWhole ? stat.size : Math.min(
       BATCH_BYTES,
       stat.size - off,
     ))
@@ -368,14 +368,14 @@ export function foldWorkerLog({
       })
       const times = recorded?.get(key) ?? 0
 
-      if (!times) {
+      if (!recorded || !times) {
         reported++
         lastLineAgain = undefined
 
         return false
       }
 
-      recorded!.set(
+      recorded.set(
         key,
         times - 1,
       )
@@ -388,7 +388,7 @@ export function foldWorkerLog({
       return true
     }
 
-    while (start < count && (rewritten || lines < BATCH_LINES)) {
+    while (start < count && (readWhole || lines < BATCH_LINES)) {
       const newline = complete.indexOf(
         10,
         start,
@@ -576,7 +576,7 @@ export function foldWorkerLog({
               fd,
               end: lineOff,
             }),
-            line,
+            lastLineAgain: line,
           },
         },
       })
