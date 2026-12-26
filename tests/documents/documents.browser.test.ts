@@ -1280,6 +1280,45 @@ test(
   },
 )
 
+test(
+  'a page scrolled at the moment it has loaded stays there',
+  async () => {
+    const { mine } = await inPoleis()
+    write({
+      file: 'scrolled/page.html',
+      content: `<!--\n${headed({
+        title: 'A page to scroll',
+        titan: mine.id,
+        date: '2027-01-04',
+      })}--><!doctype html><p id="last" style="margin-top: 3000px; height: 3000px">The last part.</p>`,
+    })
+    const { page } = await openDocuments({ titanId: mine.id })
+    await page.addInitScript(() => addEventListener(
+      'message',
+      ({ data }) => {
+        const last = document.getElementById('last')
+
+        if (last && data?.othrys?.scrollTo) {
+          requestAnimationFrame(() => {
+            last.scrollIntoView()
+            requestAnimationFrame(() => {
+              last.title = String(Math.round(last.getBoundingClientRect().top))
+            })
+          })
+        }
+      },
+    ))
+    await page.getByRole(
+      'button',
+      { name: 'A page to scroll' },
+    ).click()
+    const last = page.locator('iframe').last()
+      .contentFrame()
+      .getByText('The last part.')
+    await expect.poll(() => last.getAttribute('title')).toBe('0')
+  },
+)
+
 async function polisWithDrawing({ title }: { title: string }) {
   const { mine } = await inPoleis()
   fakeLavish()

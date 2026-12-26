@@ -114,28 +114,34 @@ export const IN_THE_PAGE = `<script>
     document.documentElement.style.colorScheme = base.scheme
     document.documentElement.style.cursor = commenting ? 'crosshair' : ''
     draw()
-    if (base.scrollTo) {
-      const { x, y, selector, top } = base.scrollTo
-      const seen = selector && find(selector)
-      scrollTo({ left: x, top: y, behavior: 'instant' })
-      if (seen) scrollBy({ top: topOf(seen) - top, behavior: 'instant' })
-      tell({ othrysPlaced: true })
-    }
-    const shown = base.reveal && find(base.reveal)
-    const root = document.documentElement
-    if (!commenting) root.style.minHeight = ''
-    if (!shown) return
-    const place = shown.getBoundingClientRect()
-    if (base.coversBottom) {
-      const top = Math.max(0, place.top + scrollY - 24)
-      if (top + innerHeight > root.scrollHeight) root.style.minHeight = top + innerHeight + 'px'
-      scrollTo({ top, behavior: 'smooth' })
-    } else if (place.top < 0 || place.bottom > innerHeight) shown.scrollIntoView({ block: 'center', behavior: 'smooth' })
-    if (marks.some(({ selector }) => selector === base.reveal)) return
-    if (!layer.isConnected) root.append(layer)
-    cover(near, shown)
-    near.hidden = false
-    setTimeout(() => { near.hidden = true }, 2400)
+    // KEEP: a page that has just loaded can still have no size, and then it cannot scroll. By the next drawn frame it has one.
+    requestAnimationFrame(() => {
+      if (base.scrollTo) {
+        const readerMoved = scrollX || scrollY
+        if (!readerMoved) {
+          const { x, y, selector, top } = base.scrollTo
+          const seen = selector && find(selector)
+          scrollTo({ left: x, top: y, behavior: 'instant' })
+          if (seen) scrollBy({ top: topOf(seen) - top, behavior: 'instant' })
+        }
+        tell({ othrysPlaced: true })
+      }
+      const shown = base.reveal && find(base.reveal)
+      const root = document.documentElement
+      if (!commenting) root.style.minHeight = ''
+      if (!shown) return
+      const place = shown.getBoundingClientRect()
+      if (base.coversBottom) {
+        const top = Math.max(0, place.top + scrollY - 24)
+        if (top + innerHeight > root.scrollHeight) root.style.minHeight = top + innerHeight + 'px'
+        scrollTo({ top, behavior: 'smooth' })
+      } else if (place.top < 0 || place.bottom > innerHeight) shown.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      if (marks.some(({ selector }) => selector === base.reveal)) return
+      if (!layer.isConnected) root.append(layer)
+      cover(near, shown)
+      near.hidden = false
+      setTimeout(() => { near.hidden = true }, 2400)
+    })
   })
 
   window.lavish ??= {
