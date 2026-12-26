@@ -4,16 +4,26 @@ import { askedToStop } from '#agents/stop-child.ts'
 import type { ProviderId } from '#agents/providers.ts'
 import type { HostedInput, HostedSession, Provider } from '#agents/provider.ts'
 import { mainAnswers, type SessionRequest } from '#workers/session-seam.ts'
-import { errorOf, frameError, type FromRunner, type OpenedSession, type ToRunner } from './frames.ts'
+import { errorOf, frameError, type FromRunner, type HeldSummary, type OpenedSession, type ToRunner } from './frames.ts'
+import { sessionHistory } from './history.ts'
+
+// Longer than a restart of Othrys, and shorter than the minute a harness gives a hook.
+const ANSWER_MS = 45_000
 
 type OpenFrame = Extract<ToRunner, { type: 'open' }>
 type InputFrame = Extract<ToRunner, { type: 'input' }>
 type AnswerFrame = Extract<ToRunner, { type: 'answer' }>
 
 interface HeldSession {
+  provider: ProviderId
   stop: AbortController
   inputs: ReturnType<typeof requestedInputs>
+  history: ReturnType<typeof sessionHistory>
+  // Whether the Othrys on the link opened it or took it over; nobody else hears of it.
+  attached: boolean
+  runs?: true
   session?: HostedSession
+  ended?: FromRunner
 }
 
 // Asks for one input at a time, so Othrys keeps every input the agent cannot take yet.
@@ -30,12 +40,21 @@ function requestedInputs({ request }: { request(): void }) {
       } else {
         waiting?.resolve(input)
       }
+
+      waiting = undefined
+    },
+    // An Othrys that left can no longer answer.
+    requestAgain() {
+      if (waiting) {
+        request()
+      }
     },
     async* [Symbol.asyncIterator](): AsyncGenerator<HostedInput> {
       for (;;) {
-        waiting = Promise.withResolvers()
+        const next = Promise.withResolvers<HostedInput | undefined>()
+        waiting = next
         request()
-        const input = await waiting.promise
+        const input = await next.promise
 
         if (!input) {
           return
@@ -56,10 +75,25 @@ export function runnerSessions({
   send({ frame }: { frame: FromRunner }): void
 }) {
   const held = new Map<string, HeldSession>()
-  const processes = new Map<string, Promise<void>>()
-  const questions = new Map<string, PromiseWithResolvers<string | undefined>>()
+  const processes = new Map<string, {
+    session: string
+    pid?: number
+    ended: Promise<void>
+  }>()
+  const questions = new Map<string, {
+    session: string
+    request: SessionRequest
+    answer: PromiseWithResolvers<string | undefined>
+  }>()
 
-  const ask = ({
+  // Only the Othrys that holds a session hears of it; one that takes it over later hears the rest first.
+  const tell = ({ frame }: { frame: Extract<FromRunner, { session: string }> }) => {
+    if (held.get(frame.session)?.attached) {
+      send({ frame })
+    }
+  }
+
+  const ask = async ({
     session,
     request,
   }: {
@@ -70,9 +104,13 @@ export function runnerSessions({
     const answer = Promise.withResolvers<string | undefined>()
     questions.set(
       question,
-      answer,
+      {
+        session,
+        request,
+        answer,
+      },
     )
-    send({
+    tell({
       frame: {
         type: 'ask',
         question,
@@ -80,8 +118,20 @@ export function runnerSessions({
         request,
       },
     })
+    // Without an answer the agent goes on; Othrys tells it the rest with its next input.
+    const timer = setTimeout(
+      () => answered({
+        type: 'answer',
+        question,
+      }),
+      ANSWER_MS,
+    )
 
-    return answer.promise
+    try {
+      return await answer.promise
+    } finally {
+      clearTimeout(timer)
+    }
   }
 
   const answered = ({
@@ -89,7 +139,7 @@ export function runnerSessions({
     text,
     error,
   }: AnswerFrame) => {
-    const answer = questions.get(question)
+    const answer = questions.get(question)?.answer
     questions.delete(question)
 
     if (error) {
@@ -109,18 +159,22 @@ export function runnerSessions({
     const id = randomUUID()
     processes.set(
       id,
-      new Promise(resolve => child.once(
-        'exit',
-        () => {
-          processes.delete(id)
-          resolve()
-        },
-      )),
+      {
+        session,
+        pid: child.pid,
+        ended: new Promise(resolve => child.once(
+          'exit',
+          () => {
+            processes.delete(id)
+            resolve()
+          },
+        )),
+      },
     )
 
     const ending = () => {
       if (!askedToStop({ child })) {
-        send({
+        tell({
           frame: {
             type: 'process-ending',
             session,
@@ -130,7 +184,7 @@ export function runnerSessions({
       }
     }
 
-    send({
+    tell({
       frame: {
         type: 'spawned',
         session,
@@ -169,9 +223,12 @@ export function runnerSessions({
     answers,
   }: OpenFrame): Promise<OpenedSession> => {
     const entry: HeldSession = {
+      provider,
+      history: sessionHistory(),
+      attached: true,
       stop: new AbortController(),
       inputs: requestedInputs({
-        request: () => send({
+        request: () => tell({
           frame: {
             type: 'next',
             session,
@@ -233,21 +290,36 @@ export function runnerSessions({
     }
 
     return {
+      id,
       session: entry.session,
-      inputs: entry.inputs,
+      entry,
     }
   }
 
-  const run = async ({ session: id }: { session: string }) => {
-    try {
-      const {
-        session,
-        inputs,
-      } = opened({ session: id })
+  const run = async ({
+    id,
+    session,
+    entry,
+  }: {
+    id: string
+    session: HostedSession
+    entry: HeldSession
+  }) => {
+    let error: unknown
 
-      for await (const event of session.run({ input: inputs })) {
+    const report = ({ frame }: { frame: FromRunner }) => {
+      if (entry.attached) {
+        send({ frame })
+      }
+    }
+
+    entry.runs = true
+
+    try {
+      for await (const event of session.run({ input: entry.inputs })) {
         const streamedText = typeof event === 'object' && event.type === 'text'
-        send({
+        entry.history.add({ event })
+        report({
           frame: {
             type: 'event',
             session: id,
@@ -256,21 +328,77 @@ export function runnerSessions({
           },
         })
       }
+    } catch (failure) {
+      error = failure
+    }
 
-      send({
-        frame: {
-          type: 'ended',
-          session: id,
+    const ended: FromRunner = {
+      type: 'ended',
+      session: id,
+      error: error === undefined ? undefined : frameError({ error }),
+    }
+    entry.ended = ended
+    report({ frame: ended })
+  }
+
+  const give = (frame: InputFrame) => {
+    const entry = held.get(frame.session)
+
+    if (entry && frame.input) {
+      entry.history.add({
+        event: {
+          type: 'given',
+          input: frame.input.id,
+          note: frame.input.note,
         },
       })
-    } catch (error) {
+    }
+
+    entry?.inputs.receive(frame)
+  }
+
+  const attach = ({ session: id }: { session: string }) => {
+    const found = opened({ session: id })
+    const { entry } = found
+    const { work } = found.session.snapshot()
+    entry.attached = true
+
+    for (const event of [
+      ...entry.history.unsaved(),
+      { type: 'caught-up' as const },
+    ]) {
       send({
         frame: {
-          type: 'ended',
+          type: 'event',
           session: id,
-          error: frameError({ error }),
+          event,
+          work,
         },
       })
+    }
+
+    if (entry.ended) {
+      send({ frame: entry.ended })
+    } else if (entry.runs) {
+      entry.inputs.requestAgain()
+    } else {
+      void run(found)
+    }
+
+    for (const [
+      question,
+      asked,
+    ] of questions) {
+      if (asked.session === id) {
+        send({
+          frame: {
+            type: 'ask',
+            question,
+            session: id,
+            request: asked.request,
+          },
+        })
+      }
     }
   }
 
@@ -317,10 +445,16 @@ export function runnerSessions({
         })
         break
       case 'run':
-        void run(frame)
+        void run(opened(frame))
         break
       case 'input':
-        held.get(frame.session)?.inputs.receive(frame)
+        give(frame)
+        break
+      case 'attach':
+        attach(frame)
+        break
+      case 'saved':
+        held.get(frame.session)?.history.saved(frame)
         break
       case 'interrupt':
         void answerCall({
@@ -353,13 +487,48 @@ export function runnerSessions({
 
   return {
     receive,
+    // Othrys left: its sessions go on, and nobody hears of them until another one takes them over.
+    detach() {
+      for (const [
+        session,
+        entry,
+      ] of held) {
+        entry.attached = false
+
+        // Nobody will claim a session that has no name yet.
+        if (!entry.session) {
+          close({ session })
+        }
+      }
+    },
+    summaries: (): HeldSummary[] => [...held].flatMap(([
+      session,
+      entry,
+    ]) => entry.session ? [
+      {
+        session,
+        provider: entry.provider,
+        id: entry.session.id,
+        path: entry.session.path,
+        given: entry.history.given(),
+        processes: [...processes].flatMap(([
+          process,
+          running,
+        ]) => running.session === session ? [
+          {
+            process,
+            pid: running.pid,
+          },
+        ] : []),
+      },
+    ] : []),
     // Resolves once every agent's process is gone.
     async closeAll() {
       for (const session of held.keys()) {
         close({ session })
       }
 
-      await Promise.all(processes.values())
+      await Promise.all([...processes.values()].map(({ ended }) => ended))
     },
   }
 }

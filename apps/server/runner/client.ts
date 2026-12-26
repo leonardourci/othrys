@@ -5,7 +5,7 @@ import type { AgentProcess, HostedEvent, HostedInput, HostedSession, InputReceip
 import type { ProviderId } from '#agents/providers.ts'
 import { killProcess } from '#agents/stop-child.ts'
 import type { MainAnswers } from '#workers/session-seam.ts'
-import { errorOf, frameError, type FromRunner, type OpenedSession, type ToRunner } from './frames.ts'
+import { errorOf, frameError, type FromRunner, type HeldSummary, type OpenedSession, type ToRunner } from './frames.ts'
 
 type OpenOptions = Parameters<Provider<AgentProcess>['open']>[0]
 type Call = Extract<ToRunner, { call: string }>
@@ -266,20 +266,13 @@ export function runnerClient({ send }: { send({ frame }: { frame: ToRunner }): v
     }
   }
 
-  const open = async ({
-    provider,
-    options,
-  }: {
-    provider: ProviderId
-    options: OpenOptions
-  }): Promise<HostedSession> => {
-    const {
-      main,
-      signal,
-      spawned,
-      ...plain
-    } = options
-    const session = randomUUID()
+  // Reads one session of the runner, whether this Othrys opened it or takes it over.
+  const follow = ({
+    session,
+    main,
+    signal,
+    spawned,
+  }: Pick<OpenOptions, 'main' | 'signal' | 'spawned'> & { session: string }) => {
     const events = eventStream()
     let work = IDLE
     let outcome: TurnOutcome | undefined
@@ -416,21 +409,10 @@ export function runnerClient({ send }: { send({ frame }: { frame: ToRunner }): v
       close()
     }
 
-    const opened = await call<OpenedSession>({
-      frame: {
-        type: 'open',
-        call: randomUUID(),
-        session,
-        provider,
-        options: plain,
-        answers: ([
-          'context',
-          'turnEnd',
-        ] as const).filter(kind => main?.answers({ kind })),
-      },
-    })
-
-    return {
+    const hosted = ({
+      start,
+      ...opened
+    }: OpenedSession & { start: Extract<ToRunner, { type: 'run' | 'attach' }>['type'] }): HostedSession => ({
       ...opened,
       processEnd: () => processEnd,
       run({ input }) {
@@ -442,7 +424,7 @@ export function runnerClient({ send }: { send({ frame }: { frame: ToRunner }): v
         inputs.from({ input })
         send({
           frame: {
-            type: 'run',
+            type: start,
             session,
           },
         })
@@ -489,8 +471,100 @@ export function runnerClient({ send }: { send({ frame }: { frame: ToRunner }): v
           session,
         },
       }),
+      saved: ({ turn }) => send({
+        frame: {
+          type: 'saved',
+          session,
+          turn,
+        },
+      }),
       close,
+    })
+
+    return {
+      receive,
+      hosted,
     }
+  }
+
+  const open = async ({
+    provider,
+    options: {
+      main,
+      signal,
+      spawned,
+      ...options
+    },
+  }: {
+    provider: ProviderId
+    options: OpenOptions
+  }): Promise<HostedSession> => {
+    const session = randomUUID()
+    const { hosted } = follow({
+      session,
+      main,
+      signal,
+      spawned,
+    })
+    const opened = await call<OpenedSession>({
+      frame: {
+        type: 'open',
+        call: randomUUID(),
+        session,
+        provider,
+        options,
+        answers: ([
+          'context',
+          'turnEnd',
+        ] as const).filter(kind => main?.answers({ kind })),
+      },
+    })
+
+    return hosted({
+      ...opened,
+      start: 'run',
+    })
+  }
+
+  // Takes over a session an earlier Othrys left in the runner.
+  const takeOver = ({
+    held,
+    main,
+    signal,
+    spawned,
+  }: Pick<OpenOptions, 'main' | 'signal' | 'spawned'> & { held: HeldSummary }): HostedSession => {
+    const {
+      session,
+      id,
+      path,
+      processes: running,
+    } = held
+    const {
+      receive,
+      hosted,
+    } = follow({
+      session,
+      main,
+      signal,
+      spawned,
+    })
+
+    for (const { process, pid } of running) {
+      receive({
+        frame: {
+          type: 'spawned',
+          session,
+          process,
+          pid,
+        },
+      })
+    }
+
+    return hosted({
+      id,
+      path,
+      start: 'attach',
+    })
   }
 
   const answered = ({
@@ -549,6 +623,13 @@ export function runnerClient({ send }: { send({ frame }: { frame: ToRunner }): v
 
   return {
     open,
+    takeOver,
+    closeSession: ({ session }: { session: string }) => send({
+      frame: {
+        type: 'close',
+        session,
+      },
+    }),
     receive,
     lost,
   }

@@ -119,6 +119,8 @@ export type HostedInput = {
   ownerMessageId?: string
   // What Othrys tells the agent before this input, such as the open work.
   context?: string
+  // What Othrys keeps with this input; an Othrys that takes the session over gets it back.
+  note?: unknown
 }
 export type InputReceipt = {
   inputId: string
@@ -180,6 +182,14 @@ export type HostedFact = {
   type: 'ended'
   reason: 'closed' | 'failed'
   error?: string
+} | {
+  // An input an earlier Othrys handed over.
+  type: 'given'
+  input: string
+  note?: unknown
+} | {
+  // What follows happens now; everything before it an earlier Othrys may have read already.
+  type: 'caught-up'
 }
 // carried: the message the agent took last, mid-turn, opens its next turn instead of joining this one.
 export type HostedEvent = 'working' | 'finished' | 'carried' | HostedText | {
@@ -245,6 +255,8 @@ export interface HostedSession {
   }): Promise<void>
   // Ends the running turn early; the session stays open for the next message.
   interrupt({ cancelQueued }: { cancelQueued: boolean }): Promise<void>
+  // Othrys has the turn and all before it in its logs.
+  saved?({ turn }: { turn: string }): void
   commands?(): Promise<{
     name: string
     description: string

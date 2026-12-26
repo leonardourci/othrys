@@ -39,8 +39,8 @@ export async function serveRunner({
   port: number
   token: string
   version: string
+  // How long the agents go on without an Othrys.
   aloneMs: number
-  // Othrys closed the connection, or none came within aloneMs.
   left(): void
 }) {
   let othrys: Link | undefined
@@ -49,10 +49,16 @@ export async function serveRunner({
     providers,
     send,
   })
-  const alone = setTimeout(
-    left,
-    aloneMs,
-  )
+  let alone: NodeJS.Timeout | undefined
+
+  const waitForOthrys = () => {
+    alone = setTimeout(
+      left,
+      aloneMs,
+    )
+  }
+
+  waitForOthrys()
   const server = createServer(socket => {
     const link = openLink({
       socket,
@@ -63,30 +69,35 @@ export async function serveRunner({
           return
         }
 
-        const welcome = !othrys && greets({
+        if (!greets({
           frame,
           token,
-        })
-
-        if (!welcome) {
+        })) {
           link.close()
 
           return
         }
 
-        clearTimeout(alone)
+        // Only one Othrys runs in a home, so a new one means that the last one is gone.
+        const last = othrys
         othrys = link
+        last?.close()
+        sessions.detach()
+        clearTimeout(alone)
         send({
           frame: {
             type: 'welcome',
             protocol: PROTOCOL,
             version,
+            sessions: sessions.summaries(),
           },
         })
       },
       onClose: () => {
         if (link === othrys) {
-          left()
+          othrys = undefined
+          sessions.detach()
+          waitForOthrys()
         }
       },
     })
