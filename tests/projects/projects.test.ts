@@ -1,6 +1,6 @@
 // Runs for: apps/server/changelog, apps/server/github, apps/server/projects, apps/server/tasks, apps/web/src/projects
 // Holds: task copies, both landing rules, the pull request merge gate, fast-forward branch landing, and a project refresh that waits for another server's, also when that server is killed.
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { fakeGithubTools } from '../setup/github.ts'
@@ -14,7 +14,7 @@ import { readEvents } from '#store/event-log.ts'
 import { pauseGit } from '../setup/git-gate.ts'
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, onTestFinished, test } from 'vitest'
 import { parsed, operation, startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 
 const PAGE_COMMAND = join(
@@ -4262,6 +4262,134 @@ test(
         '0',
       ],
     })).code).toBe('REVISION_CONFLICT')
+  },
+)
+
+test(
+  'a new task asks its remote for the base, the default branch and the taken names at the same time',
+  async () => {
+    const titan = await othrys.titan()
+    await createProject({
+      titan,
+      landing: 'branch',
+    })
+    const asked = mkdtempSync(join(
+      process.env.TMPDIR!,
+      'asked-together-',
+    ))
+    const realGit = execFileSync(
+      'sh',
+      [
+        '-c',
+        'command -v git',
+      ],
+      { encoding: 'utf8' },
+    ).trim()
+    writeFileSync(
+      join(
+        asked,
+        'git',
+      ),
+      `#!/bin/sh
+case "$3 $4" in
+  'fetch --quiet') question=fetch ;;
+  'ls-remote --symref') question=default ;;
+  'ls-remote --heads') question=names ;;
+  *) exec ${realGit} "$@" ;;
+esac
+touch ${asked}/$question
+tries=0
+until [ -e ${asked}/fetch ] && [ -e ${asked}/default ] && [ -e ${asked}/names ]; do
+  tries=$((tries + 1))
+  [ $tries -lt 100 ] || { echo "$question was asked alone" >&2; exit 1; }
+  sleep 0.05
+done
+exec ${realGit} "$@"
+`,
+      { mode: 0o755 },
+    )
+    const path = process.env.PATH
+    process.env.PATH = `${asked}:${path}`
+    onTestFinished(() => {
+      process.env.PATH = path
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--title',
+        'Ask together',
+        '--key',
+        'ask-together',
+        '--project',
+        'shop',
+      ],
+    })
+    expect((await titan.task({ key: 'ask-together' })).copy).toContain('(active)')
+  },
+)
+
+test(
+  'a new task gets no copy when its remote does not say which names are taken',
+  async () => {
+    const titan = await othrys.titan()
+    await createProject({
+      titan,
+      landing: 'branch',
+      name: 'silent-remote',
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Ask in vain',
+        '--key',
+        'ask-in-vain',
+        '--project',
+        'silent-remote',
+      ],
+    })
+    const folder = mkdtempSync(join(
+      process.env.TMPDIR!,
+      'silent-remote-',
+    ))
+    const path = process.env.PATH
+    const realGit = execFileSync(
+      'sh',
+      [
+        '-c',
+        'command -v git',
+      ],
+      { encoding: 'utf8' },
+    ).trim()
+    writeFileSync(
+      join(
+        folder,
+        'git',
+      ),
+      `#!/bin/sh
+[ "$3 $4" != 'ls-remote --heads' ] || { echo 'the remote hung up' >&2; exit 1; }
+exec ${realGit} "$@"
+`,
+      { mode: 0o755 },
+    )
+    process.env.PATH = `${folder}:${path}`
+    onTestFinished(() => {
+      process.env.PATH = path
+    })
+    const refused = await titan.ownerRefused({
+      args: [
+        'task',
+        'start',
+        'ask-in-vain',
+        '--level',
+        'medium',
+      ],
+    })
+    expect(refused.error).toContain('the remote hung up')
+    expect((await titan.task({ key: 'ask-in-vain' })).copy).toBeUndefined()
   },
 )
 

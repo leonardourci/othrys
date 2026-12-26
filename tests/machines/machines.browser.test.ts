@@ -1400,3 +1400,190 @@ test(
     expect(await usage.getByRole('alert').count()).toBe(0)
   },
 )
+
+for (const phone of [
+  false,
+  true,
+]) {
+  test(
+    `a step pins its time and searchable runs until released${phone ? ' by touch' : ''}`,
+    async () => {
+      const here = await fakeVitals({ history: 'filled' })
+      const titan = await app.titan()
+      await titan.startTask({ key: 'pinned' })
+      const { id } = await titan.task({ key: 'pinned' })
+      here.keepRuns({
+        runs: [
+          {
+            name: 'Morning build',
+            start: '2026-01-05T10:10:00Z',
+            end: '2026-01-05T10:40:00Z',
+          },
+          {
+            name: 'Morning checks',
+            start: '2026-01-05T10:15:00Z',
+            end: '2026-01-05T10:40:00Z',
+          },
+          {
+            name: 'Othrys task',
+            ref: id as string,
+            start: '2026-01-05T10:15:00Z',
+            end: '2026-01-05T10:40:00Z',
+          },
+          {
+            name: 'Evening build',
+            start: '2026-01-05T10:48:00Z',
+          },
+        ],
+      })
+      const {
+        page,
+        usage,
+      } = await openMachines({
+        here,
+        phone,
+      })
+      await page.clock.install({ time: new Date('2026-01-05T11:00:00Z') })
+      await openMachine({ usage })
+      await usage.locator('.machine-charts:not(.opacity-40)').waitFor()
+      await rowOf({
+        usage,
+        title: 'Evening build',
+      }).waitFor()
+      const plot = usage.locator('[data-plot]').first()
+      const chart = usage.getByRole(
+        'group',
+        {
+          name: 'Timeline',
+          exact: true,
+        },
+      )
+      const moment = usage.locator('.machine-moment-time')
+      const search = usage.getByRole(
+        'combobox',
+        { name: 'Search what ran here' },
+      )
+
+      const clickStep = async ({ share = 0.5 }: { share?: number } = {}) => {
+        const box = (await plot.boundingBox())!
+        const position = {
+          x: box.width * share,
+          y: 20,
+        }
+
+        if (phone) {
+          await plot.tap({ position })
+        } else {
+          await plot.click({ position })
+        }
+      }
+
+      const heading = await moment.boundingBox()
+      await clickStep()
+      await usage.getByRole(
+        'button',
+        { name: 'Unpin time' },
+      ).waitFor()
+      const pinned = await chart.getAttribute('data-pinned-at')
+      const time = await moment.innerText()
+      expect(await usage.locator('.ran-row').allTextContents()).toEqual([
+        'Morning build',
+        'Morning checks',
+        'Task pinned',
+      ])
+      expect(await moment.boundingBox()).toMatchObject({
+        x: heading!.x,
+        y: heading!.y,
+      })
+      const over = (await plot.boundingBox())!
+      await page.mouse.move(
+        over.x + over.width * 0.9,
+        over.y + 20,
+      )
+      await page.clock.runFor(100)
+      expect(await chart.getAttribute('data-pinned-at')).toBe(pinned)
+      expect(await moment.innerText()).toBe(time)
+      await page.mouse.move(
+        1,
+        1,
+      )
+      await search.fill('build')
+      expect(await moment.innerText()).toBe(time)
+      expect(await usage.locator('.ran-row').allTextContents()).toEqual(['Morning build'])
+      await search.fill('Evening')
+      expect(await usage.locator('.ran-row').count()).toBe(0)
+      await search.fill('')
+      await rowOf({
+        usage,
+        title: 'Task pinned',
+      }).click()
+      await usage.getByRole(
+        'button',
+        { name: 'Open task' },
+      ).waitFor()
+      expect(await chart.getAttribute('data-pinned-at')).toBe(pinned)
+      expect(await moment.innerText()).toBe(time)
+
+      const reads = historiesAsked({ vitals: here })
+      await page.clock.fastForward(2 * MINUTE_MS)
+      await expect.poll(() => historiesAsked({ vitals: here })).toBeGreaterThan(reads)
+      expect(await chart.getAttribute('data-pinned-at')).toBe(pinned)
+      expect(await moment.innerText()).toBe(time)
+
+      await search.press('Escape')
+      expect(await chart.getAttribute('data-pinned-at')).toBeNull()
+      expect(await usage.isVisible()).toBe(true)
+      await clickStep()
+      await usage.getByRole(
+        'button',
+        { name: 'Unpin time' },
+      ).click()
+      expect(await chart.getAttribute('data-pinned-at')).toBeNull()
+      await clickStep()
+      await clickStep()
+      expect(await chart.getAttribute('data-pinned-at')).toBeNull()
+      await clickStep()
+      await clickStep({ share: 0.9 })
+      expect(await usage.locator('.ran-row').allTextContents()).toEqual(['Evening build'])
+      await chart.focus()
+      const later = Number(await chart.getAttribute('data-pinned-at'))
+      await chart.press('ArrowLeft')
+      expect(Number(await chart.getAttribute('data-pinned-at'))).toBeLessThan(later)
+      await chart.press('ArrowRight')
+      expect(Number(await chart.getAttribute('data-pinned-at'))).toBeGreaterThan(later - MINUTE_MS)
+      await chooseTime({
+        usage,
+        name: '6 hours',
+      })
+      expect(await chart.getAttribute('data-pinned-at')).toBeNull()
+      await chooseTime({
+        usage,
+        name: 'Hour',
+      })
+      expect(await chart.getAttribute('data-pinned-at')).toBeNull()
+      await chooseTime({
+        usage,
+        name: 'All time',
+      })
+      await usage.locator('.machine-charts:not(.opacity-40)').waitFor()
+      const area = (await plot.boundingBox())!
+      const y = area.y + 20
+      await page.mouse.move(
+        area.x + area.width * 0.7,
+        y,
+      )
+      await page.mouse.down()
+      await page.mouse.move(
+        area.x + area.width * 0.3,
+        y,
+        { steps: 5 },
+      )
+      await page.mouse.up()
+      expect(await chart.getAttribute('data-pinned-at')).toBeNull()
+      expect(await usage.getByRole(
+        'button',
+        { name: 'Unpin time' },
+      ).count()).toBe(0)
+    },
+  )
+}

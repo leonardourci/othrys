@@ -480,7 +480,7 @@ export function TaskChat({
   const firstWords = neverStarted({ card }) ? 'What should the agent do first?' : `Message ${receiver}…`
 
   return (
-    <section className={`task-chat flex min-h-0 min-w-0 flex-col border-l border-line ${CHAT_FRAME}`} aria-label={`Worker chat for ${card.title}`}>
+    <section className={`task-chat flex min-h-0 min-w-0 flex-1 flex-col border-line ${CHAT_FRAME}`} aria-label={`Worker chat for ${card.title}`}>
       <ChatPlaceContext value={place}>
         <ChatConnectedContext value={connected}>
           <ChatCommandContext value={command}>
