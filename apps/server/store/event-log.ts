@@ -74,7 +74,11 @@ function* cachedLogEntries({
       after: cached.position,
       through,
       readOnly: true,
-      accept: ({ entry }) => appended.push(entry),
+      // KEEP: only a replay reads `change`, and it is half of what the history takes in memory.
+      accept: ({ entry }) => appended.push({
+        ...entry,
+        change: undefined,
+      }),
     })
 
     if (position.bytes > cached.position.bytes) {
