@@ -15,7 +15,6 @@ import type { OthrysLookup } from './othrys-action.ts'
 import { progressRows } from './progress-rows.ts'
 import { ProgressTrace } from './trace-row.tsx'
 
-// A running turn's progress moves on to each newest step; an open fold stays open.
 const OPENED_PROGRESS = new Set<string>()
 
 const rememberOpen = ({

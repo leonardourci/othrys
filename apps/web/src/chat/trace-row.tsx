@@ -31,7 +31,6 @@ const TraceBlock = ({
   </div>
 )
 
-// The fold a trace stands in moves on to each newest step of a running turn; an open trace stays open.
 const OPENED_TRACES = new Set<string>()
 
 export function ProgressTrace({
