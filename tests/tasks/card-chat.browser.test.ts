@@ -1,10 +1,10 @@
 // Runs for: apps/server/chat, apps/server/messages, apps/web/src/accounts, apps/web/src/chat, apps/web/src/tasks
-// Holds: the chat of an open card does what Titan's chat does: it shows how full the worker's context is, and takes a message while the connection is lost, which shows at once and reaches the worker once. The steps of a worker's turn fold behind one line that opens them all, its last message stands in full, a running turn shows its newest step, and the time of an ended one says how long it took.
-import { beforeAll, expect, test } from 'vitest'
+// Holds: the chat of an open card does what Titan's chat does: it shows how full the worker's context is, and takes a message while the connection is lost, which shows at once and reaches the worker once. The steps of a worker's turn fold behind one line that opens them all, its last message stands in full, a running turn shows its newest step, and the time of an ended one says how long it took. A tool call opened in a running turn stays open as its next steps arrive.
+import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import type { Page } from 'playwright-core'
 import { openTitan } from '../setup/browser/page.ts'
 import { startOthrys, until, type AgentSession, type Othrys, type Titan } from '../setup/othrys.ts'
-import { appendRecords } from '../setup/transcripts.ts'
+import { appendRecords, appendToolCalls } from '../setup/transcripts.ts'
 
 let othrys: Othrys
 
@@ -206,10 +206,76 @@ test(
 
     await message({ text: 'The shed is painted' }).waitFor()
     await message({ text: 'Paint the shed' }).waitFor()
-    await card.locator('.message-row').filter({ has: message({ text: 'The shed is painted' }) })
+    await card.locator('.message-row').filter({
+      has: page.getByText(
+        'The shed is painted',
+        { exact: true },
+      ),
+    })
       .locator('.turn-foot time')
       .hover()
     await page.getByRole('tooltip').filter({ hasText: 'Worked for' })
       .waitFor()
+  },
+)
+
+test(
+  'a tool call opened in a running turn stays open, with its text, as the next steps arrive',
+  async () => {
+    const titan = await othrys.titan()
+    const setFocusMode = ({ on }: { on: boolean }) => titan.owner({
+      args: [
+        'settings',
+        'set',
+        '--json',
+        JSON.stringify({ focusMode: on }),
+      ],
+    })
+    await setFocusMode({ on: false })
+    onTestFinished(async () => {
+      await setFocusMode({ on: true })
+    })
+    const { worker } = await titan.startTask({ key: 'gate' })
+    await writes({
+      worker,
+      texts: ['Measuring the gate'],
+    })
+    await appendToolCalls({
+      session: worker,
+      tools: 1,
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const card = await openCard({
+      page,
+      titan,
+      key: 'gate',
+    })
+    const tool = card.locator('details[data-progress-kind=tool]')
+    const input = tool.getByRole(
+      'group',
+      { name: 'Input' },
+    )
+    await card.getByText('Worker’s progress · 1 update').click()
+    await tool.locator('summary').click()
+    await input.waitFor()
+
+    for (const step of [
+      'Sawing the first board',
+      'Sawing the second board',
+    ]) {
+      await writes({
+        worker,
+        texts: [step],
+      })
+      await card.locator('.message').getByText(
+        step,
+        { exact: true },
+      )
+        .waitFor()
+      expect(await input.isVisible()).toBe(true)
+    }
   },
 )
