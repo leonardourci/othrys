@@ -13,9 +13,8 @@ import { messageReference } from './message-reference.ts'
 import { transcriptRowsFrom, type ThreadEntry } from './transcripts-read.ts'
 import { MESSAGE_WINDOW, messageIndex, windowMessages } from './message-index.ts'
 import { newestChatLine, newestLogSource } from './log-rows.ts'
-import { backfillChat } from './log-backfill.ts'
 import { privateDir, replaceFile } from '#store/storage.ts'
-import { appendChat, chatDir, type ChatInput } from './log.ts'
+import { appendChat, chatDir, type ChatInput, type ChatLine } from './log.ts'
 import { readChat } from './log-read.ts'
 
 export const CATCH_UP_OVERLAP_MS = 60_000
@@ -257,6 +256,20 @@ export function shownChat({
   })
 }
 
+function catchUpStart({
+  titanId,
+  firstLogged,
+}: {
+  titanId: string
+  firstLogged: ChatLine
+}): Date {
+  const checkpoint = lastRecoveryStartedAt({ titanId })
+
+  return new Date(checkpoint === undefined
+    ? Date.parse(firstLogged.at)
+    : checkpoint - CATCH_UP_OVERLAP_MS)
+}
+
 export async function catchUpChat({
   titanId,
   closed,
@@ -272,15 +285,11 @@ export async function catchUpChat({
     return
   }
 
-  const first = readChat({
+  const firstLogged = readChat({
     titanId,
     after: 0,
     limit: 1,
   }).lines[0]
-
-  if (!first) {
-    return
-  }
 
   await initialSpool
 
@@ -295,26 +304,30 @@ export async function catchUpChat({
   }
 
   const startedAt = Date.now()
-  const checkpoint = lastRecoveryStartedAt({ titanId })
-  const from = new Date(checkpoint === undefined
-    ? Date.parse(first.at)
-    : checkpoint - CATCH_UP_OVERLAP_MS)
+  const from = firstLogged && catchUpStart({
+    titanId,
+    firstLogged,
+  })
   const events = [
     ...scanEvents({
       titanId,
-      atOrAfter: from.toISOString(),
+      atOrAfter: from?.toISOString(),
       types: ['titan.message'],
     }),
   ]
-  const transcript = nativeWindow({
+  const transcript = availableChatRows({
+    titanId,
     sources: nativeSources({
       titanId,
       state: state(),
       card: TITAN_CARD,
     }),
-    from: from.getTime(),
-    tools: true,
-  }).entries
+    read: ({ source }) => nativeWindow({
+      sources: [source],
+      from: from?.getTime(),
+      tools: true,
+    }).entries,
+  })
 
   await appendChat({
     dir: chatDir({ titanId }),
@@ -382,11 +395,6 @@ export async function captureCurrentChat({
   if (!card) {
     return
   }
-
-  await backfillChat({
-    titanId,
-    state,
-  })
 
   await prepareEvents({ titanId })
 
