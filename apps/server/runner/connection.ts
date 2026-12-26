@@ -149,10 +149,11 @@ export function connectRunner() {
     async close() {
       closing.abort()
       const running = await connection?.catch(() => undefined)
-      running?.close()
 
       if (running) {
+        // The runner stops its agents first; whatever it leaves ends once the link is gone.
         await stopProcess({ name: NAME })
+        running.close()
       }
     },
   }
