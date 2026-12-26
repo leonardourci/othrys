@@ -378,7 +378,7 @@ test(
     expect(first).not.toHaveProperty('problem')
 
     rmSync(answer)
-    expect(await lookUp()).toEqual([first])
+    expect.soft(await lookUp()).toEqual([first])
 
     const home = process.env.OTHRYS_HOME
     expect.assert(home)
@@ -400,7 +400,7 @@ test(
         fetchedAt: longAgo,
       }),
     })
-    expect(await lookUp()).toEqual([
+    expect.soft(await lookUp()).toEqual([
       {
         ...open,
         read: longAgo,
@@ -432,7 +432,7 @@ test(
     })
     const { agent } = await titan.task({ key: 'receipt' })
     const worker = await titan.agent({ cwd: agent.folder })
-    expect(worker.received[0]).toContain('`othrys github`')
+    expect.soft(worker.received[0]).toContain('`othrys github`')
     expect((await titan.as({ session: worker }).run({ args: ['github'] })).repositories[0]).toMatchObject(open)
   },
 )
