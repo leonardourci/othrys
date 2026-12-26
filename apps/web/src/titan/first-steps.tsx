@@ -6,8 +6,7 @@ import type { Command } from '#web-connection/connection.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
 
-// Undefined until every account was read once, so the steps appear together.
-function useSignedIn({
+function useSignedInOnceRead({
   command,
   connected,
 }: {
@@ -23,7 +22,7 @@ function useSignedIn({
   const signedIn = accounts?.some(({ state }) => state !== 'reading' && state !== 'signed-out')
   const signedOut = !signedIn && !isReading
 
-  // Claude Code keeps its login in the Mac's keychain, where the server sees no file change.
+  // KEEP: Claude Code keeps its login in the Mac's keychain, where the server sees no file change.
   useEffect(
     () => {
       if (!signedOut || !connected) {
@@ -108,7 +107,7 @@ export function FirstSteps({
   addProject(): void
   writeMessage(): void
 }) {
-  const signedIn = useSignedIn({
+  const signedIn = useSignedInOnceRead({
     command,
     connected,
   })
