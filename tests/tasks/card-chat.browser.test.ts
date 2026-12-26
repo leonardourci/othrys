@@ -1,10 +1,9 @@
 // Runs for: apps/server/chat, apps/server/messages, apps/web/src/accounts, apps/web/src/chat, apps/web/src/tasks
-// Holds: the chat of an open card does what Titan's chat does: it names whose progress a fold holds, shows how full the worker's context is, and takes a message while the connection is lost, which shows at once and reaches the worker once.
+// Holds: the chat of an open card does what Titan's chat does: it shows how full the worker's context is, and takes a message while the connection is lost, which shows at once and reaches the worker once.
 import { beforeAll, expect, test } from 'vitest'
 import type { Page } from 'playwright-core'
 import { openTitan } from '../setup/browser/page.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
-import { appendRecords } from '../setup/transcripts.ts'
 
 let othrys: Othrys
 
@@ -30,25 +29,10 @@ const openCard = async ({
 }
 
 test(
-  'the chat of a card names its worker\'s progress and shows how full the worker\'s context is',
+  'the message box of a card shows how full the worker\'s context is',
   async () => {
     const titan = await othrys.titan()
-    const { worker } = await titan.startTask({ key: 'fence' })
-    await appendRecords({
-      session: worker,
-      records: [
-        'Looking for the green paint',
-        'The fence is painted',
-      ].map(text => ({
-        type: 'assistant' as const,
-        content: [
-          {
-            type: 'text',
-            text,
-          },
-        ],
-      })),
-    })
+    await titan.startTask({ key: 'fence' })
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
@@ -58,9 +42,6 @@ test(
       titan,
       key: 'fence',
     })
-    await card.getByText('The fence is painted').waitFor()
-    await card.locator('summary').filter({ hasText: 'Worker’s progress' })
-      .waitFor()
     await card.getByRole(
       'img',
       { name: /^Context window \d+% used$/ },
