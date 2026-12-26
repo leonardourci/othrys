@@ -37,7 +37,7 @@ export type LogFrame = {
   line: HandedOverLine
 }
 
-export type SessionOptions = Omit<Parameters<Provider['open']>[0], 'main' | 'signal' | 'spawned'>
+type SessionOptions = Omit<Parameters<Provider['open']>[0], 'main' | 'signal' | 'spawned'>
 
 export type OpenedSession = Pick<HostedSession, 'id' | 'path'>
 
