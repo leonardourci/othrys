@@ -16,7 +16,7 @@ export const THEMES = [
   'light',
   'dark',
 ] as const
-export const SCREENS = {
+const SCREENS = {
   computer: {
     width: 1120,
     height: 700,
@@ -83,7 +83,7 @@ const STATUS_ANSWER = `Four tasks are running in two projects.
 
 Nothing needs you right now.`
 
-export type Theme = typeof THEMES[number]
+type Theme = typeof THEMES[number]
 export type Screen = keyof typeof SCREENS
 type Harness = 'claude' | 'codex' | 'pi'
 type PlannedTurn = ReturnType<Othrys['claude']['plan']>

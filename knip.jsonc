@@ -8,9 +8,10 @@
     "apps/desktop/main.ts",
     "apps/mobile/capacitor.config.ts",
     "apps/web/shell.vite.config.ts",
-    // Cloudflare runs the Worker, and the site's build puts browser.ts into its pages.
+    // Cloudflare runs the Worker, and the site's build puts the other two into its pages.
     "apps/site/worker.ts",
     "apps/site/browser.ts",
+    "apps/site/site.css",
     "scripts/site/pictures/vitest.config.ts",
     "scripts/site/pictures/*.scene.ts",
     "apps/web/src/shell/main.tsx",
