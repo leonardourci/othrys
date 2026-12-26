@@ -34,7 +34,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Build after UI for isolated review
-        run: pnpm exec vite build --configLoader native --config apps/web/vite.config.ts
+        run: NODE_OPTIONS=--conditions=source pnpm exec vite build --configLoader native --config apps/web/vite.config.ts
 
       - name: Keep after UI for isolated review
         if: always()
@@ -48,7 +48,7 @@ jobs:
         if: always()
         run: |
           git checkout origin/main -- apps/web/src/machines
-          pnpm exec vite build --configLoader native --config apps/web/vite.config.ts
+          NODE_OPTIONS=--conditions=source pnpm exec vite build --configLoader native --config apps/web/vite.config.ts
 
       - name: Keep before UI for isolated review
         if: always()
