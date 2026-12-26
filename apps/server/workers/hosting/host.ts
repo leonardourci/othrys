@@ -20,7 +20,7 @@ import { PROVIDERS, knownProvider } from '#agents/providers.ts'
 import { activeCompaction } from '#agents/compaction/state.ts'
 import { upgradeQueue } from '#upgrade/queue.ts'
 import { requestRestart } from '#upgrade/restart.ts'
-import { askedToStop, trackChildren } from '#agents/children.ts'
+import { trackChildren } from '#agents/children.ts'
 import { watchAgent } from '#agents/agent-memory.ts'
 import { pendingSteering, steeringHeld } from '#messages/steering.ts'
 import { createHostedHelper } from '#routine-helper/hosted-helper.ts'
@@ -30,7 +30,8 @@ import { claudeProvider, type QueryFn } from '#agents/claude.ts'
 import { codexProvider, type SpawnCodex } from '#agents/codex.ts'
 import { commandProvider } from '#agents/agent-command.ts'
 import { piProvider, type SpawnPi } from '#agents/pi.ts'
-import type { ProcessEnd, Provider } from '#agents/provider.ts'
+import type { AgentProcess, Provider } from '#agents/provider.ts'
+import { localRunner } from '#runner/local.ts'
 import { createUsageTracker } from '#accounts/usage-tracker.ts'
 import { terminalPresence, type Presence } from '#workers/presence.ts'
 import { MAX_RESENDS } from '#messages/reply-retry.ts'
@@ -200,6 +201,7 @@ export function createHost({
     [PROVIDERS.agent.provider]: commandAgents,
     [PROVIDERS.pi.provider]: piProvider({ spawnPi }),
   }
+  const runner = localRunner({ providers })
   const children = trackChildren({ titanId })
   const controller = new AbortController()
   const live = new Map<string, Live>()
@@ -717,39 +719,10 @@ export function createHost({
           titanId,
           taskId,
         }
-        const spawned = options.spawned
-        let processEnd: Promise<ProcessEnd> | undefined
+        const { spawned } = options
+        const untracked = new AbortController()
 
-        // Without the caller's hook a provider starts its process itself, and nothing is tracked.
-        const tracked: typeof spawned = spawned === undefined ? undefined : ({ child }) => {
-          const exit = new Promise<ProcessEnd>(resolve => {
-            child.once(
-              'exit',
-              (
-                code,
-                signal,
-              ) => resolve({
-                code,
-                signal,
-              }),
-            )
-          })
-
-          const ends = () => {
-            if (!askedToStop({ child })) {
-              processEnd = exit
-            }
-          }
-
-          // Codex closes its output before its process ends.
-          child.stdout?.once(
-            'end',
-            ends,
-          )
-          child.once(
-            'exit',
-            ends,
-          )
+        const track = ({ child }: { child: AgentProcess }) => {
           watchAgent({
             child,
             ids,
@@ -757,7 +730,7 @@ export function createHost({
 
           const register = async () => {
             try {
-              await spawned({ child })
+              await spawned?.({ child })
 
               if (child.pid !== undefined && taskId) {
                 const trackedChildren = taskId === TITAN_CARD ? children : taskChildren({
@@ -770,7 +743,8 @@ export function createHost({
                 })
               }
             } catch (error) {
-              child.kill()
+              // Without a record nothing could stop this agent later, so it does not run.
+              untracked.abort()
               log({
                 level: 'error',
                 operation: 'track agent process',
@@ -788,22 +762,30 @@ export function createHost({
         const inheritsTools = options.capabilities === undefined
         const toolsRevision = inheritsTools ? toolOwner?.toolsRevision : undefined
         const capabilities = options.capabilities ?? toolOwner?.tools ?? []
-        const session = await chosen.open({
-          ...options,
-          capabilities,
-          env: toolEnvironment({
-            env: options.env,
-            tools: capabilities,
-            titanId,
-            task: taskId,
-          }),
-          instructions: [
-            options.instructions,
-            taskId && toolInstructions({
+        const session = await runner.open({
+          provider: known,
+          options: {
+            ...options,
+            capabilities,
+            env: toolEnvironment({
+              env: options.env,
               tools: capabilities,
+              titanId,
+              task: taskId,
             }),
-          ].filter(Boolean).join('\n\n'),
-          spawned: tracked,
+            instructions: [
+              options.instructions,
+              taskId && toolInstructions({
+                tools: capabilities,
+              }),
+            ].filter(Boolean).join('\n\n'),
+            main: chosen.asksOthrys ? options.main : undefined,
+            signal: AbortSignal.any([
+              options.signal,
+              untracked.signal,
+            ]),
+            spawned: track,
+          },
         })
         const latest = loadTitan({ titanId }).state
 
@@ -820,7 +802,6 @@ export function createHost({
         }
 
         session.toolsRevision = toolsRevision
-        session.processEnd = () => processEnd
         ids.sessionId = `${known}:${session.id}`
         log({
           operation: 'session.open',

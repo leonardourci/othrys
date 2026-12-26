@@ -221,6 +221,7 @@ export function claudeProvider({
 }): Provider {
   return {
     compact: true,
+    asksOthrys: true,
     async models({
       cwd,
       env,
@@ -360,7 +361,6 @@ export function claudeProvider({
           }
 
           let manualCompact = false
-          let unsentContext: string | undefined
 
           publish = emit
           const intake = watchIntake({ path })
@@ -381,16 +381,7 @@ export function claudeProvider({
                 transcriptUuids = await recordedUuids({ path })
               }
 
-              const rendered = main?.answers({ kind: 'context' }) && !compact ? await main.ask({ kind: 'context' }) : undefined
-              const prefix = [
-                unsentContext,
-                rendered,
-              ].filter(Boolean).join('\n\n')
-              const message = prefix ? `${prefix}\n\n${text}` : text
-
               if (generation !== inputGeneration) {
-                // The rendering already counts as sent for the next digest, so the next input carries it.
-                unsentContext = prefix || undefined
                 emit({
                   event: {
                     type: 'input',
@@ -398,14 +389,14 @@ export function claudeProvider({
                       inputId: item.id,
                       phase: 'refused',
                       stopped: true,
+                      context: item.context,
                     },
                   },
                 })
                 continue
               }
 
-              unsentContext = undefined
-
+              const message = item.context ? `${item.context}\n\n${text}` : text
               const uuid = unsentUuid({
                 owner,
                 sent: sentUuids,
