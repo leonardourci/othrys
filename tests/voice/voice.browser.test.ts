@@ -14,6 +14,8 @@ type MicrophoneTestWindow = Window & {
   voiceGain?: GainNode
   voiceCloses?: number
   resumeWaveform?: () => void
+  microphoneAsked?: MediaStreamConstraints[]
+  devicesListed?: number
   waveformReads?: number
 }
 
@@ -81,7 +83,20 @@ const stubMicrophone = ({
         return close.call(this)
       }
 
-      navigator.mediaDevices.getUserMedia = async () => {
+      state.devicesListed = 0
+      const listDevices = navigator.mediaDevices.enumerateDevices.bind(navigator.mediaDevices)
+
+      navigator.mediaDevices.enumerateDevices = () => {
+        state.devicesListed = (state.devicesListed ?? 0) + 1
+
+        return listDevices()
+      }
+
+      state.microphoneAsked = []
+
+      navigator.mediaDevices.getUserMedia = async constraints => {
+        state.microphoneAsked?.push(constraints ?? {})
+
         if (blocked) {
           throw new DOMException(
             'Permission denied',
@@ -1046,6 +1061,25 @@ test(
     ] = recordings.slice(-2)
     expect(failed!.length).toBeGreaterThan(0)
     expect(retried!.equals(failed!)).toBe(true)
+  },
+)
+
+test(
+  'the page starts the browser’s audio before the first press without asking for the microphone, and a press asks for it without a phone’s call audio',
+  async () => {
+    const {
+      page,
+      composer,
+      stop,
+    } = await openChat({})
+    const asked = () => page.evaluate(() => (window as MicrophoneTestWindow).microphoneAsked)
+    await composer.waitFor()
+    const listed = () => page.evaluate(() => (window as MicrophoneTestWindow).devicesListed)
+    await expect.poll(listed).toBe(1)
+    expect(await asked()).toEqual([])
+    await composer.press('Alt+KeyT')
+    await stop.waitFor()
+    expect(await asked()).toEqual([{ audio: { echoCancellation: false } }])
   },
 )
 
