@@ -376,7 +376,7 @@ test(
 )
 
 test(
-  'a temp folder goes entry by entry, keeps linked files and unsaved checkouts, and stays whole while a program has it as TMPDIR',
+  'a temp folder goes entry by entry, keeps linked files and unsaved checkouts but no file that only a package names, and stays whole while a program has it as TMPDIR',
   async () => {
     const titan = await othrys.titan()
     const {
@@ -419,7 +419,10 @@ test(
     })
     write({
       root: process.env.OTHRYS_HOME!,
-      files: { 'documents/temp-report.md': `[Report](${temp}/report.html)\n` },
+      files: {
+        'documents/temp-report.md': `[Report](${temp}/report.html)\n`,
+        [`titans/${titan.id}/agent/work/shop/node_modules/pkg/readme.md`]: `[Log](${temp}/run.log)\n`,
+      },
     })
     write({
       root: folder,
