@@ -50,7 +50,12 @@ export function sessionInputs({
         )
 
         if (contextSource) {
-          keepContext({ context: await contextSource.ask({ kind: 'context' }) })
+          try {
+            keepContext({ context: await contextSource.ask({ kind: 'context' }) })
+          } catch (error) {
+            onTheWay.delete(input.id)
+            throw error
+          }
         }
 
         if (stopsBefore === stops) {
