@@ -211,7 +211,7 @@ export function VoiceControl({
         <Button
           className={`${height} min-h-6.5 justify-center gap-1 rounded-full px-1.5 py-0 text-muted`}
           aria-label="Cancel"
-          title="Cancel and discard · Esc"
+          title={noticeOpen ? undefined : 'Cancel and discard · Esc'}
           onPointerDown={event => event.preventDefault()}
           onClick={voice.discard}
         >
@@ -223,7 +223,7 @@ export function VoiceControl({
         <Button
           className={`${height} min-h-6.5 justify-center rounded-full px-1.5 py-0 ${paused ? 'text-red' : 'text-muted'} ${untilRecording}`}
           aria-label={pauseLabel}
-          title={pauseLabel}
+          title={noticeOpen ? undefined : pauseLabel}
           onPointerDown={event => event.preventDefault()}
           onClick={paused ? voice.resume : voice.pause}
         >
@@ -232,7 +232,7 @@ export function VoiceControl({
         <Button
           className={`${height} min-h-6.5 justify-center gap-1 rounded-full px-1.5 py-0 text-red ${untilRecording}`}
           aria-label="Stop and keep"
-          title={`Stop and keep text · ${VOICE_SHORTCUT_LABEL}`}
+          title={noticeOpen ? undefined : `Stop and keep text · ${VOICE_SHORTCUT_LABEL}`}
           onPointerDown={event => event.preventDefault()}
           onClick={voice.stop}
         >
