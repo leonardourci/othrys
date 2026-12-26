@@ -1,8 +1,8 @@
-// Runs for: apps/server/programs, apps/server/settings, apps/server/voice, apps/voice-server, apps/web/src/settings, apps/web/src/voice, scripts/voice-server
+// Runs for: apps/server/programs, apps/server/settings, apps/server/voice, apps/voice-server, apps/web/src/settings, apps/web/src/voice
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, test } from 'vitest'
-import { DEFAULT_VOICE, type VoiceServerStatus } from '#voice/model.ts'
+import { DEFAULT_VOICE } from '#voice/model.ts'
 import { editSettings } from '../setup/settings-file.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { openTitan } from '../setup/browser/page.ts'
@@ -18,7 +18,7 @@ let capabilities = {
   warm: true,
 }
 let invalidStatus = false
-let program: VoiceServerStatus | undefined
+let problem: string | undefined
 let holdStatus = false
 const statusWaiters: (() => void)[] = []
 let engineUrl = ''
@@ -78,7 +78,7 @@ const engine = createServer(async (
     downloadedBytes,
     totalBytes: 2352361856,
     capabilities,
-    server: program,
+    error: problem,
   }))
 })
 beforeAll(async () => {
@@ -319,58 +319,23 @@ test(
     }
 
     await expect.poll(() => refresh.getAttribute('aria-busy')).toBe('false')
-    program = {
-      installed: false,
-      available: true,
-      phase: 'downloading',
-      bytes: 100_000_000,
-      downloadedBytes: 50_000_000,
+    problem = 'This Othrys build has no voice server.'
+    capabilities = {
+      download: false,
+      delete: false,
+      warm: false,
     }
     await refresh.click()
-    const models = page.getByRole(
-      'list',
-      { name: 'Voice models' },
-    )
-    await models.getByText(
-      'Installing the voice server…',
-      { exact: true },
-    ).waitFor()
-    const download = models.getByRole(
+    await page.getByRole('alert').filter({ hasText: problem })
+      .waitFor()
+    expect(await page.getByRole(
       'button',
       {
         name: 'Download model',
         exact: true,
       },
-    )
-    expect(await download.isDisabled()).toBe(true)
-    expect(await models.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('2')
-    program = {
-      ...program,
-      updating: true,
-    }
-    await refresh.click()
-    await models.getByText(
-      'Updating the voice server…',
-      { exact: true },
-    ).waitFor()
-    expect(await download.isDisabled()).toBe(true)
-    expect(await models.getByRole(
-      'progressbar',
-      { name: 'Updating the voice server' },
-    ).getAttribute('aria-valuenow')).toBe('50')
-    program = {
-      ...program,
-      updating: undefined,
-      available: false,
-      phase: 'error',
-      error: 'No native server is available here.',
-    }
-    await refresh.click()
-    await models.getByRole('alert').filter({ hasText: 'No native server is available here.' })
-      .waitFor()
-    expect(await download.count()).toBe(0)
-    program = undefined
-    await refresh.click()
+    ).count()).toBe(0)
+    problem = undefined
     capabilities = {
       download: false,
       delete: true,
