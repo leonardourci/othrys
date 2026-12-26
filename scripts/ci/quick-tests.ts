@@ -38,7 +38,7 @@ const files = typesOnly ? [] : args
 const unknown = files.filter(file => !TEST_FILE.test(file) || !existsSync(file))
 
 if (args.length === 0 || unknown.length > 0) {
-  fail({ message: `Name test files, such as tests/chat.test.ts, or give only ${TYPES_ONLY}. Not a test file: ${unknown.join(', ') || 'none given'}` })
+  fail({ message: `Name test files, such as tests/chat/chat.test.ts, or give only ${TYPES_ONLY}. Not a test file: ${unknown.join(', ') || 'none given'}` })
 }
 
 const branch = git({

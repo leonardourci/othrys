@@ -127,7 +127,7 @@ The libraries add about 62.5 KB gzip JS. There is no measured speed change withi
 | Prior assistant replies | Removing prior task sessions loses the earlier assistant reply after a harness switch; an explicit session remains isolated |
 | Task-key conversation lookup | Selecting the subscription map by the alias returns an error instead of the task’s thread receipt |
 
-The seven `tests/card-input.test.ts` flows are kept: direct start and receipt retry, cross-harness handoff and visible history, turn-boundary settings with session retention, a new repository copy, Stop cancelling a queued change, same-message retry after a refused start, and queued-switch restart recovery. Each covers a separate worker boundary through the real CLI/server; the provider is the only fake.
+The seven `tests/workers/card-input.test.ts` flows are kept: direct start and receipt retry, cross-harness handoff and visible history, turn-boundary settings with session retention, a new repository copy, Stop cancelling a queued change, same-message retry after a refused start, and queued-switch restart recovery. Each covers a separate worker boundary through the real CLI/server; the provider is the only fake.
 
 A provisional-thread guard mutation survived because the shared command dependency queue already waits for task creation. The redundant query guards and their duplicate assertions were removed; the existing mechanism handles that boundary.
 

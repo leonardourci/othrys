@@ -1,11 +1,11 @@
 {
   "always": [
-    "browser/chat-open",
-    "replies",
-    "server-startup",
-    "startup",
-    "tasks",
-    "upgrade"
+    "chat/chat-open.browser",
+    "messages/replies",
+    "app/server-startup",
+    "app/startup",
+    "tasks/tasks",
+    "upgrade/upgrade"
   ],
   "everything": [
     ".github",
@@ -41,7 +41,7 @@
     "apps/web/src/poleis/polis-looks.tsx",
     "apps/web/src/shared",
     "apps/web/src/titan",
-    "tests/browser"
+    "tests/setup/browser"
   ],
   "nothing": [
     "apps/vitals",
