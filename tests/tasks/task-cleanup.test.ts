@@ -760,6 +760,55 @@ test(
 )
 
 test(
+  'a closed task that was marked to be left out keeps its packages, also after the cleanup learned to remove more',
+  async () => {
+    await cleanAfter({ hours: 1000 })
+    const titan = await othrys.titan()
+    const task = await saveTask({
+      titan,
+      key: 'left-out',
+    })
+    await finish({
+      titan,
+      key: 'left-out',
+    })
+    const { doneAt } = (await titan.owner({
+      args: [
+        'task',
+        'show',
+        'left-out',
+        '--full',
+      ],
+    })).task
+    expect(doneAt).toEqual(expect.any(String))
+    writeFileSync(
+      join(
+        task.folder,
+        'cleaned.json',
+      ),
+      JSON.stringify({
+        doneAt,
+        covers: 2,
+        leftOut: true,
+      }),
+    )
+    await cleanAfter({ hours: 0 })
+    const beside = await saveTask({
+      titan,
+      key: 'after-left-out',
+    })
+    await finish({
+      titan,
+      key: 'after-left-out',
+    })
+    await cleanupLine({ task: beside.id })
+    expect(existsSync(beside.packages)).toBe(false)
+    expect(existsSync(task.packages)).toBe(true)
+    expect(await cleanupLines({ task: task.id })).toEqual([])
+  },
+)
+
+test(
   'a finished task keeps a build that holds a phone app\'s release files and loses its other builds',
   async () => {
     await cleanAfter({ hours: 0 })

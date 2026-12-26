@@ -30,9 +30,10 @@ export async function cleanedFor({ folder }: { folder: string }): Promise<string
     )) as {
       doneAt?: string
       covers?: number
+      leftOut?: boolean
     }
 
-    return saved.covers === CLEANED_COVERS ? saved.doneAt : undefined
+    return saved.leftOut || saved.covers === CLEANED_COVERS ? saved.doneAt : undefined
   } catch {
     return undefined
   }
