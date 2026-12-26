@@ -173,6 +173,7 @@ export function useVoiceInput<Saved>({
     ({ discard }: { discard: boolean }) => {
       model.current?.release({ discard })
       model.current = null
+      setUnanswered(false)
     },
     [],
   )
