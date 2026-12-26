@@ -1375,6 +1375,9 @@ function priorBlocks({
   return blocks
 }
 
+const blocksOf = ({ message }: { message: Record<string, unknown> }) =>
+  Array.isArray(message.content) ? message.content.length : 1
+
 function blocksBefore({
   entry,
   source,
@@ -1383,7 +1386,7 @@ function blocksBefore({
   source: TranscriptSource
 }): number {
   const message = object({ value: entry.message })
-  const id = entry.type === 'assistant' ? transcriptString({ value: message.id }) : undefined
+  const id = entry.type === 'assistant' && typeof message.id === 'string' ? message.id : undefined
   const before = id === undefined ? 0 : priorBlocks({
     source,
     id,
@@ -1398,7 +1401,7 @@ function blocksBefore({
     cached.lastMessageLine = {
       nextLineStart: source.nextLineStart,
       id,
-      blocks: before + (Array.isArray(message.content) ? message.content.length : 1),
+      blocks: before + blocksOf({ message }),
     }
   } else if (cached.lastMessageLine?.nextLineStart === source.offset) {
     cached.lastMessageLine.nextLineStart = source.nextLineStart
@@ -1483,7 +1486,7 @@ function countPriorBlocks({
           return blocks
         }
 
-        blocks += Array.isArray(message.content) ? message.content.length : 1
+        blocks += blocksOf({ message })
       }
 
       remainder = bytes.subarray(
