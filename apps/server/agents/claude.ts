@@ -1343,7 +1343,8 @@ function priorBlocks({
 
   const lastMessageLine = cached?.lastMessageLine
   const blocksOfLastLine = lastMessageLine?.id === id ? lastMessageLine.blocks : 0
-  const blocks = lastMessageLine?.nextLineStart === source.offset ? blocksOfLastLine : countPriorBlocks({
+  const followsLastMessageLine = lastMessageLine?.nextLineStart === source.offset
+  const blocks = followsLastMessageLine ? blocksOfLastLine : countPriorBlocks({
     source,
     id,
   })
