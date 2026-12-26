@@ -357,7 +357,7 @@ Files Git ignores never go into the save. Right before a copy goes, they are ren
 
 A file or folder that a card, worker line or document links to is copied to `from-copy` too, and a link takes the copy's old place, so the old path opens it. A linked file in a copy that goes back to the pool stays there until that copy is removed.
 
-The card, `othrys task show` and the task's `state.md` say where the work and the ignored files are, and give one `git worktree add` command that opens the work in a folder of its own. A task that is reopened gets a new copy on its old branch and keeps that note.
+The card, `othrys task show` and the task's `state.md` say where the work is, name the files kept outside Git, settings such as `.env` first, and give one `git worktree add` command that opens the work in a folder of its own. A task that is reopened gets a new copy on its old branch and keeps that note.
 
 A closed task's copy stays when it holds another repository or worktree with work of its own, or submodules, and while another task or a running program uses it. `othrys clean` lists the copy with the reason, or with `saves its work first`.
 

@@ -21,7 +21,7 @@ import { applyDecision } from '#store/decision.ts'
 import { checkCopy, removeCopy, type CheckAside, type CopyCheck } from './copy-check.ts'
 import { pushFolder } from './copy-create.ts'
 import { anotherTaskUsesCopy, RELEASED_COPY_KEPT, staysInPool } from './copy-pool.ts'
-import { emptyForPool, filesFromCopy, linksToCopy, takeOutFiles, tooBigForGit } from './copy-files.ts'
+import { emptyForPool, filesFromCopyText, linksToCopy, takeOutFiles, tooBigForGit } from './copy-files.ts'
 import { checkSavedWork, lastSavedWork, saveDiscardedWork, savedWorkText, type SavedWork } from './copy-discard.ts'
 import { ownerActor } from '#titan/actors.ts'
 
@@ -159,7 +159,10 @@ export async function settleCopy({
     let pooled = false
 
     const whereKept = ({ ref }: { ref?: string }): string => {
-      const ownFiles = filesFromCopy({ task: card.id })
+      const ownFiles = filesFromCopyText({
+        task: card.id,
+        project: copy.project,
+      })
       const places: string[] = []
 
       if (ref) {
@@ -171,7 +174,7 @@ export async function settleCopy({
       }
 
       if (ownFiles) {
-        places.push(`files that Git ignores or that are too big for it are in \`${ownFiles}\``)
+        places.push(ownFiles)
       }
 
       return places.map(place => `; ${place}`).join('')

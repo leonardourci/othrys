@@ -1084,6 +1084,30 @@ test(
     const ref = `refs/othrys/discarded/${id}`
     expect(existsSync(copy)).toBe(false)
     expect(savedRefs({ project })).toEqual([ref])
+
+    for (const all of [
+      '--all',
+      '--tags',
+    ]) {
+      git({
+        cwd: project,
+        args: [
+          'push',
+          '-q',
+          'origin',
+          all,
+        ],
+      })
+    }
+
+    expect(git({
+      cwd: project,
+      args: [
+        'ls-remote',
+        'origin',
+        'refs/othrys/*',
+      ],
+    })).toBe('')
     expect(reason).toContain(ref)
     const state = () => readFileSync(
       join(
@@ -1395,7 +1419,8 @@ test(
     })
     const folder = fromCopy({ id })
     const mode = ({ path }: { path: string }) => statSync(path).mode & 0o777
-    expect(reason).toContain(folder)
+    expect(reason).toContain(`files kept outside Git are in \`${folder}\`: \`.env\`, `)
+    expect(reason).toContain('`.lavish`')
     expect(mode({ path: folder })).toBe(0o700)
     expect(mode({
       path: join(
@@ -1504,7 +1529,7 @@ test(
       })
       const { id } = await titan.task({ key })
       const folder = fromCopy({ id })
-      expect(reason).toContain(folder)
+      expect(reason).toContain(`files kept outside Git are in \`${folder}\`: \`.env\``)
       expect(readdirSync(folder)).toEqual(['.env'])
       expect(readFileSync(
         join(
@@ -1560,7 +1585,8 @@ test(
       key: 'heavy',
     })
     const ref = `refs/othrys/discarded/${id}`
-    expect(reason).toContain('too big for it')
+    expect(reason).toContain('files kept outside Git are in')
+    expect(reason).toContain('`videos`')
     expect(git({
       cwd: project,
       args: [
@@ -1671,5 +1697,83 @@ test(
       )),
     })
     expect(existsSync(stray)).toBe(true)
+  },
+)
+
+test(
+  'a closed task\'s copy stays whole while a program runs in it, and while an open task works in it',
+  async () => {
+    const titan = await othrys.titan()
+    const {
+      copy,
+      id,
+    } = await closeWithWork({
+      titan,
+      key: 'in-use',
+    })
+    const program = spawn(
+      process.execPath,
+      [
+        '--eval',
+        "process.stdin.resume(); process.stdout.write('ready')",
+      ],
+      { cwd: copy },
+    )
+    const closed = once(
+      program,
+      'close',
+    )
+    onTestFinished(async () => {
+      program.stdin.end()
+      await closed
+    })
+    await once(
+      program.stdout,
+      'data',
+    )
+    const wholeReason = async () => (await listed({
+      titan,
+      key: 'in-use',
+      root: copy,
+    })).whole
+    const packages = join(
+      copy,
+      'node_modules/pkg/index.js',
+    )
+    expect(await wholeReason()).toBe('a running process uses its folder')
+    await cleanAfter({ hours: 0 })
+    const line = await until({
+      what: 'the cleanup to leave the copy',
+      check: async () => (await cleanupLines({ task: id })).at(-1),
+    })
+    expect(line.status).toBe('skipped: a running process uses its folder')
+    expect(existsSync(packages)).toBe(true)
+    program.stdin.end()
+    await closed
+
+    await cleanAfter({ hours: 1000 })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Goes on in the old copy',
+        '--key',
+        'follower',
+        '--folder',
+        copy,
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        'follower',
+      ],
+    })
+    await titan.agent({ cwd: copy })
+    expect(await wholeReason()).toBe('another task uses its folder')
+    expect(existsSync(packages)).toBe(true)
   },
 )

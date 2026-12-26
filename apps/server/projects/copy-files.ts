@@ -12,6 +12,7 @@ const PRIVATE = {
   recursive: true,
   mode: 0o700,
 }
+const NAMED_FILES = 10
 const COMPARED_BYTES = 16 * 1024 * 1024
 const NEW_FILES_IN_GIT_BYTES = 200 * 1000 * 1000
 const LEFT_OUT = new Set([
@@ -378,9 +379,72 @@ export async function takeOutFiles({
   }
 }
 
-export function filesFromCopy({ task }: { task: string }): string | undefined {
-  const path = fromCopyFolder({ task })
-  const holdsFiles = entryAt({ path })?.isDirectory() && readdirSync(path).length > 0
+// A folder the project has too says nothing by its name, so what is inside it is named instead.
+function namesIn({
+  folder,
+  project,
+  inside = '',
+}: {
+  folder: string
+  project: string
+  inside?: string
+}): string[] {
+  return readdirSync(
+    join(
+      folder,
+      inside,
+    ),
+    { withFileTypes: true },
+  ).flatMap(entry => {
+    const name = join(
+      inside,
+      entry.name,
+    )
+    const projectHasFolder = entry.isDirectory() && entryAt({
+      path: join(
+        project,
+        name,
+      ),
+    })?.isDirectory()
 
-  return holdsFiles ? path : undefined
+    return projectHasFolder ? namesIn({
+      folder,
+      project,
+      inside: name,
+    }) : [name]
+  })
+}
+
+export function filesFromCopyText({
+  task,
+  project,
+}: {
+  task: string
+  project: string
+}): string | undefined {
+  const folder = fromCopyFolder({ task })
+
+  if (!entryAt({ path: folder })?.isDirectory()) {
+    return undefined
+  }
+
+  const names = namesIn({
+    folder,
+    project,
+  })
+  const settingsFirst = [
+    ...names.filter(name => basename(name).startsWith('.env')),
+    ...names.filter(name => !basename(name).startsWith('.env')),
+  ]
+  const shown = settingsFirst.slice(
+    0,
+    NAMED_FILES,
+  ).map(name => `\`${name}\``)
+  const more = names.length - shown.length
+
+  if (more > 0) {
+    shown.push(`${more} more`)
+  }
+
+  return shown.length ? `files kept outside Git are in \`${folder}\`: ${shown.join(', ')}` : undefined
 }
