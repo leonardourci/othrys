@@ -704,7 +704,7 @@ test(
 )
 
 test(
-  'Access shows that remote access is not set up, and one press sets it up and shows the address',
+  'Access shows that remote access is not set up, one press sets it up and shows the address, and taking the name away takes the address away',
   async () => {
     const name = 'studio.tail1234.ts.net'
     const port = othrys.port()
@@ -748,6 +748,15 @@ test(
       'button',
       { name: 'Set up' },
     ).count()).toBe(0)
+
+    await page.getByRole(
+      'button',
+      {
+        name: `Remove ${name}`,
+        exact: true,
+      },
+    ).click()
+    await row.getByText('Not set up').waitFor()
   },
 )
 
