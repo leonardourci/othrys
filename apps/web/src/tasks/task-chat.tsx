@@ -32,6 +32,7 @@ import { useComposerSources } from '#web-chat/composer-sources.tsx'
 import { useChatThread } from '#web-chat/chat-thread.ts'
 import { Running } from '#web-chat/running-indicator.tsx'
 import { Composer } from '#web-chat/composer.tsx'
+import { UsageRing } from '#web-accounts/usage-ring.tsx'
 import { useChatDrafts, useDraftSnapshot, type ChatDrafts } from '#web-chat/chat-drafts.ts'
 import { useOthrysLookup } from '#web-chat/othrys-action.ts'
 import { quoteInto } from '#web-chat/chat.ts'
@@ -534,7 +535,7 @@ export function TaskChat({
         </ChatConnectedContext>
       </ChatPlaceContext>
       {showRepository && (
-        <div className="mx-(--chat-inset)">
+        <div className="mx-(--chat-inset) mb-2">
           <RepositoryPicker
             value={chosenRepository}
             repositories={repositories}
@@ -580,6 +581,13 @@ export function TaskChat({
         drafts={drafts}
         thread={live ?? null}
         settings={answeringTitan ? undefined : settings}
+        meter={!answeringTitan && card.agent && (
+          <UsageRing
+            card={card}
+            command={command}
+            connected={connected}
+          />
+        )}
         stop={card.agent?.host === 'othrys' && nativeWorking ? async () => {
           await command({
             name: 'task',
@@ -595,7 +603,7 @@ export function TaskChat({
         fieldLabel={`Message ${receiver}`}
         placeholder={answeringTitan ? `Message ${receiver}…` : firstWords}
         sendLabel={`Send to ${receiver}`}
-        unavailable={!connected || assigning || card.createdSeq === 0}
+        unavailable={assigning || card.createdSeq === 0}
         loadComment={thread.loadComment}
         command={async ({
           name,

@@ -1,3 +1,4 @@
+import { background } from '#app/background.ts'
 import { inform } from '#cli/command-notices.ts'
 import { commit, required, type Output } from '#cli/cli-support.ts'
 import type { Meta } from '#cli/command-meta.ts'
@@ -483,15 +484,23 @@ export async function mergeCommand({
   })
 
   if (outcome.outcome === 'merged') {
-    await refreshConfirmedProject({
-      titanId,
-      cardId: card.id,
-      url: link.url,
-      proof: {
-        head: outcome.head,
-        commit: outcome.commit,
-        confirmedAt: at,
+    // KEEP: the merge is confirmed and saved, and following the pull request repeats a refresh that is cut off.
+    background({
+      name: 'project refresh after merge',
+      context: {
+        titanId,
+        taskId: card.id,
       },
+      run: () => refreshConfirmedProject({
+        titanId,
+        cardId: card.id,
+        url: link.url,
+        proof: {
+          head: outcome.head,
+          commit: outcome.commit,
+          confirmedAt: at,
+        },
+      }),
     })
 
     if (attempt?.by === OTHRYS_ACTOR) {
