@@ -226,11 +226,12 @@ const cardWidths = ({
   besideDrawing: boolean
 }): PanelSize => {
   const layer = panel.closest<HTMLElement>('.floating-cards')!
+  const floating = panel.closest<HTMLElement>(FLOATING_CARD)!
   const open = [...layer.querySelectorAll<HTMLElement>(FLOATING_CARD)]
-  const toTheRight = open.length - open.indexOf(panel.closest<HTMLElement>(FLOATING_CARD)!)
+  const toTheRight = open.length - open.indexOf(floating)
 
   return {
-    now: panel.querySelector<HTMLElement>('.card')!.offsetWidth,
+    now: (besideDrawing ? panel : floating).offsetWidth,
     min: FLOATING_CARDS.minWidth,
     max: widestFloatingCard({
       width: layer.clientWidth,
