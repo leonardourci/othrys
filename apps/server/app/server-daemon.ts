@@ -1831,7 +1831,8 @@ export async function startServer({
       status: 'failed',
       error,
     })
-    await close()
+    // The agents wait for the Othrys that starts next.
+    await close({ restarting: true })
     throw error
   }
 

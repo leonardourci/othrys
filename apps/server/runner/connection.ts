@@ -164,7 +164,7 @@ export function connectRunner() {
   const stopUnused = async ({ runner }: { runner: Runner }) => {
     const waiting = unclaimed.some(left => left.runner === runner)
 
-    if (runner.outdated && !waiting && !runner.connection.client.sessions()) {
+    if (runner.outdated && !waiting && !closing.signal.aborted && !runner.connection.client.sessions()) {
       runners.delete(runner)
       runner.connection.leave()
       await stopProcess({ name: runner.name })
