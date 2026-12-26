@@ -1,4 +1,4 @@
-// Runs for: apps/server/programs, apps/server/voice, apps/voice-server, apps/web/src/voice
+// Runs for: apps/server/programs, apps/server/voice, apps/voice-server, apps/web/src/app, apps/web/src/voice
 /* eslint-disable othrys/object-params -- Playwright owns the signature of route handlers. */
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -1229,15 +1229,29 @@ async function holdClips({ page }: { page: Page }) {
   }
 }
 
-test(
-  'opening Settings turns the microphone off and what was said still reaches the draft, also after a failed clip is retried',
-  async () => {
+test.each([
+  {
+    computer: 'quick',
+    slowdown: 1,
+  },
+  {
+    computer: 'slow',
+    slowdown: 6,
+  },
+])(
+  'on a $computer computer, opening Settings turns the microphone off and what was said still reaches the draft, also after a failed clip is retried',
+  async ({ slowdown }) => {
     const {
       page,
       workspace,
       composer,
       stop,
     } = await openChat({ mock: false })
+    const devTools = await page.context().newCDPSession(page)
+    await devTools.send(
+      'Emulation.setCPUThrottlingRate',
+      { rate: slowdown },
+    )
     const { answer } = await holdClips({ page })
     const sections = page.getByRole(
       'navigation',
