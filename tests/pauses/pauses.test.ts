@@ -1337,7 +1337,6 @@ test(
       ],
     })
     const task = await titan.task({ key: 'resume-retry' })
-    const worker = await titan.agent({ cwd: folder })
     const saved = async () => (await titan.owner({
       args: [
         'task',
