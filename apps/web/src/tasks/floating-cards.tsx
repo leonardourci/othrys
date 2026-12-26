@@ -1,7 +1,10 @@
-import { createContext, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type Dispatch, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { floatingCardsFitting } from '#web-shared/card-sizing.ts'
+import { FLOATING_CARDS, floatingCardsFitting, widestFloatingCard } from '#web-shared/card-sizing.ts'
 import { useCovered } from '#web-shared/covered.tsx'
+import { Resize, type PanelSize } from '#web-shared/ui/resize.tsx'
+import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
+import { useCardSize } from './presentation.ts'
 
 const TWO_PLACES_FROM = 1800
 const THREE_PLACES_FROM = 2400
@@ -18,6 +21,7 @@ export function plainEscape({ event }: { event: KeyboardEvent }): boolean {
 }
 
 const Layer = createContext<HTMLElement | null>(null)
+const ShowDraggedWidth = createContext<Dispatch<number | null>>(() => {})
 
 const placesInWindow = ({ width }: { width: number }) => {
   if (width < TWO_PLACES_FROM) {
@@ -37,6 +41,7 @@ export function useFloatingPlaces({
   phone: boolean
 }) {
   const most = phone ? 1 : placesInWindow({ width })
+  const { saved: card } = useCardSize({ field: 'cardWidth' })
   const [
     fitting,
     setFitting,
@@ -47,14 +52,20 @@ export function useFloatingPlaces({
         return
       }
 
-      const measure = () => setFitting(floatingCardsFitting({ width: rows.offsetWidth }))
+      const measure = () => setFitting(floatingCardsFitting({
+        width: rows.offsetWidth,
+        card,
+      }))
       measure()
       const observer = new ResizeObserver(measure)
       observer.observe(rows)
 
       return () => observer.disconnect()
     },
-    [rows],
+    [
+      rows,
+      card,
+    ],
   )
 
   return Math.min(
@@ -86,6 +97,12 @@ export function FloatingCards({
     setLayer,
   ] = useState<HTMLDivElement | null>(null)
   const covered = useCovered()
+  const { saved } = useCardSize({ field: 'cardWidth' })
+  const [
+    dragged,
+    setDragged,
+  ] = useState<number | null>(null)
+  const width = dragged ?? saved
   useEffect(
     () => {
       if (!layer) {
@@ -187,16 +204,66 @@ export function FloatingCards({
       <div
         ref={setLayer}
         hidden={covered}
+        style={runtimeStyle({ floatingCard: width === undefined ? undefined : `${width}px` })}
         className="floating-cards pointer-events-none absolute inset-0 z-5 flex justify-end gap-3 overflow-hidden p-2 max-phone:fixed max-phone:z-75 max-phone:p-0 [&[hidden]]:hidden"
       />
-      <Layer value={shown ? layer : null}>{children}</Layer>
+      <ShowDraggedWidth value={setDragged}>
+        <Layer value={shown ? layer : null}>{children}</Layer>
+      </ShowDraggedWidth>
     </>
   )
 }
 
 const DRAWING_SHELL = 'fixed inset-x-0 top-topbar-height bottom-0 max-phone:top-0'
-const CARD_BESIDE_DRAWING = 'flex h-full w-floating-card flex-none border-l border-line [&>.card]:rounded-none [&>.card]:border-0'
+const CARD_BESIDE_DRAWING = 'relative flex h-full w-floating-card flex-none border-l border-line [&>.card]:rounded-none [&>.card]:border-0'
 const CHAT_OVER_DRAWING = 'max-phone:absolute max-phone:inset-x-0 max-phone:bottom-0 max-phone:h-2/3 max-phone:w-full max-phone:border-t max-phone:border-l-0 max-phone:bg-surface max-phone:shadow-dialog max-phone:[&>.card]:pt-2.25'
+
+const cardWidths = ({
+  panel,
+  besideDrawing,
+}: {
+  panel: HTMLElement
+  besideDrawing: boolean
+}): PanelSize => {
+  const layer = panel.closest<HTMLElement>('.floating-cards')!
+  const floating = panel.closest<HTMLElement>(FLOATING_CARD)!
+  const open = [...layer.querySelectorAll<HTMLElement>(FLOATING_CARD)]
+  const toTheRight = open.length - open.indexOf(floating)
+
+  return {
+    now: (besideDrawing ? panel : floating).offsetWidth,
+    min: FLOATING_CARDS.minWidth,
+    max: widestFloatingCard({
+      width: layer.clientWidth,
+      cards: open.length,
+    }),
+    panelsGrowingTogether: besideDrawing ? 1 : toTheRight,
+  }
+}
+
+function CardBorder({ besideDrawing }: { besideDrawing: boolean }) {
+  const showDraggedWidth = useContext(ShowDraggedWidth)
+  const {
+    saved,
+    save,
+  } = useCardSize({ field: 'cardWidth' })
+
+  return (
+    <Resize
+      label="Resize task card"
+      edge="left"
+      value={saved ?? FLOATING_CARDS.width}
+      min={FLOATING_CARDS.minWidth}
+      measure={({ panel }) => cardWidths({
+        panel,
+        besideDrawing,
+      })}
+      onPreview={({ value }) => showDraggedWidth(value)}
+      onCommit={save}
+      onReset={() => save({})}
+    />
+  )
+}
 
 export function FloatingCard({
   id,
@@ -222,10 +289,13 @@ export function FloatingCard({
       role="dialog"
       aria-label={title}
       data-floating-card={id}
-      className={`pointer-events-auto flex min-w-0 flex-none bg-surface ${drawing ? DRAWING_SHELL : 'h-full w-floating-card rounded-card shadow-dialog max-phone:w-full max-phone:rounded-none'}`}
+      className={`pointer-events-auto flex min-w-0 flex-none bg-surface ${drawing ? DRAWING_SHELL : 'relative h-full w-floating-card max-w-full rounded-card shadow-dialog max-phone:w-full max-phone:rounded-none'}`}
     >
       {drawing}
-      <div className={drawing ? `${CARD_BESIDE_DRAWING} ${CHAT_OVER_DRAWING} ${chatShown ? '' : 'max-phone:hidden'}` : 'contents'}>{children}</div>
+      <div className={drawing ? `${CARD_BESIDE_DRAWING} ${CHAT_OVER_DRAWING} ${chatShown ? '' : 'max-phone:hidden'}` : 'contents'}>
+        {children}
+        <CardBorder besideDrawing={!!drawing} />
+      </div>
     </div>,
     layer,
   )

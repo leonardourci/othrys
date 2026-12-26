@@ -26,7 +26,7 @@ export function RowsPanel({
       <WidthLine
         label="Resize project rows"
         field="rowsWidth"
-        inside
+        edge="inner-right"
         view={view}
         save={save}
         preview={({ value }) => setWidth(value)}
