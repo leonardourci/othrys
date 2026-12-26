@@ -1,0 +1,105 @@
+import type { ProviderId } from '#agents/providers.ts'
+import type { HostedEvent, HostedInput, HostedSession, NativeWork, ProcessEnd, Provider } from '#agents/provider.ts'
+import type { SessionRequest } from '#workers/session-seam.ts'
+
+export type SessionOptions = Omit<Parameters<Provider['open']>[0], 'main' | 'signal' | 'spawned'>
+
+export type OpenedSession = Pick<HostedSession, 'id' | 'path'>
+
+export interface FrameError {
+  message: string
+  code?: string
+}
+
+// Othrys names each session when it opens it. `call` and `question` pair an answer with what asked for it.
+export type ToRunner = {
+  type: 'open'
+  call: string
+  session: string
+  provider: ProviderId
+  options: SessionOptions
+  answers: SessionRequest['kind'][]
+} | {
+  type: 'run' | 'close'
+  session: string
+} | {
+  // Answers one `next`; without an input there are no more.
+  type: 'input'
+  session: string
+  input?: HostedInput
+  error?: FrameError
+} | {
+  type: 'interrupt'
+  call: string
+  session: string
+  cancelQueued: boolean
+} | {
+  type: 'set'
+  call: string
+  session: string
+  setting: string
+  value: string
+} | {
+  type: 'commands'
+  call: string
+  session: string
+} | {
+  type: 'answer'
+  question: string
+  text?: string
+  error?: FrameError
+}
+
+export type FromRunner = {
+  type: 'done'
+  call: string
+  value?: unknown
+  error?: FrameError
+} | {
+  // The agent can take another input.
+  type: 'next'
+  session: string
+} | {
+  type: 'event'
+  session: string
+  event: HostedEvent
+  // The session's work when the event was sent; streamed text leaves it out.
+  work?: NativeWork
+} | {
+  type: 'ended'
+  session: string
+  error?: FrameError
+} | {
+  type: 'ask'
+  question: string
+  session: string
+  request: SessionRequest
+} | {
+  type: 'spawned'
+  session: string
+  process: string
+  pid?: number
+} | {
+  // The process closed its output or exited although nobody asked it to stop.
+  type: 'process-ending'
+  session: string
+  process: string
+} | ({
+  type: 'process-exited'
+  process: string
+} & ProcessEnd)
+
+export function frameError({ error }: { error: unknown }): FrameError {
+  const message = error instanceof Error ? error.message : String(error)
+  const code = error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.code : undefined
+
+  return {
+    message,
+    code,
+  }
+}
+
+export const errorOf = ({ error }: { error: FrameError }): Error => Object.assign(
+  new Error(error.message),
+  error.code === undefined ? {} : { code: error.code },
+)
