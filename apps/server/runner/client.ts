@@ -142,25 +142,12 @@ function sessionInputs({
     ].filter(Boolean).join('\n\n') || undefined
   }
 
-  const withContext = async ({ input }: { input: HostedInput }): Promise<HostedInput | undefined> => {
-    if (!main?.answers({ kind: 'context' }) || compactCommand({ text: input.text })) {
-      return input
-    }
-
-    const stopsBefore = stops
-    keepContext({ context: await main.ask({ kind: 'context' }) })
-
-    if (stopsBefore !== stops) {
-      return undefined
-    }
-
+  // What the agent hears before this input; a compaction takes its command alone.
+  const takeContext = () => {
     const context = unsentContext
     unsentContext = undefined
 
-    return {
-      ...input,
-      context,
-    }
+    return context
   }
 
   return {
@@ -175,24 +162,32 @@ function sessionInputs({
           return undefined
         }
 
-        const { id } = taken.value
+        const input = taken.value
+        const takesContext = main?.answers({ kind: 'context' }) && !compactCommand({ text: input.text })
+        const stopsBefore = stops
         onTheWay.set(
-          id,
+          input.id,
           undefined,
         )
-        const ready = await withContext({ input: taken.value })
 
-        if (ready) {
+        if (takesContext) {
+          keepContext({ context: await main.ask({ kind: 'context' }) })
+        }
+
+        if (stopsBefore === stops) {
           onTheWay.set(
-            id,
+            input.id,
             Promise.withResolvers(),
           )
 
-          return ready
+          return takesContext ? {
+            ...input,
+            context: takeContext(),
+          } : input
         }
 
-        onTheWay.delete(id)
-        refused({ input: taken.value })
+        onTheWay.delete(input.id)
+        refused({ input })
       }
     },
     reported({ receipt }: { receipt: InputReceipt }) {

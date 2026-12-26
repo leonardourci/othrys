@@ -1347,8 +1347,13 @@ test(
       ],
     })).task
     await until({
-      what: 'the worker to take its running input',
-      check: () => worker.received.length > 0,
+      what: 'Othrys to know the worker\'s job',
+      check: async () => worker.received.length > 0 && JSON.stringify((await titan.owner({
+        args: [
+          'debug',
+          'health',
+        ],
+      })).sessions).includes('pause-refusal-job'),
     })
     await titan.owner({
       args: [
