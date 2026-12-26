@@ -1460,7 +1460,7 @@ for (const phone of [
       )
       const moment = usage.locator('.machine-moment-time')
       const search = usage.getByRole(
-        'textbox',
+        'combobox',
         { name: 'Search what ran here' },
       )
 
