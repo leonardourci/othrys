@@ -12,6 +12,7 @@ const FOLDER_LIMIT = 50
 export interface FolderEntry {
   name: string
   path: string
+  repository?: boolean
 }
 export interface FolderListing {
   folders: FolderEntry[]
@@ -25,6 +26,14 @@ const folderEntry = ({ path }: { path: string }): FolderEntry => ({
   name: basename(path) || path,
   path,
 })
+
+const isRepository = ({ path }: { path: string }) => stat(join(
+  path,
+  '.git',
+)).then(
+  () => true,
+  () => false,
+)
 
 async function emptyFolder({ path }: { path: string }): Promise<boolean> {
   const entries = await opendir(path)
@@ -110,6 +119,12 @@ export async function listFolders({
     if (folders.length === entryLimit) {
       break
     }
+  }
+
+  if (!withFiles) {
+    await Promise.all(folders.map(async folder => {
+      folder.repository = await isRepository(folder)
+    }))
   }
 
   const seen = new Set<string>()
