@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { MessageFooter } from './message-surface.tsx'
 import { CopyButton } from '#web-shared/ui/copy-button.tsx'
@@ -12,6 +13,7 @@ import { Disclosure } from '#web-shared/ui/disclosure.tsx'
 import { RichText } from '#web-shared/ui/rich-text.tsx'
 import { UpdateEntry } from '#web-tasks/update-rows.tsx'
 import type { OthrysLookup } from './othrys-action.ts'
+import { KEPT_ROWS } from './old-messages.ts'
 import { progressRows } from './progress-rows.ts'
 import { ProgressTrace } from './trace-row.tsx'
 
@@ -47,6 +49,11 @@ export function TurnActionsFold({
   thinkingDetails?: boolean
 }) {
   const rows = progressRows({ notes: fold.notes })
+  const [
+    open,
+    setOpen,
+  ] = useState(() => fold.notes.some(({ id }) => OPENED_PROGRESS.has(id)))
+  const stepsOnPage = open || rows.length <= KEPT_ROWS
 
   if (!rows.length && !fold.tasks.length) {
     return null
@@ -72,13 +79,16 @@ export function TurnActionsFold({
     <div className="turn-actions mx-0 mt-0.5 mb-3 text-meta text-muted [&>.disclosure:focus-within>summary>.disclosure-chevron]:opacity-100 [&>.disclosure>.disclosure-body]:px-0 [&>.disclosure>.disclosure-body]:pt-2.5 [&>.disclosure>.disclosure-body]:pb-0 [&>.disclosure>summary]:justify-start [&>.disclosure>summary]:gap-1.25 [&>.disclosure>summary]:p-0 [&>.disclosure>summary]:text-inherit-size [&>.disclosure>summary>.disclosure-chevron]:ml-0 [&>.disclosure>summary>.disclosure-chevron]:transition-opacity [&>.disclosure>summary>.disclosure-chevron]:duration-base [&>.disclosure>summary>.disclosure-chevron]:ease-ui [&>.disclosure[open]>summary>.disclosure-chevron]:opacity-100 [@media(hover:hover)]:[&>.disclosure:hover>summary>.disclosure-chevron]:opacity-100 [@media(hover:hover)]:[&>.disclosure>summary>.disclosure-chevron]:opacity-0">
       <Disclosure
         title={label}
-        open={fold.notes.some(({ id }) => OPENED_PROGRESS.has(id))}
-        onToggle={({ open }) => rememberOpen({
-          notes: fold.notes,
-          open,
-        })}
+        open={open}
+        onToggle={({ open: opened }) => {
+          setOpen(opened)
+          rememberOpen({
+            notes: fold.notes,
+            open: opened,
+          })
+        }}
       >
-        {rows.length > 0 && (
+        {rows.length > 0 && stepsOnPage && (
           <section className="turn-progress mb-3">
             <span className="eyebrow">Progress</span>
             {rows.map(row => (
