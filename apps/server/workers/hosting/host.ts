@@ -50,13 +50,13 @@ import { decideSessionFacts } from '#workers/session-facts.ts'
 import { liveTask } from '#tasks/select.ts'
 import { taskTempEnvironment } from '#tasks/temp-folder.ts'
 import { INTERRUPTED, sessionId, sessionTask } from '#workers/session-attachments.ts'
+import { sessionFolder } from '#workers/session-folder.ts'
 import { polisFor, taskPolis } from '#poleis/poleis.service.ts'
 import { loadTitan } from '#store/store.ts'
 import { withWriter, type Writer } from '#store/writer.ts'
 import { othrysHome } from '#store/storage.ts'
 import type { Host, Live } from './host-types.ts'
 import { WAKE_MS, STALL_MS, BUSY_MS, IDLE_MS, UNCONFIRMED_QUOTE_CHARS, INHERITED, untrackedBranches, steeringAssignment, closedTask, closedByWorker, toolApplicationReady } from '#workers/host.ts'
-import { isFolder } from '#store/folders.ts'
 import { createCatalogs } from '#accounts/model-catalog.ts'
 import { createStallChecks } from '#titan/stalls.ts'
 import { createWakeQueue } from '#titan/wake-queue.ts'
@@ -317,10 +317,11 @@ export function createHost({
 
   const folderOf = ({ card }: { card: Card & { agent: AgentRef } }): string => {
     const { cwd } = card.agent
+    const folder = sessionFolder({ card })
 
-    const released = ranInReleasedCopy({ card })
+    if (!folder) {
+      const released = ranInReleasedCopy({ card })
 
-    if (!cwd || released || !isFolder({ path: cwd })) {
       throw new TitanError({
         message: released ? `the agent's copy ${cwd} was released, so its session cannot continue` : `the agent's folder ${cwd ?? '(none)'} is gone, so its session cannot continue`,
         code: 'FOLDER_MISSING',
@@ -328,7 +329,7 @@ export function createHost({
       })
     }
 
-    return cwd
+    return folder
   }
 
   const at = () => new Date().toISOString()
