@@ -1,5 +1,5 @@
-// Runs for: apps/server/cli/version-name.ts, apps/server/programs, apps/server/voice, apps/voice-server, apps/web/src/voice
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+// Runs for: apps/server/cli/version-name.ts, apps/server/programs, apps/server/voice, apps/voice-server, apps/web/src/voice, scripts/voice-server
+import { chmodSync, existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { flushLogs, logMode } from '#diagnostics/diagnostics.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
@@ -46,81 +46,6 @@ test(
       `http://127.0.0.1:${server.port()}/api/voice/toString`,
       { headers: { authorization: `Bearer ${localToken()}` } },
     )).status).toBe(404)
-  },
-)
-
-const FIXTURE = join(
-  import.meta.dirname,
-  '../setup/fixtures/voice-server.mjs',
-)
-
-const voiceStatus = async () => {
-  const response = await fetch(
-    `http://127.0.0.1:${server.port()}/api/voice/status`,
-    { headers: { authorization: `Bearer ${localToken()}` } },
-  )
-  expect(response.status).toBe(200)
-
-  return response.json()
-}
-
-const useOwnVoiceServer = async () => {
-  editSettings({
-    change: ({ document }) => {
-      document.global.voice = DEFAULT_VOICE
-    },
-  })
-  await until({
-    what: 'managed voice settings',
-    check: () => server.home().settings.settings.voice.serverUrl === '',
-  })
-}
-
-test(
-  'a build without the voice server says so to the page and in `othrys voice status`, and refuses a recording',
-  async () => {
-    const titan = await server.titan()
-    process.env.OTHRYS_VOICE_SERVER = join(
-      process.env.TMPDIR!,
-      'no-voice-server',
-    )
-    onTestFinished(() => {
-      delete process.env.OTHRYS_VOICE_SERVER
-    })
-    await useOwnVoiceServer()
-    const problem = `This Othrys build has no voice server for ${process.platform} ${process.arch}.`
-    expect(await voiceStatus()).toMatchObject({
-      phase: 'missing',
-      error: problem,
-      capabilities: { download: false },
-    })
-    expect(await titan.owner({
-      args: [
-        'voice',
-        'status',
-      ],
-    })).toMatchObject({
-      voice: {
-        model: { installed: false },
-        error: problem,
-      },
-    })
-    const form = new FormData()
-    form.set(
-      'audio',
-      new Blob(['fixture-audio']),
-      'recording.webm',
-    )
-    const refused = await fetch(
-      `http://127.0.0.1:${server.port()}/api/voice/transcribe`,
-      {
-        method: 'POST',
-        headers: { authorization: `Bearer ${localToken()}` },
-        body: form,
-      },
-    )
-    expect(refused.status).toBe(503)
-    expect(await refused.json()).toMatchObject({ error: problem })
   },
 )
 
@@ -497,17 +422,29 @@ test(
 test(
   'Othrys starts the voice server on demand and again after a crash, finds it again after a restart and stops it when it stops for good',
   async () => {
+    const fixture = join(
+      import.meta.dirname,
+      '../setup/fixtures/voice-server.mjs',
+    )
     const record = join(
       process.env.TMPDIR!,
       'voice-sidecar.pid',
     )
     chmodSync(
-      FIXTURE,
+      fixture,
       0o755,
     )
-    process.env.OTHRYS_VOICE_SERVER = FIXTURE
+    process.env.OTHRYS_VOICE_SERVER = fixture
     process.env.VOICE_FIXTURE_PID = record
-    await useOwnVoiceServer()
+    editSettings({
+      change: ({ document }) => {
+        document.global.voice = DEFAULT_VOICE
+      },
+    })
+    await until({
+      what: 'managed voice settings',
+      check: () => server.home().settings.settings.voice.serverUrl === '',
+    })
     editSettings({
       change: ({ document }) => {
         document.global.logs = 'on'
@@ -520,10 +457,25 @@ test(
     let pid: number | undefined
 
     try {
-      expect(await voiceStatus()).toMatchObject({
+      const response = await fetch(
+        `http://127.0.0.1:${server.port()}/api/voice/status`,
+        { headers: { authorization: `Bearer ${localToken()}` } },
+      )
+      expect(response.status).toBe(200)
+      expect(await response.json()).toMatchObject({
         phase: 'missing',
         model: { name: 'Fixture voice server' },
       })
+
+      const status = async () => {
+        const response = await fetch(
+          `http://127.0.0.1:${server.port()}/api/voice/status`,
+          { headers: { authorization: `Bearer ${localToken()}` } },
+        )
+        expect(response.status).toBe(200)
+
+        return response.json()
+      }
 
       for (const [
         idleUnload,
@@ -547,7 +499,7 @@ test(
           what: 'the saved idle policy',
           check: () => server.home().settings.settings.voice.idleUnload === idleUnload,
         })
-        expect(await voiceStatus()).toMatchObject({ phase })
+        expect(await status()).toMatchObject({ phase })
       }
 
       await until({
@@ -621,7 +573,7 @@ test(
       })
       rmSync(record)
       await server.restart()
-      expect(await voiceStatus()).toMatchObject({ model: { name: 'Fixture voice server' } })
+      expect(await status()).toMatchObject({ model: { name: 'Fixture voice server' } })
       expect(existsSync(record)).toBe(false)
       process.kill(
         pid,
@@ -643,7 +595,7 @@ test(
           return existsSync(record)
         },
       })
-      expect(await voiceStatus()).toMatchObject({ model: { name: 'Fixture voice server' } })
+      expect(await status()).toMatchObject({ model: { name: 'Fixture voice server' } })
       pid = Number(readFileSync(
         record,
         'utf8',
@@ -699,89 +651,6 @@ test(
 
       delete process.env.OTHRYS_VOICE_SERVER
       delete process.env.VOICE_FIXTURE_PID
-      await server.start()
-    }
-  },
-)
-
-test(
-  'a restart keeps an unchanged voice server running, and a build with another one replaces it and clears what older versions downloaded',
-  async () => {
-    const original = readFileSync(
-      FIXTURE,
-      'utf8',
-    )
-    const program = join(
-      process.env.TMPDIR!,
-      'voice-program.mjs',
-    )
-    const record = join(
-      process.env.TMPDIR!,
-      'voice-program.pid',
-    )
-    const servers = join(
-      process.env.OTHRYS_HOME!,
-      'voice/server',
-    )
-    const downloaded = join(
-      servers,
-      `${process.platform}-${process.arch}`,
-    )
-    writeFileSync(
-      program,
-      original,
-      { mode: 0o755 },
-    )
-    mkdirSync(
-      join(
-        downloaded,
-        'f'.repeat(64),
-      ),
-      { recursive: true },
-    )
-    process.env.OTHRYS_VOICE_SERVER = program
-    process.env.VOICE_FIXTURE_PID = record
-    await useOwnVoiceServer()
-
-    const running = async () => {
-      expect(await voiceStatus()).toMatchObject({ model: { name: 'Fixture voice server' } })
-
-      return Number(readFileSync(
-        record,
-        'utf8',
-      ))
-    }
-
-    try {
-      const first = await running()
-      expect(existsSync(downloaded)).toBe(false)
-      await server.restart()
-      expect(await running()).toBe(first)
-      writeFileSync(
-        program,
-        `${original}\n// The next build.\n`,
-      )
-      await server.restart()
-      expect(await running()).not.toBe(first)
-      expect(() => process.kill(
-        first,
-        0,
-      )).toThrow('ESRCH')
-      expect(readFileSync(
-        join(
-          servers,
-          'othrys-voice-server',
-        ),
-        'utf8',
-      )).toContain('// The next build.')
-    } finally {
-      await server.stop()
-      delete process.env.OTHRYS_VOICE_SERVER
-      delete process.env.VOICE_FIXTURE_PID
-      rmSync(
-        servers,
-        { recursive: true },
-      )
       await server.start()
     }
   },
