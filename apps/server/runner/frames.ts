@@ -2,7 +2,7 @@ import type { ProviderId } from '#agents/providers.ts'
 import type { HostedEvent, HostedInput, HostedSession, NativeWork, ProcessEnd, Provider } from '#agents/provider.ts'
 import type { SessionRequest } from '#workers/session-seam.ts'
 
-export type SessionOptions = Omit<Parameters<Provider['open']>[0], 'main' | 'signal' | 'spawned'>
+type SessionOptions = Omit<Parameters<Provider['open']>[0], 'main' | 'signal' | 'spawned'>
 
 export type OpenedSession = Pick<HostedSession, 'id' | 'path'>
 
