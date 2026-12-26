@@ -1,7 +1,10 @@
 // Runs for: apps/server/chat, apps/server/messages, apps/server/routine-helper, apps/server/titan
+import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
+import { flushLogs } from '#diagnostics/diagnostics.ts'
+import { logFiles } from '#diagnostics/log-files.ts'
 import { agentCli, startOthrys, until, type AgentSession, type Othrys, type Titan } from '../setup/othrys.ts'
-import { workerLine } from '../setup/worker-log.ts'
+import { prepareWorkerLogFile, workerLine } from '../setup/worker-log.ts'
 import { readEvents } from '#store/event-log.ts'
 import { loadTitan } from '#store/store.ts'
 import { emptyTitan, reduce } from '#store/reducer.ts'
@@ -151,6 +154,93 @@ test(
       text: later,
       report: 'Upload needs a password',
     }))}`)
+  },
+)
+
+test(
+  'a rewritten worker.log tells Titan only the line it never had, and the card keeps the last line',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.startTask({ key: 'rewritten' })
+    const { id: task } = await titan.task({ key: 'rewritten' })
+    const reported = [
+      'reply: The first draft is up',
+      'blocked: The build needs a token',
+      'reply: The token works',
+      'waiting: Titan: the choice of design',
+    ]
+
+    for (const line of reported) {
+      await workerLine({
+        titan,
+        key: task,
+        line,
+      })
+    }
+
+    const session = await until({
+      what: 'Titan to hear the reports',
+      check: () => othrys.claude.sessions.find(({ received }) => received.some(text => text.includes('The token works'))),
+    })
+    await idle({ titan })
+    const recorded = () => readEvents({
+      titanId: titan.id,
+      cardId: task,
+      types: ['task.worker-line'],
+    }).length
+    const before = recorded()
+    const heard = session.received.length
+    const path = prepareWorkerLogFile({ taskId: task })
+    writeFileSync(
+      `${path}.new`,
+      `${[
+        'reply: The first draft is online',
+        ...reported.slice(1),
+      ].join('\n')}\n`,
+    )
+    renameSync(
+      `${path}.new`,
+      path,
+    )
+    await until({
+      what: 'Titan to hear the changed line',
+      check: () => session.received.slice(heard).some(text => text.includes('The first draft is online')),
+    })
+    await idle({ titan })
+
+    expect(recorded()).toBe(before + 1)
+    expect((await titan.owner({
+      args: [
+        'task',
+        'show',
+        task,
+        '--full',
+      ],
+    })).task.workerLog).toMatchObject({
+      latest: {
+        code: 'waiting',
+        text: 'Titan: the choice of design',
+      },
+      status: {
+        code: 'blocked',
+        text: 'The build needs a token',
+      },
+    })
+    const rewritten = () => logFiles().flatMap(file => readFileSync(
+      file.path,
+      'utf8',
+    ).split('\n')
+      .filter(line => line.includes('"worker-log.rewritten"') && line.includes(task))
+      .map(line => JSON.parse(line)))
+    await flushLogs()
+    expect(rewritten()).toMatchObject([{ count: 1 }])
+
+    await workerLine({
+      titan,
+      key: task,
+      line: 'reply: The token works',
+    })
+    expect(recorded()).toBe(before + 2)
   },
 )
 
