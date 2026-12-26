@@ -5,8 +5,49 @@ import { base, type Meta } from '#cli/command-meta.ts'
 import { findCard } from '#tasks/push-rules.ts'
 import { isStaleLink } from './events.ts'
 import { decided } from '#store/decision.ts'
+import { homeRoute, isDocument } from '#documents/route.ts'
+import { homeNames } from '#store/paths.ts'
 
-export function parseLink({ input }: {
+const PATH = /^(?:~?\/|documents\/)/
+
+function documentLink({
+  path,
+  task,
+  title,
+}: {
+  path: string
+  task?: string
+  title?: string
+}): Link {
+  const file = homeRoute({
+    path,
+    task,
+    homes: homeNames(),
+  })
+
+  if (!file || !isDocument({ file })) {
+    throw invalid({
+      message: 'only an .md or .html file in documents/ of the Othrys home or of this task\'s own folder can be linked',
+      field: 'url',
+    })
+  }
+
+  const link: Link = {
+    kind: 'document',
+    url: file,
+  }
+
+  if (title) {
+    link.title = title
+  }
+
+  return link
+}
+
+export function parseLink({
+  input,
+  task,
+}: {
   input: {
     url: string
     kind?: string
@@ -15,7 +56,16 @@ export function parseLink({ input }: {
     state?: string
     checkedAt?: string
   }
+  task?: string
 }): Link {
+  if (PATH.test(input.url)) {
+    return documentLink({
+      path: input.url,
+      task,
+      title: input.title,
+    })
+  }
+
   let url: URL
 
   try {
