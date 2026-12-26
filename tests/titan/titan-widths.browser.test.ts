@@ -653,6 +653,7 @@ test(
     const lineAt = async () => Math.round((await boxOf({ panel: line })).y)
     const usual = await lineAt()
     const halfPixelOfRounding = 1
+
     const lineMoved = async ({ by }: { by: number }) => {
       const off = Math.abs(await lineAt() - usual - by)
 
