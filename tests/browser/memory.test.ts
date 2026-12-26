@@ -1,5 +1,5 @@
 // Runs for: apps/server/memory, apps/web/src/memory, apps/web/src/poleis
-// Holds: on a phone, Memory opens the poleis from the nav sheet; a file follows edits on disk until the owner types, then saves by itself, also when its window closes; a file that changed under the owner's text keeps both until the owner chooses, also after the window closes; Settings closing under the window, by its shortcut or by Back, loses no text.
+// Holds: on a phone, Memory opens the poleis from the nav sheet; a file follows edits on disk until the owner types, then saves by itself, also when its window closes; a refused save keeps the text in the window; a file that changed under the owner's text keeps both until the owner chooses, also after the window closes; Settings closing under the window, by its shortcut or by Back, loses no text.
 import { mkdirSync, readFileSync, renameSync, utimesSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { Page, WebSocketRoute } from 'playwright-core'
@@ -148,7 +148,7 @@ test(
 )
 
 test(
-  'text typed while an earlier save is under way still reaches the file when the window closes, and a refused one is there when it opens again',
+  'text typed while an earlier save is under way still reaches the file when the window closes, and a refused one stays in the window or is there when it opens again',
   async () => {
     const file = 'projects/slow-save.md'
     const path = memoryFilePath({ file })
@@ -171,10 +171,17 @@ test(
             const server = socket.connectToServer()
             socket.onMessage(message => {
               const sent = JSON.parse(String(message))
-              const isFirstSave = sent.name === 'memory' && sent.args?.[0] === 'save'
-                && sent.args[2].startsWith('first')
+              const savedText = sent.name === 'memory' && sent.args?.[0] === 'save' ? sent.args[2] : ''
 
-              if (isFirstSave) {
+              if (savedText === 'does not fit') {
+                socket.send(JSON.stringify({
+                  type: 'error',
+                  scope: sent.scope,
+                  id: sent.id,
+                  code: 'UNKNOWN',
+                  error: 'The disk is full',
+                }))
+              } else if (savedText.startsWith('first')) {
                 held.push(() => server.send(message))
               } else {
                 server.send(message)
@@ -228,19 +235,27 @@ test(
         exact: true,
       },
     ).click()
+    const saved = ({ value }: { value: string }) => until({
+      what: `"${value}" on disk`,
+      check: () => readFileSync(
+        path,
+        'utf8',
+      ) === value,
+    })
     await open()
+    await text.fill('does not fit')
+    await dialog.getByRole('alert').filter({ hasText: 'The disk is full' })
+      .waitFor()
+    expect(await text.inputValue()).toBe('does not fit')
+    await text.fill('fits')
+    await saved({ value: 'fits' })
+
     await typeDuringSaveAndClose({
       first: 'first',
       then: 'typed after it',
     })
     held.pop()!()
-    await until({
-      what: 'the last text on disk',
-      check: () => readFileSync(
-        path,
-        'utf8',
-      ) === 'typed after it',
-    })
+    await saved({ value: 'typed after it' })
 
     await open()
     await typeDuringSaveAndClose({

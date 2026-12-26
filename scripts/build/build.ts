@@ -2,7 +2,7 @@ import { bundleVoice } from '#voice-scripts/bundle.ts'
 import { bundleVitals } from '#vitals-scripts/bundle.ts'
 import { bundleHookProgram } from '#hook-program-scripts/bundle.ts'
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, chmodSync, cpSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { closeSync, copyFileSync, chmodSync, cpSync, openSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { brotliCompressSync } from 'node:zlib'
 import { buildVersion, writeBuildVersion } from '#cli/version.ts'
@@ -11,6 +11,7 @@ import { stagedBuild } from '#upgrade/staged-build.ts'
 import { RUNTIME_LAYOUT } from '#upgrade/artifacts.ts'
 
 const EXECUTABLE_MODE = 0o755
+const LOG = 'build.log'
 
 const COMPRESSIBLE = new Set([
   '.js',
@@ -44,6 +45,47 @@ const run = ({
   },
 )
 
+function runIntoLog({
+  command,
+  args,
+  env,
+  log,
+}: {
+  command: string
+  args: string[]
+  env: NodeJS.ProcessEnv
+  log: string
+}): void {
+  const file = openSync(
+    log,
+    'w',
+  )
+
+  try {
+    execFileSync(
+      command,
+      args,
+      {
+        cwd: root,
+        stdio: [
+          'ignore',
+          file,
+          file,
+        ],
+        env,
+      },
+    )
+  } catch (error) {
+    console.error(readFileSync(
+      log,
+      'utf8',
+    ))
+    throw error
+  } finally {
+    closeSync(file)
+  }
+}
+
 const saveBrotliCopies = ({ web }: { web: string }) => {
   const entries = readdirSync(
     web,
@@ -71,6 +113,7 @@ const saveBrotliCopies = ({ web }: { web: string }) => {
 
 try {
   const version = await buildVersion({ root })
+  let hooksBundled = false
   stagedBuild({
     root,
     build: ({ out }) => {
@@ -145,17 +188,13 @@ try {
         throw new Error('Build the voice server with pnpm voice:build before packaging a release')
       }
 
-      const hooksBundled = bundleHookProgram({
+      hooksBundled = bundleHookProgram({
         root,
         out,
       })
 
       if (process.env.OTHRYS_REQUIRE_HOOKS === '1' && !hooksBundled) {
         throw new Error('This build has no hook program: apps/hook/built is empty and cargo did not build one')
-      }
-
-      if (!hooksBundled) {
-        console.warn('Built without the hook program. Install Rust to report outside sessions through hooks.')
       }
 
       const vitals = bundleVitals({
@@ -171,8 +210,12 @@ try {
         out,
         'ui',
       )
-      run({
+      runIntoLog({
         command: 'vite',
+        log: join(
+          out,
+          LOG,
+        ),
         args: [
           'build',
           '--configLoader',
@@ -197,6 +240,11 @@ try {
       saveBrotliCopies({ web })
     },
   })
+  console.log(`Othrys is built. What the page's bundler had to say is in dist/${LOG}.`)
+
+  if (!hooksBundled) {
+    console.warn('Built without the hook program: sessions you start outside Othrys will not show. To add it, install Rust from https://rustup.rs and build again.')
+  }
 } catch (error) {
   // The failed command already printed why; a stack trace would push that out of the last lines an upgrade reports.
   console.error((error as Error).message)

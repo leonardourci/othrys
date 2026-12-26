@@ -120,6 +120,7 @@ export function ModelChip({
   order,
   effective,
   startsNow,
+  startsOn,
   effort,
   inLevels,
   first,
@@ -130,6 +131,7 @@ export function ModelChip({
   order: string[]
   effective?: EffectiveDispatch
   startsNow: boolean
+  startsOn?: string
   effort?: {
     runs: string
     note: string
@@ -145,8 +147,16 @@ export function ModelChip({
     order,
     effective,
   })
-  const account = usable[0] ?? `no ${PROVIDER_SHORT[candidate.harness]} account`
-  const uses = usable.length ? `Runs on ${usable.join(', then ')}` : `No ${PROVIDER_SHORT[candidate.harness]} account in the polis`
+  const [onlyAccount] = usable
+  const severalAccounts = usable.length > 1
+  const [nowOn] = startsOn ? accountLabels({
+    order: [startsOn],
+    effective,
+  }) : []
+  const listed = severalAccounts ? `${usable.length} accounts` : onlyAccount ?? `no ${PROVIDER_SHORT[candidate.harness]} account`
+  const account = nowOn ?? listed
+  const single = onlyAccount ? `Runs on ${onlyAccount}` : `No ${PROVIDER_SHORT[candidate.harness]} account in the polis`
+  const uses = severalAccounts ? `Each start takes the one with the most quota: ${usable.join(', ')}` : single
 
   return (
     <Chip

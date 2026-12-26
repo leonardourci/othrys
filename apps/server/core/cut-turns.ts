@@ -22,6 +22,7 @@ export interface CutTurn {
   resumeAttemptId: string
   text: string
   cause: CutCause
+  carried?: string[]
 }
 
 export function createCutTurns({
@@ -83,6 +84,7 @@ export function createCutTurns({
         task: TITAN_CARD,
         resumeAttemptId: turn.resumeAttemptId,
         text: turn.resumeMessage,
+        carried: turn.carried,
         cause,
       }
     }
@@ -143,6 +145,7 @@ export function createCutTurns({
       resumeAttemptId,
       text,
       cause,
+      carried,
     } = cut
 
     if (task === TITAN_CARD) {
@@ -150,6 +153,7 @@ export function createCutTurns({
         id: resumeAttemptId,
         text,
         actor: 'othrys',
+        carried,
       })
 
       return

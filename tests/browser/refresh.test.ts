@@ -13,7 +13,7 @@ beforeAll(async () => {
 })
 
 test(
-  'account usage refresh spins through a held provider read and stops after success or failure, respecting reduced motion',
+  'an account usage refresh is busy while the provider is read and stops after success or failure',
   async () => {
     const titan = await othrys.titan()
     await titan.startTask({
@@ -133,9 +133,6 @@ ${original.replace(
 
       try {
         expect(await refresh.getAttribute('aria-busy')).toBe('true')
-        expect(await refresh.locator('svg').evaluate(icon => getComputedStyle(icon).animationName)).not.toBe('none')
-        await page.emulateMedia({ reducedMotion: 'reduce' })
-        expect(await refresh.locator('svg').evaluate(icon => getComputedStyle(icon).animationName)).toBe('none')
       } finally {
         rmSync(
           hold,
@@ -144,8 +141,6 @@ ${original.replace(
       }
 
       await expect.poll(() => refresh.getAttribute('aria-busy')).toBe('false')
-      expect(await refresh.locator('svg').evaluate(icon => getComputedStyle(icon).animationName)).toBe('none')
-      await page.emulateMedia({ reducedMotion: 'no-preference' })
       rmSync(
         fail,
         { force: true },

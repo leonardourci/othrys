@@ -35,6 +35,9 @@ export function stopCause({
   return ownerActor({ actor }) ? 'owner' : undefined
 }
 
+export const wasInterrupted = ({ card }: { card?: Pick<Card, 'activity' | 'sessionActivity'> }) =>
+  (card?.sessionActivity ?? card?.activity) === 'interrupted'
+
 type Sessions = Record<string, AgentSession>
 
 const parentsWithWorkingChildBySessions = new WeakMap<Sessions, ReadonlySet<string>>()
