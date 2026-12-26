@@ -343,6 +343,8 @@ a {
 }
 svg {
   @apply shrink-0; }
+.overflow-auto, .overflow-y-auto {
+  @apply relative; }
 code, pre {
   @apply font-mono text-code; }
 h1, h2, h3, p {
