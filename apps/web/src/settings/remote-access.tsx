@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { RemoteState } from '#setup/tailscale.ts'
 import type { Command } from '#web-connection/connection.ts'
 import { receiveValue, useCachedList } from '#web-shared/cached-list.ts'
@@ -14,10 +14,12 @@ const isRemoteState = ({ value }: { value: unknown }) =>
 export function RemoteAccess({
   command,
   connected,
+  allowedHosts,
   notify,
 }: {
   command: Command
   connected: boolean
+  allowedHosts: string[]
   notify({ text }: { text: string }): void
 }) {
   const [
@@ -35,6 +37,8 @@ export function RemoteAccess({
   const {
     value: state,
     error,
+    reloading,
+    reload,
   } = useCachedList<RemoteState>({
     key: KEY,
     connected,
@@ -42,6 +46,19 @@ export function RemoteAccess({
     fetch: () => ask({ args: [] }),
     savedCopyValid: isRemoteState,
   })
+
+  const names = allowedHosts.join()
+  const readWithNames = useRef(names)
+
+  useEffect(
+    () => {
+      if (readWithNames.current !== names) {
+        readWithNames.current = names
+        reload()
+      }
+    },
+    [names],
+  )
 
   const fix = async () => {
     setFixing(true)
@@ -59,7 +76,7 @@ export function RemoteAccess({
   }
 
   if (!state) {
-    return <div className="remote-access min-h-8 text-ui text-muted">{error}</div>
+    return <div className="remote-access min-h-9 text-ui text-muted">{error}</div>
   }
 
   const {
@@ -71,7 +88,7 @@ export function RemoteAccess({
   } = state
 
   return (
-    <div className={`remote-access flex min-h-8 flex-wrap items-center gap-2 text-ui ${fixing ? PALE : ''}`}>
+    <div className={`remote-access flex min-h-9 flex-wrap items-center gap-2 text-ui ${fixing || reloading ? PALE : ''}`}>
       {link && (
         <>
           <a

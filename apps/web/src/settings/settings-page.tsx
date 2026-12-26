@@ -454,7 +454,14 @@ export function SettingControl({
         />
       )
     case 'remoteAccess':
-      return <RemoteAccess command={command} connected={connected} notify={notify} />
+      return (
+        <RemoteAccess
+          command={command}
+          connected={connected}
+          allowedHosts={settings.allowedHosts}
+          notify={notify}
+        />
+      )
     case 'allowedHosts':
       return <AllowedHosts settings={settings} save={save} connected={connected} />
     case 'models':
