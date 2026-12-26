@@ -1528,6 +1528,29 @@ for (const phone of [
         name: 'Hour',
       })
       expect(await chart.getAttribute('data-pinned-at')).toBeNull()
+      await chooseTime({
+        usage,
+        name: 'All time',
+      })
+      await usage.locator('.machine-charts:not(.opacity-40)').waitFor()
+      const area = (await plot.boundingBox())!
+      const y = area.y + 20
+      await page.mouse.move(
+        area.x + area.width * 0.7,
+        y,
+      )
+      await page.mouse.down()
+      await page.mouse.move(
+        area.x + area.width * 0.3,
+        y,
+        { steps: 5 },
+      )
+      await page.mouse.up()
+      expect(await chart.getAttribute('data-pinned-at')).toBeNull()
+      expect(await usage.getByRole(
+        'button',
+        { name: 'Unpin time' },
+      ).count()).toBe(0)
     },
   )
 }

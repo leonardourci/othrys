@@ -131,11 +131,17 @@ export function Timeline({
     pick,
     drag,
   })
-  const chosen = momentIn({
-    at: pinned ?? at,
+  const chosen = pinned ?? momentIn({
+    at,
     span,
   })
-  const place = chosen === undefined ? 100 : (chosen - span.from) / (span.to - span.from) * 100
+  const place = chosen === undefined ? 100 : Math.min(
+    100,
+    Math.max(
+      0,
+      (chosen - span.from) / (span.to - span.from) * 100,
+    ),
+  )
   const time = chosen === undefined ? 'Now' : momentText({
     at: chosen,
     range,
