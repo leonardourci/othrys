@@ -1,5 +1,5 @@
 use crate::{
-    history,
+    client, history,
     home::Home,
     line::{self, Asked, Change, Machine, WaitingLine},
     log::{Line, Repeats},
@@ -90,10 +90,8 @@ pub fn run(home: Home, port: u16) -> io::Result<()> {
     Line::info("vitals.start")
         .name(env!("CARGO_PKG_VERSION"))
         .write(&service.home);
-    println!(
-        "{}",
-        json!({ "url": format!("http://{}", server.server_addr()) })
-    );
+    let ready = json!({ "url": format!("http://{}", server.server_addr()) });
+    client::print(format!("{ready}\n"))?;
 
     for _ in 0..READERS {
         let (server, service) = (server.clone(), service.clone());

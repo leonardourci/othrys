@@ -4,7 +4,7 @@ import type { ThreadPage } from './transcripts-read.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { joinMessageParts } from './history.ts'
 import { titanConversation } from './conversation.ts'
-import { injectedInstructions, messageReceipts, ownMessage, quietReply } from './chat-messages.ts'
+import { injectedInstructions, messageReceipts, ownMessage, withoutQuietLine } from './chat-messages.ts'
 import { titanChatQueue } from '#messages/chat-queue.ts'
 import { othrysRunsTitan } from '#titan/titan.ts'
 
@@ -109,13 +109,12 @@ export function createTitanThreadView({
     })
     const live = joinMessageParts({
       entries: merged.entries.filter(entry => entry.streaming !== undefined),
-    })
+    }).map(entry => withoutQuietLine({ entry }))
     const nextIdentity = JSON.stringify({
       currentTurn: page.currentTurn,
       live: live.map(entry => ({
         ...entry,
         text: '',
-        quiet: quietReply({ entry }),
         spoken: entry.text.trim() !== '',
       })),
     })
