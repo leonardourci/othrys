@@ -294,6 +294,16 @@ The `Hook program` workflow gives the server build and releases all five copies:
 
 Othrys brings the program along: `pnpm build` copies `apps/vitals/built/<platform>-<architecture>/` to `dist/vitals/`, or keeps the copies of the last build. A build without any works, and the Machines tab then offers no install. The `Rust program` workflow compiles the five copies (Mac arm64 and x64, static Linux x64 and arm64, Windows x64) for the server build and releases, and for pull requests that change the program. It takes them from the CI cache while the program, `rust-toolchain.toml` and the workflow stay the same, and fails when they pass 5 MiB together. The `Server build` workflow checks that the finished package holds all five. Raise the version in `apps/vitals/Cargo.toml` with every change of the program, because an upgrade never replaces an installed program with an older one.
 
+## Website
+
+`apps/site/` is the website: two static pages, English and Portuguese, and one small Cloudflare Worker that answers the star count at `/stars`. It uses no package, is no part of `pnpm build` and is never installed with Othrys. `apps/site/words/en.ts` and `pt.ts` hold every sentence, `page.ts` the HTML, `site.css` the look and `browser.ts` the few lines that run in the page.
+
+- `pnpm site:build` writes the finished site to `apps/site/dist/`. The site's own address stands once, in `apps/site/build.ts`.
+- `pnpm site:deploy` builds it and deploys the Worker `othrys` with the `wrangler` you are signed in to. `CLOUDFLARE_ACCOUNT_ID` picks the account.
+- `pnpm site:pictures` makes every film, picture and share picture again, about a minute after `pnpm build`. It needs `ffmpeg` and `cwebp` (`brew install ffmpeg webp`). The scenes in `scripts/site/pictures/` start a server on a scratch home with made-up projects, tasks and accounts and the agents of the test suite, so no picture can show a real one. Run it when the app's look changes, and look at the pictures before you commit them.
+
+Say only what is true on `main`, in both languages. `tests/site/` holds the install commands to the README's and Portuguese to the same lists as English.
+
 ## Settings schema
 
 `settings.schema.json` is written from `apps/server/settings/schema.ts`, which builds it from the constants the code validates with. Run `pnpm settings-schema` after changing a setting; a test fails while the checked-in file differs from the code.
