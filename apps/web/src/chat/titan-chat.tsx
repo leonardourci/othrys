@@ -23,7 +23,7 @@ import { restartNowCommand } from '#upgrade/model.ts'
 import { CompactionRow,CompactionRun } from '#web-agents/compaction.tsx'
 import { DispatchProposals } from '#web-accounts/dispatch-proposals.tsx'
 import { UsageRing } from '#web-accounts/usage-ring.tsx'
-import { memo,useCallback,useEffect,useLayoutEffect,useRef,useState,useMemo } from 'react'
+import { memo,useCallback,useEffect,useLayoutEffect,useRef,useState,useMemo, type ReactNode } from 'react'
 import { ActionBubble } from './action-bubble.tsx'
 import { compactionRuns,titanDown,noticesInTimeline,quoteInto,withTimedRows } from './chat.ts'
 import { useChatScroll } from './chat-scroll.ts'
@@ -106,7 +106,9 @@ export const TitanChat = memo(function TitanChat({
   action,
   taskActions,
   pendingTurn,
+  firstSteps,
 }: {
+  firstSteps?: ReactNode
   titanId: string
   storageIdentity: string
   // The Titan's name and icon for the header, and the names of the owner's other Titans.
@@ -659,6 +661,7 @@ export const TitanChat = memo(function TitanChat({
                 error={thread.error}
                 status={statusLine}
               >
+                {firstSteps}
                 <Messages
                   catalog={catalog}
                   labelColors={state.labelColors}
@@ -691,7 +694,7 @@ export const TitanChat = memo(function TitanChat({
                   connected={connected}
                   notify={notify}
                 />
-                {!entries.length && (
+                {!entries.length && !firstSteps && (
                   <p className="titan-empty mt-3 text-ui text-muted">
                     What are we working on?
                   </p>

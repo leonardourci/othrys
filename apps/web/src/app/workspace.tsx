@@ -23,6 +23,7 @@ import { useChatDrafts } from '#web-chat/chat-drafts.ts'
 import { TitanComposerSources } from '#web-chat/composer-sources.tsx'
 import { TitanChat } from '#web-chat/titan-chat.tsx'
 import { TitanLabel, type TitanIdentity } from '#web-titan/titan-title.tsx'
+import { FirstSteps } from '#web-titan/first-steps.tsx'
 import { storageKey } from '#web-chat/outbox.ts'
 import { Oracle } from '#web-oracle/oracle.tsx'
 import { helperForEveryTitan } from '#web-accounts/save-helper.ts'
@@ -196,6 +197,7 @@ export function TitanView({
     addsProject,
     setAddsProject,
   ] = useState(false)
+  const openAddProject = () => setAddsProject(true)
 
   const openPage = ({ page: nextPage }: { page: string }) => {
     if (nextPage === 'settings') {
@@ -517,15 +519,19 @@ export function TitanView({
     finishAfterPaint({ finish })
   }
 
-  const discussTask = ({ card }: { card: Card }) => {
+  const writeToTitan = () => {
     void save({ patch: { workspace: { chatCollapsed: false } } })
+    requestAnimationFrame(() => layer?.querySelector<HTMLElement>('.titan-chat .composer-text')?.focus())
+  }
+
+  const discussTask = ({ card }: { card: Card }) => {
     chatDrafts.setDraft({
       text: `${chatDrafts.read().text}\nFor ${taskMention({
         id: card.id,
         title: card.title,
       })}: `.trimStart(),
     })
-    requestAnimationFrame(() => layer?.querySelector<HTMLElement>('.titan-chat .composer-text')?.focus())
+    writeToTitan()
   }
 
   // Stable callbacks let unchanged cards retain their memoized render.
@@ -1121,6 +1127,23 @@ export function TitanView({
     },
   })
 
+  const pendingTitanTurn = titan.pendingTurns[TITAN_CARD]
+  const hasTasks = Object.keys(state.cards).some(id => id !== TITAN_CARD)
+  const hasProject = Boolean(state.projects?.some(project => !project.detached))
+  const titanAnswered = Boolean(state.cards[TITAN_CARD]?.agent)
+  const hasMessage = titanAnswered || Boolean(pendingTitanTurn || titanThread?.entries.length)
+  const firstSteps = hasTasks ? undefined : (
+    <FirstSteps
+      command={command}
+      connected={connected}
+      hasProject={hasProject}
+      hasMessage={hasMessage}
+      addProject={openAddProject}
+      writeMessage={writeToTitan}
+    />
+  )
+  const asksForProject = !hasTasks && !hasProject
+
   const startingMessage = loaded ? 'Starting… Showing last saved data (read-only).' : 'Starting… No saved board is available yet.'
 
   return (
@@ -1345,7 +1368,8 @@ export function TitanView({
                         state={state}
                         liveThread={titanThread}
                         action={actions[TITAN_CARD]}
-                        pendingTurn={titan.pendingTurns[TITAN_CARD]}
+                        pendingTurn={pendingTitanTurn}
+                        firstSteps={phone ? firstSteps : undefined}
                         taskActions={actions}
                         queue={titanQueue}
                         command={command}
@@ -1466,18 +1490,21 @@ export function TitanView({
                                         )}
                                       />
                                     </SortGroup>
+                                    {c.id === IDEAS_COLUMN && !phone && firstSteps}
                                   </>
                                 )}
                               </ProjectRow>
                             )
                           })}
                         </SortGroup>
-                        <div role="listitem">
-                          <Button className="mx-1 min-h-10 px-1.5 font-medium text-gold" disabled={!connected} onClick={() => setAddsProject(true)}>
-                            <Icon name="plus" size={ICON_SIZE.inline} />
-                            Add project
-                          </Button>
-                        </div>
+                        {!asksForProject && (
+                          <div role="listitem">
+                            <Button className="mx-1 min-h-10 px-1.5 font-medium text-gold" disabled={!connected} onClick={openAddProject}>
+                              <Icon name="plus" size={ICON_SIZE.inline} />
+                              Add project
+                            </Button>
+                          </div>
+                        )}
                       </ProjectRows>
                     </FloatingCards>
                   </RowsPanel>
