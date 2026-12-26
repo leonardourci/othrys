@@ -46,8 +46,10 @@ case "$1" in
   list-sessions)
     echo check >> ${checksFile}
     if [ -e ${stuckFile} ]; then
-      trap 'echo stopped >> ${stoppedFile}; exit 0' TERM
-      sleep 30 & wait
+      sleep 30 >/dev/null 2>&1 &
+      sleeper=$!
+      trap 'kill $sleeper; echo stopped >> ${stoppedFile}; exit 0' TERM
+      wait
     fi
     [ -s ${sessionsFile} ] || { echo 'no server running on /tmp/tmux-1/default' >&2; exit 1; }
     cat ${sessionsFile} ;;

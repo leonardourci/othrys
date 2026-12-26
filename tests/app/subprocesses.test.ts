@@ -804,7 +804,7 @@ test(
       command: 'sh',
       args: [
         '-c',
-        'trap "exit 0" TERM; sleep 30 & wait',
+        'sleep 30 >/dev/null 2>&1 & sleeper=$!; trap "kill $sleeper; exit 0" TERM; wait',
       ],
       timeout: 1000,
     })
