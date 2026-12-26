@@ -1,6 +1,6 @@
 import { statSync } from 'node:fs'
-import { log } from '#core/diagnostics.ts'
-import type { TitanState } from '#core/model.ts'
+import { log } from '#diagnostics/diagnostics.ts'
+import type { TitanState } from '#store/model.ts'
 import { readTranscript } from '#agents/transcript-read.ts'
 import { readTranscriptRecord } from '#agents/transcripts.ts'
 import { TITAN_CARD } from '#titan/identity.ts'

@@ -1,4 +1,4 @@
-import type { TitanState } from '#core/model.ts'
+import type { TitanState } from '#store/model.ts'
 import type { Card } from '#tasks/model.ts'
 import { taskDone } from '#tasks/select.ts'
 import { TitanError } from '#store/errors.ts'
@@ -9,7 +9,7 @@ import { accountTryKey, accountWait, quotaReason, quotaWaitId } from '#accounts/
 import { agentActivity } from '#workers/activity.ts'
 import { pendingSteering } from '#messages/steering.ts'
 import type { AgentSession } from '#workers/model.ts'
-import { ownerActor } from '#core/actors.ts'
+import { ownerActor } from '#titan/actors.ts'
 import type { TitanMessage } from '#titan/model.ts'
 
 export function projectPause({

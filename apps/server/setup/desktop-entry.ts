@@ -1,6 +1,6 @@
 import { readSettingsFile } from '#settings/file.ts'
 import { withDefaults } from '#settings/settings.ts'
-import { DEFAULT_PORT, readHomeServer } from '#core/server-state.ts'
+import { DEFAULT_PORT, readHomeServer } from '#app/server-state.ts'
 import { startDesktop, stopDesktop, updateDesktopService } from './desktop.ts'
 import { join } from 'node:path'
 

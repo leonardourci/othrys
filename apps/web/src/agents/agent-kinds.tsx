@@ -1,6 +1,6 @@
 import { SettingsBox } from '#web-shared/ui/settings-box.tsx'
 import { useTitanDispatch } from '#web-accounts/heads-dispatch.ts'
-import type { TitanState } from '#core/model.ts'
+import type { TitanState } from '#store/model.ts'
 import type { Command } from '#web-connection/connection.ts'
 
 export function AgentKinds({ command }: {

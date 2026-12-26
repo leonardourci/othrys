@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
-import type { TitanState } from '#core/model.ts'
+import type { TitanState } from '#store/model.ts'
 import type { TitanProject } from '#projects/model.ts'
 import { accountLabel } from '#accounts/account-choice.ts'
 import { readSettingsFile, TITAN_IDENTITY_FIELDS, type SettingsDocument } from './file.ts'

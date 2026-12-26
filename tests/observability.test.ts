@@ -1,31 +1,31 @@
 // Runs for: apps/server/diagnostics
 import { recoveryCandidates } from '#diagnostics/recovery-state.ts'
 import type { NativeHealth } from '#diagnostics/health.ts'
-import { emptyTitan } from '#core/reducer.ts'
-import type { TitanState } from '#core/model.ts'
+import { emptyTitan } from '#store/reducer.ts'
+import type { TitanState } from '#store/model.ts'
 import { logPageLines } from '#diagnostics/page-lines.ts'
-import { titanDir } from '#core/home-migration.ts'
+import { titanDir } from '#store/home-migration.ts'
 import { spoolDir } from '#store/storage.ts'
 import { ingestSpool } from '#hooks/ingest.ts'
-import { readEvents } from '#core/event-log.ts'
+import { readEvents } from '#store/event-log.ts'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { watchAgent } from '#agents/agent-memory.ts'
 import { AsyncResource } from 'node:async_hooks'
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
-import { flushLogs, log, logMode } from '#core/diagnostics.ts'
+import { flushLogs, log, logMode } from '#diagnostics/diagnostics.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
 import { withLogRequest } from '#diagnostics/context.ts'
 import { flushRepeatedLines } from '#diagnostics/repeated-lines.ts'
 import { logFailure } from '#diagnostics/log-failure.ts'
-import { runProcess } from '#core/run-process.ts'
+import { runProcess } from '#app/run-process.ts'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { applyDecision } from '#core/decision.ts'
+import { applyDecision } from '#store/decision.ts'
 import { operationEvent } from '#titan/operations.ts'
 import { titanSend } from '#messages/send-cli.ts'
-import { withWriter } from '#core/writer.ts'
+import { withWriter } from '#store/writer.ts'
 import { performanceReport } from '#diagnostics/performance.ts'
 import { startProcessLines } from '#diagnostics/process-line.ts'
 import { othrys as othrysCommand, startOthrys, until, type Othrys } from './setup/othrys.ts'
@@ -475,7 +475,7 @@ test(
         '-e',
         `
       import { readFileSync } from 'node:fs';
-      import { openLogs, closeLogs, flushLogs } from '#core/diagnostics.ts';
+      import { openLogs, closeLogs, flushLogs } from '#diagnostics/diagnostics.ts';
       import { logFiles } from '#diagnostics/log-files.ts';
       import { startProcessLines } from '#diagnostics/process-line.ts';
       import { until } from './tests/setup/until.ts';
@@ -517,7 +517,7 @@ test(
     const titan = await othrys.titan()
     const home = titan.folder({ name: 'rollover-logs' })
     const module = new URL(
-      '../apps/server/core/diagnostics.ts',
+      '../apps/server/diagnostics/diagnostics.ts',
       import.meta.url,
     ).href
     const result = await runProcess({

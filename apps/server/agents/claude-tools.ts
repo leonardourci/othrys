@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { object } from './transcript-usage.ts'
-import { log } from '#core/diagnostics.ts'
+import { log } from '#diagnostics/diagnostics.ts'
 
 async function json({
   path,

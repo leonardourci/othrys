@@ -1,8 +1,8 @@
-import type { Output } from '#core/cli-support.ts'
-import type { Meta } from '#core/command-meta.ts'
+import type { Output } from '#cli/cli-support.ts'
+import type { Meta } from '#cli/command-meta.ts'
 import { findCard } from '#tasks/push-rules.ts'
 import { TitanError } from '#store/errors.ts'
-import { loadTitan } from '#core/store.ts'
+import { loadTitan } from '#store/store.ts'
 import { checkCopy } from './copy-check.ts'
 import { settleCopy } from './copy-settle.ts'
 

@@ -1,6 +1,6 @@
 // Runs for: apps/server/chat, apps/server/messages, apps/server/titan, apps/web/src/titan
 import { beforeAll, expect, test } from 'vitest'
-import { loadTitan } from '#core/store.ts'
+import { loadTitan } from '#store/store.ts'
 import { startOthrys, type Othrys } from './setup/othrys.ts'
 
 let app: Othrys

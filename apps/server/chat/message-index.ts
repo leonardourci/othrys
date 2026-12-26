@@ -1,4 +1,4 @@
-import type { TitanState } from '#core/model.ts'
+import type { TitanState } from '#store/model.ts'
 import type { TitanMessage } from '#titan/model.ts'
 import type { ThreadEntry } from './transcripts-read.ts'
 import { deliveredWords, messageInConversation, normalizedMessageText, ownMessage } from './chat-messages.ts'

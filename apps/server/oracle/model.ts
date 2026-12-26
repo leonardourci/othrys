@@ -1,4 +1,4 @@
-import type { TitanState } from '#core/model.ts'
+import type { TitanState } from '#store/model.ts'
 import type { LogPosition } from '#store/log.ts'
 
 export interface SearchSnapshot {

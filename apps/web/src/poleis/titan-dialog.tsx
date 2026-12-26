@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { TitanSummary } from '#core/server-titans.ts'
+import type { TitanSummary } from '#connection/server-titans.ts'
 import { DEFAULT_VIEW, VIEW_SIZE_LIMITS, viewFor } from '#preferences/view.ts'
 import { DEFAULT_REVIEW_MINUTES, pickView } from '#settings/settings.ts'
 import type { Command, useTitan } from '#web-connection/connection.ts'

@@ -2,10 +2,10 @@
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { agentCli, startOthrys, until, type AgentSession, type Othrys, type Titan } from './setup/othrys.ts'
 import { workerLine } from './setup/worker-log.ts'
-import { readEvents } from '#core/event-log.ts'
-import { loadTitan } from '#core/store.ts'
-import { emptyTitan, reduce } from '#core/reducer.ts'
-import type { TitanEvent } from '#core/model.ts'
+import { readEvents } from '#store/event-log.ts'
+import { loadTitan } from '#store/store.ts'
+import { emptyTitan, reduce } from '#store/reducer.ts'
+import type { TitanEvent } from '#store/model.ts'
 
 let othrys: Othrys
 

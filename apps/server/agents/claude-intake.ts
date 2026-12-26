@@ -1,5 +1,5 @@
 import { closeSync, openSync, readSync, statSync } from 'node:fs'
-import { log } from '#core/diagnostics.ts'
+import { log } from '#diagnostics/diagnostics.ts'
 
 export interface Intake {
   uuid: string

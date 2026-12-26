@@ -1,5 +1,5 @@
 import { ReadOnlyFields } from '#web-shared/ui/controls.tsx'
-import type { TitanState } from '#core/model.ts'
+import type { TitanState } from '#store/model.ts'
 import { titanConfig } from '#titan/config.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { Catalog } from '#chat/transcripts-catalog.ts'

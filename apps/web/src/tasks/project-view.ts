@@ -1,4 +1,4 @@
-import type { TitanState } from '#core/model.ts'
+import type { TitanState } from '#store/model.ts'
 import type { Card } from '#tasks/model.ts'
 import type { CurrentAction } from '#chat/calls.ts'
 import { knownCards } from '#tasks/select.ts'

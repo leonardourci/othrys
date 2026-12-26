@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises'
-import { readHomeServer } from '#core/server-state.ts'
+import { readHomeServer } from '#app/server-state.ts'
 import { remoteAccess } from '#setup/tailscale.ts'
 import { TitanError } from '#store/errors.ts'
 import type { RemoteInstall } from './model.ts'

@@ -1,4 +1,4 @@
-import { COMMON, guard, parse } from '#core/cli-support.ts'
+import { COMMON, guard, parse } from '#cli/cli-support.ts'
 import { TitanError } from '#store/errors.ts'
 import { readSettings } from '#settings/store.ts'
 import { isVoiceStatus, type VoiceStatus } from './model.ts'

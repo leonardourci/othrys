@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises'
-import { log } from '#core/diagnostics.ts'
+import { log } from '#diagnostics/diagnostics.ts'
 import { readSettings } from '#settings/store.ts'
 import { TitanError } from '#store/errors.ts'
 import { pointerOf } from '#tasks/ran-days.ts'

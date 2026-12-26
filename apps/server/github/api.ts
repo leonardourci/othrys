@@ -1,5 +1,5 @@
-import { log } from '#core/diagnostics.ts'
-import { runFile } from '#core/run-process.ts'
+import { log } from '#diagnostics/diagnostics.ts'
+import { runFile } from '#app/run-process.ts'
 import { resolve } from 'node:path'
 
 const CALL_TIMEOUT_MS = 30_000

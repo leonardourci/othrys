@@ -1,4 +1,4 @@
-import type { Decision, TitanState } from '#core/model.ts'
+import type { Decision, TitanState } from '#store/model.ts'
 import { inPolis, polisFor } from '#poleis/poleis.service.ts'
 import { TITAN_CARD } from './identity.ts'
 import { titanConfig } from './config.ts'

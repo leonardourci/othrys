@@ -1,13 +1,13 @@
-import { inform } from '#core/command-notices.ts'
+import { inform } from '#cli/command-notices.ts'
 import { steeringHeld } from '#messages/steering.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { taskDone } from '#tasks/select.ts'
 import { TitanError } from '#store/errors.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { findCard } from '#tasks/push-rules.ts'
-import { withWriter, type Writer } from '#core/writer.ts'
+import { withWriter, type Writer } from '#store/writer.ts'
 import { workerIdentity } from '#workers/worker-identity.ts'
-import type { Meta } from '#core/command-meta.ts'
+import type { Meta } from '#cli/command-meta.ts'
 
 export const BROWSER_TOOL = 'browser'
 

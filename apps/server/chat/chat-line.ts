@@ -1,4 +1,4 @@
-import type { Decision, TitanState } from '#core/model.ts'
+import type { Decision, TitanState } from '#store/model.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { titanEvent } from '#titan/titan.ts'
 

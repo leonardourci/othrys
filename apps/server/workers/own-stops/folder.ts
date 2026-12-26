@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
-import { findProgram } from '#core/find-program.ts'
+import { findProgram } from '#app/find-program.ts'
 import { quote } from '#setup/hooks.ts'
 import { othrysHome } from '#store/paths.ts'
 

@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 import { expect, test, vi } from 'vitest'
 import { startDesktop } from '#setup/desktop.ts'
 import { serviceFile } from '#setup/service.ts'
-import { infoPath } from '#core/server-state.ts'
+import { infoPath } from '#app/server-state.ts'
 
 const clock = vi.hoisted(() => ({ elapsed: 0 }))
 

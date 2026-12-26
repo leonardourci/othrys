@@ -5,9 +5,9 @@ import { appendFileSync, cpSync, mkdtempSync, readFileSync, rmSync, statSync, wr
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
-import { readSavedStateWithHistory, readSavedMemory } from '#core/card-files.ts'
-import { nativeHome } from '#core/native-home.ts'
-import { reduceNative, type NativeState } from '#core/native-state.ts'
+import { readSavedStateWithHistory, readSavedMemory } from '#tasks/card-files.ts'
+import { nativeHome } from '#store/native-home.ts'
+import { reduceNative, type NativeState } from '#store/native-state.ts'
 import { loadFileMemory } from '#store/file-memory.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
 

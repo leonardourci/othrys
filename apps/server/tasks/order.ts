@@ -1,4 +1,4 @@
-import type { TitanState } from '#core/model.ts'
+import type { TitanState } from '#store/model.ts'
 import type { Card } from './model.ts'
 import { projectGroup } from '#projects/groups.ts'
 import { TitanError } from '#store/errors.ts'

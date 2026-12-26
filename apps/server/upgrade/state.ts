@@ -1,4 +1,4 @@
-import type { TitanEvent, TitanState } from '#core/model.ts'
+import type { TitanEvent, TitanState } from '#store/model.ts'
 import { titanConfig } from '#titan/config.ts'
 import { upgradeMilestone } from './model.ts'
 

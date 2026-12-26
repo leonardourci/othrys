@@ -1,4 +1,4 @@
-import type { TitanEvent } from '#core/model.ts'
+import type { TitanEvent } from '#store/model.ts'
 import type { ThreadEntry, ThreadPage } from './transcripts-read.ts'
 
 interface ItemChanges<Value> {

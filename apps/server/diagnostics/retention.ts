@@ -1,4 +1,4 @@
-import { logDay } from '#core/log-line.ts'
+import { logDay } from './log-line.ts'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 

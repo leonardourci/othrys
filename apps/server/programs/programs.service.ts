@@ -1,5 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises'
-import { log } from '#core/diagnostics.ts'
+import { log } from '#diagnostics/diagnostics.ts'
 import { fileChecksum, findProcess, followProcess, startProcess, stopProcess } from './process.ts'
 
 const RECONNECT_DELAY_MS = 1000

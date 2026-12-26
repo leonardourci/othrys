@@ -1,4 +1,4 @@
-import { background } from '#core/background.ts'
+import { background } from '#app/background.ts'
 import { writeHeatLines } from './heat-lines.ts'
 import type { Machine, MachineReading } from './model.ts'
 

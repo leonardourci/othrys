@@ -3,8 +3,8 @@ import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { logAt, type LogLine } from '#core/diagnostics.ts'
-import { oneDecimal } from '#core/log-line.ts'
+import { logAt, type LogLine } from './diagnostics.ts'
+import { oneDecimal } from './log-line.ts'
 import { othrysHome, replaceFile } from '#store/storage.ts'
 
 const BOOT_PROBE_TIMEOUT_MS = 1000

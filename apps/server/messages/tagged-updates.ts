@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { appendNote } from '#hooks/harvest.ts'
-import { ownerActor } from '#core/actors.ts'
+import { ownerActor } from '#titan/actors.ts'
 import { liveTask } from '#tasks/select.ts'
 import { taggedParagraphs, taskMentions } from '#chat/mentions.ts'
 import { redact } from '#oracle/text.ts'
-import type { Writer } from '#core/writer.ts'
+import type { Writer } from '#store/writer.ts'
 
 // The card keeps the words the owner already read in chat, so no model is asked anything.
 export function copyTagged({

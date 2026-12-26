@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { DAY_FILE, logsDir, releaseLogFile, setLogBudget } from '#core/diagnostics.ts'
-import { logDay } from '#core/log-line.ts'
+import { DAY_FILE, logsDir, releaseLogFile, setLogBudget } from './diagnostics.ts'
+import { logDay } from './log-line.ts'
 import { keptDays } from './retention.ts'
 
 export const MB = 1024 * 1024

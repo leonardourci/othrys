@@ -1,7 +1,7 @@
 import { createReadStream } from 'node:fs'
 import { createInterface } from 'node:readline'
-import { asRecord } from '#core/command-validation.ts'
-import { logDay, oneDecimal } from '#core/log-line.ts'
+import { asRecord } from '#cli/command-validation.ts'
+import { logDay, oneDecimal } from './log-line.ts'
 import { logFiles, MB } from './log-files.ts'
 
 export const PERFORMANCE_WINDOW_MS = 60 * 60 * 1000

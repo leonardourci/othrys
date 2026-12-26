@@ -1,4 +1,4 @@
-import { runProcess } from '#core/run-process.ts'
+import { runProcess } from '#app/run-process.ts'
 import { loginVariable, type Account } from './dispatch-config.ts'
 import { accountEnvironment } from './dispatch.ts'
 import type { AccountReading, EffectiveQuota, ModelQuota, QuotaState, QuotaWindow, ReadAccount } from './reading.ts'

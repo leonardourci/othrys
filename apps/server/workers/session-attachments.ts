@@ -1,9 +1,9 @@
-import { keysWhere } from '#core/draft.ts'
+import { keysWhere } from '#store/draft.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
-import { cloneValue } from '#core/json-copy.ts'
+import { cloneValue } from '#store/json-copy.ts'
 import type { AgentRef, AgentSession, Attention, TerminalFacts } from './model.ts'
 import type { Card } from '#tasks/model.ts'
-import type { TitanState, TitanEvent } from '#core/model.ts'
+import type { TitanState, TitanEvent } from '#store/model.ts'
 import { TitanError } from '#store/errors.ts'
 import { touch } from '#tasks/touch.ts'
 

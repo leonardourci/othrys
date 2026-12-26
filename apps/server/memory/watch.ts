@@ -1,5 +1,5 @@
-import { background } from '#core/background.ts'
-import { watchPath } from '#core/watch.ts'
+import { background } from '#app/background.ts'
+import { watchPath } from '#store/watch.ts'
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { othrysHome } from '#store/paths.ts'

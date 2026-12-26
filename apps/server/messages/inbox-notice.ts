@@ -1,6 +1,6 @@
 import { STEERING_NOTICE } from './steering-text.ts'
 import { TitanError } from '#store/errors.ts'
-import { nativeHome } from '#core/native-home.ts'
+import { nativeHome } from '#store/native-home.ts'
 import type { SteeringClaim } from '#workers/model.ts'
 import { recordContext } from '#titan/file-context.ts'
 import type { ReplyState } from '#workers/model.ts'

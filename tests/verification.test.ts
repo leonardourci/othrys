@@ -225,7 +225,7 @@ test(
 
     const cases = [
       {
-        path: 'apps/server/core/server.ts',
+        path: 'apps/server/app/server.ts',
         commands: ['format'],
         instructions: [
           'review-code',
@@ -418,7 +418,7 @@ const writeTestMap = ({ root }: { root: string }) => {
     'tests/release.test.ts': '// Runs for: apps/server/core/version.ts\n',
     'tests/tasks.test.ts': '// Runs for: apps/server/tasks\n',
     'tests/browser/tasks-board.test.ts': '// Runs for: apps/server/tasks\n',
-    'apps/server/core/store.ts': '',
+    'apps/server/store/store.ts': '',
     'apps/server/core/version.ts': '',
     'apps/server/tasks/model.ts': '',
     'skills/othrys-use-cli/SKILL.md': '',
@@ -547,11 +547,11 @@ test.each([
     name: 'shared code',
     paths: [
       'apps/server/tasks/model.ts',
-      'apps/server/core/store.ts',
+      'apps/server/store/store.ts',
     ],
     output: 'tests=all\nvoice=false\nhooks=false\n',
     summary: [
-      '`apps/server/core/store.ts` is shared code (`apps/server/core`)',
+      '`apps/server/store/store.ts` is shared code (`apps/server/core`)',
       '- `tests/cards.test.ts`',
     ],
     status: 0,

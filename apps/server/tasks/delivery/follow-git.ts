@@ -1,8 +1,8 @@
 import { readFileSync, watch, type FSWatcher } from 'node:fs'
 import { join } from 'node:path'
 import { git } from '#projects/git.ts'
-import { log } from '#core/diagnostics.ts'
-import type { TitanState } from '#core/model.ts'
+import { log } from '#diagnostics/diagnostics.ts'
+import type { TitanState } from '#store/model.ts'
 import { workingTask } from './follow-schedule.ts'
 import { followedLinks } from './follow.ts'
 

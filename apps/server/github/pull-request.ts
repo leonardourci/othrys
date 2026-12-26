@@ -1,5 +1,5 @@
 import { githubApi, githubApiPages, githubQuery, githubErrorCode, githubRefused } from './api.ts'
-import { log } from '#core/diagnostics.ts'
+import { log } from '#diagnostics/diagnostics.ts'
 import type { SourceNote } from '#tasks/model.ts'
 import { checksCancelled, failedChecks, pendingChecks, type LinkState, type PendingWorkflow } from '#tasks/delivery/model.ts'
 import { CANCELLED_CHECKS_FIELDS, cancelledChecks, type CancelledChecks, type CheckedCommit } from './cancelled-checks.ts'

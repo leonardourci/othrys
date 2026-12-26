@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { log } from '#core/diagnostics.ts'
+import { log } from '#diagnostics/diagnostics.ts'
 import { join } from 'node:path'
 import { titanFiles } from '#store/file-home.ts'
 import { othrysHome } from '#store/paths.ts'

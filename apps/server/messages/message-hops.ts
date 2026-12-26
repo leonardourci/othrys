@@ -1,6 +1,6 @@
 import { receivedWith } from './received.ts'
-import { loadTitan } from '#core/store.ts'
-import { log } from '#core/diagnostics.ts'
+import { loadTitan } from '#store/store.ts'
+import { log } from '#diagnostics/diagnostics.ts'
 import { loopPeakSince } from '#diagnostics/loop-delay.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 

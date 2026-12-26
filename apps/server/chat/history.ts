@@ -1,5 +1,5 @@
-import { inform } from '#core/command-notices.ts'
-import type { TitanEvent, TitanState } from '#core/model.ts'
+import { inform } from '#cli/command-notices.ts'
+import type { TitanEvent, TitanState } from '#store/model.ts'
 import { TitanError } from '#store/errors.ts'
 import type { TitanOperation } from '#titan/model.ts'
 import type { ThreadEntry } from './transcripts-read.ts'

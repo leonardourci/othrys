@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { log } from '#core/diagnostics.ts'
+import { log } from '#diagnostics/diagnostics.ts'
 import { readSettingsFile } from '#settings/file.ts'
 import { OTHRYS_ROOT } from '#store/installation.ts'
 import { TitanError } from '#store/errors.ts'

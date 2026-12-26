@@ -1,4 +1,4 @@
-import type { TitanState } from '#core/model.ts'
+import type { TitanState } from '#store/model.ts'
 import { liveTask, taskDone } from '#tasks/select.ts'
 
 export const REPO_STATE_POLL_MS = 5 * 60_000

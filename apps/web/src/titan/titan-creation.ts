@@ -1,5 +1,5 @@
-import { emptyTitan } from '#core/reducer.ts'
-import type { TitanSummary } from '#core/server-titans.ts'
+import { emptyTitan } from '#store/reducer.ts'
+import type { TitanSummary } from '#connection/server-titans.ts'
 import { moveTitanStorage } from '#web-chat/outbox.ts'
 import { pendingTitan } from '#web-connection/pending-state.ts'
 import { sharedSettings } from '#web-settings/shared-settings.ts'

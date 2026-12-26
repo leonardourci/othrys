@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { TitanSummary } from '#core/server-titans.ts'
+import type { TitanSummary } from '#connection/server-titans.ts'
 import type { Card } from '#tasks/model.ts'
 import { liveTask, taskDone } from '#tasks/select.ts'
 import { TITAN_CARD } from '#titan/identity.ts'

@@ -1,7 +1,7 @@
 // Runs for: apps/server/core
 import { expect, test, vi } from 'vitest'
-import { createSocketOutbox } from '#core/socket-outbox.ts'
-import type { ServerMessage } from '#core/server-transport.ts'
+import { createSocketOutbox } from '#connection/socket-outbox.ts'
+import type { ServerMessage } from '#connection/server-transport.ts'
 import { useFakeClock } from './setup/clock.ts'
 
 function slowSocket({ bufferWrites = false }: { bufferWrites?: boolean } = {}) {

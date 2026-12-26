@@ -1,10 +1,10 @@
 // Runs for: apps/server/core
 // Holds: agent command notices, the page's token, socket, `/api/run`, image files and the pictures of a task's folder.
-import { readEvents } from '#core/event-log.ts'
-import { recoverOwnerCommands } from '#core/confirmations.ts'
-import { applyDecision } from '#core/decision.ts'
-import { loadTitan } from '#core/store.ts'
-import { withWriter, type Writer } from '#core/writer.ts'
+import { readEvents } from '#store/event-log.ts'
+import { recoverOwnerCommands } from '#cli/confirmations.ts'
+import { applyDecision } from '#store/decision.ts'
+import { loadTitan } from '#store/store.ts'
+import { withWriter, type Writer } from '#store/writer.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { workerLine } from './setup/worker-log.ts'
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -13,7 +13,7 @@ import { request, type IncomingHttpHeaders } from 'node:http'
 import { dirname, join } from 'node:path'
 import { brotliDecompressSync } from 'node:zlib'
 import { beforeAll, expect, test } from 'vitest'
-import { localToken } from '#core/server-state.ts'
+import { localToken } from '#app/server-state.ts'
 import { openPage, startOthrys, until, type Othrys } from './setup/othrys.ts'
 
 let othrys: Othrys

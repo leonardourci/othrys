@@ -1,6 +1,6 @@
 import { ICON_SIZE } from '#web-shared/icons.tsx'
 import { useState } from 'react'
-import type { TitanSummary } from '#core/server-titans.ts'
+import type { TitanSummary } from '#connection/server-titans.ts'
 import type { Command } from '#web-connection/connection.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { TitanLabel } from '#web-titan/titan-title.tsx'

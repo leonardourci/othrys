@@ -1,5 +1,5 @@
-import { ownerActor } from '#core/actors.ts'
-import type { TitanState } from '#core/model.ts'
+import { ownerActor } from '#titan/actors.ts'
+import type { TitanState } from '#store/model.ts'
 import { titanWorking } from '#messages/chat-queue.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { TitanMessage } from '#titan/model.ts'

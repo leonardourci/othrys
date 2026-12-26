@@ -1,7 +1,7 @@
 // Runs for: apps/server/chat, apps/server/messages, apps/server/titan, apps/web/src/chat, apps/web/src/tasks
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import type { Locator, Page } from 'playwright-core'
-import { loadTitan } from '#core/store.ts'
+import { loadTitan } from '#store/store.ts'
 import { commentReply } from '#web-chat/chat.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { openTitan } from './page.ts'

@@ -1,4 +1,4 @@
-import type { TitanState, SourceRef } from '#core/model.ts'
+import type { TitanState, SourceRef } from '#store/model.ts'
 import type { AgentSession } from '#workers/model.ts'
 import { sameSource, isStaleSource } from './events.ts'
 import { observesPresence, sessionId } from '#workers/session-attachments.ts'

@@ -1,11 +1,11 @@
-import { inform } from '#core/command-notices.ts'
-import { commit, required, type Output } from '#core/cli-support.ts'
-import type { Meta } from '#core/command-meta.ts'
+import { inform } from '#cli/command-notices.ts'
+import { commit, required, type Output } from '#cli/cli-support.ts'
+import type { Meta } from '#cli/command-meta.ts'
 import { findCard } from '#tasks/push-rules.ts'
 import { titanEvent, reportActor } from '#titan/titan.ts'
-import type { TitanState } from '#core/model.ts'
+import type { TitanState } from '#store/model.ts'
 import type { LandingRule } from './model.ts'
-import { loadTitan } from '#core/store.ts'
+import { loadTitan } from '#store/store.ts'
 import { parseLanding, parseMerger, taskLanding } from './rule.ts'
 
 function decideTaskLanding({

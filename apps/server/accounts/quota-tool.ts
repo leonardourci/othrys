@@ -1,4 +1,4 @@
-import { runProcess } from '#core/run-process.ts'
+import { runProcess } from '#app/run-process.ts'
 import { TitanError } from '#store/errors.ts'
 
 const TOOL = 'quota-axi'

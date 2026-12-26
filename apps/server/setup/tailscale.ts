@@ -1,5 +1,5 @@
 import type { SetupItem } from './check.ts'
-import { runFile } from '#core/run-process.ts'
+import { runFile } from '#app/run-process.ts'
 import { readSettings } from '#settings/store.ts'
 
 export type RemoteAccess = {

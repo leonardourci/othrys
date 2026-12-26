@@ -1,5 +1,5 @@
-import { applyDecision } from '#core/decision.ts'
-import type { Writer } from '#core/writer.ts'
+import { applyDecision } from '#store/decision.ts'
+import type { Writer } from '#store/writer.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { mayRun, messagesWaitForWorker, stoppedByLimit } from './gate.ts'

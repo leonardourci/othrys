@@ -1,7 +1,7 @@
 // Runs for: apps/web/src/chat
 import { beforeAll, expect, test, vi } from 'vitest'
 import type { Route } from 'playwright-core'
-import { closeNativeHomes } from '#core/native-home.ts'
+import { closeNativeHomes } from '#store/native-home.ts'
 import { startOthrys, until } from '../setup/othrys.ts'
 import { nextFrames, openTitan } from './page.ts'
 

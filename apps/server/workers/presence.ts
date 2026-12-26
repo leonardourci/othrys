@@ -1,7 +1,7 @@
-import { runFile } from '#core/run-process.ts'
+import { runFile } from '#app/run-process.ts'
 import { statSync } from 'node:fs'
 import { uptime } from 'node:os'
-import type { TitanState } from '#core/model.ts'
+import type { TitanState } from '#store/model.ts'
 import type { AgentSession } from './model.ts'
 import { liveTask } from '#tasks/select.ts'
 

@@ -3,7 +3,7 @@
 import { beforeAll, expect, test } from 'vitest'
 import fs, { appendFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { loadTitan } from '#core/store.ts'
+import { loadTitan } from '#store/store.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { createThreadReceiver } from '#chat/thread-receive.ts'
 import { joinLatest, mergeThreadPages } from '#chat/thread-history.ts'

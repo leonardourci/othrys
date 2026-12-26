@@ -1,4 +1,4 @@
-import { runProcess } from '#core/run-process.ts'
+import { runProcess } from '#app/run-process.ts'
 import type { Account } from './dispatch-config.ts'
 import { accountEnvironment } from './dispatch.ts'
 

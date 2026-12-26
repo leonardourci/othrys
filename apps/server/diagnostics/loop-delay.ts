@@ -1,5 +1,5 @@
 import { monitorEventLoopDelay } from 'node:perf_hooks'
-import { oneDecimal } from '#core/log-line.ts'
+import { oneDecimal } from './log-line.ts'
 
 const TICK_MS = 1000
 const RESOLUTION_MS = 10

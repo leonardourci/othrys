@@ -1,5 +1,5 @@
-import type { TitanEvent } from '#core/model.ts'
-import { ownerActor } from '#core/actors.ts'
+import type { TitanEvent } from '#store/model.ts'
+import { ownerActor } from '#titan/actors.ts'
 import { redact } from '#oracle/text.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { joinMessageParts, placeEntries } from './history.ts'

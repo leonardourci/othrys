@@ -1,7 +1,7 @@
 // Runs for: apps/server/accounts, apps/server/agents, apps/server/chat, apps/server/messages, apps/server/titan, apps/server/workers
 import { beforeAll, expect, test } from 'vitest'
-import { loadTitan } from '#core/store.ts'
-import { withWriter } from '#core/writer.ts'
+import { loadTitan } from '#store/store.ts'
+import { withWriter } from '#store/writer.ts'
 import { followUpSteering } from '#messages/inbox-follow-up.ts'
 import { enqueueSteering } from '#messages/inbox.ts'
 import { agentCli, startOthrys, until, type Othrys } from './setup/othrys.ts'

@@ -1,6 +1,6 @@
 // Runs for: apps/server/core
 import { expect, test } from 'vitest'
-import { createSocketHistory } from '#core/socket-history.ts'
+import { createSocketHistory } from '#connection/socket-history.ts'
 
 test(
   'a reconnect gets every retained change in order, until the byte or count limit drops one, and an omitted large change still advances the cursor',

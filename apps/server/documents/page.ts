@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readFileSync, statSync } from 'node:fs'
 import type { ServerResponse } from 'node:http'
-import { reply } from '#core/server-http.ts'
+import { reply } from '#connection/server-http.ts'
 import { keyFor, opensWith } from '#drawings/key.ts'
 import { packPage } from '#drawings/pack.ts'
 import { serveLockedIn } from '#drawings/serve.ts'

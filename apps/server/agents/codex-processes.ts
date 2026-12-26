@@ -1,5 +1,5 @@
-import { runFile } from '#core/run-process.ts'
-import { log } from '#core/diagnostics.ts'
+import { runFile } from '#app/run-process.ts'
+import { log } from '#diagnostics/diagnostics.ts'
 
 const PROCESS_TABLE_BYTES = 8 * 1024 * 1024
 const PROCESS_TABLE_TIMEOUT_MS = 10_000

@@ -1,5 +1,5 @@
-import { loadTitan } from '#core/store.ts'
-import { readableTitans } from '#core/home-migration.ts'
+import { loadTitan } from '#store/store.ts'
+import { readableTitans } from '#store/home-migration.ts'
 import { onlyAccountOf, type PolisLimit } from '#poleis/poleis.service.ts'
 import type { EffectiveQuota, QuotaWindow } from './usage.service.ts'
 import { windowWords } from './quota-state.ts'

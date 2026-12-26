@@ -8,9 +8,9 @@ import { OTHRYS_ROOT } from '#store/installation.ts'
 import { othrysHome, privateDir, replaceFile } from '#store/storage.ts'
 import { configuredHome } from '#store/paths.ts'
 import { canonical } from '#store/paths.ts'
-import { DEFAULT_PORT } from '#core/server-state.ts'
-import { SOURCE_CONDITIONS } from '#core/source-conditions.ts'
-import { runProcess } from '#core/run-process.ts'
+import { DEFAULT_PORT } from '#app/server-state.ts'
+import { SOURCE_CONDITIONS } from '#app/source-conditions.ts'
+import { runProcess } from '#app/run-process.ts'
 
 const SERVICE_RESTART_SECONDS = 5
 

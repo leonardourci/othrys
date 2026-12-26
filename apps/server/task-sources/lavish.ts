@@ -1,8 +1,8 @@
 import { readFileSync, realpathSync, statSync } from 'node:fs'
 import { dirname } from 'node:path'
-import type { Meta } from '#core/command-meta.ts'
+import type { Meta } from '#cli/command-meta.ts'
 import type { SteeringClaim } from '#workers/model.ts'
-import type { Writer } from '#core/writer.ts'
+import type { Writer } from '#store/writer.ts'
 import type { ExternalSource } from './model.ts'
 import { lavishCanRearm } from './lavish-output.ts'
 import {

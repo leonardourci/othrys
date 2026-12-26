@@ -1,12 +1,12 @@
 import { mayRun } from '#pauses/gate.ts'
 import { createHash, randomUUID } from 'node:crypto'
-import type { TitanState } from '#core/model.ts'
+import type { TitanState } from '#store/model.ts'
 import { titanConfig } from '#titan/config.ts'
 import { titanEvent } from '#titan/titan.ts'
 import type { TitanMessage } from '#titan/model.ts'
-import { loadTitan } from '#core/store.ts'
-import { withWriter } from '#core/writer.ts'
-import { base } from '#core/command-meta.ts'
+import { loadTitan } from '#store/store.ts'
+import { withWriter } from '#store/writer.ts'
+import { base } from '#cli/command-meta.ts'
 import { reminderDeadline, reminderMessage } from './reminders.ts'
 
 export async function fireReminders({

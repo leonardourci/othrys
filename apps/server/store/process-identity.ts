@@ -1,4 +1,4 @@
-import { runFile } from '#core/run-process.ts'
+import { runFile } from '#app/run-process.ts'
 
 export async function processStart({
   pid,

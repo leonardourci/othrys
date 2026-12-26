@@ -1,5 +1,5 @@
 import { RELEASE_TAG } from '#cli/version.ts'
-import { COMMON, guard, parse } from '#core/cli-support.ts'
+import { COMMON, guard, parse } from '#cli/cli-support.ts'
 import { TitanError } from '#store/errors.ts'
 import { changelogGroups, type ChangelogGroup } from './groups.ts'
 import { FOR_AGENTS, lastUpgradeKeys, runningChangelog } from './last-start.ts'

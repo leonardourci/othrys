@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { runFile } from '#core/run-process.ts'
+import { runFile } from '#app/run-process.ts'
 
 const INPUTS = [
   'apps/voice-server/src',

@@ -1,5 +1,5 @@
 import { steeringText } from './steering-text.ts'
-import type { TitanEvent } from '#core/model.ts'
+import type { TitanEvent } from '#store/model.ts'
 import type { AgentRef } from '#workers/model.ts'
 import { redact } from '#oracle/text.ts'
 import { injectedInstructions, ownMessage } from '#chat/chat-messages.ts'
