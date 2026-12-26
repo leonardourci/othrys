@@ -14,6 +14,8 @@ const program = join(
 
 const ownStop = ({ real }: { real: string }) => `exec ${quote({ value: process.execPath })} ${quote({ value: program })} ${quote({ value: real })} "$@"`
 
+export const agentMark = ({ agent }: { agent: string }) => `${encodeURIComponent(othrysHome())}:${agent}`
+
 const OWN_VARIABLES = [
   'OTHRYS_HOME',
   'OTHRYS_TASK_DIR',

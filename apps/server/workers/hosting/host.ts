@@ -3,7 +3,8 @@ import { createPauseControl } from '#pauses/runtime.ts'
 import { watchAccountQuota } from '#accounts/account-waits.ts'
 import { quotaNoticesPending, recordQuotaNotices } from '#accounts/quota-observation.ts'
 import { workerTaskDir } from '#messages/worker-log.ts'
-import { ownStopsFolder } from '#workers/own-stops/folder.ts'
+import { agentMark, ownStopsFolder } from '#workers/own-stops/folder.ts'
+import { createJobEndChecks } from '#workers/job-ends.ts'
 import { stopWorkerInputs, unreadOwnerSteering } from '#workers/stop-inputs.ts'
 import { markMessagesStopped, stopTitanInputs } from '#titan/stop-inputs.ts'
 import { titanChatQueue } from '#messages/chat-queue.ts'
@@ -659,7 +660,7 @@ export function createHost({
       task,
       folder,
     }),
-    OTHRYS_AGENT: `${encodeURIComponent(othrysHome())}:${task ?? titanId}`,
+    OTHRYS_AGENT: agentMark({ agent: task ?? titanId }),
     PATH: [
       ownStopsFolder(),
       process.env.PATH,
@@ -1094,6 +1095,13 @@ export function createHost({
     live,
     closing,
     armWake,
+  })
+  const jobEnds = createJobEndChecks({
+    titanId,
+    stallDelay,
+    live,
+    closing,
+    send,
   })
   const catalogs = createCatalogs({
     titanId,
@@ -1975,6 +1983,7 @@ export function createHost({
       }
 
       stalls.close()
+      jobEnds.close()
       abortTitanTasks({ titanId })
       controller.abort()
 

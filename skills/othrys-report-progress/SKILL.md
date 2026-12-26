@@ -18,6 +18,6 @@ Wait for CI in the foreground because nothing wakes you when it finishes. Start 
 
 Save research, designs, guides and notes in `$OTHRYS_HOME/documents/`. Copy and fill in the header from `$OTHRYS_HOME/documents/TEMPLATE.md`. Append `link: <path> <label>` to your `worker.log` so the task's card links to the document.
 
-Background jobs must report completion with `othrys send --task "$OTHRYS_TASK" --titan "$OTHRYS_TITAN" --text "<command, exit code and log path>"` (or the runner's existing notification) and must never write `worker.log`. A tmux session you start has these variables too. When a job sets its own `OTHRYS_HOME`, send with yours.
+Background jobs must report completion with `othrys send --task "$OTHRYS_TASK" --titan "$OTHRYS_TITAN" --text "<command, exit code and log path>"` (or the runner's existing notification) and must never write `worker.log`. A tmux session you start has these variables too, and Othrys tells you when it ends while you wait, in case its message did not come. When a job sets its own `OTHRYS_HOME`, send with yours.
 
 `pkill`, `killall` and `tmux kill-server` stop only what your own session started and name what they left alone. Put options before the pattern: on a Mac every word after it is one more pattern. To stop one other program on purpose, use `kill <pid>`.
