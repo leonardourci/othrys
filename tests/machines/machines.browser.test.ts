@@ -1409,6 +1409,9 @@ for (const phone of [
     `a step pins its time and searchable runs until released${phone ? ' by touch' : ''}`,
     async () => {
       const here = await fakeVitals({ history: 'filled' })
+      const titan = await app.titan()
+      await titan.startTask({ key: 'pinned' })
+      const { id } = await titan.task({ key: 'pinned' })
       here.keepRuns({
         runs: [
           {
@@ -1418,6 +1421,12 @@ for (const phone of [
           },
           {
             name: 'Morning checks',
+            start: '2026-01-05T10:15:00Z',
+            end: '2026-01-05T10:40:00Z',
+          },
+          {
+            name: 'Othrys task',
+            ref: id as string,
             start: '2026-01-05T10:15:00Z',
             end: '2026-01-05T10:40:00Z',
           },
@@ -1469,6 +1478,7 @@ for (const phone of [
         }
       }
 
+      const heading = await moment.boundingBox()
       await clickStep()
       await usage.getByRole(
         'button',
@@ -1479,7 +1489,12 @@ for (const phone of [
       expect(await usage.locator('.ran-row').allTextContents()).toEqual([
         'Morning build',
         'Morning checks',
+        'Task pinned',
       ])
+      expect(await moment.boundingBox()).toMatchObject({
+        x: heading!.x,
+        y: heading!.y,
+      })
       await page.mouse.move(
         1,
         1,
@@ -1490,6 +1505,16 @@ for (const phone of [
       await search.fill('Evening')
       expect(await usage.locator('.ran-row').count()).toBe(0)
       await search.fill('')
+      await rowOf({
+        usage,
+        title: 'Task pinned',
+      }).click()
+      await usage.getByRole(
+        'button',
+        { name: 'Open task' },
+      ).waitFor()
+      expect(await chart.getAttribute('data-pinned-at')).toBe(pinned)
+      expect(await moment.innerText()).toBe(time)
 
       const reads = historiesAsked({ vitals: here })
       await page.clock.fastForward(2 * MINUTE_MS)
