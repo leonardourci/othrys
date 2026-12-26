@@ -11,7 +11,7 @@ import { carryConversation } from '#agents/provider-switch.ts'
 import { stopTitanInputs } from './stop-inputs.ts'
 import type { MessageQueue } from '#messages/queue/message-queue.service.ts'
 import { titanDeliveryId } from '#messages/received.ts'
-import { ownerWakeItem, pendingWakeItems, wakeItemDue } from './wake-items.ts'
+import { heldForOwner, pendingWakeItems, wakeItemDue } from './wake-items.ts'
 import { contextNoteBlock, turnNotes, contextReportStatus, isUpdate, type ContextNote } from './context-notes.ts'
 import { agentSettings, titanCandidate, runsDifferently, startsFromSummary, withAccount } from './agent-choice.ts'
 import { compactionContext } from '#chat/history.ts'
@@ -1152,7 +1152,7 @@ export function createTitanTurns({
             account:null,
           })
 
-          return available && !legacyHelperOutcome && (ownerActor({actor}) || !ownerWakeItem({
+          return available && !legacyHelperOutcome && (ownerActor({actor}) || !heldForOwner({
             state:contextState,
             note,
           }))

@@ -53,6 +53,7 @@ export function upsertWakeItem({
     ...note,
     topic,
     source: note.source ?? note.id,
+    episode: note.episode,
     deliveries: note.deliveries ?? 0,
     checkOnce: note.checkOnce ?? false,
     helper: note.helper ?? false,
@@ -110,7 +111,8 @@ export function normalizeWakeItems({ state }: { state: TitanState }): void {
   }
 }
 
-export function ownerWakeItem({
+// Only what the stall checks notice joins the owner's next message; news on the card, such as a worker's reply, still wakes Titan.
+export function heldForOwner({
   state,
   note,
 }: {
@@ -119,12 +121,12 @@ export function ownerWakeItem({
 }): boolean {
   const card = note.task && state.cards[note.task]
 
-  return !!card && waitingOnOwner({card})
+  return !!note.episode && !!card && waitingOnOwner({card})
 }
 
 export function pendingWakeItems({state}: {state: TitanState}): ContextNote[] {
   return (state.contextNotes ?? []).filter(note => note.report && !note.handled
-    && !ownerWakeItem({
+    && !heldForOwner({
       state,
       note,
     }) && !state.cards[note.task ?? '']?.hidden)

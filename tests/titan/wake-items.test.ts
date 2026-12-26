@@ -5,7 +5,7 @@ import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { loadTitan } from '#store/store.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { stallClock } from '../setup/stall-clock.ts'
-import { workerLine } from '../setup/worker-log.ts'
+import { prepareWorkerLogFile, workerLine } from '../setup/worker-log.ts'
 import { titanFiles } from '#store/file-home.ts'
 import { taskFolder } from '../setup/task-folder.ts'
 
@@ -473,6 +473,68 @@ test(
 )
 
 test(
+  'a worker\'s reply, blocker and done line wake Titan while a question to the owner stays open',
+  async () => {
+    const {
+      titan,
+      task,
+    } = await watching()
+    const question = 'Choose the synthetic export format'
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        task.id,
+        '--to-owner',
+        '--actor',
+        'titan',
+        '--text',
+        question,
+      ],
+    })
+
+    for (const line of [
+      'reply: The synthetic export is ready to publish',
+      'blocked: The synthetic registry refuses the upload',
+      'done: The synthetic export is published',
+    ]) {
+      await workerLine({
+        titan,
+        key: task.id,
+        line,
+      })
+      await until({
+        what: `Titan to be woken by "${line}"`,
+        check: () => heard({ titan }).some(input => input.includes('<othrys-wake>') && input.includes(line)),
+      })
+    }
+
+    expect(loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou?.text).toBe(question)
+  },
+)
+
+test(
+  'a reply written just before a wait on the owner still wakes Titan',
+  async () => {
+    const {
+      titan,
+      task,
+    } = await watching()
+    const path = prepareWorkerLogFile({ taskId: task.id })
+    appendFileSync(
+      path,
+      'reply: The synthetic import is finished\nneeds-you: Sign in to the synthetic store\n',
+    )
+    await until({
+      what: 'the reply to wake Titan',
+      check: () => heard({ titan }).some(input => input.includes('<othrys-wake>')
+        && input.includes('The synthetic import is finished')),
+    })
+    expect(loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou?.text).toBe('Sign in to the synthetic store')
+  },
+)
+
+test(
   'a foreground listener with a future declared wait causes no quiet alarm or helper turn',
   async () => {
     const {
@@ -801,7 +863,7 @@ test(
 )
 
 test(
-  'a helper outcome for a card now waiting on the owner does not cause empty wakes',
+  'a helper outcome for a card now waiting on the owner reaches Titan with one reminder and no further wakes',
   async()=>{
     const {
       titan,
@@ -813,7 +875,7 @@ test(
       hold:true,
     })
     onTestFinished(()=>held.release())
-    const main=await titan.chat({text:'Hold the main turn while the helper checks.'})
+    await titan.chat({text:'Hold the main turn while the helper checks.'})
     await titan.owner({
       args:[
         'settings',
@@ -852,17 +914,18 @@ test(
       line:'waiting: owner: Decide on the synthetic helper result until 2000-01-01T00:00:00Z',
     })
     const before=heard({titan}).length
+    const outcomes=()=>heard({titan}).filter(input=>
+      input.includes('The synthetic helper result needs a decision.'))
     held.release()
     await until({
-      what:'the main turn to finish',
-      check:()=>main.answered===main.received.length
-    && loadTitan({titanId:titan.id}).state.cards.$titan?.sessionActivity!=='working',
+      what:'the helper outcome and its one reminder',
+      check:()=>outcomes().length===2,
     })
     clock+=5*HOUR
     await observeStallChecks({ titan })
-    expect(heard({titan})).toHaveLength(before)
+    expect(heard({titan})).toHaveLength(before+2)
     await app.restart({restored:{id:titan.id}})
     await observeStallChecks({ titan })
-    expect(heard({titan})).toHaveLength(before)
+    expect(heard({titan})).toHaveLength(before+2)
   },
 )
