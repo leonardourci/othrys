@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import type { RunnerStatus } from '#runner/connection.ts'
+import { startProcess } from '#programs/process.ts'
 import { applyDecision } from '#store/decision.ts'
 import { othrysHome } from '#store/paths.ts'
 import { processStart } from '#store/process-identity.ts'
@@ -445,5 +446,43 @@ test(
     }).catch((error: Error) => ({ runner: error.message }))
     expect(check.runner).toContain('after (process ')
     await othrys.restart({ restored: { id: titan.id } })
+  },
+)
+
+// Answers every connection in frames of a later Othrys.
+const UNKNOWN_RUNNER = `const server = require('node:net').createServer(socket => {
+  socket.on('error', () => {})
+  socket.once('data', () => socket.write(JSON.stringify({ type: 'welcome', protocol: 999, version: 'later', sessions: [] }) + '\\n'))
+})
+server.listen(0, '127.0.0.1', () => console.log(JSON.stringify({ url: 'http://127.0.0.1:' + server.address().port })))`
+
+test(
+  'a runner whose frames Othrys does not know is stopped, and the next message starts one it knows',
+  async () => {
+    const titan = await othrys.titan()
+    let unknown = 0
+    await othrys.restart({
+      whileStopped: async () => {
+        const started = await startProcess({
+          name: 'runner/later',
+          command: [
+            process.execPath,
+            '-e',
+            UNKNOWN_RUNNER,
+            '--',
+          ],
+          checksum: 'later',
+          signal: new AbortController().signal,
+        })
+        unknown = started.pid
+      },
+      restored: { id: titan.id },
+    })
+    await gone({ pid: unknown })
+    await tell({
+      titan,
+      text: 'Is anybody there?',
+    })
+    expect(await runners()).toHaveLength(1)
   },
 )
