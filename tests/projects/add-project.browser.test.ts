@@ -46,6 +46,7 @@ test(
       titanId: titan.id,
     })
     onTestFinished(() => page.close())
+    const board = page.locator(`[data-titan-workspace="${titan.id}"]`)
     const window = page.getByRole(
       'dialog',
       { name: 'Add project' },
@@ -60,7 +61,7 @@ test(
     )
 
     const openWindowIn = async ({ folder }: { folder: string }) => {
-      await page.getByRole(
+      await board.getByRole(
         'button',
         {
           name: 'Add project',
@@ -70,7 +71,7 @@ test(
       await field.fill(`${folder}/`)
     }
 
-    const added = ({ name }: { name: string }) => page.getByRole(
+    const added = ({ name }: { name: string }) => board.getByRole(
       'list',
       { name: 'Projects' },
     ).getByRole(
