@@ -427,7 +427,10 @@ test(
       key: 'five',
       account: 'claude:crowded',
     })
-    expect(othrys.claude.sessions.filter(({ cwd }) => cwd.endsWith('/five'))).toHaveLength(1)
+    await until({
+      what: 'the fifth agent to start',
+      check: () => othrys.claude.sessions.some(({ cwd }) => cwd.endsWith('/five')),
+    })
     expect(loadTitan({ titanId: titan.id }).state.cards[task]?.launch?.record?.warnings?.[0]).toContain('this start makes 5')
   },
 )

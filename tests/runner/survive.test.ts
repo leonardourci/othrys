@@ -4,6 +4,9 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
+import type { RunnerStatus } from '#runner/connection.ts'
+import { enqueueSteering } from '#messages/inbox.ts'
+import { startProcess } from '#programs/process.ts'
 import { applyDecision } from '#store/decision.ts'
 import { othrysHome } from '#store/paths.ts'
 import { processStart } from '#store/process-identity.ts'
@@ -104,18 +107,27 @@ const finished = ({ titan }: { titan: Titan }) => until({
 })
 
 // How often a turn of this Titan was saved as ended, by its records on disk.
-const endsSaved = ({ titan }: { titan: Titan }) => readFileSync(
-  inHome({ name: join(
-    'titans',
-    titan.id,
-    'activity.log',
-  ) }),
-  'utf8',
-).trim()
-  .split('\n')
-  .map(line => JSON.parse(line) as { id: string })
-  .filter(({ id }) => /^native:.+:(?:completed|interrupted|failed)$/.test(id))
-  .map(({ id }) => id)
+const endsSaved = ({ titan }: { titan: Titan }) => {
+  const path = inHome({
+    name: join(
+      'titans',
+      titan.id,
+      'activity.log',
+    ),
+  })
+
+  return existsSync(path) ? readFileSync(
+    path,
+    'utf8',
+  ).trim()
+    .split('\n')
+    .map(line => (JSON.parse(line) as { id: string }).id)
+    .filter(id => /^native:.+:(?:completed|interrupted|failed)$/.test(id)) : []
+}
+
+const runners = async () => (await (await fetch(`http://127.0.0.1:${othrys.port()}/health`)).json() as {
+  runners: RunnerStatus[]
+}).runners
 
 const alive = async ({ pid }: { pid: number }) => await processStart({ pid }) !== null
 
@@ -274,10 +286,7 @@ test(
       titan,
       text: 'Lose the runner [hold:lost-runner]',
     })
-    const { pid: runner } = JSON.parse(readFileSync(
-      inHome({ name: 'runner/server/running.json' }),
-      'utf8',
-    )) as { pid: number }
+    const { pid: runner } = (await runners())[0]!
     await othrys.restart({
       whileStopped: async () => {
         process.kill(
@@ -392,16 +401,6 @@ test(
   },
 )
 
-interface RunnerStatus {
-  pid: number
-  version: string
-  agents: number
-}
-
-const runners = async () => (await (await fetch(`http://127.0.0.1:${othrys.port()}/health`)).json() as {
-  runners: RunnerStatus[]
-}).runners
-
 test(
   'after an upgrade a turn goes on in the old runner, and the next message moves the agent to the new one',
   async () => {
@@ -442,7 +441,7 @@ test(
     const check = await titan.owner({
       args: [
         'setup',
-        '--check',
+        'check',
       ],
     }).catch((error: Error) => ({ runner: error.message }))
     expect(check.runner).toContain('after (process ')
@@ -527,5 +526,98 @@ test(
       ],
     })
     await gone({ pid: worker.pid })
+  },
+)
+
+// Answers every connection in frames of a later Othrys.
+const UNKNOWN_RUNNER = `const server = require('node:net').createServer(socket => {
+  socket.on('error', () => {})
+  socket.once('data', () => socket.write(JSON.stringify({ type: 'welcome', protocol: 999, version: 'later', sessions: [] }) + '\\n'))
+})
+server.listen(0, '127.0.0.1', () => console.log(JSON.stringify({ url: 'http://127.0.0.1:' + server.address().port })))`
+
+test(
+  'a runner whose frames Othrys does not know is stopped, and the next message starts one it knows',
+  async () => {
+    const titan = await othrys.titan()
+    let unknown = 0
+    await othrys.restart({
+      whileStopped: async () => {
+        const started = await startProcess({
+          name: 'runner/later',
+          command: [
+            process.execPath,
+            '-e',
+            UNKNOWN_RUNNER,
+            '--',
+          ],
+          checksum: 'later',
+          signal: new AbortController().signal,
+        })
+        unknown = started.pid
+      },
+      restored: { id: titan.id },
+    })
+    await gone({ pid: unknown })
+    await tell({
+      titan,
+      text: 'Is anybody there?',
+    })
+    expect(await runners()).toHaveLength(1)
+  },
+)
+
+test(
+  'a worker whose turn ended while Othrys was away can be written to, and a message it never got is handed over',
+  async () => {
+    const titan = await othrys.titan()
+    const key = 'ended-away'
+    const worker = await startWorker({
+      titan,
+      key,
+      brief: 'Finish while Othrys is away [hold:worker-away]',
+    })
+    const task = await titan.task({ key })
+    await othrys.restart({
+      whileStopped: async () => {
+        // An instruction Othrys saved and did not hand over before it stopped.
+        await withWriter({
+          titanId: titan.id,
+          fn: ({ writer }) => enqueueSteering({
+            writer,
+            ref: task.id,
+            id: `${titan.id}-instruction`,
+            text: 'Saved but never rung',
+            source: 'titan',
+            meta: {
+              actor: 'titan',
+              at: '2026-01-01T00:00:00.000Z',
+            },
+          }),
+        })
+        letGo({ hold: 'worker-away' })
+        await until({
+          what: 'the worker\'s turn to end without Othrys',
+          check: () => readFileSync(
+            worker.transcript,
+            'utf8',
+          ).includes('task_complete'),
+        })
+      },
+      restored: { id: titan.id },
+    })
+    const rung = await until({
+      what: 'the saved instruction to reach the worker',
+      check: () => heardWith({ text: 'Saved but never rung' })[0],
+    })
+    expect(rung.pid).toBe(worker.pid)
+    await until({
+      what: 'the worker to finish what it was told',
+      check: async () => (await titan.task({ key })).status !== 'running',
+    })
+    await othrys.restart({ restored: { id: titan.id } })
+    expect(heardWith({ text: 'Saved but never rung' })).toHaveLength(1)
+    expect(heardWith({ text: 'Finish while Othrys is away' })).toHaveLength(1)
+    expect(await alive({ pid: worker.pid })).toBe(true)
   },
 )

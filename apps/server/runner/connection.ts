@@ -110,6 +110,13 @@ async function greet({
   }
 }
 
+// As the health answer names each runner.
+export interface RunnerStatus {
+  pid: number
+  version: string
+  agents: number
+}
+
 interface Runner {
   name: string
   pid: number
@@ -145,9 +152,6 @@ const recordedRunners = () => {
     return []
   }
 }
-
-// The one connection of a running Othrys, for the health answer and the setup check.
-export const runningRunner: { connection?: RunnerConnection } = {}
 
 // Othrys's connection to the programs that hold its agents. An Othrys that starts takes over what it finds, and the first
 // agent it opens starts a runner of its own version.
@@ -352,7 +356,7 @@ export function connectRunner({ version = installedVersion() }: { version?: stri
         runner: left.runner,
       })
     },
-    status: () => [...runners].map(({
+    status: (): RunnerStatus[] => [...runners].map(({
       pid,
       version,
       connection,
