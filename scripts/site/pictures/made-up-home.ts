@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium, type Browser, type Page } from 'playwright-core'
+import type { TitanDispatch } from '#accounts/dispatch-config.ts'
 import { answerQuota } from '#test-setup/quota.ts'
 import { fakeGithubTools } from '#test-setup/github.ts'
 import { editSettings, savedSettings } from '#test-setup/settings-file.ts'
@@ -33,7 +34,7 @@ const PROJECTS = [
   'storefront',
   'billing-api',
 ]
-const LEVEL_MODELS = {
+const LEVELS: TitanDispatch['levels'] = {
   premium: {
     effort: 'high',
     models: [
@@ -154,20 +155,7 @@ function addAccounts() {
         folder: process.env.PI_CODING_AGENT_DIR!,
         label: 'Pi',
       }
-      document.dispatch.levels = Object.fromEntries(Object.entries(LEVEL_MODELS).map(([
-        level,
-        {
-          effort,
-          models,
-        },
-      ]) => [
-        level,
-        {
-          ...document.dispatch.levels[level],
-          effort,
-          models,
-        },
-      ]))
+      document.dispatch.levels = LEVELS
       document.poleis = {
         studio: {
           folders: [],

@@ -151,10 +151,12 @@ test(
   () => take({
     name: 'voice',
     screens: ['phone'],
-    beforeLoad: ({ page }) => page.addInitScript(() => localStorage.setItem(
-      'othrys-voice',
-      'mock',
-    )),
+    beforeLoad: async ({ page }) => {
+      await page.addInitScript(() => localStorage.setItem(
+        'othrys-voice',
+        'mock',
+      ))
+    },
     show: async ({ view }) => {
       await press({
         view,
