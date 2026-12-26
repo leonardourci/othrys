@@ -1,5 +1,7 @@
 import { execFileSync } from 'node:child_process'
 
+export const APP_ID = 'app.othrys.desktop'
+
 export function archiveDesktop({
   app,
   archive,
@@ -14,6 +16,18 @@ export function archiveDesktop({
       '--deep',
       '--sign',
       '-',
+      app,
+    ],
+    { stdio: 'inherit' },
+  )
+  // Without a certificate every build is a new app to macOS, which then asks for the microphone again.
+  execFileSync(
+    'codesign',
+    [
+      '--force',
+      '--sign',
+      '-',
+      `-r=designated => identifier "${APP_ID}"`,
       app,
     ],
     { stdio: 'inherit' },

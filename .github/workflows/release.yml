@@ -137,6 +137,7 @@ jobs:
         run: |
           ditto -x -k "apps/desktop/build/Othrys-darwin-$ARCHITECTURE/Othrys-mac-$ARCHITECTURE.zip" "$RUNNER_TEMP/download"
           codesign --verify --deep --strict "$RUNNER_TEMP/download/Othrys.app"
+          codesign --display --requirements - "$RUNNER_TEMP/download/Othrys.app" | grep -F 'designated => identifier "app.othrys.desktop"'
           test -x "$RUNNER_TEMP/download/Othrys.app/Contents/Resources/app/server/dist/hook-program/darwin-$ARCHITECTURE/othrys-hook"
       - uses: actions/upload-artifact@v4
         with:
