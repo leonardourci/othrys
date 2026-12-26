@@ -38,11 +38,13 @@ const rememberOpen = ({
 
 export function TurnActionsFold({
   fold,
+  agent,
   lookup,
   toolDetails = false,
   thinkingDetails = false,
 }: {
   fold: TurnActions
+  agent: string
   lookup: OthrysLookup
   toolDetails?: boolean
   thinkingDetails?: boolean
@@ -61,7 +63,7 @@ export function TurnActionsFold({
     ) => count + task.updates.length,
     0,
   )
-  let label = <>Titan’s progress · {rows.length} {rows.length === 1 ? 'update' : 'updates'}</>
+  let label = <>{agent}’s progress · {rows.length} {rows.length === 1 ? 'update' : 'updates'}</>
 
   if (fold.tasks.length) {
     const tasks = fold.tasks.length === 1
