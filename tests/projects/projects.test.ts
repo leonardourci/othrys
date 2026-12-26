@@ -4330,6 +4330,70 @@ exec ${realGit} "$@"
 )
 
 test(
+  'a new task gets no copy when its remote does not say which names are taken',
+  async () => {
+    const titan = await othrys.titan()
+    await createProject({
+      titan,
+      landing: 'branch',
+      name: 'silent-remote',
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Ask in vain',
+        '--key',
+        'ask-in-vain',
+        '--project',
+        'silent-remote',
+      ],
+    })
+    const folder = mkdtempSync(join(
+      process.env.TMPDIR!,
+      'silent-remote-',
+    ))
+    const path = process.env.PATH
+    const realGit = execFileSync(
+      'sh',
+      [
+        '-c',
+        'command -v git',
+      ],
+      { encoding: 'utf8' },
+    ).trim()
+    writeFileSync(
+      join(
+        folder,
+        'git',
+      ),
+      `#!/bin/sh
+[ "$3 $4" != 'ls-remote --heads' ] || { echo 'the remote hung up' >&2; exit 1; }
+exec ${realGit} "$@"
+`,
+      { mode: 0o755 },
+    )
+    process.env.PATH = `${folder}:${path}`
+    onTestFinished(() => {
+      process.env.PATH = path
+    })
+    const refused = await titan.ownerRefused({
+      args: [
+        'task',
+        'start',
+        'ask-in-vain',
+        '--level',
+        'medium',
+      ],
+    })
+    expect(refused.error).toContain('the remote hung up')
+    expect((await titan.task({ key: 'ask-in-vain' })).copy).toBeUndefined()
+  },
+)
+
+test(
   'readable branch names strip accents and punctuation, shorten at words, and avoid local and remote collisions',
   async () => {
     const titleTitan = await othrys.titan()
