@@ -53,7 +53,7 @@ pnpm add -g "$PWD"
 othrys serve
 ```
 
-Open the URL it prints and keep the server running. Your first Titan is already there. Press **Add project** on its board, then send your first message:
+Open the URL it prints and keep the server running. Your first Titan is already there. Its empty board shows the first steps: sign in, add a project, and send your first message:
 
 > Look at this project and help me plan a small improvement.
 
