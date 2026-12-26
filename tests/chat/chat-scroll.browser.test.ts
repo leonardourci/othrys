@@ -1402,7 +1402,9 @@ test(
       'region',
       { name: 'Task tools conversation' },
     )
-    const tool = chat.locator('details[data-progress-kind=tool]')
+    const fold = chat.locator('.turn-actions > .disclosure').filter({ has: page.locator('[data-progress-kind=tool]') })
+    await fold.locator(':scope > summary').click()
+    const tool = fold.locator('details[data-progress-kind=tool]')
     await tool.locator('summary').click()
     await tool.getByRole(
       'group',
@@ -1427,7 +1429,11 @@ test(
     })
     expect(await row.evaluate(element => element.isConnected && element.hasAttribute('open'))).toBe(true)
 
-    await row.evaluate(element => element.querySelector('summary')?.click())
+    await row.evaluate(element => {
+      element.querySelector('summary')?.click()
+      element.closest('.disclosure')?.querySelector('summary')
+        ?.click()
+    })
     await addRounds({
       session: worker,
       chat,

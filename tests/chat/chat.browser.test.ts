@@ -451,6 +451,7 @@ const workerNotes = ({
       label: `worker note ${from + index}`,
       lines,
     }),
+    message: { stop_reason: 'end_turn' },
   }),
 )
 
