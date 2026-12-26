@@ -1,4 +1,4 @@
-// Runs for: apps/server/workers
+// Runs for: apps/server/accounts, apps/server/agents, apps/server/messages, apps/server/workers
 import { globSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

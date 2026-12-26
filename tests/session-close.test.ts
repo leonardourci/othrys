@@ -1,4 +1,4 @@
-// Runs for: apps/server/workers
+// Runs for: apps/server/accounts, apps/server/agents, apps/server/messages, apps/server/workers
 import { beforeAll, expect, test } from 'vitest'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { workerLine } from './setup/worker-log.ts'

@@ -1,4 +1,4 @@
-// Runs for: apps/server/chat, apps/server/message-queue, apps/server/messages, apps/server/task-sources, apps/server/titan, apps/server/workers, apps/web/src/chat, skills
+// Runs for: apps/server/accounts, apps/server/agents, apps/server/chat, apps/server/messages, apps/server/task-sources, apps/server/titan, apps/server/workers, apps/web/src/chat, skills
 // Holds: Titan's chat, the queue, the server's startup growth report, the routine helper's task lease, Stop, once-only delivery, resuming after a restart, and that Titan's folder holds the shipped skills.
 import { taskFolder } from './setup/task-folder.ts'
 import * as eventLog from '#core/event-log.ts'

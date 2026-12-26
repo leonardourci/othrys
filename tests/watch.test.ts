@@ -1,4 +1,4 @@
-// Runs for: apps/server/core, apps/server/workers
+// Runs for: apps/server/accounts, apps/server/agents, apps/server/core, apps/server/messages, apps/server/workers
 import { quietNativeWatch } from './setup/watch.ts'
 import { watchPath } from '#core/watch.ts'
 import { workerLogPollMs } from '#messages/worker-log.ts'

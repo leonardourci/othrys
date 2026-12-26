@@ -1,4 +1,4 @@
-// Runs for: apps/server/chat, apps/server/memory, apps/server/message-queue, apps/server/messages, apps/server/titan
+// Runs for: apps/server/chat, apps/server/memory, apps/server/messages, apps/server/titan
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { nativeHome } from '#core/native-home.ts'
 import { loadTitan } from '#core/store.ts'

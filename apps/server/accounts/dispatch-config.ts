@@ -55,11 +55,16 @@ export interface EffectiveDispatch {
 type Fields = Record<string, unknown>
 
 // A build carries its own copies, since an upgrade changes the checkout while this server still runs.
+// They stay in workers/, where the version before or after this one looks for them.
 const TEMPLATES = import.meta.url.endsWith('.ts') ? join(
   OTHRYS_ROOT,
   'setup',
   'config',
-) : import.meta.dirname
+) : join(
+  import.meta.dirname,
+  '..',
+  'workers',
+)
 
 function templatePath({ accounts = false }: { accounts?: boolean } = {}): string {
   return join(

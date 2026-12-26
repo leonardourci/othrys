@@ -1,4 +1,4 @@
-// Runs for: apps/server/chat, apps/server/messages, apps/server/titan, apps/server/workers
+// Runs for: apps/server/accounts, apps/server/agents, apps/server/chat, apps/server/messages, apps/server/titan, apps/server/workers
 import { beforeAll, expect, test } from 'vitest'
 import { loadTitan } from '#core/store.ts'
 import { withWriter } from '#core/writer.ts'

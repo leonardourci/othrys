@@ -1,4 +1,4 @@
-// Runs for: apps/server/workers
+// Runs for: apps/server/accounts, apps/server/agents, apps/server/messages, apps/server/workers
 import { expect, test } from 'vitest'
 import { createWakeLine, WAKE_ORDER } from '#workers/wake-line.ts'
 import { useFakeClock } from './setup/clock.ts'
