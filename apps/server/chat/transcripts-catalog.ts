@@ -1,6 +1,6 @@
-import { projectFolders, pluginInstallation } from '#workers/tool-scopes.ts'
+import { projectFolders, pluginInstallation } from '#agents/tool-scopes.ts'
 import { open, readdir, realpath, stat } from 'node:fs/promises'
-import { skillPrefix } from '#workers/providers.ts'
+import { skillPrefix } from '#agents/providers.ts'
 import { constants } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, isAbsolute, join, relative, resolve } from 'node:path'

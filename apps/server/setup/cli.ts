@@ -6,10 +6,10 @@ import { readHomeServer } from '#core/server-state.ts'
 import { remoteAccess } from './tailscale.ts'
 import { requireSetupHome } from './home.ts'
 import { setupSkills } from './skills.ts'
-import { updateQuotaTool } from '#usage/usage.service.ts'
+import { updateQuotaTool } from '#accounts/usage.service.ts'
 import { setupService } from './service.ts'
 import { hookLogins, HOOK_HARNESSES, setupHooks, type HookHarness, type HookLogin } from './hooks.ts'
-import { defaultLogin } from '#workers/dispatch-config.ts'
+import { defaultLogin } from '#accounts/dispatch-config.ts'
 
 export const setup = guard({
   handler: async ({ args }) => {

@@ -20,7 +20,7 @@ import { othrysHome } from '#store/storage.ts'
 import { canonical, within } from '#store/paths.ts'
 import { TitanError } from '#store/errors.ts'
 import { repoProjects } from '#projects/model.ts'
-import { isFolder } from '#workers/folders.ts'
+import { isFolder } from '#store/folders.ts'
 
 const claims = new Map<string, {
   titanId: string

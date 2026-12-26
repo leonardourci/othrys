@@ -1,10 +1,10 @@
 import { basename } from 'node:path'
-import { terminalFacts } from '#workers/reply-route.ts'
+import { terminalFacts } from '#messages/reply-route.ts'
 import { hookSettings } from './settings.ts'
 
-import type { Harness } from '#workers/providers.ts'
+import type { Harness } from '#agents/providers.ts'
 
-export { HARNESSES, type Harness } from '#workers/providers.ts'
+export { HARNESSES, type Harness } from '#agents/providers.ts'
 export const TERMINAL_EVENTS = [
   'SessionStart',
   'UserPromptSubmit',

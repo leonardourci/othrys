@@ -5,7 +5,7 @@ import { scanEvents } from '#core/event-log.ts'
 import type { TitanEvent, TitanState } from '#core/model.ts'
 import { loadTitan } from '#core/store.ts'
 import { withWriter } from '#core/writer.ts'
-import { sendReply } from '#workers/reply.ts'
+import { sendReply } from '#messages/reply.ts'
 import type { NativeHealth } from './health.ts'
 import { recoveryCandidates, recoverySubjects, recoveryKey, recoveryNeedsNotice, RECOVERY_PAUSE_MS, type RecoveryAttempt } from './recovery-state.ts'
 

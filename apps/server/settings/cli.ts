@@ -5,7 +5,7 @@ import { DEFAULT_SETTINGS } from './settings.ts'
 import { schemaFile } from './schema-file.ts'
 import { HELPER_MODELS, type Settings } from './model.ts'
 import type { AgentConfig } from '#workers/model.ts'
-import { knownHarness } from '#workers/providers.ts'
+import { knownHarness } from '#agents/providers.ts'
 import { titanConfig } from '#titan/config.ts'
 import { loadTitan } from '#core/store.ts'
 

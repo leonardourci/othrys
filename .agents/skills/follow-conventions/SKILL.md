@@ -11,7 +11,7 @@ description: Coding conventions for Othrys code that AGENTS.md and ESLint do not
 
 - Split a file when it holds unrelated concerns, so each part has one clear job and a reader can find it by name. Keep closely related code together, even when that mixes a few kinds of work; a split that scatters one idea across files is harder to follow than one longer file.
 - A very large file outside the provider adapters is a signal to look for unrelated concerns, not a limit to enforce.
-- Provider adapters (`apps/server/workers/claude.ts`, `apps/server/workers/codex.ts`) hold their provider's specific code, as [Provider boundaries](#provider-boundaries) describes, and may grow larger than other files.
+- Provider adapters (`apps/server/agents/claude.ts`, `apps/server/agents/codex.ts`) hold their provider's specific code, as [Provider boundaries](#provider-boundaries) describes, and may grow larger than other files.
 
 ## Control flow
 
@@ -45,7 +45,7 @@ description: Coding conventions for Othrys code that AGENTS.md and ESLint do not
 
 ## Provider boundaries
 
-- Provider-specific usage formats and names belong in that provider's adapter, with display metadata in `apps/server/workers/providers.ts`. Live readings and transcript parsing go through the shared provider interface. Server consumers and UI use the neutral usage shape and shared mapping in `apps/server/workers/usage.ts`; neither interprets raw provider fields. Both usage surfaces render `apps/web/src/accounts/usage.tsx` without provider branches or token counting.
+- Provider-specific usage formats and names belong in that provider's adapter, with display metadata in `apps/server/agents/providers.ts`. Live readings and transcript parsing go through the shared provider interface. Server consumers and UI use the neutral usage shape and shared mapping in `apps/server/accounts/usage.ts`; neither interprets raw provider fields. Both usage surfaces render `apps/web/src/accounts/usage.tsx` without provider branches or token counting.
 
 ## Changes
 

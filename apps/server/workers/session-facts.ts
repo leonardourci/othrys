@@ -11,7 +11,7 @@ import { touch } from '#tasks/touch.ts'
 import { checkRevision } from '#tasks/push-rules.ts'
 import { sessionId, rootSessionId, projectSession, sessionTask, memoryOnlySession } from './session-attachments.ts'
 import type { AgentSession } from './model.ts'
-import { ownerInputUuid } from './input.ts'
+import { ownerInputUuid } from '#agents/input.ts'
 import { completedOutcome } from '#tasks/delivery/model.ts'
 
 export function isSessionSource({ source }: { source?: SourceRef }): boolean {

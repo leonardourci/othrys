@@ -1,6 +1,6 @@
 import { recordContext } from '#titan/file-context.ts'
 import { OTHRYS_ROOT } from '#store/installation.ts'
-import { workerTaskDir } from './worker-log.ts'
+import { workerTaskDir } from '#messages/worker-log.ts'
 import { runForClient, requestEnv, requestCwd } from '#core/request-context.ts'
 import { ORCHESTRATE_SKILL, REPORT_PROGRESS_SKILL } from '#setup/skill-names.ts'
 import { taskInstructions } from '#tasks/owner-ask.ts'

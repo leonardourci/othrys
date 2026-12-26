@@ -3,7 +3,7 @@ import { background } from '#core/background.ts'
 import { loadTitan } from '#core/store.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { titanNotice } from '#titan/settings-notice.ts'
-import type { ProcessEnd } from './provider.ts'
+import type { ProcessEnd } from '#agents/provider.ts'
 
 // One stop reaches its agents seconds apart on a busy computer: 3 seconds for ten of them on 2026-12-24.
 const TOGETHER_MS = 5000

@@ -8,9 +8,9 @@ import { traces } from '#preferences/view.ts'
 import { effectiveView } from '#settings/store.ts'
 import type { Card } from '#tasks/model.ts'
 import { liveTask } from '#tasks/select.ts'
-import type { AgentUsage } from '#workers/provider.ts'
-import { spendCounter } from '#workers/spend-counter.ts'
-import { emptySpendRecords, SPEND_EVENTS, spendInputs, type TaskSpend } from '#workers/task-spend.ts'
+import type { AgentUsage } from '#agents/provider.ts'
+import { spendCounter } from '#accounts/spend-counter.ts'
+import { emptySpendRecords, SPEND_EVENTS, spendInputs, type TaskSpend } from '#accounts/task-spend.ts'
 import { followEventFacts } from './event-log.ts'
 import type { createHost } from './host.ts'
 import type { TitanEvent, TitanState } from './model.ts'
@@ -240,7 +240,7 @@ export function createServerClients({
   }
 
   // Task tokens, counted off the event loop; tabs get them once the first count is in.
-  let readingsNow: Record<string, import('#workers/provider.ts').UsageReading> = {}
+  let readingsNow: Record<string, import('#agents/provider.ts').UsageReading> = {}
   let usageNow: Record<string, AgentUsage> = {}
   let spendNow: { spend?: Record<string, TaskSpend> } = {}
   const newSpendEvents = followEventFacts({

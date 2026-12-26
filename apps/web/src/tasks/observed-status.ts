@@ -6,7 +6,7 @@ import type { Card } from '#tasks/model.ts'
 import { cardStatus, statusLabel, type CardStatus } from '#tasks/card-status.ts'
 import { knownCards, taskDone } from '#tasks/select.ts'
 import type { CurrentAction } from '#chat/calls.ts'
-import { harnessOf, PROVIDERS } from '#workers/providers.ts'
+import { harnessOf, PROVIDERS } from '#agents/providers.ts'
 import { waitingCardInput } from '#workers/model.ts'
 import type { PendingTurn } from '#web-agents/pending-turns.ts'
 

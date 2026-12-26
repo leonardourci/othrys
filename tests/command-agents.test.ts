@@ -1,9 +1,9 @@
 // Runs for: apps/server/workers
 import { join } from 'node:path'
 import { existsSync } from 'node:fs'
-import { agentSession, type AgentEnd } from '#workers/agent/session.ts'
+import { agentSession, type AgentEnd } from '#agents/agent-session.ts'
 import { inbox } from '#messages/update-queue.ts'
-import type { HostedEvent } from '#workers/provider.ts'
+import type { HostedEvent } from '#agents/provider.ts'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
 import { editSettings, savedSettings } from './setup/settings-file.ts'

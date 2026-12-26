@@ -11,9 +11,9 @@ import { canonical } from '#store/paths.ts'
 import { SOURCE_OPTIONS } from '#task-sources/cli.ts'
 import { LINK_OPTIONS } from '#tasks/delivery/cli.ts'
 import { findCard } from '#tasks/push-rules.ts'
-import { INBOX_OPTIONS } from './inbox-cli.ts'
+import { INBOX_OPTIONS } from '#messages/inbox-cli.ts'
 import { workerIdentity } from './worker-identity.ts'
-import { REPORT_OPTIONS, isReportVerb, reportTarget } from './report-cli.ts'
+import { REPORT_OPTIONS, isReportVerb, reportTarget } from '#messages/report-cli.ts'
 
 // The task subcommands that name their task one word later, and the options each of them takes.
 const NESTED_TASK_COMMANDS = new Map<string, Options>([

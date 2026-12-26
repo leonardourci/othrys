@@ -2,8 +2,8 @@
 import { beforeAll, expect, test } from 'vitest'
 import { loadTitan } from '#core/store.ts'
 import { withWriter } from '#core/writer.ts'
-import { followUpSteering } from '#workers/inbox-follow-up.ts'
-import { enqueueSteering } from '#workers/inbox.ts'
+import { followUpSteering } from '#messages/inbox-follow-up.ts'
+import { enqueueSteering } from '#messages/inbox.ts'
 import { agentCli, startOthrys, until, type Othrys } from './setup/othrys.ts'
 import { workerLine } from './setup/worker-log.ts'
 

@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, onTestFinished, test } from 'vitest'
-import { recordedUuids } from '#workers/transcript-read.ts'
+import { recordedUuids } from '#agents/transcript-read.ts'
 
 const CHUNK_BYTES = 1024 * 1024
 

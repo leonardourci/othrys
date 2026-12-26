@@ -1,4 +1,4 @@
-import type { PageAccount, QuotaWindow } from '#usage/usage.service.ts'
+import type { PageAccount, QuotaWindow } from '#accounts/usage.service.ts'
 import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
 import { accountLimits, quotaTone, showsLastNumbers, TONE_BAR, useQuotaWarning } from './account-status.tsx'
 import { Bar, timeOrDay } from './plan-windows.tsx'

@@ -27,7 +27,7 @@ import { titanIds } from '#core/home-migration.ts'
 import { loadTitan } from '#core/store.ts'
 import { withWriter, type Writer } from '#core/writer.ts'
 import { applyDecision } from '#core/decision.ts'
-import { isFolder } from '#workers/folders.ts'
+import { isFolder } from '#store/folders.ts'
 import { doneSince } from '#tasks/delivery/model.ts'
 
 function taskProject({

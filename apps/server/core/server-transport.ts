@@ -5,9 +5,9 @@ import { OTHRYS_ROOT } from '#store/installation.ts'
 import { commands as cliCommands } from './cli.ts'
 import { approval } from './confirmations.ts'
 import { project } from '#projects/cli.ts'
-import { dispatchCommands } from '#workers/dispatch-cli.ts'
+import { dispatchCommands } from '#accounts/dispatch-cli.ts'
 import type { ThreadPage, LatestMessage } from '#chat/transcripts-read.ts'
-import type { TaskSpend } from '#workers/task-spend.ts'
+import type { TaskSpend } from '#accounts/task-spend.ts'
 import type { CurrentAction } from '#chat/calls.ts'
 import type { ClientMessage } from './server-http.ts'
 import type { HomeMessage, TitanPage } from './socket-state.ts'
@@ -68,7 +68,7 @@ type ServerPayload =
   | {
     type: 'latest'
     spend?: Record<string, TaskSpend>
-    usage?: Record<string, import('#workers/provider.ts').AgentUsage>
+    usage?: Record<string, import('#agents/provider.ts').AgentUsage>
     messages: Record<string, LatestMessage | null>
     actions: Record<string, CurrentAction | null>
   }

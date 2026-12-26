@@ -1,5 +1,5 @@
 import { open } from 'node:fs/promises'
-import { readTranscriptRecord } from '#workers/transcripts.ts'
+import { readTranscriptRecord } from '#agents/transcripts.ts'
 import type { AgentRef } from '#workers/model.ts'
 
 const DIGEST_READ_BYTES = 64 * 1024

@@ -8,7 +8,7 @@ import { workLeftRunning } from './stop-wait.ts'
 import { OTHRYS_ROOT } from '#store/installation.ts'
 import { TitanError } from '#store/errors.ts'
 import { RESTART_SIGNAL } from '#upgrade/restart.ts'
-import { stopOldHost } from '#workers/children.ts'
+import { stopOldHost } from '#agents/children.ts'
 
 const MAX_PORT = 65535
 const EXIT_GRACE_MS = 1000

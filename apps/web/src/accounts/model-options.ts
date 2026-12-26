@@ -1,4 +1,4 @@
-import type { ModelOption } from '#workers/provider.ts'
+import type { ModelOption } from '#agents/provider.ts'
 
 export function modelOptions({
   models,

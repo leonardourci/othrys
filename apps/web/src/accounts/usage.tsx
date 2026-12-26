@@ -1,7 +1,7 @@
 import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
 import { RefreshButton } from '#web-shared/ui/refresh-button.tsx'
-import type { AgentUsage } from '#workers/provider.ts'
+import type { AgentUsage } from '#agents/provider.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { UsageRow, UsageStack, UsageText, UsageSection, USAGE_TONE } from './usage-ui.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'

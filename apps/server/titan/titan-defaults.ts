@@ -1,5 +1,5 @@
 import type { AgentDefaults, TitanDefaults } from '#settings/model.ts'
-import type { Harness } from '#workers/dispatch-config.ts'
+import type { Harness } from '#accounts/dispatch-config.ts'
 
 export function defaultsForTitan({
   defaults,

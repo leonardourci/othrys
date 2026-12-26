@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { TitanError } from '#store/errors.ts'
 import { tempFolderName } from '#tasks/temp-folder.ts'
-import { shellWord } from '#workers/login-command.ts'
+import { shellWord } from '#accounts/login-command.ts'
 import { git } from './git.ts'
 import { DISCARDED_REFS, type TaskCopy } from './model.ts'
 

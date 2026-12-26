@@ -10,7 +10,7 @@ import { Button } from '#web-shared/ui/controls.tsx'
 import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { openMachineAt } from '#web-accounts/usage-open.ts'
 import { skillIcon } from './skill-icons.ts'
-import { splitAccountUsers } from '#workers/account-users.ts'
+import { splitAccountUsers } from '#accounts/account-users.ts'
 import { cloneElement, type HTMLAttributes, type ReactElement, type ReactNode } from 'react'
 import { TouchLineDetail } from './chat-line-touch.tsx'
 

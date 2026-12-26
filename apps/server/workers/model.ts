@@ -1,4 +1,4 @@
-import type { Harness } from './providers.ts'
+import type { Harness } from '#agents/providers.ts'
 import type { EventBase } from '#store/events.ts'
 import type { SourceRef } from '#core/model.ts'
 import type { TaskCopy } from '#projects/model.ts'

@@ -1,6 +1,6 @@
 import { requireNotPaused } from '#pauses/gate.ts'
 import { loadTitan } from '#core/store.ts'
-import { workerTaskDir } from './worker-log.ts'
+import { workerTaskDir } from '#messages/worker-log.ts'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import type { TitanState } from '#core/model.ts'

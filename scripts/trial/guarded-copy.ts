@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto'
 import { basename, join, relative, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { TITAN_ID } from '#titan/identity.ts'
-import { HARNESSES } from '#workers/providers.ts'
+import { HARNESSES } from '#agents/providers.ts'
 import { GUARD_FOLDER, lockGuardedCopy, serveGuardedCopy } from './guarded-serve.ts'
 
 const NEVER_COPIED_NAMES = new Set([

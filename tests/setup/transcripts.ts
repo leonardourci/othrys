@@ -1,6 +1,6 @@
 import { appendFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
-import { transcriptPath } from '#workers/claude.ts'
+import { transcriptPath } from '#agents/claude.ts'
 import type { AgentSession } from './agents.ts'
 
 const clockPast = ({ time }: { time: number }) => new Promise(resolve => setTimeout(

@@ -4,7 +4,7 @@ import { EventEmitter } from 'node:events'
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
-import type { SpawnPi } from '#workers/pi.ts'
+import type { SpawnPi } from '#agents/pi.ts'
 import type { AgentSession } from './agents.ts'
 
 type Record_ = Record<string, unknown>
