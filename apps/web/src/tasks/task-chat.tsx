@@ -444,7 +444,6 @@ export function TaskChat({
     card: card.id,
   })
   const shownBefore = useRef<ReturnType<typeof workerConversation>>(undefined)
-  // Folds of unchanged turns keep their identity, so a streaming reply redraws only its own turn.
   const conversation = shareUnchangedBranches({
     previous: shownBefore.current,
     next: workerConversation({

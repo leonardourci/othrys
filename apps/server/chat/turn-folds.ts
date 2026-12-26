@@ -11,7 +11,6 @@ const agentText = ({ entry }: { entry: ThreadEntry }) => entry.kind === 'message
 const isReply = ({ entry }: { entry: ThreadEntry }) => agentText({ entry })
   && !entry.hidden && entry.text.trim() !== ''
 
-// A turn's finished replies and its newest one stand in full; the steps before each fold behind it.
 export function foldTurns({
   turns,
   running,
@@ -27,7 +26,6 @@ export function foldTurns({
 }) {
   const entries: ThreadEntry[] = []
   const steps = new Map<string, ThreadEntry[]>()
-  // Steps after a turn's last shown entry: the running turn's calls so far, or a turn that ended without a reply.
   const trailing = new Map<string, ThreadEntry[]>()
   const timings = new Map<string, TurnTiming>()
   const lastReplies = new Map<Turn, ThreadEntry>()
