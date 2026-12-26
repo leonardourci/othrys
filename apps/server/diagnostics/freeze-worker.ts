@@ -151,8 +151,13 @@ async function mainThreadStack({ expectedBeat }: { expectedBeat: number }) {
   }
 }
 
-function usedSince({ before }: { before: NodeJS.ResourceUsage }): FreezeUse {
-  const now = process.resourceUsage()
+function usedBetween({
+  before,
+  now,
+}: {
+  before: NodeJS.ResourceUsage
+  now: NodeJS.ResourceUsage
+}): FreezeUse {
   const systemUs = now.systemCPUTime - before.systemCPUTime
   const userUs = now.userCPUTime - before.userCPUTime
 
@@ -175,6 +180,7 @@ let stacks: FreezeStacks = []
 let sampling = false
 let frozen = false
 let recoveredAt: number | undefined
+let usageAtRecovery: NodeJS.ResourceUsage | undefined
 
 parentPort?.postMessage('ready' satisfies FreezeMessage)
 setInterval(
@@ -188,6 +194,7 @@ setInterval(
     if (sampling) {
       if (current !== lastBeat && recoveredAt === undefined) {
         recoveredAt = now
+        usageAtRecovery = process.resourceUsage()
       }
 
       return
@@ -199,7 +206,10 @@ setInterval(
       if (frozen) {
         parentPort?.postMessage({
           blockedMs: Math.round((recoveredAt ?? now) - changedAt),
-          used: usedSince({ before: usageAtChange }),
+          used: usedBetween({
+            before: usageAtChange,
+            now: usageAtRecovery ?? process.resourceUsage(),
+          }),
           stacks,
         } satisfies FreezeMessage)
         stacks = []
@@ -208,6 +218,7 @@ setInterval(
       frozen = false
       lastBeat = current
       recoveredAt = undefined
+      usageAtRecovery = undefined
       changedAt = now
       usageAtChange = process.resourceUsage()
       sampledAt = now

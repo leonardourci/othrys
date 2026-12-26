@@ -62,7 +62,6 @@ interface LogFields {
   commitMs?: number
   ms?: number
   cpuMs?: number
-  // What the system did for the process during a stop: its own share of cpuMs, memory read back from disk, and turns taken away for other programs.
   systemMs?: number
   pageIns?: number
   preemptions?: number
