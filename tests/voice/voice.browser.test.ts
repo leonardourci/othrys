@@ -708,18 +708,33 @@ test(
 )
 
 test(
-  'a microphone that goes away while recording keeps what was said until then',
+  'a recorder that breaks off with an error keeps what was said until then',
   async () => {
     const {
       page,
       composer,
       stop,
     } = await openChat({})
+    await page.evaluate(() => {
+      const start = MediaRecorder.prototype.start
+
+      MediaRecorder.prototype.start = function () {
+        start.call(this)
+        window.addEventListener(
+          'test-recorder-error',
+          () => {
+            this.dispatchEvent(new Event('error'))
+            this.stop()
+          },
+          { once: true },
+        )
+      }
+    })
     await composer.fill('keep this')
     await composer.press('Alt+KeyT')
     await stop.waitFor()
     await page.evaluate(() => {
-      (window as MicrophoneTestWindow).microphone?.getTracks().forEach(track => track.stop())
+      window.dispatchEvent(new Event('test-recorder-error'))
     })
     await expect.poll(() => composer.textContent()).toBe(`keep this ${MOCKED}`)
   },
