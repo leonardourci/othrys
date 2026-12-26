@@ -1,5 +1,6 @@
 pub mod busiest;
 pub mod client;
+pub mod disk;
 pub mod history;
 pub mod home;
 pub mod install;
@@ -10,6 +11,7 @@ pub mod login;
 #[cfg(target_os = "macos")]
 pub mod macos;
 pub mod name;
+pub mod own_use;
 pub mod points;
 pub mod processes;
 pub mod reading;

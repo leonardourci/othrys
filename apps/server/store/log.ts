@@ -97,7 +97,7 @@ function corrupt({
   })
 }
 
-export function validLogPosition({ position }: { position: unknown }): boolean {
+function validLogPosition({ position }: { position: unknown }): boolean {
   const cursor = position as Partial<LogPosition> | null
 
   return !!cursor && typeof cursor === 'object'

@@ -1,9 +1,12 @@
+// Runs for: apps/web/src/tasks
+// Holds: a clicked card floats at the right, clear of the chat, as a non-modal window with focus inside, grows when the window gets taller, and Escape closes it back to its row card with a `page.flow` for each; at 1900 px two cards float and one more closes the card open the longest but not the one typed in, and a laptop width keeps one; widening the chat closes the cards that no longer fit; a card closed because one more opened keeps its unsent text in its draft; Escape closes the last used card, not the last opened; a row's New task stays in reach while a card floats over the row; on a phone Back closes the open card and stays on the Titan's page, one Back closes a card that replaced another, and a card closed by its Close button gives its history entry back; an open card floats on while its row is folded and stays one card when the row opens.
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
 import type { Page } from 'playwright-core'
 import { logsDir } from '#core/diagnostics.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
+import { UI_METRICS_INTERVAL_MS } from '#web-app/ui-metrics.ts'
 import { nextFrames, openTitan } from './page.ts'
 
 let othrys: Othrys
@@ -138,7 +141,7 @@ const cardFlows = ({ titan }: { titan: Titan }) => readdirSync(logsDir())
   .map(line => line.action as string)
 
 test(
-  'a clicked card floats beside the chat with focus inside, and Escape closes it back to its row card',
+  'a clicked card floats beside the chat with focus inside, grows with the window, and Escape closes it back to its row card',
   async () => {
     const {
       titan,
@@ -148,6 +151,7 @@ test(
       port: othrys.port(),
       titanId: titan.id,
       viewport: LAPTOP,
+      beforeLoad: ({ page }) => page.clock.install(),
     })
     await rowTitle({
       page,
@@ -185,6 +189,17 @@ test(
       id: card!,
     }).getAttribute('aria-expanded')).toBe('true')
 
+    const height = async () => (await cardWindow.boundingBox())!.height
+    const before = await height()
+    await page.setViewportSize({
+      ...LAPTOP,
+      height: LAPTOP.height + 200,
+    })
+    await until({
+      what: 'the card to follow the taller window',
+      check: async () => await height() > before + 100,
+    })
+
     await page.keyboard.press('Escape')
     await cardWindow.waitFor({ state: 'detached' })
     await until({
@@ -194,6 +209,7 @@ test(
         id: card!,
       }).evaluate(element => element === document.activeElement),
     })
+    await page.clock.fastForward(UI_METRICS_INTERVAL_MS)
     await until({
       what: 'the card opening and closing in the page log',
       check: () => {

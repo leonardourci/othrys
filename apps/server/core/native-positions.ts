@@ -2,6 +2,10 @@ import { generatedSeq } from '#store/ids.ts'
 
 export class NativePositions extends Map<string, number> {
   #newest = new Map<number, string>()
+  #idsAtSharedPositions = new Map<number, Set<string>>()
+  // KEEP: built at the first move onto a taken position, because most instances never need it.
+  #ages?: Map<string, number>
+  #nextAge = 0
   readonly memoryOnly = new Set<string>()
   revision = 0
 
@@ -43,14 +47,27 @@ export class NativePositions extends Map<string, number> {
     )
 
     if (previous === undefined) {
-      this.#newest.set(
-        position,
+      this.#ages?.set(
         id,
+        this.#nextAge++,
       )
+      this.#join({
+        id,
+        position,
+        newest: true,
+      })
     } else if (previous !== position) {
       this.revision += 1
-      this.#rescanNewest({ position: previous })
-      this.#rescanNewest({ position })
+      this.#leave({
+        id,
+        position: previous,
+      })
+      const holder = this.#newest.get(position)
+      this.#join({
+        id,
+        position,
+        newest: holder === undefined || this.#age({ id }) > this.#age({ id: holder }),
+      })
     }
 
     return this
@@ -65,12 +82,13 @@ export class NativePositions extends Map<string, number> {
     }
 
     this.revision += 1
+    this.#leave({
+      id,
+      position,
+    })
     super.delete(id)
+    this.#ages?.delete(id)
     this.memoryOnly.delete(id)
-
-    if (this.#newest.get(position) === id) {
-      this.#rescanNewest({ position })
-    }
 
     return true
   }
@@ -79,29 +97,82 @@ export class NativePositions extends Map<string, number> {
     this.revision += 1
     super.clear()
     this.#newest.clear()
+    this.#idsAtSharedPositions.clear()
+    this.#ages = undefined
     this.memoryOnly.clear()
   }
 
-  #rescanNewest({ position }: { position: number }): void {
-    let newest: string | undefined
-
-    for (const [
-      id,
-      at,
-    ] of this) {
-      if (at === position) {
-        newest = id
-      }
+  #age({ id }: { id: string }): number {
+    if (!this.#ages) {
+      this.#nextAge = 0
+      this.#ages = new Map([...this.keys()].map(known => [
+        known,
+        this.#nextAge++,
+      ]))
     }
 
-    if (newest === undefined) {
-      this.#newest.delete(position)
-    } else {
-      this.#newest.set(
+    return this.#ages.get(id)!
+  }
+
+  #join({
+    id,
+    position,
+    newest,
+  }: {
+    id: string
+    position: number
+    newest: boolean
+  }): void {
+    const holder = this.#newest.get(position)
+
+    if (holder !== undefined) {
+      const ids = this.#idsAtSharedPositions.get(position) ?? new Set([holder])
+      this.#idsAtSharedPositions.set(
         position,
-        newest,
+        ids.add(id),
       )
     }
+
+    if (newest) {
+      this.#newest.set(
+        position,
+        id,
+      )
+    }
+  }
+
+  #leave({
+    id,
+    position,
+  }: {
+    id: string
+    position: number
+  }): void {
+    const others = this.#idsAtSharedPositions.get(position)
+    others?.delete(id)
+
+    if (others?.size === 1) {
+      this.#idsAtSharedPositions.delete(position)
+    }
+
+    if (this.#newest.get(position) !== id) {
+      return
+    }
+
+    if (!others) {
+      this.#newest.delete(position)
+
+      return
+    }
+
+    const [newest] = [...others].sort((
+      a,
+      b,
+    ) => this.#age({ id: b }) - this.#age({ id: a }))
+    this.#newest.set(
+      position,
+      newest!,
+    )
   }
 }
 

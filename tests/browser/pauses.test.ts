@@ -1,3 +1,4 @@
+// Runs for: apps/server/pauses, apps/web/src/pauses, apps/web/src/tasks
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { openTitan } from './page.ts'
@@ -533,7 +534,7 @@ test(
     })
     const saved = await until({
       what: 'the first project pause to reach the home socket',
-      check: () => app.home().scopes[titan.id].state.projectPauses?.mixedone,
+      check: () => app.home().scopes[titan.id]?.state.projectPauses?.mixedone,
     })
     const page = await openTitan({
       port: app.port(),

@@ -1,3 +1,4 @@
+// Runs for: apps/server/cli/version-name.ts, apps/server/programs, apps/server/voice, apps/voice-server, apps/web/src/voice, scripts/voice-server
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -19,7 +20,7 @@ test(
       process.execPath,
       [
         '--conditions=source',
-        'scripts/voice/assets.ts',
+        'scripts/voice-server/assets.ts',
         'manifest',
         directory,
         version,
@@ -122,7 +123,7 @@ test(
       process.execPath,
       [
         '--conditions=source',
-        'scripts/voice/assets.ts',
+        'scripts/voice-server/assets.ts',
         'canary',
         directory,
         '0.3.0',

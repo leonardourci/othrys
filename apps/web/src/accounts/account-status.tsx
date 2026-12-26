@@ -34,8 +34,11 @@ export function useQuotaWarning() {
   return useSharedSettings()?.quotaWarningPercent ?? 0
 }
 
+export const accountLimits = ({ account }: { account: PageAccount }) =>
+  account.windows.filter(({ forModel }) => !forModel)
+
 const nextReset = ({ account }: { account: PageAccount }) => {
-  const resetsAt = bindingWindow({ windows: account.windows })?.resetsAt
+  const resetsAt = bindingWindow({ windows: accountLimits({ account }) })?.resetsAt
 
   return resetsAt ? when({ at: resetsAt }) : undefined
 }
@@ -99,7 +102,7 @@ export function AccountStatus({ account }: { account: PageAccount }) {
     left: account.left,
     warnAt,
   })
-  const left = account.left === undefined ? 'Read' : `${account.left}% left`
+  const left = account.left === undefined ? 'Signed in' : `${account.left}% left`
   const amount = tone === 'out' ? 'Out' : left
   const text = reset ? `${amount} · resets ${reset}` : amount
 

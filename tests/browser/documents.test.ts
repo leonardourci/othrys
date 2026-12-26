@@ -1,13 +1,20 @@
-import { mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+// Runs for: apps/server/documents, apps/server/drawings, apps/web/src/chat, apps/web/src/drawings, apps/web/src/memory, apps/web/src/poleis
+// Holds: which polis a document belongs to, by its header, by the task that names it or to none; the list that loads while scrolling; the search through all of them and its field; a document's picture, its link to another document and a change to its text; an HTML document as its page in a locked frame, readable before it is packed and packed again only after a change, and its text; a document's path in a chat as a link that opens it; and a drawing in the list, which opens on its task.
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { beforeAll, expect, onTestFinished, test } from 'vitest'
+import type { Locator } from 'playwright-core'
+import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import type { DocumentEntry } from '#documents/list.ts'
 import { memoryPath, saveMemory } from '#memory/files.ts'
 import { othrysHome } from '#store/paths.ts'
+import { localToken } from '#core/server-state.ts'
+import { fakeLavish } from '../setup/lavish.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { removeScratch } from '../setup/scratch.ts'
+import { taskFolder } from '../setup/task-folder.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
-import { openTitan } from './page.ts'
+import { holdSends, openTitan } from './page.ts'
 
 const PIXEL = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
@@ -63,13 +70,15 @@ const headed = ({
 
 const inPoleis = async () => {
   const kept = savedSettings().poleis
+  const mine = await othrys.titan()
+  const theirs = await othrys.titan()
   onTestFinished(() => editSettings({
     change: ({ document }) => {
       document.poleis = kept
+      delete document.titans[mine.id]!.polis
+      delete document.titans[theirs.id]!.polis
     },
   }))
-  const mine = await othrys.titan()
-  const theirs = await othrys.titan()
   editSettings({
     change: ({ document }) => {
       document.poleis = Object.fromEntries([
@@ -375,14 +384,9 @@ test(
       'button',
       { name: 'the page' },
     ).click()
-    const rawPage = page.getByRole(
-      'textbox',
-      { name: 'page.html text' },
-    )
-    await until({
-      what: 'the page to open as raw text',
-      check: async () => await rawPage.inputValue() === '<p>Written as a page</p>',
-    })
+    await page.locator('iframe').contentFrame()
+      .getByText('Written as a page')
+      .waitFor()
     await page.keyboard.press('Escape')
 
     await rows.first().getByRole('button')
@@ -403,6 +407,340 @@ test(
         'utf8',
       ) === 'Changed in Othrys',
     })
+  },
+)
+
+test(
+  'the address of an HTML document opens that one only and is locked in',
+  async () => {
+    const { mine } = await inPoleis()
+    write({
+      file: 'locked/one.html',
+      content: '<title>Page one</title><p>The first</p>',
+    })
+    write({
+      file: 'locked/two.html',
+      content: '<title>Page two</title><p>The second</p>',
+    })
+    const page = await mine.page()
+    const ask = ({ file }: { file: string }) => page.send({
+      name: 'documents',
+      args: [
+        'page',
+        file,
+      ],
+    })
+    const address = async ({ file }: { file: string }) => new URL(
+      (await ask({ file }) as unknown as { address: string }).address,
+      `http://127.0.0.1:${othrys.port()}`,
+    )
+    const one = await address({ file: 'documents/locked/one.html' })
+    const two = await address({ file: 'documents/locked/two.html' })
+    expect(await ask({ file: 'documents/locked/one.html' })).toMatchObject({ whole: true })
+    const opened = await fetch(one)
+    const policy = opened.headers.get('content-security-policy')
+    expect(await opened.text()).toContain('The first')
+    expect(policy).toMatch(/^sandbox [^;]*allow-scripts/)
+    expect(policy).not.toContain('allow-same-origin')
+    expect(policy).toContain("default-src 'none'")
+    expect(one.href).not.toContain(localToken())
+
+    two.searchParams.set(
+      'key',
+      one.searchParams.get('key')!,
+    )
+    expect((await fetch(two)).status).toBe(401)
+    two.searchParams.delete('key')
+    expect((await fetch(two)).status).toBe(401)
+    expect(await ask({ file: 'documents/../settings.json' })).toMatchObject({ type: 'error' })
+    expect(await page.send({
+      name: 'documents',
+      args: [
+        'page',
+        'documents/locked/one.html',
+        'packed',
+        'extra',
+      ],
+    })).toMatchObject({ type: 'error' })
+    page.close()
+  },
+)
+
+test(
+  'without the packer a page with a picture beside it is refused its packed form and still shows as it is',
+  async () => {
+    const { mine } = await inPoleis()
+    vi.stubEnv(
+      'PATH',
+      mkdtempSync(join(
+        tmpdir(),
+        'no-packer-',
+      )),
+    )
+    onTestFinished(() => {
+      vi.unstubAllEnvs()
+    })
+    write({
+      file: 'unpacked/dot.png',
+      content: PIXEL,
+    })
+    write({
+      file: 'unpacked/page.html',
+      content: '<p>Plain words</p><img src="dot.png" alt="A dot">',
+    })
+    const page = await mine.page()
+    const ask = ({ args }: { args: string[] }) => page.send({
+      name: 'documents',
+      args: [
+        'page',
+        'documents/unpacked/page.html',
+        ...args,
+      ],
+    })
+    const plain = await ask({ args: [] }) as unknown as {
+      address: string
+      whole: boolean
+    }
+    expect(plain.whole).toBe(false)
+    expect(await ask({ args: ['packed'] })).toMatchObject({ type: 'error' })
+    const opened = await fetch(new URL(
+      plain.address,
+      `http://127.0.0.1:${othrys.port()}`,
+    ))
+    expect(await opened.text()).toContain('Plain words')
+    page.close()
+  },
+)
+
+test(
+  'a document\'s path in a chat is a link by its title that opens the document, a path without a document stays text, and a task\'s own documents open from its chat only',
+  async () => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'writes' })
+    const task = (await titan.task({ key: 'writes' })).id as string
+    const own = join(
+      taskFolder({ task }),
+      'documents',
+      'found.md',
+    )
+    mkdirSync(
+      dirname(own),
+      { recursive: true },
+    )
+    writeFileSync(
+      own,
+      '# What I found\n\nIt was the cache.\n',
+    )
+    write({
+      file: 'linked/prices.md',
+      content: headed({
+        title: 'Prices of paper',
+        titan: titan.id,
+        date: '2026-11-04',
+        text: 'Twelve kinds.',
+      }),
+    })
+    write({
+      file: 'linked/plan/index.html',
+      content: '<title>The plan</title><p>Drawn</p>',
+    })
+    othrys.claude.plan({
+      titan: titan.id,
+      text: 'Where is it written?',
+      reply: [
+        `In ${othrysHome()}/documents/linked/prices.md and \`documents/linked/plan/index.html\`.`,
+        'By words: [the list](documents/linked/prices.md)',
+        'Gone: documents/linked/never.md',
+        `Its own: ${own}`,
+      ].join('\n\n'),
+    })
+    await titan.chat({ text: 'Where is it written?' })
+    othrys.claude.plan({
+      match: ({ text }) => text.includes('And yours?'),
+      reply: `Mine: ${own}`,
+    })
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        'writes',
+        '--text',
+        'And yours?',
+      ],
+    })
+    await expect.poll(() => worker.received.join('\n')).toContain('And yours?')
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const chat = page.locator(`[data-titan-workspace="${titan.id}"] .titan-chat`)
+    await chat.getByText('In Prices of paper and The plan.').waitFor()
+    await chat.getByText('Gone: documents/linked/never.md').waitFor()
+    await chat.getByText(`Its own: ${own}`).waitFor()
+    expect(await page.getByRole('alert').count()).toBe(0)
+
+    await chat.getByRole(
+      'button',
+      { name: 'the list' },
+    ).click()
+    await page.getByRole(
+      'dialog',
+      { name: 'Prices of paper' },
+    ).getByText('Twelve kinds.')
+      .waitFor()
+    await page.keyboard.press('Escape')
+    await chat.getByRole(
+      'button',
+      { name: 'The plan' },
+    ).click()
+    await page.getByRole(
+      'dialog',
+      { name: 'The plan' },
+    ).waitFor()
+    await page.keyboard.press('Escape')
+
+    await page.locator(`[data-column] [data-card="${task}"]`).click()
+    await page.locator('.task-chat').getByRole(
+      'button',
+      { name: 'What I found' },
+    )
+      .click()
+    await page.getByRole(
+      'dialog',
+      { name: 'What I found' },
+    ).getByText('It was the cache.')
+      .waitFor()
+
+    const other = await (await othrys.titan()).page()
+    const file = `tasks/${task}/documents/found.md`
+    expect(await other.send({
+      name: 'memory',
+      args: [
+        'read',
+        file,
+      ],
+    })).toMatchObject({ type: 'error' })
+    expect(await other.send({
+      name: 'documents',
+      args: [
+        'title',
+        file,
+      ],
+    })).not.toHaveProperty('title')
+    other.close()
+  },
+)
+
+test.each([
+  {
+    screen: 'a computer',
+    viewport: {
+      width: 1280,
+      height: 800,
+    },
+  },
+  {
+    screen: 'a phone',
+    viewport: {
+      width: 390,
+      height: 844,
+    },
+  },
+])(
+  'on $screen a document with a long title is named inside its sentence, and opens inside its window with the way out in sight',
+  async ({ viewport }) => {
+    const titan = await othrys.titan()
+    const title = `Three offers compared, ${'with their prices and limits, '.repeat(5)}for the second year`
+    write({
+      file: 'linked/long-title.md',
+      content: headed({
+        title,
+        titan: titan.id,
+        date: '2026-11-05',
+        text: 'The middle one is enough.',
+      }),
+    })
+    othrys.claude.plan({
+      titan: titan.id,
+      text: 'Which offer?',
+      reply: 'It is in documents/linked/long-title.md, all of it.',
+    })
+    await titan.chat({ text: 'Which offer?' })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport,
+    })
+    onTestFinished(() => page.close())
+    const chat = page.locator(`[data-titan-workspace="${titan.id}"] .titan-chat`)
+    const link = chat.getByRole(
+      'button',
+      { name: title },
+    )
+    await link.waitFor()
+    const sentence = await link.evaluate(element => {
+      const lines = [...element.getClientRects()]
+      const text = document.createTreeWalker(
+        element.closest('p')!,
+        NodeFilter.SHOW_TEXT,
+      )
+      let after = text.nextNode()
+
+      while (after && !after.textContent!.includes('all of it.')) {
+        after = text.nextNode()
+      }
+
+      const range = document.createRange()
+      range.selectNodeContents(after!)
+
+      return {
+        lines: lines.length,
+        first: {
+          x: lines[0]!.x,
+          y: lines[0]!.y,
+        },
+        gap: Math.abs(range.getClientRects()[0]!.y - lines.at(-1)!.y),
+      }
+    })
+    expect(sentence.lines).toBeGreaterThan(1)
+    expect(sentence.gap).toBeLessThan(4)
+
+    await page.mouse.click(
+      sentence.first.x + 8,
+      sentence.first.y + 8,
+    )
+    const opened = page.getByRole(
+      'dialog',
+      { name: title },
+    )
+    await opened.getByText('The middle one is enough.').waitFor()
+    const edges = ({ locator }: { locator: Locator }) => locator.evaluate(element => {
+      const {
+        left,
+        right,
+      } = element.getBoundingClientRect()
+
+      return {
+        left,
+        right,
+      }
+    })
+    const around = await edges({ locator: opened })
+
+    for (const locator of [
+      opened.getByRole('document'),
+      opened.getByRole(
+        'button',
+        { name: 'Close' },
+      ),
+    ]) {
+      const {
+        left,
+        right,
+      } = await edges({ locator })
+      expect(left).toBeGreaterThanOrEqual(around.left)
+      expect(right).toBeLessThanOrEqual(around.right)
+    }
   },
 )
 
@@ -442,6 +780,15 @@ test(
         titan: mine.id,
         date: '2026-10-22',
         text: `${'Paper first. '.repeat(40)}The **label** printer costs more. [Shop](https://hidden.example/)`,
+      }),
+    })
+    write({
+      file: 'found/table.md',
+      content: headed({
+        title: 'Shops',
+        titan: mine.id,
+        date: '2026-10-20',
+        text: 'Look at ![the shelf](shelf.png).\n\n| Shop | Orders |\n| --- | ---: |\n| North | 12 zebras |',
       }),
     })
     write({
@@ -506,6 +853,11 @@ test(
     expect(friend).toMatchObject({ title: 'Bring a friend' })
     expect(marked(friend!.excerpt!)).toEqual(['João Silva'])
     expect(friend!.excerpt!.text).toContain('asked & got none')
+
+    const [picture] = (await search({ query: 'shelf' })).documents
+    expect(picture!.excerpt!.text).toContain('Look at the shelf.')
+    const [table] = (await search({ query: 'zebras' })).documents
+    expect(table!.excerpt!.text).toContain('Orders North 12 zebras')
 
     expect(await titles({ query: 'silva jobboard 2026-10-21 bring' })).toEqual(['Bring a friend'])
     expect(await titles({ query: 'atalanta costs' })).toEqual(['Prices'])
@@ -621,33 +973,12 @@ test(
     const size = await list.boundingBox()
     await expect.poll(hasCursor).toBe(true)
 
-    await page.evaluate(() => {
-      const send = WebSocket.prototype.send
-      const held: (() => void)[] = []
-
-      // eslint-disable-next-line othrys/object-params -- the browser owns the send signature.
-      WebSocket.prototype.send = function (message) {
-        held.push(() => send.call(
-          this,
-          message,
-        ))
-      }
-
-      Object.assign(
-        window,
-        {
-          letGo: () => {
-            WebSocket.prototype.send = send
-            held.forEach(sendHeld => sendHeld())
-          },
-        },
-      )
-    })
+    const letGo = await holdSends({ page })
     await page.keyboard.type('soup')
     await list.locator('[data-pending]').waitFor()
     expect(await rows.count()).toBe(3)
     await page.keyboard.press('Enter')
-    await page.evaluate(() => (window as unknown as { letGo(): void }).letGo())
+    await letGo()
     await page.getByRole(
       'dialog',
       { name: 'Soup' },
@@ -780,18 +1111,23 @@ test.for([
     touch: true,
   },
 ])(
-  '$name: an HTML document shows its text, opened from the list and from a link in another document',
+  '$name: an HTML document shows as its page with the picture beside it, its text one press away, opened from the list and from a link in another document',
   async ({
     viewport,
     touch,
   }) => {
     const { mine } = await inPoleis()
+    fakeLavish()
     const source = `<!--\n${headed({
       title: 'A page',
       titan: mine.id,
       date: '2027-01-02',
-    })}--><p>Written as a page</p>`
+    })}--><p>Written by hand</p><img src="dot.png" alt="A dot"><script>document.querySelector('p').textContent = 'Written by its script'</script>`
     write({
+      file: 'pages/dot.png',
+      content: PIXEL,
+    })
+    const path = write({
       file: 'pages/page.html',
       content: source,
     })
@@ -809,18 +1145,42 @@ test.for([
       viewport,
       touch,
     })
-    const text = page.getByRole(
-      'textbox',
-      { name: /text$/ },
-    )
-    const shown = () => text.inputValue()
+    const frame = page.locator('iframe').last()
+    const inside = frame.contentFrame()
+    const hasPicture = () => expect.poll(() => inside.getByAltText('A dot').evaluate(image => (image as HTMLImageElement).naturalWidth)).toBe(1)
     await page.getByRole(
       'button',
       { name: 'A page' },
     ).click()
-    await expect.poll(shown).toContain('Written as a page')
+    await inside.getByText('Written by its script').waitFor()
+    await hasPicture()
+
+    await page.getByRole(
+      'radio',
+      { name: 'Raw' },
+    ).click()
+    const text = page.getByRole(
+      'textbox',
+      { name: 'A page text' },
+    )
+    expect(await text.inputValue()).toBe(source)
+    await text.fill(source.replace(
+      'by its script',
+      'once more',
+    ))
+    await page.getByRole(
+      'radio',
+      { name: 'Page' },
+    ).click()
+    await inside.getByText('Written once more').waitFor()
+    expect(readFileSync(
+      path,
+      'utf8',
+    )).toContain('once more')
+    await hasPicture()
+    await inside.getByText('Written once more').click()
     await page.keyboard.press('Escape')
-    await text.waitFor({ state: 'detached' })
+    await frame.waitFor({ state: 'detached' })
 
     await page.getByRole(
       'button',
@@ -830,6 +1190,217 @@ test.for([
       'button',
       { name: 'the page' },
     ).click()
-    await expect.poll(shown).toContain('Written as a page')
+    await inside.getByText('Written once more').waitFor()
+  },
+)
+
+test(
+  'a page with a picture beside it can be read before the picture is packed, stays where it was read when the picture comes, and is packed again only after a change',
+  async () => {
+    const { mine } = await inPoleis()
+    const packer = fakeLavish()
+    const picture = write({
+      file: 'long/dot.png',
+      content: PIXEL,
+    })
+    const lines = Array.from(
+      { length: 80 },
+      (
+        _,
+        index,
+      ) => `<p>Line ${index}.</p>`,
+    )
+    write({
+      file: 'long/page.html',
+      content: `<!--\n${headed({
+        title: 'A long page',
+        titan: mine.id,
+        date: '2027-01-03',
+      })}--><!doctype html><nav style="position: fixed; top: 0; width: 100%; height: 20px"></nav><img src="dot.png" alt="A dot" style="display: block; width: 300px">${lines.join('')}`,
+    })
+    const { page } = await openDocuments({ titanId: mine.id })
+    const frames = page.locator('iframe')
+    const row = page.getByRole(
+      'button',
+      { name: 'A long page' },
+    )
+
+    const open = async () => {
+      await row.click()
+      const shown = frames.last().contentFrame()
+      await shown.getByText('Line 40.').waitFor()
+
+      return shown
+    }
+
+    const close = async () => {
+      await page.keyboard.press('Escape')
+      await frames.last().waitFor({ state: 'detached' })
+    }
+
+    const pictureHeight = () => frames.last().contentFrame()
+      .getByAltText('A dot')
+      .evaluate(image => image.getBoundingClientRect().height)
+    const place = () => frames.last().contentFrame()
+      .getByText('Line 40.')
+      .evaluate(line => Math.round(line.getBoundingClientRect().top))
+
+    packer.hold()
+    const plain = await open()
+    await plain.getByText('Line 40.').evaluate(line => line.scrollIntoView())
+    await expect.poll(place).toBeLessThan(5)
+    const readAt = await place()
+    expect(await pictureHeight()).toBeLessThan(300)
+    await expect.poll(packer.packings).toBe(1)
+    packer.letGo()
+    await expect.poll(async () => [
+      await frames.count(),
+      await pictureHeight(),
+    ]).toEqual([
+      1,
+      300,
+    ])
+    expect(await place()).toBe(readAt)
+    await close()
+
+    await open()
+    expect(await pictureHeight()).toBe(300)
+    expect(packer.packings()).toBe(1)
+    await close()
+
+    const changed = new Date('2026-01-05T10:00:00Z')
+    utimesSync(
+      picture,
+      changed,
+      changed,
+    )
+    await open()
+    await expect.poll(packer.packings).toBe(2)
+    await expect.poll(pictureHeight).toBe(300)
+  },
+)
+
+async function polisWithDrawing({ title }: { title: string }) {
+  const { mine } = await inPoleis()
+  fakeLavish()
+  await mine.owner({
+    args: [
+      'task',
+      'create',
+      '--no-start',
+      '--key',
+      'shelf',
+      '--title',
+      'Sort the shelf',
+    ],
+  })
+  const folder = mkdtempSync(join(
+    tmpdir(),
+    'pages-',
+  ))
+  onTestFinished(() => rmSync(
+    folder,
+    {
+      recursive: true,
+      force: true,
+    },
+  ))
+  const file = join(
+    folder,
+    'shelf.html',
+  )
+
+  for (const wood of [
+    'walnut',
+    'birch',
+  ]) {
+    writeFileSync(
+      file,
+      `<!doctype html><title>${title}</title><p>All in ${wood}</p>`,
+    )
+    await mine.owner({
+      args: [
+        'drawing',
+        '--task',
+        'shelf',
+        '--page',
+        file,
+      ],
+    })
+  }
+
+  return mine
+}
+
+test(
+  'a drawing stands once in the Documents of its polis and is found by the words of its newest version',
+  async () => {
+    const mine = await polisWithDrawing({ title: 'Three ways to sort' })
+    const commands = await mine.page()
+    const found = async ({
+      polis,
+      query,
+    }: {
+      polis: string
+      query: string
+    }) => (await commands.send({
+      name: 'documents',
+      args: [
+        'list',
+        polis,
+        '0',
+        query,
+      ],
+    }) as unknown as { documents: DocumentEntry[] }).documents.map(({ title }) => title)
+    expect(await found({
+      polis: 'mine',
+      query: 'three ways',
+    })).toEqual(['Three ways to sort'])
+    expect(await found({
+      polis: 'mine',
+      query: 'birch shelf',
+    })).toEqual(['Three ways to sort'])
+    expect(await found({
+      polis: 'mine',
+      query: 'walnut',
+    })).toEqual([])
+    expect(await found({
+      polis: 'theirs',
+      query: 'birch',
+    })).toEqual([])
+    commands.close()
+  },
+)
+
+test(
+  'a drawing found in the Documents names its task and opens on it',
+  async () => {
+    const mine = await polisWithDrawing({ title: 'Two shop windows' })
+    const {
+      page,
+      list,
+      field,
+    } = await openDocuments({ titanId: mine.id })
+    await field.fill('two shop')
+    await expect.poll(() => list.getByRole('listitem').count()).toBe(1)
+    const row = list.getByRole(
+      'button',
+      { name: 'Two shop windows' },
+    )
+    expect(await row.innerText()).toContain('Sort the shelf')
+    await row.click()
+    const drawing = page.getByRole(
+      'region',
+      { name: 'Drawing Two shop windows' },
+    )
+    await drawing.locator('iframe').contentFrame()
+      .getByText('All in birch')
+      .waitFor()
+    await page.keyboard.press('Escape')
+    await drawing.waitFor({ state: 'detached' })
+    await page.getByRole(
+      'dialog',
+      { name: 'Sort the shelf' },
+    ).waitFor()
   },
 )

@@ -1,3 +1,4 @@
+// Runs for: apps/server/cli/version-name.ts, apps/server/programs, apps/server/voice, apps/voice-server, apps/web/src/voice, scripts/voice-server
 import { expect, test } from 'vitest'
 import { downloadProgress, type VoiceStatus } from '../apps/web/src/voice/voice-api.ts'
 
@@ -33,7 +34,7 @@ const status = ({
 })
 
 test(
-  'combined progress keeps the program bytes once the program is installed and the model downloads',
+  'combined progress keeps the program bytes once the program is installed and the model downloads, and counts only the model when the program was there before',
   () => {
     const program = downloadProgress({
       status: status({
@@ -60,12 +61,6 @@ test(
       downloaded: 120,
       total: 300,
     })
-  },
-)
-
-test(
-  'a program that was already installed adds nothing to the progress',
-  () => {
     expect(downloadProgress({
       status: status({
         installed: true,

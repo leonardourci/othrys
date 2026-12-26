@@ -1,3 +1,5 @@
+// Runs for: apps/server/cli/version-name.ts, apps/server/cli/version.ts, apps/server/github, apps/server/upgrade, apps/web/src/upgrade
+// Holds: verified CLI/UI archives, missing/login/expiry fallback, untrusted workflows, checksum and commit rejection, public stable assets and CI packaging, run through the upgrade itself without a server.
 import { fakeGithubTools } from './setup/github.ts'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -8,7 +10,7 @@ import { parse } from 'yaml'
 import { runUpgrade } from '#upgrade/runner.ts'
 import { activatePendingBuild, activeBuildDirectory } from '#upgrade/pending.ts'
 import { RUNTIME_LAYOUT } from '#upgrade/artifacts.ts'
-import { building, git, upgradeFolder } from './setup/upgrade.ts'
+import { building, fakeReleases, git, upgradeFolder } from './setup/upgrade.ts'
 
 const root = join(
   process.env.TMPDIR!,
@@ -433,30 +435,10 @@ test.each([
   },
 )
 
-test(
-  'stable downloads public release assets without invoking the GitHub CLI',
-  async () => {
-    folder.release({
-      tag: 'v0.3.1',
-      commit,
-    })
-    const originalFetch = globalThis.fetch
-    const downloaded: string[] = []
-
-    // eslint-disable-next-line othrys/object-params -- fetch owns this callback signature.
-    const fetchAssets: typeof fetch = async (
-      input,
-      init,
-    ) => {
-      const url = String(input)
-
-      if (!url.startsWith('https://github.com/leonardourci/othrys/releases/download/v0.3.1/')) {
-        return originalFetch(
-          input,
-          init,
-        )
-      }
-
+const serveAssets = () => {
+  const downloaded: string[] = []
+  fakeReleases({
+    asset: ({ url }) => {
       downloaded.push(url)
 
       return new Response(readFileSync(join(
@@ -466,12 +448,20 @@ test(
           '',
         ),
       )))
-    }
+    },
+  })
 
-    vi.spyOn(
-      globalThis,
-      'fetch',
-    ).mockImplementation(fetchAssets)
+  return downloaded
+}
+
+test(
+  'stable downloads public release assets without invoking the GitHub CLI',
+  async () => {
+    folder.release({
+      tag: 'v0.3.1',
+      commit,
+    })
+    const downloaded = serveAssets()
     const operation = await upgrade({
       state: 'upgraded',
       channel: 'stable',
@@ -519,38 +509,7 @@ test(
       folder.install,
       '.git/othrys-upgrade-from',
     )
-    const downloaded: string[] = []
-    const originalFetch = globalThis.fetch
-
-    // eslint-disable-next-line othrys/object-params -- fetch owns this callback signature.
-    const fetchAssets: typeof fetch = async (
-      input,
-      init,
-    ) => {
-      const url = String(input)
-
-      if (!url.startsWith('https://github.com/leonardourci/othrys/releases/download/')) {
-        return originalFetch(
-          input,
-          init,
-        )
-      }
-
-      downloaded.push(url)
-
-      return new Response(readFileSync(join(
-        assets,
-        url.split('/').at(-1)!.replace(
-          '-v0.3.1',
-          '',
-        ),
-      )))
-    }
-
-    vi.spyOn(
-      globalThis,
-      'fetch',
-    ).mockImplementation(fetchAssets)
+    const downloaded = serveAssets()
     let interruptedRecord = ''
     const first = await runUpgrade({
       root: folder.install,
@@ -858,30 +817,12 @@ test.each([
       tag: 'v0.3.1',
       commit,
     })
-    const originalFetch = globalThis.fetch
-
-    // eslint-disable-next-line othrys/object-params -- fetch owns this callback signature.
-    const fetchFailedAssets: typeof fetch = async (
-      input,
-      init,
-    ) => {
-      if (String(input).startsWith('https://github.com/leonardourci/othrys/releases/download/')) {
-        return new Response(
-          null,
-          { status },
-        )
-      }
-
-      return originalFetch(
-        input,
-        init,
-      )
-    }
-
-    vi.spyOn(
-      globalThis,
-      'fetch',
-    ).mockImplementation(fetchFailedAssets)
+    fakeReleases({
+      asset: () => new Response(
+        null,
+        { status },
+      ),
+    })
     const operation = await upgrade({
       state,
       channel: 'stable',

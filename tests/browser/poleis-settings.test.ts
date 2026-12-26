@@ -1,6 +1,10 @@
+// Runs for: apps/server/poleis, apps/web/src/poleis
+// Holds: a polis changes on its card: a folder picked by its path, with the ones other poleis have marked as taken, its accounts, of which the last one stays, and its name with its Titans; a polis without Titans is removed after asking; and the search of Settings shows only the poleis, Titans, projects and memories whose name has the words.
+import { rmSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { Page } from 'playwright-core'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
+import { memoryPath, saveMemory } from '#memory/files.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
 import { openTitan } from './page.ts'
@@ -82,7 +86,7 @@ test(
     )
     await add.click()
     const field = page.getByRole(
-      'textbox',
+      'combobox',
       { name: 'Folder' },
     )
     await field.fill(`${dirname(added)}/`)
@@ -160,6 +164,57 @@ test(
       'theirs',
     ])
     expect(savedSettings().titans[titan.id]!.polis).toBe('my-own')
+  },
+)
+
+test(
+  'two accounts removed from a polis one right after the other are both gone',
+  async () => {
+    const { accounts } = savedSettings()
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        document.accounts = accounts
+      },
+    }))
+    editSettings({
+      change: ({ document }) => {
+        document.accounts['claude:spare'] = {
+          provider: 'claude',
+          folder: `${accounts['claude:test']!.folder}-spare`,
+        }
+      },
+    })
+    const { page } = await openPoleis({
+      change: () => ({
+        mine: {
+          folders: [],
+          accounts: [
+            'claude:test',
+            'codex:test',
+            'claude:spare',
+          ],
+        },
+      }),
+    })
+    const crosses = card({
+      page,
+      name: 'mine',
+    }).getByRole(
+      'button',
+      { name: /^Remove (claude|codex):test$/ },
+    )
+    await crosses.nth(1).waitFor()
+    await crosses.evaluateAll(({
+      0: first,
+      1: second,
+    }) => {
+      (first as HTMLElement).click();
+      (second as HTMLElement).click()
+    })
+    await until({
+      what: 'both accounts to leave the polis',
+      check: () => savedSettings().poleis!.mine?.accounts.join() === 'claude:spare',
+    })
   },
 )
 
@@ -289,9 +344,9 @@ test(
     )
       .click()
     await page.getByRole(
-      'textbox',
-      { name: 'Project' },
-    ).fill('shared')
+      'combobox',
+      { name: 'Search projects' },
+    ).fill('app shared')
     await page.getByRole(
       'option',
       { name: /^shared-app.*theirs$/ },
@@ -410,6 +465,117 @@ test(
     await until({
       what: 'a Titan in the polis',
       check: () => Object.values(savedSettings().titans).some(({ polis }) => polis === 'newcomers'),
+    })
+  },
+)
+
+test(
+  'the search of Settings finds a project, a Titan and its memory by name, also a memory nothing uses any more, and shows only these, without changing what is saved',
+  async () => {
+    const titan = await othrys.titan()
+    const kept = savedSettings()
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        Object.assign(
+          document,
+          kept,
+        )
+      },
+    }))
+    editSettings({
+      change: ({ document }) => {
+        document.poleis = Object.fromEntries([
+          'garden',
+          'harbour',
+        ].map(name => [
+          name,
+          {
+            folders: [],
+            accounts: ['claude:test'],
+          },
+        ]))
+        document.titans[titan.id]!.name = 'Eurídice'
+        document.titans[titan.id]!.polis = 'garden'
+        document.projects['tulip-shop'] = {
+          titans: [],
+          poleis: [
+            'garden',
+            'harbour',
+          ],
+        }
+      },
+    })
+    const leftOver = 'projects/long-gone.md'
+    saveMemory({
+      file: leftOver,
+      text: '# Long gone\n',
+    })
+    onTestFinished(() => rmSync(memoryPath({ file: leftOver })))
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/voice/`)
+    const search = page.getByRole(
+      'textbox',
+      { name: 'Search settings' },
+    )
+    const polis = ({ name }: { name: string }) => page.getByRole(
+      'region',
+      {
+        name,
+        exact: true,
+      },
+    )
+    await search.fill('euridice')
+    await polis({ name: 'garden' }).getByRole(
+      'button',
+      { name: /^Eurídice(?!.*KB)/ },
+    )
+      .first()
+      .waitFor()
+    expect(await polis({ name: 'harbour' }).count()).toBe(0)
+    expect(await polis({ name: 'Projects' }).count()).toBe(0)
+
+    await search.fill('shop tulip')
+    await polis({ name: 'harbour' }).waitFor()
+    const projects = polis({ name: 'garden' }).getByRole(
+      'list',
+      { name: 'Attached projects' },
+    )
+    expect(await projects.getByRole('listitem').count()).toBe(1)
+    await projects.getByRole(
+      'img',
+      {
+        name: 'Also in harbour',
+        exact: true,
+      },
+    ).waitFor()
+    expect(await polis({ name: 'garden' }).getByRole(
+      'list',
+      { name: 'Folders' },
+    )
+      .count()).toBe(0)
+
+    await search.fill('gone long')
+    await polis({ name: 'Shared by all' }).getByRole(
+      'button',
+      { name: /^projects\/long-gone\.md/ },
+    )
+      .waitFor()
+    expect(await polis({ name: 'garden' }).count()).toBe(0)
+
+    await search.fill('harbour')
+    await polis({ name: 'harbour' }).getByRole(
+      'list',
+      { name: 'Accounts' },
+    )
+      .getByText('claude:test')
+      .waitFor()
+    expect(await polis({ name: 'garden' }).count()).toBe(0)
+    expect(savedSettings().poleis).toMatchObject({
+      garden: { accounts: ['claude:test'] },
+      harbour: { accounts: ['claude:test'] },
     })
   },
 )

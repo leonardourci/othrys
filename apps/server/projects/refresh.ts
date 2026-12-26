@@ -1,41 +1,16 @@
-import { log } from '#core/diagnostics.ts'
 import { runFile } from '#core/run-process.ts'
-import { watchPath } from '#core/watch.ts'
-import { readlink, realpath, stat, symlink, unlink } from 'node:fs/promises'
-import { randomUUID } from 'node:crypto'
-import { basename, dirname, join } from 'node:path'
+import { realpath, stat } from 'node:fs/promises'
+import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import type { ProjectRefresh } from './refresh-types.ts'
 import { OTHRYS_ROOT } from '#store/installation.ts'
+import { sqlite } from '#store/sqlite.ts'
 
 const GIT_TIMEOUT_MS = 30_000
+const LOCK_RETRY_MS = 250
+const SQLITE_BUSY = 5
 const GIT_OUTPUT_BYTES = 1024 * 1024
 const repositoryTurns = new Map<string, Promise<void>>()
-
-interface RefreshLockWait {
-  now(): number
-  schedule({
-    ms,
-    fire,
-  }: {
-    ms: number
-    fire(): void
-  }): () => void
-}
-
-const systemLockWait: RefreshLockWait = {
-  now: () => Date.now(),
-  schedule: ({
-    ms,
-    fire,
-  }) => {
-    const timer = setTimeout(
-      fire,
-      ms,
-    )
-
-    return () => clearTimeout(timer)
-  },
-}
 
 async function git({
   path,
@@ -73,98 +48,42 @@ async function git({
   return result.stdout.trim()
 }
 
-async function acquireRefreshLock({
-  path,
-  token,
-  wait,
-}: {
-  path: string
-  token: string
-  wait: RefreshLockWait
-}): Promise<boolean> {
-  const deadline = wait.now() + GIT_TIMEOUT_MS
+// The system frees this lock when the server that holds it ends, however it ends, so none is ever left behind.
+async function lockRepository({ repository }: { repository: string }): Promise<() => void> {
+  const db = new (sqlite().DatabaseSync)(join(
+    repository,
+    'othrys-project-refresh.sqlite',
+  ))
+  const deadline = Date.now() + GIT_TIMEOUT_MS
 
-  let owner: string | undefined
-  const timedOut = () => new Error(`timed out waiting for the active project refresh after ${GIT_TIMEOUT_MS}ms: ${path} (owner: ${owner ?? 'unknown'}); inspect its lock owner`)
-
-  while (wait.now() < deadline) {
+  const claim = () => {
     try {
-      await symlink(
-        token,
-        path,
-      )
+      db.exec('BEGIN IMMEDIATE')
 
       return true
     } catch (error) {
-      if (!(error instanceof Error) || !('code' in error) || error.code !== 'EEXIST') {
+      if ((error as { errcode?: number }).errcode !== SQLITE_BUSY) {
         throw error
       }
-    }
 
-    let notify = () => {}
-    let failure: Error | undefined
-    const changed = new Promise<void>(resolve => {
-      notify = resolve
-    })
-    const watcher = watchPath({
-      path: dirname(path),
-      changed: ({ filename }) => {
-        if (!filename || filename === basename(path)) {
-          notify()
-        }
-      },
-    })
-    let cancel = () => {}
-
-    try {
-      try {
-        owner = await readlink(path)
-      } catch (error) {
-        if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-          continue
-        }
-
-        return false
-      }
-
-      const ownerPid = /^othrys-refresh:(\d+):/.exec(owner)?.[1]
-
-      if (!ownerPid) {
-        return false
-      }
-
-      try {
-        process.kill(
-          Number(ownerPid),
-          0,
-        )
-      } catch {
-        return false
-      }
-
-      cancel = wait.schedule({
-        fire: () => {
-          failure = timedOut()
-          notify()
-        },
-        ms: Math.max(
-          1,
-          deadline - wait.now(),
-        ),
-      })
-
-      await changed
-
-      if (failure) {
-        throw failure
-      }
-    } finally {
-      cancel()
-      watcher.close()
+      return false
     }
   }
 
-  throw timedOut()
+  try {
+    while (!claim()) {
+      if (Date.now() >= deadline) {
+        throw new Error(`another Othrys server was still refreshing this project after ${GIT_TIMEOUT_MS}ms`)
+      }
+
+      await delay(LOCK_RETRY_MS)
+    }
+  } catch (error) {
+    db.close()
+    throw error
+  }
+
+  return () => db.close()
 }
 
 async function advanceProject({
@@ -434,13 +353,11 @@ export async function refreshProject({
   merge,
   isPending,
   complete,
-  lockWait = systemLockWait,
 }: {
   path: string
   url: string
   merge: string
   isPending(): boolean
-  lockWait?: RefreshLockWait
   complete({ result }: { result: ProjectRefresh }): void | Promise<void>
 }): Promise<void> {
   const result: ProjectRefresh = {
@@ -451,10 +368,8 @@ export async function refreshProject({
   }
   let release: (() => void) | undefined
   let turn: Promise<void> | undefined
-  let ownsLock = false
+  let unlock: (() => void) | undefined
   let performed = true
-  const token = `othrys-refresh:${process.pid}:${randomUUID()}`
-  let lockPath: string | undefined
 
   try {
     result.path = await realpath(path)
@@ -500,23 +415,7 @@ export async function refreshProject({
       await previous
     }
 
-    lockPath = join(
-      result.repository,
-      'othrys-project-refresh.lock',
-    )
-
-    ownsLock = await acquireRefreshLock({
-      path: lockPath,
-      token,
-      wait: lockWait,
-    })
-
-    if (!ownsLock) {
-      result.state = 'needs-attention'
-      result.reason = `another refresh holds ${lockPath}; check its owner before refreshing manually`
-
-      return
-    }
+    unlock = await lockRepository({ repository: result.repository })
 
     if (!isPending()) {
       performed = false
@@ -541,20 +440,7 @@ export async function refreshProject({
         await complete({ result })
       }
     } finally {
-      if (ownsLock && lockPath) {
-        try {
-          if (await readlink(lockPath) === token) {
-            await unlink(lockPath)
-          }
-        } catch (error) {
-          log({
-            level: 'warn',
-            operation: 'project.refresh-lock',
-            error,
-          })
-        }
-      }
-
+      unlock?.()
       release?.()
 
       if (result.repository && repositoryTurns.get(result.repository) === turn) {

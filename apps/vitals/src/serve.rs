@@ -4,6 +4,7 @@ use crate::{
     line::{self, Asked, Change, Machine, WaitingLine},
     log::{Line, Repeats},
     name::{self, names, Names},
+    own_use::Start,
     points::{self, Points},
     processes::Processes,
     reading,
@@ -48,6 +49,7 @@ struct Service {
     share: Mutex<Share>,
     port: u16,
     repeats: Repeats,
+    start: Start,
 }
 
 struct Refused {
@@ -56,6 +58,7 @@ struct Refused {
 }
 
 pub fn run(home: Home, port: u16) -> io::Result<()> {
+    let start = Start::now();
     let server = match listen(port) {
         Ok(server) => Arc::new(server),
         Err(error) => {
@@ -64,7 +67,7 @@ pub fn run(home: Home, port: u16) -> io::Result<()> {
         }
     };
     let sensors = Sensors::open();
-    let mut watch = Watch::default();
+    let mut watch = Watch::new(reading::home_disk);
     for sample in crate::two_samples(&sensors) {
         watch.add(sample, &home);
     }
@@ -81,6 +84,7 @@ pub fn run(home: Home, port: u16) -> io::Result<()> {
             .to_ip()
             .map_or(port, |address| address.port()),
         repeats: Repeats::default(),
+        start,
     });
     stop_on_signal(&service)?;
     Line::info("vitals.start")
@@ -221,10 +225,13 @@ impl Service {
                 "version": env!("CARGO_PKG_VERSION"),
                 "sharedAt": self.share().urls(self.port),
                 "addresses": ADDRESSES,
+                "self": self.start.own_use(),
             })),
             (Method::Get, "/v1/now") => {
                 let watched = self.watch().now(to, &self.home);
-                Ok(json!(watched.unwrap_or_else(|| crate::now(&self.home))))
+                let mut reading = watched.unwrap_or_else(|| crate::now(&self.home));
+                reading.own_use = self.start.own_use();
+                Ok(json!(reading))
             }
             (Method::Get, "/v1/day") => Ok(span(&self.home, to - TimeDelta::days(1), to)),
             (Method::Get, "/v1/history") => {

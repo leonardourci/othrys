@@ -9,7 +9,6 @@ interface RequiredCheck {
 export interface MergeEvidence {
   head: string
   problems: string[]
-  reportedChecks: number
 }
 
 export type MergeOutcome = {
@@ -348,7 +347,6 @@ export async function pullRequestMergeEvidence({ url }: { url: string }): Promis
   return {
     head: details.head,
     problems,
-    reportedChecks: reported.length,
   }
 }
 

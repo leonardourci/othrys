@@ -1,3 +1,4 @@
+// Runs for: apps/server/titan, apps/server/upgrade, apps/web/src/titan
 import { taskLease } from '#routine-helper/leases.ts'
 import { loadTitan } from '#core/store.ts'
 import { readEvents } from '#core/event-log.ts'
@@ -12,6 +13,7 @@ import { othrysHome } from '#store/storage.ts'
 import { beforeAll, expect, test } from 'vitest'
 import { startOthrys, until, type Titan, type Othrys } from './setup/othrys.ts'
 import { legacyDuplicate } from './setup/legacy.ts'
+import { createProject } from './setup/projects.ts'
 import { git } from './setup/upgrade.ts'
 import { removeScratch } from './setup/scratch.ts'
 
@@ -112,6 +114,49 @@ function landWork({
       head,
     ],
   })
+}
+
+async function startCommandCopy({
+  titan,
+  project,
+  key,
+  command,
+}: {
+  titan: Titan
+  project: string
+  key: string
+  command: string
+}): Promise<string> {
+  await titan.owner({
+    args: [
+      'project',
+      'set',
+      project,
+      '--copy',
+      command,
+    ],
+  })
+  await titan.owner({
+    args: [
+      'task',
+      'create',
+      '--no-start',
+      '--key',
+      key,
+      '--title',
+      `Copy ${key}`,
+      '--project',
+      project,
+    ],
+  })
+
+  return (await titan.owner({
+    args: [
+      'task',
+      'start',
+      key,
+    ],
+  })).agent.folder
 }
 
 test(
@@ -1228,6 +1273,162 @@ test(
       ),
       'utf8',
     )).toBe('base')
+  },
+)
+
+test(
+  'removing a Titan keeps the live folders made by a copy command, with their other branches and stashes, and they do not hold back removing the next Titan',
+  async ({ onTestFinished }) => {
+    const caller = await othrys.titan()
+    const target = await othrys.titan()
+    const folder = await createProject({
+      titan: target,
+      landing: 'branch',
+      name: 'command-copies',
+    })
+    const clone = await startCommandCopy({
+      titan: target,
+      project: folder,
+      key: 'clone',
+      command: `git clone -q "$OTHRYS_PROJECT" '${folder}-clone' && echo '${folder}-clone'`,
+    })
+    const worktree = await startCommandCopy({
+      titan: target,
+      project: folder,
+      key: 'worktree',
+      command: 'git worktree add -q --detach "$OTHRYS_HOME/copies/by-command" && echo "$OTHRYS_HOME/copies/by-command"',
+    })
+    onTestFinished(() => {
+      git({
+        cwd: folder,
+        args: [
+          'worktree',
+          'remove',
+          '--force',
+          worktree,
+        ],
+      })
+    })
+    git({
+      cwd: clone,
+      args: [
+        'switch',
+        '-q',
+        '-c',
+        'experiment',
+      ],
+    })
+    git({
+      cwd: clone,
+      args: [
+        'commit',
+        '--allow-empty',
+        '-m',
+        'Try another layout',
+      ],
+    })
+    git({
+      cwd: clone,
+      args: [
+        'switch',
+        '-q',
+        'main',
+      ],
+    })
+    writeFileSync(
+      join(
+        clone,
+        'README.md',
+      ),
+      'half done',
+    )
+    git({
+      cwd: clone,
+      args: [
+        'stash',
+        'push',
+        '-m',
+        'Half a layout',
+      ],
+    })
+
+    await caller.owner({
+      args: [
+        'titan',
+        'remove',
+        target.id,
+      ],
+    })
+
+    expect(existsSync(clone)).toBe(true)
+    expect(git({
+      cwd: clone,
+      args: [
+        'log',
+        '-1',
+        '--format=%s',
+        'experiment',
+      ],
+    })).toBe('Try another layout')
+    expect(git({
+      cwd: clone,
+      args: [
+        'stash',
+        'list',
+      ],
+    })).toContain('Half a layout')
+    expect(existsSync(worktree)).toBe(true)
+
+    const next = await othrys.titan()
+    const removal = await caller.owner({
+      args: [
+        'titan',
+        'remove',
+        next.id,
+      ],
+    })
+    expect(removal.removed).toBe(next.id)
+    expect(existsSync(worktree)).toBe(true)
+  },
+)
+
+test(
+  'a settled folder of a copy command does not hold back removing its Titan',
+  async () => {
+    const caller = await othrys.titan()
+    const target = await othrys.titan()
+    const folder = await createProject({
+      titan: target,
+      landing: 'branch',
+      name: 'settled-command-copy',
+    })
+    const clone = await startCommandCopy({
+      titan: target,
+      project: folder,
+      key: 'settled',
+      command: `git clone -q "$OTHRYS_PROJECT" '${folder}-clone' && echo '${folder}-clone'`,
+    })
+    const settled = await target.owner({
+      args: [
+        'task',
+        'copy',
+        'settled',
+        'remove',
+        '--safe',
+      ],
+    })
+    expect(settled.copy.state).toBe('removed')
+
+    const removal = await caller.owner({
+      args: [
+        'titan',
+        'remove',
+        target.id,
+      ],
+    })
+
+    expect(removal.removed).toBe(target.id)
+    expect(existsSync(clone)).toBe(true)
   },
 )
 

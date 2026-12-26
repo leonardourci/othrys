@@ -7,24 +7,33 @@ on:
       - '!apps/vitals/**/*.md'
       - .github/workflows/vitals.yml
       - .github/workflows/rust-program.yml
+  push:
+    branches: [main]
+    paths:
+      - apps/vitals/**
+      - '!apps/vitals/**/*.md'
+      - .github/workflows/vitals.yml
+      - .github/workflows/rust-program.yml
 
 permissions:
   contents: read
 
 concurrency:
-  group: vitals-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: vitals-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   checks:
     name: Vitals on ${{ matrix.runner }}
-    environment: ci
+    environment: ${{ github.event_name == 'pull_request' && 'ci' || '' }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
         runner: [macos-15, macos-15-intel, ubuntu-24.04, ubuntu-24.04-arm, windows-2025]
+        exclude:
+          - runner: ${{ github.event_name == 'pull_request' && 'macos-15' || 'none' }}
     defaults:
       run:
         working-directory: apps/vitals
@@ -47,13 +56,53 @@ jobs:
           echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
       - name: Install for real, ask it and take it away
         run: cargo test --locked --test install -- --ignored
+      - name: Stay within the limits of what it may use itself
+        run: cargo test --release --locked --test serve -- --ignored --nocapture
       - name: What this machine says
         run: cargo run --locked --quiet -- --json
 
   copies:
     name: Vitals program
+    if: github.event_name == 'pull_request'
     needs: checks
     uses: ./.github/workflows/rust-program.yml
     with:
       program: othrys-vitals
       folder: apps/vitals
+
+  tell:
+    name: Tell of a red run on main
+    if: ${{ !cancelled() && github.event_name == 'push' }}
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: Vitals is red on main
+      RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - id: issue
+        name: Look for an open issue about it
+        run: echo "number=$(gh issue list --state open --limit 200 --json number,title --jq 'map(select(.title == env.TITLE))[0].number // empty')" >> "$GITHUB_OUTPUT"
+
+      - name: Close it after a green run
+        if: needs.checks.result == 'success' && steps.issue.outputs.number != ''
+        run: |
+          gh issue close "${{ steps.issue.outputs.number }}" --comment "Green again: $RUN"
+
+      - name: Open it after a failure
+        if: needs.checks.result != 'success'
+        env:
+          ISSUE: ${{ steps.issue.outputs.number }}
+        run: |
+          red=$(gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '.jobs[]
+            | select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out")
+            | (if (.steps | length) == 0 then "no machine: " else "failed: " end) + .name')
+          failed=$(sed -n 's/^failed: /- /p' <<< "$red")
+          sed -n 's/^no machine: \(.*\)/GitHub had no machine for \1. The next change of the program tries again./p' <<< "$red" >> "$GITHUB_STEP_SUMMARY"
+          if [ -z "$failed" ] || [ -n "$ISSUE" ]; then exit 0; fi
+          gh issue create --title "$TITLE" --body "$(printf 'Failed:\n\n%s\n\n%s\n\nNothing waits for this run. The next green run on main closes this issue.' "$failed" "$RUN")"

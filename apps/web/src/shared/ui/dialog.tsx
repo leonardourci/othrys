@@ -5,6 +5,7 @@ import { useLayoutEffect, useId, useRef, useState, type ComponentProps, type Rea
 import { motion } from 'motion/react'
 
 import { IconButton } from './icon-button.tsx'
+import { NewerVersionNotice } from './newer-version-notice.tsx'
 
 const AnimatedOverlaySurface = motion.create(OverlaySurface)
 
@@ -168,7 +169,7 @@ function OpenDialog({
       onMouseDown={popover ? undefined : backdropPressed}
       onClick={popover ? undefined : backdropClicked}
     >
-      <header className={`dialog-head flex items-start gap-2 px-4 pt-3.5 [&>h2]:flex-1 [&>h2]:font-brand ${divider ? 'border-b border-line pb-2.5' : ''}`}>
+      <header className={`dialog-head flex items-start gap-2 px-4 pt-3.5 [&>h2]:min-w-0 [&>h2]:flex-1 [&>h2]:font-brand ${divider ? 'border-b border-line pb-2.5' : ''}`}>
         {lead}
         <h2 id={heading}>{title}</h2>
         {actions}
@@ -181,6 +182,8 @@ function OpenDialog({
         />
       </header>
       {children}
+      {/* The page's own notice cannot be pressed while a dialog is open. */}
+      <NewerVersionNotice />
     </AnimatedOverlaySurface>
   )
 

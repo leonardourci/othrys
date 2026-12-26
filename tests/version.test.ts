@@ -1,3 +1,4 @@
+// Runs for: apps/server/cli/version-name.ts, apps/server/cli/version.ts
 import { execFileSync } from 'node:child_process'
 import { chmodSync, cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

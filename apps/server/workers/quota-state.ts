@@ -55,7 +55,7 @@ export const accountTryKey = ({
 }) => `${account}|${titanId}:${task}`
 
 export const quotaModelFamily = ({limit}: {limit:string}): string | undefined =>
-  /^(Opus|Sonnet) week$/i.exec(limit)?.[1]
+  /^(\S+) week$/i.exec(limit)?.[1]
 
 export function accountWait({
   waits,
@@ -99,6 +99,14 @@ export const quotaWaitId = ({
   wait: AccountWait
 }) =>
   `quota:${account}:${wait.seenAt}:${encodeURIComponent(wait.limit)}`
+
+export const RUNS_OUT_ID_PREFIX = 'quota-runs-out:'
+
+export const runsOutNote = ({ note: { id } }: { note: { id: string } }): boolean =>
+  id.startsWith(RUNS_OUT_ID_PREFIX)
+
+export const windowWords = ({ window }: { window: string }): string =>
+  window === 'session' ? `the ${SESSION_HOURS} hours` : `the ${window}`
 
 function limitName({ limit }: { limit: string }): string {
   if (limit === 'session') {

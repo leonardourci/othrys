@@ -1,3 +1,5 @@
+// Runs for: apps/server/poleis, apps/server/routine-helper, apps/server/settings
+// Holds: a server that reads the helper setting as Othrys does: `off` hands routine updates to the automatic helper, and a helper's models list runs its first model that can start, skipping one whose login folder is missing.
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -448,6 +450,50 @@ test(
 )
 
 test(
+  'titan show names the helper that runs while dispatch.helper is set, and setting a Titan\'s own helper says it does not run',
+  async () => {
+    const titan = await othrys.titan()
+    const helper = {
+      effort: 'low',
+      models: [
+        {
+          harness: 'codex' as const,
+          model: 'gpt-6-luna',
+        },
+      ],
+    }
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        delete document.dispatch.helper
+      },
+    }))
+    editSettings({
+      change: ({ document }) => {
+        document.dispatch.helper = helper
+      },
+    })
+    const shownHelper = async () => (await titan.owner({
+      args: [
+        'titan',
+        'show',
+      ],
+    })).settings.helper
+    expect(await shownHelper()).toEqual(helper)
+
+    const set = await titan.owner({
+      args: [
+        'titan',
+        'set',
+        '--helper',
+        'claude',
+      ],
+    })
+    expect(set.notices).toContainEqual(expect.objectContaining({ reason: expect.stringContaining('dispatch.helper') }))
+    expect(await shownHelper()).toEqual(helper)
+  },
+)
+
+test(
   'the global helper takes its account from the Titan\'s polis, like any other start',
   async () => {
     const titan = await othrys.titan()
@@ -511,5 +557,55 @@ test(
       titan,
       harness: 'claude',
     }).map(session => session.env.CLAUDE_CONFIG_DIR)).toEqual([login])
+  },
+)
+
+test(
+  'a new effort for a helper that is a list of models keeps the list, and a flag that would replace the list is refused',
+  async () => {
+    const titan = await othrys.titan()
+    const models = [
+      {
+        harness: 'claude' as const,
+        model: 'claude-haiku-5-5',
+        account: 'claude:test',
+      },
+      {
+        harness: 'codex' as const,
+        model: 'gpt-6.1-sol',
+      },
+    ]
+    const helperNow = () => savedSettings().titans[titan.id]?.helper
+    editSettings({
+      change: ({ document }) => {
+        document.titans[titan.id]!.helper = {
+          effort: 'low',
+          models,
+        }
+      },
+    })
+    await titan.owner({
+      args: [
+        'titan',
+        'set',
+        '--helper-effort',
+        'high',
+      ],
+    })
+    const changed = {
+      effort: 'high',
+      models,
+    }
+    expect(helperNow()).toEqual(changed)
+
+    expect((await titan.ownerRefused({
+      args: [
+        'titan',
+        'set',
+        '--helper-account',
+        'claude:test',
+      ],
+    })).error).toContain('--helper-account would replace it')
+    expect(helperNow()).toEqual(changed)
   },
 )

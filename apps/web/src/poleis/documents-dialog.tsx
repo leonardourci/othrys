@@ -154,7 +154,7 @@ export function DocumentsDialog({
                   className="w-full enabled:hover:bg-hover data-marked:bg-hover"
                   onClick={() => open({ document })}
                 >
-                  <Icon name="file" size={ICON_SIZE.control} />
+                  <Icon name={document.drawing ? 'image' : 'file'} size={ICON_SIZE.control} />
                   <span className="flex flex-col gap-0.5 [&_mark]:bg-gold-wash [&_mark]:text-inherit">
                     <b><MatchedText text={document.title} ranges={document.titleRanges ?? []} /></b>
                     {document.excerpt && <span className="truncate text-meta"><MatchedText {...document.excerpt} /></span>}
@@ -162,6 +162,7 @@ export function DocumentsDialog({
                       {[
                         document.titan && titanName({ id: document.titan }),
                         document.project,
+                        document.task,
                         document.date,
                       ].filter(Boolean).join(' · ')}
                     </span>

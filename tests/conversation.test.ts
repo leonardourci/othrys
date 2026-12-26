@@ -1,3 +1,4 @@
+// Runs for: apps/server/chat, apps/server/titan, apps/server/workers
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -95,6 +96,36 @@ describe(
                 url: 'https://example.org/image.png',
               },
             ],
+          },
+        ])
+      },
+    )
+
+    test(
+      'leaves out the line Claude Code writes itself when it resumes, and keeps its error messages',
+      () => {
+        const { context: resumed } = readConversation({
+          records: [
+            'No response requested.',
+            'API Error: 529 Overloaded',
+          ].map(text => ({
+            type: 'assistant',
+            message: {
+              id: text,
+              model: '<synthetic>',
+              content: [
+                {
+                  type: 'text',
+                  text,
+                },
+              ],
+            },
+          })),
+        })
+        expect(resumed).toMatchObject([
+          {
+            role: 'assistant',
+            blocks: [{ text: 'API Error: 529 Overloaded' }],
           },
         ])
       },

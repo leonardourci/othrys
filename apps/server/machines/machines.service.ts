@@ -8,6 +8,7 @@ import { isSlowed, noteHeat } from './heat.ts'
 import { lastAnswers } from './last-answers.ts'
 import { installProgram as installOwnProgram, machineProgram } from './program.ts'
 import { ranOn } from './ran.ts'
+import { installRemotely, joinAwaited, joinWhenAwaited, remoteInstall } from './remote-installs.ts'
 import { tellRuns, tellRunsOfBefore } from './tell-runs.ts'
 import { askHistory, askNow, saveName } from './vitals.ts'
 
@@ -206,7 +207,10 @@ function machinesToAsk(): Machine[] {
 }
 
 export async function checkHeat(): Promise<void> {
-  await Promise.all(machinesToAsk().map(machine => readMachine({ machine })))
+  await Promise.all([
+    joinAwaited(),
+    ...machinesToAsk().map(machine => readMachine({ machine })),
+  ])
 }
 
 export async function readChartsAhead(): Promise<void> {
@@ -276,16 +280,23 @@ export async function installProgram(): Promise<void> {
 
 const notThere = () => undefined
 
-export async function findMachines(): Promise<{
+interface OwnComputer {
+  host: string
+  address: string
+  system: string
+  online: boolean
+}
+
+async function ownComputers(): Promise<{
   tailscale: TailnetStatus['state']
-  found: FoundMachine[]
+  computers: OwnComputer[]
 }> {
   const tailnet = await tailnetStatus()
 
   if (tailnet.state !== 'running') {
     return {
       tailscale: tailnet.state,
-      found: [],
+      computers: [],
     }
   }
 
@@ -295,29 +306,96 @@ export async function findMachines(): Promise<{
   } = tailnet.status
   const mine = Object.values(peers ?? {}).filter(peer => peer.UserID === self?.UserID
     && peer.DNSName && VITALS_SYSTEM_NAMES[peer.OS ?? ''])
-  const known = knownMachines().map(machine => machine.address)
 
   return {
     tailscale: tailnet.state,
-    found: await Promise.all(mine.map(async (peer): Promise<FoundMachine> => {
+    computers: mine.map(peer => {
       const host = peer.DNSName!.replace(
         /\.$/,
         '',
       )
-      const address = `https://${host}:${VITALS_PORT}`
-      const online = peer.Online === true
+
+      return {
+        host,
+        address: `https://${host}:${VITALS_PORT}`,
+        system: VITALS_SYSTEM_NAMES[peer.OS!]!,
+        online: peer.Online === true,
+      }
+    }),
+  }
+}
+
+export async function findMachines(): Promise<{
+  tailscale: TailnetStatus['state']
+  found: FoundMachine[]
+}> {
+  const {
+    tailscale,
+    computers,
+  } = await ownComputers()
+
+  return {
+    tailscale,
+    found: await Promise.all(computers.map(async ({
+      host,
+      address,
+      system,
+      online,
+    }): Promise<FoundMachine> => {
       const reading = online ? await askNow({ address }).catch(notThere) : undefined
+
+      if (reading) {
+        await joinWhenAwaited({ address })
+      }
+
+      const install = remoteInstall({ address })
 
       return {
         name: host.split('.')[0]!,
         address,
-        system: VITALS_SYSTEM_NAMES[peer.OS!]!,
+        system,
         online,
-        added: known.includes(address),
+        added: knownMachines().some(machine => machine.address === address),
         ...(reading ? { reading } : {}),
+        ...(install ? { install } : {}),
       }
     })),
   }
+}
+
+export async function installOn({
+  address,
+  user,
+  titanId,
+  meta,
+}: {
+  address: string
+  user?: string
+  titanId: string
+  meta: Meta
+}) {
+  const { computers } = await ownComputers()
+  const computer = computers.find(own => own.address === address)
+
+  if (!computer) {
+    throw new TitanError({
+      message: `${address} is not one of your computers on Tailscale`,
+      code: 'NOT_FOUND',
+      help: ['Run `othrys machines --find` for their addresses'],
+    })
+  }
+
+  return installRemotely({
+    address,
+    host: computer.host,
+    windows: computer.system === VITALS_SYSTEM_NAMES.windows,
+    user,
+    add: () => addMachine({
+      text: address,
+      titanId,
+      meta,
+    }),
+  })
 }
 
 function addressOf({ text }: { text: string }): string {

@@ -38,10 +38,17 @@
   },
   "disk": {
     "totalBytes": 994610155520,
-    "usedBytes": 780971494848
+    "usedBytes": 780971494848,
+    "nearlyFullSince": null
   },
   "battery": {
     "percent": 100,
     "pluggedIn": true
+  },
+  "self": {
+    "since": "2026-12-24T19:03:00Z",
+    "cores": 0.0015,
+    "memoryBytes": 12582912,
+    "writtenBytesPerDay": 6291456
   }
 }

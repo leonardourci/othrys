@@ -4,6 +4,7 @@ import { stepWords, type UpgradeOperation, type UpgradeStepName } from '#upgrade
 import { useElapsed } from '#web-agents/compaction.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
+import { clock } from '#web-shared/time.ts'
 import { fixPrompt, stoppedWhile } from './fix-prompt.ts'
 
 function UpgradeAction({ ...props }: ComponentProps<typeof Button>) {
@@ -81,13 +82,7 @@ export function UpgradeRow({
     detail,
   ] = operation.state === 'waiting' ? [
     'Upgraded; restarting once no agent is mid-turn',
-    `Othrys restarts by ${new Date(operation.restartBy ?? Date.now()).toLocaleTimeString(
-      [],
-      {
-        hour: '2-digit',
-        minute: '2-digit',
-      },
-    )} at the latest.`,
+    `Othrys restarts by ${clock({ at: operation.restartBy ?? new Date().toISOString() })} at the latest.`,
   ]
     : active ? [`${progressTitle}… ${elapsed}`]
       : operation.state === 'done' ? [`${finishedTitle} · ${elapsed}`]

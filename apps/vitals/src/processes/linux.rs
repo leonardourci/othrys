@@ -2,18 +2,27 @@ use super::Process;
 use std::{fs, time::Duration};
 
 pub fn all() -> Vec<Process> {
-    let system = |name| unsafe { libc::sysconf(name) }.unsigned_abs();
-    let (ticks_per_second, page_bytes) =
-        (system(libc::_SC_CLK_TCK).max(1), system(libc::_SC_PAGESIZE));
     fs::read_dir("/proc")
         .into_iter()
         .flatten()
-        .filter_map(|entry| {
-            let id = entry.ok()?.file_name().to_str()?.parse().ok()?;
-            let stat = fs::read_to_string(format!("/proc/{id}/stat")).ok()?;
-            process(id, &stat, ticks_per_second, page_bytes)
-        })
+        .filter_map(|entry| one(entry.ok()?.file_name().to_str()?.parse().ok()?))
         .collect()
+}
+
+pub fn one(id: u32) -> Option<Process> {
+    let system = |name| unsafe { libc::sysconf(name) }.unsigned_abs();
+    let (ticks_per_second, page_bytes) =
+        (system(libc::_SC_CLK_TCK).max(1), system(libc::_SC_PAGESIZE));
+    let stat = fs::read_to_string(format!("/proc/{id}/stat")).ok()?;
+    process(id, &stat, ticks_per_second, page_bytes)
+}
+
+pub fn written_bytes(id: u32) -> Option<u64> {
+    let counts = fs::read_to_string(format!("/proc/{id}/io")).ok()?;
+    let line = counts
+        .lines()
+        .find_map(|line| line.strip_prefix("write_bytes: "))?;
+    line.parse().ok()
 }
 
 fn process(id: u32, stat: &str, ticks_per_second: u64, page_bytes: u64) -> Option<Process> {

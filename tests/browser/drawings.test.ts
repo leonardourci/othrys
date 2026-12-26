@@ -1,3 +1,5 @@
+// Runs for: apps/server/drawings, apps/web/src/drawings, apps/web/src/tasks
+// Holds: a page shown again becomes the next version of a drawing and every version keeps its address, an address opens one version and never holds the token, one press on a task in Titan's message opens it with its drawing on a computer and a phone while the drawing is news, notes on a drawing go with one Send and wake its worker, and a drawing cannot reach Othrys.
 import { globSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -424,6 +426,10 @@ test.for([
           'button',
           { name: 'Close chat' },
         ).click()
+      } else {
+        await field.press('ControlOrMeta+Enter')
+        await expect.poll(() => card.locator('.composer .composer-text')
+          .evaluate(composer => composer === document.activeElement)).toBe(true)
       }
     }
 

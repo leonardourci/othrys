@@ -129,16 +129,24 @@ function requireRegularFile({ path }: { path: string }): void {
   }
 }
 
+function readableLine({ line }: { line: string }) {
+  try {
+    return JSON.parse(line)
+  } catch {
+    return undefined
+  }
+}
+
 function finalProject({ log }: { log: string }): string | undefined {
   requireRegularFile({ path: log })
   const lines = withoutTornLine({ log: readFileSync(log) }).toString('utf8')
     .split('\n')
-  const first = JSON.parse(lines[0] ?? '{}')
-  let project: unknown = first.event?.data?.project ?? first.project
+  const first = readableLine({ line: lines[0]! })
+  let project: unknown = first?.event?.data?.project ?? first?.project
 
   for (const line of lines) {
     if (line.includes('"task.project"')) {
-      const event = JSON.parse(line).event
+      const event = readableLine({ line })?.event
 
       if (event?.type === 'task.project') {
         project = event.data?.after ?? undefined
@@ -652,10 +660,7 @@ export function verifyNewLayout({ home }: { home: string }): string[] {
     return problems
   }
 
-  const loaded = readHomeFiles({
-    home,
-    checkSnapshot: () => false,
-  })
+  const loaded = readHomeFiles({ home })
 
   for (const item of manifest.items) {
     const titan = [...loaded.values()].find(files => Object.hasOwn(
@@ -663,7 +668,11 @@ export function verifyNewLayout({ home }: { home: string }): string[] {
       item.task,
     ))
 
-    if (!titan || titan.titan.issue || titan.tasks[item.task]?.issue) {
+    const issue = titan?.tasks[item.task]?.issue
+    // The copy is compared with its original, so damage in it was there before; its card is marked and the others go on.
+    const cameDamaged = issue?.code === 'LOG_CORRUPT'
+
+    if (!titan || titan.titan.issue || issue && !cameDamaged) {
       problems.push(`${item.task}: not loaded under Titan ${item.titan}`)
     } else if (!sameLog({
       home,
@@ -937,10 +946,7 @@ function auditCleanup({ home }: { home: string }): {
     }
   }
 
-  const loaded = readHomeFiles({
-    home,
-    checkSnapshot: () => false,
-  })
+  const loaded = readHomeFiles({ home })
 
   for (const item of manifest.items) {
     const titan = loaded.get(item.titan)

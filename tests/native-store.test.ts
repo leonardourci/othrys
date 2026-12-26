@@ -1,3 +1,5 @@
+// Runs for: apps/server/core
+// Holds: durable receipts, task folder moves, corrupt logs and read-only setup.
 import { taskFolder } from './setup/task-folder.ts'
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, existsSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -896,7 +898,19 @@ test.each([
       titanId: titan.id,
       cardId: task,
     }).map(event => event.id)
-    await othrys.restart()
+    const oldSnapshot = join(
+      process.env.OTHRYS_HOME!,
+      'titans',
+      titan.id,
+      'snapshot.json',
+    )
+    await othrys.restart({
+      whileStopped: () => writeFileSync(
+        oldSnapshot,
+        'an earlier version left this',
+      ),
+    })
+    expect(existsSync(oldSnapshot)).toBe(false)
     expect((await titan.task({ key: 'saved' })).title).toBe('Saved locally')
     expect((await titan.owner({ args })).card.id).toBe(task)
     expect(readEvents({
@@ -910,12 +924,6 @@ test.each([
       ),
       'utf8',
     )).toBe(log)
-    expect(existsSync(join(
-      process.env.OTHRYS_HOME!,
-      'titans',
-      titan.id,
-      'snapshot.json',
-    ))).toBe(true)
     expect(loadTitan({ titanId: titan.id }).state.cards[task]?.brief).toBe('Keep this intent')
   },
 )
@@ -1075,18 +1083,6 @@ test(
     })
     await othrys.restart({
       whileStopped: () => {
-        const folder = join(
-          process.env.OTHRYS_HOME!,
-          'titans',
-          titan.id,
-        )
-        rmSync(
-          join(
-            folder,
-            'snapshot.json',
-          ),
-          { force: true },
-        )
         const path = join(
           taskFolder({ task: bad.card.id as string }),
           'task.log',
@@ -1705,7 +1701,10 @@ test(
         createdSeq: 1,
       },
       ids,
-    })
+    }) as {
+      seq: unknown
+      createdSeq: unknown
+    }
 
     expect(saved()).toEqual({
       seq: { native: 'second' },
@@ -1720,6 +1719,21 @@ test(
       seq: { native: 'second' },
       createdSeq: 0,
     })
+
+    ids.set(
+      'third',
+      2,
+    )
+    expect(saved().seq).toEqual({ native: 'third' })
+    ids.set(
+      'third',
+      1,
+    )
+    expect(saved()).toEqual({
+      seq: { native: 'second' },
+      createdSeq: { native: 'third' },
+    })
+    ids.delete('third')
 
     ids.delete('second')
     expect(saved()).toEqual({

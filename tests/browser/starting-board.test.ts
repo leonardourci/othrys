@@ -1,3 +1,4 @@
+// Runs for: apps/web/src/chat
 import { beforeAll, expect, test, vi } from 'vitest'
 import type { Route } from 'playwright-core'
 import { closeNativeHomes } from '#core/native-home.ts'

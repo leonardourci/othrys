@@ -1,3 +1,4 @@
+// Runs for: apps/server/cli/version-name.ts, apps/server/cli/version.ts, apps/server/github, apps/server/programs, apps/server/upgrade, apps/server/voice, apps/voice-server, apps/web/src/voice, scripts/voice-server
 import { fakeGithubTools } from './setup/github.ts'
 import { VOICE_API_VERSION } from '#voice/protocol.ts'
 import { spawn } from 'node:child_process'
@@ -777,17 +778,6 @@ test(
 test.each([
   {
     changes: { artifacts: [] },
-    reason: 'Voice is off until the program for this version is ready.',
-  },
-  {
-    changes: {
-      artifacts: [
-        {
-          name: `${name}-manifest`,
-          expired: false,
-        },
-      ],
-    },
     reason: 'Voice is off until the program for this version is ready.',
   },
   {

@@ -1,3 +1,4 @@
+// Runs for: apps/server/cli/version-name.ts, apps/server/programs, apps/server/voice, apps/voice-server, apps/web/src/voice, scripts/voice-server
 import { chmodSync, existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { flushLogs, logMode } from '#core/diagnostics.ts'
@@ -27,7 +28,7 @@ beforeAll(async () => {
 })
 
 test(
-  'voice requests require the installation token before starting or contacting an engine',
+  'voice requests require the installation token before starting or contacting an engine, and an unknown route returns 404 with it',
   async () => {
     for (const method of [
       'GET',
@@ -40,17 +41,11 @@ test(
       )
       expect(response.status).toBe(401)
     }
-  },
-)
 
-test(
-  'unknown voice routes return 404 for an authenticated caller',
-  async () => {
-    const response = await fetch(
+    expect((await fetch(
       `http://127.0.0.1:${server.port()}/api/voice/toString`,
       { headers: { authorization: `Bearer ${localToken()}` } },
-    )
-    expect(response.status).toBe(404)
+    )).status).toBe(404)
   },
 )
 
@@ -425,7 +420,7 @@ test(
 )
 
 test(
-  'Othrys starts the voice server on demand, finds it again after a restart and stops it when it stops for good',
+  'Othrys starts the voice server on demand and again after a crash, finds it again after a restart and stops it when it stops for good',
   async () => {
     const fixture = join(
       import.meta.dirname,
@@ -584,6 +579,37 @@ test(
         pid,
         0,
       )
+      const crashed = pid
+      process.kill(
+        crashed,
+        'SIGKILL',
+      )
+      await until({
+        what: 'a request to start the voice server again after its crash',
+        check: async () => {
+          await fetch(
+            `http://127.0.0.1:${server.port()}/api/voice/status`,
+            { headers: { authorization: `Bearer ${localToken()}` } },
+          )
+
+          return existsSync(record)
+        },
+      })
+      expect(await status()).toMatchObject({ model: { name: 'Fixture voice server' } })
+      pid = Number(readFileSync(
+        record,
+        'utf8',
+      ))
+      const programs = new Map<unknown, string>([
+        [
+          crashed,
+          'first',
+        ],
+        [
+          pid,
+          'second',
+        ],
+      ])
       await server.stop()
       await until({
         what: 'the managed voice program to exit',
@@ -601,13 +627,15 @@ test(
         },
       })
       expect(readLogged().filter(line => /^voice\.process\./.test(String(line.operation)))
-        .map(line => `${line.operation} ${line.action} ${line.pid === pid}`)).toEqual([
-        'voice.process.connect started true',
-        'voice.process.end undefined false',
-        'voice.process.connect found true',
-        'voice.process.leave kept true',
-        'voice.process.connect found true',
-        'voice.process.leave stopped true',
+        .map(line => `${line.operation} ${line.action} ${programs.get(line.pid)}`)).toEqual([
+        'voice.process.connect started first',
+        'voice.process.end undefined undefined',
+        'voice.process.connect found first',
+        'voice.process.leave kept first',
+        'voice.process.connect found first',
+        'voice.process.end undefined undefined',
+        'voice.process.connect started second',
+        'voice.process.leave stopped second',
       ])
       expect(readLogged()).toContainEqual(expect.objectContaining({
         operation: 'voice.server.stop',

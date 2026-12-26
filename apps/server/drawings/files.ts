@@ -1,8 +1,8 @@
-import { createHmac, timingSafeEqual } from 'node:crypto'
 import { lstatSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { taskFiles } from '#store/file-home.ts'
 import { privateDir, replaceFile } from '#store/storage.ts'
+import { keyFor, opensWith } from './key.ts'
 
 const PLACE = /^\/drawings\/([\w-]+)\/([\w-]+)\/([\da-f]+)\.html$/
 
@@ -28,6 +28,20 @@ const drawingFolder = ({
   name,
 )
 
+export const drawingFile = ({
+  home,
+  place,
+}: {
+  home: string
+  place: DrawingPlace
+}) => join(
+  drawingFolder({
+    home,
+    ...place,
+  }),
+  `${place.digest}.html`,
+)
+
 export function saveDrawing({
   home,
   place,
@@ -37,19 +51,16 @@ export function saveDrawing({
   place: DrawingPlace
   html: string
 }): void {
-  const folder = drawingFolder({
+  const path = drawingFile({
     home,
-    ...place,
+    place,
   })
   privateDir({
-    dir: folder,
+    dir: dirname(path),
     durable: true,
   })
   replaceFile({
-    path: join(
-      folder,
-      `${place.digest}.html`,
-    ),
+    path,
     text: html,
   })
 }
@@ -61,13 +72,10 @@ export function readDrawing({
   home: string
   place: DrawingPlace
 }): Buffer | undefined {
-  const path = join(
-    drawingFolder({
-      home,
-      ...place,
-    }),
-    `${place.digest}.html`,
-  )
+  const path = drawingFile({
+    home,
+    place,
+  })
 
   return lstatSync(
     path,
@@ -96,23 +104,17 @@ export function drawingPlace({
   } : undefined
 }
 
-// KEEP: the page runs its own scripts and can read its address, so the address opens this version only and never holds the token.
-const keyOf = ({
-  token,
-  place,
-}: {
-  token: string
-  place: DrawingPlace
-}) => createHmac(
-  'sha256',
-  token,
-).update(JSON.stringify([
-  place.titan,
-  place.task,
-  place.name,
-  place.digest,
-]))
-  .digest('base64url')
+const opensOne = ({
+  titan,
+  task,
+  name,
+  digest,
+}: DrawingPlace) => [
+  titan,
+  task,
+  name,
+  digest,
+]
 
 export const drawingAddress = ({
   token,
@@ -120,12 +122,12 @@ export const drawingAddress = ({
 }: {
   token: string
   place: DrawingPlace
-}) => `/titan/${place.titan}/drawings/${place.task}/${place.name}/${place.digest}.html?key=${keyOf({
+}) => `/titan/${place.titan}/drawings/${place.task}/${place.name}/${place.digest}.html?key=${keyFor({
   token,
-  place,
+  opens: opensOne(place),
 })}`
 
-export function opensDrawing({
+export const opensDrawing = ({
   token,
   place,
   key,
@@ -133,15 +135,8 @@ export function opensDrawing({
   token: string
   place: DrawingPlace
   key: string | null
-}): boolean {
-  const expected = Buffer.from(keyOf({
-    token,
-    place,
-  }))
-  const given = Buffer.from(key ?? '')
-
-  return given.length === expected.length && timingSafeEqual(
-    given,
-    expected,
-  )
-}
+}): boolean => opensWith({
+  token,
+  opens: opensOne(place),
+  key,
+})

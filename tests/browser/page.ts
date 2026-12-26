@@ -93,6 +93,47 @@ export async function openTitan({
   return page
 }
 
+export async function outdatePage({ page }: { page: Page }) {
+  const reconnected = Promise.withResolvers<void>()
+  let greeted = false
+  page.on(
+    'websocket',
+    socket => socket.on(
+      'framereceived',
+      ({ payload }) => {
+        greeted ||= payload.includes('"type":"hello"')
+
+        if (greeted && payload.includes('"type":"latest"')) {
+          reconnected.resolve()
+        }
+      },
+    ),
+  )
+  await page.evaluate(() => {
+    Reflect.set(
+      window,
+      'openedBeforeUpgrade',
+      true,
+    )
+    document.querySelector('meta[name=othrys-build]')!.setAttribute(
+      'content',
+      'an-earlier-build',
+    )
+  })
+
+  return {
+    reconnected: reconnected.promise,
+    stillOpen: () => page.evaluate(() => Reflect.has(
+      window,
+      'openedBeforeUpgrade',
+    )),
+    newBuildLoaded: () => page.waitForFunction(() => !Reflect.has(
+      window,
+      'openedBeforeUpgrade',
+    )),
+  }
+}
+
 export const nextFrames = ({
   page,
   count,
@@ -107,3 +148,30 @@ export const nextFrames = ({
   },
   count,
 )
+
+export async function holdSends({ page }: { page: Page }): Promise<() => Promise<void>> {
+  await page.evaluate(() => {
+    const send = WebSocket.prototype.send
+    const held: (() => void)[] = []
+
+    // eslint-disable-next-line othrys/object-params -- the browser owns the send signature.
+    WebSocket.prototype.send = function (message) {
+      held.push(() => send.call(
+        this,
+        message,
+      ))
+    }
+
+    Object.assign(
+      window,
+      {
+        letGo: () => {
+          WebSocket.prototype.send = send
+          held.forEach(sendHeld => sendHeld())
+        },
+      },
+    )
+  })
+
+  return () => page.evaluate(() => (window as unknown as { letGo(): void }).letGo())
+}

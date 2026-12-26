@@ -1,3 +1,5 @@
+// Runs for: apps/server/settings, apps/web/src/poleis, apps/web/src/settings
+// Holds: removing the last Titan, from the page over its own connection or from the CLI, leaves a fresh one with its polis and agent that answers after a restart and keeps the polis and its memory file, and removing every Titan at once still leaves one.
 import { beforeAll, expect, test } from 'vitest'
 import { titanIds } from '#core/home-migration.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
@@ -12,11 +14,17 @@ beforeAll(async () => {
 test(
   'removing the last Titan from Settings says a fresh one takes its place, and closing opens that one',
   async () => {
-    const [last] = othrys.home().titans
-    const remove = `Remove ${last!.name}`
+    const last = await until({
+      what: 'the first Titan to have got its own name',
+      check: () => othrys.home().titans.find(({
+        id,
+        name,
+      }) => name !== id),
+    })
+    const remove = `Remove ${last.name}`
     const page = await openTitan({
       port: othrys.port(),
-      titanId: last!.id,
+      titanId: last.id,
     })
     await page.locator('[data-titan-workspace][data-connected=true]').waitFor()
     await page.goto(`http://127.0.0.1:${othrys.port()}/settings/poleis/`)
@@ -58,7 +66,7 @@ test(
     await dialog.waitFor({ state: 'detached' })
     await until({
       what: 'the removed Titan to be gone',
-      check: () => !titanIds().includes(last!.id),
+      check: () => !titanIds().includes(last.id),
     })
     const [freshId] = titanIds()
     await page.getByRole(

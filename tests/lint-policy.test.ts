@@ -1,3 +1,4 @@
+// Runs for: apps/web/src/shared
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -314,6 +315,16 @@ const ACCEPTED_IN_TESTS = [
   'store.toJSON({ timeout: 1 })',
 ]
 
+const mockOf = ({ path }: { path: string }) => `vi.mock(
+  '${path}',
+  async () => {
+    const real = await vi.importActual<typeof import('${path}')>('${path}')
+
+    return real
+  },
+)
+`
+
 test(
   'a test rejects the real clock, sleeps, its own fake timers, mocks of Othrys modules and longer time limits only on lines the branch adds or changes',
   async () => {
@@ -348,7 +359,7 @@ test(
       )
       writeFileSync(
         old,
-        'vi.useFakeTimers()\nconst started = Date.now()\nvi.\n  useRealTimers\n  ()\n',
+        `vi.useFakeTimers()\nconst started = Date.now()\nvi.\n  useRealTimers\n  ()\n${mockOf({ path: '#core/store.ts' })}`,
       )
 
       for (const args of [
@@ -376,7 +387,7 @@ test(
 
       writeFileSync(
         old,
-        'vi.useFakeTimers()\nconst started = Date.now()\nvi.\n  useFakeTimers\n  ()\nconst today = new Date()\n',
+        `vi.useFakeTimers()\nconst started = Date.now()\nvi.\n  useFakeTimers\n  ()\nconst today = new Date()\n${mockOf({ path: '#store/store.ts' })}vi.mock('#tasks/cards.ts')\n`,
       )
       writeFileSync(
         added,
@@ -413,6 +424,7 @@ test(
       expect(linesFor({ filePath: old })).toEqual([
         3,
         6,
+        15,
       ])
       expect(linesFor({ filePath: added })).toEqual(rejectedLines)
     } finally {

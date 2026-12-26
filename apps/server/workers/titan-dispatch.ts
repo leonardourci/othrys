@@ -1,20 +1,22 @@
 import type { TitanState } from '#core/model.ts'
-import { inPolis, outsidePolis, polisFor, type PolisLimit } from '#poleis/poleis.service.ts'
+import { inPolis, onlyAccountOf, outsidePolis, polisFor, type PolisLimit } from '#poleis/poleis.service.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { harnessAccount } from './account-choice.ts'
+import { roomPerAgent, tightestRoom } from './account-room.ts'
 import { effectiveDispatch, loginFolder, type Account, type EffectiveDispatch, type Harness } from './dispatch-config.ts'
-import { spendPriority } from './quota-order.ts'
 import { fallbackAccount, HARNESSES } from './providers.ts'
 import { keptReading } from './quota-store.ts'
 
-function byQuota({
+function byRoom({
   names,
   accounts,
+  limit,
 }: {
   names: string[]
   accounts: Record<string, Account>
+  limit: PolisLimit
 }): string[] {
-  const priorities = new Map(names.map(name => {
+  const rooms = new Map(names.map(name => {
     const account = accounts[name]!
     const kept = keptReading({
       account: name,
@@ -24,14 +26,24 @@ function byQuota({
 
     return [
       name,
-      kept && spendPriority({ row: kept.effective }),
+      roomPerAgent({
+        room: kept && tightestRoom({
+          scopes: [kept.effective],
+          windows: kept.windows,
+        }),
+        agents: 0,
+        keepsRoom: onlyAccountOf({
+          limit,
+          account: name,
+        }) !== undefined,
+      }),
     ]
   }))
 
   return names.toSorted((
     left,
     right,
-  ) => (priorities.get(right) ?? -Infinity) - (priorities.get(left) ?? -Infinity) || 0)
+  ) => (rooms.get(right) ?? -Infinity) - (rooms.get(left) ?? -Infinity) || 0)
 }
 
 export function polisDispatch({
@@ -60,9 +72,10 @@ export function polisDispatch({
     ].find(name => name !== undefined && names.includes(name))
 
     if (settled === undefined) {
-      return names.length > 1 ? byQuota({
+      return names.length > 1 ? byRoom({
         names,
         accounts,
+        limit,
       }) : names
     }
 

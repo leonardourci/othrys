@@ -17,17 +17,15 @@ import type { TitanEvent, TitanState } from './model.ts'
 import type { Card } from '#tasks/model.ts'
 import { TASK_STATE_WRITES_PER_PASS, writeTaskStates, writeTaskStateSteps } from '#tasks/state-file.ts'
 import { assembleNative, reduceNative, nativeReferences, nativeId, nativeEventId, type NativeState } from './native-state.ts'
-import { snapshotFromStateFiles, snapshotFromStateFilesSteps } from './card-files.ts'
+import { readSavedMemory, readSavedMemorySteps } from './card-files.ts'
 import { saveExistingEventNumbersOnce } from './numbers-file.ts'
 import { NativePositions, nextNativePosition } from './native-positions.ts'
 import { background } from './background.ts'
-import { log } from './diagnostics.ts'
 import { withSettings } from '#settings/overlay.ts'
 import { readSettingsFile, type SettingsDocument } from '#settings/file.ts'
 import { activityPath, readActivity, readActivitySteps, restoreTurns, type ActivityEntry, type ActivityLog } from './activity-log.ts'
 import type { Output } from './cli-support.ts'
 
-const SNAPSHOT_MS = 5 * 60_000
 const TASK_STATES_DELAY_MS = 1000
 const TASK_FILES_RECHECK_MS = 60_000
 
@@ -347,11 +345,9 @@ export class NativeHome {
 
   private tail: Promise<unknown> = Promise.resolve()
   private closing?: Promise<void>
-  private snapshotTimer?: ReturnType<typeof setInterval>
   private taskFilesRecheckTimer?: ReturnType<typeof setInterval>
   private readonly taskFilesRecheckMs: number
   private readonly taskStateTimers = new Map<string, ReturnType<typeof setTimeout>>()
-  private dirty = false
 
   constructor({
     path,
@@ -370,7 +366,7 @@ export class NativeHome {
       home: path,
       reduceTitan: reduceNative,
       reduceTask: reduceNative,
-      snapshotFromStateFiles,
+      readSavedMemory,
     })
 
     if (initialize) {
@@ -527,36 +523,20 @@ export class NativeHome {
 
     for (const titan of this.files.titans()) {
       this.saveNumbers({ titan })
+      // KEEP: an earlier version reads the snapshot it once wrote, so a step back must not find an outdated one.
       rmSync(
         join(
           titanFiles({
             home: path,
             titan,
           }),
-          'harvest.json',
+          'snapshot.json',
         ),
         { force: true },
       )
     }
 
     indexed()
-    this.snapshotTimer = setInterval(
-      () => {
-        if (this.dirty) {
-          void this.run({
-            fn: async () => {
-              await this.files.snapshot()
-              this.dirty = false
-            },
-          }).catch(error => log({
-            level: 'error',
-            operation: 'native.snapshot',
-            error,
-          }))
-        }
-      },
-      SNAPSHOT_MS,
-    ).unref()
     this.taskFilesRecheckTimer = setInterval(
       () => this.recheckTaskFilesForHandEdits(),
       this.taskFilesRecheckMs,
@@ -948,12 +928,10 @@ export class NativeHome {
     titan,
     state,
     events,
-    dirty,
   }: {
     titan: string
     state: TitanState
     events: TitanEvent[]
-    dirty: boolean
   }): void {
     const record = this.read({ titan })
     record.state = state
@@ -964,7 +942,6 @@ export class NativeHome {
     })
     record.committed = state.seq
     record.pending = record.pending.concat(events)
-    this.dirty = this.dirty || dirty
   }
 
   writeChangedTaskStates({
@@ -1170,7 +1147,6 @@ export class NativeHome {
 
   close(): Promise<void> {
     if (!this.closing) {
-      clearInterval(this.snapshotTimer)
       clearInterval(this.taskFilesRecheckTimer)
       this.taskStateTimers.forEach(timer => clearTimeout(timer))
       this.taskStateTimers.clear()
@@ -1270,7 +1246,7 @@ export async function openNativeHome({
     home: path,
     reduceTitan: reduceNative,
     reduceTask: reduceNative,
-    snapshotFromStateFiles: snapshotFromStateFilesSteps,
+    readSavedMemory: readSavedMemorySteps,
   })
   const home = new NativeHome({
     path,

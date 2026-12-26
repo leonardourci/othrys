@@ -2,7 +2,7 @@ import { polisHook } from '#poleis/poleis.service.ts'
 import { claudeTools } from './claude-tools.ts'
 import { SESSION_TITLE, type Note, type SourceNote } from '#tasks/model.ts'
 import type { FoundSettings, TranscriptRecord, TranscriptReader, TranscriptSource } from './provider.ts'
-import { blockText, foundSettings, injectedDigest, fastSetting, transcriptCall, transcriptString, transcriptText, transcriptTrace, trimmedString } from './transcript-content.ts'
+import { blockText, foundSettings, injectedDigest, fastSetting, transcriptCall, transcriptString, transcriptText, transcriptTrace, trimmedString, writtenOnResume } from './transcript-content.ts'
 import { existsSync, openSync, readSync, closeSync, statSync } from 'node:fs'
 // Loaded with the server, so a server waiting to restart after an upgrade never loads the newly installed SDK into its old code.
 import * as sdk from '@anthropic-ai/claude-agent-sdk'
@@ -67,6 +67,9 @@ function content({
     })),
   ]
 }
+
+const resultError = ({ message }: { message: Extract<SDKMessage, { type: 'result' }> }): string =>
+  ('errors' in message ? message.errors.join('; ') : message.result) || 'Claude Code could not complete this turn'
 
 function consumedInputs({
   message,
@@ -865,7 +868,7 @@ export function claudeProvider({
                 status = 'interrupted'
               } else if (message.is_error) {
                 status = 'failed'
-                error = 'errors' in message ? message.errors.join('; ') : 'Claude Code could not complete this turn'
+                error = resultError({ message })
               }
 
               emit({
@@ -897,7 +900,7 @@ export function claudeProvider({
 
             // A turn the owner stopped ends as an error result; it is a finished turn, not a failure.
             if (message.type === 'result' && message.is_error && !interrupted) {
-              throw new Error('errors' in message ? message.errors.join('; ') : 'Claude Code could not complete this turn')
+              throw new Error(resultError({ message }))
             }
 
             if (activity === 'finished') {
@@ -1499,7 +1502,9 @@ export const readClaudeTranscript: TranscriptReader = ({
     }),
   }
 
-  if (entry.isMeta === true || object({ value: entry.origin }).kind === 'task-notification') {
+  const taskNotification = object({ value: entry.origin }).kind === 'task-notification'
+
+  if (entry.isMeta === true || taskNotification || writtenOnResume({ entry })) {
     return parsed
   }
 

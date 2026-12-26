@@ -1,3 +1,5 @@
+// Runs for: apps/server/projects, apps/server/titan, apps/web/src/chat, apps/web/src/projects, apps/web/src/titan
+// Holds: `models --refresh` asking the harness again and keeping its list when that fails; how suggestion lists rank their matches and mark each matched character once; `files` listing each project's files without ignored ones or nested repositories, and again after they change; a folder listing that names every entry when asked for files; how a typed name narrows that listing and its recent folders before at most eight recent ones show, what a missing folder lists, and when Tab completes from it.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'

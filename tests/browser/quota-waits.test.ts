@@ -1,3 +1,4 @@
+// Runs for: apps/server/usage, apps/web/src/accounts, apps/web/src/agents, apps/web/src/chat, apps/web/src/settings, apps/web/src/tasks
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeAll, expect, test } from 'vitest'
@@ -105,7 +106,7 @@ test.each([
 
     await notice.waitFor({ state: 'visible' })
 
-    await chat.getByText(/^Waiting · claude:test refused the last try, its week is used up \(resets Thursday 6:00 PM\) · trying again every few minutes$/).waitFor()
+    await chat.getByText(/^Waiting · claude:test refused the last try, its week is used up \(resets Thursday 6:00 PM\) · trying again by itself$/).waitFor()
     const users = notice.getByText(
       'Titan and 1 worker use it',
       { exact: true },

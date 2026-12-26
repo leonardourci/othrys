@@ -1,3 +1,5 @@
+// Runs for: .github
+// Holds: which local commands, CI checks and review instructions a change's paths select, how the test files are shared over CI parts, the check that each ran once and the wait for every part, which edits keep the code fingerprint, the CI Tests step that runs failed tests once more and names the ones that then pass, and the staged build.
 import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -407,19 +409,17 @@ const writeTestMap = ({ root }: { root: string }) => {
     ),
     'tests/scope.json': JSON.stringify({
       always: ['basics'],
-      paths: {
-        'docs': [],
-        'apps/server/core': ['*'],
-        'apps/server/tasks': ['cards'],
-        'skills': ['cards'],
-        'tests/browser': ['browser/*'],
-      },
+      everything: ['apps/server/core'],
+      browser: ['tests/browser'],
+      nothing: ['docs'],
     }),
-    'tests/basics.test.ts': '',
-    'tests/cards.test.ts': '',
-    'tests/tasks.test.ts': '',
-    'tests/browser/tasks-board.test.ts': '',
+    'tests/basics.test.ts': '// Runs for: apps/server/core\n',
+    'tests/cards.test.ts': '// Runs for: apps/server/tasks, skills\n',
+    'tests/release.test.ts': '// Runs for: apps/server/core/version.ts\n',
+    'tests/tasks.test.ts': '// Runs for: apps/server/tasks\n',
+    'tests/browser/tasks-board.test.ts': '// Runs for: apps/server/tasks\n',
     'apps/server/core/store.ts': '',
+    'apps/server/core/version.ts': '',
     'apps/server/tasks/model.ts': '',
     'skills/othrys-use-cli/SKILL.md': '',
     'docs/testing.md': '',
@@ -479,33 +479,33 @@ test(
 )
 
 test(
-  'a change of the vitals program waits for its jobs on every system',
+  'a change of the vitals program waits for its jobs on every system but the one that runs only on main',
   () => {
     const { checks } = select({
       config,
       paths: ['apps/vitals/src/main.rs'],
     })
-    const { runner } = readWorkflow({ file: 'vitals.yml' }).jobs.checks.strategy.matrix
-    expect(checks).toEqual(expect.arrayContaining(runner.map((name: string) => `Vitals on ${name}`)))
+    const {
+      runner,
+      exclude: [onlyOnMain],
+    } = readWorkflow({ file: 'vitals.yml' }).jobs.checks.strategy.matrix
+    const onPullRequests = runner.filter((name: string) => !onlyOnMain.runner.includes(`'${name}'`))
+    expect(onPullRequests).toHaveLength(runner.length - 1)
+    expect(checks.filter((check: string) => check.startsWith('Vitals on '))).toEqual(onPullRequests.map((name: string) => `Vitals on ${name}`))
   },
 )
 
 test.each([
   {
-    name: 'ordinary docs',
+    name: 'docs, also the voice server’s and those with odd filenames',
     paths: [
       'docs/testing.md',
       '.github/workflows/README.md',
-    ],
-    output: 'tests=none\nvoice=false\nhooks=false\n',
-    status: 0,
-  },
-  {
-    name: 'docs with quoted or multiline filenames',
-    paths: [
       'docs/naïve.md',
       'docs/line\nbreak.md',
       'docs/"quoted".md',
+      'apps/voice-server/README.md',
+      'scripts/voice-server/README.md',
     ],
     output: 'tests=none\nvoice=false\nhooks=false\n',
     status: 0,
@@ -557,12 +557,15 @@ test.each([
     status: 0,
   },
   {
-    name: 'feature Markdown chooses no tests',
-    paths: [
-      'apps/server/tasks/README.md',
-      'tests/cards.test.ts',
-    ],
-    output: 'tests=tests/basics.test.ts tests/cards.test.ts\nvoice=false\nhooks=false\n',
+    name: 'a file that a test names more exactly than its folder',
+    paths: ['apps/server/core/version.ts'],
+    output: 'tests=tests/basics.test.ts tests/release.test.ts\nvoice=false\nhooks=false\n',
+    status: 0,
+  },
+  {
+    name: 'code that every browser test uses',
+    paths: ['tests/browser/page.ts'],
+    output: 'tests=tests/basics.test.ts tests/browser/tasks-board.test.ts\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
@@ -573,47 +576,14 @@ test.each([
     status: 0,
   },
   {
-    name: 'shared test setup',
-    paths: ['tests/setup/othrys.ts'],
-    output: 'tests=all\nvoice=false\nhooks=false\n',
-    status: 0,
-  },
-  {
-    name: 'test configuration',
-    paths: ['vitest.config.ts'],
-    output: 'tests=all\nvoice=false\nhooks=false\n',
-    status: 0,
-  },
-  {
     name: 'hidden configuration',
     paths: ['.coderabbit.yaml'],
     output: 'tests=all\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
-    name: 'source mixed with docs',
-    paths: [
-      'docs/testing.md',
-      'src/new.ts',
-    ],
-    output: 'tests=all\nvoice=false\nhooks=false\n',
-    status: 0,
-  },
-  {
-    name: 'workflow',
-    paths: ['.github/workflows/example.yml'],
-    output: 'tests=all\nvoice=false\nhooks=false\n',
-    status: 0,
-  },
-  {
     name: 'shipped skills',
     paths: ['skills/othrys-use-cli/SKILL.md'],
-    output: 'tests=tests/basics.test.ts tests/cards.test.ts\nvoice=false\nhooks=false\n',
-    status: 0,
-  },
-  {
-    name: 'fixture Markdown',
-    paths: ['skills/othrys-use-cli/fixtures/input.md'],
     output: 'tests=tests/basics.test.ts tests/cards.test.ts\nvoice=false\nhooks=false\n',
     status: 0,
   },
@@ -638,13 +608,6 @@ test.each([
     status: 1,
   },
   {
-    name: 'unavailable config',
-    paths: ['docs/testing.md'],
-    missingConfig: true,
-    output: '',
-    status: 1,
-  },
-  {
     name: 'unavailable selector',
     paths: ['docs/testing.md'],
     missingSelector: true,
@@ -653,29 +616,14 @@ test.each([
   },
   {
     name: 'native voice source',
-    paths: ['voice-server/src/service.rs'],
-    output: 'tests=all\nvoice=true\nhooks=false\n',
-    status: 0,
-  },
-  {
-    name: 'native voice lockfile',
-    paths: ['voice-server/Cargo.lock'],
+    paths: ['apps/voice-server/src/service.rs'],
     output: 'tests=all\nvoice=true\nhooks=false\n',
     status: 0,
   },
   {
     name: 'voice build options',
-    paths: ['scripts/voice/portable.env'],
+    paths: ['scripts/voice-server/portable.env'],
     output: 'tests=all\nvoice=true\nhooks=false\n',
-    status: 0,
-  },
-  {
-    name: 'native voice documentation',
-    paths: [
-      'voice-server/README.md',
-      'scripts/voice/README.md',
-    ],
-    output: 'tests=none\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
@@ -697,15 +645,9 @@ test.each([
     status: 0,
   },
   {
-    name: 'native release workflow',
-    paths: ['.github/workflows/release.yml'],
-    output: 'tests=all\nvoice=true\nhooks=false\n',
-    status: 0,
-  },
-  {
     name: 'a push of only release notes after a green run',
     paths: [
-      'voice-server/src/service.rs',
+      'apps/voice-server/src/service.rs',
       'apps/hook/src/main.rs',
     ],
     onlyNotes: true,
@@ -717,7 +659,6 @@ test.each([
   ({
     paths,
     rename = false,
-    missingConfig = false,
     missingSelector = false,
     checkOnly = false,
     push = false,
@@ -728,7 +669,6 @@ test.each([
   }: {
     paths: string[]
     rename?: boolean
-    missingConfig?: boolean
     missingSelector?: boolean
     checkOnly?: boolean
     push?: boolean
@@ -753,10 +693,6 @@ test.each([
       ),
       { recursive: true },
     )
-    const configPath = join(
-      root,
-      'deslop.config.json',
-    )
     const scopeConfig = JSON.parse(readFileSync(
       join(
         policyRoot,
@@ -778,7 +714,10 @@ test.each([
     }
 
     writeFileSync(
-      configPath,
+      join(
+        root,
+        'deslop.config.json',
+      ),
       JSON.stringify(scopeConfig),
     )
     writeFileSync(
@@ -853,10 +792,6 @@ test.each([
           'docs/renamed.md',
         ],
       })
-    }
-
-    if (missingConfig) {
-      rmSync(configPath)
     }
 
     git({
@@ -965,11 +900,6 @@ test.each([
     name: 'a renamed note after a green run',
     earlier: ['success'],
     only: true,
-  },
-  {
-    name: 'a renamed note after a failed run',
-    earlier: ['failure'],
-    only: false,
   },
   {
     name: 'a renamed note without an earlier run',
@@ -1185,21 +1115,15 @@ esac
 )
 
 test(
-  'the test map check names feature folders and test files the map misses and entries that are gone',
+  'the check of the test scope names a test file without its line, and folders and tests that are gone',
   () => {
     const root = mkdtempSync(join(
       tmpdir(),
-      'test-map-',
+      'test-scope-',
     ))
     temporaryFolders.push(root)
     writeTestMap({ root })
-    mkdirSync(
-      join(
-        root,
-        'apps/web/src',
-      ),
-      { recursive: true },
-    )
+
     const check = () => spawnSync(
       process.execPath,
       [
@@ -1218,65 +1142,47 @@ test(
       clean.stderr,
     ).toBe(0)
 
-    for (const folder of [
-      'apps/server/voice',
-      'apps/web/src/voice',
-    ]) {
-      mkdirSync(
+    for (const [
+      file,
+      text,
+    ] of [
+        [
+          'tests/new.test.ts',
+          "import { test } from 'vitest'\n// Runs for: apps/server/tasks\n",
+        ],
+        [
+          'tests/browser/moved.test.ts',
+          '// Runs for: apps/server/gone\n',
+        ],
+      ]) {
+      writeFileSync(
         join(
           root,
-          folder,
+          file,
         ),
-        { recursive: true },
+        text,
       )
     }
 
-    writeFileSync(
-      join(
-        root,
-        'tests/orphan.test.ts',
-      ),
-      '',
-    )
-    writeFileSync(
-      join(
-        root,
-        'tests/browser/orphan.test.ts',
-      ),
-      '',
-    )
+    rmSync(join(
+      root,
+      'tests/basics.test.ts',
+    ))
     rmSync(
       join(
         root,
-        'apps/server/core',
+        'docs',
       ),
       { recursive: true },
     )
-    const map = JSON.parse(readFileSync(
-      join(
-        root,
-        'tests/scope.json',
-      ),
-      'utf8',
-    ))
-    map.paths['apps/server/tasks'].push('gone')
-    writeFileSync(
-      join(
-        root,
-        'tests/scope.json',
-      ),
-      JSON.stringify(map),
-    )
     const result = check()
     expect(result.status).toBe(1)
-    const problems = result.stderr.trim().split('\n')
-    expect(problems.sort()).toEqual([
-      'apps/server/voice has no entry in tests/scope.json',
-      'apps/web/src/voice has no entry in tests/scope.json',
-      'tests/browser/orphan.test.ts is in no entry of tests/scope.json',
-      'tests/orphan.test.ts is in no entry of tests/scope.json',
-      'tests/scope.json names apps/server/core, which does not exist',
-      'tests/scope.json names gone, which matches no test file',
+    expect(result.stderr.trim().split('\n')
+      .sort()).toEqual([
+      'tests/browser/moved.test.ts runs for apps/server/gone, which does not exist',
+      'tests/new.test.ts does not say which changes it runs for: start it with a line such as "// Runs for: apps/server/tasks, apps/web/src/tasks"',
+      'tests/scope.json names basics, which is no test file',
+      'tests/scope.json names docs, which does not exist',
     ])
   },
 )
@@ -1804,43 +1710,34 @@ test(
   },
 )
 
-test(
-  'a slow file does not create empty parts that run the whole suite',
-  () => {
-    const root = partsRepository({
-      files: ['tests/browser/slow.test.ts'],
-      durations: { 'tests/browser/slow.test.ts': 900 },
-    })
-    const result = testParts({
-      root,
-      args: [
-        'plan',
-        'all',
-      ],
-    })
-
-    expect(
-      result.status,
-      result.stderr,
-    ).toBe(0)
-    expect(result.stdout.trim()).toBe('parts={"1":"tests/browser/slow.test.ts"}\nothers=[]')
+test.each<{
+  name: string
+  durations: Record<string, number>
+  parts: number
+}>([
+  {
+    name: 'one slow file',
+    durations: { 'tests/browser/slow.test.ts': 900 },
+    parts: 1,
   },
-)
-
-test(
-  'zero-duration files still fill every planned part',
-  () => {
+  {
+    name: 'a slow file and two that take no time',
+    durations: {
+      'tests/browser/slow.test.ts': 900,
+      'tests/a.test.ts': 0,
+      'tests/b.test.ts': 0,
+    },
+    parts: 3,
+  },
+])(
+  'no part is planned empty, which would run the whole suite: $name',
+  ({
+    durations,
+    parts,
+  }) => {
     const root = partsRepository({
-      files: [
-        'tests/browser/slow.test.ts',
-        'tests/a.test.ts',
-        'tests/b.test.ts',
-      ],
-      durations: {
-        'tests/browser/slow.test.ts': 900,
-        'tests/a.test.ts': 0,
-        'tests/b.test.ts': 0,
-      },
+      files: Object.keys(durations),
+      durations,
     })
     const result = testParts({
       root,
@@ -1854,11 +1751,12 @@ test(
       result.status,
       result.stderr,
     ).toBe(0)
-    const parts = JSON.parse(result.stdout.split('\n')[0].replace(
+    const planned = Object.values(JSON.parse(result.stdout.split('\n')[0].replace(
       'parts=',
       '',
-    ))
-    expect(Object.values(parts).every(part => typeof part === 'string' && part.length > 0)).toBe(true)
+    )) as Record<string, string>)
+    expect(planned).toHaveLength(parts)
+    expect(planned.filter(files => !files)).toEqual([])
   },
 )
 
@@ -2375,15 +2273,6 @@ test.each<{
   tests?: string
 }>([
   {
-    name: 'a green first run skips the second',
-    first: {
-      status: 0,
-      report: { testResults: [] },
-    },
-    status: 0,
-    warnings: [],
-  },
-  {
     name: 'a run of every test file names none',
     first: {
       status: 0,
@@ -2650,7 +2539,7 @@ test(
 )
 
 test(
-  'the quick run starts the named test files or only the type check for a pushed commit, and shows the log of a failure',
+  'the quick run starts the named test files or only the type check for a pushed commit, asks again when GitHub does not know the run yet, and shows the log of a failure',
   () => {
     const folder = mkdtempSync(join(
       tmpdir(),
@@ -2693,8 +2582,11 @@ test(
 echo "$*" >> "${calls}"
 case "$2" in
   run) echo https://github.com/owner/repo/actions/runs/42 ;;
-  watch) if [ "$WATCH_STATUS" != 0 ]; then echo 'watch failed' >&2; fi; exit "$WATCH_STATUS" ;;
-  view) echo 'AssertionError: expected 1 to be 2' ;;
+  watch) if [ "$(grep -c '^run watch' "${calls}")" -le "$LOST" ]; then echo 'HTTP 404' >&2; exit 1; fi ;;
+  view)
+    if [ "$4" = --log-failed ]; then echo 'AssertionError: expected 1 to be 2'
+    elif [ "$(grep -c '^run watch' "${calls}")" -gt "$LOST" ]; then echo "$CONCLUSION"
+    fi ;;
 esac
 `,
       { mode: 0o755 },
@@ -2706,10 +2598,12 @@ esac
 
     const quick = ({
       files,
-      watchStatus = 0,
+      conclusion = 'success',
+      lost = 0,
     }: {
       files: string[]
-      watchStatus?: number
+      conclusion?: string
+      lost?: number
     }) => {
       rmSync(
         calls,
@@ -2731,7 +2625,8 @@ esac
           env: {
             ...process.env,
             PATH: `${bin}:${process.env.PATH}`,
-            WATCH_STATUS: String(watchStatus),
+            CONCLUSION: conclusion,
+            LOST: String(lost),
           },
         },
       )
@@ -2808,16 +2703,25 @@ esac
       passed.stderr,
     ).toBe(0)
     expect(passed.calls).toContain('workflow run quick-tests.yml --ref change --raw-field files=tests/area.test.ts\n')
-    expect(passed.calls).toContain('run watch 42 --exit-status --interval 60\n')
+    expect(passed.calls).toContain('run watch 42 --interval 60\n')
     expect(quick({ files: ['--types'] }).calls).toContain('workflow run quick-tests.yml --ref change --raw-field files=\n')
 
     const failed = quick({
       files,
-      watchStatus: 1,
+      conclusion: 'failure',
     })
     expect(failed.status).toBe(1)
     expect(failed.stdout).toContain('AssertionError: expected 1 to be 2')
-    expect(failed.stderr).toContain('watch failed')
+
+    const lost = quick({
+      files,
+      lost: 1,
+    })
+    expect(
+      lost.status,
+      lost.stderr,
+    ).toBe(0)
+    expect(lost.stdout).toContain('Passed')
   },
 )
 

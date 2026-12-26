@@ -1,3 +1,5 @@
+// Runs for: apps/server/cli/version-name.ts, apps/server/cli/version.ts, apps/server/upgrade, apps/web/src/upgrade
+// Holds: `/upgrade` and `titan upgrade`, its channels, the version each upgrade names, its checkout notices, the checks that stop an upgrade before it changes anything, its rollback, Stop and a second Titan's request while it builds, the wait for busy agents and its 15-minute limit, a server killed during the build, its restart and the message to workers whose background jobs it stopped.
 import { RUNTIME_LAYOUT } from '#upgrade/artifacts.ts'
 import { runUpgrade, upgradeAvailable } from '#upgrade/runner.ts'
 import { activatePendingBuild, activeBuildDirectory, pendingBuild } from '#upgrade/pending.ts'
@@ -12,42 +14,20 @@ import { dirname, join } from 'node:path'
 import { afterAll, beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { useFakeClock } from './setup/clock.ts'
 import { startOthrys, until, type Titan, type Othrys } from './setup/othrys.ts'
-import { building, git, upgradeFolder } from './setup/upgrade.ts'
+import { building, fakeReleases, git, upgradeFolder } from './setup/upgrade.ts'
 
 let othrys: Othrys
 let owner: Titan
 let folder: ReturnType<typeof upgradeFolder>
 let restarts = 0
+const unpublished = new Set<string>()
 const root = join(
   process.env.TMPDIR!,
   'upgrades',
 )
 
 beforeAll(async () => {
-  const originalFetch = globalThis.fetch
-
-  // eslint-disable-next-line othrys/object-params -- fetch owns this callback signature.
-  const fetchWithoutReleaseAssets: typeof fetch = async (
-    input,
-    init,
-  ) => {
-    if (String(input).startsWith('https://github.com/leonardourci/othrys/releases/download/')) {
-      return new Response(
-        null,
-        { status: 404 },
-      )
-    }
-
-    return originalFetch(
-      input,
-      init,
-    )
-  }
-
-  vi.spyOn(
-    globalThis,
-    'fetch',
-  ).mockImplementation(fetchWithoutReleaseAssets)
+  fakeReleases({ unpublished })
 
   mkdirSync(root)
   folder = upgradeFolder({ root })
@@ -676,6 +656,60 @@ test(
 )
 
 test(
+  'an upgrade cut right after it stashed local work is followed by one that names that stash, and not an older one',
+  async () => {
+    const titan = await othrys.titan()
+    folder.publish({
+      files: { 'incoming.txt': 'incoming\n' },
+      message: 'add an incoming file',
+    })
+
+    const stash = ({ edit }: { edit: string }) => {
+      writeFileSync(
+        inInstall({ path: 'build.sh' }),
+        edit,
+      )
+      git({
+        cwd: folder.install,
+        args: [
+          'stash',
+          'push',
+          '-m',
+          'Othrys upgrade saved local work',
+        ],
+      })
+
+      return git({
+        cwd: folder.install,
+        args: [
+          'rev-parse',
+          'refs/stash',
+        ],
+      })
+    }
+
+    const older = stash({ edit: 'echo saved by an older upgrade\n' })
+    const saved = stash({ edit: 'echo saved by the cut upgrade\n' })
+    writeFileSync(
+      inInstall({ path: '.git/othrys-upgrade-from' }),
+      JSON.stringify({
+        from: folder.head(),
+        stashes: [],
+        stashBefore: older,
+      }),
+    )
+
+    await upgrade({ titan })
+    const { reasons } = await settled({
+      titan,
+      state: 'restarting',
+    })
+    expect(reasons?.filter(reason => reason.startsWith('Saved local work as')))
+      .toEqual([expect.stringContaining(saved)])
+  },
+)
+
+test(
   'an upgrade cut after its pull finishes on the commit it pulled, even when origin has moved on',
   async () => {
     const titan = await othrys.titan()
@@ -974,13 +1008,6 @@ test(
 
     await othrys.restart({
       whileStopped: () => {
-        rmSync(
-          join(
-            saved,
-            'snapshot.json',
-          ),
-          { force: true },
-        )
         writeFileSync(
           log,
           killed,
@@ -1891,7 +1918,7 @@ test(
       titan,
       state: 'failed',
     })
-    expect(unreleased.error).toContain('no release tag')
+    expect(unreleased.error).toContain('There is no release yet')
     expect(folder.head()).toBe(previous)
     expect(readFileSync(
       localNotes,
@@ -2155,6 +2182,50 @@ test(
 )
 
 test(
+  'a commit made in the checkout during a local build fails the upgrade and leaves no build to start but the old one',
+  async () => {
+    const root = folder.install
+    folder.publish({
+      files: {
+        'build.sh': `${building({ version: 'two' })}echo '{"label":"v0.5.0","commit":"'$(git rev-parse HEAD)'"}' > dist/version.json\n`,
+      },
+      message: 'two',
+    })
+    let ownerCommit: string | undefined
+    const result = await runUpgrade({
+      root,
+      channel: 'canary',
+      progress: ({ steps }) => {
+        const buildRuns = steps.some(step => step.step === 'build' && step.state === 'running')
+
+        if (!buildRuns || ownerCommit) {
+          return
+        }
+
+        git({
+          cwd: root,
+          args: [
+            'commit',
+            '--allow-empty',
+            '-m',
+            'Work of the owner',
+          ],
+        })
+        ownerCommit = folder.head()
+      },
+    })
+    expect(result).toMatchObject({
+      state: 'failed',
+      failed: 'build',
+      error: expect.stringContaining('moved to another commit during the build'),
+    })
+    expect(folder.head()).toBe(ownerCommit)
+    expect(activatePendingBuild({ root })).toBe(false)
+    expect(folder.built()).toBe('one')
+  },
+)
+
+test(
   'a target with a runtime layout this version does not know is built in the checkout, which serves from then on',
   async () => {
     const root = folder.install
@@ -2296,6 +2367,41 @@ test(
       inInstall({ path: 'notes.txt' }),
       'utf8',
     )).toBe('local edit')
+  },
+)
+
+test(
+  'stable takes a pushed tag only once its release is published, and the release before it until then',
+  async () => {
+    const released = folder.publish({
+      files: { 'build.sh': building({ version: 'released' }) },
+      message: 'released',
+    })
+    const waiting = folder.publish({
+      files: { 'build.sh': building({ version: 'waiting' }) },
+      message: 'its workflow still runs',
+    })
+    folder.release({
+      tag: 'v0.9.0',
+      commit: released,
+    })
+    folder.release({
+      tag: 'v0.10.0',
+      commit: waiting,
+    })
+    unpublished.add('v0.10.0')
+    onTestFinished(() => unpublished.clear())
+
+    const upgradeToStable = () => runUpgrade({
+      root: folder.install,
+      channel: 'stable',
+    })
+    expect(await upgradeToStable()).toMatchObject({ state: 'upgraded' })
+    expect(folder.head()).toBe(released)
+
+    unpublished.clear()
+    expect(await upgradeToStable()).toMatchObject({ state: 'upgraded' })
+    expect(folder.head()).toBe(waiting)
   },
 )
 

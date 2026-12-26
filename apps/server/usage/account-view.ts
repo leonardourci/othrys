@@ -1,7 +1,6 @@
 import { signInFor } from '#workers/login-command.ts'
 import type { Harness } from '#workers/dispatch-config.ts'
-import type { PlanWindow } from '#workers/provider.ts'
-import type { AccountReading } from './reading.ts'
+import type { AccountReading, QuotaWindow } from './reading.ts'
 
 export interface AccountUsage {
   name: string
@@ -16,7 +15,7 @@ export interface AccountView extends Omit<AccountUsage, 'reading'> {
   signIn?: string
   plan?: string
   left?: number
-  windows: PlanWindow[]
+  windows: QuotaWindow[]
   runsOutAt?: string
   readAt?: string
   nextReadAt?: string

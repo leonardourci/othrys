@@ -1,3 +1,4 @@
+// Runs for: apps/server/memory, apps/server/store
 import { appendFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,7 +9,6 @@ import { createTitanFiles, readHomeFiles } from '#store/file-home.ts'
 import { closeNativeHomes } from '#core/native-home.ts'
 import { startOthrys } from './setup/othrys.ts'
 import { taskFolder } from './setup/task-folder.ts'
-import { writeSnapshot } from '#store/snapshot.ts'
 
 const AT = '2026-11-21T03:00:00.000Z'
 const line = ({
@@ -487,23 +487,19 @@ test(
 )
 
 test(
-  'starts that fail again on the same damaged log keep one copy of the tasks',
+  'starts that fail again on the same damaged Titan log keep one copy of the tasks',
   () => {
     const home = oldHome()
     const log = join(
       home,
-      'titans/a/tasks/in-project/task.log',
+      'titans/a/titan.log',
     )
     writeFileSync(
       log,
-      `${readFileSync(
+      `broken\n${readFileSync(
         log,
         'utf8',
-      )}broken\n${line({
-        n: 3,
-        id: 'later',
-        event: {},
-      })}`,
+      )}`,
     )
 
     for (const start of [
@@ -540,65 +536,57 @@ test(
 )
 
 test.each([
-  { withSnapshot: false },
-  { withSnapshot: true },
+  {
+    place: 'inside',
+    damage: ({ log }: { log: string }) => `${log}broken\n${line({
+      n: 3,
+      id: 'later',
+      event: {},
+    })}`,
+  },
+  {
+    place: 'in its first line',
+    damage: ({ log }: { log: string }) => `broken\n${log}`,
+  },
 ])(
-  'a byte-identical task with a corrupt interior record blocks the switch (snapshot present: $withSnapshot)',
-  ({ withSnapshot }) => {
+  'a task whose log is damaged $place moves as it is, marked, beside the healthy ones, and its original stays',
+  ({ damage }) => {
     const home = oldHome()
     const log = join(
       home,
       'titans/a/tasks/in-project/task.log',
     )
-    const first = readFileSync(
-      log,
-      'utf8',
-    )
+    const damaged = damage({
+      log: readFileSync(
+        log,
+        'utf8',
+      ),
+    })
     writeFileSync(
       log,
-      first + 'broken\n' + line({
-        n: 3,
-        id: 'later',
-        event: {},
-      }),
+      damaged,
     )
 
-    if (withSnapshot) {
-      const dir = join(
-        home,
-        'titans/a',
-      )
-      writeSnapshot({
-        dir,
-        snapshot: {
-          v: 1,
-          at: AT,
-          titan: {
-            n: 1,
-            bytes: readFileSync(join(
-              dir,
-              'titan.log',
-            )).length,
-          },
-          tasks: {
-            'in-project': {
-              task: {
-                n: 3,
-                bytes: readFileSync(log).length,
-              },
-              worker: 0,
-            },
-          },
-          state: { tasks: ['in-project'] },
-        },
-      })
-    }
+    expect(migrateOldLayout({ home })).toBe(true)
+    const { tasks } = readHomeFiles({ home }).get('a')!
+    expect(tasks['in-project']?.issue?.code).toBe('LOG_CORRUPT')
+    expect(tasks['changed-project']?.issue).toBeUndefined()
 
-    expect(() => migrateOldLayout({ home })).toThrow(/not verified/)
-    expect(existsSync(join(
-      home,
-      'home-format.json',
-    ))).toBe(false)
+    for (const path of [
+      log,
+      join(
+        taskFolder({
+          home,
+          task: 'in-project',
+        }),
+        'task.log',
+      ),
+    ]) {
+      expect(readFileSync(
+        path,
+        'utf8',
+      )).toBe(damaged)
+    }
   },
 )
 

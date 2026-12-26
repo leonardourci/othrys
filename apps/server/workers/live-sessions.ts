@@ -1,5 +1,6 @@
 import { requireWorkerInPolis } from '#poleis/poleis.service.ts'
 import { mayRun, requireNotPaused, workToResume } from '#pauses/gate.ts'
+import { workTakenUp } from '#pauses/taken-up.ts'
 import { markQuotaWaiting, recordQuotaObservation } from './quota-observation.ts'
 import { accountAnswered, endAccountTry } from './account-waits.ts'
 import { unreadHeatLines } from '#machines/machines.service.ts'
@@ -24,7 +25,6 @@ import { TITAN_CARD } from '#titan/identity.ts'
 import { ownerActor } from '#core/actors.ts'
 import type { TitanState } from '#core/model.ts'
 import { failTitanInput, receivedWith, untakenInputs } from '#titan/received.ts'
-import { inscribeAskInput } from '#titan/inscribe-compact.ts'
 import { titanNotice } from '#titan/settings-notice.ts'
 import { accountTryKey, accountWait } from './quota-state.ts'
 import type { createTitanTurns } from '#titan/turns.ts'
@@ -46,6 +46,7 @@ import { nativeIdle } from './native-session.ts'
 import type { TurnOutcome, HostedSession, HostedUsage, Provider, UsageReading } from './provider.ts'
 import { mainAnswers, sessionCommand } from './session-seam.ts'
 import { logMessageHops, ownerMessageHops, type MessageHop } from './message-hops.ts'
+import { agentTrouble } from './agent-trouble.ts'
 import { harnessOf, providerLabel } from './providers.ts'
 import { sessionId } from './session-attachments.ts'
 import { steeringWorkerIdentity } from './steering.ts'
@@ -278,14 +279,11 @@ export function createLiveSessions({
     entry.untaken.delete(input)
     note({
       fn: ({ writer }) => {
-        for (const message of [
-          ...receivedWith({
-            state: writer.state,
-            input,
-            carried,
-          }),
-          ...inscribeAskInput({ id: input }) ? [input] : [],
-        ]) {
+        for (const message of receivedWith({
+          state: writer.state,
+          input,
+          carried,
+        })) {
           applyDecision({
             writer,
             decision: titanEvent({
@@ -379,6 +377,15 @@ export function createLiveSessions({
         model: loadTitan({ titanId: currentOwner().titanId }).state.cards[card.id]?.settings?.model,
         turnStartedAt,
       })
+
+      if (loadTitan({ titanId: currentOwner().titanId }).state.cards[card.id]?.interruptedWork) {
+        note({
+          fn: ({ writer }) => workTakenUp({
+            writer,
+            card: card.id,
+          }),
+        })
+      }
     }
 
     const env = environment(card.id === TITAN_CARD ? { titan: true } : {
@@ -399,8 +406,19 @@ export function createLiveSessions({
       })
     }
 
+    const adviceFor = ({ error }: { error?: string }) => {
+      const trouble = error && agentTrouble({
+        harness: harnessOf({ provider: card.agent.provider }),
+        error,
+        account: card.agent.account,
+      })
+
+      return trouble ? `${trouble}, then send your message again.` : undefined
+    }
+
     const recordTurnOutcome = async ({ outcome }: { outcome: TurnOutcome }) => {
       const cost = outcome.usage?.cost
+      const advice = outcome.status === 'failed' ? adviceFor(outcome) : undefined
       note({
         fn: ({ writer }) => {
           if (card.id === TITAN_CARD && outcome.status === 'failed') {
@@ -431,8 +449,12 @@ export function createLiveSessions({
         },
       })
 
-      if (card.id === TITAN_CARD && outcome.status === 'failed' && outcome.error
-        && !outcome.errorShown && !entry.replaced && !entry.stopping) {
+      const isTitan = card.id === TITAN_CARD
+      const hasNotice = isTitan ? !outcome.errorShown : advice !== undefined
+      const titanFailure = `${providerLabel({ provider: card.agent.provider })} turn failed: ${outcome.error}`
+      const noticeText = isTitan ? advice ?? titanFailure : `${card.title} stopped. ${advice}`
+
+      if (hasNotice && outcome.status === 'failed' && outcome.error && !entry.replaced && !entry.stopping) {
         const owner = currentOwner()
         const state = loadTitan({ titanId: owner.titanId }).state
 
@@ -444,7 +466,7 @@ export function createLiveSessions({
             titanId: owner.titanId,
             id: `turn-error:${key}:${outcome.turn}`,
             at: outcome.at,
-            text: `${providerLabel({ provider: card.agent.provider })} turn failed: ${outcome.error}`,
+            text: noticeText,
             multiline: true,
           })
         }
@@ -983,23 +1005,17 @@ export function createLiveSessions({
             })
           }
 
-          if (pause && receipt.phase === 'confirmed') {
+          const accountStillSpent = accountWait({
+            waits: loadTitan({ titanId: currentOwner().titanId }).state.accountWaits,
+            account: card.agent.account,
+          }) !== undefined
+
+          if (pause && receipt.phase === 'confirmed' && !accountStillSpent) {
             note({
-              fn: ({ writer }) => applyDecision({
+              fn: ({ writer }) => workTakenUp({
                 writer,
-                decision: titanEvent({
-                  state: writer.state,
-                  cardId: card.id,
-                  meta: {
-                    actor: 'othrys',
-                    at: at(),
-                    id: `${pause}:resumed:${card.id}`,
-                  },
-                  change: {
-                    type: 'task.pause-resumed',
-                    data: { pause },
-                  },
-                }),
+                card: card.id,
+                pause,
               }),
             })
           }
@@ -1610,7 +1626,7 @@ export function createLiveSessions({
         }
       } else {
         const name = providerLabel({ provider: card.agent.provider })
-        const text = `${name} stopped during this turn${failure ? `: ${failure.slice(
+        const text = adviceFor({ error: failure }) ?? `${name} stopped during this turn${failure ? `: ${failure.slice(
           0,
           300,
         )}` : ''}. Send a message to continue it.`

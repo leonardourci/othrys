@@ -1,3 +1,5 @@
+// Runs for: apps/server/routine-helper
+// Holds: the routine helper rereads its per-Titan turn limit for resumed turns, falls back to 10 minutes when unset, and hands expired batches back to Titan with fake timers.
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { loadTitan } from '#core/store.ts'
 import { createRoutineHelper } from '#routine-helper/runner.ts'

@@ -1,3 +1,4 @@
+// Runs for: apps/server/cli/version-name.ts, apps/server/cli/voice-inputs.ts, apps/server/programs, apps/server/voice, apps/voice-server, apps/web/src/voice, scripts/voice-server
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { expect, test } from 'vitest'
@@ -5,10 +6,10 @@ import { buildVersion, readBuildVersion, writeBuildVersion } from '#cli/version.
 import { git } from './setup/upgrade.ts'
 
 const inputs = {
-  'voice-server/src/main.rs': 'fn main() {}\n',
-  'voice-server/Cargo.toml': '[package]\nname = "voice-test"\n',
-  'voice-server/Cargo.lock': 'version = 4\n',
-  'scripts/voice/build.ts': 'build()\n',
+  'apps/voice-server/src/main.rs': 'fn main() {}\n',
+  'apps/voice-server/Cargo.toml': '[package]\nname = "voice-test"\n',
+  'apps/voice-server/Cargo.lock': 'version = 4\n',
+  'scripts/voice-server/build.ts': 'build()\n',
   'apps/server/voice/protocol.ts': 'export const VOICE_API_VERSION = 1\n',
   'apps/server/cli/voice-inputs.ts': 'fingerprint()\n',
   '.github/workflows/voice-programs.yml': 'name: Voice programs\n',
@@ -134,7 +135,7 @@ test(
     expect(third).toMatchObject({ voiceProgram: first.voiceProgram })
     change({
       root,
-      path: 'voice-server/README.md',
+      path: 'apps/voice-server/README.md',
       text: 'Documentation only\n',
     })
     expect((await buildVersion({ root })).voiceProgram).toBe(first.voiceProgram)
@@ -157,19 +158,28 @@ test(
   },
 )
 
-test.each(Object.keys(inputs).map(path => ({ path })))(
-  'changing program input $path selects a different voice program',
-  async ({ path }) => {
+test(
+  'changing any input of the voice program selects a different one',
+  async () => {
     const root = repository()
-    const first = await buildVersion({ root })
-    change({
-      root,
+    const seen = new Set([(await buildVersion({ root })).voiceProgram])
+
+    for (const [
       path,
-      text: inputs[path as keyof typeof inputs] + '\n',
-    })
-    const second = await buildVersion({ root })
-    expect(first.voiceProgram).toMatch(/^[a-f0-9]{64}$/)
-    expect(second.voiceProgram).toMatch(/^[a-f0-9]{64}$/)
-    expect(second.voiceProgram).not.toBe(first.voiceProgram)
+      text,
+    ] of Object.entries(inputs)) {
+      change({
+        root,
+        path,
+        text: `${text}\n`,
+      })
+      const { voiceProgram } = await buildVersion({ root })
+      expect(voiceProgram).toMatch(/^[a-f0-9]{64}$/)
+      expect(
+        seen.has(voiceProgram),
+        path,
+      ).toBe(false)
+      seen.add(voiceProgram)
+    }
   },
 )

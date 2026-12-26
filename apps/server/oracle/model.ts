@@ -13,6 +13,14 @@ export interface SearchSnapshot {
   }[]
 }
 
+export type SkipLog = ({
+  scope,
+  error,
+}: {
+  scope: string
+  error: unknown
+}) => void
+
 export type Kind = 'event' | 'note'
 
 export interface Query {

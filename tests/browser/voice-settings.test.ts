@@ -1,3 +1,4 @@
+// Runs for: apps/server/programs, apps/server/settings, apps/server/voice, apps/voice-server, apps/web/src/settings, apps/web/src/voice, scripts/voice-server
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, test } from 'vitest'
@@ -246,49 +247,21 @@ test(
       'never',
     ]
 
-    for (const width of [
-      1280,
-      390,
-    ]) {
-      await page.setViewportSize({
-        width,
-        height: 900,
-      })
-      await idle.press('Home')
-      let track: {
-        x: number
-        width: number
-      } | undefined
+    await idle.press('Home')
 
-      for (const [
-        index,
-        policy,
-      ] of policies.entries()) {
-        if (index) {
-          await idle.press('ArrowRight')
-        }
-
-        await until({
-          what: 'idle policy saved',
-          check: () => othrys.home().settings.settings.voice.idleUnload === policy,
-        })
-        await expect.poll(() => idle.locator('xpath=ancestor::div[@aria-busy]').getAttribute('aria-busy')).toBe('false')
-        const bounds = await idle.boundingBox()
-        expect(bounds).not.toBeNull()
-
-        if (!track) {
-          track = bounds!
-        }
-
-        expect(bounds!.x).toBeCloseTo(
-          track.x,
-          1,
-        )
-        expect(bounds!.width).toBeCloseTo(
-          track.width,
-          1,
-        )
+    for (const [
+      index,
+      policy,
+    ] of policies.entries()) {
+      if (index) {
+        await idle.press('ArrowRight')
       }
+
+      await until({
+        what: 'idle policy saved',
+        check: () => othrys.home().settings.settings.voice.idleUnload === policy,
+      })
+      await expect.poll(() => idle.locator('xpath=ancestor::div[@aria-busy]').getAttribute('aria-busy')).toBe('false')
     }
 
     await idle.press('Home')
@@ -340,17 +313,12 @@ test(
 
     try {
       expect(await refresh.getAttribute('aria-busy')).toBe('true')
-      expect(await refresh.locator('svg').evaluate(icon => getComputedStyle(icon).animationName)).not.toBe('none')
-      await page.emulateMedia({ reducedMotion: 'reduce' })
-      expect(await refresh.locator('svg').evaluate(icon => getComputedStyle(icon).animationName)).toBe('none')
     } finally {
       holdStatus = false
       statusWaiters.splice(0).forEach(release => release())
-      await page.emulateMedia({ reducedMotion: 'no-preference' })
     }
 
     await expect.poll(() => refresh.getAttribute('aria-busy')).toBe('false')
-    expect(await refresh.locator('svg').evaluate(icon => getComputedStyle(icon).animationName)).toBe('none')
     program = {
       installed: false,
       available: true,

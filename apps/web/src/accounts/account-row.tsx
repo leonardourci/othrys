@@ -89,6 +89,7 @@ function Editor({
   save({ fields }: { fields: AccountFields }): Promise<void>
   close(): void
 }) {
+  const [opened] = useState(saved)
   const [
     fields,
     setFields,
@@ -101,9 +102,9 @@ function Editor({
 
   const commit = () => {
     const next = {
-      ...fields,
-      label: fields.label.trim(),
-      folder: fields.folder.trim(),
+      ...saved,
+      ...fields.label === opened.label ? {} : { label: fields.label.trim() },
+      ...fields.folder === opened.folder ? {} : { folder: fields.folder.trim() },
     }
     const found = fieldsProblem({ fields: next })
 
@@ -188,7 +189,7 @@ export function AccountRow({
       onClick={() => setEditing(true)}
     >
       {chip}
-      <span className="max-w-full truncate font-mono text-meta text-muted">{fields.folder}</span>
+      <span className="max-w-full min-w-0 flex-1 basis-0 truncate font-mono text-meta text-muted max-phone:flex-none">{fields.folder}</span>
     </Button>
   )
 

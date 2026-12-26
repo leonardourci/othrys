@@ -1,3 +1,4 @@
+// Runs for: apps/server/pauses, apps/web/src/pauses
 import { readFileSync, rmSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { join } from 'node:path'
@@ -434,10 +435,7 @@ test.each([
     await app.restart({
       restored: { id: titan.id },
       whileStopped: async () => {
-        oldLog = await legacyTaskPause({
-          task: legacy.id,
-          titan: titan.id,
-        })
+        oldLog = await legacyTaskPause({ task: legacy.id })
       },
     })
     const folder = taskFolder({ task: legacy.id })

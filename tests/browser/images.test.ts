@@ -1,3 +1,5 @@
+// Runs for: apps/web/src/chat, apps/web/src/projects, apps/web/src/tasks
+// Holds: pictures of the documents folder and of a task's own folder show in its chat, whatever way their path is written; Chrome and WebKit at desktop and touch phone widths open landscape, portrait and small images fitted in the same popover-backed dialog size, trap Tab and programmatic focus, dismiss the backdrop, work inside a floating task card, keep image rendering contained and asynchronous, zoom and pan with a mouse, touch double-tap, and wheel, and close through Escape, Back and Close. Chrome also exercises native two-finger pinch and touch pan; desktop WebKit exercises Safari gesture events.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import type { Locator, Page, WebSocketRoute } from 'playwright-core'

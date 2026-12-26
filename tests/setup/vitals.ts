@@ -7,7 +7,7 @@ import { onTestFinished, vi } from 'vitest'
 import { readBody } from '#core/server-http.ts'
 import type { MachineReading } from '#machines/model.ts'
 
-const recorded = ({ name }: { name: 'now' | 'points' | 'minutes' }) => JSON.parse(readFileSync(
+const recorded = ({ name }: { name: 'now' | 'now-disk-nearly-full' | 'points' | 'minutes' }) => JSON.parse(readFileSync(
   join(
     import.meta.dirname,
     '../../apps/vitals/tests/recorded/answers',
@@ -142,14 +142,30 @@ const fullRunAnswer = ({
 
 type Heat = MachineReading['heat']
 
+type DiskSaid = 'has room' | 'nearly full' | 'not said'
+
+function nowAnswer({ disk }: { disk: DiskSaid }) {
+  const answer = recorded({ name: disk === 'nearly full' ? 'now-disk-nearly-full' : 'now' })
+
+  return disk === 'not said' ? {
+    ...answer,
+    disk: {
+      ...answer.disk as object,
+      nearlyFullSince: undefined,
+    },
+  } : answer
+}
+
 export async function fakeVitals({
   history = 'points',
   watchedMs,
   saysHeat = true,
+  disk = 'has room',
 }: {
   history?: 'points' | 'minutes' | 'filled'
   saysHeat?: boolean
   watchedMs?: number
+  disk?: DiskSaid
 } = {}) {
   const asked: string[] = []
   let name = 'studio'
@@ -247,7 +263,7 @@ export async function fakeVitals({
     if (!req.url?.startsWith('/v1/history')) {
       return answer({
         body: {
-          ...recorded({ name: 'now' }),
+          ...nowAnswer({ disk }),
           ...heat ? { heat } : {},
           name,
         },
@@ -350,7 +366,7 @@ export function fakeVitalsProgram() {
 case "$1" in
 --version) echo "othrys-vitals ${version}"; exit 0;;
 esac
-echo "$1" >> "${folder}/calls"
+echo "$*" >> "${folder}/calls"
 mkdir "${folder}/busy" || echo "$1" >> "${folder}/overlaps"
 sleep 0.1
 rmdir "${folder}/busy"

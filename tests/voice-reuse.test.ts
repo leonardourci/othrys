@@ -1,3 +1,4 @@
+// Runs for: apps/server/cli/version-name.ts, apps/server/cli/version.ts, apps/server/cli/voice-inputs.ts, apps/server/github, apps/server/programs, apps/server/upgrade, apps/server/voice, apps/voice-server, apps/web/src/voice, scripts/voice-server
 import { fakeGithubTools } from './setup/github.ts'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -79,7 +80,7 @@ function prepare({
     process.execPath,
     [
       '--conditions=source',
-      'scripts/voice/prepare.ts',
+      'scripts/voice-server/prepare.ts',
       operation,
       directory,
     ],

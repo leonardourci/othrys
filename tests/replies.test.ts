@@ -1,4 +1,9 @@
+// Runs for: apps/server/titan, apps/server/workers
 import { beforeAll, expect, test } from 'vitest'
+import { loadTitan } from '#core/store.ts'
+import { withWriter } from '#core/writer.ts'
+import { followUpSteering } from '#workers/inbox-follow-up.ts'
+import { enqueueSteering } from '#workers/inbox.ts'
 import { agentCli, startOthrys, until, type Othrys } from './setup/othrys.ts'
 import { workerLine } from './setup/worker-log.ts'
 
@@ -110,5 +115,62 @@ test(
         text: '8080',
       }),
     }))
+  },
+)
+
+test(
+  'an instruction nobody reads is announced again after 90 seconds, three times at most',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Nobody reads this',
+        '--key',
+        'unread',
+      ],
+    })
+    const { id: task } = await titan.task({ key: 'unread' })
+    const { createdAt } = loadTitan({ titanId: titan.id }).state.cards[task]!
+    await withWriter({
+      titanId: titan.id,
+      fn: ({ writer }) => enqueueSteering({
+        writer,
+        ref: task,
+        id: 'unread-instruction',
+        text: 'Use port 8080.',
+        source: 'titan',
+        meta: {
+          at: createdAt!,
+          actor: 'titan',
+        },
+      }),
+    })
+    const announced: string[] = []
+
+    const announcedAfter = async ({ seconds }: { seconds: number }) => {
+      await followUpSteering({
+        titanId: titan.id,
+        now: Date.parse(createdAt!) + seconds * 1000,
+        notify: ({ message }) => {
+          announced.push(message)
+
+          return Promise.resolve({ result: 'delivered' })
+        },
+      })
+
+      return announced.length
+    }
+
+    expect(await announcedAfter({ seconds: 89 })).toBe(0)
+    expect(await announcedAfter({ seconds: 90 })).toBe(1)
+    expect(await announcedAfter({ seconds: 179 })).toBe(1)
+    expect(await announcedAfter({ seconds: 180 })).toBe(2)
+    expect(await announcedAfter({ seconds: 270 })).toBe(3)
+    expect(await announcedAfter({ seconds: 360 })).toBe(3)
+    expect(new Set(announced)).toEqual(new Set(['unread-instruction']))
   },
 )

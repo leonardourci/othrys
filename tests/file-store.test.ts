@@ -1,9 +1,10 @@
+// Runs for: apps/server/store
 import { taskFolder } from './setup/task-folder.ts'
-import { appendFileSync, chmodSync, existsSync, fdatasyncSync, fsyncSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
-import { hash } from 'node:crypto'
+import { appendFileSync, chmodSync, existsSync, fdatasyncSync, fsyncSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { expect, test, vi } from 'vitest'
+import type { SavedMemoryReader } from '#store/file-home.ts'
 import { openFileStore, openFileStoreAsync } from '#store/file-store.ts'
 import { appendLog, readLog, type LogEntry, type LogFact } from '#store/log.ts'
 
@@ -112,6 +113,47 @@ const store = ({ home }: { home: string }) => openFileStore({
   reduceTitan: conversation,
   reduceTask: conversation,
 })
+
+const segmentOf = ({
+  home,
+  ...scope
+}: {
+  home: ReturnType<typeof store>
+  titan: string
+  task?: string
+}) => {
+  const {
+    accepted,
+    ...segment
+  } = home.saved(scope)!
+
+  return {
+    ...segment,
+    accepted: new Map(accepted),
+  }
+}
+
+const savedMemoryOf = ({ home }: { home: ReturnType<typeof store> }): SavedMemoryReader => {
+  const memories = new Map(home.titans().map(titan => [
+    titan,
+    {
+      titan: segmentOf({
+        home,
+        titan,
+      }),
+      tasks: new Map([...home.read({ titan })!.tasks.keys()].map(task => [
+        task,
+        segmentOf({
+          home,
+          titan,
+          task,
+        }),
+      ])),
+    },
+  ]))
+
+  return ({ dir }) => memories.get(basename(dir))
+}
 
 const create = async ({ home }: { home: ReturnType<typeof store> }) => {
   await home.createTitan({
@@ -416,10 +458,6 @@ test(
       otherHome,
       'titans',
     ))).toBe(false)
-    rmSync(join(
-      dir,
-      'titans/a/snapshot.json',
-    ))
     vi.mocked(fdatasyncSync).mockImplementationOnce(() => {
       throw Object.assign(
         new Error('injected open failure'),
@@ -435,7 +473,7 @@ test(
 )
 
 test(
-  'an unreadable task is isolated and an unreadable snapshot falls back to native logs',
+  'an unreadable task is isolated and the other tasks keep working',
   async () => {
     const dir = homeFolder()
     let home = store({ home: dir })
@@ -456,10 +494,6 @@ test(
       dir,
       'projects/ideas/tasks/task/task.log',
     )
-    const cache = join(
-      dir,
-      'titans/a/snapshot.json',
-    )
     const saved = readFileSync(
       log,
       'utf8',
@@ -467,10 +501,6 @@ test(
     chmodSync(
       log,
       0o400,
-    )
-    chmodSync(
-      cache,
-      0o000,
     )
 
     try {
@@ -504,10 +534,6 @@ test(
     } finally {
       chmodSync(
         log,
-        0o600,
-      )
-      chmodSync(
-        cache,
         0o600,
       )
     }
@@ -697,7 +723,7 @@ test(
 )
 
 test(
-  'snapshot tails restore state and idempotency, and a changed cache falls back to the logs',
+  'saved state and the lines after it restore state and idempotency',
   async () => {
     const dir = homeFolder()
     let home = store({ home: dir })
@@ -711,15 +737,7 @@ test(
       task: 'task',
       decide: () => [native],
     })
-    await home.snapshot()
     await written
-    expect(JSON.parse(readFileSync(
-      join(
-        dir,
-        'titans/a/snapshot.json',
-      ),
-      'utf8',
-    )).tasks.task.task.n).toBe(2)
     const queued = home.changeTitan({
       titan: 'a',
       decide: () => [
@@ -745,6 +763,7 @@ test(
       queued,
       closing,
     ])
+    const readSavedMemory = savedMemoryOf({ home })
     const taskLog = join(
       dir,
       'projects/ideas/tasks/task/task.log',
@@ -754,7 +773,7 @@ test(
       `${JSON.stringify({
         n: 3,
         ...fact({
-          id: 'm_after-snapshot',
+          id: 'm_after-close',
           text: 'Tail words',
         }),
       })}\n`,
@@ -764,8 +783,9 @@ test(
       home: dir,
       reduceTitan: conversation,
       reduceTask: replay,
+      readSavedMemory,
     })
-    expect(replay.mock.calls.map(([call]) => call.entry.id)).toEqual(['m_after-snapshot'])
+    expect(replay.mock.calls.map(([call]) => call.entry.id)).toEqual(['m_after-close'])
     expect(home.read({ titan: 'a' })?.state?.words).toEqual([
       {
         id: 'm_before-close',
@@ -792,7 +812,7 @@ test(
     ])
     expect(home.read({ titan: 'a' })?.tasks.get('task')?.state?.words.map(word => word.id)).toEqual([
       'm_native-input',
-      'm_after-snapshot',
+      'm_after-close',
     ])
     await expect(home.changeTask({
       titan: 'a',
@@ -814,32 +834,6 @@ test(
         },
       ],
     })).rejects.toMatchObject({ code: 'INVALID_EVENT' })
-    await home.close()
-    const path = join(
-      dir,
-      'titans/a/snapshot.json',
-    )
-    writeFileSync(
-      path,
-      readFileSync(
-        path,
-        'utf8',
-      ).replace(
-        'Read these exact words',
-        'Changed cache words',
-      ),
-    )
-    home = store({ home: dir })
-    expect(home.read({ titan: 'a' })?.tasks.get('task')?.state?.words).toEqual([
-      {
-        id: 'm_native-input',
-        text: 'Read these exact words',
-      },
-      {
-        id: 'm_after-snapshot',
-        text: 'Tail words',
-      },
-    ])
     await home.close()
   },
 )
@@ -943,14 +937,6 @@ test(
     ])
     expect(home.locateTask({ task: 'task' })?.titan).toBe('a')
     await home.close()
-    rmSync(join(
-      dir,
-      'titans/a/snapshot.json',
-    ))
-    rmSync(join(
-      dir,
-      'titans/b/snapshot.json',
-    ))
     const reopened = store({ home: dir })
     expect(reopened.read({ titan: 'a' })?.tasks.get('task')?.state).toMatchObject({
       copy,
@@ -1125,22 +1111,6 @@ test(
       path,
       badMiddle + badTail,
     )
-    const cachePath = join(
-      dir,
-      'titans/a/snapshot.json',
-    )
-    const changedCache = JSON.parse(readFileSync(
-      cachePath,
-      'utf8',
-    ))
-    changedCache.tasks.task.task = {
-      bytes: Buffer.byteLength(prefix + badMiddle),
-      n: 2,
-    }
-    writeFileSync(
-      cachePath,
-      JSON.stringify(changedCache),
-    )
     home = store({ home: dir })
     expect(home.read({ titan: 'a' })?.tasks.get('task')?.issue).toMatchObject({ code: 'LOG_CORRUPT' })
     expect(readFileSync(
@@ -1258,7 +1228,7 @@ test(
 )
 
 test(
-  'snapshot replay preserves an empty worker identity for inherited truncation reports',
+  'saved state keeps an empty worker identity for inherited truncation reports',
   async () => {
     const dir = homeFolder()
     let home = store({ home: dir })
@@ -1278,6 +1248,7 @@ test(
       ],
     })
     await home.close()
+    const readSavedMemory = savedMemoryOf({ home })
     appendFileSync(
       join(
         dir,
@@ -1295,7 +1266,12 @@ test(
         }),
       })}\n`,
     )
-    home = store({ home: dir })
+    home = openFileStore({
+      home: dir,
+      reduceTitan: conversation,
+      reduceTask: conversation,
+      readSavedMemory,
+    })
     expect(home.read({ titan: 'a' })?.tasks.get('task')).toMatchObject({
       worker: 37,
       state: { latest: 'Truncation recorded' },
@@ -1475,7 +1451,7 @@ test(
 )
 
 test(
-  'worker byte cursors advance once and survive snapshots with their native receipt ids',
+  'worker byte cursors advance once and survive a restart with their native receipt ids',
   async () => {
     const dir = homeFolder()
     let home = store({ home: dir })
@@ -1526,20 +1502,14 @@ test(
       ],
     })).rejects.toMatchObject({ code: 'INVALID_EVENT' })
     await home.close()
-    const snapshot = JSON.parse(readFileSync(
-      join(
-        dir,
-        'titans/a/snapshot.json',
-      ),
-      'utf8',
-    ))
-    expect(snapshot.tasks.task.worker).toBe(37)
+    const readSavedMemory = savedMemoryOf({ home })
     const replay = vi.fn(conversation)
     const titanReplay = vi.fn(conversation)
     home = openFileStore({
       home: dir,
       reduceTitan: titanReplay,
       reduceTask: replay,
+      readSavedMemory,
     })
     expect(home.read({ titan: 'a' })?.tasks.get('task')?.worker).toBe(37)
     expect(home.read({ titan: 'a' })?.worker).toBe(100)
@@ -1561,10 +1531,6 @@ test(
       },
     ])
     await home.close()
-    rmSync(join(
-      dir,
-      'titans/a/snapshot.json',
-    ))
     home = store({ home: dir })
     expect(home.read({ titan: 'a' })?.worker).toBe(100)
     await expect(home.changeTitan({
@@ -2045,14 +2011,11 @@ test(
           }),
         ],
       }),
-      home.snapshot(),
     ])
     expect(writes.map(write => write.status)).toEqual([
       'rejected',
       'rejected',
-      'rejected',
     ])
-    expect(writes[2]).toMatchObject({ reason: { code: 'WRITE_FAILED' } })
     expect(await home.changeTask({
       titan: 'a',
       task: 'task',
@@ -2125,12 +2088,6 @@ test.each([
       ],
     })
     await previous.close()
-    rmSync(join(
-      path,
-      'titans',
-      'a',
-      'snapshot.json',
-    ))
     let replayed = 0
     let observed: number | undefined
 
@@ -2350,10 +2307,6 @@ test(
       },
     ])
     await home.close()
-    rmSync(join(
-      dir,
-      'titans/a/snapshot.json',
-    ))
 
     home = store({ home: dir })
     expect(home.read({ titan: 'a' })?.tasks.get('task')?.state?.words).toEqual([
@@ -2398,136 +2351,5 @@ test(
       readOnly: true,
       accept: () => {},
     })).toThrow(expect.objectContaining({ code: 'LOG_CORRUPT' }))
-  },
-)
-
-test(
-  'a snapshot rewrites only the Titans that changed since their last snapshot',
-  async () => {
-    const dir = homeFolder()
-    const home = store({ home: dir })
-    await create({ home })
-    await home.createTitan({
-      titan: 'b',
-      facts: [
-        fact({
-          id: 'config-b',
-          t: 'config',
-          name: 'B',
-        }),
-      ],
-    })
-    await home.snapshot()
-    const snapshotInode = ({ titan }: { titan: string }) => statSync(join(
-      dir,
-      'titans',
-      titan,
-      'snapshot.json',
-    )).ino
-    const before = {
-      a: snapshotInode({ titan: 'a' }),
-      b: snapshotInode({ titan: 'b' }),
-    }
-    await home.changeTask({
-      titan: 'a',
-      task: 'task',
-      decide: () => [
-        fact({
-          id: 'only-a',
-          text: 'Only A changed',
-        }),
-      ],
-    })
-    await home.snapshot()
-    expect(snapshotInode({ titan: 'a' })).not.toBe(before.a)
-    expect(snapshotInode({ titan: 'b' })).toBe(before.b)
-    await home.close()
-  },
-)
-
-test(
-  'a saved state cache loads with the current or the earlier digest and not after its content changed',
-  async () => {
-    const dir = homeFolder()
-    const home = store({ home: dir })
-    await create({ home })
-    await home.close()
-    const path = join(
-      dir,
-      'titans/a/snapshot.json',
-    )
-    const saved = readFileSync(
-      path,
-      'utf8',
-    )
-
-    const reopenWith = async ({ snapshot }: { snapshot: unknown }) => {
-      writeFileSync(
-        path,
-        JSON.stringify(snapshot),
-      )
-      const replay = vi.fn(conversation)
-      const reopened = openFileStore({
-        home: dir,
-        reduceTitan: replay,
-        reduceTask: replay,
-      })
-      const title = reopened.read({ titan: 'a' })?.tasks.get('task')?.state?.title
-      await reopened.close()
-
-      return {
-        replayed: replay.mock.calls.map(([call]) => call.entry.id),
-        title,
-      }
-    }
-
-    const sortedKeys = ({ value }: { value: unknown }): unknown => {
-      if (Array.isArray(value)) {
-        return value.map(item => sortedKeys({ value: item }))
-      }
-
-      if (!value || typeof value !== 'object') {
-        return value
-      }
-
-      const fields = value as Record<string, unknown>
-
-      return Object.fromEntries(Object.keys(fields).sort()
-        .map(key => [
-          key,
-          sortedKeys({ value: fields[key] }),
-        ]))
-    }
-
-    const current = JSON.parse(saved)
-    const earlier = JSON.parse(saved)
-    earlier.state.digest = hash(
-      'sha256',
-      JSON.stringify(sortedKeys({
-        value: {
-          titan: earlier.titan,
-          tasks: earlier.tasks,
-          content: earlier.state.content,
-        },
-      })),
-    )
-    const edited = JSON.parse(saved)
-    edited.state.content.tasks.task.value.title = 'Edited by hand'
-
-    expect(await reopenWith({ snapshot: current })).toEqual({
-      replayed: [],
-      title: 'Task',
-    })
-    expect(await reopenWith({ snapshot: earlier })).toEqual({
-      replayed: [],
-      title: 'Task',
-    })
-    expect(await reopenWith({ snapshot: edited })).toEqual({
-      replayed: [
-        'config-a',
-        'create-task',
-      ],
-      title: 'Task',
-    })
   },
 )

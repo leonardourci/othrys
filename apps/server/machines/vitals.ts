@@ -1,5 +1,5 @@
 import { TitanError } from '#store/errors.ts'
-import type { HistoryPoint, MachineHistory, MachineReading, Space } from './model.ts'
+import { TAILNET_NAME, type Disk, type HistoryPoint, type MachineHistory, type MachineReading, type Space } from './model.ts'
 
 const ANSWER_MS = 3_000
 const HISTORY_MS = 10_000
@@ -34,12 +34,7 @@ const tooOld = ({ missing }: { missing: string }) => new TitanError({
   help: ['Install the newest othrys-vitals there'],
 })
 
-async function ask({
-  address,
-  path,
-  send,
-  timeoutMs = ANSWER_MS,
-}: {
+interface Question {
   address: string
   path: string
   send?: {
@@ -47,7 +42,14 @@ async function ask({
     body: object
   }
   timeoutMs?: number
-}): Promise<Fields> {
+}
+
+async function askAt({
+  address,
+  path,
+  send,
+  timeoutMs = ANSWER_MS,
+}: Question): Promise<Fields> {
   let response: Response
   let answer: unknown
 
@@ -100,6 +102,56 @@ async function ask({
   })
 }
 
+const answersAt = new Map<string, string>()
+
+function otherSchemeOnTailscale({ address }: { address: string }): string | undefined {
+  const url = new URL(address)
+
+  if (!url.hostname.endsWith(TAILNET_NAME)) {
+    return undefined
+  }
+
+  url.protocol = url.protocol === 'https:' ? 'http:' : 'https:'
+
+  return url.origin
+}
+
+const saidNothing = ({ error }: { error: unknown }) => error instanceof TitanError
+  && error.code === 'MACHINE_UNREACHABLE' && (error.cause as Error | undefined)?.name !== 'TimeoutError'
+
+async function ask({
+  address,
+  ...question
+}: Question): Promise<Fields> {
+  const last = answersAt.get(address) ?? address
+
+  try {
+    return await askAt({
+      address: last,
+      ...question,
+    })
+  } catch (error) {
+    const other = otherSchemeOnTailscale({ address: last })
+
+    if (!other || !saidNothing({ error })) {
+      throw error
+    }
+
+    const answer = await askAt({
+      address: other,
+      ...question,
+    }).catch(() => {
+      throw error
+    })
+    answersAt.set(
+      address,
+      other,
+    )
+
+    return answer
+  }
+}
+
 function spaceOf({ value }: { value: unknown }): Space | null {
   const fields = fieldsOf({ value })
   const totalBytes = numberOf({ value: fields.totalBytes })
@@ -108,6 +160,15 @@ function spaceOf({ value }: { value: unknown }): Space | null {
   return totalBytes === null || usedBytes === null ? null : {
     totalBytes,
     usedBytes,
+  }
+}
+
+function diskOf({ value }: { value: unknown }): Disk | null {
+  const space = spaceOf({ value })
+
+  return space && {
+    ...space,
+    nearlyFullSince: textOf({ value: fieldsOf({ value }).nearlyFullSince }),
   }
 }
 
@@ -151,7 +212,7 @@ export async function askNow({ address }: { address: string }): Promise<MachineR
       hotSince: textOf({ value: heat.hotSince }),
     },
     memory: spaceOf({ value: answer.memory }),
-    disk: spaceOf({ value: answer.disk }),
+    disk: diskOf({ value: answer.disk }),
   }
 }
 

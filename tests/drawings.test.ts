@@ -1,3 +1,5 @@
+// Runs for: apps/server/drawings, apps/web/src/drawings
+// Holds: a page shown again becomes the next version of a drawing and every version keeps its address, an address opens one version and never holds the token, one press on a task in Titan's message opens it with its drawing on a computer and a phone while the drawing is news, notes on a drawing go with one Send and wake its worker, and a drawing cannot reach Othrys.
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -92,6 +94,44 @@ test(
         stateFile,
         'utf8',
       ).includes('drawing: Limits of an account, version 2'),
+    })
+  },
+)
+
+test(
+  'the Oracle still finds a task after its page was shown again',
+  async () => {
+    fakeLavish()
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'shown-twice' })
+    const { id } = await titan.task({ key: 'shown-twice' })
+    const {
+      page: file,
+      draw,
+    } = pageIn({ folder: 'shown-twice' })
+
+    for (const body of [
+      '<h1>A or B</h1>',
+      '<h1>B</h1>',
+    ]) {
+      draw({ body })
+      await titan.as({ session: worker }).run({
+        args: [
+          'drawing',
+          '--page',
+          file,
+        ],
+      })
+    }
+
+    const page = await titan.page()
+    onTestFinished(() => page.close())
+    expect(await page.send({
+      name: 'oracle',
+      args: ['shown-twice'],
+    })).toMatchObject({
+      type: 'receipt',
+      hits: [{ card: id }],
     })
   },
 )

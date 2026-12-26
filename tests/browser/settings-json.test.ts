@@ -1,5 +1,9 @@
+// Runs for: apps/server/settings, apps/web/src/settings
+// Holds: the JSON view marks a changed line with its old value, undoes and redoes with the keyboard, keeps unsaved text while another view shows, saves nothing with a mistake and marks it; an edit on disk shows at once and never replaces unsaved text.
+import { cpSync, renameSync } from 'node:fs'
 import type { Page } from 'playwright-core'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
+import { settingsPath } from '#settings/file.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
 import { openTitan } from './page.ts'
@@ -193,5 +197,90 @@ test(
       text: 'Everything is saved',
     })
     expect(await field.inputValue()).toContain('"fontSize": 15')
+  },
+)
+
+test(
+  'an older settings.json put back over the file shows on an open page at once',
+  async () => {
+    const { field } = await openJson()
+    const backup = `${settingsPath()}.backup`
+    cpSync(
+      settingsPath(),
+      backup,
+      { preserveTimestamps: true },
+    )
+    editSettings({
+      change: ({ document }) => {
+        document.global.fontSize = 19
+      },
+    })
+    await until({
+      what: 'the edit in the field',
+      check: async () => (await field.inputValue()).includes('"fontSize": 19'),
+    })
+
+    renameSync(
+      backup,
+      settingsPath(),
+    )
+    await until({
+      what: 'the older file in the field',
+      check: async () => (await field.inputValue()).includes('"fontSize": 14'),
+    })
+  },
+)
+
+test(
+  'letters typed in the JSON view while a save runs stay, as a change not saved yet',
+  async () => {
+    const {
+      page,
+      field,
+      typeSize,
+    } = await openJson()
+    const held: (() => void)[] = []
+    await page.routeWebSocket(
+      /\/ws(\?|$)/,
+      socket => {
+        const server = socket.connectToServer()
+        socket.onMessage(message => {
+          const saves = String(message).includes('"settings-text"') && String(message).includes('"save"')
+
+          if (saves) {
+            held.push(() => server.send(message))
+          } else {
+            server.send(message)
+          }
+        })
+      },
+    )
+    await page.reload()
+    await page.getByRole(
+      'radio',
+      { name: 'JSON' },
+    ).click()
+    await until({
+      what: 'the saved text in the field again',
+      check: async () => (await field.inputValue()).includes('"fontSize": 14'),
+    })
+
+    await typeSize({ size: 16 })
+    await field.press('ControlOrMeta+s')
+    const release = await until({
+      what: 'the save to go out',
+      check: () => held.shift(),
+    })
+    await typeSize({ size: 18 })
+    release()
+    await until({
+      what: 'the first change on disk',
+      check: () => savedSettings().global.fontSize === 16,
+    })
+    await page.getByText(
+      'was 16',
+      { exact: true },
+    ).waitFor()
+    expect(await field.inputValue()).toContain('"fontSize": 18')
   },
 )

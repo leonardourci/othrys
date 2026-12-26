@@ -16,7 +16,7 @@ import { contextNoteBlock, turnNotes, contextReportStatus, isUpdate, type Contex
 import { agentSettings, titanCandidate, runsDifferently, startsFromSummary, withAccount } from './agent-choice.ts'
 import { compactionContext } from './history.ts'
 import { heldInscribeCompact, INSCRIBE_ASK, inscribeAskId, inscribeCompactCommand, inscribeOutcome } from './inscribe-compact.ts'
-import { failTitanInput } from './received.ts'
+import { failTitanInput, untakenByTitan } from './received.ts'
 import { titanConfig } from './config.ts'
 import { titanDigest } from './digest.ts'
 import { memoryParts, titanMemory } from './digest-memory.ts'
@@ -403,6 +403,7 @@ export function createTitanTurns({
     return inscribeCompactCommand({ text }) && othrysRunsTitan && inscribeOutcome({
       state,
       message: id,
+      untaken: untakenByTitan({ live }),
     }).state === 'running'
   }
 
@@ -530,6 +531,7 @@ export function createTitanTurns({
       const outcome = inscribeOutcome({
         state: loadTitan({ titanId }).state,
         message: id,
+        untaken: untakenByTitan({ live }),
       })
 
       if (outcome.state === 'failed') {
@@ -1523,6 +1525,7 @@ export function createTitanTurns({
       }
 
       armWake()
+      messageQueue.releaseSoon()
     },
   })
 

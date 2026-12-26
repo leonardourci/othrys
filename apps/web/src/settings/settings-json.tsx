@@ -5,6 +5,7 @@ import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { matchesShortcut, REDO_LABEL, shortcutLabel, UNDO_LABEL } from '#web-shared/shortcuts.ts'
 import { receiveValue, useCachedList } from '#web-shared/cached-list.ts'
 import { useTouch } from '#web-shared/screen.ts'
+import { markUnfinished } from '#web-shared/unfinished.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { Keycap } from '#web-shared/ui/keycap.tsx'
 import { ErrorBanner } from '#web-shared/ui/status-message.tsx'
@@ -18,6 +19,14 @@ const NUMBER = 'block h-5 px-2.5 text-right data-changed:text-ink data-changed:s
 
 // KEEP: module state, so unsaved text outlives the view when the owner looks at Visual.
 let unsaved: string | undefined
+
+const keepUnsaved = ({ text }: { text?: string }) => {
+  unsaved = text
+  markUnfinished({
+    owner: SETTINGS_TEXT,
+    finished: text === undefined,
+  })
+}
 
 // KEEP: Chromium loses the first character when it redoes a text that ends in a line break, so the field has none.
 const withoutLastBreak = ({ answer }: { answer: unknown }) => {
@@ -140,7 +149,7 @@ export function SettingsJson({
   const dirty = saved !== undefined && typed !== saved.text
 
   const show = ({ next }: { next: SettingsText }) => {
-    unsaved = undefined
+    keepUnsaved({})
     setSaved(next)
     setTyped(next.text)
     setMistakes(next.mistakes)
@@ -251,7 +260,13 @@ export function SettingsJson({
           key: SETTINGS_TEXT,
           value: next,
         })
-        show({ next })
+
+        if (field.current && field.current.value !== typed) {
+          unsaved = field.current.value
+          setSaved(next)
+        } else {
+          show({ next })
+        }
       }
     } catch (failure) {
       const {
@@ -393,7 +408,7 @@ export function SettingsJson({
               autoCorrect="off"
               onChange={event => {
                 const { value } = event.currentTarget
-                unsaved = value === saved?.text ? undefined : value
+                keepUnsaved({ text: value === saved?.text ? undefined : value })
                 setTyped(value)
                 setMistakes([])
                 setError('')

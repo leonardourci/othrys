@@ -1,5 +1,5 @@
 import { withDeviceTimes } from '#web-shared/time.ts'
-import { projectPause, runBlocker, titanWaitsForAccount, workerWaitsForAccount } from '#pauses/gate.ts'
+import { projectPause, runBlocker, stoppedByLimit, titanWaitsForAccount, workerWaitsForAccount } from '#pauses/gate.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { TitanState } from '#core/model.ts'
 import type { Card } from '#tasks/model.ts'
@@ -69,10 +69,18 @@ export function observedStatus({
     }
   }
 
-  const pause = state && runBlocker({
+  const blocker = state && runBlocker({
     state,
     card,
   })
+  const liftedByTry = state && !blocker ? runBlocker({
+    state: {
+      ...state,
+      accountTries: undefined,
+    },
+    card,
+  }) : undefined
+  const pause = blocker ?? liftedByTry
 
   const activity = card?.sessionActivity ?? card?.activity
   const active = activity === 'working'
@@ -80,7 +88,9 @@ export function observedStatus({
     ? workerWaitsForAccount({ card })
     : state && titanWaitsForAccount({ state })
 
-  if (pause && (!pause.account || waitsForAccount && !active)) {
+  const stopped = stoppedByLimit({ card }) || !active
+
+  if (pause && (!pause.account || liftedByTry || waitsForAccount && stopped)) {
     const reason = withDeviceTimes({ text: pause.reason })
     let paused = 'this task is paused'
 
@@ -95,12 +105,14 @@ export function observedStatus({
       paused = `${card.project} is paused`
     }
 
+    const tryWords = liftedByTry ? 'trying it now' : 'trying again by itself'
+
     return {
       kind: 'paused',
       text: 'waiting',
       reason: paused,
       until: pause.until ? Date.parse(pause.until) : undefined,
-      details: pause.account ? `${reason} · trying again every few minutes` : reason,
+      details: pause.account ? `${reason} · ${tryWords}` : reason,
     }
   }
 

@@ -66,15 +66,9 @@ importers:
       '@vitejs/plugin-react':
         specifier: ^6.1.2
         version: 6.1.2(vite@8.3.4(@types/node@22.20.5)(jiti@2.7.0)(yaml@2.9.1))
-      chrome-devtools-axi:
-        specifier: 0.1.35
-        version: 0.1.35(zod@4.6.7)
-      chrome-devtools-mcp:
-        specifier: 1.13.0
-        version: 1.13.0
       deslop:
-        specifier: https://github.com/leonardourci/deslop/releases/download/v0.7.0/deslop.tgz
-        version: https://github.com/leonardourci/deslop/releases/download/v0.7.0/deslop.tgz
+        specifier: https://github.com/leonardourci/deslop/releases/download/v0.7.1/deslop.tgz
+        version: https://github.com/leonardourci/deslop/releases/download/v0.7.1/deslop.tgz
       electron:
         specifier: 45.6.1
         version: 45.6.1
@@ -976,9 +970,6 @@ packages:
     peerDependencies:
       vite: ^5.2.0 || ^6 || ^7 || ^8
 
-  '@toon-format/toon@2.3.1':
-    resolution: {integrity: sha512-sWqEMeAJGMda9qRrfPKrX3C4c33CO9SJuvJzzrcBEn5sbDB+k6pSLkDsfN0rVnLQwR97MV3sDgVbcxQNsq8xVw==}
-
   '@tybys/wasm-util@0.10.5':
     resolution: {integrity: sha512-dOGOPxlaNV+G046mZzN+9C0dAcQZeSKcXiVaM0TYy/LM4ttTmgSBDxYfovcYI8Em3+eAbiAYpvWLOv8+ZVRJKA==}
 
@@ -1245,10 +1236,6 @@ packages:
     resolution: {integrity: sha512-+q/t7Ekv1EDY2l6Gda6LLiX14rU9TV20Wa3ofeQmwPFZbOMo9DXrLbOjFaaclkXKWidIaopwAObQDqwWtGUjqg==}
     engines: {node: '>= 4.0.0'}
 
-  axi-sdk-js@0.1.13:
-    resolution: {integrity: sha512-Ygh8qUN5kdwQ3ASw+BNzCKYpy5QYi18vfcEpqEOQOSrcyh6i4wChrPMtvVW0/3Sqho3xPH3CuFkP0QUma5oxxA==}
-    engines: {node: '>=20'}
-
   balanced-match@1.0.2:
     resolution: {integrity: sha512-3oSeUO0TMV67hN1AmbXsK4yaqU7tjiHlbxRDZOpH0KW9+CeX4bRAaX0Anxt0tx2MrpRpWwQaPwIlISEJhYU5Pw==}
 
@@ -1317,24 +1304,6 @@ packages:
   chownr@3.0.0:
     resolution: {integrity: sha512-+IxzY9BZOQd/XuYPRmrvEVjF/nqj5kgT4kEq7VofrDoM1MxoRjEWkrCC3EtLi59TVawxTAn+orJwFQcrqEN1+g==}
     engines: {node: '>=18'}
-
-  chrome-devtools-axi@0.1.35:
-    resolution: {integrity: sha512-qeISz6zXNjlY0WxS8CyeL1+D9uLwnWWj37JNblYaSkORN3tY+Dgf6DqSgZa9MQQOpHjo0xu0CDW/tRCsnxmIqg==}
-    engines: {node: '>=20'}
-    hasBin: true
-
-  chrome-devtools-mcp@1.13.0:
-    resolution: {integrity: sha512-Yf4qhS0+2oo7c+gOySMDHQt4ZL/yKXG2Mxxzjk0gcArINtcQ3tLiQVzAW6g2nsyQzAGhkcLwWWBAtlx3Bg+Spg==}
-    engines: {node: ^20.19.0 || ^22.12.0 || >=23}
-    hasBin: true
-    peerDependencies:
-      '@blackwell-systems/gcf': ^2.2.2
-      '@toon-format/toon': ^4.1.0
-    peerDependenciesMeta:
-      '@blackwell-systems/gcf':
-        optional: true
-      '@toon-format/toon':
-        optional: true
 
   color-convert@0.5.3:
     resolution: {integrity: sha512-RwBeO/B/vZR3dfKL1ye/vx8MHZ40ugzpyfeVG5GsiuGnrlMWe2o8wxBbLCpw9CsxV+wHuzYlCiWnybrIA0ling==}
@@ -1412,9 +1381,9 @@ packages:
     resolution: {integrity: sha512-g7nH6P6dyDioJogAAGprGpCtVImJhpPk/roCzdb3fIh61/s/nPsfR6onyMwkCAR/OlC3yBC0lESvUoQEAssIrw==}
     engines: {node: '>= 0.8'}
 
-  deslop@https://github.com/leonardourci/deslop/releases/download/v0.7.0/deslop.tgz:
-    resolution: {integrity: sha512-YNS5GVo8EhEOCdNiQsGwo6B3fVMIrDIbMOE070Fh0LKbkIVix43tRGH9aJdAuAJI/TMKKWj/5r0qz8/chbbgaw==, tarball: https://github.com/leonardourci/deslop/releases/download/v0.7.0/deslop.tgz}
-    version: 0.7.0
+  deslop@https://github.com/leonardourci/deslop/releases/download/v0.7.1/deslop.tgz:
+    resolution: {integrity: sha512-wO8nyB0bSdIYmppdcOZRR16B1NLGFq+4cnBmiiXeKLv3vQO7idBo7lfgprywuteEtSAB015CfDaliQvC/pk3ZA==, tarball: https://github.com/leonardourci/deslop/releases/download/v0.7.1/deslop.tgz}
+    version: 0.7.1
     engines: {node: '>=22.18'}
     hasBin: true
 
@@ -3664,8 +3633,6 @@ snapshots:
       tailwindcss: 4.3.3
       vite: 8.3.4(@types/node@22.20.5)(jiti@2.7.0)(yaml@2.9.1)
 
-  '@toon-format/toon@2.3.1': {}
-
   '@tybys/wasm-util@0.10.5':
     dependencies:
       tslib: 2.9.1
@@ -3982,10 +3949,6 @@ snapshots:
 
   at-least-node@1.0.0: {}
 
-  axi-sdk-js@0.1.13:
-    dependencies:
-      '@toon-format/toon': 2.3.1
-
   balanced-match@1.0.2: {}
 
   balanced-match@4.0.4: {}
@@ -4064,18 +4027,6 @@ snapshots:
 
   chownr@3.0.0: {}
 
-  chrome-devtools-axi@0.1.35(zod@4.6.7):
-    dependencies:
-      '@modelcontextprotocol/sdk': 1.32.1(zod@4.6.7)
-      '@toon-format/toon': 2.3.1
-      axi-sdk-js: 0.1.13
-    transitivePeerDependencies:
-      - '@cfworker/json-schema'
-      - supports-color
-      - zod
-
-  chrome-devtools-mcp@1.13.0: {}
-
   color-convert@0.5.3:
     optional: true
 
@@ -4133,7 +4084,7 @@ snapshots:
 
   depd@2.0.0: {}
 
-  deslop@https://github.com/leonardourci/deslop/releases/download/v0.7.0/deslop.tgz:
+  deslop@https://github.com/leonardourci/deslop/releases/download/v0.7.1/deslop.tgz:
     dependencies:
       '@eslint/eslintrc': 3.3.7
       '@eslint/js': 10.0.1(eslint@10.15.0(jiti@2.7.0))

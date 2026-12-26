@@ -1,3 +1,4 @@
+// Runs for: apps/server/runner, apps/server/settings
 import { connect, createServer, type AddressInfo } from 'node:net'
 import { expect, test } from 'vitest'
 import { listenForRunners } from '#runner/hub.ts'

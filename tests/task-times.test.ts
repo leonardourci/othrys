@@ -1,3 +1,4 @@
+// Runs for: apps/server/tasks
 import { appendFileSync, chmodSync, existsSync, readdirSync, readFileSync, rmSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
@@ -462,10 +463,6 @@ test(
         })
 
         for (const cache of [
-          join(
-            titanDir,
-            'snapshot.json',
-          ),
           join(
             titanDir,
             'state.json',

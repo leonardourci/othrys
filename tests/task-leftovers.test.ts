@@ -1,3 +1,5 @@
+// Runs for: apps/server/tasks, apps/server/projects
+// Holds: what `othrys clean` lists for a closed task: caches, Python environments, pushed clones, the entries of its temp folder and the packages of its kept copy, why each checkout with work of its own, linked file, phone release or folder in use stays, and that the cleanup deletes exactly what the list let go, except a clone whose commits its remote no longer has or whose remote does not answer. The copy of a closed task is saved, checked and removed, its card's command brings the work back, a copy that changes during its save or whose save cannot be read back stays, and a server killed in between leaves the copy or the save. Files Git ignores and new files too big for it wait in the task's private `from-copy` folder, old links into a removed copy still open, and a copy that goes back to the pool keeps only what the project folder has too.
 import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'

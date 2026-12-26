@@ -33,6 +33,9 @@ export function keysWhere<Value>({
   }))
 }
 
+const shallowCopy = ({ value }: { value: object }): object =>
+  Array.isArray(value) ? value.slice() : { ...value }
+
 // Reducers write plain JSON trees. Copy a branch only when its value changes, retaining all untouched branches.
 export function draft<T extends object>({
   state,
@@ -56,7 +59,7 @@ export function draft<T extends object>({
 
   const writable = ({ branch }: { branch: Branch }): object => {
     if (!branch.copy) {
-      branch.copy = Array.isArray(branch.value) ? branch.value.slice() : { ...branch.value }
+      branch.copy = shallowCopy({ value: branch.value })
 
       if (branch.parent) {
         writable({ branch: branch.parent })
@@ -199,29 +202,48 @@ export function draft<T extends object>({
     return branch.proxy
   }
 
-  const finish = ({ value }: { value: unknown }): unknown => {
+  const finish = ({
+    value,
+    insideNewObject = false,
+  }: {
+    value: unknown
+    insideNewObject?: boolean
+  }): unknown => {
     if (!value || typeof value !== 'object' || mutable.has(value)) {
       return value
     }
 
     const branch = proxies.get(value) ?? branches.get(value)
+    const unchanged = branch ? !branch.copy : !insideNewObject && !inserted.has(value)
 
-    if (branch ? !branch.copy : !inserted.has(value)) {
+    if (unchanged) {
       return branch?.value ?? value
     }
 
-    const result = branch?.copy ?? value
+    let result = branch?.copy ?? value
 
     for (const key of Object.keys(result)) {
+      const child: unknown = Reflect.get(
+        result,
+        key,
+      )
+      const finished = finish({
+        value: child,
+        insideNewObject: !branch,
+      })
+
+      if (finished === child) {
+        continue
+      }
+
+      if (result === value) {
+        result = shallowCopy({ value })
+      }
+
       Reflect.set(
         result,
         key,
-        finish({
-          value: Reflect.get(
-            result,
-            key,
-          ),
-        }),
+        finished,
       )
     }
 

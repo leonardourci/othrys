@@ -1,7 +1,8 @@
 use crate::{
-    history,
+    disk, history,
     home::Home,
     name::{names, Names},
+    own_use::OwnUse,
     sample::{Battery, CoreTimes, HeatSignal, HeatState, Sample},
 };
 use chrono::{DateTime, SubsecRound, Utc};
@@ -22,8 +23,10 @@ pub struct Reading {
     pub cores: Cores,
     pub heat: HeatNow,
     pub memory: Option<Space>,
-    pub disk: Option<Space>,
+    pub disk: Option<DiskNow>,
     pub battery: Option<Battery>,
+    #[serde(rename = "self")]
+    pub own_use: Option<OwnUse>,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -58,6 +61,14 @@ pub struct HeatNow {
     pub hot_since: Option<DateTime<Utc>>,
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiskNow {
+    #[serde(flatten)]
+    pub space: Space,
+    pub nearly_full_since: Option<DateTime<Utc>>,
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Space {
@@ -84,8 +95,9 @@ impl Reading {
                 heat,
             },
             memory: memory(),
-            disk: home_disk(),
+            disk: home_disk().map(|space| DiskNow::of(home, at, space)),
             battery: samples.last().and_then(|sample| sample.battery),
+            own_use: None,
         }
     }
 }
@@ -212,10 +224,14 @@ impl fmt::Display for Reading {
             writeln!(out, "Memory   {}", memory.in_use(1024))?;
         }
         if let Some(disk) = &self.disk {
-            writeln!(out, "Disk     {}", disk.in_use(1000))?;
+            let warning = disk.nearly_full_since.map_or("", |_| ", nearly full");
+            writeln!(out, "Disk     {}{warning}", disk.space.in_use(1000))?;
         }
         if let Some(battery) = &self.battery {
             writeln!(out, "Battery  {battery}")?;
+        }
+        if let Some(own_use) = &self.own_use {
+            writeln!(out, "Vitals   {own_use}")?;
         }
         Ok(())
     }
@@ -233,6 +249,15 @@ impl fmt::Display for Heat {
             (Some(celsius), None) => write!(out, "{celsius:.0} °C"),
             (None, Some(state)) => write!(out, "{state}"),
             (None, None) => write!(out, "not available"),
+        }
+    }
+}
+
+impl DiskNow {
+    pub fn of(home: &Home, at: DateTime<Utc>, space: Space) -> Self {
+        Self {
+            space,
+            nearly_full_since: disk::nearly_full_since(home, at, space),
         }
     }
 }

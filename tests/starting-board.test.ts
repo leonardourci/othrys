@@ -1,10 +1,8 @@
+// Runs for: apps/server/core, apps/web/src/app, apps/web/src/connection, apps/web/src/poleis/polis-bar.tsx, apps/web/src/poleis/polis-last-titan.ts, apps/web/src/poleis/polis-looks.tsx, apps/web/src/titan
 import { connect } from 'node:net'
 import { once } from 'node:events'
 import { listenWhileStarting } from '#core/startup/http.ts'
 import * as savedPages from '#core/startup/saved-page.ts'
-import { rmSync } from 'node:fs'
-import { join } from 'node:path'
-import { titanDir } from '#core/home-migration.ts'
 import type { ThreadPage } from '#titan/transcripts-read.ts'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { closeNativeHomes, nativeHome } from '#core/native-home.ts'
@@ -48,14 +46,11 @@ beforeAll(async () => {
   app = await startOthrys()
 })
 
-test.each([
-  { source: 'snapshot' },
-  { source: 'state files' },
-])(
-  'HTTP serves the saved board from $source read-only while native recovery is still starting',
-  async ({ source }) => {
+test(
+  'HTTP serves the saved board read-only while native recovery is still starting',
+  async () => {
     const titan = await app.titan()
-    const project = source === 'snapshot' ? 'saved-snapshot' : 'saved-state-files'
+    const project = 'saved-board'
     await createProject({
       titan,
       landing: 'branch',
@@ -83,16 +78,6 @@ test.each([
     })
     const port = app.port()
     await app.stop()
-
-    if (source === 'state files') {
-      rmSync(
-        join(
-          titanDir({ titanId: titan.id }),
-          'snapshot.json',
-        ),
-        { force: true },
-      )
-    }
 
     let release = () => {}
     gate.wait = new Promise<void>(resolve => {

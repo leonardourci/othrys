@@ -1,3 +1,4 @@
+// Runs for: apps/server/tasks, apps/server/upgrade, apps/server/workers
 import { taskChildren } from '#core/task-runtime.ts'
 import { processStart } from '#core/server-state.ts'
 import { once } from 'node:events'
@@ -323,7 +324,16 @@ test(
     })
     await until({
       what: 'neither source Titan retains the moved task',
-      check: () => !othrys.home().scopes[source.id] && !othrys.home().scopes[target.id],
+      check: async () => {
+        const { titans } = await final.owner({
+          args: [
+            'titan',
+            'list',
+          ],
+        }) as { titans: { id: string }[] }
+
+        return titans.every(({ id }) => id !== source.id && id !== target.id)
+      },
     })
     expect((await final.owner({
       args: [

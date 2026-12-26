@@ -1,3 +1,4 @@
+// Runs for: apps/server/chat, apps/server/titan, apps/web/src/chat
 import { expect, test } from 'vitest'
 import { emptyTitan } from '#core/reducer.ts'
 import type { TitanState } from '#core/model.ts'

@@ -1,7 +1,8 @@
-import { readFileSync, realpathSync } from 'node:fs'
-import { basename, dirname, extname, join } from 'node:path'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { basename, dirname, extname, join, relative, sep } from 'node:path'
 import { titanIds } from '#core/home-migration.ts'
 import { loadTitan } from '#core/store.ts'
+import { drawingFile } from '#drawings/files.ts'
 import { DEFAULT_POLIS } from '#memory/owner-polis.ts'
 import { poleisOfProject } from '#poleis/poleis.service.ts'
 import { projectFolderName } from '#projects/folder-name.ts'
@@ -10,8 +11,9 @@ import { TitanError } from '#store/errors.ts'
 import { finishLoadingAsync, LOADING_YIELD_MS } from '#store/loading.ts'
 import { within } from '#store/paths.ts'
 import { othrysHome, replaceFile } from '#store/storage.ts'
+import { indexedTaskFolder, indexedTaskOwner } from '#store/task-index.ts'
 import type { Card } from '#tasks/model.ts'
-import { documentFileSteps, DOCUMENTS, EXTENSIONS, type DocumentFile } from './files.ts'
+import { documentFileSteps, DOCUMENTS, EXTENSIONS, titleOf, type DocumentFile } from './files.ts'
 import { documentsDir } from './folder.ts'
 import { searchSteps, type Found } from './search.ts'
 
@@ -24,13 +26,22 @@ export interface DocumentEntry extends Partial<Found> {
   title: string
   titan?: string
   project?: string
+  task?: string
   date: string
+  drawing?: {
+    titan: string
+    task: string
+    name: string
+  }
 }
 
-interface Listed extends DocumentEntry {
+interface Filed extends DocumentEntry {
   key: string
-  titanName?: string
   changed: number
+}
+
+interface Listed extends Filed {
+  titanName?: string
   poleis: string[]
 }
 
@@ -111,14 +122,99 @@ const isListed = ({
 
 const namesNobody = ({ head }: DocumentFile) => !head.titan && !head.project
 
+const dayOf = ({ time }: { time: number }) => new Date(time).toISOString()
+  .slice(
+    0,
+    10,
+  )
+
+function* drawingSteps(): Generator<void, Filed[]> {
+  const home = othrysHome()
+  const found: Filed[] = []
+
+  for (const titan of titanIds()) {
+    for (const card of Object.values(loadTitan({ titanId: titan }).state.cards)) {
+      for (const {
+        name,
+        title,
+        versions,
+      } of card.drawings ?? []) {
+        const {
+          digest,
+          at,
+        } = versions.at(-1)!
+        const path = drawingFile({
+          home,
+          place: {
+            titan,
+            task: card.id,
+            name,
+            digest,
+          },
+        })
+
+        if (!existsSync(path)) {
+          continue
+        }
+
+        const changed = Date.parse(at)
+        found.push({
+          file: relative(
+            home,
+            path,
+          ).split(sep)
+            .join('/'),
+          key: digest,
+          title,
+          titan,
+          project: card.project ?? undefined,
+          task: card.title,
+          date: dayOf({ time: changed }),
+          changed,
+          drawing: {
+            titan,
+            task: card.id,
+            name,
+          },
+        })
+      }
+
+      yield
+    }
+  }
+
+  return found
+}
+
 function* listedSteps(): Generator<void, Listed[]> {
-  const all = yield* documentFileSteps()
-  const files = all.filter(isListed)
+  const files = (yield* documentFileSteps()).filter(isListed)
   const needsNaming = files.some(namesNobody)
   const naming = needsNaming ? yield* titansNamingDocuments() : undefined
+  const documents = files.map((entry): Filed => {
+    const {
+      file,
+      key,
+      changed,
+      head,
+    } = entry
+
+    return {
+      file,
+      key,
+      title: head.title ?? basename(file),
+      titan: namesNobody(entry) ? naming?.get(file) : head.titan,
+      project: head.project,
+      date: head.date ?? dayOf({ time: changed }),
+      changed,
+    }
+  })
+  const all = [
+    ...documents,
+    ...yield* drawingSteps(),
+  ]
   const { document } = readSettingsFile()
   const poleis = Object.keys(document.poleis ?? {})
-  const projects = [...new Set(files.flatMap(({ head }) => head.project ?? []))]
+  const projects = [...new Set(all.flatMap(({ project }) => project ?? []))]
   const ofProjects = new Map(projects.map(project => [
     project,
     poleisOfNamedProject({
@@ -127,35 +223,22 @@ function* listedSteps(): Generator<void, Listed[]> {
     }),
   ]))
 
-  return files.map(entry => {
+  return all.map(entry => {
     const {
-      file,
-      key,
-      changed,
-      head,
+      titan,
+      project,
     } = entry
-    const titan = namesNobody(entry) ? naming?.get(file) : head.titan
     const named = titan ? settingsOfTitan({
       document,
       titan,
     }) : undefined
     const ofTitan = named && (named.polis ?? DEFAULT_POLIS)
-    const ofProject = head.project ? ofProjects.get(head.project) ?? [] : []
+    const ofProject = project ? ofProjects.get(project) ?? [] : []
     const belongs = ofTitan ? [ofTitan] : ofProject
 
     return {
-      file,
-      key,
-      title: head.title ?? basename(file),
-      titan,
+      ...entry,
       titanName: named?.name ?? titan,
-      project: head.project,
-      date: head.date ?? new Date(changed).toISOString()
-        .slice(
-          0,
-          10,
-        ),
-      changed,
       poleis: belongs.filter(polis => poleis.includes(polis)),
     }
   })
@@ -201,7 +284,9 @@ export async function listDocuments({
       title,
       titan,
       project,
+      task,
       date,
+      drawing,
       titleRanges,
       excerpt,
     }) => ({
@@ -209,7 +294,9 @@ export async function listDocuments({
       title,
       titan,
       project,
+      task,
       date,
+      drawing,
       titleRanges,
       excerpt,
     })),
@@ -250,23 +337,68 @@ function isInside({
   }
 }
 
-function documentPath({ file }: { file: string }): string {
-  const parts = file.slice(DOCUMENTS.length).split('/')
-  const isPlain = parts.every(part => part && !part.startsWith('.') && !/[\\\0]/.test(part))
+const TASK_DOCUMENT = /^tasks\/([^/]+)\/(documents\/.+)$/
 
-  const root = documentsDir({ home: othrysHome() })
-  const path = join(
+export const isDocumentFile = ({ file }: { file: string }) =>
+  file.startsWith(DOCUMENTS) || TASK_DOCUMENT.test(file)
+
+export interface OpenedDocument {
+  file: string
+  titanId: string
+}
+
+function ownTaskFolder({
+  task,
+  titanId,
+}: {
+  task: string
+  titanId: string
+}): string | undefined {
+  const placed = {
+    home: othrysHome(),
+    task,
+  }
+
+  return indexedTaskOwner(placed) === titanId ? indexedTaskFolder(placed) : undefined
+}
+
+function findDocument({
+  file,
+  titanId,
+}: OpenedDocument): string | undefined {
+  const [
+    , task,
+    inTask,
+  ] = TASK_DOCUMENT.exec(file) ?? []
+  const parts = (inTask ?? file).slice(DOCUMENTS.length).split('/')
+  const isPlain = parts.every(part => part && !part.startsWith('.') && !/[\\\0]/.test(part))
+  const home = task ? ownTaskFolder({
+    task,
+    titanId,
+  }) : othrysHome()
+  const root = home && documentsDir({ home })
+  const path = root && join(
     root,
     ...parts,
   )
-  const isDocument = isPlain && EXTENSIONS.includes(extname(file)) && isInside({
+  const isDocument = path && isPlain && EXTENSIONS.includes(extname(file)) && isInside({
     root,
     path,
   })
+  const isOwnFolder = !task || (home && root && isInside({
+    root: home,
+    path: root,
+  }))
 
-  if (!isDocument) {
+  return isDocument && isOwnFolder ? path : undefined
+}
+
+export function documentPath({ ...opened }: OpenedDocument): string {
+  const path = findDocument(opened)
+
+  if (!path) {
     throw new TitanError({
-      message: `${file} is not a document`,
+      message: `${opened.file} is not a document`,
       code: 'VALIDATION_ERROR',
     })
   }
@@ -274,18 +406,21 @@ function documentPath({ file }: { file: string }): string {
   return path
 }
 
-export const readDocument = ({ file }: { file: string }) => readFileSync(
-  documentPath({ file }),
+export function documentTitle({ ...opened }: OpenedDocument): string | undefined {
+  const path = findDocument(opened)
+
+  return path && titleOf({ path })
+}
+
+export const readDocument = ({ ...opened }: OpenedDocument) => readFileSync(
+  documentPath(opened),
   'utf8',
 )
 
 export const saveDocument = ({
-  file,
   text,
-}: {
-  file: string
-  text: string
-}) => replaceFile({
-  path: documentPath({ file }),
+  ...opened
+}: OpenedDocument & { text: string }) => replaceFile({
+  path: documentPath(opened),
   text,
 })

@@ -30,6 +30,10 @@ export interface Space {
   usedBytes: number
 }
 
+export interface Disk extends Space {
+  nearlyFullSince: string | null
+}
+
 export interface MachineReading {
   version: string
   at: string
@@ -48,7 +52,7 @@ export interface MachineReading {
     hotSince: string | null
   }
   memory: Space | null
-  disk: Space | null
+  disk: Disk | null
 }
 
 export interface MachineProgram {
@@ -85,6 +89,15 @@ export const machinesIn = ({ settings }: { settings: MachinesSettings }): Machin
   })),
 ]
 
+export type RemoteStep = 'copy' | 'check' | 'start' | 'share'
+
+export interface RemoteInstall {
+  step?: RemoteStep
+  asksUser?: boolean
+  line?: string
+  problem?: string
+}
+
 export interface FoundMachine {
   name: string
   address: string
@@ -92,6 +105,7 @@ export interface FoundMachine {
   online: boolean
   added: boolean
   reading?: MachineReading
+  install?: RemoteInstall
 }
 
 export interface HistoryPoint {

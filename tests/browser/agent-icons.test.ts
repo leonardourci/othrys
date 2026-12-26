@@ -1,3 +1,4 @@
+// Runs for: apps/server/workers, apps/web/src/accounts, apps/web/src/agents, apps/web/src/chat, apps/web/src/settings
 import { beforeAll, expect, test } from 'vitest'
 import { startOthrys, type Othrys } from '../setup/othrys.ts'
 import { openTitan } from './page.ts'

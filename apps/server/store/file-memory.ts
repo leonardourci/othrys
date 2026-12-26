@@ -1,12 +1,10 @@
-import type { SnapshotReader } from './file-home.ts'
 import { finishLoading } from './loading.ts'
-import { startupFile, startupPhase } from '#diagnostics/startup.ts'
+import { startupFile } from '#diagnostics/startup.ts'
 import { hash } from 'node:crypto'
 import { join } from 'node:path'
 import { TitanError } from './errors.ts'
-import { readHomeFilesSteps, type FileLog, type TitanFiles } from './file-home.ts'
+import { readHomeFilesSteps, type FileLog, type SavedMemoryReader, type TitanFiles } from './file-home.ts'
 import { CHAT_KIND, STATE_KIND, plainJson, prepareLog, type LogEntry, type LogFact, type LogPosition } from './log.ts'
-import type { FileSnapshot } from './snapshot.ts'
 import { taskFolderIn } from './task-index.ts'
 
 export const STATE_CACHE_VERSION = 2
@@ -50,21 +48,6 @@ export type FileFold<Value> = ({
 export interface FileReducers<Titan, Task> {
   reduceTitan: FileFold<Titan>
   reduceTask: FileFold<Task>
-}
-
-interface CachedSegment<Value> {
-  value: Value
-  accepted: AcceptedFact[]
-  workerIdentity?: string
-}
-
-interface CachedMemory<Titan, Task> {
-  v: typeof STATE_CACHE_VERSION
-  content: {
-    titan: CachedSegment<Titan> & { worker: number }
-    tasks: Record<string, CachedSegment<Task>>
-  }
-  digest: string
 }
 
 function orderedJson({ value }: { value: unknown }): unknown {
@@ -324,145 +307,15 @@ export function applyFileFacts<Value>({
   }
 }
 
-const segmentCaches = new WeakMap<object, {
-  content: unknown
-  digest: string
-}>()
-
-function segmentDigest({ content }: { content: unknown }): string {
-  return hash(
-    'sha256',
-    JSON.stringify(content),
-  )
-}
-
-function cacheDigest({
-  snapshot,
-  segments,
-}: {
-  snapshot: Pick<FileSnapshot, 'titan' | 'tasks'>
-  segments: {
-    titan: string
-    tasks: Record<string, string>
-  }
-}): string {
-  return hash(
-    'sha256',
-    JSON.stringify({
-      titan: snapshot.titan,
-      tasks: snapshot.tasks,
-      segments,
-    }),
-  )
-}
-
-function currentCacheDigest({
-  snapshot,
-  content,
-}: {
-  snapshot: Pick<FileSnapshot, 'titan' | 'tasks'>
-  content: CachedMemory<unknown, unknown>['content']
-}): string {
-  return cacheDigest({
-    snapshot,
-    segments: {
-      titan: segmentDigest({ content: content.titan }),
-      tasks: Object.fromEntries(Object.entries(content.tasks).map(([
-        id,
-        segment,
-      ]) => [
-        id,
-        segmentDigest({ content: segment }),
-      ])),
-    },
-  })
-}
-
-function earlierCacheDigest({
-  snapshot,
-  content,
-}: {
-  snapshot: Pick<FileSnapshot, 'titan' | 'tasks'>
-  content: unknown
-}): string {
-  return digest({
-    value: {
-      titan: snapshot.titan,
-      tasks: snapshot.tasks,
-      content,
-    },
-  })
-}
-
-function savedDigestMatches({
-  snapshot,
-  content,
-  saved,
-}: {
-  snapshot: Pick<FileSnapshot, 'titan' | 'tasks'>
-  content: CachedMemory<unknown, unknown>['content']
-  saved: string | undefined
-}): boolean {
-  if (saved === currentCacheDigest({
-    snapshot,
-    content,
-  })) {
-    return true
-  }
-
-  return saved === earlierCacheDigest({
-    snapshot,
-    content,
-  })
-}
-
-function cachedSegment({ value }: { value: unknown }): boolean {
-  const segment = value as Partial<CachedSegment<unknown>> | null
-
-  return Boolean(segment && Object.hasOwn(
-    segment,
-    'value',
-  ) && (segment.workerIdentity === undefined || typeof segment.workerIdentity === 'string')
-    && Array.isArray(segment.accepted)
-    && segment.accepted.every(receipt => receipt && typeof receipt.id === 'string'
-      && Number.isSafeInteger(receipt.n) && receipt.n > 0 && typeof receipt.at === 'string'
-      && typeof receipt.digest === 'string'))
-}
-
-export function cachedMemory<Titan, Task>({
-  snapshot,
-}: {
-  snapshot: FileSnapshot
-}): CachedMemory<Titan, Task> | undefined {
-  const cache = snapshot.state as Partial<CachedMemory<Titan, Task>> | null
-
-  if (!cache || cache.v !== STATE_CACHE_VERSION || !cache.content
-    || !cachedSegment({ value: cache.content.titan })
-    || !Number.isSafeInteger(cache.content.titan.worker) || cache.content.titan.worker < 0
-    || !cache.content.tasks || typeof cache.content.tasks !== 'object' || Array.isArray(cache.content.tasks)
-    || !Object.values(cache.content.tasks).every(value => cachedSegment({ value }))
-    || !savedDigestMatches({
-      snapshot,
-      content: cache.content,
-      saved: cache.digest,
-    })) {
-    return undefined
-  }
-
-  return cache as CachedMemory<Titan, Task>
-}
-
 function* replayFileSteps<Value>({
   log,
   cached,
-  worker = 0,
   reduce,
   id,
   path,
 }: {
   log: FileLog
-  cached?: CachedSegment<Value>
-  worker?: number
+  cached?: FileSegment<Value>
   reduce: FileFold<Value>
   id: string
   path: string
@@ -479,15 +332,13 @@ function* replayFileSteps<Value>({
     path,
   })
   let replayed = 0
-  const accepted = cached && !log.fromStart ? new Map(cached.accepted.map(receipt => [
-    receipt.id,
-    receipt,
-  ])) : new Map()
-  let value = cached && !log.fromStart ? cached.value : undefined
-  let cursor: Pick<FileSegment<unknown>, 'worker' | 'workerIdentity'> = { worker: cached && !log.fromStart ? worker : 0 }
+  const start = cached && !log.fromStart ? cached : emptyFileSegment<Value>()
+  const accepted = new Map(start.accepted)
+  let { value } = start
+  let cursor: Pick<FileSegment<unknown>, 'worker' | 'workerIdentity'> = { worker: start.worker }
 
-  if (cached?.workerIdentity !== undefined && !log.fromStart) {
-    cursor.workerIdentity = cached.workerIdentity
+  if (start.workerIdentity !== undefined) {
+    cursor.workerIdentity = start.workerIdentity
   }
 
   try {
@@ -557,17 +408,15 @@ function* loadTitanMemorySteps<Titan, Task>({
   titan,
   files,
   reducers,
-  cache,
 }: {
   titan: string
   files: TitanFiles
   reducers: FileReducers<Titan, Task>
-  cache?: CachedMemory<Titan, Task>
 }): Generator<void, TitanMemory<Titan, Task>> {
+  const saved = files.saved as TitanMemory<Titan, Task> | undefined
   const loaded = yield* replayFileSteps({
     log: files.titan,
-    cached: cache?.content.titan,
-    worker: cache?.content.titan.worker,
+    cached: saved?.titan,
     reduce: reducers.reduceTitan,
     id: titan,
     path: join(
@@ -586,8 +435,7 @@ function* loadTitanMemorySteps<Titan, Task>({
       id,
       yield* replayFileSteps({
         log,
-        cached: cache?.content.tasks[id],
-        worker: files.snapshot?.tasks[id]?.worker,
+        cached: saved?.tasks.get(id),
         reduce: reducers.reduceTask,
         id,
         path: join(
@@ -611,42 +459,24 @@ function* loadTitanMemorySteps<Titan, Task>({
 export function* loadFileMemorySteps<Titan, Task>({
   home,
   reducers,
-  snapshotFromStateFiles,
+  readSavedMemory,
 }: {
   home: string
   reducers: FileReducers<Titan, Task>
-  snapshotFromStateFiles?: SnapshotReader
+  readSavedMemory?: SavedMemoryReader
 }): Generator<void, Map<string, TitanMemory<Titan, Task>>> {
-  const caches = new WeakMap<FileSnapshot, CachedMemory<Titan, Task>>()
   const files = yield* readHomeFilesSteps({
     home,
-    snapshotFromStateFiles,
-    checkSnapshot: ({ snapshot }) => {
-      const validated = startupPhase({ name: 'snapshot.validate' })
-      const cache = cachedMemory<Titan, Task>({ snapshot })
-      validated()
-
-      if (!cache) {
-        return false
-      }
-
-      caches.set(
-        snapshot,
-        cache,
-      )
-
-      return true
-    },
+    readSavedMemory,
     *checkMove({
       task,
       log,
       path,
-      snapshot,
+      saved,
     }) {
       const moved = yield* replayFileSteps({
         log,
-        cached: snapshot ? caches.get(snapshot)?.content.tasks[task] : undefined,
-        worker: snapshot?.tasks[task]?.worker,
+        cached: saved?.tasks.get(task) as FileSegment<Task> | undefined,
         reduce: reducers.reduceTask,
         id: task,
         path,
@@ -668,118 +498,11 @@ export function* loadFileMemorySteps<Titan, Task>({
         titan,
         files: located,
         reducers,
-        cache: located.snapshot ? caches.get(located.snapshot) : undefined,
       }),
     )
   }
 
   return memory
-}
-
-function segmentCache<Value>({
-  segment,
-  titan = false,
-}: {
-  segment: FileSegment<Value>
-  titan?: boolean
-}): {
-  content: unknown
-  digest: string
-} {
-  const known = segmentCaches.get(segment)
-
-  if (known) {
-    return known
-  }
-
-  const cached = {
-    value: segment.value,
-    accepted: [...segment.accepted.values()],
-    ...(segment.workerIdentity === undefined ? {} : { workerIdentity: segment.workerIdentity }),
-  }
-  const content = titan ? {
-    ...cached,
-    worker: segment.worker,
-  } : cached
-  const made = {
-    content,
-    digest: segmentDigest({ content }),
-  }
-  segmentCaches.set(
-    segment,
-    made,
-  )
-
-  return made
-}
-
-export function fileMemorySnapshot<Titan, Task>({
-  memory,
-  at,
-}: {
-  memory: TitanMemory<Titan, Task>
-  at: string
-}): FileSnapshot {
-  const tasks = [...memory.tasks].filter(([
-    , segment,
-  ]) => !segment.issue).map(([
-    id,
-    segment,
-  ]) => [
-    id,
-    segment,
-    segmentCache({ segment }),
-  ] as const)
-  const titan = segmentCache({
-    segment: memory.titan,
-    titan: true,
-  })
-  const content = {
-    titan: titan.content,
-    tasks: Object.fromEntries(tasks.map(([
-      id,
-      , cached,
-    ]) => [
-      id,
-      cached.content,
-    ])),
-  }
-  const positions = {
-    titan: memory.titan.position,
-    tasks: Object.fromEntries(tasks.map(([
-      id,
-      segment,
-    ]) => [
-      id,
-      {
-        task: segment.position,
-        worker: segment.worker,
-      },
-    ])),
-  }
-
-  return {
-    v: 1,
-    at,
-    ...positions,
-    state: {
-      v: STATE_CACHE_VERSION,
-      content,
-      digest: cacheDigest({
-        snapshot: positions,
-        segments: {
-          titan: titan.digest,
-          tasks: Object.fromEntries(tasks.map(([
-            id,
-            , cached,
-          ]) => [
-            id,
-            cached.digest,
-          ])),
-        },
-      }),
-    },
-  }
 }
 
 export function loadFileMemory<Titan, Task>({

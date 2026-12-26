@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useCovered } from '#web-shared/covered.tsx'
 import { TranscriptionError, download, failure, release as releaseLease, renew, transcribe, voiceStatus, warm } from './transcribe.ts'
 import { downloadProgress, isUsable, type VoiceStatus } from './voice-api.ts'
-import { markDictation } from './unfinished.ts'
+import { markUnfinished } from '#web-shared/unfinished.ts'
 
 export type VoicePhase =
   | 'idle' | 'opening' | 'recording' | 'paused' | 'stopping' | 'transcribing' | 'starting'
@@ -36,6 +36,9 @@ export const isVoiceBusy = ({ phase }: { phase: VoicePhase }) =>
 
 export const isCapturing = ({ phase }: { phase: VoicePhase }) => phase === 'recording' || phase === 'paused'
 
+const isFinishing = ({ phase }: { phase: VoicePhase }) =>
+  phase === 'stopping' || phase === 'transcribing' || phase === 'starting'
+
 export const canRetry = ({ phase }: { phase: VoicePhase }) => phase === 'unavailable' || phase === 'failed'
 
 const microphoneFailure = ({ error }: { error: unknown }): VoicePhase =>
@@ -56,6 +59,7 @@ type Recording = {
 export function useVoiceInput<Saved>({
   save,
   deliver,
+  notify,
 }: {
   save(): Saved
   deliver({
@@ -65,6 +69,7 @@ export function useVoiceInput<Saved>({
     text: string
     saved: Saved
   }): void
+  notify({ text }: { text: string }): void
 }) {
   const [
     phase,
@@ -73,6 +78,7 @@ export function useVoiceInput<Saved>({
   const phaseRef = useRef<VoicePhase>('idle')
   const [owner] = useState(() => ({}))
   const attempt = useRef(0)
+  const closed = useRef(false)
   const resumeAttempt = useRef(0)
   const recording = useRef<Recording | null>(null)
   const lease = useRef<{
@@ -100,10 +106,12 @@ export function useVoiceInput<Saved>({
   const latest = useRef({
     save,
     deliver,
+    notify,
   })
   latest.current = {
     save,
     deliver,
+    notify,
   }
 
   const move = useCallback(
@@ -111,13 +119,13 @@ export function useVoiceInput<Saved>({
       phaseRef.current = to
       setPhase(to)
 
-      if (to === 'idle' || isVoiceError({ phase: to })) {
+      if (closed.current || to === 'idle' || isVoiceError({ phase: to })) {
         activeVoiceInputs.delete(owner)
       } else {
         activeVoiceInputs.add(owner)
       }
 
-      markDictation({
+      markUnfinished({
         owner,
         finished: kept.current === null && !VOICE_RECORDING.includes(to),
       })
@@ -197,6 +205,14 @@ export function useVoiceInput<Saved>({
         }
       } catch (error) {
         if (id !== attempt.current) {
+          return
+        }
+
+        if (closed.current) {
+          kept.current = null
+          move({ to: 'idle' })
+          latest.current.notify({ text: 'Couldn’t transcribe the recording you closed.' })
+
           return
         }
 
@@ -552,18 +568,42 @@ export function useVoiceInput<Saved>({
   const covered = useCovered()
   useEffect(
     () => {
-      if (covered) {
+      if (!covered) {
+        return
+      }
+
+      if (isCapturing({ phase: phaseRef.current })) {
+        stop()
+      } else if (!kept.current && phaseRef.current !== 'stopping') {
         discard()
       }
     },
     [
       covered,
       discard,
+      stop,
     ],
   )
   useEffect(
-    () => discard,
-    [discard],
+    () => {
+      closed.current = false
+
+      return () => {
+        closed.current = true
+        activeVoiceInputs.delete(owner)
+
+        if (isCapturing({ phase: phaseRef.current })) {
+          stop()
+        } else if (!isFinishing({ phase: phaseRef.current })) {
+          discard()
+        }
+      }
+    },
+    [
+      discard,
+      owner,
+      stop,
+    ],
   )
 
   return {

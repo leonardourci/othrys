@@ -347,6 +347,36 @@ async function fetchCanary({
   return undefined
 }
 
+// A tag alone is no release: its workflow may still refuse it, and until it has published nothing can be downloaded.
+export async function isReleased({
+  tag,
+  signal,
+}: {
+  tag: string
+  signal?: AbortSignal
+}): Promise<boolean> {
+  const response = await fetch(
+    `https://github.com/${REPOSITORY}/releases/tag/${encodeURIComponent(tag)}`,
+    {
+      method: 'HEAD',
+      signal: AbortSignal.any([
+        AbortSignal.timeout(DOWNLOAD_MS),
+        ...signal ? [signal] : [],
+      ]),
+    },
+  )
+
+  if (response.status === 404) {
+    return false
+  }
+
+  if (!response.ok) {
+    throw new Error(`Could not see whether ${tag} is released: HTTP ${response.status}`)
+  }
+
+  return true
+}
+
 async function downloadStable({
   directory,
   tag,

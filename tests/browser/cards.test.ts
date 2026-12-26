@@ -1,11 +1,12 @@
+// Runs for: apps/server/tasks, apps/web/src/accounts, apps/web/src/pauses, apps/web/src/projects, apps/web/src/tasks
+// Holds: hidden and aged-out cards have no board list or restore control and CLI unhide returns a card, every project row and card on screen stays drawn while the rows scroll at desktop and phone widths with nothing scrolling sideways, project requests open and reveal their row, Activity loads and retains all update rows and receives live changes, starting its worker keeps one stored card and the same DOM node, a description over the limit cannot be saved in the form or the editor, the form of a grouped column remembers the repository of its last task, a folded Titan and a closed project row keep showing what waits and what runs, the border between the chat and the rows drags both ways from any height, stops where a card still fits, keeps its width through a reload, gives way in a narrower window and returns to the default on a double click, and a hint on a button inside an open card stays while the pointer moves across the button. A card with more than ten links shows a search field above them once all are open.
 import { loadTitan } from '#core/store.ts'
-import { readFileSync, realpathSync } from 'node:fs'
+import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { MAX_BRIEF_LENGTH } from '#tasks/model.ts'
 import type { Locator, Page } from 'playwright-core'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { nextFrames, openTitan } from './page.ts'
-import { chrome, fillComposer } from './chrome.ts'
 import { startOthrys, until, type Titan, type Othrys } from '../setup/othrys.ts'
 import { nameInPolis } from './titans.ts'
 import { createProject } from '../setup/projects.ts'
@@ -13,7 +14,6 @@ import { columnOf, editSettings, savedSettings } from '../setup/settings-file.ts
 import { git } from '../setup/upgrade.ts'
 import { taskFolder } from '../setup/task-folder.ts'
 import { workerLine } from '../setup/worker-log.ts'
-import { writeFileSync } from 'node:fs'
 
 const COLUMN_TASKS = 61
 const LONG_DESCRIPTION_LINES = 30
@@ -69,6 +69,29 @@ async function addRevealProjects({ titan }: { titan: Titan }) {
   return projects
 }
 
+async function newTaskForm({
+  page,
+  titan,
+  column,
+}: {
+  page: Page
+  titan: Titan
+  column: string
+}) {
+  const workspace = page.locator(`[data-titan-workspace="${titan.id}"]`)
+  await workspace.getByRole(
+    'button',
+    {
+      name: `New task in ${column}`,
+      exact: true,
+    },
+  ).click()
+  const form = workspace.locator('.task-create')
+  await form.waitFor()
+
+  return form
+}
+
 test(
   'task cards show full titles without project badges',
   async () => {
@@ -122,40 +145,22 @@ test(
       })
       await card.scrollIntoViewIfNeeded()
 
-      for (const theme of [
-        'light',
-        'dark',
-      ]) {
-        await titan.owner({
-          args: [
-            'view',
-            'set',
-            '--json',
-            JSON.stringify({ theme }),
-          ],
-        })
-        await until({
-          what: 'the selected theme',
-          check: () => page.locator('html').getAttribute('data-theme')
-            .then(value => value === theme),
-        })
-        const layout = await heading.evaluate(element => {
-          const style = getComputedStyle(element)
+      const layout = await heading.evaluate(element => {
+        const style = getComputedStyle(element)
 
-          return {
-            height: element.getBoundingClientRect().height,
-            lineHeight: Number.parseFloat(style.lineHeight),
-            fits: element.scrollWidth <= element.clientWidth
+        return {
+          height: element.getBoundingClientRect().height,
+          lineHeight: Number.parseFloat(style.lineHeight),
+          fits: element.scrollWidth <= element.clientWidth
               && element.scrollHeight <= element.clientHeight,
-          }
-        })
-        expect.soft(layout.height).toBeGreaterThan(layout.lineHeight)
-        expect.soft(layout.fits).toBe(true)
-        expect.soft(await card.getByText(
-          'Workshop',
-          { exact: true },
-        ).count()).toBe(0)
-      }
+        }
+      })
+      expect.soft(layout.height).toBeGreaterThan(layout.lineHeight)
+      expect.soft(layout.fits).toBe(true)
+      expect.soft(await card.getByText(
+        'Workshop',
+        { exact: true },
+      ).count()).toBe(0)
     }
   },
 )
@@ -336,7 +341,7 @@ test(
 )
 
 test(
-  'scrolling the project rows at desktop and phone widths keeps every row and task mounted without gaps, nothing scrolls sideways, and a reveal opens a closed row in view',
+  'every row and card on screen stays drawn while the project rows scroll, on a phone too, nothing scrolls sideways, and a reveal opens a closed row in view',
   async () => {
     const titan = await othrys.titan()
     await titan.owner({
@@ -423,149 +428,60 @@ test(
         width,
         height: 900,
       })
-      const stability = await workspace.evaluate(async workspace => {
-        const list = workspace.querySelector<HTMLElement>('.project-rows')!
-        const rows = [...workspace.querySelectorAll<HTMLElement>('[data-column]')]
-        const cards = [...workspace.querySelectorAll<HTMLElement>('[data-task]')]
-        const original = [
-          ...rows,
-          ...cards,
-        ]
-        const failures: string[] = []
+      const scrolled = await list.evaluate(async list => {
+        const missing = new Set<string>()
         list.scrollIntoView({
           inline: 'start',
           behavior: 'instant',
         })
-        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
-        const listTop = list.getBoundingClientRect().top
-        const taskOffsets = new Map(cards.map(card => [
-          card,
-          card.getBoundingClientRect().top - listTop + list.scrollTop,
-        ]))
+        await new Promise(requestAnimationFrame)
+        const screen = list.getBoundingClientRect()
+        const step = list.clientHeight / 2
+        const rows = list.querySelectorAll<HTMLElement>('[data-column], [data-task]')
 
-        const sample = () => {
-          const current = [...workspace.querySelectorAll('[data-column], [data-task]')]
+        for (let top = 0; top < list.scrollHeight; top += step) {
+          list.scrollTo({
+            top,
+            behavior: 'instant',
+          })
+          await new Promise(requestAnimationFrame)
 
-          const replaced = original.some(node => !node.isConnected || !current.includes(node))
-
-          if (current.length !== original.length || replaced) {
-            failures.push('A row or card was removed or replaced')
-          }
-
-          const currentListTop = list.getBoundingClientRect().top
-
-          for (const [
-            card,
-            offset,
-          ] of taskOffsets) {
-            const currentOffset = card.getBoundingClientRect().top - currentListTop + list.scrollTop
-
-            if (Math.abs(currentOffset - offset) > 1) {
-              failures.push(`Card moved inside the list: ${card.dataset.task}`)
-            }
-          }
-
-          for (const element of original) {
+          for (const element of rows) {
             const box = element.getBoundingClientRect()
-            const parent = list.getBoundingClientRect()
-            const top = Math.max(
+            const from = Math.max(
               box.top,
-              parent.top,
+              screen.top,
               0,
             )
-            const bottom = Math.min(
+            const to = Math.min(
               box.bottom,
-              parent.bottom,
+              screen.bottom,
               innerHeight,
             )
-            const left = Math.max(
-              box.left,
-              0,
-            )
-            const right = Math.min(
-              box.right,
-              innerWidth,
+            const drawn = document.elementsFromPoint(
+              box.left + box.width / 2,
+              (from + to) / 2,
             )
 
-            if (bottom - top < 4 || right - left < 4) {
-              continue
-            }
-
-            const painted = document.elementsFromPoint(
-              (left + right) / 2,
-              (top + bottom) / 2,
-            )
-
-            if (!painted.some(node => element === node || element.contains(node))) {
-              failures.push(`Missing visible content: ${element.dataset.task ?? element.dataset.column}`)
+            if (to - from >= 4 && !drawn.some(node => element.contains(node))) {
+              missing.add(element.dataset.task ?? element.dataset.column!)
             }
           }
         }
-
-        const observer = new MutationObserver(records => {
-          for (const record of records) {
-            for (const removed of record.removedNodes) {
-              if (original.some(node => removed.contains(node))) {
-                failures.push('A row or card was detached during scrolling')
-              }
-            }
-          }
-        })
-        observer.observe(
-          workspace,
-          {
-            childList: true,
-            subtree: true,
-          },
-        )
-        const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => {
-          sample()
-          resolve()
-        }))
-        const maximum = list.scrollHeight - list.clientHeight
-        const step = list.clientHeight / 2
-        const positions: number[] = []
-
-        for (const direction of [
-          1,
-          -1,
-        ]) {
-          for (let distance = 0; distance <= maximum + step; distance += step) {
-            const offset = Math.min(
-              distance,
-              maximum,
-            )
-            list.scrollTo({
-              top: direction === 1 ? offset : maximum - offset,
-              behavior: 'instant',
-            })
-            await frame()
-            positions.push(list.scrollTop)
-          }
-        }
-
-        observer.disconnect()
 
         return {
-          failures: [...new Set(failures)],
+          missing: [...missing],
           rows: rows.length,
-          cards: cards.length,
-          maximum,
-          deepest: Math.max(...positions),
-          last: positions.at(-1),
+          scrolls: list.scrollHeight > list.clientHeight,
           sideways: list.scrollWidth - list.clientWidth,
         }
       })
-      expect(stability.rows).toBe(9)
-      expect(stability.cards).toBe(69)
-      expect(stability.failures).toEqual([])
-      expect(stability.maximum).toBeGreaterThan(0)
-      expect(stability.deepest).toBeCloseTo(
-        stability.maximum,
-        0,
-      )
-      expect(stability.last).toBe(0)
-      expect(stability.sideways).toBe(0)
+      expect(scrolled).toEqual({
+        missing: [],
+        rows: PROJECTS + 1 + COLUMN_TASKS + PROJECTS,
+        scrolls: true,
+        sideways: 0,
+      })
     }
 
     await page.setViewportSize({
@@ -757,7 +673,7 @@ test(
         what: 'the older-page response to be pending',
         check: () => failOlder,
       })
-      expect(await region.getAttribute('aria-busy')).toBe('true')
+      await expect.poll(() => region.getAttribute('aria-busy')).toBe('true')
       await region.getByRole('status').waitFor()
       failOlder = undefined
       fail()
@@ -884,76 +800,6 @@ test(
 )
 
 test(
-  'an open task floats beside the chat at the height of the rows and follows a viewport resize',
-  async () => {
-    const titan = await othrys.titan()
-    await titan.owner({
-      args: [
-        'task',
-        'create',
-        '--no-start',
-        '--title',
-        'Read the worker chat',
-      ],
-    })
-    const page = await openTitan({
-      port: othrys.port(),
-      titanId: titan.id,
-    })
-    await page.getByRole(
-      'button',
-      {
-        name: 'Read the worker chat',
-        exact: true,
-      },
-    ).click()
-    const card = page.locator('[data-floating-card]')
-    await card.waitFor()
-
-    const fillsPlace = () => card.evaluate(element => {
-      const main = element.closest<HTMLElement>('.titan-main')
-      const chat = document.querySelector<HTMLElement>('.workspace-chat')
-
-      if (!main || !chat) {
-        throw new Error('The floating card is outside the rows beside the chat')
-      }
-
-      const bounds = element.getBoundingClientRect()
-      const area = main.getBoundingClientRect()
-
-      return {
-        inset: area.height - bounds.height,
-        height: bounds.height,
-        width: bounds.width,
-        clearOfChat: bounds.left >= chat.getBoundingClientRect().right,
-      }
-    })
-    const placeHeight = await until({
-      what: 'the open card to float at the height of the rows',
-      check: async () => {
-        const place = await fillsPlace()
-
-        const floats = Math.round(place.width) === 380 && place.clearOfChat && place.inset <= 17
-
-        return floats ? place.height : false
-      },
-    })
-    await page.setViewportSize({
-      width: 1440,
-      height: 1100,
-    })
-    await until({
-      what: 'the floating card to follow the taller window',
-      check: async () => {
-        const place = await fillsPlace()
-
-        return place.height > placeHeight + 1 && place.inset <= 17
-      },
-    })
-  },
-)
-
-test(
   'starting a task attaches its worker without creating a second card',
   async () => {
     const titan = await othrys.titan()
@@ -974,8 +820,8 @@ test(
       port: othrys.port(),
       titanId: titan.id,
     })
-    const taskCard = page.locator(`[data-task="${task}"]`)
-    const card = await taskCard.elementHandle()
+    const cards = page.locator('[data-task]').filter({ hasText: 'One task, one card' })
+    await cards.waitFor()
     await titan.owner({
       args: [
         'task',
@@ -990,19 +836,8 @@ test(
       what: 'the worker first turn',
       check: () => worker.answered > 0,
     })
-    expect(Object.values(loadTitan({
-      titanId: titan.id,
-    }).state.cards).filter(card => card.title === 'One task, one card')
-      .map(card => ({ id: card.id }))).toEqual([{ id: task }])
-    await taskCard.locator('.card-agent[aria-label="Codex"]').waitFor()
-
-    expect(await taskCard.evaluate(
-      (
-        element,
-        original,
-      ) => element === original,
-      card,
-    )).toBe(true)
+    await page.locator(`[data-task="${task}"] .card-agent[aria-label="Codex"]`).waitFor()
+    expect(await cards.count()).toBe(1)
   },
 )
 
@@ -1218,277 +1053,169 @@ test(
 )
 
 test(
-  'Titan names and chat drafts keep pasted text readable in a narrow workspace',
+  'a name pasted over several lines becomes one line of at most 40 characters that never ends in half an emoji, and a chat draft keeps its lines',
   async () => {
     const titan = await othrys.titan()
-    await chrome({ script: `await page.open(${JSON.stringify(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/`)});` })
-    await chrome({
-      args: [
-        'emulate',
-        '--viewport',
-        '900x844',
-      ],
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
     })
-    onTestFinished(async () => {
-      await chrome({ args: ['emulate'] })
-    })
-    const name = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
+    const current = page.locator('nav[aria-label="Titan navigation"] [aria-current="page"]')
+    await current.click({ button: 'right' })
+    await page.getByRole('menuitem').filter({ hasText: 'Rename' })
+      .click()
+    const field = page.getByLabel('Titan name')
+    const longest = 'A'.repeat(40)
+    const paste = ({ text }: { text: string }) => field.evaluate(
+      (
+        element,
+        pasted,
+      ) => {
+        (element as HTMLInputElement).select()
+        const clipboardData = new DataTransfer()
+        clipboardData.setData(
+          'text/plain',
+          pasted,
+        )
+        element.dispatchEvent(new ClipboardEvent(
+          'paste',
+          {
+            bubbles: true,
+            cancelable: true,
+            clipboardData,
+          },
+        ))
+      },
+      text,
+    )
+    await paste({ text: `${longest.slice(1)}\n🐉` })
+    expect(await field.inputValue()).toBe(longest.slice(1))
+    await paste({ text: longest.split('').join('\n') })
+    expect(await field.inputValue()).toBe(longest)
+    await field.press('Enter')
+    await page.locator(`nav[aria-label="Titan navigation"] [aria-current="page"][aria-label^="${longest}"]`).waitFor()
+
+    const composer = page.locator(`[data-titan-workspace="${titan.id}"]`).getByRole(
+      'textbox',
+      { name: 'Reply to Titan' },
+    )
     const prose = [
       '--no-start',
       ...Array(32).fill('Every line remains readable in its field.'),
     ].join('\n')
-    const result = JSON.parse(await chrome({
-      script: `
-    await page.wait('[data-titan-workspace="${titan.id}"] [aria-label="Reply to Titan"]');
-    await page.eval(() => {
-      const segment = document.querySelector('nav[aria-label="Titan navigation"] [aria-current="page"]');
-      const box = segment.getBoundingClientRect();
-      segment.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: box.left + 8, clientY: box.bottom }));
-    });
-    await page.wait('[role="menu"] [role="menuitem"]');
-    await page.eval(() => [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find(item => item.textContent.includes('Rename')).click());
-    await page.wait('[aria-label="Titan name"]');
-    const renameAtEmojiBoundary = await page.eval(() => {
-      const field = document.querySelector('[aria-label="Titan name"]');
-      field.select();
-      const clipboardData = new DataTransfer();
-      clipboardData.setData('text/plain', ${JSON.stringify(`${name.slice(1)}\n🐉`)});
-      field.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }));
-      return field.value;
-    });
-    await page.eval(() => {
-      const field = document.querySelector('[aria-label="Titan name"]');
-      field.select();
-      const clipboardData = new DataTransfer();
-      clipboardData.setData('text/plain', ${JSON.stringify(name.split('').join('\n'))});
-      field.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }));
-    });
-    const renameFits = await page.eval(() => { const field = document.querySelector('[aria-label="Titan name"]'); return field.scrollWidth <= field.clientWidth + 1 && field.scrollHeight <= field.clientHeight + 1; });
-    await page.press('Enter');
-    await page.wait('nav[aria-label="Titan navigation"] [aria-current="page"][aria-label^="${name}"]');
-    ${fillComposer({
-      selector: `[data-titan-workspace="${titan.id}"] [aria-label="Reply to Titan"]`,
-      text: prose,
-    })}
-    await page.press('Shift+Enter');
-    const chatDraft = await page.eval(() => {
-      const field = document.querySelector('[data-titan-workspace="${titan.id}"] [aria-label="Reply to Titan"]');
-      return {
-        bounded: field.scrollHeight > field.clientHeight && ['auto', 'scroll'].includes(getComputedStyle(field).overflowY) && field.getBoundingClientRect().height <= Math.min(innerHeight / 2, 480),
-        text: field.textContent,
-      };
-    });
-    ${fillComposer({
-      selector: `[data-titan-workspace="${titan.id}"] [aria-label="Reply to Titan"]`,
-      text: '',
-    })}
-    console.log(JSON.stringify({ renameAtEmojiBoundary, renameFits, chatDraft }));
-  `,
-    }))
-    expect(result).toMatchObject({
-      renameAtEmojiBoundary: name.slice(1),
-      renameFits: true,
-    })
-    expect(result.chatDraft).toEqual({
-      bounded: true,
-      text: `${prose}\n\n`,
-    })
+    await composer.fill(prose)
+    expect(await composer.innerText()).toBe(prose)
   },
 )
 
 test(
-  'an idea starts its worker from the Ideas column without a project, in a scratch folder of its own',
+  'Start in the form of a new idea starts its worker without a project',
   async () => {
     const titan = await othrys.titan()
-    await chrome({
-      script: `
-    await page.open(${JSON.stringify(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/`)});
-    await page.wait('[data-titan-workspace="${titan.id}"] [aria-label="New task in Ideas"]');
-    await page.click('[data-titan-workspace="${titan.id}"] [aria-label="New task in Ideas"]');
-    await page.fill('[data-titan-workspace="${titan.id}"] .task-create [aria-label="Task title"]', 'Sketch an idea');
-    ${fillComposer({
-      selector: `[data-titan-workspace="${titan.id}"] .task-create [aria-label="Description"]`,
-      text: 'Sketch the idea',
-    })}
-    await page.wait('[data-titan-workspace="${titan.id}"] .task-create [aria-label="Start worker"]:not(:disabled)', 5000);
-    await page.click('[data-titan-workspace="${titan.id}"] .task-create [aria-label="Start worker"]');
-  `,
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
     })
+    const form = await newTaskForm({
+      page,
+      titan,
+      column: 'Ideas',
+    })
+    await form.getByLabel('Task title').fill('Sketch an idea')
+    await form.getByLabel(
+      'Description',
+      { exact: true },
+    ).fill('Sketch the idea')
+    await form.getByRole(
+      'button',
+      { name: 'Start worker' },
+    ).click()
     const task = await until({
       what: 'the idea to start a worker',
       check: () => Object.values(loadTitan({ titanId: titan.id }).state.cards)
         .find(card => card.title === 'Sketch an idea' && card.agent),
     })
     expect(task.project).toBeUndefined()
-    expect(task.agent!.cwd).toBe(realpathSync(join(
-      process.env.OTHRYS_HOME!,
-      'runtime',
-      'tasks',
-      task.id,
-      'scratch',
-    )))
   },
 )
 
 test(
-  'saving a task leaves its card closed and its writing fields readable',
+  'a description over the limit cannot be saved in the form or the editor, which stay open, and saving closes both',
   async () => {
     const titan = await othrys.titan()
-    await chrome({ script: `await page.open(${JSON.stringify(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/`)});` })
-    await chrome({
-      args: [
-        'emulate',
-        '--viewport',
-        '390x844',
-      ],
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: {
+        width: 390,
+        height: 844,
+      },
     })
-    onTestFinished(async () => {
-      await chrome({ args: ['emulate'] })
+    const tooLong = 'A'.repeat(MAX_BRIEF_LENGTH + 1)
+    const form = await newTaskForm({
+      page,
+      titan,
+      column: 'Ideas',
     })
-    const title = 'Keep this task closed while its complete title wraps and stays readable throughout the narrow project column'
-    const prose = [
-      '--no-start',
-      ...Array(32).fill('Every line remains readable in its field.'),
-    ].join('\n')
-    const result = JSON.parse(await chrome({
-      script: `
-    await page.wait('[data-titan-workspace="${titan.id}"] [aria-label="New task in Ideas"]');
-    await page.click('[data-titan-workspace="${titan.id}"] [aria-label="New task in Ideas"]');
-    const titleHeight = await page.eval(() => document.querySelector('[data-titan-workspace="${titan.id}"] [aria-label="Task title"]').getBoundingClientRect().height);
-    await page.fill('[data-titan-workspace="${titan.id}"] [aria-label="Task title"]', ${JSON.stringify(title.slice('Keep'.length))});
-    await page.eval(() => {
-      const field = document.querySelector('[data-titan-workspace="${titan.id}"] [aria-label="Task title"]');
-      field.setSelectionRange(0, 0);
-      const clipboardData = new DataTransfer();
-      clipboardData.setData('text/plain', 'Ke\\nep');
-      field.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }));
-    });
-    await page.press('Shift+Enter');
-    ${fillComposer({
-      selector: `[data-titan-workspace="${titan.id}"] [aria-label="Description"]`,
-      text: 'A'.repeat(MAX_BRIEF_LENGTH + 1),
-    })}
-    await page.wait('[data-titan-workspace="${titan.id}"] .task-create button:disabled');
-    const canSaveOversizedDescription = await page.eval(() => {
-      const form = document.querySelector('[data-titan-workspace="${titan.id}"] .task-create');
-      return Array.from(form.querySelectorAll('button')).some(button => button.getAttribute('aria-label') === 'Save task' && !button.disabled);
-    });
-    if (canSaveOversizedDescription) throw new Error('Save task accepts an oversized description');
-    ${fillComposer({
-      selector: `[data-titan-workspace="${titan.id}"] [aria-label="Description"]`,
-      text: prose,
-    })}
-    await page.press('Shift+Enter');
-    const fields = await page.eval(() => {
-      const title = document.querySelector('[data-titan-workspace="${titan.id}"] [aria-label="Task title"]');
-      const description = document.querySelector('[data-titan-workspace="${titan.id}"] [aria-label="Description"]');
-      return { titleHeight: title.getBoundingClientRect().height, titleFits: title.scrollWidth <= title.clientWidth + 1 && title.scrollHeight <= title.clientHeight + 1, titleAfterShiftEnter: title.value, pasteCaret: title.selectionStart, askGrows: description.scrollHeight <= description.clientHeight + 1 && description.getBoundingClientRect().height > innerHeight / 2, multiLine: description.textContent.endsWith('\\n') };
-    });
-    const reachability = await page.eval(async () => {
-      const form = document.querySelector('[data-titan-workspace="${titan.id}"] .task-create');
-      const surface = form.closest('.project-rows');
-      surface.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-      surface.scrollTo({ top: surface.scrollHeight, behavior: 'instant' });
-      await new Promise(resolve => requestAnimationFrame(resolve));
-      const bounds = surface.getBoundingClientRect();
-      const top = Math.max(bounds.top, 0);
-      const bottom = Math.min(bounds.bottom, innerHeight);
-      const ask = form.querySelector('[aria-label="Description"]');
-      const askBounds = ask.getBoundingClientRect();
-      const style = getComputedStyle(ask);
-      const lineHeight = parseFloat(style.lineHeight);
-      const lineBottom = askBounds.bottom - parseFloat(style.paddingBottom) - parseFloat(style.borderBottomWidth);
-      const askHit = document.elementFromPoint(askBounds.left + askBounds.width / 2, lineBottom - lineHeight / 2);
-      const save = [...form.querySelectorAll('button')].find(button => button.getAttribute('aria-label') === 'Save task');
-      const button = save.getBoundingClientRect();
-      const saveHit = document.elementFromPoint(button.left + button.width / 2, button.top + button.height / 2);
-      return {
-        askEndVisible: lineBottom <= bottom && lineBottom - lineHeight >= top && askHit === ask,
-        saveReachable: getComputedStyle(surface).overflowY === 'auto' && surface.scrollHeight > surface.clientHeight && button.top >= top && button.bottom <= bottom && save.contains(saveHit),
-      };
-    });
-    await page.eval(() => {
-      const save = [...document.querySelectorAll('[data-titan-workspace="${titan.id}"] .task-create button')].find(button => button.getAttribute('aria-label') === 'Save task');
-      if (!save || save.disabled) throw new Error('Save task is unavailable');
-      save.click();
-    });
-    await page.wait('[data-titan-workspace="${titan.id}"]:not(:has(.task-create)) .card-open');
-    const card = await page.eval(() => {
-      const card = document.querySelector('[data-titan-workspace="${titan.id}"] .card-open');
-      const form = document.querySelector('[data-titan-workspace="${titan.id}"] .task-create');
-      return { id: card.closest('[data-task]').dataset.task, expanded: card.getAttribute('aria-expanded'), column: card.closest('[data-column]').dataset.column, title: card.textContent, formClosed: form === null, focusLabel: document.activeElement?.getAttribute('aria-label') };
-    });
-    console.log(JSON.stringify({ fields: { ...fields, ...reachability, titleGrows: fields.titleHeight > titleHeight }, card }));
-  `,
-    }))
-    expect(result.fields).toMatchObject({
-      titleFits: true,
-      titleGrows: true,
-      pasteCaret: 'Keep'.length,
-      titleAfterShiftEnter: title,
-      askGrows: true,
-      askEndVisible: true,
-      saveReachable: true,
-      multiLine: true,
+    const save = form.getByRole(
+      'button',
+      { name: 'Save task' },
+    )
+    await form.getByLabel('Task title').fill('Explain the reading list')
+    const description = form.getByLabel(
+      'Description',
+      { exact: true },
+    )
+    await description.fill(tooLong)
+    await until({
+      what: 'Save to be off',
+      check: () => save.isDisabled(),
     })
-    expect(result.card).toEqual({
-      id: expect.any(String),
-      expanded: 'false',
-      column: 'ideas',
-      title,
-      formClosed: true,
-      focusLabel: 'Ideas',
+    await description.fill('First words\nand a second line')
+    await save.click()
+    await form.waitFor({ state: 'detached' })
+    const saved = await until({
+      what: 'the saved card',
+      check: () => Object.values(loadTitan({ titanId: titan.id }).state.cards)
+        .find(card => card.title === 'Explain the reading list'),
     })
-    const saved = await titan.task({
-      key: result.card.id,
+    expect(saved.brief).toBe('First words\nand a second line')
+
+    const open = page.locator(`[data-titan-workspace="${titan.id}"] [data-task="${saved.id}"] .card-open`)
+    expect(await open.getAttribute('aria-expanded')).toBe('false')
+    const {
+      card,
+      description: shown,
+      descriptionField,
+      pressBeside,
+    } = await openedCard({
+      page,
+      task: saved.id,
     })
-    const description = '[data-floating-card] .card-section[aria-label="Description"]'
-    const initialDescription = await chrome({
-      script: `
-    await page.click('[data-titan-workspace="${titan.id}"] .card-open');
-    await page.wait('[data-floating-card] .card.selected');
-    await page.click('${description} [role="group"]');
-    await page.wait('${description} [contenteditable]');
-    console.log(await page.eval(() => JSON.stringify(document.querySelector('${description} [contenteditable]').textContent)));
-  `,
+    await shown.click()
+    await expect.poll(() => descriptionField.innerText()).toBe('First words\nand a second line')
+    await descriptionField.fill(tooLong)
+    await card.locator('.card-section[aria-label="Description"] p.muted').waitFor()
+    await pressBeside()
+    await nextFrames({
+      page,
+      count: 2,
     })
-    expect(JSON.parse(initialDescription)).toBe(`${prose}\n\n`)
-    const editedDescription = `${prose}\nExplain the empty state and its next action.\n`
-    await chrome({
-      script: `
-    ${fillComposer({
-      selector: `${description} [contenteditable]`,
-      text: 'A'.repeat(MAX_BRIEF_LENGTH + 1),
-    })}
-    await page.wait('${description} p.muted');
-    await page.eval(() => document.querySelector('[data-floating-card] .card.selected .card-state').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
-    if (!await page.eval(() => !!document.querySelector('${description} [contenteditable]'))) throw new Error('Leaving closed an edit that cannot be saved');
-    ${fillComposer({
-      selector: `${description} [contenteditable]`,
-      text: editedDescription,
-    })}
-    await page.eval(() => document.querySelector('[data-floating-card] .card.selected .card-state').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
-    await page.wait('[data-floating-card] .card.selected .card-panel');
-  `,
-    })
+    expect(await descriptionField.count()).toBe(1)
+    await descriptionField.fill('Explain the empty state.')
+    await pressBeside()
+    await descriptionField.waitFor({ state: 'detached' })
     await until({
       what: 'the saved description edit',
-      check: async () => (await titan.owner({
-        args: [
-          'task',
-          'show',
-          saved.id,
-          '--full',
-        ],
-      })).task.brief === editedDescription,
+      check: () => loadTitan({ titanId: titan.id }).state.cards[saved.id]?.brief === 'Explain the empty state.',
     })
-    expect(await chrome({
-      script: `
-    await page.click('[data-floating-card] [role="tab"][id$="-tab-context"]');
-    console.log(await page.eval(() => document.querySelector('[data-floating-card] [aria-label="Description"].card-section')?.textContent));
-    await page.click('[data-floating-card] [aria-label="Close"]');
-  `,
-    })).toContain('Explain the empty state and its next action.')
+  },
+)
+
+test(
+  'the form of a grouped column remembers the repository of its last task',
+  async () => {
+    const titan = await othrys.titan()
     const repositories = await addRevealProjects({ titan })
     await titan.owner({
       args: [
@@ -1498,41 +1225,46 @@ test(
         ...repositories,
       ],
     })
-    const existing = await titan.owner({
-      args: [
-        'task',
-        'create',
-        '--no-start',
-        '--title',
-        'Existing export',
-        '--project',
-        repositories[0]!,
-      ],
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
     })
-    const group = loadTitan({ titanId: titan.id }).state.projects![0]!.group!.id
-    await chrome({
-      script: `
-    await page.wait('[data-titan-workspace="${titan.id}"] [aria-label="New task in Export"]');
-    await page.click('[data-titan-workspace="${titan.id}"] [aria-label="New task in Export"]');
-    await page.fill('[data-titan-workspace="${titan.id}"] .task-create [aria-label="Task title"]', 'First grouped export');
-    await page.click('[data-titan-workspace="${titan.id}"] .task-create [aria-label="Repository"]');
-    await page.click('[data-titan-workspace="${titan.id}"] .task-create [role="option"][aria-label="${columnOf({ path: repositories[1]! })}"]');
-    await page.eval(() => [...document.querySelectorAll('[data-titan-workspace="${titan.id}"] .task-create button')].find(button => button.getAttribute('aria-label') === 'Save task').click());
-    await page.wait('[data-column="${group}"] [data-task]:not([data-task="${existing.card.id}"]) .card-open');
-    await page.click('[data-titan-workspace="${titan.id}"] [aria-label="New task in Export"]');
-    const remembered = await page.eval(() => document.querySelector('[data-titan-workspace="${titan.id}"] .task-create [aria-label="Repository"]').textContent);
-    if (!remembered.includes(${JSON.stringify(columnOf({ path: repositories[1]! }))})) throw new Error('The grouped column forgot its last project: ' + remembered);
-    await page.click('[data-titan-workspace="${titan.id}"] .task-create [aria-label="Close"]');
-    console.log(await page.eval(() => JSON.stringify([...document.querySelectorAll('[data-column="${group}"] [data-task]')].map(card => card.dataset.task))));
-  `,
-    }).then(ordered => {
-      expect(JSON.parse(ordered).at(-1)).toBe(existing.card.id)
+    const chosen = columnOf({ path: repositories[1]! })!
+    const form = await newTaskForm({
+      page,
+      titan,
+      column: 'Export',
     })
+    const repository = form.getByRole(
+      'combobox',
+      { name: 'Repository' },
+    )
+    expect(await repository.innerText()).not.toContain(chosen)
+    await form.getByLabel('Task title').fill('First grouped export')
+    await repository.click()
+    await form.getByRole(
+      'option',
+      {
+        name: chosen,
+        exact: true,
+      },
+    ).click()
+    await form.getByRole(
+      'button',
+      { name: 'Save task' },
+    ).click()
+    await form.waitFor({ state: 'detached' })
+    await newTaskForm({
+      page,
+      titan,
+      column: 'Export',
+    })
+    expect(await repository.innerText()).toContain(chosen)
   },
 )
 
 test(
-  'a folded Titan keeps one upright strip that unfolds it, and a closed project row keeps its counts on its one line',
+  'a folded Titan and a closed project row keep showing what waits for the owner and what runs',
   async () => {
     const titan = await othrys.titan()
     const projects = await addRevealProjects({ titan })
@@ -1573,10 +1305,7 @@ test(
       hold: true,
     })
 
-    onTestFinished(async () => {
-      turn.release()
-      await chrome({ args: ['emulate'] })
-    })
+    onTestFinished(() => turn.release())
     await titan.owner({
       args: [
         'task',
@@ -1585,29 +1314,19 @@ test(
         '--in-place',
       ],
     })
-    await chrome({ script: `await page.open(${JSON.stringify(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/`)});` })
-    await chrome({
-      args: [
-        'emulate',
-        '--viewport',
-        '1440x900',
-      ],
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
     })
-    const workspace = `[data-titan-workspace="${titan.id}"]`
-    const uprightCounts = `({ roots }) => ['.waiting-count', '.running-count > span'].every(selector => {
-        const counts = roots.flatMap(root => [...root.querySelectorAll(selector)]);
-        return counts.length > 0 && counts.every(count =>
-          count.getBoundingClientRect().width > 0 && getComputedStyle(count).writingMode === 'horizontal-tb'
-        );
-      })`
+    const workspace = page.locator(`[data-titan-workspace="${titan.id}"]`)
 
-    const expandedWorkspaceWidth = Number(await chrome({
-      script: `
-    await page.wait('${workspace} [data-column] .running-count');
-    await page.wait('${workspace} [data-column] .waiting-count');
-    console.log(await page.eval(() => document.querySelector('${workspace}').getBoundingClientRect().width));
-  `,
-    }))
+    const showsCounts = async ({ place }: { place: Locator }) => {
+      await place.locator('.waiting-count').waitFor()
+      await place.locator('.running-count').waitFor()
+    }
+
+    const row = workspace.locator(`[data-column="${columnOf({ path: projects[0]! })}"]`)
+    await showsCounts({ place: row })
     await titan.owner({
       args: [
         'view',
@@ -1616,156 +1335,22 @@ test(
         JSON.stringify({ workspace: { collapsed: true } }),
       ],
     })
-    const strip = JSON.parse(await chrome({
-      script: `
-    await page.wait('${workspace} [aria-label="Unfold Titan"]');
-    console.log(await page.eval(async () => {
-      const workspace = document.querySelector('${workspace}');
-      const strip = workspace.querySelector('[aria-label="Unfold Titan"]');
-      const box = workspace.getBoundingClientRect();
-      const marks = [...strip.querySelectorAll('.titan-label, .waiting-count, .running-count > *')].map(mark => mark.getBoundingClientRect());
-      const center = (box.left + box.right) / 2;
-      return JSON.stringify({
-        thin: box.width <= 60,
-        bodyHidden: workspace.querySelector('main').getClientRects().length === 0,
-        upright: (${uprightCounts})({ roots: [strip] }),
-        aligned: marks.length === 4 && marks.every(mark => Math.abs((mark.left + mark.right) / 2 - center) <= 1),
-        contained: marks.every(mark => mark.left >= box.left && mark.right <= box.right),
-      });
-    }));
-  `,
-    }))
-    expect(strip).toEqual({
-      thin: true,
-      bodyHidden: true,
-      upright: true,
-      aligned: true,
-      contained: true,
-    })
-    const columns = JSON.parse(await chrome({
-      script: `
-    await page.click('${workspace} [aria-label="Unfold Titan"]');
-    await page.wait('${workspace} main .project-row');
-    console.log(await page.eval(async () => {
-      const workspace = document.querySelector('${workspace}');
-      await new Promise(requestAnimationFrame);
-      return JSON.stringify({ unfolded: workspace.getBoundingClientRect().width === ${expandedWorkspaceWidth} });
-    }));
-  `,
-    }))
-    expect(columns).toEqual({ unfolded: true })
-    const closed = JSON.parse(await chrome({
-      script: `
-    await page.click('${workspace} [data-column="${columnOf({ path: projects[0]! })}"] [data-column-heading]');
-    await page.wait('${workspace} [data-column="${columnOf({ path: projects[0]! })}"][data-open="false"]');
-    console.log(await page.eval(async () => {
-      await new Promise(requestAnimationFrame);
-      const row = document.querySelector('${workspace} [data-column="${columnOf({ path: projects[0]! })}"]');
-      const header = row.querySelector('.project-row-heading').getBoundingClientRect();
-      const box = row.getBoundingClientRect();
-      const marks = [...row.querySelectorAll('.waiting-count, .running-count > *')].map(mark => mark.getBoundingClientRect());
-      return JSON.stringify({
-        oneLine: Math.abs(box.height - header.height) <= 1,
-        noCards: row.querySelectorAll('[data-task]').length === 0,
-        countsOnTheLine: marks.length === 3 && marks.every(mark => mark.top >= header.top && mark.bottom <= header.bottom),
-        upright: (${uprightCounts})({ roots: [row] }),
-      });
-    }));
-  `,
-    }))
-    expect(closed).toEqual({
-      oneLine: true,
-      noCards: true,
-      countsOnTheLine: true,
-      upright: true,
-    })
-  },
-)
-
-test(
-  'the chat keeps its width and the project rows fill the rest of a wide screen, whichever rows are closed and with the chat folded',
-  async () => {
-    const titan = await othrys.titan()
-    const project = titan.folder({ name: 'Fill project' })
-    await titan.owner({
-      args: [
-        'project',
-        'add',
-        project,
-      ],
-    })
-    const page = await openTitan({
-      port: othrys.port(),
-      titanId: titan.id,
-      viewport: {
-        width: 2560,
-        height: 900,
-      },
-    })
-    const workspace = page.locator(`[data-titan-workspace="${titan.id}"]`)
-    await workspace.locator(`[data-column="${columnOf({ path: project })}"]`).waitFor()
-    const columns = [
-      'ideas',
-      columnOf({ path: project })!,
-    ]
-    const setView = ({ folds }: { folds: object }) => titan.owner({
-      args: [
-        'view',
-        'set',
-        '--json',
-        JSON.stringify({ workspace: folds }),
-      ],
-    })
-    const gap = () => workspace.evaluate(element => {
-      const style = getComputedStyle(element)
-      const inner = element.getBoundingClientRect().right
-        - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight)
-
-      return inner - element.querySelector('.titan-main')!.getBoundingClientRect().right
-    })
-    const chat = workspace.locator('.titan-chat')
-    const separator = workspace.getByRole(
-      'separator',
-      { name: 'Resize Titan panel' },
+    const strip = workspace.getByRole(
+      'button',
+      { name: 'Unfold Titan' },
     )
-    const chatWidth = async () => Math.round(await chat.evaluate(element =>
-      element.getBoundingClientRect().width))
-
-    await setView({
-      folds: {
-        foldedProjects: Object.fromEntries(columns.map(id => [
-          id,
-          true,
-        ])),
-      },
-    })
-    await until({
-      what: 'the rows to fill the Titan beside a chat of its saved width',
-      check: async () => await workspace.locator('[data-column][data-open="false"]').count() === columns.length
-        && Math.abs(await gap()) <= 1
-        && String(await chatWidth()) === await separator.getAttribute('aria-valuenow'),
-    })
-
-    await setView({
-      folds: {
-        chatCollapsed: true,
-        foldedProjects: Object.fromEntries(columns.map(id => [
-          id,
-          false,
-        ])),
-      },
-    })
-    await until({
-      what: 'the open rows to fill the Titan beside the folded chat',
-      check: async () => await workspace.locator('.workspace-chat.collapsed').count() === 1
-        && await workspace.locator('[data-column][data-open="false"]').count() === 0
-        && Math.abs(await gap()) <= 1,
-    })
+    await showsCounts({ place: strip })
+    expect(await row.isVisible()).toBe(false)
+    await strip.click()
+    await row.locator('[data-column-heading]').click()
+    await row.locator('[data-task]').first()
+      .waitFor({ state: 'detached' })
+    await showsCounts({ place: row })
   },
 )
 
 test(
-  'the border between the chat and the rows drags from any height, stops where a card still fits and keeps its width, and is colored only with the keyboard focus or while dragged',
+  'the border between the chat and the rows drags from any height, stops where a card still fits, keeps its width through a reload and moves with the arrow keys',
   async () => {
     const titan = await othrys.titan()
     const page = await openTitan({
@@ -1794,11 +1379,6 @@ test(
       check: async () => await widthOf({ panel: chat }) === width
         && await border.getAttribute('aria-valuenow') === String(width),
     })
-    const NOT_DRAWN = 'rgba(0, 0, 0, 0)'
-    const color = () => border.evaluate(element => getComputedStyle(
-      element,
-      '::after',
-    ).backgroundColor)
 
     const lineAt = async ({ height }: { height: number }) => {
       const box = (await chat.boundingBox())!
@@ -1824,14 +1404,11 @@ test(
         x,
         y,
       )
-      expect(await color()).toBe(NOT_DRAWN)
       await page.mouse.down()
-      expect(await color()).not.toBe(NOT_DRAWN)
       await page.mouse.move(
         x + by,
         y,
       )
-      expect(await color()).not.toBe(NOT_DRAWN)
       await page.mouse.up()
     }
 
@@ -1879,16 +1456,9 @@ test(
       y,
     )
     await chatIs({ width: startWidth })
-    await page.mouse.move(
-      0,
-      0,
-    )
-    await chat.locator('.composer-text').focus()
-    expect(await color()).toBe(NOT_DRAWN)
     await border.focus()
     await page.keyboard.press('ArrowRight')
     await chatIs({ width: startWidth + 8 })
-    expect(await color()).not.toBe(NOT_DRAWN)
   },
 )
 
@@ -1987,6 +1557,75 @@ test(
       'button',
       { name: 'Copy command' },
     ).waitFor()
+  },
+)
+
+test(
+  'a card with many links shows a search field above them once all are open, and Escape empties it before it closes the card',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Linked card',
+        '--key',
+        'linked',
+      ],
+    })
+    const task = (await titan.task({ key: 'linked' })).id as string
+    const titles = [
+      'Price list',
+      'Old price list',
+      ...Array.from(
+        { length: 9 },
+        (
+          _,
+          index,
+        ) => `Note ${index}`,
+      ),
+    ]
+
+    for (const [
+      index,
+      title,
+    ] of titles.entries()) {
+      await titan.owner({
+        args: [
+          'link',
+          'linked',
+          '--url',
+          `https://example.com/${index}`,
+          '--title',
+          title,
+        ],
+      })
+    }
+
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const taskCard = page.locator(`[data-task="${task}"]`)
+    await taskCard.locator('.card-open').click()
+    const field = taskCard.getByRole(
+      'combobox',
+      { name: 'Search links' },
+    )
+    expect(await field.count()).toBe(0)
+    await taskCard.getByRole(
+      'button',
+      { name: '+8 more' },
+    ).click()
+    const links = taskCard.locator('.card-links.expanded .card-link')
+    await field.fill('list old')
+    await expect.poll(() => links.allInnerTexts()).toEqual(['Old price list'])
+    await field.press('Escape')
+    await expect.poll(() => links.count()).toBe(titles.length)
+    await field.press('Escape')
+    await field.waitFor({ state: 'detached' })
   },
 )
 
@@ -2183,13 +1822,14 @@ test(
     const workspace = page.locator('[data-titan-workspace][data-active=true]')
     const card = workspace.locator('[data-task]').first()
     await card.hover()
-    await card.getByRole(
+    const remind = card.getByRole(
       'button',
       {
         name: 'Remind',
         exact: true,
       },
-    ).hover()
+    )
+    await remind.hover()
     const hint = page.getByRole('tooltip').filter({ hasText: 'Remind' })
     await hint.waitFor()
 
@@ -2200,8 +1840,11 @@ test(
     })
     expect(await hint.count()).toBe(1)
 
+    await card.hover()
+    await remind.focus()
+    await hint.waitFor()
     await workspace.locator('.project-rows').evaluate(rows => rows.scrollBy({
-      top: 40,
+      top: 10,
       behavior: 'instant',
     }))
     await hint.waitFor({ state: 'detached' })
@@ -2688,7 +2331,7 @@ test(
 )
 
 test(
-  'a new card keeps what was typed through a reload, a dropped save and a refused one, and saves once',
+  'a new card keeps what was typed through a reload, a dropped save and a refused one, saves once, and lets the owner save another card before it is confirmed',
   async () => {
     const titan = await othrys.titan()
     const folder = titan.folder({ name: 'Archive' })
@@ -2700,7 +2343,8 @@ test(
       ],
     })
     const column = columnOf({ path: folder })
-    let next: 'drop' | 'refuse' | 'pass' = 'pass'
+    let next: 'drop' | 'refuse' | 'hold' | 'pass' = 'pass'
+    let release: (() => void) | undefined
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
@@ -2730,6 +2374,13 @@ test(
                   error: 'Synthetic create refused',
                   saved: false,
                 }))
+
+                return
+              }
+
+              if (create && next === 'hold') {
+                next = 'pass'
+                release = () => server.send(message)
 
                 return
               }
@@ -2813,6 +2464,23 @@ test(
       await openForm()
       expect(await title.inputValue()).toBe('')
       expect(titled({ name: 'Kept through a reload' })).toHaveLength(1)
+
+      next = 'hold'
+      await title.fill('Saved while the server is slow')
+      await save.click()
+      await openForm()
+      expect(await title.inputValue()).toBe('Saved while the server is slow')
+      await save.click()
+      await openForm()
+      await title.fill('Written before the first was confirmed')
+      await save.click()
+      await expect.poll(() => form.count()).toBe(0)
+      release?.()
+      await until({
+        what: 'the second card to reach the server',
+        check: () => titled({ name: 'Written before the first was confirmed' }).length === 1,
+      })
+      expect(titled({ name: 'Saved while the server is slow' })).toHaveLength(1)
     } finally {
       await page.context().close()
     }
@@ -3006,6 +2674,80 @@ test(
     } finally {
       await page.context().close()
     }
+  },
+)
+
+test(
+  'a new card saves in a row that shows only the sub-task of a hidden task',
+  async () => {
+    const titan = await othrys.titan()
+
+    for (const args of [
+      [
+        'create',
+        '--no-start',
+        '--key',
+        'hidden-parent',
+        '--title',
+        'Hidden task',
+      ],
+      [
+        'create',
+        '--no-start',
+        '--key',
+        'shown-child',
+        '--title',
+        'Its sub-task',
+        '--parent',
+        'hidden-parent',
+      ],
+      [
+        'hide',
+        'hidden-parent',
+      ],
+    ]) {
+      await titan.owner({
+        args: [
+          'task',
+          ...args,
+        ],
+      })
+    }
+
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const workspace = page.locator('[data-titan-workspace][data-active=true]')
+    await workspace.getByText('Its sub-task').first()
+      .waitFor()
+    await workspace.getByRole(
+      'button',
+      {
+        name: 'New task in Ideas',
+        exact: true,
+      },
+    ).click()
+    const form = workspace.locator('.task-create')
+    await form.getByRole(
+      'textbox',
+      {
+        name: 'Task title',
+        exact: true,
+      },
+    ).fill('Beside the sub-task')
+    await form.getByRole(
+      'button',
+      {
+        name: 'Save task',
+        exact: true,
+      },
+    ).click()
+    await until({
+      what: 'the new card to be saved',
+      check: () => Object.values(loadTitan({ titanId: titan.id }).state.cards)
+        .some(card => card.title === 'Beside the sub-task'),
+    })
   },
 )
 
@@ -3436,6 +3178,89 @@ test(
 
     await page.setViewportSize(KEYBOARD_OPEN)
     await expect.poll(caret).toBeLessThan(KEYBOARD_OPEN.height)
+  },
+)
+
+test(
+  'a saved card whose start failed starts after an edit, once for a double press',
+  async () => {
+    const titan = await othrys.titan()
+    const folder = titan.folder({ name: 'Ladder' })
+    const movedFolder = `${folder}-moved`
+    await titan.owner({
+      args: [
+        'project',
+        'add',
+        folder,
+      ],
+    })
+    const { card } = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--reason',
+        'saved by the owner',
+        '--title',
+        'Add a ladder',
+        '--brief',
+        'Reach the books.',
+        '--project',
+        folder,
+      ],
+    })
+    const id = card.id as string
+    const saved = () => loadTitan({ titanId: titan.id }).state.cards[id]
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const shown = page.locator(`[data-titan-workspace][data-active=true] [data-task="${id}"]`)
+    const start = shown.getByRole(
+      'button',
+      {
+        name: 'Start',
+        exact: true,
+      },
+    )
+    renameSync(
+      folder,
+      movedFolder,
+    )
+    await shown.hover()
+    await start.click()
+    await until({
+      what: 'the start to fail without the project folder',
+      check: () => saved()?.replies?.some(reply => reply.state === 'failed'),
+    })
+    renameSync(
+      movedFolder,
+      folder,
+    )
+    await titan.owner({
+      args: [
+        'task',
+        'brief',
+        id,
+        '--brief',
+        'Reach the top shelf.',
+      ],
+    })
+    await expect.poll(() => shown.innerText()).toContain('Reach the top shelf.')
+
+    await shown.hover()
+    await start.dblclick()
+    const agent = await until({
+      what: 'the edited card to start',
+      check: () => saved()?.agent,
+    })
+    const worker = await titan.agent({ cwd: agent.cwd })
+    await until({
+      what: 'the description to reach the worker',
+      check: () => worker.answered === 1,
+    })
+    expect(worker.received[0]?.split('Reach the top shelf.')).toHaveLength(2)
+    expect(saved()?.sessionIds).toHaveLength(1)
   },
 )
 

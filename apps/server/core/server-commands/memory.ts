@@ -1,27 +1,31 @@
-import { DOCUMENTS } from '#documents/files.ts'
-import { readDocument, saveDocument } from '#documents/list.ts'
+import { createHash } from 'node:crypto'
+import { isDocumentFile, readDocument, saveDocument } from '#documents/list.ts'
 import { readMemory, saveMemory } from '#memory/files.ts'
 import { TitanError } from '#store/errors.ts'
 import type { CommandRequest } from './dispatch.ts'
+
+const sha256 = ({ text }: { text: string }) => createHash('sha256').update(text)
+  .digest('hex')
 
 export function memoryCommand({
   ws,
   id,
   args,
   send,
-}: Omit<CommandRequest, 'fail'>) {
+  titanId,
+}: Omit<CommandRequest, 'fail'> & { titanId: string }) {
   const [
     action,
     file,
     text,
-    base,
+    replacedHash,
   ] = args
   const reading = action === 'read' && args.length === 2
   const saving = action === 'save' && args.length === 4 && text !== undefined
 
   if (file === undefined || !(reading || saving)) {
     throw new TitanError({
-      message: 'memory expects read <file>, or save <file> <text> <the text it replaces>',
+      message: 'memory expects read <file>, or save <file> <text> <SHA-256 of the text it replaces>',
       code: 'VALIDATION_ERROR',
     })
   }
@@ -29,7 +33,7 @@ export function memoryCommand({
   const [
     read,
     save,
-  ] = file.startsWith(DOCUMENTS) ? [
+  ] = isDocumentFile({ file }) ? [
     readDocument,
     saveDocument,
   ] : [
@@ -37,8 +41,13 @@ export function memoryCommand({
     saveMemory,
   ]
 
+  const opened = {
+    file,
+    titanId,
+  }
+
   if (saving) {
-    if (read({ file }) !== base) {
+    if (sha256({ text: read(opened) }) !== replacedHash) {
       throw new TitanError({
         message: `${file} changed since you opened it`,
         code: 'REVISION_CONFLICT',
@@ -46,7 +55,7 @@ export function memoryCommand({
     }
 
     save({
-      file,
+      ...opened,
       text,
     })
   }
@@ -56,7 +65,7 @@ export function memoryCommand({
     message: {
       type: 'receipt',
       id,
-      text: saving ? text : read({ file }),
+      text: saving ? text : read(opened),
     },
   })
 }

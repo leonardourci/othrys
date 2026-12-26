@@ -1,3 +1,5 @@
+// Runs for: apps/server/chat, apps/server/message-queue, apps/server/task-sources, apps/server/titan, apps/server/workers, apps/web/src/chat, skills
+// Holds: Titan's chat, the queue, the server's startup growth report, the routine helper's task lease, Stop, once-only delivery, resuming after a restart, and that Titan's folder holds the shipped skills.
 import { taskFolder } from './setup/task-folder.ts'
 import * as eventLog from '#core/event-log.ts'
 import { randomUUID } from 'node:crypto'
@@ -2156,6 +2158,92 @@ test(
       'and the backups',
       'Worker report awaiting restart',
     ])
+  },
+)
+
+test(
+  'the line Claude Code writes itself when it resumes a cut turn is no answer and stays out of the chat',
+  async () => {
+    const titan = await othrys.titan()
+    const text = 'Move the photos to the new album'
+    const turn = othrys.claude.plan({
+      titan: titan.id,
+      text,
+      hold: true,
+    })
+    onTestFinished(() => turn.release())
+    await titan.chat({ text })
+    const reply = 'The photos are in the new album.'
+    othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text: received }) => received.includes('restart cut your last turn'),
+      reply,
+    })
+    const { cards } = loadTitan({ titanId: titan.id }).state
+    const transcript = cards[TITAN_CARD]!.agent!.transcriptPath!
+    const lastRecord = () => readFileSync(
+      transcript,
+      'utf8',
+    ).trimEnd()
+      .split('\n')
+      .map(line => JSON.parse(line))
+      .findLast(record => record.timestamp)
+    await othrys.restart({
+      whileStopped: () => appendFileSync(
+        transcript,
+        `${JSON.stringify({
+          type: 'assistant',
+          uuid: randomUUID(),
+          timestamp: lastRecord().timestamp,
+          message: {
+            id: randomUUID(),
+            role: 'assistant',
+            model: '<synthetic>',
+            stop_reason: 'stop_sequence',
+            content: [
+              {
+                type: 'text',
+                text: 'No response requested.',
+              },
+            ],
+          },
+        })}\n`,
+      ),
+    })
+    const resumed = await until({
+      what: 'Titan to resume its session after the restart',
+      check: () => othrys.claude.sessions
+        .find(session => session.env.OTHRYS_TITAN === titan.id && session.resumed),
+    })
+    const told = await until({
+      what: 'the resumed Titan to hear of the cut turn',
+      check: () => resumed.received.find(received => received.includes('restart cut your last turn')),
+    })
+    const { id } = loadTitan({ titanId: titan.id }).state.titanMessages!
+      .find(message => message.text === text)!
+    expect(told).toContain(`Read owner message ${JSON.stringify(id)}`)
+    const page = await titan.page()
+    onTestFinished(() => page.close())
+    await page.send({
+      name: 'thread',
+      args: ['$titan'],
+    })
+    const shown = await until({
+      what: 'the answer after the restart in the chat',
+      check: async () => {
+        const { lines = [] } = await titan.owner({
+          args: [
+            'titan',
+            'chat',
+          ],
+        })
+        const chat = lines.join('\n')
+
+        return chat.includes(reply) && chat
+      },
+    })
+    expect(shown).toContain(text)
+    expect(shown).not.toContain('No response requested.')
   },
 )
 

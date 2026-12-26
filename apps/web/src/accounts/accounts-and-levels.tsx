@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { Command } from '#web-connection/connection.ts'
+import { accountLabel } from '#workers/account-choice.ts'
 import type { Candidate, Harness } from '#workers/dispatch-config.ts'
 import { LEVELS, type LevelName } from '#workers/levels.ts'
 import { ICON_SIZE } from '#web-shared/icons.tsx'
@@ -11,7 +12,7 @@ import { ChipDragArea, DropLevel, type ChipSource, type ChipTarget } from './chi
 import { LevelRow } from './level-row.tsx'
 import { shortModel } from './model-chip.tsx'
 import { useFreshReadings } from './use-account-readings.ts'
-import { levelIn, useLevels, type Levels } from './use-levels.ts'
+import { sameEntry, useLevels } from './use-levels.ts'
 
 interface AccountDrop {
   level: LevelName
@@ -19,71 +20,15 @@ interface AccountDrop {
   harness: Harness
 }
 
-const moveModel = ({
-  levels,
-  from,
-  index,
-  target,
-}: {
-  levels: Levels
-  from: LevelName
-  index: number
-  target: ChipTarget
-}) => {
-  const document = levels.document
-
-  if (!document) {
-    return
-  }
-
-  const moved = levelIn({
-    document,
-    level: from,
-  }).models[index]
-
-  if (!moved) {
-    return
-  }
-
-  if (target.level === from) {
-    void levels.editModels({
-      level: from,
-      edit: ({ models }) => {
-        const rest = models.filter((
-          _,
-          at,
-        ) => at !== index)
-        const removedBeforeTarget = target.index !== undefined && target.index > index ? 1 : 0
-        const before = target.index ?? rest.length + removedBeforeTarget
-        const landing = before - removedBeforeTarget
-        rest.splice(
-          landing,
-          0,
-          moved,
-        )
-
-        return rest
-      },
-    })
-
-    return
-  }
-
-  void levels.moveModel({
-    from,
-    index,
-    to: target.level,
-    before: target.index,
-  })
-}
-
 function AccountDropMenu({
   drop,
+  accountName,
   command,
   add,
   close,
 }: {
   drop: AccountDrop
+  accountName: string
   command: Command
   add({ candidate }: { candidate: Candidate }): void
   close(): void
@@ -109,10 +54,10 @@ function AccountDropMenu({
       ref={menu}
       className="account-drop flex flex-col gap-0.5 rounded-control border border-line bg-surface p-1.5 shadow-menu"
       role="group"
-      aria-label={`Which model on ${drop.account}?`}
+      aria-label={`Which model on ${accountName}?`}
     >
       <span className="flex items-center justify-between px-1.75 pt-1">
-        <span className="eyebrow">Which model on {drop.account}?</span>
+        <span className="eyebrow">Which model on {accountName}?</span>
         <IconButton
           size="small"
           icon="close"
@@ -174,12 +119,18 @@ export function AccountsAndLevels({
     target: ChipTarget
   }) => {
     if (source.kind === 'model') {
-      moveModel({
-        levels,
-        from: source.level,
-        index: source.index,
-        target,
+      const isOnItself = target.level === source.level && target.before && sameEntry({
+        a: target.before,
+        b: source.model,
       })
+
+      if (!isOnItself) {
+        void levels.moveModel({
+          chip: source,
+          to: target.level,
+          before: target.before,
+        })
+      }
 
       return
     }
@@ -216,6 +167,10 @@ export function AccountsAndLevels({
                   <AccountDropMenu
                     key={accountDrop.account}
                     drop={accountDrop}
+                    accountName={accountLabel({
+                      name: accountDrop.account,
+                      account: levels.effective?.accounts[accountDrop.account],
+                    })}
                     command={command}
                     close={() => setAccountDrop(undefined)}
                     add={({ candidate }) => void levels.editModels({

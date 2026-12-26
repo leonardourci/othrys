@@ -1,3 +1,5 @@
+// Runs for: apps/hook, apps/server/memory, apps/server/poleis, apps/web/src/poleis
+// Holds: which accounts a start may use: the folder's polis, worktrees and copies, and `--once`; a project attached to several poleis and the task that stays in the polis it started in; the hook that keeps a session out of another polis's files; the start that splits the archive per polis; and `othrys polis`, which makes, changes, renames and removes a polis, attaches a project to it and takes it off, and refuses what `settings.json` would refuse.
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -10,7 +12,7 @@ import { POLIS_ICONS, pickPolis } from '#poleis/looks.ts'
 import { pageProjects } from '#poleis/poleis.service.ts'
 import { readSettingsFile, settingsChangesPath, settingsPath } from '#settings/file.ts'
 import { operation, othrys as runOthrys, parsed, startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
-import { forgetQuota } from './setup/quota.ts'
+import { answerQuota, forgetQuota } from './setup/quota.ts'
 import { editSettings, savedSettings } from './setup/settings-file.ts'
 
 test(
@@ -94,35 +96,18 @@ const login = ({ name }: { name: string }) => join(
 const personalLogin = login({ name: 'claude-login' })
 const workLogin = login({ name: 'claude-work' })
 
-const setPriority = ({
-  folder,
-  value,
-}: {
-  folder: string
-  value: number
-}) => {
-  const path = join(
-    folder,
-    'priority',
-  )
-  writeFileSync(
-    path,
-    String(value),
-  )
-  writeFileSync(
-    join(
-      folder,
-      'percent',
-    ),
-    '50',
-  )
-  onTestFinished(() => {
-    rmSync(path)
-    rmSync(join(
-      folder,
-      'percent',
-    ))
+const answer = ({
+  login,
+  ...given
+}: Parameters<typeof answerQuota>[0]) => {
+  answerQuota({
+    login,
+    ...given,
   })
+  onTestFinished(() => rmSync(join(
+    login,
+    'answer.json',
+  )))
 }
 
 beforeAll(async () => {
@@ -364,13 +349,13 @@ test(
 test(
   'a start outside the polis does not happen and says what fits, and --once starts that one task without changing any setting',
   async () => {
-    setPriority({
-      folder: personalLogin,
-      value: 1,
+    answer({
+      login: personalLogin,
+      answer: 'even',
     })
-    setPriority({
-      folder: workLogin,
-      value: 90,
+    answer({
+      login: workLogin,
+      answer: 'week-only',
     })
     const unnamed = titan.folder({ name: 'personal/unnamed' })
     await created({
@@ -413,40 +398,6 @@ test(
       what: 'the card to note the one-off',
       check: () => taskStateText({ task }).includes('account claude:work, level medium, one-off outside polis personal'),
     })
-  },
-)
-
-test(
-  'among the accounts of the polis a start takes the one with the most quota to spare, and unknown quota still starts',
-  async () => {
-    editSettings({
-      change: ({ document }) => {
-        document.poleis!.personal!.accounts.push('claude:work')
-      },
-    })
-    const unknown = titan.folder({ name: 'personal/unknown' })
-    await created({
-      key: 'unknown',
-      folder: unknown,
-    })
-    await titan.owner({ args: startArgs({ key: 'unknown' }) })
-    expect(await loginOf({ cwd: unknown })).toBe(personalLogin)
-
-    setPriority({
-      folder: personalLogin,
-      value: 1,
-    })
-    setPriority({
-      folder: workLogin,
-      value: 90,
-    })
-    const known = titan.folder({ name: 'personal/known' })
-    await created({
-      key: 'known',
-      folder: known,
-    })
-    await titan.owner({ args: startArgs({ key: 'known' }) })
-    expect(await loginOf({ cwd: known })).toBe(workLogin)
   },
 )
 

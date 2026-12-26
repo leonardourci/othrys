@@ -104,6 +104,7 @@ export const CommentsDialog = memo(function CommentsDialog({
                     updates.remove({ id: comment.id })
                   }
                 }}
+                finish={finish}
                 show={() => show({ id: comment.id })}
               />
             ))}

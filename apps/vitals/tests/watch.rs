@@ -3,6 +3,7 @@ use othrys_vitals::{
     history::{self, Minute},
     home::Home,
     log, name,
+    reading::Space,
     sample::{CoreTimes, HeatSample, HeatSignal, HeatState, Sample},
     table,
     watch::Watch,
@@ -22,7 +23,7 @@ impl Computer {
     fn starting(at: &str) -> Self {
         Self {
             folder: tempfile::tempdir().unwrap(),
-            watch: Watch::default(),
+            watch: Watch::new(half_full),
             at: at.parse().unwrap(),
             every: TimeDelta::seconds(5),
             ticks: 0,
@@ -70,6 +71,20 @@ impl Computer {
             .map(|line| serde_json::from_str(line).unwrap())
             .collect()
     }
+}
+
+fn half_full() -> Option<Space> {
+    Some(Space {
+        total_bytes: 100,
+        used_bytes: 50,
+    })
+}
+
+fn nearly_full() -> Option<Space> {
+    Some(Space {
+        total_bytes: 100,
+        used_bytes: 90,
+    })
 }
 
 fn clock(minutes: &[Minute]) -> Vec<String> {
@@ -165,6 +180,17 @@ fn heat_is_logged_when_it_begins_and_when_it_ends() {
     assert_eq!(log[0]["level"], "warn");
     assert_eq!(log[1]["operation"], "vitals.cool");
     assert_eq!(log[1]["ms"], 180_000);
+}
+
+#[test]
+fn a_nearly_full_disk_is_noticed_with_the_first_minute() {
+    let mut computer = Computer::starting("2026-12-24T10:00:00Z");
+    computer.watch = Watch::new(nearly_full);
+    computer.run(185, Some(60.0), HeatState::Normal);
+    let log = computer.log();
+    assert_eq!(log.len(), 1);
+    assert_eq!(log[0]["operation"], "vitals.disk");
+    assert_eq!(log[0]["action"], "nearly-full");
 }
 
 #[test]
@@ -355,6 +381,7 @@ fn an_old_day(computer: &Computer) -> std::path::PathBuf {
             "cores": { "total": 8, "inUse": in_use },
             "heat": { "celsius": celsius, "state": state },
             "memory": { "totalBytes": 100, "usedBytes": 40 },
+            "disk": { "totalBytes": 900, "usedBytes": 600 },
         });
         format!("{line}\n")
     };
@@ -385,6 +412,7 @@ fn an_older_day_goes_on_as_hours_for_ever() {
             "cores": { "total": 8, "inUse": 5.0, "most": 8.0 },
             "heat": { "celsius": 77.5, "mostCelsius": 95.0, "hotMinutes": 1 },
             "memory": { "totalBytes": 100, "usedBytes": 40 },
+            "disk": { "totalBytes": 900, "usedBytes": 600 },
         },
         {
             "at": "2026-11-01T13:00:00Z",
@@ -392,6 +420,7 @@ fn an_older_day_goes_on_as_hours_for_ever() {
             "cores": { "total": 8, "inUse": 1.0, "most": 1.0 },
             "heat": { "celsius": 50.0, "mostCelsius": 50.0, "hotMinutes": 0 },
             "memory": { "totalBytes": 100, "usedBytes": 40 },
+            "disk": { "totalBytes": 900, "usedBytes": 600 },
         },
         {
             "at": "2026-11-01T14:00:00Z",
@@ -399,6 +428,7 @@ fn an_older_day_goes_on_as_hours_for_ever() {
             "cores": { "total": 8, "inUse": 1.0, "most": 1.0 },
             "heat": { "celsius": 50.0, "mostCelsius": 50.0, "hotMinutes": 0 },
             "memory": { "totalBytes": 100, "usedBytes": 40 },
+            "disk": { "totalBytes": 900, "usedBytes": 600 },
         },
     ]);
     assert_eq!(json!(day(&computer.home())), expected);
@@ -432,7 +462,7 @@ fn hours_that_are_saved_are_not_replaced_or_counted_twice() {
     let day = history::saved(&computer.home(), from, from + TimeDelta::days(1));
     assert_eq!((day.hours.len(), day.minutes.count()), (3, 0));
 
-    computer.watch = Watch::default();
+    computer.watch = Watch::new(half_full);
     computer.run(5, Some(60.0), HeatState::Normal);
     assert!(!left_behind.exists());
     assert_eq!(fs::read_to_string(&hours).unwrap(), saved);

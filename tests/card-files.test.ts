@@ -1,14 +1,14 @@
+// Runs for: apps/server/core, apps/server/tasks
 import { taskFolder } from './setup/task-folder.ts'
 import { createHash } from 'node:crypto'
 import { appendFileSync, cpSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
-import { readSavedStateWithHistory, snapshotFromStateFiles } from '#core/card-files.ts'
+import { readSavedStateWithHistory, readSavedMemory } from '#core/card-files.ts'
 import { nativeHome } from '#core/native-home.ts'
 import { reduceNative, type NativeState } from '#core/native-state.ts'
-import { fileMemorySnapshot, loadFileMemory } from '#store/file-memory.ts'
-import { writeSnapshot } from '#store/snapshot.ts'
+import { loadFileMemory } from '#store/file-memory.ts'
 import { startOthrys, until, type Othrys } from './setup/othrys.ts'
 
 const read = ({
@@ -74,15 +74,6 @@ test(
       process.env.OTHRYS_HOME!,
       copy,
       { recursive: true },
-    )
-    rmSync(
-      join(
-        copy,
-        'titans',
-        titan.id,
-        'snapshot.json',
-      ),
-      { force: true },
     )
     const rebuilt = loadFileMemory({
       home: copy,
@@ -183,7 +174,7 @@ test(
 )
 
 test(
-  'without snapshot.json the state files start a card, and a card whose files do not belong together is rebuilt from its log',
+  'the state files start a card, and a card whose files do not belong together is rebuilt from its log',
   async () => {
     const titan = await app.titan()
     await titan.owner({
@@ -226,13 +217,6 @@ test(
       'titans',
       titan.id,
     )
-    rmSync(
-      join(
-        home,
-        'snapshot.json',
-      ),
-      { force: true },
-    )
     const brokenDir = taskFolder({
       home: copy,
       task: broken,
@@ -260,17 +244,17 @@ test(
       trustedLog,
       lines.join('\n'),
     )
-    type Recovery = { snapshotFromStateFiles?: typeof snapshotFromStateFiles }
-    const load = ({ snapshotFromStateFiles }: Recovery) => loadFileMemory({
+    type Recovery = { readSavedMemory?: typeof readSavedMemory }
+    const load = ({ readSavedMemory }: Recovery) => loadFileMemory({
       home: copy,
       reducers: {
         reduceTitan: reduceNative,
         reduceTask: reduceNative,
       },
-      snapshotFromStateFiles,
+      readSavedMemory,
     }).get(titan.id)!.tasks
 
-    const fromFiles = load({ snapshotFromStateFiles })
+    const fromFiles = load({ readSavedMemory })
     expect(fromFiles.get(trusted)?.issue).toBeUndefined()
     expect(fromFiles.get(trusted)?.value?.card?.title).toBe('From files')
     expect(fromFiles.get(broken)?.value?.card?.title).toBe('From log')
@@ -295,7 +279,7 @@ test(
       }),
     )
 
-    const fromInvalidOffset = load({ snapshotFromStateFiles })
+    const fromInvalidOffset = load({ readSavedMemory })
     expect(fromInvalidOffset.get(trusted)?.value?.card?.title).toBe('From files')
     expect(fromInvalidOffset.get(broken)?.worker).toBe(0)
 
@@ -313,7 +297,7 @@ test(
       }),
     )
 
-    const fromInvalidPosition = load({ snapshotFromStateFiles })
+    const fromInvalidPosition = load({ readSavedMemory })
     expect(fromInvalidPosition.get(broken)?.position.n).toBe(fromFiles.get(broken)?.position.n)
 
     const trustedRuntime = join(
@@ -332,7 +316,7 @@ test(
         worker: trustedValues.worker + 7,
       }),
     )
-    expect(load({ snapshotFromStateFiles }).get(trusted)?.issue).toBeDefined()
+    expect(load({ readSavedMemory }).get(trusted)?.issue).toBeDefined()
     writeFileSync(
       trustedRuntime,
       trustedRuntimeText,
@@ -342,24 +326,15 @@ test(
       home,
       'state.json',
     ))
-    const fromLogs = load({ snapshotFromStateFiles })
+    const fromLogs = load({ readSavedMemory })
     expect(fromLogs.get(trusted)?.issue).toBeDefined()
     expect(fromLogs.get(broken)?.value?.card?.title).toBe('From log')
   },
 )
 
-test.each([
-  {
-    cache: 'snapshot',
-    snapshot: true,
-  },
-  {
-    cache: 'card files',
-    snapshot: false,
-  },
-])(
-  'old $cache rebuild an owner wait from unchanged logs',
-  async ({ snapshot }) => {
+test(
+  'old card files rebuild an owner wait from unchanged logs',
+  async () => {
     const titan = await app.titan()
     const created = await titan.owner({
       args: [
@@ -384,11 +359,6 @@ test.each([
       ],
     })
     const home = process.env.OTHRYS_HOME!
-    const dir = join(
-      home,
-      'titans',
-      titan.id,
-    )
     const taskDir = taskFolder({
       home,
       task,
@@ -408,25 +378,6 @@ test.each([
     })
     await app.restart({
       whileStopped: () => {
-        const memory = loadFileMemory<NativeState, NativeState>({
-          home,
-          reducers: {
-            reduceTitan: reduceNative,
-            reduceTask: reduceNative,
-          },
-          snapshotFromStateFiles,
-        }).get(titan.id)!
-        memory.tasks.get(task)!.value!.card!.needsYou = null
-        const saved = fileMemorySnapshot({
-          memory,
-          at: new Date().toISOString(),
-        })
-        ;(saved.state as { v: number }).v = 1
-        writeSnapshot({
-          dir,
-          snapshot: saved,
-        })
-
         const state = JSON.parse(read({
           dir: taskDir,
           name: 'state.json',
@@ -461,13 +412,6 @@ test.each([
               .digest('hex'),
           }),
         )
-
-        if (!snapshot) {
-          rmSync(join(
-            dir,
-            'snapshot.json',
-          ))
-        }
       },
     })
     const shown = await titan.owner({

@@ -1,3 +1,5 @@
+// Runs for: apps/server/chat, apps/server/titan, apps/web/src/chat, apps/web/src/titan
+// Holds: chat pages and a card's Activity pages, and a shorter retained range that lets older messages go, refuses an older cursor from before it and reads back without a gap.
 import { beforeAll, expect, test } from 'vitest'
 import fs, { appendFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -644,6 +646,98 @@ test(
     } finally {
       await focusMode({ on: true })
     }
+  },
+)
+
+test(
+  'a tab that asks for a shorter range lets the older messages go, reads them back in order without a gap, and its cursor from before is refused',
+  async () => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'shorter' })
+    await appendRecords({
+      session: worker,
+      records: Array.from(
+        { length: TURN_NOTES },
+        (
+          _,
+          index,
+        ) => ({
+          type: 'assistant' as const,
+          content: `note ${index + 1}${NOTE_DETAIL}`,
+        }),
+      ),
+    })
+    let answerBytes = 0
+    const page = await openPage({
+      port: othrys.port(),
+      titanId: titan.id,
+      receive: ({ message }) => {
+        if (message.type === 'receipt') {
+          answerBytes = Buffer.byteLength(JSON.stringify(message))
+        }
+      },
+    })
+
+    const read = async ({ args = [] }: { args?: string[] } = {}) => {
+      const receipt = await page.send({
+        name: 'thread',
+        args: [
+          'shorter',
+          ...args,
+        ],
+      }) as unknown as ThreadReceipt
+
+      return receipt.thread
+    }
+
+    const notes = ({ thread }: { thread: ThreadPage }) =>
+      thread.entries.flatMap(entry => noteName({ text: entry.text }) ?? [])
+
+    const newest = await read()
+    expect.assert(newest.older)
+    const middle = await read({ args: [newest.older] })
+    expect.assert(middle.older)
+    expect(notes({ thread: middle }).length).toBeGreaterThan(notes({ thread: newest }).length)
+
+    const shorter = await read({
+      args: [
+        '--retain',
+        JSON.stringify({
+          session: middle.session,
+          oldest: middle.entries.at(-1)?.id,
+        }),
+      ],
+    })
+    expect(notes({ thread: shorter })).toEqual(notes({ thread: newest }))
+    expect(shorter.older).toBe(newest.older)
+    expect(answerBytes).toBeLessThan(64 * 1024)
+
+    const refused = await page.send({
+      name: 'thread',
+      args: [
+        'shorter',
+        middle.older,
+      ],
+    })
+    expect(refused).toMatchObject({
+      type: 'error',
+      code: 'THREAD_SUPERSEDED',
+    })
+
+    let loaded: ThreadPage = shorter
+
+    while (loaded.older) {
+      loaded = await read({ args: [loaded.older] })
+    }
+
+    page.close()
+    expect(notes({ thread: loaded })).toEqual(Array.from(
+      { length: TURN_NOTES },
+      (
+        _,
+        index,
+      ) => `note ${index + 1}`,
+    ))
   },
 )
 

@@ -1,3 +1,5 @@
+// Runs for: apps/server/poleis, apps/server/usage, apps/server/workers, apps/web/src/accounts, apps/web/src/agents, skills
+// Holds: starting workers and choosing their account, hiding and unhiding a task from the CLI, replies and refused messages, full-access launches without built-in user-input tools, resumed turns and context readings through compactions and restarts, on Claude and Codex.
 import { taskFolder, taskStateText } from './setup/task-folder.ts'
 import { editSettings, limitAccounts, savedSettings } from './setup/settings-file.ts'
 import { othrysHome } from '#store/paths.ts'
@@ -34,7 +36,7 @@ import { codexProcesses } from '#workers/codex-processes.ts'
 import type { HostedEvent, HostedSession } from '#workers/provider.ts'
 import { mainAnswers } from '#workers/session-seam.ts'
 import { fakeClaude, fakeCodex } from './setup/agents.ts'
-import { forgetQuota } from './setup/quota.ts'
+import { answerQuota, forgetQuota } from './setup/quota.ts'
 import { CLI, othrys as runOthrys, parsed, operation, startOthrys, until, type AgentSession, type Titan, type Othrys } from './setup/othrys.ts'
 import { removeScratch } from './setup/scratch.ts'
 
@@ -2829,6 +2831,134 @@ test(
 )
 
 test(
+  'a restart reads a transcript on from where it stopped with the title and version it named before, and one that was cut or has an older mark from its start',
+  async () => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'long-transcript' })
+    const { id } = await titan.task({ key: 'long-transcript' })
+    const path = loadTitan({ titanId: titan.id }).state.cards[id]!.agent!.transcriptPath!
+
+    const lines = ({ records }: { records: object[] }) => records.map(record => `${JSON.stringify({
+      timestamp: '2026-01-05T10:00:00Z',
+      ...record,
+    })}\n`).join('')
+
+    const harvest = async ({ records }: { records: object[] }) => {
+      appendFileSync(
+        path,
+        lines({ records }),
+      )
+      await titan.owner({
+        args: [
+          'harvest',
+          '--card',
+          id,
+        ],
+      })
+
+      const {
+        autoTitle,
+        settings,
+      } = loadTitan({ titanId: titan.id }).state.cards[id]!
+
+      return {
+        title: autoTitle?.text,
+        version: settings?.version,
+      }
+    }
+
+    const says = ({ version }: { version?: string }) => ({
+      type: 'assistant',
+      version,
+      message: {
+        role: 'assistant',
+        content: [
+          {
+            type: 'text',
+            text: 'Still at it.',
+          },
+        ],
+      },
+    })
+    const named = ({ title }: { title: string }) => ({
+      type: 'ai-title',
+      aiTitle: title,
+    })
+    await until({
+      what: 'the first turn to end',
+      check: () => worker.answered === 1,
+    })
+    expect(await harvest({
+      records: [
+        says({ version: '9.9.9' }),
+        named({ title: 'Read the long transcript' }),
+      ],
+    })).toEqual({
+      title: 'Read the long transcript',
+      version: '9.9.9',
+    })
+
+    await othrys.restart({
+      whileStopped: () => writeFileSync(
+        path,
+        '\n'.repeat(statSync(path).size),
+      ),
+    })
+    expect(await harvest({ records: [says({})] })).toEqual({
+      title: 'Read the long transcript',
+      version: '9.9.9',
+    })
+
+    await othrys.restart({
+      whileStopped: () => writeFileSync(
+        path,
+        lines({ records: [named({ title: 'Start over' })] }),
+      ),
+    })
+    const startedOver = {
+      title: 'Start over',
+      version: undefined,
+    }
+    expect(await harvest({ records: [says({})] })).toEqual(startedOver)
+
+    await othrys.restart({
+      whileStopped: () => {
+        const marks = join(
+          process.env.OTHRYS_HOME!,
+          'titans',
+          titan.id,
+          'harvest.json',
+        )
+        const saved = JSON.parse(readFileSync(
+          marks,
+          'utf8',
+        )) as Record<string, {
+          identity: string
+          pos: number
+        }>
+        writeFileSync(
+          marks,
+          JSON.stringify(Object.fromEntries(Object.entries(saved).map(([
+            name,
+            {
+              identity,
+              pos,
+            },
+          ]) => [
+            name,
+            {
+              identity,
+              pos,
+            },
+          ]))),
+        )
+      },
+    })
+    expect(await harvest({ records: [says({})] })).toEqual(startedOver)
+  },
+)
+
+test(
   'a Fast setting an old harvest stored as on reads as true',
   async () => {
     const titan = await othrys.titan()
@@ -5343,38 +5473,18 @@ test(
       root,
       'codex-login',
     )
-    const mark = ({
-      login,
-      name,
-      text,
-    }: {
-      login: string
-      name: string
-      text: string
-    }) => writeFileSync(
-      join(
-        login,
-        name,
-      ),
-      text,
-    )
     onTestFinished(() => {
       for (const login of [
         claude,
         codex,
       ]) {
-        for (const name of [
-          'percent',
-          'priority',
-        ]) {
-          rmSync(
-            join(
-              login,
-              name,
-            ),
-            { force: true },
-          )
-        }
+        rmSync(
+          join(
+            login,
+            'answer.json',
+          ),
+          { force: true },
+        )
       }
 
       removeScratch({
@@ -5405,15 +5515,13 @@ test(
         }
       },
     })
-    mark({
-      login: codex,
-      name: 'percent',
-      text: '90',
+    answerQuota({
+      login: claude,
+      answer: 'even',
     })
-    mark({
+    answerQuota({
       login: codex,
-      name: 'priority',
-      text: '9',
+      answer: 'codex-week',
     })
 
     const levelStart = async ({ key }: { key: string }) => {
@@ -5437,10 +5545,9 @@ test(
     const first = await levelStart({ key: 'first-model' })
     expect((await titan.agent({ cwd: first.folder })).provider).toBe('claude')
 
-    mark({
+    answerQuota({
       login: claude,
-      name: 'percent',
-      text: '0',
+      answer: 'spent',
     })
     const next = await levelStart({ key: 'next-model' })
     expect((await titan.agent({ cwd: next.folder })).provider).toBe('codex')
@@ -6109,12 +6216,6 @@ test(
     await othrys.restart({
       restored: titan,
       whileStopped: () => {
-        rmSync(join(
-          process.env.OTHRYS_HOME!,
-          'titans',
-          titan.id,
-          'snapshot.json',
-        ))
         writeFileSync(
           activity,
           readFileSync(

@@ -1,3 +1,4 @@
+// Runs for: apps/server/message-queue, apps/server/titan, apps/web/src/chat, apps/web/src/tasks
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import type { Locator, Page } from 'playwright-core'
 import { loadTitan } from '#core/store.ts'
@@ -1310,6 +1311,76 @@ test(
 )
 
 test(
+  'a message queued for Titan while the connection is lost shows in the chat, then only in the queue once it is back, and once in the chat after it was sent',
+  async () => {
+    const {
+      titan,
+      busy,
+    } = await busyTitan()
+    let online = true
+    let dropConnection = () => {}
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+      beforeLoad: async ({ page }) => {
+        await page.routeWebSocket(
+          /\/ws(\?|$)/,
+          async socket => {
+            if (!online) {
+              await socket.close()
+
+              return
+            }
+
+            socket.connectToServer()
+
+            dropConnection = () => {
+              online = false
+              void socket.close()
+            }
+          },
+        )
+      },
+    })
+    const chat = titanChatOf({ page })
+    const field = fieldOf({
+      scope: chat,
+      name: 'Reply to Titan',
+    })
+    const inChat = workspaceOf({ page }).getByRole(
+      'region',
+      { name: 'Titan conversation' },
+    )
+      .locator('.message-row')
+      .filter({ hasText: 'Water the plants' })
+    await field.waitFor()
+    dropConnection()
+    await page.getByText('Connection lost. Reconnecting automatically.').waitFor()
+
+    await field.fill('Water the plants')
+    await page.keyboard.press('ControlOrMeta+Enter')
+    await inChat.waitFor()
+    expect(await regionOf({ scope: chat }).count()).toBe(0)
+
+    online = true
+    await rowOf({
+      scope: chat,
+      text: 'Water the plants',
+    }).waitFor()
+    await expect.poll(() => inChat.count()).toBe(0)
+
+    busy.release()
+    await regionOf({ scope: chat }).waitFor({ state: 'detached' })
+    await expect.poll(() => inputsWith({
+      titan,
+      text: 'Water the plants',
+    }).length).toBe(1)
+    await expect.poll(() => inChat.count()).toBe(1)
+  },
+)
+
+test(
   'removing a message in another tab while it is being edited leaves the remaining message editable',
   async () => {
     const {
@@ -1359,5 +1430,87 @@ test(
       name: 'Edit queued message',
     }).waitFor()
     busy.release()
+  },
+)
+
+test(
+  'an edit to a queued message that is sent meanwhile goes after the text in the message box with a notice, and an unchanged or removed message leaves the box alone',
+  async () => {
+    const {
+      titan,
+      busy,
+    } = await busyTitan()
+    await queueText({
+      titan,
+      text: 'Paint the shelf',
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+    })
+    const chat = titanChatOf({ page })
+    const field = fieldOf({
+      scope: chat,
+      name: 'Reply to Titan',
+    })
+    const editor = fieldOf({
+      scope: chat,
+      name: 'Edit queued message',
+    })
+
+    const edit = async ({ text }: { text: string }) => {
+      await rowOf({
+        scope: chat,
+        text,
+      }).locator('[data-queue-message]')
+        .click()
+      await editor.waitFor()
+    }
+
+    await field.fill('Also dust the lamp')
+    await edit({ text: 'Paint the shelf' })
+    await editor.fill('Paint the shelf green')
+    await button({
+      scope: chat,
+      name: 'Remove queued message',
+    }).click()
+    await editor.waitFor({ state: 'detached' })
+
+    const unchanged = await queueText({
+      titan,
+      text: 'Check the fonts',
+    })
+    await edit({ text: 'Check the fonts' })
+    await titan.owner({
+      args: [
+        'titan',
+        'queue',
+        unchanged.message as string,
+        '--now',
+      ],
+    })
+    await editor.waitFor({ state: 'detached' })
+
+    await queueText({
+      titan,
+      text: 'Order the books',
+    })
+    await edit({ text: 'Order the books' })
+    await editor.fill('Order the books by year')
+    busy.release()
+
+    await expect.poll(() => field.textContent()).toBe('Also dust the lamp\n\nOrder the books by year')
+    await page.getByRole('status').filter({ hasText: 'already sent' })
+      .waitFor()
+    await editor.waitFor({ state: 'detached' })
+    await expect.poll(() => inputsWith({
+      titan,
+      text: 'Order the books',
+    }).length).toBe(1)
+    expect(inputsWith({
+      titan,
+      text: 'by year',
+    })).toEqual([])
   },
 )

@@ -1,3 +1,4 @@
+// Runs for: apps/server/store
 import { setImmediate as immediate } from 'node:timers/promises'
 import { removeAbandonedSpoolFiles, replaceFile, spoolDir, spoolFiles, spoolNames, withAsyncRegistryLock, withRegistryLock } from '#store/storage.ts'
 import { appendFileSync, existsSync, fdatasyncSync, fsyncSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
@@ -6,7 +7,6 @@ import { basename, join } from 'node:path'
 import { expect, test, vi } from 'vitest'
 import { applyFileFacts, emptyFileSegment } from '#store/file-memory.ts'
 import { appendLog, readLog, type LogEntry, type LogFact, type LogPosition } from '#store/log.ts'
-import { readSnapshot, writeSnapshot } from '#store/snapshot.ts'
 import { createTitanFiles } from '#store/file-home.ts'
 
 vi.hoisted(() => {
@@ -514,89 +514,6 @@ test(
       accept: () => undefined,
     })).toThrow(/corrupt/)
     expect(readFileSync(path)).toEqual(numbered)
-  },
-)
-
-test(
-  'snapshots preserve native identities and log positions, and an unfinished replacement never wins',
-  () => {
-    const dir = folder()
-    const snapshot = {
-      v: 1 as const,
-      at: AT,
-      titan: {
-        bytes: 100,
-        n: 1,
-      },
-      tasks: {
-        task: {
-          task: {
-            bytes: 200,
-            n: 2,
-          },
-          worker: 30,
-        },
-      },
-      state: {
-        messages: [
-          {
-            id: 'm_native-input',
-            text: 'Saved owner words',
-          },
-        ],
-      },
-    }
-    expect(readSnapshot({ dir })).toBeUndefined()
-    writeSnapshot({
-      dir,
-      snapshot,
-    })
-    expect(readSnapshot({ dir })).toEqual(snapshot)
-    const staged = join(
-      dir,
-      'snapshot.json.next',
-    )
-    writeFileSync(
-      staged,
-      '{unfinished',
-    )
-    expect(readSnapshot({ dir })).toEqual(snapshot)
-    rmSync(staged)
-    const unrelated = join(
-      dir,
-      'owner-words.txt',
-    )
-    writeFileSync(
-      unrelated,
-      'Owner words',
-    )
-    symlinkSync(
-      unrelated,
-      staged,
-    )
-    writeSnapshot({
-      dir,
-      snapshot,
-    })
-    expect(readFileSync(
-      unrelated,
-      'utf8',
-    )).toBe('Owner words')
-    writeFileSync(
-      join(
-        dir,
-        'snapshot.json',
-      ),
-      '{invalid',
-    )
-    expect(readSnapshot({ dir })).toBeUndefined()
-    const path = join(
-      dir,
-      'snapshot.json',
-    )
-    rmSync(path)
-    mkdirSync(path)
-    expect(readSnapshot({ dir })).toBeUndefined()
   },
 )
 

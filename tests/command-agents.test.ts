@@ -1,3 +1,4 @@
+// Runs for: apps/server/workers
 import { join } from 'node:path'
 import { existsSync } from 'node:fs'
 import { agentSession, type AgentEnd } from '#workers/agent/session.ts'

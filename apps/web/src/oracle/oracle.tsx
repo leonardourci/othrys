@@ -764,6 +764,7 @@ export function Oracle({
   ]
   const shownBadges = ask ? askBadges : searchBadges
   const asked = Boolean(text || badges.length)
+  const answeredSearch = Boolean(listed.text || listed.badges.length)
   const resultCount = !asked && !results.length ? '' : countLabel({
     pending: found.pending,
     failed: found.failed,
@@ -804,7 +805,7 @@ export function Oracle({
   const dimmed = found.pending && !token && !ask
   const empty = token
     ? <EmptyResult>Nothing matches “{token.text}” here. Esc drops it.</EmptyResult>
-    : asked && <EmptyResult>{nothing}</EmptyResult>
+    : answeredSearch && <EmptyResult>{nothing}</EmptyResult>
   const listLabel = token ? MENU_LABEL : 'Oracle results'
   const searchPlaceholder = 'Search…'
 

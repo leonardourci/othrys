@@ -1,13 +1,12 @@
-import type { SnapshotReader } from './file-home.ts'
+import type { SavedMemoryReader } from './file-home.ts'
 import { finishLoading, finishLoadingAsync } from './loading.ts'
 import { lstatSync, realpathSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { TitanError } from './errors.ts'
 import { createTitanFiles, createTaskFiles, titanFiles, moveTaskFiles, taskFiles } from './file-home.ts'
 import { appendLog, plainJson, type LogFact, type LogPosition } from './log.ts'
-import { writeSnapshot } from './snapshot.ts'
 import { privateDir } from './storage.ts'
-import { applyFileFacts, emptyFileSegment, fileMemorySnapshot, loadFileMemory, loadFileMemorySteps, type AcceptedFact, type FileReducers, type FileSegment, type TitanMemory } from './file-memory.ts'
+import { applyFileFacts, emptyFileSegment, loadFileMemory, loadFileMemorySteps, type AcceptedFact, type FileReducers, type FileSegment, type TitanMemory } from './file-memory.ts'
 
 const GROUP_COMMIT_MS = 5
 const openHomes = new Set<string>()
@@ -108,10 +107,10 @@ function* openFileStoreSteps<Titan, Task>({
   home: requestedHome,
   reduceTitan,
   reduceTask,
-  snapshotFromStateFiles,
+  readSavedMemory,
 }: {
   home: string
-  snapshotFromStateFiles?: SnapshotReader
+  readSavedMemory?: SavedMemoryReader
 } & FileReducers<Titan, Task>) {
   const requestedPath = resolve(requestedHome)
   const parent = statSync(
@@ -166,7 +165,7 @@ function* openFileStoreSteps<Titan, Task>({
     memory = yield* loadFileMemorySteps({
       home,
       reducers,
-      snapshotFromStateFiles,
+      readSavedMemory,
     })
   } catch (error) {
     openHomes.delete(home)
@@ -246,63 +245,12 @@ function* openFileStoreSteps<Titan, Task>({
     ]) => titan.tasks.has(task))
   }
 
-  const written = new Map<string, TitanMemory<Titan, Task>>()
-
-  function unchangedSince({
-    before,
-    current,
-  }: {
-    before: TitanMemory<Titan, Task>
-    current: TitanMemory<Titan, Task>
-  }): boolean {
-    return before.titan === current.titan
-      && before.tasks.size === current.tasks.size
-      && [...current.tasks].every(([
-        id,
-        segment,
-      ]) => before.tasks.get(id) === segment)
-  }
-
-  function snapshot(): void {
-    for (const [
-      titan,
-      current,
-    ] of memory) {
-      const before = written.get(titan)
-
-      if (current.titan.issue || (before && unchangedSince({
-        before,
-        current,
-      }))) {
-        continue
-      }
-
-      writeSnapshot({
-        dir: titanFiles({
-          home,
-          titan,
-        }),
-        snapshot: fileMemorySnapshot({
-          memory: current,
-          at: new Date().toISOString(),
-        }),
-      })
-      written.set(
-        titan,
-        {
-          titan: current.titan,
-          tasks: new Map(current.tasks),
-        },
-      )
-    }
-  }
-
   function recover(): void {
     try {
       memory = loadFileMemory({
         home,
         reducers,
-        snapshotFromStateFiles,
+        readSavedMemory,
       })
     } catch (cause) {
       unavailable = new TitanError({
@@ -1009,12 +957,11 @@ function* openFileStoreSteps<Titan, Task>({
         return applied.receipts.map(accepted => receiptOf({ accepted }))
       },
     }),
-    snapshot: () => control({ run: snapshot }),
     close: (): Promise<void> => {
       if (!closing) {
         closing = control({
           stopping: true,
-          run: snapshot,
+          run: () => undefined,
         }).finally(() => {
           openHomes.delete(home)
         })

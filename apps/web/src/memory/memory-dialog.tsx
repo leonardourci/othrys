@@ -7,21 +7,31 @@ import { Dialog } from '#web-shared/ui/dialog.tsx'
 import { RichText } from '#web-shared/ui/rich-text.tsx'
 import { Segmented } from '#web-shared/ui/segmented.tsx'
 import { ErrorBanner } from '#web-shared/ui/status-message.tsx'
-import { DocumentPlaceContext } from '#web-chat/document-place.ts'
+import { DocumentPlaceContext, isInDocuments } from '#web-chat/document-place.ts'
+import { DocumentPage } from './document-page.tsx'
 import { useMemoryText } from './use-memory-text.ts'
 import { usePaste } from './use-paste.ts'
 
+const RAW = {
+  value: 'raw',
+  label: 'Raw',
+  icon: 'code',
+}
 const VIEWS = [
   {
     value: 'markdown',
     label: 'Markdown',
     icon: 'show',
   },
+  RAW,
+]
+const PAGE_VIEWS = [
   {
-    value: 'raw',
-    label: 'Raw',
-    icon: 'code',
+    value: 'page',
+    label: 'Page',
+    icon: 'show',
   },
+  RAW,
 ]
 
 const withoutHeader = ({ text }: { text: string }) => text.replace(
@@ -36,6 +46,8 @@ export interface OpenMemory {
 }
 
 const isPage = ({ file }: { file: string }) => file.endsWith('.html')
+
+const readingView = ({ file }: { file: string }) => isPage({ file }) ? 'page' : 'markdown'
 
 export function MemoryDialog({
   memory,
@@ -61,12 +73,12 @@ export function MemoryDialog({
   } = memory
   const {
     text,
+    saved,
     error,
     changedUnderEdits,
     keepMine,
     edit,
     takeFile,
-    finish,
   } = useMemoryText({
     file,
     entry,
@@ -83,12 +95,12 @@ export function MemoryDialog({
     edit,
     notify,
   })
-  const isDocumentFile = file.startsWith('documents/')
+  const isDocumentFile = isInDocuments({ file })
   const isEmpty = !isDocumentFile && !entry?.bytes
   const [
     view,
     setView,
-  ] = useState(isEmpty || isPage({ file }) ? 'raw' : 'markdown')
+  ] = useState(isEmpty ? 'raw' : readingView({ file }))
 
   const place = useMemo(
     () => isDocumentFile ? {
@@ -105,30 +117,25 @@ export function MemoryDialog({
     ],
   )
 
-  const finishAndClose = () => {
-    finish()
-    close()
-  }
-
   return (
     <Dialog
       title={(
-        <span className="flex min-w-0 items-center gap-2">
+        <span className="flex items-center gap-2">
           <Icon name={icon} size={ICON_SIZE.control} />
-          <span className="truncate">{name}</span>
+          <span className="line-clamp-2 wrap-anywhere">{name}</span>
         </span>
       )}
       className="h-dialog-height w-dialog-wide"
-      actions={!isPage({ file }) && (
+      actions={(
         <Segmented
           label="Show the memory as"
           value={view}
-          options={VIEWS}
+          options={isPage({ file }) ? PAGE_VIEWS : VIEWS}
           iconsOnPhone
           onChange={({ value }) => setView(value)}
         />
       )}
-      close={finishAndClose}
+      close={close}
     >
       <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
         {changedUnderEdits && (
@@ -139,7 +146,17 @@ export function MemoryDialog({
           </div>
         )}
         {error && <ErrorBanner role="alert">{error}</ErrorBanner>}
-        {view === 'raw' ? (
+        {view === 'page' && saved !== undefined && (
+          <DocumentPage
+            key={saved}
+            file={file}
+            name={name}
+            command={command}
+            connected={connected}
+            close={close}
+          />
+        )}
+        {view === 'raw' && (
           <Textarea
             ref={field}
             className="min-h-0 flex-1 overflow-y-auto font-mono"
@@ -149,7 +166,8 @@ export function MemoryDialog({
             spellCheck={false}
             onChange={event => edit({ text: event.currentTarget.value })}
           />
-        ) : (
+        )}
+        {view === 'markdown' && (
           <div
             ref={shown}
             role="document"

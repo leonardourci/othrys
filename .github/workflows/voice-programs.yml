@@ -25,12 +25,12 @@ jobs:
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
       - name: Record voice inputs
-        run: node --conditions=source scripts/voice/prepare.ts prepare
+        run: node --conditions=source scripts/voice-server/prepare.ts prepare
       - name: Find the programs no main build has
         id: missing
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node --conditions=source scripts/voice/prepare.ts missing
+        run: node --conditions=source scripts/voice-server/prepare.ts missing
 
   program:
     name: Voice program ${{ matrix.runner }}
@@ -53,19 +53,19 @@ jobs:
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
       - name: Record voice inputs
-        run: node --conditions=source scripts/voice/prepare.ts prepare
+        run: node --conditions=source scripts/voice-server/prepare.ts prepare
       - uses: dtolnay/rust-toolchain@stable
       - name: Set portable voice build options
         shell: bash
-        run: cat scripts/voice/portable.env >> "$GITHUB_ENV"
+        run: cat scripts/voice-server/portable.env >> "$GITHUB_ENV"
       - name: Set Windows static runtime
         if: runner.os == 'Windows'
         shell: bash
-        run: cat scripts/voice/windows.env >> "$GITHUB_ENV"
+        run: cat scripts/voice-server/windows.env >> "$GITHUB_ENV"
       - run: pnpm voice:build
       - name: Package program and checksum
         id: package
-        run: node --conditions=source scripts/voice/assets.ts canary voice-assets
+        run: node --conditions=source scripts/voice-server/assets.ts canary voice-assets
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.package.outputs.artifact }}

@@ -1,3 +1,5 @@
+// Runs for: apps/server/oracle, apps/web/src/oracle
+// Holds: search, its project and date filters and what it never reads.
 import { readEvents } from '#core/event-log.ts'
 import { workerLine } from './setup/worker-log.ts'
 import { sqlite } from '#store/sqlite.ts'
@@ -5,6 +7,8 @@ import { loadTitan } from '#core/store.ts'
 import type { CurrentAction } from '#titan/calls.ts'
 import { appendFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { logFiles } from '#diagnostics/log-files.ts'
+import { taskRuntimeDir } from '#store/paths.ts'
 import { transcriptPath } from '#workers/claude.ts'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import type { WorkerOptions } from 'node:worker_threads'
@@ -612,6 +616,128 @@ test(
       releaseCapturedSearch()
       await Promise.allSettled([pending])
     }
+  },
+)
+
+const loggedLines = () => logFiles().flatMap(({ path }) => readFileSync(
+  path,
+  'utf8',
+).trim()
+  .split('\n')
+  .filter(Boolean)
+  .map(line => JSON.parse(line)))
+
+const createdWithNotes = async ({
+  titan,
+  title,
+  notes,
+}: {
+  titan: Titan
+  title: string
+  notes: string[]
+}): Promise<string> => {
+  const { card } = await titan.owner({
+    args: [
+      'task',
+      'create',
+      '--no-start',
+      '--title',
+      title,
+    ],
+  })
+
+  for (const note of notes) {
+    await workerLine({
+      titan,
+      key: card.id,
+      line: `note: ${note}`,
+    })
+  }
+
+  return card.id
+}
+
+test(
+  'the Oracle reads the log a task has now, also when an old, shorter copy of it lies in its runtime folder',
+  async () => {
+    const titan = await othrys.titan()
+    const task = await createdWithNotes({
+      titan,
+      title: 'Two logs',
+      notes: [
+        'quasarone before the folders moved',
+        'quasartwo after they moved',
+      ],
+    })
+    await othrys.restart({
+      restored: titan,
+      whileStopped: () => {
+        const copy = join(
+          taskRuntimeDir({ task }),
+          'task.log',
+        )
+        const [created] = readFileSync(
+          copy,
+          'utf8',
+        ).split('\n')
+        rmSync(copy)
+        writeFileSync(
+          copy,
+          `${created}\n`,
+        )
+      },
+    })
+
+    expect(await search({
+      titan,
+      text: 'quasartwo',
+    })).toEqual([expect.objectContaining({ card: task })])
+  },
+)
+
+test(
+  'a task whose log cannot be read is left out of a search, the other tasks are found, and Othrys logs which one it was',
+  async () => {
+    const titan = await othrys.titan()
+    const broken = await createdWithNotes({
+      titan,
+      title: 'Cut short',
+      notes: ['meteorline here too'],
+    })
+    const whole = await createdWithNotes({
+      titan,
+      title: 'Whole',
+      notes: ['meteorline is here'],
+    })
+    const log = join(
+      taskFolder({ task: broken }),
+      'task.log',
+    )
+    const saved = readFileSync(log)
+    onTestFinished(() => writeFileSync(
+      log,
+      saved,
+    ))
+    writeFileSync(
+      log,
+      saved.subarray(
+        0,
+        saved.length / 2,
+      ),
+    )
+
+    expect(await search({
+      titan,
+      text: 'meteorline',
+    })).toEqual([expect.objectContaining({ card: whole })])
+    await expect.poll(() => loggedLines().filter(line => line.operation === 'oracle.log-skipped'
+      && line.titanId === titan.id)).toEqual([
+      expect.objectContaining({
+        level: 'warn',
+        taskId: broken,
+        error: expect.objectContaining({ code: 'LOG_CHANGED' }),
+      }),
+    ])
   },
 )
 

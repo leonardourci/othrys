@@ -1,3 +1,5 @@
+// Runs for: apps/server/machines, apps/server/setup, apps/vitals/tests/recorded/answers, apps/web/src/machines
+// Holds: `machines` and `machine` against a stand-in for `othrys-vitals` that replays the real program's answers: a machine that is away hides only itself, spans with gaps, a program too old for them, what ran joined from both sides under today's titles, turns told to the program and told again after it was away, the heat line in the chats at work with its hour and the red icon, a heat round that asks nothing without the program, adding by address, names, finding machines on Tailscale, installing, updating and removing the program Othrys brings along, with a pretend one in a scratch folder, and installing it on another computer: the real scripts over a stand-in for `ssh` that runs them in a home of their own, the pasted line, another user name, a changed key and a damaged copy.
 import type { ChildProcess } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import { mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
@@ -13,6 +15,7 @@ import { watchAgent } from '#workers/agent-memory.ts'
 import { startOthrys, until, type Othrys, type Titan } from './setup/othrys.ts'
 import { removeScratch } from './setup/scratch.ts'
 import { editSettings, savedSettings } from './setup/settings-file.ts'
+import { remoteComputer } from './setup/remote-computer.ts'
 import { fakeTailscale } from './setup/tailscale.ts'
 import { fakeVitals, fakeVitalsProgram } from './setup/vitals.ts'
 import { holdTurn, MINUTE_MS, minutesFrom, workedTask } from './setup/worked-task.ts'
@@ -1395,5 +1398,195 @@ test(
     expect(program.installed()).toBeDefined()
     expect(program.calls()).toEqual(['install'])
     expect((await titan.owner({ args: ['machines'] })).machines[0].program).toBeUndefined()
+  },
+)
+
+const installOn = ({
+  address,
+  user,
+}: {
+  address: string
+  user?: string
+}) => ({
+  args: [
+    'machine',
+    '--install',
+    '--address',
+    address,
+    ...(user === undefined ? [] : [
+      '--user',
+      user,
+    ]),
+  ],
+})
+
+const addedMachines = () => savedSettings().global.machines.others
+
+test(
+  'one command installs othrys-vitals over ssh on another computer of the owner, shares it and adds it',
+  async () => {
+    const titan = await useMachines({ here: NOBODY })
+    const homelab = await remoteComputer({ port: othrys.port() })
+
+    const answer = await titan.owner(installOn({ address: homelab.address }))
+    expect(answer).toMatchObject({ installed: true })
+    expect(homelab.program.calls()).toEqual(['install --share'])
+    expect(homelab.lingers()).toEqual(process.platform === 'linux' ? ['enable-linger'] : [])
+    expect(homelab.leftCopy()).toBe(false)
+    expect(homelab.sshCalls().length).toBeGreaterThan(0)
+    expect(homelab.sshCalls().filter(call => !call.includes('BatchMode=yes'))).toEqual([])
+    expect(addedMachines()).toEqual([homelab.address])
+
+    const { machines } = await titan.owner({ args: ['machines'] })
+    expect(machines[1]).toMatchObject({
+      address: homelab.address,
+      reach: 'tailscale',
+      reading: { name: 'studio' },
+    })
+    expect((await titan.owner({
+      args: [
+        'machines',
+        '--find',
+      ],
+    })).found[0].install).toBeUndefined()
+  },
+)
+
+test(
+  'a computer that lets nobody in over ssh gets a line to paste, and is added once that line ran there',
+  async () => {
+    const titan = await useMachines({ here: NOBODY })
+    const homelab = await remoteComputer({ port: othrys.port() })
+    homelab.refuseSsh({ why: 'ssh: connect to host homelab port 22: Connection refused' })
+
+    const {
+      installed,
+      asksUser,
+      line,
+    } = await titan.owner(installOn({ address: homelab.address }))
+    expect({
+      installed,
+      asksUser,
+      line,
+    }).toEqual({
+      installed: false,
+      asksUser: false,
+      line: 'curl -fsS https://studio.tail1234.ts.net/vitals | sh',
+    })
+    expect(addedMachines()).toEqual([])
+
+    await homelab.paste({ line })
+    expect(homelab.program.calls()).toEqual(['install --share'])
+    expect(homelab.leftCopy()).toBe(false)
+    await until({
+      what: 'the machine to be added without anybody looking',
+      check: () => addedMachines().includes(homelab.address),
+    })
+  },
+)
+
+test(
+  'another user name is asked only when ssh refuses this one, and goes to ssh as it is',
+  async () => {
+    const titan = await useMachines({ here: NOBODY })
+    const homelab = await remoteComputer({ port: othrys.port() })
+    homelab.letInOnly({ user: 'nina' })
+
+    expect(await titan.owner(installOn({ address: homelab.address }))).toMatchObject({
+      installed: false,
+      asksUser: true,
+      line: expect.stringContaining('/vitals'),
+    })
+    expect(homelab.program.calls()).toEqual([])
+
+    expect(await titan.owner(installOn({
+      address: homelab.address,
+      user: 'nina',
+    }))).toMatchObject({ installed: true })
+    expect(addedMachines()).toEqual([homelab.address])
+  },
+)
+
+test(
+  'a changed ssh key and a damaged copy stop the install before anything starts there',
+  async () => {
+    const titan = await useMachines({ here: NOBODY })
+    const homelab = await remoteComputer({ port: othrys.port() })
+    homelab.damageCopies()
+    expect(await titan.ownerRefused(installOn({ address: homelab.address }))).toMatchObject({
+      code: 'VITALS_FAILED',
+      error: expect.stringContaining('checksum'),
+    })
+    expect(homelab.leftCopy()).toBe(false)
+
+    homelab.refuseSsh({ why: '@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @\nHost key verification failed.' })
+    expect(await titan.ownerRefused(installOn({ address: homelab.address }))).toMatchObject({ code: 'HOST_KEY_CHANGED' })
+    expect(homelab.program.calls()).toEqual([])
+    expect(addedMachines()).toEqual([])
+  },
+)
+
+test(
+  'ssh is only used for the owner’s own computers, and a user name cannot carry an ssh option',
+  async () => {
+    const titan = await useMachines({ here: NOBODY })
+    const homelab = await remoteComputer({ port: othrys.port() })
+
+    expect(await titan.ownerRefused(installOn({ address: 'https://elsewhere.example:4748' }))).toMatchObject({ code: 'NOT_FOUND' })
+    expect(await titan.ownerRefused({
+      args: [
+        ...installOn({ address: homelab.address }).args,
+        '--user=-oProxyCommand=true',
+      ],
+    })).toMatchObject({ error: expect.stringContaining('--user') })
+    expect(homelab.sshCalls()).toEqual([])
+  },
+)
+
+test(
+  'the address of the pasted line answers PowerShell in its own language, and says when it has no program for a system',
+  async () => {
+    await useMachines({ here: NOBODY })
+    const ask = ({
+      path,
+      agent,
+    }: {
+      path: string
+      agent: string
+    }) => fetch(
+      `http://127.0.0.1:${othrys.port()}${path}`,
+      { headers: { 'user-agent': agent } },
+    )
+    const forWindows = await (await ask({
+      path: '/vitals',
+      agent: 'Mozilla/5.0 (Windows NT 10.0; en-US) WindowsPowerShell/5.1.26100.1',
+    })).text()
+    expect(forWindows).toContain('Invoke-WebRequest')
+    expect(await (await ask({
+      path: '/vitals',
+      agent: 'curl/8.7.1',
+    })).text()).not.toContain('Invoke-WebRequest')
+    expect((await ask({
+      path: '/vitals/linux-riscv64',
+      agent: 'curl/8.7.1',
+    })).status).toBe(404)
+  },
+)
+
+test(
+  'a Windows computer gets the line for PowerShell at once, without trying ssh',
+  async () => {
+    const titan = await useMachines({ here: NOBODY })
+    const laptop = await remoteComputer({
+      port: othrys.port(),
+      name: 'laptop',
+      os: 'windows',
+    })
+
+    expect(await titan.owner(installOn({ address: laptop.address }))).toMatchObject({
+      installed: false,
+      line: 'irm https://studio.tail1234.ts.net/vitals | iex',
+    })
+    expect(laptop.sshCalls()).toEqual([])
   },
 )

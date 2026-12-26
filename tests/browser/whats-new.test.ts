@@ -1,8 +1,9 @@
+// Runs for: apps/server/changelog, apps/server/upgrade, apps/web/src/changelog, apps/web/src/upgrade
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from 'playwright-core'
 import { beforeAll, expect, test } from 'vitest'
-import { changelogData, type Changelog } from '#changelog/notes.ts'
+import { changelogData, dayUtc, type Changelog } from '#changelog/notes.ts'
 import { NOTHING_SEEN, seenAfter, type SeenChanges } from '#changelog/seen.ts'
 import { changelog, note, repository, write } from '../setup/changelog.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
@@ -282,9 +283,10 @@ test(
         '--ff-only',
       ],
     })
-    folder.publish({
+    const coming = folder.publish({
       files: { 'changelog/next/2026-12-21-905-freeze.md': note({ fixed: '- **No more freezes.** The server keeps answering.' }) },
-      message: 'coming notes',
+      message: 'pull request #905 from someone/freeze',
+      mergePullRequest: true,
     })
     await noUpgradeOut()
     await setSettings({ patch: { upgradeChannel: 'canary' } })
@@ -292,6 +294,17 @@ test(
       what: 'the upgrade check to read the changes it would install',
       check: () => othrys.home().upgrade?.coming?.items.length,
     })
+    const mergedAt = Number(git({
+      cwd: folder.install,
+      args: [
+        'show',
+        '-s',
+        '--format=%ct',
+        coming,
+      ],
+    }))
+    const day = dayUtc({ date: new Date(mergedAt * 1000) })
+    expect(othrys.home().upgrade?.coming?.items.map(item => item.date)).toEqual([day])
     const page = await open({ titanId: owner.id })
 
     await gift({ page }).click()
@@ -485,6 +498,40 @@ test(
       expect(header!.y).toBeGreaterThanOrEqual(frame!.y)
       expect(last!.y + last!.height).toBeLessThanOrEqual(frame!.y + frame!.height)
     }
+  },
+)
+
+test(
+  'words find a change, also in a folded section or by its release, and the window keeps its size',
+  async () => {
+    await noUpgradeOut()
+    const page = await open({ titanId: owner.id })
+    await gift({ page }).click()
+    const window = page.locator('.whats-new-window')
+    const field = window.getByRole(
+      'combobox',
+      { name: 'Search what\'s new' },
+    )
+    const changes = window.locator('.dialog-body li:visible')
+    await window.getByText('A gift shows what changed.').waitFor()
+    const size = await window.boundingBox()
+
+    await field.fill('changed gift')
+    await expect.poll(() => changes.count()).toBe(1)
+    await window.getByText('You have this').waitFor()
+    await field.fill('lazily')
+    await window.getByText('Boards load lazily now.').waitFor()
+    expect(await window.getByText('You have this').count()).toBe(0)
+    await field.fill('0.6.0 faster')
+    await window.getByText('Boards open faster.').waitFor()
+    await field.fill('zeppelin')
+    await window.getByText('Nothing found.').waitFor()
+    expect(await window.boundingBox()).toEqual(size)
+
+    await field.press('Escape')
+    await window.getByText('A gift shows what changed.').waitFor()
+    await field.press('Escape')
+    await window.waitFor({ state: 'detached' })
   },
 )
 
