@@ -902,6 +902,12 @@ test(
       ...left,
       ...moved,
     ].sort())
+    const line = await until({
+      what: 'the cleanup to be logged',
+      check: async () => (await cleanupLines({ task: id })).at(-1),
+    })
+    expect(line.status).toContain('drafts: it has uncommitted changes')
+    expect(line.status).not.toContain('android/build')
     expect(git({
       cwd: titan.folder({ name: 'cleaned' }),
       args: [
@@ -1821,5 +1827,119 @@ test(
     await titan.agent({ cwd: copy })
     expect(await wholeReason()).toBe('another task uses its folder')
     expect(existsSync(packages)).toBe(true)
+  },
+)
+
+test(
+  'a copy Git refuses to save stays while the server runs, and goes after the next start once Git can save it',
+  async () => {
+    const titan = await othrys.titan()
+    const {
+      copy,
+      id,
+    } = await closeWithWork({
+      titan,
+      key: 'refused',
+    })
+    const skipped = ({ flag }: { flag: string }) => git({
+      cwd: copy,
+      args: [
+        'update-index',
+        flag,
+        'README.md',
+      ],
+    })
+    skipped({ flag: '--skip-worktree' })
+    await cleanAfter({ hours: 0 })
+    const line = await until({
+      what: 'the cleanup to leave the copy',
+      check: async () => (await cleanupLines({ task: id })).at(-1),
+    })
+    expect(line.status).toContain('paths marked skip-worktree')
+    skipped({ flag: '--no-skip-worktree' })
+    await cleanAfter({ hours: HELD_BACK_HOURS })
+    const other = await closeWithWork({
+      titan,
+      key: 'after-refused',
+    })
+    await cleanAfter({ hours: 0 })
+    await removedCopy({
+      titan,
+      key: 'after-refused',
+    })
+    expect(existsSync(other.copy)).toBe(false)
+    expect(existsSync(copy)).toBe(true)
+
+    await othrys.restart({ restored: titan })
+    await removedCopy({
+      titan,
+      key: 'refused',
+    })
+    expect(existsSync(copy)).toBe(false)
+  },
+)
+
+test(
+  'the list names what a left-out or already cleaned task still has under what stays, with the reason',
+  async () => {
+    const titan = await othrys.titan()
+    const { folder } = await saveTask({
+      titan,
+      key: 'marked',
+    })
+    const packages = { 'node_modules/pkg/index.js': 'code' }
+    write({
+      root: folder,
+      files: packages,
+    })
+    await close({
+      titan,
+      key: 'marked',
+    })
+    const { doneAt } = (await titan.owner({
+      args: [
+        'task',
+        'show',
+        'marked',
+        '--full',
+      ],
+    })).task
+    const mark = join(
+      folder,
+      'cleaned.json',
+    )
+    const list = () => listed({
+      titan,
+      key: 'marked',
+      root: folder,
+    })
+    writeFileSync(
+      mark,
+      JSON.stringify({
+        doneAt,
+        leftOut: true,
+      }),
+    )
+    expect(await list()).toEqual({
+      goes: [],
+      stays: { node_modules: 'its task is marked as left out' },
+      whole: undefined,
+    })
+
+    rmSync(mark)
+    await cleanAfter({ hours: 0 })
+    await until({
+      what: 'the task to be cleaned',
+      check: () => existsSync(mark),
+    })
+    write({
+      root: folder,
+      files: packages,
+    })
+    expect(await list()).toEqual({
+      goes: [],
+      stays: { node_modules: 'already cleaned; looked at again once the task was opened and closed again' },
+      whole: undefined,
+    })
   },
 )

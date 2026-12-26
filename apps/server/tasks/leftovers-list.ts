@@ -4,7 +4,7 @@ import { readSettings } from '#settings/store.ts'
 import { doneSince } from '#tasks/delivery/model.ts'
 import { TitanError } from '#store/errors.ts'
 import { taskRuntimeDir } from '#store/paths.ts'
-import { cleanedFor, cleanupDeadline } from './cleanup.ts'
+import { cleanupDeadline, cleanupMark, type CleanupMark } from './cleanup.ts'
 import { folderInUse, isClone, leftoversIn, searchLinksOnce, taskFolders } from './leftovers.ts'
 import type { Card } from './model.ts'
 import { findCard } from './push-rules.ts'
@@ -46,11 +46,12 @@ function closedCards({
   return [card]
 }
 
-async function goesFrom({ card }: { card: Card }): Promise<string> {
-  if (await cleanedFor({ folder: taskRuntimeDir({ task: card.id }) }) === card.doneAt) {
-    return 'once the task was opened and closed again'
-  }
+const MARK_REASONS: Record<CleanupMark, string> = {
+  'left out': 'its task is marked as left out',
+  cleaned: 'already cleaned; looked at again once the task was opened and closed again',
+}
 
+function goesFrom({ card }: { card: Card }): string {
   const deadline = cleanupDeadline({
     card,
     hours: readSettings().settings.doneAfterHours,
@@ -93,7 +94,11 @@ export async function listLeftovers({
     card,
     folders,
   } of closed) {
-    const from = await goesFrom({ card })
+    const from = goesFrom({ card })
+    const mark = await cleanupMark({
+      folder: taskRuntimeDir({ task: card.id }),
+      doneAt: card.doneAt,
+    })
 
     for (const folder of folders) {
       const inUse = folderInUse({
@@ -133,10 +138,12 @@ export async function listLeftovers({
           bytes,
         }
 
-        if (keep) {
+        const reason = keep ?? (mark && MARK_REASONS[mark])
+
+        if (reason) {
           stays.push({
             ...listed,
-            reason: keep,
+            reason,
           })
         } else {
           const steps = [from]
