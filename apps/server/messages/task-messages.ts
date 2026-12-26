@@ -3,7 +3,7 @@ import type { TitanEvent } from '#store/model.ts'
 import type { AgentRef } from '#workers/model.ts'
 import { redact } from '#oracle/text.ts'
 import { injectedInstructions, ownMessage } from '#chat/chat-messages.ts'
-import { joinMessageParts } from '#chat/history.ts'
+import { joinMessageParts } from '#chat/message-parts.ts'
 import type { ThreadEntry } from '#chat/transcripts-read.ts'
 
 export function replyEchoes({
