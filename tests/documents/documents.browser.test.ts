@@ -1195,7 +1195,7 @@ test.for([
 )
 
 test(
-  'a page with a picture beside it can be read before the picture is packed, stays where it was read when the picture comes, and is packed again only after a change',
+  'a page with a picture beside it can be read before the picture is packed, stays where it was read when the picture comes, also when that page gets its size late, and is packed again only after a change',
   async () => {
     const { mine } = await inPoleis()
     const packer = fakeLavish()
@@ -1252,7 +1252,23 @@ test(
     const readAt = await place()
     expect(await pictureHeight()).toBeLessThan(300)
     await expect.poll(packer.packings).toBe(1)
+    const lateSize = await page.addStyleTag({ content: 'iframe[tabindex="-1"] { width: 0 !important; height: 0 !important }' })
     packer.letGo()
+    await frames.last().contentFrame()
+      .locator('img[src^="data:"]')
+      .waitFor({ state: 'attached' })
+    await expect.poll(() => frames.last().contentFrame()
+      .locator('html')
+      .evaluate(root => `${document.readyState} ${root.style.colorScheme}`)).toMatch(/^complete \w/)
+    await lateSize.evaluate(style => {
+      style.textContent = 'iframe[tabindex="-1"] { height: 0 !important }'
+    })
+    await expect.poll(() => frames.last().contentFrame()
+      .locator('html')
+      .evaluate(() => new Promise<number>(resolve => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve(innerWidth)))
+      }))).toBeGreaterThan(0)
+    await lateSize.evaluate(style => (style as HTMLElement).remove())
     await expect.poll(async () => [
       await frames.count(),
       await pictureHeight(),
