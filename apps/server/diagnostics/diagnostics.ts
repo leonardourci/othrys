@@ -29,6 +29,8 @@ const dayFile = ({ day }: { day: string }) => `${day}.jsonl`
 let mode: LogMode = 'on'
 // Only the server writes the log folder; any other process keeps warnings and errors on its stderr.
 let toFiles = false
+// Set in a program of Othrys's own, such as the runner: the server writes its lines.
+let handOver: (({ line }: { line: HandedOverLine }) => void) | undefined
 let file: {
   day: string
   path: string
@@ -106,6 +108,12 @@ export function setLogBudget({
   }
 }
 
+export function handOverLogs({ to }: { to: NonNullable<typeof handOver> }): void {
+  handOver = to
+}
+
+export const writeHandedOver = ({ line }: { line: HandedOverLine }) => append(line)
+
 export function openLogs(): void {
   toFiles = true
 }
@@ -125,15 +133,29 @@ export function closeLogs(): void {
   toFiles = false
 }
 
+export interface HandedOverLine {
+  text: string
+  day: string
+  severe: boolean
+}
+
 function append({
   text,
   day,
   severe,
-}: {
-  text: string
-  day: string
-  severe: boolean
-}): void {
+}: HandedOverLine): void {
+  if (handOver) {
+    handOver({
+      line: {
+        text,
+        day,
+        severe,
+      },
+    })
+
+    return
+  }
+
   if (!toFiles) {
     if (severe) {
       console.error(text)
@@ -395,7 +417,7 @@ export function logAt({
   at?: string
 }): void {
   // Outside the server only warnings and errors are printed, so other lines stop before they are built.
-  const printed = toFiles || line.level !== undefined
+  const printed = toFiles || handOver !== undefined || line.level !== undefined
 
   if (!printed || !logged({
     mode,
