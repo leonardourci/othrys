@@ -12,7 +12,7 @@ const later = <Frame>({ receive }: { receive({ frame }: { frame: Frame }): void 
 }
 
 // Both sides of the link in one process.
-export function localRunner({ providers }: { providers: Record<ProviderId, Provider> }) {
+export function localRunner({ providers }: { providers: Record<ProviderId, Pick<Provider, 'open'>> }) {
   const client = runnerClient({
     send: later<ToRunner>({ receive: ({ frame }) => sessions.receive({ frame }) }),
   })

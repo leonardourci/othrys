@@ -1,4 +1,3 @@
-import { polisHook } from '#poleis/poleis.service.ts'
 import { claudeTools } from './claude-tools.ts'
 import { SESSION_TITLE, type Note, type SourceNote } from '#tasks/model.ts'
 import type { FoundSettings, TranscriptRecord, TranscriptReader, TranscriptSource } from './provider.ts'
@@ -13,7 +12,7 @@ import { randomUUID, type UUID } from 'node:crypto'
 import type { EffortLevel, Options, PermissionMode, SDKMessage, SDKRateLimitInfo, Settings, query } from '@anthropic-ai/claude-agent-sdk'
 import type { AgentSettings } from '#workers/model.ts'
 import { object, count, usageNumber, taskContext, textContent } from './transcript-usage.ts'
-import type { TranscriptUsageReader, HostedImage, HostedUsage, InputReceipt, ModelOption, Provider } from './provider.ts'
+import type { TranscriptUsageReader, HostedImage, HostedUsage, InputReceipt, ModelOption, Provider, ToolHook } from './provider.ts'
 import { nativeSession, type NativeSession } from './native-session.ts'
 import { imageBytes, ownerInputUuid } from './input.ts'
 import { compactCommand } from './compact-command.ts'
@@ -131,17 +130,16 @@ export const transcriptPath = ({
 function sdkOptions({
   settings,
   restricted,
-  polis,
+  toolHooks,
 }: {
   settings: AgentSettings
   restricted?: { enabledPlugins: Record<string, boolean> }
-  polis?: string
+  toolHooks?: ToolHook[]
 }): Partial<Options> {
   const sessionSettings: Settings = { autoCompactWindow: MAX_AUTO_COMPACT_WINDOW }
-  const otherPoleis = polisHook({ polis })
 
-  if (otherPoleis.length) {
-    sessionSettings.hooks = { PreToolUse: otherPoleis }
+  if (toolHooks?.length) {
+    sessionSettings.hooks = { PreToolUse: toolHooks }
   }
 
   if (restricted) {
@@ -290,6 +288,7 @@ export function claudeProvider({
       instructions,
       outputSchema,
       toolScope,
+      toolHooks,
       allow,
       main,
       spawned,
@@ -535,7 +534,7 @@ export function claudeProvider({
               ...sdkOptions({
                 settings,
                 restricted,
-                polis: env.OTHRYS_POLIS,
+                toolHooks,
               }),
             },
           })

@@ -1,6 +1,6 @@
 import { log } from '#diagnostics/diagnostics.ts'
-import type { ChildProcess } from 'node:child_process'
 import type { AgentProcess } from './provider.ts'
+import { killProcess, signalTree, treeAlive } from './stop-child.ts'
 import { readFileSync } from 'node:fs'
 import { setTimeout as delay } from 'node:timers/promises'
 import { join } from 'node:path'
@@ -15,96 +15,6 @@ const OLD_HOST_STOP_MS = 30_000
 const SWEEP_WAIT_MS = 10_000
 const SWEEP_POLL_MS = 50
 const STOP_GRACE_MS = 2000
-const CHILD_CLOSE_GRACE_MS = 5000
-
-const asked = new WeakSet<ChildProcess>()
-
-export const askedToStop = ({ child }: { child: ChildProcess }) => child.killed || asked.has(child)
-
-export function stopChild({
-  child,
-  grace = CHILD_CLOSE_GRACE_MS,
-}: {
-  child: ChildProcess
-  grace?: number
-}): void {
-  asked.add(child)
-
-  const send = ({ signal }: { signal: NodeJS.Signals }) => {
-    if (child.pid) {
-      signalTree({
-        pid: child.pid,
-        signal,
-        groupOnly: child.exitCode !== null || child.signalCode !== null,
-      })
-    } else {
-      child.kill(signal)
-    }
-  }
-
-  send({ signal: 'SIGTERM' })
-  const timer = setTimeout(
-    () => send({ signal: 'SIGKILL' }),
-    grace,
-  )
-  timer.unref()
-  child.once(
-    'close',
-    () => {
-      if (!child.pid || !treeAlive({ pid: child.pid })) {
-        clearTimeout(timer)
-      }
-    },
-  )
-}
-
-// Agents run in a process group of their own, so the tools they start go with them.
-const signalTree = ({
-  pid,
-  signal,
-  groupOnly = false,
-}: {
-  pid: number
-  signal: NodeJS.Signals | 0
-  groupOnly?: boolean
-}) => {
-  for (const target of [
-    -pid,
-    ...groupOnly ? [] : [pid],
-  ]) {
-    try {
-      process.kill(
-        target,
-        signal,
-      )
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ESRCH') {
-        log({
-          level: 'warn',
-          operation: 'agent.signal',
-          name: String(pid),
-          error,
-        })
-      }
-    }
-  }
-}
-
-const treeAlive = ({ pid }: { pid: number }) => [
-  -pid,
-  pid,
-].some(target => {
-  try {
-    process.kill(
-      target,
-      0,
-    )
-
-    return true
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === 'EPERM'
-  }
-})
 
 // Agent processes the server started, by pid and start time. A server that died without stopping them
 // leaves them here; the next start stops them before it resumes their sessions, so no session runs twice.
@@ -337,16 +247,7 @@ export function trackChildren({
           continue
         }
 
-        try {
-          process.kill(
-            child.pid,
-            'SIGKILL',
-          )
-        } catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== 'ESRCH') {
-            throw error
-          }
-        }
+        killProcess({ pid: child.pid })
       }
 
       const end = Date.now() + SWEEP_WAIT_MS

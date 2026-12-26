@@ -194,6 +194,25 @@ export interface ProcessEnd {
   signal: NodeJS.Signals | null
 }
 
+// A command the harness runs before a tool, which may refuse the call.
+export interface ToolHook {
+  matcher: string
+  hooks: {
+    type: 'command'
+    command: string
+    args: string[]
+    timeout: number
+    if?: string
+  }[]
+}
+
+// A command line tool the owner set up as an agent.
+export interface CommandAgent {
+  label: string
+  command: string[]
+  models: string[]
+}
+
 // An agent's process as Othrys follows it, wherever it was started.
 export interface AgentProcess extends Pick<ChildProcess, 'pid' | 'exitCode' | 'signalCode'> {
   once(event: 'exit', listener: () => void): unknown
@@ -331,6 +350,8 @@ export interface Provider<Child extends AgentProcess = ChildProcess> {
     outputSchema,
     capabilities,
     toolScope,
+    toolHooks,
+    commandAgent,
     allow,
     main,
     spawned,
@@ -340,6 +361,8 @@ export interface Provider<Child extends AgentProcess = ChildProcess> {
     outputSchema?: Record<string, unknown>
     capabilities?: string[]
     toolScope?: 'routine' | 'titan'
+    toolHooks?: ToolHook[]
+    commandAgent?: CommandAgent
     main?: MainAnswers
     // Commands the session runs without asking, such as Othrys's own CLI for Titan.
     allow?: string[]
