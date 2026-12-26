@@ -1,15 +1,18 @@
-// Runs for: apps/server/tasks
-// Holds: what `othrys clean` lists for a closed task: caches, Python environments, pushed clones, the entries of its temp folder and the packages of its kept copy, why each checkout with work of its own, linked file, phone release or folder in use stays, and that the cleanup deletes exactly what the list let go, except a clone whose commits its remote no longer has or whose remote does not answer.
-import { spawn } from 'node:child_process'
+// Runs for: apps/server/tasks, apps/server/projects
+// Holds: what `othrys clean` lists for a closed task: caches, Python environments, pushed clones, the entries of its temp folder and the packages of its kept copy, why each checkout with work of its own, linked file, phone release or folder in use stays, and that the cleanup deletes exactly what the list let go, except a clone whose commits its remote no longer has or whose remote does not answer. The copy of a closed task is saved, checked and removed, its card's command brings the work back, a copy that changes during its save or whose save cannot be read back stays, and a server killed in between leaves the copy or the save. Files Git ignores and new files too big for it wait in the task's private `from-copy` folder, old links into a removed copy still open, and a copy that goes back to the pool keeps only what the project folder has too.
+import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
+import { flushLogs } from '#diagnostics/diagnostics.ts'
+import { logFiles } from '#diagnostics/log-files.ts'
 import { readSettings } from '#settings/store.ts'
 import { tempFolderPath } from '#tasks/temp-folder.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { createProject } from '../setup/projects.ts'
 import { editSettings } from '../setup/settings-file.ts'
+import { taskFolder } from '../setup/task-folder.ts'
 import { git } from '../setup/upgrade.ts'
 
 const CACHE_MARK = 'Signature: 8a477f597d28d172789f06886806bc55\n'
@@ -19,6 +22,18 @@ const remotes = join(
   'remotes',
 )
 let othrys: Othrys
+
+const cleanupLines = async ({ task }: { task: string }) => {
+  await flushLogs()
+
+  return logFiles().flatMap(({ path }) => readFileSync(
+    path,
+    'utf8',
+  ).split('\n'))
+    .filter(Boolean)
+    .map(line => JSON.parse(line))
+    .filter(line => line.operation === 'task.cleanup' && line.taskId === task)
+}
 
 beforeAll(async () => {
   othrys = await startOthrys()
@@ -470,11 +485,13 @@ test(
 const startCopy = async ({
   titan,
   key,
+  project: existing,
 }: {
   titan: Titan
   key: string
+  project?: string
 }) => {
-  const project = await createProject({
+  const project = existing ?? await createProject({
     titan,
     landing: 'branch',
     name: key,
@@ -533,7 +550,7 @@ const closeKeepingCopy = async ({
 }
 
 test(
-  'the kept copy of a closed task may lose its packages but not its work, and none while another copy links to them',
+  'the kept copy of a closed task is listed with its packages, and stays while it holds another checkout or another copy links to its packages',
   async () => {
     const titan = await othrys.titan()
     const copy = await startCopy({
@@ -559,14 +576,49 @@ test(
       key: 'kept',
       root: copy,
     })
-    expect(await list()).toEqual({
+    const packagesAndBuild = {
       goes: [
         'dist',
         'node_modules',
       ],
       stays: {},
       whole: undefined,
+    }
+    expect(await list()).toEqual(packagesAndBuild)
+
+    const inner = join(
+      copy,
+      'tools/inner',
+    )
+    mkdirSync(
+      inner,
+      { recursive: true },
+    )
+    git({
+      cwd: inner,
+      args: [
+        'init',
+        '-q',
+      ],
     })
+    expect((await list()).whole).toBe('tools/inner is another checkout')
+    rmSync(
+      inner,
+      { recursive: true },
+    )
+
+    const submodules = join(
+      copy,
+      '.gitmodules',
+    )
+    writeFileSync(
+      submodules,
+      '[submodule "docs"]\n',
+    )
+    expect((await list()).whole).toBe('it has submodules')
+    rmSync(submodules)
+
+    expect(await list()).toEqual(packagesAndBuild)
 
     const neighbour = `${copy}2`
     mkdirSync(neighbour)
@@ -617,7 +669,7 @@ test(
 )
 
 test(
-  'the cleanup deletes exactly what the list let go, except a clone whose commits its remote no longer has or whose remote does not answer',
+  'the cleanup deletes exactly what the list let go, except a clone whose commits its remote no longer has or whose remote does not answer, and moves what Git ignored in the copy',
   async () => {
     const titan = await othrys.titan()
     const copy = await startCopy({
@@ -732,7 +784,7 @@ test(
       copy,
       folder,
       temp,
-    ].flatMap(root => readdirSync(
+    ].filter(existsSync).flatMap(root => readdirSync(
       root,
       {
         recursive: true,
@@ -750,6 +802,7 @@ test(
       .sort()
     const before = allFiles()
     expect(goes.map(({ path }) => path).sort()).toEqual([
+      copy,
       join(
         copy,
         'build',
@@ -836,14 +889,810 @@ test(
         'cleaned.json',
       )),
     })
-    expect(allFiles()).toEqual(before.filter(file => !gone.some(path => file === path || file.startsWith(`${path}/`))))
+    const moved = [
+      '.env',
+      'android/build/shop.aab',
+    ].map(file => join(
+      folder,
+      'from-copy',
+      file,
+    ))
+    const left = before.filter(file => !gone.some(path => file === path || file.startsWith(`${path}/`)))
+    expect(allFiles()).toEqual([
+      ...left,
+      ...moved,
+    ].sort())
     expect(git({
-      cwd: copy,
+      cwd: titan.folder({ name: 'cleaned' }),
       args: [
         'worktree',
         'list',
       ],
     })).not.toContain(worktree)
+  },
+)
+
+const closeWithWork = async ({
+  titan,
+  key,
+  files = {},
+}: {
+  titan: Titan
+  key: string
+  files?: Record<string, string>
+}) => {
+  const copy = await startCopy({
+    titan,
+    key,
+  })
+  write({
+    root: copy,
+    files: {
+      '.gitignore': 'node_modules\n.env*\n.lavish\n',
+      'node_modules/pkg/index.js': 'code',
+      'src/done.ts': 'committed',
+    },
+  })
+  git({
+    cwd: copy,
+    args: [
+      'add',
+      '.',
+    ],
+  })
+  git({
+    cwd: copy,
+    args: [
+      'commit',
+      '-q',
+      '-m',
+      'Half the work',
+    ],
+  })
+  write({
+    root: copy,
+    files: {
+      'src/new.ts': 'unsaved',
+      ...files,
+    },
+  })
+  await closeKeepingCopy({
+    titan,
+    key,
+  })
+  const { id } = await titan.task({ key })
+
+  return {
+    copy,
+    id: id as string,
+    project: titan.folder({ name: key }),
+  }
+}
+
+const copyOf = async ({
+  titan,
+  key,
+}: {
+  titan: Titan
+  key: string
+}) => (await titan.owner({
+  args: [
+    'task',
+    'show',
+    key,
+    '--full',
+  ],
+})).task.copy as {
+  path: string
+  state: string
+  reason: string
+}
+
+const removedCopy = ({
+  titan,
+  key,
+}: {
+  titan: Titan
+  key: string
+}) => until({
+  what: `the copy of ${key} to be removed`,
+  check: async () => {
+    const copy = await copyOf({
+      titan,
+      key,
+    })
+
+    return copy.state === 'removed' && copy
+  },
+})
+
+const savedRefs = ({ project }: { project: string }) => git({
+  cwd: project,
+  args: [
+    'for-each-ref',
+    '--format=%(refname)',
+    'refs/othrys/discarded',
+  ],
+}).split('\n')
+  .filter(Boolean)
+
+const savedFile = ({
+  project,
+  ref,
+  file,
+}: {
+  project: string
+  ref: string
+  file: string
+}) => git({
+  cwd: project,
+  args: [
+    'show',
+    `${ref}:${file}`,
+  ],
+})
+
+const fromCopy = ({ id }: { id: string }) => join(
+  process.env.OTHRYS_HOME!,
+  'runtime/tasks',
+  id,
+  'from-copy',
+)
+
+const pathWith = ({
+  titan,
+  command = 'git',
+  script,
+}: {
+  titan: Titan
+  command?: 'git' | 'du'
+  script: string
+}) => {
+  const bin = titan.folder({ name: `${command}-bin` })
+  writeFileSync(
+    join(
+      bin,
+      command,
+    ),
+    `#!/bin/sh\n${script}\nexec /usr/bin/${command} "$@"\n`,
+    { mode: 0o755 },
+  )
+
+  return `${bin}:${process.env.PATH}`
+}
+
+test(
+  'the cleanup saves the work of a closed task\'s copy, removes the copy, and the card says how to get the work back in one command',
+  async () => {
+    const titan = await othrys.titan()
+    const {
+      copy,
+      id,
+      project,
+    } = await closeWithWork({
+      titan,
+      key: 'saved',
+    })
+    const { goes } = await titan.owner({
+      args: [
+        'clean',
+        '--task',
+        'saved',
+      ],
+    }) as {
+      goes: {
+        path: string
+        from: string
+      }[]
+    }
+    expect(goes.find(({ path }) => path === copy)?.from).toMatch(/, saves its work first$/)
+
+    await cleanAfter({ hours: 0 })
+    const { reason } = await removedCopy({
+      titan,
+      key: 'saved',
+    })
+    const ref = `refs/othrys/discarded/${id}`
+    expect(existsSync(copy)).toBe(false)
+    expect(savedRefs({ project })).toEqual([ref])
+
+    for (const all of [
+      '--all',
+      '--tags',
+    ]) {
+      git({
+        cwd: project,
+        args: [
+          'push',
+          '-q',
+          'origin',
+          all,
+        ],
+      })
+    }
+
+    expect(git({
+      cwd: project,
+      args: [
+        'ls-remote',
+        'origin',
+        'refs/othrys/*',
+      ],
+    })).toBe('')
+    expect(reason).toContain(ref)
+    const state = () => readFileSync(
+      join(
+        taskFolder({ task: id }),
+        'state.md',
+      ),
+      'utf8',
+    )
+    await until({
+      what: 'the task state to name the saved work',
+      check: () => state().includes(ref),
+    })
+
+    const command = /`(git .+?)`/.exec(reason)![1]!
+    execFileSync(
+      '/bin/sh',
+      [
+        '-c',
+        command,
+      ],
+      { stdio: 'ignore' },
+    )
+    const restored = command.split(' ').at(-2)!
+    expect(readFileSync(
+      join(
+        restored,
+        'src/new.ts',
+      ),
+      'utf8',
+    )).toBe('unsaved')
+    expect(git({
+      cwd: restored,
+      args: [
+        'log',
+        '-1',
+        '--format=%s',
+        'HEAD~1',
+      ],
+    })).toBe('Half the work')
+
+    await titan.owner({
+      args: [
+        'outcome',
+        'saved',
+        '--clear',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'detach',
+        'saved',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        'saved',
+      ],
+    })
+    expect(await copyOf({
+      titan,
+      key: 'saved',
+    })).toMatchObject({
+      state: 'active',
+      reason: expect.stringContaining(ref),
+    })
+
+    await titan.owner({
+      args: [
+        'task',
+        'merge',
+        'saved',
+      ],
+    })
+    await close({
+      titan,
+      key: 'saved',
+    })
+    expect((await removedCopy({
+      titan,
+      key: 'saved',
+    })).reason).toContain(ref)
+  },
+)
+
+test.each([
+  {
+    when: 'changes after its save',
+    key: 'changed',
+    script: ({ copy }: { copy: string }) => `case "$*" in *update-ref*) echo later > '${copy}/src/later.ts';; esac`,
+    reason: 'it changed while its work was saved',
+  },
+  {
+    when: 'has a save that cannot be read back',
+    key: 'unreadable',
+    script: () => 'case "$*" in *update-ref*) exit 0;; esac',
+    reason: 'its saved work could not be read back from',
+  },
+])(
+  'a copy that $when stays where it was, with all its files',
+  async ({
+    key,
+    script,
+    reason,
+  }) => {
+    const titan = await othrys.titan()
+    const {
+      copy,
+      id,
+    } = await closeWithWork({
+      titan,
+      key,
+    })
+    const path = process.env.PATH
+    process.env.PATH = pathWith({
+      titan,
+      script: script({ copy }),
+    })
+    onTestFinished(() => {
+      process.env.PATH = path
+    })
+    await cleanAfter({ hours: 0 })
+    const line = await until({
+      what: 'the cleanup to leave the copy',
+      check: async () => (await cleanupLines({ task: id })).at(-1),
+    })
+    expect(line.status).toContain(reason)
+    expect((await copyOf({
+      titan,
+      key,
+    })).state).toBe('flagged')
+    expect(readFileSync(
+      join(
+        copy,
+        'src/new.ts',
+      ),
+      'utf8',
+    )).toBe('unsaved')
+    expect(existsSync(join(
+      copy,
+      'src/later.ts',
+    ))).toBe(key === 'changed')
+  },
+)
+
+test.each([
+  {
+    when: 'while the saved copy is aside',
+    key: 'crash-aside',
+    script: 'case "$2:$*" in *.checking:*status*) kill -9 "$OTHRYS_HANDOFF_CRASH_PID"; exit 1;; esac',
+    copyIsBack: true,
+  },
+  {
+    when: 'after the files Git ignores left the saved copy',
+    key: 'crash-moved',
+    script: 'case "$*" in *"worktree move"*.removing) kill -9 "$OTHRYS_HANDOFF_CRASH_PID"; exit 1;; esac',
+    copyIsBack: true,
+  },
+  {
+    when: 'right after the saved copy is gone',
+    key: 'crash-gone',
+    script: 'case "$*" in *"worktree remove"*) /usr/bin/git "$@"; kill -9 "$OTHRYS_HANDOFF_CRASH_PID"; exit 1;; esac',
+    copyIsBack: false,
+  },
+])(
+  'a server killed $when leaves the copy or its save, and the next cleanup ends with one save the card names',
+  async ({
+    key,
+    script,
+    copyIsBack,
+  }) => {
+    const titan = await othrys.titan()
+    const {
+      copy,
+      id,
+      project,
+    } = await closeWithWork({
+      titan,
+      key,
+      files: { '.env': 'KEY=1' },
+    })
+    write({
+      root: process.env.OTHRYS_HOME!,
+      files: { [`documents/${key}.md`]: `[New code](${copy}/src/new.ts)\n` },
+    })
+    const isCheckout = () => existsSync(join(
+      copy,
+      '.git',
+    ))
+    await othrys.stop()
+    onTestFinished(() => othrys.restart())
+    const setHours = ({ hours }: { hours: number }) => editSettings({
+      change: ({ document }) => {
+        document.global.doneAfterHours = hours
+      },
+    })
+    setHours({ hours: 0 })
+    const server = spawn(
+      process.execPath,
+      [
+        '--conditions=source',
+        join(
+          import.meta.dirname,
+          '../setup/fixtures/handoff-server.ts',
+        ),
+      ],
+      {
+        env: {
+          ...process.env,
+          OTHRYS_CRASH_TITAN: titan.id,
+          PATH: pathWith({
+            titan,
+            script,
+          }),
+        },
+        stdio: 'ignore',
+      },
+    )
+    const ended = once(
+      server,
+      'exit',
+    )
+    onTestFinished(async () => {
+      server.kill('SIGKILL')
+      await ended
+    })
+    const left = await until({
+      what: 'the server to be killed or to leave the copy',
+      check: async () => server.signalCode ?? (await cleanupLines({ task: id })).at(-1)?.status,
+    })
+    expect(left).toBe('SIGKILL')
+    const ref = `refs/othrys/discarded/${id}`
+    expect(isCheckout()).toBe(false)
+    expect(savedFile({
+      project,
+      ref,
+      file: 'src/new.ts',
+    })).toBe('unsaved')
+
+    setHours({ hours: 1000 })
+    await othrys.restart({ restored: titan })
+    await until({
+      what: 'the next start to settle the copy',
+      check: async () => copyIsBack ? isCheckout() : (await copyOf({
+        titan,
+        key,
+      })).state === 'removed',
+    })
+    await cleanAfter({ hours: 0 })
+    const { reason } = await removedCopy({
+      titan,
+      key,
+    })
+    expect(reason).toContain(ref)
+    expect(savedRefs({ project })).toEqual([ref])
+    expect(isCheckout()).toBe(false)
+    expect(readFileSync(
+      join(
+        fromCopy({ id }),
+        '.env',
+      ),
+      'utf8',
+    )).toBe('KEY=1')
+    expect(readFileSync(
+      join(
+        copy,
+        'src/new.ts',
+      ),
+      'utf8',
+    )).toBe('unsaved')
+  },
+)
+
+test(
+  'files Git ignored in a removed copy wait in a private folder of the task, old links into the copy still open, and an export leaves them out',
+  async () => {
+    const titan = await othrys.titan()
+    const {
+      copy,
+      id,
+      project,
+    } = await closeWithWork({
+      titan,
+      key: 'ignored',
+      files: {
+        '.env': 'KEY=only-here',
+        '.env.shared': 'KEY=shared',
+        '.lavish/page.html': '<link href="page.css">',
+        '.lavish/page.css': 'body {}',
+        'notes/plan.md': 'plan',
+        'notes/picture.svg': '<svg/>',
+      },
+    })
+    write({
+      root: project,
+      files: { '.env.shared': 'KEY=shared' },
+    })
+    chmodSync(
+      join(
+        copy,
+        '.env',
+      ),
+      0o600,
+    )
+    const linked = [
+      '.lavish/page.html',
+      'notes/plan.md',
+      'src/done.ts',
+    ]
+    write({
+      root: process.env.OTHRYS_HOME!,
+      files: {
+        'documents/linked-copy.md': [
+          ...linked,
+          'src/done.ts/below-a-file',
+        ].map(file => `[${file}](${copy}/${file}).\n`).join(''),
+      },
+    })
+    await cleanAfter({ hours: 0 })
+    const { reason } = await removedCopy({
+      titan,
+      key: 'ignored',
+    })
+    const folder = fromCopy({ id })
+    const mode = ({ path }: { path: string }) => statSync(path).mode & 0o777
+    expect(reason).toContain(`files kept outside Git are in \`${folder}\`: \`.env\`, `)
+    expect(reason).toContain('`.lavish`')
+    expect(mode({ path: folder })).toBe(0o700)
+    expect(mode({
+      path: join(
+        folder,
+        '.env',
+      ),
+    })).toBe(0o600)
+    expect(readdirSync(folder).sort()).toEqual([
+      '.env',
+      '.lavish',
+      'notes',
+      'src',
+    ])
+
+    for (const file of [
+      ...linked,
+      '.lavish/page.css',
+      'notes/picture.svg',
+    ]) {
+      expect(existsSync(join(
+        copy,
+        file,
+      ))).toBe(true)
+    }
+
+    write({
+      root: folder,
+      files: { '.lavish/node_modules/pkg/index.js': 'code' },
+    })
+    const {
+      goes,
+      stays,
+    } = await titan.owner({
+      args: [
+        'clean',
+        '--task',
+        'ignored',
+      ],
+    }) as {
+      goes: { path: string }[]
+      stays: {
+        path: string
+        bytes: number
+      }[]
+    }
+    expect(stays.find(({ path }) => path === folder)?.bytes).toBeGreaterThan(0)
+    expect(goes.filter(({ path }) => path.startsWith(folder))).toEqual([])
+
+    const out = join(
+      titan.folder({ name: 'export' }),
+      'home.json',
+    )
+    await titan.owner({
+      args: [
+        'export',
+        '--out',
+        out,
+      ],
+    })
+    expect(readFileSync(
+      out,
+      'utf8',
+    )).not.toContain('only-here')
+  },
+)
+
+test(
+  'a landed copy gives the next task only what the project folder has too, whether it goes back to the pool or is removed',
+  async () => {
+    const titan = await othrys.titan()
+    const project = await createProject({
+      titan,
+      landing: 'branch',
+      name: 'pooled',
+    })
+    write({
+      root: project,
+      files: {
+        '.git/info/exclude': 'node_modules\n.env*\n.scratch\n',
+        '.env.shared': 'KEY=shared',
+      },
+    })
+    const keys = [
+      'pool-first',
+      'pool-second',
+      'pool-third',
+    ]
+    const copies: string[] = []
+
+    for (const key of keys) {
+      const copy = await startCopy({
+        titan,
+        key,
+        project,
+      })
+      write({
+        root: copy,
+        files: {
+          '.env': `KEY=${key}`,
+          '.env.shared': 'KEY=shared',
+          '.scratch/node_modules/pkg/index.js': 'code',
+          '.scratch/notes.md': 'notes',
+          'node_modules/pkg/index.js': 'code',
+        },
+      })
+      copies.push(copy)
+    }
+
+    for (const key of keys) {
+      await close({
+        titan,
+        key,
+      })
+      const { reason } = await removedCopy({
+        titan,
+        key,
+      })
+      const { id } = await titan.task({ key })
+      const folder = fromCopy({ id })
+      expect(reason).toContain(`files kept outside Git are in \`${folder}\`: \`.env\``)
+      expect(readdirSync(folder).sort()).toEqual([
+        '.env',
+        '.scratch',
+      ])
+      expect(readdirSync(join(
+        folder,
+        '.scratch',
+      ))).toEqual(['notes.md'])
+      expect(readFileSync(
+        join(
+          folder,
+          '.env',
+        ),
+        'utf8',
+      )).toBe(`KEY=${key}`)
+    }
+
+    const pooled = copies.filter(existsSync)
+    expect(pooled).toHaveLength(2)
+
+    for (const copy of pooled) {
+      expect(readdirSync(copy).sort()).toEqual([
+        '.env.shared',
+        '.git',
+        '.scratch',
+        'README.md',
+        'node_modules',
+      ])
+    }
+  },
+)
+
+test(
+  'new files over the limit for Git move to the task\'s folder, and the save holds the others',
+  async () => {
+    const titan = await othrys.titan()
+    const {
+      copy,
+      id,
+      project,
+    } = await closeWithWork({
+      titan,
+      key: 'heavy',
+      files: {
+        'videos/tour.mp4': 'long video',
+        'notes/plan.md': 'plan',
+      },
+    })
+    const path = process.env.PATH
+    process.env.PATH = pathWith({
+      titan,
+      command: 'du',
+      script: `case "$*" in *'${copy}/videos'*) /usr/bin/du "$@" | sed 's#^[0-9]*\\(.*/videos\\)$#300000\\1#'; exit 0;; esac`,
+    })
+    onTestFinished(() => {
+      process.env.PATH = path
+    })
+    await cleanAfter({ hours: 0 })
+    const { reason } = await removedCopy({
+      titan,
+      key: 'heavy',
+    })
+    const ref = `refs/othrys/discarded/${id}`
+    expect(reason).toContain('files kept outside Git are in')
+    expect(reason).toContain('`videos`')
+    expect(git({
+      cwd: project,
+      args: [
+        'ls-tree',
+        '-r',
+        '--name-only',
+        ref,
+      ],
+    }).split('\n')
+      .sort()).toEqual([
+      '.gitignore',
+      'README.md',
+      'notes/plan.md',
+      'src/done.ts',
+      'src/new.ts',
+    ])
+    expect(readFileSync(
+      join(
+        fromCopy({ id }),
+        'videos/tour.mp4',
+      ),
+      'utf8',
+    )).toBe('long video')
+    expect(existsSync(copy)).toBe(false)
+  },
+)
+
+test(
+  'the list still names the rest when a folder goes while it is made',
+  async () => {
+    const titan = await othrys.titan()
+    const { folder } = await saveTask({
+      titan,
+      key: 'vanishing',
+    })
+    write({
+      root: folder,
+      files: {
+        'node_modules/pkg/index.js': 'code',
+        'tool/node_modules/pkg/index.js': 'code',
+      },
+    })
+    await close({
+      titan,
+      key: 'vanishing',
+    })
+    const path = process.env.PATH
+    process.env.PATH = pathWith({
+      titan,
+      command: 'du',
+      script: `rm -rf '${folder}/tool'`,
+    })
+    onTestFinished(() => {
+      process.env.PATH = path
+    })
+    expect((await listed({
+      titan,
+      key: 'vanishing',
+      root: folder,
+    })).goes).toContain('node_modules')
   },
 )
 
@@ -894,5 +1743,83 @@ test(
       )),
     })
     expect(existsSync(stray)).toBe(true)
+  },
+)
+
+test(
+  'a closed task\'s copy stays whole while a program runs in it, and while an open task works in it',
+  async () => {
+    const titan = await othrys.titan()
+    const {
+      copy,
+      id,
+    } = await closeWithWork({
+      titan,
+      key: 'in-use',
+    })
+    const program = spawn(
+      process.execPath,
+      [
+        '--eval',
+        "process.stdin.resume(); process.stdout.write('ready')",
+      ],
+      { cwd: copy },
+    )
+    const closed = once(
+      program,
+      'close',
+    )
+    onTestFinished(async () => {
+      program.stdin.end()
+      await closed
+    })
+    await once(
+      program.stdout,
+      'data',
+    )
+    const wholeReason = async () => (await listed({
+      titan,
+      key: 'in-use',
+      root: copy,
+    })).whole
+    const packages = join(
+      copy,
+      'node_modules/pkg/index.js',
+    )
+    expect(await wholeReason()).toBe('a running process uses its folder')
+    await cleanAfter({ hours: 0 })
+    const line = await until({
+      what: 'the cleanup to leave the copy',
+      check: async () => (await cleanupLines({ task: id })).at(-1),
+    })
+    expect(line.status).toBe('skipped: a running process uses its folder')
+    expect(existsSync(packages)).toBe(true)
+    program.stdin.end()
+    await closed
+
+    await cleanAfter({ hours: 1000 })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Goes on in the old copy',
+        '--key',
+        'follower',
+        '--folder',
+        copy,
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        'follower',
+      ],
+    })
+    await titan.agent({ cwd: copy })
+    expect(await wholeReason()).toBe('another task uses its folder')
+    expect(existsSync(packages)).toBe(true)
   },
 )

@@ -1,18 +1,26 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative } from 'node:path'
+import { setTimeout as pause } from 'node:timers/promises'
 import { log } from '#diagnostics/diagnostics.ts'
 import { programsInUse } from '#app/process-paths.ts'
+import { copySettling } from '#projects/copy-lease.ts'
+import { settleCopy } from '#projects/copy-settle.ts'
 import { git } from '#projects/git.ts'
+import { TitanError } from '#store/errors.ts'
 import { othrysHome, taskRuntimeDir } from '#store/paths.ts'
 import { replaceFile } from '#store/storage.ts'
-import { candidates, folderInUse, isClone, leftoversIn, REMOVING, taskFolders, type Leftover, type LinksTo, type TaskFolder } from './leftovers.ts'
+import { candidates, folderInUse, isClone, isCopy, leftoversIn, PROGRAM_USES_IT, REMOVING, taskFolders, type Leftover, type LinksTo, type TaskFolder } from './leftovers.ts'
 import type { Card } from './model.ts'
 import type { RunQuietly } from './run-quietly.ts'
 import { missingOnRemote } from './unsaved-work.ts'
 
 const STARTED_FILE = 'cleanup-started'
 const ACTIVE_AGAIN = 'the task is active again'
+const IN_USE_CHECKS = 3
+const IN_USE_PAUSE_MS = 1000
+const SETTLING_CHECKS = 600
+const SETTLING_PAUSE_MS = 100
 
 interface Cleaned {
   count: number
@@ -298,7 +306,7 @@ async function holdsSomething({
   folder: TaskFolder
   runQuietly: RunQuietly
 }): Promise<boolean> {
-  if (folder.temp) {
+  if (folder.temp || isCopy({ folder })) {
     return true
   }
 
@@ -306,6 +314,105 @@ async function holdsSomething({
     folder,
     runQuietly,
   })).length > 0
+}
+
+// KEEP: a server start checks every kept copy again, and that check holds the task while the first cleanup begins.
+async function waitForSettling({
+  titanId,
+  task,
+  due,
+}: {
+  titanId: string
+  task: string
+  due(): boolean
+}): Promise<void> {
+  for (let check = 0; check < SETTLING_CHECKS && due(); check++) {
+    if (!copySettling({
+      titanId,
+      task,
+    })) {
+      return
+    }
+
+    await pause(SETTLING_PAUSE_MS)
+  }
+}
+
+async function saveAndRemoveCopy({
+  titanId,
+  card,
+  folder,
+  linksTo,
+  due,
+}: {
+  titanId: string
+  card: Card
+  folder: TaskFolder
+  linksTo: LinksTo
+  due(): boolean
+}): Promise<{
+  kept?: string
+  later?: string
+}> {
+  const checkAside = async ({ path }: { path: string }) => {
+    const programs = await programsInUse()
+    const used = folderInUse({
+      titanId,
+      task: card.id,
+      folder,
+      programs,
+    })
+
+    if (used || programs.uses({ path })) {
+      return used ?? PROGRAM_USES_IT
+    }
+
+    return due() ? undefined : ACTIVE_AGAIN
+  }
+
+  await waitForSettling({
+    titanId,
+    task: card.id,
+    due,
+  })
+
+  try {
+    const { stays } = await settleCopy({
+      titanId,
+      ref: card.id,
+      mode: 'save',
+      meta: {
+        actor: 'othrys',
+        at: new Date().toISOString(),
+      },
+      checkAside,
+      linksTo,
+    })
+
+    return { later: stays }
+  } catch (error) {
+    if (error instanceof TitanError && error.code === 'COPY_FAILED') {
+      return { kept: error.message }
+    }
+
+    throw error
+  }
+}
+
+// KEEP: a git command of the server itself can be in a copy for a moment, and giving up costs an hour.
+async function staysInUse({
+  inUse,
+}: {
+  inUse(): Promise<string | undefined>
+}): Promise<string | undefined> {
+  let reason = await inUse()
+
+  for (let check = 1; reason && check < IN_USE_CHECKS; check++) {
+    await pause(IN_USE_PAUSE_MS)
+    reason = await inUse()
+  }
+
+  return reason
 }
 
 async function clean({
@@ -371,7 +478,7 @@ async function clean({
       programs: await programsInUse(),
     })
 
-    const wholeInUse = await inUse()
+    const wholeInUse = await staysInUse({ inUse })
 
     if (wholeInUse) {
       result.later = wholeInUse
@@ -383,6 +490,8 @@ async function clean({
       links,
       runQuietly,
     })
+
+    let cloneThatStays: string | undefined
 
     for (const leftover of leftovers) {
       const name = join(
@@ -397,6 +506,44 @@ async function clean({
 
       if (keep) {
         result.kept.push(`${name}: ${keep}`)
+
+        if (leftover.kind === 'clone') {
+          cloneThatStays = name
+        }
+
+        continue
+      }
+
+      if (leftover.kind === 'copy' && cloneThatStays) {
+        result.kept.push(`${name}: ${cloneThatStays} is another checkout`)
+        continue
+      }
+
+      if (leftover.kind === 'copy') {
+        if (result.later) {
+          continue
+        }
+
+        const {
+          kept,
+          later,
+        } = due() ? await saveAndRemoveCopy({
+          titanId,
+          card,
+          folder,
+          linksTo,
+          due,
+        }) : { later: ACTIVE_AGAIN }
+
+        if (kept) {
+          result.kept.push(`${name}: ${kept}`)
+        } else if (later) {
+          result.later = later === ACTIVE_AGAIN ? later : `${name}: ${later}`
+        } else {
+          result.count++
+          result.bytes += leftover.bytes
+        }
+
         continue
       }
 

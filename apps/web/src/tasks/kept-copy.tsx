@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { Command } from '#web-connection/connection.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { ConfirmDialog } from '#web-shared/ui/confirm-dialog.tsx'
+import { CopyButton } from '#web-shared/ui/copy-button.tsx'
 import { RichText } from '#web-shared/ui/rich-text.tsx'
 
 export function KeptCopy({
@@ -71,15 +72,27 @@ export function KeptCopy({
           close={closeConfirmation}
         >
           <p>
-            Othrys saves the copy's commits and uncommitted changes, excluding ignored files,
-            under a ref in
+            Othrys saves the copy's commits and uncommitted changes under a ref in
             {' '}
             <code>refs/othrys/discarded/</code>
             {' '}
-            in the project, then removes the copy.
+            in the project, moves the files Git ignores to the task's folder, then removes the copy.
           </p>
         </ConfirmDialog>
       )}
+    </div>
+  )
+}
+
+export function SavedWork({ note }: { note: string }) {
+  const command = /`(git [^`]+)`/.exec(note)?.[1]
+
+  return (
+    <div className="flex items-start gap-2 text-meta text-muted">
+      <div className="min-w-0 flex-1">
+        <RichText text={note} />
+      </div>
+      {command && <CopyButton label="Copy command" text={() => command} />}
     </div>
   )
 }

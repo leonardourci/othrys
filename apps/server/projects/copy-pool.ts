@@ -3,11 +3,13 @@ import { join, resolve } from 'node:path'
 import { matchesProject, sameProjectPath } from './identity.ts'
 import { commonDir, git, onBranch } from './git.ts'
 import { checkCopy, innerWorktreesDeepestFirst, removeCopy } from './copy-check.ts'
+import { linksToCopy, takeOutFiles } from './copy-files.ts'
 import type { TitanProject, TaskCopy } from './model.ts'
 import { projectsFor } from './read.ts'
 import type { TitanState } from '#store/model.ts'
 import type { Card } from '#tasks/model.ts'
 import { doneSince } from '#tasks/delivery/model.ts'
+import type { LinksTo } from '#tasks/leftovers.ts'
 import { titanIds } from '#store/home-migration.ts'
 import { loadTitan } from '#store/store.ts'
 import { withWriter } from '#store/writer.ts'
@@ -460,9 +462,11 @@ export async function staysInPool({
 export async function trimPool({
   titanId,
   active,
+  linksTo,
 }: {
   titanId: string
   active(): boolean
+  linksTo: LinksTo
 }): Promise<void> {
   const state = loadTitan({ titanId }).state
 
@@ -550,11 +554,27 @@ export async function trimPool({
           continue
         }
 
+        const links = await linksToCopy({
+          copy,
+          linksTo,
+        })
         const failure = await removeCopy({
           copy: {
             ...copy,
             path,
           },
+          takeOut: ({
+            path: checking,
+            inside,
+          }) => takeOutFiles({
+            path: checking,
+            inside,
+            copy,
+            task: owner.card.id,
+            links,
+            builds: false,
+            tooBig: [],
+          }),
           force: false,
           checkedHead: check.head,
           checkedWorktrees: check.checkedWorktrees,

@@ -2,6 +2,8 @@ import { requireHandoffAvailable } from '#workers/handoff-checkout.ts'
 import { randomUUID } from 'node:crypto'
 import { taskLease } from '#routine-helper/leases.ts'
 import { COPY_LEASE_PREFIX, requireCopyAvailable } from './copy-lease.ts'
+import { searchLinksOnce, type LinksTo } from '#tasks/leftovers.ts'
+import { quietRunner } from '#tasks/run-quietly.ts'
 import { pendingSteering } from '#messages/steering.ts'
 import { notifySteering } from '#messages/inbox-delivery.ts'
 import { background } from '#app/background.ts'
@@ -16,10 +18,11 @@ import { drainSpool } from '#hooks/ingest.ts'
 import { loadTitan } from '#store/store.ts'
 import { withWriter } from '#store/writer.ts'
 import { applyDecision } from '#store/decision.ts'
-import { checkCopy, removeCopy, type CopyCheck } from './copy-check.ts'
+import { checkCopy, removeCopy, type CheckAside, type CopyCheck } from './copy-check.ts'
 import { pushFolder } from './copy-create.ts'
 import { anotherTaskUsesCopy, RELEASED_COPY_KEPT, staysInPool } from './copy-pool.ts'
-import { saveDiscardedWork } from './copy-discard.ts'
+import { emptyForPool, filesFromCopyText, linksToCopy, takeOutFiles, tooBigForGit } from './copy-files.ts'
+import { checkSavedWork, lastSavedWork, saveDiscardedWork, savedWorkText, type SavedWork } from './copy-discard.ts'
 import { ownerActor } from '#titan/actors.ts'
 
 const quiet = ({ meta }: { meta: Meta }): Meta => ({
@@ -44,21 +47,26 @@ function releaseReason({
   return pooled ? `${why}; its folder went back to the pool` : why
 }
 
-export type Settle = 'check' | 'safe' | 'discard'
+export type Settle = 'check' | 'safe' | 'discard' | 'save'
 
 export async function settleCopy({
   titanId,
   ref,
   mode = 'check',
   meta,
+  checkAside,
+  linksTo = searchLinksOnce({ runQuietly: quietRunner() }),
 }: {
   titanId: string
   ref: string
   mode?: Settle
   meta: Meta
+  checkAside?: CheckAside
+  linksTo?: LinksTo
 }): Promise<{
   copy: TaskCopy | null
   check?: CopyCheck
+  stays?: string
 }> {
   const state = loadTitan({ titanId }).state
   const card = findCard({
@@ -66,6 +74,7 @@ export async function settleCopy({
     ref,
   })
   const copy = card.copy
+  const savesWork = mode === 'discard' || mode === 'save'
 
   if (mode === 'discard' && !ownerActor({ actor: meta.actor })) {
     throw new TitanError({
@@ -121,7 +130,7 @@ export async function settleCopy({
 
     requireSafe()
 
-    if (check.gone || mode === 'discard' || mode === 'safe' || !('reason' in check)) {
+    if (check.gone || savesWork || mode === 'safe' || !('reason' in check)) {
       const released = await askHost({
         titanId,
         body: {
@@ -149,20 +158,46 @@ export async function settleCopy({
     let after: TaskCopy
     let pooled = false
 
+    const whereKept = ({ ref }: { ref?: string }): string => {
+      const ownFiles = filesFromCopyText({
+        task: card.id,
+        project: copy.project,
+      })
+      const places: string[] = []
+
+      if (ref) {
+        places.push(savedWorkText({
+          ref,
+          task: card.id,
+          project: copy.project,
+        }))
+      }
+
+      if (ownFiles) {
+        places.push(ownFiles)
+      }
+
+      return places.map(place => `; ${place}`).join('')
+    }
+
     if (check.gone) {
+      const ref = await lastSavedWork({
+        project: copy.project,
+        task: card.id,
+      })
       after = {
         ...copy,
         state: 'removed',
-        reason: 'its folder was already gone',
+        reason: `its folder was already gone${whereKept({ ref })}`,
       }
-    } else if (mode === 'discard' || mode === 'safe' || !('reason' in check)) {
-      pooled = mode !== 'discard' && copy.via === 'worktree' && await staysInPool({
+    } else if (savesWork || mode === 'safe' || !('reason' in check)) {
+      pooled = !savesWork && copy.via === 'worktree' && await staysInPool({
         titanId,
         state,
         copy,
       })
       let failed: string | undefined
-      let saved: Awaited<ReturnType<typeof saveDiscardedWork>> | undefined
+      let saved: SavedWork | undefined
 
       if (copy.via === 'worktree' && anotherTaskUsesCopy({
         titanId,
@@ -172,20 +207,47 @@ export async function settleCopy({
         pooled = false
         failed = 'another task uses it'
       } else if (copy.via === 'worktree' && !pooled) {
-        if (mode === 'discard') {
+        if (savesWork) {
           saved = await saveDiscardedWork({
             task: card.id,
             copy,
             at: meta.at,
             landedHead: 'reason' in check ? undefined : check.head,
+            leftOut: await tooBigForGit({ path: copy.path }),
           })
         }
 
+        const links = await linksToCopy({
+          copy,
+          linksTo,
+        })
         failed = await removeCopy({
           copy,
           force: saved?.ref !== undefined,
           checkedHead: saved?.head ?? ('reason' in check ? undefined : check.head),
           checkedWorktrees: 'reason' in check ? [] : check.checkedWorktrees,
+          checkAside: async ({ path }) => {
+            const reason = await checkAside?.({ path })
+
+            return reason || !saved ? reason : checkSavedWork({
+              path,
+              task: card.id,
+              project: copy.project,
+              saved,
+            })
+          },
+          takeOut: ({
+            path,
+            inside,
+          }) => takeOutFiles({
+            path,
+            inside,
+            copy,
+            task: card.id,
+            links,
+            builds: mode === 'save',
+            tooBig: saved?.leftOut ?? [],
+          }),
           stillAvailable: () => !anotherTaskUsesCopy({
             titanId,
             task: card.id,
@@ -194,16 +256,40 @@ export async function settleCopy({
         })
       }
 
+      if (pooled) {
+        await emptyForPool({
+          copy,
+          task: card.id,
+          links: await linksToCopy({
+            copy,
+            linksTo,
+          }),
+        })
+      }
+
       const savedRef = saved?.ref
-      const keptAt = savedRef ? `; its work is saved at ${savedRef}` : ''
+      const keptAt = whereKept({
+        ref: savedRef ?? await lastSavedWork({
+          project: copy.project,
+          task: card.id,
+        }),
+      })
       let why = 'its work landed'
 
       if (savedRef) {
-        why = 'discarded'
+        why = mode === 'save' ? 'cleared up after the task was closed' : 'discarded'
       } else if (mode === 'safe') {
         why = 'confirmed safe'
-      } else if (mode === 'discard') {
+      } else if (savesWork) {
         why = 'removed after its work landed'
+      }
+
+      if (failed && mode === 'save') {
+        return {
+          copy,
+          check,
+          stays: failed,
+        }
       }
 
       after = failed

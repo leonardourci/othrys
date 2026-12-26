@@ -4,7 +4,14 @@ import { join } from 'node:path'
 import { git } from '#projects/git.ts'
 
 const IGNORED = '!! '
+const UNTRACKED = '?? '
+export const SUBMODULES_REASON = 'it has submodules'
 const NETWORK_REMOTE = /^(?:https?|ssh|git):\/\/|^[^/:]+@[^/:]+:/
+
+export const hasSubmodules = ({ path }: { path: string }) => existsSync(join(
+  path,
+  '.gitmodules',
+))
 
 async function remotesOf({ path }: { path: string }): Promise<string[]> {
   const remotes = await git({
@@ -92,20 +99,11 @@ async function worktreeReason({ path }: { path: string }): Promise<string | unde
   return branches.out ? undefined : 'its commit is on no branch'
 }
 
-export async function unsavedWork({
-  path,
-  mayGo,
-}: {
-  path: string
-  mayGo({ path }: { path: string }): Promise<boolean>
-}): Promise<string | undefined> {
-  if (existsSync(join(
-    path,
-    '.gitmodules',
-  ))) {
-    return 'it has submodules'
-  }
-
+export async function changesIn({ path }: { path: string }): Promise<{
+  ignored: string[]
+  untracked: string[]
+  uncommitted: boolean
+} | undefined> {
   const status = await git({
     cwd: path,
     args: [
@@ -119,21 +117,46 @@ export async function unsavedWork({
   })
 
   if (!status.ok) {
-    return 'git cannot read it'
+    return undefined
   }
 
   const entries = status.out.split('\0').filter(Boolean)
+  const marked = ({ mark }: { mark: string }) => entries.filter(entry => entry.startsWith(mark))
+    .map(entry => entry.slice(mark.length).replace(
+      /\/$/,
+      '',
+    ))
+  const ignored = marked({ mark: IGNORED })
 
-  if (entries.some(entry => !entry.startsWith(IGNORED))) {
+  return {
+    ignored,
+    untracked: marked({ mark: UNTRACKED }),
+    uncommitted: ignored.length < entries.length,
+  }
+}
+
+export async function unsavedWork({
+  path,
+  mayGo,
+}: {
+  path: string
+  mayGo({ path }: { path: string }): Promise<boolean>
+}): Promise<string | undefined> {
+  if (hasSubmodules({ path })) {
+    return SUBMODULES_REASON
+  }
+
+  const changes = await changesIn({ path })
+
+  if (!changes) {
+    return 'git cannot read it'
+  }
+
+  if (changes.uncommitted) {
     return 'it has uncommitted changes'
   }
 
-  for (const entry of entries) {
-    const name = entry.slice(IGNORED.length).replace(
-      /\/$/,
-      '',
-    )
-
+  for (const name of changes.ignored) {
     if (!await mayGo({
       path: join(
         path,

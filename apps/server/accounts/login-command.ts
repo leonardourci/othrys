@@ -8,7 +8,7 @@ const SIGN_IN: Partial<Record<Harness, string>> = {
 
 const SHELL_SAFE = /^[\w@%+=:,./-]+$/
 
-const shellWord = ({ text }: { text: string }) => SHELL_SAFE.test(text) ? text : `'${text.replaceAll(
+export const shellWord = ({ text }: { text: string }) => SHELL_SAFE.test(text) ? text : `'${text.replaceAll(
   '\'',
   '\'\\\'\'',
 )}'`

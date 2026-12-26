@@ -1551,6 +1551,12 @@ test(
         `refs/othrys/discarded/${task}:draft.txt`,
       ],
     })).toBe('unsaved draft')
+    await taskCard.getByText(`refs/othrys/discarded/${task}`).first()
+      .waitFor()
+    await taskCard.getByRole(
+      'button',
+      { name: 'Copy command' },
+    ).waitFor()
   },
 )
 

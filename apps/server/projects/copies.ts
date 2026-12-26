@@ -6,6 +6,8 @@ import { finishRemovals } from './copy-check.ts'
 import { settleCopy } from './copy-settle.ts'
 import { copiesDir, trimPool } from './copy-pool.ts'
 import { doneSince } from '#tasks/delivery/model.ts'
+import { searchLinksOnce } from '#tasks/leftovers.ts'
+import { quietRunner } from '#tasks/run-quietly.ts'
 import { log } from '#diagnostics/diagnostics.ts'
 
 export const settles = ({
@@ -60,6 +62,8 @@ export async function settleDone({
     })
   })
 
+  const linksTo = searchLinksOnce({ runQuietly: quietRunner() })
+
   for (const card of due) {
     if (!active()) {
       return due.length
@@ -73,6 +77,7 @@ export async function settleDone({
           actor: 'othrys',
           at,
         },
+        linksTo,
       })
     } catch (error) {
       log({
@@ -88,6 +93,7 @@ export async function settleDone({
   await trimPool({
     titanId,
     active,
+    linksTo,
   })
 
   return due.length

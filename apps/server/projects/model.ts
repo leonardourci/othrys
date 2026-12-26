@@ -37,6 +37,16 @@ export interface TaskCopy {
   }
 }
 
+export const DISCARDED_REFS = 'refs/othrys/discarded/'
+export const FROM_COPY = 'from-copy'
+
+export function savedWorkNote({ copy }: { copy?: TaskCopy }): string | undefined {
+  const reason = copy?.reason
+  const namesWork = reason?.includes(DISCARDED_REFS) || reason?.includes(`/${FROM_COPY}`)
+
+  return namesWork ? reason : undefined
+}
+
 export type RepoProject = TitanProject & { path: string }
 
 export const repoProjects = ({ projects }: { projects: TitanProject[] }): RepoProject[] =>
