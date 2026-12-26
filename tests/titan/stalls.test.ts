@@ -1660,28 +1660,40 @@ const openQuestion = ({
 }) => loadTitan({ titanId: titan.id }).state.cards[task]?.needsYou?.text
 
 test(
-  'a worker that stops without a final line wakes Titan while a question to the owner is open',
+  'a worker that stops without a final line, although reminded, wakes Titan while a question to the owner is open',
   async () => {
     const {
       titan,
       main,
     } = await watchedTitan()
     stallClockOffsetMs = -10 * MINUTE
-    const { worker } = await titan.startTask({ key: 'stopped-beside-question' })
-    const { id } = await titan.task({ key: 'stopped-beside-question' })
-    await until({
-      what: 'the worker to stop',
-      check: () => worker.answered === 1,
+    const folder = await createTask({
+      titan,
+      key: 'stopped-beside-question',
     })
+    const { id } = await titan.task({ key: 'stopped-beside-question' })
     await askOwner({
       titan,
       task: id,
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        id,
+      ],
+    })
+    const worker = await titan.agent({ cwd: folder })
+    await until({
+      what: 'the worker to stop',
+      check: () => worker.answered === 1,
     })
     stallClockOffsetMs = 2 * STALL_MS
     await until({
       what: 'the stopped worker to wake Titan',
       check: () => main.received.some(text => text.includes(`(othrys-task:${id}) stopped:`)),
     })
+    expect(worker.stopReminders).toHaveLength(1)
     expect(openQuestion({
       titan,
       task: id,
