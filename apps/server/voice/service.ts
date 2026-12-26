@@ -3,7 +3,7 @@ import { TitanError } from '#store/errors.ts'
 import { trackDictations } from './dictations.ts'
 import { VOICE_MODEL, type VoiceStatus } from './model.ts'
 import { observeVoiceLine } from './observability.ts'
-import { hasVoiceProgram, installVoiceProgram, removeDownloadedPrograms } from './program.ts'
+import { copyVoiceProgramIntoHome, hasVoiceProgram, removeProgramsDownloadedUpToVersion05 } from './program.ts'
 
 const REQUEST_TIMEOUT_MS = 120_000
 const MAX_REPLY_BYTES = 1024 * 1024
@@ -42,8 +42,8 @@ export function createVoiceService() {
     name: 'voice',
     eventsPath: '/voice/events',
     observe: observeVoiceLine,
-    install: installVoiceProgram,
-    started: removeDownloadedPrograms,
+    install: copyVoiceProgramIntoHome,
+    started: removeProgramsDownloadedUpToVersion05,
   })
   let closed = false
 

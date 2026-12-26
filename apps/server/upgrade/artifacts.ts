@@ -283,7 +283,6 @@ async function downloadStable({
   return undefined
 }
 
-// A build carries the voice server of every system, about 15 MB each.
 async function keepOwnVoiceServer({ staged }: { staged: string }) {
   const folder = join(
     staged,

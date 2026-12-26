@@ -32,8 +32,7 @@ export const hasVoiceProgram = () => [
   installedProgram(),
 ].some(path => path !== undefined && existsSync(path))
 
-// The program keeps running while an upgrade removes the build it came with, so it runs from the home.
-export async function installVoiceProgram(): Promise<string> {
+export async function copyVoiceProgramIntoHome(): Promise<string> {
   const installed = installedProgram()
   const built = builtProgram()
 
@@ -65,8 +64,7 @@ export async function installVoiceProgram(): Promise<string> {
   return installed
 }
 
-// Othrys up to 0.5 downloaded the program into a folder named after the system.
-export const removeDownloadedPrograms = () => rm(
+export const removeProgramsDownloadedUpToVersion05 = () => rm(
   join(
     folder(),
     SYSTEM,
