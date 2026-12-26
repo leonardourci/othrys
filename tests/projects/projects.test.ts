@@ -2699,6 +2699,99 @@ const linkedPullRequest = async ({
 }
 
 test(
+  'a robot that reports a preview on a pull request wakes nobody, while a person\'s comment and a robot\'s review reach the worker',
+  async () => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({
+      key: 'preview',
+      harness: 'claude',
+    })
+    const url = 'https://github.com/o/shop/pull/241'
+    const publish = ({ ...changed }: Record<string, unknown>) => writeRecord({
+      file: join(
+        github,
+        'o/shop/241.json',
+      ),
+      content: JSON.stringify({
+        state: 'open',
+        checks: '1 passed, 0 failed, 1 total',
+        ...changed,
+      }),
+    })
+    const linked = async () => (await linksOf({
+      titan,
+      key: 'preview',
+    }))[0]
+
+    const readAgain = async ({ title }: { title: string }) => {
+      await titan.owner({
+        args: [
+          'task',
+          'refresh-links',
+          'preview',
+        ],
+      })
+      await until({
+        what: `Othrys to read "${title}"`,
+        check: async () => (await linked())?.title === title,
+      })
+    }
+
+    const wakes = () => worker.received.filter(text => text.includes(`1 new review comment on ${url}`)).length
+    publish({ title: 'Opened' })
+    await titan.owner({
+      args: [
+        'link',
+        'preview',
+        '--url',
+        url,
+      ],
+    })
+    await until({
+      what: 'the first read of the pull request',
+      check: async () => (await linked())?.comments === 0,
+    })
+
+    publish({
+      title: 'Preview built',
+      robotComments: 1,
+    })
+    await readAgain({ title: 'Preview built' })
+    expect((await linked())?.comments).toBe(0)
+
+    publish({
+      title: 'A person wrote',
+      robotComments: 1,
+      comments: 1,
+    })
+    await readAgain({ title: 'A person wrote' })
+    await until({
+      what: 'the person\'s comment to reach the worker',
+      check: () => wakes() === 1,
+    })
+
+    publish({
+      title: 'A robot reviewed',
+      robotComments: 2,
+      comments: 1,
+      reviews: [
+        {
+          user: 'review-robot',
+          state: 'COMMENTED',
+          at: '2026-01-05T10:00:00Z',
+        },
+      ],
+    })
+    await readAgain({ title: 'A robot reviewed' })
+    await until({
+      what: 'the robot\'s review to reach the worker',
+      check: () => wakes() === 2,
+    })
+    expect(worker.received.some(text => text.includes('2 new review comments'))).toBe(false)
+  },
+)
+
+test(
   'following a pull request asks GitHub only for what changed and still sees each change',
   async () => {
     const titan = await othrys.titan()

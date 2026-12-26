@@ -17,7 +17,7 @@ const MERGE_REJECTIONS = new Set([
   'HTTP_409',
 ])
 const PR_URL = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)\/?$/
-const PULL_REQUEST_QUERY = 'query($owner:String!,$repo:String!,$number:Int!){repository(owner:$owner,name:$repo){defaultBranchRef{name} pullRequest(number:$number){id url title state isDraft mergeable baseRefName headRefName headRefOid headRepository{nameWithOwner} author{login} comments{totalCount} reviews{totalCount} commits(last:1){nodes{commit{oid ' + CANCELLED_CHECKS_FIELDS.commit + ' statusCheckRollup{contexts(first:100){checkRunCountsByState{state count} statusContextCountsByState{state count} ' + CANCELLED_CHECKS_FIELDS.contexts + '}}}}}}}}'
+const PULL_REQUEST_QUERY = 'query($owner:String!,$repo:String!,$number:Int!){repository(owner:$owner,name:$repo){defaultBranchRef{name} pullRequest(number:$number){id url title state isDraft mergeable baseRefName headRefName headRefOid headRepository{nameWithOwner} author{login} comments(first:100){totalCount nodes{author{__typename}}} reviews{totalCount} commits(last:1){nodes{commit{oid ' + CANCELLED_CHECKS_FIELDS.commit + ' statusCheckRollup{contexts(first:100){checkRunCountsByState{state count} statusContextCountsByState{state count} ' + CANCELLED_CHECKS_FIELDS.contexts + '}}}}}}}}'
 const READY_MUTATION = 'mutation($id:ID!){markPullRequestReadyForReview(input:{pullRequestId:$id}){pullRequest{isDraft}}}'
 const PASSED_CHECK_STATES = new Set([
   'SUCCESS',
@@ -243,7 +243,10 @@ interface PullRequestNode {
   headRefOid?: unknown
   headRepository?: { nameWithOwner?: unknown } | null
   author?: { login?: unknown } | null
-  comments?: { totalCount?: unknown }
+  comments?: {
+    totalCount?: unknown
+    nodes?: ({ author?: { __typename?: unknown } | null } | null)[]
+  }
   reviews?: { totalCount?: unknown }
   commits?: {
     nodes?: ({
@@ -275,7 +278,7 @@ export interface PullRequestObservation {
   checks?: PullRequestChecks
   head?: string
   pendingWorkflows?: PendingWorkflow[] | null
-  // Conversation comments and reviews together.
+  // Conversation comments by people and every review together.
   comments: number
   reviewCount: number
   mergeability?: PullRequestMergeability
@@ -460,7 +463,7 @@ async function readPullRequestStatus({
     state,
     draft: node.isDraft !== false,
     checks,
-    comments: totalCount({ connection: node.comments }) + reviewCount,
+    comments: commentsByPeople({ comments: node.comments }) + reviewCount,
     reviewCount,
     mergeability: {
       base: typeof node.baseRefName === 'string' ? node.baseRefName : '',
@@ -468,6 +471,13 @@ async function readPullRequestStatus({
       conflicts: MERGEABLE_CONFLICTS[String(node.mergeable)],
     },
   }
+}
+
+// A robot reviews with a review; its plain comments only report, such as a preview that was built.
+function commentsByPeople({ comments }: Pick<PullRequestNode, 'comments'>): number {
+  const byRobots = comments?.nodes?.filter(comment => comment?.author?.__typename === 'Bot') ?? []
+
+  return totalCount({ connection: comments }) - byRobots.length
 }
 
 function totalCount({ connection }: { connection?: { totalCount?: unknown } | null }): number {
