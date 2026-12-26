@@ -1289,6 +1289,12 @@ const PRIOR_BLOCK_COUNTS_CAP = 100_000
 const appendOnlyBlockCounts = new Map<string, {
   stat: NonNullable<TranscriptSource['openFile']>['stat']
   counts: Map<string, number>
+  // The last user or assistant line a forward reader passed, and where the line after it starts.
+  passed?: {
+    end: number
+    id?: string
+    blocks: number
+  }
 }>()
 let cachedBlockCount = 0
 
@@ -1336,7 +1342,9 @@ function priorBlocks({
     return known
   }
 
-  const blocks = countPriorBlocks({
+  const passed = cached?.passed
+  const passedBlocks = passed?.id === id ? passed.blocks : 0
+  const blocks = passed?.end === source.offset ? passedBlocks : countPriorBlocks({
     source,
     id,
   })
@@ -1365,6 +1373,38 @@ function priorBlocks({
   cachedBlockCount++
 
   return blocks
+}
+
+function blocksBefore({
+  entry,
+  source,
+}: {
+  entry: Record<string, unknown>
+  source: TranscriptSource
+}): number {
+  const message = object({ value: entry.message })
+  const id = entry.type === 'assistant' ? transcriptString({ value: message.id }) : undefined
+  const before = id === undefined ? 0 : priorBlocks({
+    source,
+    id,
+  })
+  const cached = appendOnlyBlockCounts.get(source.path)
+
+  if (!cached || source.end === undefined) {
+    return before
+  }
+
+  if (entry.isSidechain !== true && (entry.type === 'user' || entry.type === 'assistant')) {
+    cached.passed = {
+      end: source.end,
+      id,
+      blocks: before + (Array.isArray(message.content) ? message.content.length : 1),
+    }
+  } else if (cached.passed?.end === source.offset) {
+    cached.passed.end = source.end
+  }
+
+  return before
 }
 
 function countPriorBlocks({
@@ -1487,6 +1527,10 @@ export const readClaudeTranscript: TranscriptReader = ({
   }
 
   const entry = object({ value: record })
+  const blockOffset = source ? blocksBefore({
+    entry,
+    source,
+  }) : 0
   const at = typeof entry.timestamp === 'string' ? entry.timestamp : undefined
   const parsed: TranscriptRecord = {
     role: String(entry.type),
@@ -1545,11 +1589,6 @@ export const readClaudeTranscript: TranscriptReader = ({
 
   const content = message.content
   const blocks = Array.isArray(content) ? content : []
-  const blockOffset = entry.type === 'assistant' && typeof message.id === 'string' && source
-    ? priorBlocks({
-      source,
-      id: message.id,
-    }) : 0
 
   if (entry.type === 'system' && entry.subtype === 'compact_boundary') {
     parsed.contextReset = true

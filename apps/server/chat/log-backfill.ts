@@ -334,6 +334,7 @@ async function stageTranscript({
       entries: read.lines.flatMap(line => recordEntries({
         record: line.record,
         offset: line.pos,
+        end: line.end,
         path: source.path,
         session: source.session,
         tools: true,

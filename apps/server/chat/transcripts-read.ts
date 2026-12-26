@@ -303,6 +303,7 @@ export const splitEntry = ({ entry }: { entry: ThreadEntry }): ThreadEntry[] => 
 interface EntryOptions {
   path?: string
   offset: number
+  end?: number
   tools?: boolean
   thinking?: boolean
   boundaries?: boolean
@@ -319,6 +320,7 @@ export function recordEntries({
       source: options.path ? {
         path: options.path,
         offset: options.offset,
+        end: options.end,
       } : undefined,
     }),
     ...options,
@@ -902,6 +904,7 @@ function readNative({
             source: {
               path,
               offset,
+              end: start + newline + 1,
               openFile: {
                 descriptor: fd,
                 stat,
@@ -1094,6 +1097,7 @@ export function transcriptRowsFrom({
           source: {
             path,
             offset: line.pos,
+            end: line.end,
           },
         }),
         offset: line.pos,
