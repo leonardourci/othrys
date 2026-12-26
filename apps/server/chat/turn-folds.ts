@@ -124,6 +124,8 @@ export function foldTurns({
 const isStep = ({ entry }: { entry: ThreadEntry }) => entry.kind === 'tool' || entry.kind === 'thinking'
   || agentText({ entry })
 
+const waitsForWorker = ({ input }: Pick<Turn, 'input'>) => input?.receipt === 'queued' || input?.receipt === 'failed'
+
 export function workerConversation({
   entries,
   working,
@@ -150,7 +152,7 @@ export function workerConversation({
 
   const folded = foldTurns({
     turns,
-    running: working ? turns.findLast(turn => turn.entries.length > 0) : undefined,
+    running: working ? turns.findLast(({ input }) => !waitsForWorker({ input })) : undefined,
     tools,
     thinking,
   })
