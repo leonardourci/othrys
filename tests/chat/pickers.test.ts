@@ -1,7 +1,7 @@
 // Runs for: apps/server/chat, apps/server/messages, apps/server/projects, apps/server/titan, apps/web/src/chat, apps/web/src/projects, apps/web/src/titan
 // Holds: `models --refresh` asking the harness again and keeping its list when that fails; how suggestion lists rank their matches and mark each matched character once; `files` listing each project's files without ignored ones or nested repositories, and again after they change; a folder listing that names every entry when asked for files; how a typed name narrows that listing and its recent folders before at most eight recent ones show, what a missing folder lists, and when Tab completes from it.
-import { mkdirSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdirSync, realpathSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
 import { filterRows, prepareRow } from '#chat/suggestion-matches.ts'
 import { completePath, typedListing } from '#web-chat/path-completion.ts'
@@ -309,6 +309,45 @@ test(
     const plain = await listing({ files: false })
     expect(plain.folders.map(entry => entry.name)).toEqual(['src'])
     expect(plain.files).toBeUndefined()
+  },
+)
+
+test(
+  'the folders to add as a project name where an agent worked and leave out its working copies',
+  async () => {
+    const titan = await othrys.titan()
+    const { folder } = await titan.startTask({ key: 'by-hand' })
+    const project = await createProject({
+      titan,
+      landing: 'branch',
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'In a copy',
+        '--key',
+        'in-a-copy',
+        '--project',
+        project,
+      ],
+    })
+    const { agent } = await titan.owner({
+      args: [
+        'task',
+        'start',
+        'in-a-copy',
+      ],
+    })
+    const copy = realpathSync(agent.folder as string)
+    expect(basename(dirname(copy))).toBe('copies')
+    const response = await fetch(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/folders?path=`)
+    const { recent } = await response.json() as { recent: { path: string }[] }
+    const paths = recent.map(({ path }) => path)
+    expect(paths).toContain(realpathSync(folder))
+    expect(paths).not.toContain(copy)
   },
 )
 
