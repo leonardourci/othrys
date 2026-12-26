@@ -1,6 +1,5 @@
 import { existsSync } from 'node:fs'
 import type { ThreadEntry } from './transcripts-read.ts'
-import { readBackfillState } from './log-backfill.ts'
 import { chatDir, chatLogPath, type ChatKind, type ChatLine } from './log.ts'
 import { expandChat, lineAtOrAfter, readChat } from './log-read.ts'
 
@@ -9,18 +8,8 @@ const TRANSCRIPT_KINDS: ChatKind[] = [
   'tool',
 ]
 
-export function chatRowsReady({ titanId }: { titanId: string }): boolean {
-  try {
-    return existsSync(chatLogPath({ dir: chatDir({ titanId }) }))
-      && readBackfillState({ titanId }).committed !== undefined
-  } catch (error) {
-    if (error instanceof SyntaxError) {
-      return false
-    }
-
-    throw error
-  }
-}
+export const chatRowsReady = ({ titanId }: { titanId: string }): boolean =>
+  existsSync(chatLogPath({ dir: chatDir({ titanId }) }))
 
 function toolText({
   role,
