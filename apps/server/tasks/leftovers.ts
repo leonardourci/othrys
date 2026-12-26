@@ -499,6 +499,29 @@ export async function candidates({
     ) => left.length - right.length)
 }
 
+export async function packagesIn({
+  path,
+  runQuietly,
+}: {
+  path: string
+  runQuietly: RunQuietly
+}): Promise<string[]> {
+  const found = await runQuietly({
+    command: 'find',
+    args: [
+      path,
+      '-type',
+      'd',
+      '-name',
+      PACKAGES,
+      '-prune',
+      '-print0',
+    ],
+  })
+
+  return found.split('\0').filter(Boolean)
+}
+
 async function checkoutsIn({
   path,
   runQuietly,

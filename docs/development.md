@@ -353,7 +353,7 @@ Once the packages and builds are gone, the cleanup saves what is left of a kept 
 
 A save stays in the project's repository for good, so at most 200 MB of new files go into it. When a copy has more, its largest new files and folders, as `git status` lists them, are handled like the files Git ignores.
 
-Files Git ignores never go into the save. Right before a copy goes, they are renamed into `runtime/tasks/<task>/from-copy/`, a private folder that keeps their rights. This holds for every copy Othrys removes or gives back to the pool, landed or not. Packages and builds go with the copy, except a build with a phone app's release files. A file the project's own folder has identically stays in the copy, so the next task in a pool copy finds its `.env`. The cleanup and `othrys export` leave `from-copy` alone, and `othrys clean` lists it with its size.
+Files Git ignores never go into the save. Right before a copy goes, they are renamed into `runtime/tasks/<task>/from-copy/`, a private folder that keeps their rights. This holds for every copy Othrys removes or gives back to the pool, landed or not. Packages and builds go with the copy, and so do packages inside an ignored folder; a build with a phone app's release files moves. A file the project's own folder has identically stays in the copy, so the next task in a pool copy finds its `.env`. The cleanup and `othrys export` leave `from-copy` alone, and `othrys clean` lists it with its size.
 
 A file or folder that a card, worker line or document links to is copied to `from-copy` too, and a link takes the copy's old place, so the old path opens it. A linked file in a copy that goes back to the pool stays there until that copy is removed.
 

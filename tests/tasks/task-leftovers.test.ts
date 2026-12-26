@@ -607,6 +607,17 @@ test(
       { recursive: true },
     )
 
+    const submodules = join(
+      copy,
+      '.gitmodules',
+    )
+    writeFileSync(
+      submodules,
+      '[submodule "docs"]\n',
+    )
+    expect((await list()).whole).toBe('it has submodules')
+    rmSync(submodules)
+
     expect(await list()).toEqual(packagesAndBuild)
 
     const neighbour = `${copy}2`
@@ -1176,6 +1187,22 @@ test(
       state: 'active',
       reason: expect.stringContaining(ref),
     })
+
+    await titan.owner({
+      args: [
+        'task',
+        'merge',
+        'saved',
+      ],
+    })
+    await close({
+      titan,
+      key: 'saved',
+    })
+    expect((await removedCopy({
+      titan,
+      key: 'saved',
+    })).reason).toContain(ref)
   },
 )
 
@@ -1446,19 +1473,28 @@ test(
       ))).toBe(true)
     }
 
-    const { stays } = await titan.owner({
+    write({
+      root: folder,
+      files: { '.lavish/node_modules/pkg/index.js': 'code' },
+    })
+    const {
+      goes,
+      stays,
+    } = await titan.owner({
       args: [
         'clean',
         '--task',
         'ignored',
       ],
     }) as {
+      goes: { path: string }[]
       stays: {
         path: string
         bytes: number
       }[]
     }
     expect(stays.find(({ path }) => path === folder)?.bytes).toBeGreaterThan(0)
+    expect(goes.filter(({ path }) => path.startsWith(folder))).toEqual([])
 
     const out = join(
       titan.folder({ name: 'export' }),
@@ -1490,7 +1526,7 @@ test(
     write({
       root: project,
       files: {
-        '.git/info/exclude': 'node_modules\n.env*\n',
+        '.git/info/exclude': 'node_modules\n.env*\n.scratch\n',
         '.env.shared': 'KEY=shared',
       },
     })
@@ -1512,6 +1548,8 @@ test(
         files: {
           '.env': `KEY=${key}`,
           '.env.shared': 'KEY=shared',
+          '.scratch/node_modules/pkg/index.js': 'code',
+          '.scratch/notes.md': 'notes',
           'node_modules/pkg/index.js': 'code',
         },
       })
@@ -1530,7 +1568,14 @@ test(
       const { id } = await titan.task({ key })
       const folder = fromCopy({ id })
       expect(reason).toContain(`files kept outside Git are in \`${folder}\`: \`.env\``)
-      expect(readdirSync(folder)).toEqual(['.env'])
+      expect(readdirSync(folder).sort()).toEqual([
+        '.env',
+        '.scratch',
+      ])
+      expect(readdirSync(join(
+        folder,
+        '.scratch',
+      ))).toEqual(['notes.md'])
       expect(readFileSync(
         join(
           folder,
@@ -1547,6 +1592,7 @@ test(
       expect(readdirSync(copy).sort()).toEqual([
         '.env.shared',
         '.git',
+        '.scratch',
         'README.md',
         'node_modules',
       ])

@@ -2,8 +2,8 @@ import { constants, existsSync, lstatSync, readdirSync, symlinkSync, type Stats 
 import { cp, lstat, mkdir, readdir, readFile, readlink, rename } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { TitanError } from '#store/errors.ts'
-import { taskRuntimeDir } from '#store/paths.ts'
-import { bytesOf, copyFolder, goesWithItsFolder, linksInto, type LinksTo } from '#tasks/leftovers.ts'
+import { taskRuntimeDir, within } from '#store/paths.ts'
+import { bytesOf, copyFolder, goesWithItsFolder, linksInto, packagesIn, type LinksTo } from '#tasks/leftovers.ts'
 import { quietRunner } from '#tasks/run-quietly.ts'
 import { changesIn } from '#tasks/unsaved-work.ts'
 import { FROM_COPY, type TaskCopy } from './model.ts'
@@ -84,16 +84,26 @@ async function moveOutWhatProjectLacks({
   from,
   to,
   inProject,
+  packages,
 }: {
   from: string
   to: string
   inProject: string
+  packages: string[]
 }): Promise<void> {
+  if (packages.includes(from)) {
+    return
+  }
+
+  const holdsPackages = packages.some(path => within({
+    root: from,
+    path,
+  }))
   const isFolder = (await lstat(from)).isDirectory()
   const alsoInProject = entryAt({ path: inProject })?.isDirectory()
   const alreadyThere = entryAt({ path: to })?.isDirectory()
 
-  if (isFolder && (alsoInProject || alreadyThere)) {
+  if (isFolder && (alsoInProject || alreadyThere || holdsPackages)) {
     for (const name of await readdir(from)) {
       await moveOutWhatProjectLacks({
         from: join(
@@ -108,6 +118,7 @@ async function moveOutWhatProjectLacks({
           inProject,
           name,
         ),
+        packages,
       })
     }
 
@@ -226,6 +237,11 @@ async function moveFilesOutsideGit({
     })
   }
 
+  const packages = builds ? [] : await packagesIn({
+    path,
+    runQuietly: quietRunner(),
+  })
+
   for (const name of [
     ...changes.ignored,
     ...tooBig,
@@ -253,6 +269,7 @@ async function moveFilesOutsideGit({
         copy.project,
         name,
       ),
+      packages,
     })
   }
 
