@@ -1,9 +1,9 @@
 import { createContext, Fragment, useContext } from 'react'
 import type { SavedLabelColor } from '#tasks/model.ts'
-import type { Suggestion } from '#titan/transcripts-catalog.ts'
+import type { Suggestion } from '#chat/transcripts-catalog.ts'
 import type { PreparedChatTokens } from './chat-tokens.ts'
 import { SkillBadge } from './skill-badge.tsx'
-import type { SkillReference } from '#titan/transcripts-skill-reference.ts'
+import type { SkillReference } from '#chat/transcripts-skill-reference.ts'
 import { CHIP_SPACE } from './draft.ts'
 import { TaskReferenceText } from '#web-tasks/task-reference.tsx'
 

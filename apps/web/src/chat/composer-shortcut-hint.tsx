@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { CHIP_CHARACTER } from '#titan/mentions.ts'
+import { CHIP_CHARACTER } from '#chat/mentions.ts'
 import { shortcutLabel } from '#web-shared/shortcuts.ts'
 import type { ChatDrafts } from './chat-drafts.ts'
 import { draftView } from './draft.ts'

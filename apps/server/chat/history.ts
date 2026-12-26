@@ -1,9 +1,9 @@
 import { inform } from '#core/command-notices.ts'
 import type { TitanEvent, TitanState } from '#core/model.ts'
 import { TitanError } from '#store/errors.ts'
-import type { TitanOperation } from './model.ts'
+import type { TitanOperation } from '#titan/model.ts'
 import type { ThreadEntry } from './transcripts-read.ts'
-import { TITAN_CARD } from './identity.ts'
+import { TITAN_CARD } from '#titan/identity.ts'
 import { operationLabel } from './operation-label.ts'
 
 export const HISTORY_BUDGET = 6000

@@ -1,6 +1,6 @@
 import type { TitanState } from '#core/model.ts'
 import type { TitanProjectSummary } from '#core/server-titans.ts'
-import type { CurrentAction } from '#titan/calls.ts'
+import type { CurrentAction } from '#chat/calls.ts'
 import type { Hit } from '#oracle/model.ts'
 import type { Command } from '#web-connection/connection.ts'
 import { knownCards } from '#tasks/select.ts'

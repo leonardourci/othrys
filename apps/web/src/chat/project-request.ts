@@ -1,5 +1,5 @@
 import type { RefObject, Dispatch, SetStateAction } from 'react'
-import { reference } from '#titan/mentions.ts'
+import { reference } from '#chat/mentions.ts'
 import { displayAt, draftView, replaceDisplay } from './draft.ts'
 import type { MentionItem } from './mention-picker.tsx'
 import { selectionRange } from './composer-editable.ts'

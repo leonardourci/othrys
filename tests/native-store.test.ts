@@ -19,7 +19,7 @@ import { titanConfig } from '#titan/config.ts'
 import { infoPath } from '#core/server-state.ts'
 import { COPY_LEASE_PREFIX, dropCopyLeases, taskLease, taskLeasePresent } from '#routine-helper/leases.ts'
 import { appendRecords } from './setup/transcripts.ts'
-import type { ThreadPage } from '#titan/transcripts-read.ts'
+import type { ThreadPage } from '#chat/transcripts-read.ts'
 import { othrys as runOthrys, parsed, startOthrys, until, type Othrys } from './setup/othrys.ts'
 import { removeScratch } from './setup/scratch.ts'
 

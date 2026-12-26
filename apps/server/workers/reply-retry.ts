@@ -9,7 +9,7 @@ import { readTranscriptRecord } from './transcripts.ts'
 import { loadTitan } from '#core/store.ts'
 import { scanEvents } from '#core/event-log.ts'
 import { withWriter, type Writer } from '#core/writer.ts'
-import { threadPath } from '#titan/transcripts-read.ts'
+import { threadPath } from '#chat/transcripts-read.ts'
 
 // A resend's reply id is the original's with this and its try number.
 const RETRY_MARK = '~retry'

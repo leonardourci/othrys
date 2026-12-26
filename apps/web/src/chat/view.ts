@@ -1,4 +1,4 @@
-import { CHIP_CHARACTER } from '#titan/mentions.ts'
+import { CHIP_CHARACTER } from '#chat/mentions.ts'
 
 const COMMAND = new RegExp(
   String.raw`(?:^|[\s${CHIP_CHARACTER}])(?=([/][^@\r\n${CHIP_CHARACTER}]*$))`,

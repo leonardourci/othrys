@@ -3,7 +3,7 @@ import { log } from '#core/diagnostics.ts'
 import type { TitanState } from '#core/model.ts'
 import { readTranscript } from '#workers/transcript-read.ts'
 import { readTranscriptRecord } from '#workers/transcripts.ts'
-import { TITAN_CARD } from './identity.ts'
+import { TITAN_CARD } from '#titan/identity.ts'
 import { messageReference } from './message-reference.ts'
 import { recordEntries, threadSources, type SessionEntry, type ThreadEntry } from './transcripts-read.ts'
 

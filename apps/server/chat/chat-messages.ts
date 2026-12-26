@@ -1,10 +1,10 @@
 import { TITAN_ACTOR, ownerActor, localAgentName } from '#core/actors.ts'
-import { titanDelivery,QUIET_REPLY,reportActor } from './titan.ts'
+import { titanDelivery,QUIET_REPLY,reportActor } from '#titan/titan.ts'
 import { taskMentions } from './mentions.ts'
-import type { TitanMessage } from './model.ts'
+import type { TitanMessage } from '#titan/model.ts'
 import type { ThreadEntry } from './transcripts-read.ts'
 import { withoutInjected } from '#oracle/text.ts'
-import { TITAN_CARD } from './identity.ts'
+import { TITAN_CARD } from '#titan/identity.ts'
 import { serverCommandText } from '#upgrade/model.ts'
 
 // One of the owner's messages shown in the thread.

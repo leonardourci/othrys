@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { filterRows, prepareRow } from '#titan/suggestion-matches.ts'
+import { filterRows, prepareRow } from '#chat/suggestion-matches.ts'
 import { changelogGroups, type ChangelogGroup } from '#changelog/groups.ts'
 import { linkedText, type Changelog, type ChangelogItem } from '#changelog/notes.ts'
 import { isNew, sameSeen, seenAfter, type SeenChanges } from '#changelog/seen.ts'

@@ -1,6 +1,6 @@
 import { createStore } from 'zustand'
-import { newerDraft, type ComposerDraft, type DraftComment } from '#titan/drafts/model.ts'
-import { taskMentions } from '#titan/mentions.ts'
+import { newerDraft, type ComposerDraft, type DraftComment } from '#chat/drafts/model.ts'
+import { taskMentions } from '#chat/mentions.ts'
 
 const SAVE_PAUSE_MS = 500
 const mentionedTasks = ({ text }: { text: string }) =>

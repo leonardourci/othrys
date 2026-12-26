@@ -1,5 +1,5 @@
-import { obj, type ToolCall } from '#titan/calls.ts'
-import type { ThreadEntry } from '#titan/transcripts-read.ts'
+import { obj, type ToolCall } from '#chat/calls.ts'
+import type { ThreadEntry } from '#chat/transcripts-read.ts'
 import { actionLabel, type ActionLabel } from './action-label.ts'
 import { shellCommand, type OthrysLookup } from './othrys-action.ts'
 

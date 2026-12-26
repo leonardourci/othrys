@@ -1,5 +1,5 @@
 import type { ChatDrafts } from './chat-drafts.ts'
-import { imageLine } from '#titan/images.ts'
+import { imageLine } from '#chat/images.ts'
 import { isEditing } from '#web-shared/ui/focus.ts'
 import { focusAtEnd } from './composer-editable.ts'
 import {

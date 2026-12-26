@@ -1,5 +1,5 @@
 import { Fragment, memo, useEffect, useMemo, useState } from 'react'
-import { filterRows, prepareRow, type Range } from '#titan/suggestion-matches.ts'
+import { filterRows, prepareRow, type Range } from '#chat/suggestion-matches.ts'
 import { useStableActions } from '#web-shared/stable.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { MatchedText } from '#web-shared/ui/matched-text.tsx'

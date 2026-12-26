@@ -1,4 +1,4 @@
-import { readSkillReference } from '#titan/transcripts-skill-reference.ts'
+import { readSkillReference } from '#chat/transcripts-skill-reference.ts'
 import type { SavedLabelColor } from '#tasks/model.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Tooltip } from '#web-shared/ui/tooltip.tsx'

@@ -1,5 +1,5 @@
 import type { Card } from '#tasks/model.ts'
-import { TASK_MENTION, taskMention, taskMentions } from '#titan/mentions.ts'
+import { TASK_MENTION, taskMention, taskMentions } from '#chat/mentions.ts'
 
 const TASK_LIST = `${TASK_MENTION.source}(?:, ${TASK_MENTION.source})*`
 const USERS = new RegExp(` · (Titan uses it|(?:Titan and )?\\d+ workers? uses? it)(?:: (${TASK_LIST}))?`)

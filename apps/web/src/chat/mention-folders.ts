@@ -1,6 +1,6 @@
 import type { TitanProject } from '#projects/model.ts'
 import type { FolderEntry, FolderListing } from '#projects/folders.ts'
-import { reference } from '#titan/mentions.ts'
+import { reference } from '#chat/mentions.ts'
 import { fileItem } from './mention-candidates.ts'
 import type { MentionItem } from './mention-picker.tsx'
 import { splitPath, type TypedListing } from './path-completion.ts'

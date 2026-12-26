@@ -1,4 +1,4 @@
-import type { ThreadEntry, ThreadPage } from '#titan/transcripts-read.ts'
+import type { ThreadEntry, ThreadPage } from '#chat/transcripts-read.ts'
 
 function holdsMessage({
   entries,
