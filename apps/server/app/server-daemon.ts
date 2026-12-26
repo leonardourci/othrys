@@ -409,7 +409,9 @@ export async function startServer({
   }
 
   const runner = connectRunner({ version: options.runnerVersion })
-  const usesRunner = readSettings().settings.agentsInRunner
+  // A server that got its own way to start agents runs them itself.
+  const ownAgents = options.query ?? options.spawnCodex ?? options.spawnPi
+  const usesRunner = readSettings().settings.agentsInRunner && !ownAgents
 
   if (usesRunner) {
     await runner.findRunning()

@@ -157,6 +157,15 @@ function startTurn({ input }) {
 
 const answers = {
   'config/read': () => ({ config: {} }),
+  'model/list': () => ({
+    data: [
+      {
+        model: 'synthetic',
+        displayName: 'Synthetic',
+        isDefault: true,
+      },
+    ],
+  }),
   'thread/start': () => open({}),
   'thread/resume': ({ threadId: resumed }) => open({ resumed }),
   'turn/start': startTurn,

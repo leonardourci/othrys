@@ -356,6 +356,8 @@ export interface OthrysOptions {
   accountCheckMs?: number
   build?: string
   keepHelperOff?: boolean
+  // The agents are real processes in the runner, from the programs on PATH.
+  realAgents?: boolean
 }
 
 export type Othrys = Awaited<ReturnType<typeof startOthrys>>
@@ -379,6 +381,7 @@ export async function startOthrys({
   accountCheckMs,
   build,
   keepHelperOff = true,
+  realAgents = false,
 }: OthrysOptions = {}) {
   const home = othrysHome()
   const root = join(
@@ -414,9 +417,11 @@ export async function startOthrys({
       runnerVersion,
       voice,
       port,
-      query: claude.query,
-      spawnCodex: codex.spawnCodex,
-      spawnPi: pi.spawnPi,
+      ...(realAgents ? {} : {
+        query: claude.query,
+        spawnCodex: codex.spawnCodex,
+        spawnPi: pi.spawnPi,
+      }),
       wakeDelay: 50,
       // Retries wait longer than a test file, so only the owner's messages try a failed start again.
       retryDelays: [600_000],

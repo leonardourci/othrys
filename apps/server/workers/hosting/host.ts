@@ -174,7 +174,7 @@ export function createHost({
   query?: QueryFn
   spawnCodex?: SpawnCodex
   spawnPi?: SpawnPi
-  // Titan's agent runs there instead of in the server.
+  // The agents run there instead of in the server.
   runner?: Pick<RunnerConnection, 'open' | 'claim' | 'takeOver'>
   presence?({ session }: { session: AgentSession }): Presence | Promise<Presence>
   changed(): void
@@ -790,7 +790,7 @@ export function createHost({
             })
           }
 
-          const { open } = runner && taskId === TITAN_CARD ? runner : inServer
+          const { open } = runner ?? inServer
 
           return await open({
             provider: known,

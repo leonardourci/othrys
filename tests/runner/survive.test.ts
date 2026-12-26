@@ -1,5 +1,5 @@
 // Runs for: apps/server/runner, apps/server/workers, apps/server/titan, apps/server/messages, apps/server/app
-// Holds: Titan's agent in the runner through a restart, a crash and a stop of Othrys, with real processes on both sides.
+// Holds: agents in the runner through a restart, a crash and a stop of Othrys, with real processes on both sides.
 import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -40,13 +40,12 @@ beforeAll(async () => {
       'codex',
     ),
   )
-  othrys = await startOthrys()
+  othrys = await startOthrys({ realAgents: true })
   process.env.PATH = `${bin}:${process.env.PATH}`
   editSettings({
     change: ({ document }) => {
       document.dispatch.main = 'codex:test'
       document.dispatch.default = [{ harness: 'codex' }]
-      document.global.agentsInRunner = true
     },
   })
   await othrys.restart()
@@ -448,5 +447,85 @@ test(
     }).catch((error: Error) => ({ runner: error.message }))
     expect(check.runner).toContain('after (process ')
     await othrys.restart({ restored: { id: titan.id } })
+  },
+)
+
+async function startWorker({
+  titan,
+  key,
+  brief,
+}: {
+  titan: Titan
+  key: string
+  brief: string
+}) {
+  await titan.owner({
+    args: [
+      'task',
+      'create',
+      '--title',
+      `Task ${key}`,
+      '--key',
+      key,
+      '--folder',
+      titan.folder({ name: key }),
+      '--brief',
+      brief,
+      '--harness',
+      'codex',
+    ],
+  })
+
+  return await until({
+    what: `the worker of ${key} to hear its brief`,
+    check: () => heardWith({ text: brief })[0],
+  })
+}
+
+test(
+  'a worker goes on through a restart, hears a message sent before and one sent after it once each, and ends with its task',
+  async () => {
+    const titan = await othrys.titan()
+    const key = 'through'
+    const worker = await startWorker({
+      titan,
+      key,
+      brief: 'Work on this for a while [hold:worker-through]',
+    })
+    const say = ({ text }: { text: string }) => titan.owner({
+      args: [
+        'send',
+        '--task',
+        key,
+        '--text',
+        text,
+        '--actor',
+        'titan',
+      ],
+    })
+    await say({ text: 'Said before the restart' })
+    await until({
+      what: 'the first message to reach the worker',
+      check: () => heardWith({ text: 'Said before the restart' })[0],
+    })
+    await othrys.restart({ restored: { id: titan.id } })
+    await say({ text: 'Said after the restart' })
+    await until({
+      what: 'the second message to reach the worker',
+      check: () => heardWith({ text: 'Said after the restart' })[0],
+    })
+    expect(heardWith({ text: 'Said before the restart' })).toHaveLength(1)
+    expect(heardWith({ text: 'Said after the restart' })).toHaveLength(1)
+    expect(heardWith({ text: 'Said after the restart' })[0]!.pid).toBe(worker.pid)
+    expect(await alive({ pid: worker.pid })).toBe(true)
+
+    await titan.owner({
+      args: [
+        'outcome',
+        key,
+        'done',
+      ],
+    })
+    await gone({ pid: worker.pid })
   },
 )

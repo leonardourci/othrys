@@ -409,7 +409,7 @@ const RAW_GLOBAL_SCHEMA = {
     default: DEFAULT_SETTINGS.runnerPort,
   }),
   agentsInRunner: bool({
-    description: 'Run Titan\'s agent in the runner, a process of its own that Othrys starts and stops. Workers and the routine helper still run in the server. Read at start.',
+    description: 'Run the agents in the runner, a process of its own that Othrys starts, so they go on while Othrys restarts. Off runs them in the server, which cuts their turns when it stops. Read at start.',
     default: DEFAULT_SETTINGS.agentsInRunner,
   }),
   androidRefreshOnUpgrade: bool({

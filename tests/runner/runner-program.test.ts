@@ -26,7 +26,7 @@ process.stdin.on('end', () => {
 })`
 
 beforeAll(async () => {
-  othrys = await startOthrys()
+  othrys = await startOthrys({ realAgents: true })
   editSettings({
     change: ({ document }) => {
       document.accounts = {}
@@ -39,7 +39,6 @@ beforeAll(async () => {
           model: 'tiny',
         },
       ]
-      document.global.agentsInRunner = true
       document.global.agents = {
         busy: {
           label: 'Busy',
