@@ -70,7 +70,7 @@ export function planDeliveryChange({
     return decideLink({
       state,
       ref: operation.task,
-      url: link?.kind === 'document' ? link.url : operation.url,
+      url: operation.url,
       link,
       meta,
     })

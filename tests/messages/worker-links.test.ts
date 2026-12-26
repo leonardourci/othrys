@@ -157,6 +157,7 @@ test(
         ),
       }),
     })
+    await titan.owner({ args: link({ url: 'documents/plan.md' }) })
     const refused = await titan.ownerRefused({ args: link({ url: '/etc/hosts.md' }) })
     expect(refused.error).toContain('only an .md or .html file in documents/')
     const { task } = await titan.owner({
