@@ -3,7 +3,7 @@ import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { CopyButton } from '#web-shared/ui/copy-button.tsx'
 import { SelectionActionButton } from './selection-action-button.tsx'
 import { VoiceControl } from '#web-voice/voice-control.tsx'
-import { isCapturing, type Voice } from '#web-voice/voice-input.ts'
+import { showsRecorder, type Voice } from '#web-voice/voice-input.ts'
 
 export type SelectionCopy = {
   passage: string
@@ -35,7 +35,7 @@ export function CommentDock({
       aria-label="Selected text"
     >
       <span className="comment-dock-quote min-w-0 flex-1 truncate pl-1.5 text-meta text-muted max-phone:hidden">“{passage}”</span>
-      {!isCapturing({ phase: voice.phase }) && (
+      {!showsRecorder({ phase: voice.phase }) && (
         <>
           {copy && (
             <CopyButton
