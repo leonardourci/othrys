@@ -1,9 +1,10 @@
 import { browserCommand } from '#app/server-browser.ts'
 import { TitanError } from '#store/errors.ts'
-import { guard, WRITE, parse, integer, type Options, type Output } from '#cli/cli-support.ts'
+import { guard, WRITE, parse, integer, meta, type Options, type Output } from '#cli/cli-support.ts'
+import { recordExitCode } from '#cli/request-context.ts'
 import { setupCheckOutput } from './check.ts'
 import { readHomeServer } from '#app/server-state.ts'
-import { remoteAccess } from './tailscale.ts'
+import { fixRemote, remoteState } from './tailscale.ts'
 import { requireSetupHome } from './home.ts'
 import { setupSkills } from './skills.ts'
 import { updateQuotaTool } from '#accounts/usage.service.ts'
@@ -18,6 +19,7 @@ export const setup = guard({
       harness: { type: 'string' },
       remove: { type: 'boolean' },
       preview: { type: 'boolean' },
+      fix: { type: 'boolean' },
       'allow-custom-home': { type: 'boolean' },
       port: { type: 'string' },
     }
@@ -41,7 +43,21 @@ export const setup = guard({
         })
       }
 
-      return { remote: await remoteAccess({ port: server.port }) }
+      if (!values.fix) {
+        return remoteState({ port: server.port })
+      }
+
+      const fixed = await fixRemote({
+        port: server.port,
+        titanId,
+        meta: meta({ values }),
+      })
+
+      if (fixed.problem) {
+        recordExitCode({ code: 1 })
+      }
+
+      return fixed
     }
 
     if (positionals[0] === 'check') {

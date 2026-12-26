@@ -5,9 +5,9 @@ import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { infoPath } from '#app/server-state.ts'
 import type { SetupItem } from '#setup/check.ts'
-import { remoteAccess, remoteIssues } from '#setup/tailscale.ts'
+import { remoteAccess, remoteIssues, remoteState, type RemoteState } from '#setup/tailscale.ts'
 import { operation, parsed, startOthrys, type Othrys } from '../setup/othrys.ts'
-import { editSettings } from '../setup/settings-file.ts'
+import { editSettings, savedSettings } from '../setup/settings-file.ts'
 import { fakeTailscale } from '../setup/tailscale.ts'
 
 let othrys: Othrys
@@ -138,7 +138,7 @@ test(
     })
 
     const issue = async () => {
-      const [first] = remoteIssues({ remote: await remoteAccess({ port }) })
+      const [first] = remoteIssues(await remoteState({ port }))
 
       if (!first) {
         throw new Error('Expected setup to name a remote-access issue')
@@ -151,9 +151,7 @@ test(
       status: running,
       serve: { TCP: { 443: { HTTPS: true } } },
     })
-    const freeRoot = await issue()
-    expect(freeRoot.fix).toContain('tailscale serve')
-    expect(freeRoot.fix).not.toContain('allowedHosts')
+    expect((await issue()).fix).toContain('othrys setup remote --fix')
 
     const configured = serving({ port })
 
@@ -271,5 +269,111 @@ test(
     })
     expect(await remote({ titanId: titan.id })).toEqual({ tailscale: 'missing' })
     expect(await check({ titanId: titan.id })).toEqual([])
+  },
+)
+
+const runningPort = () => (JSON.parse(readFileSync(
+  infoPath(),
+  'utf8',
+)) as { port: number }).port
+
+const allowHosts = ({ names }: { names: string[] }) => editSettings({
+  change: ({ document }) => {
+    document.global.allowedHosts = names
+  },
+})
+
+const fixRemote = async ({ titanId }: { titanId: string }) => parsed(await operation({
+  env: process.env,
+  args: [
+    'setup',
+    'remote',
+    '--fix',
+    '--titan',
+    titanId,
+  ],
+})) as RemoteState
+
+test(
+  'the fix serves Othrys, allows the name beside the others and gives the link, and leaves a working setup alone',
+  async () => {
+    const titan = await othrys.titan()
+    const port = runningPort()
+    allowHosts({ names: ['proxy.example.com'] })
+    const { serveRuns } = fakeTailscale({
+      status: running,
+      serve: {},
+      serveBg: {
+        answer: 'started',
+        then: serving({ port }),
+      },
+    })
+
+    const fixed = await fixRemote({ titanId: titan.id })
+    expect(fixed.remote.link).toBe(`https://${NAME}/`)
+    expect(fixed.problem).toBeUndefined()
+    expect(savedSettings().global.allowedHosts).toEqual([
+      'proxy.example.com',
+      NAME,
+    ])
+    expect(serveRuns()).toEqual([`serve --bg ${port}`])
+
+    expect((await fixRemote({ titanId: titan.id })).remote.link).toBe(`https://${NAME}/`)
+    expect(serveRuns()).toHaveLength(1)
+  },
+)
+
+test(
+  'the fix changes nothing when Funnel is on, another program has the address or Tailscale is signed out, and says what only the owner can do',
+  async () => {
+    const titan = await othrys.titan()
+    const port = runningPort()
+    allowHosts({ names: [] })
+
+    for (const {
+      status = running,
+      serve,
+      missing,
+    } of [
+        {
+          serve: serving({
+            port,
+            funnel: true,
+          }),
+          missing: 'Funnel',
+        },
+        {
+          serve: serving({ port: port + 1 }),
+          missing: 'something other than Othrys',
+        },
+        {
+          status: { BackendState: 'NeedsLogin' },
+          serve: {},
+          missing: 'signed out',
+        },
+      ]) {
+      fakeTailscale({
+        status,
+        serve,
+      })
+      const { problem } = await fixRemote({ titanId: titan.id })
+      expect(problem?.by).toBe('owner')
+      expect(problem?.missing).toContain(missing)
+    }
+
+    fakeTailscale({
+      status: running,
+      serve: {},
+      serveBg: { answer: 'off' },
+    })
+    expect((await fixRemote({ titanId: titan.id })).problem?.page).toBe('https://login.tailscale.com/f/serve?node=nTEST')
+
+    fakeTailscale({
+      status: running,
+      serve: {},
+      serveBg: { answer: 'refused' },
+    })
+    expect((await fixRemote({ titanId: titan.id })).problem?.missing).toContain('Access denied')
+    expect(savedSettings().global.allowedHosts).toEqual([])
   },
 )

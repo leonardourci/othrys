@@ -149,6 +149,14 @@ const PAGE_TEXT: Record<string, PageText> = {
     widget: 'log-size',
     keywords: 'disk space size megabytes storage',
   },
+  remoteAccess: {
+    title: 'Remote access',
+    section: 'access',
+    icon: 'world',
+    widget: 'remote-access',
+    widgetDescription: 'The address that opens Othrys on your phone and other computers through Tailscale.',
+    keywords: 'tailscale serve phone mobile remote address link url magicdns tailnet',
+  },
   allowedHosts: {
     title: 'Allowed host names',
     section: 'access',
