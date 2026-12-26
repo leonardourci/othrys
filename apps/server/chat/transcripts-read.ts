@@ -320,7 +320,7 @@ export function recordEntries({
       source: options.path ? {
         path: options.path,
         offset: options.offset,
-        end: options.end,
+        nextLineStart: options.end,
       } : undefined,
     }),
     ...options,
@@ -904,7 +904,7 @@ function readNative({
             source: {
               path,
               offset,
-              end: start + newline + 1,
+              nextLineStart: start + newline + 1,
               openFile: {
                 descriptor: fd,
                 stat,
@@ -1097,7 +1097,7 @@ export function transcriptRowsFrom({
           source: {
             path,
             offset: line.pos,
-            end: line.end,
+            nextLineStart: line.end,
           },
         }),
         offset: line.pos,

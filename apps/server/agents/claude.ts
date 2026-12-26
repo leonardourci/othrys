@@ -1289,9 +1289,8 @@ const PRIOR_BLOCK_COUNTS_CAP = 100_000
 const appendOnlyBlockCounts = new Map<string, {
   stat: NonNullable<TranscriptSource['openFile']>['stat']
   counts: Map<string, number>
-  // The last user or assistant line a forward reader passed, and where the line after it starts.
-  passed?: {
-    end: number
+  lastMessageLine?: {
+    nextLineStart: number
     id?: string
     blocks: number
   }
@@ -1342,9 +1341,9 @@ function priorBlocks({
     return known
   }
 
-  const passed = cached?.passed
-  const passedBlocks = passed?.id === id ? passed.blocks : 0
-  const blocks = passed?.end === source.offset ? passedBlocks : countPriorBlocks({
+  const lastMessageLine = cached?.lastMessageLine
+  const blocksOfLastLine = lastMessageLine?.id === id ? lastMessageLine.blocks : 0
+  const blocks = lastMessageLine?.nextLineStart === source.offset ? blocksOfLastLine : countPriorBlocks({
     source,
     id,
   })
@@ -1390,18 +1389,18 @@ function blocksBefore({
   })
   const cached = appendOnlyBlockCounts.get(source.path)
 
-  if (!cached || source.end === undefined) {
+  if (!cached || source.nextLineStart === undefined) {
     return before
   }
 
   if (entry.isSidechain !== true && (entry.type === 'user' || entry.type === 'assistant')) {
-    cached.passed = {
-      end: source.end,
+    cached.lastMessageLine = {
+      nextLineStart: source.nextLineStart,
       id,
       blocks: before + (Array.isArray(message.content) ? message.content.length : 1),
     }
-  } else if (cached.passed?.end === source.offset) {
-    cached.passed.end = source.end
+  } else if (cached.lastMessageLine?.nextLineStart === source.offset) {
+    cached.lastMessageLine.nextLineStart = source.nextLineStart
   }
 
   return before

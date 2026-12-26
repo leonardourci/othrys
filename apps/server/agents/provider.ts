@@ -398,8 +398,7 @@ export interface TranscriptRecord {
 export type TranscriptSource = {
   path: string
   offset: number
-  // Where the next line starts; a reader that goes on there spares looking back.
-  end?: number
+  nextLineStart?: number
   openFile?: {
     descriptor: number
     stat: Stats
