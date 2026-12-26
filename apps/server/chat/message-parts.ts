@@ -1,6 +1,5 @@
 import type { ThreadEntry } from './transcripts-read.ts'
 
-// Transport parts rejoin before rendering or counting, including parts from different pages.
 export function joinMessageParts({ entries }: { entries: ThreadEntry[] }): ThreadEntry[] {
   const result: ThreadEntry[] = []
 

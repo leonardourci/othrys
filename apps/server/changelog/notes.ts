@@ -37,7 +37,6 @@ const HEADING = /^## (.+?)\s*(?:<!--(.*)-->)?\s*$/
 const TITLED_ITEM = /^- \*\*\S[^*]*\.\*\* \S/
 const TITLE = /^- \*\*([^*]*)\*\* /
 const MAX_MARK = /^max (\d+)$/
-
 const BULLET = /^[-*] /
 const SHORT_DATE = 10
 const KEY_NUMBER_WIDTH = 8
