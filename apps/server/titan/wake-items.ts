@@ -4,11 +4,11 @@ import { waitingOnOwner } from '#tasks/worker-wait.ts'
 import { TITAN_CARD } from './identity.ts'
 import type { WakeKind } from './wake-reasons.ts'
 
-const HELD_FOR_OWNER: (WakeKind | undefined)[] = [
+const HELD_FOR_OWNER = new Set<WakeKind>([
   'checks',
   'wait recheck',
   'no outcome',
-]
+])
 
 export function wakeItemTopic({ note }: { note: ContextNote }): string {
   if (note.topic) {
@@ -126,7 +126,8 @@ export function heldForOwner({
   note: ContextNote
 }): boolean {
   const card = note.task && state.cards[note.task]
-  const stallCheckWait = !!note.episode && HELD_FOR_OWNER.includes(note.wake?.kind)
+  const wakeKind = note.wake?.kind
+  const stallCheckWait = !!note.episode && !!wakeKind && HELD_FOR_OWNER.has(wakeKind)
 
   return stallCheckWait && !!card && waitingOnOwner({card})
 }
