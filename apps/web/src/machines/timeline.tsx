@@ -97,6 +97,14 @@ export function Timeline({
     setAt({ at: span.to })
   }
 
+  const pinAt = ({ at: time }: { at: number }) => {
+    setPin({
+      range,
+      at: time,
+    })
+    setAt({ at: time })
+  }
+
   const pick = ({ at: time }: { at: number }) => {
     const step = stepAt({ at: time })
 
@@ -110,11 +118,7 @@ export function Timeline({
       return
     }
 
-    setPin({
-      range,
-      at: time,
-    })
-    setAt({ at: time })
+    pinAt({ at: time })
   }
 
   const pointer = usePointerTime({
@@ -174,8 +178,8 @@ export function Timeline({
         }
 
         event.preventDefault()
-        const time = pinned ?? at ?? span.to - 1
-        const current = available.findIndex(step => step.from <= time && time < step.to)
+        const from = pinned ?? at ?? span.to - 1
+        const current = available.findIndex(step => step.from <= from && from < step.to)
         const index = Math.max(
           0,
           Math.min(
@@ -186,12 +190,7 @@ export function Timeline({
         const step = available[index]
 
         if (step) {
-          const time = (step.from + step.to) / 2
-          setPin({
-            range,
-            at: time,
-          })
-          setAt({ at: time })
+          pinAt({ at: (step.from + step.to) / 2 })
         }
       }}
     >
