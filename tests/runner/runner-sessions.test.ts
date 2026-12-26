@@ -28,8 +28,16 @@ async function openSession({ send }: { send: AgentDriver['send'] }) {
     open: async () => agentSession({
       driver: {
         id: 'in-the-runner',
-        send: async options => await Promise.race([
-          send(options),
+        send: async ({
+          accepted,
+          emit,
+          ...rest
+        }) => await Promise.race([
+          send({
+            accepted,
+            emit,
+            ...rest,
+          }),
           new Promise<AgentEnd>(resolve => {
             stops.add(({ end }) => resolve(end))
           }),
@@ -78,7 +86,8 @@ test(
     const stopping = Promise.withResolvers<void>()
 
     const input = async function* () {
-      queueMicrotask(() => queueMicrotask(() => void session.interrupt({ cancelQueued: true }).then(stopping.resolve)))
+      const stop = () => void session.interrupt({ cancelQueued: true }).then(stopping.resolve)
+      queueMicrotask(() => queueMicrotask(stop))
       yield message({
         id: 'stopped',
         text: 'Do not run this',

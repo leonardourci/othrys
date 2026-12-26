@@ -1,5 +1,6 @@
 import type { SourceNote } from '#tasks/model.ts'
 import type { ChildProcess } from 'node:child_process'
+import type { EventEmitter } from 'node:events'
 import type { Stats } from 'node:fs'
 import type { HelperUsageTotal } from '#routine-helper/state.ts'
 import type { AgentRef, AgentSettings } from '#workers/model.ts'
@@ -192,12 +193,7 @@ export interface ProcessEnd {
   signal: NodeJS.Signals | null
 }
 
-export interface AgentProcess extends Pick<ChildProcess, 'pid' | 'exitCode' | 'signalCode'> {
-  once(
-    event: 'exit',
-    listener: () => void
-  ): unknown
-}
+export interface AgentProcess extends Pick<ChildProcess, 'pid' | 'exitCode' | 'signalCode'>, Pick<EventEmitter, 'once'> {}
 
 export interface HostedSession {
   toolsRevision?: string

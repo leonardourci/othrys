@@ -5,7 +5,9 @@ import { runnerClient } from './client.ts'
 import type { FromRunner, ToRunner } from './frames.ts'
 import { runnerSessions } from './sessions.ts'
 
-const later = <Frame>({ receive }: { receive({ frame }: { frame: Frame }): void }) => ({ frame }: { frame: Frame }) => {
+type Receive<Frame> = ({ frame }: { frame: Frame }) => void
+
+const later = <Frame>({ receive }: { receive: Receive<Frame> }): Receive<Frame> => ({ frame }) => {
   const line = JSON.stringify(frame)
   setImmediate(() => receive({ frame: JSON.parse(line) as Frame }))
 }
