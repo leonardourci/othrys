@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { ChildProcess } from 'node:child_process'
-import { askedToStop } from '#agents/children.ts'
+import { askedToStop } from '#agents/stop-child.ts'
 import type { ProviderId } from '#agents/providers.ts'
 import type { HostedInput, HostedSession, Provider } from '#agents/provider.ts'
 import { mainAnswers, type SessionRequest } from '#workers/session-seam.ts'
@@ -52,10 +52,11 @@ export function runnerSessions({
   providers,
   send,
 }: {
-  providers: Record<ProviderId, Provider>
+  providers: Record<ProviderId, Pick<Provider, 'open'>>
   send({ frame }: { frame: FromRunner }): void
 }) {
   const held = new Map<string, HeldSession>()
+  const processes = new Map<string, Promise<void>>()
   const questions = new Map<string, PromiseWithResolvers<string | undefined>>()
 
   const ask = ({
@@ -106,6 +107,16 @@ export function runnerSessions({
     child: ChildProcess
   }) => {
     const id = randomUUID()
+    processes.set(
+      id,
+      new Promise(resolve => child.once(
+        'exit',
+        () => {
+          processes.delete(id)
+          resolve()
+        },
+      )),
+    )
 
     const ending = () => {
       if (!askedToStop({ child })) {
@@ -340,5 +351,15 @@ export function runnerSessions({
     }
   }
 
-  return { receive }
+  return {
+    receive,
+    // Resolves once every agent's process is gone.
+    async closeAll() {
+      for (const session of held.keys()) {
+        close({ session })
+      }
+
+      await Promise.all(processes.values())
+    },
+  }
 }

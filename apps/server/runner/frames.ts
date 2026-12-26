@@ -1,6 +1,28 @@
 import type { ProviderId } from '#agents/providers.ts'
+import type { HandedOverLine } from '#diagnostics/diagnostics.ts'
 import type { HostedEvent, HostedInput, HostedSession, NativeWork, ProcessEnd, Provider } from '#agents/provider.ts'
 import type { SessionRequest } from '#workers/session-seam.ts'
+
+// Both sides name it in their first frame; a frame that means something else takes a new number.
+export const PROTOCOL = 1
+
+export type Hello = {
+  type: 'hello'
+  protocol: number
+  token: string
+}
+
+export type Greeting = {
+  type: 'welcome'
+  protocol: number
+  version: string
+}
+
+// A line of the runner's own, which Othrys writes into its logs.
+export type LogFrame = {
+  type: 'log'
+  line: HandedOverLine
+}
 
 export type SessionOptions = Omit<Parameters<Provider['open']>[0], 'main' | 'signal' | 'spawned'>
 
