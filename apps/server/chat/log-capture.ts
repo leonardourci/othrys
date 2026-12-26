@@ -281,6 +281,8 @@ export async function catchUpChat({
   state(): TitanState
   closed(): boolean
 }): Promise<void> {
+  await initialSpool
+
   if (closed()) {
     return
   }
@@ -290,12 +292,6 @@ export async function catchUpChat({
     after: 0,
     limit: 1,
   }).lines[0]
-
-  await initialSpool
-
-  if (closed()) {
-    return
-  }
 
   await prepareEvents({ titanId })
 

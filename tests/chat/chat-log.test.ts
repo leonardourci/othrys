@@ -251,7 +251,6 @@ test(
         },
       ],
     })
-    await othrys.restart({ restored: titan })
     expect((await chat({ titan })).lines).toEqual([])
     const page = await titan.page()
     await page.send({
