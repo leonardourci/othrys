@@ -1,9 +1,9 @@
 // Runs for: apps/web/src/tasks
-// Holds: a clicked card floats at the right, clear of the chat, as a non-modal window with focus inside, grows when the window gets taller, and Escape closes it back to its row card with a `page.flow` for each; at 1900 px two cards float and one more closes the card open the longest but not the one typed in, and a laptop width keeps one; widening the chat closes the cards that no longer fit; a card closed because one more opened keeps its unsent text in its draft; Escape closes the last used card, not the last opened; a row's New task stays in reach while a card floats over the row; on a phone Back closes the open card and stays on the Titan's page, one Back closes a card that replaced another, and a card closed by its Close button gives its history entry back; an open card floats on while its row is folded and stays one card when the row opens.
+// Holds: a clicked card floats at the right, clear of the chat, as a non-modal window with focus inside, grows when the window gets taller, and Escape closes it back to its row card with a `page.flow` for each; at 1900 px two cards float and one more closes the card open the longest but not the one typed in, and a laptop width keeps one; widening the chat closes the cards that no longer fit; a card closed because one more opened keeps its unsent text in its draft; Escape closes the last used card, not the last opened; a row's New task stays in reach while a card floats over the row; on a phone Back closes the open card and stays on the Titan's page, one Back closes a card that replaced another, and a card closed by its Close button gives its history entry back; an open card floats on while its row is folded and stays one card when the row opens; the hand stands over a closed card and over what can be pressed, never over the words of an open card or of a closed card's form, and dragging over a message selects it and leaves the card open.
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
-import type { Page } from 'playwright-core'
+import type { Locator, Page } from 'playwright-core'
 import { logsDir } from '#diagnostics/diagnostics.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { UI_METRICS_INTERVAL_MS } from '#web-app/ui-metrics.ts'
@@ -105,6 +105,9 @@ const openFromRow = async ({
     }).evaluate(card => card.contains(document.activeElement)),
   })
 }
+
+const cursorOver = ({ place }: { place: Locator }) =>
+  place.evaluate(element => getComputedStyle(element).cursor)
 
 const floatingIds = ({ page }: { page: Page }) => page.evaluate(() =>
   [...document.querySelectorAll<HTMLElement>('[data-floating-card]')].map(card => card.dataset.floatingCard))
@@ -218,6 +221,82 @@ test(
         return flows.includes('card.open') && flows.includes('card.close')
       },
     })
+  },
+)
+
+test(
+  'the hand stands only over what can be pressed, and the words of an open card can be selected with the mouse',
+  async () => {
+    const titan = await othrys.titan()
+    othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Brief for roof'),
+      reply: 'The roof is dry again',
+    })
+    await titan.startTask({ key: 'roof' })
+    const { id } = await titan.task({ key: 'roof' })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: LAPTOP,
+    })
+    const closed = page.locator(`[data-column] .card[data-task="${id}"]`)
+    await closed.hover()
+    expect(await cursorOver({ place: closed })).toBe('pointer')
+    await page.getByRole(
+      'button',
+      {
+        name: 'Remind',
+        exact: true,
+      },
+    ).click()
+    expect(await cursorOver({ place: closed.getByText('Remind me') })).toBe('auto')
+    await page.keyboard.press('Escape')
+
+    await openFromRow({
+      page,
+      id,
+    })
+    const card = floating({
+      page,
+      id,
+    })
+    const words = card.getByText('The roof is dry again')
+    await words.waitFor()
+
+    for (const place of [
+      card.locator('[data-card-header]'),
+      card.getByRole('tabpanel'),
+      words,
+    ]) {
+      expect(await cursorOver({ place })).toBe('auto')
+    }
+
+    expect(await cursorOver({
+      place: card.getByRole(
+        'button',
+        {
+          name: 'Close',
+          exact: true,
+        },
+      ),
+    })).toBe('pointer')
+
+    const box = (await words.boundingBox())!
+    const y = box.y + box.height / 2
+    await page.mouse.move(
+      box.x + 1,
+      y,
+    )
+    await page.mouse.down()
+    await page.mouse.move(
+      box.x + box.width - 1,
+      y,
+      { steps: 5 },
+    )
+    await page.mouse.up()
+    expect(await page.evaluate(() => getSelection()?.toString())).toContain('The roof is dry')
+    expect(await floatingIds({ page })).toEqual([id])
   },
 )
 
