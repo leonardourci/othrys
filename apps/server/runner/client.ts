@@ -251,10 +251,6 @@ export function runnerClient({
       { once: true },
     )
 
-    if (signal.aborted) {
-      close()
-    }
-
     const hosted = ({
       start,
       ...opened
@@ -329,9 +325,20 @@ export function runnerClient({
       close,
     })
 
+    // An open that failed leaves nothing to listen for.
+    const abandon = () => {
+      signal.removeEventListener(
+        'abort',
+        close,
+      )
+      forget({ session })
+    }
+
     return {
       receive,
       hosted,
+      close,
+      abandon,
     }
   }
 
@@ -348,13 +355,17 @@ export function runnerClient({
     options: OpenOptions
   }): Promise<HostedSession> => {
     const session = randomUUID()
-    const { hosted } = follow({
+    const {
+      hosted,
+      close,
+      abandon,
+    } = follow({
       session,
       main,
       signal,
       spawned,
     })
-    const opened = await call<OpenedSession>({
+    const opening = call<OpenedSession>({
       frame: {
         type: 'open',
         call: randomUUID(),
@@ -368,10 +379,19 @@ export function runnerClient({
       },
     })
 
-    return hosted({
-      ...opened,
-      start: 'run',
-    })
+    if (signal.aborted) {
+      close()
+    }
+
+    try {
+      return hosted({
+        ...await opening,
+        start: 'run',
+      })
+    } catch (error) {
+      abandon()
+      throw error
+    }
   }
 
   // Takes over a session an earlier Othrys left in the runner.
@@ -390,12 +410,17 @@ export function runnerClient({
     const {
       receive,
       hosted,
+      close,
     } = follow({
       session,
       main,
       signal,
       spawned,
     })
+
+    if (signal.aborted) {
+      close()
+    }
 
     for (const { process, pid } of running) {
       receive({
