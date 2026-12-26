@@ -1,5 +1,6 @@
 import { TitanError } from '#store/errors.ts'
 import { createReadStream, existsSync, readFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { MAX_BODY } from '#connection/server-protocol.ts'
 import { request as httpRequest } from 'node:http'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -115,6 +116,18 @@ async function readMessageInput({ source }: {
   return Buffer.concat(chunks).toString('utf8')
 }
 
+function currentFolderOrHome(): string {
+  try {
+    return process.cwd()
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      throw error
+    }
+
+    return homedir()
+  }
+}
+
 // Runs one command line in the server and answers with what it printed and its exit code.
 async function send({
   port,
@@ -127,7 +140,7 @@ async function send({
 }): Promise<RunAnswer> {
   const body = JSON.stringify({
     argv,
-    cwd: process.cwd(),
+    cwd: currentFolderOrHome(),
     env: Object.fromEntries(IDENTITY.flatMap(name => process.env[name] === undefined ? [] : [
       [
         name,

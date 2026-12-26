@@ -668,6 +668,7 @@ export function createHost({
       OTHRYS_ACTOR: TITAN_ACTOR,
     } : task ? {
       OTHRYS_ACTOR: `worker:${task}`,
+      OTHRYS_TASK: task,
       OTHRYS_TASK_DIR: workerTaskDir({
         titanId,
         task,

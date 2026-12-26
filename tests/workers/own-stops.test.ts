@@ -1,5 +1,5 @@
 // Runs for: apps/server/accounts, apps/server/agents, apps/server/messages, apps/server/workers
-// Holds: an agent's `pkill`, `killall` and `tmux kill-server` reach what that agent started, also from inside a pane of a tmux server another agent started, and leave everything else running. It starts real processes, and a fake `tmux` answers from files the test writes.
+// Holds: an agent's `pkill`, `killall` and `tmux kill-server` reach what that agent started, also from inside a pane of a tmux server another agent started, and leave everything else running; a job in that shared server reports to the worker that started it. It starts real processes, and a fake `tmux` answers from files the test writes.
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFil
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeAll, expect, onTestFinished, test } from 'vitest'
-import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
+import { othrys as command, startOthrys, until, type Othrys } from '../setup/othrys.ts'
 
 const IDLE = 'setInterval(() => {}, 1000)'
 const scratch = mkdtempSync(join(
@@ -26,7 +26,8 @@ beforeAll(async () => {
     `#!/bin/sh
 echo "$@" >> ${scratch}/calls
 case "$1" in
-  new-session) for mark; do :; done; printf %s "$mark" > ${scratch}/mark ;;
+  new-session) for mark; do :; done; printf %s "$mark" > ${scratch}/mark
+    shift; while [ "$1" = -e ]; do echo "$2"; shift 2; done > ${scratch}/session-variables ;;
   list-panes) cat ${scratch}/panes ;;
   list-sessions) cat ${scratch}/sessions ;;
   kill-session) [ "$3" != '$9' ] ;;
@@ -434,5 +435,64 @@ test(
       folder!,
       'pkill',
     ))).toBe(true)
+  },
+)
+
+test(
+  'a job in the tmux server another worker started reports its end to the worker that started the job',
+  async () => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'starts-job' })
+    const { worker: startedServer } = await titan.startTask({ key: 'started-server' })
+    run({
+      env: worker.env,
+      command: 'tmux new-session -d -s build "make"',
+    })
+    const sessionVariables = readFileSync(
+      join(
+        scratch,
+        'session-variables',
+      ),
+      'utf8',
+    ).trim()
+      .split('\n')
+      .map(line => {
+        const equals = line.indexOf('=')
+
+        return [
+          line.slice(
+            0,
+            equals,
+          ),
+          line.slice(equals + 1),
+        ]
+      })
+    const job: NodeJS.ProcessEnv = {
+      ...startedServer.env,
+      ...Object.fromEntries(sessionVariables),
+    }
+
+    const text = 'Background job finished: make; exit code 0'
+    const sent = await command({
+      args: [
+        'send',
+        '--task',
+        job.OTHRYS_TASK ?? '',
+        '--titan',
+        job.OTHRYS_TITAN ?? '',
+        '--text',
+        text,
+      ],
+      env: job,
+    })
+    expect(
+      sent.status,
+      sent.stderr,
+    ).toBe(0)
+    await until({
+      what: 'the worker to hear that its job ended',
+      check: () => worker.received.some(message => message.includes(text)),
+    })
+    expect(startedServer.received.some(message => message.includes(text))).toBe(false)
   },
 )

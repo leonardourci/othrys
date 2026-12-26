@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { findProgram } from '#app/find-program.ts'
+import { IDENTITY } from '#cli/request-context.ts'
 import { quote } from '#setup/hooks.ts'
 import { othrysHome } from '#store/paths.ts'
 
@@ -13,12 +14,26 @@ const program = join(
 
 const ownStop = ({ real }: { real: string }) => `exec ${quote({ value: process.execPath })} ${quote({ value: program })} ${quote({ value: real })} "$@"`
 
+const OWN_VARIABLES = [
+  'OTHRYS_HOME',
+  'OTHRYS_TASK_DIR',
+  'OTHRYS_AGENT',
+  'OTHRYS_POLIS',
+  ...IDENTITY.filter(name => name.startsWith('OTHRYS_')),
+]
+
+// KEEP: a tmux server gives every session the environment of whoever started the server, so a job would act as another worker.
+const ownEnvironment = OWN_VARIABLES.map(name => `-e "${name}=\${${name}-}"`).join(' ')
+
 // In a pane the environment may name another agent, so a session started there takes its session's mark.
 const markSessions = ({ real }: { real: string }) => `case "\${1-}" in
   new|new-session)
     agent=\${OTHRYS_AGENT-}
     [ -z "\${TMUX-}" ] || agent=$(${quote({ value: real })} display-message -p '#{@othrys-agent}')
-    [ -z "$agent" ] || exec ${quote({ value: real })} "$@" \\; set-option @othrys-agent "$agent"
+    if [ -n "$agent" ]; then
+      shift
+      exec ${quote({ value: real })} new-session ${ownEnvironment} "$@" \\; set-option @othrys-agent "$agent"
+    fi
     ;;
   kill-server) ${ownStop({ real })} ;;
 esac

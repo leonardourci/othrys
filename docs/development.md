@@ -147,7 +147,7 @@ fi
 exit "$job_status"
 ```
 
-Use an explicit `cd` to the worker's existing folder inside the detached shell. Keep the worker's `OTHRYS_HOME`, `OTHRYS_TASK` and `OTHRYS_TITAN` in the detached shell's environment so the message reaches the same task and home. Use a runner's automatic completion notification when it provides one; adding another send would duplicate the instruction. The local `heavy-run` helper is home-specific and is not shipped or installed by Othrys.
+Use an explicit `cd` to the worker's existing folder inside the detached shell. A tmux session gets the `OTHRYS_` variables of the worker that starts it, whoever started the tmux server. A job that sets its own `OTHRYS_HOME`, such as a trial, sends its message with the worker's, or the message finds no running Othrys. Use a runner's automatic completion notification when it provides one; adding another send would duplicate the instruction. The local `heavy-run` helper is home-specific and is not shipped or installed by Othrys.
 
 ## Verification
 

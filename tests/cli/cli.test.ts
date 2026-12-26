@@ -1,6 +1,7 @@
 // Runs for: apps/server/cli, apps/server/cli/version-name.ts, apps/server/poleis
 import { taskFolder } from '../setup/task-folder.ts'
 import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { beforeAll, describe, expect, it, onTestFinished } from 'vitest'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { claimServer, localToken } from '#app/server-state.ts'
@@ -29,6 +30,55 @@ beforeAll(async () => {
 describe(
   'plain CLI',
   () => {
+    it(
+      'sends the message of a job whose folder is gone',
+      async () => {
+        const { worker } = await titan.startTask({ key: 'gone-folder' })
+        const task = await titan.task({ key: 'gone-folder' })
+        const folder = titan.folder({ name: 'removed-while-the-job-ran' })
+        const text = 'Background job finished: make'
+        const job = spawn(
+          'sh',
+          [
+            '-c',
+            'rmdir "$1" && shift && exec "$@"',
+            'job',
+            folder,
+            process.execPath,
+            CLI,
+            'send',
+            '--task',
+            task.id,
+            '--titan',
+            titan.id,
+            '--text',
+            text,
+          ],
+          {
+            cwd: folder,
+            env: worker.env,
+          },
+        )
+        let output = ''
+        job.stderr.on(
+          'data',
+          data => output += String(data),
+        )
+        const [status] = await once(
+          job,
+          'close',
+        )
+        expect(
+          status,
+          output,
+        ).toBe(0)
+        await until({
+          what: 'the worker to hear that its job ended',
+          check: () => worker.received.some(message => message.includes(text)),
+        })
+      },
+    )
+
     it(
       'prints its help, the help of one command and its version without a server, and refuses help for a command that does not exist',
       async () => {
