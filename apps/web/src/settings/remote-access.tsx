@@ -68,8 +68,8 @@ export function RemoteAccess({
         key: KEY,
         value: await ask({ args: ['--fix'] }),
       })
-    } catch (error) {
-      notify({ text: error instanceof Error ? error.message : String(error) })
+    } catch (failure) {
+      notify({ text: failure instanceof Error ? failure.message : String(failure) })
     } finally {
       setFixing(false)
     }
