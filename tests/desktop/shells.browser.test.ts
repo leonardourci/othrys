@@ -222,6 +222,21 @@ test.each([
 )
 
 test(
+  'a failure of another kind keeps the general advice, which names Settings › Access',
+  async () => {
+    const page = await openTitan({
+      port,
+      titanId: 'unused',
+      engine: 'chromium',
+    })
+    onTestFinished(() => page.close())
+    await page.goto(`http://127.0.0.1:${port}/?offline=1&problem=other&server=https%3A%2F%2Fstudio.example.ts.net%2F`)
+    await page.getByText(/^Can't reach Othrys\. Open Settings › Access in Othrys on your computer/).waitFor()
+    expect(await page.getByText('More details').count()).toBe(1)
+  },
+)
+
+test(
   'Desktop recovery shows the start failure and offers a local retry without asking for a server address',
   async () => {
     const page = await openTitan({

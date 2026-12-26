@@ -13,7 +13,7 @@ const parameters = new URLSearchParams(location.search)
 const savedServer = parameters.get('server')
 const offline = parameters.has('offline')
 const local = parameters.has('local')
-const failure = offline && !local ? connectionFailure({
+const explanation = offline && !local ? connectionFailure({
   problem: parameters.get('problem'),
   server: savedServer,
   online: navigator.onLine,
@@ -24,8 +24,8 @@ function introduction() {
     return 'Try again to start or reconnect to Othrys on this computer.'
   }
 
-  if (failure) {
-    return failure
+  if (explanation) {
+    return explanation
   }
 
   return offline
@@ -70,7 +70,7 @@ function Connection() {
         <p className="text-ui text-muted">
           {introduction()}
         </p>
-        {!local && !failure && (
+        {!local && !explanation && (
           <Disclosure title="More details" className="text-ui text-muted">
             <p>{offline
               ? 'Check that Tailscale is connected on this device, that the address is the Othrys computer\'s MagicDNS name, and that tailscale serve is running there.'
