@@ -91,7 +91,7 @@ Downloads use the pinned Hugging Face revision and SHA256, shared cache locks, r
 
 ## Logs
 
-Every start, stop, model download, check, load, unload, transcription and failure is one JSON line, in the form [Logging](../../docs/logging.md#a-program-of-its-own) sets for every program Othrys works with: `v`, `at` (UTC), `level`, `source`, `pid` and `operation`, with `ms` for how long it took. No line holds audio, text, paths or error messages; a failure has the step in `action` and its cause in `code`, such as `TIMEOUT`, `HTTP_503`, `IO_NOTFOUND` or `VOICE_ENGINE_FAILED`.
+Every start, stop, model download, load, unload, transcription and failure is one JSON line, in the form [Logging](../../docs/logging.md#a-program-of-its-own) sets for every program Othrys works with: `v`, `at` (UTC), `level`, `source`, `pid` and `operation`, with `ms` for how long it took. No line holds audio, text, paths or error messages; a failure has the step in `action` and its cause in `code`, such as `TIMEOUT`, `HTTP_503`, `IO_NOTFOUND` or `VOICE_ENGINE_FAILED`.
 
 | Operation | Says |
 | --- | --- |

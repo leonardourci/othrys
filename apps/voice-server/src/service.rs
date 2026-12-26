@@ -459,7 +459,10 @@ async fn warm(
             let mut engine = app.engine.lock().await;
             if app.ensure_loaded(&mut engine).await.is_err() {
                 engine.take();
-                app.phase("error", Some("The model could not be loaded. Delete it and download it again."));
+                app.phase(
+                    "error",
+                    Some("The model could not be loaded. Delete it and download it again."),
+                );
             }
             drop(engine);
             app.unload_if_idle(app.discarded.load(Ordering::SeqCst))
