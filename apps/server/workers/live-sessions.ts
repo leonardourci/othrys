@@ -872,7 +872,7 @@ export function createLiveSessions({
             triedInputs.add(inputId)
           }
 
-          const note: InputNote = {
+          const known: InputNote = {
             owner: ownerMessageId !== undefined,
             carried: entry.carried.get(inputId),
             steering: item.steeringIds,
@@ -892,7 +892,7 @@ export function createLiveSessions({
               root: titansDir(),
               ownerMessageId,
             }),
-            note,
+            note: known,
           }
         }
       }

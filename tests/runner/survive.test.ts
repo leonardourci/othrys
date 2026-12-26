@@ -1,0 +1,393 @@
+// Runs for: apps/server/runner, apps/server/workers, apps/server/titan, apps/server/messages, apps/server/app
+// Holds: Titan's agent in the runner through a restart, a crash and a stop of Othrys, with real processes on both sides.
+import { spawn, type ChildProcess } from 'node:child_process'
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { beforeAll, expect, onTestFinished, test } from 'vitest'
+import { applyDecision } from '#store/decision.ts'
+import { othrysHome } from '#store/paths.ts'
+import { processStart } from '#store/process-identity.ts'
+import { loadTitan } from '#store/store.ts'
+import { withWriter } from '#store/writer.ts'
+import { TITAN_CARD } from '#titan/identity.ts'
+import { titanEvent } from '#titan/titan.ts'
+import { CLI, startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
+import { editSettings } from '../setup/settings-file.ts'
+
+let othrys: Othrys
+
+const inHome = ({ name }: { name: string }) => join(
+  othrysHome(),
+  name,
+)
+
+beforeAll(async () => {
+  const bin = join(
+    process.env.TMPDIR!,
+    'codex-agent',
+  )
+  mkdirSync(bin)
+  symlinkSync(
+    join(
+      import.meta.dirname,
+      '..',
+      'setup',
+      'fixtures',
+      'codex-agent.mjs',
+    ),
+    join(
+      bin,
+      'codex',
+    ),
+  )
+  othrys = await startOthrys()
+  process.env.PATH = `${bin}:${process.env.PATH}`
+  editSettings({
+    change: ({ document }) => {
+      document.dispatch.main = 'codex:test'
+      document.dispatch.default = [{ harness: 'codex' }]
+      document.global.agentsInRunner = true
+    },
+  })
+  await othrys.restart()
+})
+
+const heard = () => existsSync(inHome({ name: 'heard.jsonl' })) ? readFileSync(
+  inHome({ name: 'heard.jsonl' }),
+  'utf8',
+).trim()
+  .split('\n')
+  .map(line => JSON.parse(line) as {
+    input: string
+    thread: string
+    pid: number
+  }) : []
+
+const heardWith = ({ text }: { text: string }) => heard().filter(({ input }) => input.includes(text))
+
+const letGo = ({ hold }: { hold: string }) => writeFileSync(
+  inHome({ name: hold }),
+  '',
+)
+
+async function tell({
+  titan,
+  text,
+}: {
+  titan: Titan
+  text: string
+}) {
+  await titan.owner({
+    args: [
+      'send',
+      '--text',
+      text,
+    ],
+  })
+
+  return await until({
+    what: `Titan's agent to hear "${text}"`,
+    check: () => heardWith({ text })[0],
+  })
+}
+
+const activity = ({ titan }: { titan: Titan }) => loadTitan({ titanId: titan.id }).state.cards[TITAN_CARD]?.sessionActivity
+
+const finished = ({ titan }: { titan: Titan }) => until({
+  what: 'Titan\'s turn to be recorded as finished',
+  check: () => activity({ titan }) === 'finished',
+})
+
+// How often a turn of this Titan was saved as ended, by its records on disk.
+const endsSaved = ({ titan }: { titan: Titan }) => readFileSync(
+  inHome({ name: join(
+    'titans',
+    titan.id,
+    'activity.log',
+  ) }),
+  'utf8',
+).trim()
+  .split('\n')
+  .map(line => JSON.parse(line) as { id: string })
+  .filter(({ id }) => /^native:.+:(?:completed|interrupted|failed)$/.test(id))
+  .map(({ id }) => id)
+
+const alive = async ({ pid }: { pid: number }) => await processStart({ pid }) !== null
+
+const gone = ({ pid }: { pid: number }) => until({
+  what: `process ${pid} to end`,
+  check: async () => !await alive({ pid }),
+})
+
+const received = ({
+  titan,
+  text,
+}: {
+  titan: Titan
+  text: string
+}) => loadTitan({ titanId: titan.id }).state.titanMessages?.find(message => message.text === text)?.received
+
+test(
+  'a turn goes on while Othrys restarts, ends once in the records, and the same agent hears the next message',
+  async () => {
+    const titan = await othrys.titan()
+    const agent = await tell({
+      titan,
+      text: 'Work through a restart [hold:through-restart]',
+    })
+    await othrys.restart({ restored: { id: titan.id } })
+    expect(activity({ titan })).toBe('working')
+    letGo({ hold: 'through-restart' })
+    await finished({ titan })
+    expect(endsSaved({ titan })).toHaveLength(1)
+    expect(received({
+      titan,
+      text: 'Work through a restart [hold:through-restart]',
+    })).toBeDefined()
+
+    const next = await tell({
+      titan,
+      text: 'And one more thing',
+    })
+    expect(next.pid).toBe(agent.pid)
+    await finished({ titan })
+    // Nobody told the agent of a restart, and it heard each message once.
+    expect(heard().filter(({ thread }) => thread === agent.thread)).toHaveLength(2)
+    expect(endsSaved({ titan })).toHaveLength(2)
+  },
+)
+
+test(
+  'a turn that ends while Othrys is away is recorded once when it is back',
+  async () => {
+    const titan = await othrys.titan()
+    const agent = await tell({
+      titan,
+      text: 'Finish while nobody listens [hold:while-away]',
+    })
+    const transcript = join(
+      process.env.CODEX_HOME!,
+      'sessions',
+      `${agent.thread}.jsonl`,
+    )
+    await othrys.restart({
+      whileStopped: async () => {
+        letGo({ hold: 'while-away' })
+        await until({
+          what: 'the turn to end without Othrys',
+          check: () => readFileSync(
+            transcript,
+            'utf8',
+          ).includes('task_complete'),
+        })
+      },
+      restored: { id: titan.id },
+    })
+    await finished({ titan })
+    await othrys.restart({ restored: { id: titan.id } })
+    expect(activity({ titan })).toBe('finished')
+    expect(endsSaved({ titan })).toHaveLength(1)
+    expect(heard().filter(({ thread }) => thread === agent.thread)).toHaveLength(1)
+    expect(await alive({ pid: agent.pid })).toBe(true)
+  },
+)
+
+test(
+  'a message Othrys saved as sent but never handed over reaches the running agent once',
+  async () => {
+    const titan = await othrys.titan()
+    const agent = await tell({
+      titan,
+      text: 'Stay busy [hold:busy]',
+    })
+    const lost = {
+      id: `${titan.id}-lost`,
+      text: 'This one was only saved',
+    }
+    await othrys.restart({
+      // What a crash between the save and the hand-over leaves.
+      whileStopped: async () => {
+        await withWriter({
+          titanId: titan.id,
+          fn: ({ writer }) => {
+            const meta = {
+              actor: 'owner',
+              at: '2026-01-01T00:00:00.000Z',
+            }
+            const { config } = writer.state
+            applyDecision({
+              writer,
+              decision: titanEvent({
+                state: writer.state,
+                cardId: TITAN_CARD,
+                meta: {
+                  ...meta,
+                  id: lost.id,
+                },
+                change: {
+                  type: 'titan.message',
+                  data: {
+                    text: lost.text,
+                    titan: config!.titan.id,
+                    action: 'send',
+                  },
+                },
+              }),
+            })
+            applyDecision({
+              writer,
+              decision: titanEvent({
+                state: writer.state,
+                cardId: TITAN_CARD,
+                meta: {
+                  ...meta,
+                  id: `${lost.id}:hosted`,
+                },
+                change: {
+                  type: 'titan.delivered',
+                  data: { session: config!.titan.session! },
+                },
+              }),
+            })
+          },
+        })
+      },
+      restored: { id: titan.id },
+    })
+    await until({
+      what: 'the message to reach the agent',
+      check: () => heardWith({ text: lost.text })[0],
+    })
+    letGo({ hold: 'busy' })
+    await finished({ titan })
+    await othrys.restart({ restored: { id: titan.id } })
+    expect(heardWith({ text: lost.text })).toHaveLength(1)
+    expect(heardWith({ text: lost.text })[0]!.pid).toBe(agent.pid)
+  },
+)
+
+test(
+  'a runner that died while Othrys was away takes its agent along, and the cut turn resumes once',
+  async () => {
+    const titan = await othrys.titan()
+    const agent = await tell({
+      titan,
+      text: 'Lose the runner [hold:lost-runner]',
+    })
+    const { pid: runner } = JSON.parse(readFileSync(
+      inHome({ name: 'runner/server/running.json' }),
+      'utf8',
+    )) as { pid: number }
+    await othrys.restart({
+      whileStopped: async () => {
+        process.kill(
+          runner,
+          'SIGKILL',
+        )
+        await gone({ pid: runner })
+      },
+      restored: { id: titan.id },
+    })
+    const resumed = await until({
+      what: 'the agent to be started again',
+      check: () => heard().find(({
+        thread,
+        pid,
+      }) => thread === agent.thread && pid !== agent.pid),
+    })
+    expect(resumed.input).toContain('An Othrys server restart cut your last turn')
+    expect(await alive({ pid: agent.pid })).toBe(false)
+    expect(heardWith({ text: 'server restart cut your last turn' }).filter(({ thread }) => thread === agent.thread)).toHaveLength(1)
+  },
+)
+
+test(
+  'Stop everything ends an agent that went through a restart',
+  async () => {
+    const titan = await othrys.titan()
+    const agent = await tell({
+      titan,
+      text: 'Work until everything stops [hold:never]',
+    })
+    await othrys.restart({ restored: { id: titan.id } })
+    expect(await alive({ pid: agent.pid })).toBe(true)
+    await titan.owner({ args: ['pause'] })
+    await gone({ pid: agent.pid })
+  },
+)
+
+test(
+  'agents outlive a crash of Othrys, and a full quit of the next one ends them',
+  async () => {
+    const titan = await othrys.titan()
+    const servers: ChildProcess[] = []
+    onTestFinished(async () => {
+      for (const server of servers) {
+        server.kill('SIGKILL')
+      }
+
+      await othrys.restart()
+    })
+
+    const serve = async () => {
+      const server = spawn(
+        process.execPath,
+        [
+          CLI,
+          'serve',
+          '--port',
+          '0',
+        ],
+        { stdio: 'ignore' },
+      )
+      servers.push(server)
+      await until({
+        what: 'the Othrys process to serve the Titan',
+        check: async () => {
+          const info = existsSync(inHome({ name: 'server.json' })) ? JSON.parse(readFileSync(
+            inHome({ name: 'server.json' }),
+            'utf8',
+          )) as {
+            pid: number
+            port: number
+          } : undefined
+
+          if (info?.pid !== server.pid) {
+            return false
+          }
+
+          const health = await fetch(`http://127.0.0.1:${info!.port}/health`).catch(() => undefined)
+          const { titans } = await health?.json() as { titans?: string[] }
+
+          return titans?.includes(titan.id)
+        },
+      })
+
+      return server
+    }
+
+    await othrys.stop()
+    const first = await serve()
+    const agent = await tell({
+      titan,
+      text: 'Outlive a crash [hold:through-crash]',
+    })
+    first.kill('SIGKILL')
+    const second = await serve()
+    expect(await alive({ pid: agent.pid })).toBe(true)
+    letGo({ hold: 'through-crash' })
+    await until({
+      what: 'the turn to end in the records',
+      check: () => endsSaved({ titan }).length === 1,
+    })
+    const next = await tell({
+      titan,
+      text: 'Still there after the crash?',
+    })
+    expect(next.pid).toBe(agent.pid)
+
+    second.kill('SIGTERM')
+    await gone({ pid: agent.pid })
+    expect(heard().filter(({ thread }) => thread === agent.thread)).toHaveLength(2)
+  },
+)

@@ -44,23 +44,28 @@ export function createTakeOver({
   }: {
     state: TitanState
     card: Card
-  }): card is HostedCard => {
-    if (card.agent?.host !== 'othrys' || !mayRun({
+  }): HostedCard | undefined => {
+    const { agent } = card
+
+    if (agent?.host !== 'othrys' || !mayRun({
       state,
       card,
       account: null,
     })) {
-      return false
+      return undefined
     }
 
-    const key = sessionId({ agent: card.agent })
-
-    return card.id === TITAN_CARD
-      ? state.config?.titan.session === key
+    const current = card.id === TITAN_CARD
+      ? state.config?.titan.session === sessionId({ agent })
       : !closedTask({ card }) && !handoffPending({
         titanId,
         task: card.id,
       })
+
+    return current ? {
+      ...card,
+      agent,
+    } : undefined
   }
 
   const take = ({ card }: { card: HostedCard }): Live | undefined => {
@@ -103,10 +108,11 @@ export function createTakeOver({
     async takeOver() {
       const { state } = loadTitan({ titanId })
       const entries = Object.values(state.cards).flatMap(card => {
-        const entry = goesOn({
+        const hosted = goesOn({
           state,
           card,
-        }) ? take({ card }) : undefined
+        })
+        const entry = hosted && take({ card: hosted })
 
         return entry ? [entry] : []
       })

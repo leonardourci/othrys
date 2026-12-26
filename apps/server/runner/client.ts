@@ -247,7 +247,7 @@ export function runnerClient({ send }: { send({ frame }: { frame: ToRunner }): v
     const hosted = ({
       start,
       ...opened
-    }: OpenedSession & { start: Extract<ToRunner, { type: 'run' | 'attach' }>['type'] }): HostedSession => ({
+    }: OpenedSession & { start: 'run' | 'attach' }): HostedSession => ({
       ...opened,
       processEnd: () => processEnd,
       run({ input }) {

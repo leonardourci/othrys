@@ -204,7 +204,10 @@ export function connectRunner() {
     claim({
       provider,
       id,
-    }: Pick<HeldSummary, 'provider' | 'id'>) {
+    }: {
+      provider: string
+      id: string
+    }) {
       const held = unclaimed.find(summary => summary.provider === provider && summary.id === id)
       unclaimed = unclaimed.filter(summary => summary !== held)
 
