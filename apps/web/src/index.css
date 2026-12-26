@@ -614,6 +614,14 @@ kbd {
   --chat-ground: var(--color-background);
   @variant max-phone { --chat-ground: var(--color-surface); }
 }
+.task-chat {
+  --chat-ground: color-mix(in srgb, var(--label-color, var(--color-card-label-base)) 5%, var(--color-surface));
+  --chat-pad: 0px;
+  --chat-inset: max(0px, calc((100% - var(--chat-max)) / 2));
+
+  margin-bottom: calc(--spacing(2.5) * -1);
+}
+.task-chat .chat-viewport { margin-inline: calc(var(--chat-scrollbar, 0px) * -1); }
 .composer-bar { --composer-control-h: var(--spacing-composer-control); }
 .messages { --message-gap: var(--chat-gap, var(--spacing-message-gap)); }
 .copy-host { position: fixed; left: -10000px; top: 0; white-space: pre-wrap; }
