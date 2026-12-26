@@ -7,7 +7,7 @@ const TYPES_ONLY = '--types'
 const SECONDS_BETWEEN_CHECKS = '60'
 const WAIT_TRIES = 10
 const PAUSE_MS = 2000
-const TEST_FILE = /^tests\/(?:browser\/)?[^/\s]+\.test\.ts$/
+const TEST_FILE = /^tests\/\S+\.test\.ts$/
 const RUN_URL = /\/actions\/runs\/(\d+)/
 
 const fail = ({ message }: { message: string }): never => {

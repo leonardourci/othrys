@@ -276,7 +276,7 @@ test(
         ],
       },
       {
-        path: 'tests/access.test.ts',
+        path: 'tests/connection/access.test.ts',
         commands: ['format'],
         instructions: [
           'audit-tests',
@@ -348,7 +348,7 @@ test(
       config,
       paths: [
         'docs/testing.md',
-        'tests/access.test.ts',
+        'tests/connection/access.test.ts',
         'apps/web/src/chat/titan-chat.tsx',
         '.github/workflows/tests.yml',
       ],
@@ -408,16 +408,17 @@ const writeTestMap = ({ root }: { root: string }) => {
       'utf8',
     ),
     'tests/scope.json': JSON.stringify({
-      always: ['basics'],
+      always: ['app/basics'],
       everything: ['apps/server/store'],
-      browser: ['tests/browser'],
+      browser: ['tests/setup/browser'],
       nothing: ['docs'],
     }),
-    'tests/basics.test.ts': '// Runs for: apps/server/store\n',
-    'tests/cards.test.ts': '// Runs for: apps/server/tasks, skills\n',
-    'tests/release.test.ts': '// Runs for: apps/server/store/version.ts\n',
-    'tests/tasks.test.ts': '// Runs for: apps/server/tasks\n',
-    'tests/browser/tasks-board.test.ts': '// Runs for: apps/server/tasks\n',
+    'tests/app/basics.test.ts': '// Runs for: apps/server/store\n',
+    'tests/tasks/cards.test.ts': '// Runs for: apps/server/tasks, skills\n',
+    'tests/upgrade/release.test.ts': '// Runs for: apps/server/store/version.ts\n',
+    'tests/tasks/tasks.test.ts': '// Runs for: apps/server/tasks\n',
+    'tests/tasks/board.browser.test.ts': '// Runs for: apps/server/tasks\n',
+    'tests/setup/browser/page.ts': '',
     'apps/server/store/store.ts': '',
     'apps/server/store/version.ts': '',
     'apps/server/tasks/model.ts': '',
@@ -518,13 +519,13 @@ test.each([
   },
   {
     name: 'test-only changes',
-    paths: ['tests/access.test.ts'],
-    output: 'tests=tests/access.test.ts tests/basics.test.ts\nvoice=false\nhooks=false\n',
+    paths: ['tests/connection/access.test.ts'],
+    output: 'tests=tests/app/basics.test.ts tests/connection/access.test.ts\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
     name: 'a test filename with whitespace',
-    paths: ['tests/access policy.test.ts'],
+    paths: ['tests/connection/access policy.test.ts'],
     output: 'tests=all\nvoice=false\nhooks=false\n',
     status: 0,
   },
@@ -535,11 +536,11 @@ test.each([
       'docs/tasks.md',
       'README.md',
     ],
-    output: 'tests=tests/basics.test.ts tests/browser/tasks-board.test.ts tests/cards.test.ts tests/tasks.test.ts\nvoice=false\nhooks=false\n',
+    output: 'tests=tests/app/basics.test.ts tests/tasks/board.browser.test.ts tests/tasks/cards.test.ts tests/tasks/tasks.test.ts\nvoice=false\nhooks=false\n',
     summary: [
-      '| `tests/basics.test.ts` | always runs |',
-      '| `tests/cards.test.ts` | `apps/server/tasks/model.ts` |',
-      '| `tests/browser/tasks-board.test.ts` | `apps/server/tasks/model.ts` |',
+      '| `tests/app/basics.test.ts` | always runs |',
+      '| `tests/tasks/cards.test.ts` | `apps/server/tasks/model.ts` |',
+      '| `tests/tasks/board.browser.test.ts` | `apps/server/tasks/model.ts` |',
     ],
     status: 0,
   },
@@ -552,20 +553,20 @@ test.each([
     output: 'tests=all\nvoice=false\nhooks=false\n',
     summary: [
       '`apps/server/store/store.ts` is shared code (`apps/server/store`)',
-      '- `tests/cards.test.ts`',
+      '- `tests/tasks/cards.test.ts`',
     ],
     status: 0,
   },
   {
     name: 'a file that a test names more exactly than its folder',
     paths: ['apps/server/store/version.ts'],
-    output: 'tests=tests/basics.test.ts tests/release.test.ts\nvoice=false\nhooks=false\n',
+    output: 'tests=tests/app/basics.test.ts tests/upgrade/release.test.ts\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
     name: 'code that every browser test uses',
-    paths: ['tests/browser/page.ts'],
-    output: 'tests=tests/basics.test.ts tests/browser/tasks-board.test.ts\nvoice=false\nhooks=false\n',
+    paths: ['tests/setup/browser/page.ts'],
+    output: 'tests=tests/app/basics.test.ts tests/tasks/board.browser.test.ts\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
@@ -584,14 +585,14 @@ test.each([
   {
     name: 'shipped skills',
     paths: ['skills/othrys-use-cli/SKILL.md'],
-    output: 'tests=tests/basics.test.ts tests/cards.test.ts\nvoice=false\nhooks=false\n',
+    output: 'tests=tests/app/basics.test.ts tests/tasks/cards.test.ts\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
     name: 'check requirement without local commands or ciRequired',
     paths: ['docs/testing.md'],
     checkOnly: true,
-    output: 'tests=tests/basics.test.ts\nvoice=false\nhooks=false\n',
+    output: 'tests=tests/app/basics.test.ts\nvoice=false\nhooks=false\n',
     status: 0,
   },
   {
@@ -1147,11 +1148,11 @@ test(
       text,
     ] of [
         [
-          'tests/new.test.ts',
+          'tests/tasks/new.test.ts',
           "import { test } from 'vitest'\n// Runs for: apps/server/tasks\n",
         ],
         [
-          'tests/browser/moved.test.ts',
+          'tests/tasks/moved.test.ts',
           '// Runs for: apps/server/gone\n',
         ],
       ]) {
@@ -1166,7 +1167,7 @@ test(
 
     rmSync(join(
       root,
-      'tests/basics.test.ts',
+      'tests/app/basics.test.ts',
     ))
     rmSync(
       join(
@@ -1179,10 +1180,10 @@ test(
     expect(result.status).toBe(1)
     expect(result.stderr.trim().split('\n')
       .sort()).toEqual([
-      'tests/browser/moved.test.ts runs for apps/server/gone, which does not exist',
-      'tests/new.test.ts does not say which changes it runs for: start it with a line such as "// Runs for: apps/server/tasks, apps/web/src/tasks"',
-      'tests/scope.json names basics, which is no test file',
+      'tests/scope.json names app/basics, which is no test file',
       'tests/scope.json names docs, which does not exist',
+      'tests/tasks/moved.test.ts runs for apps/server/gone, which does not exist',
+      'tests/tasks/new.test.ts does not say which changes it runs for: start it with a line such as "// Runs for: apps/server/tasks, apps/web/src/tasks"',
     ])
   },
 )
@@ -1356,7 +1357,7 @@ test(
     })
     const tested = fingerprint()
     expect(tested).toMatch(/^[0-9a-f]{40}$/)
-    expect(fingerprint({ tests: 'tests/basics.test.ts' })).not.toBe(tested)
+    expect(fingerprint({ tests: 'tests/app/basics.test.ts' })).not.toBe(tested)
 
     commit({
       branch: 'change',
@@ -1646,17 +1647,17 @@ test(
   () => {
     const root = partsRepository({
       files: [
-        'tests/browser/slow.test.ts',
-        'tests/new.test.ts',
-        'tests/quick.test.ts',
-        'tests/slow.test.ts',
-        'tests/small.test.ts',
+        'tests/chat/new.test.ts',
+        'tests/chat/quick.test.ts',
+        'tests/chat/slow.browser.test.ts',
+        'tests/chat/slow.test.ts',
+        'tests/chat/small.test.ts',
       ],
       durations: {
-        'tests/browser/slow.test.ts': 350,
-        'tests/quick.test.ts': 20,
-        'tests/slow.test.ts': 700,
-        'tests/small.test.ts': 10,
+        'tests/chat/slow.browser.test.ts': 350,
+        'tests/chat/quick.test.ts': 20,
+        'tests/chat/slow.test.ts': 700,
+        'tests/chat/small.test.ts': 10,
       },
     })
 
@@ -1696,15 +1697,15 @@ test(
       '3',
     ])
     expect(files.flat().sort()).toEqual([
-      'tests/browser/slow.test.ts',
-      'tests/new.test.ts',
-      'tests/quick.test.ts',
-      'tests/slow.test.ts',
-      'tests/small.test.ts',
+      'tests/chat/new.test.ts',
+      'tests/chat/quick.test.ts',
+      'tests/chat/slow.browser.test.ts',
+      'tests/chat/slow.test.ts',
+      'tests/chat/small.test.ts',
     ])
-    expect(files.find(part => part.includes('tests/slow.test.ts'))).not.toContain('tests/browser/slow.test.ts')
-    expect(planned({ selected: 'tests/quick.test.ts tests/small.test.ts' })).toEqual({
-      parts: { 1: 'tests/quick.test.ts tests/small.test.ts' },
+    expect(files.find(part => part.includes('tests/chat/slow.test.ts'))).not.toContain('tests/chat/slow.browser.test.ts')
+    expect(planned({ selected: 'tests/chat/quick.test.ts tests/chat/small.test.ts' })).toEqual({
+      parts: { 1: 'tests/chat/quick.test.ts tests/chat/small.test.ts' },
       others: [],
     })
   },
@@ -1717,15 +1718,15 @@ test.each<{
 }>([
   {
     name: 'one slow file',
-    durations: { 'tests/browser/slow.test.ts': 900 },
+    durations: { 'tests/chat/slow.browser.test.ts': 900 },
     parts: 1,
   },
   {
     name: 'a slow file and two that take no time',
     durations: {
-      'tests/browser/slow.test.ts': 900,
-      'tests/a.test.ts': 0,
-      'tests/b.test.ts': 0,
+      'tests/chat/slow.browser.test.ts': 900,
+      'tests/chat/a.test.ts': 0,
+      'tests/chat/b.test.ts': 0,
     },
     parts: 3,
   },
@@ -1764,7 +1765,7 @@ test(
   'refreshing durations saves repository-relative test paths',
   () => {
     const root = partsRepository({
-      files: ['tests/a.test.ts'],
+      files: ['tests/chat/a.test.ts'],
       durations: {},
     })
     const folder = join(
@@ -1784,7 +1785,7 @@ test(
         startTime: 0,
         testResults: [
           {
-            name: '/home/runner/work/othrys/othrys/tests/a.test.ts',
+            name: '/home/runner/work/othrys/othrys/tests/chat/a.test.ts',
             startTime: 1000,
             endTime: 3500,
             assertionResults: [],
@@ -1811,7 +1812,7 @@ test(
       ),
       'utf8',
     ))).toEqual({
-      'tests/a.test.ts': 3,
+      'tests/chat/a.test.ts': 3,
     })
   },
 )
@@ -1820,38 +1821,38 @@ test.each([
   {
     name: 'each file in one part',
     reports: [
-      ['tests/a.test.ts'],
-      ['tests/browser/b.test.ts'],
+      ['tests/chat/a.test.ts'],
+      ['tests/chat/b.browser.test.ts'],
     ],
     selected: 'all',
     problem: undefined,
   },
   {
     name: 'a file no part ran',
-    reports: [['tests/a.test.ts']],
+    reports: [['tests/chat/a.test.ts']],
     selected: 'all',
-    problem: 'tests/browser/b.test.ts ran in no part',
+    problem: 'tests/chat/b.browser.test.ts ran in no part',
   },
   {
     name: 'a file two parts ran',
     reports: [
-      ['tests/a.test.ts'],
+      ['tests/chat/a.test.ts'],
       [
-        'tests/a.test.ts',
-        'tests/browser/b.test.ts',
+        'tests/chat/a.test.ts',
+        'tests/chat/b.browser.test.ts',
       ],
     ],
     selected: 'all',
-    problem: 'tests/a.test.ts ran more than once',
+    problem: 'tests/chat/a.test.ts ran more than once',
   },
   {
     name: 'a file the run did not choose',
     reports: [
-      ['tests/a.test.ts'],
-      ['tests/browser/b.test.ts'],
+      ['tests/chat/a.test.ts'],
+      ['tests/chat/b.browser.test.ts'],
     ],
-    selected: 'tests/a.test.ts',
-    problem: 'tests/browser/b.test.ts was not chosen for this run',
+    selected: 'tests/chat/a.test.ts',
+    problem: 'tests/chat/b.browser.test.ts was not chosen for this run',
   },
 ])(
   'the parts check judges $name',
@@ -1862,8 +1863,8 @@ test.each([
   }) => {
     const root = partsRepository({
       files: [
-        'tests/a.test.ts',
-        'tests/browser/b.test.ts',
+        'tests/chat/a.test.ts',
+        'tests/chat/b.browser.test.ts',
       ],
       durations: {},
     })
@@ -1961,8 +1962,8 @@ const verdictOf = ({
     scope: {
       result: scope,
       outputs: {
-        tests: 'tests/a.test.ts tests/b.test.ts',
-        parts: '{"1":"tests/a.test.ts","2":"tests/b.test.ts"}',
+        tests: 'tests/chat/a.test.ts tests/chat/b.test.ts',
+        parts: '{"1":"tests/chat/a.test.ts","2":"tests/chat/b.test.ts"}',
         others: '["2"]',
         covered: 'false',
         ...outputs,
@@ -2561,7 +2562,7 @@ test(
     mkdirSync(
       join(
         root,
-        'tests',
+        'tests/tasks',
       ),
       { recursive: true },
     )
@@ -2569,7 +2570,7 @@ test(
     writeFileSync(
       join(
         root,
-        'tests/area.test.ts',
+        'tests/tasks/area.test.ts',
       ),
       '',
     )
@@ -2676,7 +2677,7 @@ esac
       ],
     })
 
-    const files = ['tests/area.test.ts']
+    const files = ['tests/tasks/area.test.ts']
     const unpushed = quick({ files })
     expect(unpushed.status).toBe(1)
     expect(unpushed.stderr).toContain('Push change first')
@@ -2689,7 +2690,7 @@ esac
         'change',
       ],
     })
-    const missing = quick({ files: ['tests/gone.test.ts'] })
+    const missing = quick({ files: ['tests/tasks/gone.test.ts'] })
     expect(missing.status).toBe(1)
     expect(missing.calls).toBe('')
     const unnamed = quick({ files: [] })
@@ -2702,7 +2703,7 @@ esac
       passed.status,
       passed.stderr,
     ).toBe(0)
-    expect(passed.calls).toContain('workflow run quick-tests.yml --ref change --raw-field files=tests/area.test.ts\n')
+    expect(passed.calls).toContain('workflow run quick-tests.yml --ref change --raw-field files=tests/tasks/area.test.ts\n')
     expect(passed.calls).toContain('run watch 42 --interval 60\n')
     expect(quick({ files: ['--types'] }).calls).toContain('workflow run quick-tests.yml --ref change --raw-field files=\n')
 

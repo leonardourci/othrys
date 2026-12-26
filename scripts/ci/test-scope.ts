@@ -1,5 +1,5 @@
 import { appendFileSync, existsSync, readFileSync } from 'node:fs'
-import { BROWSER_FOLDER, choosesNoTests, fileOf, tests } from './test-files.ts'
+import { choosesNoTests, fileOf, isBrowserTest, tests } from './test-files.ts'
 
 type Scope = {
   always: string[]
@@ -11,7 +11,7 @@ type Scope = {
 const RULES = 'tests/scope.json'
 const LINE = /^\/\/ Runs for: (.+)/
 const LINE_EXAMPLE = '// Runs for: apps/server/tasks, apps/web/src/tasks'
-const TEST_FILE = /^tests\/((?:browser\/)?[^/]+)\.test\.ts$/
+const TEST_FILE = /^tests\/(.+)\.test\.ts$/
 const SHOWN_REASONS = 3
 
 const {
@@ -49,7 +49,7 @@ const knownPaths = [
 
 const testsFor = ({ known }: { known: string }) => tests.filter(test =>
   pathsOf.get(test)!.includes(known)
-  || (test.startsWith(BROWSER_FOLDER) && runBrowserTests.includes(known)))
+  || (isBrowserTest({ file: fileOf({ test }) }) && runBrowserTests.includes(known)))
 
 const closestKnownPath = ({ path }: { path: string }) => {
   const containing = knownPaths.filter(known => path === known || path.startsWith(`${known}/`))

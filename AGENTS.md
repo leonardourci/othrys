@@ -38,15 +38,15 @@ Functions take one destructured object parameter; no-argument functions and sign
 
 Node runs the source directly through its type stripping, so source must stay erasable TypeScript (no enums or namespaces). Tests run on Vitest and never touch the real `~/.othrys`, Herdr, tmux or any real terminal: each test file gets a scratch home, native log files and random ports, and fixtures live in `tests/setup/fixtures/`. `docs/testing.md` describes the suite.
 
-Every change to behaviour adds or updates tests for it; instruction-only and behaviour-preserving changes need none. Integration tests go in `tests/<area>.test.ts`, run through real `othrys` commands and the page's data calls against a scratch home, with tricky edge cases in the same file. Shared setup goes in `tests/setup/`. The first line of every test file names the folders whose changes run it, such as `// Runs for: apps/server/tasks, apps/web/src/tasks` ([testing](docs/testing.md#which-tests-a-pull-request-runs)). A test must survive a rename or refactor that keeps behaviour; write no duplicate, cosmetic or snapshot tests. A bug fix starts with a test that reproduces the bug, and the PR shows that each new test of new or changed behaviour fails without its change.
+Every change to behaviour adds or updates tests for it; instruction-only and behaviour-preserving changes need none. Integration tests go in `tests/<feature>/`, a check of the real page in a file ending in `.browser.test.ts`. They run through real `othrys` commands and the page's data calls against a scratch home, with tricky edge cases in the same file. Shared setup goes in `tests/setup/`. The first line of every test file names the folders whose changes run it, such as `// Runs for: apps/server/tasks, apps/web/src/tasks` ([testing](docs/testing.md#which-tests-a-pull-request-runs)). A test must survive a rename or refactor that keeps behaviour; write no duplicate, cosmetic or snapshot tests. A bug fix starts with a test that reproduces the bug, and the PR shows that each new test of new or changed behaviour fails without its change.
 
 ## Layout
 
 Name every skill as an action (a verb first, e.g. othrys-set-up, othrys-change-settings).
 
-One folder per feature. Code for a feature lives in its folder. Inside a feature, split a file when it holds unrelated concerns and keep closely related code together, as [follow-conventions](.agents/skills/follow-conventions/SKILL.md#files-and-concerns) describes. The root README introduces Othrys; usage and setup references live in `docs/`; tests and the test harness are described in `docs/testing.md`. Do not add speculative code.
+One folder per program in `apps/`, and inside it one folder per feature. A feature has the same name in `apps/server/`, `apps/web/src/` and `tests/`, and its code lives in its folder: no `core`, `utils` or `misc` for leftovers. Inside a feature, split a file when it holds unrelated concerns and keep closely related code together, as [follow-conventions](.agents/skills/follow-conventions/SKILL.md#files-and-concerns) describes. The root README introduces Othrys; usage and setup references live in `docs/`; tests and the test harness are described in `docs/testing.md`. Do not add speculative code.
 
-Folders are moving to one folder per program in `apps/`. When a path from an older document, task or branch is gone, look it up in [Moved folders](docs/moved-folders.md).
+When a path from an older document, task or branch is gone, look it up in [Moved folders](docs/moved-folders.md).
 
 | Folder | Holds |
 |---|---|
@@ -60,7 +60,7 @@ Folders are moving to one folder per program in `apps/`. When a path from an old
 | `apps/server/chat/` | reading a conversation: transcripts and their catalog, threads, mentions, attachments and drafts; the `log-*` files save Titan's chat, from open pages and at startup, and hold the pager and the `titan chat` command |
 | `apps/server/messages/` | messages to and from Titan and workers: sending, inboxes, replies, steering and worker logs; the owner's queued messages, with `titan queue` and `task queued`, in `apps/server/messages/queue/` |
 | `apps/server/machines/` | the owner's machines: `machines.service.ts` reads each one from the `othrys-vitals` on it, and finds, adds and names them; it saves only their addresses, in `settings.json` |
-| `apps/server/memory/` | the Markdown memory files under the home (owner, polis, Titan and project) the owner's polis, and `inscribe` |
+| `apps/server/memory/` | the Markdown memory files under the home (owner, polis, Titan and project), the owner's polis and `inscribe` |
 | `apps/server/documents/` | the shared `documents/` folder, its header template, an HTML document as a page in the locked frame of a drawing, with its packed pages kept in `runtime/document-pages/`, and the migration from `research/` |
 | `apps/server/drawings/` | drawings on a task: packing a page with `lavish-axi export`, its versions in the task's folder, the `drawing` command and the locked address each version opens at |
 | `apps/server/programs/` | programs Othrys starts as processes of their own, such as the voice server: `programs.service.ts` starts one, finds it again after a restart, follows its events, replaces it when its file changed and stops it |
@@ -95,7 +95,7 @@ Folders are moving to one folder per program in `apps/`. When a path from an old
 | `scripts/ci/` | `test-scope.ts`, which chooses a pull request's test files, `test-parts.ts`, which shares them over CI machines, `code-fingerprint.ts`, which tells whether the code changed since tests passed, `name-retried-tests.ts`, which names in CI the tests that passed only when run again, and `share-machines.ts`, which approves waiting pull requests as machines get free |
 | `scripts/changelog/` | `pnpm changelog`: `new`, `check [--fix]` and `release` for the changelog notes |
 | `scripts/migrations/` | one-time home migrations, run by hand with the server stopped, such as `pnpm migrate-session-turns` |
-| `tests/` | the test suite: one `<area>.test.ts` per area driving a real server through `othrys` and the page's data calls, a few checks of the real page in `browser/`, and the shared setup, fakes and fixtures in `setup/` |
+| `tests/` | the test suite: one folder per feature, driving a real server through `othrys` and the page's data calls, with its few checks of the real page in `<name>.browser.test.ts`; `desktop/`, `mobile/` and `repository/` (CI, lint and releases) beside them, and the shared setup, fakes and fixtures in `setup/` |
 | `changelog/` | `template.md` (the sections of a note), `voice.md` (how a note sounds), `release-template.md`, the notes of unreleased pull requests in `next/` and one file per release |
 | `docs/media/` | the README's screenshot |
 
