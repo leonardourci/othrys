@@ -8,7 +8,7 @@ Nothing.
 
 ## Fixed
 
-- **The hand is back on buttons only.** Over the words of an open task card stands the text pointer, and you can select them. Not everything wants to be pressed.
+- **The hand shows only over what you can press.** Over the words of an open task card the pointer is now the text pointer or the arrow, and you can select the words without closing the card. The reminder form of a closed card does the same.
 
 ## Upgrade notes
 
