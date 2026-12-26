@@ -1,9 +1,10 @@
 // Runs for: apps/server/chat, apps/server/messages, apps/web/src/accounts, apps/web/src/chat, apps/web/src/tasks
-// Holds: the chat of an open card does what Titan's chat does: it shows how full the worker's context is, and takes a message while the connection is lost, which shows at once and reaches the worker once.
+// Holds: the chat of an open card does what Titan's chat does: it shows how full the worker's context is, and takes a message while the connection is lost, which shows at once and reaches the worker once. The steps of a worker's turn fold behind one line that opens them all, its last message stands in full, and a running turn shows its newest step.
 import { beforeAll, expect, test } from 'vitest'
 import type { Page } from 'playwright-core'
 import { openTitan } from '../setup/browser/page.ts'
-import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
+import { startOthrys, until, type AgentSession, type Othrys, type Titan } from '../setup/othrys.ts'
+import { appendRecords } from '../setup/transcripts.ts'
 
 let othrys: Othrys
 
@@ -109,5 +110,101 @@ test(
     })
     expect(worker.received.filter(text => text.includes('Leave the nest alone'))).toHaveLength(1)
     await expect.poll(() => sent.count()).toBe(1)
+  },
+)
+
+const writes = ({
+  worker,
+  texts,
+}: {
+  worker: AgentSession
+  texts: string[]
+}) => appendRecords({
+  session: worker,
+  records: texts.map(text => ({
+    type: 'assistant' as const,
+    content: [
+      {
+        type: 'text',
+        text,
+      },
+    ],
+  })),
+})
+
+test(
+  'a card folds the steps of its worker\'s turn behind one line and shows the newest one, running or ended',
+  async () => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'shed' })
+    const turn = othrys.claude.plan({
+      titan: titan.id,
+      text: 'Paint the shed',
+      reply: 'The shed is painted',
+      hold: true,
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'shed',
+        '--text',
+        'Paint the shed',
+        '--harness',
+        'claude',
+      ],
+    })
+    await until({
+      what: 'the worker to take the message',
+      check: () => worker.received.some(text => text.includes('Paint the shed')),
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const card = await openCard({
+      page,
+      titan,
+      key: 'shed',
+    })
+    const message = ({ text }: { text: string }) => card.locator('.message').getByText(
+      text,
+      { exact: true },
+    )
+
+    await writes({
+      worker,
+      texts: ['Looking for the brushes'],
+    })
+    await message({ text: 'Looking for the brushes' }).waitFor()
+    await writes({
+      worker,
+      texts: [
+        'Mixing the green paint',
+        'Painting the door',
+      ],
+    })
+    await message({ text: 'Painting the door' }).waitFor()
+    await card.getByText('Worker’s progress · 2 updates').waitFor()
+    expect(await message({ text: 'Looking for the brushes' }).count()).toBe(0)
+
+    turn.release()
+    await message({ text: 'The shed is painted' }).waitFor()
+    await card.getByText('Worker’s progress · 3 updates').click()
+
+    for (const text of [
+      'Looking for the brushes',
+      'Mixing the green paint',
+      'Painting the door',
+    ]) {
+      await card.locator('.turn-progress').getByText(
+        text,
+        { exact: true },
+      )
+        .waitFor()
+    }
+
+    await message({ text: 'The shed is painted' }).waitFor()
+    await message({ text: 'Paint the shed' }).waitFor()
   },
 )
