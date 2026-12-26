@@ -1,5 +1,5 @@
 // Runs for: apps/site
-// Holds: at the smallest phone, a tablet and a computer nothing runs sideways, the star count arrives without moving the page, Copy puts the install commands on the clipboard, and the film plays both screens, stops with its button and never starts by itself for people who asked for less motion.
+// Holds: at the smallest phone, a tablet and a computer nothing runs sideways, the star count arrives without moving the page, Copy puts the install commands on the clipboard or marks them when the browser refuses, and the film plays both screens, stops with its button and never starts by itself for people who asked for less motion.
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -165,6 +165,29 @@ test(
     ).waitFor()
 
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(INSTALL)
+  },
+)
+
+test(
+  'when the browser refuses the clipboard, Copy marks the commands instead',
+  async () => {
+    const page = await openSite({})
+    await page.evaluate(() => {
+      navigator.clipboard.writeText = () => Promise.reject(new DOMException(
+        'Write permission denied.',
+        'NotAllowedError',
+      ))
+    })
+    await page.getByRole(
+      'button',
+      { name: 'Copy' },
+    ).click()
+
+    await expect.poll(() => page.evaluate(() => getSelection()!.toString().trim())).toBe(INSTALL)
+    expect(await page.getByRole(
+      'button',
+      { name: 'Copied' },
+    ).count()).toBe(0)
   },
 )
 

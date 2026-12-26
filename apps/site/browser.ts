@@ -39,7 +39,16 @@ function addCopyButtons() {
       'click',
       async () => {
         const source = document.getElementById(button.dataset.copy!)!
-        await navigator.clipboard.writeText(source.innerText.trim())
+
+        try {
+          await navigator.clipboard.writeText(source.innerText.trim())
+        } catch {
+          // The browser refused: the commands stand marked, ready for the keyboard.
+          getSelection()!.selectAllChildren(source)
+
+          return
+        }
+
         button.textContent = button.dataset.copied!
         setTimeout(
           () => {
