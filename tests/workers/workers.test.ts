@@ -3031,7 +3031,6 @@ async function driven({
   }
 }
 
-// A Claude session opened as the server opens one, with the context Othrys gives its inputs.
 const openClaude = ({
   claude,
   context,

@@ -71,7 +71,7 @@ When a path from an older document, task or branch is gone, look it up in [Moved
 | `apps/server/oracle/` | on-demand Oracle search over tasks, events and notes |
 | `apps/server/accounts/` | accounts, their limits, levels and models, dispatch and spend; `usage.service.ts` reads each account once through the `AccountReading` interface and its `quota-axi` reader and shares it with dispatch, the composer and the usage window |
 | `apps/server/task-sources/` | task sources, called external sources in the CLI, events and docs: the process and review results that workers claim |
-| `apps/server/runner/` | the runner, which holds the agents' sessions: `sessions.ts` is its side of the link and `client.ts` Othrys's, `frames.ts` lists what they send each other and `local.ts` joins both in one process; also the framed TCP link, the hub's runner door, the runner's dial loop and `othrys runner start` |
+| `apps/server/runner/` | the runner, which holds the agents' sessions: `sessions.ts` is its side of the link and `client.ts` Othrys's, with an agent's inputs in `session-inputs.ts` and its events in `event-stream.ts`; `frames.ts` lists what both sides send and `local.ts` joins them in one process; also the framed TCP link, the hub's runner door, the runner's dial loop and `othrys runner start` |
 | `apps/server/routine-helper/` | the routine helper: its state, leases, runner and commands |
 | `apps/server/setup/` | setup checks, the hook and skill installers, skill names, the login service and the `integrations` command |
 | `apps/server/upgrade/` | `/upgrade`: the queue, runner and restart |

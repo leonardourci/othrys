@@ -5,13 +5,13 @@ import { runnerClient } from './client.ts'
 import type { FromRunner, ToRunner } from './frames.ts'
 import { runnerSessions } from './sessions.ts'
 
-// The other side reads a frame on a later turn and as plain data, as it does over a socket.
-const later = <Frame>({ receive }: { receive({ frame }: { frame: Frame }): void }) => ({ frame }: { frame: Frame }) => {
+type Receive<Frame> = ({ frame }: { frame: Frame }) => void
+
+const later = <Frame>({ receive }: { receive: Receive<Frame> }): Receive<Frame> => ({ frame }) => {
   const line = JSON.stringify(frame)
   setImmediate(() => receive({ frame: JSON.parse(line) as Frame }))
 }
 
-// Both sides of the link in one process.
 export function localRunner({ providers }: { providers: Record<ProviderId, Pick<Provider, 'open'>> }) {
   const client = runnerClient({
     send: later<ToRunner>({ receive: ({ frame }) => sessions.receive({ frame }) }),
