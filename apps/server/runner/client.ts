@@ -247,11 +247,7 @@ export function runnerClient({ send }: { send({ frame }: { frame: ToRunner }): v
       { once: true },
     )
 
-    if (signal.aborted) {
-      close()
-    }
-
-    const opened = await call<OpenedSession>({
+    const opening = call<OpenedSession>({
       frame: {
         type: 'open',
         call: randomUUID(),
@@ -264,6 +260,23 @@ export function runnerClient({ send }: { send({ frame }: { frame: ToRunner }): v
         ] as const).filter(kind => main?.answers({ kind })),
       },
     })
+
+    if (signal.aborted) {
+      close()
+    }
+
+    let opened: OpenedSession
+
+    try {
+      opened = await opening
+    } catch (error) {
+      signal.removeEventListener(
+        'abort',
+        close,
+      )
+      sessions.delete(session)
+      throw error
+    }
 
     return {
       ...opened,
