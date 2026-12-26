@@ -1857,6 +1857,7 @@ test(
     })
     expect(line.status).toContain('paths marked skip-worktree')
     skipped({ flag: '--no-skip-worktree' })
+    await cleanAfter({ hours: HELD_BACK_HOURS })
     const other = await closeWithWork({
       titan,
       key: 'after-refused',
