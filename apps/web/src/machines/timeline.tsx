@@ -208,7 +208,7 @@ export function Timeline({
           {momentLine}
           {pinned !== undefined && (
             <IconButton
-              icon="x"
+              icon="close"
               size="small"
               label="Unpin time"
               onClick={release}
