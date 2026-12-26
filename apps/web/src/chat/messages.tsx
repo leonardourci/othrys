@@ -222,7 +222,7 @@ const MessageRow = memo(function MessageRow({
   hasTaskReferences: boolean
   catalog?: Catalog | null
   labelColors?: SavedLabelColor[]
-  assistantLabel: string
+  assistantLabel?: string
   lookup: OthrysLookup
   toolDetails: boolean
   thinkingDetails: boolean
@@ -264,7 +264,6 @@ const MessageRow = memo(function MessageRow({
     <>
       {fold?.notes.length ? (
         <TurnActionsFold
-          agent={assistantLabel}
           fold={{
             tasks: [],
             notes: fold.notes,
@@ -389,7 +388,6 @@ const MessageRow = memo(function MessageRow({
       )}
       {trailing?.length ? (
         <TurnActionsFold
-          agent={assistantLabel}
           fold={{
             tasks: [],
             notes: trailing,
@@ -401,7 +399,6 @@ const MessageRow = memo(function MessageRow({
       ) : null}
       {fold?.tasks.length ? (
         <TurnActionsFold
-          agent={assistantLabel}
           fold={{
             tasks: fold.tasks,
             notes: [],
@@ -455,7 +452,7 @@ export function Messages({
   taskReferences?: Record<string, TaskReferenceData>
   toolDetails?: boolean
   thinkingDetails?: boolean
-  assistantLabel: string
+  assistantLabel?: string
   entries: ChatEntry[]
   lookup: OthrysLookup
   comments: ChatComment[]
