@@ -114,10 +114,9 @@ export const IN_THE_PAGE = `<script>
     document.documentElement.style.colorScheme = base.scheme
     document.documentElement.style.cursor = commenting ? 'crosshair' : ''
     draw()
-    // KEEP: a page that has just loaded can still have no size, and then it cannot scroll. The observer also speaks up at once when it has one.
-    const sized = new ResizeObserver(() => {
-      if (!innerHeight) return
-      sized.disconnect()
+    // KEEP: a page that has just loaded can still have no size, and then it cannot scroll.
+    const show = () => {
+      if (!innerHeight) return requestAnimationFrame(show)
       if (base.scrollTo) {
         const readerMoved = scrollX || scrollY
         if (!readerMoved) {
@@ -143,8 +142,8 @@ export const IN_THE_PAGE = `<script>
       cover(near, shown)
       near.hidden = false
       setTimeout(() => { near.hidden = true }, 2400)
-    })
-    sized.observe(document.documentElement)
+    }
+    requestAnimationFrame(show)
   })
 
   window.lavish ??= {
