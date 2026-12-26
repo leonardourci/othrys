@@ -1,22 +1,24 @@
-// Runs for: scripts/vitals
+// Runs for: scripts/build
 import { accessSync, constants, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
-import { bundleVitals } from '#vitals-scripts/bundle.ts'
+import { bundleProgram } from '#build-scripts/bundle-program.ts'
 
-const PROGRAMS = [
-  'darwin-arm64/othrys-vitals',
-  'win32-x64/othrys-vitals.exe',
+const programsOf = ({ folder }: { folder: string }) => [
+  `darwin-arm64/othrys-${folder}`,
+  `win32-x64/othrys-${folder}.exe`,
 ]
 
 function writePrograms({
   folder,
+  programs,
   content,
 }: {
   folder: string
+  programs: string[]
   content: string
 }) {
-  for (const program of PROGRAMS) {
+  for (const program of programs) {
     const file = join(
       folder,
       program,
@@ -36,14 +38,19 @@ function writePrograms({
   }
 }
 
-test(
-  'a build carries othrys-vitals ready to run, the one CI made or the one of the last build, and works without any',
-  () => {
+test.each([
+  { folder: 'vitals' },
+  { folder: 'voice-server' },
+] as const)(
+  'a build carries othrys-$folder ready to run, the one CI made or the one of the last build, and works without any',
+  ({ folder }) => {
     const root = mkdtempSync(join(
       process.env.TMPDIR!,
-      'vitals-build-',
+      'program-build-',
     ))
-    const build = ({ name }: { name: string }) => bundleVitals({
+    const programs = programsOf({ folder })
+    const build = ({ name }: { name: string }) => bundleProgram({
+      folder,
       root,
       out: join(
         root,
@@ -58,11 +65,11 @@ test(
       name: string
       content: string
     }) => {
-      for (const program of PROGRAMS) {
+      for (const program of programs) {
         const copy = join(
           root,
           name,
-          'vitals',
+          folder,
           program,
         )
         accessSync(
@@ -85,18 +92,22 @@ test(
     writePrograms({
       folder: join(
         root,
-        'dist/vitals',
+        'dist',
+        folder,
       ),
+      programs,
       content: 'last build',
     })
     mkdirSync(
       join(
         root,
-        'apps/vitals/built',
+        'apps',
+        folder,
+        'built',
       ),
       { recursive: true },
     )
-    expect(build({ name: 'last' })).toHaveLength(PROGRAMS.length)
+    expect(build({ name: 'last' })).toHaveLength(programs.length)
     expectCarried({
       name: 'last',
       content: 'last build',
@@ -105,11 +116,14 @@ test(
     writePrograms({
       folder: join(
         root,
-        'apps/vitals/built',
+        'apps',
+        folder,
+        'built',
       ),
+      programs,
       content: 'from CI',
     })
-    expect(build({ name: 'ci' })).toHaveLength(PROGRAMS.length)
+    expect(build({ name: 'ci' })).toHaveLength(programs.length)
     expectCarried({
       name: 'ci',
       content: 'from CI',

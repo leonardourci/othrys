@@ -3,23 +3,35 @@ import { join } from 'node:path'
 
 const EXECUTABLE_MODE = 0o755
 
-const programFor = ({ platform }: { platform: string }) =>
-  platform.startsWith('win32') ? 'othrys-vitals.exe' : 'othrys-vitals'
+const programFor = ({
+  folder,
+  platform,
+}: {
+  folder: BundledProgram
+  platform: string
+}) => platform.startsWith('win32') ? `othrys-${folder}.exe` : `othrys-${folder}`
 
-export function bundleVitals({
+export type BundledProgram = 'vitals' | 'voice-server'
+
+export function bundleProgram({
+  folder: name,
   root,
   out,
 }: {
+  folder: BundledProgram
   root: string
   out: string
 }): string[] {
   const fromCi = join(
     root,
-    'apps/vitals/built',
+    'apps',
+    name,
+    'built',
   )
   const lastBuild = join(
     root,
-    'dist/vitals',
+    'dist',
+    name,
   )
   const holdsCopies = ({ folder }: { folder: string }) =>
     existsSync(folder) && readdirSync(folder).length > 0
@@ -35,10 +47,13 @@ export function bundleVitals({
   const platforms = readdirSync(copies)
 
   for (const platform of platforms) {
-    const program = programFor({ platform })
+    const program = programFor({
+      folder: name,
+      platform,
+    })
     const folder = join(
       out,
-      'vitals',
+      name,
       platform,
     )
     const copy = join(
