@@ -59,7 +59,6 @@ async function tmuxSessions(): Promise<TmuxSession[] | undefined> {
   return NO_SERVER.test(listed.stderr) ? [] : undefined
 }
 
-// Tells a worker that waits when a tmux session it started has ended, since a job can end without a message of its own.
 export function createJobEndChecks({
   titanId,
   stallDelay,

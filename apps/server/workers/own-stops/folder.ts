@@ -14,7 +14,6 @@ const program = join(
 
 const ownStop = ({ real }: { real: string }) => `exec ${quote({ value: process.execPath })} ${quote({ value: program })} ${quote({ value: real })} "$@"`
 
-// Names the task or Titan an agent works for, on its processes and its tmux sessions.
 export const agentMark = ({ agent }: { agent: string }) => `${encodeURIComponent(othrysHome())}:${agent}`
 
 const OWN_VARIABLES = [
