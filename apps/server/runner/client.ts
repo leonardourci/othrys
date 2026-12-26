@@ -52,13 +52,24 @@ class RunnerProcess extends EventEmitter implements AgentProcess {
   }
 }
 
-export function runnerClient({ send }: { send({ frame }: { frame: ToRunner }): void }) {
+export function runnerClient({
+  send,
+  sessionEnded = () => {},
+}: {
+  send({ frame }: { frame: ToRunner }): void
+  sessionEnded?(): void
+}) {
   const calls = new Map<string, PromiseWithResolvers<unknown>>()
   const processes = new Map<string, RunnerProcess>()
   const sessions = new Map<string, {
     receive({ frame }: { frame: SessionFrame }): void
     lost({ error }: { error: Error }): void
   }>()
+
+  const forget = ({ session }: { session: string }) => {
+    sessions.delete(session)
+    sessionEnded()
+  }
 
   const call = async <Value>({ frame }: { frame: Call }): Promise<Value> => {
     const answer = Promise.withResolvers<unknown>()
@@ -168,7 +179,7 @@ export function runnerClient({ send }: { send({ frame }: { frame: ToRunner }): v
     }
 
     const ended = ({ error }: { error?: Error }) => {
-      sessions.delete(session)
+      forget({ session })
       inputs.end()
       events.end({ error })
     }
@@ -223,7 +234,7 @@ export function runnerClient({ send }: { send({ frame }: { frame: ToRunner }): v
       )
 
       if (!running) {
-        sessions.delete(session)
+        forget({ session })
       }
 
       send({
@@ -467,6 +478,7 @@ export function runnerClient({ send }: { send({ frame }: { frame: ToRunner }): v
         session,
       },
     }),
+    sessions: () => sessions.size,
     receive,
     lost,
   }

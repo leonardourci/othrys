@@ -536,6 +536,8 @@ export function createLiveSessions({
         })
       }
 
+      entry.stale ||= entry.session.outdated
+
       if (closing() || currentOwner().live.get(key) !== entry) {
         sessionCommand({
           entry,
@@ -995,6 +997,7 @@ export function createLiveSessions({
         if (typeof received === 'object' && received.type === 'caught-up') {
           catchingUp = false
           entry.caughtUp?.resolve()
+          armIdle()
           continue
         }
 

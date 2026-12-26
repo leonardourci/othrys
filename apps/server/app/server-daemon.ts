@@ -3,7 +3,7 @@ import { pageDocument } from '#accounts/page-dispatch.ts'
 import { forgetReadings, onAccountsChanged, pageAccounts, USAGE_MS } from '#accounts/usage.service.ts'
 import { checkAccountsAtWork, tellAccountsRunningOut } from '#accounts/running-out.ts'
 import type { VoiceProgramOptions } from '#voice/program.ts'
-import { connectRunner } from '#runner/connection.ts'
+import { connectRunner, runningRunner } from '#runner/connection.ts'
 import { runningVoice } from '#voice/cli.ts'
 import { checkHeat, hotMachines, onHeatChange, readChartsAhead, tellRunsOfBefore, updateProgram } from '#machines/machines.service.ts'
 import { isInstallPath, serveInstall } from '#machines/serve-install.ts'
@@ -411,9 +411,10 @@ export async function startServer({
   const usesRunner = readSettings().settings.agentsInRunner
 
   if (usesRunner) {
-    await runner.find()
+    await runner.findRunning()
+    runningRunner.connection = runner
   } else {
-    await runner.stop()
+    await runner.close()
   }
 
   const voice = createVoiceService(options.voice)
@@ -709,6 +710,7 @@ export async function startServer({
         titans,
         skipped,
         midTurn: agentsMidTurn(),
+        runners: usesRunner ? runner.status() : [],
       }
 
       return reply({
@@ -1629,10 +1631,14 @@ export async function startServer({
       runningVoice.service = undefined
     }
 
+    if (runningRunner.connection === runner) {
+      runningRunner.connection = undefined
+    }
+
 
     // Left first, so closing the Titans does not close their agents.
     if (restarting) {
-      await runner.close({ restarting })
+      await runner.leave()
     }
 
     const deadline = Date.now() + BACKGROUND_STOP_MS

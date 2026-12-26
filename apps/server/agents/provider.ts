@@ -228,6 +228,8 @@ export interface HostedSession {
   toolsRevision?: string
   // Its agent goes on while Othrys restarts.
   outlivesOthrys?: true
+  // A runner of another version holds it, so it moves to a new one between two turns.
+  outdated?: boolean
   // How the agent's process ends, once its output or the process ended without Othrys asking.
   processEnd?(): Promise<ProcessEnd> | undefined
   id: string

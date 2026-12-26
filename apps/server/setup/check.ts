@@ -21,6 +21,7 @@ import { readSettingsFile, settingsPath, type SettingsDocument } from '#settings
 import { memoryFiles, projectFile } from '#memory/files.ts'
 import { recordExitCode } from '#cli/request-context.ts'
 import { readHomeServer } from '#app/server-state.ts'
+import { runningRunner } from '#runner/connection.ts'
 import { remoteAccess, remoteIssues } from './tailscale.ts'
 
 export interface SetupItem {
@@ -339,6 +340,23 @@ async function probeTool({
   }
 }
 
+// The programs that hold the agents, when the agents run outside the server.
+function runnerSummary(): { runner?: string } {
+  const running = runningRunner.connection?.status()
+
+  if (!running) {
+    return {}
+  }
+
+  const lines = running.map(({
+    version,
+    pid,
+    agents,
+  }) => `${version} (process ${pid}) holds ${agents} ${agents === 1 ? 'agent' : 'agents'}`)
+
+  return { runner: lines.join(', ') || 'starts with the next agent' }
+}
+
 export async function setupCheckOutput({ titanId }: { titanId: string }) {
   const loaded = loadTitan({ titanId }).state
   const items = setupCheck({
@@ -489,11 +507,13 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
   }
 
   items.push(...remoteItems)
+  const runner = runnerSummary()
 
   if (!items.length) {
     return {
       titanId,
       setup: 'complete',
+      ...runner,
     }
   }
 
@@ -501,6 +521,7 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
 
   return {
     titanId,
+    ...runner,
     missing: items,
     help: [`Titan runs setup commands directly; login rows need the owner’s credentials; see the ${SET_UP_SKILL} skill`],
   }

@@ -26,7 +26,7 @@ export function createTakeOver({
 }: {
   titanId: string
   live: Map<string, Live>
-  runner?: Pick<RunnerConnection, 'claim' | 'giveBack'>
+  runner?: Pick<RunnerConnection, 'claim'>
   open({
     card,
     held,
@@ -90,7 +90,6 @@ export function createTakeOver({
 
       return entry
     } catch (error) {
-      runner?.giveBack({ held })
       log({
         level: 'warn',
         operation: 'session.take-over',

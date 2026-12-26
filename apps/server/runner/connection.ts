@@ -1,15 +1,19 @@
+import { readdirSync } from 'node:fs'
 import { connect } from 'node:net'
 import { extname, join } from 'node:path'
+import type { HostedSession } from '#agents/provider.ts'
+import { background } from '#app/background.ts'
 import { localToken } from '#app/server-state.ts'
 import { SOURCE_CONDITIONS } from '#app/source-conditions.ts'
 import { installedVersion } from '#cli/version.ts'
 import { log, writeHandedOver } from '#diagnostics/diagnostics.ts'
 import { findProcess, startProcess, stopProcess } from '#programs/process.ts'
+import { othrysHome } from '#store/paths.ts'
 import { runnerClient } from './client.ts'
 import { PROTOCOL, type FromRunner, type Greeting, type HeldSummary, type LogFrame } from './frames.ts'
 import { openLink } from './link.ts'
 
-const NAME = 'runner'
+const RUNNERS = 'runner'
 const GREETING_TIMEOUT_MS = 5000
 
 export type RunnerConnection = ReturnType<typeof connectRunner>
@@ -33,9 +37,11 @@ type TakingOver = Parameters<Connection['client']['takeOver']>[0]
 async function greet({
   url,
   lost,
+  sessionEnded,
 }: {
   url: string
   lost(): void
+  sessionEnded(): void
 }) {
   const {
     hostname,
@@ -47,7 +53,10 @@ async function greet({
     port: Number(port),
   })
   let connected = false
-  const client = runnerClient({ send: ({ frame }) => link.send({ frame }) })
+  const client = runnerClient({
+    send: ({ frame }) => link.send({ frame }),
+    sessionEnded,
+  })
   const link = openLink({
     socket,
     onFrame: ({ frame: received }) => {
@@ -86,11 +95,9 @@ async function greet({
   })
 
   try {
-    const { sessions } = await greeted.promise
-
     return {
+      greeting: await greeted.promise,
       client,
-      sessions,
       // The agents go on, and the next Othrys takes them over.
       leave() {
         connected = false
@@ -103,53 +110,128 @@ async function greet({
   }
 }
 
-// Othrys's connection to the program that holds its agents. An Othrys that starts takes over the one it finds,
-// and the first agent it opens starts one.
+interface Runner {
+  name: string
+  pid: number
+  version: string
+  // Started by another version of Othrys: its agents move to a new runner one by one, each between two turns.
+  outdated: boolean
+  connection: Connection
+}
+
+// One folder for each version, so a runner of the version before stays on record while its agents move over.
+const runnerName = ({ version }: { version: string }) => join(
+  RUNNERS,
+  version.replaceAll(
+    /[^\w.+-]/g,
+    '-',
+  ),
+)
+
+const recordedRunners = () => {
+  try {
+    return readdirSync(join(
+      othrysHome(),
+      RUNNERS,
+    )).map(version => join(
+      RUNNERS,
+      version,
+    ))
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      throw error
+    }
+
+    return []
+  }
+}
+
+// The one connection of a running Othrys, for the health answer and the setup check.
+export const runningRunner: { connection?: RunnerConnection } = {}
+
+// Othrys's connection to the programs that hold its agents. An Othrys that starts takes over what it finds, and the first
+// agent it opens starts a runner of its own version.
 export function connectRunner() {
   const closing = new AbortController()
-  let connection: Promise<Connection> | undefined
+  const runners = new Set<Runner>()
+  let current: Promise<Runner> | undefined
   // What an earlier Othrys left and nobody has taken over yet.
-  let unclaimed: HeldSummary[] = []
+  let unclaimed: {
+    held: HeldSummary
+    runner: Runner
+  }[] = []
+
+  const stopUnused = async ({ runner }: { runner: Runner }) => {
+    const waiting = unclaimed.some(left => left.runner === runner)
+
+    if (runner.outdated && !waiting && !runner.connection.client.sessions()) {
+      runners.delete(runner)
+      runner.connection.leave()
+      await stopProcess({ name: runner.name })
+    }
+  }
 
   const greetProcess = async ({
     action,
     since,
+    name,
     pid,
     url,
   }: {
     action: 'started' | 'found'
     since: number
+    name: string
     pid: number
     url: string
-  }) => {
-    const connected = await greet({
+  }): Promise<Runner> => {
+    const connection = await greet({
       url,
       lost: () => {
-        connection = undefined
+        runners.delete(runner)
+
+        if (!runner.outdated) {
+          current = undefined
+        }
 
         if (!closing.signal.aborted) {
           log({
             operation: 'runner.process.end',
             level: 'warn',
+            pid,
           })
         }
       },
+      sessionEnded: () => background({
+        name: 'runner cleanup',
+        run: () => stopUnused({ runner }),
+      }),
     })
+    const { version } = connection.greeting
+    const runner: Runner = {
+      name,
+      pid,
+      version,
+      outdated: version !== installedVersion(),
+      connection,
+    }
+    runners.add(runner)
     log({
       operation: 'runner.process.connect',
       action,
+      name: version,
       pid,
-      count: connected.sessions.length,
+      count: connection.greeting.sessions.length,
       ms: performance.now() - since,
     })
 
-    return connected
+    return runner
   }
 
   const start = async () => {
     const since = performance.now()
+    const name = runnerName({ version: installedVersion() })
     const started = await startProcess({
-      name: NAME,
+      name,
       command: command(),
       checksum: installedVersion(),
       signal: closing.signal,
@@ -157,48 +239,73 @@ export function connectRunner() {
 
     return await greetProcess({
       ...started,
+      name,
       action: 'started',
       since,
     })
   }
 
   const connected = () => {
-    connection ??= start().catch(error => {
-      connection = undefined
+    current ??= start().catch(error => {
+      current = undefined
       throw error
     })
 
-    return connection
+    return current
   }
 
+  // A runner that does not answer, or not in frames this Othrys knows, ends with its agents, which then resume from their
+  // saved sessions.
+  const find = async ({ name }: { name: string }) => {
+    const since = performance.now()
+    const running = await findProcess({ name })
+
+    if (!running) {
+      return
+    }
+
+    try {
+      const runner = await greetProcess({
+        ...running,
+        name,
+        action: 'found',
+        since,
+      })
+
+      if (!runner.outdated) {
+        current = Promise.resolve(runner)
+      }
+
+      unclaimed.push(...runner.connection.greeting.sessions.map(held => ({
+        held,
+        runner,
+      })))
+    } catch (error) {
+      log({
+        operation: 'runner.process.connect',
+        level: 'warn',
+        pid: running.pid,
+        error,
+      })
+      await stopProcess({ name })
+    }
+  }
+
+  const session = ({
+    opened,
+    runner,
+  }: {
+    opened: HostedSession
+    runner: Runner
+  }): HostedSession => ({
+    ...opened,
+    outlivesOthrys: true,
+    outdated: runner.outdated,
+  })
+
   return {
-    // Finds the runner an earlier Othrys left. One that does not answer, or not in frames this Othrys knows, ends with its
-    // agents, which then resume from their saved sessions.
-    async find() {
-      const since = performance.now()
-      const running = await findProcess({ name: NAME })
-
-      if (!running) {
-        return
-      }
-
-      try {
-        const found = await greetProcess({
-          ...running,
-          action: 'found',
-          since,
-        })
-        connection = Promise.resolve(found)
-        unclaimed = found.sessions
-      } catch (error) {
-        log({
-          operation: 'runner.process.connect',
-          level: 'warn',
-          pid: running.pid,
-          error,
-        })
-        await stopProcess({ name: NAME })
-      }
+    async findRunning() {
+      await Promise.all(recordedRunners().map(name => find({ name })))
     },
     // The session of one agent, for the one Titan or task that goes on with it.
     claim({
@@ -208,52 +315,71 @@ export function connectRunner() {
       provider: string
       id: string
     }) {
-      const held = unclaimed.find(summary => summary.provider === provider && summary.id === id)
-      unclaimed = unclaimed.filter(summary => summary !== held)
-
-      return held
+      return unclaimed.find(({ held }) => held.provider === provider && held.id === id)?.held
     },
-    giveBack({ held }: { held: HeldSummary }) {
-      unclaimed.push(held)
-    },
-    // Nobody goes on with these, so their agents stop.
+    // Nobody goes on with the rest, so their agents stop.
     async closeUnclaimed() {
       const left = unclaimed
       unclaimed = []
-      const running = await connection
 
-      for (const { session } of left) {
-        running?.client.closeSession({ session })
+      for (const {
+        held,
+        runner,
+      } of left) {
+        runner.connection.client.closeSession({ session: held.session })
       }
+
+      await Promise.all([...runners].map(runner => stopUnused({ runner })))
     },
     async open({ ...opening }: Opening) {
-      const { client } = await connected()
+      const runner = await connected()
 
-      return {
-        ...await client.open(opening),
-        outlivesOthrys: true as const,
-      }
+      return session({
+        opened: await runner.connection.client.open(opening),
+        runner,
+      })
     },
-    async takeOver({ ...taking }: TakingOver) {
-      const { client } = await connected()
+    takeOver({ ...taking }: TakingOver): HostedSession {
+      const left = unclaimed.find(({ held }) => held === taking.held)
 
-      return {
-        ...client.takeOver(taking),
-        outlivesOthrys: true as const,
+      if (!left) {
+        throw new Error('The runner no longer has this session')
       }
+
+      unclaimed = unclaimed.filter(other => other !== left)
+
+      return session({
+        opened: left.runner.connection.client.takeOver(taking),
+        runner: left.runner,
+      })
     },
-    async close({ restarting = false }: { restarting?: boolean } = {}) {
+    status: () => [...runners].map(({
+      pid,
+      version,
+      connection,
+    }) => ({
+      pid,
+      version,
+      agents: connection.client.sessions(),
+    })),
+    // An Othrys that comes back finds the runners again and takes their agents over.
+    async leave() {
       closing.abort()
-      const running = await connection?.catch(() => undefined)
+      await current?.catch(() => undefined)
 
-      if (restarting) {
-        running?.leave()
-      } else if (running) {
-        // The runner stops its agents first; whatever it leaves ends once the link is gone.
-        await stopProcess({ name: NAME })
-        running.close()
+      for (const { connection } of runners) {
+        connection.leave()
       }
     },
-    stop: () => stopProcess({ name: NAME }),
+    async close() {
+      closing.abort()
+      await current?.catch(() => undefined)
+      // Each runner stops its agents first; whatever it leaves ends once the link is gone.
+      await Promise.all(recordedRunners().map(name => stopProcess({ name })))
+
+      for (const { connection } of runners) {
+        connection.close()
+      }
+    },
   }
 }

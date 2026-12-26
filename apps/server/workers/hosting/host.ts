@@ -175,7 +175,7 @@ export function createHost({
   spawnCodex?: SpawnCodex
   spawnPi?: SpawnPi
   // Titan's agent runs there instead of in the server.
-  runner?: Pick<RunnerConnection, 'open' | 'claim' | 'giveBack' | 'takeOver'>
+  runner?: Pick<RunnerConnection, 'open' | 'claim' | 'takeOver'>
   presence?({ session }: { session: AgentSession }): Presence | Promise<Presence>
   changed(): void
   streamed?({
@@ -782,7 +782,7 @@ export function createHost({
 
         const open = async () => {
           if (held && runner) {
-            return await runner.takeOver({
+            return runner.takeOver({
               held,
               main,
               signal,
