@@ -164,14 +164,15 @@ function sessionInputs({
 
         const input = taken.value
         const takesContext = main?.answers({ kind: 'context' }) && !compactCommand({ text: input.text })
+        const contextSource = takesContext ? main : undefined
         const stopsBefore = stops
         onTheWay.set(
           input.id,
           undefined,
         )
 
-        if (takesContext) {
-          keepContext({ context: await main.ask({ kind: 'context' }) })
+        if (contextSource) {
+          keepContext({ context: await contextSource.ask({ kind: 'context' }) })
         }
 
         if (stopsBefore === stops) {
@@ -180,7 +181,7 @@ function sessionInputs({
             Promise.withResolvers(),
           )
 
-          return takesContext ? {
+          return contextSource ? {
             ...input,
             context: takeContext(),
           } : input
