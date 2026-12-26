@@ -163,6 +163,10 @@ test(
     const titan = await othrys.titan()
     await titan.startTask({ key: 'rewritten' })
     const { id: task } = await titan.task({ key: 'rewritten' })
+    const { session } = await turn({
+      titan,
+      text: 'Watch the drafts',
+    })
     const reported = [
       'reply: The first draft is up',
       'blocked: The build needs a token',
@@ -178,9 +182,9 @@ test(
       })
     }
 
-    const session = await until({
-      what: 'Titan to hear the reports',
-      check: () => othrys.claude.sessions.find(({ received }) => received.some(text => text.includes('The token works'))),
+    await reportWake({
+      session,
+      report: 'The token works',
     })
     await idle({ titan })
     const recorded = () => readEvents({
@@ -189,7 +193,6 @@ test(
       types: ['task.worker-line'],
     }).length
     const before = recorded()
-    const heard = session.received.length
     const path = prepareWorkerLogFile({ taskId: task })
     writeFileSync(
       `${path}.new`,
@@ -202,9 +205,9 @@ test(
       `${path}.new`,
       path,
     )
-    await until({
-      what: 'Titan to hear the changed line',
-      check: () => session.received.slice(heard).some(text => text.includes('The first draft is online')),
+    await reportWake({
+      session,
+      report: 'The first draft is online',
     })
     await idle({ titan })
 
