@@ -26,6 +26,7 @@ interface Cleaned {
   count: number
   bytes: number
   kept: string[]
+  refused?: boolean
   later?: string
 }
 
@@ -537,6 +538,7 @@ async function clean({
 
         if (kept) {
           result.kept.push(`${name}: ${kept}`)
+          result.refused = true
         } else if (later) {
           result.later = later === ACTIVE_AGAIN ? later : `${name}: ${later}`
         } else {

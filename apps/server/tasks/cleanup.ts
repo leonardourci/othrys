@@ -19,7 +19,15 @@ const CLEANED_COVERS = 3
 const RETRY_MS = HOUR_MS
 const FIRST_PASS_DELAY_MS = 10 * 60 * 1000
 
-export async function cleanedFor({ folder }: { folder: string }): Promise<string | undefined> {
+export type CleanupMark = 'left out' | 'cleaned'
+
+export async function cleanupMark({
+  folder,
+  doneAt,
+}: {
+  folder: string
+  doneAt?: string
+}): Promise<CleanupMark | undefined> {
   try {
     const saved = JSON.parse(await readFile(
       join(
@@ -33,7 +41,15 @@ export async function cleanedFor({ folder }: { folder: string }): Promise<string
       leftOut?: boolean
     }
 
-    return saved.leftOut || saved.covers === CLEANED_COVERS ? saved.doneAt : undefined
+    if (saved.doneAt !== doneAt) {
+      return undefined
+    }
+
+    if (saved.leftOut) {
+      return 'left out'
+    }
+
+    return saved.covers === CLEANED_COVERS ? 'cleaned' : undefined
   } catch {
     return undefined
   }
@@ -186,7 +202,12 @@ export function createTaskCleanup({
         { throwIfNoEntry: false },
       )
 
-      if (!entry?.isDirectory() || await cleanedFor({ folder }) === doneAt) {
+      const alreadyMarked = entry?.isDirectory() && await cleanupMark({
+        folder,
+        doneAt,
+      })
+
+      if (!entry?.isDirectory() || alreadyMarked) {
         cleaned.set(
           task,
           doneAt,
@@ -218,16 +239,20 @@ export function createTaskCleanup({
         return
       }
 
-      replaceFile({
-        path: join(
-          folder,
-          CLEANED_FILE,
-        ),
-        text: JSON.stringify({
-          doneAt,
-          covers: CLEANED_COVERS,
-        }),
-      })
+      // KEEP: Git can refuse a copy in one bad moment, so without the mark the next start looks at it again.
+      if (!result.refused) {
+        replaceFile({
+          path: join(
+            folder,
+            CLEANED_FILE,
+          ),
+          text: JSON.stringify({
+            doneAt,
+            covers: CLEANED_COVERS,
+          }),
+        })
+      }
+
       cleaned.set(
         task,
         doneAt,
