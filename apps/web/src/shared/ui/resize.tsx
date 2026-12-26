@@ -177,8 +177,9 @@ export function Resize({
         const moved = pointerAt(e.nativeEvent) - drag.current.start
 
         if (moved !== 0) {
+          const together = sizes.current.panelsGrowingTogether ?? 1
           showWithin({
-            size: sizes.current.now + direction * moved / (sizes.current.panelsGrowingTogether ?? 1),
+            size: sizes.current.now + direction * moved / together,
             limits: sizes.current,
           })
         } else if (current.current !== null) {
