@@ -15,7 +15,7 @@ This adds a reporting hook to `~/.claude/settings.json` and `~/.codex/hooks.json
 
 When a new session starts inside an attached project, the hook prints the project's open tasks from their `task.json` files. Resumed sessions get no summary.
 
-For each repository in `projects.<name>.github` in `settings.json`, the hook also lists up to 50 open issues and 50 open pull requests with review state, most recently updated first. The hook reads a local cache. While the project has a live task, the server makes one GitHub request per repository at most once every 5 minutes. After a quiet spell, the first session may see old data or no GitHub summary.
+For each repository in `projects.<name>.github` in `settings.json`, the hook also lists up to 50 open issues and 50 open pull requests with review state, most recently updated first. The hook reads a local cache. While the project has a live task, the server makes one GitHub request per repository at most once every 5 minutes. After a quiet spell, the first session may see old data or no GitHub summary. Workers and Titans, whose sessions get no summary, run `othrys github` for the same lists.
 
 Othrys registers only the events below. Each is for a session started outside Othrys; a session Othrys runs reports its own turns, background agents, compactions, settings and transcript, so there every hook but `PostToolUse` exits at once.
 
