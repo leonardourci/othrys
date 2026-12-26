@@ -157,7 +157,9 @@ export async function listFolders({
     neverAProject.push(copiesDir())
   }
 
-  const neverAProjectFolders = await Promise.all(neverAProject.map(path => realpath(path).catch(() => path)))
+  const neverAProjectFolders = await Promise.all(neverAProject.map(
+    path => realpath(path).catch(() => path),
+  ))
 
   for (const cwd of candidates) {
     try {
