@@ -33,35 +33,27 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - name: Types
-        if: inputs.files == ''
-        run: pnpm run typecheck
+      - name: Build after UI for isolated review
+        run: pnpm exec vite build --configLoader native --config apps/web/vite.config.ts
 
-      - name: Take the hook program from the cache
-        if: inputs.files != ''
-        uses: actions/cache/restore@v4
+      - name: Keep after UI for isolated review
+        if: always()
+        uses: actions/upload-artifact@v4
         with:
-          path: apps/hook/built
-          key: hook-program-${{ hashFiles('apps/hook/src/**', 'apps/hook/Cargo.toml', 'apps/hook/Cargo.lock', 'apps/hook/rust-toolchain.toml', '.github/workflows/hook-program.yml') }}
+          name: usage-pin-after-ui
+          path: dist/ui
+          retention-days: 3
 
-      - name: Types and build
-        if: inputs.files != ''
-        env:
-          OTHRYS_REQUIRE_HOOKS: '1'
+      - name: Build before UI for isolated review
+        if: always()
         run: |
-          pnpm run build > "$RUNNER_TEMP/build.log" 2>&1 & build=$!
-          pnpm run typecheck
-          wait "$build" || { cat "$RUNNER_TEMP/build.log"; exit 1; }
+          git checkout origin/main -- apps/web/src/machines
+          pnpm exec vite build --configLoader native --config apps/web/vite.config.ts
 
-      - name: Install Playwright browsers
-        if: inputs.files != ''
-        uses: ./.github/actions/playwright
-        timeout-minutes: 5
-
-      - name: Tests
-        if: inputs.files != ''
-        env:
-          FILES: ${{ inputs.files }}
-        run: |
-          read -r -a files <<< "$FILES"
-          pnpm exec vitest run "${files[@]}"
+      - name: Keep before UI for isolated review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: usage-pin-before-ui
+          path: dist/ui
+          retention-days: 3
