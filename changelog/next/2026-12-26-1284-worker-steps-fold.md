@@ -10,6 +10,8 @@ Nothing.
 
 - **The newest message comes last again.** After a long worker turn, an earlier step could stand below the newest one in its card.
 
+- **Open steps stay open.** In Titan's chat and in cards, a fold or tool call you opened no longer closes when the next step arrives.
+
 ## Upgrade notes
 
 Nothing.
