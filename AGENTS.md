@@ -86,10 +86,9 @@ When a path from an older document, task or branch is gone, look it up in [Moved
 | `apps/voice-server/` | `othrys-voice-server`, a Rust program of its own that turns recorded speech into text on this computer |
 | `setup/` | example account and dispatch settings |
 | `skills/` | the agent skills shipped with the CLI: `othrys-use-cli`, `othrys-report-progress`, and Titan's `othrys-orchestrate` contract with its detail skills (`othrys-manage-workers`, `othrys-arrange-columns`, `inscribe`, `othrys-set-up`, `othrys-set-up-remote-access`, `othrys-change-settings`) |
-| `scripts/build/` | `pnpm run build`, which builds beside `dist` and replaces it only after the build passed |
+| `scripts/build/` | `pnpm run build`, which builds beside `dist` and replaces it only after the build passed; `bundle-program.ts` puts the copies of `othrys-vitals` and the voice server in a build |
 | `scripts/hook/` | puts the hook program's copies in a build |
-| `scripts/vitals/` | puts the copies of `othrys-vitals` in a build |
-| `scripts/voice-server/` | builds the voice server, puts it in a build and packages it for each system |
+| `scripts/voice-server/` | builds the voice server on this computer |
 | `scripts/settings-schema/` | `pnpm settings-schema`, which writes `settings.schema.json` from `apps/server/settings/schema.ts` |
 | `scripts/fixtures/` | `pnpm refresh-agent-fixtures`, which records the agent sessions the fakes replay |
 | `scripts/ci/` | `test-scope.ts`, which chooses a pull request's test files, `test-parts.ts`, which shares them over CI machines, `code-fingerprint.ts`, which tells whether the code changed since tests passed, `name-retried-tests.ts`, which names in CI the tests that passed only when run again, and `share-machines.ts`, which approves waiting pull requests as machines get free |

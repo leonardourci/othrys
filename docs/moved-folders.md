@@ -15,6 +15,7 @@ Files keep their name when a folder moves, so take the old path and change its s
 | `scripts/hook-program/` | `scripts/hook/` |
 | `voice-server/` | `apps/voice-server/` |
 | `scripts/voice/` | `scripts/voice-server/` |
+| `scripts/vitals/bundle.ts` | `scripts/build/bundle-program.ts` |
 | `eslint/` | `scripts/eslint/` |
 
 In imports these moves changed nothing: `#tasks/model.ts` is `apps/server/tasks/model.ts` and `#web-tasks/card.tsx` is `apps/web/src/tasks/card.tsx`.
