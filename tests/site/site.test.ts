@@ -185,7 +185,6 @@ test(
   },
 )
 
-// The type of the Portuguese words cannot see a list that is shorter than the English one.
 test(
   'Portuguese has every step, feature and question English has',
   () => {

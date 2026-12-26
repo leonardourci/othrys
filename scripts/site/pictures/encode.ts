@@ -1,4 +1,3 @@
-// Turns the raw films and stills of the scenes into the light files the site ships.
 import { execFile } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, parse } from 'node:path'
@@ -100,7 +99,6 @@ async function encodeFilm({ name }: { name: string }) {
       ],
       LIMIT,
     ),
-    // The first frame stands where the film will play, so nothing changes when it starts.
     encodePicture({
       source: join(
         folder,
@@ -161,7 +159,6 @@ await Promise.all([
   })),
 ])
 
-// The page carries these few bytes itself, so a picture that still loads shows its colors instead of an empty frame.
 const pictures = readdirSync(SITE).filter(file => file.endsWith('.webp'))
   .sort()
 const previews = await Promise.all(pictures.map(async file => {

@@ -1,4 +1,3 @@
-// Writes the finished site into dist/: two pages, their files under names that change with their content, and what search engines and agents read.
 import { createHash } from 'node:crypto'
 import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
@@ -8,7 +7,6 @@ import { en, type Words } from './words/en.ts'
 import { pt } from './words/pt.ts'
 
 const HERE = import.meta.dirname
-// Change it here when the site moves to a name of its own.
 const ADDRESS = 'https://othrys.leonardoguimaraesurci.workers.dev'
 const HASH_LENGTH = 10
 const HASHED_FOLDERS = [
@@ -54,7 +52,6 @@ function save({
   )
 }
 
-// The first bytes of a WebP or PNG file hold its size.
 function sizeOf({
   file,
   data,
@@ -201,7 +198,6 @@ const structuredData = ({ words }: { words: Words }) => JSON.stringify({
   '\\u003c',
 )
 
-// People ask an AI which tool to take: these are the facts of the page without its looks.
 const factsForAgents = () => {
   const {
     description,
@@ -303,7 +299,6 @@ const headers = ({ script }: { script: string }) => {
 `
 }
 
-// Only the build's own folder is emptied, never one somebody names.
 if (!chosen) {
   rmSync(
     target,

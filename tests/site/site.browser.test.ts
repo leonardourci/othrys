@@ -45,7 +45,6 @@ beforeAll(async () => {
 
 afterAll(() => browser.close())
 
-// The build's own headers go along, since a wrong script hash there would switch the page's script off.
 const securityPolicy = () => /Content-Security-Policy: (.+)/.exec(readFileSync(
   join(
     site,

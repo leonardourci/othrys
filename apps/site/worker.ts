@@ -1,7 +1,5 @@
-// Cloudflare serves the pages by itself; this Worker only answers how many stars the repository has.
 const REPOSITORY = 'https://api.github.com/repos/leonardourci/othrys'
 const GITHUB_LIMIT_MS = 2_000
-// GitHub counts reads per address, and Cloudflare's are shared: a second try often leaves from another one.
 const TRIES = 2
 const FRESH_SECONDS = 600
 const RETRY_SECONDS = 60
@@ -55,7 +53,6 @@ async function askGitHub(): Promise<number | null> {
 
     return Number.isInteger(stars) ? stars as number : null
   } catch {
-    // Slow or away: the page shows its button without a number.
     return null
   }
 }
@@ -72,7 +69,6 @@ async function readStars(): Promise<number | null> {
   return null
 }
 
-// The last number GitHub gave stays for a week, so a refused read shows it instead of nothing.
 export async function answerStars({
   cache,
   key,

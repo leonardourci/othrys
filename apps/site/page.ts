@@ -20,7 +20,6 @@ export interface Asset {
   url: string
   width: number
   height: number
-  // A tiny copy in base64, for pictures only.
   preview?: string
 }
 
@@ -50,7 +49,6 @@ const escape = ({ text }: { text: string }) => text
 const mark = `<svg viewBox="0 0 512 512" aria-hidden="true"><path d="${PEAKS}"/></svg>`
 const github = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${GITHUB}"/></svg>`
 
-// A mountain range in three flat tones: cheap to draw, and the only drawing on the page.
 const ridge = `<svg class="ridge" viewBox="0 0 1440 360" preserveAspectRatio="none" aria-hidden="true">
 <path class="far" d="M0 262 96 176l58 48L268 96l74 92 82-70 110 124 96-90 118 96 130-118 70 60 96-134 84 96 62-44 152 130 104-70v196H0z"/>
 <path d="M0 320 120 250l96 44L372 150l92 104 74-52 132 108L838 118l66 62 52-38 104 118L1168 44l86 106 48-40L1440 236v124H0z"/>
@@ -82,7 +80,6 @@ export function renderPage({
     end,
   } = words
 
-  // Phones get the app's own phone screen; a shrunken computer would be unreadable there.
   const picture = ({
     name,
     alt,

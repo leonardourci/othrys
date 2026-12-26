@@ -1,4 +1,3 @@
-// The pictures beside each feature on the site, cut to the part they show, for a computer and a phone, light and dark.
 import { copyFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Browser, Locator, Page } from 'playwright-core'
@@ -32,7 +31,6 @@ beforeAll(async () => {
 
 afterAll(() => browser.close())
 
-// The login folders of the made-up accounts lie in a scratch folder; the picture shows them where people keep them.
 const hideScratchPaths = ({ page }: { page: Page }) => page.evaluate(() => {
   const homes: Record<string, string> = {
     'claude-login': '~/.claude',
@@ -55,7 +53,6 @@ const hideScratchPaths = ({ page }: { page: Page }) => page.evaluate(() => {
 
 type View = Awaited<ReturnType<typeof openView>>
 
-// Takes one picture on every asked screen in both themes, all at once.
 async function take({
   name,
   screens = [
@@ -89,7 +86,6 @@ async function take({
     try {
       const part = await show({ view })
       await hideScratchPaths({ page: view.page })
-      // A window cut out of the page would show what lies behind its round corners.
       await part?.evaluate(element => {
         (element as HTMLElement).style.borderRadius = '0'
       })
@@ -334,7 +330,6 @@ test(
   }),
 )
 
-// Pi has no plan to measure, so its account is left out of the picture of the plans. It comes last: the account's worker loses it.
 test(
   'usage',
   async () => {

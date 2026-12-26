@@ -1,4 +1,3 @@
-// The page works without this script: it adds the number of stars, the copy buttons and the moving film.
 const DARK = matchMedia('(prefers-color-scheme: dark)')
 const PHONE = matchMedia('(max-width: 759px)')
 const CALM = matchMedia('(prefers-reduced-motion: reduce)')
@@ -43,7 +42,6 @@ function addCopyButtons() {
         try {
           await navigator.clipboard.writeText(source.innerText.trim())
         } catch {
-          // The browser refused: the commands stand marked, ready for the keyboard.
           getSelection()!.selectAllChildren(source)
 
           return
@@ -61,7 +59,6 @@ function addCopyButtons() {
   }
 }
 
-// Both screens show one moment, so they start, stop and begin again together.
 function addFilm() {
   const stage = document.querySelector<HTMLElement>('[data-stage]')!
   const button = document.querySelector<HTMLButtonElement>('[data-film-button]')!
@@ -94,12 +91,10 @@ function addFilm() {
     const time = playing[0]?.currentTime ?? 0
     playing.forEach(film => {
       film.currentTime = time
-      // A browser that saves power may refuse: the still picture stays.
       film.play().catch(() => undefined)
     })
   }
 
-  // The second film starts a moment later than the first and catches up.
   const keepTogether = ({ film }: { film: HTMLVideoElement }) => {
     const [first] = shown()
 
@@ -157,7 +152,6 @@ function addFilm() {
   }).observe(stage)
 }
 
-// Once the page stands, the pictures further down load too, so a fast scroller finds them there.
 function loadPictures() {
   if (isSaving) {
     return

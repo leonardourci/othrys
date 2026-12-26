@@ -1,5 +1,4 @@
 {
-  // CLOUDFLARE_ACCOUNT_ID names the account, so it stays out of the repository.
   "name": "othrys",
   "main": "worker.ts",
   "compatibility_date": "2026-10-01",

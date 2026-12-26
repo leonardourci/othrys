@@ -1,4 +1,3 @@
-// The film at the top of the site: a message begun on the phone is finished on the computer, a worker starts and a pull request lands, on both screens at once.
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from 'playwright-core'
@@ -111,7 +110,6 @@ function saveFrames({
       `duration ${lasts.toFixed(4)}`,
     ]
   })
-  // ffmpeg reads the last duration only when a file follows it.
   writeFileSync(
     join(
       folder,

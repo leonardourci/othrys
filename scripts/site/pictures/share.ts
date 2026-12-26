@@ -1,4 +1,3 @@
-// The picture a shared link shows: the top of the built page, once in each language.
 import { execFileSync } from 'node:child_process'
 import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -45,7 +44,6 @@ const pictureOf = ({ language }: { language: string }) => join(
   `share-${language}.png`,
 )
 
-// The page names its share picture, so the first build needs one to stand there.
 for (const language of Object.keys(PAGES)) {
   if (!existsSync(pictureOf({ language }))) {
     writeFileSync(

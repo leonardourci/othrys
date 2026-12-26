@@ -1,4 +1,3 @@
-// The home every picture of the site is taken in: made-up projects, tasks, accounts and pull requests, with agents that replay a script.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium, type Browser, type Page } from 'playwright-core'
@@ -216,7 +215,6 @@ export async function madeUpHome() {
   const turns = new Map<string, PlannedTurn>()
   addAccounts()
 
-  // Titan is quiet about every report no scene has words for.
   const keepQuiet = () => othrys.claude.plan({
     titan: titan.id,
     match: isReport,
@@ -225,7 +223,6 @@ export async function madeUpHome() {
   })
   let quiet = keepQuiet()
 
-  // The first plan that fits wins, so Titan's words always go before its silence.
   const planTitan = ({ ...turn }: Parameters<Othrys['claude']['plan']>[0]) => {
     quiet.stop()
     const planned = othrys.claude.plan({

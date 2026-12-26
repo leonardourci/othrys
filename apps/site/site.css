@@ -49,7 +49,6 @@ pre, code { font-family: var(--mono); font-size: .92rem; }
 .skip:focus { top: 1rem; }
 section { padding-block: clamp(4.5rem, 9vw, 8.5rem); }
 
-/* Top */
 .top { display: flex; align-items: center; gap: 1.75rem; padding-block: 1.1rem; }
 .brand { display: flex; align-items: center; gap: .5rem; color: var(--gold); text-decoration: none; font: 700 1.9rem/1 var(--display); min-height: 2.75rem; }
 .brand svg { width: 2rem; height: 2rem; fill: currentColor; }
@@ -62,7 +61,6 @@ section { padding-block: clamp(4.5rem, 9vw, 8.5rem); }
 .star:hover { border-color: var(--gold); }
 .count { display: grid; place-items: center; min-width: 2.9rem; align-self: stretch; border-left: 1px solid var(--line); color: var(--gold); font-variant-numeric: tabular-nums; margin-left: .35rem; }
 
-/* Opening */
 .hero { padding-block: clamp(1.75rem, 4vw, 3.5rem) 0; }
 .opening { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 2rem 3rem; align-items: end; }
 .actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-block: 1.5rem .9rem; }
@@ -85,7 +83,6 @@ section { padding-block: clamp(4.5rem, 9vw, 8.5rem); }
 .quiet { min-height: 2.75rem; padding: 0 .9rem; border: 1px solid currentColor; border-radius: .5rem; background: none; color: var(--on-rock); font-family: inherit; font-size: 1rem; font-weight: 500; cursor: pointer; }
 .quiet:hover { text-decoration: underline; }
 
-/* A task's way */
 .how { margin-top: -1px; background: var(--rock); color: var(--on-rock); padding-top: clamp(3rem, 6vw, 5rem); }
 .how .wide { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 24rem); gap: 3rem clamp(3rem, 8vw, 7rem); align-items: start; }
 .how .lead { margin-top: 1rem; }
@@ -102,7 +99,6 @@ section { padding-block: clamp(4.5rem, 9vw, 8.5rem); }
 .subscriptions .screen, .point .screen, .machines .screen, .phone .screen { border: 1px solid var(--line); }
 .subscriptions > .screen { margin-top: 2.75rem; max-width: 62rem; }
 
-/* One place for all */
 .comparison { padding-bottom: 0; }
 table { width: 100%; max-width: 62rem; margin-top: 2.5rem; border-collapse: collapse; text-align: left; }
 th { padding: 0 1rem .9rem 0; font-size: 1.25rem; line-height: 1.25; vertical-align: bottom; }
@@ -111,7 +107,6 @@ th:last-child { padding-top: 1rem; color: var(--gold); font: 700 1.7rem/1 var(--
 td { padding: .95rem 1.25rem .95rem 0; border-top: 1px solid var(--line); line-height: 1.4; vertical-align: top; }
 td:first-child { color: var(--muted); }
 
-/* On the bus */
 .phone { background: var(--raised); }
 .phone > .wide { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 3rem clamp(2.5rem, 6vw, 6rem); align-items: center; }
 .phones { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; align-items: start; }
@@ -133,7 +128,6 @@ pre { overflow-x: auto; }
 
 .machines { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 2.5rem clamp(2rem, 5vw, 4.5rem); align-items: center; padding-top: 0; }
 
-/* Yours */
 .yours { background: #0e0f11; color: #e9e6df; border-block: 1px solid var(--line); color-scheme: dark; }
 .yours .wide { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 3rem clamp(2rem, 6vw, 5rem); align-items: start; }
 .yours .lead { margin-top: 1.25rem; }
@@ -148,7 +142,6 @@ pre { overflow-x: auto; }
 .yours .ticks li::before { content: "✓"; }
 .yours .dashes li::before { content: "–"; }
 
-/* Install */
 .install { background: var(--rock); color: var(--on-rock); }
 .install .wide { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 2rem clamp(2rem, 6vw, 5rem); align-items: start; }
 .install .lead { margin-top: 1.25rem; }

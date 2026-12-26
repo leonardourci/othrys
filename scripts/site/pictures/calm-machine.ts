@@ -1,4 +1,3 @@
-// A made-up computer for the Machines picture: it answers as `othrys-vitals` does, with an afternoon of work in smooth curves.
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -23,7 +22,6 @@ const recordedNow = JSON.parse(readFileSync(
   'utf8',
 )) as Record<string, object>
 
-// Two busy stretches between calm ones, ending where the machine is now.
 const loadAt = ({ share }: { share: number }) => 0.16
   + 0.5 * Math.exp(-(((share - 0.32) / 0.09) ** 2))
   + 0.34 * Math.exp(-(((share - 0.68) / 0.12) ** 2))
