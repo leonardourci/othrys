@@ -79,6 +79,7 @@ const useOwnVoiceServer = async () => {
 test(
   'a build without the voice server says so to the page and in `othrys voice status`, and refuses a recording',
   async () => {
+    const titan = await server.titan()
     process.env.OTHRYS_VOICE_SERVER = join(
       process.env.TMPDIR!,
       'no-voice-server',
@@ -93,7 +94,6 @@ test(
       error: problem,
       capabilities: { download: false },
     })
-    const titan = await server.titan()
     expect(await titan.owner({
       args: [
         'voice',
