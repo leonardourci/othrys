@@ -465,6 +465,7 @@ test(
     const vitals = readWorkflow({ file: 'vitals.yml' }).jobs.checks
     const jobNames = [
       ...Object.values<{ name: string }>(workflow.jobs).map(job => job.name),
+      readWorkflow({ file: 'android.yml' }).jobs.debug.name,
       ...vitals.strategy.matrix.runner.map((runner: string) => vitals.name.replace(
         '${{ matrix.runner }}',
         runner,
@@ -476,6 +477,19 @@ test(
         expect(jobNames).toContain(check)
       }
     }
+  },
+)
+
+test(
+  'a change of the phone app waits for the job that compiles it, which runs for each such change',
+  () => {
+    const app = config.kinds.find((kind: { name: string }) => kind.name === 'phone app')
+    const { paths } = readWorkflow({ file: 'android.yml' }).on.pull_request
+    expect(paths).toEqual(expect.arrayContaining(app.match))
+    expect(select({
+      config,
+      paths: ['apps/mobile/android/app/src/main/java/app/othrys/mobile/MainActivity.java'],
+    }).checks).toContain('Android app')
   },
 )
 

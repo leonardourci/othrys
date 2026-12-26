@@ -1,0 +1,57 @@
+name: Android app
+
+on:
+  pull_request:
+    paths:
+      - apps/mobile/**
+      - '!apps/mobile/**/*.md'
+      - scripts/mobile/**
+      - apps/web/shell.html
+      - apps/web/shell.vite.config.ts
+      - apps/web/src/shell/**
+      - scripts/desktop/build-ui.ts
+      - pnpm-lock.yaml
+      - .github/workflows/android.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  debug:
+    name: Android app
+    environment: ${{ github.event_name == 'pull_request' && 'ci' || '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - run: corepack enable
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Make a key for this run only
+        run: |
+          keytool -genkeypair -keystore "$RUNNER_TEMP/debug.keystore" -storepass android -keypass android \
+            -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 30 -dname 'CN=Android Debug'
+
+      - name: Build the debug app
+        run: JAVA_HOME="$JAVA_HOME_21_X64" OTHRYS_ANDROID_KEYSTORE="$RUNNER_TEMP/debug.keystore" pnpm shell:android
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: othrys-debug-apk
+          path: apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 5

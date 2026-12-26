@@ -3,7 +3,7 @@ name: Carry deslop review
 # KEEP: workflow_run takes this file from main, so it must never check out or execute PR code.
 on:
   workflow_run:
-    workflows: [Tests, Vitals]
+    workflows: [Tests, Vitals, Android app]
     types: [completed]
 
 permissions: {}
