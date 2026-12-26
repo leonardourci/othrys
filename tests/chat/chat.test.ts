@@ -755,16 +755,11 @@ test(
       key: 'audit',
       line: 'done: Vendors audited',
     })
-    await titan.chat({text:'Review the completed audit.'})
     await until({
       what: 'Titan to start the report wake',
       check: () => session.received.some(text => text.includes('Vendors audited'))
         && queue({ titanId: titan.id })?.working === true,
     })
-
-    const reportWake = session.received.find(text => text.includes('Vendors audited'))!
-    expect(reportWake).toContain('Waiting on the owner (1):')
-    expect(reportWake).toContain(`- ${audit.id}: Which vendor list should I export?`)
 
     await othrys.restart()
 
@@ -779,6 +774,7 @@ test(
     const answeredMessage=loadTitan({titanId:titan.id}).state.titanMessages?.find(message=>message.text==='watch the audit')
     expect(answeredMessage).toBeDefined()
     expect(cut).not.toContain(`Read owner message ${JSON.stringify(answeredMessage!.id)}`)
+    expect(cut).toContain(`Waiting on the owner (1):\n- ${audit.id}: Which vendor list should I export?`)
     expect(loadTitan({titanId:titan.id}).state.cards[audit.id]?.needsYou?.text).toBe('Which vendor list should I export?')
     await titan.chat({text:'Show my pending vendor decision.'})
     expect(resumed.received.find(text=>text.includes('Show my pending vendor decision.'))).toContain('Which vendor list should I export?')

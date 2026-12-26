@@ -1840,13 +1840,16 @@ test.each([
 )
 
 test(
-  'pending checks and an expired wait do not wake Titan while the task waits for the owner, whose next message lists them',
+  'pending checks and an expired wait join the next message of the owner a task waits for, while a failed check wakes Titan at once',
   async () => {
     const {
       titan,
       main,
     } = await watchedTitan()
-    const { key } = await stalledPullRequest({
+    const {
+      key,
+      file,
+    } = await stalledPullRequest({
       titan,
       number: 109,
       draft: false,
@@ -1881,6 +1884,26 @@ test(
     const ownerTurn=main.received.find(text=>text.includes('Show my pending investigation.'))!
     expect(ownerTurn).toContain('Which example should the worker use?')
     expect(ownerTurn).toContain('A separate investigation')
+
+    const checks = '0 passed, 1 failed, 1 total'
+    writeFileSync(
+      file,
+      JSON.stringify({
+        state: 'open',
+        draft: false,
+        checks,
+      }),
+    )
+    await refreshPullRequest({
+      titan,
+      key,
+      checks,
+    })
+    await until({
+      what: 'the failed check to wake Titan',
+      check: () => main.received.some(text => text.includes('<othrys-wake>') && text.includes(`red (${checks})`)),
+    })
+    expect(pending()?.text).toBe('Which example should the worker use?')
   },
 )
 
