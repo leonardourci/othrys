@@ -125,89 +125,6 @@ test(
 )
 
 test(
-  'a restart keeps an unchanged voice server running, and a build with another one replaces it and clears what older versions downloaded',
-  async () => {
-    const original = readFileSync(
-      FIXTURE,
-      'utf8',
-    )
-    const program = join(
-      process.env.TMPDIR!,
-      'voice-program.mjs',
-    )
-    const record = join(
-      process.env.TMPDIR!,
-      'voice-program.pid',
-    )
-    const servers = join(
-      process.env.OTHRYS_HOME!,
-      'voice/server',
-    )
-    const downloaded = join(
-      servers,
-      `${process.platform}-${process.arch}`,
-    )
-    writeFileSync(
-      program,
-      original,
-      { mode: 0o755 },
-    )
-    mkdirSync(
-      join(
-        downloaded,
-        'f'.repeat(64),
-      ),
-      { recursive: true },
-    )
-    process.env.OTHRYS_VOICE_SERVER = program
-    process.env.VOICE_FIXTURE_PID = record
-    await useOwnVoiceServer()
-
-    const running = async () => {
-      expect(await voiceStatus()).toMatchObject({ model: { name: 'Fixture voice server' } })
-
-      return Number(readFileSync(
-        record,
-        'utf8',
-      ))
-    }
-
-    try {
-      const first = await running()
-      expect(existsSync(downloaded)).toBe(false)
-      await server.restart()
-      expect(await running()).toBe(first)
-      writeFileSync(
-        program,
-        `${original}\n// The next build.\n`,
-      )
-      await server.restart()
-      expect(await running()).not.toBe(first)
-      expect(() => process.kill(
-        first,
-        0,
-      )).toThrow('ESRCH')
-      expect(readFileSync(
-        join(
-          servers,
-          'othrys-voice-server',
-        ),
-        'utf8',
-      )).toContain('// The next build.')
-    } finally {
-      await server.stop()
-      delete process.env.OTHRYS_VOICE_SERVER
-      delete process.env.VOICE_FIXTURE_PID
-      rmSync(
-        servers,
-        { recursive: true },
-      )
-      await server.start()
-    }
-  },
-)
-
-test(
   '`othrys voice install` leaves a voice server the owner configured alone and says why',
   async () => {
     const serverUrl = 'http://127.0.0.1:9'
@@ -782,6 +699,89 @@ test(
 
       delete process.env.OTHRYS_VOICE_SERVER
       delete process.env.VOICE_FIXTURE_PID
+      await server.start()
+    }
+  },
+)
+
+test(
+  'a restart keeps an unchanged voice server running, and a build with another one replaces it and clears what older versions downloaded',
+  async () => {
+    const original = readFileSync(
+      FIXTURE,
+      'utf8',
+    )
+    const program = join(
+      process.env.TMPDIR!,
+      'voice-program.mjs',
+    )
+    const record = join(
+      process.env.TMPDIR!,
+      'voice-program.pid',
+    )
+    const servers = join(
+      process.env.OTHRYS_HOME!,
+      'voice/server',
+    )
+    const downloaded = join(
+      servers,
+      `${process.platform}-${process.arch}`,
+    )
+    writeFileSync(
+      program,
+      original,
+      { mode: 0o755 },
+    )
+    mkdirSync(
+      join(
+        downloaded,
+        'f'.repeat(64),
+      ),
+      { recursive: true },
+    )
+    process.env.OTHRYS_VOICE_SERVER = program
+    process.env.VOICE_FIXTURE_PID = record
+    await useOwnVoiceServer()
+
+    const running = async () => {
+      expect(await voiceStatus()).toMatchObject({ model: { name: 'Fixture voice server' } })
+
+      return Number(readFileSync(
+        record,
+        'utf8',
+      ))
+    }
+
+    try {
+      const first = await running()
+      expect(existsSync(downloaded)).toBe(false)
+      await server.restart()
+      expect(await running()).toBe(first)
+      writeFileSync(
+        program,
+        `${original}\n// The next build.\n`,
+      )
+      await server.restart()
+      expect(await running()).not.toBe(first)
+      expect(() => process.kill(
+        first,
+        0,
+      )).toThrow('ESRCH')
+      expect(readFileSync(
+        join(
+          servers,
+          'othrys-voice-server',
+        ),
+        'utf8',
+      )).toContain('// The next build.')
+    } finally {
+      await server.stop()
+      delete process.env.OTHRYS_VOICE_SERVER
+      delete process.env.VOICE_FIXTURE_PID
+      rmSync(
+        servers,
+        { recursive: true },
+      )
       await server.start()
     }
   },
