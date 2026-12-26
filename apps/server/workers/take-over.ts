@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises'
 import { nativeIdle } from '#agents/native-work.ts'
 import { log } from '#diagnostics/diagnostics.ts'
 import { untakenInputs } from '#messages/received.ts'
@@ -13,6 +14,9 @@ import { handoffPending } from './handoff-checkout.ts'
 import { closedTask } from './host.ts'
 import type { AgentRef } from './model.ts'
 import { sessionId } from './session-attachments.ts'
+
+// A runner that greeted Othrys answers at once; one that hangs here must not keep the Titan from starting.
+const CATCH_UP_MS = 10_000
 
 type HostedCard = Card & { agent: AgentRef }
 
@@ -115,7 +119,14 @@ export function createTakeOver({
 
         return entry ? [entry] : []
       })
-      await Promise.all(entries.map(entry => entry.caughtUp?.promise))
+      await Promise.race([
+        Promise.all(entries.map(entry => entry.caughtUp?.promise)),
+        delay(
+          CATCH_UP_MS,
+          undefined,
+          { ref: false },
+        ),
+      ])
 
       for (const entry of entries) {
         const work = entry.session?.snapshot().work
