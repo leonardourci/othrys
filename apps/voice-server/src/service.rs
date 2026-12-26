@@ -19,12 +19,11 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
     convert::Infallible,
-    path::PathBuf,
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
         Arc, Mutex,
     },
-    time::{Duration, Instant, SystemTime},
+    time::{Duration, Instant},
 };
 use tokio::{sync::Mutex as AsyncMutex, task::JoinHandle};
 
@@ -69,7 +68,6 @@ pub struct Service {
     started: Instant,
     clients: Mutex<Clients>,
     engine: AsyncMutex<Option<Engine>>,
-    verified: AsyncMutex<Option<(PathBuf, SystemTime)>>,
     progress: Mutex<Progress>,
     leases: Mutex<HashMap<String, Instant>>,
     last_activity: Mutex<Instant>,
@@ -80,7 +78,7 @@ pub struct Service {
     controls: AsyncMutex<()>,
     discarded: AtomicBool,
     #[cfg(test)]
-    worker: Option<PathBuf>,
+    worker: Option<std::path::PathBuf>,
 }
 
 struct Client(Arc<Service>);
@@ -144,7 +142,6 @@ impl Service {
                 changed: Instant::now(),
             }),
             engine: AsyncMutex::new(None),
-            verified: AsyncMutex::new(None),
             progress: Mutex::new(Progress::default()),
             leases: Mutex::new(HashMap::new()),
             last_activity: Mutex::new(Instant::now()),
@@ -234,20 +231,6 @@ impl Service {
             return Ok(());
         }
         let path = self.cache.path()?.context("model missing")?;
-        let identity = (path.clone(), path.metadata()?.modified()?);
-        let mut verified = self.verified.lock().await;
-        if verified.as_ref() != Some(&identity) {
-            self.phase("verifying", None);
-            let started = Instant::now();
-            self.cache
-                .verify(path.clone())
-                .await
-                .inspect_err(|error| self.failed("verify", error))?;
-            self.events.emit(Event::Verify {
-                duration_ms: milliseconds_since(started),
-            });
-            *verified = Some(identity);
-        }
         self.phase("loading", None);
         let started = Instant::now();
         let loaded = self
@@ -476,7 +459,7 @@ async fn warm(
             let mut engine = app.engine.lock().await;
             if app.ensure_loaded(&mut engine).await.is_err() {
                 engine.take();
-                app.phase("error", Some("The model could not be verified or loaded. Delete it and download it again."));
+                app.phase("error", Some("The model could not be loaded. Delete it and download it again."));
             }
             drop(engine);
             app.unload_if_idle(app.discarded.load(Ordering::SeqCst))
@@ -531,14 +514,11 @@ async fn download(State(service): State<Arc<Service>>) -> Result<Json<Status>, F
                 })
                 .await;
             match outcome {
-                Ok(path) => {
+                Ok(_) => {
                     app.events.emit(Event::Download {
                         bytes: MODEL_BYTES,
                         duration_ms: milliseconds_since(started),
                     });
-                    if let Ok(modified) = path.metadata().and_then(|info| info.modified()) {
-                        *app.verified.lock().await = Some((path, modified));
-                    }
                     if app.ensure_loaded(&mut engine).await.is_err() {
                         engine.take();
                         app.phase("error", Some("The downloaded model could not be loaded."));
@@ -583,7 +563,6 @@ async fn remove(State(service): State<Arc<Service>>) -> Result<Json<Status>, Fai
     if engine.take().is_some() {
         service.events.emit(Event::Unload { reason: "delete" });
     }
-    service.verified.lock().await.take();
     service.cache.delete().await.map_err(|_| {
         failure(
             StatusCode::SERVICE_UNAVAILABLE,
@@ -837,14 +816,7 @@ mod tests {
             .map(|line| serde_json::from_str(line).unwrap())
             .collect();
         let operations: Vec<&Value> = heard.iter().map(|line| &line["operation"]).collect();
-        assert_eq!(
-            operations,
-            [
-                "voice.server.start",
-                "voice.model.verify",
-                "voice.model.load"
-            ]
-        );
+        assert_eq!(operations, ["voice.server.start", "voice.model.load"]);
         drop(events);
         tokio::time::timeout(Duration::from_secs(5), async {
             while running.service.clients.lock().unwrap().connected > 0 {
