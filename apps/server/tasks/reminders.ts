@@ -1,5 +1,4 @@
 import { keysWhere } from '#store/draft.ts'
-import { inform } from '#cli/command-notices.ts'
 import type { TitanEvent, TitanState } from '#store/model.ts'
 import { taskMention } from '#chat/mentions.ts'
 import type { Card, ReminderRepeat } from './model.ts'
@@ -76,12 +75,10 @@ export function waitingReminders({ state }: { state: TitanState }) {
 }
 
 export function reminderRepeat({
-  card,
   when,
   every,
   until,
 }: {
-  card: Card
   when: string
   every?: string
   until?: string
@@ -110,14 +107,6 @@ export function reminderRepeat({
     throw new TitanError({
       code: 'VALIDATION_ERROR',
       message: 'Choose --until worker-started|task-done',
-    })
-  }
-
-  if (until === 'task-done' && taskDone({ card })) {
-    inform({
-      task: card.id,
-      reason: 'Task is already done; its recurring reminder stops immediately',
-      clear: `Review the recurring reminder on task ${card.id} in the UI.`,
     })
   }
 

@@ -5,7 +5,9 @@ import { taskViewKey } from './task-view.ts'
 import { useStableActions } from '#web-shared/stable.ts'
 import { ProfileSurface } from '#web-app/profile-surface.tsx'
 import { FloatingCard } from './floating-cards.tsx'
-import { useTaskChatOnly } from './presentation.ts'
+import { useCardSize, useTaskChatOnly } from './presentation.ts'
+import { Resize, type PanelSize } from '#web-shared/ui/resize.tsx'
+import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { TaskCardDrag, TaskDragHandle } from './card-drag.tsx'
 import { CardSummary, TaskLabels, cardTint } from './card-summary.tsx'
@@ -57,11 +59,9 @@ const STATE_SOURCE = {
 
 const FLOATING_SHELL = 'h-full max-phone:rounded-none max-phone:border-0 max-phone:pt-screen-card-top max-phone:pb-screen-card-bottom'
 const FLOATING_SOURCE = 'border-gold-line!'
-const CHAT_ONLY_LAYOUT = 'grid-cols-1 grid-rows-1 [&>.task-chat]:border-l-0'
-const STACKED_DETAILS_AND_CHAT = 'grid-rows-2 gap-y-0 [&>.card-details]:mb-2 [&>.task-chat]:border-t [&>.task-chat]:border-l-0 [&>.task-chat]:pt-2'
-const SIDE_BY_SIDE_DETAILS_AND_CHAT = '@task-details/task:grid-cols-2 @task-details/task:grid-rows-1 @task-details/task:[&>.card-details]:mb-0 @task-details/task:[&>.task-chat]:border-t-0 @task-details/task:[&>.task-chat]:border-l @task-details/task:[&>.task-chat]:pt-0'
-const DETAILS_AND_CHAT_LAYOUT = `grid-cols-1 ${STACKED_DETAILS_AND_CHAT} ${SIDE_BY_SIDE_DETAILS_AND_CHAT}`
-const DETAILS_ONLY_LAYOUT = 'grid-cols-1 grid-rows-1 [&>.task-chat]:hidden'
+const SUMMARY_AND_CHAT_LAYOUT = '[&>.task-chat]:min-h-card-chat [&>.task-chat]:border-t [&>.task-chat]:pt-2'
+const SMALLEST_SUMMARY = 96
+const SUMMARY_ONLY_LAYOUT = '[&>.task-chat]:hidden'
 const CONTEXT_TAB = {
   id: 'context',
   label: 'Summary',
@@ -136,16 +136,27 @@ const cardTab = ({ id }: { id: string }) => id === 'activity' || id === 'chat' ?
 
 const cardLayout = ({
   chatOnly,
-  phoneTabs,
+  chatBelow,
 }: {
   chatOnly: boolean
-  phoneTabs: boolean
+  chatBelow: boolean
 }) => {
   if (chatOnly) {
-    return CHAT_ONLY_LAYOUT
+    return ''
   }
 
-  return phoneTabs ? DETAILS_ONLY_LAYOUT : DETAILS_AND_CHAT_LAYOUT
+  return chatBelow ? SUMMARY_AND_CHAT_LAYOUT : SUMMARY_ONLY_LAYOUT
+}
+
+const summaryHeights = ({ panel }: { panel: HTMLElement }): PanelSize => {
+  const chat = panel.nextElementSibling as HTMLElement
+  const smallestChat = parseFloat(getComputedStyle(chat).minHeight)
+
+  return {
+    now: panel.offsetHeight,
+    min: SMALLEST_SUMMARY,
+    max: panel.offsetHeight + chat.offsetHeight - smallestChat,
+  }
 }
 
 function startedText({ card }: { card: CardData }): string {
@@ -339,10 +350,19 @@ export const TitanCard = memo(function TitanCard({
   const visibleTab = !phoneTabs && tab === 'chat' ? 'context' : tab
   const chatTab = visibleTab === 'chat'
   const chatOnly = !!drawing || (phoneTabs ? chatTab : prefersChatOnly)
+  const chatBelow = !chatOnly && !phoneTabs
   const openLayout = cardLayout({
     chatOnly,
-    phoneTabs,
+    chatBelow,
   })
+  const {
+    saved: savedHeight,
+    save: saveHeight,
+  } = useCardSize({ field: 'summaryHeight' })
+  const [
+    draggedHeight,
+    setDraggedHeight,
+  ] = useState<number | null>(null)
   const [
     reminding,
     setReminding,
@@ -695,7 +715,7 @@ export const TitanCard = memo(function TitanCard({
       }}
       floating={floating}
       layout={false}
-      className={`@container/task ${floating ? FLOATING_SHELL : ''} ${selected && !floating ? FLOATING_SOURCE : ''}`}
+      className={`${floating ? FLOATING_SHELL : ''} ${selected && !floating ? FLOATING_SOURCE : ''}`}
       elementRef={floating ? attachFloat : attachInline}
       selected={floating}
       data-task={floating || !selected ? card.id : undefined}
@@ -803,8 +823,15 @@ export const TitanCard = memo(function TitanCard({
           )}
         </header>
         {floating && (
-          <div className={`card-open-content grid min-h-0 flex-1 gap-3.5 pt-1.5 ${openLayout}`}>
-            <div hidden={chatOnly} className="card-details -mx-2.25 flex min-h-0 min-w-0 flex-col gap-2 overflow-auto px-2.25 [&[hidden]]:hidden">
+          <div className={`card-open-content flex min-h-0 flex-1 flex-col pt-1.5 ${openLayout}`}>
+            <div
+              hidden={chatOnly}
+              className={`card-details relative -mx-2.25 flex min-w-0 flex-col px-2.25 [&[hidden]]:hidden ${chatBelow ? 'mb-2 basis-1/2' : 'min-h-0 flex-1'}`}
+              style={runtimeStyle(chatBelow ? {
+                flexBasis: draggedHeight ?? savedHeight,
+                minHeight: SMALLEST_SUMMARY,
+              } : {})}
+            >
               <CardPanel ref={contextScroll.ref} {...panel({ id: 'context' })}>
                 {card.notices?.map(notice => (
                   <div
@@ -910,6 +937,18 @@ export const TitanCard = memo(function TitanCard({
                   </>
                 )}
               </CardPanel>
+              {chatBelow && (
+                <Resize
+                  label="Resize summary"
+                  edge="bottom"
+                  value={savedHeight}
+                  min={SMALLEST_SUMMARY}
+                  measure={summaryHeights}
+                  onPreview={({ value }) => setDraggedHeight(value)}
+                  onCommit={saveHeight}
+                  onReset={() => saveHeight({})}
+                />
+              )}
             </div>
             <ShowPlaceContext value={showPlace}>{chat}</ShowPlaceContext>
           </div>

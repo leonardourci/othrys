@@ -1,13 +1,15 @@
 // Runs for: apps/server/agents, apps/server/github, apps/server/hooks, apps/server/setup/integrations-cli.ts
 import { fakeGithubTools } from '../setup/github.ts'
-import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync } from 'node:fs'
+import { execFile, execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { promisify } from 'node:util'
 import { beforeAll, expect, test } from 'vitest'
 import { writeRecord } from '../setup/fixtures/write-record.ts'
-import { startOthrys, until } from '../setup/othrys.ts'
+import { CLI, startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { createProject } from '../setup/projects.ts'
+import { editSettings } from '../setup/settings-file.ts'
 
 const github = join(
   tmpdir(),
@@ -26,7 +28,9 @@ const CONTEXT = join(
   'hook-context.js',
 )
 
-beforeAll(() => {
+let othrys: Othrys
+
+beforeAll(async () => {
   mkdirSync(
     hookGithub,
     { recursive: true },
@@ -44,6 +48,7 @@ beforeAll(() => {
     process.env,
     fakeGithubTools({ answers: 'gh-answers.mjs' }),
   )
+  othrys = await startOthrys()
 })
 
 test(
@@ -86,7 +91,6 @@ test(
         },
       }),
     })
-    const othrys = await startOthrys()
     const titan = await othrys.titan()
     const path = await createProject({
       titan,
@@ -294,5 +298,179 @@ test(
       expect(tasksOnly).toContain('Fix the cart')
       expect(tasksOnly).not.toContain('GitHub o/shop')
     }
+  },
+)
+
+test(
+  'a worker and Titan look up what is open in a project, GitHub is asked once in five minutes, and an old list says so',
+  async () => {
+    const folder = join(
+      github,
+      'o',
+      'kiosk',
+    )
+    mkdirSync(
+      folder,
+      { recursive: true },
+    )
+    const answer = join(
+      folder,
+      'repo-state.json',
+    )
+    const answerWith = ({ issue }: { issue: string }) => writeRecord({
+      file: answer,
+      content: JSON.stringify({
+        issues: {
+          nodes: [
+            {
+              number: 7,
+              title: issue,
+              author: { login: 'ana' },
+            },
+          ],
+        },
+        pullRequests: {
+          nodes: [
+            {
+              number: 9,
+              title: 'Print the whole receipt',
+              author: { login: 'bo' },
+              isDraft: true,
+              reviewDecision: null,
+            },
+          ],
+        },
+      }),
+    })
+    answerWith({ issue: 'Receipt is cut off' })
+    const titan = await othrys.titan()
+    const repo = await createProject({
+      titan,
+      name: 'kiosk',
+      landing: 'pr',
+    })
+    editSettings({
+      change: ({ document }) => {
+        document.projects.kiosk!.github = ['o/kiosk']
+      },
+    })
+
+    const lookUp = async () => {
+      const { repositories } = await titan.owner({
+        args: [
+          'github',
+          '--project',
+          'kiosk',
+        ],
+      }) as { repositories: Record<string, unknown>[] }
+
+      return repositories
+    }
+
+    const listed = ({ issue }: { issue: string }) => ({
+      repository: 'o/kiosk',
+      issues: [`#7 ${issue} (ana)`],
+      pullRequests: ['#9 Print the whole receipt (bo, draft)'],
+    })
+    await until({
+      what: 'the project to have its repository',
+      check: async () => (await lookUp()).length === 1,
+    })
+    const [first] = await lookUp()
+    expect(first).toMatchObject(listed({ issue: 'Receipt is cut off' }))
+    expect(first).not.toHaveProperty('problem')
+
+    answerWith({ issue: 'Receipt is blank' })
+    expect.soft(await lookUp()).toEqual([first])
+
+    const home = process.env.OTHRYS_HOME
+    expect.assert(home)
+    const cache = join(
+      home,
+      'titans',
+      titan.id,
+      'github',
+      'o__kiosk.json',
+    )
+    const longAgo = '2026-01-05T10:00:00.000Z'
+    const age = () => writeRecord({
+      file: cache,
+      content: JSON.stringify({
+        ...JSON.parse(readFileSync(
+          cache,
+          'utf8',
+        )),
+        fetchedAt: longAgo,
+      }),
+    })
+    age()
+    const [renewed] = await lookUp()
+    expect.soft(renewed).toMatchObject(listed({ issue: 'Receipt is blank' }))
+    expect.soft(renewed).not.toHaveProperty('problem')
+
+    rmSync(answer)
+    age()
+    expect.soft(await lookUp()).toEqual([
+      {
+        ...listed({ issue: 'Receipt is blank' }),
+        read: longAgo,
+        problem: expect.stringContaining('GitHub gave no new answer'),
+      },
+    ])
+
+    expect((await titan.ownerRefused({
+      args: [
+        'github',
+        '--project',
+        'nowhere',
+      ],
+    })).error).toContain('no project named nowhere')
+
+    const fromTerminalIn = ({ cwd }: { cwd: string }) => promisify(execFile)(
+      process.execPath,
+      [
+        CLI,
+        'github',
+        '--titan',
+        titan.id,
+        '--json',
+      ],
+      {
+        cwd,
+        env: process.env,
+      },
+    )
+    expect(JSON.parse((await fromTerminalIn({ cwd: repo })).stdout)).toMatchObject({
+      project: 'kiosk',
+      repositories: [listed({ issue: 'Receipt is blank' })],
+    })
+    await expect(fromTerminalIn({ cwd: tmpdir() })).rejects.toMatchObject({ stderr: expect.stringContaining('no project to look up') })
+
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Fix the receipt',
+        '--key',
+        'receipt',
+        '--project',
+        'kiosk',
+      ],
+    })
+    const { agent } = await titan.owner({
+      args: [
+        'task',
+        'start',
+        'receipt',
+        '--harness',
+        'claude',
+      ],
+    })
+    const worker = await titan.agent({ cwd: agent.folder })
+    expect.soft(worker.received[0]).toContain('`othrys github`')
+    expect((await titan.as({ session: worker }).run({ args: ['github'] })).repositories[0])
+      .toMatchObject(listed({ issue: 'Receipt is blank' }))
   },
 )

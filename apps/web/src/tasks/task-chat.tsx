@@ -2,7 +2,7 @@ import { ChatCommandContext } from '#web-chat/chat-document.tsx'
 import { ChatConnectedContext, ChatPlaceContext } from '#web-chat/home-route.ts'
 import { commentsOnDrawing } from '#chat/comment-message.ts'
 import { DrawingNotes } from '#web-drawings/drawing-notes.tsx'
-import { joinMessageParts } from '#chat/history.ts'
+import { joinMessageParts } from '#chat/message-parts.ts'
 import { workerConversation } from '#chat/turn-folds.ts'
 import { shareUnchangedBranches } from '#web-shared/stable.ts'
 import { liveStatusLabel, observedStatus } from './observed-status.ts'
@@ -497,7 +497,7 @@ export function TaskChat({
   const firstWords = neverStarted({ card }) ? 'What should the agent do first?' : `Message ${receiver}…`
 
   return (
-    <section className={`task-chat flex min-h-0 min-w-0 flex-col border-l border-line ${CHAT_FRAME}`} aria-label={`Worker chat for ${card.title}`}>
+    <section className={`task-chat flex min-h-0 min-w-0 flex-1 flex-col border-line ${CHAT_FRAME}`} aria-label={`Worker chat for ${card.title}`}>
       <ChatPlaceContext value={place}>
         <ChatConnectedContext value={connected}>
           <ChatCommandContext value={command}>

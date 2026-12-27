@@ -32,6 +32,7 @@ import { focusElement } from '#web-shared/ui/focus.ts'
 import { useSaveView } from '#web-preferences/save-view.ts'
 import { useViewTheme } from '#web-preferences/view-theme.ts'
 import { useProjectIntents } from '#web-projects/project-resource.ts'
+import { AddProjectWindow } from '#web-projects/add-project-window.tsx'
 import { POLEIS_SECTION } from '#web-settings/section-route.ts'
 import type { useSettingsPage } from '#web-settings/app-settings.tsx'
 import { usePoleis, useSharedSettings } from '#web-settings/shared-settings.ts'
@@ -190,6 +191,11 @@ export function TitanView({
     projectRequest,
     setProjectRequest,
   ] = useState(active && new URLSearchParams(location.search).has('add-project'))
+
+  const [
+    addsProject,
+    setAddsProject,
+  ] = useState(false)
 
   const openPage = ({ page: nextPage }: { page: string }) => {
     if (nextPage === 'settings') {
@@ -1068,8 +1074,17 @@ export function TitanView({
     tasks: Object.keys(state.cards),
   })
 
+  const [
+    drawn,
+    setDrawn,
+  ] = useState(false)
   // A click elsewhere saves an open form, so the form has to stand there before the first click.
-  const workspaceReady = ready && (inView || preparedWhenQuiet || holdsOpenForm())
+  const workspaceReady = ready && (drawn || inView || preparedWhenQuiet || holdsOpenForm())
+
+  if (workspaceReady && !drawn) {
+    setDrawn(true)
+  }
+
   const paused = Boolean(state.pause)
   const canStop = inView && ready
   const {
@@ -1261,6 +1276,16 @@ export function TitanView({
           )}
         />
         {stopQuestion}
+        {addsProject && (
+          <AddProjectWindow
+            attached={(state.projects ?? []).filter(project => !project.detached)
+              .map(project => project.path)}
+            command={command}
+            connected={connected}
+            notify={notify}
+            close={() => setAddsProject(false)}
+          />
+        )}
         {titanFolded && (
           <Button
             className="titan-fold-strip flex h-full w-full items-center justify-start gap-1.5 px-0 py-2 font-brand text-workspace font-bold writing-vertical [&_.titan-label]:max-w-workspace-label"
@@ -1456,6 +1481,12 @@ export function TitanView({
                             )
                           })}
                         </SortGroup>
+                        <div role="listitem">
+                          <Button className="mx-1 min-h-10 px-1.5 font-medium text-gold" disabled={!connected} onClick={() => setAddsProject(true)}>
+                            <Icon name="plus" size={ICON_SIZE.inline} />
+                            Add project
+                          </Button>
+                        </div>
                       </ProjectRows>
                     </FloatingCards>
                   </RowsPanel>

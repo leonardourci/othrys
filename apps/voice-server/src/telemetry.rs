@@ -33,11 +33,6 @@ pub enum Event {
         #[serde(rename = "ms")]
         duration_ms: f64,
     },
-    #[serde(rename = "voice.model.verify")]
-    Verify {
-        #[serde(rename = "ms")]
-        duration_ms: f64,
-    },
     #[serde(rename = "voice.model.load")]
     Load {
         #[serde(rename = "ms")]
@@ -217,8 +212,8 @@ mod tests {
         assert_eq!(kept[1]["action"], "idle_policy");
         assert_eq!(kept[0]["pid"], std::process::id());
         assert!(kept[0]["at"].as_str().unwrap() <= kept[1]["at"].as_str().unwrap());
-        events.emit(Event::Verify { duration_ms: 1.0 });
-        assert!(live.try_recv().unwrap().contains("voice.model.verify"));
+        events.emit(Event::Load { duration_ms: 1.0 });
+        assert!(live.try_recv().unwrap().contains("voice.model.load"));
         drop(live);
         events.emit(Event::Load { duration_ms: 1.0 });
         assert_eq!(events.subscribe().0.len(), 1);

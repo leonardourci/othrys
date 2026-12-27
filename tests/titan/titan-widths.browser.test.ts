@@ -1,5 +1,5 @@
 // Runs for: apps/server/chat, apps/server/messages, apps/server/preferences, apps/server/titan, apps/web/src/preferences, apps/web/src/tasks
-// Holds: dragging the line that ends the project rows sets their width, which survives a reload and resets on a double click, and the next Titan starts where they end. Rows saved wider than the window keep that line in it, clear of the cards. With two Titans in view, using one opens it and the page stays still; a click in a Titan partly in the window still works and brings it in whole. A phone ignores the saved width.
+// Holds: dragging the line that ends the project rows sets their width, which survives a reload and resets on a double click, and the next Titan starts where they end. Rows saved wider than the window keep that line in it, clear of the cards. With two Titans in view, using one opens it and the page stays still; a click in a Titan partly in the window still works and brings it in whole. A phone ignores the saved width. An open card's left edge drags to a width both open cards share, never one that closes a card or covers the chat, and the line under its summary drags up and down and leaves the message box whole; this device keeps both, a double click resets them, the keys move them and a phone has neither.
 import { beforeAll, expect, test } from 'vitest'
 import type { Locator, Page } from 'playwright-core'
 import { DEFAULT_VIEW } from '#preferences/view.ts'
@@ -25,6 +25,10 @@ const SMALL_WINDOW = {
   width: 1280,
   height: HEIGHT,
 }
+const ROWS_FOR_TWO_CARDS = 900
+const CARD_WIDTH = 380
+const NARROWEST_CARD = 340
+const PAST_EVERY_LIMIT = 3000
 const PHONE = {
   width: 390,
   height: 844,
@@ -77,10 +81,12 @@ const dragBy = async ({
   page,
   line,
   distance,
+  down = 0,
 }: {
   page: Page
   line: Locator
   distance: number
+  down?: number
 }) => {
   const box = (await line.boundingBox())!
   const x = box.x + box.width / 2
@@ -92,7 +98,7 @@ const dragBy = async ({
   await page.mouse.down()
   await page.mouse.move(
     x + distance,
-    y,
+    y + down,
     { steps: 5 },
   )
   await page.mouse.up()
@@ -493,5 +499,195 @@ test(
     expect((await edges({ panel: workspace.locator('.workspace-chat') })).width).toBe(PHONE.width)
     expect((await edges({ panel: workspace.locator('.titan-main') })).width).toBe(PHONE.width)
     expect(await rowsLine({ workspace }).isVisible()).toBe(false)
+  },
+)
+
+async function titanWithOpenCards({ titles }: { titles: string[] }) {
+  const titan = await othrys.titan()
+  await setView({
+    titan,
+    patch: { rowsWidth: ROWS_FOR_TWO_CARDS },
+  })
+
+  for (const title of titles) {
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        title,
+      ],
+    })
+  }
+
+  const page = await openTitan({
+    port: othrys.port(),
+    titanId: titan.id,
+    viewport: ROOM_FOR_TWO,
+    reducedMotion: true,
+  })
+  const cards = titles.map(name => page.getByRole(
+    'dialog',
+    {
+      name,
+      exact: true,
+    },
+  ))
+
+  for (const [
+    index,
+    title,
+  ] of titles.entries()) {
+    await workspaceOf({
+      page,
+      titan,
+    }).locator('[data-column] [data-card]')
+      .filter({ hasText: title })
+      .press('Enter')
+    await cards[index]!.waitFor()
+  }
+
+  return {
+    titan,
+    page,
+    cards,
+  }
+}
+
+const cardLine = ({ card }: { card: Locator }) => card.getByRole(
+  'separator',
+  { name: 'Resize task card' },
+)
+
+test(
+  'an open card is as wide as its left edge is dragged, which this device keeps, and a double click puts the usual width back',
+  async () => {
+    const {
+      page,
+      titan,
+      cards: [
+        first,
+        second,
+      ],
+    } = await titanWithOpenCards({
+      titles: [
+        'Read the letter',
+        'Answer the letter',
+      ],
+    })
+    const widths = async () => [
+      (await edges({ panel: first! })).width,
+      (await edges({ panel: second! })).width,
+    ]
+    expect(await widths()).toEqual([
+      CARD_WIDTH,
+      CARD_WIDTH,
+    ])
+    const started = await edges({ panel: first! })
+
+    await dragBy({
+      page,
+      line: cardLine({ card: first! }),
+      distance: -40,
+    })
+    expect((await edges({ panel: first! })).left).toBe(started.left - 40)
+    expect(await widths()).toEqual([
+      CARD_WIDTH + 20,
+      CARD_WIDTH + 20,
+    ])
+
+    await page.reload()
+    await first!.waitFor()
+    await until({
+      what: 'both cards at the dragged width after a reload',
+      check: async () => (await widths()).every(width => width === CARD_WIDTH + 20),
+    })
+
+    await dragBy({
+      page,
+      line: cardLine({ card: second! }),
+      distance: -PAST_EVERY_LIMIT,
+    })
+    const chat = workspaceOf({
+      page,
+      titan,
+    }).locator('.workspace-chat')
+    const chatEnd = (await edges({ panel: chat })).right
+    expect((await edges({ panel: first! })).left).toBeGreaterThan(chatEnd)
+    const [widest] = await widths()
+    expect(widest).toBeGreaterThan(CARD_WIDTH + 20)
+
+    await cardLine({ card: second! }).dblclick()
+    expect(await widths()).toEqual([
+      CARD_WIDTH,
+      CARD_WIDTH,
+    ])
+
+    await cardLine({ card: second! }).press('ArrowLeft')
+    expect((await widths())[1]).toBeGreaterThan(CARD_WIDTH)
+    await cardLine({ card: second! }).press('Home')
+    expect((await widths())[1]).toBe(NARROWEST_CARD)
+
+    await page.setViewportSize(PHONE)
+    await until({
+      what: 'the open card to fill the phone',
+      check: async () => (await edges({ panel: page.locator('[data-floating-card]') })).width === PHONE.width,
+    })
+    expect(await page.getByRole('separator').count()).toBe(0)
+  },
+)
+
+test(
+  'the line between a card\'s summary and its chat drags up and down, stays there after a reload, and leaves the message box whole',
+  async () => {
+    const {
+      page,
+      cards: [card],
+    } = await titanWithOpenCards({ titles: ['Read the long letter'] })
+    const line = card!.getByRole(
+      'separator',
+      { name: 'Resize summary' },
+    )
+    const boxOf = async ({ panel }: { panel: Locator }) => (await panel.boundingBox())!
+    const lineAt = async () => Math.round((await boxOf({ panel: line })).y)
+    const usual = await lineAt()
+    const halfPixelOfRounding = 1
+
+    const lineMoved = async ({ by }: { by: number }) => {
+      const off = Math.abs(await lineAt() - usual - by)
+
+      return off <= halfPixelOfRounding
+    }
+
+    await dragBy({
+      page,
+      line,
+      distance: 0,
+      down: 80,
+    })
+    expect(await lineMoved({ by: 80 })).toBe(true)
+    await page.reload()
+    await line.waitFor()
+    await until({
+      what: 'the line where it was dragged after a reload',
+      check: () => lineMoved({ by: 80 }),
+    })
+
+    await dragBy({
+      page,
+      line,
+      distance: 0,
+      down: PAST_EVERY_LIMIT,
+    })
+    const composer = await boxOf({ panel: card!.locator('.composer') })
+    const whole = await boxOf({ panel: card! })
+    expect(composer.y).toBeGreaterThan(await lineAt())
+    expect(composer.y + composer.height).toBeLessThan(whole.y + whole.height)
+
+    await line.dblclick()
+    expect(await lineMoved({ by: 0 })).toBe(true)
+    await line.press('ArrowUp')
+    expect(await lineAt()).toBeLessThan(usual)
   },
 )

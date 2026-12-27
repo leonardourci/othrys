@@ -4,7 +4,6 @@ import { recordEventId } from '#cli/command-meta.ts'
 import { draft } from './draft.ts'
 import { applyHistory } from '#chat/history.ts'
 import type { TitanState, TitanEvent } from './model.ts'
-import { EVENT_VERSION } from './events.ts'
 import { applyLabelColors } from '#tasks/labels.ts'
 import { applyCompaction } from '#agents/compaction/state.ts'
 import { applyUpgrade } from '#upgrade/state.ts'
@@ -26,17 +25,6 @@ import { applyRecovery } from '#diagnostics/recovery-state.ts'
 import { observeWakeEvent } from '#titan/wake-observations.ts'
 import { applyContextNotes } from '#titan/context-notes.ts'
 import { applyTitanMove } from '#tasks/move-state.ts'
-
-export function emptyTitan(): TitanState {
-  return {
-    v: EVENT_VERSION,
-    seq: 0,
-    cards: {},
-    keys: {},
-    eventIds: {},
-    undone: {},
-  }
-}
 
 function apply({
   state,

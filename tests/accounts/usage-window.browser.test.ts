@@ -7,7 +7,7 @@ import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { useFakeClock } from '../setup/clock.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
-import { answerQuota, forgetQuota, oldQuotaTool } from '../setup/quota.ts'
+import { answerQuota, forgetQuota, missingQuotaTool, oldQuotaTool } from '../setup/quota.ts'
 import { nextFrames, openTitan } from '../setup/browser/page.ts'
 
 let app: Othrys
@@ -1074,6 +1074,75 @@ test(
     await usage.getByRole('alert').filter({ hasText: 'Failed to upgrade quota-axi' })
       .waitFor()
     await offer.waitFor()
+  },
+)
+
+test(
+  'a missing quota-axi is offered under the accounts, and one click installs it and reads the accounts',
+  async () => {
+    const titan = await app.titan()
+    const { accounts } = await titan.owner({
+      args: [
+        'account',
+        'list',
+      ],
+    }) as { accounts: Record<string, { folder: string }> }
+    const login = accounts['claude:test']!.folder
+    onTestFinished(async () => {
+      rmSync(
+        join(
+          login,
+          'answer.json',
+        ),
+        { force: true },
+      )
+      await forgetQuota()
+    })
+    answerQuota({
+      login,
+      answer: 'five-hours-going',
+    })
+    await forgetQuota()
+    missingQuotaTool({ stuck: true })
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+    })
+    onTestFinished(() => page.close())
+    await page.getByRole(
+      'button',
+      { name: 'Usage' },
+    ).click()
+    const usage = page.getByRole(
+      'dialog',
+      { name: 'Usage' },
+    )
+    const socket = await titan.page()
+    onTestFinished(() => socket.close())
+    await socket.send({
+      name: 'setup',
+      args: ['check'],
+    })
+    const offer = usage.getByText('quota-axi is not installed')
+    await offer.waitFor()
+    const limit = usage.locator('[data-account="claude:test"] [data-limit="session"]')
+    expect(await limit.count()).toBe(0)
+    const install = usage.getByRole(
+      'button',
+      {
+        name: 'Install',
+        exact: true,
+      },
+    )
+    await install.click()
+    await usage.getByRole('alert').filter({ hasText: 'npm could not install quota-axi (EACCES)' })
+      .waitFor()
+
+    missingQuotaTool()
+    await install.click()
+    await offer.waitFor({ state: 'detached' })
+    await limit.getByText(/46% left/).waitFor()
   },
 )
 

@@ -26,6 +26,7 @@ const VARIABLES = {
   chatScrollbar: '--chat-scrollbar',
   chatWidth: '--chat-width',
   picturesInRow: '--pictures-in-row',
+  floatingCard: '--spacing-floating-card',
 } as const
 
 type Dimension = typeof DIMENSIONS[number]

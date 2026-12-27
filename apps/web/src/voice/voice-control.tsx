@@ -6,17 +6,17 @@ import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { ProgressRing } from '#web-shared/ui/progress-ring.tsx'
 import { Button, ReadOnlyFields } from '#web-shared/ui/controls.tsx'
 import type { VoiceStatus } from './voice-api.ts'
-import { canRetry, isCapturing, isVoiceBusy, isVoiceError, type Voice, type VoicePhase } from './voice-input.ts'
+import { canRetry, isVoiceBusy, isVoiceError, showsRecorder, type Voice, type VoicePhase } from './voice-input.ts'
 import { VOICE_SHORTCUT_LABEL } from './voice-shortcut.ts'
 import { VoiceWaveform } from './voice-waveform.tsx'
 
 const WORKING: Partial<Record<VoicePhase, string>> = {
   opening: 'Waiting for microphone…',
   downloading: 'Downloading speech model…',
-  stopping: 'Stopping…',
   transcribing: 'Transcribing…',
-  starting: 'Starting audio service…',
 }
+
+const RECORDING_ALONE = 'Audio service unavailable. Your recording is kept.'
 
 const FAILURES: Partial<Record<VoicePhase, string>> = {
   'no-microphone': 'No microphone is available here.',
@@ -108,7 +108,7 @@ const clock = ({ seconds }: { seconds: number }) =>
     '0',
   )}`
 
-function RecordingTimer({ paused }: { paused: boolean }) {
+function RecordingTimer({ running }: { running: boolean }) {
   const elapsed = useRef(0)
   const [
     seconds,
@@ -117,7 +117,7 @@ function RecordingTimer({ paused }: { paused: boolean }) {
 
   useEffect(
     () => {
-      if (paused) {
+      if (!running) {
         return
       }
 
@@ -133,10 +133,10 @@ function RecordingTimer({ paused }: { paused: boolean }) {
         setSeconds(Math.floor(elapsed.current / 1000))
       }
     },
-    [paused],
+    [running],
   )
 
-  return <span className={`voice-time text-meta tabular-nums ${paused ? 'text-muted' : 'text-red'}`}>{clock({ seconds })}</span>
+  return <span className={`voice-time text-meta tabular-nums ${running ? 'text-red' : 'text-muted'}`}>{clock({ seconds })}</span>
 }
 
 const HIDDEN_ON_TOUCH_ONLY_PHONE = 'max-phone:not-any-pointer-fine:hidden'
@@ -189,7 +189,9 @@ export function VoiceControl({
   const microphone = <Icon name="mic" size={ICON_SIZE.toolbar} />
   const working = phase === 'downloading' ? `${WORKING.downloading}${downloaded}` : WORKING[phase]
   const failure = failureMessage({ voice })
-  const noticeOpen = Boolean(failure) || phase === 'model-missing'
+  const recorder = showsRecorder({ phase })
+  const recordingAlone = recorder && voice.unanswered
+  const noticeOpen = Boolean(failure) || phase === 'model-missing' || recordingAlone
 
   useAnchoredPanel({
     anchor,
@@ -197,37 +199,40 @@ export function VoiceControl({
     open: noticeOpen,
   })
 
-  if (isCapturing({ phase })) {
+  if (recorder) {
     const paused = phase === 'paused'
     const pauseLabel = paused ? 'Continue recording' : 'Pause recording'
+    const untilRecording = phase === 'opening' ? 'invisible' : ''
 
     return (
-      <span className={`voice-control ${PILL} ${height} pl-1 ${className}`} data-voice={phase}>
+      <span ref={anchor} className={`voice-control ${PILL} ${height} pl-1 ${className}`} data-voice={phase}>
+        {recordingAlone && <VoiceNotice panel={panel}>{RECORDING_ALONE}</VoiceNotice>}
+        {phase === 'opening' && <span role="status" className="sr-only">{WORKING.opening}</span>}
         <Button
           className={`${height} min-h-6.5 justify-center gap-1 rounded-full px-1.5 py-0 text-muted`}
           aria-label="Cancel"
-          title="Cancel and discard · Esc"
+          title={noticeOpen ? undefined : 'Cancel and discard · Esc'}
           onPointerDown={event => event.preventDefault()}
           onClick={voice.discard}
         >
           <Icon name="close" size={ICON_SIZE.control} />
           <kbd className={HIDDEN_ON_TOUCH_ONLY_PHONE}>Esc</kbd>
         </Button>
-        <VoiceWaveform stream={paused ? undefined : voice.stream} />
-        <RecordingTimer paused={paused} />
+        <VoiceWaveform stream={phase === 'recording' ? voice.stream : undefined} />
+        <RecordingTimer running={phase === 'recording'} />
         <Button
-          className={`${height} min-h-6.5 justify-center rounded-full px-1.5 py-0 ${paused ? 'text-red' : 'text-muted'}`}
+          className={`${height} min-h-6.5 justify-center rounded-full px-1.5 py-0 ${paused ? 'text-red' : 'text-muted'} ${untilRecording}`}
           aria-label={pauseLabel}
-          title={pauseLabel}
+          title={noticeOpen ? undefined : pauseLabel}
           onPointerDown={event => event.preventDefault()}
-          onClick={() => paused ? void voice.resume() : voice.pause()}
+          onClick={paused ? voice.resume : voice.pause}
         >
           <Icon name={paused ? 'mic' : 'pause'} size={ICON_SIZE.control} />
         </Button>
         <Button
-          className={`${height} min-h-6.5 justify-center gap-1 rounded-full px-1.5 py-0 text-red`}
+          className={`${height} min-h-6.5 justify-center gap-1 rounded-full px-1.5 py-0 text-red ${untilRecording}`}
           aria-label="Stop and keep"
-          title={`Stop and keep text · ${VOICE_SHORTCUT_LABEL}`}
+          title={noticeOpen ? undefined : `Stop and keep text · ${VOICE_SHORTCUT_LABEL}`}
           onPointerDown={event => event.preventDefault()}
           onClick={voice.stop}
         >

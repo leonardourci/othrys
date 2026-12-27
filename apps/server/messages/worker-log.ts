@@ -391,6 +391,7 @@ export function foldWorkerLog({
       const at = new Date().toISOString()
       const checkCopy = code === 'done' && hasActiveCopy({ card })
       let link
+      let refusedLink = false
 
       if (code === 'link') {
         const [
@@ -405,6 +406,7 @@ export function foldWorkerLog({
                 url,
                 title: label.join(' '),
               },
+              task,
             }),
             src: 'worker' as const,
           }
@@ -413,8 +415,9 @@ export function foldWorkerLog({
             throw error
           }
 
-          code = 'invalid'
-          text = raw
+          refusedLink = true
+          code = 'note'
+          text = `Link not added: ${text}. Reason: ${error.message}.`
         }
       }
 
@@ -438,6 +441,7 @@ export function foldWorkerLog({
             code,
             text,
             ...(checkCopy ? { checkCopy } : {}),
+            ...(refusedLink ? { refusedLink } : {}),
           },
         },
       })

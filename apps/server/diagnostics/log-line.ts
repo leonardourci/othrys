@@ -62,6 +62,9 @@ interface LogFields {
   commitMs?: number
   ms?: number
   cpuMs?: number
+  systemMs?: number
+  pageIns?: number
+  preemptions?: number
   bytes?: number
   sincePreviousMs?: number
   // Bytes still waiting in the socket after a send.
@@ -142,6 +145,9 @@ const FIELDS: { [Key in Exclude<keyof LogFields, 'operation' | 'operationId' | '
   connectionWaitMs: true,
   commitMs: true,
   cpuMs: true,
+  systemMs: true,
+  pageIns: true,
+  preemptions: true,
   titanId: true,
   taskId: true,
   sessionId: true,

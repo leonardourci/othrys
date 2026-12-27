@@ -188,8 +188,20 @@ async function executeFile({
       () => {},
     )
     pending.child?.stdin?.end(input)
+    const output = await pending
 
-    return await pending
+    // KEEP: a program that is stopped by the time limit can still end with status 0, its output cut short.
+    if (pending.child?.killed) {
+      throw Object.assign(
+        new Error(`${basename(command)} was stopped by its time limit`),
+        {
+          ...output,
+          killed: true,
+        },
+      )
+    }
+
+    return output
   } catch (error) {
     const reason = error instanceof Error && 'code' in error ? error.code : undefined
     exitCode = typeof reason === 'number' ? reason : 1

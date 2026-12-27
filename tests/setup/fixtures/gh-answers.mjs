@@ -460,7 +460,13 @@ if (args[0] === 'api') {
               headRefOid: pr.pushAfterView?.head ?? head,
               headRepository: { nameWithOwner: repo },
               author: { login: 'author' },
-              comments: { totalCount: pr.comments ?? 0 },
+              comments: {
+                totalCount: (pr.comments ?? 0) + (pr.robotComments ?? 0),
+                nodes: [
+                  ...Array(pr.comments ?? 0).fill({ author: { __typename: 'User' } }),
+                  ...Array(pr.robotComments ?? 0).fill({ author: { __typename: 'Bot' } }),
+                ],
+              },
               reviews: { totalCount: pr.reviews?.length ?? 0 },
               commits: {
                 nodes: [

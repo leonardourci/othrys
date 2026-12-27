@@ -46,6 +46,16 @@ export function othrysHome(): string {
   return home
 }
 
+export function homeNames(): string[] {
+  const home = othrysHome()
+  const owner = homedir()
+
+  return home.startsWith(`${owner}/`) ? [
+    home,
+    `~${home.slice(owner.length)}`,
+  ] : [home]
+}
+
 export const taskRuntimeDir = ({ task }: { task: string }) => resolve(
   othrysHome(),
   'runtime',

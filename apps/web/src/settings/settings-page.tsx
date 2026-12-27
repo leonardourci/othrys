@@ -33,6 +33,7 @@ import { TitanPreview, CardTextPreview, ChatTextPreview, CodeTextPreview, Conver
 import { Help, HideDone } from './titan-settings.tsx'
 import { changedIds, resetPatch } from './changed.ts'
 import { AllowedHosts } from './allowed-hosts.tsx'
+import { RemoteAccess } from './remote-access.tsx'
 import { SEND_WAY } from '#web-chat/composer-queue.tsx'
 import { keysInText, SETTINGS_ENTRIES, SETTINGS_SECTIONS, searchSettings, type SettingEntry, type SettingsMatch } from './entries.ts'
 
@@ -450,6 +451,15 @@ export function SettingControl({
           value={settings.enterWhileWorking}
           options={SEND_WAY_OPTIONS}
           onChange={({ value }) => save({ patch: { enterWhileWorking: value } })}
+        />
+      )
+    case 'remoteAccess':
+      return (
+        <RemoteAccess
+          command={command}
+          connected={connected}
+          allowedHosts={settings.allowedHosts}
+          notify={notify}
         />
       )
     case 'allowedHosts':

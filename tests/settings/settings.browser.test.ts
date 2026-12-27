@@ -10,6 +10,7 @@ import { UI_METRICS_INTERVAL_MS } from '#web-app/ui-metrics.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
 import { nextFrames, openTitan } from '../setup/browser/page.ts'
+import { fakeTailscale } from '../setup/tailscale.ts'
 
 let othrys: Othrys
 
@@ -699,6 +700,63 @@ test(
       },
     ).click()
     await expect.poll(allowedHosts).toEqual(['studio.example.ts.net'])
+  },
+)
+
+test(
+  'Access shows that remote access is not set up, one press sets it up and shows the address, and taking the name away takes the address away',
+  async () => {
+    const name = 'studio.tail1234.ts.net'
+    const port = othrys.port()
+    editSettings({
+      change: ({ document }) => {
+        document.global.allowedHosts = []
+      },
+    })
+    fakeTailscale({
+      status: {
+        BackendState: 'Running',
+        Self: { DNSName: `${name}.` },
+      },
+      serve: {},
+      serveBg: {
+        answer: 'started',
+        then: {
+          TCP: { 443: { HTTPS: true } },
+          Web: { [`${name}:443`]: { Handlers: { '/': { Proxy: `http://127.0.0.1:${port}` } } } },
+        },
+      },
+    })
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port,
+      titanId: titan.id,
+    })
+    onTestFinished(() => page.close())
+    await page.goto(`http://127.0.0.1:${port}/settings/access/`)
+    const row = page.locator('.remote-access')
+    await row.getByText('Not set up').waitFor()
+    await row.getByRole(
+      'button',
+      { name: 'Set up' },
+    ).click()
+    await row.getByRole(
+      'link',
+      { name: `https://${name}/` },
+    ).waitFor()
+    expect(await row.getByRole(
+      'button',
+      { name: 'Set up' },
+    ).count()).toBe(0)
+
+    await page.getByRole(
+      'button',
+      {
+        name: `Remove ${name}`,
+        exact: true,
+      },
+    ).click()
+    await row.getByText('Not set up').waitFor()
   },
 )
 

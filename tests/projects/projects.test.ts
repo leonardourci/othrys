@@ -1,6 +1,6 @@
 // Runs for: apps/server/changelog, apps/server/github, apps/server/projects, apps/server/tasks, apps/web/src/projects
 // Holds: task copies, both landing rules, the pull request merge gate, fast-forward branch landing, and a project refresh that waits for another server's, also when that server is killed.
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { fakeGithubTools } from '../setup/github.ts'
@@ -14,7 +14,7 @@ import { readEvents } from '#store/event-log.ts'
 import { pauseGit } from '../setup/git-gate.ts'
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, onTestFinished, test } from 'vitest'
 import { parsed, operation, startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 
 const PAGE_COMMAND = join(
@@ -1161,6 +1161,147 @@ test(
       ],
     })
     expect(await links()).toEqual([oldUrl])
+  },
+)
+
+const commandBefore = ({
+  name,
+  real,
+  script,
+}: {
+  name: string
+  real: string
+  script({ folder }: { folder: string }): string
+}) => {
+  const folder = mkdtempSync(join(
+    process.env.TMPDIR!,
+    `before-${name}-`,
+  ))
+  const path = join(
+    folder,
+    name,
+  )
+  writeFileSync(
+    path,
+    `#!/bin/sh\n${script({ folder })}\nexec ${real} "$@"\n`,
+    { mode: 0o755 },
+  )
+
+  return {
+    folder,
+    path,
+  }
+}
+
+test(
+  'a merge reads all evidence at the same time and answers while the project still refreshes',
+  async () => {
+    const titan = await othrys.titan()
+    await createProject({
+      titan,
+      landing: 'pr',
+      name: 'quick-merge',
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Merge quickly',
+        '--key',
+        'quick-merge',
+        '--project',
+        'quick-merge',
+      ],
+    })
+    pullRequest({
+      number: 51,
+      state: 'open',
+    })
+    const url = 'https://github.com/o/shop/pull/51'
+    await titan.owner({
+      args: [
+        'link',
+        'quick-merge',
+        '--url',
+        url,
+      ],
+    })
+    const gh = commandBefore({
+      name: 'gh',
+      real: `${process.execPath} ${process.env.OTHRYS_GH}`,
+      script: ({ folder }) => `
+case "$*" in
+  */rules/branches/*) question=rules ;;
+  */check-runs*) question=runs ;;
+  */statuses*) question=statuses ;;
+  *) question= ;;
+esac
+if [ -n "$question" ]; then
+  touch ${folder}/$question
+  tries=0
+  until [ -e ${folder}/rules ] && [ -e ${folder}/runs ] && [ -e ${folder}/statuses ]; do
+    tries=$((tries + 1))
+    [ $tries -lt 100 ] || { echo "$question was asked alone" >&2; exit 1; }
+    sleep 0.05
+  done
+fi`,
+    })
+    const git = commandBefore({
+      name: 'git',
+      real: execFileSync(
+        'sh',
+        [
+          '-c',
+          'command -v git',
+        ],
+        { encoding: 'utf8' },
+      ).trim(),
+      script: ({ folder }) => `
+case "$*" in
+  *ls-remote*) until [ -e ${folder}/release ]; do sleep 0.05; done ;;
+esac`,
+    })
+    const {
+      OTHRYS_GH: usualGh,
+      PATH: usualPath,
+    } = process.env
+    process.env.OTHRYS_GH = gh.path
+    process.env.PATH = `${git.folder}:${usualPath}`
+    const release = () => writeFileSync(
+      join(
+        git.folder,
+        'release',
+      ),
+      '',
+    )
+    onTestFinished(() => {
+      release()
+      process.env.OTHRYS_GH = usualGh
+      process.env.PATH = usualPath
+    })
+    const { id } = await titan.task({ key: 'quick-merge' })
+    const refreshed = () => loadTitan({ titanId: titan.id }).state.cards[id]?.projectRefresh?.[url]
+
+    const answer = await titan.owner({
+      args: [
+        'task',
+        'merge',
+        'quick-merge',
+        '--url',
+        url,
+      ],
+    })
+    expect(answer.merge).toBe('merged')
+    expect(JSON.stringify(answer.notices ?? [])).not.toContain('unreadable')
+    expect(refreshed()).toBeUndefined()
+
+    release()
+    await until({
+      what: 'the project to refresh behind the answer',
+      check: refreshed,
+    })
   },
 )
 
@@ -2697,6 +2838,99 @@ const linkedPullRequest = async ({
     ],
   }
 }
+
+test(
+  'a robot that reports a preview on a pull request wakes nobody, while a person\'s comment and a robot\'s review reach the worker',
+  async () => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({
+      key: 'preview',
+      harness: 'claude',
+    })
+    const url = 'https://github.com/o/shop/pull/241'
+    const publish = ({ ...changed }: Record<string, unknown>) => writeRecord({
+      file: join(
+        github,
+        'o/shop/241.json',
+      ),
+      content: JSON.stringify({
+        state: 'open',
+        checks: '1 passed, 0 failed, 1 total',
+        ...changed,
+      }),
+    })
+    const linked = async () => (await linksOf({
+      titan,
+      key: 'preview',
+    }))[0]
+
+    const readAgain = async ({ title }: { title: string }) => {
+      await titan.owner({
+        args: [
+          'task',
+          'refresh-links',
+          'preview',
+        ],
+      })
+      await until({
+        what: `Othrys to read "${title}"`,
+        check: async () => (await linked())?.title === title,
+      })
+    }
+
+    const wakes = () => worker.received.filter(text => text.includes(`1 new review comment on ${url}`)).length
+    publish({ title: 'Opened' })
+    await titan.owner({
+      args: [
+        'link',
+        'preview',
+        '--url',
+        url,
+      ],
+    })
+    await until({
+      what: 'the first read of the pull request',
+      check: async () => (await linked())?.comments === 0,
+    })
+
+    publish({
+      title: 'Preview built',
+      robotComments: 1,
+    })
+    await readAgain({ title: 'Preview built' })
+    expect((await linked())?.comments).toBe(0)
+
+    publish({
+      title: 'A person wrote',
+      robotComments: 1,
+      comments: 1,
+    })
+    await readAgain({ title: 'A person wrote' })
+    await until({
+      what: 'the person\'s comment to reach the worker',
+      check: () => wakes() === 1,
+    })
+
+    publish({
+      title: 'A robot reviewed',
+      robotComments: 2,
+      comments: 1,
+      reviews: [
+        {
+          user: 'review-robot',
+          state: 'COMMENTED',
+          at: '2026-01-05T10:00:00Z',
+        },
+      ],
+    })
+    await readAgain({ title: 'A robot reviewed' })
+    await until({
+      what: 'the robot\'s review to reach the worker',
+      check: () => wakes() === 2,
+    })
+    expect(worker.received.some(text => text.includes('2 new review comments'))).toBe(false)
+  },
+)
 
 test(
   'following a pull request asks GitHub only for what changed and still sees each change',
@@ -4262,6 +4496,134 @@ test(
         '0',
       ],
     })).code).toBe('REVISION_CONFLICT')
+  },
+)
+
+test(
+  'a new task asks its remote for the base, the default branch and the taken names at the same time',
+  async () => {
+    const titan = await othrys.titan()
+    await createProject({
+      titan,
+      landing: 'branch',
+    })
+    const asked = mkdtempSync(join(
+      process.env.TMPDIR!,
+      'asked-together-',
+    ))
+    const realGit = execFileSync(
+      'sh',
+      [
+        '-c',
+        'command -v git',
+      ],
+      { encoding: 'utf8' },
+    ).trim()
+    writeFileSync(
+      join(
+        asked,
+        'git',
+      ),
+      `#!/bin/sh
+case "$3 $4" in
+  'fetch --quiet') question=fetch ;;
+  'ls-remote --symref') question=default ;;
+  'ls-remote --heads') question=names ;;
+  *) exec ${realGit} "$@" ;;
+esac
+touch ${asked}/$question
+tries=0
+until [ -e ${asked}/fetch ] && [ -e ${asked}/default ] && [ -e ${asked}/names ]; do
+  tries=$((tries + 1))
+  [ $tries -lt 100 ] || { echo "$question was asked alone" >&2; exit 1; }
+  sleep 0.05
+done
+exec ${realGit} "$@"
+`,
+      { mode: 0o755 },
+    )
+    const path = process.env.PATH
+    process.env.PATH = `${asked}:${path}`
+    onTestFinished(() => {
+      process.env.PATH = path
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--title',
+        'Ask together',
+        '--key',
+        'ask-together',
+        '--project',
+        'shop',
+      ],
+    })
+    expect((await titan.task({ key: 'ask-together' })).copy).toContain('(active)')
+  },
+)
+
+test(
+  'a new task gets no copy when its remote does not say which names are taken',
+  async () => {
+    const titan = await othrys.titan()
+    await createProject({
+      titan,
+      landing: 'branch',
+      name: 'silent-remote',
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Ask in vain',
+        '--key',
+        'ask-in-vain',
+        '--project',
+        'silent-remote',
+      ],
+    })
+    const folder = mkdtempSync(join(
+      process.env.TMPDIR!,
+      'silent-remote-',
+    ))
+    const path = process.env.PATH
+    const realGit = execFileSync(
+      'sh',
+      [
+        '-c',
+        'command -v git',
+      ],
+      { encoding: 'utf8' },
+    ).trim()
+    writeFileSync(
+      join(
+        folder,
+        'git',
+      ),
+      `#!/bin/sh
+[ "$3 $4" != 'ls-remote --heads' ] || { echo 'the remote hung up' >&2; exit 1; }
+exec ${realGit} "$@"
+`,
+      { mode: 0o755 },
+    )
+    process.env.PATH = `${folder}:${path}`
+    onTestFinished(() => {
+      process.env.PATH = path
+    })
+    const refused = await titan.ownerRefused({
+      args: [
+        'task',
+        'start',
+        'ask-in-vain',
+        '--level',
+        'medium',
+      ],
+    })
+    expect(refused.error).toContain('the remote hung up')
+    expect((await titan.task({ key: 'ask-in-vain' })).copy).toBeUndefined()
   },
 )
 
