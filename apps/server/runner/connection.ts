@@ -366,6 +366,7 @@ export function connectRunner({ version = installedVersion() }: { version?: stri
       version,
       agents: connection.client.sessions(),
     })),
+    left: () => closing.signal.aborted,
     async leave() {
       closing.abort()
       await current?.catch(() => undefined)
