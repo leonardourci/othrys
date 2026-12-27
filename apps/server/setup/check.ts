@@ -345,7 +345,8 @@ async function runnerSummary({ port }: { port: number }): Promise<string | undef
     `http://127.0.0.1:${port}/health`,
     { signal: AbortSignal.timeout(probeTimeout) },
   ).catch(() => undefined)
-  const health = await response?.json().catch(() => undefined) as { runners?: RunnerStatus[] } | undefined
+  const health: { runners?: RunnerStatus[] } | undefined = await response?.json()
+    .catch(() => undefined)
   const runners = health?.runners
   const lines = runners?.map(({
     version,
