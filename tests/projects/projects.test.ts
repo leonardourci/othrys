@@ -6607,7 +6607,6 @@ test(
       ],
     })
     await othrys.stop()
-    await closeNativeHomes()
 
     for (const { path } of copies) {
       for (const args of [

@@ -24,7 +24,7 @@ import { requestRestart } from '#upgrade/restart.ts'
 import { installedVersion, readBuildVersion, runningVersion } from '#cli/version.ts'
 import { recordStart } from '#changelog/last-start.ts'
 import { listenForRunners, type RunnerHub } from '#runner/hub.ts'
-import { keepNativeHomeClosed, openNativeHome, openedNativeHome } from '#store/native-home.ts'
+import { openNativeHome, openedNativeHome } from '#store/native-home.ts'
 import { trackChildren } from '#agents/children.ts'
 import { finishTitanRemoval } from '#titan/remove.ts'
 import { recoverOwnerCommands } from '#cli/confirmations.ts'
@@ -1703,7 +1703,6 @@ export async function startServer({
     clearInterval(retry)
     clearInterval(upgradeTimer)
     pendingLogs.forEach(stop => stop())
-    keepNativeHomeClosed()
 
     try {
       await Promise.allSettled(unmountedStops)

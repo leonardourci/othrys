@@ -94,6 +94,8 @@ type NativeView = NonNullable<ReturnType<NativeFiles['read']>>
 
 const homes = new Map<string, NativeHome>()
 const keptClosed = new Set<string>()
+// KEEP: What still runs after a stop reads the last state here; without it every read rebuilds the Titan from all its logs.
+const closedHomes = new Map<string, NativeHome>()
 
 function errorCard({
   id,
@@ -1153,6 +1155,10 @@ export class NativeHome {
         fn: () => this.files.close(),
       }).finally(() => {
         homes.delete(this.path)
+        closedHomes.set(
+          this.path,
+          this,
+        )
         clearPauseFiles()
       })
     }
@@ -1163,7 +1169,13 @@ export class NativeHome {
 
 export async function closeNativeHomes(): Promise<void> {
   await Promise.all([...homes.values()].map(home => home.close()))
-  keptClosed.clear()
+  closedHomes.clear()
+}
+
+export function closedRecord({ titan }: { titan: string }): NativeHeld | undefined {
+  const path = canonical({ path: resolve(othrysHome()) })
+
+  return path ? closedHomes.get(path)?.records.get(titan) : undefined
 }
 
 export function keepNativeHomeClosed(): void {
@@ -1171,17 +1183,6 @@ export function keepNativeHomeClosed(): void {
 
   if (home) {
     keptClosed.add(home.path)
-  }
-}
-
-export function requireServerNotStopped(): void {
-  const path = canonical({ path: resolve(othrysHome()) })
-
-  if (path && keptClosed.has(path)) {
-    throw new TitanError({
-      code: 'STORE_CLOSED',
-      message: 'the server that held this home has stopped',
-    })
   }
 }
 
@@ -1203,16 +1204,24 @@ export function nativeHome(): NativeHome {
     return known
   }
 
-  requireServerNotStopped()
   const requested = resolve(othrysHome())
   privateDir({ dir: dirname(requested) })
   privateDir({ dir: requested })
   const path = canonical({ path: requested })!
+
+  if (keptClosed.has(path)) {
+    throw new TitanError({
+      code: 'STORE_CLOSED',
+      message: 'the server that held this home has stopped',
+    })
+  }
+
   const home = new NativeHome({ path })
   homes.set(
     path,
     home,
   )
+  closedHomes.delete(path)
   home.restoreMoves()
 
   for (const titan of home.files.titans()) {
@@ -1290,6 +1299,7 @@ export async function openNativeHome({
       home,
     )
     keptClosed.delete(path)
+    closedHomes.delete(path)
 
     return home
   } catch (error) {
