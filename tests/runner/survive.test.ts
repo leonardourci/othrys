@@ -422,7 +422,6 @@ test(
   },
 )
 
-// Othrys as a process of its own, which a test can kill; the server of this file comes back at the end.
 function realProcesses({ titan }: { titan: Titan }) {
   const servers: ChildProcess[] = []
   onTestFinished(async () => {
