@@ -1,6 +1,6 @@
 // Runs for: apps/server/store, apps/server/documents
 // Holds: Othrys keeps its home private and never changes the mode of a folder that belongs to the person.
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -191,5 +191,52 @@ test(
     expect(modeOf({ path: above })).toBe(modeOf({ path: usual }))
     expect(modeOf({ path: parent })).toBe(modeOf({ path: usual }))
     expect(modeOf({ path: home })).toBe(PRIVATE)
+  },
+)
+
+test(
+  'a durable folder outside a missing home is created without creating the home or hanging',
+  () => {
+    const person = scratchIn({ folder: tmpdir() })
+    const homeParent = join(
+      person,
+      'missing-home-parent',
+    )
+    const outside = join(
+      person,
+      'outside',
+      'drawing',
+    )
+    const child = spawnSync(
+      process.execPath,
+      [
+        '--conditions=source',
+        '--input-type=module',
+        '-e',
+        'import { privateDir } from "./apps/server/store/storage.ts"; privateDir({ dir: process.argv[1], durable: true })',
+        outside,
+      ],
+      {
+        env: {
+          ...process.env,
+          OTHRYS_HOME: join(
+            homeParent,
+            'home',
+          ),
+        },
+        timeout: 5000,
+        encoding: 'utf8',
+      },
+    )
+    expect(
+      child.error,
+      child.stderr,
+    ).toBeUndefined()
+    expect(
+      child.status,
+      child.stderr,
+    ).toBe(0)
+    expect(existsSync(homeParent)).toBe(false)
+    expect(modeOf({ path: outside })).toBe(PRIVATE)
   },
 )
