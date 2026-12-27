@@ -17,6 +17,7 @@ import { heldByCompaction, titanInputDispatched } from '#messages/received.ts'
 import { activeCompaction } from '#agents/compaction/state.ts'
 import { sessionId } from '#workers/session-attachments.ts'
 import type { createTakeOver } from '#workers/take-over.ts'
+import type { Card } from '#tasks/model.ts'
 import type { TitanMessage } from '#titan/model.ts'
 import { ownerActor } from '#titan/actors.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
@@ -170,6 +171,31 @@ export function createHostRecovery({
         at: notice.at,
       })
     }
+  }
+
+  // The card's agent is Othrys-hosted, so a reply still queued for it went the Othrys route.
+  // A card send not yet handed to a session stays queued for its own reconcile.
+  const unsettledReplies = ({ card }: { card: Card }) => {
+    const { agent } = card
+
+    if (agent?.host !== 'othrys') {
+      return []
+    }
+
+    const held = new Set([
+      ...(card.steering ?? []).flatMap(message => message.reply ? [message.reply] : []),
+      ...(card.compaction?.inputs ?? []).map(input => input.id),
+    ])
+
+    return (card.replies ?? [])
+      .filter(reply => reply.state === 'queued' && !held.has(reply.id) && !waitingCardInput({ reply }))
+      .map(({ id }) => ({
+        id,
+        reached: takenOver.has({
+          session: sessionId({ agent }),
+          input: id,
+        }),
+      }))
   }
 
   // KEEP: The last Othrys saved these as sent, but stopped before Titan's agent, which goes on, got them.
@@ -386,7 +412,10 @@ export function createHostRecovery({
         for (const session of Object.values(writer.state.sessions ?? {})) {
           const wasWorking = (session.sessionActivity ?? session.activity) === 'working'
 
-          const goesOn = live.has(session.id) && !takenOver.neverStarted({ session: session.id })
+          const task = session.taskId ? writer.state.cards[session.taskId] : undefined
+          const startsNow = task && unsettledReplies({ card: task }).some(({ reached }) => reached === false)
+          const goesOn = live.has(session.id)
+            && (startsNow || !takenOver.neverStarted({ session: session.id }))
 
           if (session.agent.host !== 'othrys' || goesOn || !wasWorking) {
             continue
@@ -539,32 +568,15 @@ export function createHostRecovery({
     await note({
       fn: ({ writer }) => {
         for (const card of Object.values(writer.state.cards)) {
-          if (card.agent?.host !== 'othrys') {
-            continue
-          }
-
-          const held = new Set([
-            ...(card.steering ?? []).flatMap(message => message.reply ? [message.reply] : []),
-            ...(card.compaction?.inputs ?? []).map(input => input.id),
-          ])
-
-          for (const reply of card.replies ?? []) {
-            // The card's agent is Othrys-hosted, so a reply still queued for it went the Othrys route.
-            // A card send not yet handed to a session stays queued for its own reconcile.
-            if (reply.state !== 'queued' || held.has(reply.id) || waitingCardInput({ reply })) {
-              continue
-            }
-
-            const reached = takenOver.has({
-              session: sessionId({ agent: card.agent }),
-              input: reply.id,
-            })
-
+          for (const {
+            id,
+            reached,
+          } of unsettledReplies({ card })) {
             if (reached !== undefined) {
               if (!reached) {
                 neverHanded.push({
                   card: card.id,
-                  inputId: reply.id,
+                  inputId: id,
                 })
               }
 
@@ -577,7 +589,7 @@ export function createHostRecovery({
                 state: writer.state,
                 ref: card.id,
                 data: {
-                  reply: reply.id,
+                  reply: id,
                   state: 'delivery_unknown',
                   route: 'othrys',
                   detail: 'Othrys restarted before the agent confirmed this message; send it again if it did not arrive',
@@ -585,7 +597,7 @@ export function createHostRecovery({
                 meta: {
                   at: at(),
                   actor: 'othrys',
-                  id: `unconfirmed:${reply.id}`,
+                  id: `unconfirmed:${id}`,
                 },
               }),
             })
