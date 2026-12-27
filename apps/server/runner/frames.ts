@@ -3,7 +3,7 @@ import type { HandedOverLine } from '#diagnostics/diagnostics.ts'
 import type { HostedEvent, HostedInput, HostedSession, NativeWork, ProcessEnd, Provider } from '#agents/provider.ts'
 import type { SessionRequest } from '#workers/session-seam.ts'
 
-// Both sides name it in their first frame; a frame that means something else takes a new number.
+// KEEP: Both sides name it in their first frame; a frame that means something else takes a new number.
 export const PROTOCOL = 1
 
 export type Hello = {

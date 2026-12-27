@@ -98,7 +98,7 @@ export function connectRunner() {
 
   const start = async () => {
     const since = performance.now()
-    // One that an Othrys left behind when it died still holds agents nobody reads.
+    // KEEP: One that an Othrys left behind when it died still holds agents nobody reads.
     await stopProcess({ name: NAME })
     const started = await startProcess({
       name: NAME,
@@ -139,7 +139,7 @@ export function connectRunner() {
   }
 
   return {
-    async open({ ...session }: Parameters<Awaited<ReturnType<typeof greet>>['open']>[0]) {
+    async open(session: Parameters<Awaited<ReturnType<typeof greet>>['open']>[0]) {
       const { open } = await connected()
 
       return open(session)
@@ -149,7 +149,7 @@ export function connectRunner() {
       const running = await connection?.catch(() => undefined)
 
       if (running) {
-        // The runner stops its agents first; whatever it leaves ends once the link is gone.
+        // KEEP: The runner stops its agents first; whatever it leaves ends once the link is gone.
         await stopProcess({ name: NAME })
         running.close()
       }

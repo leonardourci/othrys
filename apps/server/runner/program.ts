@@ -53,7 +53,7 @@ process.once(
   'SIGTERM',
   () => stop({ code: 0 }),
 )
-// Every agent of the home runs here, so one stray error is told to Othrys before they all stop.
+// KEEP: Every agent of the home runs here, so one stray error is told to Othrys before they all stop.
 process.once(
   'uncaughtException',
   error => {

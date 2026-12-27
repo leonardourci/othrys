@@ -39,7 +39,7 @@ export async function serveRunner({
   token: string
   version: string
   aloneMs: number
-  // Othrys closed the connection, or none came within aloneMs.
+  // KEEP: Othrys closed the connection, or none came within aloneMs.
   left(): void
 }) {
   let othrys: Link | undefined

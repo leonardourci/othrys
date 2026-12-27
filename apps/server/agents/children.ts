@@ -1,6 +1,6 @@
 import { log } from '#diagnostics/diagnostics.ts'
 import type { AgentProcess } from './provider.ts'
-import { killProcess, signalTree, treeAlive } from './stop-child.ts'
+import { killLeaderOnly, signalTree, treeAlive } from './stop-child.ts'
 import { readFileSync } from 'node:fs'
 import { setTimeout as delay } from 'node:timers/promises'
 import { join } from 'node:path'
@@ -247,7 +247,7 @@ export function trackChildren({
           continue
         }
 
-        killProcess({ pid: child.pid })
+        killLeaderOnly({ pid: child.pid })
       }
 
       const end = Date.now() + SWEEP_WAIT_MS

@@ -2,7 +2,8 @@ import { EventEmitter } from 'node:events'
 import { randomUUID } from 'node:crypto'
 import type { AgentProcess, HostedSession, NativeWork, ProcessEnd, Provider, TurnOutcome } from '#agents/provider.ts'
 import type { ProviderId } from '#agents/providers.ts'
-import { killProcess } from '#agents/stop-child.ts'
+import { killLeaderOnly } from '#agents/stop-child.ts'
+import { log } from '#diagnostics/diagnostics.ts'
 import type { MainAnswers } from '#workers/session-seam.ts'
 import { eventStream } from './event-stream.ts'
 import { errorOf, frameError, type FromRunner, type OpenedSession, type ToRunner } from './frames.ts'
@@ -369,7 +370,6 @@ export function runnerClient({ send }: { send({ frame }: { frame: ToRunner }): v
     }
   }
 
-  // Without the runner nobody reads its agents any more, so each stops and its session ends.
   const lost = () => {
     const error = new Error('The runner stopped')
 
@@ -381,7 +381,16 @@ export function runnerClient({ send }: { send({ frame }: { frame: ToRunner }): v
 
     for (const child of processes.values()) {
       if (child.pid !== undefined) {
-        killProcess({ pid: child.pid })
+        try {
+          killLeaderOnly({ pid: child.pid })
+        } catch (error) {
+          log({
+            level: 'warn',
+            operation: 'runner.agent.kill',
+            name: String(child.pid),
+            error,
+          })
+        }
       }
 
       child.exit({

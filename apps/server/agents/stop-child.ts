@@ -44,7 +44,7 @@ export function stopChild({
   )
 }
 
-// Agents run in a process group of their own, so the tools they start go with them.
+// KEEP: Agents run in a process group of their own, so the tools they start go with them.
 export const signalTree = ({
   pid,
   signal,
@@ -92,8 +92,7 @@ export const treeAlive = ({ pid }: { pid: number }) => [
   }
 })
 
-// Ends one process and leaves the tools it started running.
-export function killProcess({ pid }: { pid: number }): void {
+export function killLeaderOnly({ pid }: { pid: number }): void {
   try {
     process.kill(
       pid,

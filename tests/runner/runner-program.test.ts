@@ -23,8 +23,7 @@ const heardPath = () => join(
   'heard.jsonl',
 )
 
-// Notes who started it and what it was told, and stays at work until somebody stops it.
-const AGENT = `let input = ''
+const NOTE_AND_WAIT_AGENT = `let input = ''
 process.stdin.setEncoding('utf8')
 process.stdin.on('data', chunk => input += chunk)
 process.stdin.on('end', () => {
@@ -54,7 +53,7 @@ beforeAll(async () => {
           command: [
             process.execPath,
             '-e',
-            AGENT,
+            NOTE_AND_WAIT_AGENT,
           ],
           models: ['tiny'],
         },

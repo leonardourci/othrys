@@ -193,7 +193,6 @@ export interface ProcessEnd {
   signal: NodeJS.Signals | null
 }
 
-// A command the harness runs before a tool, which may refuse the call.
 export interface ToolHook {
   matcher: string
   hooks: {

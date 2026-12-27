@@ -29,7 +29,6 @@ const dayFile = ({ day }: { day: string }) => `${day}.jsonl`
 let mode: LogMode = 'on'
 // Only the server writes the log folder; any other process keeps warnings and errors on its stderr.
 let toFiles = false
-// Set in a program of Othrys's own, such as the runner: the server writes its lines.
 let handOver: (({ line }: { line: HandedOverLine }) => void) | undefined
 let file: {
   day: string
