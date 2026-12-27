@@ -43,11 +43,13 @@ export function waitingOnOwner({
   line?: WorkerLine
 }): boolean {
   const timedWorkerWait = line?.code === 'waiting' && waitingUntil({ line }) !== undefined
+  const heldByWorkerQuestion = card.needsYou?.audience === 'titan' && !timedWorkerWait
+  const waitsForOwnerLine = line?.code === 'waiting' && line.text.startsWith('owner:')
 
   return card.needsYou?.audience === 'owner'
-    || card.needsYou?.audience === 'titan' && !timedWorkerWait
+    || heldByWorkerQuestion
     || line?.code === 'needs-you'
-    || line?.code === 'waiting' && line.text.startsWith('owner:')
+    || waitsForOwnerLine
 }
 
 export function waitClockText({
