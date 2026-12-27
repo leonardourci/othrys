@@ -54,11 +54,14 @@ jobs:
           await mkdir(tools)
           await writeFile(tools + '/dpkg-deb', '#!/bin/sh\nfor archive do :; done\nprintf partial > "$archive"\nexit 42\n', { mode: 0o755 })
           process.env.PATH = tools + ':' + process.env.PATH
-          async function preservesDownload({ build }) {
+          async function failedBuild({ build }) {
             await assert.rejects(build({ directory: 'apps/desktop/build/Othrys-linux-x64', architecture: 'x64' }), error => error.status === 42)
+          }
+          async function preservesDownload() {
             assert.equal(await checksum(), before)
           }
-          await preservesDownload({ build: packageDeb })
+          await failedBuild({ build: packageDeb })
+          await preservesDownload()
           const saved = process.env.RUNNER_TEMP + '/completed.deb'
           const mutant = process.env.RUNNER_TEMP + '/unsafe-package-deb.ts'
           await copyFile(artifact, saved)
@@ -66,7 +69,8 @@ jobs:
             const source = execFileSync('git', ['show', 'd8a45661e92b651a8d8fd235fab9f05d7589ca99:scripts/desktop/package-deb.ts'], { encoding: 'utf8', timeout: 5000 })
             await writeFile(mutant, source)
             const { packageDeb: unsafeBuild } = await import(pathToFileURL(mutant).href)
-            await assert.rejects(preservesDownload({ build: unsafeBuild }), { code: 'ERR_ASSERTION' })
+            await failedBuild({ build: unsafeBuild })
+            await assert.rejects(preservesDownload(), { code: 'ERR_ASSERTION' })
           } finally {
             await copyFile(saved, artifact)
           }
@@ -80,10 +84,10 @@ jobs:
           cp apps/desktop/install.ts "$RUNNER_TEMP/install-fixed.ts"
           cp scripts/desktop/release-manifests.ts "$RUNNER_TEMP/manifests-fixed.ts"
           trap 'cp "$RUNNER_TEMP/install-fixed.ts" apps/desktop/install.ts; cp "$RUNNER_TEMP/manifests-fixed.ts" scripts/desktop/release-manifests.ts' EXIT
-          git show origin/main:apps/desktop/install.ts > apps/desktop/install.ts
-          git show origin/main:scripts/desktop/release-manifests.ts > scripts/desktop/release-manifests.ts
+          git show 171dbefc3dc1cc2a833002b138353b4d0683bbf8:apps/desktop/install.ts > apps/desktop/install.ts
+          git show 171dbefc3dc1cc2a833002b138353b4d0683bbf8:scripts/desktop/release-manifests.ts > scripts/desktop/release-manifests.ts
           if pnpm exec vitest run tests/desktop/desktop-linux.test.ts tests/desktop/desktop-distribution.test.ts -t 'a Debian installation stays|release downloads carry' --reporter=json --outputFile="$RUNNER_TEMP/deb-regressions.json"; then
-            echo 'Expected both Debian regressions to fail against main'
+            echo 'Expected both Debian regressions to fail against the pinned baseline'
             exit 1
           fi
           node --input-type=module <<'JS'
@@ -93,7 +97,7 @@ jobs:
           const cases = report.testResults.flatMap(file => file.assertionResults).filter(test => /a Debian installation stays|release downloads carry/.test(test.fullName))
           assert.equal(cases.length, 2)
           assert(cases.every(test => test.status === 'failed'))
-          console.log('Both Debian behavior regressions fail against main')
+          console.log('Both Debian behavior regressions fail against the pinned baseline')
           JS
       - name: Enable and verify namespace restriction
         if: matrix.runner != 'ubuntu-22.04'
