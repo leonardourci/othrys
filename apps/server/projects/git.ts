@@ -491,8 +491,9 @@ export async function branchStart({
 
     if (!defaultBranch) {
       throw new TitanError({
-        message: 'origin has no default branch',
+        message: `${project.name} has no commit on its origin yet, so a task has nothing to start from`,
         code: 'COPY_FAILED',
+        help: ['Push a first commit, then start the task again'],
       })
     }
 
@@ -519,17 +520,26 @@ export async function branchStart({
       'HEAD',
     ],
   })).out
-  const start = (await git({
+  const start = await git({
     cwd: project.path,
     args: [
       'rev-parse',
+      '--verify',
       'HEAD',
     ],
-  })).out
+  })
+
+  if (!start.ok) {
+    throw new TitanError({
+      message: `${project.name} has no commit yet, so a task has nothing to start from`,
+      code: 'COPY_FAILED',
+      help: [`Make a first commit in ${project.path}, then start the task again`],
+    })
+  }
 
   return {
     ...(local && local !== 'HEAD' ? { base: local } : {}),
-    start,
+    start: start.out,
   }
 }
 
