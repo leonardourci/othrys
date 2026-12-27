@@ -17,7 +17,7 @@ class Page(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers['content-length'])))
         if self.path == '/form': seen['form'] = body
-        else: seen['long'], seen['long_at'] = body['length'], time.monotonic()
+        else: seen['long'], seen['long_at'] = body['length'], time.monotonic(); seen.setdefault('times', []).append((round(time.monotonic() - start, 2), body['length']))
         self.send_response(204); self.end_headers()
     def log_message(self, *a): pass
 
@@ -43,17 +43,19 @@ def jpeg_size(data):
 class Mcp:
     def __init__(self, args):
         self.p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=open(OUT / 'mcp.log', 'a'), text=True)
-        self.lines, self.n, self.steps = queue.Queue(), 0, []
-        threading.Thread(target=lambda: [self.lines.put(l) for l in self.p.stdout], daemon=True).start()
+        self.mail, self.n, self.steps = {}, 0, []
+        threading.Thread(target=self.sort, daemon=True).start()
         self.hello = self.ask('initialize', {'protocolVersion': '2025-06-18', 'capabilities': {}, 'clientInfo': {'name': 'try', 'version': '1'}})
         self.p.stdin.write(json.dumps({'jsonrpc': '2.0', 'method': 'notifications/initialized'}) + '\n'); self.p.stdin.flush()
-    def ask(self, method, params, timeout=60):
-        self.n += 1; n = self.n
+    def sort(self):
+        for line in self.p.stdout:
+            m = json.loads(line)
+            if m.get('id') in self.mail: self.mail[m['id']].put(m)
+    def ask(self, method, params, timeout=40):
+        self.n += 1; n = self.n; self.mail[n] = queue.Queue()
         self.p.stdin.write(json.dumps({'jsonrpc': '2.0', 'id': n, 'method': method, 'params': params}) + '\n'); self.p.stdin.flush()
-        end = time.monotonic() + timeout
-        while True:
-            m = json.loads(self.lines.get(timeout=max(.01, end - time.monotonic())))
-            if m.get('id') == n: return m.get('result', {'isError': True, 'content': [{'type': 'text', 'text': json.dumps(m.get('error'))}]})
+        m = self.mail[n].get(timeout=timeout)
+        return m.get('result', {'isError': True, 'content': [{'type': 'text', 'text': json.dumps(m.get('error'))}]})
     def call(self, tool, args, label=None, keep=False):
         at = time.monotonic(); r = self.ask('tools/call', {'name': tool, 'arguments': args}); ms = round((time.monotonic() - at) * 1000)
         text = '\n'.join(c['text'] for c in r.get('content', []) if c['type'] == 'text')
@@ -88,7 +90,8 @@ def open_apps():
     flags = [f'--user-data-dir={profile}', '--no-first-run', '--no-default-browser-check', '--force-renderer-accessibility', '--window-size=900,700', '--window-position=20,20', '--remote-debugging-port=9333']
     if not LINUX: flags += ['--use-mock-keychain']
     apps = [subprocess.Popen([chrome, *flags, URL], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)]
-    time.sleep(6)
+    if LINUX: sh(['xdotool', 'search', '--sync', '--onlyvisible', '--name', 'Try form'], 25)
+    time.sleep(3 if LINUX else 7)
     if LINUX:
         apps.append(subprocess.Popen(['mousepad', str(EDIT_FILE)], stderr=subprocess.DEVNULL)); time.sleep(2)
         apps.append(subprocess.Popen(['xterm', '-T', 'The person works here', '-geometry', '60x12+850+500'])); time.sleep(2)
@@ -199,7 +202,7 @@ def _():
 @attempt('cua: form through the browser connection, window behind')
 def _():
     seen['form'] = None; before, target = front(), window('Try form')
-    fill = lambda name, text: [{'eval': f"(e=>{{e.value='';e.focus();return document.activeElement.name}})(document.querySelector('[name={name}]'))"}, {'cdp': 'Input.insertText', 'params': {'text': text}}]
+    fill = lambda name, text: [{'eval': f"(e=>{{e.value='{text}';e.dispatchEvent(new Event('input',{{bubbles:true}}));return e.name}})(document.querySelector('[name={name}]'))"}]
     look = mcp.call('browser', {'pid': target['pid']}, 'browser look', keep=True)[1]
     mcp.call('browser', {'pid': target['pid'], 'steps': [*fill('name', 'Grace Example'), *fill('city', 'Porto'), *fill('password', 'not-a-real-one'), {'eval': "document.querySelector('form button').click()"}]}, 'browser fill and send', keep=True)
     time.sleep(1)
@@ -236,6 +239,7 @@ def _():
         other.ask('tools/call', {'name': 'click', 'arguments': {**target, 'element_token': tok, 'delivery_mode': 'foreground', 'session': 'long'}})
         said['batch'] = json.dumps(other.ask('tools/call', {'name': 'run_steps', 'arguments': {**target, 'steps': steps, 'delay_ms': 100, 'session': 'long'}}))[:700]
     r = stop_test(begin, lambda: said.update(revoke=sh([DRIVER, 'revoke', '--session', 'long', '--socket', SOCKET])[1][:300]))
+    note('stopped', json.dumps(r)); r['timeline'] = seen.get('times', [])[-12:]
     r['next action'] = json.dumps(other.ask('tools/call', {'name': 'type_text', 'arguments': {**target, 'text': 'x', 'session': 'long'}}))[:400]
     other.p.kill()
     return {**r, **said}
@@ -297,7 +301,10 @@ def _():
     for w, t in (('Full name', 'Ada Example'), ('City', 'Lisbon'), ('Password', 'not-a-real-one')): ad('type', ref(s, w, 'text|field|entry'), t, keep=True); s = snap()
     ad('check', ref(s, 'Accept', 'check'), keep=True); s = snap(); ad('click', ref(s, 'Create account', 'button'), keep=True)
     time.sleep(1); ad('screenshot', str(OUT / 'ad-form-after.png'), '--app', CHROME)
-    return {'page received': seen['form'], 'front before': before, 'front after': front()}
+    behind = {'page received': seen['form'], 'front before': before, 'front after': front()}; seen['form'] = None; s = snap()
+    for w, t in (('Full name', 'Ada Example'), ('City', 'Lisbon'), ('Password', 'not-a-real-one')): ad('--headed', 'type', ref(s, w, 'text|field|entry'), t, keep=True); s = snap()
+    ad('click', ref(s, 'Create account', 'button')); time.sleep(1)
+    return {'behind': behind, 'with --headed': seen['form'], 'front then': front()}
 
 @attempt('agent-desktop: save a file in a desktop app behind another window')
 def _():
@@ -312,12 +319,12 @@ def _():
 @attempt('agent-desktop: stop in the middle')
 def _():
     r, box = ref(ad('snapshot', '--app', CHROME, '-i', '--compact'), 'Long text', 'text|field|entry'), {}
-    def begin(): box['p'] = subprocess.Popen(['agent-desktop', 'type', r, 'abcde' * 40, '--interval-ms', '50'], stdout=open(OUT / 'ad-stop.txt', 'w'), stderr=subprocess.STDOUT, start_new_session=True)
+    def begin(): box['p'] = subprocess.Popen(['agent-desktop', '--headed', 'type', r, 'abcde' * 40, '--interval-ms', '50'], stdout=open(OUT / 'ad-stop.txt', 'w'), stderr=subprocess.STDOUT, start_new_session=True)
     return stop_test(begin, lambda: os.killpg(box['p'].pid, 15))
 
 @attempt('agent-desktop: a picture each second')
 def _():
-    out = {'ms': [], 'kB': []}
+    out = {'ms': [], 'kB': []}; ad('focus-window', '--app', CHROME)
     for i in range(5): out['ms'].append((ad('screenshot', str(OUT / 'ad-shot.png'), '--app', CHROME), ad_steps[-1]['ms'])[1]); out['kB'].append(round((OUT / 'ad-shot.png').stat().st_size if (OUT / 'ad-shot.png').exists() else -1024 / 1024)); time.sleep(.5)
     return out
 
