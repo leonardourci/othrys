@@ -63,7 +63,7 @@ async function discover({
       type: 'sign-in',
       command: signIn,
     })
-  } else if (found && (auth === 'unknown' || !definition.harness)) {
+  } else if (found && auth === 'unknown') {
     actions.push({
       type: 'connect',
       command: account ? commandForAccount({
