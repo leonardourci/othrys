@@ -3,7 +3,6 @@ import { existsSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
-import { loadTitan } from '#store/store.ts'
 import { restartUnsavedHomeWithOnly, SIGNED_IN, SIGNED_OUT } from '../setup/agent-programs.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 
@@ -26,7 +25,13 @@ test(
   'a Titan that got Claude Code before it ever worked, on a computer without it, answers with the agent that is there',
   async () => {
     const titan = await othrys.titan()
-    expect(loadTitan({ titanId: titan.id }).state.config?.titan.agent?.harness).toBe('claude')
+    const shown = await titan.owner({
+      args: [
+        'titan',
+        'show',
+      ],
+    })
+    expect(shown.titan.titan.agent).toMatchObject({ harness: 'claude' })
     await restartUnsavedHomeWithOnly({
       othrys,
       agents: { codex: SIGNED_IN.codex },
