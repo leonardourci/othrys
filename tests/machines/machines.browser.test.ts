@@ -860,6 +860,17 @@ test(
       what: 'the detailed chart of the day',
       check: async () => (await detailedLine.getAttribute('d'))!.split(' L').length > CHART_POINTS.list,
     })
+    const sendHeld = await holdSends({ page })
+    await chooseTime({
+      usage,
+      name: 'Hour',
+    })
+    await chooseTime({
+      usage,
+      name: 'Day',
+    })
+    expect((await detailedLine.getAttribute('d'))!.split(' L').length).toBeGreaterThan(CHART_POINTS.list)
+    await sendHeld()
     here.holdHistory()
     const soon = { timeout: OTHRYS_GIVES_UP_MS / 2 }
     await page.reload()
@@ -882,7 +893,10 @@ test(
       await ownCharts.first().waitFor(soon)
 
       if (name === 'Day') {
-        expect((await detailedLine.getAttribute('d'))!.split(' L').length).toBeGreaterThan(CHART_POINTS.list)
+        await until({
+          what: 'the retained detailed chart after reopening',
+          check: async () => (await detailedLine.getAttribute('d'))!.split(' L').length > CHART_POINTS.list,
+        })
       }
 
       await usage.getByText('Android build').waitFor(soon)
