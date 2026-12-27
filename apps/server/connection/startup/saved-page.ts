@@ -172,10 +172,12 @@ export function savedPage({
   saved,
   scope,
   cards,
+  waitsFor,
 }: {
   saved: Awaited<ReturnType<typeof readSavedHome>>
   scope: string
   cards: string[]
+  waitsFor?: string
 }): StartingPage {
   const titan = saved.titans.get(scope)
   const state = titan?.state
@@ -215,6 +217,7 @@ export function savedPage({
 
   return {
     starting: true,
+    waitsFor,
     home: saved.home,
     threads: { [scope]: pages },
   }
