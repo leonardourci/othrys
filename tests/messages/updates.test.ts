@@ -188,6 +188,7 @@ test.each([
     }) => writeFileSync(
       path,
       text,
+      { flag: 'r+' },
     ),
   },
 ])(
