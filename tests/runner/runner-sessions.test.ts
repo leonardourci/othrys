@@ -334,6 +334,7 @@ test(
     const inputEnded = Promise.withResolvers<void>()
     let waiting = false
     let snapshots = 0
+    let delta = ''
     const session = await localRunner({
       providers: {
         agent: {
@@ -364,7 +365,14 @@ test(
               return await supplied.promise
             }
 
-            return 'The current saved context.'
+            if (snapshot) {
+              return 'The current saved context.'
+            }
+
+            const text = delta
+            delta = ''
+
+            return text
           },
         }),
       },
@@ -376,13 +384,10 @@ test(
         text: '[hold] Keep the first turn open',
       })
       await secondInput.promise
-      yield {
-        ...message({
-          id: 'second',
-          text: 'This steering input must carry',
-        }),
-        context: 'Changed memory line.',
-      }
+      yield message({
+        id: 'second',
+        text: 'This steering input must carry',
+      })
       await inputEnded.promise
     }
 
@@ -400,6 +405,7 @@ test(
         what: 'the first Pi turn to accept its input',
         check: () => pi.sessions[0]?.received.length === 1,
       })
+      delta = 'Changed memory line.'
       secondInput.resolve()
       await until({
         what: 'the steering input waits for its snapshot',
