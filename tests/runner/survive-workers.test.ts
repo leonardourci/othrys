@@ -295,6 +295,7 @@ test(
       key,
       brief: 'Work on a task that closes [hold:worker-closed]',
     })
+    const { id: task } = await titan.task({ key })
     await othrys.restart({
       whileStopped: () => withWriter({
         titanId: titan.id,
@@ -302,11 +303,11 @@ test(
           writer,
           decision: decideOutcome({
             state: writer.state,
-            ref: key,
+            ref: task,
             outcome: { state: 'done' },
             meta: {
               actor: 'cli',
-              at: writer.state.sessions![`codex:${worker.thread}`]!.activityObservedAt!,
+              at: writer.state.cards[task]!.createdAt!,
             },
           }),
         }),
