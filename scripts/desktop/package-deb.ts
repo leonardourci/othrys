@@ -74,7 +74,7 @@ Version: ${manifest.version.replace(
   '~canary.',
 )}
 Architecture: ${architecture === 'x64' ? 'amd64' : 'arm64'}
-Maintainer: Othrys contributors <leonardoguimaraesurci@gmail.com>
+Maintainer: Othrys contributors <leonardourci@users.noreply.github.com>
 Section: devel
 Priority: optional
 Depends: libgtk-3-0, libnss3, libasound2 | libasound2t64, libgbm1, libatk-bridge2.0-0, libdrm2, libxss1, libxtst6, libx11-xcb1
