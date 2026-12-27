@@ -312,6 +312,18 @@ export function createHost({
 
   let closed = false
   let recovered = false
+
+  const titanSessionChanged = () => {
+    if (!recovered) {
+      return
+    }
+
+    background({
+      name: 'automatic inscribe session change',
+      run: automaticInscribe.reconcile,
+    })
+  }
+
   const closing = () => closed || idleRestart !== undefined || runner?.()?.left() === true
   const queuedTitan = new Set<string>()
 
@@ -929,16 +941,7 @@ export function createHost({
     controller,
     children,
     streamed,
-    titanSessionChanged: () => {
-      if (!recovered) {
-        return
-      }
-
-      background({
-        name: 'automatic inscribe session change',
-        run: automaticInscribe.reconcile,
-      })
-    },
+    titanSessionChanged,
     beginTools: ({ task }) => {
       const revision = loadTitan({ titanId }).state.cards[task]?.toolsRevision
 
@@ -1970,13 +1973,7 @@ export function createHost({
         releaseCompact({ card: TITAN_CARD })
       }
 
-      await automaticInscribe.reconcile()
-
-      if (closing()) {
-        return
-      }
-
-      state = loadTitan({ titanId }).state
+      titanSessionChanged()
 
       for (const card of Object.values(state.cards)) {
         const application = toolApplications.get(card.id)
@@ -2146,6 +2143,7 @@ export function createHost({
           { ref: false },
         ),
       ])
+      await children.close()
     },
   }
 
