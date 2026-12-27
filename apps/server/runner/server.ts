@@ -32,14 +32,14 @@ export async function serveRunner({
   token,
   version,
   aloneMs,
-  left,
+  withoutOthrys,
 }: {
   providers: Record<ProviderId, Pick<Provider, 'open'>>
   port: number
   token: string
   version: string
   aloneMs: number
-  left(): void
+  withoutOthrys(): void
 }) {
   let othrys: Link | undefined
   const send = ({ frame }: { frame: FromRunner | Greeting | LogFrame }) => othrys?.send({ frame })
@@ -51,7 +51,7 @@ export async function serveRunner({
 
   const waitForOthrys = () => {
     alone = setTimeout(
-      left,
+      withoutOthrys,
       aloneMs,
     )
   }
