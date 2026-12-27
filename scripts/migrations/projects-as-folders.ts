@@ -1,5 +1,6 @@
 import { claimServer } from '#app/server-state.ts'
 import { othrysHome } from '#store/paths.ts'
+import { backUpOldFormat } from '#store/format-backup.ts'
 import { copyIntoNewLayout, removeOldLayout, switchHomeFormat, verifyNewLayout } from '#store/layout-migration.ts'
 
 const home = othrysHome()
@@ -9,6 +10,10 @@ try {
   if (process.argv[2] === 'cleanup') {
     console.log(`removed the old folders of ${removeOldLayout({ home })} tasks`)
   } else {
+    for (const file of backUpOldFormat({ home })?.skipped ?? []) {
+      console.warn(`not in the backup: ${file}`)
+    }
+
     const manifest = copyIntoNewLayout({ home })
     const problems = verifyNewLayout({ home })
 

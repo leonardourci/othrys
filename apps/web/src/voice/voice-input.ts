@@ -80,16 +80,21 @@ async function startRecording(): Promise<MediaRecorder> {
   }
 }
 
+export type VoiceSurface = 'message' | 'comment' | 'selection'
+
 const logDictation = ({
+  surface,
   name,
   since,
   status,
 }: {
+  surface: VoiceSurface
   name: 'open' | 'text'
   since: number
   status?: VoicePhase
 }) => log({
   operation: 'page.dictation',
+  surface,
   name,
   status,
   connection: connectionKind(),
@@ -97,10 +102,12 @@ const logDictation = ({
 })
 
 export function useVoiceInput<Saved>({
+  surface,
   save,
   deliver,
   notify,
 }: {
+  surface: VoiceSurface
   save(): Saved
   deliver({
     text,
@@ -215,6 +222,7 @@ export function useVoiceInput<Saved>({
         }
 
         logDictation({
+          surface,
           name: 'text',
           since,
         })
@@ -255,7 +263,10 @@ export function useVoiceInput<Saved>({
         }
       }
     },
-    [move],
+    [
+      move,
+      surface,
+    ],
   )
 
   const stop = useCallback(
@@ -345,6 +356,7 @@ export function useVoiceInput<Saved>({
         if (id === attempt.current) {
           const problem = microphoneFailure({ error })
           logDictation({
+            surface,
             name: 'open',
             since,
             status: problem,
@@ -382,6 +394,7 @@ export function useVoiceInput<Saved>({
       }
 
       logDictation({
+        surface,
         name: 'open',
         since,
       })
@@ -392,6 +405,7 @@ export function useVoiceInput<Saved>({
       letGo,
       move,
       release,
+      surface,
       transcribeClip,
     ],
   )

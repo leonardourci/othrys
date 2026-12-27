@@ -160,6 +160,36 @@ function FailureNote({
   )
 }
 
+function discardWhenReleasedOutside({
+  button,
+  discard,
+}: {
+  button: Element
+  discard(): void
+}) {
+  const {
+    left,
+    right,
+    top,
+    bottom,
+  } = button.getBoundingClientRect()
+
+  window.addEventListener(
+    'pointerup',
+    ({
+      clientX,
+      clientY,
+    }) => {
+      const inside = clientX >= left && clientX <= right && clientY >= top && clientY <= bottom
+
+      if (!inside) {
+        discard()
+      }
+    },
+    { once: true },
+  )
+}
+
 export function VoiceControl({
   voice,
   label = 'Dictate',
@@ -176,6 +206,7 @@ export function VoiceControl({
   const readOnly = useContext(ReadOnlyFields)
   const anchor = useRef<HTMLSpanElement>(null)
   const panel = useRef<HTMLDivElement>(null)
+  const startedOnPress = useRef(false)
   const { phase } = voice
   const progress = voice.progress
   const percentage = progress?.total ? progress.downloaded / progress.total * 100 : 0
@@ -268,6 +299,15 @@ export function VoiceControl({
   }
 
   const failed = isVoiceError({ phase })
+
+  const start = () => {
+    if (failed) {
+      voice.discard()
+    }
+
+    voice.toggle()
+  }
+
   const title = noticeOpen ? undefined : `${label} · ${VOICE_SHORTCUT_LABEL}`
 
   return (
@@ -283,13 +323,24 @@ export function VoiceControl({
         disabled={readOnly}
         aria-label={label}
         title={title}
-        onPointerDown={event => event.preventDefault()}
-        onClick={() => {
-          if (failed) {
-            voice.discard()
-          }
+        onPointerDown={event => {
+          event.preventDefault()
+          startedOnPress.current = event.pointerType === 'mouse' && event.button === 0 && !readOnly
 
-          voice.toggle()
+          if (startedOnPress.current) {
+            discardWhenReleasedOutside({
+              button: event.currentTarget,
+              discard: voice.discard,
+            })
+            start()
+          }
+        }}
+        onClick={event => {
+          const fromKeyboard = event.detail === 0
+
+          if (fromKeyboard || !startedOnPress.current) {
+            start()
+          }
         }}
       >
         {microphone}
