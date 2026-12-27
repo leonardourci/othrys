@@ -910,6 +910,7 @@ export function codexProvider({
 }: { spawnCodex?: SpawnCodex }): Provider {
   return {
     compact: true,
+    oneProcess: true,
     async models({
       cwd,
       env,

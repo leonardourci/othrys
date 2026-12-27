@@ -293,6 +293,7 @@ export async function titanFastReaches({
 
 export interface Provider {
   compact?: true
+  oneProcess?: true
   // KEEP: The provider catalog is independent of folder settings.
   models({
     cwd,

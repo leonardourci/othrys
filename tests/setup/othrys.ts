@@ -516,6 +516,7 @@ export async function startOthrys({
       restored?: { id: string }
     } = {}) => {
       await close({ restarting: true })
+      await codex.stopped()
       await closeNativeHomes()
       forgetFinishedTitans()
       await whileStopped?.()

@@ -5,6 +5,7 @@ import { EventEmitter } from 'node:events'
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
+import { setTimeout as delay } from 'node:timers/promises'
 import { PassThrough } from 'node:stream'
 import type { ModelInfo, Options, SDKControlGetContextUsageResponse, SDKMessage, SDKUserMessage, SDKRateLimitInfo } from '@anthropic-ai/claude-agent-sdk'
 import { transcriptPath, type QueryFn } from '#agents/claude.ts'
@@ -24,6 +25,7 @@ const recording = <T>({ name }: { name: string }) => JSON.parse(readFileSync(
 
 const LOWERED_CLAUDE_WINDOW = 400_000
 const MAX_STOP_BLOCKS = 8
+const CODEX_END_MS = 100
 const claudeRecording = recording<{
   models: ModelInfo[]
   context: Pick<SDKControlGetContextUsageResponse, 'model' | 'rawMaxTokens'>
@@ -953,6 +955,10 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
     }
   }
 
+  // As the real Codex, a conversation belongs to one process until that process ended, which takes it a moment.
+  const writers = new Map<string, object>()
+  const ending = new Set<Promise<void>>()
+
   const spawnCodex: SpawnCodex = ({
     cwd,
     env,
@@ -1016,11 +1022,22 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
         }
 
         stdout.end()
-        setImmediate(() => child.emit(
-          'exit',
-          code,
-          signal,
-        ))
+
+        const end = async () => {
+          await delay(CODEX_END_MS)
+
+          if (writers.get(session.id) === session) {
+            writers.delete(session.id)
+          }
+
+          child.emit(
+            'exit',
+            code,
+            signal,
+          )
+        }
+
+        ending.add(end())
       }
     }
 
@@ -1183,6 +1200,20 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
           return
         }
 
+        if (message.method === 'thread/resume' && writers.has(String(params.threadId))) {
+          send({
+            message: {
+              id: message.id,
+              error: {
+                code: -32600,
+                message: `thread ${String(params.threadId)} already has an active writer`,
+              },
+            },
+          })
+
+          return
+        }
+
         if (message.method === 'thread/start' || message.method === 'thread/resume') {
           session.model = typeof params.model === 'string' ? params.model : undefined
           session.security = {
@@ -1202,6 +1233,10 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
             session.id = randomUUID()
           }
 
+          writers.set(
+            session.id,
+            session,
+          )
           transcript = join(
             env.CODEX_HOME ?? process.env.CODEX_HOME!,
             'sessions',
@@ -1580,6 +1615,8 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
     reuseNextSession: ({ id }: { id: string }) => {
       reusedSession = id
     },
+    // A starting Othrys waits like this for the agents the last one left.
+    stopped: () => Promise.all(ending),
     plan: turns.plan,
     reply,
     // The context the recorded turn reports.
