@@ -242,6 +242,13 @@ jobs:
           ARCHITECTURE: ${{ matrix.architecture }}
           OTHRYS_DESKTOP_VERSION: ${{ needs.check.outputs.version }}
         run: pnpm shell:desktop "$ARCHITECTURE"
+      - name: Install the package and start the server of its app
+        timeout-minutes: 5
+        env:
+          ARCHITECTURE: ${{ matrix.architecture }}
+        run: |
+          sudo apt-get install -y "./apps/desktop/build/Othrys-linux-$ARCHITECTURE.deb"
+          pnpm shell:check-server /opt/othrys/Othrys /opt/othrys/resources/app/server
       - uses: actions/upload-artifact@v4
         with:
           name: linux-${{ matrix.architecture }}
