@@ -4,7 +4,6 @@ import { join, resolve } from 'node:path'
 import { homeVersion, migrateOldLayout, NEW_LAYOUT_FORMAT, syncTree } from './layout-migration.ts'
 import { privateDir, replaceFile, syncDirectory } from './storage.ts'
 
-// What a home holds besides its data: repository copies, downloads, logs and the files of a running server.
 export const NOT_DATA_NAMES = new Set([
   'copies',
   'worktrees',
@@ -50,6 +49,24 @@ const isOldFormat = ({ home }: { home: string }) => (homeVersion({ home }) ?? 1)
 const holdsData = ({ name }: { name: string }) => !NOT_DATA_NAMES.has(name)
   && !NOT_DATA_PREFIXES.some(prefix => name.startsWith(prefix))
 
+function cloneWithSystemCopy({
+  from,
+  to,
+}: {
+  from: string
+  to: string
+}): void {
+  execFileSync(
+    '/bin/cp',
+    [
+      '-cRp',
+      from,
+      to,
+    ],
+    { stdio: 'pipe' },
+  )
+}
+
 function copyEntry({
   from,
   to,
@@ -57,17 +74,11 @@ function copyEntry({
   from: string
   to: string
 }): void {
-  // Node's clone flag copies every byte on macOS, so the system's cp makes the clone there.
   if (process.platform === 'darwin') {
-    execFileSync(
-      '/bin/cp',
-      [
-        '-cRp',
-        from,
-        to,
-      ],
-      { stdio: 'pipe' },
-    )
+    cloneWithSystemCopy({
+      from,
+      to,
+    })
 
     return
   }
@@ -114,7 +125,6 @@ function dropSearchIndexes({ home }: { home: string }): void {
   }
 }
 
-// Returns whether it saved a copy; one that is there already stays as it is.
 export function backUpOldFormat({ home }: { home: string }): boolean {
   const backup = backupPath({ home })
 
@@ -189,8 +199,6 @@ export function backUpOldFormat({ home }: { home: string }): boolean {
   return true
 }
 
-// Returns why there is no copy when one could not be saved. The start goes on then: the migration deletes nothing,
-// and a server that stops here leaves the owner without the page that could say why.
 export function upgradeOldFormat({ home }: { home: string }): { backupError?: Error } {
   let saved = false
   let backupError: Error | undefined
@@ -204,16 +212,20 @@ export function upgradeOldFormat({ home }: { home: string }): { backupError?: Er
   try {
     migrateOldLayout({ home })
   } catch (error) {
-    // The home is as it was and may be used with the old version for long, so the next try needs a newer copy.
-    if (saved && isOldFormat({ home })) {
+    const stillFormat1 = isOldFormat({ home })
+
+    if (saved && stillFormat1) {
       rmSync(
         backupPath({ home }),
-        { recursive: true },
+        {
+          recursive: true,
+          force: true,
+        },
       )
     }
 
     throw error
   }
 
-  return { ...(backupError ? { backupError } : {}) }
+  return backupError ? { backupError } : {}
 }

@@ -56,7 +56,6 @@ const write = ({
   )
 }
 
-// Puts the stopped home back to format 1, with a setting that the next start rewrites.
 function makeOld({ home }: { home: string }) {
   const settings = JSON.parse(read({
     home,
