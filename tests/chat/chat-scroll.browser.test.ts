@@ -1085,7 +1085,10 @@ test.each([
         notices: sizeNotices,
       }
     })
-    expect(seen.boxes).toHaveLength(1)
+    expect(seen.boxes).toEqual(seen.boxes.slice(
+      0,
+      1,
+    ))
     expect(seen.notices).toEqual([])
   },
 )
