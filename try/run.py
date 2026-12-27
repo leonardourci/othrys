@@ -112,11 +112,15 @@ DRIVER = 'cua-driver' if LINUX else '/Applications/CuaDriver.app/Contents/MacOS/
 SOCKET = '/tmp/cua-try.sock'
 apps = open_apps()
 note('front', front())
-if LINUX: daemon = subprocess.Popen([DRIVER, 'serve', '--socket', SOCKET, '--grant', 'existing-profile'], stdout=open(OUT / 'serve.log', 'w'), stderr=subprocess.STDOUT)
-else: sh(['open', '-n', '-g', '/Applications/CuaDriver.app', '--args', 'serve', '--socket', SOCKET, '--grant', 'existing-profile', '--no-automation-prompts'])
-for _ in range(40):
-    if 'daemon is running' in sh([DRIVER, 'status', '--socket', SOCKET])[1]: break
-    time.sleep(.5)
+daemon = None
+def serve():
+    global daemon
+    if LINUX: daemon = subprocess.Popen([DRIVER, 'serve', '--socket', SOCKET, '--grant', 'existing-profile'], stdout=open(OUT / 'serve.log', 'a'), stderr=subprocess.STDOUT)
+    else: sh(['open', '-n', '-g', '/Applications/CuaDriver.app', '--args', 'serve', '--socket', SOCKET, '--grant', 'existing-profile', '--no-automation-prompts'])
+    for _ in range(40):
+        if 'daemon is running' in sh([DRIVER, 'status', '--socket', SOCKET])[1]: break
+        time.sleep(.5)
+serve()
 
 @attempt('cua: status')
 def _():
@@ -227,23 +231,6 @@ def stop_test(begin, stop):
     time.sleep(3)
     return {'letters at the stop': had, 'letters 3 s later': seen['long'], 'stop command ms': round((told - at) * 1000), 'last letter ms after the stop began': round((seen['long_at'] - at) * 1000), 'would have been': 200}
 
-@attempt('cua: stop in the middle')
-def _():
-    target = window('Try form'); elements, _t = read(target)
-    steps = [{'tool': 'type_text', 'args': {**target, 'text': 'abcde', 'delivery_mode': 'foreground'}} for _ in range(40)]
-    other = Mcp([DRIVER, 'mcp', '--socket', SOCKET])
-    said = {}
-    def begin():
-        s = other.ask('tools/call', {'name': 'get_window_state', 'arguments': {**target, 'tree_format': 'elements', 'include_screenshot': False, 'session': 'long'}}).get('structuredContent', {})
-        tok = find(s['elements'], 'Long text', FIELD)
-        other.ask('tools/call', {'name': 'click', 'arguments': {**target, 'element_token': tok, 'delivery_mode': 'foreground', 'session': 'long'}})
-        said['batch'] = json.dumps(other.ask('tools/call', {'name': 'run_steps', 'arguments': {**target, 'steps': steps, 'delay_ms': 100, 'session': 'long'}}))[:700]
-    r = stop_test(begin, lambda: said.update(revoke=sh([DRIVER, 'revoke', '--session', 'long', '--socket', SOCKET])[1][:300]))
-    note('stopped', json.dumps(r)); r['timeline'] = seen.get('times', [])[-12:]
-    r['next action'] = json.dumps(other.ask('tools/call', {'name': 'type_text', 'arguments': {**target, 'text': 'x', 'session': 'long'}}))[:400]
-    other.p.kill()
-    return {**r, **said}
-
 @attempt('cua: a picture each second')
 def _():
     out = {}
@@ -260,6 +247,34 @@ def _():
 @attempt('cua: memory')
 def _(): return [l.strip()[:120] for l in sh(['ps', '-axo', 'rss,pcpu,args'])[1].splitlines() if 'cua-driver' in l and 'ps -axo' not in l]
 
+def stop_with(name, stop, delay=100):
+    @attempt(f'cua: stop in the middle, {name}')
+    def _():
+        seen['times'] = []; target = window('Try form'); other, said = Mcp([DRIVER, 'mcp', '--socket', SOCKET]), {}
+        def begin():
+            try:
+                s = other.ask('tools/call', {'name': 'get_window_state', 'arguments': {**target, 'tree_format': 'elements', 'include_screenshot': False, 'session': 'long'}}).get('structuredContent', {})
+                other.ask('tools/call', {'name': 'click', 'arguments': {**target, 'element_token': find(s['elements'], 'Long text', FIELD), 'delivery_mode': 'foreground', 'session': 'long'}})
+                steps = [{'tool': 'type_text', 'args': {**target, 'text': 'abcde', 'delivery_mode': 'foreground'}} for _ in range(40)]
+                done = other.ask('tools/call', {'name': 'run_steps', 'arguments': {**target, 'steps': steps, 'delay_ms': delay, 'session': 'long'}}, 12)
+                text = '\n'.join(c.get('text', '') for c in done.get('content', [])); said['batch said'] = [l for l in text.splitlines() if ' ok' not in l][:4]
+            except Exception as e: said['batch said'] = f'{type(e).__name__} {e}'
+        r = stop_test(begin, lambda: said.update({'stop said': stop(other)}))
+        time.sleep(1); r['letters at the end'] = seen['long']; r['seconds of each fifth letter'] = [round(at, 1) for at, _n in seen['times'][::5]][:24]
+        try: r['next action'] = json.dumps(other.ask('tools/call', {'name': 'type_text', 'arguments': {**target, 'text': 'x', 'delivery_mode': 'foreground', 'session': 'long'}}, 8))[:260]
+        except Exception as e: r['next action'] = f'{type(e).__name__} {e}'
+        other.p.kill(); return {**r, **said}
+
+stop_with('revoke the session', lambda other: sh([DRIVER, 'revoke', '--session', 'long', '--socket', SOCKET])[1][:200])
+stop_with('close the connection', lambda other: other.p.kill() or 'connection closed')
+stop_with('revoke everything', lambda other: sh([DRIVER, 'revoke', '--all', '--socket', SOCKET])[1][:200])
+def restart():
+    if LINUX: daemon.kill()
+    else: sh(['killall', '-9', 'cua-driver'])
+    time.sleep(1); serve()
+restart()
+stop_with('end the helper itself', lambda other: (daemon.kill() if LINUX else sh(['killall', '-9', 'cua-driver'])) or 'helper ended')
+serve()
 results['cua: steps'] = mcp.steps
 mcp.p.kill()
 if LINUX: daemon.kill()
@@ -325,7 +340,7 @@ def _():
 @attempt('agent-desktop: a picture each second')
 def _():
     out = {'ms': [], 'kB': []}; ad('focus-window', '--app', CHROME)
-    for i in range(5): out['ms'].append((ad('screenshot', str(OUT / 'ad-shot.png'), '--app', CHROME), ad_steps[-1]['ms'])[1]); out['kB'].append(round((OUT / 'ad-shot.png').stat().st_size if (OUT / 'ad-shot.png').exists() else -1024 / 1024)); time.sleep(.5)
+    for i in range(5): out['ms'].append((ad('screenshot', str(OUT / 'ad-shot.png'), '--app', CHROME), ad_steps[-1]['ms'])[1]); out['kB'].append(round(((OUT / 'ad-shot.png').stat().st_size if (OUT / 'ad-shot.png').exists() else 0) / 1024)); time.sleep(.5)
     return out
 
 results['agent-desktop: steps'] = ad_steps
