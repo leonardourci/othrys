@@ -43,7 +43,7 @@ const VIEWS = [
 
 type View = 'visual' | 'json'
 
-export function documentOf({ text }: { text: string }): ConfigurationDocument | undefined {
+function documentOf({ text }: { text: string }): ConfigurationDocument | undefined {
   try {
     return recordOf({ value: JSON.parse(text) })
   } catch {

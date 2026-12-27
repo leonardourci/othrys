@@ -13,13 +13,13 @@ const UNKNOWN_COMMAND = /Unknown command|USAGE/
 // npm 12 refuses a package from a URL without it; older versions ignore it.
 const FROM_URL = '--allow-remote=root'
 
-export interface Program {
+interface Program {
   command: string
   args: string[]
   timeout: number
 }
 
-export interface Answer {
+interface Answer {
   value?: unknown
   tooOld: boolean
 }
