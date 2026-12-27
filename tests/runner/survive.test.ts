@@ -10,6 +10,7 @@ import { loadTitan } from '#store/store.ts'
 import { withWriter } from '#store/writer.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { titanEvent } from '#titan/titan.ts'
+import { decideSessionFacts } from '#workers/session-facts.ts'
 import { CLI, othrys as sendCommand, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { alive, forgetHeard, gone, health, heard, heardWith, inHome, letGo, startWithRunnerAgents } from '../setup/runner-agents.ts'
 import { editSettings } from '../setup/settings-file.ts'
@@ -262,6 +263,62 @@ test(
     expect(resumed.input).toContain('An Othrys server restart cut your last turn')
     expect(await alive({ pid: agent.pid })).toBe(false)
     expect(heardWith({ text: 'server restart cut your last turn' }).filter(({ thread }) => thread === agent.thread)).toHaveLength(1)
+  },
+)
+
+test(
+  'an agent that an older Othrys ended, with its turn, leaves no failed turn behind, and the next message starts a new one',
+  async () => {
+    const titan = await othrys.titan()
+    const agent = await tell({
+      titan,
+      text: 'Work until an older Othrys starts [hold:older]',
+    })
+    await othrys.restart({
+      // KEEP: What an Othrys without a runner leaves: it stops the agent and finishes the turn itself.
+      whileStopped: async () => {
+        process.kill(
+          agent.pid,
+          'SIGKILL',
+        )
+        await gone({ pid: agent.pid })
+        await withWriter({
+          titanId: titan.id,
+          fn: ({ writer }) => {
+            const card = writer.state.cards[TITAN_CARD]!
+            applyDecision({
+              writer,
+              decision: decideSessionFacts({
+                state: writer.state,
+                session: writer.state.sessions![`codex:${agent.thread}`],
+                task: card,
+                fields: {
+                  agent: card.agent!,
+                  activity: 'finished',
+                },
+                meta: {
+                  actor: 'othrys',
+                  at: new Date().toISOString(),
+                },
+              }),
+            })
+          },
+        })
+      },
+      restored: { id: titan.id },
+    })
+    const next = await tell({
+      titan,
+      text: 'Back in the new version',
+    })
+    expect(next.thread).toBe(agent.thread)
+    await finished({ titan })
+    expect(endsSaved({ titan })).toHaveLength(1)
+    expect(loadTitan({ titanId: titan.id }).state.titanMessages?.map(message => message.text)).toEqual([
+      'Work until an older Othrys starts [hold:older]',
+      'Back in the new version',
+    ])
+    expect(heard().filter(({ thread }) => thread === agent.thread)).toHaveLength(2)
   },
 )
 
