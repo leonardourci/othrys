@@ -83,7 +83,7 @@ interface TurnPlan {
   compacting?: boolean
   // Compacts to this many tokens: Claude (with compacting) then ends the turn as /compact does once released or stopped; Codex compacts just before the turn ends.
   compactTo?: number
-  // Claude Code measures the session against this window from this turn on, as after a model switch.
+  // The agent reports this context window from this turn on.
   window?: number
   background?: string[]
   folds?: boolean
@@ -109,7 +109,7 @@ interface Plan extends TurnPlan {
   release(): void
 }
 
-function plans() {
+export function plans() {
   const waiting: Plan[] = []
 
   return {
@@ -183,6 +183,7 @@ function assistantRecord() {
 }
 
 export function fakeClaude() {
+  const windows = new Map<string, number>()
   const sessions: AgentSession[] = []
   const turns = plans()
   const recordedReply = claudeRecording.turn.flatMap(m => m.type === 'assistant'
@@ -296,7 +297,7 @@ export function fakeClaude() {
       })}\n`,
     )
 
-    let contextWindow = claudeRecording.context.rawMaxTokens
+    let contextWindow = windows.get(id) ?? claudeRecording.context.rawMaxTokens
     const settings = options.settings
     const configuredCompactWindow = typeof settings === 'object' ? settings.autoCompactWindow : undefined
     let hasReplySinceCompaction = session.resumed
@@ -491,6 +492,10 @@ export function fakeClaude() {
 
         if (plan?.window !== undefined) {
           contextWindow = plan.window
+          windows.set(
+            id,
+            contextWindow,
+          )
         }
 
         if (plan?.background) {
@@ -1016,6 +1021,7 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
     const stderr = new PassThrough()
     const requests = createInterface({ input: stdin })
     let exited = false
+    let contextWindow = recordedUsageParams.tokenUsage.modelContextWindow
     let activeReplay: {
       id: string
       cancelled: boolean
@@ -1147,6 +1153,7 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
             ...recordedUsageParams,
             tokenUsage: {
               ...recordedUsageParams.tokenUsage,
+              modelContextWindow: contextWindow,
               last: {
                 ...recordedUsageParams.tokenUsage.last,
                 totalTokens: tokens,
@@ -1559,15 +1566,30 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
         }
 
         const answer = plan?.reply ?? reply
+
+        if (plan?.window !== undefined) {
+          contextWindow = plan.window
+        }
+
         let sentText = false
 
         for (const recordedNotification of found.notifications) {
           const recordedParams = recordedNotification.params as Message
-          const notificationParams = recordedNotification.method === 'account/rateLimits/updated' && plan?.rateLimits
+          let notificationParams = recordedNotification.method === 'account/rateLimits/updated' && plan?.rateLimits
             ? {
               ...recordedParams,
               rateLimits: plan.rateLimits,
             } : recordedParams
+
+          if (recordedNotification.method === 'thread/tokenUsage/updated') {
+            notificationParams = {
+              ...notificationParams,
+              tokenUsage: {
+                ...notificationParams.tokenUsage as Message,
+                modelContextWindow: contextWindow,
+              },
+            }
+          }
 
           const notificationItem = notificationParams.item as Message | undefined
           const notification: Message = notificationItem?.type === 'agentMessage' ? {
