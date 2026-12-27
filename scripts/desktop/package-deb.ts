@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile, chmod } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile, chmod, rename } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 
 const PACKAGE_TIMEOUT_MS = 120_000
@@ -27,9 +27,18 @@ export async function packageDeb({
     throw new Error('Debian packages require a release or canary version')
   }
 
-  const staging = await mkdtemp(resolve('apps/desktop/build/deb-'))
+  const workspace = await mkdtemp(resolve('apps/desktop/build/deb-'))
+  const staging = join(
+    workspace,
+    'root',
+  )
+  const stagedArtifact = join(
+    workspace,
+    'Othrys.deb',
+  )
 
   try {
+    await mkdir(staging)
     const app = join(
       staging,
       'opt/othrys',
@@ -162,21 +171,27 @@ Terminal=false
       'dpkg-deb',
       [
         '--root-owner-group',
+        '-Zzstd',
+        '-z6',
         '--build',
         staging,
-        artifact,
+        stagedArtifact,
       ],
       {
         stdio: 'inherit',
         timeout: PACKAGE_TIMEOUT_MS,
       },
     )
+    await rename(
+      stagedArtifact,
+      artifact,
+    )
     console.log(artifact)
 
     return artifact
   } finally {
     await rm(
-      staging,
+      workspace,
       {
         recursive: true,
         force: true,
