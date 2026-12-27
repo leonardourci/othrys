@@ -12,6 +12,7 @@ import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import androidx.activity.OnBackPressedCallback;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
@@ -94,7 +95,7 @@ public class MainActivity extends BridgeActivity {
                     return false;
                 }
                 if (request.isForMainFrame() && request.isRedirect()) {
-                    showConnection(true);
+                    showConnection("redirect");
                 } else if (request.isForMainFrame() && isWeb(destination)) {
                     openInBrowser(destination);
                 }
@@ -104,7 +105,7 @@ public class MainActivity extends BridgeActivity {
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 if (request.isForMainFrame() && !isLocal(request.getUrl())) {
-                    showConnection(true);
+                    showConnection(problem(error.getErrorCode()));
                 }
             }
 
@@ -112,14 +113,17 @@ public class MainActivity extends BridgeActivity {
             public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
                 handler.cancel();
                 if (error.getUrl().equals(pageLoading)) {
-                    showConnection(true);
+                    showConnection("certificate");
                 }
             }
 
             @Override
             public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
-                if (request.isForMainFrame() && response.getStatusCode() >= 500 && !isLocal(request.getUrl())) {
-                    showConnection(true);
+                if (!request.isForMainFrame() || isLocal(request.getUrl())) return;
+                if (response.getStatusCode() >= 500) {
+                    showConnection("stopped");
+                } else if (response.getStatusCode() == 403 && request.getUrl().toString().equals(server)) {
+                    showConnection("refused");
                 }
             }
         });
@@ -132,19 +136,19 @@ public class MainActivity extends BridgeActivity {
                 }
                 String current = webView.getUrl();
                 if (current == null) {
-                    showConnection(false);
+                    showConnection(null);
                 } else if (isLocal(Uri.parse(current))) {
                     finish();
                 } else {
                     webView.evaluateJavascript(CLOSE_OPEN_CARD, closed -> {
-                        if (!"true".equals(closed)) showConnection(false);
+                        if (!"true".equals(closed)) showConnection(null);
                     });
                 }
             }
         });
         if (!validServer(server)) {
             server = null;
-            showConnection(false);
+            showConnection(null);
         } else {
             connect(webView);
         }
@@ -288,12 +292,27 @@ public class MainActivity extends BridgeActivity {
         return "https".equals(address.getScheme()) ? 443 : 80;
     }
 
-    private void showConnection(boolean offline) {
+    private String problem(int errorCode) {
+        switch (errorCode) {
+            case WebViewClient.ERROR_HOST_LOOKUP:
+                return "name";
+            case WebViewClient.ERROR_CONNECT:
+            case WebViewClient.ERROR_IO:
+            case WebViewClient.ERROR_TIMEOUT:
+                return "silent";
+            case WebViewClient.ERROR_FAILED_SSL_HANDSHAKE:
+                return "certificate";
+            default:
+                return "other";
+        }
+    }
+
+    private void showConnection(String problem) {
         checkUpdateOnPageFinished = false;
         appUpdate.clearCheck();
         Uri.Builder page = Uri.parse(LOCAL_ORIGIN + "/index.html").buildUpon();
         if (server != null) page.appendQueryParameter("server", server);
-        if (offline) page.appendQueryParameter("offline", "1");
+        if (problem != null) page.appendQueryParameter("offline", "1").appendQueryParameter("problem", problem);
         bridge.getWebView().loadUrl(page.build().toString());
     }
 

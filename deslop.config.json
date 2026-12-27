@@ -140,6 +140,28 @@
       "ciRequired": true
     },
     {
+      "name": "phone app",
+      "match": [
+        "apps/mobile/**",
+        "scripts/mobile/**"
+      ],
+      "commands": [
+        "format"
+      ],
+      "checks": [
+        "Lint, build and tests",
+        "Android app"
+      ],
+      "instructions": [
+        "project",
+        "follow-conventions",
+        "review-code",
+        "audit-tests",
+        "kill-ai-slop"
+      ],
+      "ciRequired": true
+    },
+    {
       "name": "UI",
       "match": [
         "apps/web/**"

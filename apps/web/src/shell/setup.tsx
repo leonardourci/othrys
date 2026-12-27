@@ -83,8 +83,7 @@ export function DesktopSetup({
           </div>
         ))}
         <RichText
-          text={'Tailscale is optional. To use Othrys from your phone or another computer, '
-            + 'ask Titan to run /othrys-set-up-remote-access.'}
+          text="Tailscale is optional. To use Othrys from your phone or another computer, open Settings › Access."
         />
         <RichText text="If the desktop app installed your command, add `~/.local/bin` to your shell’s PATH." />
         <Button onClick={close}>Open Othrys</Button>
