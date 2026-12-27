@@ -59,11 +59,15 @@ function titanQueueView({
     ...card?.compaction?.inputs.map(input => input.id) ?? [],
     ...waiting.map(message => message.id),
   ])
-  const automatic = new Set(state.historyMilestones?.filter(pass => pass.kind === 'inscribe'
+  const passParents = new Set(state.historyMilestones?.filter(pass => pass.kind === 'inscribe'
     && automaticInscribeInput({ id: pass.id })).map(pass => pass.parent))
   const operations = card?.compaction?.operations ?? []
-  const compactOperations = operations.filter(operation => !automatic.has(operation.id)
-    && automaticCompactionPass({ id: operation.id }) === undefined)
+  const compactOperations = operations.filter(operation => {
+    const nativeWithPass = operation.trigger === 'auto' && passParents.has(operation.id)
+    const requestedForPass = automaticCompactionPass({ id: operation.id }) !== undefined
+
+    return !nativeWithPass && !requestedForPass
+  })
   // Only the newest result shows; a new attempt replaces the last one.
   const shownUpgrades = upgrades.filter(operation => operation.state !== 'queued')
     .sort((
