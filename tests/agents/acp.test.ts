@@ -1,4 +1,4 @@
-// Runs for: apps/server/agents, apps/server/runner, apps/server/accounts, apps/server/workers, apps/server/settings
+// Runs for: apps/server/agents, apps/server/runner, apps/server/accounts, apps/server/workers, apps/server/settings, apps/server/memory, apps/server/titan
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -548,9 +548,12 @@ test(
   },
 )
 
-test(
-  'an ACP Titan receives its board, memory and first conversation context, including after runner takeover',
-  async () => {
+test.each([
+  { bare: false },
+  { bare: true },
+])(
+  'an ACP Titan receives scoped memory after takeover and native session loss (no session loading: $bare)',
+  async ({ bare }) => {
     const saved = savedSettings()
     onTestFinished(() => editSettings({
       change: ({ document }) => Object.assign(
@@ -560,6 +563,7 @@ test(
     }))
     editSettings({
       change: ({ document }) => {
+        document.global.agents = { acp: definition({ flags: bare ? ['--bare'] : [] }) }
         document.dispatch.main = 'agent:acp'
         document.dispatch.default = [
           {
@@ -582,6 +586,7 @@ test(
     )
     await othrys.restart()
     const titan = await othrys.titan()
+    const hold = `titan-acp-${titan.id}`
     await titan.owner({
       args: [
         'task',
@@ -597,22 +602,22 @@ test(
       args: [
         'send',
         '--text',
-        'Titan through ACP [hold:titan-acp]',
+        `Titan through ACP [hold:${hold}]`,
       ],
     })
     const first = await until({
       what: 'the ACP Titan to hear its first input',
-      check: () => heard().find(row => row.text?.endsWith('Titan through ACP [hold:titan-acp]')),
+      check: () => heard().find(row => row.text?.endsWith(`Titan through ACP [hold:${hold}]`)),
     })
     expect(first.text).toContain('<othrys-digest')
     expect(first.text).toContain('Open cards: 1 not started')
-    expect(first.text).toContain(`Memory file ${ownerMemory} holds saved memory`)
+    expect(first.text).toContain(`Memory file ${ownerMemory}:\n# Owner\n\n- A synthetic memory: blue birds.`)
     expect(first.text).toContain('Conversation context:')
     await othrys.restart({ restored: { id: titan.id } })
     writeFileSync(
       join(
         process.env.OTHRYS_HOME!,
-        'titan-acp',
+        hold,
       ),
       '',
     )
@@ -635,27 +640,87 @@ test(
         'Another synthetic board task',
       ],
     })
+    const takeover = `After ACP takeover ${titan.id}`
     await titan.owner({
       args: [
         'send',
         '--text',
-        'After ACP takeover',
+        takeover,
       ],
     })
     const next = await until({
       what: 'the ACP Titan to hear the next input',
-      check: () => heard().find(row => row.text?.endsWith('After ACP takeover')),
+      check: () => heard().find(row => row.text?.endsWith(takeover)),
     })
     expect(next.pid).toBe(first.pid)
     expect(next.sessionId).toBe(first.sessionId)
     expect(next.text).toContain('<othrys-digest')
     expect(next.text).toContain('Open cards: 2 not started')
-    expect(next.text).toContain(`Memory file ${ownerMemory} changed; reread it before relying on memory.`)
+    expect(next.text).toContain(`Memory file ${ownerMemory} changed:`)
+    expect(next.text).toContain('Removed from # Owner: - A synthetic memory: blue birds.')
+    expect(next.text).toContain('Added under # Owner: - A synthetic memory: green birds.')
     const page = await titan.page()
     expect(JSON.stringify(await page.send({
       name: 'agents',
       args: [],
     }))).toContain('Messages wait for the turn to finish')
+    page.close()
+    await until({
+      what: 'the ACP Titan to finish before losing its native process',
+      check: () => loadTitan({ titanId: titan.id }).state.cards.$titan?.sessionActivity === 'finished',
+    })
+    const { runners: [runner] } = await health({ othrys })
+    await othrys.restart({
+      whileStopped: async () => {
+        process.kill(
+          runner!.pid,
+          'SIGKILL',
+        )
+        await gone({ pid: runner!.pid })
+      },
+      restored: { id: titan.id },
+    })
+    const afterLoss = `Use the same memory after ACP process loss ${titan.id}`
+    await titan.owner({
+      args: [
+        'send',
+        '--text',
+        afterLoss,
+      ],
+    })
+    const restored = await until({
+      what: 'the ACP Titan to receive its first input after native process loss',
+      check: () => heard().find(row => row.text?.endsWith(afterLoss)),
+    })
+    expect(restored.pid).not.toBe(first.pid)
+
+    if (bare) {
+      expect(restored.sessionId).not.toBe(first.sessionId)
+      expect(restored.text).toContain(`Memory file ${ownerMemory}:\n# Owner\n\n- A synthetic memory: green birds.`)
+      expect(restored.text?.split('A synthetic memory: green birds.')).toHaveLength(2)
+      expect(restored.text).not.toContain('A synthetic memory: blue birds.')
+    } else {
+      expect(restored.sessionId).toBe(first.sessionId)
+      expect(restored.text).not.toContain('A synthetic memory: green birds.')
+    }
+
+    await until({
+      what: 'the ACP Titan recovered turn to finish',
+      check: () => loadTitan({ titanId: titan.id }).state.cards.$titan?.sessionActivity === 'finished',
+    })
+    const unchanged = `Continue with unchanged ACP memory ${titan.id}`
+    await titan.owner({
+      args: [
+        'send',
+        '--text',
+        unchanged,
+      ],
+    })
+    const following = await until({
+      what: 'the input following ACP recovery to arrive',
+      check: () => heard().find(row => row.text?.endsWith(unchanged)),
+    })
+    expect(following.text).not.toContain('A synthetic memory: green birds.')
   },
 )
 
