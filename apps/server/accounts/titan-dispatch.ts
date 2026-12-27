@@ -98,8 +98,7 @@ export function polisDispatch({
   }
 }
 
-// The saved order is the owner's choice. Until there is one, a Titan stays with the agent it already runs on.
-export function defaultsOf({
+export function defaultsWithRunningAgentFirstUntilSaved({
   dispatch,
   running,
 }: {
@@ -143,7 +142,7 @@ export function titanDispatch({
     ...effective,
     dispatch: {
       ...effective.dispatch,
-      default: defaultsOf({
+      default: defaultsWithRunningAgentFirstUntilSaved({
         dispatch: effective.dispatch,
         running: agent,
       }),

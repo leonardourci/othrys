@@ -4,7 +4,7 @@ import { modelOption, type ModelOption } from '#agents/provider.ts'
 import { polisFor } from '#poleis/poleis.service.ts'
 import { harnessAccount, harnessAccounts } from '#accounts/account-choice.ts'
 import { effectiveDispatch, onTemplate, type TitanDispatch, type Candidate } from '#accounts/dispatch-config.ts'
-import { defaultsOf, polisDispatch, titanDispatch } from '#accounts/titan-dispatch.ts'
+import { defaultsWithRunningAgentFirstUntilSaved, polisDispatch, titanDispatch } from '#accounts/titan-dispatch.ts'
 import type { AgentConfig, AgentSettings } from '#workers/model.ts'
 import { DEFAULT_HARNESS, HARNESSES, harnessOf } from '#agents/providers.ts'
 import { sessionId } from '#workers/session-attachments.ts'
@@ -32,7 +32,7 @@ export function titanCandidate({
   const stored = startsWithMissingAgent({ state }) ? undefined : state.config?.titan.agent
 
   return stored ?? dispatch.rules?.titan?.candidates[0]
-    ?? defaultsOf({
+    ?? defaultsWithRunningAgentFirstUntilSaved({
       dispatch,
       running,
     })[0] ?? { harness }

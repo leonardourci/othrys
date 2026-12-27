@@ -98,7 +98,6 @@ test(
       ],
     })
     expect(listed.dispatch.default).toEqual(claudeFirst)
-    // The form of a new task starts with the first of these when the owner names no agent.
     await until({
       what: 'the page to offer the saved order',
       check: () => {
