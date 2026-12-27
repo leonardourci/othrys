@@ -23,21 +23,6 @@ const document = async ({ titan }: { titan: Awaited<ReturnType<Othrys['titan']>>
 }
 
 test(
-  'on a computer with only Codex, a new installation answers the first message with Codex',
-  async () => {
-    await restartUnsavedHomeWithOnly({
-      othrys,
-      agents: { codex: SIGNED_IN.codex },
-    })
-    const titan = await othrys.titan()
-    const session = await titan.chat({ text: 'Plan a small improvement' })
-
-    expect(session.provider).toBe('codex')
-    expect(Object.keys((await document({ titan })).accounts)).toEqual(['codex:personal'])
-  },
-)
-
-test(
   'a Titan that got Claude Code at its first start, on a computer without it, answers with the agent that is there',
   async () => {
     const titan = await othrys.titan({
@@ -52,6 +37,21 @@ test(
     const session = await titan.chat({ text: 'Plan after the update' })
 
     expect(session.provider).toBe('codex')
+  },
+)
+
+test(
+  'on a computer with only Codex, a new installation answers the first message with Codex',
+  async () => {
+    await restartUnsavedHomeWithOnly({
+      othrys,
+      agents: { codex: SIGNED_IN.codex },
+    })
+    const titan = await othrys.titan()
+    const session = await titan.chat({ text: 'Plan a small improvement' })
+
+    expect(session.provider).toBe('codex')
+    expect(Object.keys((await document({ titan })).accounts)).toEqual(['codex:personal'])
   },
 )
 

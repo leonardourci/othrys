@@ -180,7 +180,7 @@ export function initConfig({ meta }: { meta: Meta }): { settings: string } {
     fn: () => {
       if (!committedDocument()) {
         saveDispatch({
-          document: templateDocument(),
+          document: documentOfThisComputer(),
           meta,
         })
       }
@@ -221,18 +221,28 @@ export function nativeAccounts(): Record<string, Account> {
   }
 }
 
-function documentOfThisComputer(): DispatchDocument {
-  const template = templateDocument()
-  const commands = agentAccounts({ document: readSettingsFile().document })
+export function accountsHere({
+  document,
+}: {
+  document: Parameters<typeof agentAccounts>[0]['document']
+}): Record<string, Account> {
   const installed = installedAgents()
-  const usable = usableAgents()
   // KEEP: A login folder without its program belongs to an agent that was used here, so its Titan keeps its account.
   const known = Object.entries(nativeAccounts())
     .filter(([
       , account,
     ]) => installed.includes(account.provider) || existsSync(loginFolder({ account })))
-  const nothingHere = !known.length && !Object.keys(commands).length
-  const accounts = nothingHere ? template.accounts : Object.fromEntries(known)
+  const nothingHere = !known.length && !Object.keys(agentAccounts({ document })).length
+
+  return nothingHere ? templateAccounts().accounts : Object.fromEntries(known)
+}
+
+function documentOfThisComputer(): DispatchDocument {
+  const template = templateDocument()
+  const { document: settings } = readSettingsFile()
+  const commands = agentAccounts({ document: settings })
+  const usable = usableAgents()
+  const accounts = accountsHere({ document: settings })
   const providers = new Set(Object.values(accounts).map(({ provider }) => provider))
   const hasAccount = ({ harness }: Candidate) => providers.has(harness)
   const shipped = template.default ?? []

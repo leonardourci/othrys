@@ -199,7 +199,6 @@ export async function editTitan({
   await commands.titan(args)
 }
 
-// Gives a Titan without one its name, and takes away a first agent that this computer does not have.
 export async function settleNewTitans(): Promise<void> {
   await withAsyncRegistryLock({
     fn: async () => {

@@ -302,7 +302,7 @@ async function titanConfigCommand({ args }: { args: string[] }): Promise<Output>
         delete titan.agent
       }
 
-      // Until the owner saves accounts or models, a new Titan follows the agents of this computer.
+      // KEEP: Until the owner saves accounts or models, a new Titan follows the agents of this computer.
       if (!state.config && !state.cards[TITAN_CARD] && !onTemplate()) {
         titan.agent = newTitanAgent({ polis: values.polis as string | undefined })
       }
