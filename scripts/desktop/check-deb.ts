@@ -8,6 +8,9 @@ const START_TIMEOUT_MS = 180_000
 const POLL_MS = 500
 const DEBUG_PORT = 9222
 const CLEANUP_TIMEOUT_MS = 5_000
+const CONNECT_TIMEOUT_MS = 1_000
+const SERVICE_REMOVAL_TIMEOUT_MS = 30_000
+const DESKTOP_PORT = '47891'
 const output = process.env.RUNNER_TEMP
 
 if (!output || process.platform !== 'linux') {
@@ -40,7 +43,7 @@ const app = spawn(
     env: {
       ...process.env,
       OTHRYS_HOME: home,
-      OTHRYS_DESKTOP_PORT: '47891',
+      OTHRYS_DESKTOP_PORT: DESKTOP_PORT,
     },
     stdio: 'inherit',
   },
@@ -59,7 +62,7 @@ try {
     try {
       browser = await chromium.connectOverCDP(
         `http://127.0.0.1:${DEBUG_PORT}`,
-        { timeout: 1000 },
+        { timeout: CONNECT_TIMEOUT_MS },
       )
     } catch {
       await new Promise(resolve => setTimeout(
@@ -79,7 +82,7 @@ try {
     { timeout: START_TIMEOUT_MS },
   )
   await page.waitForURL(
-    'http://127.0.0.1:47891/**',
+    `http://127.0.0.1:${DESKTOP_PORT}/**`,
     { timeout: START_TIMEOUT_MS },
   )
   await page.locator('body').waitFor()
@@ -311,7 +314,7 @@ try {
           ELECTRON_RUN_AS_NODE: '1',
           OTHRYS_HOME: home,
         },
-        timeout: 30_000,
+        timeout: SERVICE_REMOVAL_TIMEOUT_MS,
         stdio: 'inherit',
       },
     )
