@@ -1730,7 +1730,6 @@ export function createLiveSessions({
 
     entry.caughtUp?.resolve()
     delete entry.caughtUp
-    sessionChanged()
 
     if (opensToTry || triedInputs.size) {
       endAccountTry({
@@ -1788,6 +1787,8 @@ export function createLiveSessions({
     }
 
     if (entry.replaced || !closing() && released) {
+      sessionChanged()
+
       return
     }
 
@@ -1803,6 +1804,8 @@ export function createLiveSessions({
       if (card.id === TITAN_CARD) {
         turns().sessionEnded()
       }
+
+      sessionChanged()
     }
 
     const fail = async () => {
