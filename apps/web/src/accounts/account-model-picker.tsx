@@ -151,7 +151,7 @@ export function SelectionMenu({
     connected,
   })
   const discovered = discovery.value?.agents ?? []
-  const selected = discovered.find(agent => agent.account === selectedAccount)
+  const selected = selectedAccount ? discovered.find(agent => agent.account === selectedAccount) : undefined
   const orderedAccounts = Object.entries(effective.accounts).toSorted((
     [left],
     [right],
