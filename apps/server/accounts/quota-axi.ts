@@ -118,7 +118,7 @@ function parsed({ stdout }: { stdout: string }): unknown {
   }
 }
 
-const REUSE_AGE = '5m'
+const REUSE_AGE = '4m'
 
 export const readQuotaAxi: ReadAccount = async ({
   account,

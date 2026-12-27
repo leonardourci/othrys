@@ -383,7 +383,7 @@ async function read({
   entry.reading = reading
 
   if (!reading.failed && reading.auth !== 'signed-out') {
-    entry.readAt = now
+    entry.readAt = reading.readAt
     entry.failures = 0
     entry.retryAt = undefined
 
