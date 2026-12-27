@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { replaceDesktopApp } from '#desktop/install.ts'
+import { APP_ID } from './archive-desktop.ts'
 
 const installed = '/Applications/Othrys.app'
 
@@ -29,7 +30,7 @@ if (process.platform === 'darwin' && existsSync(installed)) {
     'osascript',
     [
       '-e',
-      'application id "app.othrys.desktop" is running',
+      `application id "${APP_ID}" is running`,
     ],
     { encoding: 'utf8' },
   ).trim() === 'true'
