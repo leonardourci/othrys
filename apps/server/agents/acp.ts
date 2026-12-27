@@ -528,7 +528,7 @@ export function acpSessions({ stopGrace }: { stopGrace?: number } = {}): Pick<Pr
                   first = false
                   active.stopped ||= result.stopReason === 'cancelled'
 
-                  return { status: active.stopped || result.stopReason === 'cancelled' ? 'interrupted' : 'completed' }
+                  return { status: active.stopped ? 'interrupted' : 'completed' }
                 } catch (error) {
                   if (active.stopped) {
                     return { status: 'interrupted' }

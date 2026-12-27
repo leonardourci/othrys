@@ -140,10 +140,7 @@ export async function openAcp({
         },
         clientCapabilities: {},
       },
-      {
-        cancellationSignal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-        stopWaitingOnCancel: true,
-      },
+      acpRequestOptions(),
     )
 
     if (initialized.protocolVersion !== PROTOCOL_VERSION) {
