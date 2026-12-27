@@ -31,6 +31,8 @@ const TraceBlock = ({
   </div>
 )
 
+const OPENED_TRACES = new Set<string>()
+
 export function ProgressTrace({
   row,
   open,
@@ -40,10 +42,13 @@ export function ProgressTrace({
   open: boolean
   lookup: OthrysLookup
 }) {
+  const { id } = row.entry
+  const [reopened] = useState(() => OPENED_TRACES.has(id))
+  const startsOpen = open || reopened
   const [
     opened,
     setOpened,
-  ] = useState(open)
+  ] = useState(startsOpen)
   const label = progressLabel({
     row,
     lookup,
@@ -94,8 +99,16 @@ export function ProgressTrace({
       data-expandable="true"
       data-progress-kind={row.kind}
       data-opened={(opened && !open) || undefined}
-      open={open}
-      onToggle={event => setOpened(event.currentTarget.open)}
+      open={startsOpen}
+      onToggle={({ currentTarget }) => {
+        setOpened(currentTarget.open)
+
+        if (currentTarget.open && !open) {
+          OPENED_TRACES.add(id)
+        } else {
+          OPENED_TRACES.delete(id)
+        }
+      }}
     >
       <summary className="flex min-w-0 cursor-pointer list-none items-center gap-2 px-0 py-1 [&_span]:min-w-0 [&_span]:overflow-hidden [&_span]:text-ellipsis [&_span]:whitespace-nowrap [&_span]:opacity-80 [&_strong]:shrink-0 [&_strong]:font-medium [&::-webkit-details-marker]:hidden [&:focus-within_.trace-copy]:opacity-100 [&:hover_.trace-copy]:opacity-100 [&>svg]:size-5 [&>svg]:rounded-full [&>svg]:bg-raised [&>svg]:p-0.75">
         <Icon name={label.icon} size={ICON_SIZE.inline} />

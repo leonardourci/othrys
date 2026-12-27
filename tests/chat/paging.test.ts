@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { loadTitan } from '#store/store.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { createThreadReceiver } from '#chat/thread-receive.ts'
+import { joinMessageParts } from '#chat/message-parts.ts'
 import { joinLatest, mergeThreadPages } from '#chat/thread-history.ts'
 import { createTitanThreadView } from '#chat/thread-view.ts'
 import { readThread, recordEntries, threadPath, type ThreadPage } from '#chat/transcripts-read.ts'
@@ -480,6 +481,7 @@ test(
       const firstNotes = first.thread.entries.flatMap(entry => noteName({ text: entry.text }) ?? [])
       expect(Buffer.byteLength(JSON.stringify(first.thread))).toBeLessThan(512 * 1024)
       expect(firstNotes.at(-1)).toBe(`note ${TURN_NOTES}`)
+      expect(noteName(joinMessageParts({ entries: first.thread.entries }).at(-1)!)).toBe(`note ${TURN_NOTES}`)
       expect(firstNotes).not.toContain('note 1')
       expect(noteName({ text: first.thread.entries[0]!.text })).toBe(firstNotes[0])
       let older = first.thread.older

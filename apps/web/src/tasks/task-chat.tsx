@@ -3,12 +3,14 @@ import { ChatConnectedContext, ChatPlaceContext } from '#web-chat/home-route.ts'
 import { commentsOnDrawing } from '#chat/comment-message.ts'
 import { DrawingNotes } from '#web-drawings/drawing-notes.tsx'
 import { joinMessageParts } from '#chat/message-parts.ts'
+import { workerConversation } from '#chat/turn-folds.ts'
+import { shareUnchangedBranches } from '#web-shared/stable.ts'
 import { liveStatusLabel, observedStatus } from './observed-status.ts'
 import type { PendingTurn } from '#web-agents/pending-turns.ts'
 import type { AgentConfig } from '#workers/model.ts'
 import { queuedAgentLabel } from '#agents/providers.ts'
 import { useCardAgent, RepositoryPicker } from '#web-agents/card-agent.tsx'
-import { useEffect, useLayoutEffect, useState, useSyncExternalStore, useMemo } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, useMemo } from 'react'
 import type { TitanState } from '#store/model.ts'
 import type { Card } from '#tasks/model.ts'
 import { neverStarted } from '#tasks/card-status.ts'
@@ -273,7 +275,7 @@ export function TaskChat({
     () => {
       if (live) {
         resource.confirm({
-          state: joinMessageParts({ entries: live.conversation?.entries ?? live.entries }),
+          state: joinMessageParts({ entries: live.entries }),
         })
       }
     },
@@ -434,10 +436,24 @@ export function TaskChat({
   })
   const working = liveStatus.kind === 'working'
   const nativeWorking = (card.sessionActivity ?? card.activity) === 'working'
-  const showsTools = traces({
+  const {
+    tools: showsTools,
+    thinking: showsThinking,
+  } = traces({
     view,
     card: card.id,
-  }).tools
+  })
+  const shownBefore = useRef<ReturnType<typeof workerConversation>>(undefined)
+  const conversation = shareUnchangedBranches({
+    previous: shownBefore.current,
+    next: workerConversation({
+      entries,
+      working: nativeWorking,
+      tools: showsTools,
+      thinking: showsThinking,
+    }),
+  })
+  shownBefore.current = conversation
   const since = card.workingSince ?? null
   const touch = useTouch()
   const queue = workerQueue({
@@ -498,7 +514,7 @@ export function TaskChat({
                 <Messages
                   catalog={catalog}
                   labelColors={state.labelColors}
-                  entries={entries}
+                  entries={conversation.entries}
                   lookup={lookup}
                   drafts={drafts}
                   comments={draft.comments}
@@ -508,9 +524,9 @@ export function TaskChat({
                       text,
                     }),
                   })}
-                  timings={new Map(Object.entries(live?.conversation?.timings ?? {}))}
-                  folds={new Map(Object.entries(live?.conversation?.folds ?? {}))}
-                  trailing={new Map(Object.entries(live?.conversation?.trailing ?? {}))}
+                  timings={new Map(Object.entries(conversation.timings))}
+                  folds={new Map(Object.entries(conversation.folds))}
+                  trailing={new Map(Object.entries(conversation.trailing))}
                   toolDetails={view.toolDetails}
                   thinkingDetails={view.thinkingDetails}
                   assistantLabel="Worker"
