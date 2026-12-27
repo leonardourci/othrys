@@ -35,7 +35,7 @@ export const DEFAULT_SETTINGS: Settings = {
   logMaxMB: DEFAULT_LOG_MAX_MB,
   allowedHosts: [],
   runnerPort: 0,
-  agentsInRunner: false,
+  agentsInRunner: true,
   androidRefreshOnUpgrade: false,
   desktopRefreshOnUpgrade: false,
   desktopUpdates: false,
