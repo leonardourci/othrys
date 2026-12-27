@@ -6,6 +6,7 @@ import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { ChipButton } from '#web-shared/ui/chip.tsx'
 import { Button, Switch } from '#web-shared/ui/controls.tsx'
 import { relativeTime } from '#web-tasks/brief.ts'
+import { ProjectConfiguration } from './project-configuration.tsx'
 import { ReviewMark } from './review-mark.tsx'
 import { reviewLook } from './review-words.ts'
 
@@ -278,6 +279,12 @@ export function ProjectDeslop({
           ? 'Workers run it on each finished change, and cards say how it went.'
           : 'Workers are told not to run it, and cards say nothing about it.'}
       </p>
+      <ProjectConfiguration
+        project={project.name}
+        command={command}
+        connected={connected}
+        notify={notify}
+      />
     </>
   )
 }

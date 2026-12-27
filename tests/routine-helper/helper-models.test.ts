@@ -1,4 +1,4 @@
-// Runs for: apps/server/poleis, apps/server/routine-helper, apps/server/settings
+// Runs for: apps/server/agents, apps/server/poleis, apps/server/routine-helper, apps/server/settings
 // Holds: a server that reads the helper setting as Othrys does: `off` hands routine updates to the automatic helper, and a helper's models list runs its first model that can start, skipping one whose login folder is missing.
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -80,6 +80,70 @@ test(
       titan,
       harness: 'claude',
     })).not.toEqual([])
+  },
+)
+
+test.each([
+  { harness: 'pi' },
+  { harness: 'agent' },
+] as const)(
+  'a $harness helper whose tools and answer cannot be restricted sends the report to Titan',
+  async ({ harness }) => {
+    const titan = await othrys.titan()
+    const session = await titan.chat({ text: 'Watch this worker' })
+    await until({
+      what: 'the first Titan turn to finish',
+      check: () => session.answered >= session.received.length,
+    })
+    const saved = savedSettings()
+    onTestFinished(() => editSettings({
+      change: ({ document }) => Object.assign(
+        document,
+        saved,
+      ),
+    }))
+    editSettings({
+      change: ({ document }) => {
+        document.global.agents = {
+          echo: {
+            label: 'Echo',
+            command: [
+              process.execPath,
+              '-e',
+              '',
+            ],
+            models: ['default'],
+          },
+        }
+        document.accounts['pi:helper'] = {
+          provider: 'pi',
+          folder: process.env.PI_CODING_AGENT_DIR!,
+        }
+        document.dispatch.helper = {
+          effort: 'low',
+          models: [
+            {
+              harness,
+              model: 'default',
+              account: harness === 'agent' ? 'agent:echo' : 'pi:helper',
+            },
+          ],
+        }
+      },
+    })
+    await titan.startTask({ key: 'unrestricted-helper' })
+    const text = `The ${harness} helper must leave this for Titan`
+    await workerLine({
+      titan,
+      key: 'unrestricted-helper',
+      line: `blocked: ${text}`,
+    })
+    await until({
+      what: 'Titan to receive the routine report',
+      check: () => session.received.some(input => input.includes(text)),
+    })
+    expect(Object.values(loadTitan({ titanId: titan.id }).state.helper?.runs ?? {})).toEqual([])
+    expect(othrys.pi.sessions.filter(item => item.env.OTHRYS_ACTOR?.startsWith('helper:'))).toEqual([])
   },
 )
 

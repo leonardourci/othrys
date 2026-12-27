@@ -239,6 +239,7 @@ export interface Live {
   caughtUp?: PromiseWithResolvers<void>
   // The provider may still be loading when the first message arrives.
   session?: HostedSession
+  opening?: AbortController
   activity: string
   steering: Set<string>
   // Steering inputs sent with their words, by input id; the agent taking one marks those messages read.

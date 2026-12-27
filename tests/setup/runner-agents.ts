@@ -81,9 +81,25 @@ export const holdTurns = () => {
   )
 }
 
+export const holdOpenings = () => {
+  letGo({ hold: 'hold-openings' })
+
+  return {
+    opening: () => existsSync(inHome({ name: 'openings' })) ? Number(readFileSync(
+      inHome({ name: 'openings' }),
+      'utf8',
+    )) : undefined,
+    release: () => rmSync(
+      inHome({ name: 'hold-openings' }),
+      { force: true },
+    ),
+  }
+}
+
 export function forgetHeard(): void {
   for (const name of [
     'heard.jsonl',
+    'openings',
     ...released,
   ]) {
     rmSync(

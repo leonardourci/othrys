@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { SettingsText } from '#settings/text.ts'
 import type { Command } from '#web-connection/connection.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
@@ -10,13 +10,10 @@ import { Button } from '#web-shared/ui/controls.tsx'
 import { Keycap } from '#web-shared/ui/keycap.tsx'
 import { ErrorBanner } from '#web-shared/ui/status-message.tsx'
 import { changedLines } from './json-changes.ts'
+import { JsonField } from './json-field.tsx'
 import { useSettingsRevision } from './shared-settings.ts'
 
 const SETTINGS_TEXT = 'settings-text'
-const TOKENS = /("(?:[^"\\]|\\.)*")(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d+)?/g
-const LINE = 'block min-h-5 px-3 data-changed:bg-gold-wash data-wrong:bg-red/8'
-const NUMBER = 'block h-5 px-2.5 text-right data-changed:text-ink data-changed:shadow-changed-line data-wrong:font-bold data-wrong:text-red'
-
 // KEEP: module state, so unsaved text outlives the view when the owner looks at Visual.
 let unsaved: string | undefined
 
@@ -37,58 +34,6 @@ const withoutLastBreak = ({ answer }: { answer: unknown }) => {
     text: next.text.trimEnd(),
   }
 }
-
-const toneOf = ({ match }: { match: RegExpExecArray }) => {
-  const [
-    , text,
-    colon,
-  ] = match
-
-  if (!text) {
-    return 'text-gold'
-  }
-
-  return colon ? 'text-blue' : 'text-green'
-}
-
-const Line = memo(({
-  text,
-  note,
-  wrong,
-}: {
-  text: string
-  note?: string
-  wrong?: string
-}) => {
-  const parts = []
-  let end = 0
-
-  for (const match of text.matchAll(TOKENS)) {
-    const [
-      token,
-      quoted,
-    ] = match
-    const shown = quoted ?? token
-    parts.push(
-      text.slice(
-        end,
-        match.index,
-      ),
-      <span key={match.index} className={toneOf({ match })}>{shown}</span>,
-    )
-    end = match.index + shown.length
-  }
-
-  const comment = wrong ?? note
-
-  return (
-    <span className={LINE} data-changed={note && !wrong ? '' : undefined} data-wrong={wrong ? '' : undefined}>
-      {parts}
-      {text.slice(end)}
-      {comment && <span className={`ml-6 font-sans text-meta ${wrong ? 'text-red' : 'text-muted'}`}>{comment}</span>}
-    </span>
-  )
-})
 
 const countOf = ({
   count,
@@ -365,59 +310,22 @@ export function SettingsJson({
           ))}
         </ul>
       )}
-      <div className="flex rounded-card border border-line bg-surface py-2 font-mono text-code leading-5">
-        <div aria-hidden="true" className="shrink-0 border-r border-subtle text-muted select-none">
-          {lines.map((
-            _,
-            index,
-          ) => (
-            <span
-              key={index}
-              className={NUMBER}
-              data-changed={notes.has(index) && !wrong.has(index) ? '' : undefined}
-              data-wrong={wrong.has(index) ? '' : undefined}
-            >{index + 1}
-            </span>
-          ))}
-        </div>
-        <div className="min-w-0 flex-1 overflow-x-auto">
-          <div className="relative w-max min-w-full">
-            <pre aria-hidden="true" className="m-0 font-mono text-code leading-5 whitespace-pre">
-              {lines.map((
-                line,
-                index,
-              ) => (
-                <Line
-                  key={index}
-                  text={line}
-                  note={notes.get(index)}
-                  wrong={wrong.get(index)}
-                />
-              ))}
-            </pre>
-            <textarea
-              ref={field}
-              aria-label="settings.json text"
-              aria-invalid={mistakes.length > 0}
-              className="absolute inset-0 size-full resize-none overflow-hidden border-0 bg-transparent px-3 py-0 font-mono text-code leading-5 whitespace-pre text-transparent caret-ink outline-none"
-              // KEEP: uncontrolled, so the browser's own undo takes back whole changes and not single letters.
-              defaultValue={first}
-              disabled={saved === undefined}
-              spellCheck={false}
-              autoCapitalize="off"
-              autoCorrect="off"
-              onChange={event => {
-                const { value } = event.currentTarget
-                keepUnsaved({ text: value === saved?.text ? undefined : value })
-                setTyped(value)
-                setMistakes([])
-                setError('')
-              }}
-              onKeyDown={event => saveOnShortcut({ event })}
-            />
-          </div>
-        </div>
-      </div>
+      <JsonField
+        ref={field}
+        label="settings.json text"
+        lines={lines}
+        notes={notes}
+        mistakes={wrong}
+        first={first}
+        disabled={saved === undefined}
+        onChange={({ text }) => {
+          keepUnsaved({ text: text === saved?.text ? undefined : text })
+          setTyped(text)
+          setMistakes([])
+          setError('')
+        }}
+        onKeyDown={saveOnShortcut}
+      />
     </section>
   )
 }

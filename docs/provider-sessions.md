@@ -30,7 +30,7 @@ A runner of another version of Othrys keeps an agent until its turn is over. The
 
 Without an Othrys for ten minutes, the runner stops its agents and ends. Stopping Othrys for good, rather than for a restart, stops the runners first, and they stop their agents.
 
-When a runner dies or is stopped by something else, Othrys stops the agents it left and starts a new runner with the next agent. Each turn that was cut, of Titan, a worker or the routine helper, goes on once by itself in the new runner, as after a restart of a server that ran the agents itself. A turn whose runner stops a second time stays stopped and its chat asks for a message, because the turn itself may be what stops the runner; the helper hands such a batch to Titan. The other agents go on.
+When a runner dies or is stopped by something else, Othrys stops the agents it left and starts a new runner with the next agent. Each turn that was cut, of Titan, a worker or the routine helper, goes on once by itself in the new runner, as after a restart of a server that ran the agents itself. A turn whose runner stops a second time stays stopped and its chat asks for a message, because the turn itself may be what stops the runner; the helper hands such a batch to Titan. The other agents go on. After a crash of the runner, a shell command an agent had in the foreground can run on while the agent starts it again.
 
 `/health` lists the runners with their version, process and number of agents, and `othrys setup check` names them.
 

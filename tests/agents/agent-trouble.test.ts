@@ -1,6 +1,6 @@
 // Runs for: apps/server/accounts, apps/server/agents, apps/server/connection/commands, apps/server/messages, apps/server/workers
 // Holds: what Othrys says when an agent is not installed or its login is missing or expired: in Titan's chat, for a worker, in place of the model list and in the log.
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import { afterEach, beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { flushLogs } from '#diagnostics/diagnostics.ts'
@@ -22,12 +22,12 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
-const withoutClaude = () => vi.stubEnv(
+const withoutProgram = ({ command }: { command: string }) => vi.stubEnv(
   'PATH',
   process.env.PATH!.split(delimiter)
     .filter(folder => !existsSync(join(
       folder,
-      'claude',
+      command,
     )))
     .join(delimiter),
 )
@@ -78,7 +78,7 @@ test(
       match: ({ text }) => text.includes('Is anybody there?'),
       claudeTurnError: NOT_FOUND,
     })
-    withoutClaude()
+    withoutProgram({ command: 'claude' })
     await titan.owner({
       args: [
         'send',
@@ -138,7 +138,13 @@ test(
   },
 )
 
-const registerPi = async ({ titan }: { titan: Titan }) => {
+const registerPi = async ({
+  titan,
+  folder = process.env.PI_CODING_AGENT_DIR!,
+}: {
+  titan: Titan
+  folder?: string
+}) => {
   const saved = savedSettings()
   onTestFinished(() => editSettings({
     change: ({ document }) => {
@@ -153,7 +159,7 @@ const registerPi = async ({ titan }: { titan: Titan }) => {
       '--provider',
       'pi',
       '--folder',
-      process.env.PI_CODING_AGENT_DIR!,
+      folder,
     ],
   })
 }
@@ -226,7 +232,7 @@ test.each([
   {
     harness: 'pi',
     refusal: '[expired-openai]',
-    signIn: ({ folder }: { folder: string }) => `PI_CODING_AGENT_DIR=${folder} pi auth login openai`,
+    signIn: ({ folder }: { folder: string }) => `PI_CODING_AGENT_DIR='${folder}' pi auth login openai`,
   },
 ] as const)(
   'a $harness worker whose login expired is named in Titan\'s chat with its sign-in command, and the log names the cause',
@@ -238,7 +244,18 @@ test.each([
     const titan = await othrys.titan()
 
     if (harness === 'pi') {
-      await registerPi({ titan })
+      const folder = join(
+        process.env.TMPDIR!,
+        'pi-<provider>',
+      )
+      mkdirSync(
+        folder,
+        { recursive: true },
+      )
+      await registerPi({
+        titan,
+        folder,
+      })
     }
 
     const { accounts } = await titan.owner({
@@ -324,27 +341,56 @@ test(
   },
 )
 
-test(
-  'a model list that cannot be read names the agent that is not installed',
-  async () => {
+test.each([
+  {
+    harness: 'claude',
+    advice: GET_CLAUDE,
+  },
+  {
+    harness: 'pi',
+    advice: 'Pi is not installed on this computer. Install it from https://pi.dev/',
+  },
+] as const)(
+  'a $harness model list that cannot be read names the agent that is not installed',
+  async ({
+    harness,
+    advice,
+  }) => {
     const titan = await othrys.titan()
+
+    if (harness === 'pi') {
+      await registerPi({ titan })
+      const spawnPi = othrys.pi.spawnPi
+      onTestFinished(async () => {
+        othrys.pi.spawnPi = spawnPi
+        await othrys.restart()
+      })
+
+      othrys.pi.spawnPi = () => {
+        throw new Error('spawn pi ENOENT')
+      }
+
+      await othrys.restart()
+    } else {
+      othrys.claude.models.failure = NOT_FOUND
+    }
+
     const page = await titan.page()
     onTestFinished(() => {
       othrys.claude.models.failure = undefined
       page.close()
     })
-    othrys.claude.models.failure = NOT_FOUND
-    withoutClaude()
+    withoutProgram({ command: harness })
 
     expect(await page.send({
       name: 'models',
       args: [
-        'claude',
+        harness,
         '--refresh',
       ],
     })).toMatchObject({
       type: 'error',
-      error: `${GET_CLAUDE}, then reload.`,
+      error: `${advice}, then reload.`,
     })
   },
 )

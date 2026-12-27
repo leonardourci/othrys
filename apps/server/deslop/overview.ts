@@ -16,15 +16,13 @@ const CHECK = 'deslop'
 
 export const changeTaskKey = ({ project }: { project: string }) => `deslop-change:${project}:`
 
-export function changeTask({
-  project,
+export function openCard({
+  prefix,
   titans,
 }: {
-  project: string
+  prefix: string
   titans: string[]
 }): DeslopProject['task'] {
-  const prefix = changeTaskKey({ project })
-
   for (const titan of titans.filter(titanId => titanExists({ titanId }))) {
     const card = Object.values(loadTitan({ titanId: titan }).state.cards).find(card =>
       card.key.startsWith(prefix) && liveTask({ card }) && !taskDone({ card }))
@@ -40,6 +38,17 @@ export function changeTask({
 
   return undefined
 }
+
+export const changeTask = ({
+  project,
+  titans,
+}: {
+  project: string
+  titans: string[]
+}) => openCard({
+  prefix: changeTaskKey({ project }),
+  titans,
+})
 
 function projectRow({
   name,

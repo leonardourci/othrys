@@ -22,6 +22,26 @@ const LOGIN_FOLDERS = {
   pi: 'PI_CODING_AGENT_DIR',
 }
 
+const agentsFolder = () => join(
+  homedir(),
+  'agents',
+)
+
+export const writeAgentProgram = ({
+  harness,
+  body,
+}: {
+  harness: keyof AgentPrograms
+  body: string
+}) => writeFileSync(
+  join(
+    agentsFolder(),
+    harness,
+  ),
+  `#!/bin/sh\n${body}\n`,
+  { mode: 0o755 },
+)
+
 export async function restartUnsavedHomeWithOnly({
   othrys,
   agents,
@@ -31,10 +51,7 @@ export async function restartUnsavedHomeWithOnly({
   agents: AgentPrograms
   commands?: SettingsDocument['global']['agents']
 }): Promise<void> {
-  const bin = join(
-    homedir(),
-    'agents',
-  )
+  const bin = agentsFolder()
   rmSync(
     bin,
     {
@@ -65,14 +82,10 @@ export async function restartUnsavedHomeWithOnly({
       continue
     }
 
-    writeFileSync(
-      join(
-        bin,
-        harness,
-      ),
-      `#!/bin/sh\n${body}\n`,
-      { mode: 0o755 },
-    )
+    writeAgentProgram({
+      harness,
+      body,
+    })
   }
 
   vi.stubEnv(

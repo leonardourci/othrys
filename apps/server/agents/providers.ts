@@ -1,5 +1,9 @@
 export const PROVIDERS = {
   agent: {
+    login: {
+      variable: 'OTHRYS_AGENT_HOME',
+      folder: '.othrys/agents',
+    },
     provider: 'agent',
     name: 'Command agent',
     usageName: 'Agent',
@@ -7,6 +11,21 @@ export const PROVIDERS = {
     skillPrefix: '/',
   },
   claude: {
+    routineHelper: true,
+    command: 'claude',
+    transport: 'claude-sdk',
+    install: 'https://code.claude.com/docs/en/overview',
+    installCommand: 'curl -fsSL https://claude.ai/install.sh | bash',
+    login: {
+      variable: 'CLAUDE_CONFIG_DIR',
+      folder: '.claude',
+      command: 'claude auth login',
+      setup: 'sign in to Claude Code (`claude`, then /login)',
+      status: [
+        'auth',
+        'status',
+      ],
+    },
     provider: 'claude-code',
     name: 'Claude Code',
     usageName: 'Claude',
@@ -14,6 +33,21 @@ export const PROVIDERS = {
     skillPrefix: '/',
   },
   codex: {
+    routineHelper: true,
+    command: 'codex',
+    transport: 'codex-app-server',
+    install: 'https://developers.openai.com/codex/cli/',
+    installCommand: 'npm install -g @openai/codex',
+    login: {
+      variable: 'CODEX_HOME',
+      folder: '.codex',
+      command: 'codex login',
+      setup: 'sign in to Codex (`codex login`)',
+      status: [
+        'login',
+        'status',
+      ],
+    },
     provider: 'codex',
     name: 'Codex',
     usageName: 'Codex',
@@ -21,6 +55,16 @@ export const PROVIDERS = {
     skillPrefix: '$',
   },
   pi: {
+    command: 'pi',
+    transport: 'pi-rpc',
+    install: 'https://pi.dev/',
+    installCommand: 'curl -fsSL https://pi.dev/install.sh | sh',
+    login: {
+      variable: 'PI_CODING_AGENT_DIR',
+      folder: '.pi/agent',
+      command: 'pi auth login <provider>',
+      setup: 'sign in to Pi (`pi auth login <provider>`)',
+    },
     provider: 'pi',
     name: 'Pi',
     usageName: 'Pi',
@@ -33,6 +77,8 @@ export type Harness = keyof typeof PROVIDERS
 export type ProviderId = (typeof PROVIDERS)[Harness]['provider']
 
 export const HARNESSES = Object.keys(PROVIDERS) as Harness[]
+export const supportsRoutineHelper = ({ harness }: { harness: Harness }) =>
+  'routineHelper' in PROVIDERS[harness]
 export const DEFAULT_HARNESS: Harness = 'claude'
 export const DEFAULT_PROVIDER = PROVIDERS[DEFAULT_HARNESS].provider
 

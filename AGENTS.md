@@ -71,7 +71,7 @@ When a path from an older document, task or branch is gone, look it up in [Moved
 | `apps/server/oracle/` | on-demand Oracle search over tasks, events and notes |
 | `apps/server/accounts/` | accounts, their limits, levels and models, dispatch and spend; `usage.service.ts` reads each account once through the `AccountReading` interface and its `quota-axi` reader and shares it with dispatch, the composer and the usage window |
 | `apps/server/task-sources/` | task sources, called external sources in the CLI, events and docs: the process and review results that workers claim |
-| `apps/server/deslop/` | what [deslop](https://github.com/leonardourci/deslop) writes about its reviews: finding the runs of a task, telling a dead one from a running one, the lines in `state.md` and on the card, the review window's content, the message that wakes the worker and the notice at a merge |
+| `apps/server/deslop/` | what [deslop](https://github.com/leonardourci/deslop) writes about its reviews: finding the runs of a task, telling a dead one from a running one, the lines in `state.md` and on the card, the review window's content, the message that wakes the worker and the notice at a merge; a project's configuration, which its own deslop reads, checks and saves, and the pull request and card of a change |
 | `apps/server/runner/` | the runner, which holds the agents' sessions: `sessions.ts` is its side of the link and `client.ts` Othrys's, with an agent's inputs in `session-inputs.ts` and its events in `event-stream.ts`; `frames.ts` lists what both sides send and `local.ts` joins them in one process; `program.ts` is the runner as a program of its own, `server.ts` its door, `history.ts` what it remembers for the next Othrys, and `connection.ts` how Othrys starts, finds, reaches and stops it; also the framed TCP link, the hub's runner door, the runner's dial loop and `othrys runner start` |
 | `apps/server/routine-helper/` | the routine helper: its state, leases, runner and commands |
 | `apps/server/setup/` | setup checks, the hook and skill installers, skill names, the login service and the `integrations` command |
@@ -79,7 +79,7 @@ When a path from an older document, task or branch is gone, look it up in [Moved
 | `apps/server/changelog/` | changelog notes: the template's sections, reading, checking and formatting a note, joining notes into a release, and the `changelog.json` the page's What's new window reads |
 | `apps/server/github/` | GitHub: the one door to its API, pull requests, merge evidence and repository state |
 | `apps/server/hooks/` | what the hooks report: taking it in, reading terminal sessions and usage from it, and their reply delivery |
-| `apps/server/agents/` | driving Claude Code, Codex and Pi: their processes, turns, tools and transcripts, the command runner, and compaction in `apps/server/agents/compaction/` |
+| `apps/server/agents/` | driving coding agents through native providers, ACP v1 or a configured command: their catalog, processes, turns, tools and transcripts, and compaction in `apps/server/agents/compaction/` |
 | `apps/web/` | the React + Vite + Tailwind Titan: its page shell in `apps/web/src/app/`, shared UI primitives in `apps/web/src/shared/ui/`, and one folder per feature beside them |
 | `apps/desktop/`, `apps/mobile/` | Electron desktop and Capacitor Android hosts; UI stays in `apps/web/` |
 | `apps/hook/` | the hook Othrys installs in Claude Code and Codex, one small Rust program |
