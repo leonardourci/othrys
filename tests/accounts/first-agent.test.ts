@@ -5,10 +5,13 @@ import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
 import { restartUnsavedHomeWithOnly, SIGNED_IN, SIGNED_OUT } from '../setup/agent-programs.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
+import { editSettings, savedSettings } from '../setup/settings-file.ts'
 
 let othrys: Othrys
+let withAccounts: ReturnType<typeof savedSettings>
 beforeAll(async () => {
   othrys = await startOthrys()
+  withAccounts = savedSettings()
 })
 
 const document = async ({ titan }: { titan: Awaited<ReturnType<Othrys['titan']>> }) => (await titan.owner({
@@ -24,6 +27,12 @@ const document = async ({ titan }: { titan: Awaited<ReturnType<Othrys['titan']>>
 test(
   'a Titan that got Claude Code before it ever worked, on a computer without it, answers with the agent that is there',
   async () => {
+    editSettings({
+      change: ({ document }) => {
+        document.dispatch = withAccounts.dispatch
+        document.accounts = withAccounts.accounts
+      },
+    })
     const titan = await othrys.titan()
     const shown = await titan.owner({
       args: [
