@@ -1614,8 +1614,7 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
     reuseNextSession: ({ id }: { id: string }) => {
       reusedSession = id
     },
-    // A starting Othrys waits like this for the agents the last one left.
-    stopped: () => Promise.all(ending),
+    allEnded: () => Promise.all(ending),
     plan: turns.plan,
     reply,
     // The context the recorded turn reports.
