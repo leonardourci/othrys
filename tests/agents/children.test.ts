@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, onTestFinished, test } from 'vitest'
 import { trackChildren } from '#agents/children.ts'
+import { treeAlive } from '#agents/stop-child.ts'
 import { othrysHome } from '#store/paths.ts'
 import { removeScratch } from '../setup/scratch.ts'
 
@@ -50,6 +51,7 @@ async function processWithHeldExit() {
       reported.signalCode = child.signalCode
     },
     deliverExit: () => reported.emit('exit'),
+    running: () => treeAlive({ pid: child.pid! }),
   }
 }
 
@@ -84,16 +86,16 @@ test.each([
     if (closed) {
       tracker.close()
       removeScratch({ path: folder })
-      expect(() => tracker.associate({
-        pid: agent.reported.pid!,
-        task: 'late-association',
-      })).not.toThrow()
     }
 
     await agent.end()
     expect(() => agent.deliverExit()).not.toThrow()
 
     if (closed) {
+      expect(() => tracker.associate({
+        pid: agent.reported.pid!,
+        task: 'late-association',
+      })).not.toThrow()
       expect(existsSync(folder)).toBe(false)
     } else {
       expect(JSON.parse(readFileSync(
@@ -127,6 +129,7 @@ test(
     await tracker.spawned({ child: agent.reported })
     tracker.close()
     await tracker.stopAll()
+    expect(agent.running()).toBe(false)
     expect(JSON.parse(readFileSync(
       path,
       'utf8',
@@ -155,5 +158,36 @@ test(
     removeScratch({ path: folder })
     await expect(registration).resolves.toBeUndefined()
     expect(existsSync(folder)).toBe(false)
+  },
+)
+
+test(
+  'an explicit stop owns a registration that was still pending when the tracker closed',
+  async () => {
+    const titanId = 'pending-stop'
+    const folder = join(
+      othrysHome(),
+      'titans',
+      titanId,
+    )
+    mkdirSync(
+      folder,
+      { recursive: true },
+    )
+    const path = join(
+      folder,
+      'children.json',
+    )
+    const tracker = trackChildren({ titanId })
+    const agent = await processWithHeldExit()
+    const registration = tracker.spawned({ child: agent.reported })
+    tracker.close()
+    await tracker.stopAll()
+    await registration
+    expect(agent.running()).toBe(false)
+    expect(JSON.parse(readFileSync(
+      path,
+      'utf8',
+    ))).toEqual([])
   },
 )

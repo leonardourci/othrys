@@ -304,13 +304,13 @@ export function trackChildren({
       const register = async () => {
         const pid = child.pid
 
-        if (closed || pid === undefined || child.exitCode !== null || child.signalCode !== null) {
+        if (pid === undefined || child.exitCode !== null || child.signalCode !== null) {
           return
         }
 
         const start = await processStart({ pid })
 
-        if (closed || !start || child.exitCode !== null || child.signalCode !== null) {
+        if (!start || child.exitCode !== null || child.signalCode !== null) {
           return
         }
 
@@ -323,6 +323,11 @@ export function trackChildren({
             preserveTools: true,
           },
         )
+
+        if (closed) {
+          return
+        }
+
         save()
 
         const forgetExited = () => {
