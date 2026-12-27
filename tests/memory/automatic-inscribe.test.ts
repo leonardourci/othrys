@@ -1,6 +1,9 @@
 // Runs for: apps/server/agents, apps/server/chat, apps/server/memory, apps/server/messages, apps/server/titan, apps/server/workers
 // Holds: automatic Titan passes, owner priority, failure, timeout, native compaction and restart recovery.
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
+import { titanDir } from '#store/home-migration.ts'
 import { loadTitan } from '#store/store.ts'
 import { useFakeClock } from '../setup/clock.ts'
 import { startOthrys, until, type AgentSession, type Othrys, type Titan } from '../setup/othrys.ts'
@@ -20,7 +23,11 @@ const compactions = ({ titan }: { titan: Titan }) =>
 
 const idle = async ({ titan }: { titan: Titan }) => await until({
   what: 'Titan to finish the turn',
-  check: () => !othrys.home().scopes[titan.id]?.queue?.chat.working,
+  check: () => {
+    const chat = othrys.home().scopes[titan.id]?.queue?.chat
+
+    return chat !== undefined && !chat.working
+  },
 })
 
 const done = async ({ titan }: { titan: Titan }) => await until({
@@ -245,6 +252,113 @@ test(
   },
 )
 
+test(
+  'an /inscribe-compact sent while the Titan fills runs its own pass and compaction without an automatic pass',
+  async () => {
+    const titan = await othrys.titan()
+    const commandAsk = 'the owner sent /inscribe-compact'
+    const filling = othrys.claude.plan({
+      titan: titan.id,
+      text: 'Fill before the owner compacts',
+      hold: true,
+      window: Math.floor(othrys.claude.context.used / 0.86),
+    })
+    const saving = othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes(commandAsk),
+      hold: true,
+    })
+    compactNext({ titan })
+    const session = await titan.chat({ text: 'Fill before the owner compacts' })
+    await titan.owner({
+      args: [
+        'titan',
+        'send',
+        '--text',
+        '/inscribe-compact',
+      ],
+    })
+    filling.release()
+    await until({
+      what: 'the owner\'s inscribe request to reach the native session',
+      check: () => session.received.some(text => text.includes(commandAsk)),
+    })
+    const pass = await titan.owner({
+      args: [
+        'titan',
+        'inscribe',
+        'start',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'titan',
+        'inscribe',
+        'finish',
+        '--through',
+        String(pass.through),
+      ],
+    })
+    saving.release()
+    await until({
+      what: 'the owner\'s compaction to finish',
+      check: () => compactions({ titan }).some(operation => operation.state === 'done'),
+    })
+    await idle({ titan })
+    expect(passes({ titan })).toHaveLength(0)
+    expect(compactions({ titan })).toHaveLength(1)
+  },
+)
+
+test(
+  'a stop between saving the checkpoint and recording its pass still compacts after the restart',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.chat({ text: 'Before the stop' })
+    await idle({ titan })
+    const path = join(
+      titanDir({ titanId: titan.id }),
+      'automatic-inscribe.json',
+    )
+    await until({
+      what: 'the checkpoint of the native session',
+      check: () => existsSync(path),
+    })
+    const id = 'inscribe:auto:unrecorded'
+    compactNext({ titan })
+    await othrys.restart({
+      restored: titan,
+      whileStopped: () => {
+        const checkpoint = JSON.parse(readFileSync(
+          path,
+          'utf8',
+        ))
+        writeFileSync(
+          path,
+          JSON.stringify({
+            ...checkpoint,
+            armed: false,
+            filling: {
+              id,
+              phase: 'inscribe',
+              ask: `${id}:ask`,
+              compact: `${id}:compact`,
+            },
+          }),
+        )
+      },
+    })
+    await done({ titan })
+    expect(passes({ titan })).toMatchObject([
+      {
+        id,
+        state: 'failed',
+      },
+    ])
+    expect(compactions({ titan }).map(operation => operation.state)).toEqual(['done'])
+  },
+)
+
 test.each([
   { ending: 'fail' },
   { ending: 'unfinished' },
@@ -407,7 +521,7 @@ test(
       ],
     }) as { lines: string[] }
     expect(chat.lines.filter(line => line.endsWith(' Inscribed and compacted'))).toHaveLength(1)
-    expect(othrys.home().scopes[titan.id]?.queue?.chat.compactOperations).toEqual([])
+    expect(othrys.home().scopes[titan.id]?.queue?.chat?.compactOperations).toEqual([])
     expect(stateOf({ titan }).titanMessages?.filter(message => message.text === 'Inscribed and compacted')).toHaveLength(1)
   },
 )
