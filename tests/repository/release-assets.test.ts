@@ -1,8 +1,10 @@
-// Runs for: .agents/skills/ship-release, apps/desktop, apps/mobile, apps/server/upgrade, scripts/desktop
+// Runs for: .github, .agents/skills/ship-release, apps/desktop, apps/mobile, apps/server/upgrade, scripts/desktop
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
+import { runInNewContext } from 'node:vm'
+import { parse } from 'yaml'
 import { expect, onTestFinished, test } from 'vitest'
 import { git } from '../setup/upgrade.ts'
 
@@ -452,5 +454,136 @@ test(
       release.calls,
       'utf8',
     )).toBe('release view v0.3.0\n')
+  },
+)
+
+test(
+  'release downloads can be built by hand but only a tag push can publish them',
+  () => {
+    const workflow = parse(readFileSync(
+      '.github/workflows/release.yml',
+      'utf8',
+    ))
+    const publish = workflow.jobs.release
+    const condition = publish.if?.replace(
+      /^\$\{\{\s*|\s*\}\}$/g,
+      '',
+    ) ?? 'true'
+    const allowed = ({
+      event,
+      ref,
+      deleted = false,
+    }: {
+      event: string
+      ref: string
+      deleted?: boolean
+    }) => runInNewContext(
+      condition,
+      {
+        github: {
+          event_name: event,
+          ref,
+          event: { deleted },
+        },
+        // eslint-disable-next-line othrys/object-params -- GitHub expressions use positional arguments.
+        startsWith: (
+          value: string,
+          prefix: string,
+        ) => value.startsWith(prefix),
+      },
+    )
+
+    const candidateCheck = workflow.jobs.check.steps.find((step: { name?: string }) => step.name === 'Check the candidate commit')
+    expect(candidateCheck.if).toBe("github.event_name == 'workflow_dispatch'")
+
+    for (const name of [
+      'mac',
+      'linux',
+      'downloads',
+      'release',
+    ]) {
+      const checkout = workflow.jobs[name].steps.find((step: { uses?: string }) => step.uses === 'actions/checkout@v4')
+      expect(checkout.with.ref).toBe('${{ needs.check.outputs.commit }}')
+    }
+
+    const server = workflow.jobs.server
+    expect(server.with.ref).toBe('${{ needs.check.outputs.commit }}')
+    expect(server.with['release-version']).toBe('${{ needs.check.outputs.version }}')
+
+    for (const name of [
+      'build',
+      'hook-program',
+      'rust-program',
+    ]) {
+      const nested = parse(readFileSync(
+        `.github/workflows/${name}.yml`,
+        'utf8',
+      ))
+
+      for (const job of Object.values(nested.jobs) as {
+        uses?: string
+        with?: { ref?: string }
+        steps?: {
+          uses?: string
+          with?: { ref?: string }
+        }[]
+      }[]) {
+        if (job.uses) {
+          expect(job.with?.ref).toBe('${{ inputs.ref }}')
+        }
+
+        for (const step of job.steps ?? []) {
+          if (step.uses === 'actions/checkout@v4') {
+            expect(step.with?.ref).toBe('${{ inputs.ref || github.sha }}')
+          }
+        }
+      }
+    }
+
+    expect(workflow.on.workflow_dispatch.inputs.commit.required).toBe(true)
+    expect(workflow.on.workflow_dispatch.inputs.version.required).toBe(true)
+    expect(allowed({
+      event: 'workflow_dispatch',
+      ref: 'refs/heads/main',
+    })).toBe(false)
+    expect(allowed({
+      event: 'workflow_dispatch',
+      ref: 'refs/tags/v0.6.0',
+    })).toBe(false)
+    expect(allowed({
+      event: 'push',
+      ref: 'refs/heads/main',
+    })).toBe(false)
+    expect(allowed({
+      event: 'push',
+      ref: 'refs/tags/v0.6.0',
+      deleted: true,
+    })).toBe(false)
+    expect(allowed({
+      event: 'push',
+      ref: 'refs/tags/v0.6.0',
+    })).toBe(true)
+    expect(workflow.permissions.contents).toBe('read')
+    expect(publish.permissions.contents).toBe('write')
+
+    for (const [
+      name,
+      job,
+    ] of Object.entries(workflow.jobs) as [string, {
+        permissions?: { contents?: string }
+        steps?: { run?: string }[]
+      }][]) {
+      if (name !== 'release') {
+        expect(job.permissions?.contents ?? workflow.permissions.contents).toBe('read')
+        expect(job.steps?.some(step => /gh release (create|upload)/.test(step.run ?? '')) ?? false).toBe(false)
+      }
+    }
+
+    expect(publish.needs).toContain('downloads')
+    const prepared = workflow.jobs.downloads.steps.find((step: { uses?: string }) => step.uses === 'actions/upload-artifact@v4')
+    expect(prepared.with.name).toBe('release-downloads')
+    expect(prepared.with['retention-days']).toBeLessThanOrEqual(7)
+    const downloaded = publish.steps.find((step: { uses?: string }) => step.uses === 'actions/download-artifact@v4')
+    expect(downloaded.with.name).toBe(prepared.with.name)
   },
 )
