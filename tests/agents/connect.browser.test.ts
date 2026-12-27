@@ -799,28 +799,30 @@ test(
         width: 390,
         height: 844,
       },
-      beforeLoad: async ({ page }) => page.addInitScript(() => {
-        const observer = new MutationObserver(() => {
-          const composer = document.querySelector('[data-titan-workspace][data-active=true] .composer')
+      beforeLoad: async ({ page }) => {
+        await page.addInitScript(() => {
+          const observer = new MutationObserver(() => {
+            const composer = document.querySelector('[data-titan-workspace][data-active=true] .composer')
 
-          if (!composer) {
-            return
-          }
+            if (!composer) {
+              return
+            }
 
-          observer.disconnect()
-          requestAnimationFrame(() => sessionStorage.setItem(
-            'first-picker',
-            String(composer.querySelectorAll('.titan-agent-pickers').length),
-          ))
+            observer.disconnect()
+            requestAnimationFrame(() => sessionStorage.setItem(
+              'first-picker',
+              String(composer.querySelectorAll('.titan-agent-pickers').length),
+            ))
+          })
+          observer.observe(
+            document,
+            {
+              childList: true,
+              subtree: true,
+            },
+          )
         })
-        observer.observe(
-          document,
-          {
-            childList: true,
-            subtree: true,
-          },
-        )
-      }),
+      },
     })
     onTestFinished(() => page.close())
     await until({
