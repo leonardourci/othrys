@@ -1,5 +1,5 @@
-// Runs for: apps/server/memory, apps/web/src/memory, apps/web/src/poleis
-// Holds: on a phone, Memory opens the poleis from the nav sheet; a file follows edits on disk until the owner types, then saves by itself, also when its window closes; a refused save keeps the text in the window; a file that changed under the owner's text keeps both until the owner chooses, also after the window closes; Settings closing under the window, by its shortcut or by Back, loses no text.
+// Runs for: apps/web/src/app, apps/server/memory, apps/web/src/memory, apps/web/src/poleis
+// Holds: on a phone, memory files open from Settings; a file follows edits on disk until the owner types, then saves by itself, also when its window closes; a refused save keeps the text in the window; a file that changed under the owner's text keeps both until the owner chooses, also after the window closes; Settings closing under the window, by its shortcut or by Back, loses no text.
 import { mkdirSync, readFileSync, renameSync, utimesSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { Page, WebSocketRoute } from 'playwright-core'
@@ -21,8 +21,30 @@ beforeAll(async () => {
   othrys = await startOthrys()
 })
 
+async function openMemories({ page }: { page: Page }) {
+  await page.getByRole(
+    'button',
+    {
+      name: 'Settings',
+      exact: true,
+    },
+  ).click()
+  await page.getByRole(
+    'navigation',
+    { name: 'Settings sections' },
+  )
+    .getByRole(
+      'button',
+      {
+        name: 'Poleis and projects',
+        exact: true,
+      },
+    )
+    .click()
+}
+
 test(
-  'on a phone Memory opens the poleis from the nav sheet, a file follows edits on disk until the owner types, saves by itself, and a file that changed under the text asks which one stays',
+  'the header and phone sheet omit Memory, memory files open from Settings, a file follows edits on disk until the owner types, saves by itself, and a file that changed under the text asks which one stays',
   async () => {
     const path = memoryFilePath({ file: 'projects/phone.md' })
     mkdirSync(
@@ -43,22 +65,62 @@ test(
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
-      viewport: PHONE,
-      touch: true,
+      beforeLoad: ({ page }) => page.addInitScript(
+        ({ titanId }) => {
+          sessionStorage.setItem(
+            `othrys:${titanId}:restore`,
+            JSON.stringify({ page: 'memory' }),
+          )
+        },
+        { titanId: titan.id },
+      ),
     })
+    const mainPages = page.getByRole(
+      'navigation',
+      { name: 'Main pages' },
+    )
+    await mainPages.getByRole(
+      'button',
+      {
+        name: 'Settings',
+        exact: true,
+      },
+    ).waitFor()
+    expect(await mainPages.getByRole(
+      'button',
+      {
+        name: 'Memory',
+        exact: true,
+      },
+    ).count()).toBe(0)
+    await page.locator('[data-titan-workspace][data-active=true]').getByRole(
+      'textbox',
+      {
+        name: 'Reply to Titan',
+        exact: true,
+      },
+    )
+      .waitFor()
+    await page.setViewportSize(PHONE)
     await page.getByRole(
       'button',
       { name: 'open navigation' },
     ).click()
-    await page.getByRole(
+    const sheet = page.getByRole(
       'dialog',
       { name: 'Navigation' },
     )
-      .getByRole(
-        'button',
-        { name: 'Memory' },
-      )
-      .click()
+    await sheet.waitFor()
+    expect(await sheet.getByRole(
+      'button',
+      {
+        name: 'Memory',
+        exact: true,
+      },
+    ).count()).toBe(0)
+    await page.keyboard.press('Escape')
+    await sheet.waitFor({ state: 'detached' })
+    await openMemories({ page })
     await page.getByRole(
       'region',
       { name: 'Shared by all' },
@@ -228,13 +290,7 @@ test(
       await dialog.waitFor({ state: 'detached' })
     }
 
-    await page.getByRole(
-      'button',
-      {
-        name: 'Memory',
-        exact: true,
-      },
-    ).click()
+    await openMemories({ page })
     const saved = ({ value }: { value: string }) => until({
       what: `"${value}" on disk`,
       check: () => readFileSync(
@@ -320,13 +376,7 @@ test(
       'textbox',
       { name: `${file} text` },
     )
-    await page.getByRole(
-      'button',
-      {
-        name: 'Memory',
-        exact: true,
-      },
-    ).click()
+    await openMemories({ page })
     await page.getByRole(
       'button',
       { name: /^projects\/typed-offline\.md/ },
@@ -403,13 +453,7 @@ test(
     const changedOnDisk = dialog.getByText('This file changed on disk while you edited it.')
 
     const open = async () => {
-      await page.getByRole(
-        'button',
-        {
-          name: 'Memory',
-          exact: true,
-        },
-      ).click()
+      await openMemories({ page })
       await page.getByRole(
         'button',
         { name: /^projects\/left-open\.md/ },
@@ -473,13 +517,7 @@ test(
       port: othrys.port(),
       titanId: (await othrys.titan()).id,
     })
-    await page.getByRole(
-      'button',
-      {
-        name: 'Memory',
-        exact: true,
-      },
-    ).click()
+    await openMemories({ page })
     await page.getByRole(
       'button',
       { name: /^projects\/large\.md/ },
@@ -583,13 +621,7 @@ test(
       port: othrys.port(),
       titanId: (await othrys.titan()).id,
     })
-    await page.getByRole(
-      'button',
-      {
-        name: 'Memory',
-        exact: true,
-      },
-    ).click()
+    await openMemories({ page })
     await page.getByRole(
       'button',
       { name: /^projects\/pasted\.md/ },
