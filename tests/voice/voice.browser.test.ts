@@ -722,6 +722,136 @@ test(
   },
 )
 
+test.each([
+  {
+    place: 'the message box',
+    label: 'Dictate reply',
+  },
+  {
+    place: 'a selection',
+    label: 'Dictate comment on selection',
+  },
+])(
+  'at $place a recording starts while the mouse button is still down, and a press that slides off keeps nothing',
+  async ({ label }) => {
+    const sentence = 'Press once and speak.'
+    const {
+      page,
+      workspace,
+      stop,
+    } = await openChat({ reply: sentence })
+    await selectMessage({
+      workspace,
+      text: sentence,
+    })
+    const mic = workspace.getByRole(
+      'button',
+      {
+        name: label,
+        exact: true,
+      },
+    )
+
+    const press = async () => {
+      await mic.waitFor()
+      const button = (await mic.boundingBox())!
+      const middle = {
+        x: button.x + button.width / 2,
+        y: button.y + button.height / 2,
+      }
+      await page.mouse.move(
+        middle.x,
+        middle.y,
+      )
+      await page.mouse.down()
+      await stop.waitFor()
+
+      return middle
+    }
+
+    const {
+      x,
+      y,
+    } = await press()
+    await page.mouse.move(
+      x,
+      y - 200,
+    )
+    await page.mouse.up()
+    await mic.waitFor()
+    expect(await microphoneOn({ page })).toBe(false)
+
+    await press()
+    await page.mouse.up()
+    await workspace.locator('.voice-time').getByText('00:01')
+      .waitFor()
+    await stop.click()
+    await workspace.getByRole('textbox').filter({ hasText: MOCKED })
+      .waitFor()
+    expect(await workspace.getByRole('textbox').filter({ hasText: `${MOCKED} ${MOCKED}` })
+      .count()).toBe(0)
+  },
+)
+
+test(
+  'on a phone a finger that scrolls over the microphone starts nothing, and a tap does',
+  async () => {
+    const {
+      page,
+      workspace,
+      stop,
+    } = await openChat({
+      touch: true,
+      viewport: PHONE,
+    })
+    const mic = workspace.getByRole(
+      'button',
+      {
+        name: 'Dictate reply',
+        exact: true,
+      },
+    )
+    const button = (await mic.boundingBox())!
+    const x = button.x + button.width / 2
+    const y = button.y + button.height / 2
+    const finger = await page.context().newCDPSession(page)
+    await finger.send(
+      'Input.dispatchTouchEvent',
+      {
+        type: 'touchStart',
+        touchPoints: [
+          {
+            x,
+            y,
+          },
+        ],
+      },
+    )
+    await finger.send(
+      'Input.dispatchTouchEvent',
+      {
+        type: 'touchMove',
+        touchPoints: [
+          {
+            x,
+            y: y - 150,
+          },
+        ],
+      },
+    )
+    await finger.send(
+      'Input.dispatchTouchEvent',
+      {
+        type: 'touchEnd',
+        touchPoints: [],
+      },
+    )
+    expect(await page.evaluate(() => (window as MicrophoneTestWindow).microphoneAsked)).toEqual([])
+    await mic.tap()
+    await stop.waitFor()
+  },
+)
+
 test(
   'a recorder that breaks off with an error keeps what was said until then',
   async () => {
@@ -1014,11 +1144,13 @@ test(
     await expect.poll(() => dictationsLogged({ titanId: titan.id })).toMatchObject([
       {
         name: 'open',
+        surface: 'message',
         connection: 'local',
         ms: expect.any(Number),
       },
       {
         name: 'text',
+        surface: 'message',
         connection: 'local',
         ms: expect.any(Number),
       },
