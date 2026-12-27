@@ -79,7 +79,7 @@ test(
       what: 'the agent of the login shell to be found',
       check: async () => !(await missing()).includes('agent-cli'),
     })
-    expect(process.env.PATH?.startsWith(dirname(process.execPath))).toBe(true)
+    expect(process.env.PATH?.endsWith(`:${agents}`)).toBe(true)
     vi.unstubAllEnvs()
   },
 )
