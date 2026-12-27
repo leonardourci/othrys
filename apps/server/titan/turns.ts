@@ -611,7 +611,11 @@ export function createTitanTurns({
     queuedTitan.add(id)
 
     const run = async () => {
-      const chosenAgent = agentAtOnce ?? await firstSignInsRead().then(chooseAgent)
+      if (waitsForSignIns) {
+        await firstSignInsRead()
+      }
+
+      const chosenAgent = agentAtOnce ?? chooseAgent()
 
       if (closing()) {
         return { state: 'queued' }
