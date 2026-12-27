@@ -6902,7 +6902,7 @@ test(
         'first',
       ],
     })
-    expect(await titan.owner({ args: start })).toMatchObject({ launch: 'started' })
+    expect(await titan.owner({ args: start })).toMatchObject({ agent: { harness: 'claude' } })
   },
 )
 
