@@ -71,8 +71,8 @@ beforeAll(async () => {
   }
 })
 
-// A computer whose only agent programs are the ones in its own folder, with a home that has these projects and no other.
-const openFirstPage = async ({ projects = [] }: { projects?: string[] } = {}) => {
+// A computer whose only agent programs are the ones in its own folder, with a home that has no project, or one that no Titan shows.
+const openFirstPage = async ({ unlisted }: { unlisted?: string } = {}) => {
   editSettings({
     change: ({ document }) => {
       document.projects = {}
@@ -89,7 +89,7 @@ const openFirstPage = async ({ projects = [] }: { projects?: string[] } = {}) =>
   )
   const titan = await othrys.titan()
 
-  for (const name of projects) {
+  if (unlisted) {
     await titan.owner({
       args: [
         'project',
@@ -97,15 +97,22 @@ const openFirstPage = async ({ projects = [] }: { projects?: string[] } = {}) =>
         join(
           homedir(),
           'projects',
-          name,
+          unlisted,
         ),
+      ],
+    })
+    await titan.owner({
+      args: [
+        'project',
+        'remove',
+        unlisted,
       ],
     })
   }
 
   await until({
     what: 'the server to know the projects of the home',
-    check: async () => (await foundHere()).isNew === (projects.length === 0),
+    check: async () => (await foundHere()).isNew === !unlisted,
   })
   const toldNotNew = Promise.withResolvers<void>()
   const page = await openTitan({
@@ -208,7 +215,7 @@ test(
 )
 
 test(
-  'a home with a project shows nothing of the first page, not even in a new Titan without a message',
+  'a home whose only project is on no Titan shows nothing of the first page',
   async () => {
     installClaude({ signedIn: false })
     const {
@@ -216,7 +223,7 @@ test(
       toldNotNew,
       workspace,
       firstStart,
-    } = await openFirstPage({ projects: ['shop'] })
+    } = await openFirstPage({ unlisted: 'shop' })
     await workspace.getByText('What are we working on?').waitFor()
     await toldNotNew
     await nextFrames({

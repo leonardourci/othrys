@@ -9,7 +9,7 @@ import { readSettingsFile } from '#settings/file.ts'
 import { shortHome } from '#store/paths.ts'
 
 export interface Found {
-  // No Titan of this home has a project yet.
+  // This home has no project, also none that is on no Titan.
   isNew: boolean
   computer: string
   agents: DiscoveredAgent[]
