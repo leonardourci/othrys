@@ -944,6 +944,17 @@ test.each([
     const key = working ? 'move-working' : 'move-idle'
     const account = `${harness}:${key}`
     const login = titan.folder({ name: `${key}-login` })
+    const {
+      folder,
+      worker,
+    } = await titan.startTask({ key })
+    await until({
+      what: 'the original launch to finish',
+      check: () => worker.answered >= 1,
+    })
+    const task = await titan.task({ key })
+    const card = () => othrys.home().scopes[titan.id]!.state.cards[task.id]!
+    expect(card().agent?.account).not.toBe(account)
     await titan.owner({
       args: [
         'account',
@@ -955,15 +966,6 @@ test.each([
         login,
       ],
     })
-    const {
-      folder,
-      worker,
-    } = await titan.startTask({ key })
-    await until({
-      what: 'the original launch to finish',
-      check: () => worker.answered >= 1,
-    })
-    const task = await titan.task({ key })
     const report = prepareWorkerLogFile({ taskId: task.id })
     const held = othrys.claude.plan({
       titan: titan.id,
@@ -993,7 +995,8 @@ test.each([
       })).status).toBe(0)
       await until({
         what: 'the old account to be working',
-        check: () => worker.received.some(text => text.includes('Keep the old account busy')),
+        check: async () => worker.received.some(text => text.includes('Keep the old account busy'))
+          && (await titan.task({ key })).status === 'working',
       })
       expect((await run({
         args: [
@@ -1033,6 +1036,23 @@ test.each([
       expect(JSON.parse(refused.stderr).code).toBe('NO_ACCOUNTS')
       expect(worker.closed).toBe(false)
     }
+
+    const badEffort = await run({
+      args: [
+        'send',
+        '--task',
+        task.id,
+        '--account',
+        account,
+        '--effort',
+        'banana',
+        '--text',
+        'Refuse this effort',
+      ],
+    })
+    expect(badEffort.status).toBe(2)
+    expect(JSON.parse(badEffort.stderr).code).toBe('VALIDATION_ERROR')
+    expect(worker.closed).toBe(false)
 
     othrys[harness].plan({
       titan: titan.id,
@@ -1077,7 +1097,12 @@ test.each([
     const loginVariable = harness === 'claude' ? 'CLAUDE_CONFIG_DIR' : 'CODEX_HOME'
     expect(next.env[loginVariable]).toBe(login)
 
-    expect((await titan.task({ key })).agent.account).toBe(account)
+    if (!working) {
+      expect(next.model).toBe('sonnet')
+      expect(next.effort).toBe('high')
+    }
+
+    expect(card().agent?.account).toBe(account)
     expect((await run({ args })).status).toBe(0)
     expect(parsed(await run({ args })).reply.reply).toBe(receipt.reply.reply)
     expect(next.received.filter(text => text.includes('Continue on the chosen account'))).toHaveLength(1)
