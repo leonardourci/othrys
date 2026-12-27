@@ -1,4 +1,4 @@
-// Runs for: apps/server/runner, apps/server/agents
+// Runs for: apps/server/runner, apps/server/agents, apps/server/memory
 import { expect, onTestFinished, test } from 'vitest'
 import { agentSession, type AgentDriver, type AgentEnd } from '#agents/agent-session.ts'
 import { claudeProvider } from '#agents/claude.ts'
@@ -6,6 +6,8 @@ import { codexProvider } from '#agents/codex.ts'
 import { piProvider } from '#agents/pi.ts'
 import type { HostedEvent, HostedInput, Provider } from '#agents/provider.ts'
 import { localRunner } from '#runner/local.ts'
+import { cachedSessionContext } from '#workers/session-seam.ts'
+import { useFakeClock } from '../setup/clock.ts'
 import { until } from '../setup/until.ts'
 
 const message = ({
@@ -174,5 +176,45 @@ test(
 
     const streamed = events.flatMap(event => typeof event === 'object' && event.type === 'text' ? [event.text] : [])
     expect(streamed.join('')).toBe(words.join(''))
+  },
+)
+
+test(
+  'runner memory caching keeps full snapshots separate from ordinary reminder deltas and survives a detached request',
+  async () => {
+    const clock = useFakeClock()
+    let available = true
+    let reply: string | Promise<string> = 'Full memory A'
+    const requested: (boolean | undefined)[] = []
+    const context = cachedSessionContext({
+      available: () => available,
+      context: async ({ snapshot }) => {
+        requested.push(snapshot)
+
+        return reply
+      },
+    })
+    expect(await context({ snapshot: true })).toBe('Full memory A')
+    reply = 'Changed line B'
+    expect(await context({})).toBe('Changed line B')
+    expect(requested).toEqual([
+      true,
+      undefined,
+    ])
+    available = false
+    expect(await context({ compacted: true })).toBe('Full memory A')
+    expect(await context({})).toBe('')
+    available = true
+    reply = ''
+    expect(await context({ snapshot: true })).toBe('Full memory A')
+    const delayed = Promise.withResolvers<string>()
+    reply = delayed.promise
+    const pending = context({})
+    available = false
+    clock.advance({ ms: 20 })
+    expect(await pending).toBe('')
+    delayed.resolve('Undelivered line C')
+    await delayed.promise
+    expect(await context({ compacted: true })).toBe('Full memory A')
   },
 )

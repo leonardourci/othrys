@@ -114,10 +114,12 @@ async function lastDigest({ agent }: { agent?: AgentRef }): Promise<{
 export function createDigestContext({
   agent,
   initialDigest,
+  recoverEachInput = false,
   render,
 }: {
   agent?: AgentRef | (() => AgentRef | undefined)
   initialDigest?: string
+  recoverEachInput?: boolean
   render({
     previousDigest,
     compacted,
@@ -150,13 +152,13 @@ export function createDigestContext({
       })
     }
 
-    if (!loaded && !compacted) {
+    if ((!loaded || recoverEachInput) && !compacted) {
       if (!sessionAgent && typeof agent === 'function') {
         sessionAgent = agent()
       }
 
       const recovered = await lastDigest({ agent: sessionAgent })
-      previousDigest = recovered.digest
+      previousDigest = recovered.digest ?? initialDigest
       compacted = recovered.compacted
     }
 
