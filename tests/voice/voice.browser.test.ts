@@ -379,9 +379,13 @@ test(
   'the shortcut pressed at the moment the words appear starts the next recording',
   async () => {
     const {
+      page,
       composer,
       stop,
-    } = await openChat({})
+    } = await openChat({ mock: false })
+    const { answer } = await holdClips({ page })
+    await composer.fill('keep this')
+    await composer.press('End')
     await composer.press('Alt+KeyT')
     await stop.waitFor()
     await composer.evaluate(
@@ -411,12 +415,14 @@ test(
           },
         )
       },
-      MOCKED,
+      'first words',
     )
     await composer.press('Alt+KeyT')
-    await composer.getByText(MOCKED).waitFor()
+    await stop.waitFor({ state: 'hidden' })
+    await answer({ transcript: { text: 'first words' } })
     await stop.click()
-    await expect.poll(() => composer.textContent()).toBe(`${MOCKED} ${MOCKED}`)
+    await answer({ transcript: { text: 'and more' } })
+    await expect.poll(() => composer.textContent()).toBe('keep this first words and more')
   },
 )
 
@@ -772,16 +778,27 @@ test.each([
   {
     place: 'the message box',
     label: 'Dictate reply',
+    surface: 'message',
+  },
+  {
+    place: 'a comment',
+    label: 'Dictate comment',
+    surface: 'comment',
   },
   {
     place: 'a selection',
     label: 'Dictate comment on selection',
+    surface: 'selection',
   },
 ])(
-  'at $place a recording starts while the mouse button is still down, and a press that slides off keeps nothing',
-  async ({ label }) => {
+  'at $place a recording starts while the mouse button is still down, a press that slides off keeps nothing, and the log names the place',
+  async ({
+    label,
+    surface,
+  }) => {
     const sentence = 'Press once and speak.'
     const {
+      titan,
       page,
       workspace,
       stop,
@@ -790,6 +807,17 @@ test.each([
       workspace,
       text: sentence,
     })
+
+    if (surface === 'comment') {
+      await workspace.getByRole(
+        'button',
+        {
+          name: 'Comment on selection',
+          exact: true,
+        },
+      ).click()
+    }
+
     const mic = workspace.getByRole(
       'button',
       {
@@ -836,6 +864,12 @@ test.each([
       .waitFor()
     expect(await workspace.getByRole('textbox').filter({ hasText: `${MOCKED} ${MOCKED}` })
       .count()).toBe(0)
+    const placesLogged = () => dictationsLogged({ titanId: titan.id }).map(line => line.surface)
+    await expect.poll(placesLogged).toEqual([
+      surface,
+      surface,
+      surface,
+    ])
   },
 )
 
