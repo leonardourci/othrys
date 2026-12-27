@@ -32,8 +32,7 @@ const DATA_BEFORE_FORMAT_2 = [
   'titans',
   'memory',
 ]
-// The upgrade writes into these, also when the owner keeps one elsewhere behind a link.
-const DATA_FOLDERS = new Set([
+const FOLDERS_THE_UPGRADE_WRITES_INTO = new Set([
   'titans',
   'projects',
   'memory',
@@ -251,7 +250,9 @@ export function backUpOldFormat({ home }: { home: string }): boolean {
         home,
         name,
       )
-      const isLinkedFolder = DATA_FOLDERS.has(name) && existsSync(path)
+      const isLinkedFolder = FOLDERS_THE_UPGRADE_WRITES_INTO.has(name)
+        && lstatSync(path).isSymbolicLink()
+        && existsSync(path)
       copyEntry({
         from: isLinkedFolder ? realpathSync(path) : path,
         to: join(
