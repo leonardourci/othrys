@@ -12,8 +12,7 @@ import { taskPrompt } from './worker-brief.ts'
 
 const FIRST_WINDOW_BYTES = 64 * 1024
 const WINDOW_GROWTH = 4
-// The agent and Othrys note the start of a turn one after the other.
-const START_MARGIN_MS = 5000
+const AGENT_AND_OTHRYS_START_GAP_MS = 5000
 
 const earlier = ({
   at,
@@ -64,7 +63,6 @@ function turnSign({
   } : undefined
 }
 
-// Reads back from the end, so a long turn costs one small read.
 function newestSign({
   path,
   provider,
@@ -102,8 +100,6 @@ function newestSign({
   }
 }
 
-// An agent can take a message and be stopped before it writes it down; it then comes back without it.
-// Returns what Othrys delivered for the cut turn when the agent's transcript shows nothing of that turn.
 export async function lostInput({
   titanId,
   card,
@@ -136,7 +132,7 @@ export async function lostInput({
 
   const turnBegan = earlier({
     at: startedAt,
-    ms: START_MARGIN_MS,
+    ms: AGENT_AND_OTHRYS_START_GAP_MS,
   })
 
   if (sign && sign.at >= (sign.kind === 'input' ? turnBegan : startedAt)) {
@@ -169,6 +165,10 @@ export async function lostInput({
     ] : []),
   ]
 
+  if (!lost.length) {
+    return undefined
+  }
+
   log({
     level: 'warn',
     operation: 'turn.input-lost',
@@ -177,5 +177,5 @@ export async function lostInput({
     count: lost.length,
   })
 
-  return lost.length ? lost.join('\n\n') : undefined
+  return lost.join('\n\n')
 }

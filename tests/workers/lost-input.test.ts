@@ -38,7 +38,6 @@ const LATER = {
   ],
 }
 
-// Starts a worker and stops Othrys while the turn that the brief or a later message began is still open.
 async function cutTurn({
   harness,
   via,
@@ -160,8 +159,7 @@ const CASES = ([
   via,
 })))
 
-// What Codex adds by itself before it writes down the first message.
-const INSTRUCTIONS = {
+const CODEX_OWN_INSTRUCTIONS = {
   type: 'response_item',
   payload: {
     type: 'message',
@@ -175,7 +173,6 @@ const INSTRUCTIONS = {
   },
 }
 
-// Claude confirms a message sent from the card only once its transcript holds it, so a lost one shows as delivery unknown instead.
 const COUNTED_AS_DELIVERED = CASES.filter(({
   harness,
   via,
@@ -210,7 +207,7 @@ test.each(COUNTED_AS_DELIVERED)(
           1,
           ...(harness === 'codex' ? [
             JSON.stringify({
-              ...INSTRUCTIONS,
+              ...CODEX_OWN_INSTRUCTIONS,
               timestamp,
             }),
           ] : []),
