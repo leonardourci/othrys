@@ -350,6 +350,10 @@ const waitForUpgradeResult = ({
       log,
       'utf8',
     ).split('\n')
+      .slice(
+        0,
+        -1,
+      )
       .filter(line => line.includes('"type":"othrys.upgrade"'))
       .map(line => JSON.parse(line).event.data as {
         id: string
