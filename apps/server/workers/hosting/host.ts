@@ -1795,9 +1795,11 @@ export function createHost({
         }
       }
 
-      await readClosedSessionsToEnd({ entries: entries.map(([
-        , entry,
-      ]) => entry) })
+      await readClosedSessionsToEnd({
+        entries: entries.map(([
+          , entry,
+        ]) => entry),
+      })
 
       return { released: entries.length }
     },
