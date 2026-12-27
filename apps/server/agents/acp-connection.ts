@@ -80,7 +80,7 @@ export async function openAcp({
     )
     .connect(ndJsonStream(
       Writable.toWeb(child.stdin),
-      // Node and the SDK declare the same web stream through different standard libraries.
+      // KEEP: Node and the SDK declare the same web stream through different standard libraries.
       Readable.toWeb(child.stdout) as unknown as Parameters<typeof ndJsonStream>[1],
     ))
   const fail = (error: Error) => connection.close(error)
