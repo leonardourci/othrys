@@ -33,7 +33,7 @@ jobs:
       - name: Prepare the disposable Ubuntu desktop
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb libfuse2t64 apparmor-utils libgtk-3-0t64 libnss3 libasound2t64 libgbm1
+          sudo apt-get install -y -qq xvfb x11-apps imagemagick libfuse2t64 apparmor-utils libgtk-3-0t64 libnss3 libasound2t64 libgbm1
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
           mkdir -p "$RUNNER_TEMP/evidence"
           python3 - <<'PY'
@@ -68,42 +68,42 @@ jobs:
           bash "$RUNNER_TEMP/profile-setup.sh"
           sudo cat /etc/apparmor.d/othrys-appimage > "$RUNNER_TEMP/evidence/loaded-profile.txt"
           "$HOME/Applications/Othrys.AppImage" --remote-debugging-port=0 > "$RUNNER_TEMP/evidence/after.log" 2>&1 &
-          node --input-type=module <<'JS'
-          import { readFile, writeFile } from 'node:fs/promises';
-          import { setTimeout } from 'node:timers/promises';
-          const root=process.env.RUNNER_TEMP;
-          let endpoint;
-          let lastError;
-          for(let attempt=0;attempt<120;attempt++) {
-            try {
-              const [port]= (await readFile(`${root}/app-home/desktop/DevToolsActivePort`,'utf8')).trim().split('\n');
-              const pages=await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-              endpoint=pages.find(page=>page.type==='page' && page.url.includes('/titan/default/'))?.webSocketDebuggerUrl;
-              if(endpoint) break;
-            } catch(error) { lastError=String(error); }
-            await setTimeout(500);
-          }
-          if(!endpoint) throw new Error(`No installed app page: ${lastError}`);
-          const socket=new WebSocket(endpoint);
-          await new Promise((resolve,reject)=>{socket.onopen=resolve;socket.onerror=reject;});
-          let id=0;
-          function command(method,params={}) {
-            return new Promise((resolve,reject)=>{
-              const current=++id;
-              const timer=globalThis.setTimeout(()=>reject(new Error(`CDP timeout: ${method}`)),10000);
-              const receive=event=>{const result=JSON.parse(event.data);if(result.id!==current)return;globalThis.clearTimeout(timer);socket.removeEventListener('message',receive);result.error?reject(new Error(JSON.stringify(result.error))):resolve(result.result);};
-              socket.addEventListener('message',receive);socket.send(JSON.stringify({id:current,method,params}));
-            });
-          }
-          const result=await command('Runtime.evaluate',{expression:'JSON.stringify({title:document.title,url:location.href,text:document.body.innerText})',returnByValue:true});
-          const page=JSON.parse(result.result.value);
-          if(page.title!=='Othrys'||!page.text.includes('Set up Othrys'))throw new Error(JSON.stringify(page));
-          const screenshot=await command('Page.captureScreenshot',{format:'png'});
-          await writeFile(`${root}/evidence/app-page.png`,Buffer.from(screenshot.data,'base64'));
-          await writeFile(`${root}/evidence/result.json`,JSON.stringify({result:'passed',page,sandboxDisabled:false},null,2));
-          socket.close();
-          console.log(JSON.stringify({result:'passed',title:page.title,url:page.url,sandboxDisabled:false}));
-          JS
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          import os,json,time,urllib.request
+          root=Path(os.environ['RUNNER_TEMP'])
+          installed=str(Path.home()/'.local/share/othrys/app/Othrys')
+          last=''
+          for attempt in range(120):
+            try:
+              info=json.loads((root/'app-home/server.json').read_text())
+              health=json.loads(urllib.request.urlopen('http://127.0.0.1:'+str(info['port'])+'/health',timeout=2).read())
+              renderers=[]
+              for proc in Path('/proc').iterdir():
+                if not proc.name.isdigit(): continue
+                try:
+                  args=(proc/'cmdline').read_bytes().split(b'\0')
+                  if b'--type=renderer' not in args: continue
+                  executable=str((proc/'exe').resolve())
+                  if executable!=installed: continue
+                  status=(proc/'status').read_text()
+                  renderers.append({'pid':int(proc.name),'executable':executable,'status':status,'profile':(proc/'attr/current').read_text()})
+                except (OSError,PermissionError): pass
+              if health['version']=='v0.6.0+f78ae7a' and renderers: break
+            except Exception as error: last=str(error)
+            time.sleep(.5)
+          else: raise RuntimeError('No installed runtime with renderer: '+last)
+          assert all('Seccomp:\t2' in renderer['status'] and 'NoNewPrivs:\t1' in renderer['status'] for renderer in renderers)
+          page=urllib.request.urlopen('http://127.0.0.1:'+str(info['port'])+'/',timeout=5).read().decode()
+          assert 'Othrys' in page
+          result={'result':'passed','health':health,'installed_runtime':installed,'sandboxed_renderers':renderers,'sandbox_disabled':False}
+          (root/'evidence/result.json').write_text(json.dumps(result,indent=2))
+          print(json.dumps({'result':'passed','installed_runtime':installed,'sandboxed_renderers':len(renderers)}))
+          PYTHON
+          xwininfo -root -tree > "$RUNNER_TEMP/evidence/windows.txt"
+          grep Othrys "$RUNNER_TEMP/evidence/windows.txt"
+          import -window root "$RUNNER_TEMP/evidence/app-page.png"
+
           SH
           xvfb-run -a bash "$RUNNER_TEMP/app-proof.sh"
       - name: Keep installation evidence
