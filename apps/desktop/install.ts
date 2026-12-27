@@ -207,6 +207,17 @@ export async function installLinuxDesktopApp({
     'app',
   )
   const source = await realpath(bundle)
+  const packaged = JSON.parse(await readFile(
+    join(
+      source,
+      'resources/app/package.json',
+    ),
+    'utf8',
+  ))
+
+  if (packaged.installation === 'deb') {
+    return source
+  }
 
   try {
     const entry = await lstat(installed)

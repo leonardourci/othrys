@@ -1,10 +1,12 @@
 import { findProgram } from '#app/find-program.ts'
+import { installedAgents } from '#accounts/agents-here.ts'
 import { commandForAccount, shellWord, signInFor } from '#accounts/login-command.ts'
 import { loginStatus } from '#accounts/login-status.ts'
 import { defaultLogin, effectiveDispatch, type Account } from '#accounts/dispatch-config.ts'
 import { readSettings } from '#settings/store.ts'
 import { readSettingsFile } from '#settings/file.ts'
 import { AGENT_CATALOG, type AgentDefinition } from './catalog.ts'
+import { PROVIDERS } from './providers.ts'
 
 export interface DiscoveredAgent {
   id: string
@@ -28,6 +30,7 @@ export interface DiscoveredAgent {
 
 interface DiscoveryRequest {
   definition: AgentDefinition
+  found: boolean
   name?: string
   account?: Account
 }
@@ -42,11 +45,12 @@ function authentication({ status }: { status?: 'signed-in' | 'signed-out' }): Di
 
 async function discover({
   definition,
+  found,
   name,
   account,
 }: DiscoveryRequest): Promise<DiscoveredAgent> {
-  const found = findProgram({ command: definition.command }) !== undefined
-  const status = found && account ? await loginStatus({ account }) : undefined
+  const hasStatusCommand = definition.harness && 'status' in PROVIDERS[definition.harness].login
+  const status = found && account && hasStatusCommand ? await loginStatus({ account }) : undefined
   const auth = authentication({ status })
   const actions: DiscoveredAgent['actions'] = []
 
@@ -63,7 +67,7 @@ async function discover({
       type: 'sign-in',
       command: signIn,
     })
-  } else if (found && (auth === 'unknown' || !definition.harness)) {
+  } else if (found && auth === 'unknown') {
     actions.push({
       type: 'connect',
       command: account ? commandForAccount({
@@ -89,6 +93,7 @@ async function discover({
 }
 
 export async function discoverAgents(): Promise<DiscoveredAgent[]> {
+  const installed = new Set(installedAgents())
   const { accounts } = effectiveDispatch()
   const { document } = readSettingsFile()
   const commandAgents = readSettings().settings.agents
@@ -106,6 +111,9 @@ export async function discoverAgents(): Promise<DiscoveredAgent[]> {
   const mainAccount = document.dispatch?.main
   const configured = Object.entries(accounts)
   const definitions = AGENT_CATALOG.flatMap<DiscoveryRequest>(definition => {
+    const found = definition.harness
+      ? installed.has(definition.harness)
+      : findProgram({ command: definition.command }) !== undefined
     const matching = configured.filter(([
       , account,
     ]) => account.provider === definition.harness)
@@ -116,6 +124,7 @@ export async function discoverAgents(): Promise<DiscoveredAgent[]> {
         account,
       ]) => ({
         definition,
+        found,
         name,
         account,
       }))
@@ -129,6 +138,7 @@ export async function discoverAgents(): Promise<DiscoveredAgent[]> {
     return [
       {
         definition,
+        found,
         account,
       },
     ]
@@ -147,6 +157,7 @@ export async function discoverAgents(): Promise<DiscoveredAgent[]> {
       integration: 'command' as const,
       harness: 'agent' as const,
     },
+    found: findProgram({ command: command.command[0]! }) !== undefined,
     name: `agent:${name}`,
     account: accounts[`agent:${name}`],
   }))

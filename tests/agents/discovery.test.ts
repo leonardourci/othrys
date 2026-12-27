@@ -262,7 +262,7 @@ test(
   'ready configured accounts keep their chosen main account and saved order',
   async () => {
     const titan = await othrys.titan()
-    loginClis()
+    onlyPrograms({ programs: { codex: 'echo "Logged in"' } })
     const names = [
       'codex:z',
       'codex:a',
@@ -314,17 +314,75 @@ test(
         opencode: 'exit 2',
       },
     })
+    vi.stubEnv(
+      'PI_CODING_AGENT_DIR',
+      join(
+        process.env.TMPDIR!,
+        'pi-without-sign-in',
+      ),
+    )
     editSettings({
       change: ({ document }) => {
-        document.accounts = {}
+        Object.assign(
+          document,
+          {
+            accounts: undefined,
+            dispatch: undefined,
+          },
+        )
         document.global.agents = {}
-        delete document.dispatch.main
       },
     })
     const { agents } = await titan.owner({ args: ['agents'] }) as { agents: FoundAgent[] }
+    expect(agents.find(agent => agent.id === 'pi')).toMatchObject({ auth: 'unknown' })
     expect(agents.filter(agent => agent.installation === 'found').map(agent => agent.id)).toEqual([
       'opencode',
       'pi',
     ])
+  },
+)
+
+test(
+  'a Pi credential file without a verified provider sign-in stays unknown',
+  async () => {
+    const titan = await othrys.titan()
+    const folder = join(
+      process.env.TMPDIR!,
+      'pi-stale-sign-in',
+    )
+    mkdirSync(folder)
+    writeFileSync(
+      join(
+        folder,
+        'auth.json',
+      ),
+      '{}',
+    )
+    vi.stubEnv(
+      'PI_CODING_AGENT_DIR',
+      folder,
+    )
+    onlyPrograms({ programs: { pi: 'exit 1' } })
+    editSettings({
+      change: ({ document }) => {
+        document.accounts = {
+          'pi:stale': {
+            provider: 'pi',
+            folder,
+          },
+        }
+      },
+    })
+    const { agents } = await titan.owner({ args: ['agents'] }) as { agents: FoundAgent[] }
+    expect(agents.find(agent => agent.account === 'pi:stale')).toMatchObject({
+      installation: 'found',
+      auth: 'unknown',
+      actions: [
+        {
+          type: 'connect',
+          command: expect.stringContaining(' pi'),
+        },
+      ],
+    })
   },
 )

@@ -21,7 +21,7 @@ export function agentTrouble({
   const isMissing = page && COULD_NOT_START.test(error) && !findProgram({ command: harness })
 
   if (isMissing) {
-    return `${PROVIDERS[harness].name} is not installed on this computer. Install it from ${page}`
+    return `${definition.name} is not installed on this computer. Install it from ${page}`
   }
 
   const account = name && SIGNED_OUT.test(error) ? effectiveDispatch().accounts[name] : undefined

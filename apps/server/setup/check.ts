@@ -1,4 +1,3 @@
-import { PROVIDERS } from '#agents/providers.ts'
 import { runFile } from '#app/run-process.ts'
 import { poleisWarnings } from '#poleis/poleis.service.ts'
 import { projectsFor } from '#projects/read.ts'
@@ -11,6 +10,7 @@ import type { TitanProject } from '#projects/model.ts'
 import { installedAgents } from '#accounts/agents-here.ts'
 import { effectiveDispatch, loginFolder, namedCandidates, nativeAccounts, type Account, type Harness } from '#accounts/dispatch-config.ts'
 import { loginStatus } from '#accounts/login-status.ts'
+import { PROVIDERS } from '#agents/providers.ts'
 import { accountEnvironment } from '#accounts/dispatch.ts'
 import { checkQuotaTool } from '#accounts/usage.service.ts'
 import { buildHasHookProgram, hookStatus } from './hook-program.ts'
@@ -411,13 +411,11 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
     .filter(({ provider }) => installedPrograms.includes(provider))
 
   const authenticated = async ({
-    name,
     account,
   }: {
-    name: Harness
-    account?: Account
+    account: Account
   }): Promise<boolean | undefined> => {
-    const definition = PROVIDERS[name]
+    const definition = PROVIDERS[account.provider]
     const { login } = definition
 
     if (!('status' in login) || !('command' in definition)) {
@@ -427,7 +425,7 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
     return probeTool({
       name: definition.command,
       args: login.status,
-      env: account ? accountEnvironment({ account }) : { ...process.env },
+      env: accountEnvironment({ account }),
     })
   }
 
@@ -439,7 +437,6 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
     const folder = loginFolder({ account })
 
     if (await authenticated({
-      name: account.provider,
       account,
     }) === false) {
       return {
