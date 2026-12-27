@@ -403,9 +403,9 @@ test(
           const passesEnded = automaticPass?.state === 'failed' && manualPass?.state === 'finished'
           const compactedOnce = operations.length === 1 && operations[0]?.state === 'done'
           const chat = othrys.home().scopes[titan.id]?.queue?.chat
-          const idle = chat !== undefined && !chat.working && !chat.holding
+          const queueSettled = chat !== undefined && !chat.working && !chat.holding
 
-          return passesEnded && compactedOnce && idle
+          return passesEnded && compactedOnce && queueSettled
         },
       })
     } catch (error) {
