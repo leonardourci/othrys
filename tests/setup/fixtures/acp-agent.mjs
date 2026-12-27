@@ -66,7 +66,7 @@ const configOptions = () => bare ? [] : [
     options: [
       {
         value: 'local/free',
-        name: 'Local Free',
+        name: process.argv.includes('--long-model') ? 'DeepSeek V4.1 Flash 1214 Free' : 'Local Free',
       },
       {
         value: 'local/other',

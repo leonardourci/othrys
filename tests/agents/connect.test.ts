@@ -5,6 +5,7 @@ import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 import { loadTitan } from '#store/store.ts'
 import { readHomeServer } from '#app/server-state.ts'
 import type { Found } from '#setup/found.ts'
+import { agentTrouble } from '#agents/agent-trouble.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { restartUnsavedHomeWithOnly, writeAcpProgram } from '../setup/agent-programs.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
@@ -340,6 +341,24 @@ test(
         'acp',
       ],
     })
+    expect(agentTrouble({
+      harness: 'agent',
+      account: 'agent:opencode-2',
+      error: 'Authentication required',
+    })).toEqual({
+      code: 'AUTH_REQUIRED',
+      advice: 'OpenCode is signed out. Run `opencode auth login` in a terminal',
+    })
+    expect(agentTrouble({
+      harness: 'agent',
+      account: 'agent:opencode',
+      error: 'Authentication required',
+    })).toBeUndefined()
+    expect(agentTrouble({
+      harness: 'agent',
+      account: 'agent:opencode-2',
+      error: 'The model is unavailable',
+    })).toBeUndefined()
     expect(first.dispatch).toEqual(before.dispatch)
     expect(first.accounts).toEqual(before.accounts)
     expect(first.poleis).toEqual(before.poleis)
@@ -357,6 +376,44 @@ test(
     expect(result.agents.filter(agent => agent.id === 'opencode')).toHaveLength(1)
     expect(result.agents.find(agent => agent.id === 'opencode')).toMatchObject({ account: 'agent:opencode-2' })
     expect(result.agents.find(agent => agent.id === 'opencode')?.limitations).toEqual(expect.arrayContaining([expect.objectContaining({ feature: 'polis' })]))
+    editSettings({
+      change: ({ document }) => {
+        document.global.agentsInRunner = true
+        document.poleis.personal!.accounts.push('agent:opencode-2')
+      },
+    })
+    await othrys.restart({ restored: { id: titan.id } })
+    const client = await titan.page()
+    onTestFinished(() => client.close())
+    await client.send({
+      name: 'titan-agent',
+      args: [
+        JSON.stringify({
+          harness: 'agent',
+          account: 'agent:opencode-2',
+          model: 'local/free',
+        }),
+      ],
+    })
+    await titan.owner({
+      args: [
+        'send',
+        '--text',
+        '[auth-error]',
+      ],
+    })
+    await until({
+      what: 'the connected alias to save its sign-in advice through the runner',
+      check: () => {
+        const path = loadTitan({ titanId: titan.id }).state.cards.$titan?.agent?.transcriptPath
+
+        return path && existsSync(path) && readFileSync(
+          path,
+          'utf8',
+        ).includes('OpenCode is signed out. Run `opencode auth login` in a terminal')
+      },
+    })
+    expect(loadTitan({ titanId: titan.id }).state.cards.$titan?.agent?.account).toBe('agent:opencode-2')
   },
 )
 
