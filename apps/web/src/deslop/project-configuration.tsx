@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { settingUnit } from '#deslop/setting-unit.ts'
 import type { ConfigurationCheck, ConfigurationError, ConfigurationField, ConfigurationFile, DeslopConfiguration } from '#deslop/model.ts'
 import type { Command } from '#web-connection/connection.ts'
 import { changedLines } from '#web-settings/json-changes.ts'
@@ -179,7 +180,7 @@ function Setting({
           change({ document: Object.fromEntries(kept) })
         }}
         openJson={openJson}
-        unit={name.endsWith('Minutes') ? 'minutes' : undefined}
+        unit={settingUnit({ name })}
       />
       <Mistakes
         errors={errorsAt({
@@ -356,21 +357,13 @@ function Editor({
           file.sha256 ?? 'none',
         ],
       })
-      const proposed = answer.proposed as Ready['proposed'][number] | undefined
       receiveValue({
         key: configurationKey({ project }),
-        value: proposed ? {
+        value: inRepository ? {
           ...configuration,
-          proposed: [
-            ...configuration.proposed.filter(({ url }) => url !== proposed.url),
-            proposed,
-          ],
+          waiting: answer.waiting as Ready['waiting'],
         } : answer.configuration as DeslopConfiguration,
       })
-
-      if (proposed) {
-        setText(saved)
-      }
     } catch (error) {
       notify({ text: (error as Error).message })
     } finally {
@@ -379,9 +372,10 @@ function Editor({
   }
 
   const count = notes.size || 1
-  const working = inRepository ? 'Opening a pull request…' : 'Saving…'
-  const ready = inRepository ? 'Open a pull request' : 'Save'
-  const saveLabel = saving ? working : ready
+  const { waiting } = configuration
+  const saveTo = waiting ? `Add to #${waiting.number}` : 'Open a pull request'
+  const ready = inRepository ? saveTo : 'Save'
+  const saveLabel = saving ? 'Saving…' : ready
   const status = errors.length
     ? `${errors.length} ${errors.length === 1 ? 'mistake' : 'mistakes'}, so nothing is saved`
     : `${count} ${count === 1 ? 'change' : 'changes'}, not saved yet`
@@ -402,22 +396,19 @@ function Editor({
           onChange={({ value }) => setView(value === 'visual' && !document ? 'json' : value)}
         />
       </div>
-      {configuration.proposed.map(({
-        url,
-        number,
-      }) => (
-        <p key={url} className="mx-0 mt-0 mb-2.5 flex flex-wrap items-center gap-2 bg-gold-wash px-5 py-2.5">
-          A change waits in
+      {inRepository && waiting && (
+        <p className="mx-0 mt-0 mb-2.5 flex flex-wrap items-center gap-2 bg-gold-wash px-5 py-2.5">
+          Waiting to be merged
           <ChipLink
             icon="github"
-            href={url}
+            href={waiting.url}
             target="_blank"
             rel="noreferrer"
-          >{`#${number}`}
+          >{`#${waiting.number}`}
           </ChipLink>
-          <span className="text-muted">It counts once it is merged.</span>
+          <span className="text-muted">Shown below as it will be then.</span>
         </p>
-      ))}
+      )}
       {view === 'visual' && document ? (
         <Fields
           configuration={configuration}
@@ -501,11 +492,11 @@ export function ProjectConfiguration({
     return <p className="m-0 border-t border-line px-5 py-4 text-muted">Its configuration can be seen and changed here once the project has a newer deslop.</p>
   }
 
-  const file = configuration.files.find(({
-    scope,
-    active,
-  }) => active && scope !== 'person')
-
+  const active = configuration.files.find(file => file.active && file.scope !== 'person')
+  const file = active?.scope === 'project' ? {
+    ...active,
+    ...configuration.waiting,
+  } : active
   const reviewer = configuration.schemas.person.properties?.reviewer
 
   return (
