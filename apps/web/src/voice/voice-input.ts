@@ -52,8 +52,21 @@ const DOWNLOAD_STALL_MS = 60_000
 const closeMicrophone = ({ stream }: { stream: MediaStream }) =>
   stream.getTracks().forEach(track => track.stop())
 
+const MICROPHONE_WITHOUT_ECHO_CANCELLATION = { audio: { echoCancellation: false } }
+
+let devicesListed = false
+
+const listDevicesToStartAudio = () => {
+  if (devicesListed || !navigator.mediaDevices) {
+    return
+  }
+
+  devicesListed = true
+  navigator.mediaDevices.enumerateDevices().catch(() => undefined)
+}
+
 async function startRecording(): Promise<MediaRecorder> {
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+  const stream = await navigator.mediaDevices.getUserMedia(MICROPHONE_WITHOUT_ECHO_CANCELLATION)
 
   try {
     const recorder = new MediaRecorder(stream)
@@ -522,6 +535,11 @@ export function useVoiceInput<Saved>({
       start,
       stop,
     ],
+  )
+
+  useEffect(
+    listDevicesToStartAudio,
+    [],
   )
 
   const covered = useCovered()
