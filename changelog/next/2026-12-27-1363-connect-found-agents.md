@@ -16,7 +16,7 @@ Nothing.
 
 ## For agents
 
-`othrys setup agent <id> connect` runs through the server and adds a found ACP program without starting a model turn.
+- `othrys setup agent <id> connect` runs through the server and adds a found ACP program without starting a model turn.
 
 ## Internal
 
