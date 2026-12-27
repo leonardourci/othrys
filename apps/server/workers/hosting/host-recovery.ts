@@ -173,8 +173,7 @@ export function createHostRecovery({
     }
   }
 
-  // The card's agent is Othrys-hosted, so a reply still queued for it went the Othrys route.
-  // A card send not yet handed to a session stays queued for its own reconcile.
+  // KEEP: A reply still queued for an Othrys-hosted card went the Othrys route; a card send not yet handed to a session stays queued for its own reconcile.
   const unsettledReplies = ({ card }: { card: Card }) => {
     const { agent } = card
 

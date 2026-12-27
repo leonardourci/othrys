@@ -11,7 +11,6 @@ export const inHome = ({ name }: { name: string }) => join(
   name,
 )
 
-// Every agent is a real process in a real runner: the stand-in Codex of fixtures/codex-agent.mjs.
 export async function startWithRunnerAgents({ ...options }: OthrysOptions = {}): Promise<Othrys> {
   const bin = join(
     process.env.TMPDIR!,
@@ -73,7 +72,6 @@ export const letGo = ({ hold }: { hold: string }) => {
   )
 }
 
-// Every turn stays open until the returned function is called.
 export const holdTurns = () => {
   letGo({ hold: 'hold-turns' })
 
