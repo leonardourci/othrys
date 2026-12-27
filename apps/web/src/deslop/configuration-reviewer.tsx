@@ -116,7 +116,8 @@ export function ReviewerSetting({
     const current = personFile({ configuration: newest.current })
 
     try {
-      const next = withoutEmpty({ document: change({ document: recordOf({ value: current?.value }) }) })
+      const changed = change({ document: recordOf({ value: current?.value }) })
+      const next = withoutEmpty({ document: changed })
       const answer = await command({
         name: 'deslop-configuration',
         args: [
