@@ -221,12 +221,14 @@ export const lastShownKey = ({
 
 export function useLastShown<T>({
   value,
+  fallback,
   address,
   range,
   back = 0,
   what,
 }: {
   value?: T
+  fallback?: T
   address: string
   range: RangeId
   back?: number
@@ -250,11 +252,19 @@ export function useLastShown<T>({
     value: T
   }>()
 
-  if (value && value !== shown?.value) {
+  const drawn = shown?.address === address ? shown : undefined
+  const opened = newest && {
+    range,
+    value: newest,
+  }
+  const last = drawn?.range === range ? drawn : opened ?? drawn
+  const received = value ?? (last?.range === range ? undefined : fallback)
+
+  if (received && received !== shown?.value) {
     setShown({
       address,
       range,
-      value,
+      value: received,
     })
   }
 
@@ -274,15 +284,8 @@ export function useLastShown<T>({
     ],
   )
 
-  const drawn = shown?.address === address ? shown : undefined
-  const opened = newest && {
-    range,
-    value: newest,
-  }
-  const last = drawn?.range === range ? drawn : opened ?? drawn
-
   return {
-    value: value ?? last?.value,
-    pale: !value && (last?.range !== range || range === 'all'),
+    value: received ?? last?.value,
+    pale: !received && (last?.range !== range || range === 'all'),
   }
 }

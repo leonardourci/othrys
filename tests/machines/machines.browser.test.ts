@@ -851,6 +851,16 @@ test(
       await ownCharts.first().waitFor()
     }
 
+    await chooseTime({
+      usage,
+      name: 'Day',
+    })
+    const detailedLine = usage.locator('.machine-line').first()
+    await until({
+      what: 'the detailed chart of the day',
+      check: async () => (await detailedLine.getAttribute('d'))!.split(' L').length > CHART_POINTS.list,
+    })
+    const dayLine = await detailedLine.getAttribute('d')
     here.holdHistory()
     const soon = { timeout: OTHRYS_GIVES_UP_MS / 2 }
     await page.reload()
@@ -871,6 +881,11 @@ test(
         name,
       })
       await ownCharts.first().waitFor(soon)
+
+      if (name === 'Day') {
+        expect(await detailedLine.getAttribute('d')).toBe(dayLine)
+      }
+
       await usage.getByText('Android build').waitFor(soon)
       expect(await usage.getByText('Reading its history…').count()).toBe(0)
     }
