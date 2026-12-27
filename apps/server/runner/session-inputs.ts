@@ -33,8 +33,12 @@ export function sessionInputs({
       source = input[Symbol.asyncIterator]()
     },
     async next(): Promise<HostedInput | undefined> {
+      if (!source) {
+        throw new Error('The session has no input to read yet')
+      }
+
       for (;;) {
-        const taken = await source!.next()
+        const taken = await source.next()
 
         if (taken.done) {
           return undefined
