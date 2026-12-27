@@ -3478,7 +3478,8 @@ test.each([
       compactTo: 500,
     })
     const answers = session.answered
-    const savedCompactions = () => loadTitan({ titanId: titan.id }).state.cards.$titan?.compaction?.operations ?? []
+    const savedCompactions = () =>
+      loadTitan({ titanId: titan.id }).state.cards.$titan?.compaction?.operations ?? []
     const previousCompactions = new Set(savedCompactions().map(operation => operation.id))
     await titan.chat({ text: 'Compact task context' })
     await until({
