@@ -125,7 +125,7 @@ const startedTask = async ({
       'create',
       '--no-start',
       '--title',
-      'Add the cart',
+      `Add the cart to ${project}`,
       '--project',
       project,
     ],
