@@ -115,9 +115,9 @@ function newsText({
     case 'pending':
       return `deslop finished its review of ${what}, but CI had not finished. Nothing failed. Start deslop again when the checks are done; it keeps the review.`
     case 'failed':
-      return `deslop failed on ${what}, step ${review.step}${review.failure ? `: ${review.failure}` : ''}. Read ${review.record}, fix it on your branch and start deslop again.`
+      return `deslop failed on ${what}${review.step ? `, step ${review.step}` : ''}${review.failure ? `: ${review.failure}` : ''}. Read ${review.record}, fix it on your branch and start deslop again.`
     default:
-      return `deslop stopped on ${what} at step ${review.step}, before it was done${review.gone ? ': its process is gone' : ''}. Start it again if you still need the review.`
+      return `deslop stopped on ${what}${review.step ? ` at step ${review.step}` : ''}, before it was done${review.gone ? ': its process is gone' : ''}. Start it again if you still need the review.`
   }
 }
 
@@ -137,7 +137,6 @@ export function switchedOffNews({ card }: { card: Card }): ReviewNews | undefine
   }
 }
 
-// KEEP: one message for everything the worker has not heard, since a second one would find it at work on the first.
 export function reviewNews({
   card,
   reviews,
