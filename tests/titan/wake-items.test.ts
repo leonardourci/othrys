@@ -942,7 +942,7 @@ test(
       titan,
       task,
     } = await watching()
-    // KEEP: Versions before December 2026 saved a finished change of Titan's agent. Nothing writes one now.
+    // KEEP: Older versions saved a finished change of Titan's agent. Nothing writes one now.
     await withWriter({
       titanId: titan.id,
       fn: ({ writer }) => applyDecision({
