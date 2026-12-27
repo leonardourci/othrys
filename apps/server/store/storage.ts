@@ -1,7 +1,8 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
-import { chmodSync, closeSync, fchmodSync, fdatasyncSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, statSync, writeSync } from 'node:fs'
+import { chmodSync, closeSync, fchmodSync, lstatSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, statSync, writeSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
+import { flushFile } from './flush.ts'
 import { othrysHome } from './paths.ts'
 
 export { othrysHome } from './paths.ts'
@@ -107,11 +108,10 @@ export function writeOpenFile({
     written += bytes
   }
 
-  if (dataOnly) {
-    fdatasyncSync(fd)
-  } else {
-    fsyncSync(fd)
-  }
+  flushFile({
+    fd,
+    dataOnly,
+  })
 }
 
 // Writes the whole file beside the old one and renames it into place, so a reader sees one or the other.
@@ -166,7 +166,7 @@ export function syncDirectory({ dir }: { dir: string }): void {
   )
 
   try {
-    fsyncSync(fd)
+    flushFile({ fd })
   } finally {
     closeSync(fd)
   }

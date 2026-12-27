@@ -65,6 +65,8 @@ interface LogFields {
   systemMs?: number
   pageIns?: number
   preemptions?: number
+  flushMs?: number
+  flushes?: number
   bytes?: number
   sincePreviousMs?: number
   // Bytes still waiting in the socket after a send.
@@ -148,6 +150,8 @@ const FIELDS: { [Key in Exclude<keyof LogFields, 'operation' | 'operationId' | '
   systemMs: true,
   pageIns: true,
   preemptions: true,
+  flushMs: true,
+  flushes: true,
   titanId: true,
   taskId: true,
   sessionId: true,
