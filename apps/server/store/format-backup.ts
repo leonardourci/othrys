@@ -49,6 +49,7 @@ const isOldFormat = ({ home }: { home: string }) => (homeVersion({ home }) ?? 1)
 const holdsData = ({ name }: { name: string }) => !NOT_DATA_NAMES.has(name)
   && !NOT_DATA_PREFIXES.some(prefix => name.startsWith(prefix))
 
+// KEEP: Node's clone flag copies every byte on macOS.
 function cloneWithSystemCopy({
   from,
   to,
@@ -212,6 +213,7 @@ export function upgradeOldFormat({ home }: { home: string }): { backupError?: Er
   try {
     migrateOldLayout({ home })
   } catch (error) {
+    // KEEP: the old version may go on with this home, and a copy is never overwritten, so the next try needs a newer one.
     const stillFormat1 = isOldFormat({ home })
 
     if (saved && stillFormat1) {
