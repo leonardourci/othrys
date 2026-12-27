@@ -461,7 +461,9 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
     : availableHarnesses.map(name => authenticated({ name }))
 
   const server = await readHomeServer()
-  const remoteCheck = async () => server ? remoteIssues(await remoteState({ port: server.port })) : []
+  const remoteCheck = async () => server
+    ? remoteIssues(await remoteState({ port: server.port }))
+    : []
 
   const [
     results,

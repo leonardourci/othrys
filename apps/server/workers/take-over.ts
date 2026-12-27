@@ -155,7 +155,9 @@ export function createTakeOver({
         return undefined
       }
 
-      return held.given.includes(input) || untakenInputs({ entry }).includes(input) || entry.pendingDirect.has(input)
+      return held.given.includes(input)
+        || untakenInputs({ entry }).includes(input)
+        || entry.pendingDirect.has(input)
     },
   }
 }

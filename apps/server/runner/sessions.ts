@@ -334,7 +334,7 @@ export function runnerSessions({
     report({ frame: ended })
   }
 
-  const give = (frame: InputFrame) => {
+  const give = ({ frame }: { frame: InputFrame }) => {
     const entry = held.get(frame.session)
 
     if (entry && frame.input) {
@@ -466,7 +466,7 @@ export function runnerSessions({
         })
         break
       case 'input':
-        give(frame)
+        give({ frame })
         break
       case 'attach':
         withSession({

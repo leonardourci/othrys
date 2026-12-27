@@ -175,15 +175,23 @@ export function createHostRecovery({
   const handOverAgain = async () => {
     const state = loadTitan({ titanId }).state
     const agent = state.cards[TITAN_CARD]?.agent
-    const missing = (state.titanMessages ?? []).filter(message => agent !== undefined && !message.toOwner
-      && ownerActor({ actor: message.actor }) && !message.received && !message.stopped && !message.failure
-      && !message.queued && !message.quotaWaiting && titanInputDispatched({
-      state,
-      message,
-    }) && !heldByCompaction({ state }).has(message.id) && takenOver.has({
-      session: sessionId({ agent }),
-      input: message.id,
-    }) === false)
+    const held = heldByCompaction({ state })
+    const missing = (state.titanMessages ?? []).filter(message => {
+      if (agent === undefined || message.toOwner || !ownerActor({ actor: message.actor })) {
+        return false
+      }
+
+      const settled = message.received || message.stopped || message.failure
+        || message.queued || message.quotaWaiting
+
+      return !settled && titanInputDispatched({
+        state,
+        message,
+      }) && !held.has(message.id) && takenOver.has({
+        session: sessionId({ agent }),
+        input: message.id,
+      }) === false
+    })
 
     if (!missing.length) {
       return

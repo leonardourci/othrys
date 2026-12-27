@@ -56,7 +56,8 @@ export function sessionHistory() {
 
       return input !== undefined && !settled.has(input)
     })
-    const events = current.filter(known => !waiting.includes(known) && outlivesTurn({ event: known }))
+    const events = current.filter(known => !waiting.includes(known)
+      && outlivesTurn({ event: known }))
     ended = [
       ...ended,
       {
