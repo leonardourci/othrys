@@ -64,7 +64,7 @@ function ownedService({
   }
 }
 
-function installShim({
+export function installShim({
   node,
   cli,
   userHome,
@@ -128,6 +128,25 @@ function installShim({
       },
     )
   }
+}
+
+export async function serverStarted() {
+  for (let attempt = 0; attempt <= START_RETRY_COUNT; attempt++) {
+    if (attempt > 0) {
+      await setTimeout(START_RETRY_MS)
+    }
+
+    const server = await readHomeServer()
+
+    if (server) {
+      return server
+    }
+  }
+
+  throw new Error(`Othrys did not start. Read ${join(
+    othrysHome(),
+    'service.log',
+  )}.`)
 }
 
 export async function startDesktop({
@@ -226,29 +245,14 @@ export async function startDesktop({
     })
   }
 
-  for (let attempt = 0; attempt <= START_RETRY_COUNT; attempt++) {
-    if (attempt > 0) {
-      await setTimeout(START_RETRY_MS)
-    }
-
-    const server = await readHomeServer()
-
-    if (server) {
-      return {
-        ...server,
-        installed,
-        owned: ownedService({
-          userHome,
-          platform,
-        }) !== undefined,
-      }
-    }
+  return {
+    ...await serverStarted(),
+    installed,
+    owned: ownedService({
+      userHome,
+      platform,
+    }) !== undefined,
   }
-
-  throw new Error(`Othrys did not start. Read ${join(
-    othrysHome(),
-    'service.log',
-  )}.`)
 }
 
 export function stopDesktop({
