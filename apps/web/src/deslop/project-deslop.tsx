@@ -31,7 +31,7 @@ export interface ChangeDeslop {
 
 const fileName = ({ path }: { path: string }) => path.slice(path.lastIndexOf('/') + 1)
 
-export function deslopStatus({ project }: { project: DeslopProject }): string {
+function deslopStatus({ project }: { project: DeslopProject }): string {
   if (!project.config) {
     return 'deslop not used'
   }
