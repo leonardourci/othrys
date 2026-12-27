@@ -1959,9 +1959,13 @@ export function createHost({
         releaseCompact({ card: TITAN_CARD })
       }
 
-      if (fenced()) {
-        await automaticInscribe.reconcile()
+      await automaticInscribe.reconcile()
+
+      if (closing()) {
+        return
       }
+
+      state = loadTitan({ titanId }).state
 
       for (const card of Object.values(state.cards)) {
         const application = toolApplications.get(card.id)

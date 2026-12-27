@@ -95,8 +95,7 @@ function readCheckpoint({ titanId }: { titanId: string }): Checkpoint | undefine
   }
 }
 
-// The unfinished automatic pass saved before a restart, and the native session it was asked of.
-export function savedAutomaticPass({ titanId }: { titanId: string }): {
+export function unfinishedAutomaticPass({ titanId }: { titanId: string }): {
   id: string
   session: string
 } | undefined {
@@ -167,18 +166,19 @@ export function createAutomaticInscribe({
     action: 'start' | 'fail'
     error?: string
   }) => {
-    const milestones = loadTitan({ titanId }).state.historyMilestones ?? []
-    const saved = milestones.find(item => item.id === filling.id)
+    const alreadyRecorded = ({ state }: { state: TitanState }) => {
+      const saved = state.historyMilestones?.find(item => item.id === filling.id)
 
-    if (saved && (action === 'start' || saved.state !== 'started')) {
+      return saved !== undefined && (action === 'start' || saved.state !== 'started')
+    }
+
+    if (alreadyRecorded({ state: loadTitan({ titanId }).state })) {
       return
     }
 
     await write({
       fn: ({ writer }) => {
-        const previous = writer.state.historyMilestones?.find(item => item.id === filling.id)
-
-        if (previous && (action === 'start' || previous.state !== 'started')) {
+        if (alreadyRecorded({ state: writer.state })) {
           return
         }
 
@@ -208,6 +208,33 @@ export function createAutomaticInscribe({
     })
   }
 
+  const failPass = async ({
+    filling,
+    error,
+  }: {
+    filling: Filling
+    error: string
+  }) => {
+    await recordPass({
+      filling,
+      action: 'start',
+    })
+    await recordPass({
+      filling,
+      action: 'fail',
+      error,
+    })
+  }
+
+  const mayAskTitan = ({ state }: { state: TitanState }) => {
+    const heldInputs = state.cards[TITAN_CARD]?.compaction?.inputs ?? []
+    const ownerInputHeld = heldInputs.some(input => ownerActor({ actor: input.actor }))
+    const ownerFirst = ownerInputHeld || ownerInputWaiting({ state })
+    const titanDown = state.titanStatus?.state === 'down'
+
+    return !ownerFirst && !titanDown && queuedTitan.size === 0 && !state.titanOperation
+  }
+
   const quiet = ({
     state,
     entry,
@@ -220,9 +247,8 @@ export function createAutomaticInscribe({
       && work.runningTools.length === 0 && work.unsettledInputs.length === 0
       && work.pendingControls.length === 0 && (work.queue.knowledge !== 'known' || work.queue.count === 0)
 
-    return betweenTurns && !titanWorking({ state }) && entry.activity !== 'working' && queuedTitan.size === 0
-      && entry.untaken.size === 0 && !ownerInputWaiting({ state })
-      && !state.titanOperation && !activeCompaction({ card: state.cards[TITAN_CARD] })
+    return betweenTurns && mayAskTitan({ state }) && !titanWorking({ state }) && entry.activity !== 'working'
+      && entry.untaken.size === 0 && !activeCompaction({ card: state.cards[TITAN_CARD] })
   }
 
   const armDeadline = ({ filling }: { filling?: Filling }) => {
@@ -291,9 +317,8 @@ export function createAutomaticInscribe({
 
       if (!entry) {
         const filling = checkpoint?.session === session ? checkpoint.filling : undefined
-        const ownerFirst = ownerInputWaiting({ state }) || queuedTitan.size > 0
 
-        if (!filling || filling.phase === 'done' || ownerFirst || state.titanOperation
+        if (!filling || filling.phase === 'done' || !mayAskTitan({ state })
           || !mayRun({
             state,
             card,
@@ -314,9 +339,8 @@ export function createAutomaticInscribe({
           return
         }
 
-        await recordPass({
+        await failPass({
           filling,
-          action: 'fail',
           error: 'The native session ended before the automatic pass completed',
         })
         filling.phase = 'compact'
@@ -335,9 +359,8 @@ export function createAutomaticInscribe({
 
       if (checkpoint?.session !== session) {
         if (checkpoint?.filling && checkpoint.filling.phase !== 'done') {
-          await recordPass({
+          await failPass({
             filling: checkpoint.filling,
-            action: 'fail',
             error: 'The native session changed before the automatic pass completed',
           })
         }

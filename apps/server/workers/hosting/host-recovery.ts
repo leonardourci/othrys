@@ -15,7 +15,7 @@ import { decideSessionFacts, staleChildSessions } from '#workers/session-facts.t
 import { titanDelivery, titanEvent, othrysRunsTitan } from '#titan/titan.ts'
 import { undeliveredMessagesSince } from '#messages/chat-queue.ts'
 import { othrysCommand } from '#messages/queue/state.ts'
-import { savedAutomaticPass } from '#memory/automatic-inscribe.ts'
+import { unfinishedAutomaticPass } from '#memory/automatic-inscribe.ts'
 import { inscribeCompactCommand } from '#memory/inscribe-compact.ts'
 import { heldByCompaction, receivedTexts } from '#messages/received.ts'
 import { activeCompaction } from '#agents/compaction/state.ts'
@@ -445,10 +445,10 @@ export function createHostRecovery({
 
     // No stop outlives the server: an upgrade or restart the step above did not end, or a compaction of Titan
     // the stop cut, ends here, and Titan gets the recap and its queue.
-    const automaticPass = savedAutomaticPass({ titanId })
-    // KEEP: The agent of an automatic pass whose session goes on in the runner still finishes it with this ID.
-    const survivingPass = automaticPass && live.has(automaticPass.session)
-      && !takenOver.neverStarted({ session: automaticPass.session }) ? automaticPass.id : undefined
+    const automaticPass = unfinishedAutomaticPass({ titanId })
+    const sessionStillRunsPass = automaticPass !== undefined && live.has(automaticPass.session)
+      && !takenOver.neverStarted({ session: automaticPass.session })
+    const survivingPass = sessionStillRunsPass ? automaticPass.id : undefined
     await note({
       fn: ({ writer }) => {
         for (const pass of writer.state.historyMilestones ?? []) {
