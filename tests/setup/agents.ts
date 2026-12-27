@@ -5,6 +5,7 @@ import { EventEmitter } from 'node:events'
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
+import { setTimeout as delay } from 'node:timers/promises'
 import { PassThrough } from 'node:stream'
 import type { ModelInfo, Options, SDKControlGetContextUsageResponse, SDKMessage, SDKUserMessage, SDKRateLimitInfo } from '@anthropic-ai/claude-agent-sdk'
 import { transcriptPath, type QueryFn } from '#agents/claude.ts'
@@ -955,6 +956,7 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
   }
 
   const writers = new Map<string, object>()
+  const ending = new Set<Promise<void>>()
 
   const spawnCodex: SpawnCodex = ({
     cwd,
@@ -1019,20 +1021,22 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
         }
 
         stdout.end()
-        setTimeout(
-          () => {
-            if (writers.get(session.id) === session) {
-              writers.delete(session.id)
-            }
 
-            child.emit(
-              'exit',
-              code,
-              signal,
-            )
-          },
-          CODEX_END_MS,
-        )
+        const end = async () => {
+          await delay(CODEX_END_MS)
+
+          if (writers.get(session.id) === session) {
+            writers.delete(session.id)
+          }
+
+          child.emit(
+            'exit',
+            code,
+            signal,
+          )
+        }
+
+        ending.add(end())
       }
     }
 
@@ -1610,6 +1614,8 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
     reuseNextSession: ({ id }: { id: string }) => {
       reusedSession = id
     },
+    // A starting Othrys waits like this for the agents the last one left.
+    stopped: () => Promise.all(ending),
     plan: turns.plan,
     reply,
     // The context the recorded turn reports.
