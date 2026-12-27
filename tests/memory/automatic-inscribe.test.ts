@@ -391,7 +391,20 @@ test(
       ],
     })
     saving.release()
-    await done({ titan })
+    await until({
+      what: 'the owner pass and sole compaction to finish after the automatic pass fails',
+      check: () => {
+        const state = stateOf({ titan })
+        const automaticPass = state.historyMilestones?.find(item => item.id === automatic.id)
+        const manualPass = state.historyMilestones?.find(item => item.id === manual.milestone)
+        const completed = state.cards.$titan?.compaction?.operations ?? []
+        const chat = othrys.home().scopes[titan.id]?.queue?.chat
+
+        return automaticPass?.state === 'failed' && manualPass?.state === 'finished'
+          && completed.length === 1 && completed[0]?.state === 'done'
+          && chat !== undefined && !chat.working && !chat.holding
+      },
+    })
     const state = stateOf({ titan })
     expect(state.historyMilestones?.find(item => item.id === manual.milestone)?.state).toBe('finished')
     expect(state.titanMessages?.findLast(message => message.text === '/inscribe-compact')?.failure).toBeUndefined()
