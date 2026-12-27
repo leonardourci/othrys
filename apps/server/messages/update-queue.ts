@@ -1,5 +1,11 @@
 import type { AgentConfig } from '#workers/model.ts'
 
+// Context notes and handed back helper batches that Titan reads with an input.
+export interface ShownWithInput {
+  notes: string[]
+  batches: string[]
+}
+
 // id names the Titan message or wake an item carries, so a turn knows what it answered.
 export function inbox() {
   const items: {
@@ -12,6 +18,7 @@ export function inbox() {
     agent?: AgentConfig
     // The owner's messages a Titan input lists, which Titan takes with it.
     carried?: string[]
+    shown?: ShownWithInput
   }[] = []
   let wake: (() => void) | undefined, done = false
 
@@ -24,6 +31,7 @@ export function inbox() {
       inline,
       agent,
       carried,
+      shown,
     }: {
       original?: string
       text: string
@@ -32,6 +40,7 @@ export function inbox() {
       inline?: boolean
       agent?: AgentConfig
       carried?: string[]
+      shown?: ShownWithInput
     }) {
       items.push({
         text,
@@ -41,6 +50,7 @@ export function inbox() {
         ...(inline ? { inline } : {}),
         agent,
         carried,
+        shown,
       })
       wake?.()
     },
@@ -64,6 +74,7 @@ export function inbox() {
       inline?: boolean
       agent?: AgentConfig
       carried?: string[]
+      shown?: ShownWithInput
     }> {
       for (;;) {
         if (items.length) {
