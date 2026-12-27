@@ -310,7 +310,7 @@ export function createHost({
   })
 
   let closed = false
-  const closing = () => closed || idleRestart !== undefined || runner?.left() === true
+  const closing = () => closed || idleRestart !== undefined || false
   const queuedTitan = new Set<string>()
 
   const write = async <T>({ fn }: { fn: ({ writer }: { writer: Writer }) => T }): Promise<T> => {
