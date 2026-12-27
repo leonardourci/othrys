@@ -4,7 +4,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { Locator, Page } from 'playwright-core'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
-import { openTitan } from '../setup/browser/page.ts'
+import { nextFrames, openTitan } from '../setup/browser/page.ts'
 import { configuredProject, installDeslop } from '../setup/deslop-project.ts'
 import { fakeGithubTools } from '../setup/github.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
@@ -20,6 +20,7 @@ const PHONE = {
     height: 844,
   },
 }
+const SETTLING_FRAMES = 10
 let othrys: Othrys
 
 beforeAll(async () => {
@@ -111,14 +112,24 @@ test(
       .locator('b')
       .innerText()
     expect(await nameOfFirst()).toBe('docs')
-    await button({ name: /^Move code$/ }).focus()
-    await page.keyboard.press('Space')
-    await page.keyboard.press('ArrowUp')
-    await page.keyboard.press('Space')
-    await until({
-      what: 'code to be the first kind',
-      check: async () => await nameOfFirst() === 'code',
-    })
+    const grip = button({ name: /^Move code$/ })
+    await grip.focus()
+
+    for (const key of [
+      'Space',
+      'ArrowUp',
+      'Space',
+    ]) {
+      await page.keyboard.press(key)
+      // dnd-kit starts listening for the next key a moment after it took this one.
+      await nextFrames({
+        page,
+        count: SETTLING_FRAMES,
+      })
+    }
+
+    expect(await nameOfFirst()).toBe('code')
+    expect(await grip.evaluate(element => element === document.activeElement)).toBe(true)
 
     await project.getByRole(
       'radio',
@@ -129,12 +140,12 @@ test(
       { name: 'fields configuration text' },
     )
     const typed = await json.inputValue()
-    const document = JSON.parse(typed) as {
+    const shown = JSON.parse(typed) as {
       ciTimeoutMinutes: number
       kinds: { name: string }[]
     }
-    expect(document.ciTimeoutMinutes).toBe(90)
-    expect(document.kinds.map(({ name }) => name)).toEqual([
+    expect(shown.ciTimeoutMinutes).toBe(90)
+    expect(shown.kinds.map(({ name }) => name)).toEqual([
       'code',
       'docs',
     ])

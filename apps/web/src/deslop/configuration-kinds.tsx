@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import {
   DndContext,
   KeyboardSensor,
@@ -230,6 +230,7 @@ export function KindsField({
     open,
     setOpen,
   ] = useState<number>()
+  const list = useRef<HTMLOListElement>(null)
   const sensors = useSensors(
     useSensor(
       PointerSensor,
@@ -252,14 +253,16 @@ export function KindsField({
     over,
   }: DragEndEvent) => {
     if (over && over.id !== active.id) {
+      const to = ids.indexOf(String(over.id))
       setOpen(undefined)
       save({
         next: arrayMove(
           kinds,
           ids.indexOf(String(active.id)),
-          ids.indexOf(String(over.id)),
+          to,
         ),
       })
+      list.current?.children[to]?.querySelector('button')?.focus()
     }
   }
 
@@ -284,9 +287,14 @@ export function KindsField({
 
   return (
     <>
-      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={dropped}>
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        accessibility={{ restoreFocus: false }}
+        onDragEnd={dropped}
+      >
         <SortableContext items={ids} strategy={verticalListSortingStrategy}>
-          <ol aria-label="Kinds of change" className="m-0 list-none overflow-hidden rounded-lg border border-line p-0">
+          <ol ref={list} aria-label="Kinds of change" className="m-0 list-none overflow-hidden rounded-lg border border-line p-0">
             {kinds.map((
               kind,
               index,
