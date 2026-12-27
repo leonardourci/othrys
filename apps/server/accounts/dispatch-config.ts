@@ -11,7 +11,7 @@ import type { Meta } from '#cli/command-meta.ts'
 import { withRegistryLock } from '#store/storage.ts'
 import { agentAccounts, readSettingsFile, settingsPath, updateSettingsFile } from '#settings/file.ts'
 import { hasNativeAccounts } from './account-choice.ts'
-import { agentsHere } from './agents-here.ts'
+import { agentsHere, installedAgents } from './agents-here.ts'
 import { candidateIssues, checkDispatch, fallbackAccount, HARNESSES, type DispatchDocument } from './dispatch-check.ts'
 import type { LevelName } from './levels.ts'
 
@@ -206,12 +206,23 @@ function checked({ document }: { document: unknown }): DispatchDocument {
 
 function documentOfThisComputer(): DispatchDocument {
   const template = templateDocument()
-  const here = agentsHere()
-  const isHere = ({ harness }: Candidate) => here.includes(harness)
+  const order = agentsHere()
+  const installed = installedAgents()
+  // A login folder without its program belongs to an agent that was used here, so its Titan keeps its account.
+  const known = Object.entries(template.accounts)
+    .filter(([
+      , account,
+    ]) => installed.includes(account.provider) || existsSync(loginFolder({ account })))
+  const accounts = known.length ? Object.fromEntries(known) : template.accounts
+  const hasAccount = ({ harness }: Candidate) =>
+    Object.values(accounts).some(({ provider }) => provider === harness)
 
   return {
     ...template,
-    default: template.default?.filter(isHere),
+    default: template.default?.filter(hasAccount).toSorted((
+      left,
+      right,
+    ) => order.indexOf(left.harness) - order.indexOf(right.harness)),
     rules: Object.fromEntries(Object.entries(template.rules ?? {}).map(([
       name,
       rule,
@@ -219,13 +230,10 @@ function documentOfThisComputer(): DispatchDocument {
       name,
       {
         ...rule,
-        candidates: rule.candidates.filter(isHere),
+        candidates: rule.candidates.filter(hasAccount),
       },
     ])),
-    accounts: Object.fromEntries(Object.entries(template.accounts)
-      .filter(([
-        , { provider },
-      ]) => here.includes(provider))),
+    accounts,
   }
 }
 

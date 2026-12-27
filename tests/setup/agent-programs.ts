@@ -1,0 +1,95 @@
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { onTestFinished, vi } from 'vitest'
+import type { Othrys } from './othrys.ts'
+import { editSettings } from './settings-file.ts'
+
+type AgentPrograms = Partial<Record<'claude' | 'codex', string>>
+
+export const SIGNED_IN = {
+  claude: 'echo \'{"loggedIn":true}\'',
+  codex: 'echo "Logged in"',
+}
+export const SIGNED_OUT = {
+  claude: 'echo \'{"loggedIn":false}\'; exit 1',
+  codex: 'echo "Not logged in"; exit 1',
+}
+const LOGIN_FOLDERS = {
+  claude: 'CLAUDE_CONFIG_DIR',
+  codex: 'CODEX_HOME',
+}
+
+// Restarts Othrys on a computer that has only these agent programs, in a home whose owner never saved accounts or models.
+export async function restartWithOnly({
+  othrys,
+  agents,
+}: {
+  othrys: Othrys
+  agents: AgentPrograms
+}): Promise<void> {
+  const bin = join(
+    homedir(),
+    'agents',
+  )
+  rmSync(
+    bin,
+    {
+      recursive: true,
+      force: true,
+    },
+  )
+  mkdirSync(
+    bin,
+    { recursive: true },
+  )
+
+  for (const harness of [
+    'claude',
+    'codex',
+  ] as const) {
+    const body = agents[harness]
+
+    if (body === undefined) {
+      vi.stubEnv(
+        LOGIN_FOLDERS[harness],
+        join(
+          homedir(),
+          `never-used-${harness}`,
+        ),
+      )
+      continue
+    }
+
+    writeFileSync(
+      join(
+        bin,
+        harness,
+      ),
+      `#!/bin/sh\n${body}\n`,
+      { mode: 0o755 },
+    )
+  }
+
+  vi.stubEnv(
+    'PATH',
+    `${bin}:${dirname(process.execPath)}:/usr/bin:/bin`,
+  )
+  onTestFinished(() => {
+    vi.unstubAllEnvs()
+  })
+  await othrys.restart({
+    whileStopped: () => editSettings({
+      change: ({ document }) => {
+        Object.assign(
+          document,
+          {
+            dispatch: undefined,
+            accounts: undefined,
+            poleis: undefined,
+          },
+        )
+      },
+    }),
+  })
+}

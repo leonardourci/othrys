@@ -1,135 +1,70 @@
 // Runs for: apps/server/accounts, apps/server/titan
-import { rmSync, mkdirSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
-import { editSettings } from '../setup/settings-file.ts'
+import { beforeAll, expect, test } from 'vitest'
+import { restartWithOnly, SIGNED_IN, SIGNED_OUT } from '../setup/agent-programs.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
-
-const SIGNED_IN = {
-  claude: 'echo \'{"loggedIn":true}\'',
-  codex: 'echo "Logged in"',
-}
-const SIGNED_OUT = {
-  claude: 'echo \'{"loggedIn":false}\'; exit 1',
-  codex: 'echo "Not logged in"; exit 1',
-}
 
 let othrys: Othrys
 beforeAll(async () => {
   othrys = await startOthrys()
 })
 
-const freshHomeWithOnlyAgents =async ({ agents }: { agents: Partial<Record<'claude' | 'codex', string>> }) => {
-  const bin = join(
-    homedir(),
-    'agents',
-  )
-  rmSync(
-    bin,
-    {
-      recursive: true,
-      force: true,
-    },
-  )
-  mkdirSync(
-    bin,
-    { recursive: true },
-  )
-
-  for (const [
-    name,
-    body,
-  ] of Object.entries(agents)) {
-    writeFileSync(
-      join(
-        bin,
-        name,
-      ),
-      `#!/bin/sh\n${body}\n`,
-      { mode: 0o755 },
-    )
-  }
-
-  vi.stubEnv(
-    'PATH',
-    `${bin}:${dirname(process.execPath)}:/usr/bin:/bin`,
-  )
-  onTestFinished(() => {
-    vi.unstubAllEnvs()
-  })
-  await othrys.restart({
-    whileStopped: () => editSettings({
-      change: ({ document }) => {
-        Object.assign(
-          document,
-          {
-            dispatch: undefined,
-            accounts: undefined,
-            poleis: undefined,
-          },
-        )
-      },
-    }),
-  })
-
-  const titan = await othrys.titan()
-
-  const accounts = async () => {
-    const shown = await titan.owner({
-      args: [
-        'rule',
-        'show',
-      ],
-    })
-
-    return Object.keys(shown.document.accounts as object)
-  }
-
-  return {
-    titan,
-    accounts,
-  }
+const document = async ({ titan }: { titan: Awaited<ReturnType<Othrys['titan']>> }) => (await titan.owner({
+  args: [
+    'rule',
+    'show',
+  ],
+})).document as {
+  accounts: object
+  default: { harness: string }[]
 }
 
 test(
-  'on a computer with only Codex, a fresh installation answers the first message with Codex',
+  'on a computer with only Codex, a new installation answers the first message with Codex',
   async () => {
-    const {
-      titan,
-      accounts,
-    } = await freshHomeWithOnlyAgents({ agents: { codex: SIGNED_IN.codex } })
+    await restartWithOnly({
+      othrys,
+      agents: { codex: SIGNED_IN.codex },
+    })
+    const titan = await othrys.titan({
+      id: 'default',
+      create: false,
+    })
     const session = await titan.chat({ text: 'Plan a small improvement' })
 
     expect(session.provider).toBe('codex')
-    expect(await accounts()).toEqual(['codex:personal'])
+    expect(Object.keys((await document({ titan })).accounts)).toEqual(['codex:personal'])
   },
 )
 
 test(
-  'a fresh installation starts with the agent that is signed in, and offers both once both are',
+  'a new Titan starts with the agent that is signed in, and with Claude Code once both are',
   async () => {
-    const {
-      titan,
-      accounts,
-    } = await freshHomeWithOnlyAgents({
+    const firstAgent = async ({ titan }: { titan: Awaited<ReturnType<Othrys['titan']>> }) =>
+      (await document({ titan })).default[0]?.harness
+    await restartWithOnly({
+      othrys,
       agents: {
         claude: SIGNED_OUT.claude,
         codex: SIGNED_IN.codex,
       },
     })
+    const anyTitan = await othrys.titan()
     await until({
-      what: 'the signed-out Claude Code to leave the choice',
-      check: async () => (await accounts()).join() === 'codex:personal',
+      what: 'the signed-out Claude Code to step back',
+      check: async () => await firstAgent({ titan: anyTitan }) === 'codex',
     })
+    const titan = await othrys.titan()
     const session = await titan.chat({ text: 'Plan another improvement' })
 
     expect(session.provider).toBe('codex')
 
-    const both = await freshHomeWithOnlyAgents({ agents: SIGNED_IN })
+    await restartWithOnly({
+      othrys,
+      agents: SIGNED_IN,
+    })
     await until({
-      what: 'both agents to be offered',
-      check: async () => (await both.accounts()).length === 2,
+      what: 'Claude Code to come first again',
+      check: async () => await firstAgent({ titan: anyTitan }) === 'claude',
     })
   },
 )

@@ -4,7 +4,7 @@ import { modelOption, type ModelOption } from '#agents/provider.ts'
 import { polisFor } from '#poleis/poleis.service.ts'
 import { harnessAccount, harnessAccounts } from '#accounts/account-choice.ts'
 import { type TitanDispatch, type Candidate } from '#accounts/dispatch-config.ts'
-import { polisDispatch, titanDispatch } from '#accounts/titan-dispatch.ts'
+import { defaultsOf, polisDispatch, titanDispatch } from '#accounts/titan-dispatch.ts'
 import type { AgentConfig, AgentSettings } from '#workers/model.ts'
 import { DEFAULT_HARNESS, HARNESSES, harnessOf } from '#agents/providers.ts'
 import { sessionId } from '#workers/session-attachments.ts'
@@ -19,6 +19,7 @@ export function startsFromSummary({ state }: { state: TitanState }): boolean {
 }
 
 // The agent that receives Titan's messages: Titan's chosen agent, its dispatch rule, the default rule, the harness Titan runs on now, then Claude.
+// Until the owner saves a choice, the default is the agent this Titan already works with.
 export function titanCandidate({
   state,
   dispatch,
@@ -30,7 +31,10 @@ export function titanCandidate({
   const harness = running ? harnessOf({ provider: running }) : DEFAULT_HARNESS
 
   return state.config?.titan.agent ?? dispatch.rules?.titan?.candidates[0]
-    ?? dispatch.default?.[0] ?? { harness }
+    ?? defaultsOf({
+      dispatch,
+      running,
+    })[0] ?? { harness }
 }
 
 export function newTitanAgent({ polis }: { polis?: string }): Candidate {

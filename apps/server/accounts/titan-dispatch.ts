@@ -3,8 +3,8 @@ import { inPolis, onlyAccountOf, outsidePolis, polisFor, type PolisLimit } from 
 import { TITAN_CARD } from '#titan/identity.ts'
 import { harnessAccount } from './account-choice.ts'
 import { roomPerAgent, tightestRoom } from './account-room.ts'
-import { effectiveDispatch, loginFolder, type Account, type EffectiveDispatch, type Harness } from './dispatch-config.ts'
-import { fallbackAccount, HARNESSES } from '#agents/providers.ts'
+import { effectiveDispatch, loginFolder, onTemplate, type Account, type Candidate, type EffectiveDispatch, type Harness, type TitanDispatch } from './dispatch-config.ts'
+import { fallbackAccount, HARNESSES, harnessOf } from '#agents/providers.ts'
 import { keptReading } from './quota-store.ts'
 
 function byRoom({
@@ -97,14 +97,54 @@ export function polisDispatch({
   }
 }
 
-export const titanDispatch = ({
+// The default models, with the harness a Titan already runs on first until the owner saves a choice.
+export function defaultsOf({
+  dispatch,
+  running,
+}: {
+  dispatch: TitanDispatch
+  running?: string
+}): Candidate[] {
+  const defaults = dispatch.default ?? []
+
+  if (!running || !onTemplate()) {
+    return defaults
+  }
+
+  const own = harnessOf({ provider: running })
+
+  return defaults.toSorted((
+    left,
+    right,
+  ) => Number(right.harness === own) - Number(left.harness === own))
+}
+
+export function titanDispatch({
   state,
 }: {
   state: Pick<TitanState, 'cards' | 'config'>
-}): EffectiveDispatch => polisDispatch({
-  limit: polisFor({ titanId: state.config?.id }),
-  running: state.cards[TITAN_CARD]?.agent?.account,
-})
+}): EffectiveDispatch {
+  const agent = state.cards[TITAN_CARD]?.agent
+  const effective = polisDispatch({
+    limit: polisFor({ titanId: state.config?.id }),
+    running: agent?.account,
+  })
+
+  if (!onTemplate()) {
+    return effective
+  }
+
+  return {
+    ...effective,
+    dispatch: {
+      ...effective.dispatch,
+      default: defaultsOf({
+        dispatch: effective.dispatch,
+        running: agent?.provider,
+      }),
+    },
+  }
+}
 
 export const runsOwnLogin = ({
   effective,

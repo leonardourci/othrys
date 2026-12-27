@@ -11,15 +11,18 @@ const signedOut = new Set<Harness>()
 export const installedAgents = (): Harness[] =>
   FIRST_AGENTS.filter(command => findProgram({ command }))
 
+// The agents a home starts with until its owner saves a choice: the ones it can use come first.
 export function agentsHere(): Harness[] {
   const installed = installedAgents()
-  const signedIn = installed.filter(harness => !signedOut.has(harness))
+  const usable = installed.filter(harness => !signedOut.has(harness))
 
-  if (signedIn.length) {
-    return signedIn
-  }
-
-  return installed.length ? installed : [...FIRST_AGENTS]
+  return [
+    ...new Set([
+      ...usable,
+      ...installed,
+      ...FIRST_AGENTS,
+    ]),
+  ]
 }
 
 export function rememberSignIn({
