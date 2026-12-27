@@ -2,7 +2,6 @@ import { VoiceSettingsEditor } from './voice.tsx'
 import type { MemoryFile } from '#memory/files.ts'
 import { poleisHaveName, PoleisSettings } from '#web-poleis/poleis-settings.tsx'
 import type { TitanWorkspace } from '#web-poleis/titan-dialog.tsx'
-import { DeslopSettings } from '#web-deslop/deslop-settings.tsx'
 import { AddChip, ChipButton, ChipList } from '#web-shared/ui/chip.tsx'
 import { Popover } from '#web-shared/ui/popover.tsx'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
@@ -115,10 +114,6 @@ const FORMS = [
   },
 ]
 const BARE_ROWS = 'rounded-none border-0 bg-transparent'
-const BARE_SECTIONS: string[] = [
-  POLEIS_SECTION,
-  'code-review',
-]
 const MOVED_SECTIONS: Record<string, string> = {
   accounts: 'models',
   routine: 'models',
@@ -767,7 +762,7 @@ export function SettingsPage({
             </Popover>
           )}
         >
-          <SettingsRows className={BARE_SECTIONS.includes(item.id) ? BARE_ROWS : undefined}>
+          <SettingsRows className={item.id === POLEIS_SECTION ? BARE_ROWS : undefined}>
             {bySection.get(item.id)?.map(match => {
               if (match.entry.id === 'reviewMinutes' && listsPoleis) {
                 return null
@@ -790,20 +785,6 @@ export function SettingsPage({
                     leaveTitan={leaveTitan}
                     openCard={openCard}
                     save={save}
-                    notify={notify}
-                    connected={connected}
-                  />
-                )
-              }
-
-              if (match.entry.id === 'codeReview') {
-                return (
-                  <DeslopSettings
-                    key={match.entry.id}
-                    titans={titans}
-                    command={command}
-                    commandFor={commandFor}
-                    openCard={openCard}
                     notify={notify}
                     connected={connected}
                   />
