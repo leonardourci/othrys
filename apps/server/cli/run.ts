@@ -7,7 +7,7 @@ import { TitanError } from '#store/errors.ts'
 import { createCommand } from '#workers/create.ts'
 import { sendReply } from '#messages/reply.ts'
 import { ownerActor, TITAN_ACTOR } from '#titan/actors.ts'
-import { titanSend } from '#messages/send-cli.ts'
+import { sendWorker, titanSend } from '#messages/send-cli.ts'
 import { titanCommandHandler } from '#titan/cli.ts'
 import { taskCommand } from '#tasks/task-cli.ts'
 import { REPORT_VERBS } from '#messages/report-verbs.ts'
@@ -43,6 +43,7 @@ othrys task times --from <time> [--to <time>]
   Shows how long a task ran, waited and needed you, why each change came, and its longest
   commands. Without a task it lists what ran in that span on every Titan.
 othrys send --text <message> [--task <id> [--to-owner]] [--queue] [--idempotency-key <key>]
+othrys send --task <task> --account <account> [--harness <harness>] [--model <model>] [--effort <effort>] --text <message>
 othrys outcome <task> done|cancelled [--note <why>]
 othrys outcome <task> --clear
 othrys titan
@@ -60,7 +61,7 @@ othrys titan processed <record-id>...
 othrys titan queue <message> --text <message>|--before <message>|--last|--now
   Edits, moves or sends now a message queued with send --queue; titan cancel <message> removes it.
 othrys task queued <task> <message> --text <message>|--before <message>|--last|--now|--remove
-  Same for a task's messages sent with task send --queue; --remove takes one out.
+  Same for a task's messages sent with send --task <task> --queue; --remove takes one out.
 othrys titan agent
 othrys titan agent [--harness <harness>] [--account <name>] [--model <model>] [--effort <effort>]
   [--until <ISO time|minutes>] --ask <owner words> --message <owner message>
@@ -306,6 +307,10 @@ async function execute({ argv }: { argv: string[] }): Promise<unknown> {
         actor: { type: 'string' },
         reason: { type: 'string' },
         task: { type: 'string' },
+        harness: { type: 'string' },
+        account: { type: 'string' },
+        model: { type: 'string' },
+        effort: { type: 'string' },
         text: { type: 'string' },
         file: { type: 'string' },
         'idempotency-key': { type: 'string' },
@@ -328,9 +333,16 @@ async function execute({ argv }: { argv: string[] }): Promise<unknown> {
     const task = values.task as string | undefined
     const asksAsTitan = m.actor === TITAN_ACTOR || ownerActor({ actor: m.actor })
 
-    if (values.queue && task !== undefined) {
+    const choosesAgent = [
+      'harness',
+      'account',
+      'model',
+      'effort',
+    ].some(name => values[name] !== undefined)
+
+    if (choosesAgent && (task === undefined || values['to-owner'])) {
       throw new TitanError({
-        message: '--queue is for messages to Titan',
+        message: 'worker agent flags need --task and a message to the worker',
         code: 'VALIDATION_ERROR',
       })
     }
@@ -370,7 +382,13 @@ async function execute({ argv }: { argv: string[] }): Promise<unknown> {
             '--',
             task,
           ],
-          run: () => sendReply({
+          run: () => choosesAgent || values.queue ? sendWorker({
+            titanId,
+            task,
+            text,
+            values,
+            replaceWaitingAgent: choosesAgent,
+          }) : sendReply({
             titanId,
             request: {
               card: required({

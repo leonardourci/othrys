@@ -1,3 +1,6 @@
+import { queueCardInput } from '#workers/card-input.ts'
+import { startOverride } from '#workers/cli.ts'
+import { harnessOf, knownHarness } from '#agents/providers.ts'
 import { meta, required, commit, integer, HISTORY_LIMIT, HISTORY_MAX, type Output } from '#cli/cli-support.ts'
 import { loadTitan } from '#store/store.ts'
 import { scanEvents } from '#store/event-log.ts'
@@ -356,4 +359,53 @@ export function titanMessages({
     through,
 
   }
+}
+
+export async function sendWorker({
+  titanId,
+  task,
+  text,
+  values,
+  replaceWaitingAgent,
+}: {
+  titanId: string
+  task: string
+  text: string
+  values: Record<string, string | boolean | undefined>
+  replaceWaitingAgent: boolean
+}) {
+  const card = findCard({
+    state: loadTitan({ titanId }).state,
+    ref: task,
+  })
+  const override = startOverride({ values })
+  const effective = effectiveDispatch()
+  const registered = override?.account ? effective.accounts[override.account] : undefined
+  const attached = card.agent && harnessOf({ provider: card.agent.provider })
+  const harness = knownHarness({ name: values.harness ?? registered?.provider ?? attached })
+
+  if (!harness) {
+    throw new TitanError({
+      code: 'VALIDATION_ERROR',
+      message: 'Choose --harness or a registered --account for the worker',
+    })
+  }
+
+  const m = meta({ values })
+
+  return queueCardInput({
+    titanId,
+    task,
+    text,
+    agent: {
+      ...override,
+      harness,
+    },
+    meta: {
+      ...m,
+      id: values['idempotency-key'] as string | undefined,
+    },
+    afterTurn: values.queue === true,
+    replaceWaitingAgent,
+  })
 }
