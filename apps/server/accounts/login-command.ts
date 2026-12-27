@@ -8,11 +8,25 @@ export const shellWord = ({ text }: { text: string }) => SHELL_SAFE.test(text) ?
   '\'\\\'\'',
 )}'`
 
-export function signInFor({ account }: { account: Account }): string | undefined {
+export function signInFor({
+  account,
+  modelProvider,
+}: {
+  account: Account
+  modelProvider?: string
+}): string | undefined {
   const login = PROVIDERS[account.provider].login
-  const command = 'command' in login ? login.command : undefined
 
-  return command && commandForAccount({
+  if (!('command' in login)) {
+    return undefined
+  }
+
+  const command = modelProvider === undefined ? login.command : login.command.replace(
+    '<provider>',
+    shellWord({ text: modelProvider }),
+  )
+
+  return commandForAccount({
     account,
     command,
   })
