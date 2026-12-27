@@ -87,7 +87,7 @@ try {
   )
   await page.locator('body').waitFor()
   await page.waitForFunction(
-    () => document.body.innerText.includes('Othrys'),
+    () => document.body.innerText.includes('What are we working on?'),
     undefined,
     { timeout: START_TIMEOUT_MS },
   )
@@ -232,13 +232,6 @@ try {
       2,
     ),
   )
-  await page.getByRole(
-    'button',
-    {
-      name: 'Open Othrys',
-      exact: true,
-    },
-  ).click()
   await page.getByRole(
     'button',
     {
