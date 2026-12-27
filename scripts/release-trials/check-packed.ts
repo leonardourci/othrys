@@ -9,10 +9,11 @@ import { setTimeout as pause } from 'node:timers/promises'
 const [
   program,
   folder,
+  commit,
   version,
   receipt,
 ] = process.argv.slice(2)
-assert(process.env.GITHUB_ACTIONS === 'true' && program && folder && version && receipt)
+assert(process.env.GITHUB_ACTIONS === 'true' && program && folder && commit && /^[0-9a-f]{40}$/.test(commit) && version && receipt)
 const home = await mkdtemp(join(
   tmpdir(),
   'othrys-packed-proof-',
@@ -32,7 +33,7 @@ assert.equal(
 )
 assert.equal(
   built.commit,
-  '9d91b9405bbbe5133482296ed0d12e3c7a8be759',
+  commit,
 )
 const child = spawn(
   executable,

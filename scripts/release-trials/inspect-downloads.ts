@@ -376,7 +376,8 @@ for (const arch of [
     )
 
     if (valid.status === 0) {
-      offset = at; break
+      offset = at
+      break
     }
   }
 

@@ -104,11 +104,12 @@ jobs:
       - name: Start the actual packed Mac download
         env:
           ARCH: ${{ matrix.arch }}
+          CANDIDATE: ${{ needs.linux.outputs.candidate }}
           VERSION: ${{ needs.linux.outputs.version }}
         run: |
           ditto -x -k "downloads/Othrys-mac-$ARCH.zip" "$RUNNER_TEMP/packed-mac"
           app="$RUNNER_TEMP/packed-mac/Othrys.app/Contents"
-          node helper/scripts/release-trials/check-packed.ts "$app/MacOS/Othrys" "$app/Resources/app/server" "$VERSION" "$RUNNER_TEMP/packed-mac-$ARCH.json"
+          node helper/scripts/release-trials/check-packed.ts "$app/MacOS/Othrys" "$app/Resources/app/server" "$CANDIDATE" "$VERSION" "$RUNNER_TEMP/packed-mac-$ARCH.json"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -149,17 +150,18 @@ jobs:
           github-token: ${{ github.token }}
       - name: Install and start the actual deb, then the AppImage payload
         env:
+          CANDIDATE: ${{ needs.linux.outputs.candidate }}
           VERSION: ${{ needs.linux.outputs.version }}
           ARCH: ${{ matrix.arch }}
         run: |
           sudo apt-get update
           sudo apt-get install -y "./downloads/Othrys-$VERSION-linux-$ARCH.deb"
-          node helper/scripts/release-trials/check-packed.ts /opt/othrys/Othrys /opt/othrys/resources/app/server "$VERSION" "$RUNNER_TEMP/packed-deb-$ARCH.json"
+          node helper/scripts/release-trials/check-packed.ts /opt/othrys/Othrys /opt/othrys/resources/app/server "$CANDIDATE" "$VERSION" "$RUNNER_TEMP/packed-deb-$ARCH.json"
           image="$GITHUB_WORKSPACE/downloads/Othrys-$VERSION-linux-$ARCH.AppImage"
           chmod +x "$image"
           cd "$RUNNER_TEMP"
           "$image" --appimage-extract > appimage-extract.log
-          node "$GITHUB_WORKSPACE/helper/scripts/release-trials/check-packed.ts" "$RUNNER_TEMP/squashfs-root/Othrys" "$RUNNER_TEMP/squashfs-root/resources/app/server" "$VERSION" "$RUNNER_TEMP/packed-appimage-$ARCH.json"
+          node "$GITHUB_WORKSPACE/helper/scripts/release-trials/check-packed.ts" "$RUNNER_TEMP/squashfs-root/Othrys" "$RUNNER_TEMP/squashfs-root/resources/app/server" "$CANDIDATE" "$VERSION" "$RUNNER_TEMP/packed-appimage-$ARCH.json"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
