@@ -1,5 +1,5 @@
 import { spawn, execFileSync } from 'node:child_process'
-import { mkdir, readFile, readdir, readlink, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
@@ -7,6 +7,7 @@ import { chromium } from 'playwright-core'
 const START_TIMEOUT_MS = 180_000
 const POLL_MS = 500
 const DEBUG_PORT = 9222
+const CLEANUP_TIMEOUT_MS = 5_000
 const output = process.env.RUNNER_TEMP
 
 if (!output || process.platform !== 'linux') {
@@ -98,7 +99,17 @@ try {
     status: string
     namespace: string
   }[] = []
-  const parentNamespace = await readlink(`/proc/${app.pid}/ns/user`)
+  const parentNamespace = execFileSync(
+    'sudo',
+    [
+      'readlink',
+      `/proc/${app.pid}/ns/user`,
+    ],
+    {
+      encoding: 'utf8',
+      timeout: CLEANUP_TIMEOUT_MS,
+    },
+  ).trim()
 
   for (const pid of await readdir('/proc')) {
     if (!/^\d+$/.test(pid)) {
@@ -136,7 +147,7 @@ try {
         ],
         {
           encoding: 'utf8',
-          timeout: 5000,
+          timeout: CLEANUP_TIMEOUT_MS,
         },
       ).trim()
       assert.notEqual(
@@ -159,9 +170,16 @@ try {
     renderers.length > 0,
     'No sandboxed renderer found',
   )
-  const label = await readFile(
-    `/proc/${app.pid}/attr/current`,
-    'utf8',
+  const label = execFileSync(
+    'sudo',
+    [
+      'cat',
+      `/proc/${app.pid}/attr/current`,
+    ],
+    {
+      encoding: 'utf8',
+      timeout: CLEANUP_TIMEOUT_MS,
+    },
   )
 
   if (process.env.RESTRICT_USERNS === '1') {
@@ -191,17 +209,84 @@ try {
       2,
     ),
   )
-  verified = true
-  console.log(`Verified Othrys page and ${renderers.length} sandboxed renderer(s); evidence: ${log}`)
-} finally {
-  if (browser) {
-    await browser.newBrowserCDPSession()
-      .then(session => session.send('Browser.close'))
-      .catch(console.error)
-    await browser.close().catch(console.error)
+  await page.getByRole(
+    'button',
+    {
+      name: 'Open Othrys',
+      exact: true,
+    },
+  ).click()
+  await page.keyboard.press('Control+Comma')
+  await page.getByRole(
+    'navigation',
+    { name: 'Settings sections' },
+  ).getByText(
+    'About',
+    { exact: true },
+  )
+    .click()
+  const about = page.getByRole(
+    'region',
+    { name: 'About Othrys' },
+  )
+  const guidance = about.locator('p').filter({ hasText: 'To update a Debian package' })
+  await guidance.waitFor()
+
+  for (const colorScheme of [
+    'light',
+    'dark',
+  ] as const) {
+    await page.emulateMedia({ colorScheme })
+
+    for (const width of [
+      1200,
+      390,
+    ]) {
+      await page.setViewportSize({
+        width,
+        height: 850,
+      })
+      await page.screenshot({
+        path: join(
+          output,
+          `deb-about-${colorScheme}-${width}.png`,
+        ),
+      })
+      await guidance.evaluate(element => {
+        element.hidden = true
+      })
+      await page.screenshot({
+        path: join(
+          output,
+          `deb-about-previous-content-${colorScheme}-${width}.png`,
+        ),
+      })
+      await guidance.evaluate(element => {
+        element.hidden = false
+      })
+    }
   }
 
+  verified = true
+  console.log(`Verified Othrys page and ${renderers.length} sandboxed renderer(s); evidence: ${log}`)
+} catch (error) {
+  console.error(
+    'Debian desktop proof failed',
+    error,
+  )
+  throw error
+} finally {
   app.kill('SIGTERM')
+
+  if (browser) {
+    await Promise.race([
+      browser.close().catch(console.error),
+      new Promise(resolve => setTimeout(
+        resolve,
+        CLEANUP_TIMEOUT_MS,
+      )),
+    ])
+  }
 
   try {
     execFileSync(

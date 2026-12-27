@@ -103,7 +103,8 @@ jobs:
           path: |
             ${{ runner.temp }}/deb-regressions.json
             ${{ runner.temp }}/deb-proof.json
-            ${{ runner.temp }}/deb-window.png
+            ${{ runner.temp }}/deb-*.png
+            apps/desktop/build/*.deb
             ${{ runner.temp }}/deb-home/diagnostics/
           if-no-files-found: warn
           retention-days: 5
