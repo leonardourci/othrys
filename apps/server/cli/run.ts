@@ -61,6 +61,13 @@ othrys titan queue <message> --text <message>|--before <message>|--last|--now
   Edits, moves or sends now a message queued with send --queue; titan cancel <message> removes it.
 othrys task queued <task> <message> --text <message>|--before <message>|--last|--now|--remove
   Same for a task's messages sent with send --task <task> --queue; --remove takes one out.
+othrys titan agent
+othrys titan agent [--harness <harness>] [--account <name>] [--model <model>] [--effort <effort>]
+  [--until <ISO time|minutes>] --ask <owner words> --message <owner message>
+othrys titan agent --back
+  Shows the agent Titan runs on, or changes it from its next turn on. An agent needs the owner's
+  exact words and the message that holds them, an older one too. At --until Titan goes back to
+  its earlier agent by itself, and with --back at once.
 othrys titan upgrade [--event-id <id>]
 othrys titan upgrade --event-id <upgrade id> --now
   upgradeChannel selects stable or canary; stable can return an ahead checkout
@@ -156,6 +163,7 @@ const ROUTES: Record<string, {
   titan: {
     run: ({ args }) => titanCommandHandler(args),
     actions: [
+      'agent',
       'inscribe',
       'messages',
       'message',

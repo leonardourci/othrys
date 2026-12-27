@@ -1,5 +1,5 @@
 import { mayRun, runBlocker, waitsForQuota } from '#pauses/gate.ts'
-import { accountOut, endAccountTry, tryAccount } from '#accounts/account-waits.ts'
+import { endAccountTry, tryAccount } from '#accounts/account-waits.ts'
 import { recordContext } from './file-context.ts'
 import { projectsFor } from '#projects/read.ts'
 
@@ -583,25 +583,26 @@ export function createTitanTurns({
     }
 
     const queuedState = loadTitan({ titanId }).state
-    const mayKeepLastAgent = !ownerActor({ actor }) && !startsFromSummary({ state: queuedState })
-    const lastAgent = mayKeepLastAgent && queuedState.titanAgent ? withAccount({
-      state: queuedState,
-      agent: queuedState.titanAgent,
-    }) : undefined
-    const lastAgentIsOut = lastAgent?.account !== undefined && accountOut({
-      account: lastAgent.account,
-      model: lastAgent.model,
-    })
-    const keptAgent = lastAgentIsOut ? undefined : lastAgent
-    const chooseAgent = () => withAccount({
-      state: queuedState,
-      agent: selected ?? keptAgent ?? titanCandidate({
-        state: queuedState,
-        dispatch: effectiveDispatch().dispatch,
-      }),
-    })
+
+    const chooseAgent = () => {
+      const { state } = loadTitan({ titanId })
+
+      return withAccount({
+        state,
+        agent: selected ?? titanCandidate({
+          state,
+          dispatch: effectiveDispatch().dispatch,
+        }),
+      })
+    }
+
     const waitsForSignIns = !selected && choosesFirstAgent({ state: queuedState })
-    const agentAtOnce = waitsForSignIns ? undefined : chooseAgent()
+
+    if (!waitsForSignIns) {
+      // KEEP: a message that no account can take is refused here, while its sender still waits for the answer.
+      chooseAgent()
+    }
+
     const message = queuedState.titanMessages?.find(message => message.id === id) ?? { id }
     const deliveryId = titanDeliveryId({
       message,
@@ -620,7 +621,7 @@ export function createTitanTurns({
         await firstSignInsRead()
       }
 
-      const chosenAgent = agentAtOnce ?? chooseAgent()
+      const chosenAgent = chooseAgent()
 
       if (closing()) {
         return { state: 'queued' }
