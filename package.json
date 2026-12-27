@@ -21,7 +21,9 @@
       "default": "./dist/*.js"
     },
     "#hook-program-scripts/*": "./scripts/hook/*",
-    "#build-scripts/*": "./scripts/build/*"
+    "#build-scripts/*": "./scripts/build/*",
+    "#test-setup/*": "./tests/setup/*",
+    "#site/*": "./apps/site/*"
   },
   "scripts": {
     "build": "node --conditions=source scripts/build/build.ts",
@@ -51,6 +53,9 @@
     "shell:android": "node --conditions=source scripts/mobile/build-android.ts",
     "shell:refresh": "node scripts/desktop/refresh-desktop.ts",
     "shell:refresh-android": "node --conditions=source scripts/mobile/build-android.ts --publish",
+    "site:build": "node apps/site/build.ts",
+    "site:deploy": "pnpm run site:build && wrangler deploy --config apps/site/wrangler.jsonc",
+    "site:pictures": "vitest run --config scripts/site/pictures/vitest.config.ts && node scripts/site/pictures/encode.ts && node scripts/site/pictures/share.ts",
     "voice:build": "node scripts/voice-server/build.ts",
     "voice:test": "cargo test --locked --manifest-path apps/voice-server/Cargo.toml"
   },

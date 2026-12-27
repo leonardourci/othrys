@@ -1,5 +1,5 @@
 // Runs for: apps/server/tasks, apps/web/src/tasks
-import { emptyTitan } from '#store/reducer.ts'
+import { emptyTitan } from '#store/empty-titan.ts'
 import { withWriter } from '#store/writer.ts'
 import { base } from '#cli/command-meta.ts'
 import { compareTasks } from '#tasks/order.ts'

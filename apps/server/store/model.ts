@@ -92,7 +92,9 @@ export type TitanChange = EventBase & (
   }
   | {
     type: 'task.worker-log'
-    data: Pick<import('#tasks/model.ts').WorkerLine, 'identity' | 'off' | 'gen' | 'tail'>
+    data: Pick<import('#tasks/model.ts').WorkerLine, 'identity' | 'off' | 'gen' | 'tail'> & {
+      lastLineAgain?: Pick<import('#tasks/model.ts').WorkerLine, 'code' | 'text'>
+    }
   }
   | {
     type: 'task.worker-alarm'

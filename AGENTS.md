@@ -80,6 +80,7 @@ When a path from an older document, task or branch is gone, look it up in [Moved
 | `apps/server/hooks/` | what the hooks report: taking it in, reading terminal sessions and usage from it, and their reply delivery |
 | `apps/server/agents/` | driving Claude Code, Codex and Pi: their processes, turns, tools and transcripts, the command runner, and compaction in `apps/server/agents/compaction/` |
 | `apps/web/` | the React + Vite + Tailwind Titan: its page shell in `apps/web/src/app/`, shared UI primitives in `apps/web/src/shared/ui/`, and one folder per feature beside them |
+| `apps/site/` | the website: two static pages in English and Portuguese, built without packages by `build.ts`, their words in `words/`, their pictures in `pictures/`, and one small Cloudflare Worker for the star count; it is no part of the installed app |
 | `apps/desktop/`, `apps/mobile/` | Electron desktop and Capacitor Android hosts; UI stays in `apps/web/` |
 | `apps/hook/` | the hook Othrys installs in Claude Code and Codex, one small Rust program |
 | `apps/vitals/` | `othrys-vitals`, a small Rust program of its own that says how a computer is doing: cores, heat, memory, disk and battery |
@@ -90,6 +91,7 @@ When a path from an older document, task or branch is gone, look it up in [Moved
 | `scripts/hook/` | puts the hook program's copies in a build |
 | `scripts/voice-server/` | builds the voice server on this computer |
 | `scripts/settings-schema/` | `pnpm settings-schema`, which writes `settings.schema.json` from `apps/server/settings/schema.ts` |
+| `scripts/site/` | `pnpm site:pictures`, which films and photographs the app in a made-up home for the website |
 | `scripts/fixtures/` | `pnpm refresh-agent-fixtures`, which records the agent sessions the fakes replay |
 | `scripts/ci/` | `test-scope.ts`, which chooses a pull request's test files, `test-parts.ts`, which shares them over CI machines, `code-fingerprint.ts`, which tells whether the code changed since tests passed, `name-retried-tests.ts`, which names in CI the tests that passed only when run again, and `share-machines.ts`, which approves waiting pull requests as machines get free |
 | `scripts/changelog/` | `pnpm changelog`: `new`, `check [--fix]` and `release` for the changelog notes |

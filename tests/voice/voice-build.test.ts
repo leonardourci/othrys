@@ -43,6 +43,7 @@ test(
     }
 
     for (const file of [
+      'apps/server/changelog/linked-text.ts',
       'apps/server/changelog/notes.ts',
       'apps/server/cli/version.ts',
       'apps/server/cli/version-name.ts',
