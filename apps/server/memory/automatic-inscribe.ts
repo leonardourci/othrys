@@ -353,7 +353,10 @@ export function createAutomaticInscribe({
           const automatic = automaticInscribeInput({ id })
             || id.startsWith(`operation:manual:${AUTOMATIC_INSCRIBE_PREFIX}`)
 
-          return !automatic || messages.some(message => message.id === id && ownerActor({ actor: message.actor }))
+          const message = messages.find(message => message.id === id)
+          const fromOwner = message !== undefined && ownerActor({ actor: message.actor })
+
+          return !automatic || fromOwner
         })
       }
 
