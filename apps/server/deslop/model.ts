@@ -63,3 +63,55 @@ export interface ReviewDetails {
   checks: RecordedCheck[]
   earlier: EarlierReview[]
 }
+
+export interface ConfigurationError {
+  path: string
+  message: string
+  line?: number
+  column?: number
+}
+
+export interface ConfigurationFile {
+  path: string
+  scope: 'project' | 'machine' | 'person'
+  exists: boolean
+  active: boolean
+  sha256: string | null
+  text: string | null
+  value?: Record<string, unknown>
+  errors: ConfigurationError[]
+}
+
+export interface ConfigurationField {
+  title?: string
+  description?: string
+  type?: string
+  enum?: string[]
+  default?: unknown
+  choices?: string[]
+  properties?: Record<string, ConfigurationField>
+  items?: ConfigurationField
+  additionalProperties?: ConfigurationField | boolean
+  'x-deslop-group'?: string
+  'x-deslop-allow-other'?: boolean
+}
+
+export type DeslopConfiguration = {
+  state: 'too-old'
+} | {
+  state: 'valid' | 'invalid' | 'missing'
+  version: string
+  files: ConfigurationFile[]
+  effective: Record<string, unknown> | null
+  sources: Record<string, {
+    scope: string
+    path?: string
+  }>
+  schemas: Record<'project' | 'person', ConfigurationField>
+}
+
+export interface ConfigurationCheck {
+  valid: boolean
+  text: string
+  errors: ConfigurationError[]
+}
