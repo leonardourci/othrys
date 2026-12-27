@@ -44,10 +44,13 @@ export function waitingOnOwner({
 }): boolean {
   const timedWorkerWait = line?.code === 'waiting' && waitingUntil({ line }) !== undefined
 
+  const retainedQuestion = card.needsYou?.audience === 'titan' && !timedWorkerWait
+  const ownerWait = line?.code === 'waiting' && line.text.startsWith('owner:')
+
   return card.needsYou?.audience === 'owner'
-    || card.needsYou?.audience === 'titan' && !timedWorkerWait
+    || retainedQuestion
     || line?.code === 'needs-you'
-    || line?.code === 'waiting' && line.text.startsWith('owner:')
+    || ownerWait
 }
 
 export function waitClockText({
