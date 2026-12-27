@@ -2,9 +2,11 @@ import type { Output } from '#cli/cli-support.ts'
 import type { Meta } from '#cli/command-meta.ts'
 import { readSettingsFile } from '#settings/file.ts'
 import { TitanError } from '#store/errors.ts'
+import { loadTitan } from '#store/store.ts'
 import { createCommand } from '#workers/create.ts'
 import { checkConfiguration, requireValid } from './configuration.ts'
 import { changeTask, changeTaskKey } from './overview.ts'
+import { requireNotSetUp } from './set-up.ts'
 import { newestVersion, packageUrl, projectVersion } from './releases.ts'
 
 const LAND = 'Run the project\'s own checks, commit the change on your branch and open a pull request that says which version came in.'
@@ -66,16 +68,24 @@ export async function startProjectChange({
     })
   }
 
-  const running = changeTask({
-    project,
-    titans: saved.titans,
-  })
+  const key = `${changeTaskKey({ project })}${meta.id ?? meta.at}`
+  const sentBefore = loadTitan({ titanId }).state.keys[key]
 
-  if (running) {
-    return { task: running.id }
+  if (sentBefore) {
+    return { task: sentBefore }
   }
 
-  if (text !== undefined) {
+  if (text === undefined) {
+    const running = changeTask({
+      project,
+      titans: saved.titans,
+    })
+
+    if (running) {
+      return { task: running.id }
+    }
+  } else {
+    requireNotSetUp({ name: project })
     requireValid(await checkConfiguration({
       name: project,
       scope: 'project',
@@ -92,13 +102,17 @@ export async function startProjectChange({
     })
   }
 
+  if (text !== undefined) {
+    requireNotSetUp({ name: project })
+  }
+
   const updating = kind === 'update'
   const created = await createCommand({
     titanId,
     positionals: [],
     values: {
       title: updating ? `Update deslop to ${to}` : `Set up deslop ${to}`,
-      key: `${changeTaskKey({ project })}${meta.id ?? meta.at}`,
+      key,
       project,
       level: 'simple',
       brief: updating ? updateBrief({

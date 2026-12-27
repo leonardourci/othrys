@@ -1,14 +1,14 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { findProgram } from '#app/find-program.ts'
-import { installProgram, requireNpm } from '#app/install-program.ts'
+import { installProgram, npmErrorCode, requireNpm } from '#app/install-program.ts'
 import { runProcess } from '#app/run-process.ts'
 import { TitanError } from '#store/errors.ts'
+import { FIRST_DOWNLOAD_MS } from './limits.ts'
 import { newestVersion, packageUrl } from './releases.ts'
 
 const TOOL = 'deslop'
 const ANSWER_MS = 20_000
-const FIRST_DOWNLOAD_MS = 5 * 60_000
 const UNKNOWN_COMMAND = /Unknown command|USAGE/
 // npm 12 refuses a package from a URL without it; older versions ignore it.
 const FROM_URL = '--allow-remote=root'
@@ -37,15 +37,22 @@ async function newestPackage(): Promise<string> {
   return packageUrl({ version })
 }
 
-// The project's own deslop, else the one of this computer.
-export function installedProgram({ folder }: { folder: string }): Program {
+// The repository pins its own version; only a configuration of this computer is read by the computer's own.
+export function installedProgram({
+  folder,
+  inRepository,
+}: {
+  folder: string
+  inRepository: boolean
+}): Program {
   const own = join(
     folder,
     'node_modules',
     '.bin',
     TOOL,
   )
-  const command = existsSync(own) ? own : findProgram({ command: TOOL })
+  const onThisComputer = inRepository ? undefined : findProgram({ command: TOOL })
+  const command = existsSync(own) ? own : onThisComputer
 
   if (command === undefined) {
     throw new TitanError({
@@ -70,6 +77,7 @@ export async function newestProgram(): Promise<Program> {
     args: [
       'exec',
       '--yes',
+      '--loglevel=error',
       FROM_URL,
       `--package=${await newestPackage()}`,
       '--',
@@ -128,10 +136,21 @@ export async function askDeslop({
     cwd: folder,
     input,
     timeout: program.timeout,
+    cacheMs: input === undefined ? 0 : undefined,
   })
   const value = parsed({ text: stdout })
   const said = `${stdout}${stderr}`
   const tooOld = value === undefined && UNKNOWN_COMMAND.test(said)
+
+  if (value === undefined && !tooOld && program.command === 'npm') {
+    const code = npmErrorCode({ stderr })
+
+    throw new TitanError({
+      message: `npm could not run deslop${code ? ` (${code})` : ''}`,
+      code: 'UNAVAILABLE',
+      help: [`Run \`npm ${program.args.join(' ')} --version\` in the project's folder to see why`],
+    })
+  }
 
   if (value === undefined && !tooOld) {
     throw new TitanError({

@@ -14,6 +14,9 @@ export function requireNpm({ tool }: { tool: string }): void {
   }
 }
 
+export const npmErrorCode = ({ stderr }: { stderr: string }) =>
+  /^npm error code (\S+)$/m.exec(stderr)?.[1]
+
 // Installs a program for the whole computer; `source` is what npm gets, when that is not the program's name.
 export async function installProgram({
   tool,
@@ -43,7 +46,7 @@ export async function installProgram({
     return
   }
 
-  const code = /^npm error code (\S+)$/m.exec(stderr)?.[1]
+  const code = npmErrorCode({ stderr })
 
   throw new TitanError({
     code: 'UNAVAILABLE',

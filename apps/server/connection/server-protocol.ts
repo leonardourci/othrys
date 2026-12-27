@@ -1,3 +1,4 @@
+import { FIRST_DOWNLOAD_MS } from '#deslop/limits.ts'
 import { CLONE_TIMEOUT_MS } from '#projects/limits.ts'
 import { repeatable, waitsOnAgent } from '#cli/command-registry.ts'
 
@@ -44,6 +45,18 @@ function cloningProject({
     && args.some(arg => arg === '--clone' || arg.startsWith('--clone='))
 }
 
+// A set-up may download deslop for the first time, and then install it.
+function settingUpDeslop({
+  name,
+  args,
+}: {
+  name: string
+  args: string[]
+}): boolean {
+  return (name === 'deslop' && args.includes('--set-up'))
+    || (name === 'deslop-configuration' && args[0] === 'set-up')
+}
+
 export function commandTimeout({
   name,
   args,
@@ -56,6 +69,13 @@ export function commandTimeout({
     args,
   })) {
     return CLONE_TIMEOUT_MS + CLONE_CONFIRMATION_MS
+  }
+
+  if (settingUpDeslop({
+    name,
+    args,
+  })) {
+    return 2 * FIRST_DOWNLOAD_MS
   }
 
   return waitsOnAgent({ name }) ? REPLY_COMMAND_TIMEOUT_MS : OWNER_COMMAND_TIMEOUT_MS
@@ -75,7 +95,9 @@ export function retryable({
     return false
   }
 
-  return repeatable({ name }) || args.some(arg => arg === '--event-id' || arg.startsWith('--event-id='))
+  const deslopWithoutWrite = name === 'deslop-configuration' && args[0] !== 'write'
+
+  return repeatable({ name }) || deslopWithoutWrite || args.some(arg => arg === '--event-id' || arg.startsWith('--event-id='))
     || (name === 'titans' && ([
       'edit',
       'move',

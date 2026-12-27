@@ -1,7 +1,10 @@
+import { readFileSync } from 'node:fs'
 import { TitanError } from '#store/errors.ts'
-import { checkConfiguration, configuredProject, readConfiguration, requireValid, writeConfiguration } from './configuration.ts'
+import { checkConfiguration, configuredProject, ownRepository, readConfiguration, requireValid, writeConfiguration } from './configuration.ts'
 import type { SetUpProposal } from './model.ts'
+import { changeTask } from './overview.ts'
 import { askDeslop, installWhereMissing, newestProgram } from './program.ts'
+import { configFile } from './uses-deslop.ts'
 
 interface Preview {
   files: { text: string }[]
@@ -42,6 +45,56 @@ export async function proposeSetUp({ name }: { name: string }): Promise<SetUpPro
   }
 }
 
+const configurationOf = ({ name }: { name: string }) => {
+  const {
+    folder,
+    repositories,
+  } = configuredProject({ name })
+
+  return configFile({
+    project: {
+      path: folder,
+      github: repositories,
+    },
+  })
+}
+
+export function requireNotSetUp({ name }: { name: string }): void {
+  if (configurationOf({ name })) {
+    throw new TitanError({
+      message: `${name} has a deslop configuration by now. Open the project again to see it.`,
+      code: 'CONFLICT',
+    })
+  }
+
+  const running = changeTask({
+    project: name,
+    titans: configuredProject({ name }).titans,
+  })
+
+  if (running) {
+    throw new TitanError({
+      message: `The task “${running.title}” already changes deslop in ${name}. Nothing was saved.`,
+      code: 'CONFLICT',
+    })
+  }
+}
+
+function savedHere({
+  name,
+  text,
+}: {
+  name: string
+  text: string
+}): boolean {
+  const file = configurationOf({ name })
+
+  return file !== undefined && !file.inRepository && readFileSync(
+    file.path,
+    'utf8',
+  ) === text
+}
+
 export async function setUpOnThisComputer({
   name,
   text,
@@ -49,19 +102,31 @@ export async function setUpOnThisComputer({
   name: string
   text: string
 }): Promise<void> {
-  if (!configuredProject({ name }).repositories.length) {
+  if (!await ownRepository(configuredProject({ name }))) {
     throw new TitanError({
-      message: `${name} has no GitHub repository in Settings, and a configuration on this computer is found again by its name`,
+      message: `The folder of ${name} belongs to no GitHub repository that it has in Settings, and a configuration on this computer is found again by that name`,
       code: 'NOT_FOUND',
     })
   }
 
-  requireValid(await checkConfiguration({
+  const checked = await checkConfiguration({
     name,
     scope: 'project',
     text,
-  }))
+  })
+  requireValid(checked)
+
+  // KEEP: the page sends a save again when it lost the answer.
+  if (savedHere({
+    name,
+    text: checked.text,
+  })) {
+    return
+  }
+
+  requireNotSetUp({ name })
   await installWhereMissing()
+  requireNotSetUp({ name })
   await writeConfiguration({
     name,
     scope: 'machine',

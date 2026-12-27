@@ -30,18 +30,22 @@ export function configuredProject({ name }: { name: string }) {
   }
 }
 
-async function repositoryOf({
-  folder,
-  repositories,
-}: {
+interface RepositoryPlace {
   folder: string
   repositories: string[]
-}): Promise<string | undefined> {
-  const [origin] = await githubLinks({ path: folder })
-  const own = repositories.find(repo => repo.toLowerCase() === origin?.toLowerCase())
-
-  return own ?? repositories[0]
 }
+
+export async function ownRepository({
+  folder,
+  repositories,
+}: RepositoryPlace): Promise<string | undefined> {
+  const [origin] = await githubLinks({ path: folder })
+
+  return repositories.find(repo => repo.toLowerCase() === origin?.toLowerCase())
+}
+
+const repositoryOf = async ({ ...place }: RepositoryPlace) =>
+  await ownRepository(place) ?? place.repositories[0]
 
 const waitingOf = ({
   change: {
@@ -87,7 +91,10 @@ async function askAboutProject({
   })
 
   return await askDeslop({
-    program: configured ? installedProgram({ folder }) : await newestProgram(),
+    program: configured ? installedProgram({
+      folder,
+      inRepository: configured.inRepository,
+    }) : await newestProgram(),
     folder,
     args: [
       'config',
