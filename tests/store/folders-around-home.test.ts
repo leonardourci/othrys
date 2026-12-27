@@ -130,6 +130,32 @@ test(
 )
 
 test(
+  'a home that is itself a link leads to a folder that Othrys keeps private',
+  async () => {
+    const person = scratchIn({ folder: tmpdir() })
+    const elsewhere = join(
+      person,
+      'elsewhere',
+    )
+    mkdirSync(elsewhere)
+    chmodSync(
+      elsewhere,
+      OPEN_TO_READ,
+    )
+    const home = join(
+      person,
+      'home',
+    )
+    symlinkSync(
+      elsewhere,
+      home,
+    )
+    await startIn({ home })
+    expect(modeOf({ path: elsewhere })).toBe(PRIVATE)
+  },
+)
+
+test(
   'Othrys starts in a folder of root whose mode it may not change',
   async () => {
     const home = scratchIn({ folder: '/tmp' })
