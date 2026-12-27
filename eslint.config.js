@@ -48,7 +48,7 @@ const IMPORT_RESTRICTIONS = [
 
 const RUNNER_CODE = [
   'apps/server/agents/{agent-command,agent-session,claude,claude-intake,claude-tools,codex,codex-processes,native-session,pi,stop-child}.ts',
-  'apps/server/runner/{frames,link,program,server,sessions}.ts',
+  'apps/server/runner/{frames,history,link,program,server,sessions}.ts',
 ]
 const OTHRYS_STATE_IMPORT = {
   regex: '^#(?!agents/|runner/|diagnostics/|app/run-process|store/(?:paths|storage|file-identity|errors)|tasks/model|workers/session-seam|oracle/text)',
@@ -63,6 +63,12 @@ const RAW_GH_RESTRICTIONS = [
     message: `Call GitHub through githubApi in ${GITHUB_API}, which reads for free when nothing changed and stops while GitHub refuses.`,
   },
 ]
+
+const FLUSH = 'apps/server/store/flush.ts'
+const RAW_FLUSH_RESTRICTION = {
+  selector: 'ImportSpecifier[imported.name=/^(?:fsyncSync|fdatasyncSync)$/]',
+  message: `Confirm a write through flushFile in ${FLUSH}, so a stop can say how long it waited for the disk.`,
+}
 
 const HOT_PATH_MESSAGE = 'Keep whole-state work off the message, live-chat and connection paths: read what this one message needs.'
 const HOT_PATH_RESTRICTIONS = [
@@ -583,6 +589,17 @@ export default tseslint.config(
         'error',
         ...IMPORT_RESTRICTIONS,
         ...RAW_GH_RESTRICTIONS,
+        RAW_FLUSH_RESTRICTION,
+      ],
+    },
+  },
+  {
+    files: [FLUSH],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...IMPORT_RESTRICTIONS,
+        ...RAW_GH_RESTRICTIONS,
       ],
     },
   },
@@ -594,6 +611,7 @@ export default tseslint.config(
         ...IMPORT_RESTRICTIONS,
         ...HOT_PATH_RESTRICTIONS,
         ...RAW_GH_RESTRICTIONS,
+        RAW_FLUSH_RESTRICTION,
       ],
     },
   },
