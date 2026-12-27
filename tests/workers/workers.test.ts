@@ -34,6 +34,9 @@ import { WORKER_RESUME } from '#workers/host.ts'
 import { claudeProvider } from '#agents/claude.ts'
 import { codexProvider } from '#agents/codex.ts'
 import { codexProcesses } from '#agents/codex-processes.ts'
+import { commandProvider } from '#agents/agent-command.ts'
+import { piProvider } from '#agents/pi.ts'
+import { localRunner } from '#runner/local.ts'
 import type { HostedEvent, HostedSession } from '#agents/provider.ts'
 import { mainAnswers } from '#workers/session-seam.ts'
 import { fakeClaude, fakeCodex } from '../setup/agents.ts'
@@ -3029,6 +3032,30 @@ async function driven({
   }
 }
 
+const openClaude = ({
+  claude,
+  context,
+}: {
+  claude: ReturnType<typeof fakeClaude>
+  context(): Promise<string>
+}) => localRunner({
+  providers: {
+    'claude-code': claudeProvider({ query: claude.query }),
+    codex: codexProvider({}),
+    agent: commandProvider(),
+    pi: piProvider({}),
+  },
+}).open({
+  provider: 'claude-code',
+  options: {
+    cwd: process.env.TMPDIR!,
+    settings: {},
+    env: { OTHRYS_HOME: process.env.OTHRYS_HOME! },
+    signal: new AbortController().signal,
+    main: mainAnswers({ context }),
+  },
+})
+
 const refusedAsStopped = ({ events }: { events: HostedEvent[] }) => events.flatMap(event => typeof event === 'object'
   && event.type === 'input' && event.receipt.phase === 'refused' && event.receipt.stopped
   ? [event.receipt.inputId] : [])
@@ -3043,24 +3070,19 @@ test(
     const claude = fakeClaude()
     let renders = 0
     let release = () => {}
-    const session = await claudeProvider({ query: claude.query }).open({
-      cwd: process.env.TMPDIR!,
-      settings: {},
-      env: { OTHRYS_HOME: process.env.OTHRYS_HOME! },
-      signal: new AbortController().signal,
-      main: mainAnswers({
-        context: async () => {
-          renders++
+    const session = await openClaude({
+      claude,
+      context: async () => {
+        renders++
 
-          if (renders === 1) {
-            await new Promise<void>(resolve => {
-              release = resolve
-            })
-          }
+        if (renders === 1) {
+          await new Promise<void>(resolve => {
+            release = resolve
+          })
+        }
 
-          return `Synthetic context ${renders}`
-        },
-      }),
+        return `Synthetic context ${renders}`
+      },
     })
     const {
       input,
@@ -3480,16 +3502,11 @@ test(
   'a failed Claude context read reaches the session reader without delivering input',
   async () => {
     const claude = fakeClaude()
-    const session = await claudeProvider({ query: claude.query }).open({
-      cwd: process.env.TMPDIR!,
-      settings: {},
-      env: { OTHRYS_HOME: process.env.OTHRYS_HOME! },
-      signal: new AbortController().signal,
-      main: mainAnswers({
-        context: async () => {
-          throw new Error('Memory access kept changing; retry the command')
-        },
-      }),
+    const session = await openClaude({
+      claude,
+      context: async () => {
+        throw new Error('Memory access kept changing; retry the command')
+      },
     })
 
     const input = async function* () {

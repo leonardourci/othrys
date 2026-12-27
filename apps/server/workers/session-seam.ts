@@ -11,7 +11,7 @@ type TurnEndRequest = {
   compacted?: never
 }
 
-type SessionRequest = ContextRequest | TurnEndRequest
+export type SessionRequest = ContextRequest | TurnEndRequest
 export type MainAnswers = ReturnType<typeof mainAnswers>
 
 export function mainAnswers({
@@ -22,7 +22,6 @@ export function mainAnswers({
   turnEnd?(): Promise<string | undefined>
 }) {
   function ask({ kind }: ContextRequest): Promise<string>
-  function ask({ kind }: TurnEndRequest): Promise<string | undefined>
   function ask({ kind }: SessionRequest): Promise<string | undefined>
 
   async function ask({

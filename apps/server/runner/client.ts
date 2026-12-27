@@ -1,0 +1,362 @@
+import { EventEmitter } from 'node:events'
+import { randomUUID } from 'node:crypto'
+import type { AgentProcess, HostedSession, NativeWork, ProcessEnd, Provider, TurnOutcome } from '#agents/provider.ts'
+import type { ProviderId } from '#agents/providers.ts'
+import type { MainAnswers } from '#workers/session-seam.ts'
+import { eventStream } from './event-stream.ts'
+import { errorOf, frameError, type FromRunner, type OpenedSession, type ToRunner } from './frames.ts'
+import { sessionInputs } from './session-inputs.ts'
+
+type OpenOptions = Parameters<Provider<AgentProcess>['open']>[0]
+type Call = Extract<ToRunner, { call: string }>
+type SessionFrame = Extract<FromRunner, { session: string }>
+
+const IDLE: NativeWork = {
+  runningTurns: [],
+  runningTools: [],
+  unsettledInputs: [],
+  pendingControls: [],
+  queue: {
+    knowledge: 'known',
+    count: 0,
+  },
+  background: {
+    knowledge: 'known',
+    tasks: [],
+  },
+}
+
+class RunnerProcess extends EventEmitter implements AgentProcess {
+  pid?: number
+  exitCode: number | null = null
+  signalCode: NodeJS.Signals | null = null
+  ended = Promise.withResolvers<ProcessEnd>()
+
+  constructor({ pid }: { pid?: number }) {
+    super()
+    this.pid = pid
+  }
+
+  exit({
+    code,
+    signal,
+  }: ProcessEnd) {
+    this.exitCode = code
+    this.signalCode = signal
+    this.ended.resolve({
+      code,
+      signal,
+    })
+    this.emit('exit')
+  }
+}
+
+export function runnerClient({ send }: { send({ frame }: { frame: ToRunner }): void }) {
+  const calls = new Map<string, PromiseWithResolvers<unknown>>()
+  const processes = new Map<string, RunnerProcess>()
+  const sessions = new Map<string, {
+    receive({ frame }: { frame: SessionFrame }): void
+  }>()
+
+  const call = async <Value>({ frame }: { frame: Call }): Promise<Value> => {
+    const answer = Promise.withResolvers<unknown>()
+    calls.set(
+      frame.call,
+      answer,
+    )
+    send({ frame })
+
+    return await answer.promise as Value
+  }
+
+  const answerQuestion = async ({
+    main,
+    frame,
+  }: {
+    main?: MainAnswers
+    frame: Extract<FromRunner, { type: 'ask' }>
+  }) => {
+    const {
+      question,
+      request,
+    } = frame
+
+    try {
+      send({
+        frame: {
+          type: 'answer',
+          question,
+          text: await main?.ask(request),
+        },
+      })
+    } catch (error) {
+      send({
+        frame: {
+          type: 'answer',
+          question,
+          error: frameError({ error }),
+        },
+      })
+    }
+  }
+
+  const open = async ({
+    provider,
+    options,
+  }: {
+    provider: ProviderId
+    options: OpenOptions
+  }): Promise<HostedSession> => {
+    const {
+      main,
+      signal,
+      spawned,
+      ...plain
+    } = options
+    const session = randomUUID()
+    const events = eventStream()
+    let work = IDLE
+    let outcome: TurnOutcome | undefined
+    let processEnd: Promise<ProcessEnd> | undefined
+    let running = false
+    const inputs = sessionInputs({
+      main,
+      refused: ({ input }) => events.push({
+        event: {
+          type: 'input',
+          receipt: {
+            inputId: input.id,
+            phase: 'refused',
+            stopped: true,
+          },
+        },
+      }),
+    })
+
+    const sendInput = async () => {
+      try {
+        const input = await inputs.next()
+        send({
+          frame: {
+            type: 'input',
+            session,
+            input,
+          },
+        })
+      } catch (error) {
+        send({
+          frame: {
+            type: 'input',
+            session,
+            error: frameError({ error }),
+          },
+        })
+      }
+    }
+
+    const received = ({
+      event,
+      work: current,
+    }: Extract<FromRunner, { type: 'event' }>) => {
+      work = current ?? work
+
+      if (typeof event === 'object' && event.type === 'turn-ended') {
+        outcome = event.outcome
+      }
+
+      if (typeof event === 'object' && event.type === 'input') {
+        inputs.reported(event)
+      }
+
+      events.push({ event })
+    }
+
+    const receive = ({ frame }: { frame: SessionFrame }) => {
+      switch (frame.type) {
+        case 'next':
+          void sendInput()
+          break
+        case 'event':
+          received(frame)
+          break
+        case 'ask':
+          void answerQuestion({
+            main,
+            frame,
+          })
+          break
+        case 'spawned': {
+          const child = new RunnerProcess({ pid: frame.pid })
+          processes.set(
+            frame.process,
+            child,
+          )
+          spawned?.({ child })
+          break
+        }
+        case 'process-ending':
+          processEnd = processes.get(frame.process)?.ended.promise
+          break
+        case 'ended':
+          sessions.delete(session)
+          inputs.end()
+          events.end({ error: frame.error && errorOf({ error: frame.error }) })
+      }
+    }
+
+    sessions.set(
+      session,
+      { receive },
+    )
+
+    const close = () => {
+      signal.removeEventListener(
+        'abort',
+        close,
+      )
+
+      if (!running) {
+        sessions.delete(session)
+      }
+
+      send({
+        frame: {
+          type: 'close',
+          session,
+        },
+      })
+    }
+
+    signal.addEventListener(
+      'abort',
+      close,
+      { once: true },
+    )
+
+    const opening = call<OpenedSession>({
+      frame: {
+        type: 'open',
+        call: randomUUID(),
+        session,
+        provider,
+        options: plain,
+        answers: ([
+          'context',
+          'turnEnd',
+        ] as const).filter(kind => main?.answers({ kind })),
+      },
+    })
+
+    if (signal.aborted) {
+      close()
+    }
+
+    let opened: OpenedSession
+
+    try {
+      opened = await opening
+    } catch (error) {
+      signal.removeEventListener(
+        'abort',
+        close,
+      )
+      sessions.delete(session)
+      throw error
+    }
+
+    return {
+      ...opened,
+      processEnd: () => processEnd,
+      run({ input }) {
+        if (running) {
+          throw new Error('The session is already running')
+        }
+
+        running = true
+        inputs.from({ input })
+        send({
+          frame: {
+            type: 'run',
+            session,
+          },
+        })
+
+        return events.read()
+      },
+      snapshot: () => ({
+        work: {
+          ...work,
+          unsettledInputs: [
+            ...new Set([
+              ...work.unsettledInputs,
+              ...inputs.ids(),
+            ]),
+          ],
+        },
+        outcome,
+      }),
+      set: ({
+        setting,
+        value,
+      }) => call({
+        frame: {
+          type: 'set',
+          call: randomUUID(),
+          session,
+          setting,
+          value,
+        },
+      }),
+      async interrupt({ cancelQueued }) {
+        await inputs.beforeInterrupt({ cancelQueued })
+        await call({
+          frame: {
+            type: 'interrupt',
+            call: randomUUID(),
+            session,
+            cancelQueued,
+          },
+        })
+      },
+      commands: () => call({
+        frame: {
+          type: 'commands',
+          call: randomUUID(),
+          session,
+        },
+      }),
+      close,
+    }
+  }
+
+  const answered = ({
+    call,
+    value,
+    error,
+  }: Extract<FromRunner, { type: 'done' }>) => {
+    const answer = calls.get(call)
+    calls.delete(call)
+
+    if (error) {
+      answer?.reject(errorOf({ error }))
+    } else {
+      answer?.resolve(value)
+    }
+  }
+
+  const receive = ({ frame }: { frame: FromRunner }): void => {
+    if (frame.type === 'done') {
+      answered(frame)
+    } else if (frame.type === 'process-exited') {
+      processes.get(frame.process)?.exit(frame)
+      processes.delete(frame.process)
+    } else {
+      sessions.get(frame.session)?.receive({ frame })
+    }
+  }
+
+  return {
+    open,
+    receive,
+  }
+}
