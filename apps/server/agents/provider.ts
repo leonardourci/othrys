@@ -324,6 +324,8 @@ export async function titanFastReaches({
 export interface Provider<Child extends AgentProcess = ChildProcess> {
   compact?: true
   asksOthrys?: true
+  // The agent refuses a conversation that another process of it still has open.
+  oneProcess?: true
   // KEEP: The provider catalog is independent of folder settings.
   models({
     cwd,

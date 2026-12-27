@@ -911,6 +911,7 @@ export function codexProvider({
   return {
     compact: true,
     asksOthrys: true,
+    oneProcess: true,
     async models({
       cwd,
       env,

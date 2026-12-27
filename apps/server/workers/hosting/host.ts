@@ -22,6 +22,7 @@ import { activeCompaction } from '#agents/compaction/state.ts'
 import { upgradeQueue } from '#upgrade/queue.ts'
 import { requestRestart } from '#upgrade/restart.ts'
 import { trackChildren } from '#agents/children.ts'
+import { earlierProcessEnded, rememberProcess } from '#agents/process-ends.ts'
 import { watchAgent } from '#agents/agent-memory.ts'
 import { pendingSteering, steeringHeld } from '#messages/steering.ts'
 import { createHostedHelper } from '#routine-helper/hosted-helper.ts'
@@ -720,6 +721,10 @@ export function createHost({
       ...chosen,
       // eslint-disable-next-line othrys/object-params -- the provider owns open's options, which pass through whole.
       open: async options => {
+        if (chosen.oneProcess && options.agent && !held) {
+          await earlierProcessEnded({ session: sessionId({ agent: options.agent }) })
+        }
+
         const current = loadTitan({ titanId }).state
         requireNotPaused({
           state: current,
@@ -732,8 +737,13 @@ export function createHost({
         }
         const { spawned } = options
         const untracked = new AbortController()
+        let ended: Promise<void> | undefined
 
         const track = ({ child }: { child: AgentProcess }) => {
+          ended = new Promise(resolve => child.once(
+            'exit',
+            () => resolve(),
+          ))
           watchAgent({
             child,
             ids,
@@ -838,6 +848,14 @@ export function createHost({
         const toolsKnown = !held || toolOwner?.toolsApplied === toolsRevision
         session.toolsRevision = toolsKnown ? toolsRevision : undefined
         ids.sessionId = `${known}:${session.id}`
+
+        if (chosen.oneProcess && ended) {
+          rememberProcess({
+            session: ids.sessionId,
+            ended,
+          })
+        }
+
         log({
           operation: 'session.open',
           ...ids,
