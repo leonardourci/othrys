@@ -511,7 +511,7 @@ test(
     npm.goOnline()
     await button({ name: 'Save' }).click()
     await project.getByText('Review with deslop').waitFor()
-    const saved = JSON.parse(readFileSync(
+    const saved = () => JSON.parse(readFileSync(
       join(
         homedir(),
         '.deslop',
@@ -520,8 +520,18 @@ test(
         'config.json',
       ),
       'utf8',
-    ))
-    expect(saved).toMatchObject({ ciTimeoutMinutes: 90 })
+    )) as { ciTimeoutMinutes: number }
+    expect(saved()).toMatchObject({ ciTimeoutMinutes: 90 })
     expect(await limit.inputValue()).toBe('90')
+
+    await fill({
+      field: limit,
+      value: '45',
+    })
+    await button({ name: 'Save' }).click()
+    await until({
+      what: 'the later change on disk',
+      check: () => saved().ciTimeoutMinutes === 45,
+    })
   },
 )
