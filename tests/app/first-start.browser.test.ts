@@ -11,9 +11,13 @@ const agents = join(
   homedir(),
   'agents',
 )
+const signedInMark = join(
+  homedir(),
+  'claude-signed-in',
+)
 let othrys: Othrys
 
-const installClaude = () => {
+const installClaude = ({ signedIn = true }: { signedIn?: boolean } = {}) => {
   mkdirSync(
     agents,
     { recursive: true },
@@ -23,9 +27,24 @@ const installClaude = () => {
       agents,
       'claude',
     ),
-    '#!/bin/sh\necho \'{"loggedIn":true}\'\n',
+    `#!/bin/sh
+if [ "$1 $2" = "auth login" ]; then touch "${signedInMark}"; exit 0; fi
+if [ -f "${signedInMark}" ]; then echo '{"loggedIn":true}'; else echo '{"loggedIn":false}'; exit 1; fi
+`,
     { mode: 0o755 },
   )
+
+  if (signedIn) {
+    writeFileSync(
+      signedInMark,
+      '',
+    )
+  } else {
+    rmSync(
+      signedInMark,
+      { force: true },
+    )
+  }
 }
 
 beforeAll(async () => {
@@ -96,7 +115,21 @@ test(
     await firstStart.getByText('https://claude.ai/install.sh').waitFor()
     installClaude()
     await firstStart.getByText('Ready').waitFor()
-    expect(await firstStart.getByText('Install:').count()).toBe(0)
+    expect(await firstStart.getByText('https://claude.ai/install.sh').count()).toBe(0)
+  },
+)
+
+test(
+  'the sign-in button signs the agent in on this computer and the page goes on by itself',
+  async () => {
+    installClaude({ signedIn: false })
+    const { firstStart } = await openFirstPage()
+    await firstStart.getByText('claude auth login').waitFor()
+    await firstStart.getByRole(
+      'button',
+      { name: 'Sign in: Claude Code' },
+    ).click()
+    await firstStart.getByText('Ready').waitFor()
   },
 )
 
@@ -130,5 +163,18 @@ test(
       .waitFor()
     await firstStart.waitFor({ state: 'detached' })
     expect(await page.evaluate(() => document.activeElement?.closest('.composer') !== null)).toBe(true)
+  },
+)
+
+test(
+  'a home with a project shows nothing of the first page, not even in a new Titan without a message',
+  async () => {
+    installClaude()
+    const {
+      workspace,
+      firstStart,
+    } = await openFirstPage()
+    await workspace.getByText('What are we working on?').waitFor()
+    expect(await firstStart.count()).toBe(0)
   },
 )

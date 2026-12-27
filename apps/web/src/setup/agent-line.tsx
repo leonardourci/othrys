@@ -1,0 +1,139 @@
+import { useState } from 'react'
+import type { AgentAction, KnownAgent } from '#setup/known-agents.ts'
+import { failureText } from '#web-accounts/account-row.tsx'
+import type { Command } from '#web-connection/connection.ts'
+import { hasIcon, ICON_SIZE, Icon } from '#web-shared/icons.tsx'
+import { Button } from '#web-shared/ui/controls.tsx'
+import { CopyButton } from '#web-shared/ui/copy-button.tsx'
+
+const WORDS: Record<AgentAction['kind'], {
+  name: string
+  running: string
+}> = {
+  'install': {
+    name: 'Install',
+    running: 'Installing…',
+  },
+  'sign-in': {
+    name: 'Sign in',
+    running: 'Waiting for your browser…',
+  },
+}
+const THIS_COMPUTER = [
+  'localhost',
+  '127.0.0.1',
+  '[::1]',
+]
+
+const stateText = ({ agent }: { agent: KnownAgent }): string | undefined => {
+  if (agent.actions.length) {
+    return undefined
+  }
+
+  if (agent.installation === 'missing') {
+    return 'Not installed'
+  }
+
+  return agent.auth === 'needs-sign-in' ? 'Sign in needed' : 'Ready'
+}
+
+function Action({
+  agent,
+  action,
+  computer,
+  command,
+  done,
+}: {
+  agent: KnownAgent
+  action: AgentAction
+  computer: string
+  command: Command
+  done(): void
+}) {
+  const [
+    working,
+    setWorking,
+  ] = useState(false)
+  const [
+    problem,
+    setProblem,
+  ] = useState<string>()
+  const {
+    name,
+    running,
+  } = WORDS[action.kind]
+  const elsewhere = !THIS_COMPUTER.includes(location.hostname)
+  const label = elsewhere ? `${name} on ${computer}` : name
+
+  const run = async () => {
+    setWorking(true)
+    setProblem(undefined)
+
+    try {
+      await command({
+        name: 'setup',
+        args: [
+          'agent',
+          agent.id,
+          action.kind,
+        ],
+      })
+      done()
+    } catch (error) {
+      setProblem(failureText({ error }))
+    } finally {
+      setWorking(false)
+    }
+  }
+
+  return (
+    <>
+      {action.runs && (
+        <Button
+          variant="surface"
+          className="ml-auto text-meta"
+          aria-label={`${label}: ${agent.label}`}
+          disabled={working}
+          onClick={() => void run()}
+        >{working ? running : label}
+        </Button>
+      )}
+      <span className="flex min-w-0 basis-full items-center gap-1 text-meta text-muted">
+        <code className="min-w-0 truncate font-mono">{action.command}</code>
+        <CopyButton label={`Copy the command: ${name} ${agent.label}`} text={() => action.command} />
+      </span>
+      {problem && <p className="basis-full text-meta text-red" role="alert">{problem}</p>}
+    </>
+  )
+}
+
+export function AgentLine({
+  agent,
+  computer,
+  command,
+  done,
+}: {
+  agent: KnownAgent
+  computer: string
+  command: Command
+  done(): void
+}) {
+  const [action] = agent.actions
+
+  return (
+    <li className="flex min-h-9 flex-wrap items-center gap-x-2 text-ui">
+      <Icon name={hasIcon({ name: agent.icon }) ? agent.icon : 'terminal'} size={ICON_SIZE.control} />
+      <span className="font-medium">{agent.label}</span>
+      <span className="text-muted">{stateText({ agent })}</span>
+      {action && (
+        <Action
+          agent={agent}
+          action={action}
+          computer={computer}
+          command={command}
+          done={done}
+        />
+      )}
+    </li>
+  )
+}

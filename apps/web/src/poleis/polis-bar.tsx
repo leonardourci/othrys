@@ -643,7 +643,7 @@ export function PolisBar({
           group={group}
           selected={selected}
           level={level}
-          headless={level === most}
+          headless={level === most || groups.length === 1}
           openSettings={openSettings}
           actions={actions}
         />

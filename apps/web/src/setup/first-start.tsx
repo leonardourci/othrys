@@ -1,34 +1,14 @@
 import { useState } from 'react'
-import { PROVIDERS } from '#agents/providers.ts'
-import type { Found, FoundAgent } from '#setup/found.ts'
-import { CommandToRun } from '#web-accounts/sign-in.tsx'
+import type { Found } from '#setup/found.ts'
+import type { KnownAgent } from '#setup/known-agents.ts'
 import type { Command } from '#web-connection/connection.ts'
 import { useProjectsResource } from '#web-projects/project-resource.ts'
-import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Button, Checkbox } from '#web-shared/ui/controls.tsx'
+import { Disclosure } from '#web-shared/ui/disclosure-control.tsx'
+import { AgentLine } from './agent-line.tsx'
 import { hasReadyAgent, useFound } from './use-found.ts'
 
 const CHOSEN_AT_FIRST = 3
-
-const COMMAND_NAMES = {
-  'signed-out': 'Sign in',
-  'missing': 'Install',
-}
-
-function AgentLine({ agent }: { agent: FoundAgent }) {
-  return (
-    <li className="flex min-h-7.5 flex-wrap items-center gap-x-2 text-ui">
-      <Icon name={PROVIDERS[agent.harness].icon} size={ICON_SIZE.control} />
-      <span className="font-medium">{agent.name}</span>
-      {agent.state === 'ready' ? <span className="text-muted">Ready</span> : (
-        <CommandToRun
-          action={COMMAND_NAMES[agent.state]}
-          command={agent.command}
-        />
-      )}
-    </li>
-  )
-}
 
 function ProjectChoice({
   projects,
@@ -84,13 +64,49 @@ function ProjectChoice({
   )
 }
 
-const shownAgents = ({ found }: { found: Found }) => {
-  const installed = found.agents.filter(({ state }) => state !== 'missing')
+function Agents({
+  found,
+  command,
+  done,
+}: {
+  found: Found
+  command: Command
+  done(): void
+}) {
+  const here = found.agents.filter(({ installation }) => installation !== 'missing')
+  const missing = found.agents.filter(({ installation }) => installation === 'missing')
 
-  return installed.length ? installed : found.agents
+  const list = ({ agents }: { agents: KnownAgent[] }) => (
+    <ul className="flex flex-col gap-1">
+      {agents.map(agent => (
+        <AgentLine
+          key={agent.id}
+          agent={agent}
+          computer={found.computer}
+          command={command}
+          done={done}
+        />
+      ))}
+    </ul>
+  )
+
+  if (!here.length) {
+    return list({ agents: missing })
+  }
+
+  return (
+    <div>
+      {list({ agents: here })}
+      {missing.length > 0 && (
+        <Disclosure title="More agents" className="text-ui text-muted">
+          {list({ agents: missing })}
+        </Disclosure>
+      )}
+    </div>
+  )
 }
 
-// The first screen of a new installation: what this computer already has, one press to take it, and the message box below.
+// The first page of a new home: what this computer already has, one press to take it, and the message box below.
 export function FirstStart({
   hasProject,
   command,
@@ -104,7 +120,10 @@ export function FirstStart({
   notify({ text }: { text: string }): void
   ready(): void
 }) {
-  const found = useFound({
+  const {
+    found,
+    look,
+  } = useFound({
     command,
     connected,
   })
@@ -136,9 +155,7 @@ export function FirstStart({
 
   return (
     <section className="first-start mt-5 flex flex-col gap-3" aria-label="This computer">
-      <ul className="flex flex-col">
-        {shownAgents({ found }).map(agent => <AgentLine key={agent.harness} agent={agent} />)}
-      </ul>
+      <Agents found={found} command={command} done={look} />
       {!hasProject && found.projects.length > 0 && (
         <ProjectChoice
           projects={found.projects}
