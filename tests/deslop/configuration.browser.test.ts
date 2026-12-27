@@ -394,7 +394,7 @@ test(
     await model.press('Tab')
     await page.keyboard.type('high')
     expect(await effort.inputValue()).toBe('high')
-    await effort.blur()
+    await model.fill('gpt-6.1-sol')
     const box = await effort.boundingBox()
     expect(box!.x + box!.width).toBeLessThan(PHONE.viewport.width)
     const saved = () => readFileSync(
@@ -409,11 +409,17 @@ test(
       what: 'the reviewer and its model on disk',
       check: () => saved().includes('"effort": "high"'),
     })
+    expect(await model.inputValue()).toBe('gpt-6.1-sol')
+    await model.blur()
+    await until({
+      what: 'the model that was typed during the first save on disk',
+      check: () => saved().includes('gpt-6.1-sol'),
+    })
     expect(JSON.parse(saved())).toEqual({
       reviewer: 'codex',
       reviewerModels: {
         codex: {
-          model: 'gpt-6.1-terra',
+          model: 'gpt-6.1-sol',
           effort: 'high',
         },
       },
