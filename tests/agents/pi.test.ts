@@ -481,6 +481,8 @@ test(
         && compaction.instructions === '[hold] [fail]'),
     })
     const afterFailure = await send({ text: 'Continue after the failure' })
+    const failureRead = () => card().steering?.find(message =>
+      message.id === afterFailure.reply.reply)?.ack
     await until({
       what: 'a follow-up is held behind the failing compaction',
       check: () => card().compaction?.inputs.some(input => input.id === afterFailure.reply.reply),
@@ -492,12 +494,12 @@ test(
       check: () => card().compaction?.operations.some(operation => operation.state === 'failed'
         && operation.error?.includes('Nothing to compact')) && worker.answered === 2
         && card().compaction?.inputs.length === 0
-        && card().replies?.find(reply => reply.id === afterFailure.reply.reply)?.state === 'delivered',
+        && failureRead()?.outcome === 'read',
     })
     expect(worker.received).toHaveLength(2)
     expect(worker.received.filter(text => text.includes('Continue after the failure'))).toHaveLength(1)
     expect(card().compaction?.inputs).toEqual([])
-    expect(card().replies?.find(reply => reply.id === afterFailure.reply.reply)?.state).toBe('delivered')
+    expect(failureRead()?.at).toEqual(expect.any(String))
     await send({ text: '/compact [hold]' })
     await until({
       what: 'the held compaction starts in Pi',
