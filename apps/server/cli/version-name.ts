@@ -39,8 +39,6 @@ export function canaryTime({ label }: { label: string }): Date | undefined {
   )) : undefined
 }
 
-export const isCanary = ({ label }: { label: string }) => DATED_CANARY.test(label) || label.includes('-canary.')
-
 export function versionName({
   label,
   timeZone,

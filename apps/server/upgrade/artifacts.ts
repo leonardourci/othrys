@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { runFile } from '#app/run-process.ts'
 import { gh, githubErrorCode, githubApi } from '#github/api.ts'
@@ -19,7 +20,7 @@ export const buildArtifactFiles = ({ tag }: { tag?: string } = {}) => {
 }
 
 const REPOSITORY = 'leonardourci/othrys'
-const DOWNLOAD_MS = 60_000
+const DOWNLOAD_MS = 5 * 60_000
 const SHA256 = /^[a-f0-9]{64}$/
 
 interface WorkflowRun {
@@ -29,11 +30,6 @@ interface WorkflowRun {
   event: string
   path: string
   conclusion: string
-}
-
-export interface CanaryArtifactSource {
-  run: number
-  commit: string
 }
 
 const command = ({
@@ -54,34 +50,19 @@ const command = ({
   },
 })
 
-export async function downloadCanaryArtifact({
+async function downloadCanary({
   directory,
   commit,
-  run,
-  name,
-  requiredNames = [],
-  onSource,
-  workflow = 'build.yml',
   signal,
 }: {
   directory: string
-  commit?: string
-  run?: number
-  name: string
-  requiredNames?: string[]
-  onSource?({ source }: { source: CanaryArtifactSource }): void
-  workflow?: string
+  commit: string
   signal?: AbortSignal
 }): Promise<string | undefined> {
   try {
     return await fetchCanary({
       directory,
       commit,
-      run,
-      name,
-      requiredNames,
-      onSource,
-      workflow,
       signal,
     })
   } catch (error) {
@@ -105,209 +86,96 @@ export async function downloadCanaryArtifact({
   }
 }
 
-interface CanaryArtifact {
-  name: string
-  expired: boolean
-  workflow_run?: { id: number }
-}
-
-async function canaryRuns({
-  commit,
-  run,
-  name,
-  workflow,
+async function readOrUndefined<Reply>({
+  path,
   signal,
 }: {
-  commit?: string
-  run?: number
-  name: string
-  workflow: string
+  path: string
   signal?: AbortSignal
-}): Promise<{
-  runs: WorkflowRun[]
-  expired: boolean
-}> {
-  if (run !== undefined) {
-    const selected = await githubApi({ args: [`/repos/${REPOSITORY}/actions/runs/${run}`] }) as WorkflowRun
-
-    return {
-      runs: [selected],
-      expired: false,
-    }
-  }
-
-  if (commit) {
-    const response = await githubApi({ args: [`/repos/${REPOSITORY}/actions/workflows/${encodeURIComponent(workflow)}/runs?head_sha=${commit}&branch=main&event=push&status=success&per_page=100`] }) as { workflow_runs: WorkflowRun[] }
-
-    return {
-      runs: response.workflow_runs,
-      expired: false,
-    }
-  }
-
-  const response = await githubApi({ args: [`/repos/${REPOSITORY}/actions/artifacts?name=${encodeURIComponent(name)}&per_page=100`] }) as { artifacts: CanaryArtifact[] }
-  const runs: WorkflowRun[] = []
-  const seen = new Set<number>()
-  let expired = false
-
-  for (const artifact of response.artifacts) {
-    signal?.throwIfAborted()
-
-    if (artifact.name !== name) {
-      continue
-    }
-
-    if (artifact.expired) {
-      expired = true
-      continue
-    }
-
-    const id = artifact.workflow_run?.id
-
-    if (id === undefined || !Number.isSafeInteger(id) || id <= 0 || seen.has(id)) {
-      continue
-    }
-
-    seen.add(id)
-
-    try {
-      runs.push(await githubApi({ args: [`/repos/${REPOSITORY}/actions/runs/${id}`] }) as WorkflowRun)
-    } catch (error) {
-      signal?.throwIfAborted()
-
-      if (githubErrorCode({ error }) !== 'NOT_FOUND') {
-        throw error
-      }
-    }
-  }
-
-  return {
-    runs,
-    expired,
-  }
-}
-
-export async function findCanaryArtifacts({
-  commit,
-  run: requestedRun,
-  names,
-  workflow = 'build.yml',
-  signal,
-}: {
-  commit?: string
-  run?: number
-  names: string[]
-  workflow?: string
-  signal?: AbortSignal
-}): Promise<CanaryArtifactSource | string> {
-  if (!names.length) {
-    throw new Error('A canary artifact name is required')
-  }
-
-  if (requestedRun !== undefined && (!Number.isSafeInteger(requestedRun) || requestedRun <= 0)) {
-    throw new Error('Invalid canary build run')
-  }
-
-  let found: Awaited<ReturnType<typeof canaryRuns>>
-
+}): Promise<Reply | undefined> {
   try {
-    found = await canaryRuns({
-      commit,
-      run: requestedRun,
-      name: names[0],
-      workflow,
-      signal,
-    })
+    return await githubApi({ args: [`/repos/${REPOSITORY}/actions/${path}`] }) as Reply
   } catch (error) {
     signal?.throwIfAborted()
 
     if (githubErrorCode({ error }) === 'NOT_FOUND') {
-      return 'No CI build workflow is available.'
+      return undefined
     }
 
     throw error
   }
+}
 
-  let expired = found.expired
+async function findCanaryRun({
+  commit,
+  name,
+  signal,
+}: {
+  commit: string
+  name: string
+  signal?: AbortSignal
+}): Promise<{ run: number } | { unavailable: string }> {
+  const found = await readOrUndefined<{ workflow_runs: WorkflowRun[] }>({
+    path: `workflows/build.yml/runs?head_sha=${commit}&branch=main&event=push&status=success&per_page=100`,
+    signal,
+  })
 
-  for (const run of found.runs) {
+  if (!found) {
+    return { unavailable: 'No CI build workflow is available.' }
+  }
+
+  let expired = false
+
+  for (const run of found.workflow_runs) {
     signal?.throwIfAborted()
-    const runMatches = requestedRun === undefined || run.id === requestedRun
-    const commitMatches = commit === undefined || run.head_sha === commit
-    const trusted = runMatches && commitMatches && /^[a-f0-9]{40}$/.test(run.head_sha) && run.head_branch === 'main' && run.event === 'push' && run.path === `.github/workflows/${workflow}` && run.conclusion === 'success'
+    const trusted = run.head_sha === commit && run.head_branch === 'main' && run.event === 'push' && run.path === '.github/workflows/build.yml' && run.conclusion === 'success'
 
     if (!trusted) {
       continue
     }
 
-    const response = await githubApi({ args: [`/repos/${REPOSITORY}/actions/runs/${run.id}/artifacts`] }).catch(error => {
-      signal?.throwIfAborted()
+    const reply = await readOrUndefined<{
+      artifacts: {
+        name: string
+        expired: boolean
+      }[]
+    }>({
+      path: `runs/${run.id}/artifacts`,
+      signal,
+    })
+    const artifact = reply?.artifacts.find(candidate => candidate.name === name)
 
-      if (githubErrorCode({ error }) === 'NOT_FOUND') {
-        return { artifacts: [] }
-      }
-
-      throw error
-    }) as { artifacts: CanaryArtifact[] }
-    const selected = names.map(name => response.artifacts.find(artifact => artifact.name === name))
-
-    if (selected.some(artifact => !artifact)) {
-      continue
+    if (artifact && !artifact.expired) {
+      return { run: run.id }
     }
 
-    if (selected.some(artifact => artifact?.expired)) {
+    if (artifact?.expired) {
       expired = true
-      continue
-    }
-
-    return {
-      run: run.id,
-      commit: run.head_sha,
     }
   }
 
-  if (expired) {
-    return 'The CI build artifact has expired.'
-  }
-
-  return commit ? 'No CI build is available for this commit.' : 'No CI build is available for this artifact.'
+  return { unavailable: expired ? 'The CI build artifact has expired.' : 'No CI build is available for this commit.' }
 }
 
 async function fetchCanary({
   directory,
   commit,
-  run,
-  name,
-  requiredNames,
-  onSource,
-  workflow,
   signal,
 }: {
   directory: string
-  commit?: string
-  run?: number
-  name: string
-  requiredNames: string[]
-  onSource?: ({ source }: { source: CanaryArtifactSource }) => void
-  workflow: string
+  commit: string
   signal?: AbortSignal
 }): Promise<string | undefined> {
-  const source = await findCanaryArtifacts({
+  const name = `othrys-build-${commit}`
+  const found = await findCanaryRun({
     commit,
-    run,
-    names: [
-      name,
-      ...requiredNames,
-    ],
-    workflow,
+    name,
     signal,
   })
 
-  if (typeof source === 'string') {
-    return source
+  if ('unavailable' in found) {
+    return found.unavailable
   }
-
-  onSource?.({ source })
 
   try {
     await command({
@@ -315,7 +183,7 @@ async function fetchCanary({
       args: [
         'run',
         'download',
-        String(source.run),
+        String(found.run),
         '--repo',
         REPOSITORY,
         '--name',
@@ -415,6 +283,26 @@ async function downloadStable({
   }
 
   return undefined
+}
+
+async function keepOwnVoiceServer({ staged }: { staged: string }) {
+  const folder = join(
+    staged,
+    'voice-server',
+  )
+  const systems = existsSync(folder) ? await readdir(folder) : []
+
+  for (const system of systems) {
+    if (system !== `${process.platform}-${process.arch}`) {
+      await rm(
+        join(
+          folder,
+          system,
+        ),
+        { recursive: true },
+      )
+    }
+  }
 }
 
 async function verifyAndInstall({
@@ -542,6 +430,7 @@ async function verifyAndInstall({
     return false
   }
 
+  await keepOwnVoiceServer({ staged })
   installBuild({
     root,
     staged,
@@ -590,10 +479,9 @@ export async function installPrebuilt({
         tag: tag!,
         signal,
       })
-      : await downloadCanaryArtifact({
+      : await downloadCanary({
         directory,
         commit,
-        name: `othrys-build-${commit}`,
         signal,
       })
     signal?.throwIfAborted()

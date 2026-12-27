@@ -20,9 +20,8 @@
       "source": "./apps/server/*.ts",
       "default": "./dist/*.js"
     },
-    "#voice-scripts/*": "./scripts/voice-server/*",
     "#hook-program-scripts/*": "./scripts/hook/*",
-    "#vitals-scripts/*": "./scripts/vitals/*",
+    "#build-scripts/*": "./scripts/build/*",
     "#test-setup/*": "./tests/setup/*",
     "#site/*": "./apps/site/*"
   },
