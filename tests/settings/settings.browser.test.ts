@@ -1723,6 +1723,8 @@ test(
       .click()
     await button({ name: 'Close Settings' }).waitFor()
     await page.goBack()
+    await page.waitForURL(/\/settings\/$/)
+    await page.goBack()
     await expectWorkspaceKept()
 
     await workspace.getByRole(
