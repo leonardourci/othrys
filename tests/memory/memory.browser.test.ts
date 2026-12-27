@@ -65,15 +65,17 @@ test(
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
-      beforeLoad: ({ page }) => page.addInitScript(
-        ({ titanId }) => {
-          sessionStorage.setItem(
-            `othrys:${titanId}:restore`,
-            JSON.stringify({ page: 'memory' }),
-          )
-        },
-        { titanId: titan.id },
-      ),
+      beforeLoad: async ({ page }) => {
+        await page.addInitScript(
+          ({ titanId }) => {
+            sessionStorage.setItem(
+              `othrys:${titanId}:restore`,
+              JSON.stringify({ page: 'memory' }),
+            )
+          },
+          { titanId: titan.id },
+        )
+      },
     })
     const mainPages = page.getByRole(
       'navigation',
