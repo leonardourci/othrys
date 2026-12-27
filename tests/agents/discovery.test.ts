@@ -386,3 +386,84 @@ test(
     })
   },
 )
+
+test(
+  'a sign-in runs for the account that is named, for the first listed one without a name, and for no other',
+  async () => {
+    const titan = await othrys.titan()
+    onlyPrograms({
+      programs: {
+        claude: `if [ "$1 $2" = "auth login" ]; then /bin/rm "$CLAUDE_CONFIG_DIR/signed-out"; exit 0; fi
+if [ -f "$CLAUDE_CONFIG_DIR/signed-out" ]; then echo '{"loggedIn":false}'; exit 1; fi
+echo '{"loggedIn":true}'`,
+      },
+    })
+    vi.stubEnv(
+      'SHELL',
+      '/usr/bin/true',
+    )
+    const names = [
+      'claude:first',
+      'claude:second',
+      'claude:third',
+    ]
+    editSettings({
+      change: ({ document }) => {
+        document.accounts = Object.fromEntries(names.map(name => {
+          const folder = join(
+            process.env.TMPDIR!,
+            name.replace(
+              ':',
+              '-',
+            ),
+          )
+          mkdirSync(folder)
+          writeFileSync(
+            join(
+              folder,
+              'signed-out',
+            ),
+            '',
+          )
+
+          return [
+            name,
+            {
+              provider: 'claude',
+              folder,
+            },
+          ]
+        }))
+        document.dispatch.main = 'claude:first'
+      },
+    })
+    const signIn = [
+      'setup',
+      'agent',
+      'claude',
+      'sign-in',
+    ]
+    const signedIn = ({ agents }: { agents: FoundAgent[] }) => agents
+      .filter(agent => agent.auth === 'ready')
+      .map(agent => agent.account)
+
+    expect(await titan.ownerRefused({
+      args: [
+        ...signIn,
+        '--account',
+        'claude:unknown',
+      ],
+    })).toMatchObject({ code: 'NOT_FOUND' })
+    expect(signedIn(await titan.owner({
+      args: [
+        ...signIn,
+        '--account',
+        'claude:second',
+      ],
+    }) as { agents: FoundAgent[] })).toEqual(['claude:second'])
+    expect(signedIn(await titan.owner({ args: signIn }) as { agents: FoundAgent[] })).toEqual([
+      'claude:first',
+      'claude:second',
+    ])
+  },
+)
