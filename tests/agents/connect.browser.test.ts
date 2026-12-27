@@ -10,8 +10,32 @@ import { loginClis } from '../setup/login-clis.ts'
 import { WAIT_MS } from '../setup/until.ts'
 import { shortHome } from '#store/paths.ts'
 import type { Found } from '#setup/found.ts'
+import type { Locator, Page } from 'playwright-core'
 
 let othrys: Othrys
+
+async function openModelPicker({
+  page,
+  workspace,
+}: {
+  page: Page
+  workspace: Locator
+}) {
+  const model = workspace.getByRole(
+    'button',
+    { name: /^(Model|Titan agent settings):/ },
+  )
+  await model.click()
+
+  if ((await model.getAttribute('aria-label'))?.startsWith('Titan agent settings:')) {
+    await page.getByRole(
+      'option',
+      { name: /^Model:/ },
+    ).getByRole('button')
+      .click()
+  }
+}
+
 beforeAll(async () => {
   othrys = await startOthrys()
 })
@@ -405,10 +429,10 @@ test(
       'button',
       { name: 'Close Settings' },
     ).click()
-    await workspace.getByRole(
-      'button',
-      { name: /^Model: / },
-    ).click()
+    await openModelPicker({
+      page,
+      workspace,
+    })
     const providers = page.getByRole(
       'listbox',
       { name: 'Providers' },
@@ -571,19 +595,10 @@ test(
       height: 900,
     })
     await page.reload()
-    const model = workspace.getByRole(
-      'button',
-      { name: /^(Model|Titan agent settings):/ },
-    )
-    await model.click()
-
-    if ((await model.getAttribute('aria-label'))?.startsWith('Titan agent settings:')) {
-      await page.getByRole(
-        'option',
-        { name: /^Model:/ },
-      ).getByRole('button')
-        .click()
-    }
+    await openModelPicker({
+      page,
+      workspace,
+    })
 
     await page.getByRole(
       'listbox',
