@@ -8,7 +8,7 @@ Nothing.
 
 ## Fixed
 
-- **No more surprise slow starts.** Othrys no longer reads a whole log again at start when its last saved state came right after a state or chat line. That reread took up to 25 seconds.
+- **No more surprise slow starts.** Some starts read a whole log again and took up to 25 seconds longer. They no longer do.
 
 ## Upgrade notes
 
