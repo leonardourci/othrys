@@ -277,7 +277,8 @@ test(
       what: 'the worker to hear the next message',
       check: () => heardWith({ text: 'Go on after all' })[0],
     })
-    expect(heard().filter(({ thread }) => thread === worker.thread).map(({ pid }) => pid)).toEqual([
+    expect(heard().filter(({ thread }) => thread === worker.thread)
+      .map(({ pid }) => pid)).toEqual([
       worker.pid,
       worker.pid,
     ])
@@ -391,13 +392,14 @@ test(
       check: () => heardWith({ text })[0],
     })
     await othrys.restart({ restored: { id: titan.id } })
-    expect(heard().filter(({ thread }) => thread === worker.thread).map(({
-      input,
-      pid,
-    }) => [
-      input.includes(text),
-      pid,
-    ])).toEqual([
+    expect(heard().filter(({ thread }) => thread === worker.thread)
+      .map(({
+        input,
+        pid,
+      }) => [
+        input.includes(text),
+        pid,
+      ])).toEqual([
       [
         false,
         worker.pid,
