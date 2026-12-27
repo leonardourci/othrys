@@ -359,8 +359,20 @@ export function createAutomaticInscribe({
           return
         }
 
-        const compacted = filling.observedCompaction ?? `manual:${filling.compact}`
-        const operation = card.compaction?.operations.find(operation => operation.id === compacted)
+        await failPass({
+          filling,
+          error: 'The native session ended before the automatic pass completed',
+        })
+        filling.phase = 'compact'
+        save()
+        state = loadTitan({ titanId }).state
+        const parent = automaticInscribeParent({
+          state,
+          id: filling.id,
+        })
+        const compacted = filling.observedCompaction ?? parent ?? `manual:${filling.compact}`
+        const currentOperations = state.cards[TITAN_CARD]?.compaction?.operations ?? []
+        const operation = currentOperations.find(operation => operation.id === compacted)
 
         if (cutByRestart({ operation })) {
           renewCompact({ filling })
@@ -373,12 +385,6 @@ export function createAutomaticInscribe({
           return
         }
 
-        await failPass({
-          filling,
-          error: 'The native session ended before the automatic pass completed',
-        })
-        filling.phase = 'compact'
-        save()
         await requestCompact({ filling })
 
         return
