@@ -1,5 +1,6 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { vi } from 'vitest'
 import { writeRecord } from './fixtures/write-record.ts'
 import type { Titan } from './othrys.ts'
 import { createProject } from './projects.ts'
@@ -68,31 +69,18 @@ export function installDeslop({
   )
 }
 
-export async function configuredProject({
+export async function projectAtGithub({
   titan,
-  github,
   name,
-  text = configurationText(),
 }: {
   titan: Titan
-  github: string
   name: string
-  text?: string
 }) {
   const path = await createProject({
     titan,
     landing: 'pr',
     name,
   })
-  const file = join(
-    path,
-    'deslop.config.json',
-  )
-  writeFileSync(
-    file,
-    text,
-  )
-  installDeslop({ path })
   git({
     cwd: path,
     args: [
@@ -108,6 +96,40 @@ export async function configuredProject({
       document.projects[project]!.github = [`o/${name}`]
     },
   })
+
+  return {
+    path,
+    project,
+  }
+}
+
+export async function configuredProject({
+  titan,
+  github,
+  name,
+  text = configurationText(),
+}: {
+  titan: Titan
+  github: string
+  name: string
+  text?: string
+}) {
+  const {
+    path,
+    project,
+  } = await projectAtGithub({
+    titan,
+    name,
+  })
+  const file = join(
+    path,
+    'deslop.config.json',
+  )
+  writeFileSync(
+    file,
+    text,
+  )
+  installDeslop({ path })
   const folder = join(
     github,
     'o',
@@ -130,5 +152,76 @@ export async function configuredProject({
     file,
     project,
     folder,
+  }
+}
+
+export function fakeNpm() {
+  const bin = join(
+    process.env.TMPDIR!,
+    'npm-bin',
+  )
+  const calls = join(
+    bin,
+    'calls',
+  )
+  const offline = join(
+    bin,
+    'offline',
+  )
+  const program = join(
+    bin,
+    'deslop',
+  )
+  rmSync(
+    bin,
+    {
+      recursive: true,
+      force: true,
+    },
+  )
+  mkdirSync(bin)
+  writeFileSync(
+    join(
+      bin,
+      'npm',
+    ),
+    `#!/bin/sh
+echo "$*" >> '${calls}'
+if [ -e '${offline}' ]; then
+  case "$(cat '${offline}') $1" in
+    all*|install*install) printf 'npm warn Unknown project config\\nnpm error code ENOTFOUND\\n' >&2; exit 1 ;;
+  esac
+fi
+if [ "$1" = install ]; then
+  printf '#!/bin/sh\\nexec "%s" "$@"\\n' '${OWN_DESLOP}' > '${program}'
+  chmod 755 '${program}'
+  exit
+fi
+while [ "$1" != deslop ]; do shift; done
+shift
+exec '${OWN_DESLOP}' "$@"
+`,
+    { mode: 0o755 },
+  )
+  vi.stubEnv(
+    'PATH',
+    `${bin}:${process.env.PATH}`,
+  )
+
+  return {
+    program,
+    calls: () => readFileSync(
+      calls,
+      'utf8',
+    ).trim()
+      .split('\n'),
+    goOffline: ({ only = 'all' }: { only?: 'all' | 'install' } = {}) => writeFileSync(
+      offline,
+      only,
+    ),
+    goOnline: () => rmSync(
+      offline,
+      { force: true },
+    ),
   }
 }

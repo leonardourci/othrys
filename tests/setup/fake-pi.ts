@@ -7,7 +7,7 @@ import { PassThrough } from 'node:stream'
 import { fileURLToPath } from 'node:url'
 import type { SpawnPi } from '#agents/pi.ts'
 import restoreContext, { PI_CONTEXT_EXTENSION, type PiContextHandlers } from '#agents/pi-context.ts'
-import type { AgentSession } from './agents.ts'
+import { plans, type AgentSession } from './agents.ts'
 
 type Record_ = Record<string, unknown>
 
@@ -45,6 +45,7 @@ const flag = ({
 }
 
 export function fakePi() {
+  const turns = plans()
   const sessions: AgentSession[] = []
   const releases = new Map<string, () => void>()
   const compactions: {
@@ -97,6 +98,7 @@ export function fakePi() {
       name: '--thinking',
     }) ?? (typeof previousEffort?.thinkingLevel === 'string' ? previousEffort.thinkingLevel : 'medium')
     let contextTokens = 15
+    let contextWindow = 200000
     const contexts: string[] = []
     const extensionHooks = new Map<keyof PiContextHandlers, unknown>()
     let projected = false
@@ -283,7 +285,16 @@ export function fakePi() {
     }
 
     const run = async ({ text }: { text: string }) => {
+      const plan = turns.take({
+        text,
+        env,
+      })
       contextTokens = 15
+
+      if (plan?.window !== undefined) {
+        contextWindow = plan.window
+      }
+
       const user = {
         role: 'user',
         content: text,
@@ -404,6 +415,20 @@ export function fakePi() {
         })
       }
 
+      if (plan) {
+        const interrupted = Promise.withResolvers<void>()
+
+        held = () => {
+          aborted = true; interrupted.resolve()
+        }
+
+        await Promise.race([
+          plan.wait,
+          interrupted.promise,
+        ])
+        held = undefined
+      }
+
       if (text.includes('[hold]')) {
         await new Promise<void>(resolve => {
           held = () => {
@@ -471,7 +496,7 @@ export function fakePi() {
       const error = malformed ? "Cannot read properties of undefined (reading 'totalTokens')"
         : text.includes('[expired-openai]') ? 'OAuth refresh failed for openai: OpenAI OAuth token request failed (400): { "error": "invalid_grant" }'
           : text.includes('[fail]') ? 'Synthetic Pi provider failure' : undefined
-      const reply = aborted || error ? '' : `Pi: done ${session.answered + 1}`
+      const reply = aborted || error ? '' : plan?.reply ?? `Pi: done ${session.answered + 1}`
       const assistant = {
         role: 'assistant',
         content: reply ? [
@@ -731,7 +756,7 @@ export function fakePi() {
                 ),
                 contextUsage: {
                   tokens: contextTokens,
-                  contextWindow: 200000,
+                  contextWindow,
                 },
               },
             })
@@ -853,6 +878,7 @@ export function fakePi() {
   }
 
   return {
+    plan: turns.plan,
     sessions,
     compactions,
     spawnPi,

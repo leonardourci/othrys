@@ -1,0 +1,582 @@
+// Runs for: apps/server/agents, apps/server/chat, apps/server/memory, apps/server/messages, apps/server/titan, apps/server/workers
+// Holds: automatic Titan passes, owner priority, failure, timeout, native compaction and restart recovery.
+import { beforeAll, expect, test } from 'vitest'
+import { loadTitan } from '#store/store.ts'
+import { useFakeClock } from '../setup/clock.ts'
+import { startOthrys, until, type AgentSession, type Othrys, type Titan } from '../setup/othrys.ts'
+
+const AUTOMATIC_ASK = 'Othrys is saving this Titan before automatic compaction'
+let othrys: Othrys
+
+beforeAll(async () => {
+  othrys = await startOthrys()
+})
+
+const stateOf = ({ titan }: { titan: Titan }) => loadTitan({ titanId: titan.id }).state
+const passes = ({ titan }: { titan: Titan }) => stateOf({ titan }).historyMilestones?.filter(item =>
+  item.kind === 'inscribe' && item.id.startsWith('inscribe:auto:')) ?? []
+const compactions = ({ titan }: { titan: Titan }) =>
+  stateOf({ titan }).cards.$titan?.compaction?.operations ?? []
+
+const idle = async ({ titan }: { titan: Titan }) => await until({
+  what: 'Titan to finish the turn',
+  check: () => !othrys.home().scopes[titan.id]?.queue?.chat.working,
+})
+
+const done = async ({ titan }: { titan: Titan }) => await until({
+  what: 'automatic inscribe and compaction to settle',
+  check: () => {
+    const pass = passes({ titan }).at(-1)
+    const compacted = compactions({ titan }).some(operation => operation.id === pass?.parent
+      && operation.state !== 'running')
+    const queue = othrys.home().scopes[titan.id]?.queue?.chat
+
+    return pass !== undefined && pass.state !== 'started' && compacted && queue
+      && !queue.working && !queue.holding
+  },
+})
+
+const compactNext = ({ titan }: { titan: Titan }) => othrys.claude.plan({
+  titan: titan.id,
+  text: '/compact',
+  compacting: true,
+  compactTo: 100,
+})
+
+const holdPass = ({
+  titan,
+  harness = 'claude',
+}: {
+  titan: Titan
+  harness?: 'claude' | 'codex' | 'pi'
+}) => othrys[harness].plan({
+  titan: titan.id,
+  match: ({ text }) => text.includes(AUTOMATIC_ASK),
+  hold: true,
+  reply: 'NO_REPLY',
+})
+
+const awaitPass = async ({
+  titan,
+  session,
+}: {
+  titan: Titan
+  session: AgentSession
+}) => await until({
+  what: 'automatic inscribe request to reach the native session',
+  check: () => {
+    const received = session.received.some(text => text.includes(AUTOMATIC_ASK))
+
+    return received && passes({ titan }).at(-1)
+  },
+})
+
+const finish = async ({ titan }: { titan: Titan }) => {
+  const pass = passes({ titan }).at(-1)!
+
+  return await titan.owner({
+    args: [
+      'titan',
+      'inscribe',
+      'finish',
+      '--key',
+      pass.id,
+      '--through',
+      String(pass.through),
+    ],
+  })
+}
+
+test(
+  'a short Titan session and a full worker never start an automatic inscribe pass',
+  async () => {
+    const titan = await othrys.titan()
+    const session = await titan.chat({ text: 'A short conversation' })
+    await idle({ titan })
+    const { worker } = await titan.startTask({ key: 'full-worker' })
+    othrys.claude.plan({
+      text: 'Fill only the worker',
+      window: Math.floor(othrys.claude.context.used / 0.9),
+    })
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        'full-worker',
+        '--text',
+        'Fill only the worker',
+      ],
+    })
+    await until({
+      what: 'the full worker to answer',
+      check: () => worker.received.some(text => text.includes('Fill only the worker'))
+    && worker.answered === worker.received.length,
+    })
+    await titan.chat({ text: 'Continue the short conversation' })
+    await idle({ titan })
+    expect(passes({ titan })).toHaveLength(0)
+    expect([
+      ...session.received,
+      ...worker.received,
+    ].some(text => text.includes(AUTOMATIC_ASK))).toBe(false)
+  },
+)
+
+test(
+  'a full Titan inscribes between turns, gives queued owner messages priority and accepts one arriving during its pass',
+  async () => {
+    const titan = await othrys.titan()
+    const session = await titan.chat({ text: 'An early lasting project preference' })
+    await idle({ titan })
+    const high = othrys.claude.plan({
+      titan: titan.id,
+      text: 'Fill this Titan',
+      hold: true,
+      window: Math.floor(othrys.claude.context.used / 0.86),
+    })
+    const held = holdPass({ titan })
+    compactNext({ titan })
+    await titan.chat({ text: 'Fill this Titan' })
+    await until({
+      what: 'the long turn to start',
+      check: () => session.received.some(text => text.includes('Fill this Titan')),
+    })
+    expect(passes({ titan })).toHaveLength(0)
+    await titan.owner({
+      args: [
+        'titan',
+        'send',
+        '--text',
+        'Read this owner message first',
+        '--queue',
+      ],
+    })
+    high.release()
+    await awaitPass({
+      titan,
+      session,
+    })
+    const ownerIndex = session.received.findIndex(text => text.includes('Read this owner message first'))
+    const passIndex = session.received.findIndex(text => text.includes(AUTOMATIC_ASK))
+    expect(ownerIndex).toBeGreaterThanOrEqual(0)
+    expect(ownerIndex).toBeLessThan(passIndex)
+    expect(compactions({ titan })).toHaveLength(0)
+    await titan.owner({
+      args: [
+        'send',
+        '--text',
+        'This owner input joins the running pass',
+      ],
+    })
+    await until({
+      what: 'the owner input to join while the pass is still held',
+      check: () =>
+        session.received.some(text => text.includes('This owner input joins the running pass')),
+    })
+    await finish({ titan })
+    held.release()
+    await done({ titan })
+    expect(passes({ titan })).toHaveLength(1)
+    expect(passes({ titan })[0].state).toBe('finished')
+    expect(compactions({ titan }).filter(operation => operation.state === 'done')).toHaveLength(1)
+    const dividers = stateOf({ titan }).titanMessages?.filter(message => message.kind === 'divider') ?? []
+    expect(dividers.filter(message => message.text === 'Inscribed and compacted')).toHaveLength(1)
+    expect(dividers.some(message => message.text === 'Inscribed')).toBe(false)
+    othrys.claude.plan({
+      text: 'A short message after compaction',
+      window: othrys.claude.context.window,
+    })
+    await titan.chat({ text: 'A short message after compaction' })
+    await idle({ titan })
+    expect(passes({ titan })).toHaveLength(1)
+  },
+)
+
+test.each([
+  { ending: 'fail' },
+  { ending: 'unfinished' },
+])(
+  'an automatic pass that is $ending still compacts and preserves the successful sweep position',
+  async ({ ending }) => {
+    const titan = await othrys.titan()
+    await titan.chat({ text: 'Initial short turn' })
+    await idle({ titan })
+    const previous = await titan.owner({
+      args: [
+        'titan',
+        'inscribe',
+        'start',
+        '--key',
+        `saved-${ending}`,
+      ],
+    })
+    await titan.owner({
+      args: [
+        'titan',
+        'inscribe',
+        'finish',
+        '--key',
+        `saved-${ending}`,
+        '--through',
+        String(previous.through),
+      ],
+    })
+    const held = holdPass({ titan })
+    compactNext({ titan })
+    othrys.claude.plan({
+      titan: titan.id,
+      text: 'Fill for failure',
+      window: Math.floor(othrys.claude.context.used / 0.86),
+    })
+    const session = await titan.chat({ text: 'Fill for failure' })
+    await awaitPass({
+      titan,
+      session,
+    })
+
+    if (ending === 'fail') {
+      await titan.owner({
+        args: [
+          'titan',
+          'inscribe',
+          'fail',
+          '--key',
+          passes({ titan })[0].id,
+          '--error',
+          'Synthetic save failure',
+        ],
+      })
+    }
+
+    held.release()
+    await done({ titan })
+    expect(compactions({ titan }).filter(operation => operation.state === 'done')).toHaveLength(1)
+    expect(passes({ titan })[0].state).toBe('failed')
+    const next = await titan.owner({
+      args: [
+        'titan',
+        'inscribe',
+        'start',
+      ],
+    })
+    expect(next.after).toBe(previous.through)
+  },
+)
+
+test(
+  'an expired automatic pass is interrupted and still compacts without advancing its sweep',
+  async () => {
+    const clock = useFakeClock({
+      dateOnly: true,
+      now: '2026-01-10T12:00:00Z',
+    })
+    const titan = await othrys.titan()
+    holdPass({ titan })
+    compactNext({ titan })
+    othrys.claude.plan({
+      titan: titan.id,
+      text: 'Fill for deadline',
+      window: Math.floor(othrys.claude.context.used / 0.86),
+    })
+    const session = await titan.chat({ text: 'Fill for deadline' })
+    await awaitPass({
+      titan,
+      session,
+    })
+    clock.set({ at: '2026-01-10T12:11:00Z' })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'A separate task',
+        '--brief',
+        'Synthetic task',
+      ],
+    })
+    await done({ titan })
+    expect(passes({ titan })[0]).toMatchObject({
+      state: 'failed',
+      error: expect.stringContaining('deadline'),
+    })
+    expect(session.interrupts).toBeGreaterThan(0)
+    expect(compactions({ titan }).filter(operation => operation.state === 'done')).toHaveLength(1)
+  },
+)
+
+test(
+  'a native auto-compaction in a long turn gets one pass afterwards and no second compaction',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.chat({ text: 'Before the long turn' })
+    await idle({ titan })
+    const held = holdPass({ titan })
+    othrys.claude.plan({
+      titan: titan.id,
+      text: 'Native compaction first',
+      compacting: true,
+      compactTo: 100,
+    })
+    const session = await titan.chat({ text: 'Native compaction first' })
+    await awaitPass({
+      titan,
+      session,
+    })
+    await until({
+      what: 'the native compaction milestone to be durably readable before the pass finishes',
+      check: async () => {
+        const chat = await titan.owner({
+          args: [
+            'titan',
+            'chat',
+            '--kinds',
+            'milestone',
+          ],
+        }) as { lines: string[] }
+
+        return chat.lines.some(line => line.endsWith(' Compacted'))
+      },
+    })
+    await finish({ titan })
+    held.release()
+    await done({ titan })
+    await titan.chat({ text: 'Continue after native compaction' })
+    await idle({ titan })
+    expect(passes({ titan })).toHaveLength(1)
+    expect(compactions({ titan })).toHaveLength(1)
+    const chat = await titan.owner({
+      args: [
+        'titan',
+        'chat',
+        '--kinds',
+        'milestone',
+      ],
+    }) as { lines: string[] }
+    expect(chat.lines.filter(line => line.endsWith(' Inscribed and compacted'))).toHaveLength(1)
+    expect(othrys.home().scopes[titan.id]?.queue?.chat.compactOperations).toEqual([])
+    expect(stateOf({ titan }).titanMessages?.filter(message => message.text === 'Inscribed and compacted')).toHaveLength(1)
+  },
+)
+
+test(
+  'a restart during an automatic pass closes or continues that same filling and still compacts once',
+  async () => {
+    const titan = await othrys.titan()
+    holdPass({ titan })
+    othrys.claude.plan({
+      titan: titan.id,
+      text: 'Fill before restart',
+      window: Math.floor(othrys.claude.context.used / 0.86),
+    })
+    const session = await titan.chat({ text: 'Fill before restart' })
+    await awaitPass({
+      titan,
+      session,
+    })
+    const id = passes({ titan })[0].id
+    compactNext({ titan })
+    await othrys.restart({ restored: titan })
+    await done({ titan })
+    expect(passes({ titan }).map(pass => pass.id)).toEqual([id])
+    expect(compactions({ titan }).filter(operation => operation.state === 'done')).toHaveLength(1)
+    await othrys.restart({ restored: titan })
+    othrys.claude.plan({
+      text: 'No repeated pass after another restart',
+      window: othrys.claude.context.window,
+    })
+    await titan.chat({ text: 'No repeated pass after another restart' })
+    await idle({ titan })
+    expect(passes({ titan }).map(pass => pass.id)).toEqual([id])
+  },
+)
+
+test(
+  'the same native session fills twice and a compaction that leaves it full does not loop',
+  async () => {
+    const titan = await othrys.titan()
+    const window = Math.floor(othrys.claude.context.used / 0.86)
+    const first = holdPass({ titan })
+    compactNext({ titan })
+    othrys.claude.plan({
+      titan: titan.id,
+      text: 'First filling',
+      window,
+    })
+    const session = await titan.chat({ text: 'First filling' })
+    await awaitPass({
+      titan,
+      session,
+    })
+    await finish({ titan })
+    first.release()
+    await done({ titan })
+    const second = holdPass({ titan })
+    othrys.claude.plan({
+      titan: titan.id,
+      text: '/compact',
+      compacting: true,
+      compactTo: othrys.claude.context.used,
+    })
+    await titan.chat({ text: 'Second filling immediately after compaction' })
+    await until({
+      what: 'one new automatic request for the second filling',
+      check: () => session.received.filter(text => text.includes(AUTOMATIC_ASK)).length === 2
+      && passes({ titan }).length === 2,
+    })
+    await finish({ titan })
+    second.release()
+    await done({ titan })
+    await titan.chat({ text: 'Still full after the second compact' })
+    await idle({ titan })
+    await othrys.restart({ restored: titan })
+    othrys.claude.plan({
+      text: 'Still full after restart',
+      window,
+    })
+    await titan.chat({ text: 'Still full after restart' })
+    await idle({ titan })
+    expect(passes({ titan })).toHaveLength(2)
+    expect(new Set(passes({ titan }).map(pass => pass.id)).size).toBe(2)
+    expect(compactions({ titan })).toHaveLength(2)
+  },
+)
+
+test.each([
+  { harness: 'codex' as const },
+  { harness: 'pi' as const },
+])(
+  '$harness inscribes and compacts from its own reported window',
+  async ({ harness }) => {
+    const titan = await othrys.titan()
+
+    if (harness === 'pi') {
+      await titan.owner({
+        args: [
+          'account',
+          'set',
+          'pi:test',
+          '--provider',
+          'pi',
+          '--folder',
+          process.env.PI_CODING_AGENT_DIR!,
+        ],
+      })
+    }
+
+    const page = await titan.page()
+    await page.send({
+      name: 'titan-agent',
+      args: [JSON.stringify({ harness })],
+    })
+    page.close()
+    const held = holdPass({
+      titan,
+      harness,
+    })
+
+    if (harness === 'codex') {
+      othrys.codex.plan({
+        text: '/compact',
+        compactTo: 100,
+      })
+      othrys.codex.plan({
+        text: 'Fill the native window',
+        window: Math.floor(othrys.codex.context.used / 0.86),
+      })
+    } else {
+      othrys.pi.plan({
+        text: 'Fill the native window',
+        window: 17,
+      })
+    }
+
+    const session = await titan.chat({ text: 'Fill the native window' })
+    await awaitPass({
+      titan,
+      session,
+    })
+    await finish({ titan })
+    held.release()
+    await done({ titan })
+    expect(passes({ titan })).toHaveLength(1)
+    expect(compactions({ titan }).filter(operation => operation.state === 'done')).toHaveLength(1)
+    expect(stateOf({ titan }).titanMessages?.filter(message => message.text === 'Inscribed and compacted')).toHaveLength(1)
+  },
+)
+
+test(
+  'a native refusal of the automatic request still reopens the session for compaction',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await titan.page()
+    await page.send({
+      name: 'titan-agent',
+      args: [JSON.stringify({ harness: 'codex' })],
+    })
+    page.close()
+    othrys.codex.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes(AUTOMATIC_ASK),
+      refuse: true,
+    })
+    othrys.codex.plan({
+      text: '/compact',
+      compactTo: 100,
+    })
+    othrys.codex.plan({
+      text: 'Fill before refusing the pass',
+      window: Math.floor(othrys.codex.context.used / 0.86),
+    })
+    await titan.chat({ text: 'Fill before refusing the pass' })
+    await done({ titan })
+    expect(passes({ titan })).toHaveLength(1)
+    expect(passes({ titan })[0].state).toBe('failed')
+    expect(compactions({ titan }).filter(operation => operation.state === 'done')).toHaveLength(1)
+  },
+)
+
+test(
+  'an expired pass preserves an owner turn that joined it and compacts after that turn ends',
+  async () => {
+    const clock = useFakeClock({
+      dateOnly: true,
+      now: '2026-01-11T12:00:00Z',
+    })
+    const titan = await othrys.titan()
+    const held = holdPass({ titan })
+    compactNext({ titan })
+    othrys.claude.plan({
+      titan: titan.id,
+      text: 'Fill before the owner joins',
+      window: Math.floor(othrys.claude.context.used / 0.86),
+    })
+    const session = await titan.chat({ text: 'Fill before the owner joins' })
+    await awaitPass({
+      titan,
+      session,
+    })
+    await titan.chat({ text: 'Answer this owner input in the running turn' })
+    clock.set({ at: '2026-01-11T12:11:00Z' })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Another separate task',
+        '--brief',
+        'Synthetic task',
+      ],
+    })
+    await until({
+      what: 'the expired pass to close without cutting the owner turn',
+      check: () => passes({ titan })[0]?.state === 'failed',
+    })
+    expect(session.interrupts ?? 0).toBe(0)
+    expect(compactions({ titan })).toHaveLength(0)
+    held.release()
+    await done({ titan })
+    expect(compactions({ titan }).filter(operation => operation.state === 'done')).toHaveLength(1)
+  },
+)

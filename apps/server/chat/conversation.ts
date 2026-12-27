@@ -1,7 +1,7 @@
 import type { TitanEvent } from '#store/model.ts'
 import type { TitanMessage } from '#titan/model.ts'
 import type { ThreadEntry, ThreadPage } from './transcripts-read.ts'
-import { titanMessages, ownMessage, withoutQuietLine } from './chat-messages.ts'
+import { titanMessages, ownMessage, withoutQuietLine, milestoneLabels } from './chat-messages.ts'
 import { foldTurns, type Turn } from './turn-folds.ts'
 import { relevantUpdate, type TaskUpdate } from '#tasks/updates.ts'
 import { sendOrder, threadEntryOrder } from './thread-order.ts'
@@ -193,7 +193,12 @@ export function titanConversation({
     })
   }
 
-  const merged = reconciled ? inputs : titanMessages({
+  const labels = milestoneLabels({ messages })
+  const currentInputs = inputs.map(entry => entry.kind === 'divider' ? {
+    ...entry,
+    text: labels.get(entry.id) ?? entry.text,
+  } : entry)
+  const merged = reconciled ? currentInputs : titanMessages({
     messages,
     transcript: inputs,
     provider,

@@ -4,10 +4,11 @@ import {
   readConfiguration,
   writeConfiguration,
 } from '#deslop/configuration.ts'
+import { proposeSetUp } from '#deslop/set-up.ts'
 import { TitanError } from '#store/errors.ts'
 import type { CommandRequest } from './dispatch.ts'
 
-const USE = 'deslop-configuration expects read <project>, check <project> <project|person> <text>, propose <project> <text> <hash>, or write <project> <machine|person> <text> <hash>'
+const USE = 'deslop-configuration expects read <project>, set-up <project>, check <project> <project|person> <text>, propose <project> <text> <hash>, or write <project> <machine|person> <text> <hash>'
 
 async function answerTo({
   id,
@@ -29,6 +30,10 @@ async function answerTo({
 
   if (action === 'read' && values.length === 0) {
     return { configuration: await readConfiguration({ name }) }
+  }
+
+  if (action === 'set-up' && values.length === 0) {
+    return { proposal: await proposeSetUp({ name }) }
   }
 
   if (action === 'check' && values.length === 2 && (first === 'project' || first === 'person')) {
@@ -57,14 +62,14 @@ async function answerTo({
   }
 
   if (action === 'write' && values.length === 3 && (first === 'machine' || first === 'person')) {
-    return {
-      configuration: await writeConfiguration({
-        name,
-        scope: first,
-        text: second,
-        before: third,
-      }),
-    }
+    await writeConfiguration({
+      name,
+      scope: first,
+      text: second,
+      before: third,
+    })
+
+    return { configuration: await readConfiguration({ name }) }
   }
 
   throw new TitanError({

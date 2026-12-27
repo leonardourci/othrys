@@ -36,7 +36,8 @@ function Editor({
     discard,
     errors,
     dirty,
-    changedMeanwhile,
+    meanwhile,
+    unreadable,
     view,
     setView,
     notes,
@@ -88,12 +89,9 @@ function Editor({
   const ready = inRepository ? saveTo : 'Save'
   const saveLabel = saving ? 'Saving…' : ready
   const changes = `${count} ${count === 1 ? 'change' : 'changes'}, not saved yet`
-  const unsavedStatus = changedMeanwhile
-    ? `The file changed meanwhile. Yours stays: ${changes}`
-    : changes
   const status = errors.length
     ? `${errors.length} ${errors.length === 1 ? 'mistake' : 'mistakes'}, so nothing is saved`
-    : unsavedStatus
+    : `${meanwhile}${changes}`
 
   return (
     <>
@@ -105,6 +103,12 @@ function Editor({
         detail={inRepository ? 'The same for everyone. A change becomes a pull request.' : 'A change is saved at once.'}
         disabled={!connected || saving}
       >
+        {unreadable && (
+          <p role="alert" className="mx-0 mt-0 mb-2.5 bg-red/8 px-5 py-2.5 text-red">
+            <b>{`${inRepository ? 'deslop.config.json' : 'config.json'} cannot be read.`}</b>
+            {' No review can start here until it is repaired.'}
+          </p>
+        )}
         {inRepository && waiting && (
           <p className="mx-0 mt-0 mb-2.5 flex flex-wrap items-center gap-2 bg-gold-wash px-5 py-2.5">
             Waiting to be merged

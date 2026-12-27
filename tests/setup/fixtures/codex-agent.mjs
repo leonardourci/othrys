@@ -17,12 +17,50 @@ const POLL_MS = 10
 const END_MS = 500
 const CONTEXT_RESTORE_MS = 20_000
 const home = process.env.OTHRYS_HOME
+const recording = JSON.parse(readFileSync(
+  join(
+    import.meta.dirname,
+    'agents',
+    'codex.json',
+  ),
+  'utf8',
+))
+const recordedUsage = recording.session.find(entry => entry.notification?.method === 'thread/tokenUsage/updated')
+  .notification.params.tokenUsage
 let threadId = randomUUID()
 let transcript
 let running
 let contextRestored
+let context = {
+  used: 200,
+  window: 1000,
+}
 
 const send = ({ message }) => process.stdout.write(`${JSON.stringify(message)}\n`)
+
+function reportUsage() {
+  const last = {
+    ...recordedUsage.last,
+    totalTokens: context.used,
+    inputTokens: context.used,
+    cachedInputTokens: 0,
+    outputTokens: 0,
+    reasoningOutputTokens: 0,
+  }
+  send({
+    message: {
+      method: 'thread/tokenUsage/updated',
+      params: {
+        threadId,
+        tokenUsage: {
+          ...recordedUsage,
+          last,
+          modelContextWindow: context.window,
+        },
+      },
+    },
+  })
+}
 
 const record = ({
   type,
@@ -190,6 +228,15 @@ async function turn({
   const hold = /\[hold:([a-z-]+)\]/.exec(text)?.[1]
   const job = /\[job:([a-z-]+)\]/.exec(text)?.[1]
   const compact = /\[compact:([a-z-]+)\]/.exec(text)?.[1]
+  const reading = /\[context:(\d+)\/(\d+)\]/.exec(text)
+
+  if (reading) {
+    context = {
+      used: Number(reading[1]),
+      window: Number(reading[2]),
+    }
+  }
+
   let restoredMemory
 
   if (compact) {
@@ -200,6 +247,7 @@ async function turn({
 
     if (running === id) {
       restoredMemory = await compactContext({ turnId: id })
+      context.used = 100
     }
   }
 
@@ -217,6 +265,24 @@ async function turn({
     })
   }
 
+  const patternFile = join(
+    home,
+    'held-input.json',
+  )
+
+  const pattern = existsSync(patternFile) ? JSON.parse(readFileSync(
+    patternFile,
+    'utf8',
+  )) : undefined
+  const matched = pattern && text.includes(pattern.match)
+
+  if (matched) {
+    await waitForFile({
+      name: pattern.release,
+      while: () => running === id,
+    })
+  }
+
   while (running === id && existsSync(join(
     home,
     'hold-turns',
@@ -226,6 +292,10 @@ async function turn({
 
   const status = running === id ? 'completed' : 'interrupted'
   let answer = `Done with ${hold ?? 'it'}`
+
+  if (matched && pattern.reply) {
+    answer = pattern.reply
+  }
 
   if (outputSchema) {
     answer = outcomes({ schema: outputSchema })
@@ -270,6 +340,7 @@ async function turn({
     type: 'event_msg',
     payload: { type: 'task_complete' },
   })
+  reportUsage()
   send({
     message: {
       method: 'turn/completed',
@@ -282,6 +353,18 @@ async function turn({
       },
     },
   })
+  appendFileSync(
+    join(
+      home,
+      'finished-native.jsonl',
+    ),
+    `${JSON.stringify({
+      thread: threadId,
+      turn: id,
+      text,
+      ...context,
+    })}\n`,
+  )
 }
 
 const alive = ({ pid }) => {
@@ -384,6 +467,43 @@ const answers = {
     return {}
   },
   'turn/start': startTurn,
+  'thread/compact/start': () => {
+    const id = randomUUID()
+    running = id
+    send({
+      message: {
+        method: 'turn/started',
+        params: {
+          threadId,
+          turn: {
+            id,
+            status: 'inProgress',
+          },
+        },
+      },
+    })
+    setImmediate(async () => {
+      await compactContext({ turnId: id })
+      context.used = 100
+      reportUsage()
+      send({
+        message: {
+          method: 'turn/completed',
+          params: {
+            threadId,
+            turn: {
+              id,
+              status: 'completed',
+              error: null,
+            },
+          },
+        },
+      })
+      running = undefined
+    })
+
+    return {}
+  },
   'turn/steer': ({ input }) => {
     heard({ input })
 

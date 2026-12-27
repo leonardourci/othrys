@@ -54,8 +54,12 @@ export function useDeslopOverview({
           ],
         }),
       })
+
+      return true
     } catch (failure) {
       notify({ text: (failure as Error).message })
+
+      return false
     }
   }
 

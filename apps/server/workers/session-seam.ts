@@ -86,7 +86,7 @@ export function cachedSessionContext({
     }
 
     if (!available()) {
-      return ''
+      return cached
     }
 
     let timer: ReturnType<typeof setInterval> | undefined

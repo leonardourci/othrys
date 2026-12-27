@@ -11,6 +11,7 @@ import { projectWorkerContext } from '#projects/context.ts'
 import { projectsFor } from '#projects/read.ts'
 import { memoryDir } from '#memory/files.ts'
 import { WORKERS_FILE } from '#memory/names.ts'
+import { workerMemoryContext } from '#memory/worker-context.ts'
 import { READINESS_INSTRUCTIONS, taskStops } from '#tasks/delivery/rule.ts'
 import { dirname, join } from 'node:path'
 import { currentState } from '#tasks/card-status.ts'
@@ -151,6 +152,7 @@ export async function taskPrompt({
   card,
   prompt,
   replacing,
+  folder,
 }: {
   titanId: string
   card: Card
@@ -204,6 +206,11 @@ export async function taskPrompt({
         projectWorkerContext({
           state,
           project: card.project,
+        }),
+        workerMemoryContext({
+          titanId,
+          task: card.id,
+          folder,
         }),
         taskInstructions({ card }),
         instructions,
