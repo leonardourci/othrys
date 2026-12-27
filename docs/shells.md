@@ -1,6 +1,6 @@
 # App shells
 
-The Mac and Linux apps include Othrys and run it in the background. The Android app connects to an Othrys computer over your network or Tailscale.
+The Mac and Linux apps include Othrys and run it in the background. They carry no agent program: Othrys starts the Claude Code or Codex installed on the computer. The Android app connects to an Othrys computer over your network or Tailscale.
 
 ## Mac
 
