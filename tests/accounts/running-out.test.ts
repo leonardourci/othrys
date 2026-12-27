@@ -1,6 +1,6 @@
 // Runs for: apps/server/accounts, apps/server/agents, apps/server/messages, apps/server/workers
-// Holds: the one word that wakes Titan before an account is empty, with its tasks there and the accounts with room, the warning of a start when more agents are on an account than fit until its reset, and the try that a reading with new room starts on an account that is out.
-import { mkdirSync, readFileSync } from 'node:fs'
+// Holds: the one word that wakes Titan before an account is empty, with its tasks there and the accounts with room, the warning of a start when more agents are on an account than fit until its reset, the try that a reading with new room starts on an account that is out, and when an account at work is read again.
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { readEvents } from '#store/event-log.ts'
@@ -56,6 +56,15 @@ function login({
 
   return folder
 }
+
+const reads = ({ folder }: { folder: string }) => readFileSync(
+  join(
+    folder,
+    'quota-reads',
+  ),
+  'utf8',
+).trimEnd()
+  .split('\n')
 
 const usePolis = ({
   titan,
@@ -285,13 +294,6 @@ test(
       claude: othrys.claude,
       titanId: titan.id,
     })
-    const reads = () => readFileSync(
-      join(
-        folder,
-        'quota-reads',
-      ),
-      'utf8',
-    ).split('\n').length
 
     const readAt = async ({
       time,
@@ -300,7 +302,7 @@ test(
       time: string
       answer: QuotaAnswer
     }) => {
-      const before = reads()
+      const before = reads({ folder }).length
       const at = `2026-01-05T${time}:00Z`
       answerQuota({
         login: folder,
@@ -310,7 +312,7 @@ test(
       clock.set({ at })
       await until({
         what: `the account to be read at ${time}`,
-        check: () => reads() > before,
+        check: () => reads({ folder }).length > before,
       })
       await titan.owner({
         args: [
@@ -367,6 +369,75 @@ test(
       '10:10',
       '10:25',
     ])
+  },
+)
+
+test(
+  'an account whose reading takes ten seconds is read again five minutes after that reading began, without quota-axi\'s last answer',
+  async () => {
+    const clock = useFakeClock({
+      now: START,
+      dateOnly: true,
+    })
+    const titan = await othrys.titan()
+    const folder = login({
+      name: 'slow',
+      answer: 'week-only',
+    })
+    usePolis({
+      titan,
+      accounts: ['claude:slow'],
+    })
+    await startAtWork({
+      titan,
+      key: 'slow-reading',
+      account: 'claude:slow',
+    })
+    const readAt = ({ at }: { at: string }) => othrys.home().accounts.list
+      .find(({ name }) => name === 'claude:slow')?.readAt === at
+    await until({
+      what: 'the first reading',
+      check: () => readAt({ at: '2026-01-05T10:00:00.000Z' }),
+    })
+
+    const hold = join(
+      folder,
+      'hold',
+    )
+    const release = () => rmSync(
+      hold,
+      { force: true },
+    )
+    writeFileSync(
+      hold,
+      '',
+    )
+    onTestFinished(release)
+    clock.set({ at: '2026-01-05T10:05:00Z' })
+    await until({
+      what: 'the second reading to begin',
+      check: () => existsSync(join(
+        folder,
+        'held',
+      )),
+    })
+    clock.set({ at: '2026-01-05T10:05:10Z' })
+    release()
+    await until({
+      what: 'the second reading to end',
+      check: () => readAt({ at: '2026-01-05T10:05:00.000Z' }),
+    })
+
+    const before = reads({ folder }).length
+    clock.set({ at: '2026-01-05T10:10:00Z' })
+    await until({
+      what: 'the account to be read at 10:10',
+      check: () => reads({ folder }).length > before,
+    })
+    expect(
+      Number(/--max-age (\d+)m/.exec(reads({ folder }).at(-1)!)?.[1]),
+      'the minutes in which quota-axi may answer with its last answer, now 4 minutes 50 seconds old',
+    ).toBeLessThanOrEqual(4)
   },
 )
 
