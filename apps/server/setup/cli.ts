@@ -3,6 +3,7 @@ import { TitanError } from '#store/errors.ts'
 import { guard, WRITE, parse, integer, meta, type Options, type Output } from '#cli/cli-support.ts'
 import { recordExitCode } from '#cli/request-context.ts'
 import { setupCheckOutput } from './check.ts'
+import { foundHere } from './found.ts'
 import { readHomeServer } from '#app/server-state.ts'
 import { fixRemote, remoteState } from './tailscale.ts'
 import { requireSetupHome } from './home.ts'
@@ -64,6 +65,10 @@ export const setup = guard({
       return setupCheckOutput({ titanId })
     }
 
+    if (positionals[0] === 'found') {
+      return { ...await foundHere() }
+    }
+
     if (positionals[0] === 'quota-axi') {
       await installOrUpdateQuotaTool()
 
@@ -113,7 +118,7 @@ export const setup = guard({
       throw new TitanError({
         message: `unknown setup target: ${positionals[0] ?? '(none)'}`,
         code: 'VALIDATION_ERROR',
-        help: ['Run `othrys setup`, `othrys setup check`, `othrys setup remote`, `othrys setup skills`, `othrys setup hooks` or `othrys setup quota-axi`'],
+        help: ['Run `othrys setup`, `othrys setup check`, `othrys setup found`, `othrys setup remote`, `othrys setup skills`, `othrys setup hooks` or `othrys setup quota-axi`'],
       })
     }
 

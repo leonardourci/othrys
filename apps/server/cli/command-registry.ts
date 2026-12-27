@@ -266,7 +266,12 @@ const COMMAND_REGISTRY = {
   setup: {
     page: true,
     repeatable: true,
-    scope: { reads: ['check'] },
+    scope: {
+      reads: [
+        'check',
+        'found',
+      ],
+    },
     agentNotices: ({ args }) => args[0] !== 'check',
   },
 } as const satisfies Record<string, Entry>
