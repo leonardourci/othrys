@@ -77,16 +77,38 @@ export function automaticInscribeParent({
   return compacted?.id ?? pass?.parent
 }
 
-function readCheckpoint({ path }: { path: string }): Checkpoint | undefined {
+const checkpointPath = ({ titanId }: { titanId: string }) => join(
+  titanDir({ titanId }),
+  'automatic-inscribe.json',
+)
+
+function readCheckpoint({ titanId }: { titanId: string }): Checkpoint | undefined {
   try {
     return JSON.parse(readFileSync(
-      path,
+      checkpointPath({ titanId }),
       'utf8',
     )) as Checkpoint
   } catch (error) {
     if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
       throw error
     }
+  }
+}
+
+// The unfinished automatic pass saved before a restart, and the native session it was asked of.
+export function savedAutomaticPass({ titanId }: { titanId: string }): {
+  id: string
+  session: string
+} | undefined {
+  const checkpoint = readCheckpoint({ titanId })
+
+  if (!checkpoint?.filling || checkpoint.filling.phase === 'done') {
+    return undefined
+  }
+
+  return {
+    id: checkpoint.filling.id,
+    session: checkpoint.session,
   }
 }
 
@@ -126,11 +148,8 @@ export function createAutomaticInscribe({
   titan: Host['titan']
   changed(): void
 }) {
-  const path = join(
-    titanDir({ titanId }),
-    'automatic-inscribe.json',
-  )
-  let checkpoint = readCheckpoint({ path })
+  const path = checkpointPath({ titanId })
+  let checkpoint = readCheckpoint({ titanId })
   let running = false
   let deadline: ReturnType<typeof setTimeout> | undefined
 
