@@ -99,6 +99,8 @@ try {
   })
   const renderers: {
     pid: string
+    command: string
+    executable: string
     status: string
     namespace: string
   }[] = []
@@ -125,7 +127,23 @@ try {
         'utf8',
       )
 
-      if (!command.startsWith('/opt/othrys/Othrys\0') || !command.includes('--type=renderer')) {
+      if (!command.includes('--type=renderer')) {
+        continue
+      }
+
+      const executable = execFileSync(
+        'sudo',
+        [
+          'readlink',
+          `/proc/${pid}/exe`,
+        ],
+        {
+          encoding: 'utf8',
+          timeout: CLEANUP_TIMEOUT_MS,
+        },
+      ).trim()
+
+      if (executable !== '/opt/othrys/Othrys') {
         continue
       }
 
@@ -159,6 +177,8 @@ try {
       )
       renderers.push({
         pid,
+        command,
+        executable,
         status,
         namespace,
       })
