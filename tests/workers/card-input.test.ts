@@ -8,7 +8,7 @@ import { loadTitan } from '#store/store.ts'
 import { askHost } from '#app/server-state.ts'
 import { git } from '../setup/upgrade.ts'
 import { columnOf } from '../setup/settings-file.ts'
-import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
+import { startOthrys, until, othrys as installedCli, parsed, type Othrys } from '../setup/othrys.ts'
 
 const MODEL_SEND = '5f8d0a42-7c6e-4a3d-9b94-8e0f2a3c4d56'
 
@@ -922,5 +922,175 @@ test(
       check: () => plain.answered === 1,
     })
     expect((plain.received[0] ?? '').split('Group saved books by shelf.')).toHaveLength(2)
+  },
+)
+
+test.each([
+  {
+    working: true,
+    harness: 'codex',
+  },
+  {
+    working: false,
+    harness: 'claude',
+  },
+] as const)(
+  'the installed send moves a worker to another account (working: $working)',
+  async ({
+    working,
+    harness,
+  }) => {
+    const titan = await othrys.titan()
+    const key = working ? 'move-working' : 'move-idle'
+    const account = `${harness}:${key}`
+    const login = titan.folder({ name: `${key}-login` })
+    await titan.owner({
+      args: [
+        'account',
+        'set',
+        account,
+        '--provider',
+        harness,
+        '--folder',
+        login,
+      ],
+    })
+    const {
+      folder,
+      worker,
+    } = await titan.startTask({ key })
+    await until({
+      what: 'the original launch to finish',
+      check: () => worker.answered >= 1,
+    })
+    const task = await titan.task({ key })
+    const report = prepareWorkerLogFile({ taskId: task.id })
+    const held = othrys.claude.plan({
+      titan: titan.id,
+      text: 'Keep the old account busy',
+      hold: true,
+    })
+    onTestFinished(held.release)
+    const run = ({ args }: { args: string[] }) => installedCli({
+      args: [
+        ...args,
+        '--titan',
+        titan.id,
+        '--json',
+      ],
+      env: { ...process.env },
+    })
+
+    if (working) {
+      expect((await run({
+        args: [
+          'send',
+          '--task',
+          task.id,
+          '--text',
+          'Keep the old account busy',
+        ],
+      })).status).toBe(0)
+      await until({
+        what: 'the old account to be working',
+        check: () => worker.received.some(text => text.includes('Keep the old account busy')),
+      })
+      expect((await run({
+        args: [
+          'send',
+          '--task',
+          task.id,
+          '--queue',
+          '--text',
+          'Take this waiting message',
+        ],
+      })).status).toBe(0)
+    }
+
+    for (const flags of [
+      [
+        '--account',
+        'claude:missing-move',
+      ],
+      [
+        '--account',
+        account,
+        '--harness',
+        harness === 'claude' ? 'codex' : 'claude',
+      ],
+    ]) {
+      const refused = await run({
+        args: [
+          'send',
+          '--task',
+          task.id,
+          ...flags,
+          '--text',
+          'Refuse this switch',
+        ],
+      })
+      expect(refused.status).toBe(2)
+      expect(parsed(refused).code).toBe('NO_ACCOUNTS')
+      expect(worker.closed).toBe(false)
+    }
+
+    othrys[harness].plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Continue on the chosen account'),
+      beforeStop: () => appendFileSync(
+        report,
+        'waiting: Waiting for the next instruction\n',
+      ),
+    })
+    const args = [
+      'send',
+      '--task',
+      task.id,
+      '--account',
+      account,
+      '--text',
+      'Continue on the chosen account',
+      '--idempotency-key',
+      `${key}-send`,
+      ...working ? [] : [
+        '--harness',
+        'claude',
+        '--model',
+        'sonnet',
+        '--effort',
+        'high',
+      ],
+    ]
+    const sent = await run({ args })
+    expect(
+      sent.status,
+      sent.stderr,
+    ).toBe(0)
+    const receipt = parsed(sent)
+    const next = await until({
+      what: 'one new session on the chosen account to take the message',
+      check: () => othrys[harness].sessions.find(session => session.cwd === folder
+        && session.id !== worker.id
+        && session.received.some(text => text.includes('Continue on the chosen account'))),
+    })
+    expect(worker.closed).toBe(true)
+    const loginVariable = harness === 'claude' ? 'CLAUDE_CONFIG_DIR' : 'CODEX_HOME'
+    expect(next.env[loginVariable]).toBe(login)
+
+    expect((await titan.task({ key })).agent.account).toBe(account)
+    expect((await run({ args })).status).toBe(0)
+    expect(parsed(await run({ args })).reply.reply).toBe(receipt.reply.reply)
+    expect(next.received.filter(text => text.includes('Continue on the chosen account'))).toHaveLength(1)
+    expect(othrys[harness].sessions.filter(session => session.cwd === folder
+      && session.id !== worker.id)).toHaveLength(1)
+
+    if (working) {
+      await until({
+        what: 'the waiting message to follow the account move once',
+        check: () => next.received.some(text => text.includes('Take this waiting message')),
+      })
+      expect(next.received.filter(text => text.includes('Take this waiting message'))).toHaveLength(1)
+      expect(worker.received.some(text => text.includes('Take this waiting message'))).toBe(false)
+    }
   },
 )
