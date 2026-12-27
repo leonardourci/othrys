@@ -51,14 +51,17 @@ const jsonFile = ({ path }: { path: string }) => JSON.parse(readFileSync(
 const projectOnPage = async ({
   titan,
   name,
+  text,
 }: {
   titan: Titan
   name: string
+  text?: string
 }) => {
   const place = await configuredProject({
     titan,
     github,
     name,
+    text,
   })
   const page = await titan.page()
   const ask = async ({
@@ -321,10 +324,6 @@ test(
           'titles: deslop “Commands” changed',
         ],
         [
-          { tryNotes: 'Open the shop and put two things into the cart.' },
-          'titles: deslop “Trial instructions” changed',
-        ],
-        [
           { ciTimeoutMinutes: 60 },
           'titles: no deslop setting changed',
         ],
@@ -344,8 +343,19 @@ test(
       close({ number: waiting!.number })
     }
 
-    expect(numbers.size).toBe(5)
-    expect(cards()).toHaveLength(5)
+    expect(numbers.size).toBe(4)
+    expect(cards()).toHaveLength(4)
+
+    const words = await projectOnPage({
+      titan,
+      name: 'words',
+      text: configurationText({ tryNotes: 'Open the shop.' }),
+    })
+    await words.propose({
+      text: configurationText({ tryNotes: 'Open the shop and fill the cart.' }),
+      before: await words.shownHash(),
+    })
+    expect(words.cards()[0]?.title).toBe('words: deslop “Trial instructions” changed')
   },
 )
 
