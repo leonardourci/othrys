@@ -8,6 +8,7 @@ import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { withWriter } from '#store/writer.ts'
 import { tempFolderPath } from '#tasks/temp-folder.ts'
 import { titanEvent } from '#titan/titan.ts'
+import { useFakeClock } from '../setup/clock.ts'
 import { deslopRun, endedProcess } from '../setup/deslop.ts'
 import { writeRecord } from '../setup/fixtures/write-record.ts'
 import { fakeGithubTools } from '../setup/github.ts'
@@ -668,7 +669,7 @@ test(
     const task = await waitingWorker({
       titan,
       key: 'dies',
-      line: 'waiting: CI on the cart',
+      line: 'waiting: deslop on the cart',
     })
     deslopRun({
       checkout: tempCheckout({
@@ -709,7 +710,124 @@ test(
   },
 )
 
-const reviewEndedInTurn = async ({
+test(
+  'a waiting worker hears that its review stopped when Othrys saw the process die, whatever its line says',
+  async () => {
+    const titan = await othrys.titan()
+    const deslop = spawn(
+      'sleep',
+      ['600'],
+    )
+    onTestFinished(() => {
+      deslop.kill('SIGKILL')
+    })
+    const task = await waitingWorker({
+      titan,
+      key: 'seen-dying',
+      line: 'waiting: CI on the cart',
+    })
+    deslopRun({
+      checkout: tempCheckout({
+        task,
+        name: 'cart',
+      }),
+      branch: 'the-cart',
+      kind: 'running',
+      pid: deslop.pid,
+      updatedAt: '2020-01-01T10:00:00.000Z',
+    })
+    await stateSays({
+      task,
+      lines: ['deslop on the-cart: running since 2099-01-01T10:00:00.000Z, step checks'],
+    })
+    deslop.kill('SIGKILL')
+    await hears({
+      task,
+      text: 'deslop stopped on the-cart at step checks, before it was done: its process is gone.',
+    })
+  },
+)
+
+test(
+  'a worker that waits for something else hears nothing of a review that was dead before Othrys looked',
+  async () => {
+    const titan = await othrys.titan()
+    const task = await waitingWorker({
+      titan,
+      key: 'held',
+      line: 'waiting: held to save quota; #7 is green, deslop needs one more run',
+    })
+    deslopRun({
+      checkout: tempCheckout({
+        task,
+        name: 'cart',
+      }),
+      branch: 'the-cart',
+      number: 7,
+      kind: 'running',
+      pid: endedProcess(),
+      updatedAt: '2020-01-01T10:00:00.000Z',
+    })
+    await oneMoreLook({
+      task,
+      name: 'another-look',
+    })
+    expect(heard({ task })).toEqual([])
+  },
+)
+
+test(
+  'a worker hears of a review that ended more than a day ago only when it waits for it',
+  async () => {
+    const titan = await othrys.titan()
+    const clock = useFakeClock({
+      now: '2099-01-01T10:00:00.000Z',
+      dateOnly: true,
+    })
+    const task = await waitingWorker({
+      titan,
+      key: 'long-done',
+      line: 'done: the cart is ready',
+    })
+    const ended = ({
+      name,
+      updatedAt,
+    }: {
+      name: string
+      updatedAt: string
+    }) => deslopRun({
+      checkout: tempCheckout({
+        task,
+        name,
+      }),
+      branch: name,
+      kind: 'failed',
+      updatedAt,
+    })
+    clock.set({ at: '2099-01-03T12:00:00.000Z' })
+    ended({
+      name: 'the-old',
+      updatedAt: '2099-01-02T11:00:00.000Z',
+    })
+    await oneMoreLook({
+      task,
+      name: 'another-look',
+    })
+    expect(heard({ task })).toEqual([])
+
+    ended({
+      name: 'the-fresh',
+      updatedAt: '2099-01-03T11:00:00.000Z',
+    })
+    await hears({
+      task,
+      text: 'deslop failed on the-fresh',
+    })
+    expect(heard({ task }).join()).not.toContain('the-old')
+  },
+)
+
+const reviewsEndedInTurn = async ({
   titan,
   key,
   line,
@@ -731,32 +849,53 @@ const reviewEndedInTurn = async ({
       '--full',
     ],
   })).task
-  deslopRun({
-    checkout: tempCheckout({
-      task,
-      name: 'cart',
-    }),
-    branch: 'the-cart',
-    kind: 'failed',
-    updatedAt: turnStartedAt,
-  })
+
+  for (const [
+    name,
+    number,
+  ] of [
+      [
+        'cart',
+        7,
+      ],
+      [
+        'menu',
+        8,
+      ],
+    ] as const) {
+    deslopRun({
+      checkout: tempCheckout({
+        task,
+        name,
+      }),
+      branch: `the-${name}`,
+      number,
+      kind: 'failed',
+      updatedAt: turnStartedAt,
+    })
+  }
 
   return task
 }
 
 test(
-  'a worker hears of a review that ended while it was writing that it waits for it',
+  'a worker hears of a review that ended while it was writing that it waits for it, and of no other',
   async () => {
     const titan = await othrys.titan()
-    const task = await reviewEndedInTurn({
+    const task = await reviewsEndedInTurn({
       titan,
       key: 'writes-late',
-      line: 'waiting: deslop on the cart',
+      line: 'waiting: deslop on #7',
     })
     await hears({
       task,
       text: 'deslop failed on the-cart, step check-fix 1: tests.',
     })
+    await oneMoreLook({
+      task,
+      name: 'another-look',
+    })
+    expect(heard({ task }).join()).not.toContain('the-menu')
   },
 )
 
@@ -764,7 +903,7 @@ test(
   'a worker that waits for Titan hears nothing of a review that ended before it asked',
   async () => {
     const titan = await othrys.titan()
-    const task = await reviewEndedInTurn({
+    const task = await reviewsEndedInTurn({
       titan,
       key: 'knows',
       line: 'waiting: Titan: may I skip deslop?',
@@ -956,8 +1095,11 @@ test(
   },
 )
 
+const toldOff = ({ task }: { task: string }) => briefOf({ task })
+  .split('deslop is switched off for this task. Go on without its review.').length - 1
+
 test(
-  'a Titan switched off is silent about its own tasks, and a worker that waits for deslop is told to go on',
+  'a Titan switched off is silent about its own tasks, and a worker that waits for deslop is told once to go on',
   async () => {
     const titan = await othrys.titan()
     const task = await waitingWorker({
@@ -972,7 +1114,7 @@ test(
     })
     await until({
       what: 'the waiting worker to be told that deslop is off',
-      check: () => briefOf({ task }).includes('deslop is switched off for this task. Go on without its review.'),
+      check: () => toldOff({ task }) > 0,
     })
     deslopRun({
       checkout: tempCheckout({
@@ -1001,6 +1143,32 @@ test(
       text: 'deslop failed on the-cart',
     })
     expect(heard({ task })).toEqual([])
+    expect(toldOff({ task })).toBe(1)
+
+    await othrys.restart({ restored: titan })
+    const keepsItOn = await waitingWorker({
+      titan,
+      key: 'keeps-it-on',
+      line: 'waiting: the cart',
+    })
+    await chooseForTask({
+      titan,
+      task: keepsItOn,
+      after: 'on',
+    })
+    deslopRun({
+      checkout: tempCheckout({
+        task: keepsItOn,
+        name: 'cart',
+      }),
+      branch: 'the-cart',
+      kind: 'failed',
+    })
+    await hears({
+      task: keepsItOn,
+      text: 'deslop failed on the-cart',
+    })
+    expect(toldOff({ task })).toBe(1)
   },
 )
 

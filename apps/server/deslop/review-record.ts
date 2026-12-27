@@ -68,15 +68,14 @@ function failureOf({ failures }: Record<string, unknown>): string | undefined {
 }
 
 function checksOf({ value }: { value: unknown }): RecordedCheck[] {
-  const checks = new Map<string, RecordedCheck>()
+  const lastResultOfEachCheck = new Map<string, RecordedCheck>()
 
-  // KEEP: a check that ran again after a fix is listed again, and its last result counts.
   for (const item of listOf({ value })) {
     const check = fieldsOf({ value: item })
     const name = textOf({ value: check.name })
 
     if (name) {
-      checks.set(
+      lastResultOfEachCheck.set(
         name,
         {
           name,
@@ -87,7 +86,7 @@ function checksOf({ value }: { value: unknown }): RecordedCheck[] {
     }
   }
 
-  return [...checks.values()]
+  return [...lastResultOfEachCheck.values()]
 }
 
 export function readReviewRecord({ path }: { path: string }): ReviewRecord {

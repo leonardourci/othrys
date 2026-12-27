@@ -61,8 +61,8 @@ function questionBlocks({ text }: { text: string }): QuestionBlock[] {
       continue
     }
 
-    // KEEP: an answer may hold any text, also a line that looks like another field.
-    const named = field === 'Answer' ? null : FIELD.exec(line)
+    const insideAnswerAnyText = field === 'Answer'
+    const named = insideAnswerAnyText ? null : FIELD.exec(line)
 
     if (named && block) {
       field = named[1]!
