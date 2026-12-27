@@ -3,6 +3,7 @@ import type { TitanMessage } from '#titan/model.ts'
 import type { ThreadEntry } from './transcripts-read.ts'
 import { deliveredWords, messageInConversation, normalizedMessageText, ownMessage } from './chat-messages.ts'
 import { titanConfig } from '#titan/config.ts'
+import { sendOrder } from './thread-order.ts'
 
 export const MESSAGE_WINDOW = 32
 
@@ -38,9 +39,12 @@ export function messageIndex({
       task,
     }))
     .sort((
-      a,
-      b,
-    ) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id))
+      first,
+      second,
+    ) => sendOrder({
+      first,
+      second,
+    }))
   const positions = new Map<string, number>()
   const positionsByDeliveredWords = new Map<string, number[]>()
 
