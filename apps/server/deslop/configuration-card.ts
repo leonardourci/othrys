@@ -85,7 +85,6 @@ ${change.lines}
 
 Read it and merge it. When something is wrong with it, start a worker here: the branch is \`${change.branch}\`. If the repository needs deslop's mark, that worker runs deslop on the branch.`
 
-// The Titan reads and merges the pull request, so its card starts without a worker.
 export async function cardForChange({
   project,
   titans,

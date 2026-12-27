@@ -103,7 +103,6 @@ export async function projectAtGithub({
   }
 }
 
-// A project whose deslop answers for real, and its repository o/<name> on the fake GitHub.
 export async function configuredProject({
   titan,
   github,
@@ -156,7 +155,6 @@ export async function configuredProject({
   }
 }
 
-// An npm that runs this repository's deslop for `npm exec`, and for `npm install -g` puts it on PATH or fails.
 export function fakeNpm() {
   const bin = join(
     process.env.TMPDIR!,

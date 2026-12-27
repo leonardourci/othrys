@@ -42,15 +42,10 @@ async function startLocal() {
   const { stdout } = await localRuntime({ action: 'start' })
   const result = JSON.parse(stdout) as {
     url: string
-    installed: boolean
     owned: boolean
   }
   ownsService = result.owned
   server = result.url
-
-  if (result.installed) {
-    server += '?setup=1'
-  }
 }
 
 function connectLocal() {
@@ -490,20 +485,7 @@ void app.whenReady().then(async () => {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     {
       label: 'Othrys',
-      submenu: [
-        {
-          label: 'Set up Othrys…',
-          accelerator: 'CmdOrCtrl+Shift+,',
-          click: () => {
-            if (server) {
-              void window?.loadURL(`${server.split('?')[0]}?setup=1`).catch(console.error)
-            } else {
-              void showConnection().catch(console.error)
-            }
-          },
-        },
-        { role: 'quit' },
-      ],
+      submenu: [{ role: 'quit' }],
     },
     { role: 'editMenu' },
     { role: 'viewMenu' },

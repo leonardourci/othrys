@@ -133,7 +133,7 @@ test(
       'Space',
     ]) {
       await page.keyboard.press(key)
-      // dnd-kit starts listening for the next key a moment after it took this one.
+      // KEEP: dnd-kit starts listening for the next key a moment after it took this one.
       await nextFrames({
         page,
         count: SETTLING_FRAMES,

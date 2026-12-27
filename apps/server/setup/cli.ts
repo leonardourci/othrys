@@ -5,6 +5,8 @@ import { TitanError } from '#store/errors.ts'
 import { guard, WRITE, parse, integer, meta, type Options, type Output } from '#cli/cli-support.ts'
 import { recordExitCode } from '#cli/request-context.ts'
 import { setupCheckOutput } from './check.ts'
+import { foundHere } from './found.ts'
+import { runAgentAction } from './agent-run.ts'
 import { readHomeServer } from '#app/server-state.ts'
 import { fixRemote, remoteState } from './tailscale.ts'
 import { requireSetupHome } from './home.ts'
@@ -57,6 +59,7 @@ export const setup = guard({
     const options: Options = {
       ...WRITE,
       harness: { type: 'string' },
+      account: { type: 'string' },
       remove: { type: 'boolean' },
       preview: { type: 'boolean' },
       fix: { type: 'boolean' },
@@ -70,7 +73,7 @@ export const setup = guard({
     } = parse({
       args,
       options,
-      positionals: 1,
+      positionals: 3,
     })
 
     if (positionals[0] === 'remote') {
@@ -102,6 +105,20 @@ export const setup = guard({
 
     if (positionals[0] === 'check') {
       return setupCheckOutput({ titanId })
+    }
+
+    if (positionals[0] === 'found') {
+      return { ...await foundHere() }
+    }
+
+    if (positionals[0] === 'agent') {
+      await runAgentAction({
+        id: positionals[1] ?? '',
+        type: positionals[2] ?? '',
+        account: values.account as string | undefined,
+      })
+
+      return { ...await foundHere() }
     }
 
     if (positionals[0] === 'quota-axi') {
@@ -159,7 +176,7 @@ export const setup = guard({
       throw new TitanError({
         message: `unknown setup target: ${positionals[0] ?? '(none)'}`,
         code: 'VALIDATION_ERROR',
-        help: ['Run `othrys setup`, `othrys setup check`, `othrys setup remote`, `othrys setup skills`, `othrys setup hooks` or `othrys setup quota-axi`'],
+        help: ['Run `othrys setup`, `othrys setup check`, `othrys setup found`, `othrys setup remote`, `othrys setup skills`, `othrys setup hooks` or `othrys setup quota-axi`'],
       })
     }
 
