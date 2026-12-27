@@ -5,6 +5,8 @@
     // Worker URLs select the source or built extension at runtime.
     "apps/server/oracle/search-worker.ts",
     "apps/server/workers/own-stops/main.ts",
+    // Othrys starts it as a process of its own.
+    "apps/server/runner/program.ts",
     "apps/desktop/main.ts",
     "apps/mobile/capacitor.config.ts",
     "apps/web/shell.vite.config.ts",
