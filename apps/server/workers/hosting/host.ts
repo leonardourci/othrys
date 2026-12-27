@@ -22,7 +22,7 @@ import { activeCompaction } from '#agents/compaction/state.ts'
 import { upgradeQueue } from '#upgrade/queue.ts'
 import { requestRestart } from '#upgrade/restart.ts'
 import { trackChildren } from '#agents/children.ts'
-import { earlierProcessEnded, rememberProcess } from '#agents/process-ends.ts'
+import { createProcessEnds } from '#agents/process-ends.ts'
 import { watchAgent } from '#agents/agent-memory.ts'
 import { pendingSteering, steeringHeld } from '#messages/steering.ts'
 import { createHostedHelper } from '#routine-helper/hosted-helper.ts'
@@ -214,6 +214,7 @@ export function createHost({
   const children = trackChildren({ titanId })
   const controller = new AbortController()
   const live = new Map<string, Live>()
+  const processEnds = createProcessEnds()
   const toolRetries = new Map<string, NodeJS.Timeout>()
   const toolApplications = new Map<string, ToolApplication>()
   const stopTaskTools = taskToolCleanup({ titanId })
@@ -722,7 +723,7 @@ export function createHost({
       // eslint-disable-next-line othrys/object-params -- the provider owns open's options, which pass through whole.
       open: async options => {
         if (chosen.oneProcess && options.agent && !held) {
-          await earlierProcessEnded({ session: sessionId({ agent: options.agent }) })
+          await processEnds.earlierEnded({ session: sessionId({ agent: options.agent }) })
         }
 
         const current = loadTitan({ titanId }).state
@@ -850,7 +851,7 @@ export function createHost({
         ids.sessionId = `${known}:${session.id}`
 
         if (chosen.oneProcess && ended) {
-          rememberProcess({
+          processEnds.remember({
             session: ids.sessionId,
             ended,
           })
