@@ -50,7 +50,7 @@ function ModelPart({
     <Input
       className="w-full"
       aria-label={label}
-      placeholder="deslop’s own"
+      placeholder="default"
       value={typed ?? value}
       disabled={disabled}
       onChange={event => setTyped(event.target.value)}
@@ -149,10 +149,10 @@ export function ReviewerSetting({
 
   return (
     <SettingRow icon="model" label={field.title ?? 'Reviewer'} description={field.description ?? ''}>
-      <ol aria-label="Reviewers" className="m-0 flex list-none flex-col gap-1.5 p-0">
+      <ol aria-label="Reviewers" className="m-0 flex list-none flex-col gap-1.5 p-0 max-phone:gap-3.5">
         {names.map(name => (
-          <li key={name} className="grid grid-cols-reviewer items-center gap-1.5">
-            <b className="truncate">{name}</b>
+          <li key={name} className="grid grid-cols-reviewer items-center gap-1.5 max-phone:grid-cols-reviewer-phone">
+            <b className="truncate max-phone:col-span-full">{name}</b>
             {MODEL_PARTS.map(part => (
               <ModelPart
                 key={part}

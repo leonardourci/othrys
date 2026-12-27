@@ -39,6 +39,7 @@
   --grid-template-columns-command-phone: minmax(0, 1fr) auto;
   --grid-template-columns-kind: 7rem minmax(0, 1fr);
   --grid-template-columns-reviewer: 4.5rem minmax(0, 2fr) minmax(0, 1fr) auto;
+  --grid-template-columns-reviewer-phone: minmax(0, 2fr) minmax(0, 1fr) auto;
   --grid-template-columns-setting-preview: var(--spacing-setting-icon) minmax(0, 1fr) var(--spacing-setting-preview);
   --grid-template-columns-dispatch-issue: var(--spacing-dispatch-issue) minmax(0, 1fr);
   --spacing-oracle-excerpt: 9em;
