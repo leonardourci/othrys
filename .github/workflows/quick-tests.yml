@@ -99,16 +99,18 @@ jobs:
             try:
               port=int(os.environ['OTHRYS_DESKTOP_PORT'])
               health=json.loads(urllib.request.urlopen('http://127.0.0.1:'+str(port)+'/health',timeout=2).read())
+              (root/'evidence/health-observed.json').write_text(json.dumps(health,indent=2))
+              last='HTTP health answered; waiting for the installed renderer status'
               renderers=[]
               for proc in Path('/proc').iterdir():
                 if not proc.name.isdigit(): continue
                 try:
                   args=(proc/'cmdline').read_bytes().split(b'\0')
                   if b'--type=renderer' not in args: continue
-                  executable=str((proc/'exe').resolve())
+                  executable=os.fsdecode(args[0])
                   if executable!=installed: continue
                   status=(proc/'status').read_text()
-                  renderers.append({'pid':int(proc.name),'executable':executable,'status':status,'profile':(proc/'attr/current').read_text()})
+                  renderers.append({'pid':int(proc.name),'executable':executable,'status':status})
                 except (OSError,PermissionError): pass
               if health['version']=='v0.6.0+f78ae7a' and renderers: break
             except Exception as error: last=str(error)
