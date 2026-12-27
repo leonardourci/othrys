@@ -1,67 +1,47 @@
 name: Quick tests
-
 on:
   workflow_dispatch:
     inputs:
       files:
-        description: Test files, separated by spaces; none checks only the types
-
+        description: 'Merge-back commit SHA, original main SHA and version, separated by spaces'
+        required: true
 permissions:
   contents: read
-
 concurrency:
   group: quick-tests-${{ github.ref }}
   cancel-in-progress: true
-
 jobs:
-  quick:
-    name: Quick tests
-    if: ${{ !github.event.repository.private }}
+  notes:
+    name: Verify the actual merge-back notes
+    environment: ci
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
+      - name: Pin the commits and version
+        id: target
+        env:
+          TARGET: ${{ inputs.files }}
+        run: |
+          node --input-type=module <<'CHECK'
+          import { appendFileSync } from 'node:fs'
+          const [commit, base, version, ...extra] = process.env.TARGET.trim().split(/\s+/)
+          if (!/^[0-9a-f]{40}$/.test(commit) || !/^[0-9a-f]{40}$/.test(base) || !/^\d+\.\d+\.\d+$/.test(version) || extra.length) {
+            throw new Error('Give the full merge-back SHA, original main SHA and release version.')
+          }
+          appendFileSync(process.env.GITHUB_OUTPUT, 'commit=' + commit + '\nbase=' + base + '\nversion=' + version + '\n')
+          CHECK
       - uses: actions/checkout@v4
         with:
+          ref: ${{ steps.target.outputs.commit }}
           fetch-depth: 0
           persist-credentials: false
-
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-
       - run: corepack enable
-
-      - run: pnpm install --frozen-lockfile
-
-      - name: Types
-        if: inputs.files == ''
-        run: pnpm run typecheck
-
-      - name: Take the hook program from the cache
-        if: inputs.files != ''
-        uses: actions/cache/restore@v4
-        with:
-          path: apps/hook/built
-          key: hook-program-${{ hashFiles('apps/hook/src/**', 'apps/hook/Cargo.toml', 'apps/hook/Cargo.lock', 'apps/hook/rust-toolchain.toml', '.github/workflows/hook-program.yml') }}
-
-      - name: Types and build
-        if: inputs.files != ''
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Check the real release and untouched main notes
         env:
-          OTHRYS_REQUIRE_HOOKS: '1'
-        run: |
-          pnpm run build > "$RUNNER_TEMP/build.log" 2>&1 & build=$!
-          pnpm run typecheck
-          wait "$build" || { cat "$RUNNER_TEMP/build.log"; exit 1; }
-
-      - name: Install Playwright browsers
-        if: inputs.files != ''
-        uses: ./.github/actions/playwright
-        timeout-minutes: 5
-
-      - name: Tests
-        if: inputs.files != ''
-        env:
-          FILES: ${{ inputs.files }}
-        run: |
-          read -r -a files <<< "$FILES"
-          pnpm exec vitest run "${files[@]}"
+          BASE: ${{ steps.target.outputs.base }}
+          VERSION: ${{ steps.target.outputs.version }}
+        run: pnpm changelog:check-merge-back "$BASE" "$VERSION"
