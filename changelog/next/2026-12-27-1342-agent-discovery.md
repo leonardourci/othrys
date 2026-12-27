@@ -16,7 +16,7 @@ Nothing.
 
 ## For agents
 
-`othrys agents --json` and the page command `agents` return installation, connection and auth facts, with `{ type, command }` for each allowed action.
+- `othrys agents --json` and the page command `agents` return installation, connection and auth facts, with `{ type, command }` for each allowed action.
 
 ## Internal
 
