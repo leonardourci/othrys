@@ -499,6 +499,27 @@ test.each([
     expect(card().agent?.sessionId).toBe(worker.id)
     const page = await titan.page()
 
+    const sendAutomatic = async ({ text }: { text: string }) => {
+      if (role === 'Titan') {
+        await titan.owner({
+          args: [
+            'send',
+            '--queue',
+            '--text',
+            text,
+          ],
+        })
+
+        return
+      }
+
+      await until({
+        what: 'the worker finishes its turn, so the next message starts a new one',
+        check: () => card().sessionActivity === 'finished',
+      })
+      await send({ text })
+    }
+
     const replied = async ({ text }: { text: string }) => {
       const { thread } = await page.send({
         name: 'thread',
@@ -521,7 +542,7 @@ test.each([
         match: ({ text }) => text.includes('[auto-compact] Continue automatically once'),
         reply: 'First native automatic compaction is complete.',
       })
-      await send({ text: '[auto-compact] Continue automatically once' })
+      await sendAutomatic({ text: '[auto-compact] Continue automatically once' })
       await until({
         what: 'the first automatic Pi compaction ends with its own reply',
         check: async () => card().compaction?.operations.some(operation => operation.trigger === 'auto'
@@ -534,18 +555,7 @@ test.each([
         reply: 'Second native automatic compaction is complete.',
       })
 
-      if (role === 'Titan') {
-        await titan.owner({
-          args: [
-            'send',
-            '--queue',
-            '--text',
-            '[auto-compact] Continue automatically again',
-          ],
-        })
-      } else {
-        await send({ text: '[auto-compact] Continue automatically again' })
-      }
+      await sendAutomatic({ text: '[auto-compact] Continue automatically again' })
 
       await until({
         what: 'the second automatic Pi compaction ends with its own reply',
