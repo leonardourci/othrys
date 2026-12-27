@@ -1,5 +1,6 @@
 import type { UpgradeStatus } from '#upgrade/model.ts'
 import { clock } from '#web-shared/time.ts'
+import { platform } from '#web-shared/platform.ts'
 import { versionName } from '#cli/version-name.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { Disclosure } from '#web-shared/ui/disclosure.tsx'
@@ -66,6 +67,13 @@ export function About({
     <section className="about flex flex-col gap-2 text-ui [&_a]:underline [&_summary]:cursor-pointer" aria-label="About Othrys">
       <p>Othrys brings your agents and their work into a Titan.</p>
       <Version upgrade={upgrade} startUpgrade={startUpgrade} />
+      {platform() === 'desktop' && (
+        <p>
+          To update a Debian package, first run <code>othrys setup --remove</code> if the app
+          installed your server. Quit the app, install the new .deb, then reopen Othrys.
+          The next launch recreates the app-installed service and keeps your Othrys home.
+        </p>
+      )}
       <Disclosure title="License notices">
         <IdentityCredits />
         <p>GFS Neohellenic by the Greek Font Society is distributed under the <a href="/fonts/gfs-neohellenic/OFL.txt" target="_blank" rel="noreferrer">SIL Open Font License 1.1</a>.</p>

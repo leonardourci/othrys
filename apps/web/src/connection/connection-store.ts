@@ -109,6 +109,7 @@ export function createTitanConnection() {
   let homeReady = false
   let receivedLiveHome = false
   let starting = false
+  let startWaitsFor: string | undefined
   let watchdog: ReturnType<typeof setInterval> | undefined
   let staleSince: number | undefined
   let reloadTimer: ReturnType<typeof setInterval> | undefined
@@ -451,6 +452,7 @@ export function createTitanConnection() {
     return {
       recovery,
       starting,
+      startWaitsFor,
       state: scope.hasSnapshot ? liveView({
         scope,
         view: resource.view,
@@ -1201,6 +1203,7 @@ export function createTitanConnection() {
       }
 
       starting = true
+      startWaitsFor = page.waitsFor
       receive({
         message: {
           type: 'home.snapshot',

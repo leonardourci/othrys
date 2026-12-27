@@ -103,6 +103,7 @@ export function TitanView({
     command,
     connected,
     starting,
+    startWaitsFor,
     offline,
     titanThread,
     titanQueue,
@@ -1122,7 +1123,8 @@ export function TitanView({
     },
   })
 
-  const startingMessage = loaded ? 'Starting… Showing last saved data (read-only).' : 'Starting… No saved board is available yet.'
+  const savedMessage = loaded ? 'Starting… Showing last saved data (read-only).' : 'Starting… No saved board is available yet.'
+  const startingMessage = startWaitsFor ? `Starting… Waiting for ${startWaitsFor}.` : savedMessage
 
   return (
 

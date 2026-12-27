@@ -1,5 +1,7 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { readdirSync, statSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
+import { fieldsOf, readFields, textOf } from './json-fields.ts'
+import { questionsOf, type OpenQuestions } from './open-questions.ts'
 
 const RUN_STATUSES = [
   'running',
@@ -11,14 +13,9 @@ const RUN_STATUSES = [
 
 type RunStatus = (typeof RUN_STATUSES)[number]
 
-export interface OpenQuestions {
-  open: number
-  blockers: number
-  file: string
-}
-
 export interface DeslopRun {
   path: string
+  checkout: string
   id: string
   pid: number
   status: RunStatus
@@ -33,64 +30,18 @@ export interface DeslopRun {
   questions?: OpenQuestions
 }
 
-interface ReviewRecord {
-  number?: number
-  head?: string
-  failedChecks: string[]
-}
-
 export type KnownRuns = Map<string, {
   changedAt: number
   run?: DeslopRun
 }>
 
-type Fields = Record<string, unknown>
-
-const fieldsOf = ({ value }: { value: unknown }): Fields =>
-  value && typeof value === 'object' && !Array.isArray(value) ? value as Fields : {}
-
-const textOf = ({ value }: { value: unknown }): string | undefined =>
-  typeof value === 'string' && value ? value : undefined
-
-function readFields({ path }: { path: string }): Fields {
-  try {
-    return fieldsOf({
-      value: JSON.parse(readFileSync(
-        path,
-        'utf8',
-      )),
-    })
-  } catch (error) {
-    const missing = (error as NodeJS.ErrnoException).code === 'ENOENT'
-
-    // KEEP: deslop creates its review file empty and fills it when the run ends.
-    if (missing || error instanceof SyntaxError) {
-      return {}
-    }
-
-    throw error
-  }
-}
-
-function questionsOf({ value }: { value: unknown }): OpenQuestions | undefined {
-  const {
-    open,
-    blockers,
-    file,
-  } = fieldsOf({ value })
-
-  if (typeof open !== 'number' || typeof blockers !== 'number' || typeof file !== 'string' || open === 0) {
-    return undefined
-  }
-
-  return {
-    open,
-    blockers,
-    file,
-  }
-}
-
-export function readRun({ path }: { path: string }): DeslopRun | undefined {
+export function readRun({
+  path,
+  checkout,
+}: {
+  path: string
+  checkout: string
+}): DeslopRun | undefined {
   const fields = readFields({ path })
   const status = RUN_STATUSES.find(known => known === fields.status)
   const id = textOf({ value: fields.id })
@@ -107,6 +58,7 @@ export function readRun({ path }: { path: string }): DeslopRun | undefined {
 
   return {
     path,
+    checkout,
     id,
     pid: fields.pid,
     status,
@@ -167,7 +119,10 @@ export function runsIn({
     }
 
     const before = known.get(path)
-    const run = before?.changedAt === changedAt ? before.run : readRun({ path })
+    const run = before?.changedAt === changedAt ? before.run : readRun({
+      path,
+      checkout,
+    })
     known.set(
       path,
       {
@@ -178,36 +133,4 @@ export function runsIn({
 
     return run ? [run] : []
   })
-}
-
-export function readReviewRecord({ path }: { path: string }): ReviewRecord {
-  const {
-    pr,
-    head,
-    checks,
-  } = readFields({ path })
-  const lastResultByCheck = new Map<string, boolean>()
-
-  for (const check of Array.isArray(checks) ? checks : []) {
-    const {
-      name,
-      ok,
-    } = fieldsOf({ value: check })
-
-    if (typeof name === 'string') {
-      lastResultByCheck.set(
-        name,
-        ok === true,
-      )
-    }
-  }
-
-  return {
-    number: typeof pr === 'number' ? pr : undefined,
-    head: textOf({ value: head }),
-    failedChecks: [...lastResultByCheck].flatMap(([
-      name,
-      ok,
-    ]) => ok ? [] : [name]),
-  }
 }
