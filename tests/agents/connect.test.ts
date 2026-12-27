@@ -47,12 +47,21 @@ const heard = (): {
     'acp-heard.jsonl',
   )
 
-  return existsSync(path) ? readFileSync(
+  const contents = existsSync(path) ? readFileSync(
     path,
     'utf8',
-  ).trim()
-    .split('\n')
-    .map(line => JSON.parse(line)) : []
+  ) : ''
+  const lastNewline = contents.lastIndexOf('\n')
+
+  if (lastNewline < 0) {
+    return []
+  }
+
+  return contents.slice(
+    0,
+    lastNewline,
+  ).split('\n')
+    .map(line => JSON.parse(line))
 }
 
 test(
