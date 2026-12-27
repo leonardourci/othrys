@@ -22,11 +22,8 @@ export interface DeslopProject {
   uses: boolean
   on: boolean
   version?: string
-  // The newer version an update would bring.
   update?: string
-  // Whether GitHub asks for the deslop check before a merge; only read while the project is switched off.
   required: boolean
-  // The task that is changing deslop in the project now.
   task?: {
     titan: string
     id: string

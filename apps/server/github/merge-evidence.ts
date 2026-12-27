@@ -175,7 +175,6 @@ async function readClassicRequirements({
   }
 }
 
-// The names of the checks GitHub asks for before a merge into the default branch; none when it does not say.
 export async function requiredChecks({ repo }: { repo: string }): Promise<string[]> {
   const required: RequiredCheck[] = []
 

@@ -9,7 +9,7 @@ const VERSION = /(?:^|[^\d.])(\d+\.\d+\.\d+)(?!\d)/
 const ASK_AGAIN_MS = 60 * 60_000
 
 let newest: {
-  version: string
+  version?: string
   readAt: number
 } | undefined
 
@@ -18,22 +18,16 @@ const versionIn = ({ text = '' }: { text?: string }) => VERSION.exec(text)?.[1]
 export const packageUrl = ({ version }: { version: string }) =>
   `https://github.com/${REPOSITORY}/releases/download/v${version}/deslop.tgz`
 
-// Without an answer from GitHub no update is offered; the versions of the projects still show.
 export async function newestVersion(): Promise<string | undefined> {
   if (newest && Date.now() - newest.readAt < ASK_AGAIN_MS) {
     return newest.version
   }
 
+  let version = newest?.version
+
   try {
     const release = await githubApi({ args: [`/repos/${REPOSITORY}/releases/latest`] })
-    const version = versionIn({ text: textOf({ value: fieldsOf({ value: release }).tag_name }) })
-
-    if (version) {
-      newest = {
-        version,
-        readAt: Date.now(),
-      }
-    }
+    version = versionIn({ text: textOf({ value: fieldsOf({ value: release }).tag_name }) }) ?? version
   } catch (error) {
     log({
       level: 'warn',
@@ -42,7 +36,12 @@ export async function newestVersion(): Promise<string | undefined> {
     })
   }
 
-  return newest?.version
+  newest = {
+    version,
+    readAt: Date.now(),
+  }
+
+  return version
 }
 
 function packageFields({ path }: { path: string }) {
