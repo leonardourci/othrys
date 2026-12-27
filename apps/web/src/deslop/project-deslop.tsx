@@ -7,6 +7,7 @@ import { ChipButton } from '#web-shared/ui/chip.tsx'
 import { Button, Switch } from '#web-shared/ui/controls.tsx'
 import { relativeTime } from '#web-tasks/brief.ts'
 import { ProjectConfiguration } from './project-configuration.tsx'
+import { ProjectSetUp } from './project-set-up.tsx'
 import { ReviewMark } from './review-mark.tsx'
 import { reviewLook } from './review-words.ts'
 
@@ -27,7 +28,7 @@ export interface ChangeDeslop {
   }: {
     from?: Command
     args: string[]
-  }): Promise<void>
+  }): Promise<boolean>
 }
 
 const fileName = ({ path }: { path: string }) => path.slice(path.lastIndexOf('/') + 1)
@@ -137,7 +138,7 @@ function ProjectChange({
   connected,
 }: {
   project: DeslopProject
-  start({ action }: { action: '--update' | '--set-up' }): Promise<void>
+  start(): Promise<boolean>
   openCard: OpenCard
   connected: boolean
 }) {
@@ -163,22 +164,20 @@ function ProjectChange({
     )
   }
 
-  if (project.config && update === undefined) {
+  if (update === undefined) {
     return null
   }
 
-  const label = project.config ? `Update to ${update}` : 'Set up'
-
   return (
     <Button
-      variant={project.config ? 'surface' : 'primary'}
+      variant="surface"
       disabled={!connected || starting}
       onClick={async () => {
         setStarting(true)
-        await start({ action: project.config ? '--update' : '--set-up' })
+        await start()
         setStarting(false)
       }}
-    >{starting ? 'Starting a task…' : label}
+    >{starting ? 'Starting a task…' : `Update to ${update}`}
     </Button>
   )
 }
@@ -223,10 +222,14 @@ export function ProjectDeslop({
     },
     [error],
   )
-  const start = ({ action }: { action: '--update' | '--set-up' }) => change({
+  const [
+    settingUp,
+    setSettingUp,
+  ] = useState(false)
+  const start = ({ args }: { args: string[] }) => change({
     from: commandFor({ id: project.titans[0]! }),
     args: [
-      action,
+      ...args,
       '--project',
       project.name,
     ],
@@ -234,18 +237,42 @@ export function ProjectDeslop({
   const changeButton = (
     <ProjectChange
       project={project}
-      start={start}
+      start={() => start({ args: ['--update'] })}
       openCard={openCard}
       connected={connected}
     />
   )
+
+  if (!project.config && !project.task && settingUp) {
+    return (
+      <ProjectSetUp
+        project={project.name}
+        command={command}
+        accept={({
+          text,
+          here,
+        }) => start({
+          args: [
+            '--set-up',
+            '--configuration',
+            text,
+            ...here ? ['--on-this-computer'] : [],
+          ],
+        })}
+        connected={connected}
+        notify={notify}
+      />
+    )
+  }
 
   if (!project.config) {
     return (
       <div className="flex flex-col items-start gap-2.5 px-5 py-4">
         <b>deslop is not used here</b>
         <p className="m-0 text-muted">It reads each finished change, fixes what is wrong and asks about the rest.</p>
-        {changeButton}
+        {project.task
+          ? changeButton
+          : <Button variant="primary" disabled={!connected} onClick={() => setSettingUp(true)}>Set up</Button>}
       </div>
     )
   }

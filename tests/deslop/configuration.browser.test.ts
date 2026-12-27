@@ -1,14 +1,15 @@
 // Runs for: apps/server/connection/commands/deslop-configuration.ts, apps/server/deslop, apps/server/github/file-change.ts, apps/web/src/deslop, apps/web/src/poleis, apps/web/src/settings/json-changes.ts, apps/web/src/settings/json-field.tsx
 import { createHash } from 'node:crypto'
-import { mkdirSync, readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { Locator, Page } from 'playwright-core'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { nextFrames, openTitan } from '../setup/browser/page.ts'
-import { configurationText, configuredProject, installDeslop } from '../setup/deslop-project.ts'
+import { configurationText, configuredProject, fakeNpm, installDeslop, projectAtGithub } from '../setup/deslop-project.ts'
 import { fakeGithubTools } from '../setup/github.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
+import { createProject } from '../setup/projects.ts'
 
 const github = join(
   process.env.TMPDIR!,
@@ -25,9 +26,21 @@ const SETTLING_FRAMES = 10
 let othrys: Othrys
 
 beforeAll(async () => {
-  mkdirSync(
+  const releases = join(
     github,
+    'leonardourci',
+    'deslop',
+  )
+  mkdirSync(
+    releases,
     { recursive: true },
+  )
+  writeFileSync(
+    join(
+      releases,
+      'releases.json',
+    ),
+    JSON.stringify([{ tag_name: 'v0.10.0' }]),
   )
   process.env.OTHRYS_FAKE_GITHUB = github
   Object.assign(
@@ -254,7 +267,7 @@ test(
       'button',
       { name: `Open ${name}` },
     ).click()
-    await project.getByText('The file changed meanwhile. Yours stays').waitFor()
+    await project.getByText('The file changed meanwhile, and yours is on top of it').waitFor()
     expect(await limit.inputValue()).toBe('70')
 
     await project.getByRole(
@@ -265,7 +278,10 @@ test(
       'textbox',
       { name: `${name} configuration text` },
     )
-    expect(await json.inputValue()).toContain('"ciTimeoutMinutes": 70')
+    expect(JSON.parse(await json.inputValue())).toMatchObject({
+      ciTimeoutMinutes: 70,
+      agentTimeoutMinutes: 30,
+    })
     await json.press('End')
     await json.pressSequentially(' ')
     await project.getByRole(
@@ -438,5 +454,155 @@ test(
       name: 'older',
     })
     await older.getByText('once the project has a newer deslop').waitFor()
+  },
+)
+
+test(
+  'a project without deslop is set up from what was found in it, and a failed installation keeps what was typed',
+  async () => {
+    const npm = fakeNpm()
+    const titan = await othrys.titan()
+    const { path } = await projectAtGithub({
+      titan,
+      name: 'fresh',
+    })
+    writeFileSync(
+      join(
+        path,
+        'package.json',
+      ),
+      JSON.stringify({ scripts: { test: 'vitest run' } }),
+    )
+    const workflows = join(
+      path,
+      '.github',
+      'workflows',
+    )
+    mkdirSync(
+      workflows,
+      { recursive: true },
+    )
+    writeFileSync(
+      join(
+        workflows,
+        'ci.yml',
+      ),
+      'on: pull_request\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps: []\n',
+    )
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    onTestFinished(() => page.close())
+    const project = await openProject({
+      page,
+      name: 'fresh',
+    })
+    const button = ({ name }: { name: string }) => project.getByRole(
+      'button',
+      { name },
+    )
+    await button({ name: 'Set up' }).click()
+    const found = project.getByLabel('What deslop found')
+    await found.waitFor()
+    expect(await found.innerText()).toContain('npm run test')
+    expect(await found.innerText()).toContain('package.json')
+    expect(await found.innerText()).toContain('.github/workflows/ci.yml')
+
+    await button({ name: 'Change something first' }).click()
+    const limit = project.getByRole(
+      'textbox',
+      { name: 'GitHub checks time limit' },
+    )
+    await fill({
+      field: limit,
+      value: '90',
+    })
+    const checks = () => npm.calls().filter(call => call.includes('--check')).length
+    await until({
+      what: 'deslop to check the change',
+      check: () => checks() > 0,
+    })
+    // KEEP: a page that checks again and again does so at least every second.
+    await nextFrames({
+      page,
+      count: 120,
+    })
+    expect(checks()).toBe(1)
+    await project.getByRole(
+      'radio',
+      { name: 'Only on this computer' },
+    ).click()
+    npm.goOffline({ only: 'install' })
+    await button({ name: 'Save' }).click()
+    await page.getByText('npm could not install deslop (ENOTFOUND)').filter({ visible: true })
+      .first()
+      .waitFor()
+    expect(await limit.inputValue()).toBe('90')
+
+    npm.goOnline()
+    await button({ name: 'Save' }).click()
+    await project.getByText('Review with deslop').waitFor()
+    const saved = () => JSON.parse(readFileSync(
+      join(
+        homedir(),
+        '.deslop',
+        'repos',
+        'o--fresh',
+        'config.json',
+      ),
+      'utf8',
+    )) as { ciTimeoutMinutes: number }
+    expect(saved()).toMatchObject({ ciTimeoutMinutes: 90 })
+    expect(await limit.inputValue()).toBe('90')
+
+    await fill({
+      field: limit,
+      value: '45',
+    })
+    await button({ name: 'Save' }).click()
+    await until({
+      what: 'the later change on disk',
+      check: () => saved().ciTimeoutMinutes === 45,
+    })
+  },
+)
+
+test(
+  'an accepted set-up for the repository starts its task, and the window shows that task instead',
+  async () => {
+    fakeNpm()
+    const titan = await othrys.titan()
+    await createProject({
+      titan,
+      landing: 'pr',
+      name: 'shared',
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    onTestFinished(() => page.close())
+    const project = await openProject({
+      page,
+      name: 'shared',
+    })
+    await project.getByRole(
+      'button',
+      { name: 'Set up' },
+    ).click()
+    await project.getByRole(
+      'button',
+      { name: 'Open a pull request' },
+    ).click()
+    await project.getByRole(
+      'button',
+      { name: 'Set up deslop 0.10.0' },
+    ).waitFor()
+    await until({
+      what: 'the worker to read the accepted file',
+      check: () => othrys.claude.sessions.some(({ received }) => received.some(text =>
+        text.includes('Write exactly this as `deslop.config.json`'))),
+    })
   },
 )

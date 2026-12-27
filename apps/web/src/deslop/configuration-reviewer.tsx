@@ -45,7 +45,7 @@ function ModelPart({
   label: string
   value: string
   disabled: boolean
-  save({ value }: { value: string }): Promise<void>
+  save({ value }: { value: string }): Promise<boolean>
 }) {
   const [
     typed,
@@ -69,8 +69,8 @@ function ModelPart({
           return
         }
 
-        void save({ value: next }).then(() => {
-          setTyped(current => current?.trim() === next ? undefined : current)
+        void save({ value: next }).then(done => {
+          setTyped(current => done && current?.trim() === next ? undefined : current)
         })
       }}
     />
@@ -105,7 +105,7 @@ export function ReviewerSetting({
     },
     [configuration],
   )
-  const saves = useRef(Promise.resolve())
+  const saves = useRef(Promise.resolve(true))
   const file = personFile({ configuration })
   const document = recordOf({ value: file?.value })
   const names = namesOf({ value: document.reviewer })
@@ -130,8 +130,12 @@ export function ReviewerSetting({
       })
       newest.current = answer.configuration as ReadConfiguration
       saved({ configuration: newest.current })
+
+      return true
     } catch (error) {
       notify({ text: (error as Error).message })
+
+      return false
     }
   }
 

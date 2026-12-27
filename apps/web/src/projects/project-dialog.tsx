@@ -26,7 +26,7 @@ export function ProjectDialog({
   return (
     <Dialog
       title={<span className="flex items-center gap-2"><Icon name="project" size={ICON_SIZE.control} />{project.name}</span>}
-      className={project.config ? 'h-dialog-height w-dialog-wide' : 'w-dialog-wide'}
+      className="h-dialog-height w-dialog-wide"
       close={close}
     >
       <div className="min-h-0 flex-1 overflow-y-auto text-ui">
