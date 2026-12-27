@@ -291,7 +291,9 @@ export function createHostRecovery({
         || othrysCommand(message) || inscribeCompactCommand(message)
       const arrivedLater = (state.eventIds[message.id] ?? Infinity) > through
 
-      return message.awaitsReceipt && !settled && !arrivedLater && !messagesInResume.includes(message.id)
+      const named = messagesInResume.includes(message.id)
+
+      return message.awaitsReceipt && !settled && !arrivedLater && !named
     })
 
     if (!unconfirmed.length) {
