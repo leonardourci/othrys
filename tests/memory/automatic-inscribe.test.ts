@@ -146,7 +146,7 @@ test(
     })
     const workerTurn = othrys.codex.plan({
       titan: titan.id,
-      text: 'Keep this worker turn open',
+      match: ({ text }) => text.includes('Keep this worker turn open'),
       hold: true,
     })
     onTestFinished(() => workerTurn.release())
@@ -161,7 +161,7 @@ test(
     })
     await until({
       what: 'the worker to take its held turn',
-      check: () => worker.received.some(text => text.endsWith('Keep this worker turn open')),
+      check: () => worker.received.some(text => text.includes('Keep this worker turn open')),
     })
     const automatic = holdPass({ titan })
     onTestFinished(() => automatic.release())
