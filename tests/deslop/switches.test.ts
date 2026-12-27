@@ -160,7 +160,7 @@ test(
       answer: listed,
       name: 'old',
     })).toMatchObject({
-      uses: true,
+      config: { inRepository: true },
       on: true,
       version: '0.9.1',
       update: '0.10.0',
@@ -174,7 +174,7 @@ test(
     expect(rowOf({
       answer: listed,
       name: 'without',
-    })).toMatchObject({ uses: false })
+    })).not.toHaveProperty('config')
 
     const off = await deslop({
       titan,

@@ -323,3 +323,86 @@ test(
     ).waitFor()
   },
 )
+
+test(
+  'a project’s window keeps one size while its facts arrive, while it is switched and once its update has started',
+  async () => {
+    const titan = await othrys.titan()
+    const project = await createProject({
+      titan,
+      landing: 'pr',
+      name: 'bakery',
+    })
+    writeFileSync(
+      join(
+        project,
+        'deslop.config.json',
+      ),
+      '{}',
+    )
+    writeFileSync(
+      join(
+        project,
+        'package.json',
+      ),
+      JSON.stringify({ devDependencies: { deslop: 'https://github.com/leonardourci/deslop/releases/download/v0.2.1/deslop.tgz' } }),
+    )
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    onTestFinished(() => page.close())
+    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/poleis/`)
+    await page.getByRole(
+      'button',
+      { name: 'Open bakery' },
+    ).waitFor()
+    const heights = await page.evaluateHandle(() => {
+      const seen: number[] = []
+      const sizes = new ResizeObserver(entries => {
+        for (const { target } of entries) {
+          seen.push(Math.round(target.getBoundingClientRect().height))
+        }
+      })
+      new MutationObserver(() => {
+        for (const dialog of document.querySelectorAll('dialog')) {
+          sizes.observe(dialog)
+        }
+      }).observe(
+        document.body,
+        {
+          childList: true,
+          subtree: true,
+        },
+      )
+
+      return seen
+    })
+    await page.getByRole(
+      'button',
+      { name: 'Open bakery' },
+    ).click()
+    const bakery = page.getByRole(
+      'dialog',
+      { name: 'bakery' },
+    )
+    await bakery.getByText('Does not ask').waitFor()
+    await bakery.getByRole(
+      'switch',
+      { name: 'deslop in bakery' },
+    ).click()
+    await bakery.getByText('Workers are told not to run it').waitFor()
+    await bakery.getByRole(
+      'button',
+      { name: 'Update to 0.10.0' },
+    ).click()
+    await bakery.getByRole(
+      'button',
+      { name: 'Update deslop to 0.10.0' },
+    ).waitFor()
+
+    const shown = (await heights.jsonValue()).filter(height => height > 0)
+    expect(shown.length).toBeGreaterThan(0)
+    expect(new Set(shown).size).toBe(1)
+  },
+)
