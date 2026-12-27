@@ -76,6 +76,13 @@ export function startsWithMissingAgent({
     && !effectiveDispatch().dispatch.default?.some(({ harness }) => harness === stored.harness)
 }
 
+export function choosesFirstAgent({ state }: { state: TitanState }): boolean {
+  const hasWorked = state.cards[TITAN_CARD]?.agent !== undefined
+  const hasOwnAgent = state.config?.titan.agent !== undefined && !startsWithMissingAgent({ state })
+
+  return onTemplate() && !hasWorked && !hasOwnAgent
+}
+
 export function newTitanAgent({ polis }: { polis?: string }): Candidate {
   const effective = polisDispatch({ limit: polisFor({ polis }) })
   const {
