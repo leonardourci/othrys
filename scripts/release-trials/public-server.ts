@@ -140,6 +140,7 @@ const waitFor = async ({ version }: { version: string }) => {
 
 let child: ReturnType<typeof spawn> | undefined
 let active: Awaited<ReturnType<typeof health>> | undefined
+let failure: unknown
 
 try {
   if (mode === 'fresh') {
@@ -326,8 +327,12 @@ try {
 } catch (error) {
   report.result = 'failed'
   report.error = error instanceof Error ? error.message : String(error)
-  throw error
-} finally {
+  failure = error
+}
+
+let cleanupFailure: unknown
+
+try {
   if (mode === 'fresh' && existsSync(join(
     source,
     'dist/cli/othrys.js',
@@ -340,28 +345,46 @@ try {
     })
   } else {
     if (active?.value.pid) {
-      process.kill(
-        active.value.pid,
-        'SIGTERM',
-      )
+      try {
+        process.kill(
+          active.value.pid,
+          'SIGTERM',
+        )
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ESRCH') {
+          throw error
+        }
+      }
     }
 
     if (child && child.exitCode === null) {
       child.kill('SIGTERM')
     }
   }
+} catch (error) {
+  cleanupFailure = error
+  report.cleanupError = error instanceof Error ? error.message : String(error)
+  report.result = 'failed'
+}
 
-  writeFileSync(
-    join(
-      root,
-      `public-${mode}.json`,
-    ),
-    JSON.stringify(
-      report,
-      null,
-      2,
-    ) + '\n',
-  )
+writeFileSync(
+  join(
+    root,
+    `public-${mode}.json`,
+  ),
+  JSON.stringify(
+    report,
+    null,
+    2,
+  ) + '\n',
+)
+
+if (failure) {
+  throw failure
+}
+
+if (cleanupFailure) {
+  throw cleanupFailure
 }
 
 console.log(`Verified public ${mode} on ${process.platform}: 0.6.2 at 9d91b94 answers with its page.`)
