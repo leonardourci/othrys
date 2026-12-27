@@ -503,7 +503,10 @@ export function useTaskNavigation({
       const focusStayed = focused === focusAtOpen || focused === document.body
 
       if (focusPanel && focusStayed) {
-        panel?.focus({ preventScroll: true })
+        panel?.focus({
+          preventScroll: true,
+          focusVisible: pointer ? false : undefined,
+        })
       }
 
       return !!panel && !signal.aborted
