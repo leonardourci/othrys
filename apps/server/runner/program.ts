@@ -45,7 +45,7 @@ const runner = await serveRunner({
   token,
   version: String(values.version),
   aloneMs: Number(values['exit-without-clients']) * MS_PER_SECOND,
-  left: () => stop({ code: 0 }),
+  withoutOthrys: () => stop({ code: 0 }),
 })
 
 handOverLogs({ to: runner.log })

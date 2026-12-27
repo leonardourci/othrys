@@ -167,7 +167,7 @@ test(
       token: 'the-home-token',
       version: '1.0.0',
       aloneMs: 60_000,
-      left: () => {},
+      withoutOthrys: () => {},
     })
 
     const answerTo = async ({ token }: { token: string }) => {

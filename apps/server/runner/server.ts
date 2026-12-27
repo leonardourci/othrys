@@ -32,15 +32,14 @@ export async function serveRunner({
   token,
   version,
   aloneMs,
-  left,
+  withoutOthrys,
 }: {
   providers: Record<ProviderId, Pick<Provider, 'open'>>
   port: number
   token: string
   version: string
   aloneMs: number
-  // KEEP: Othrys closed the connection, or none came within aloneMs.
-  left(): void
+  withoutOthrys(): void
 }) {
   let othrys: Link | undefined
   const send = ({ frame }: { frame: FromRunner | Greeting | LogFrame }) => othrys?.send({ frame })
@@ -49,7 +48,7 @@ export async function serveRunner({
     send,
   })
   const alone = setTimeout(
-    left,
+    withoutOthrys,
     aloneMs,
   )
   const server = createServer(socket => {
@@ -85,7 +84,7 @@ export async function serveRunner({
       },
       onClose: () => {
         if (link === othrys) {
-          left()
+          withoutOthrys()
         }
       },
     })
