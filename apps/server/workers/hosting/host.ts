@@ -33,7 +33,7 @@ import { claudeProvider, type QueryFn } from '#agents/claude.ts'
 import { codexProvider, type SpawnCodex } from '#agents/codex.ts'
 import { commandAgentOf, commandProvider } from '#agents/command-provider.ts'
 import { piProvider, type SpawnPi } from '#agents/pi.ts'
-import type { AgentProcess, Provider } from '#agents/provider.ts'
+import { providerAsksOthrys, type AgentProcess, type Provider } from '#agents/provider.ts'
 import type { RunnerConnection } from '#runner/connection.ts'
 import type { HeldSummary } from '#runner/frames.ts'
 import { localRunner } from '#runner/local.ts'
@@ -781,7 +781,10 @@ export function createHost({
         const inheritsTools = options.capabilities === undefined
         const toolsRevision = inheritsTools ? toolOwner?.toolsRevision : undefined
         const capabilities = options.capabilities ?? toolOwner?.tools ?? []
-        const main = chosen.asksOthrys ? options.main : undefined
+        const main = providerAsksOthrys({
+          provider: chosen,
+          env: options.env,
+        }) ? options.main : undefined
         const signal = AbortSignal.any([
           options.signal,
           untracked.signal,
