@@ -1,30 +1,17 @@
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
-import { runProcess } from '#app/run-process.ts'
 import type { Meta } from '#cli/command-meta.ts'
 import { proposeFileChange, waitingFileChange, type WaitingChange } from '#github/file-change.ts'
 import { readSettingsFile } from '#settings/file.ts'
 import { TitanError } from '#store/errors.ts'
 import { cardForChange } from './configuration-card.ts'
-import type { ConfigurationCheck, DeslopConfiguration, WaitingConfiguration } from './model.ts'
+import type { ConfigurationCheck, DeslopConfiguration, ReadConfiguration, WaitingConfiguration } from './model.ts'
+import { askDeslop, installedProgram, newestProgram, parsed } from './program.ts'
+import { configFile } from './uses-deslop.ts'
 
-const DESLOP = join(
-  'node_modules',
-  '.bin',
-  'deslop',
-)
-const ANSWER_MS = 20_000
 const CONFIG = 'deslop.config.json'
 const TOPIC = 'deslop-config'
 const TITLE = 'chore(deslop): change the configuration'
-const UNKNOWN_COMMAND = /Unknown command|USAGE/
 
-interface Answer {
-  value?: unknown
-  tooOld: boolean
-}
-
-function configuredProject({ name }: { name: string }) {
+export function configuredProject({ name }: { name: string }) {
   const project = readSettingsFile().document.projects[name]
 
   if (!project?.repo) {
@@ -40,8 +27,6 @@ function configuredProject({ name }: { name: string }) {
     titans: project.titans,
   }
 }
-
-type ReadConfiguration = Exclude<DeslopConfiguration, { state: 'too-old' }>
 
 const waitingOf = ({
   change: {
@@ -62,71 +47,39 @@ const waitingOf = ({
   errors,
 })
 
-function parsed({ text }: { text: string }): unknown {
-  try {
-    return JSON.parse(text)
-  } catch (error) {
-    if (error instanceof SyntaxError) {
-      return undefined
-    }
-
-    throw error
-  }
-}
-
 const settingsIn = ({ text }: { text: string }) =>
   (parsed({ text }) ?? {}) as Record<string, unknown>
 
-async function askDeslop({
-  folder,
+// A project without a configuration is being set up, which is the newest deslop's work.
+async function askAboutProject({
+  name,
   args = [],
   input,
 }: {
-  folder: string
+  name: string
   args?: string[]
   input?: string
-}): Promise<Answer> {
-  const command = join(
-    folder,
-    DESLOP,
-  )
-
-  if (!existsSync(command)) {
-    throw new TitanError({
-      message: 'deslop is not installed in this project’s folder; install its packages first',
-      code: 'NOT_FOUND',
-    })
-  }
-
+}) {
   const {
-    stdout,
-    stderr,
-  } = await runProcess({
-    command,
+    folder,
+    repo,
+  } = configuredProject({ name })
+  const configured = configFile({
+    project: {
+      path: folder,
+      github: repo ? [repo] : [],
+    },
+  })
+
+  return await askDeslop({
+    program: configured ? installedProgram({ folder }) : await newestProgram(),
+    folder,
     args: [
       'config',
       ...args,
-      '--json',
     ],
-    cwd: folder,
     input,
-    timeout: ANSWER_MS,
   })
-  const value = parsed({ text: stdout })
-  const said = `${stdout}${stderr}`
-  const tooOld = value === undefined && UNKNOWN_COMMAND.test(said)
-
-  if (value === undefined && !tooOld) {
-    throw new TitanError({
-      message: `deslop gave no answer about its configuration: ${said.trim().split('\n')[0] || 'it said nothing'}`,
-      code: 'UNAVAILABLE',
-    })
-  }
-
-  return {
-    value,
-    tooOld,
-  }
 }
 
 async function waitingConfiguration({
@@ -160,24 +113,26 @@ async function waitingConfiguration({
 
 export async function readConfiguration({ name }: { name: string }): Promise<DeslopConfiguration> {
   const {
-    folder,
-    repo,
-  } = configuredProject({ name })
-  const {
     value,
     tooOld,
-  } = await askDeslop({ folder })
+  } = await askAboutProject({ name })
 
   if (tooOld) {
     return { state: 'too-old' }
   }
 
+  const configuration = value as ReadConfiguration
+  const inRepository = configuration.files.some(({
+    scope,
+    active,
+  }) => active && scope === 'project')
+
   return {
-    ...value as ReadConfiguration,
-    waiting: await waitingConfiguration({
+    ...configuration,
+    waiting: inRepository ? await waitingConfiguration({
       name,
-      repo,
-    }),
+      repo: configuredProject({ name }).repo,
+    }) : undefined,
   }
 }
 
@@ -190,8 +145,8 @@ export async function checkConfiguration({
   scope: 'project' | 'person'
   text: string
 }): Promise<ConfigurationCheck> {
-  const { value } = await askDeslop({
-    folder: configuredProject({ name }).folder,
+  const { value } = await askAboutProject({
+    name,
     args: [
       '--check',
       '--scope',
@@ -203,7 +158,7 @@ export async function checkConfiguration({
   return value as ConfigurationCheck
 }
 
-function requireValid({ errors }: Pick<ConfigurationCheck, 'errors'>): void {
+export function requireValid({ errors }: Pick<ConfigurationCheck, 'errors'>): void {
   const [first] = errors
 
   if (first) {
@@ -226,7 +181,6 @@ export async function proposeConfiguration({
   meta: Meta
 }): Promise<WaitingConfiguration> {
   const {
-    folder,
     repo,
     titans,
   } = configuredProject({ name })
@@ -247,7 +201,7 @@ export async function proposeConfiguration({
       scope: 'project',
       text,
     }),
-    askDeslop({ folder }),
+    askAboutProject({ name }),
   ])
   requireValid(checked)
 
@@ -287,8 +241,8 @@ export async function writeConfiguration({
   text: string
   before: string
 }): Promise<DeslopConfiguration> {
-  const { value } = await askDeslop({
-    folder: configuredProject({ name }).folder,
+  const { value } = await askAboutProject({
+    name,
     args: [
       '--write',
       '--scope',

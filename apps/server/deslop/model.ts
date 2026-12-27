@@ -114,6 +114,19 @@ export type DeslopConfiguration = {
   waiting?: WaitingConfiguration
 }
 
+export type ReadConfiguration = Exclude<DeslopConfiguration, { state: 'too-old' }>
+
+export interface SetUpProposal {
+  configuration: ReadConfiguration
+  text: string
+  reasons: {
+    path: string
+    value: unknown
+    because: string
+  }[]
+  warnings: string[]
+}
+
 export interface ConfigurationCheck {
   valid: boolean
   text: string
