@@ -240,7 +240,7 @@ export async function writeConfiguration({
   scope: 'machine' | 'person'
   text: string
   before: string
-}): Promise<DeslopConfiguration> {
+}): Promise<void> {
   const { value } = await askAboutProject({
     name,
     args: [
@@ -269,6 +269,4 @@ export async function writeConfiguration({
       code: 'CONFLICT',
     })
   }
-
-  return await readConfiguration({ name })
 }

@@ -62,14 +62,14 @@ async function answerTo({
   }
 
   if (action === 'write' && values.length === 3 && (first === 'machine' || first === 'person')) {
-    return {
-      configuration: await writeConfiguration({
-        name,
-        scope: first,
-        text: second,
-        before: third,
-      }),
-    }
+    await writeConfiguration({
+      name,
+      scope: first,
+      text: second,
+      before: third,
+    })
+
+    return { configuration: await readConfiguration({ name }) }
   }
 
   throw new TitanError({
