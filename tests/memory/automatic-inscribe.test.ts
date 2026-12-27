@@ -1178,8 +1178,45 @@ test(
       check: () => heard().filter(text => text === '/compact').length === 2
         && compactions({ titan }).at(-1)?.state === 'running',
     })
+    const retryState = () => ({
+      operations: compactions({ titan }),
+      checkpoint: savedCheckpoint({ titan }),
+      passes: passes({ titan }).map(({
+        id,
+        parent,
+        state,
+      }) => ({
+        id,
+        parent,
+        state,
+      })),
+      currentSession: stateOf({ titan }).config?.titan.session,
+      titanOperation: stateOf({ titan }).titanOperation,
+      sessions: othrys.claude.sessions.filter(({ env }) => env.OTHRYS_TITAN === titan.id
+        && env.OTHRYS_ACTOR === 'titan').map(({
+        id,
+        resumed,
+        received,
+        uuids,
+      }) => ({
+        id,
+        resumed,
+        inputs: received.map((
+          text,
+          index,
+        ) => ({
+          compact: text === '/compact',
+          owner: text.includes(waiting),
+          uuid: uuids[index],
+        })),
+      })),
+    })
     const retried = othrys.claude.sessions.filter(({ env }) => env.OTHRYS_TITAN === titan.id
       && env.OTHRYS_ACTOR === 'titan').at(-1)!
+    console.error(
+      'RETRY_CONTROL_RUNNING',
+      JSON.stringify(retryState()),
+    )
     await retried.die!({ code: 1 })
     await until({
       what: 'both compactions to fail and the filling to settle before the owner reopens it',
@@ -1187,6 +1224,10 @@ test(
         && compactions({ titan }).every(operation => operation.state === 'failed')
         && savedCheckpoint({ titan }).filling.phase === 'done',
     })
+    console.error(
+      'RETRY_CONTROL_SETTLED',
+      JSON.stringify(retryState()),
+    )
     othrys.claude.plan({
       titan: titan.id,
       text: 'Continue after the failed retry',
@@ -1195,22 +1236,6 @@ test(
     await titan.chat({ text: 'Continue after the failed retry' })
     await idle({ titan })
 
-    console.error(
-      'RETRY_CONTROL_STATE',
-      JSON.stringify({
-        operations: compactions({ titan }),
-        checkpoint: savedCheckpoint({ titan }),
-        passes: passes({ titan }).map(({
-          id,
-          parent,
-          state,
-        }) => ({
-          id,
-          parent,
-          state,
-        })),
-      }),
-    )
     const inputs = heard()
     const ownerIndex = inputs.findIndex(text => text.includes(waiting))
     expect(ownerIndex).toBeGreaterThan(inputs.indexOf('/compact'))
