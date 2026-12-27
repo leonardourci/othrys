@@ -70,12 +70,26 @@ const finishPass = async ({ titan }: { titan: Titan }) => {
   })
 }
 
-const settled = ({ titan }: { titan: Titan }) => until({
-  what: 'the saved pass and native compaction to settle',
-  check: () => passes({ titan }).some(pass => pass.state === 'finished')
-    && operations({ titan }).some(operation => operation.state === 'done')
-    && stateOf({ titan }).cards.$titan?.sessionActivity === 'finished',
-})
+const settled = async ({ titan }: { titan: Titan }) => {
+  try {
+    await until({
+      what: 'the saved pass and native compaction to settle',
+      check: () => passes({ titan }).some(pass => pass.state === 'finished')
+        && operations({ titan }).some(operation => operation.state === 'done')
+        && stateOf({ titan }).cards.$titan?.sessionActivity === 'finished',
+    })
+  } catch (error) {
+    throw new Error(
+      JSON.stringify({
+        passes: passes({ titan }),
+        operations: operations({ titan }),
+        activity: stateOf({ titan }).cards.$titan?.sessionActivity,
+        queue: othrys.home().scopes[titan.id]?.queue,
+      }),
+      { cause: error },
+    )
+  }
+}
 
 test(
   'a runner-completed full turn starts its pass after takeover, and that pass survives another restart without a second ask',

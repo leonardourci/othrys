@@ -1,6 +1,5 @@
 // Runs for: apps/server/chat, apps/server/memory, apps/server/messages, apps/server/titan, skills
 // Holds: inscribe sweep bounds, explicit compact commands, and manual pass failure and recovery.
-import { randomUUID } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { memoryPath } from '#memory/files.ts'
@@ -33,8 +32,8 @@ const finishedCompactions = ({ titan }: { titan: Titan }) => (loadTitan({
 }).state.historyMilestones ?? [])
   .filter(item => item.kind === 'compaction' && item.state === 'finished').length
 
-const autoCompact = async ({ titan }: { titan: Titan }) => {
-  const text = `Compact ${randomUUID()}`
+const compact = async ({ titan }: { titan: Titan }) => {
+  const text = '/compact'
   const before = finishedCompactions({ titan })
   othrys.claude.plan({
     titan: titan.id,
@@ -79,7 +78,7 @@ test(
     const titan = await othrys.titan()
     await titan.chat({ text: 'Before any inscribe' })
     await idle({ titan })
-    await autoCompact({ titan })
+    await compact({ titan })
 
     const first = await titan.owner({
       args: [
@@ -103,7 +102,7 @@ test(
         String(first.through),
       ],
     })
-    await autoCompact({ titan })
+    await compact({ titan })
 
     expect(await titan.ownerRefused({
       args: [

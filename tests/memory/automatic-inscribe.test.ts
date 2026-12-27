@@ -60,6 +60,7 @@ const holdPass = ({
   titan: titan.id,
   match: ({ text }) => text.includes(AUTOMATIC_ASK),
   hold: true,
+  folds: true,
   reply: 'NO_REPLY',
 })
 
@@ -207,6 +208,7 @@ test(
       titan: titan.id,
       text: 'Start a long turn',
       hold: true,
+      folds: true,
     })
     const session = await titan.chat({ text: 'Start a long turn' })
     await titan.owner({
@@ -490,6 +492,11 @@ test(
       titan,
       session,
     })
+    const page = await titan.page()
+    await page.send({
+      name: 'thread',
+      args: ['$titan'],
+    })
     await until({
       what: 'the native compaction milestone to be durably readable before the pass finishes',
       check: async () => {
@@ -523,6 +530,7 @@ test(
     expect(chat.lines.filter(line => line.endsWith(' Inscribed and compacted'))).toHaveLength(1)
     expect(othrys.home().scopes[titan.id]?.queue?.chat?.compactOperations).toEqual([])
     expect(stateOf({ titan }).titanMessages?.filter(message => message.text === 'Inscribed and compacted')).toHaveLength(1)
+    page.close()
   },
 )
 
