@@ -701,6 +701,7 @@ export async function startTask({
           card,
           prompt,
           replacing: replacement,
+          folder: canonical({ path: folder }),
         }),
         ...(canonical({ path: folder }) ? { folder: canonical({ path: folder }) } : {}),
         id: meta.id ?? randomUUID(),

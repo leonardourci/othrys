@@ -367,6 +367,7 @@ export function createWorkerStarts({
             titanId,
             task: target.id,
             prompt,
+            folder: cwd,
           }),
           turnEnd: () => reportReminder({
             task: target.id,
