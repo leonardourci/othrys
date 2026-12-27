@@ -28,13 +28,15 @@ export async function startWithRunnerAgents({ ...options }: OthrysOptions = {}):
       'codex',
     ),
   )
-  const othrys = await startOthrys(options)
+  const othrys = await startOthrys({
+    ...options,
+    runnerAgents: true,
+  })
   process.env.PATH = `${bin}:${process.env.PATH}`
   editSettings({
     change: ({ document }) => {
       document.dispatch.main = 'codex:test'
       document.dispatch.default = [{ harness: 'codex' }]
-      document.global.agentsInRunner = true
     },
   })
   await othrys.restart()

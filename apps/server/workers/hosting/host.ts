@@ -175,7 +175,7 @@ export function createHost({
   query?: QueryFn
   spawnCodex?: SpawnCodex
   spawnPi?: SpawnPi
-  runner?: Pick<RunnerConnection, 'open' | 'claim' | 'takeOver'>
+  runner?(): Pick<RunnerConnection, 'open' | 'claim' | 'takeOver'> | undefined
   presence?({ session }: { session: AgentSession }): Presence | Promise<Presence>
   changed(): void
   streamed?({
@@ -815,8 +815,10 @@ export function createHost({
         ])
 
         const open = async () => {
-          if (held && runner) {
-            return runner.takeOver({
+          const inRunner = runner?.()
+
+          if (held && inRunner) {
+            return inRunner.takeOver({
               held,
               main,
               signal,
@@ -824,7 +826,7 @@ export function createHost({
             })
           }
 
-          const { open } = runner ?? inServer
+          const { open } = inRunner ?? inServer
 
           return await open({
             provider: known,

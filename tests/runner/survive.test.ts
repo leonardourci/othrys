@@ -1,10 +1,11 @@
 // Runs for: apps/server/runner, apps/server/workers, apps/server/titan, apps/server/messages, apps/server/app
 // Holds: Titan's agent in the runner through a restart, a crash and a stop of Othrys, with real processes on both sides.
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeAll, expect, onTestFinished, test } from 'vitest'
 import { startProcess } from '#programs/process.ts'
+import { settingsPath } from '#settings/file.ts'
 import { applyDecision } from '#store/decision.ts'
 import { closeNativeHomes } from '#store/native-home.ts'
 import { loadTitan } from '#store/store.ts'
@@ -451,6 +452,76 @@ function realProcesses({ titan }: { titan: Titan }) {
     return server
   }
 }
+
+test.each([
+  {
+    home: 'never set it',
+    runner: true,
+  },
+  {
+    home: 'says false',
+    runner: false,
+  },
+  {
+    home: 'says false in a file that a start cannot read',
+    runner: false,
+    broken: true,
+  },
+])(
+  'in a home that $home the agents run in the runner: $runner',
+  async ({
+    runner,
+    broken,
+  }) => {
+    const titan = await othrys.titan()
+    const serve = realProcesses({ titan })
+    await othrys.stop()
+    const before = readFileSync(settingsPath())
+    onTestFinished(() => writeFileSync(
+      settingsPath(),
+      before,
+    ))
+    editSettings({
+      change: ({ document }) => {
+        if (runner) {
+          delete (document.global as Partial<typeof document.global>).agentsInRunner
+        } else {
+          document.global.agentsInRunner = false
+        }
+      },
+    })
+    const right = readFileSync(
+      settingsPath(),
+      'utf8',
+    )
+
+    writeFileSync(
+      settingsPath(),
+      broken ? right.replace(
+        ',\n',
+        '\n',
+      ) : right,
+    )
+    const server = await serve()
+    writeFileSync(
+      settingsPath(),
+      right,
+    )
+    const agent = await tell({
+      titan,
+      text: 'Where do you run? [hold:where]',
+    })
+    expect(agent.parent === server.pid).toBe(!runner)
+    server.kill('SIGUSR2')
+    await gone({ pid: server.pid! })
+    expect(await alive({ pid: agent.pid })).toBe(runner)
+
+    const next = await serve()
+    next.kill('SIGTERM')
+    await gone({ pid: next.pid! })
+    await gone({ pid: agent.pid })
+  },
+)
 
 test(
   'agents outlive a crash of Othrys, and a full quit of the next one ends them',

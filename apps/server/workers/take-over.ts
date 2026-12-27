@@ -30,7 +30,7 @@ export function createTakeOver({
 }: {
   titanId: string
   live: Map<string, Live>
-  runner?: Pick<RunnerConnection, 'claim'>
+  runner?(): Pick<RunnerConnection, 'claim'> | undefined
   open({
     card,
     held,
@@ -73,7 +73,7 @@ export function createTakeOver({
   }
 
   const take = ({ card }: { card: HostedCard }): Live | undefined => {
-    const held = runner?.claim({
+    const held = runner?.()?.claim({
       provider: card.agent.provider,
       id: card.agent.sessionId,
     })

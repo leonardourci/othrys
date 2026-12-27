@@ -354,6 +354,7 @@ export interface OthrysOptions {
   accountCheckMs?: number
   build?: string
   keepHelperOff?: boolean
+  runnerAgents?: boolean
 }
 
 export type Othrys = Awaited<ReturnType<typeof startOthrys>>
@@ -376,6 +377,7 @@ export async function startOthrys({
   accountCheckMs,
   build,
   keepHelperOff = true,
+  runnerAgents = false,
 }: OthrysOptions = {}) {
   const home = othrysHome()
   const root = join(
@@ -444,6 +446,8 @@ export async function startOthrys({
       calmAfterStartMs,
       build,
       keepHelperOff,
+      // KEEP: The stand-in agents live in this process, where a runner cannot start them.
+      agentsInRunner: runnerAgents ? undefined : false,
     })
     port = server.port
     homePage = await openHomePage({
