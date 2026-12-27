@@ -66,6 +66,10 @@ export function About({
     <section className="about flex flex-col gap-2 text-ui [&_a]:underline [&_summary]:cursor-pointer" aria-label="About Othrys">
       <p>Othrys brings your agents and their work into a Titan.</p>
       <Version upgrade={upgrade} startUpgrade={startUpgrade} />
+      <p>
+        Linux desktop packages: download and install the new .deb to update, then reopen Othrys.
+        App updates are managed by the package installer.
+      </p>
       <Disclosure title="License notices">
         <IdentityCredits />
         <p>GFS Neohellenic by the Greek Font Society is distributed under the <a href="/fonts/gfs-neohellenic/OFL.txt" target="_blank" rel="noreferrer">SIL Open Font License 1.1</a>.</p>
