@@ -6848,3 +6848,124 @@ test(
     })
   },
 )
+
+test(
+  'a task in a project without a commit says so, and starts once there is one',
+  async () => {
+    const titan = await othrys.titan()
+    const path = titan.folder({ name: 'brand-new' })
+    git({
+      cwd: path,
+      args: [
+        'init',
+        '--quiet',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'project',
+        'add',
+        path,
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'First task',
+        '--key',
+        'first-task',
+        '--project',
+        'brand-new',
+      ],
+    })
+    const start = [
+      'task',
+      'start',
+      'first-task',
+    ]
+
+    expect(await titan.ownerRefused({ args: start })).toMatchObject({
+      code: 'COPY_FAILED',
+      error: expect.stringContaining('brand-new has no commit yet'),
+    })
+
+    git({
+      cwd: path,
+      args: [
+        'commit',
+        '--quiet',
+        '--allow-empty',
+        '--message',
+        'first',
+      ],
+    })
+    expect(await titan.owner({ args: start })).toMatchObject({ agent: { harness: 'claude' } })
+  },
+)
+
+test(
+  'a task in a project whose origin is empty says so',
+  async () => {
+    const titan = await othrys.titan()
+    const origin = titan.folder({ name: 'empty-origin' })
+    const path = titan.folder({ name: 'pushed-later' })
+    git({
+      cwd: origin,
+      args: [
+        'init',
+        '--quiet',
+        '--bare',
+      ],
+    })
+    git({
+      cwd: path,
+      args: [
+        'init',
+        '--quiet',
+      ],
+    })
+    git({
+      cwd: path,
+      args: [
+        'remote',
+        'add',
+        'origin',
+        origin,
+      ],
+    })
+    await titan.owner({
+      args: [
+        'project',
+        'add',
+        path,
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'First task',
+        '--key',
+        'first-task',
+        '--project',
+        'pushed-later',
+      ],
+    })
+
+    expect(await titan.ownerRefused({
+      args: [
+        'task',
+        'start',
+        'first-task',
+      ],
+    })).toMatchObject({
+      code: 'COPY_FAILED',
+      error: expect.stringContaining('pushed-later has no commit on its origin yet'),
+    })
+  },
+)

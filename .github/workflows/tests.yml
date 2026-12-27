@@ -2,6 +2,7 @@ name: Tests
 
 on:
   pull_request:
+  workflow_dispatch:
   push:
     branches: [main]
 
@@ -14,7 +15,7 @@ env:
   GIT_HTTP_LOW_SPEED_TIME: 30
 
 concurrency:
-  group: tests-${{ github.event.pull_request.number || github.ref }}
+  group: tests-${{ github.event_name == 'workflow_dispatch' && 'manual-' || '' }}${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -84,6 +85,10 @@ jobs:
         env:
           ONLY_NOTES: ${{ steps.notes.outputs.only }}
         run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            printf 'tests=all\nvoice=false\nhooks=false\n' | tee -a "$GITHUB_OUTPUT"
+            exit 0
+          fi
           git diff --no-renames --name-only -z HEAD^1 HEAD > "$RUNNER_TEMP/paths"
           scope=$(node --input-type=module -e "
             import { readFileSync, realpathSync } from 'node:fs'
@@ -175,7 +180,7 @@ jobs:
     name: Lint, build and part 1
     needs: scope
     if: ${{ needs.scope.outputs.covered != 'true' && (github.event_name == 'push' || needs.scope.outputs.tests != 'none') }}
-    environment: ${{ github.event_name == 'pull_request' && 'ci' || '' }}
+    environment: ${{ github.event_name != 'push' && 'ci' || '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
@@ -298,7 +303,7 @@ jobs:
     name: Tests part
     needs: scope
     if: ${{ needs.scope.outputs.covered != 'true' && needs.scope.outputs.others != '' && needs.scope.outputs.others != '[]' }}
-    environment: ${{ github.event_name == 'pull_request' && 'ci' || '' }}
+    environment: ${{ github.event_name != 'push' && 'ci' || '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:

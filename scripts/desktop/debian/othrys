@@ -1,0 +1,6 @@
+abi <abi/4.0>,
+include <tunables/global>
+
+profile othrys-desktop /opt/othrys/Othrys flags=(unconfined) {
+  userns,
+}
