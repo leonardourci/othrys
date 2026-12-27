@@ -10,6 +10,7 @@ const DEBUG_PORT = 9222
 const CLEANUP_TIMEOUT_MS = 5_000
 const CONNECT_TIMEOUT_MS = 1_000
 const SERVICE_REMOVAL_TIMEOUT_MS = 30_000
+const RUNNER_PROOF_TIMEOUT_MS = 30_000
 const DESKTOP_PORT = '47891'
 const output = process.env.RUNNER_TEMP
 
@@ -58,8 +59,7 @@ const installedOthrys = ({ args }: { args: string[] }) => execFileSync(
   },
 )
 
-// The app runs the server, and so the runner, with its own program instead of Node.
-async function proveRunner() {
+async function proveRunnerUsesAppProgram() {
   const path = join(
     home,
     'settings.json',
@@ -107,7 +107,7 @@ async function proveRunner() {
       'Say who runs you',
     ],
   })
-  const deadline = Date.now() + CLEANUP_TIMEOUT_MS * 6
+  const deadline = Date.now() + RUNNER_PROOF_TIMEOUT_MS
   let parent = ''
 
   while (!parent.includes('--version') && Date.now() < deadline) {
@@ -384,7 +384,7 @@ try {
     }
   }
 
-  await proveRunner()
+  await proveRunnerUsesAppProgram()
   verified = true
   console.log(`Verified Othrys page and ${renderers.length} sandboxed renderer(s); evidence: ${log}`)
 } catch (error) {
