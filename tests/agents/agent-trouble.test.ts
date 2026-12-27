@@ -228,6 +228,11 @@ test.each([
     refusal: '[expired-openai]',
     signIn: ({ folder }: { folder: string }) => `PI_CODING_AGENT_DIR=${folder} pi auth login openai`,
   },
+  {
+    harness: 'pi',
+    refusal: '[expired-anthropic]',
+    signIn: ({ folder }: { folder: string }) => `PI_CODING_AGENT_DIR=${folder} pi auth login anthropic`,
+  },
 ] as const)(
   'a $harness worker whose login expired is named in Titan\'s chat with its sign-in command, and the log names the cause',
   async ({

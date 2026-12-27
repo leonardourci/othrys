@@ -353,8 +353,9 @@ export function fakePi() {
         ].some(value => typeof value !== 'number')
       })
       const error = malformed ? "Cannot read properties of undefined (reading 'totalTokens')"
-        : text.includes('[expired-openai]') ? 'OAuth refresh failed for openai: OpenAI OAuth token request failed (400): { "error": "invalid_grant" }'
-          : text.includes('[fail]') ? 'Synthetic Pi provider failure' : undefined
+        : text.includes('[expired-anthropic]') ? 'OAuth refresh failed for anthropic: { "error": "invalid_grant" }'
+          : text.includes('[expired-openai]') ? 'OAuth refresh failed for openai: OpenAI OAuth token request failed (400): { "error": "invalid_grant" }'
+            : text.includes('[fail]') ? 'Synthetic Pi provider failure' : undefined
       const reply = aborted || error ? '' : `Pi: done ${session.answered + 1}`
       const assistant = {
         role: 'assistant',
