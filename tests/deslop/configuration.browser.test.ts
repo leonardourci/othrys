@@ -178,7 +178,7 @@ test(
       value: '80',
     })
     await button({ name: 'Add to #901' }).click()
-    await button({ name: 'Add to #901' }).waitFor({ state: 'hidden' })
+    await project.getByText('1 change, not saved yet').waitFor({ state: 'hidden' })
     expect(await limit().inputValue()).toBe('80')
     const branches = JSON.parse(readFileSync(
       join(
