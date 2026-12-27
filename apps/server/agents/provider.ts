@@ -119,7 +119,6 @@ export type HostedInput = {
   images: HostedImage[]
   ownerMessageId?: string
   context?: string
-  // What Othrys keeps with this input; an Othrys that takes the session over gets it back.
   note?: unknown
 }
 export type InputReceipt = {
@@ -182,12 +181,10 @@ export type HostedFact = {
   reason: 'closed' | 'failed'
   error?: string
 } | {
-  // An input an earlier Othrys handed over.
   type: 'given'
   input: string
   note?: unknown
 } | {
-  // What follows happens now; everything before it an earlier Othrys may have read already.
   type: 'caught-up'
 }
 // carried: the message the agent took last, mid-turn, opens its next turn instead of joining this one.
@@ -224,9 +221,7 @@ export interface AgentProcess extends Pick<ChildProcess, 'pid' | 'exitCode' | 's
 
 export interface HostedSession {
   toolsRevision?: string
-  // Its agent goes on while Othrys restarts.
   outlivesOthrys?: true
-  // A runner of another version holds it, so it moves to a new one between two turns.
   outdated?: boolean
   // How the agent's process ends, once its output or the process ended without Othrys asking.
   processEnd?(): Promise<ProcessEnd> | undefined
@@ -253,7 +248,6 @@ export interface HostedSession {
   }): Promise<void>
   // Ends the running turn early; the session stays open for the next message.
   interrupt({ cancelQueued }: { cancelQueued: boolean }): Promise<void>
-  // Othrys has the turn and all before it in its logs.
   saved?({ turn }: { turn: string }): void
   commands?(): Promise<{
     name: string

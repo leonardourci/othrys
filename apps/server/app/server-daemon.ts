@@ -1632,8 +1632,6 @@ export async function startServer({
       runningVoice.service = undefined
     }
 
-
-    // Left first, so closing the Titans does not close their agents.
     if (restarting) {
       await runner.leave()
     }
@@ -1828,7 +1826,6 @@ export async function startServer({
       status: 'failed',
       error,
     })
-    // The agents wait for the Othrys that starts next.
     await close({ restarting: true })
     throw error
   }

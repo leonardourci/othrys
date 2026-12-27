@@ -88,13 +88,11 @@ function firstOwnerMessage({
   return untaken ? message.id : undefined
 }
 
-// What Othrys knows of an input its agent has. The runner keeps it, so an Othrys that takes the session over goes on from it.
 interface InputNote {
   owner: boolean
   carried?: string[]
   steering?: string[]
   delivered?: string[]
-  // The card whose reply waits for this input.
   direct?: string
   interrupted?: string
   warnings?: string[]
@@ -169,7 +167,6 @@ export interface LiveSessionScope {
   }: {
     provider: string
     taskId?: string
-    // Take this session over instead of opening one.
     held?: HeldSummary
   }): Provider
   environment({
@@ -549,7 +546,6 @@ export function createLiveSessions({
 
       const current = loadTitan({ titanId: currentOwner().titanId }).state.cards[card.id]
 
-      // An agent that is taken over may have these already; recovery rings what it does not have.
       if (!entry.held && current?.agent && sessionId({ agent: current.agent }) === key
         && current.steeringGeneration === card.steeringGeneration) {
         await ringSteering({
@@ -980,7 +976,6 @@ export function createLiveSessions({
       let catchingUp = entry.held !== undefined
 
       for await (const received of entry.session.run({ input: input() })) {
-        // What the turn's end wrote is in the logs by the time the next event is read.
         if (endedTurn) {
           entry.session.saved?.({ turn: endedTurn })
           endedTurn = undefined
@@ -1419,7 +1414,6 @@ export function createLiveSessions({
           const savedThisTurn = savedOperation !== undefined && savedOperation.state !== 'running'
             && savedOperation.startedAt >= (current.turnStartedAt ?? '')
 
-          // An earlier Othrys saw this compaction end.
           if (savedThisTurn) {
             continue
           }
@@ -1907,7 +1901,6 @@ export function createLiveSessions({
       activity: savedActivity === 'working' ? 'working' : 'finished',
       held,
       caughtUp: held && Promise.withResolvers(),
-      // A turn the owner stopped may still be on its way to its end.
       stopping: savedActivity === 'interrupted',
       toolsRevision: session ? session.toolsRevision : card.toolsRevision,
       toolResume,

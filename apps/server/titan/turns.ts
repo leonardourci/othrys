@@ -1498,7 +1498,6 @@ export function createTitanTurns({
     }
   }
 
-  // Titan still reads these: an earlier Othrys showed them with an input its turn has.
   const stillShown = ({
     notes,
     batches,

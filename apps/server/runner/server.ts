@@ -38,7 +38,6 @@ export async function serveRunner({
   port: number
   token: string
   version: string
-  // How long the agents go on without an Othrys.
   aloneMs: number
   left(): void
 }) {
@@ -77,7 +76,6 @@ export async function serveRunner({
           return
         }
 
-        // Only one Othrys runs in a home, so a new one means that the last one is gone.
         const last = othrys
         othrys = link
         last?.close()

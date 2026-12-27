@@ -1,6 +1,5 @@
 import type { HostedEvent, InputReceipt } from '#agents/provider.ts'
 
-// Enough for every turn that can end while Othrys is away.
 const ENDED_TURNS = 50
 
 const inputOf = ({ event }: { event: HostedEvent }): string | undefined => {
@@ -23,13 +22,11 @@ const isReceipt = ({
   phase: InputReceipt['phase']
 }) => typeof event === 'object' && event.type === 'input' && event.receipt.phase === phase
 
-// What says that a turn is under way or an input is with the agent; the rest only trails the turn before it.
 const startsSomething = ({ event }: { event: HostedEvent }) => event !== 'finished' && !isReceipt({
   event,
   phase: 'settled',
 }) && !(typeof event === 'object' && (event.type === 'usage' || event.type === 'ended'))
 
-// The outcome of an ended turn holds its words, so only what became of its inputs is kept beside it.
 const outlivesTurn = ({ event }: { event: HostedEvent }) => event === 'working' || typeof event === 'object' && [
   'given',
   'input',
@@ -38,14 +35,12 @@ const outlivesTurn = ({ event }: { event: HostedEvent }) => event === 'working' 
   'turn-ended',
 ].includes(event.type)
 
-// What a session did that an Othrys may not have read: its latest ended turns, and everything since.
 export function sessionHistory() {
   let current: HostedEvent[] = []
   let ended: {
     turn: string
     events: HostedEvent[]
   }[] = []
-  // Inputs the agent has or had; a refused one never reached it.
   const given = new Set<string>()
 
   const endTurn = ({ event }: { event: Extract<HostedEvent, { type: 'turn-ended' }> }) => {
@@ -56,7 +51,6 @@ export function sessionHistory() {
         phase: 'refused',
       }) ? inputOf({ event: known }) ?? [] : []),
     ])
-    // An input the turn did not take opens a later one.
     const waiting = current.filter(known => {
       const input = inputOf({ event: known })
 
@@ -76,7 +70,6 @@ export function sessionHistory() {
     current = waiting
   }
 
-  // A long turn has thousands of events; what a later one of the same thing replaces is dropped.
   const withoutReplaced = ({ event }: { event: HostedEvent }) => typeof event !== 'object' ? current : current.filter(known => {
     if (typeof known !== 'object') {
       return true
@@ -126,7 +119,6 @@ export function sessionHistory() {
         remember({ event })
       }
     },
-    // Othrys saved the turn, and with it every turn before.
     saved({ turn: saved }: { turn: string }) {
       ended = ended.slice(ended.findIndex(({ turn }) => turn === saved) + 1)
     },

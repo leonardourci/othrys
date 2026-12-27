@@ -7,7 +7,6 @@ import { mainAnswers, type SessionRequest } from '#workers/session-seam.ts'
 import { errorOf, frameError, type FromRunner, type HeldSummary, type OpenedSession, type ToRunner } from './frames.ts'
 import { sessionHistory } from './history.ts'
 
-// Longer than a restart of Othrys, and shorter than the minute a harness gives a hook.
 const ANSWER_MS = 45_000
 
 type OpenFrame = Extract<ToRunner, { type: 'open' }>
@@ -19,7 +18,6 @@ interface HeldSession {
   stop: AbortController
   inputs: ReturnType<typeof requestedInputs>
   history: ReturnType<typeof sessionHistory>
-  // Whether the Othrys on the link opened it or took it over; nobody else hears of it.
   attached: boolean
   runs?: true
   session?: HostedSession
@@ -42,7 +40,6 @@ function requestedInputs({ request }: { request(): void }) {
 
       waiting = undefined
     },
-    // An Othrys that left can no longer answer.
     requestAgain() {
       if (waiting) {
         request()
@@ -84,7 +81,6 @@ export function runnerSessions({
     answer: PromiseWithResolvers<string | undefined>
   }>()
 
-  // Only the Othrys that holds a session hears of it; one that takes it over later hears the rest first.
   const tell = ({ frame }: { frame: Extract<FromRunner, { session: string }> }) => {
     if (held.get(frame.session)?.attached) {
       send({ frame })
@@ -116,7 +112,6 @@ export function runnerSessions({
         request,
       },
     })
-    // Without an answer the agent goes on; Othrys tells it the rest with its next input.
     const timer = setTimeout(
       () => answered({
         type: 'answer',
@@ -410,7 +405,6 @@ export function runnerSessions({
     entry?.inputs.receive({})
   }
 
-  // One session that is gone must not take the others down with an error nobody catches.
   const withSession = ({
     session,
     work,
@@ -514,7 +508,6 @@ export function runnerSessions({
 
   return {
     receive,
-    // Othrys left: its sessions go on, and nobody hears of them until another one takes them over.
     detach() {
       for (const [
         session,
@@ -522,7 +515,6 @@ export function runnerSessions({
       ] of held) {
         entry.attached = false
 
-        // Nobody will claim a session that has no name yet.
         if (!entry.session) {
           close({ session })
         }

@@ -700,7 +700,6 @@ export function createHost({
     provider: string
     // The task whose agent this opens, Titan's own included, for the agent's log lines.
     taskId?: string
-    // Take over this session, which an earlier Othrys left in the runner, instead of opening one.
     held?: HeldSummary
   }): Provider<AgentProcess> => {
     const known = knownProvider({ name: provider })
@@ -834,7 +833,6 @@ export function createHost({
           })
         }
 
-        // Whether a grant that still waits reached the session of an earlier Othrys is not known, so it is applied again.
         const toolsKnown = !held || toolOwner?.toolsApplied === toolsRevision
         session.toolsRevision = toolsKnown ? toolsRevision : undefined
         ids.sessionId = `${known}:${session.id}`
@@ -1174,7 +1172,6 @@ export function createHost({
     live,
     runner,
     open,
-    // Defined below; read only while Othrys starts.
     stopAgain: ({ entry }) => interruptEntry({ entry }),
   })
 

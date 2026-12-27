@@ -24,7 +24,6 @@ export async function restoreSessionActivity({
   live,
 }: {
   titanId: string
-  // These sessions go on and tell Othrys themselves what they did.
   live: ReadonlyMap<string, unknown>
 }): Promise<void> {
   const state = loadTitan({ titanId }).state

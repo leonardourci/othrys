@@ -15,12 +15,10 @@ import { closedTask } from './host.ts'
 import type { AgentRef } from './model.ts'
 import { sessionId } from './session-attachments.ts'
 
-// A runner that greeted Othrys answers at once; one that hangs here must not keep the Titan from starting.
 const CATCH_UP_MS = 10_000
 
 type HostedCard = Card & { agent: AgentRef }
 
-// The agents an earlier Othrys left in the runner, as the one that starts goes on with them.
 export function createTakeOver({
   titanId,
   live,
@@ -107,7 +105,6 @@ export function createTakeOver({
   }
 
   return {
-    // Resolves once Othrys has read what each agent did while nobody listened.
     async takeOver() {
       const { state } = loadTitan({ titanId })
       const entries = Object.values(state.cards).flatMap(card => {
@@ -138,14 +135,12 @@ export function createTakeOver({
         }
       }
     },
-    // The last Othrys saved that this agent works, but stopped before it handed the input over.
     neverStarted: ({ session }: { session: string }) => {
       const entry = taken.has(session) ? live.get(session) : undefined
 
       return entry?.session !== undefined && entry.activity === 'working' && !entry.untaken.size
         && !entry.pendingDirect.size && nativeIdle({ work: entry.session.snapshot().work })
     },
-    // Whether an input reached the agent of a session that was taken over; without one there is nothing to know.
     has: ({
       session,
       input,

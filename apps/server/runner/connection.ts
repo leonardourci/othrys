@@ -97,7 +97,6 @@ async function greet({
     return {
       greeting: await greeted.promise,
       client,
-      // The agents go on, and the next Othrys takes them over.
       leave() {
         connected = false
         client.leave()
@@ -110,7 +109,6 @@ async function greet({
   }
 }
 
-// As the health answer names each runner.
 export interface RunnerStatus {
   pid: number
   version: string
@@ -121,12 +119,10 @@ interface Runner {
   name: string
   pid: number
   version: string
-  // Started by another version of Othrys: its agents move to a new runner one by one, each between two turns.
   outdated: boolean
   connection: Connection
 }
 
-// One folder for each version, so a runner of the version before stays on record while its agents move over.
 const runnerName = ({ version }: { version: string }) => join(
   RUNNERS,
   version.replaceAll(
@@ -153,13 +149,10 @@ const recordedRunners = () => {
   }
 }
 
-// An Othrys that starts takes over what it finds, and the first
-// agent it opens starts a runner of its own version.
 export function connectRunner({ version = installedVersion() }: { version?: string } = {}) {
   const closing = new AbortController()
   const runners = new Set<Runner>()
   let current: Promise<Runner> | undefined
-  // What an earlier Othrys left and nobody has taken over yet.
   let unclaimed: {
     held: HeldSummary
     runner: Runner
@@ -257,8 +250,6 @@ export function connectRunner({ version = installedVersion() }: { version?: stri
     return current
   }
 
-  // A runner that does not answer, or not in frames this Othrys knows, ends with its agents, which then resume from their
-  // saved sessions.
   const find = async ({ name }: { name: string }) => {
     const since = performance.now()
     const running = await findProcess({ name })
@@ -310,7 +301,6 @@ export function connectRunner({ version = installedVersion() }: { version?: stri
     async findRunning() {
       await Promise.all(recordedRunners().map(name => find({ name })))
     },
-    // The session of one agent, for the one Titan or task that goes on with it.
     claim({
       provider,
       id,
@@ -320,7 +310,6 @@ export function connectRunner({ version = installedVersion() }: { version?: stri
     }) {
       return unclaimed.find(({ held }) => held.provider === provider && held.id === id)?.held
     },
-    // Nobody goes on with the rest, so their agents stop.
     async closeUnclaimed() {
       const left = unclaimed
       unclaimed = []
@@ -371,7 +360,6 @@ export function connectRunner({ version = installedVersion() }: { version?: stri
       version,
       agents: connection.client.sessions(),
     })),
-    // An Othrys that comes back finds the runners again and takes their agents over.
     async leave() {
       closing.abort()
       await current?.catch(() => undefined)

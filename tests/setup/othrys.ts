@@ -521,7 +521,6 @@ export async function startOthrys({
       queueDelay?: number
       followDelay?: number
       calmAfterStartMs?: number
-      // Starts Othrys as another version for its runner.
       runnerVersion?: string
       restored?: { id: string }
     } = {}) => {

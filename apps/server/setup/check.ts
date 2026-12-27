@@ -340,7 +340,6 @@ async function probeTool({
   }
 }
 
-// The programs that hold the agents of the running Othrys, when they run outside the server.
 async function runnerSummary({ port }: { port: number }): Promise<string | undefined> {
   const response = await fetch(
     `http://127.0.0.1:${port}/health`,

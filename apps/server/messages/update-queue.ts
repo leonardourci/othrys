@@ -1,6 +1,5 @@
 import type { AgentConfig } from '#workers/model.ts'
 
-// Context notes and handed back helper batches that Titan reads with an input.
 export interface ShownWithInput {
   notes: string[]
   batches: string[]

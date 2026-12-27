@@ -227,7 +227,6 @@ export function trackChildren({
     },
     // Restart stops agent leaders while their background tools keep running until permanent close.
     async sweep() {
-      // The agents Othrys took over from the runner go on.
       await Promise.allSettled(registrations)
       const left: Recorded[] = []
 

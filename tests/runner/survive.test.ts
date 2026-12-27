@@ -136,7 +136,6 @@ const finished = ({ titan }: { titan: Titan }) => until({
   check: () => activity({ titan }) === 'finished',
 })
 
-// How often a turn of this Titan was saved as ended, by its records on disk.
 const endsSaved = ({ titan }: { titan: Titan }) => {
   const path = inHome({
     name: join(
@@ -183,7 +182,6 @@ test(
       text: 'Work through a restart [hold:through-restart]',
     })
     await othrys.restart({ restored: { id: titan.id } })
-    // A stop that waited in vain for an agent it leaves running would say so.
     expect(stopsThatGaveUp({ titan })).toEqual([])
     expect(activity({ titan })).toBe('working')
     letGo({ hold: 'through-restart' })
@@ -200,7 +198,6 @@ test(
     })
     expect(next.pid).toBe(agent.pid)
     await finished({ titan })
-    // Nobody told the agent of a restart, and it heard each message once.
     expect(heard().filter(({ thread }) => thread === agent.thread)).toHaveLength(2)
     expect(endsSaved({ titan })).toHaveLength(2)
   },
@@ -249,7 +246,6 @@ test(
       text: 'This one was only saved',
     }
     await othrys.restart({
-      // What a crash between the save and the hand-over leaves.
       whileStopped: async () => {
         await withWriter({
           titanId: titan.id,
@@ -482,7 +478,6 @@ test(
   },
 )
 
-// Answers every connection in frames of a later Othrys.
 const UNKNOWN_RUNNER = `const server = require('node:net').createServer(socket => {
   socket.on('error', () => {})
   socket.once('data', () => socket.write(JSON.stringify({ type: 'welcome', protocol: 999, version: 'later', sessions: [] }) + '\\n'))

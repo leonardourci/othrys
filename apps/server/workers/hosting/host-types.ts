@@ -235,7 +235,6 @@ export interface Live {
   consumed?: Promise<void>
   input: ReturnType<typeof inbox>
   replies: ReturnType<typeof liveReplies>
-  // What an earlier Othrys left of this session in the runner, until this one has caught up with it.
   held?: HeldSummary
   caughtUp?: PromiseWithResolvers<void>
   // The provider may still be loading when the first message arrives.

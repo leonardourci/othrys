@@ -172,7 +172,6 @@ export function createHostRecovery({
     }
   }
 
-  // Messages the last Othrys saved as sent to Titan's agent, which goes on and never got them.
   const handOverAgain = async () => {
     const state = loadTitan({ titanId }).state
     const agent = state.cards[TITAN_CARD]?.agent

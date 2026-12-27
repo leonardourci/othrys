@@ -120,7 +120,6 @@ export function runnerClient({
     }
   }
 
-  // Reads one session of the runner, whether this Othrys opened it or takes it over.
   const follow = ({
     session,
     main,
@@ -338,7 +337,6 @@ export function runnerClient({
       close,
     })
 
-    // An open that failed leaves nothing to listen for.
     const abandon = () => {
       signal.removeEventListener(
         'abort',
@@ -407,7 +405,6 @@ export function runnerClient({
     }
   }
 
-  // Takes over a session an earlier Othrys left in the runner.
   const takeOver = ({
     held,
     main,
