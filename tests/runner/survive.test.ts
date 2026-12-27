@@ -519,6 +519,8 @@ test(
     const lost = 'Saved, and then Othrys died'
     const old = 'Sent before Othrys kept receipts'
     const longAgo = '2025-12-16T12:17:31.497Z'
+    // KEEP: What this process read before the other one wrote is out of date.
+    await closeNativeHomes()
     await withWriter({
       titanId: titan.id,
       fn: ({ writer }) => {
