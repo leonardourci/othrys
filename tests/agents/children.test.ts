@@ -1,7 +1,7 @@
 // Runs for: apps/server/agents, apps/server/workers/hosting
 import { spawn } from 'node:child_process'
 import { EventEmitter, once } from 'node:events'
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, onTestFinished, test } from 'vitest'
 import { trackChildren } from '#agents/children.ts'
@@ -95,7 +95,7 @@ test.each([
     ))).toMatchObject([{ pid: agent.reported.pid }])
 
     if (closed) {
-      tracker.close()
+      await tracker.close()
       removeScratch({ path: folder })
     }
 
@@ -113,7 +113,7 @@ test.each([
         path,
         'utf8',
       ))).toEqual([])
-      tracker.close()
+      await tracker.close()
     }
   },
 )
@@ -126,7 +126,7 @@ test(
     const tracker = trackChildren({ titanId })
     const agent = await processWithHeldExit()
     await tracker.spawned({ child: agent.reported })
-    tracker.close()
+    await tracker.close()
     await tracker.stopAll()
     expect(agent.running()).toBe(false)
     expect(JSON.parse(readFileSync(
@@ -145,7 +145,7 @@ test(
     const tracker = trackChildren({ titanId })
     const agent = await processWithHeldExit()
     const registration = tracker.spawned({ child: agent.reported })
-    tracker.close()
+    await tracker.close()
     removeScratch({ path: folder })
     await expect(registration).resolves.toBeUndefined()
     expect(existsSync(folder)).toBe(false)
@@ -160,7 +160,7 @@ test(
     const tracker = trackChildren({ titanId })
     const agent = await processWithHeldExit()
     const registration = tracker.spawned({ child: agent.reported })
-    tracker.close()
+    await tracker.close()
     await tracker.stopAll()
     await registration
     expect(agent.running()).toBe(false)
@@ -168,5 +168,58 @@ test(
       path,
       'utf8',
     ))).toEqual([])
+  },
+)
+
+test(
+  'closing drains pending registrations so a replacement tracker can recover their process',
+  async () => {
+    const titanId = 'pending-recovery'
+    const { path } = titanFolder({ titanId })
+    const tracker = trackChildren({ titanId })
+    const agent = await processWithHeldExit()
+    const registration = tracker.spawned({ child: agent.reported })
+    onTestFinished(() => registration)
+    await tracker.close()
+    expect(JSON.parse(readFileSync(
+      path,
+      'utf8',
+    ))).toMatchObject([{ pid: agent.reported.pid }])
+    const replacement = trackChildren({ titanId })
+    expect(await replacement.sweep()).toBe(true)
+    expect(agent.running()).toBe(false)
+    expect(JSON.parse(readFileSync(
+      path,
+      'utf8',
+    ))).toEqual([])
+    await replacement.close()
+  },
+)
+
+test(
+  'closing reports every failed registration after all have settled',
+  async () => {
+    const titanId = 'failed-registrations'
+    const { folder } = titanFolder({ titanId })
+    removeScratch({ path: folder })
+    writeFileSync(
+      folder,
+      'not a directory',
+    )
+    const tracker = trackChildren({ titanId })
+    const agents = await Promise.all([
+      processWithHeldExit(),
+      processWithHeldExit(),
+    ])
+    const failed = agents.map(agent => expect(tracker.spawned({
+      child: agent.reported,
+    })).rejects.toMatchObject({ code: 'ENOTDIR' }))
+    await expect(tracker.close()).rejects.toMatchObject({
+      errors: [
+        { code: 'ENOTDIR' },
+        { code: 'ENOTDIR' },
+      ],
+    })
+    await Promise.all(failed)
   },
 )
