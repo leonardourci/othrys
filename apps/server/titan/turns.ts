@@ -319,29 +319,25 @@ export function createTitanTurns({
       toolScope: 'titan' as const,
       main: mainAnswers({
         context: createDigestContext({
-          agent: () => agent ?? loadTitan({ titanId }).state.cards[TITAN_CARD]?.agent,
+          agent,
           render: async ({
             previousDigest,
             compacted,
-            snapshot,
           }) => {
             const state = loadTitan({ titanId }).state
-            const startsSession = !snapshot && (opensNewSession || switched) && !contextSent
+            const startsSession = (opensNewSession || switched) && !contextSent
             const conversation = opensNewSession && startsSession ? conversationContext({
               titanId,
               state,
             }) : ''
-
-            if (!snapshot) {
-              contextSent = true
-            }
+            contextSent = true
 
             const memory = await digest({
               previousDigest,
               checkpointed: true,
             })
 
-            if (!compacted && !startsSession && !snapshot) {
+            if (!compacted && !startsSession) {
               return memory
             }
 
