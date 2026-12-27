@@ -1180,45 +1180,46 @@ test(
     })
     const retried = othrys.claude.sessions.filter(({ env }) => env.OTHRYS_TITAN === titan.id
       && env.OTHRYS_ACTOR === 'titan').at(-1)!
-    const cancelled = 'Cancel this queued input after the failed retry'
-    const queued = await titan.owner({
-      args: [
-        'send',
-        '--text',
-        cancelled,
-        '--queue',
-      ],
-    })
-    expect(queued.state).toBe('queued')
+    const checkpoint = readFileSync(
+      checkpointPath({ titan }),
+      'utf8',
+    )
     await retried.die!({ code: 1 })
     await until({
-      what: 'the failed retry to retire with the owner message still queued',
+      what: 'the failed retry turn to finish or an unexpected compaction to start',
       check: () => {
-        const state = stateOf({ titan })
-        const card = state.cards.$titan
+        const card = stateOf({ titan }).cards.$titan
         const operations = card?.compaction?.operations ?? []
-        const message = state.titanMessages?.find(message => message.id === queued.message)
+
+        if (operations.length > 2) {
+          return true
+        }
+
         const activity = card?.sessionActivity ?? card?.activity
 
         return retried.closed && operations.length === 2
           && operations.every(operation => operation.state === 'failed')
-          && state.messageQueue?.held?.reason === 'failed' && message && !message.received
-          && !message.stopped && activity !== 'working'
+          && activity !== 'working'
       },
     })
-    await titan.owner({
-      args: [
-        'titan',
-        'cancel',
-        queued.message as string,
-      ],
+    expect(compactions({ titan })).toHaveLength(2)
+    await othrys.restart({
+      restored: titan,
+      whileStopped: () => writeFileSync(
+        checkpointPath({ titan }),
+        checkpoint,
+      ),
     })
     await until({
-      what: 'both compactions to fail and the filling to settle before the owner reopens it',
-      check: () => compactions({ titan }).length === 2
-        && compactions({ titan }).every(operation => operation.state === 'failed')
-        && savedCheckpoint({ titan }).filling.phase === 'done',
+      what: 'the failed retry to settle from its earlier checkpoint',
+      check: () => savedCheckpoint({ titan }).filling.phase === 'done'
+        || compactions({ titan }).length > 2,
     })
+    expect(compactions({ titan }).map(operation => operation.state)).toEqual([
+      'failed',
+      'failed',
+    ])
+    expect(savedCheckpoint({ titan }).filling.phase).toBe('done')
     othrys.claude.plan({
       titan: titan.id,
       text: 'Continue after the failed retry',
@@ -1231,7 +1232,6 @@ test(
     const ownerIndex = inputs.findIndex(text => text.includes(waiting))
     expect(ownerIndex).toBeGreaterThan(inputs.indexOf('/compact'))
     expect(ownerIndex).toBeLessThan(inputs.lastIndexOf('/compact'))
-    expect(inputs.some(text => text.includes(cancelled))).toBe(false)
     expect(inputs.filter(text => text.includes(AUTOMATIC_ASK))).toHaveLength(1)
     expect(inputs.filter(text => text === '/compact')).toHaveLength(2)
     expect(compactions({ titan }).map(operation => operation.state)).toEqual([
