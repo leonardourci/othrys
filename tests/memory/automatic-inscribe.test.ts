@@ -166,8 +166,6 @@ test(
         'send',
         '--text',
         'This owner input joins the running pass',
-        '--idempotency-key',
-        'inscribe:auto:owner-input',
       ],
     })
     await until({
