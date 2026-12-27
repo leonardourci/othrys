@@ -1,5 +1,5 @@
-// Runs for: apps/web/src/tasks
-// Holds: a clicked card floats at the right, clear of the chat, as a non-modal window with focus inside, grows when the window gets taller, and Escape closes it back to its row card with a `page.flow` for each; at 1900 px two cards float and one more closes the card open the longest but not the one typed in, and a laptop width keeps one; widening the chat closes the cards that no longer fit; a card closed because one more opened keeps its unsent text in its draft; Escape closes the last used card, not the last opened; a row's New task stays in reach while a card floats over the row; on a phone Back closes the open card and stays on the Titan's page, one Back closes a card that replaced another, and a card closed by its Close button gives its history entry back; an open card floats on while its row is folded and stays one card when the row opens; the hand stands over a closed card and over what can be pressed, never over the words of an open card or of a closed card's form, and dragging over a message selects it and leaves the card open.
+// Runs for: apps/web/src/tasks, apps/web/src/chat
+// Holds: opening a card by mouse, touch or composer chip leaves no keyboard focus ring while Enter and Tab keep it, in Chrome and WebKit; a clicked card floats at the right, clear of the chat, as a non-modal window with focus inside, grows when the window gets taller, and Escape closes it back to its row card with a `page.flow` for each; at 1900 px two cards float and one more closes the card open the longest but not the one typed in, and a laptop width keeps one; widening the chat closes the cards that no longer fit; a card closed because one more opened keeps its unsent text in its draft; Escape closes the last used card, not the last opened; a row's New task stays in reach while a card floats over the row; on a phone Back closes the open card and stays on the Titan's page, one Back closes a card that replaced another, and a card closed by its Close button gives its history entry back; an open card floats on while its row is folded and stays one card when the row opens; the hand stands over a closed card and over what can be pressed, never over the words of an open card or of a closed card's form, and dragging over a message selects it and leaves the card open.
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
@@ -142,6 +142,111 @@ const cardFlows = ({ titan }: { titan: Titan }) => readdirSync(logsDir())
   .map(line => JSON.parse(line))
   .filter(line => line.titanId === titan.id)
   .map(line => line.action as string)
+
+test.each([
+  {
+    engine: 'chrome',
+    touch: false,
+  },
+  {
+    engine: 'webkit',
+    touch: false,
+  },
+  {
+    engine: 'chrome',
+    touch: true,
+  },
+  {
+    engine: 'webkit',
+    touch: true,
+  },
+] as const)(
+  'opening a card leaves the focus ring for keyboard navigation ($engine, touch=$touch)',
+  async ({
+    engine,
+    touch,
+  }) => {
+    const {
+      titan,
+      ids: [id],
+    } = await titanWithCards({ titles: ['Focus follows the opening gesture'] })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: touch ? PHONE : LAPTOP,
+      engine,
+      touch,
+      reducedMotion: true,
+    })
+    const title = rowTitle({
+      page,
+      id: id!,
+    })
+    const card = floating({
+      page,
+      id: id!,
+    })
+    const composer = page.locator(`[data-titan-workspace="${titan.id}"] .titan-chat .composer-text`)
+
+    for (const focusBefore of [
+      'page',
+      'editor',
+      'keyboard',
+    ]) {
+      if (focusBefore === 'editor') {
+        await (touch ? composer.tap() : composer.click())
+      }
+
+      if (focusBefore === 'keyboard') {
+        await page.keyboard.press('ArrowLeft')
+      }
+
+      const closedCard = title.locator('xpath=ancestor::article')
+      const position = {
+        x: 20,
+        y: (await closedCard.boundingBox())!.height - 8,
+      }
+
+      await (touch ? closedCard.tap({ position }) : closedCard.click({ position }))
+      await until({
+        what: 'summary focused after pressing below the title',
+        check: () => card.locator('.card-panel:not([hidden])').evaluate(panel => panel === document.activeElement),
+      })
+      expect(await card.evaluate(element => element.querySelector(':focus-visible') !== null)).toBe(false)
+      await page.keyboard.press('Tab')
+      expect(await card.evaluate(element => element.querySelector(':focus-visible') !== null)).toBe(true)
+      await page.keyboard.press('Escape')
+      await card.waitFor({ state: 'detached' })
+    }
+
+    await (touch ? title.tap() : title.click())
+    await until({
+      what: 'pointer focus inside the opened card',
+      check: () => card.evaluate(element => element.contains(document.activeElement)),
+    })
+    expect(await card.evaluate(element => element.querySelector(':focus-visible') !== null)).toBe(false)
+    await page.keyboard.press('Escape')
+    await card.waitFor({ state: 'detached' })
+    await title.focus()
+    await page.keyboard.press('Enter')
+    await until({
+      what: 'keyboard focus inside the opened card',
+      check: () => card.evaluate(element => element.contains(document.activeElement)),
+    })
+    expect(await card.evaluate(element => element.querySelector(':focus-visible') !== null)).toBe(true)
+    await page.keyboard.press('Escape')
+    await card.waitFor({ state: 'detached' })
+    await composer.fill(`[@Focus follows the opening gesture](othrys-task:${id}) `)
+    await page.keyboard.press('ArrowLeft')
+    const chip = composer.locator('[data-kind=task]')
+    await (touch ? chip.tap() : chip.click())
+    await until({
+      what: 'focus inside the card opened from a composer chip',
+      check: () => card.evaluate(element => element.contains(document.activeElement)),
+    })
+    expect(await card.evaluate(element => element.querySelector(':focus-visible') !== null)).toBe(false)
+  },
+)
 
 test(
   'a clicked card floats beside the chat with focus inside, grows with the window, and Escape closes it back to its row card',

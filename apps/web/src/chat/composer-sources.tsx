@@ -25,7 +25,13 @@ export interface ComposerSources {
   fileRows: PreparedRow<MentionItem>[]
   slashRows: PreparedRow<SlashItem>[]
   taskReferences: Record<string, TaskReferenceData>
-  openTask({ id }: { id: string }): void
+  openTask({
+    id,
+    pointer,
+  }: {
+    id: string
+    pointer?: boolean
+  }): void
   catalog: Catalog | null
   catalogOpen({ open }: { open: boolean }): void
   mentionOpen({ open }: { open: boolean }): void
@@ -105,7 +111,13 @@ export function TitanComposerSources({
   connected: boolean
   readOnly?: boolean
   references: Record<string, TaskReferenceData>
-  openTask({ id }: { id: string }): void
+  openTask({
+    id,
+    pointer,
+  }: {
+    id: string
+    pointer?: boolean
+  }): void
   notify({ text }: { text: string }): void
   otherProjects: ComposerSources['otherProjects']
   otherTitans: OtherTitan[]
