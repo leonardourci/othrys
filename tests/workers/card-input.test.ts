@@ -750,11 +750,13 @@ test(
       what: 'the agent to answer before Othrys can save anything about it',
       check: () => worker.answered > launched,
     })
-    setTimeout(
-      writes.resolve,
-      500,
-    )
-    await othrys.restart({ restored: titan })
+    const restarting = othrys.restart({ restored: titan })
+    await until({
+      what: 'Othrys to close the agent session',
+      check: () => worker.closed,
+    })
+    writes.resolve()
+    await restarting
     expect(await titan.owner({ args })).toMatchObject({ state: 'delivered' })
   },
 )
