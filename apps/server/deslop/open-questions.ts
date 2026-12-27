@@ -61,8 +61,8 @@ function questionBlocks({ text }: { text: string }): QuestionBlock[] {
       continue
     }
 
-    const insideAnswerAnyText = field === 'Answer'
-    const named = insideAnswerAnyText ? null : FIELD.exec(line)
+    const insideAnswer = field === 'Answer'
+    const named = insideAnswer ? null : FIELD.exec(line)
 
     if (named && block) {
       field = named[1]!
