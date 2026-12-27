@@ -446,7 +446,6 @@ export async function startOthrys({
       calmAfterStartMs,
       build,
       keepHelperOff,
-      // KEEP: The stand-in agents live in this process, where a runner cannot start them.
       agentsInRunner: runnerAgents ? undefined : false,
     })
     port = server.port

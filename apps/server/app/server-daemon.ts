@@ -463,8 +463,7 @@ export async function startServer({
   const runner = connectRunner({ version: options.runnerVersion })
   let runnerChoice = options.agentsInRunner
 
-  // KEEP: No agent starts while settings.json cannot be read, so the choice waits for the file too.
-  const usesRunner = () => {
+  const usesRunnerOnceSettingsAreRead = () => {
     if (runnerChoice === undefined && !unreadSettings()) {
       runnerChoice = readSettings().settings.agentsInRunner
     }
@@ -472,7 +471,7 @@ export async function startServer({
     return runnerChoice ?? DEFAULT_SETTINGS.agentsInRunner
   }
 
-  if (usesRunner()) {
+  if (usesRunnerOnceSettingsAreRead()) {
     await runner.findRunning()
   } else {
     await runner.close()
@@ -771,7 +770,7 @@ export async function startServer({
         titans,
         skipped,
         midTurn: agentsMidTurn(),
-        runners: usesRunner() ? runner.status() : undefined,
+        runners: usesRunnerOnceSettingsAreRead() ? runner.status() : undefined,
       }
 
       return reply({
@@ -1288,7 +1287,7 @@ export async function startServer({
         titansChanged,
         options: {
           ...options,
-          runner: () => usesRunner() ? runner : undefined,
+          runner: () => usesRunnerOnceSettingsAreRead() ? runner : undefined,
         },
       }).finally(() => opened())
     }
