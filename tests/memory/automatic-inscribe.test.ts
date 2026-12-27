@@ -161,8 +161,20 @@ test(
     expect(ownerIndex).toBeGreaterThanOrEqual(0)
     expect(ownerIndex).toBeLessThan(passIndex)
     expect(compactions({ titan })).toHaveLength(0)
-    await titan.chat({ text: 'This owner input joins the running pass' })
-    expect(session.received.some(text => text.includes('This owner input joins the running pass'))).toBe(true)
+    await titan.owner({
+      args: [
+        'send',
+        '--text',
+        'This owner input joins the running pass',
+        '--idempotency-key',
+        'inscribe:auto:owner-input',
+      ],
+    })
+    await until({
+      what: 'the owner input to join while the pass is still held',
+      check: () =>
+        session.received.some(text => text.includes('This owner input joins the running pass')),
+    })
     await finish({ titan })
     held.release()
     await done({ titan })
@@ -522,6 +534,51 @@ test(
     await done({ titan })
     expect(passes({ titan })).toHaveLength(1)
     expect(passes({ titan })[0].state).toBe('failed')
+    expect(compactions({ titan }).filter(operation => operation.state === 'done')).toHaveLength(1)
+  },
+)
+
+test(
+  'an expired pass preserves an owner turn that joined it and compacts after that turn ends',
+  async () => {
+    const clock = useFakeClock({
+      dateOnly: true,
+      now: '2026-01-11T12:00:00Z',
+    })
+    const titan = await othrys.titan()
+    const held = holdPass({ titan })
+    compactNext({ titan })
+    othrys.claude.plan({
+      titan: titan.id,
+      text: 'Fill before the owner joins',
+      window: Math.floor(othrys.claude.context.used / 0.86),
+    })
+    const session = await titan.chat({ text: 'Fill before the owner joins' })
+    await awaitPass({
+      titan,
+      session,
+    })
+    await titan.chat({ text: 'Answer this owner input in the running turn' })
+    clock.set({ at: '2026-01-11T12:11:00Z' })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Another separate task',
+        '--brief',
+        'Synthetic task',
+      ],
+    })
+    await until({
+      what: 'the expired pass to close without cutting the owner turn',
+      check: () => passes({ titan })[0]?.state === 'failed',
+    })
+    expect(session.interrupts ?? 0).toBe(0)
+    expect(compactions({ titan })).toHaveLength(0)
+    held.release()
+    await done({ titan })
     expect(compactions({ titan }).filter(operation => operation.state === 'done')).toHaveLength(1)
   },
 )
