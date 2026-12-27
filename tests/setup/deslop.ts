@@ -144,6 +144,7 @@ interface WrittenRun {
 
 export function deslopRun({
   checkout,
+  repository = 'o--shop',
   branch,
   kind,
   id = randomUUID(),
@@ -154,6 +155,7 @@ export function deslopRun({
   updatedAt = startedAt,
 }: {
   checkout: string
+  repository?: string
   branch: string
   kind: keyof typeof RUNS
   id?: string
@@ -171,7 +173,7 @@ export function deslopRun({
     homedir(),
     '.deslop',
     'repos',
-    'o--shop',
+    repository,
     'reviews',
     encodeURIComponent(branch),
   )

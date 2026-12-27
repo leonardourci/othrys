@@ -1,9 +1,11 @@
 // Runs for: apps/server/cli/commands/deslop.ts, apps/server/deslop
-// Holds: the deslop command: which version each project has, switching a project, a Titan or a task, and the one task that brings a newer deslop in.
-import { mkdirSync, writeFileSync } from 'node:fs'
+// Holds: the deslop command: which version each project has, where its configuration is and how its last review ended, switching a project, a Titan or a task, and the one task that brings a newer deslop in.
+import { mkdirSync, utimesSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
 import { useFakeClock } from '../setup/clock.ts'
+import { deslopRun } from '../setup/deslop.ts'
 import { fakeGithubTools } from '../setup/github.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { createProject } from '../setup/projects.ts'
@@ -135,7 +137,7 @@ const rowOf = ({
 }) => (answer.projects as { name: string }[]).find(project => project.name === name)
 
 test(
-  'the list names the version of each project, offers an update to an older one, and says where GitHub still asks for the check once it is off',
+  'the list names the version of each project and offers an update to an older one, and a project is switched off and on again',
   async () => {
     const titan = await othrys.titan()
     await projectWith({
@@ -162,7 +164,6 @@ test(
       on: true,
       version: '0.9.1',
       update: '0.10.0',
-      required: false,
     })
     const current = rowOf({
       answer: listed,
@@ -186,10 +187,7 @@ test(
     expect(rowOf({
       answer: off,
       name: 'old',
-    })).toMatchObject({
-      on: false,
-      required: true,
-    })
+    })).toMatchObject({ on: false })
     expect(savedSettings().projects.old!.deslop).toBe(false)
 
     await deslop({
@@ -201,6 +199,105 @@ test(
       ],
     })
     expect(savedSettings().projects.old).not.toHaveProperty('deslop')
+  },
+)
+
+test(
+  'one project says which file holds its configuration, whether GitHub asks for deslop, and how its last review ended',
+  async () => {
+    const titan = await othrys.titan()
+    await projectWith({
+      titan,
+      name: 'looked-at',
+      version: '0.10.0',
+      repo: 'o/guarded',
+    })
+    const look = ({ name }: { name: string }) => deslop({
+      titan,
+      args: [
+        '--project',
+        name,
+      ],
+    })
+    const before = await look({ name: 'looked-at' })
+    expect(before).toMatchObject({
+      config: { inRepository: true },
+      required: true,
+    })
+    expect(before.config.path).toMatch(/looked-at\/deslop\.config\.json$/)
+    expect(before).not.toHaveProperty('last')
+
+    const ended = ({
+      branch,
+      kind,
+      number,
+    }: {
+      branch: string
+      kind: 'passed' | 'failed'
+      number?: number
+    }) => deslopRun({
+      checkout: join(
+        process.env.TMPDIR!,
+        'checkout-of-nobody',
+      ),
+      repository: 'o--guarded',
+      branch,
+      kind,
+      number,
+    }).record
+    const older = ended({
+      branch: 'poseidon/first',
+      kind: 'passed',
+      number: 7,
+    })
+    const longAgo = new Date('2026-01-05T10:00:00Z')
+    utimesSync(
+      older,
+      longAgo,
+      longAgo,
+    )
+    ended({
+      branch: 'poseidon/second',
+      kind: 'failed',
+    })
+    expect((await look({ name: 'looked-at' })).last).toMatchObject({
+      name: 'poseidon/second',
+      state: 'failed',
+      failure: 'tests',
+    })
+
+    await projectWith({
+      titan,
+      name: 'on-this-computer',
+      repo: 'o/private',
+    })
+    const own = join(
+      homedir(),
+      '.deslop',
+      'repos',
+      'o--private',
+    )
+    mkdirSync(
+      own,
+      { recursive: true },
+    )
+    writeFileSync(
+      join(
+        own,
+        'config.json',
+      ),
+      '{}',
+    )
+    expect(await look({ name: 'on-this-computer' })).toMatchObject({
+      config: {
+        path: join(
+          own,
+          'config.json',
+        ),
+        inRepository: false,
+      },
+      required: false,
+    })
   },
 )
 

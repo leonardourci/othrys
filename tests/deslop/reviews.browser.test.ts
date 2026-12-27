@@ -189,7 +189,7 @@ test.each([
 )
 
 test(
-  'the card switches its own reviews off and on, and Settings switches a project and starts its update',
+  'the card switches its own reviews off and on, and a project’s window switches the project and starts its update',
   async () => {
     const titan = await othrys.titan()
     const project = await createProject({
@@ -261,12 +261,17 @@ test(
     ).click()
     await line.waitFor()
 
-    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/code-review/`)
-    const section = page.getByRole(
-      'region',
-      { name: 'deslop in your projects' },
+    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/poleis/`)
+    await page.getByRole(
+      'button',
+      { name: 'Open shop' },
+    ).click()
+    const project = page.getByRole(
+      'dialog',
+      { name: 'shop' },
     )
-    const inShop = section.getByRole(
+    await project.getByText('in the repository').waitFor()
+    const inShop = project.getByRole(
       'switch',
       { name: 'deslop in shop' },
     )
@@ -276,11 +281,11 @@ test(
       check: async () => await inShop.getAttribute('aria-checked') === 'false',
     })
     expect(savedSettings().projects.shop!.deslop).toBe(false)
-    await section.getByRole(
+    await project.getByRole(
       'button',
-      { name: 'Update to 0.10.0 in shop' },
+      { name: 'Update to 0.10.0' },
     ).click()
-    await section.getByRole(
+    await project.getByRole(
       'button',
       { name: 'Update deslop to 0.10.0' },
     ).click()
