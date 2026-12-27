@@ -213,6 +213,33 @@ test.each([
         what: 'summary focused after pressing below the title',
         check: () => card.locator('.card-panel:not([hidden])').evaluate(panel => panel === document.activeElement),
       })
+
+      if (!keyboardBefore && engine === 'chrome') {
+        for (const colorScheme of [
+          'light',
+          'dark',
+        ] as const) {
+          await page.emulateMedia({ colorScheme })
+          console.log(`FOCUS_MEDIA_${touch ? 'phone' : 'desktop'}_${colorScheme}:` + (await page.screenshot()).toString('base64'))
+        }
+      }
+
+      console.log(
+        'FOCUS_STATE',
+        engine,
+        touch,
+        keyboardBefore,
+        await card.evaluate(element => ({
+          active: document.activeElement?.outerHTML.slice(
+            0,
+            500,
+          ),
+          visible: element.querySelector(':focus-visible')?.outerHTML.slice(
+            0,
+            500,
+          ),
+        })),
+      )
       expect(await card.evaluate(element => element.querySelector(':focus-visible') !== null)).toBe(false)
       await page.keyboard.press('Tab')
       expect(await card.evaluate(element => element.querySelector(':focus-visible') !== null)).toBe(true)
