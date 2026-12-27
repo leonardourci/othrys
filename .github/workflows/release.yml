@@ -298,7 +298,7 @@ jobs:
           - Linux AppImage: [x64]($downloads/Othrys-$version-linux-x64.AppImage), [arm64]($downloads/Othrys-$version-linux-arm64.AppImage)
           - [Android APK]($downloads/Othrys-$version-android.apk)
 
-          On Mac, drag Othrys into Applications and open it once. If macOS blocks it, go to System Settings → Privacy & Security → Open Anyway, then confirm Open. On Linux, make the AppImage executable before opening it. On Ubuntu 23.10 and later, [allow the AppImage through AppArmor](https://github.com/leonardourci/othrys/blob/v$version/docs/shells.md#ubuntu-2310-and-later). On Android, allow installs from the browser when opening the downloaded APK. Keep the existing app installed to preserve its data.
+          On Mac, drag Othrys into Applications and open it once. If macOS blocks it, go to System Settings → Privacy & Security → Open Anyway, then confirm Open. On Linux, make the AppImage executable before opening it. On Ubuntu 23.10 and later, [allow the AppImage through AppArmor](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/docs/shells.md#ubuntu-2310-and-later). On Android, allow installs from the browser when opening the downloaded APK. Keep the existing app installed to preserve its data.
           EOF
           } > "$RUNNER_TEMP/notes.md"
 
