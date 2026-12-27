@@ -109,15 +109,24 @@ export function installShim({
         throw error
       }
 
-      if (!lstatSync(shim).isFile() || readFileSync(
+      const current = lstatSync(shim).isFile() ? readFileSync(
         shim,
         'utf8',
-      ) !== command) {
+      ) : ''
+      const startsThisInstallation = current.includes(quote({ text: cli }))
+
+      if (!startsThisInstallation) {
         throw new Error(
-          `An othrys command already exists at ${shim}. Start that installation before opening the app.`,
+          `Another othrys command is already at ${shim}. Use that installation, or remove the file and run this again.`,
           { cause: error },
         )
       }
+
+      // The same installation may run on another Node than before.
+      renameSync(
+        staged,
+        shim,
+      )
     }
   } finally {
     rmSync(
