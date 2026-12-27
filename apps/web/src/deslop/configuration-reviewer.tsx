@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import type { ConfigurationField, DeslopConfiguration } from '#deslop/model.ts'
+import { useLayoutEffect, useRef, useState } from 'react'
+import type { ConfigurationField, ReadConfiguration } from '#deslop/model.ts'
 import type { Command } from '#web-connection/connection.ts'
 import { AddMenu } from '#web-poleis/add-menu.tsx'
 import { ICON_SIZE } from '#web-shared/icons.tsx'
@@ -7,13 +7,12 @@ import { Input } from '#web-shared/ui/controls.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { SettingRow } from '#web-shared/ui/setting-row.tsx'
 import { recordOf, type ConfigurationDocument } from './configuration-commands.tsx'
+import { Mistakes } from './configuration-field.tsx'
 
 const MODEL_PARTS = [
   'model',
   'effort',
 ]
-
-type Ready = Extract<DeslopConfiguration, { files: unknown }>
 
 function namesOf({ value }: { value: unknown }): string[] {
   if (Array.isArray(value)) {
@@ -30,6 +29,13 @@ const withoutEmpty = ({ document }: { document: ConfigurationDocument }) =>
     , value,
   ]) => value !== undefined))
 
+const personFile = ({ configuration }: { configuration: ReadConfiguration }) =>
+  configuration.files.find(({ scope }) => scope === 'person')
+
+interface ChangeDocument {
+  ({ document }: { document: ConfigurationDocument }): ConfigurationDocument
+}
+
 function ModelPart({
   label,
   value,
@@ -39,7 +45,7 @@ function ModelPart({
   label: string
   value: string
   disabled: boolean
-  save({ value }: { value: string }): void
+  save({ value }: { value: string }): Promise<void>
 }) {
   const [
     typed,
@@ -56,11 +62,16 @@ function ModelPart({
       onChange={event => setTyped(event.target.value)}
       onBlur={() => {
         const next = typed?.trim()
-        setTyped(undefined)
 
-        if (next !== undefined && next !== value) {
-          save({ value: next })
+        if (next === undefined || next === value) {
+          setTyped(undefined)
+
+          return
         }
+
+        void save({ value: next }).then(() => {
+          setTyped(current => current?.trim() === next ? undefined : current)
+        })
       }}
     />
   )
@@ -76,37 +87,36 @@ export function ReviewerSetting({
   notify,
 }: {
   project: string
-  configuration: Ready
+  configuration: ReadConfiguration
   field: ConfigurationField
   command: Command
   disabled: boolean
-  saved({ configuration }: { configuration: Ready }): void
+  saved({ configuration }: { configuration: ReadConfiguration }): void
   notify({ text }: { text: string }): void
 }) {
   const [
     query,
     setQuery,
   ] = useState('')
-  const [
-    saving,
-    setSaving,
-  ] = useState(false)
-  const file = configuration.files.find(({ scope }) => scope === 'person')
+  const newest = useRef(configuration)
+  useLayoutEffect(
+    () => {
+      newest.current = configuration
+    },
+    [configuration],
+  )
+  const saves = useRef(Promise.resolve())
+  const file = personFile({ configuration })
   const document = recordOf({ value: file?.value })
   const names = namesOf({ value: document.reviewer })
   const models = recordOf({ value: document.reviewerModels })
-  const locked = disabled || saving || Boolean(file?.errors.length)
+  const locked = disabled || Boolean(file?.errors.length)
 
-  const save = async ({ change }: { change: ConfigurationDocument }) => {
-    setSaving(true)
+  const write = async ({ change }: { change: ChangeDocument }) => {
+    const current = personFile({ configuration: newest.current })
 
     try {
-      const next = withoutEmpty({
-        document: {
-          ...document,
-          ...change,
-        },
-      })
+      const next = withoutEmpty({ document: change({ document: recordOf({ value: current?.value }) }) })
       const answer = await command({
         name: 'deslop-configuration',
         args: [
@@ -114,16 +124,28 @@ export function ReviewerSetting({
           project,
           'person',
           JSON.stringify(next),
-          file?.sha256 ?? 'none',
+          current?.sha256 ?? 'none',
         ],
       })
-      saved({ configuration: answer.configuration as Ready })
+      newest.current = answer.configuration as ReadConfiguration
+      saved({ configuration: newest.current })
     } catch (error) {
       notify({ text: (error as Error).message })
-    } finally {
-      setSaving(false)
     }
   }
+
+  const save = ({ change }: { change: ChangeDocument }) => {
+    saves.current = saves.current.then(() => write({ change }))
+
+    return saves.current
+  }
+
+  const changeNames = ({ next }: { next({ names }: { names: string[] }): string[] }) => save({
+    change: ({ document: current }) => ({
+      ...current,
+      reviewer: reviewerOf({ names: next({ names: namesOf({ value: current.reviewer }) }) }),
+    }),
+  })
 
   const saveModel = ({
     name,
@@ -134,21 +156,27 @@ export function ReviewerSetting({
     part: string
     value: string
   }) => save({
-    change: {
-      reviewerModels: {
-        ...models,
-        [name]: withoutEmpty({
-          document: {
-            ...recordOf({ value: models[name] }),
-            [part]: value || undefined,
-          },
-        }),
-      },
+    change: ({ document: current }) => {
+      const currentModels = recordOf({ value: current.reviewerModels })
+
+      return {
+        ...current,
+        reviewerModels: {
+          ...currentModels,
+          [name]: withoutEmpty({
+            document: {
+              ...recordOf({ value: currentModels[name] }),
+              [part]: value || undefined,
+            },
+          }),
+        },
+      }
     },
   })
 
   return (
     <SettingRow icon="model" label={field.title ?? 'Reviewer'} description={field.description ?? ''}>
+      <Mistakes errors={file?.errors ?? []} />
       <ol aria-label="Reviewers" className="m-0 flex list-none flex-col gap-1.5 p-0 max-phone:gap-3.5">
         {names.map(name => (
           <li key={name} className="grid grid-cols-reviewer items-center gap-1.5 max-phone:grid-cols-reviewer-phone">
@@ -159,7 +187,7 @@ export function ReviewerSetting({
                 label={`${part === 'model' ? 'Model' : 'Effort'} of ${name}`}
                 value={String(recordOf({ value: models[name] })[part] ?? '')}
                 disabled={locked}
-                save={({ value }) => void saveModel({
+                save={({ value }) => saveModel({
                   name,
                   part,
                   value,
@@ -172,8 +200,8 @@ export function ReviewerSetting({
               size="small"
               label={`Remove ${name}`}
               disabled={locked}
-              onClick={() => void save({
-                change: { reviewer: reviewerOf({ names: names.filter(kept => kept !== name) }) },
+              onClick={() => void changeNames({
+                next: ({ names: current }) => current.filter(kept => kept !== name),
               })}
             />
           </li>
@@ -193,15 +221,11 @@ export function ReviewerSetting({
           empty="No other reviewer."
           disabled={locked}
           change={({ query: next }) => setQuery(next)}
-          add={({ key }) => void save({
-            change: {
-              reviewer: reviewerOf({
-                names: [
-                  ...names,
-                  key,
-                ],
-              }),
-            },
+          add={({ key }) => void changeNames({
+            next: ({ names: current }) => [
+              ...current,
+              key,
+            ],
           })}
         />
         <span className="text-muted">{names.length ? 'The next one takes over when the first cannot run.' : 'The agent that starts deslop reviews.'}</span>

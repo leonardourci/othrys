@@ -210,6 +210,17 @@ export function receiveValue({
   }
 }
 
+export const updateValue = <T>({
+  key,
+  update,
+}: {
+  key: string
+  update({ value }: { value?: T }): T
+}): void => receiveValue({
+  key,
+  value: update({ value: entryFor({ key }).list.value as T | undefined }),
+})
+
 export const useReceivedValue = <T>({ key }: { key: string }): T | undefined =>
   useList<T>({ entry: entryFor({ key }) }).value
 

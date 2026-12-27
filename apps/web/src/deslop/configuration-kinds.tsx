@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   DndContext,
   KeyboardSensor,
@@ -41,6 +41,7 @@ function whatRuns({ kind }: { kind: Kind }): string {
 function KindBody({
   kind,
   fields,
+  required,
   commands,
   pointer,
   errors,
@@ -50,6 +51,7 @@ function KindBody({
 }: {
   kind: Kind
   fields: Record<string, ConfigurationField>
+  required: string[]
   commands: string[]
   pointer: string
   errors: ConfigurationError[]
@@ -95,7 +97,7 @@ function KindBody({
                   disabled={disabled}
                   change={({ names }) => set({
                     name,
-                    value: names,
+                    value: names.length || required.includes(name) ? names : undefined,
                   })}
                 />
               ) : (
@@ -230,7 +232,38 @@ export function KindsField({
     open,
     setOpen,
   ] = useState<number>()
+  const [
+    moving,
+    setMoving,
+  ] = useState(false)
   const list = useRef<HTMLOListElement>(null)
+  useEffect(
+    () => {
+      if (!moving) {
+        return
+      }
+
+      // KEEP: the window closes on an Escape that nobody took, and this one only puts the kind back.
+      const keepWindow = (event: KeyboardEvent) => {
+        if (event.key === 'Escape') {
+          event.preventDefault()
+        }
+      }
+
+      window.addEventListener(
+        'keydown',
+        keepWindow,
+        true,
+      )
+
+      return () => window.removeEventListener(
+        'keydown',
+        keepWindow,
+        true,
+      )
+    },
+    [moving],
+  )
   const sensors = useSensors(
     useSensor(
       PointerSensor,
@@ -252,6 +285,8 @@ export function KindsField({
     active,
     over,
   }: DragEndEvent) => {
+    setMoving(false)
+
     if (over && over.id !== active.id) {
       const to = ids.indexOf(String(over.id))
       setOpen(undefined)
@@ -291,6 +326,8 @@ export function KindsField({
         sensors={sensors}
         collisionDetection={closestCenter}
         accessibility={{ restoreFocus: false }}
+        onDragStart={() => setMoving(true)}
+        onDragCancel={() => setMoving(false)}
         onDragEnd={dropped}
       >
         <SortableContext items={ids} strategy={verticalListSortingStrategy}>
@@ -304,6 +341,7 @@ export function KindsField({
                 id={ids[index]!}
                 kind={kind}
                 fields={field.items?.properties ?? {}}
+                required={field.items?.required ?? []}
                 commands={commands}
                 pointer={`/kinds/${index}`}
                 errors={errors}
