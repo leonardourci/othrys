@@ -2,7 +2,6 @@
 // Holds: scoped memory text at startup, changed lines on later inputs, and worker memory delivery.
 import { loadTitan } from '#store/store.ts'
 import { memoryContextParts } from '#memory/context.ts'
-import { createWorkerMemoryContext, workerMemoryContext } from '#memory/worker-context.ts'
 import { memoryFilePath } from '../setup/memory-path.ts'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -755,90 +754,5 @@ test(
     })
     expect(changed).toContain(`Memory file ${memoryFile({ file: 'projects/budget-app.md' })} changed outside the supplied excerpt`)
     expect(changed).not.toContain('Updated project entry')
-  },
-)
-
-test(
-  'a worker offers an abandoned memory delta again until its native transcript records delivery',
-  async () => {
-    const titan = await othrys.titan()
-    const project = titan.folder({ name: 'memory-unanswered' })
-    await titan.owner({
-      args: [
-        'project',
-        'add',
-        project,
-      ],
-    })
-    await titan.owner({
-      args: [
-        'task',
-        'create',
-        '--key',
-        'memory-unanswered',
-        '--title',
-        'Memory delivery recovery',
-        '--project',
-        project,
-        '--no-start',
-      ],
-    })
-    const task = await titan.task({ key: 'memory-unanswered' })
-    const file = 'projects/memory-unanswered.md'
-    writeMemory({
-      file,
-      text: 'Project badge is dusk-crane-83.',
-    })
-    const full = workerMemoryContext({
-      titanId: titan.id,
-      task: task.id,
-    })
-    const transcript = join(
-      project,
-      'synthetic-session.jsonl',
-    )
-    const record = ({ text }: { text: string }) => JSON.stringify({
-      type: 'response_item',
-      payload: {
-        type: 'message',
-        role: 'user',
-        content: [
-          {
-            type: 'input_text',
-            text,
-          },
-        ],
-      },
-    }) + '\n'
-    writeFileSync(
-      transcript,
-      record({ text: full }),
-    )
-    const context = createWorkerMemoryContext({
-      titanId: titan.id,
-      task: task.id,
-      prompt: full,
-      agent: {
-        provider: 'codex',
-        sessionId: 'synthetic',
-        cwd: project,
-        transcriptPath: transcript,
-      },
-    })
-    writeMemory({
-      file,
-      text: 'Project badge is green-robin-42.',
-    })
-    const abandoned = await context({})
-    expect(abandoned).toContain('Removed: Project badge is dusk-crane-83.')
-    expect(abandoned).toContain('Added: Project badge is green-robin-42.')
-    const replayed = await context({})
-    expect(replayed).toBe(abandoned)
-    writeFileSync(
-      transcript,
-      record({ text: full }) + record({ text: replayed }),
-    )
-    const unchanged = await context({})
-    expect(unchanged).not.toContain('Project badge is')
   },
 )

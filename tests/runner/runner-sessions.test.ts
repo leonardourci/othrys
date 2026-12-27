@@ -427,11 +427,8 @@ test(
     })
     expect(await context({ snapshot: true })).toBe('Full memory A')
     reply = 'Changed line B'
-    expect(await context({})).toBe('Changed line B')
-    expect(requested).toEqual([
-      true,
-      undefined,
-    ])
+    expect(await context({})).toBe('')
+    expect(requested).toEqual([true])
     available = false
     expect(await context({ compacted: true })).toBe('Full memory A')
     expect(await context({})).toBe('')
@@ -440,10 +437,10 @@ test(
     expect(await context({ snapshot: true })).toBe('Full memory A')
     const delayed = Promise.withResolvers<string>()
     reply = delayed.promise
-    const pending = context({})
+    const pending = context({ snapshot: true })
     available = false
     clock.advance({ ms: 20 })
-    expect(await pending).toBe('')
+    expect(await pending).toBe('Full memory A')
     delayed.resolve('Undelivered line C')
     await delayed.promise
     expect(await context({ compacted: true })).toBe('Full memory A')

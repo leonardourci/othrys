@@ -208,7 +208,6 @@ export const createWorkerMemoryContext = ({
   agent?: AgentRef
   prompt?: string
 }) => createDigestContext({
-  recoverEachInput: true,
   agent: () => {
     const owner = nativeHome().files.locateTask({ task })?.titan ?? titanId
 

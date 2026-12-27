@@ -81,10 +81,12 @@ export function cachedSessionContext({
     compacted?: boolean
     snapshot?: boolean
   }): Promise<string> => {
-    const full = snapshot || compacted
+    if (!snapshot && !compacted) {
+      return ''
+    }
 
     if (!available()) {
-      return full ? cached : ''
+      return cached
     }
 
     let timer: ReturnType<typeof setInterval> | undefined
@@ -92,7 +94,7 @@ export function cachedSessionContext({
       timer = setInterval(
         () => {
           if (!available()) {
-            resolve(full ? cached : '')
+            resolve(cached)
           }
         },
         CONTEXT_AVAILABILITY_POLL_MS,
@@ -104,7 +106,7 @@ export function cachedSessionContext({
       text = await Promise.race([
         context({
           compacted,
-          snapshot: full,
+          snapshot: true,
         }),
         detached,
       ])
@@ -112,11 +114,11 @@ export function cachedSessionContext({
       clearInterval(timer)
     }
 
-    if (full && text) {
+    if (text) {
       cached = text
     }
 
-    return full ? cached : text
+    return cached
   }
 }
 
