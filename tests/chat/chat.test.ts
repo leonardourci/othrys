@@ -3478,14 +3478,15 @@ test.each([
       compactTo: 500,
     })
     const answers = session.answered
-    const previousCompactions = new Set(queue({ titanId: titan.id })?.compactOperations
-      .map(operation => operation.id))
+    const savedCompactions = () =>
+      loadTitan({ titanId: titan.id }).state.cards.$titan?.compaction?.operations ?? []
+    const previousCompactions = new Set(savedCompactions().map(operation => operation.id))
     await titan.chat({ text: 'Compact task context' })
     await until({
       what: 'the compacted turn to finish',
       check: () => {
         const current = queue({ titanId: titan.id })
-        const completed = current?.compactOperations.some(operation =>
+        const completed = savedCompactions().some(operation =>
           !previousCompactions.has(operation.id) && operation.state === 'done')
 
         return session.answered > answers && completed && !current?.working
