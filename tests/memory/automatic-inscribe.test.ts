@@ -413,14 +413,14 @@ test(
         },
       })
     } catch (error) {
-      const state = stateOf({ titan })
-      const chat = othrys.home().scopes[titan.id]?.queue?.chat
       const health = await titan.owner({
         args: [
           'debug',
           'health',
         ],
       })
+      const state = stateOf({ titan })
+      const chat = othrys.home().scopes[titan.id]?.queue?.chat
       const file = join(
         titanDir({ titanId: titan.id }),
         'automatic-inscribe.json',
