@@ -17,6 +17,8 @@ import { contextNoteBlock, turnNotes, contextReportStatus, isUpdate, type Contex
 import { agentLastUsed, agentSettings, choosesFirstAgent, sameAgent, titanCandidate, runsDifferently, startsFromSummary, withAccount } from './agent-choice.ts'
 import { compactionContext } from '#chat/history.ts'
 import { heldInscribeCompact, INSCRIBE_ASK, inscribeAskId, inscribeCompactCommand, inscribeOutcome } from '#memory/inscribe-compact.ts'
+import { ownerInputWaiting } from '#memory/automatic-inscribe.ts'
+import { automaticInscribeInput } from '#memory/names.ts'
 import { failTitanInput, untakenByTitan } from '#messages/received.ts'
 import { titanConfig } from './config.ts'
 import { titanDigest } from './digest.ts'
@@ -452,6 +454,8 @@ export function createTitanTurns({
     resumeSummary,
     wake = false,
   }) => {
+    const automatic = actor === 'othrys' && automaticInscribeInput({ id })
+
     if (!mayRun({
       state: loadTitan({ titanId }).state,
       account: null,
@@ -508,6 +512,13 @@ export function createTitanTurns({
 
     if (loadTitan({ titanId }).state.titanMessages?.find(message => message.id === id)?.stopped) {
       return { state: 'cancelled' }
+    }
+
+    if (automatic && (titanBusy() || queuedTitan.size > 0
+      || ownerInputWaiting({ state: loadTitan({ titanId }).state }))) {
+      messageQueue.releaseSoon()
+
+      return { state: 'queued' }
     }
 
     if (ownerActor({ actor }) && !release && waitsForInscribe({
@@ -701,6 +712,12 @@ export function createTitanTurns({
         id: titanId,
       })
 
+      if (automatic && ownerInputWaiting({ state })) {
+        messageQueue.releaseSoon()
+
+        return { state: 'queued' }
+      }
+
       if (deliveryId in state.eventIds) {
         return { state: 'queued' }
       }
@@ -746,6 +763,16 @@ export function createTitanTurns({
       } else if (used?.harness === chosenAgent.harness && used.account !== chosenAgent.account) {
         requestedAgent.model = chosenAgent.model ?? used.model
         requestedAgent.effort = chosenAgent.effort ?? used.effort
+      }
+
+      const automaticYields = automatic && ownerInputWaiting({
+        state: loadTitan({ titanId }).state,
+      })
+
+      if (automaticYields) {
+        messageQueue.releaseSoon()
+
+        return { state: 'queued' }
       }
 
       await write({
