@@ -1,13 +1,14 @@
-// Runs for: apps/server/accounts, apps/server/agents, apps/server/messages, apps/server/workers
-import { globSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+// Runs for: apps/server/accounts, apps/server/agents, apps/server/memory, apps/server/messages, apps/server/titan, apps/server/workers
+import { globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { askHost } from '#app/server-state.ts'
 import { loadTitan } from '#store/store.ts'
 import { transcriptPath } from '#agents/claude.ts'
 import { editSettings, limitAccounts, savedSettings } from '../setup/settings-file.ts'
 import { startOthrys, until, type AgentSession, type Othrys, type Titan } from '../setup/othrys.ts'
+import { memoryFilePath } from '../setup/memory-path.ts'
 
 let othrys: Othrys
 
@@ -313,6 +314,8 @@ test.each([
   async ({ role }) => {
     const titan = await othrys.titan()
     let worker: AgentSession
+    const titanFact = 'Pi Titan color is amber-cormorant-44.'
+    const polisFact = 'Pi polis badge is silver-fir-18.'
 
     if (role === 'worker') {
       ({ worker } = await titan.startTask({
@@ -320,6 +323,40 @@ test.each([
         harness: 'pi',
       }))
     } else {
+      const polis = `pi-compact-${titan.id}`
+      await titan.owner({
+        args: [
+          'titan',
+          'set',
+          '--polis',
+          polis,
+        ],
+      })
+
+      for (const {
+        file,
+        text,
+      } of [
+          {
+            file: `titans/${titan.id}.md`,
+            text: titanFact,
+          },
+          {
+            file: `poleis/${polis}.md`,
+            text: polisFact,
+          },
+        ]) {
+        const path = memoryFilePath({ file })
+        mkdirSync(
+          dirname(path),
+          { recursive: true },
+        )
+        writeFileSync(
+          path,
+          text,
+        )
+      }
+
       const page = await titan.page()
 
       try {
@@ -385,6 +422,26 @@ test.each([
       check: () => card().compaction?.operations.filter(operation => operation.trigger === 'manual'
         && operation.state === 'done').length === 1,
     })
+
+    if (role === 'Titan') {
+      expect(worker.contexts?.at(-1)).toContain(titanFact)
+      expect(worker.contexts?.at(-1)).toContain(polisFact)
+      const page = await titan.page()
+
+      try {
+        const visible = await page.send({
+          name: 'thread',
+          args: ['$titan'],
+        }) as {
+          thread: { entries: unknown[] }
+        }
+        expect(JSON.stringify(visible.thread.entries)).not.toContain(titanFact)
+        expect(JSON.stringify(visible.thread.entries)).not.toContain(polisFact)
+      } finally {
+        page.close()
+      }
+    }
+
     await until({
       what: 'the compact command has an accepted receipt',
       check: () => role === 'Titan'
@@ -519,9 +576,10 @@ test(
       ],
     })
     await until({
-      what: 'Stop cancels the native compaction and unread owner message',
+      what: 'Stop cancels the native compaction and clears the unread owner message',
       check: () => card().compaction?.operations.some(operation => operation.state === 'cancelled')
-        && card().replies?.find(reply => reply.id === stopped.reply.reply)?.state === 'failed',
+        && card().replies?.find(reply => reply.id === stopped.reply.reply)?.state === 'failed'
+        && card().compaction?.inputs.length === 0,
     })
     expect(card().replies?.find(reply => reply.id === stopped.reply.reply)?.detail).toMatch(/stop/i)
     expect(worker.received.some(text => text.includes('This held message must stop'))).toBe(false)

@@ -1,6 +1,7 @@
 import { basename } from 'node:path'
 import { readSettings } from '#settings/store.ts'
 import { commandSessions } from './agent-command.ts'
+import { acpModels, acpSessions } from './acp.ts'
 import type { CommandAgent, Provider } from './provider.ts'
 
 export function commandAgentOf({ env }: { env: NodeJS.ProcessEnv }): CommandAgent {
@@ -16,8 +17,24 @@ export function commandAgentOf({ env }: { env: NodeJS.ProcessEnv }): CommandAgen
 
 export function commandProvider({ stopGrace }: { stopGrace?: number } = {}): Provider {
   return {
-    async models({ env }) {
-      return commandAgentOf({ env }).models.map(value => ({
+    asksOthrys({ env }) {
+      return commandAgentOf({ env }).transport === 'acp'
+    },
+    async models({
+      cwd,
+      env,
+    }) {
+      const commandAgent = commandAgentOf({ env })
+
+      if (commandAgent.transport === 'acp') {
+        return acpModels({
+          cwd,
+          env,
+          commandAgent,
+        })
+      }
+
+      return commandAgent.models.map(value => ({
         value,
         label: value,
       }))
@@ -25,6 +42,17 @@ export function commandProvider({ stopGrace }: { stopGrace?: number } = {}): Pro
     async defaults({ models }) {
       return models
     },
-    ...commandSessions({ stopGrace }),
+    ...configuredSessions({ stopGrace }),
+  }
+}
+
+export function configuredSessions({ stopGrace }: { stopGrace?: number } = {}): Pick<Provider, 'open'> {
+  const command = commandSessions({ stopGrace })
+  const acp = acpSessions({ stopGrace })
+
+  return {
+    open({ ...options }) {
+      return (options.commandAgent?.transport === 'acp' ? acp : command).open(options)
+    },
   }
 }

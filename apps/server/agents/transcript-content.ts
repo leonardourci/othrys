@@ -15,6 +15,7 @@ const UNNAMED_TOOL = 'tool'
 
 export function injectedDigest({ text }: { text: string }): string | undefined {
   return /^\s*(<(othrys-digest)\b[^>]*>[\s\S]*?<\/\2>)/.exec(text)?.[1]
+    ?? /(<othrys-memory\b[^>]*>[\s\S]*?<\/othrys-memory>)/.exec(text)?.[1]
 }
 
 export const transcriptString = ({ value }: { value: unknown }): string | undefined =>

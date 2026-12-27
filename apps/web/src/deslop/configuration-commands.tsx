@@ -13,7 +13,7 @@ export const recordOf = ({ value }: { value: unknown }) =>
 export const kindsOf = ({ document }: { document: ConfigurationDocument }) =>
   Array.isArray(document.kinds) ? document.kinds.map(value => recordOf({ value })) : []
 
-const pointerPart = ({ name }: { name: string }) => name.replaceAll(
+export const pointerPart = ({ name }: { name: string }) => name.replaceAll(
   '~',
   '~0',
 ).replaceAll(
