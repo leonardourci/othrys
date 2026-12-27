@@ -72,6 +72,7 @@ import { createHostRecovery } from './host-recovery.ts'
 import { createLiveSessions, type LiveSessionScope } from '#workers/live-sessions.ts'
 import { abortTitanTasks, registerTaskHost, taskChildren, taskToolCleanup, taskUsages, trackedTaskTools, type TaskSessionOwner, type ToolApplication } from '#workers/task-runtime.ts'
 import { createCardInputs } from '#workers/card-input.ts'
+import { stoppedOnRequest } from '#workers/activity.ts'
 import { isStarting, stopStart } from '#workers/running-starts.ts'
 import { createLiveSettings } from '#agents/live-settings.ts'
 import { createTitanTurns } from '#titan/turns.ts'
@@ -1502,7 +1503,7 @@ export function createHost({
       return { stopped: card.id }
     }
 
-    // Steering that was not the owner's stays pending and rings again with the next delivery.
+    // Steering that was not the owner's stays pending and rings with the next message.
     for (const id of clearedSteering) {
       entry.steering.delete(id)
     }
@@ -2026,7 +2027,8 @@ export function createHost({
         )
 
         if (!previous || previous === assignment || !liveTask({ card })
-          || card.id === TITAN_CARD || card.agent?.host !== 'othrys' || steeringHeld({ card }) || !mayRun({
+          || card.id === TITAN_CARD || card.agent?.host !== 'othrys' || steeringHeld({ card })
+          || stoppedOnRequest({ card }) || !mayRun({
           state,
           card,
         })) {

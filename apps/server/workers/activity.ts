@@ -38,6 +38,10 @@ export function stopCause({
 export const wasInterrupted = ({ card }: { card?: Pick<Card, 'activity' | 'sessionActivity'> }) =>
   (card?.sessionActivity ?? card?.activity) === 'interrupted'
 
+// KEEP: Othrys starts such a worker with nothing by itself; the next message or a Start does.
+export const stoppedOnRequest = ({ card }: { card: Pick<Card, 'activity' | 'sessionActivity' | 'stopCause'> }) =>
+  wasInterrupted({ card }) && (card.stopCause === 'owner' || card.stopCause === 'titan')
+
 type Sessions = Record<string, AgentSession>
 
 const parentsWithWorkingChildBySessions = new WeakMap<Sessions, ReadonlySet<string>>()
