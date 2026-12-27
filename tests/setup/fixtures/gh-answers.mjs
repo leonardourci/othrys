@@ -599,8 +599,7 @@ if (args[0] === 'api') {
   } else if (route?.includes('/check-runs')) {
     payload({ value: { check_runs: evidence.checkRuns ?? [] } })
   } else if (route?.includes('/statuses')) {
-    const sha = route.split('/').at(-1)
-      .split('?')[0]
+    const sha = route.split('/').at(-2)
     const folder = join(
       root,
       repo,
