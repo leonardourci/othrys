@@ -11,7 +11,7 @@ try {
     console.log(`removed the old folders of ${removeOldLayout({ home })} tasks`)
   } else {
     for (const file of backUpOldFormat({ home })?.skipped ?? []) {
-      console.warn(`not in the backup, because it cannot be read: ${file}`)
+      console.warn(`not in the backup: ${file}`)
     }
 
     const manifest = copyIntoNewLayout({ home })

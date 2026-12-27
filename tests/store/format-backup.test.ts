@@ -97,8 +97,7 @@ const logged = async ({
     .map(line => JSON.parse(line))
 }
 
-// CI keeps the test homes, so what a test makes unreadable is readable again when it ends.
-const makeUnreadable = ({ path }: { path: string }) => {
+const makeUnreadableUntilTestEnds = ({ path }: { path: string }) => {
   chmodSync(
     path,
     0,
@@ -341,7 +340,7 @@ test(
           'secret',
           'other-secret',
         ]) {
-          makeUnreadable({
+          makeUnreadableUntilTestEnds({
             path: join(
               home,
               agent,
@@ -451,7 +450,7 @@ test(
       path: 'memory/secret.md',
       text: 'cannot be read',
     })
-    makeUnreadable({
+    makeUnreadableUntilTestEnds({
       path: join(
         elsewhere,
         'memory/secret.md',
