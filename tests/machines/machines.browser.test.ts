@@ -778,15 +778,46 @@ test(
   },
 )
 
-test(
-  'the last chart stays, pale, until the readings of a time never read before are there',
-  async () => {
+test.each([
+  {
+    phone: false,
+    scheme: 'light',
+  },
+  {
+    phone: false,
+    scheme: 'dark',
+  },
+  {
+    phone: true,
+    scheme: 'light',
+  },
+  {
+    phone: true,
+    scheme: 'dark',
+  },
+] as const)(
+  'the last chart stays, pale ($phone $scheme)',
+  async ({
+    phone,
+    scheme,
+  }) => {
+    vi.stubEnv(
+      'OTHRYS_PROOF_SCHEME',
+      scheme,
+    )
+    onTestFinished(() => vi.unstubAllEnvs())
     const here = await fakeVitals({ history: 'filled' })
     const release = here.holdHistory({
       longerThanMs: 60 * MINUTE_MS,
       points: CHART_POINTS.page,
     })
-    const { usage } = await openMachines({ here })
+    const {
+      usage,
+      page,
+    } = await openMachines({
+      here,
+      phone,
+    })
     await openMachine({ usage })
     const charts = usage.locator('.machine-charts')
     await charts.waitFor()
@@ -794,21 +825,38 @@ test(
     const line = () => usage.locator('.machine-line').first()
       .getAttribute('d')
     const hour = await line()
+    const prefix = `${process.env.OTHRYS_PROOF_MEDIA}/${process.env.OTHRYS_PROOF_VARIANT}-${phone ? 'phone' : 'computer'}-${scheme}`
+    await page.screenshot({ path: `${prefix}-hour.png` })
     await chooseTime({
       usage,
       name: 'Day',
     })
     await until({
-      what: 'the pale chart',
-      check: async () => await opacity() < 1,
+      what: 'Day selected',
+      check: async () => await chosenTime({ usage }) === 'Day',
     })
-    expect(await line()).toBe(hour)
+    await nextFrames({
+      page,
+      count: 2,
+    })
+    const kept = await charts.count() > 0
 
+    if (kept) {
+      await until({
+        what: 'the pale chart',
+        check: async () => await opacity() < 1,
+      })
+      expect(await line()).toBe(hour)
+    }
+
+    await page.screenshot({ path: `${prefix}-pending.png` })
     release()
     await until({
       what: 'the chart of the day',
       check: async () => await opacity() === 1 && await line() !== hour,
     })
+    await page.screenshot({ path: `${prefix}-loaded.png` })
+    expect(kept).toBe(true)
   },
 )
 
