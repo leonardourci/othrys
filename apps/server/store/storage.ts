@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
-import { chmodSync, closeSync, fchmodSync, lstatSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, statSync, writeSync } from 'node:fs'
+import { chmodSync, closeSync, existsSync, fchmodSync, lstatSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, statSync, writeSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { flushFile } from './flush.ts'
 import { othrysHome } from './paths.ts'
@@ -15,17 +15,25 @@ export function privateDir({
   dir: string
   durable?: boolean
 }): void {
-  const firstCreated = mkdirSync(
+  // KEEP: The folders above the home are the person's, so a missing one gets their usual mode.
+  const createdAbove = existsSync(dir) ? undefined : mkdirSync(
+    dirname(othrysHome()),
+    { recursive: true },
+  )
+  const created = mkdirSync(
     dir,
     {
       recursive: true,
       mode: 0o700,
     },
   )
+  const firstCreated = createdAbove ?? created
+  const folder = lstatSync(dir)
 
   // On Linux, chmod notifies watchers of the parent folder even when the mode is unchanged.
   // The server's Titans-folder watcher retries Titans that failed to load, which calls this again.
-  if ((statSync(dir).mode & 0o777) !== 0o700) {
+  // KEEP: A link leads to a folder of the person, such as documents kept elsewhere; its mode stays.
+  if (folder.isDirectory() && (folder.mode & 0o777) !== 0o700) {
     chmodSync(
       dir,
       0o700,
