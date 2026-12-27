@@ -1,6 +1,6 @@
 // Runs for: apps/server/accounts, apps/server/titan
 import { beforeAll, expect, test } from 'vitest'
-import { restartWithOnly, SIGNED_IN, SIGNED_OUT } from '../setup/agent-programs.ts'
+import { restartUnsavedHomeWithOnly, SIGNED_IN, SIGNED_OUT } from '../setup/agent-programs.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 
 let othrys: Othrys
@@ -21,7 +21,7 @@ const document = async ({ titan }: { titan: Awaited<ReturnType<Othrys['titan']>>
 test(
   'on a computer with only Codex, a new installation answers the first message with Codex',
   async () => {
-    await restartWithOnly({
+    await restartUnsavedHomeWithOnly({
       othrys,
       agents: { codex: SIGNED_IN.codex },
     })
@@ -41,7 +41,7 @@ test(
   async () => {
     const firstAgent = async ({ titan }: { titan: Awaited<ReturnType<Othrys['titan']>> }) =>
       (await document({ titan })).default[0]?.harness
-    await restartWithOnly({
+    await restartUnsavedHomeWithOnly({
       othrys,
       agents: {
         claude: SIGNED_OUT.claude,
@@ -58,7 +58,7 @@ test(
 
     expect(session.provider).toBe('codex')
 
-    await restartWithOnly({
+    await restartUnsavedHomeWithOnly({
       othrys,
       agents: SIGNED_IN,
     })

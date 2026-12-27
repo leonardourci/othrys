@@ -19,7 +19,6 @@ export function startsFromSummary({ state }: { state: TitanState }): boolean {
 }
 
 // The agent that receives Titan's messages: Titan's chosen agent, its dispatch rule, the default rule, the harness Titan runs on now, then Claude.
-// Until the owner saves a choice, the default is the agent this Titan already works with.
 export function titanCandidate({
   state,
   dispatch,

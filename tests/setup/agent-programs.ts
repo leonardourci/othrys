@@ -20,8 +20,7 @@ const LOGIN_FOLDERS = {
   codex: 'CODEX_HOME',
 }
 
-// Restarts Othrys on a computer that has only these agent programs, in a home whose owner never saved accounts or models.
-export async function restartWithOnly({
+export async function restartUnsavedHomeWithOnly({
   othrys,
   agents,
 }: {

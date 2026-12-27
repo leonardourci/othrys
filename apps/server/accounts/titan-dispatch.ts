@@ -97,7 +97,6 @@ export function polisDispatch({
   }
 }
 
-// The default models, with the harness a Titan already runs on first until the owner saves a choice.
 export function defaultsOf({
   dispatch,
   running,

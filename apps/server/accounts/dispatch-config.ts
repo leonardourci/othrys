@@ -11,7 +11,7 @@ import type { Meta } from '#cli/command-meta.ts'
 import { withRegistryLock } from '#store/storage.ts'
 import { agentAccounts, readSettingsFile, settingsPath, updateSettingsFile } from '#settings/file.ts'
 import { hasNativeAccounts } from './account-choice.ts'
-import { agentsHere, installedAgents } from './agents-here.ts'
+import { agentsUsableFirst, installedAgents } from './agents-here.ts'
 import { candidateIssues, checkDispatch, fallbackAccount, HARNESSES, type DispatchDocument } from './dispatch-check.ts'
 import type { LevelName } from './levels.ts'
 
@@ -206,13 +206,14 @@ function checked({ document }: { document: unknown }): DispatchDocument {
 
 function documentOfThisComputer(): DispatchDocument {
   const template = templateDocument()
-  const order = agentsHere()
+  const order = agentsUsableFirst()
   const installed = installedAgents()
-  // A login folder without its program belongs to an agent that was used here, so its Titan keeps its account.
+  const isInstalledOrWasUsed = ({ account }: { account: Account }) =>
+    installed.includes(account.provider) || existsSync(loginFolder({ account }))
   const known = Object.entries(template.accounts)
     .filter(([
       , account,
-    ]) => installed.includes(account.provider) || existsSync(loginFolder({ account })))
+    ]) => isInstalledOrWasUsed({ account }))
   const accounts = known.length ? Object.fromEntries(known) : template.accounts
   const hasAccount = ({ harness }: Candidate) =>
     Object.values(accounts).some(({ provider }) => provider === harness)

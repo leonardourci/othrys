@@ -2,7 +2,7 @@
 import { beforeAll, expect, test } from 'vitest'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { loadTitan } from '#store/store.ts'
-import { restartWithOnly, SIGNED_IN, SIGNED_OUT } from '../setup/agent-programs.ts'
+import { restartUnsavedHomeWithOnly, SIGNED_IN, SIGNED_OUT } from '../setup/agent-programs.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 
 let othrys: Othrys
@@ -15,7 +15,7 @@ const accountInUse = () => loadTitan({ titanId: 'default' }).state.cards[TITAN_C
 test(
   'a home used for a while without a saved choice keeps its Titan’s conversation and account, whichever agent signs out',
   async () => {
-    await restartWithOnly({
+    await restartUnsavedHomeWithOnly({
       othrys,
       agents: SIGNED_IN,
     })
@@ -41,7 +41,7 @@ test(
           codex: SIGNED_OUT.codex,
         },
       })) {
-      await restartWithOnly({
+      await restartUnsavedHomeWithOnly({
         othrys,
         agents,
       })
