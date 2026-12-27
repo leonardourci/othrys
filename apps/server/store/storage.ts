@@ -1,23 +1,15 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
 import { chmodSync, closeSync, existsSync, fchmodSync, lstatSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, statSync, writeSync } from 'node:fs'
-import { dirname, join, resolve, sep } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { flushFile } from './flush.ts'
 import { othrysHome } from './paths.ts'
 
 export { othrysHome } from './paths.ts'
 
-function makeMissingFoldersAboveHomeWithUsualMode({ dir }: { dir: string }): string | undefined {
-  const home = resolve(othrysHome())
-  const requested = resolve(dir)
-  const inHome = requested === home || requested.startsWith(`${home}${sep}`)
-
-  if (!inHome) {
-    return undefined
-  }
-
+function makeMissingFoldersAboveHomeWithUsualMode(): string | undefined {
   return mkdirSync(
-    dirname(home),
+    dirname(othrysHome()),
     { recursive: true },
   )
 }
@@ -30,9 +22,7 @@ export function privateDir({
   dir: string
   durable?: boolean
 }): void {
-  const createdAbove = existsSync(dir)
-    ? undefined
-    : makeMissingFoldersAboveHomeWithUsualMode({ dir })
+  const createdAbove = existsSync(dir) ? undefined : makeMissingFoldersAboveHomeWithUsualMode()
   const created = mkdirSync(
     dir,
     {
@@ -58,10 +48,6 @@ export function privateDir({
 
     for (let current = resolve(dir); current !== parent; current = dirname(current)) {
       syncDirectory({ dir: current })
-
-      if (dirname(current) === current) {
-        break
-      }
     }
 
     syncDirectory({ dir: parent })
