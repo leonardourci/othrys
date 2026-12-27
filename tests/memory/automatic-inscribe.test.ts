@@ -391,20 +391,52 @@ test(
       ],
     })
     saving.release()
-    await until({
-      what: 'the owner pass and sole compaction to finish after the automatic pass fails',
-      check: () => {
-        const state = stateOf({ titan })
-        const automaticPass = state.historyMilestones?.find(item => item.id === automatic.id)
-        const manualPass = state.historyMilestones?.find(item => item.id === manual.milestone)
-        const operations = compactions({ titan })
-        const passesEnded = automaticPass?.state === 'failed' && manualPass?.state === 'finished'
-        const compactedOnce = operations.length === 1 && operations[0]?.state === 'done'
-        const chat = othrys.home().scopes[titan.id]?.queue?.chat
 
-        return passesEnded && compactedOnce && chat !== undefined && !chat.working && !chat.holding
-      },
-    })
+    try {
+      await until({
+        what: 'the owner pass and sole compaction to finish after the automatic pass fails',
+        check: () => {
+          const state = stateOf({ titan })
+          const automaticPass = state.historyMilestones?.find(item => item.id === automatic.id)
+          const manualPass = state.historyMilestones?.find(item => item.id === manual.milestone)
+          const operations = compactions({ titan })
+          const passesEnded = automaticPass?.state === 'failed' && manualPass?.state === 'finished'
+          const compactedOnce = operations.length === 1 && operations[0]?.state === 'done'
+          const chat = othrys.home().scopes[titan.id]?.queue?.chat
+          const idle = chat !== undefined && !chat.working && !chat.holding
+
+          return passesEnded && compactedOnce && idle
+        },
+      })
+    } catch (error) {
+      const state = stateOf({ titan })
+      const chat = othrys.home().scopes[titan.id]?.queue?.chat
+      const file = join(
+        titanDir({ titanId: titan.id }),
+        'automatic-inscribe.json',
+      )
+
+      throw new Error(
+        JSON.stringify({
+          automatic: state.historyMilestones?.find(item => item.id === automatic.id),
+          manual: state.historyMilestones?.find(item => item.id === manual.milestone),
+          operations: compactions({ titan }),
+          activity: state.cards.$titan?.sessionActivity,
+          queue: chat && {
+            working: chat.working,
+            holding: chat.holding,
+            held: chat.held,
+            compactInputs: chat.compactInputs,
+          },
+          checkpoint: existsSync(file) ? JSON.parse(readFileSync(
+            file,
+            'utf8',
+          )) : undefined,
+        }),
+        { cause: error },
+      )
+    }
+
     const state = stateOf({ titan })
     expect(state.historyMilestones?.find(item => item.id === manual.milestone)?.state).toBe('finished')
     expect(state.titanMessages?.findLast(message => message.text === '/inscribe-compact')?.failure).toBeUndefined()
