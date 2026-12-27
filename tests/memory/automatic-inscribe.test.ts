@@ -23,6 +23,16 @@ const passes = ({ titan }: { titan: Titan }) => stateOf({ titan }).historyMilest
 const compactions = ({ titan }: { titan: Titan }) =>
   stateOf({ titan }).cards.$titan?.compaction?.operations ?? []
 
+const checkpointPath = ({ titan }: { titan: Titan }) => join(
+  titanDir({ titanId: titan.id }),
+  'automatic-inscribe.json',
+)
+
+const savedCheckpoint = ({ titan }: { titan: Titan }) => JSON.parse(readFileSync(
+  checkpointPath({ titan }),
+  'utf8',
+))
+
 const titanHeard = ({ titan }: { titan: Titan }) => othrys.claude.sessions
   .filter(({ env }) => env.OTHRYS_TITAN === titan.id && env.OTHRYS_ACTOR === 'titan')
   .flatMap(session => session.received)
@@ -176,16 +186,10 @@ test(
       titan,
       session,
     })
-    const path = join(
-      titanDir({ titanId: titan.id }),
-      'automatic-inscribe.json',
-    )
+    const path = checkpointPath({ titan })
     await until({
       what: 'the delivered pass to be checkpointed',
-      check: () => JSON.parse(readFileSync(
-        path,
-        'utf8',
-      )).filling.runningSince,
+      check: () => savedCheckpoint({ titan }).filling.runningSince,
     })
     await flushLogs()
     const errors = () => logFiles().flatMap(file => readFileSync(
@@ -539,10 +543,6 @@ test(
       })
       const state = stateOf({ titan })
       const chat = othrys.home().scopes[titan.id]?.queue?.chat
-      const file = join(
-        titanDir({ titanId: titan.id }),
-        'automatic-inscribe.json',
-      )
 
       throw new Error(
         JSON.stringify({
@@ -567,10 +567,7 @@ test(
             held: chat.held,
             compactInputs: chat.compactInputs,
           },
-          checkpoint: existsSync(file) ? JSON.parse(readFileSync(
-            file,
-            'utf8',
-          )) : undefined,
+          checkpoint: existsSync(checkpointPath({ titan })) ? savedCheckpoint({ titan }) : undefined,
         }),
         { cause: error },
       )
@@ -613,10 +610,7 @@ const restartWithFilling = async ({
   id: string
   phase: 'inscribe' | 'compact'
 }) => {
-  const path = join(
-    titanDir({ titanId: titan.id }),
-    'automatic-inscribe.json',
-  )
+  const path = checkpointPath({ titan })
   await until({
     what: 'the checkpoint of the native session',
     check: () => existsSync(path),
@@ -624,10 +618,7 @@ const restartWithFilling = async ({
   await othrys.restart({
     restored: titan,
     whileStopped: () => {
-      const checkpoint = JSON.parse(readFileSync(
-        path,
-        'utf8',
-      ))
+      const checkpoint = savedCheckpoint({ titan })
       writeFileSync(
         path,
         JSON.stringify({
@@ -741,13 +732,7 @@ test(
     })
     await until({
       what: 'the filling to end without its native session',
-      check: () => JSON.parse(readFileSync(
-        join(
-          titanDir({ titanId: titan.id }),
-          'automatic-inscribe.json',
-        ),
-        'utf8',
-      )).filling.phase === 'done',
+      check: () => savedCheckpoint({ titan }).filling.phase === 'done',
     })
     await titan.chat({ text: 'Reopen the session' })
     await idle({ titan })
@@ -1199,13 +1184,7 @@ test(
       what: 'both compactions to fail and the filling to settle before the owner reopens it',
       check: () => compactions({ titan }).length === 2
         && compactions({ titan }).every(operation => operation.state === 'failed')
-        && JSON.parse(readFileSync(
-          join(
-            titanDir({ titanId: titan.id }),
-            'automatic-inscribe.json',
-          ),
-          'utf8',
-        )).filling.phase === 'done',
+        && savedCheckpoint({ titan }).filling.phase === 'done',
     })
     othrys.claude.plan({
       titan: titan.id,
