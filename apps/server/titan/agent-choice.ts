@@ -18,6 +18,31 @@ export function startsFromSummary({ state }: { state: TitanState }): boolean {
   return agent !== undefined && state.titanContext?.previousSession === sessionId({ agent })
 }
 
+export function agentLastUsed({ state }: { state: TitanState }): AgentConfig | undefined {
+  const {
+    agent,
+    settings,
+  } = state.cards[TITAN_CARD] ?? {}
+
+  if (state.titanAgent || !agent) {
+    return state.titanAgent
+  }
+
+  const harness = harnessOf({ provider: agent.provider })
+
+  return {
+    harness,
+    account: agent.account ?? harnessAccount({
+      effective: effectiveDispatch(),
+      harness,
+    }),
+    model: settings?.model,
+    effort: settings?.effort,
+    mode: settings?.mode,
+    fast: settings?.fast === 'true',
+  }
+}
+
 // The agent that receives Titan's messages: Titan's chosen agent, its dispatch rule, the default rule, the harness Titan runs on now, then Claude.
 export function titanCandidate({
   state,
