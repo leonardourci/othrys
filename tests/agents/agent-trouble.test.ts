@@ -36,12 +36,28 @@ const chatOf = async ({ titan }: { titan: Titan }) => {
   const page = await titan.page()
 
   try {
-    const { thread } = await page.send({
+    const answer = await page.send({
       name: 'thread',
       args: [TITAN_CARD],
-    }) as { thread: { conversation: { entries: { text: string }[] } } }
+    }) as {
+      type: string
+      code?: string
+      error?: string
+      thread?: { conversation?: { entries: { text: string }[] } }
+    }
 
-    return thread.conversation.entries.map(({ text }) => text)
+    if (answer.type === 'error' && [
+      'THREAD_CANCELLED',
+      'THREAD_SUPERSEDED',
+    ].includes(answer.code ?? '')) {
+      return []
+    }
+
+    if (!answer.thread?.conversation) {
+      throw new Error(`Conversation read failed: ${answer.code ?? 'missing conversation'} ${answer.error ?? ''}`)
+    }
+
+    return answer.thread.conversation.entries.map(({ text }) => text)
   } finally {
     page.close()
   }
