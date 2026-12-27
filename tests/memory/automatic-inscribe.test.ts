@@ -374,7 +374,11 @@ test(
       })
       await until({
         what: 'the message to be delivered',
-        check: () => stateOf({ titan }).titanMessages?.find(message => message.id === key)?.received,
+        check: () => {
+          const sent = stateOf({ titan }).titanMessages?.find(message => message.id === key)
+
+          return sent?.received
+        },
       })
       await idle({ titan })
     }
