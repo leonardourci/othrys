@@ -13,6 +13,11 @@ const NOT_FOUND = 'Claude Code native binary not found at claude. Please ensure 
 const SIGNED_OUT = 'Not logged in · Please run /login'
 const GET_CLAUDE = 'Claude Code is not installed on this computer. Install it from https://code.claude.com/docs/en/overview'
 
+const REPLACED_READ_CODES = [
+  'THREAD_CANCELLED',
+  'THREAD_SUPERSEDED',
+]
+
 let othrys: Othrys
 
 beforeAll(async () => {
@@ -36,12 +41,27 @@ const chatOf = async ({ titan }: { titan: Titan }) => {
   const page = await titan.page()
 
   try {
-    const { thread } = await page.send({
+    const answer = await page.send({
       name: 'thread',
       args: [TITAN_CARD],
-    }) as { thread: { conversation: { entries: { text: string }[] } } }
+    }) as {
+      type: string
+      code?: string
+      error?: string
+      thread?: { conversation?: { entries: { text: string }[] } }
+    }
 
-    return thread.conversation.entries.map(({ text }) => text)
+    const readWasReplaced = answer.type === 'error' && REPLACED_READ_CODES.includes(answer.code ?? '')
+
+    if (readWasReplaced) {
+      return []
+    }
+
+    if (!answer.thread?.conversation) {
+      throw new Error(`Conversation read failed: ${answer.code ?? 'missing conversation'} ${answer.error ?? ''}`)
+    }
+
+    return answer.thread.conversation.entries.map(({ text }) => text)
   } finally {
     page.close()
   }
