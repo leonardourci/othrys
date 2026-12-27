@@ -1,5 +1,6 @@
 import { log } from '#diagnostics/diagnostics.ts'
 import type { ChildProcess } from 'node:child_process'
+import type { AgentProcess } from './provider.ts'
 import { readFileSync } from 'node:fs'
 import { setTimeout as delay } from 'node:timers/promises'
 import { join } from 'node:path'
@@ -389,7 +390,7 @@ export function trackChildren({
 
       return true
     },
-    spawned({ child }: { child: ChildProcess }) {
+    spawned({ child }: { child: AgentProcess }) {
       const register = async () => {
         const pid = child.pid
 

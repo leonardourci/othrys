@@ -910,6 +910,7 @@ export function codexProvider({
 }: { spawnCodex?: SpawnCodex }): Provider {
   return {
     compact: true,
+    asksOthrys: true,
     async models({
       cwd,
       env,
@@ -1139,7 +1140,6 @@ export function codexProvider({
             // One read of the next message is always open, so a message that arrives mid-turn joins the running turn.
             let incoming = messages.next()
             let inputDone = false
-            const carriedContext = new Map<string, string>()
             const turnInput = ({
               text,
               message,
@@ -1208,23 +1208,16 @@ export function codexProvider({
                 compacted = rpc.compacted()
               }
 
-              const previousContext = carriedContext.get(message.id)
-              carriedContext.delete(message.id)
-              let currentContext: string | undefined
+              let { context } = message
 
-              if (contextSource) {
-                currentContext = await contextSource.ask({
+              if (contextSource && (compacted || context === undefined)) {
+                context = await contextSource.ask({
                   kind: 'context',
                   compacted,
                 })
               }
 
-              const text = [
-                compacted ? undefined : previousContext,
-                currentContext,
-                said,
-              ]
-                .filter(part => part !== undefined).join('\n\n')
+              const text = context ? `${context}\n\n${said}` : said
 
               if (manualCompact && said.trim() !== '/compact') {
                 yield 'working'
@@ -1438,8 +1431,7 @@ export function codexProvider({
                     continue
                   }
 
-                  const rendered = main?.answers({ kind: 'context' }) ? await main.ask({ kind: 'context' }) : undefined
-                  const text = rendered ? `${rendered}\n\n${message.text}` : message.text
+                  const text = message.context ? `${message.context}\n\n${message.text}` : message.text
 
                   try {
                     await rpc.request({
@@ -1491,13 +1483,6 @@ export function codexProvider({
                       correlationId: message.id,
                       error,
                     })
-
-                    if (rendered) {
-                      carriedContext.set(
-                        message.id,
-                        rendered,
-                      )
-                    }
 
                     carried.push(message)
                     emit({
@@ -1624,6 +1609,7 @@ export function codexProvider({
                       inputId: message.id,
                       phase: 'refused',
                       stopped: true,
+                      context: message.context,
                     },
                   },
                 })

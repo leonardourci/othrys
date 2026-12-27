@@ -1,0 +1,100 @@
+import type { ProviderId } from '#agents/providers.ts'
+import type { HostedEvent, HostedInput, HostedSession, NativeWork, ProcessEnd, Provider } from '#agents/provider.ts'
+import type { SessionRequest } from '#workers/session-seam.ts'
+
+type SessionOptions = Omit<Parameters<Provider['open']>[0], 'main' | 'signal' | 'spawned'>
+
+export type OpenedSession = Pick<HostedSession, 'id' | 'path'>
+
+export interface FrameError {
+  message: string
+  code?: string
+}
+
+export type ToRunner = {
+  type: 'open'
+  call: string
+  session: string
+  provider: ProviderId
+  options: SessionOptions
+  answers: SessionRequest['kind'][]
+} | {
+  type: 'run' | 'close'
+  session: string
+} | {
+  type: 'input'
+  session: string
+  input?: HostedInput
+  error?: FrameError
+} | {
+  type: 'interrupt'
+  call: string
+  session: string
+  cancelQueued: boolean
+} | {
+  type: 'set'
+  call: string
+  session: string
+  setting: string
+  value: string
+} | {
+  type: 'commands'
+  call: string
+  session: string
+} | {
+  type: 'answer'
+  question: string
+  text?: string
+  error?: FrameError
+}
+
+export type FromRunner = {
+  type: 'done'
+  call: string
+  value?: unknown
+  error?: FrameError
+} | {
+  type: 'next'
+  session: string
+} | {
+  type: 'event'
+  session: string
+  event: HostedEvent
+  work?: NativeWork
+} | {
+  type: 'ended'
+  session: string
+  error?: FrameError
+} | {
+  type: 'ask'
+  question: string
+  session: string
+  request: SessionRequest
+} | {
+  type: 'spawned'
+  session: string
+  process: string
+  pid?: number
+} | {
+  type: 'process-ending'
+  session: string
+  process: string
+} | ({
+  type: 'process-exited'
+  process: string
+} & ProcessEnd)
+
+export function frameError({ error }: { error: unknown }): FrameError {
+  const message = error instanceof Error ? error.message : String(error)
+  const code = error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.code : undefined
+
+  return {
+    message,
+    code,
+  }
+}
+
+export const errorOf = ({ error }: { error: FrameError }): Error => Object.assign(
+  new Error(error.message),
+  error.code === undefined ? {} : { code: error.code },
+)
