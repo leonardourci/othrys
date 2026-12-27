@@ -130,11 +130,12 @@ export function workerMemoryContext({
   const previous = previousId ? checkpoints.get(previousId) : undefined
   const changed: string[] = []
 
-  for (const [
-    key,
-    text,
-  ] of parts) {
-    const file = key.slice('memory:'.length)
+  for (const {
+    file,
+    text: saved,
+  } of memory) {
+    const key = `memory:${file}`
+    const text = parts.get(key)!
     const source = `${MEMORY_SOURCE}${file}`
     const changedSource = previous?.[source] !== undefined && previous[source] !== snapshot[source]
 
@@ -142,6 +143,7 @@ export function workerMemoryContext({
       const change = changedMemoryText({
         file,
         text,
+        saved,
         before: previous?.[key],
         changedSource,
       })

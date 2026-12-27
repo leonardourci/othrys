@@ -789,6 +789,7 @@ export function titanDigest({
         const change = changedMemoryText({
           file,
           text,
+          saved: memory.get(key) ?? '',
           before: previous?.memory[key],
           changedSource,
         })

@@ -14,7 +14,6 @@ interface ContextMessage {
 interface SessionEntry {
   type: string
   customType?: string
-  content?: unknown
   timestamp?: string
   message?: ContextMessage
   data?: {

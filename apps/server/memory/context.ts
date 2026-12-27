@@ -22,6 +22,13 @@ export const memorySourceHashes = ({ memory }: { memory: MemoryText[] }) => new 
     .digest('base64url'),
 ]))
 
+const sealedMemory = ({ text }: { text: string }) => text.replace(
+  /<\/othrys-(digest|memory)/gi,
+  '<\\/othrys-$1',
+)
+
+const memoryHeader = ({ file }: { file: string }) => `Memory file ${memoryPath({ file })}:\n`
+
 export function memoryContextParts({
   memory,
   tokens = MEMORY_CONTEXT_TOKENS,
@@ -37,7 +44,7 @@ export function memoryContextParts({
 
     return {
       file,
-      text,
+      text: sealedMemory({ text }),
       path,
       overflow: `Additional memory is in ${path}; read it when needed.`,
     }
@@ -61,7 +68,7 @@ export function memoryContextParts({
     path,
     overflow,
   } of files) {
-    const header = `Memory file ${path}:\n`
+    const header = memoryHeader({ file })
     const complete = text.trim() ? `${header}${text}` : `Memory file ${path} is empty; create it to save memory there.`
 
     const completeBytes = Buffer.byteLength(complete) - Buffer.byteLength(overflow)
@@ -80,21 +87,28 @@ export function memoryContextParts({
       remaining - Buffer.byteLength(`${header}\n`),
     )
     const selected: string[] = []
-    let heading = ''
+    const headings: string[] = []
 
     for (const block of text.split(/(?=^[-*] |^#{1,6} )/m)) {
-      if (/^#{1,6} [^\n]*(?:\n\s*)*$/.test(block)) {
-        heading = block
+      const heading = /^(#{1,6}) [^\n]*\n*/.exec(block)
+      const body = heading ? block.slice(heading[0].length) : block
+
+      if (heading) {
+        headings.length = heading[1].length
+        headings[heading[1].length - 1] = heading[0]
+      }
+
+      if (!body.trim()) {
         continue
       }
 
-      const entry = `${heading}${block}`
+      const entry = `${headings.join('')}${body}`
       const bytes = Buffer.byteLength(entry)
 
       if (bytes <= available) {
         selected.push(entry)
         available -= bytes
-        heading = ''
+        headings.length = 0
       }
     }
 
@@ -182,11 +196,13 @@ export function changedMemoryText({
   file,
   before,
   text,
+  saved,
   changedSource,
 }: {
   file: string
   before?: string
   text: string
+  saved: string
   changedSource?: boolean
 }): string {
   if (before === undefined) {
@@ -202,9 +218,16 @@ export function changedMemoryText({
 
   const previous = scopedLines({ text: before })
   const current = scopedLines({ text })
+  const omitted = extraLines({
+    from: scopedLines({ text: `${memoryHeader({ file })}${sealedMemory({ text: saved })}` }),
+    against: current,
+  })
   const removed = extraLines({
     from: previous,
-    against: current,
+    against: [
+      ...current,
+      ...omitted,
+    ],
   })
   const added = extraLines({
     from: current,

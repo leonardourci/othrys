@@ -251,14 +251,7 @@ export function fakePi() {
       name: '--extension',
     }) === fileURLToPath(PI_CONTEXT_EXTENSION)) {
       restoreContext({
-        // eslint-disable-next-line othrys/object-params -- Pi owns extension registration.
-        on: (
-          event,
-          handler,
-        ) => extensionHooks.set(
-          event,
-          handler,
-        ),
+        on: extensionHooks.set.bind(extensionHooks),
         // eslint-disable-next-line othrys/object-params -- Pi owns native entry persistence.
         appendEntry: (
           customType,
@@ -321,18 +314,6 @@ export function fakePi() {
         .flatMap(entry => {
           if (entry.type === 'message' && entry.message && typeof entry.message === 'object') {
             return [entry.message as Parameters<PiContextHandlers['context']>[0]['messages'][number]]
-          }
-
-          if (entry.type === 'custom_message') {
-            return [
-              {
-                role: 'custom',
-                customType: String(entry.customType),
-                content: entry.content,
-                timestamp: Date.parse(String(entry.timestamp)),
-                details: entry.details as { contextAt?: number } | undefined,
-              },
-            ]
           }
 
           return []

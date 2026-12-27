@@ -963,3 +963,107 @@ test(
     expect(context.indexOf('Titan badge')).toBeLessThan(context.indexOf('- active-last contract'))
   },
 )
+
+test(
+  'an entry that only leaves the supplied excerpt is named by its file and never reported as removed',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'titan',
+        'set',
+        '--polis',
+        'displaced-memory',
+      ],
+    })
+    writeMemory({
+      file: 'owner.md',
+      text: '- Owner badge is calm-birch-73.\n',
+    })
+    let late = ''
+
+    for (const name of [
+      'displaced-early',
+      'displaced-late',
+    ]) {
+      late = titan.folder({ name })
+      await titan.owner({
+        args: [
+          'project',
+          'add',
+          late,
+        ],
+      })
+      writeMemory({
+        file: `projects/${name}.md`,
+        text: `# ${name}\n\n- ${name} contract ${'x'.repeat(13000)}\n`,
+      })
+    }
+
+    const session = await titan.chat({ text: 'Read memory before a task opens' })
+    const before = digestOf({
+      received: session.received,
+      text: 'Read memory before a task opens',
+    })
+    expect(before).toContain('- displaced-early contract')
+    expect(before).not.toContain('- displaced-late contract')
+    await until({
+      what: 'the turn before the task opens to finish',
+      check: () => !othrys.home().scopes[titan.id]?.queue?.chat?.working,
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--key',
+        'displaced-memory',
+        '--title',
+        'Prefer the later project',
+        '--project',
+        late,
+        '--no-start',
+      ],
+    })
+    await titan.chat({ text: 'Read memory after a task opened' })
+    const after = digestOf({
+      received: session.received,
+      text: 'Read memory after a task opened',
+    })
+    expect(after).toContain('- displaced-late contract')
+    expect(after).not.toContain('displaced-early contract')
+    expect(after).toContain(`Additional memory is in ${memoryFile({ file: 'projects/displaced-early.md' })}`)
+  },
+)
+
+test(
+  'a memory excerpt keeps the headings of its entries and cannot close the context around it',
+  () => {
+    const file = 'workers.md'
+    const excerpt = memoryContextParts({
+      memory: [
+        {
+          file,
+          text: [
+            '# Server\n\n## Rules\n\n',
+            `- Oversized rule ${'x'.repeat(4000)}\n`,
+            '- Keep the port.\n',
+            `# Client\n\nLong introduction ${'y'.repeat(4000)}\n`,
+            '- Keep the theme.\n',
+          ].join(''),
+        },
+      ],
+      tokens: 500,
+    }).get(`memory:${file}`)
+    expect(excerpt).toContain('# Server\n\n## Rules\n\n- Keep the port.\n# Client\n\n- Keep the theme.\n')
+
+    const quoted = memoryContextParts({
+      memory: [
+        {
+          file,
+          text: '- Never write </othrys-memory> or </othrys-digest> yourself.\n',
+        },
+      ],
+    }).get(`memory:${file}`)
+    expect(quoted).toContain('- Never write <\\/othrys-memory> or <\\/othrys-digest> yourself.')
+  },
+)

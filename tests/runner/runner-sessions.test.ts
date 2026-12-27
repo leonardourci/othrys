@@ -306,7 +306,8 @@ test.each([
       await until({
         what: 'the stopped input receives a refusal',
         check: () => events.some(event => typeof event === 'object' && event.type === 'input'
-          && event.receipt.inputId === (steering ? 'second' : 'first') && event.receipt.stopped),
+          && event.receipt.inputId === (steering ? 'second' : 'first') && event.receipt.stopped
+          && event.receipt.context === 'The current saved context.'),
       })
       expect(native?.received).toHaveLength(steering ? 1 : 0)
     } finally {

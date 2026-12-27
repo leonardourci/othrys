@@ -38,13 +38,7 @@ test(
       })
     })
     restoreContext({
-      on: (
-        event,
-        handler,
-      ) => hooks.set(
-        event,
-        handler,
-      ),
+      on: hooks.set.bind(hooks),
       appendEntry,
     })
     const compact = hooks.get('session_compact') as PiContextHandlers['session_compact']
@@ -122,13 +116,7 @@ test(
       message: later,
     }
     restoreContext({
-      on: (
-        event,
-        handler,
-      ) => resumed.set(
-        event,
-        handler,
-      ),
+      on: resumed.set.bind(resumed),
       appendEntry: vi.fn(),
     })
     const start = resumed.get('session_start') as PiContextHandlers['session_start']

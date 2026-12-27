@@ -1,5 +1,5 @@
 // Runs for: apps/server/agents, apps/server/memory, apps/server/runner, apps/server/titan, apps/server/workers
-// Holds: cached worker memory during disconnected compaction, followed by current changed lines after takeover.
+// Holds: cached worker and Titan memory during disconnected compaction, followed by current changed lines after takeover.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
@@ -161,6 +161,132 @@ test(
     })
     expect(unchanged.input).not.toContain('Project badge is')
     expect(unchanged.input).not.toContain('Shared transport is')
+    await titan.owner({
+      args: [
+        'outcome',
+        key,
+        'done',
+      ],
+    })
+  },
+)
+
+test(
+  'a Titan that compacts while Othrys is away gets its full digest back with the refresh pointers',
+  async () => {
+    const titan = await othrys.titan()
+    saveMemory({
+      file: `titans/${titan.id}.md`,
+      text: 'Titan badge is soft-larch-38.',
+    })
+    const text = 'Go on after the compaction [compact:titan-away]'
+    await titan.owner({
+      args: [
+        'titan',
+        'send',
+        '--text',
+        text,
+      ],
+    })
+    const agent = await until({
+      what: 'Titan to start its turn',
+      check: () => heardWith({ text })[0],
+    })
+
+    await othrys.restart({
+      restored: titan,
+      whileStopped: async () => {
+        letGo({ hold: 'titan-away' })
+        const restored = await until({
+          what: 'the disconnected Titan to receive its last full digest',
+          check: () => readFileSync(
+            agent.transcript,
+            'utf8',
+          ).split('\n')
+            .find(line => line.includes('"role":"developer"')),
+        })
+        expect(restored).toContain('Task cards (all open cards):')
+        expect(restored).toContain('Titan badge is soft-larch-38.')
+        expect(restored).toContain('Refresh: your memory file is')
+      },
+    })
+  },
+)
+
+test(
+  'a compaction while Othrys is away restores the memory a steering message brought during the same turn',
+  async () => {
+    const titan = await othrys.titan()
+    const key = 'memory-steered'
+    const project = titan.folder({ name: key })
+    const file = `projects/${key}.md`
+    await titan.owner({
+      args: [
+        'project',
+        'add',
+        project,
+      ],
+    })
+    saveMemory({
+      file,
+      text: 'Project badge is plain-oak-11.',
+    })
+    const brief = 'Recall the steered badge after compaction [compact:memory-steered]'
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--key',
+        key,
+        '--title',
+        'Steered memory through a restart',
+        '--project',
+        project,
+        '--folder',
+        project,
+        '--brief',
+        brief,
+        '--harness',
+        'codex',
+      ],
+    })
+    const worker = await until({
+      what: 'the worker to start its turn',
+      check: () => heardWith({ text: brief })[0],
+    })
+    saveMemory({
+      file,
+      text: 'Project badge is bright-ash-52.',
+    })
+    const steering = 'Use the changed badge in this turn'
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        key,
+        '--text',
+        steering,
+      ],
+    })
+    const steered = await until({
+      what: 'the changed badge to reach the running turn',
+      check: () => heardWith({ text: steering })[0],
+    })
+    expect(steered.input).toContain('Added: Project badge is bright-ash-52.')
+
+    await othrys.restart({
+      restored: titan,
+      whileStopped: async () => {
+        letGo({ hold: key })
+        await until({
+          what: 'the disconnected worker to recall the steered memory',
+          check: () => readFileSync(
+            worker.transcript,
+            'utf8',
+          ).includes('Remembered badge: bright-ash-52.'),
+        })
+      },
+    })
     await titan.owner({
       args: [
         'outcome',
