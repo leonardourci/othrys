@@ -517,8 +517,8 @@ export function runnerSessions({
       ] of held) {
         entry.attached = false
 
-        // KEEP: Nobody will claim a session that has no name yet.
-        if (!entry.session) {
+        // KEEP: Nobody will claim a session that has no name yet, and one whose agent is gone has nothing to go on with: an older Othrys may have ended the agent and its turn.
+        if (!entry.session || entry.ended) {
           close({ session })
         }
       }
@@ -544,8 +544,13 @@ export function runnerSessions({
         ] : []),
       },
     ] : []),
+    // KEEP: Othrys must see only the closed link, which tells it that the runner cut these turns.
     async closeAll() {
-      for (const session of held.keys()) {
+      for (const [
+        session,
+        entry,
+      ] of held) {
+        entry.attached = false
         close({ session })
       }
 

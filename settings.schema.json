@@ -800,7 +800,7 @@
         },
         "agentsInRunner": {
           "type": "boolean",
-          "description": "Run Titan's agent in the runner, a process of its own that Othrys starts and stops. Workers and the routine helper still run in the server. Read at start.",
+          "description": "Run the agents in the runner, a process of its own that Othrys starts, so they work on while Othrys restarts. Off runs them in the server, which cuts their turns when it stops. Read at start.",
           "default": false
         },
         "androidRefreshOnUpgrade": {
@@ -1148,6 +1148,11 @@
                 "rechecks"
               ]
             }
+          },
+          "deslop": {
+            "type": "boolean",
+            "description": "Reviews with deslop for this Titan’s tasks, in projects that use it. Off, workers are told not to run it, and cards and merges say nothing about it. A task’s own choice wins.",
+            "default": true
           }
         }
       }
@@ -1473,6 +1478,11 @@
             "requires": [
               "repo"
             ]
+          },
+          "deslop": {
+            "type": "boolean",
+            "description": "Reviews with deslop, when the repository uses it. Off, workers are told not to run it, and cards and merges say nothing about it. A task’s own choice wins. GitHub may still ask for the deslop check before a merge.",
+            "default": true
           },
           "startCommand": {
             "type": "object",

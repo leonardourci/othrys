@@ -1,0 +1,86 @@
+name: Debian desktop proof
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-deb-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  proof:
+    name: Install, sandbox and remove on ${{ matrix.runner }}
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm, ubuntu-22.04]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: sudo apt-get update && sudo apt-get install -y file desktop-file-utils squashfs-tools xvfb apparmor dbus-user-session libgtk-3-0 libnss3 libgbm1 libasound2-dev
+      - run: pnpm install --frozen-lockfile
+      - name: Types
+        run: pnpm run typecheck
+      - name: Build the Linux installers for this runner
+        run: pnpm shell:desktop
+      - name: Desktop behavior tests
+        run: pnpm exec vitest run tests/desktop/desktop-linux.test.ts tests/desktop/desktop-distribution.test.ts
+      - name: Enable and verify namespace restriction
+        if: matrix.runner != 'ubuntu-22.04'
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
+          test "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns)" = 1
+          if unshare -Ur true; then echo 'Expected unprofiled user namespaces to be denied'; exit 1; fi
+      - name: Install package twice
+        run: |
+          sudo apt-get install -y ./apps/desktop/build/*.deb
+          sudo dpkg -i apps/desktop/build/*.deb
+          desktop-file-validate /usr/share/applications/othrys.desktop
+          test -f /usr/share/icons/hicolor/scalable/apps/othrys.svg
+          test "$(stat -c %a /opt/othrys/chrome-sandbox)" = 755
+          test -x /opt/othrys/Othrys
+          test -r /opt/othrys/resources/app/package.json
+      - name: Open the real app and inspect its sandbox
+        env:
+          RESTRICT_USERNS: ${{ matrix.runner != 'ubuntu-22.04' && '1' || '0' }}
+        run: |
+          sudo loginctl enable-linger "$USER"
+          sudo systemctl start user@$(id -u).service
+          export XDG_RUNTIME_DIR=/run/user/$(id -u)
+          export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
+          systemctl --user status
+          xvfb-run -a pnpm shell:check-deb
+      - name: Remove, purge and preserve owner data
+        run: |
+          sudo apt-get remove -y othrys-desktop
+          test ! -e /opt/othrys
+          test ! -e /usr/share/applications/othrys.desktop
+          test ! -e /usr/share/icons/hicolor/scalable/apps/othrys.svg
+          test ! -e /etc/apparmor.d/othrys-desktop
+          if sudo grep -q '^othrys-desktop ' /sys/kernel/security/apparmor/profiles; then exit 1; fi
+          test "$(cat "$RUNNER_TEMP/deb-home/keep")" = 'owner data'
+          sudo dpkg --purge othrys-desktop
+          test "$(cat "$RUNNER_TEMP/deb-home/keep")" = 'owner data'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: deb-proof-${{ matrix.runner }}
+          path: |
+            ${{ runner.temp }}/deb-proof.json
+            ${{ runner.temp }}/deb-*.png
+            apps/desktop/build/*.deb
+            ${{ runner.temp }}/deb-home/diagnostics/
+          if-no-files-found: warn
+          retention-days: 5

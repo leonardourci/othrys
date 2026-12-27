@@ -1,12 +1,19 @@
 #!/usr/bin/env node
-// KEEP: A message with [hold:<name>] keeps its turn open until the test writes the file <home>/<name>; the tests rely on it.
+// KEEP: What a message can ask for, by a word in brackets. The tests rely on these:
+// [hold:<name>] keeps its turn open until the test writes the file <home>/<name>.
+// [job:<name>] leaves a command running after its turn, with its process in <home>/<name>.pid, until <home>/<name> exists.
+// [unwritten] is taken by a worker but never written down, and its turn never ends. Titan may quote it.
+// While the file <home>/hold-turns exists, every turn stays open.
+// A turn that asks for the helper's outcomes ends with one for each task.
+import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { appendFileSync, existsSync, mkdirSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { setTimeout as delay } from 'node:timers/promises'
 
 const POLL_MS = 10
+const END_MS = 500
 const home = process.env.OTHRYS_HOME
 let threadId = randomUUID()
 let transcript
@@ -45,23 +52,118 @@ const heard = ({ input }) => {
   return text
 }
 
+const reportAsWorker = () => {
+  if (process.env.OTHRYS_TASK_DIR) {
+    appendFileSync(
+      join(
+        process.env.OTHRYS_TASK_DIR,
+        'worker.log',
+      ),
+      'waiting: The next message\n',
+    )
+  }
+}
+
+const waitForFile = async ({
+  name,
+  while: goesOn = () => true,
+}) => {
+  while (goesOn() && !existsSync(join(
+    home,
+    name,
+  ))) {
+    await delay(POLL_MS)
+  }
+}
+
+async function leaveJobRunning({
+  name,
+  turnId,
+}) {
+  const job = spawn(
+    process.execPath,
+    [
+      '-e',
+      'setInterval(() => {}, 1000)',
+    ],
+    { stdio: 'ignore' },
+  )
+  writeFileSync(
+    join(
+      home,
+      `${name}.pid`,
+    ),
+    String(job.pid),
+  )
+
+  const report = ({ ...state }) => send({
+    message: {
+      method: 'item/completed',
+      params: {
+        threadId,
+        turnId,
+        item: {
+          id: name,
+          type: 'commandExecution',
+          command: name,
+          processId: String(job.pid),
+          ...state,
+        },
+      },
+    },
+  })
+  report({ status: 'inProgress' })
+  await waitForFile({ name })
+  job.kill()
+  report({
+    status: 'completed',
+    exitCode: 0,
+  })
+}
+
+const outcomes = ({ schema }) => JSON.stringify({
+  outcomes: schema.properties.outcomes.items.properties.task.enum.map(task => ({
+    task,
+    audience: 'routine',
+    silent: true,
+    summary: 'Looked at it',
+  })),
+})
+
 async function turn({
   id,
   text,
+  outputSchema,
 }) {
   const hold = /\[hold:([a-z-]+)\]/.exec(text)?.[1]
+  const job = /\[job:([a-z-]+)\]/.exec(text)?.[1]
 
-  while (hold && running === id && !existsSync(join(
+  if (job) {
+    void leaveJobRunning({
+      name: job,
+      turnId: id,
+    })
+  }
+
+  if (hold) {
+    await waitForFile({
+      name: hold,
+      while: () => running === id,
+    })
+  }
+
+  while (running === id && existsSync(join(
     home,
-    hold,
+    'hold-turns',
   ))) {
     await delay(POLL_MS)
   }
 
   const status = running === id ? 'completed' : 'interrupted'
-  const answer = `Done with ${hold ?? 'it'}`
+  const answer = outputSchema ? outcomes({ schema: outputSchema }) : `Done with ${hold ?? 'it'}`
 
   if (status === 'completed') {
+    reportAsWorker()
     record({
       type: 'response_item',
       payload: {
@@ -110,6 +212,19 @@ async function turn({
   })
 }
 
+const alive = ({ pid }) => {
+  try {
+    process.kill(
+      pid,
+      0,
+    )
+
+    return true
+  } catch {
+    return false
+  }
+}
+
 function open({ resumed }) {
   threadId = resumed ?? threadId
   transcript = join(
@@ -121,6 +236,21 @@ function open({ resumed }) {
     dirname(transcript),
     { recursive: true },
   )
+  const writer = `${transcript}.writer`
+
+  if (existsSync(writer) && alive({
+    pid: Number(readFileSync(
+      writer,
+      'utf8',
+    )),
+  })) {
+    throw new Error(`thread ${threadId} already has an active writer`)
+  }
+
+  writeFileSync(
+    writer,
+    String(process.pid),
+  )
 
   return {
     thread: {
@@ -130,10 +260,18 @@ function open({ resumed }) {
   }
 }
 
-function startTurn({ input }) {
+function startTurn({
+  input,
+  outputSchema,
+}) {
   const id = randomUUID()
   const text = heard({ input })
   running = id
+
+  if (process.env.OTHRYS_TASK_DIR && text.includes('[unwritten]')) {
+    return { turn: { id } }
+  }
+
   record({
     type: 'event_msg',
     payload: { type: 'task_started' },
@@ -149,6 +287,7 @@ function startTurn({ input }) {
   setImmediate(() => turn({
     id,
     text,
+    outputSchema,
   }))
 
   return { turn: { id } }
@@ -156,6 +295,7 @@ function startTurn({ input }) {
 
 const answers = {
   'config/read': () => ({ config: {} }),
+  'skills/list': () => ({ data: [] }),
   'thread/start': () => open({}),
   'thread/resume': ({ threadId: resumed }) => open({ resumed }),
   'turn/start': startTurn,
@@ -171,6 +311,27 @@ const answers = {
   },
 }
 
+const answer = ({ request }) => {
+  try {
+    return { result: answers[request.method]?.(request.params) ?? {} }
+  } catch (error) {
+    return {
+      error: {
+        code: -32600,
+        message: error.message,
+      },
+    }
+  }
+}
+
+process.on(
+  'SIGTERM',
+  () => setTimeout(
+    () => process.exit(),
+    END_MS,
+  ),
+)
+
 createInterface({ input: process.stdin }).on(
   'line',
   line => {
@@ -180,7 +341,7 @@ createInterface({ input: process.stdin }).on(
       send({
         message: {
           id: request.id,
-          result: answers[request.method]?.(request.params) ?? {},
+          ...answer({ request }),
         },
       })
     }

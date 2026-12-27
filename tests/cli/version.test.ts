@@ -7,6 +7,7 @@ import { expect, test } from 'vitest'
 import { buildVersion, releaseLine } from '#cli/version.ts'
 import { versionName } from '#cli/version-name.ts'
 import { git } from '../setup/upgrade.ts'
+import { androidVersionCode } from '../../scripts/mobile/android-version.ts'
 
 const repository = join(
   import.meta.dirname,
@@ -268,5 +269,133 @@ test(
       { recursive: true },
     )
     expect(inspect()).toEqual(expected)
+  },
+)
+
+test(
+  'a patch merged from a release branch advances native canaries beyond that stable release',
+  async () => {
+    const root = checkout()
+    commitAt({
+      root,
+      at: '2026-12-22T21:00:00Z',
+    })
+    git({
+      cwd: root,
+      args: [
+        'branch',
+        '-M',
+        'main',
+      ],
+    })
+    git({
+      cwd: root,
+      args: [
+        'tag',
+        'v0.6.9',
+      ],
+    })
+    git({
+      cwd: root,
+      args: [
+        'checkout',
+        '-q',
+        '-b',
+        'patch',
+      ],
+    })
+    const patch = commitAt({
+      root,
+      at: '2026-12-22T21:01:00Z',
+    })
+    git({
+      cwd: root,
+      args: [
+        'tag',
+        '-a',
+        'v0.6.10',
+        '-m',
+        'Patch release',
+      ],
+    })
+    expect(await buildVersion({ root })).toEqual({
+      label: 'v0.6.10',
+      commit: patch,
+    })
+    git({
+      cwd: root,
+      args: [
+        'checkout',
+        '-q',
+        'main',
+      ],
+    })
+    commitAt({
+      root,
+      at: '2026-12-22T21:02:00Z',
+    })
+    git({
+      cwd: root,
+      args: [
+        'merge',
+        '-q',
+        '--no-ff',
+        'patch',
+        '-m',
+        'Keep patch history',
+      ],
+    })
+    const canary = commitAt({
+      root,
+      at: '2026-12-22T21:03:00Z',
+    })
+    git({
+      cwd: root,
+      args: [
+        'checkout',
+        '-q',
+        '-b',
+        'unmerged',
+      ],
+    })
+    commitAt({
+      root,
+      at: '2026-12-22T21:04:00Z',
+    })
+    git({
+      cwd: root,
+      args: [
+        'tag',
+        'v0.99.0',
+      ],
+    })
+    git({
+      cwd: root,
+      args: [
+        'checkout',
+        '-q',
+        'main',
+      ],
+    })
+
+    const line = await releaseLine({
+      root,
+      commit: canary,
+    })
+    expect(line).toEqual({
+      major: 0,
+      minor: 6,
+      patch: 11,
+      merges: 1,
+    })
+    expect(androidVersionCode(line)).toBeGreaterThan(androidVersionCode({
+      major: 0,
+      minor: 6,
+      patch: 10,
+    }))
+    expect(await buildVersion({ root })).toEqual({
+      label: 'canary-2026-12-22-2103',
+      commit: canary,
+    })
   },
 )

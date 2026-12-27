@@ -154,6 +154,7 @@ export function applyPageChanges<Value extends object>({
 
 export type StartingPage = { starting: false } | {
   starting: true
+  waitsFor?: string
   home: HomePage
   threads: Record<string, ThreadPage[]>
 }

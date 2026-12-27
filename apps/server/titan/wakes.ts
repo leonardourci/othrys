@@ -12,7 +12,7 @@ import { taskMention } from '#chat/mentions.ts'
 import type { AgentRef } from '#workers/model.ts'
 import { readChanges, scanChanges } from '#store/event-log.ts'
 import { TITAN_CARD } from './identity.ts'
-import { MAX_RESUMES, resumesInARow, type CutCause } from '#workers/host.ts'
+import { maxResumes, resumesInARow, type CutCause } from '#workers/host.ts'
 import { missingFromTitan } from '#messages/received.ts'
 import { sessionId } from '#workers/session-attachments.ts'
 import type { TitanChatQueue } from '#messages/chat-queue.ts'
@@ -140,6 +140,24 @@ export function recapText({
   }
 }
 
+const CUTS: Record<CutCause, {
+  cut: string
+  tell: string
+}> = {
+  restart: {
+    cut: 'An Othrys server restart',
+    tell: 'tell the owner in one line that the restart cut your reply',
+  },
+  outside: {
+    cut: 'Something outside Othrys',
+    tell: 'do not repeat the notice the owner already has about it. If a command of yours caused the stop, do not run it again',
+  },
+  runner: {
+    cut: 'A stop of the runner, the process that runs your session,',
+    tell: 'tell the owner in one line that it cut your reply. If a command of yours caused the stop, do not run it again',
+  },
+}
+
 export function findTitanTurnToResume({
   titanId,
   state,
@@ -189,7 +207,7 @@ export function findTitanTurnToResume({
     })[0],
   }) : 0)
 
-  if (!cutTitanTurn || resumes >= MAX_RESUMES) {
+  if (!cutTitanTurn || resumes >= maxResumes({ cause })) {
     return undefined
   }
 
@@ -289,13 +307,7 @@ export function findTitanTurnToResume({
   const {
     cut,
     tell,
-  } = cause === 'restart' ? {
-    cut: 'An Othrys server restart',
-    tell: 'tell the owner in one line that the restart cut your reply',
-  } : {
-    cut: 'Something outside Othrys',
-    tell: 'do not repeat the notice the owner already has about it. If a command of yours caused the stop, do not run it again',
-  }
+  } = CUTS[cause]
 
   return {
     resumeAttemptId,
