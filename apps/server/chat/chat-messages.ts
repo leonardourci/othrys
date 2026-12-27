@@ -6,6 +6,7 @@ import type { ThreadEntry } from './transcripts-read.ts'
 import { withoutInjected } from '#oracle/text.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { serverCommandText } from '#upgrade/model.ts'
+import { sendOrder } from './thread-order.ts'
 
 // One of the owner's messages shown in the thread.
 interface Owned {
@@ -532,7 +533,10 @@ export function messageReceipts({
   const newestFirst = owned.toReversed().toSorted((
     a,
     b,
-  ) => b.message.at.localeCompare(a.message.at))
+  ) => sendOrder({
+    first: b.message,
+    second: a.message,
+  }))
 
   for (const {
     message,

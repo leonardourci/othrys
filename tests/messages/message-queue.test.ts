@@ -1,9 +1,12 @@
-// Runs for: apps/server/chat, apps/server/memory, apps/server/messages, apps/server/titan
+// Runs for: apps/server/chat, apps/server/memory, apps/server/messages, apps/server/titan, apps/server/workers
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { nativeHome } from '#store/native-home.ts'
 import { loadTitan } from '#store/store.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
-import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
+import { createThreadReceiver } from '#chat/thread-receive.ts'
+import type { ThreadPage } from '#chat/transcripts-read.ts'
+import { useFakeClock } from '../setup/clock.ts'
+import { openPage, startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { workerLine } from '../setup/worker-log.ts'
 
 let othrys: Othrys
@@ -45,9 +48,11 @@ const inputsWith = ({
 const queueMessage = async ({
   titan,
   text,
+  id,
 }: {
   titan: Titan
   text: string
+  id?: string
 }) => {
   const sent = await titan.owner({
     args: [
@@ -55,6 +60,10 @@ const queueMessage = async ({
       '--text',
       text,
       '--queue',
+      ...id === undefined ? [] : [
+        '--idempotency-key',
+        id,
+      ],
     ],
   })
   expect(sent.state).toBe('queued')
@@ -1617,5 +1626,194 @@ test(
     })
     await idle({ titan })
     expect(heard()).toHaveLength(1)
+  },
+)
+
+// An open page that follows one conversation, and what a page opened later reads of it.
+const chatPages = async ({
+  titan,
+  card,
+  among,
+}: {
+  titan: Titan
+  card: string
+  among: string[]
+}) => {
+  const received = createThreadReceiver()
+
+  const texts = ({ thread }: { thread: ThreadPage | null }) =>
+    (thread?.conversation?.entries ?? thread?.entries ?? [])
+      .map(entry => entry.text).filter(text => among.includes(text))
+
+  const open = async () => {
+    const page = await openPage({
+      port: othrys.port(),
+      titanId: titan.id,
+      receive: ({ message }) => {
+        received.receive({ message })
+      },
+    })
+    onTestFinished(() => page.close())
+    const { thread } = await page.send({
+      name: 'thread',
+      args: [card],
+    }) as unknown as { thread: ThreadPage }
+
+    return texts({ thread })
+  }
+
+  await open()
+
+  return {
+    live: () => texts({ thread: received.read({ card }) }),
+    open,
+  }
+}
+
+test(
+  'queued messages that go out together show in the order Titan got them, on an open page, on a new one and after a restart',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.chat({ text: 'Open the bakery' })
+    await idle({ titan })
+    const sentOrder = [
+      'Order more flour',
+      'Bake the rye',
+      'Slice the loaves',
+    ]
+    const pages = await chatPages({
+      titan,
+      card: TITAN_CARD,
+      among: sentOrder,
+    })
+    const busy = busyTurn({
+      titan,
+      text: 'Heat the oven',
+    })
+    await titan.chat({ text: 'Heat the oven' })
+    const rye = await queueMessage({
+      titan,
+      text: 'Bake the rye',
+      id: `${titan.id}-c`,
+    })
+    await queueMessage({
+      titan,
+      text: 'Slice the loaves',
+      id: `${titan.id}-b`,
+    })
+    const flour = await queueMessage({
+      titan,
+      text: 'Order more flour',
+      id: `${titan.id}-a-last`,
+    })
+    await titan.owner({
+      args: [
+        'titan',
+        'queue',
+        flour,
+        '--before',
+        rye,
+      ],
+    })
+
+    busy.release()
+    const together = await until({
+      what: 'the queued messages to reach Titan',
+      check: () => titanInputs({ titan })
+        .find(input => sentOrder.every(text => input.includes(text))),
+    })
+    expect(sentOrder.toSorted((
+      first,
+      second,
+    ) => together.indexOf(first) - together.indexOf(second))).toEqual(sentOrder)
+    await idle({ titan })
+    await until({
+      what: 'the open page to show the messages in the order they were sent',
+      check: () => pages.live().join() === sentOrder.join(),
+    })
+    expect(await pages.open()).toEqual(sentOrder)
+
+    await othrys.restart({ restored: titan })
+    expect(await pages.open()).toEqual(sentOrder)
+  },
+)
+
+test(
+  'queued messages a worker gets in the same moment show in that order, on an open page and a new one',
+  async () => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'orchard' })
+    const { id } = await titan.task({ key: 'orchard' })
+    const sentOrder = [
+      'Prune the pears',
+      'Pick the apples',
+    ]
+    const pages = await chatPages({
+      titan,
+      card: id,
+      among: sentOrder,
+    })
+    const busy = othrys.claude.plan({
+      titan: titan.id,
+      hold: true,
+    })
+    await sendToTask({
+      titan,
+      key: 'orchard',
+      text: 'Water the trees',
+    })
+    await until({
+      what: 'the worker\'s turn to be held',
+      check: () => heardBy({
+        worker,
+        text: 'Water the trees',
+      }).length === 1,
+    })
+    const apples = await sendToTask({
+      titan,
+      key: 'orchard',
+      text: 'Pick the apples',
+      queue: true,
+    })
+    const pears = await sendToTask({
+      titan,
+      key: 'orchard',
+      text: 'Prune the pears',
+      queue: true,
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'queued',
+        'orchard',
+        pears,
+        '--before',
+        apples,
+      ],
+    })
+
+    const clock = useFakeClock({
+      now: '2099-01-01T08:00:00Z',
+      dateOnly: true,
+    })
+    busy.release()
+    await until({
+      what: 'the queued messages to reach the worker',
+      check: () => {
+        clock.advance({ ms: 10 })
+
+        return sentOrder.every(text => heardBy({
+          worker,
+          text,
+        }).length === 1)
+      },
+    })
+    const order = sentOrder.map(text => worker.received.findIndex(input => input.includes(text)))
+    expect(order[0]).toBeLessThan(order[1]!)
+    await until({
+      what: 'the open page to show the messages in the order they were sent',
+      check: () => pages.live().join() === sentOrder.join(),
+    })
+    expect(await pages.open()).toEqual(sentOrder)
   },
 )
