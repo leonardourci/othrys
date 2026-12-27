@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { runProcess } from '#app/run-process.ts'
+import { openFileChanges, proposeFileChange, type ProposedChange } from '#github/file-change.ts'
 import { readSettingsFile } from '#settings/file.ts'
 import { TitanError } from '#store/errors.ts'
 import type { ConfigurationCheck, DeslopConfiguration } from './model.ts'
@@ -11,6 +12,9 @@ const DESLOP = join(
   'deslop',
 )
 const ANSWER_MS = 20_000
+const CONFIG = 'deslop.config.json'
+const TOPIC = 'deslop-config'
+const TITLE = 'chore(deslop): change the configuration'
 const UNKNOWN_COMMAND = /Unknown command|USAGE/
 
 interface Answer {
@@ -18,7 +22,7 @@ interface Answer {
   tooOld: boolean
 }
 
-function projectFolder({ name }: { name: string }): string {
+function configuredProject({ name }: { name: string }) {
   const project = readSettingsFile().document.projects[name]
 
   if (!project?.repo) {
@@ -28,7 +32,10 @@ function projectFolder({ name }: { name: string }): string {
     })
   }
 
-  return project.repo
+  return {
+    folder: project.repo,
+    repositories: project.github ?? [],
+  }
 }
 
 function parsed({ text }: { text: string }): unknown {
@@ -97,11 +104,27 @@ async function askDeslop({
 
 export async function readConfiguration({ name }: { name: string }): Promise<DeslopConfiguration> {
   const {
+    folder,
+    repositories,
+  } = configuredProject({ name })
+  const {
     value,
     tooOld,
-  } = await askDeslop({ folder: projectFolder({ name }) })
+  } = await askDeslop({ folder })
 
-  return tooOld ? { state: 'too-old' } : value as DeslopConfiguration
+  if (tooOld) {
+    return { state: 'too-old' }
+  }
+
+  const [repo] = repositories
+
+  return {
+    ...value as Extract<DeslopConfiguration, { files: unknown }>,
+    proposed: repo ? await openFileChanges({
+      repo,
+      topic: TOPIC,
+    }) : [],
+  }
 }
 
 export async function checkConfiguration({
@@ -114,7 +137,7 @@ export async function checkConfiguration({
   text: string
 }): Promise<ConfigurationCheck> {
   const { value } = await askDeslop({
-    folder: projectFolder({ name }),
+    folder: configuredProject({ name }).folder,
     args: [
       '--check',
       '--scope',
@@ -124,4 +147,94 @@ export async function checkConfiguration({
   })
 
   return value as ConfigurationCheck
+}
+
+function requireValid({ errors }: Pick<ConfigurationCheck, 'errors'>): void {
+  const [first] = errors
+
+  if (first) {
+    throw new TitanError({
+      message: first.message,
+      code: 'VALIDATION_ERROR',
+    })
+  }
+}
+
+export async function proposeConfiguration({
+  name,
+  text,
+  before,
+}: {
+  name: string
+  text: string
+  before: string
+}): Promise<ProposedChange> {
+  const [repo] = configuredProject({ name }).repositories
+
+  if (!repo) {
+    throw new TitanError({
+      message: `${name} has no GitHub repository in Settings, so there is nowhere to open a pull request`,
+      code: 'NOT_FOUND',
+    })
+  }
+
+  const checked = await checkConfiguration({
+    name,
+    scope: 'project',
+    text,
+  })
+  requireValid(checked)
+
+  return await proposeFileChange({
+    repo,
+    path: CONFIG,
+    text: checked.text,
+    before,
+    topic: TOPIC,
+    title: TITLE,
+    body: `Changes \`${CONFIG}\`. It was edited and checked in Othrys, in the window of the project ${name}.`,
+  })
+}
+
+export async function writeConfiguration({
+  name,
+  scope,
+  text,
+  before,
+}: {
+  name: string
+  scope: 'machine' | 'person'
+  text: string
+  before: string
+}): Promise<DeslopConfiguration> {
+  const { value } = await askDeslop({
+    folder: configuredProject({ name }).folder,
+    args: [
+      '--write',
+      '--scope',
+      scope,
+      '--expect',
+      before,
+    ],
+    input: text,
+  })
+  const {
+    written,
+    message,
+    errors = [],
+  } = value as {
+    written: boolean
+    message?: string
+    errors?: ConfigurationCheck['errors']
+  }
+  requireValid({ errors })
+
+  if (!written) {
+    throw new TitanError({
+      message: message ?? 'deslop did not save the change',
+      code: 'CONFLICT',
+    })
+  }
+
+  return await readConfiguration({ name })
 }

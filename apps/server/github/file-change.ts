@@ -5,9 +5,10 @@ import { githubApi, githubErrorCode } from './api.ts'
 const BRANCH_ID_LENGTH = 10
 const ALREADY_THERE = 'HTTP_422'
 
-interface ProposedChange {
+export interface ProposedChange {
   url: string
   number: number
+  branch: string
 }
 
 const fieldsOf = ({ value }: { value: unknown }) => (value ?? {}) as Record<string, unknown>
@@ -58,24 +59,32 @@ async function fileAt({
   }
 }
 
-async function openPullRequest({
+const branchPrefix = ({ topic }: { topic: string }) => `othrys/${topic}-`
+
+export async function openFileChanges({
   repo,
-  branch,
+  topic,
 }: {
   repo: string
-  branch: string
-}): Promise<ProposedChange | undefined> {
-  const [owner] = repo.split('/')
-  const found = await githubApi({
-    args: [`/repos/${repo}/pulls?state=open&head=${owner}:${encodeURIComponent(branch)}`],
+  topic: string
+}): Promise<ProposedChange[]> {
+  const prefix = branchPrefix({ topic })
+  const pulls = await githubApi({
+    args: [`/repos/${repo}/pulls?state=open&per_page=100`],
     fresh: true,
   })
-  const [pull] = Array.isArray(found) ? found : []
 
-  return pull && {
-    url: String(pull.html_url),
-    number: Number(pull.number),
-  }
+  return (Array.isArray(pulls) ? pulls : [])
+    .filter(({ head }) => String(head?.ref).startsWith(prefix))
+    .map(({
+      html_url: url,
+      number,
+      head,
+    }) => ({
+      url: String(url),
+      number: Number(number),
+      branch: String(head.ref),
+    }))
 }
 
 async function createBranch({
@@ -134,11 +143,12 @@ export async function proposeFileChange({
     0,
     BRANCH_ID_LENGTH,
   )
-  const branch = `othrys/${topic}-${id}`
-  const proposed = await openPullRequest({
+  const branch = `${branchPrefix({ topic })}${id}`
+  const open = await openFileChanges({
     repo,
-    branch,
+    topic,
   })
+  const proposed = open.find(change => change.branch === branch)
 
   if (proposed) {
     return proposed
@@ -205,5 +215,6 @@ export async function proposeFileChange({
   return {
     url: String(pull.html_url),
     number: Number(pull.number),
+    branch,
   }
 }

@@ -3,7 +3,8 @@ import type { ConfigurationCheck, ConfigurationError, ConfigurationField, Config
 import type { Command } from '#web-connection/connection.ts'
 import { changedLines } from '#web-settings/json-changes.ts'
 import { JsonField } from '#web-settings/json-field.tsx'
-import { useCachedList } from '#web-shared/cached-list.ts'
+import { receiveValue, useCachedList } from '#web-shared/cached-list.ts'
+import { ChipLink } from '#web-shared/ui/chip.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { Disclosure } from '#web-shared/ui/disclosure-control.tsx'
 import { Segmented } from '#web-shared/ui/segmented.tsx'
@@ -43,6 +44,8 @@ const VIEWS = [
 ]
 
 type Ready = Extract<DeslopConfiguration, { files: unknown }>
+
+const configurationKey = ({ project }: { project: string }) => `deslop-configuration:${project}`
 
 function documentOf({ text }: { text: string }): ConfigurationDocument | undefined {
   try {
@@ -101,7 +104,7 @@ function useCheckedText({
           }).then(
             answer => {
               if (current) {
-                setErrors((answer.configuration as ConfigurationCheck).errors)
+                setErrors((answer.check as ConfigurationCheck).errors)
               }
             },
             (error: Error) => notify({ text: error.message }),
@@ -327,7 +330,57 @@ function Editor({
     ] as const,
   ]))
   const firstChange = [...notes.keys()][0]
+  const inRepository = file.scope === 'project'
+  const [
+    saving,
+    setSaving,
+  ] = useState(false)
+
+  const save = async () => {
+    setSaving(true)
+
+    try {
+      const answer = await command({
+        name: 'deslop-configuration',
+        args: inRepository ? [
+          'propose',
+          project,
+          text,
+          file.sha256 ?? '',
+        ] : [
+          'write',
+          project,
+          file.scope,
+          text,
+          file.sha256 ?? 'none',
+        ],
+      })
+      const proposed = answer.proposed as Ready['proposed'][number] | undefined
+      receiveValue({
+        key: configurationKey({ project }),
+        value: proposed ? {
+          ...configuration,
+          proposed: [
+            ...configuration.proposed.filter(({ url }) => url !== proposed.url),
+            proposed,
+          ],
+        } : answer.configuration as DeslopConfiguration,
+      })
+
+      if (proposed) {
+        setText(saved)
+      }
+    } catch (error) {
+      notify({ text: (error as Error).message })
+    } finally {
+      setSaving(false)
+    }
+  }
+
   const count = notes.size || 1
+  const working = inRepository ? 'Opening a pull request…' : 'Saving…'
+  const ready = inRepository ? 'Open a pull request' : 'Save'
+  const saveLabel = saving ? working : ready
   const status = errors.length
     ? `${errors.length} ${errors.length === 1 ? 'mistake' : 'mistakes'}, so nothing is saved`
     : `${count} ${count === 1 ? 'change' : 'changes'}, not saved yet`
@@ -336,9 +389,9 @@ function Editor({
     <>
       <div className="flex items-center gap-2.5 border-t border-line px-5 pt-3.5 pb-2.5">
         <h3 className="m-0 min-w-0 flex-1 text-ui font-bold">
-          {file.scope === 'project' ? 'In the repository' : 'Only on this computer'}
+          {inRepository ? 'In the repository' : 'Only on this computer'}
           <span className="block text-meta font-normal text-muted">
-            {file.scope === 'project' ? 'The same for everyone. A change becomes a pull request.' : 'A change is saved at once.'}
+            {inRepository ? 'The same for everyone. A change becomes a pull request.' : 'A change is saved at once.'}
           </span>
         </h3>
         <Segmented
@@ -348,6 +401,22 @@ function Editor({
           onChange={({ value }) => setView(value === 'visual' && !document ? 'json' : value)}
         />
       </div>
+      {configuration.proposed.map(({
+        url,
+        number,
+      }) => (
+        <p key={url} className="mx-0 mt-0 mb-2.5 flex flex-wrap items-center gap-2 bg-gold-wash px-5 py-2.5">
+          A change waits in
+          <ChipLink
+            icon="github"
+            href={url}
+            target="_blank"
+            rel="noreferrer"
+          >{`#${number}`}
+          </ChipLink>
+          <span className="text-muted">It counts once it is merged.</span>
+        </p>
+      ))}
       {view === 'visual' && document ? (
         <Fields
           configuration={configuration}
@@ -381,7 +450,15 @@ function Editor({
         <div className="sticky bottom-0 z-2 flex flex-wrap items-center gap-2 border-t border-line bg-surface px-5 py-2.5">
           <span role="status" className={`min-w-0 flex-1 ${errors.length ? 'text-red' : ''}`}>{status}</span>
           {dirty && view === 'visual' && <Button onClick={() => setView('json')}>Show the change</Button>}
-          {dirty && <Button onClick={() => setText(saved)}>Discard</Button>}
+          {dirty && <Button disabled={saving} onClick={() => setText(saved)}>Discard</Button>}
+          {dirty && (
+            <Button
+              variant="primary"
+              disabled={!connected || saving || errors.length > 0}
+              onClick={() => void save()}
+            >{saveLabel}
+            </Button>
+          )}
         </div>
       )}
     </>
@@ -403,7 +480,7 @@ export function ProjectConfiguration({
     value: configuration,
     error,
   } = useCachedList<DeslopConfiguration>({
-    key: `deslop-configuration:${project}`,
+    key: configurationKey({ project }),
     connected,
     open: true,
     fetch: async () => (await command({

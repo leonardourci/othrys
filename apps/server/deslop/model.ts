@@ -1,3 +1,4 @@
+import type { ProposedChange } from '#github/file-change.ts'
 import type { RecordedCheck } from './review-record.ts'
 import type { ReviewQuestion } from './open-questions.ts'
 
@@ -108,6 +109,7 @@ export type DeslopConfiguration = {
     path?: string
   }>
   schemas: Record<'project' | 'person', ConfigurationField>
+  proposed: ProposedChange[]
 }
 
 export interface ConfigurationCheck {

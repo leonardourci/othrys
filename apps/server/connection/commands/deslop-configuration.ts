@@ -1,6 +1,66 @@
-import { checkConfiguration, readConfiguration } from '#deslop/configuration.ts'
+import {
+  checkConfiguration,
+  proposeConfiguration,
+  readConfiguration,
+  writeConfiguration,
+} from '#deslop/configuration.ts'
 import { TitanError } from '#store/errors.ts'
 import type { CommandRequest } from './dispatch.ts'
+
+const USE = 'deslop-configuration expects read <project>, check <project> <project|person> <text>, propose <project> <text> <hash>, or write <project> <machine|person> <text> <hash>'
+
+async function answerTo({ args }: { args: string[] }) {
+  const [
+    action,
+    name = '',
+    ...values
+  ] = args
+  const [
+    first = '',
+    second = '',
+    third = '',
+  ] = values
+
+  if (action === 'read' && values.length === 0) {
+    return { configuration: await readConfiguration({ name }) }
+  }
+
+  if (action === 'check' && values.length === 2 && (first === 'project' || first === 'person')) {
+    return {
+      check: await checkConfiguration({
+        name,
+        scope: first,
+        text: second,
+      }),
+    }
+  }
+
+  if (action === 'propose' && values.length === 2) {
+    return {
+      proposed: await proposeConfiguration({
+        name,
+        text: first,
+        before: second,
+      }),
+    }
+  }
+
+  if (action === 'write' && values.length === 3 && (first === 'machine' || first === 'person')) {
+    return {
+      configuration: await writeConfiguration({
+        name,
+        scope: first,
+        text: second,
+        before: third,
+      }),
+    }
+  }
+
+  throw new TitanError({
+    message: USE,
+    code: 'VALIDATION_ERROR',
+  })
+}
 
 export async function deslopConfigurationCommand({
   ws,
@@ -8,32 +68,12 @@ export async function deslopConfigurationCommand({
   args,
   send,
 }: Omit<CommandRequest, 'fail'>) {
-  const [
-    action,
-    name,
-    scope,
-    text,
-  ] = args
-  const reads = action === 'read' && args.length === 2
-  const checks = action === 'check' && args.length === 4 && (scope === 'project' || scope === 'person')
-
-  if (!name || (!reads && !checks)) {
-    throw new TitanError({
-      message: 'deslop-configuration expects read <project>, or check <project> <project|person> <text>',
-      code: 'VALIDATION_ERROR',
-    })
-  }
-
   send({
     ws,
     message: {
       type: 'receipt',
       id,
-      configuration: checks ? await checkConfiguration({
-        name,
-        scope,
-        text: text!,
-      }) : await readConfiguration({ name }),
+      ...await answerTo({ args }),
     },
   })
 }
