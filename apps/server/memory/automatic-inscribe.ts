@@ -42,7 +42,7 @@ interface Checkpoint {
   armed: boolean
   compaction?: string
   missedCompaction?: string
-  reading?: UsageReading
+  reading?: Pick<UsageReading, 'used' | 'window'>
   filling?: Filling
 }
 
@@ -64,9 +64,14 @@ export function automaticInscribeParent({
   }
 
   const pass = state.historyMilestones?.find(item => item.id === id)
-  const started = pass?.receipts?.[0]?.at
-  const compacted = state.cards[TITAN_CARD]?.compaction?.operations.findLast(operation =>
-    operation.state === 'done' && started !== undefined && operation.startedAt >= started)
+  const receipt = pass?.receipts?.[0]?.id
+  const started = receipt === undefined ? undefined : state.eventIds[receipt]
+  const compacted = state.cards[TITAN_CARD]?.compaction?.operations.findLast(operation => {
+    const milestone = state.historyMilestones?.find(item => item.id === operation.id)
+
+    return operation.state === 'done' && started !== undefined && milestone !== undefined
+      && milestone.seq > started
+  })
 
   return compacted?.id ?? pass?.parent
 }
@@ -82,6 +87,21 @@ function readCheckpoint({ path }: { path: string }): Checkpoint | undefined {
       throw error
     }
   }
+}
+
+function reportedFullness({ reading }: { reading: Checkpoint['reading'] }): number | undefined {
+  const used = reading?.used
+  const window = reading?.window
+
+  if (typeof used !== 'number' || typeof window !== 'number') {
+    return undefined
+  }
+
+  if (!Number.isFinite(used) || used < 0 || !Number.isFinite(window) || window <= 0) {
+    return undefined
+  }
+
+  return used / window
 }
 
 export function createAutomaticInscribe({
@@ -262,15 +282,13 @@ export function createAutomaticInscribe({
       }
 
       const before = JSON.stringify(checkpoint)
+      const reading = readings.get(session)
       checkpoint.reading = {
-        ...checkpoint.reading,
-        ...readings.get(session),
+        used: reading?.used ?? checkpoint.reading?.used,
+        window: reading?.window ?? checkpoint.reading?.window,
       }
-      const used = checkpoint.reading.used
-      const window = checkpoint.reading.window
-      const known = typeof used === 'number' && Number.isFinite(used) && used >= 0
-        && typeof window === 'number' && Number.isFinite(window) && window > 0
-      const full = known && used >= window * AUTOMATIC_INSCRIBE_FRACTION
+      const fullness = reportedFullness({ reading: checkpoint.reading })
+      const full = fullness !== undefined && fullness >= AUTOMATIC_INSCRIBE_FRACTION
       const nativeCompacted = latest !== undefined && latest.id !== checkpoint.compaction
 
       if (nativeCompacted) {
@@ -283,7 +301,7 @@ export function createAutomaticInscribe({
         }
       }
 
-      if (known && !full && (!checkpoint.filling || checkpoint.filling.phase === 'done')) {
+      if (fullness !== undefined && !full && (!checkpoint.filling || checkpoint.filling.phase === 'done')) {
         checkpoint.armed = true
       }
 
