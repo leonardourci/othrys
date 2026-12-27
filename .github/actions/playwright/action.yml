@@ -1,5 +1,5 @@
 name: Install Playwright browsers
-description: Installs Playwright's Chromium and WebKit with their system packages, cached per playwright-core version.
+description: Installs Playwright's Chromium, Firefox and WebKit with their system packages, cached per playwright-core version.
 
 runs:
   using: composite
@@ -32,15 +32,15 @@ runs:
           playwright-installed-ubuntu-${{ steps.versions.outputs.ubuntu }}-${{ runner.arch }}-
           playwright-ubuntu-${{ steps.versions.outputs.ubuntu }}-${{ runner.arch }}-
 
-    - name: Install Chromium, WebKit and system packages
+    - name: Install Chromium, Firefox, WebKit and system packages
       shell: bash
       env:
         CACHE_HIT: ${{ steps.restore.outputs.cache-hit }}
       run: |
         if [ "$CACHE_HIT" = true ] && sudo apt-get install --yes --no-install-recommends --no-download "$HOME"/.cache/playwright-apt/*.deb; then
-          pnpm exec playwright-core install chromium webkit
+          pnpm exec playwright-core install chromium firefox webkit
         else
-          pnpm exec playwright-core install --with-deps chromium webkit
+          pnpm exec playwright-core install --with-deps chromium firefox webkit
         fi
 
     - name: Keep only the installed Ubuntu packages
