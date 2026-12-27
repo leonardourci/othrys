@@ -16,6 +16,7 @@ type MicrophoneTestWindow = Window & {
   resumeWaveform?: () => void
   microphoneAsked?: MediaStreamConstraints[]
   devicesListed?: number
+  nothingSpoken?: boolean
   waveformReads?: number
 }
 
@@ -91,6 +92,27 @@ const stubMicrophone = ({
         state.devicesListed = (state.devicesListed ?? 0) + 1
 
         return listDevices()
+      }
+
+      const startRecorder = MediaRecorder.prototype.start
+
+      MediaRecorder.prototype.start = function () {
+        this.addEventListener(
+          'dataavailable',
+          event => {
+            const { data } = event
+            const spoken = state.nothingSpoken ? data : new Blob([
+              data,
+              new Uint8Array(1000),
+            ])
+            Object.defineProperty(
+              event,
+              'data',
+              { value: spoken },
+            )
+          },
+        )
+        startRecorder.call(this)
       }
 
       state.microphoneAsked = []
@@ -933,6 +955,40 @@ test(
 )
 
 test(
+  'a recording let go before it holds any sound says nothing, sends nothing and leaves the draft alone',
+  async () => {
+    const {
+      page,
+      workspace,
+      composer,
+    } = await openChat({ mock: false })
+    const { unanswered } = await holdClips({ page })
+    await composer.fill('keep this')
+    await page.evaluate(() => {
+      (window as MicrophoneTestWindow).nothingSpoken = true
+      const start = MediaRecorder.prototype.start
+
+      MediaRecorder.prototype.start = function () {
+        start.call(this)
+        this.stop()
+      }
+    })
+    await composer.press('Alt+KeyT')
+    await expect.poll(() => microphoneOn({ page })).toBe(false)
+    await workspace.getByRole(
+      'button',
+      {
+        name: 'Dictate reply',
+        exact: true,
+      },
+    ).waitFor()
+    expect(unanswered()).toBe(0)
+    expect(await workspace.getByRole('alert').count()).toBe(0)
+    expect(await composer.textContent()).toBe('keep this')
+  },
+)
+
+test(
   'a recorder that breaks off with an error keeps what was said until then',
   async () => {
     const {
@@ -1465,6 +1521,7 @@ async function holdClips({ page }: { page: Page }) {
 
   return {
     warms,
+    unanswered: () => clips.length,
     answer: async ({ transcript }: { transcript: { text?: string } }) => {
       const clip = await until({
         what: 'a clip to transcribe',

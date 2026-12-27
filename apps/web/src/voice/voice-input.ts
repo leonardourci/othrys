@@ -21,6 +21,7 @@ const VOICE_BUSY = [
   'downloading',
   'transcribing',
 ] as const
+const SMALLEST_CLIP_WITH_SOUND_BYTES = 200
 const VOICE_UNFINISHED: readonly VoicePhase[] = [
   'opening',
   'recording',
@@ -379,18 +380,28 @@ export function useVoiceInput<Saved>({
       recorder.ondataavailable = ({ data }) => chunks.push(data)
 
       recorder.onstop = () => {
-        if (id === attempt.current) {
-          release()
-          letGo({ discard: false })
-          void transcribeClip({
-            audio: new Blob(
-              chunks,
-              { type: recorder.mimeType },
-            ),
-            saved,
-            id,
-          })
+        if (id !== attempt.current) {
+          return
         }
+
+        const audio = new Blob(
+          chunks,
+          { type: recorder.mimeType },
+        )
+
+        if (audio.size < SMALLEST_CLIP_WITH_SOUND_BYTES) {
+          discard()
+
+          return
+        }
+
+        release()
+        letGo({ discard: false })
+        void transcribeClip({
+          audio,
+          saved,
+          id,
+        })
       }
 
       logDictation({
@@ -401,6 +412,7 @@ export function useVoiceInput<Saved>({
       move({ to: 'recording' })
     },
     [
+      discard,
       keepModel,
       letGo,
       move,
