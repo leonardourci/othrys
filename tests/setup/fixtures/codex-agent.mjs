@@ -310,10 +310,12 @@ async function turn({
 
   if (status === 'completed') {
     reportAsWorker()
+    const messageId = `msg_${randomUUID()}`
     record({
       type: 'response_item',
       payload: {
         type: 'message',
+        id: messageId,
         role: 'assistant',
         phase: 'final_answer',
         content: [
@@ -331,7 +333,7 @@ async function turn({
           threadId,
           turnId: id,
           item: {
-            id: randomUUID(),
+            id: messageId,
             type: 'agentMessage',
             text: answer,
           },
@@ -504,7 +506,10 @@ const answers = {
         },
       })
       await restored
-      running = undefined
+
+      if (running === id) {
+        running = undefined
+      }
     })
 
     return {}
