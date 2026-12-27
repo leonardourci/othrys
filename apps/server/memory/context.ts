@@ -69,7 +69,7 @@ export function memoryContextParts({
     overflow,
   } of files) {
     const header = memoryHeader({ file })
-    const complete = text.trim() ? `${header}${text}` : `Memory file ${path} is empty; create it to save memory there.`
+    const complete = `Memory file ${path}; read it when needed.`
 
     const completeBytes = Buffer.byteLength(complete) - Buffer.byteLength(overflow)
 
