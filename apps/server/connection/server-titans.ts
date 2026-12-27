@@ -209,7 +209,7 @@ export async function settleNewTitans(): Promise<void> {
           continue
         }
 
-        const isNamed = config.name.trim() && config.name !== id
+        const isNamed = Boolean(config.name.trim()) && config.name !== id
 
         if (isNamed && !startsWithMissingAgent({ state: loadTitan({ titanId: id }).state })) {
           continue

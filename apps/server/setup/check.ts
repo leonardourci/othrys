@@ -453,7 +453,7 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
   })
   const defaultChecks = accounts.length || hasCommands
     ? []
-    : installed.map(async account => await loginStatus({ account }) === 'signed-in')
+    : installed.map(async account => await loginStatus({ account }) !== 'signed-out')
 
   const server = await readHomeServer()
   const remoteCheck = async () => server
