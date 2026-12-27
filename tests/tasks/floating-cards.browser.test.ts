@@ -144,6 +144,75 @@ const cardFlows = ({ titan }: { titan: Titan }) => readdirSync(logsDir())
   .map(line => line.action as string)
 
 test(
+  'opening a card by mouse or touch leaves the focus ring for keyboard navigation',
+  async () => {
+    const {
+      titan,
+      ids: [id],
+    } = await titanWithCards({ titles: ['Focus follows the opening gesture'] })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: LAPTOP,
+      reducedMotion: true,
+    })
+    const title = rowTitle({
+      page,
+      id: id!,
+    })
+    const card = floating({
+      page,
+      id: id!,
+    })
+    const composer = page.locator('.titan-chat .composer-text')
+
+    for (const keyboardBefore of [
+      false,
+      true,
+    ]) {
+      await composer.click()
+
+      if (keyboardBefore) {
+        await page.keyboard.press('ArrowLeft')
+      }
+
+      const closedCard = title.locator('xpath=ancestor::article')
+      await closedCard.click({
+        position: {
+          x: 20,
+          y: (await closedCard.boundingBox())!.height - 8,
+        },
+      })
+      await until({
+        what: 'summary focused after pressing below the title',
+        check: () => card.locator('.card-panel:not([hidden])').evaluate(panel => panel === document.activeElement),
+      })
+      expect(await card.evaluate(element => element.querySelector(':focus-visible') !== null)).toBe(false)
+      await page.keyboard.press('Tab')
+      expect(await card.evaluate(element => element.querySelector(':focus-visible') !== null)).toBe(true)
+      await page.keyboard.press('Escape')
+      await card.waitFor({ state: 'detached' })
+    }
+
+    await title.click()
+    await until({
+      what: 'pointer focus inside the opened card',
+      check: () => card.evaluate(element => element.contains(document.activeElement)),
+    })
+    expect(await card.evaluate(element => element.querySelector(':focus-visible') !== null)).toBe(false)
+    await page.keyboard.press('Escape')
+    await card.waitFor({ state: 'detached' })
+    await title.focus()
+    await page.keyboard.press('Enter')
+    await until({
+      what: 'keyboard focus inside the opened card',
+      check: () => card.evaluate(element => element.contains(document.activeElement)),
+    })
+    expect(await card.evaluate(element => element.querySelector(':focus-visible') !== null)).toBe(true)
+  },
+)
+
+test(
   'a clicked card floats beside the chat with focus inside, grows with the window, and Escape closes it back to its row card',
   async () => {
     const {
