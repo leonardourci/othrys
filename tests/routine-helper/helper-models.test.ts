@@ -120,6 +120,7 @@ test.each([
           folder: process.env.PI_CODING_AGENT_DIR!,
         }
         document.dispatch.helper = {
+          effort: 'low',
           models: [
             {
               harness,
