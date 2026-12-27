@@ -2135,11 +2135,8 @@ test(
         facts.find(fact => fact.id === match[1])?.event.data.text,
     )
 
-    expect(recoveredOwnerMessages).toEqual([
-      'plan the migration',
-      'also check the indexes',
-      'and the backups',
-    ])
+    expect(recoveredOwnerMessages).toEqual(['plan the migration'])
+    expect(recoveredReport).toContain('Owner message:\nalso check the indexes\nOwner message:\nand the backups\n')
 
     const { messages } = await titan.owner({
       args: [

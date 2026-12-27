@@ -61,7 +61,10 @@ const heard = (): {
 }
 
 beforeAll(async () => {
-  othrys = await startOthrys({ stopGrace: 100 })
+  othrys = await startOthrys({
+    stopGrace: 100,
+    runnerAgents: true,
+  })
   editSettings({
     change: ({ document }) => {
       document.global.agents = { acp: definition() }
@@ -388,12 +391,6 @@ test(
 test(
   'ACP workers keep their brief and tools through an Othrys restart, stay stopped after Stop, and reload after a runner is lost',
   async () => {
-    editSettings({
-      change: ({ document }) => {
-        document.global.agentsInRunner = true
-      },
-    })
-    await othrys.restart()
     const titan = await othrys.titan()
     const key = 'acp-worker'
     await titan.owner({
@@ -572,7 +569,6 @@ test.each([
             model: 'default',
           },
         ]
-        document.global.agentsInRunner = true
       },
     })
     const ownerMemory = memoryPath({ file: 'owner.md' })

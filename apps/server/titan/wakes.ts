@@ -6,6 +6,8 @@ import { WAKE_TURN } from './wake-ids.ts'
 import { sessionFields } from '#workers/session-facts.ts'
 import type { TitanState } from '#store/model.ts'
 import { isCommand, queuedTitanMessages } from '#messages/queue/state.ts'
+import { heldByCompaction, missingFromTitan, receivedTexts } from '#messages/received.ts'
+import { writtenDown } from '#workers/lost-input.ts'
 import { QUIET_REPLY, reportActor, titanDelivery } from './titan.ts'
 import { ownerActor } from './actors.ts'
 import { taskMention } from '#chat/mentions.ts'
@@ -13,7 +15,6 @@ import type { AgentRef } from '#workers/model.ts'
 import { readChanges, scanChanges } from '#store/event-log.ts'
 import { TITAN_CARD } from './identity.ts'
 import { maxResumes, resumesInARow, type CutCause } from '#workers/host.ts'
-import { missingFromTitan } from '#messages/received.ts'
 import { sessionId } from '#workers/session-attachments.ts'
 import type { TitanChatQueue } from '#messages/chat-queue.ts'
 
@@ -172,6 +173,7 @@ export function findTitanTurnToResume({
   resumeAttemptId: string
   resumeMessage: string
   carried: string[]
+  messagesInResume: string[]
 } | undefined {
   const session = state.sessions?.[sessionId({ agent })]
   const lastFinishedSeq = session?.turnFinishedSeq ?? 0
@@ -280,6 +282,22 @@ export function findTitanTurnToResume({
     ...written,
   ].filter(id => !notForThisTurn.has(id))
 
+  const held = heldByCompaction({ state })
+  const unconfirmed = (state.titanMessages ?? []).filter(message => message.awaitsReceipt
+    && !message.received && !message.failure && !held.has(message.id) && !isCommand({ message })
+    && unansweredMessages.includes(message.id))
+  const taken = writtenDown({
+    agent,
+    sent: unconfirmed,
+    confirmed: receivedTexts({ messages: state.titanMessages }),
+  })
+  const neverTaken = unconfirmed.filter(({ id }) => taken && !taken.has(id))
+  const toHandOver = [
+    ...neverTaken,
+    ...handed,
+  ]
+  const toRead = unansweredMessages.filter(id => !neverTaken.some(message => message.id === id))
+
   const wakeThroughSeq = WAKE_TURN.exec(cutTitanTurn.id)?.[1]
   const isStallCheck = /^(stall|wait|unconfirmed):/.test(cutTitanTurn.id)
   const unfinishedWork: string[] = []
@@ -300,8 +318,8 @@ export function findTitanTurnToResume({
 
   const interruptedWork = unfinishedWork.join(' and ') || 'a turn'
   const ownerReads = [
-    ...unansweredMessages.map(id => `Read owner message ${JSON.stringify(id)} in titan.log in full.`),
-    ...handed.map(message => `Owner message:\n${sealed({ text: titanDelivery({ message }) })}`),
+    ...toRead.map(id => `Read owner message ${JSON.stringify(id)} in titan.log in full.`),
+    ...toHandOver.map(message => `Owner message:\n${sealed({ text: titanDelivery({ message }) })}`),
   ]
 
   const {
@@ -311,7 +329,11 @@ export function findTitanTurnToResume({
 
   return {
     resumeAttemptId,
-    carried: handed.map(message => message.id),
+    carried: toHandOver.map(message => message.id),
+    messagesInResume: [
+      ...unansweredMessages,
+      ...handed.map(message => message.id),
+    ],
     resumeMessage: `<othrys-wake>${cut} cut your last turn before you answered ${interruptedWork}. ${recordContext({ titanId })} Answer what is still open and ${tell}.\n${[...ownerReads].join('\n')}\n${ownerWaitingText({ state })}\n${REPLY_RULES}</othrys-wake>`,
   }
 }

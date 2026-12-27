@@ -111,6 +111,7 @@ export async function titanSend({
             action,
             ...(values['to-owner'] ? { toOwner: true } : {}),
             ...(values.queue ? { queued: true } : {}),
+            ...(!values['to-owner'] && ownerActor({ actor: m.actor }) ? { awaitsReceipt: true } : {}),
             text,
             ...(text !== entered ? { enteredText: entered } : {}),
             ...(m.details ? { details: m.details } : {}),
