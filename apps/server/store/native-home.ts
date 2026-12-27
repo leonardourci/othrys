@@ -1161,8 +1161,10 @@ export class NativeHome {
   }
 }
 
-export const closeNativeHomes = (): Promise<void[]> =>
-  Promise.all([...homes.values()].map(home => home.close()))
+export async function closeNativeHomes(): Promise<void> {
+  await Promise.all([...homes.values()].map(home => home.close()))
+  keptClosed.clear()
+}
 
 export function keepNativeHomeClosed(): void {
   const home = openedNativeHome()
