@@ -339,6 +339,13 @@ export function acpSessions({ stopGrace }: { stopGrace?: number } = {}): Pick<Pr
             acpRequestOptions(),
           )
         } else {
+          if (nativeId) {
+            record({
+              role: 'system',
+              contextReset: true,
+            })
+          }
+
           const fresh = await rpc.connection.agent.request(
             methods.agent.session.new,
             {

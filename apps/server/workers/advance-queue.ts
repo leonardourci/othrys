@@ -617,6 +617,7 @@ export async function advanceQueues({
         brief = await taskPrompt({
           titanId,
           card: next,
+          folder: prepared.cwd,
           prompt: `The previous task "${card.title}" has landed. Your folder is ${prepared.cwd}, on fresh branch ${branch} from fetched ${prepared.base}. Verify the branch and clean status before editing. Append updates to this task's worker.log.`,
         })
 

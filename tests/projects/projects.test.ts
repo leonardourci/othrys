@@ -3569,7 +3569,10 @@ test(
     })).toBe('Release work')
     const state = loadTitan({ titanId: titan.id }).state
     expect(state.cards[state.keys['release-patch']]?.copy?.base).toBe('release/1')
-    expect((await titan.agent({ cwd })).received[0]).toContain('open a pull request against `release/1` as a draft')
+    expect((await titan.agent({
+      cwd,
+      received: true,
+    })).received[0]).toContain('open a pull request against `release/1` as a draft')
 
     const release = git({
       cwd: project,
