@@ -156,6 +156,7 @@ test(
       value: 'test',
       because: expect.stringContaining('.github/workflows/ci.yml'),
     })
+    expect(proposal.addsToPackageJson).toBe(true)
     expect(proposal.configuration.schemas.project.properties?.ciTimeoutMinutes?.title).toBe('GitHub checks time limit')
     expect(contentOf({ path })).toEqual(before)
     const asked = npm.calls().filter(call => call.startsWith('exec'))

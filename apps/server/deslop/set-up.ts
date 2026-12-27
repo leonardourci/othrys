@@ -11,6 +11,7 @@ interface Preview {
   files: { text: string }[]
   proposals: SetUpProposal['reasons']
   warnings: string[]
+  dependency: { section: string | null }
 }
 
 export async function proposeSetUp({ name }: { name: string }): Promise<SetUpProposal> {
@@ -36,6 +37,7 @@ export async function proposeSetUp({ name }: { name: string }): Promise<SetUpPro
     files,
     proposals,
     warnings,
+    dependency,
   } = value as Preview
 
   return {
@@ -43,6 +45,7 @@ export async function proposeSetUp({ name }: { name: string }): Promise<SetUpPro
     text: files[0]!.text,
     reasons: proposals,
     warnings,
+    addsToPackageJson: dependency.section !== null,
   }
 }
 

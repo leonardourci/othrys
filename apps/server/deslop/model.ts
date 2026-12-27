@@ -127,6 +127,7 @@ export interface SetUpProposal {
     because: string
   }[]
   warnings: string[]
+  addsToPackageJson: boolean
 }
 
 export interface ConfigurationCheck {
