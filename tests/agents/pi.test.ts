@@ -497,18 +497,65 @@ test.each([
     expect(worker.received.filter(received => received.includes('Continue after the first compaction'))).toHaveLength(1)
     expect(worker.received.filter(received => received.includes('Continue after the second compaction'))).toHaveLength(1)
     expect(card().agent?.sessionId).toBe(worker.id)
-    await send({ text: '[auto-compact] Continue automatically once' })
-    await until({
-      what: 'the first automatic Pi compaction ends',
-      check: () => card().compaction?.operations.some(operation => operation.trigger === 'auto'
-        && operation.state === 'done') && worker.answered === 4,
-    })
-    await send({ text: '[auto-compact] Continue automatically again' })
-    await until({
-      what: 'the second automatic Pi compaction has its own result',
-      check: () => card().compaction?.operations.filter(operation => operation.trigger === 'auto'
-        && operation.state === 'done').length === 2 && worker.answered === 5,
-    })
+    const page = await titan.page()
+
+    const replied = async ({ text }: { text: string }) => {
+      const { thread } = await page.send({
+        name: 'thread',
+        args: [role === 'Titan' ? '$titan' : 'pi-compact'],
+      }) as {
+        thread: {
+          entries: {
+            role: string
+            text: string
+          }[]
+        }
+      }
+
+      return thread.entries.some(entry => entry.role === 'assistant' && entry.text === text)
+    }
+
+    try {
+      othrys.pi.plan({
+        titan: titan.id,
+        text: '[auto-compact] Continue automatically once',
+        reply: 'First native automatic compaction is complete.',
+      })
+      await send({ text: '[auto-compact] Continue automatically once' })
+      await until({
+        what: 'the first automatic Pi compaction ends with its own reply',
+        check: async () => card().compaction?.operations.some(operation => operation.trigger === 'auto'
+          && operation.state === 'done')
+        && await replied({ text: 'First native automatic compaction is complete.' }),
+      })
+      othrys.pi.plan({
+        titan: titan.id,
+        text: '[auto-compact] Continue automatically again',
+        reply: 'Second native automatic compaction is complete.',
+      })
+
+      if (role === 'Titan') {
+        await titan.owner({
+          args: [
+            'send',
+            '--queue',
+            '--text',
+            '[auto-compact] Continue automatically again',
+          ],
+        })
+      } else {
+        await send({ text: '[auto-compact] Continue automatically again' })
+      }
+
+      await until({
+        what: 'the second automatic Pi compaction ends with its own reply',
+        check: async () => card().compaction?.operations.filter(operation => operation.trigger === 'auto'
+          && operation.state === 'done').length === 2
+        && await replied({ text: 'Second native automatic compaction is complete.' }),
+      })
+    } finally {
+      page.close()
+    }
   },
 )
 
