@@ -88,7 +88,12 @@ async function discover({
     auth,
     account: name,
     actions,
-    limitations: [],
+    limitations: definition.transport === 'acp' ? [
+      {
+        feature: 'acp',
+        text: 'Messages wait for the turn to finish; resume and usage depend on the agent.',
+      },
+    ] : [],
   }
 }
 
@@ -153,7 +158,7 @@ export async function discoverAgents(): Promise<DiscoveredAgent[]> {
       icon: 'terminal',
       command: command.command[0]!,
       launch: command.command,
-      transport: 'command',
+      transport: command.transport ?? 'command',
       integration: 'command' as const,
       harness: 'agent' as const,
     },

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
-import { commandSessions } from '#agents/agent-command.ts'
+import { configuredSessions } from '#agents/command-provider.ts'
 import { claudeProvider } from '#agents/claude.ts'
 import { codexProvider } from '#agents/codex.ts'
 import { piProvider } from '#agents/pi.ts'
@@ -36,7 +36,7 @@ const stop = ({ code }: { code: number }) => {
 
 const runner = await serveRunner({
   providers: {
-    agent: commandSessions(),
+    agent: configuredSessions(),
     'claude-code': claudeProvider({}),
     codex: codexProvider({}),
     pi: piProvider(),

@@ -11,6 +11,7 @@ export const PROVIDERS = {
     skillPrefix: '/',
   },
   claude: {
+    routineHelper: true,
     command: 'claude',
     transport: 'claude-sdk',
     install: 'https://code.claude.com/docs/en/overview',
@@ -32,6 +33,7 @@ export const PROVIDERS = {
     skillPrefix: '/',
   },
   codex: {
+    routineHelper: true,
     command: 'codex',
     transport: 'codex-app-server',
     install: 'https://developers.openai.com/codex/cli/',
@@ -75,6 +77,8 @@ export type Harness = keyof typeof PROVIDERS
 export type ProviderId = (typeof PROVIDERS)[Harness]['provider']
 
 export const HARNESSES = Object.keys(PROVIDERS) as Harness[]
+export const supportsRoutineHelper = ({ harness }: { harness: Harness }) =>
+  'routineHelper' in PROVIDERS[harness]
 export const DEFAULT_HARNESS: Harness = 'claude'
 export const DEFAULT_PROVIDER = PROVIDERS[DEFAULT_HARNESS].provider
 

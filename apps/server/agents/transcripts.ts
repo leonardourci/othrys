@@ -1,4 +1,5 @@
 import { readCommandTranscript } from './agent-command.ts'
+import { readAcpTranscript, acpConversationReader } from './acp-transcript.ts'
 import { readClaudeTranscript } from './claude.ts'
 import { readCodexTranscript } from './codex.ts'
 import { readPiConversation, readPiTranscript } from './pi-transcript.ts'
@@ -9,6 +10,7 @@ import type { Conversation, ConversationEntry, ConversationReader } from './conv
 import type { TranscriptReader, TranscriptRecord } from './provider.ts'
 
 const readers: TranscriptReader[] = [
+  readAcpTranscript,
   readCommandTranscript,
   readPiTranscript,
   readCodexTranscript,
@@ -57,9 +59,13 @@ export function readConversation({
   subagent?: boolean
 }): Conversation {
   const entries: ConversationEntry[] = []
+  const readers = [
+    acpConversationReader({ records }),
+    ...conversationReaders,
+  ]
 
   for (const record of records) {
-    for (const read of conversationReaders) {
+    for (const read of readers) {
       const entry = read({
         record,
         subagent,
