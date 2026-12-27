@@ -27,7 +27,7 @@ runs:
         path: |
           ~/.cache/ms-playwright
           ~/.cache/playwright-apt/*.deb
-        key: playwright-installed-ubuntu-${{ steps.versions.outputs.ubuntu }}-${{ runner.arch }}-${{ steps.versions.outputs.playwright }}-${{ steps.versions.outputs.image }}
+        key: playwright-installed-ubuntu-${{ steps.versions.outputs.ubuntu }}-${{ runner.arch }}-${{ steps.versions.outputs.playwright }}-${{ steps.versions.outputs.image }}-firefox
         restore-keys: |
           playwright-installed-ubuntu-${{ steps.versions.outputs.ubuntu }}-${{ runner.arch }}-
           playwright-ubuntu-${{ steps.versions.outputs.ubuntu }}-${{ runner.arch }}-
