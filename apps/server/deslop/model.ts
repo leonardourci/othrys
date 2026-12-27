@@ -23,12 +23,20 @@ export interface DeslopProject {
   on: boolean
   version?: string
   update?: string
-  required: boolean
   task?: {
     titan: string
     id: string
     title: string
   }
+}
+
+export interface DeslopProjectDetails {
+  config?: {
+    path: string
+    inRepository: boolean
+  }
+  required: boolean
+  last?: PageReview
 }
 
 export interface DeslopOverview {

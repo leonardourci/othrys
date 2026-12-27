@@ -1,7 +1,7 @@
 import { meta } from '#cli/cli-support.ts'
 import { defineCommand, UsageError } from '#cli/define-command.ts'
 import { startProjectChange } from '#deslop/change-project.ts'
-import { deslopOverview } from '#deslop/overview.ts'
+import { deslopOverview, deslopProjectDetails } from '#deslop/overview.ts'
 import { switchInSettings, switchTask, type TaskChoice } from '#deslop/set-switch.ts'
 
 function chosen({ flags }: { flags: Record<string, unknown> }): string[] {
@@ -36,7 +36,7 @@ export const deslopCommand = defineCommand({
     project: {
       type: 'string',
       placeholder: '<name>',
-      description: 'A project, by its name in settings.json, for every Titan that has it.',
+      description: 'A project, by its name in settings.json, for every Titan that has it. Alone, it says which file holds its configuration, whether GitHub asks for the deslop check before a merge, and how the last review ended.',
     },
     'whole-titan': {
       type: 'boolean',
@@ -74,7 +74,9 @@ export const deslopCommand = defineCommand({
       },
     })
 
-    if (!actions.length && !places.length) {
+    const onlyLooks = !actions.length && (!places.length || (places.length === 1 && input.project))
+
+    if (onlyLooks) {
       return
     }
 
@@ -136,6 +138,10 @@ export const deslopCommand = defineCommand({
         ...await deslopOverview(),
         ...started,
       }
+    }
+
+    if (project && !input.on && !input.off) {
+      return { ...await deslopProjectDetails({ name: project }) }
     }
 
     if (input.on || input.off) {

@@ -1,10 +1,16 @@
+import { basename, dirname } from 'node:path'
 import { requiredChecks } from '#github/merge-evidence.ts'
 import { readSettingsFile, type ProjectSettings } from '#settings/file.ts'
+import { TitanError } from '#store/errors.ts'
 import { loadTitan, titanExists } from '#store/store.ts'
 import { liveTask, taskDone } from '#tasks/select.ts'
-import type { DeslopOverview, DeslopProject } from './model.ts'
+import type { DeslopOverview, DeslopProject, DeslopProjectDetails, PageReview } from './model.ts'
+import { pageReview } from './page-reviews.ts'
 import { newestVersion, olderThan, projectVersion } from './releases.ts'
-import { usesDeslop } from './uses-deslop.ts'
+import { newestRecord } from './review-record.ts'
+import { repositoryFolder } from './review.ts'
+import { reviewOfRecord } from './task-reviews.ts'
+import { configFile, usesDeslop } from './uses-deslop.ts'
 
 const CHECK = 'deslop'
 
@@ -35,7 +41,7 @@ export function changeTask({
   return undefined
 }
 
-async function projectRow({
+function projectRow({
   name,
   project,
   repo,
@@ -45,7 +51,7 @@ async function projectRow({
   project: ProjectSettings
   repo: string
   newest?: string
-}): Promise<DeslopProject> {
+}): DeslopProject {
   const uses = usesDeslop({
     project: {
       path: repo,
@@ -58,8 +64,6 @@ async function projectRow({
     version,
     newest,
   })
-  const askedRepositories = uses && !on ? project.github ?? [] : []
-  const required = await Promise.all(askedRepositories.map(repo => requiredChecks({ repo })))
 
   return {
     name,
@@ -68,7 +72,6 @@ async function projectRow({
     on,
     version,
     update: outdated ? newest : undefined,
-    required: required.flat().includes(CHECK),
     task: changeTask({
       project: name,
       titans: project.titans,
@@ -85,15 +88,17 @@ export async function deslopOverview(): Promise<DeslopOverview> {
 
   return {
     newest,
-    projects: (await Promise.all(attached.map(([
+    projects: attached.flatMap(([
       name,
       project,
-    ]) => project.repo ? projectRow({
-      name,
-      project,
-      repo: project.repo,
-      newest,
-    }) : undefined))).filter(row => row !== undefined),
+    ]) => project.repo ? [
+      projectRow({
+        name,
+        project,
+        repo: project.repo,
+        newest,
+      }),
+    ] : []),
     titans: Object.entries(document.titans).map(([
       id,
       { deslop },
@@ -101,5 +106,52 @@ export async function deslopOverview(): Promise<DeslopOverview> {
       id,
       on: deslop !== false,
     })),
+  }
+}
+
+function lastReview({ repositories }: { repositories: string[] }): PageReview | undefined {
+  const reviews = repositories.map(repo => repositoryFolder({ repo })).flatMap(repository => {
+    const record = newestRecord({ repository })
+
+    return record ? [
+      reviewOfRecord({
+        record,
+        repository,
+        branch: decodeURIComponent(basename(dirname(record.path))),
+      }),
+    ] : []
+  })
+  const [last] = reviews.toSorted((
+    a,
+    b,
+  ) => b.updatedAt.localeCompare(a.updatedAt))
+
+  return last && pageReview({ review: last })
+}
+
+export async function deslopProjectDetails({
+  name,
+}: { name: string }): Promise<DeslopProjectDetails> {
+  const project = readSettingsFile().document.projects[name]
+
+  if (!project) {
+    throw new TitanError({
+      message: `no project is called ${name}`,
+      code: 'NOT_FOUND',
+    })
+  }
+
+  const { github: repositories = [] } = project
+  const checks = await Promise.all(repositories.map(repo => requiredChecks({ repo })))
+
+  return {
+    config: configFile({
+      project: {
+        path: project.repo,
+        github: repositories,
+      },
+    }),
+    required: checks.flat().includes(CHECK),
+    last: lastReview({ repositories }),
   }
 }

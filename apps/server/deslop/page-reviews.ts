@@ -10,7 +10,7 @@ import { deslopOn } from './switch.ts'
 
 const short = ({ commit }: { commit?: string }) => commit && shortCommit({ commit })
 
-function pageReview({
+export function pageReview({
   review,
   link,
 }: {
