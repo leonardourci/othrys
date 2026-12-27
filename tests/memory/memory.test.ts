@@ -424,7 +424,7 @@ test.each([
         const provider = harness === 'claude' ? othrys.claude : othrys.codex
         provider.plan({
           titan: titan.id,
-          text,
+          match: ({ text: input }) => input.includes(text),
           compactTo: 100,
           compacting: trigger === 'manual',
         })
