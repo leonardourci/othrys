@@ -260,32 +260,47 @@ test(
 )
 
 test.each([
-  {
-    fileState: 'missing',
-    sharedRules: '',
-  },
-  {
-    fileState: 'present',
-    sharedRules: 'Use a dedicated browser profile for worker tasks',
-  },
+  { harness: 'claude' as const },
+  { harness: 'codex' as const },
+  { harness: 'pi' as const },
 ])(
-  'a worker gets project memory and a pointer to shared worker rules when the file is $fileState',
-  async ({
-    fileState,
-    sharedRules,
-  }) => {
+  'a $harness worker receives scoped memory once, follows changes and reloads it after compactions',
+  async ({ harness }) => {
     const titan = await othrys.titan()
-    const projectName = `worker-app-${fileState}`
+    const sharedRules = 'Use a dedicated browser profile for worker tasks'
+    const projectName = `worker-app-${harness}`
     const project = titan.folder({ name: projectName })
     const projectMemory = `projects/${projectName}.md`
-    const taskKey = `memory-worker-${fileState}`
+    const taskKey = 'memory-worker'
+    const polis = `worker-${harness}`
+    const polisMemory = `poleis/${polis}.md`
+    await titan.owner({
+      args: [
+        'titan',
+        'set',
+        '--polis',
+        polis,
+      ],
+    })
+    writeMemory({
+      file: polisMemory,
+      text: 'Polis artifact name is silver-crane-62',
+    })
+    writeMemory({
+      file: 'owner.md',
+      text: 'Private owner code is closed-violet-11',
+    })
+    writeMemory({
+      file: 'projects/another-app.md',
+      text: 'Other project code is closed-alder-94',
+    })
 
     rmSync(
       memoryFile({ file: 'workers.md' }),
       { force: true },
     )
 
-    if (sharedRules) {
+    if (harness !== 'claude') {
       writeMemory({
         file: 'workers.md',
         text: sharedRules,
@@ -324,10 +339,10 @@ test.each([
         '--folder',
         project,
         '--harness',
-        'claude',
+        harness,
       ],
     })
-    const worker = await titan.agent({ cwd: project })
+    let worker = await titan.agent({ cwd: project })
     await until({
       what: 'the worker prompt',
       check: () => worker.received.length > 0,
@@ -335,10 +350,329 @@ test.each([
     const prompt = worker.received[0]
     expect(prompt).toContain(`Memory file ${memoryFile({ file: projectMemory })}:\nRun the linter before committing`)
     expect(prompt).toContain(memoryFile({ file: 'workers.md' }))
+    expect(prompt).toContain('Polis artifact name is silver-crane-62')
+    expect(prompt).not.toContain('closed-violet-11')
+    expect(prompt).not.toContain('closed-alder-94')
+    expect(prompt).not.toContain('titan.log')
+    expect(prompt.split('Run the linter before committing')).toHaveLength(2)
 
-    if (sharedRules) {
+    if (harness !== 'claude') {
+      expect(prompt.split(sharedRules)).toHaveLength(2)
+    } else {
       expect(prompt).not.toContain(sharedRules)
+      writeMemory({
+        file: 'workers.md',
+        text: sharedRules,
+      })
     }
+
+    writeMemory({
+      file: projectMemory,
+      text: 'Run the formatter before committing',
+    })
+    const followUp = 'Use the updated project rule'
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        taskKey,
+        '--text',
+        followUp,
+      ],
+    })
+    const changed = await until({
+      what: 'the changed memory reaches the worker',
+      check: () => worker.received.find(text => text.endsWith(followUp)),
+    })
+    expect(changed).toContain('Removed: Run the linter before committing')
+    expect(changed).toContain('Added: Run the formatter before committing')
+    expect(changed).not.toContain('Polis artifact name is silver-crane-62')
+
+    const page = await titan.page()
+
+    try {
+      const { thread } = await page.send({
+        name: 'thread',
+        args: [taskKey],
+      }) as {
+        thread: { entries: { text?: string }[] }
+      }
+      const visible = thread.entries.map(entry => entry.text).join('\n')
+      expect(visible).not.toContain('Polis artifact name is silver-crane-62')
+      expect(visible).not.toContain('Othrys supplies the current saved memory')
+    } finally {
+      page.close()
+    }
+
+    const manualRule = 'Run the formatter and type checker before committing'
+
+    for (const trigger of [
+      'auto',
+      'manual',
+    ]) {
+      const text = trigger === 'manual' ? '/compact' : '[auto-compact] Continue with memory'
+      const before = worker.contexts?.length ?? 0
+      const projectRule = trigger === 'manual' ? manualRule : 'Run the formatter before committing'
+
+      if (trigger === 'manual') {
+        writeMemory({
+          file: projectMemory,
+          text: projectRule,
+        })
+      }
+
+      if (harness !== 'pi') {
+        const provider = harness === 'claude' ? othrys.claude : othrys.codex
+        provider.plan({
+          titan: titan.id,
+          text,
+          compactTo: 100,
+          compacting: trigger === 'manual',
+        })
+      }
+
+      await titan.owner({
+        args: [
+          'send',
+          '--task',
+          taskKey,
+          '--text',
+          text,
+        ],
+      })
+      await until({
+        what: `${harness} receives memory after ${trigger} compaction`,
+        check: () => (worker.contexts?.length ?? 0) > before
+          && !Object.values(loadTitan({ titanId: titan.id }).state.cards)
+            .find(card => card.key === taskKey)?.compaction?.operations.some(operation => operation.state === 'running'),
+      })
+      const refreshed = worker.contexts?.at(-1)
+      expect(refreshed).toContain(projectRule)
+      expect(refreshed).toContain('Polis artifact name is silver-crane-62')
+      expect(refreshed).not.toContain('Run the linter before committing')
+      expect(refreshed).not.toContain('closed-violet-11')
+      expect(refreshed).not.toContain('closed-alder-94')
+
+      expect(refreshed).toContain(sharedRules)
+      const next = `Continue unchanged after ${trigger} compaction`
+      await titan.owner({
+        args: [
+          'send',
+          '--task',
+          taskKey,
+          '--text',
+          next,
+        ],
+      })
+      const unchanged = await until({
+        what: 'the input after compaction receives no repeated memory',
+        check: () => worker.received.find(text => text.endsWith(next)),
+      })
+      expect(unchanged).not.toContain(projectRule)
+      expect(unchanged).not.toContain(sharedRules)
+      expect(unchanged).not.toContain('Added:')
+      expect(unchanged).not.toContain('Removed:')
+    }
+
+    let currentRule = manualRule
+
+    if (harness === 'pi') {
+      const beforeSteering = worker.contexts?.length ?? 0
+      await titan.owner({
+        args: [
+          'send',
+          '--task',
+          taskKey,
+          '--text',
+          '[auto-compact] [hold] Hold the restored turn for a new memory rule',
+        ],
+      })
+      await until({
+        what: 'Pi saves a full snapshot before the later steering input',
+        check: () => (worker.contexts?.length ?? 0) > beforeSteering,
+      })
+      currentRule = 'Run the analyzer before committing'
+      writeMemory({
+        file: projectMemory,
+        text: currentRule,
+      })
+      const steering = 'Use the changed analyzer rule while the turn is active'
+      await titan.owner({
+        args: [
+          'send',
+          '--task',
+          taskKey,
+          '--text',
+          steering,
+        ],
+      })
+      await until({
+        what: 'the changed rule reaches active Pi as a delta',
+        check: () => worker.received.some(text => text.endsWith(steering) && text.includes(`Added: ${currentRule}`)),
+      })
+      othrys.pi.release({ session: worker.id })
+      const task = await titan.task({ key: taskKey })
+      await until({
+        what: 'the held turn finishes before restarting Othrys',
+        check: () => loadTitan({ titanId: titan.id }).state.cards[task.id]?.sessionActivity === 'finished',
+      })
+      await othrys.restart({ restored: titan })
+      const sameRule = 'Continue after restart without changing the analyzer rule'
+      await titan.owner({
+        args: [
+          'send',
+          '--task',
+          taskKey,
+          '--text',
+          sameRule,
+        ],
+      })
+      const prior = worker
+      worker = await until({
+        what: 'the last delivered delta remains the checkpoint after restart',
+        check: async () => {
+          const next = await titan.agent({ cwd: project })
+
+          const received = next !== prior && next.received.some(text => text.endsWith(sameRule))
+
+          return received ? next : undefined
+        },
+      })
+      const unchanged = worker.received.find(text => text.endsWith(sameRule))!
+      expect(unchanged).not.toContain(currentRule)
+      expect(unchanged).not.toContain(manualRule)
+      expect(unchanged).not.toContain('Added:')
+
+      const beforeCrash = worker.contexts?.length ?? 0
+      await titan.owner({
+        args: [
+          'send',
+          '--task',
+          taskKey,
+          '--text',
+          '[auto-compact] [hold] Stay active after restoring memory',
+        ],
+      })
+      await until({
+        what: 'Pi saves the restored snapshot before its turn finishes',
+        check: () => (worker.contexts?.length ?? 0) > beforeCrash,
+      })
+      const lost = worker
+      expect(lost.die).toBeTypeOf('function')
+      await lost.die!()
+      await until({
+        what: 'the lost Pi process is recorded as finished',
+        check: () => loadTitan({ titanId: titan.id }).state.cards[task.id]?.sessionActivity === 'finished',
+      })
+      const afterLoss = 'Continue after the native process was lost during its turn'
+      await titan.owner({
+        args: [
+          'send',
+          '--task',
+          taskKey,
+          '--text',
+          afterLoss,
+        ],
+      })
+      worker = await until({
+        what: 'the new Pi process projects its saved memory',
+        check: async () => {
+          const next = await titan.agent({ cwd: project })
+
+          const received = next !== lost && next.received.some(text => text.endsWith(afterLoss))
+            && next.contexts?.some(text => text.includes(currentRule))
+
+          return received ? next : undefined
+        },
+      })
+      const recovered = worker.received.find(text => text.endsWith(afterLoss))!
+      expect(recovered).not.toContain(currentRule)
+      expect(worker.contexts?.at(-1)).toContain(currentRule)
+      expect(worker.contexts?.at(-1)).toContain(sharedRules)
+      expect(worker.contexts?.at(-1)).toContain('Polis artifact name is silver-crane-62')
+    }
+
+    await othrys.restart({
+      restored: titan,
+      whileStopped: () => writeMemory({
+        file: projectMemory,
+        text: 'Run the type checker before committing',
+      }),
+    })
+    const afterRestart = 'Continue after the memory changed during a restart'
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        taskKey,
+        '--text',
+        afterRestart,
+      ],
+    })
+    const resumed = await until({
+      what: `${harness} resumes its saved conversation`,
+      check: async () => {
+        const session = await titan.agent({ cwd: project })
+
+        return session !== worker ? session : undefined
+      },
+    })
+    const recovered = await until({
+      what: 'the resumed worker receives only the memory change',
+      check: () => resumed.received.find(text => text.endsWith(afterRestart)),
+    })
+    expect(resumed.id).toBe(worker.id)
+    expect(recovered).toContain(`Removed: ${currentRule}`)
+    expect(recovered).toContain('Added: Run the type checker before committing')
+    expect(recovered).not.toContain('Polis artifact name is silver-crane-62')
+
+    expect(recovered).not.toContain(sharedRules)
+
+    const account = `${harness}:memory-${titan.id}`
+    await titan.owner({
+      args: [
+        'account',
+        'set',
+        account,
+        '--provider',
+        harness,
+        '--folder',
+        titan.folder({ name: 'memory-alternate-login' }),
+      ],
+    })
+    const afterAccount = 'Continue with the other account and its current memory'
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        taskKey,
+        '--text',
+        afterAccount,
+        '--harness',
+        harness,
+        '--account',
+        account,
+      ],
+    })
+    const replacement = await until({
+      what: `${harness} starts on the other account`,
+      check: async () => {
+        const session = await titan.agent({ cwd: project })
+
+        return session !== resumed ? session : undefined
+      },
+    })
+    const fresh = await until({
+      what: 'the other account receives the full scoped memory',
+      check: () => replacement.received.find(text => text.includes(afterAccount)),
+    })
+    expect(replacement.id).not.toBe(resumed.id)
+    expect(fresh).toContain('Run the type checker before committing')
+    expect(fresh).toContain('Polis artifact name is silver-crane-62')
+    expect(fresh).not.toContain('closed-violet-11')
+    expect(fresh).not.toContain('closed-alder-94')
+
+    expect(fresh).toContain(sharedRules)
   },
 )
 
