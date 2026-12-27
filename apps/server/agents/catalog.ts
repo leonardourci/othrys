@@ -1,4 +1,5 @@
 import { HARNESSES, PROVIDERS, type Harness } from './providers.ts'
+import type { CommandAgent } from './provider.ts'
 
 export interface AgentDefinition {
   id: string
@@ -51,3 +52,22 @@ export const AGENT_CATALOG: AgentDefinition[] = [
     ],
   },
 ]
+
+export function catalogAccount({
+  definition,
+  agents,
+}: {
+  definition: AgentDefinition
+  agents: Record<string, CommandAgent>
+}): string | undefined {
+  return Object.keys(agents).find(name => {
+    const agent = agents[name]!
+
+    return agent.transport === definition.transport
+      && agent.command.length === definition.launch.length
+      && agent.command.every((
+        part,
+        index,
+      ) => part === definition.launch[index])
+  })
+}
