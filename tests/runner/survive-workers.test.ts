@@ -357,17 +357,17 @@ test(
             words,
             to,
           } of [
-            {
-              reply: `${titan.id}-never-handed`,
-              words: text,
-              to: session.id,
-            },
-            {
-              reply: elsewhere,
-              words: 'Handed to an agent this task no longer has',
-              to: 'codex:another',
-            },
-          ]) {
+              {
+                reply: `${titan.id}-never-handed`,
+                words: text,
+                to: session.id,
+              },
+              {
+                reply: elsewhere,
+                words: 'Handed to an agent this task no longer has',
+                to: 'codex:another',
+              },
+            ]) {
             applyDecision({
               writer,
               decision: decideReply({
