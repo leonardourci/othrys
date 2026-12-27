@@ -160,7 +160,6 @@ export function connectRunner({ version = installedVersion() }: { version?: stri
 
   const stopUnused = async ({ runner }: { runner: Runner }) => {
     const waiting = unclaimed.some(left => left.runner === runner)
-
     const empty = !runner.connection.client.sessions()
 
     if (runner.outdated && !waiting && !closing.signal.aborted && empty) {

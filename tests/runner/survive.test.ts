@@ -361,6 +361,31 @@ test(
 )
 
 test(
+  'turning the setting off stops the runner and its agent at the next start',
+  async () => {
+    const setRunner = ({ on }: { on: boolean }) => editSettings({
+      change: ({ document }) => {
+        document.global.agentsInRunner = on
+      },
+    })
+    onTestFinished(async () => {
+      setRunner({ on: true })
+      await othrys.restart()
+    })
+    const titan = await othrys.titan()
+    const agent = await tell({
+      titan,
+      text: 'Work until the setting is off [hold:setting-off]',
+    })
+    const { pid: runner } = (await runners())[0]!
+    setRunner({ on: false })
+    await othrys.restart({ restored: { id: titan.id } })
+    await gone({ pid: runner })
+    await gone({ pid: agent.pid })
+  },
+)
+
+test(
   'agents outlive a crash of Othrys, and a full quit of the next one ends them',
   async () => {
     const titan = await othrys.titan()
