@@ -12,10 +12,21 @@ export type Hello = {
   token: string
 }
 
+export type HeldSummary = OpenedSession & {
+  session: string
+  provider: ProviderId
+  given: string[]
+  processes: {
+    process: string
+    pid?: number
+  }[]
+}
+
 export type Greeting = {
   type: 'welcome'
   protocol: number
   version: string
+  sessions: HeldSummary[]
 }
 
 export type LogFrame = {
@@ -42,6 +53,13 @@ export type ToRunner = {
 } | {
   type: 'run' | 'close'
   session: string
+} | {
+  type: 'attach'
+  session: string
+} | {
+  type: 'saved'
+  session: string
+  turn: string
 } | {
   type: 'input'
   session: string
