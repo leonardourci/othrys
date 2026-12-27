@@ -6,7 +6,7 @@ import { startupPhase } from '#diagnostics/startup.ts'
 import { randomUUID } from 'node:crypto'
 import { recordEventId } from '#cli/command-meta.ts'
 import { existsSync, linkSync, lstatSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import { openFileStore, openFileStoreAsync } from './file-store.ts'
 import { titanFiles, taskFiles } from './file-home.ts'
 import { relocateTaskFolder } from './task-index.ts'
@@ -1205,7 +1205,6 @@ export function nativeHome(): NativeHome {
   }
 
   const requested = resolve(othrysHome())
-  privateDir({ dir: dirname(requested) })
   privateDir({ dir: requested })
   const path = canonical({ path: requested })!
 
@@ -1247,7 +1246,6 @@ export async function openNativeHome({
   taskFilesRecheckMs?: number
 } = {}): Promise<NativeHome> {
   const requested = resolve(othrysHome())
-  privateDir({ dir: dirname(requested) })
   privateDir({ dir: requested })
   const path = canonical({ path: requested })!
   const known = homes.get(path)
