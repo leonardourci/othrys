@@ -1,10 +1,5 @@
-import { isDefaultLogin, loginVariable, type Account, type Harness } from './dispatch-config.ts'
-
-const SIGN_IN: Partial<Record<Harness, string>> = {
-  claude: 'claude auth login',
-  codex: 'codex login',
-  pi: 'pi auth login <provider>',
-}
+import { PROVIDERS } from '#agents/providers.ts'
+import { isDefaultLogin, loginVariable, type Account } from './dispatch-config.ts'
 
 const SHELL_SAFE = /^[\w@%+=:,./-]+$/
 
@@ -14,9 +9,23 @@ export const shellWord = ({ text }: { text: string }) => SHELL_SAFE.test(text) ?
 )}'`
 
 export function signInFor({ account }: { account: Account }): string | undefined {
-  const command = SIGN_IN[account.provider]
+  const login = PROVIDERS[account.provider].login
+  const command = 'command' in login ? login.command : undefined
 
-  if (!command || isDefaultLogin({ account })) {
+  return command && commandForAccount({
+    account,
+    command,
+  })
+}
+
+export function commandForAccount({
+  account,
+  command,
+}: {
+  account: Account
+  command: string
+}): string {
+  if (isDefaultLogin({ account })) {
     return command
   }
 
