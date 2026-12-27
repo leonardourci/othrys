@@ -183,11 +183,13 @@ const save = ({
   id,
   text,
   at,
+  awaitsReceipt = true,
 }: {
   writer: Writer
   id: string
   text: string
   at: string
+  awaitsReceipt?: boolean
 }) => applyDecision({
   writer,
   decision: titanEvent({
@@ -204,6 +206,7 @@ const save = ({
         text,
         titan: writer.state.config!.titan.id,
         action: 'send',
+        ...awaitsReceipt ? { awaitsReceipt } : {},
       },
     },
   }),
@@ -581,6 +584,7 @@ test(
           id: `${titan.id}-old`,
           text: old,
           at: longAgo,
+          awaitsReceipt: false,
         })
         // KEEP: The first message of each Titan session is the only one whose hand-over the log holds.
         applyDecision({
