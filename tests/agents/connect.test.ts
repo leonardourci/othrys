@@ -1,4 +1,4 @@
-// Runs for: apps/server/agents, apps/server/setup, apps/server/accounts, apps/server/settings, apps/server/cli
+// Runs for: apps/server/agents, apps/server/setup, apps/server/accounts, apps/server/settings, apps/server/cli, apps/server/titan, apps/server/connection/commands
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
