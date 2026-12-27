@@ -5,9 +5,7 @@ import { once } from 'node:events'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
-import { withWriter } from '#store/writer.ts'
 import { tempFolderPath } from '#tasks/temp-folder.ts'
-import { titanEvent } from '#titan/titan.ts'
 import { useFakeClock } from '../setup/clock.ts'
 import { deslopRun, endedProcess } from '../setup/deslop.ts'
 import { writeRecord } from '../setup/fixtures/write-record.ts'
@@ -316,6 +314,73 @@ test(
       task: id,
       lines: [`deslop on ${url}: running since 2099-01-01T10:00:00.000Z, step checks`],
     })
+  },
+)
+
+test(
+  'an open pull request without a review says so on the card of a started task only',
+  async () => {
+    const titan = await othrys.titan()
+    const started = await startedTask({
+      titan,
+      project: 'unreviewed',
+    })
+    writeFileSync(
+      join(
+        started.project,
+        'deslop.config.json',
+      ),
+      '{}',
+    )
+    const { card: waiting } = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Add the menu',
+        '--project',
+        'unreviewed',
+      ],
+    })
+
+    for (const [
+      task,
+      number,
+    ] of [
+        [
+          waiting.id,
+          31,
+        ],
+        [
+          started.id,
+          32,
+        ],
+      ] as const) {
+      await link({
+        titan,
+        task,
+        url: pullRequest({
+          number,
+          head: ELSEWHERE,
+        }),
+      })
+    }
+
+    const reviewsOf = ({ task }: { task: string }) =>
+      othrys.home().scopes[titan.id]?.state.cards[task]?.reviews ?? []
+
+    await until({
+      what: 'the started card to say that its pull request has no review',
+      check: () => reviewsOf({ task: started.id }).length > 0,
+    })
+    expect(reviewsOf({ task: started.id })).toEqual([
+      {
+        name: '#32',
+        state: 'none',
+      },
+    ])
+    expect(reviewsOf({ task: waiting.id })).toEqual([])
   },
 )
 
@@ -997,29 +1062,13 @@ const chooseForTask = ({
   titan: Titan
   task: string
   after: 'on' | 'off'
-}) => withWriter({
-  titanId: titan.id,
-  fn: ({ writer }) => {
-    const decision = titanEvent({
-      state: writer.state,
-      cardId: task,
-      meta: {
-        actor: 'web',
-        at: '2026-12-27T10:00:00.000Z',
-      },
-      change: {
-        type: 'task.deslop',
-        data: {
-          before: null,
-          after,
-        },
-      },
-    })
-
-    if ('event' in decision) {
-      writer.append({ event: decision.event })
-    }
-  },
+}) => titan.owner({
+  args: [
+    'deslop',
+    `--${after}`,
+    '--task',
+    task,
+  ],
 })
 
 const briefOf = ({ task }: { task: string }) => othrys.claude.sessions
