@@ -132,24 +132,27 @@ export function applySessionMove({
   return false
 }
 
-function leftQueueAt({
+function leftQueue({
   worker,
   previous,
-  at,
+  event,
 }: {
   worker?: CardWorkerInput
   previous?: Reply
-  at: string
-}) {
+  event: TitanEvent
+}): Pick<Reply, 'sentAt' | 'sentSeq'> | undefined {
   if (!worker?.afterTurn) {
-    return previous?.sentAt
+    return previous
   }
 
   if (!worker.session) {
     return undefined
   }
 
-  return previous?.worker?.session ? previous.sentAt : at
+  return previous?.worker?.session ? previous : {
+    sentAt: event.at,
+    sentSeq: event.seq,
+  }
 }
 
 export function applyReplyReceipt({
@@ -195,17 +198,21 @@ export function applyReplyReceipt({
     reply.context = event.data.context ?? previous?.context
   }
 
-  const sentAt = leftQueueAt({
+  const sent = leftQueue({
     worker,
     previous,
-    at: event.at,
+    event,
   })
 
-  if (sentAt) {
-    reply.sentAt = sentAt
+  if (sent?.sentAt) {
+    reply.sentAt = sent.sentAt
+
+    if (sent.sentSeq !== undefined) {
+      reply.sentSeq = sent.sentSeq
+    }
   }
 
-  const returnsToQueue = reply.state === 'failed' && !reply.received && worker && sentAt
+  const returnsToQueue = reply.state === 'failed' && !reply.received && worker && sent?.sentAt
   const kept = returnsToQueue ? {
     id: reply.id,
     state: 'queued' as const,

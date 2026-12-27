@@ -55,6 +55,8 @@ export interface TitanMessage {
   failure?: string
   attempt?: number
   queued?: boolean
+  // The log position at which it last left the queue.
+  sentSeq?: number
   removed?: boolean
 }
 
