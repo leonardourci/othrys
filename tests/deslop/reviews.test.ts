@@ -318,6 +318,73 @@ test(
 )
 
 test(
+  'an open pull request without a review says so on the card of a started task only',
+  async () => {
+    const titan = await othrys.titan()
+    const started = await startedTask({
+      titan,
+      project: 'unreviewed',
+    })
+    writeFileSync(
+      join(
+        started.project,
+        'deslop.config.json',
+      ),
+      '{}',
+    )
+    const { card: waiting } = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Add the menu',
+        '--project',
+        'unreviewed',
+      ],
+    })
+
+    for (const [
+      task,
+      number,
+    ] of [
+        [
+          waiting.id,
+          31,
+        ],
+        [
+          started.id,
+          32,
+        ],
+      ] as const) {
+      await link({
+        titan,
+        task,
+        url: pullRequest({
+          number,
+          head: ELSEWHERE,
+        }),
+      })
+    }
+
+    const reviewsOf = ({ task }: { task: string }) =>
+      othrys.home().scopes[titan.id]?.state.cards[task]?.reviews
+
+    await until({
+      what: 'the started card to say that its pull request has no review',
+      check: () => reviewsOf({ task: started.id })?.length,
+    })
+    expect(reviewsOf({ task: started.id })).toEqual([
+      {
+        name: '#32',
+        state: 'none',
+      },
+    ])
+    expect(reviewsOf({ task: waiting.id }) ?? []).toEqual([])
+  },
+)
+
+test(
   'a review stays on its task after the checkout with its run file is gone',
   async () => {
     const titan = await othrys.titan()
