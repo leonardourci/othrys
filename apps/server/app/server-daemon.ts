@@ -59,7 +59,8 @@ import { TitanError } from '#store/errors.ts'
 import { CREATION_POLL_MS, RETRY_MS, UPGRADE_CHECK_MS, UPGRADE_RECHECK_MS, mountOwnedTitan, type TitanMountOptions } from './server.ts'
 import { watchPath } from '#store/watch.ts'
 import { pageSettings, readSettings } from '#settings/store.ts'
-import { HAND_EDIT, onSettingsChange, resetSettingsReadCache, settingsPath } from '#settings/file.ts'
+import { HAND_EDIT, onSettingsChange, resetSettingsReadCache, settingsPath, unreadSettings } from '#settings/file.ts'
+import { DEFAULT_SETTINGS } from '#settings/settings.ts'
 import { recordProjectChanges } from '#projects/settings.ts'
 import { keepAgentsAtWork } from '#titan/kept-agent.ts'
 import { finishSettingsMove, markInstalledChangesSeen, migrateDevelopmentUpgradeChannel, migrateDispatchLevels, migrateFocusModeDefault, migratePoleis, moveSettingsFile } from '#settings/migrate.ts'
@@ -166,6 +167,7 @@ export async function startServer({
   taskFilesRecheckMs?: number
   build?: string
   runnerVersion?: string
+  agentsInRunner?: boolean
 } & TitanMountOptions): Promise<RunningServer> {
   const starting = performance.now()
 
@@ -458,9 +460,17 @@ export async function startServer({
   }
 
   const runner = connectRunner({ version: options.runnerVersion })
-  const usesRunner = readSettings().settings.agentsInRunner
+  let runnerChoice = options.agentsInRunner
 
-  if (usesRunner) {
+  const usesRunnerOnceSettingsAreRead = () => {
+    if (runnerChoice === undefined && !unreadSettings()) {
+      runnerChoice = readSettings().settings.agentsInRunner
+    }
+
+    return runnerChoice ?? DEFAULT_SETTINGS.agentsInRunner
+  }
+
+  if (usesRunnerOnceSettingsAreRead()) {
     await runner.findRunning()
   } else {
     await runner.close()
@@ -759,7 +769,7 @@ export async function startServer({
         titans,
         skipped,
         midTurn: agentsMidTurn(),
-        runners: usesRunner ? runner.status() : undefined,
+        runners: usesRunnerOnceSettingsAreRead() ? runner.status() : undefined,
       }
 
       return reply({
@@ -1276,7 +1286,7 @@ export async function startServer({
         titansChanged,
         options: {
           ...options,
-          runner: usesRunner ? runner : undefined,
+          runner: () => usesRunnerOnceSettingsAreRead() ? runner : undefined,
         },
       }).finally(() => opened())
     }
