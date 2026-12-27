@@ -219,8 +219,6 @@ export default tseslint.config(
       'apps/mobile/android/**',
       'apps/.build/**',
       'apps/desktop/build/**',
-      'apps/site/dist/**',
-      '**/.wrangler/**',
     ],
   },
   js.configs.recommended,
@@ -236,15 +234,6 @@ export default tseslint.config(
       '*.ts',
     ],
     languageOptions: { globals: globals.node },
-  },
-  {
-    files: ['apps/site/**'],
-    languageOptions: {
-      globals: {
-        ...globals.node,
-        ...globals.browser,
-      },
-    },
   },
   {
     files: ['apps/web/**'],
