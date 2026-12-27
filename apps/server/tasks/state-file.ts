@@ -1,3 +1,5 @@
+import { observedReviews } from '#deslop/observed.ts'
+import { reviewLines } from '#deslop/review.ts'
 import { finishLoading } from '#store/loading.ts'
 import { lstatSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -26,6 +28,11 @@ function taskStateText({
     card,
     ...context,
   })
+
+  lines.push(...reviewLines({
+    reviews: observedReviews({ task: card.id }),
+    links: card.links,
+  }))
 
   for (const item of card.branches ?? []) {
     lines.push(`branch: ${item.repository} ${item.branch}`)
