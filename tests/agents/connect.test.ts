@@ -222,7 +222,6 @@ test(
         }
       },
     })
-    const before = savedSettings()
     await titan.owner({
       args: [
         'titan',
@@ -231,6 +230,7 @@ test(
         'personal',
       ],
     })
+    const before = savedSettings()
     const probesBefore = heard().length
     await titan.owner({
       args: [
