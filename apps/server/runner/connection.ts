@@ -243,6 +243,10 @@ export function connectRunner({ version = installedVersion() }: { version?: stri
   }
 
   const connected = () => {
+    if (closing.signal.aborted) {
+      throw new Error('Othrys is stopping')
+    }
+
     current ??= start().catch(error => {
       current = undefined
       throw error

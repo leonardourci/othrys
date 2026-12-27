@@ -53,7 +53,7 @@ process.once(
   'SIGTERM',
   () => stop({ code: 0 }),
 )
-// KEEP: Every agent of the home runs here, so one stray error is told to Othrys before they all stop.
+// KEEP: The agents of every Titan in the home run here, so one stray error is told to Othrys before they all stop.
 process.once(
   'uncaughtException',
   error => {
