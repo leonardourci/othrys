@@ -415,6 +415,12 @@ test(
     } catch (error) {
       const state = stateOf({ titan })
       const chat = othrys.home().scopes[titan.id]?.queue?.chat
+      const health = await titan.owner({
+        args: [
+          'debug',
+          'health',
+        ],
+      })
       const file = join(
         titanDir({ titanId: titan.id }),
         'automatic-inscribe.json',
@@ -426,6 +432,8 @@ test(
           manual: state.historyMilestones?.find(item => item.id === manual.milestone),
           operations: compactions({ titan }),
           activity: state.cards.$titan?.sessionActivity,
+          native: health.native,
+          recovery: health.recovery,
           queue: chat && {
             working: chat.working,
             holding: chat.holding,
