@@ -1,5 +1,5 @@
 // Runs for: apps/server/accounts, apps/server/agents, apps/server/messages, apps/server/workers
-// Holds: the one word that wakes Titan before an account is empty, with its tasks there and the accounts with room, the warning of a start when more agents are on an account than fit until its reset, and the try that a reading with new room starts on an account that is out.
+// Holds: the one word that wakes Titan before an account is empty, with its tasks there and the accounts with room, the warning of a start when more agents are on an account than fit until its reset, the try that a reading with new room starts on an account that is out, and when an account at work is read again.
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
@@ -436,8 +436,8 @@ test(
     })
     expect(
       Number(/--max-age (\d+)m/.exec(reads({ folder }).at(-1)!)?.[1]),
-      'the minutes in which quota-axi may answer with its last answer, now 4:50 old',
-    ).toBeLessThan(4.8)
+      'the minutes in which quota-axi may answer with its last answer, now 4 minutes 50 seconds old',
+    ).toBeLessThanOrEqual(4)
   },
 )
 
