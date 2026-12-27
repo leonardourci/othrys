@@ -5,6 +5,15 @@ on:
     branches: [main]
   workflow_call:
     inputs:
+      release-version:
+        type: string
+        default: ''
+      ref:
+        type: string
+        default: ''
+      retention-days:
+        type: number
+        default: 90
       stable:
         type: boolean
         default: false
@@ -16,11 +25,16 @@ jobs:
   hook-program:
     name: Hook program
     uses: ./.github/workflows/hook-program.yml
+    with:
+      ref: ${{ inputs.ref }}
+      retention-days: ${{ inputs.retention-days || 90 }}
 
   vitals:
     name: Vitals program
     uses: ./.github/workflows/rust-program.yml
     with:
+      ref: ${{ inputs.ref }}
+      retention-days: ${{ inputs.retention-days || 90 }}
       program: othrys-vitals
       folder: apps/vitals
 
@@ -28,6 +42,8 @@ jobs:
     name: Voice server
     uses: ./.github/workflows/rust-program.yml
     with:
+      ref: ${{ inputs.ref }}
+      retention-days: ${{ inputs.retention-days || 90 }}
       program: othrys-voice-server
       folder: apps/voice-server
       max-kib: 102400
@@ -50,6 +66,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          ref: ${{ inputs.ref || github.sha }}
           persist-credentials: false
       - name: Check server publisher availability
         id: publisher
@@ -87,6 +104,11 @@ jobs:
         with:
           name: othrys-voice-server
           path: apps/voice-server/built
+      - name: Set the release version
+        if: inputs.release-version != ''
+        env:
+          VERSION: ${{ inputs.release-version }}
+        run: npm pkg set version="$VERSION"
       - run: pnpm run build
         if: steps.publisher.outputs.available == 'true'
         env:
@@ -118,5 +140,5 @@ jobs:
         with:
           name: othrys-build-${{ steps.package.outputs.commit }}
           path: server-build/*
-          retention-days: 90
           if-no-files-found: error
+          retention-days: ${{ inputs.retention-days || 90 }}

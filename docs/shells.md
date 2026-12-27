@@ -1,6 +1,6 @@
 # App shells
 
-The Mac and Linux apps include Othrys and run it in the background. The Android app connects to an Othrys computer over your network or Tailscale.
+The Mac and Linux apps include Othrys and run it in the background. They carry no agent program: Othrys starts the Claude Code or Codex installed on the computer. The Android app connects to an Othrys computer over your network or Tailscale.
 
 ## Mac
 
@@ -33,6 +33,25 @@ Linux shows no menu bar; press Ctrl+Shift+, to open the setup screen again, and 
 Closing the window quits the Linux app and leaves the service running. The shared Stop Othrys when quitting the app setting is off by default; enabling it stops only the unchanged app-owned service. Opening the app starts that service again. An existing local server is opened without replacing its service. Use `othrys setup --remove` to uninstall the background service. Automatic app updates are available only on Mac with a signing identity.
 
 For isolated testing, use a disposable Linux user or machine and set `OTHRYS_HOME` to a temporary folder and `OTHRYS_DESKTOP_PORT` to an unused port. The user service uses that Linux user's systemd configuration; never point a Linux trial at a shared Mac home.
+
+### Ubuntu 23.10 and later
+
+For 0.6.0 on Ubuntu 23.10 and later, use the server archive and open Othrys in a browser. The AppImage needs an AppArmor exception on these systems, and its installed runtime has not passed the full sandbox verification. A desktop `.deb` that installs the required profile is follow-up work.
+
+With the Node and pnpm requirements from [Get started](../README.md#get-started), install the matching source and GitHub-built server archive:
+
+```sh
+git clone --branch v0.6.0 https://github.com/leonardourci/othrys.git
+cd othrys
+pnpm install --frozen-lockfile --ignore-scripts
+curl --fail --location --output othrys-server-v0.6.0.tar.gz \
+  https://github.com/leonardourci/othrys/releases/download/v0.6.0/othrys-server-v0.6.0.tar.gz
+tar -xzf othrys-server-v0.6.0.tar.gz
+pnpm add -g "$PWD"
+othrys serve
+```
+
+Open the printed URL and keep the server running. This uses the published server build in place of `pnpm run build`; no AppArmor changes are needed. If pnpm needs its global bin directory set up, follow the command in Get started.
 
 ## Desktop window
 

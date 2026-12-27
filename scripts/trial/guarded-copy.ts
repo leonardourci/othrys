@@ -5,30 +5,9 @@ import { basename, join, relative, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { TITAN_ID } from '#titan/identity.ts'
 import { HARNESSES } from '#agents/providers.ts'
+import { NOT_DATA_NAMES, NOT_DATA_PREFIXES } from '#store/format-backup.ts'
 import { GUARD_FOLDER, lockGuardedCopy, serveGuardedCopy } from './guarded-serve.ts'
 
-const NEVER_COPIED_NAMES = new Set([
-  'copies',
-  'worktrees',
-  'backups',
-  'logs',
-  'voice',
-  'android-update',
-  'runtime',
-  'scratch',
-  'hooks',
-  'token',
-  'server.json',
-  'server.lock',
-  'server.startup.json',
-  'startup-boot.json',
-  'server-startup.sqlite',
-  'service.log',
-])
-const NEVER_COPIED_PREFIXES = [
-  'server.sock',
-  'sandbox-',
-]
 const BLOCKED_COMMANDS = [
   ...HARNESSES,
   'gh',
@@ -71,8 +50,8 @@ const neverCopied = ({
     path,
   )
   const name = basename(pathInHome)
-  const listedName = NEVER_COPIED_NAMES.has(pathInHome)
-  const listedPrefix = NEVER_COPIED_PREFIXES.some(prefix => name.startsWith(prefix))
+  const listedName = NOT_DATA_NAMES.has(pathInHome)
+  const listedPrefix = NOT_DATA_PREFIXES.some(prefix => name.startsWith(prefix))
 
   return listedName || listedPrefix
 }

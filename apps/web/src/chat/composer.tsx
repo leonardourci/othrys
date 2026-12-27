@@ -110,6 +110,7 @@ export function Composer({
     read: () => drafts.read().text,
     change: setDraft,
     fallback: card === TITAN_CARD,
+    surface: 'message',
   })
 
   const recording = showsRecorder({ phase: voice.phase })

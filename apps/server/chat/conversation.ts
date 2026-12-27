@@ -4,7 +4,7 @@ import type { ThreadEntry, ThreadPage } from './transcripts-read.ts'
 import { titanMessages, ownMessage, withoutQuietLine } from './chat-messages.ts'
 import { foldTurns, type Turn } from './turn-folds.ts'
 import { relevantUpdate, type TaskUpdate } from '#tasks/updates.ts'
-import { threadEntryOrder } from './thread-order.ts'
+import { sendOrder, threadEntryOrder } from './thread-order.ts'
 
 interface TaskActions {
   task: string
@@ -26,9 +26,12 @@ function ownerMessagesInSendOrder({
   entries: ThreadEntry[]
 }) {
   const inSendOrder = messages.toSorted((
-    a,
-    b,
-  ) => a.at.localeCompare(b.at))
+    first,
+    second,
+  ) => sendOrder({
+    first,
+    second,
+  }))
   const sent = new Map(inSendOrder.map((
     message,
     index,

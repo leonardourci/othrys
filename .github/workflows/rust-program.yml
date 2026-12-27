@@ -3,6 +3,12 @@ name: Rust program
 on:
   workflow_call:
     inputs:
+      ref:
+        type: string
+        default: ''
+      retention-days:
+        type: number
+        default: 90
       program:
         type: string
         required: true
@@ -39,6 +45,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.ref || github.sha }}
           persist-credentials: false
       - id: key
         env:
@@ -56,6 +63,7 @@ jobs:
           name: ${{ inputs.program }}
           path: ${{ inputs.folder }}/built
           if-no-files-found: error
+          retention-days: ${{ inputs.retention-days || 90 }}
 
   compile:
     name: Compile ${{ inputs.program }} for ${{ matrix.targets }}
@@ -79,6 +87,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.ref || github.sha }}
           persist-credentials: false
       - name: Set the program's own build options
         run: |
@@ -103,6 +112,7 @@ jobs:
           name: ${{ inputs.program }}-${{ strategy.job-index }}
           path: ${{ inputs.folder }}/built
           if-no-files-found: error
+          retention-days: ${{ inputs.retention-days || 90 }}
 
   collect:
     name: Collect ${{ inputs.program }}
@@ -140,3 +150,4 @@ jobs:
           name: ${{ inputs.program }}
           path: ${{ inputs.folder }}/built
           if-no-files-found: error
+          retention-days: ${{ inputs.retention-days || 90 }}

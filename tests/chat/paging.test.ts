@@ -1655,3 +1655,48 @@ test(
     }
   },
 )
+
+test(
+  'messages stored at one moment without their place in the queue keep the order they were written in, also when they stand on two pages',
+  () => {
+    const pageWith = ({ id }: { id: string }): ThreadPage => ({
+      card: TITAN_CARD,
+      entries: [],
+      route: true,
+      watching: 'unknown',
+      messages: [
+        {
+          id,
+          action: 'send',
+          text: id,
+          at: '2026-12-26T10:00:00.000Z',
+          actor: 'web',
+          titan: 'default',
+        },
+      ],
+    })
+    const older = pageWith({ id: 'written-first' })
+    const newer = pageWith({ id: 'a-written-second' })
+    const order = ({ page }: { page: ThreadPage }) => page.messages?.map(message => message.id)
+
+    expect(order({
+      page: mergeThreadPages({
+        before: newer,
+        latest: older,
+        olderPage: true,
+      }),
+    })).toEqual([
+      'written-first',
+      'a-written-second',
+    ])
+    expect(order({
+      page: mergeThreadPages({
+        before: older,
+        latest: newer,
+      }),
+    })).toEqual([
+      'written-first',
+      'a-written-second',
+    ])
+  },
+)
