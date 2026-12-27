@@ -9,7 +9,6 @@ import { lowerAgentPriority } from './agent-priority.ts'
 import { stopChild } from './stop-child.ts'
 import { object } from './transcript-usage.ts'
 import { contentParts } from './conversation.ts'
-import { compactCommand, COMPACT_COMMAND } from './compact-command.ts'
 
 export type SpawnPi = ({
   cwd,
@@ -25,7 +24,6 @@ type ObjectValue = Record<string, unknown>
 
 type RpcEvent = ObjectValue & { type: string }
 const REQUEST_TIMEOUT_MS = 30_000
-const COMPACT_TIMEOUT_MS = 10 * 60_000
 const STDERR_TAIL = 4000
 
 function connection({ child }: { child: ChildProcess }) {
@@ -442,9 +440,6 @@ export function piProvider({ spawnPi = spawnPiDefault }: { spawnPi?: SpawnPi } =
         let assistantId: string | undefined
         let failed: string | undefined
         let settle: (({ end }: { end: AgentEnd }) => void) | undefined
-        let compactionId: string | undefined
-        let compactAccepted: (() => void) | undefined
-        let compactCancelled = false
         const thinking = new Set<string>()
         rpc.listen({
           listener: ({ event }) => {
@@ -524,23 +519,10 @@ export function piProvider({ spawnPi = spawnPiDefault }: { spawnPi?: SpawnPi } =
                 },
               })
             } else if (event.type === 'compaction_start' || event.type === 'compaction_end') {
-              if (event.type === 'compaction_start') {
-                compactionId = randomUUID()
-
-                if (event.reason === 'manual') {
-                  compactAccepted?.()
-                  compactAccepted = undefined
-                }
-              }
-
-              if (event.reason === 'manual' && event.aborted === true) {
-                compactCancelled = true
-              }
-
               publish({
                 event: {
                   type: 'compaction',
-                  id: compactionId ?? randomUUID(),
+                  id: 'pi-compaction',
                   trigger: event.reason === 'manual' ? 'manual' : 'auto',
                   state: event.type === 'compaction_start' ? 'running'
                     : event.aborted === true ? 'cancelled'
@@ -548,10 +530,6 @@ export function piProvider({ spawnPi = spawnPiDefault }: { spawnPi?: SpawnPi } =
                   ...(typeof event.errorMessage === 'string' ? { error: event.errorMessage } : {}),
                 },
               })
-
-              if (event.type === 'compaction_end') {
-                compactionId = undefined
-              }
             } else if (event.type === 'agent_settled') {
               settle?.({
                 end: {
@@ -566,19 +544,6 @@ export function piProvider({ spawnPi = spawnPiDefault }: { spawnPi?: SpawnPi } =
           },
         })
 
-        const reportUsage = async () => {
-          const stats = await rpc.request({ command: { type: 'get_session_stats' } })
-          const context = object({ value: stats.contextUsage })
-          publish({
-            event: {
-              type: 'usage',
-              ...(typeof stats.cost === 'number' ? { cost: stats.cost } : {}),
-              ...(typeof context.tokens === 'number' ? { used: context.tokens } : {}),
-              ...(typeof context.contextWindow === 'number' ? { window: context.contextWindow } : {}),
-            },
-          })
-        }
-
         return agentSession({
           driver: {
             ended: rpc.ended,
@@ -591,36 +556,6 @@ export function piProvider({ spawnPi = spawnPiDefault }: { spawnPi?: SpawnPi } =
             }) {
               publish = emit
               failed = undefined
-
-              if (compactCommand({ text: input.text })) {
-                const instructions = input.text.trim().slice(COMPACT_COMMAND.length)
-                  .trim()
-                compactAccepted = accepted
-                compactCancelled = false
-
-                try {
-                  await rpc.request({
-                    command: {
-                      type: 'compact',
-                      ...(instructions ? { customInstructions: instructions } : {}),
-                    },
-                    timeout: COMPACT_TIMEOUT_MS,
-                  })
-                  compactAccepted?.()
-                  await reportUsage()
-
-                  return { status: 'completed' }
-                } catch (error) {
-                  if (compactCancelled) {
-                    return { status: 'interrupted' }
-                  }
-
-                  throw error
-                } finally {
-                  compactAccepted = undefined
-                }
-              }
-
               const ended = new Promise<AgentEnd>(resolve => {
                 settle = ({ end }) => resolve(end)
               })
@@ -644,7 +579,16 @@ export function piProvider({ spawnPi = spawnPiDefault }: { spawnPi?: SpawnPi } =
                 }),
               ])
               settle = undefined
-              await reportUsage()
+              const stats = await rpc.request({ command: { type: 'get_session_stats' } })
+              const context = object({ value: stats.contextUsage })
+              publish({
+                event: {
+                  type: 'usage',
+                  ...(typeof stats.cost === 'number' ? { cost: stats.cost } : {}),
+                  ...(typeof context.tokens === 'number' ? { used: context.tokens } : {}),
+                  ...(typeof context.contextWindow === 'number' ? { window: context.contextWindow } : {}),
+                },
+              })
 
               return result
             },
