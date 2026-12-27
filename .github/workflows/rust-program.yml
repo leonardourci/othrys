@@ -58,7 +58,7 @@ jobs:
           if-no-files-found: error
 
   compile:
-    name: Compile ${{ inputs.program }} on ${{ matrix.runner }}
+    name: Compile ${{ inputs.program }} for ${{ matrix.targets }}
     needs: cached
     if: needs.cached.outputs.hit != 'true'
     runs-on: ${{ matrix.runner }}
@@ -100,7 +100,7 @@ jobs:
           if [ -d built/darwin-arm64 ]; then codesign --verify --strict "built/darwin-arm64/$PROGRAM"; fi
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ inputs.program }}-${{ matrix.runner }}
+          name: ${{ inputs.program }}-${{ strategy.job-index }}
           path: ${{ inputs.folder }}/built
           if-no-files-found: error
 
