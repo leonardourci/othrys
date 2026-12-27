@@ -1,0 +1,320 @@
+// Runs for: apps/server/agents, apps/server/accounts, apps/server/setup, apps/server/cli, apps/server/connection
+import { randomUUID } from 'node:crypto'
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { afterEach, beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
+import { startOthrys, type Othrys } from '../setup/othrys.ts'
+import { editSettings, savedSettings } from '../setup/settings-file.ts'
+import { loginClis } from '../setup/login-clis.ts'
+
+interface FoundAgent {
+  id: string
+  label: string
+  installation: 'found' | 'missing' | 'unrecognized'
+  connection: 'connected' | 'available'
+  auth: 'ready' | 'needs-sign-in' | 'unknown'
+  account?: string
+  transport: string
+  actions: {
+    type: string
+    command: string
+  }[]
+}
+
+let othrys: Othrys
+beforeAll(async () => {
+  othrys = await startOthrys()
+})
+beforeEach(() => {
+  const saved = savedSettings()
+  onTestFinished(() => editSettings({
+    change: ({ document }) => {
+      document.accounts = saved.accounts
+      document.dispatch = saved.dispatch
+      document.global.agents = saved.global.agents
+    },
+  }))
+})
+afterEach(() => vi.unstubAllEnvs())
+
+const onlyPrograms = ({ programs }: { programs: Record<string, string> }) => {
+  const bin = join(
+    process.env.TMPDIR!,
+    `discovery-${randomUUID()}`,
+  )
+  mkdirSync(bin)
+
+  for (const [
+    name,
+    body,
+  ] of Object.entries(programs)) {
+    writeFileSync(
+      join(
+        bin,
+        name,
+      ),
+      `#!/bin/sh\n${body}\n`,
+      { mode: 0o755 },
+    )
+  }
+
+  vi.stubEnv(
+    'PATH',
+    bin,
+  )
+}
+
+test(
+  'the agent list finds a non-native CLI without claiming that installation is sign-in',
+  async () => {
+    const titan = await othrys.titan()
+    onlyPrograms({
+      programs: {
+        opencode: 'echo "This command must not run during discovery" >&2; exit 2',
+      },
+    })
+    const { agents } = await titan.owner({ args: ['agents'] }) as { agents: FoundAgent[] }
+    expect(agents[0]).toMatchObject({
+      id: 'opencode',
+      label: 'OpenCode',
+      installation: 'found',
+      connection: 'available',
+      auth: 'unknown',
+      transport: 'acp',
+      actions: [
+        {
+          type: 'connect',
+          command: 'opencode acp',
+        },
+      ],
+    })
+    expect(agents.filter(agent => agent.auth === 'ready')).toEqual([])
+    expect(agents.find(agent => agent.id === 'claude')).toMatchObject({
+      installation: 'missing',
+      auth: 'unknown',
+      actions: [
+        {
+          type: 'install',
+          command: 'curl -fsSL https://claude.ai/install.sh | bash',
+        },
+      ],
+    })
+  },
+)
+
+test(
+  'the CLI and page share real sign-in facts and put ready installations before signed-out ones',
+  async () => {
+    const titan = await othrys.titan()
+    loginClis()
+    const { accounts } = await titan.owner({
+      args: [
+        'account',
+        'list',
+      ],
+    }) as { accounts: Record<string, { folder: string }> }
+    writeFileSync(
+      join(
+        accounts['claude:test']!.folder,
+        'signed-out',
+      ),
+      '',
+    )
+    onTestFinished(() => rmSync(
+      join(
+        accounts['claude:test']!.folder,
+        'signed-out',
+      ),
+      { force: true },
+    ))
+    const page = await titan.page()
+    onTestFinished(() => page.close())
+    const { agents } = await titan.owner({ args: ['agents'] }) as { agents: FoundAgent[] }
+    expect(agents.find(agent => agent.account === 'claude:test')).toMatchObject({
+      auth: 'needs-sign-in',
+      actions: [
+        {
+          type: 'sign-in',
+          command: expect.stringContaining('claude auth login'),
+        },
+      ],
+    })
+    expect(agents[0]).toMatchObject({
+      id: 'codex',
+      account: 'codex:test',
+      auth: 'ready',
+    })
+    const receipt = await page.send({
+      name: 'agents',
+      args: [],
+    }) as { agents: FoundAgent[] }
+    expect(receipt.agents).toEqual(agents)
+    const other = join(
+      process.env.TMPDIR!,
+      'another account home',
+    )
+    mkdirSync(other)
+    writeFileSync(
+      join(
+        other,
+        'cli-broken',
+      ),
+      '',
+    )
+    editSettings({
+      change: ({ document }) => {
+        document.accounts!['codex:test']!.folder = other
+      },
+    })
+    const failed = await titan.owner({ args: ['agents'] }) as { agents: FoundAgent[] }
+    expect(failed.agents.find(agent => agent.account === 'codex:test')).toMatchObject({
+      auth: 'unknown',
+      actions: [
+        {
+          type: 'connect',
+          command: `CODEX_HOME='${other}' codex`,
+        },
+      ],
+    })
+  },
+)
+
+test(
+  'configured commands are discovered from their executable without starting a turn',
+  async () => {
+    const titan = await othrys.titan()
+    const command = join(
+      process.env.TMPDIR!,
+      'configured-discovery-command',
+    )
+    const ran = `${command}.ran`
+    onlyPrograms({ programs: { opencode: 'exit 2' } })
+    writeFileSync(
+      command,
+      `#!/bin/sh\necho ran > '${ran}'\nexit 23\n`,
+      { mode: 0o755 },
+    )
+    editSettings({
+      change: ({ document }) => {
+        delete document.dispatch.main
+        document.global.agents = {
+          custom: {
+            label: 'My CLI',
+            command: [command],
+            models: ['default'],
+          },
+        }
+      },
+    })
+    const { agents } = await titan.owner({ args: ['agents'] }) as { agents: FoundAgent[] }
+    expect(agents[0]?.account).toBe('agent:custom')
+    expect(agents.find(agent => agent.account === 'agent:custom')).toMatchObject({
+      label: 'My CLI',
+      installation: 'found',
+      connection: 'connected',
+      auth: 'unknown',
+      transport: 'command',
+      actions: [
+        {
+          type: 'connect',
+          command: expect.stringContaining(` ${command}`),
+        },
+      ],
+    })
+    expect(existsSync(ran)).toBe(false)
+  },
+)
+
+test(
+  'setup accepts an installed Pi without requiring one of the other native CLIs',
+  async () => {
+    const titan = await othrys.titan()
+    onlyPrograms({ programs: { pi: 'exit 2' } })
+    editSettings({
+      change: ({ document }) => {
+        document.accounts = {}
+        document.global.agents = {}
+        delete document.dispatch.main
+      },
+    })
+    const page = await titan.page()
+    onTestFinished(() => page.close())
+    const answer = await page.send({
+      name: 'setup',
+      args: ['check'],
+    }) as { missing: { name: string }[] }
+    expect(answer.missing.map(item => item.name)).not.toContain('agent-cli')
+    expect(answer.missing.map(item => item.name)).not.toContain('agent-login')
+  },
+)
+
+test(
+  'ready configured accounts keep their chosen main account and saved order',
+  async () => {
+    const titan = await othrys.titan()
+    loginClis()
+    const names = [
+      'codex:z',
+      'codex:a',
+      'codex:m',
+    ]
+    const folders = names.map(name => {
+      const folder = join(
+        process.env.TMPDIR!,
+        name.replace(
+          ':',
+          '-',
+        ),
+      )
+      mkdirSync(folder)
+
+      return folder
+    })
+    editSettings({
+      change: ({ document }) => {
+        document.accounts = Object.fromEntries(names.map((
+          name,
+          index,
+        ) => [
+          name,
+          {
+            provider: 'codex',
+            folder: folders[index]!,
+          },
+        ]))
+        document.dispatch.main = 'codex:a'
+      },
+    })
+    const { agents } = await titan.owner({ args: ['agents'] }) as { agents: FoundAgent[] }
+    expect(agents.filter(agent => agent.auth === 'ready').map(agent => agent.account)).toEqual([
+      'codex:a',
+      'codex:z',
+      'codex:m',
+    ])
+  },
+)
+
+test(
+  'automatic discovery breaks unknown-auth ties by name instead of synthesized account order',
+  async () => {
+    const titan = await othrys.titan()
+    onlyPrograms({
+      programs: {
+        pi: 'exit 2',
+        opencode: 'exit 2',
+      },
+    })
+    editSettings({
+      change: ({ document }) => {
+        document.accounts = {}
+        document.global.agents = {}
+        delete document.dispatch.main
+      },
+    })
+    const { agents } = await titan.owner({ args: ['agents'] }) as { agents: FoundAgent[] }
+    expect(agents.filter(agent => agent.installation === 'found').map(agent => agent.id)).toEqual([
+      'opencode',
+      'pi',
+    ])
+  },
+)

@@ -1,15 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
+import { isReady } from '#setup/agent-action.ts'
 import type { Found } from '#setup/found.ts'
 import type { Command } from '#web-connection/connection.ts'
 import { usePageShown } from '#web-shared/screen.ts'
 
 const LOOK_AGAIN_MS = 4000
 
-export const hasReadyAgent = ({ found }: { found: Found }) => found.agents.some(({
-  installation,
-  connection,
-  auth,
-}) => installation === 'found' && connection === 'connected' && auth !== 'needs-sign-in')
+export const hasReadyAgent = ({ found }: { found: Found }) => found.agents.some(isReady)
 
 // What this computer has, read again until an agent is ready, so that an install or a sign-in in a terminal shows by itself.
 // The server says whether the home is new. In one with projects nothing shows, not even while the page still loads its Titans.

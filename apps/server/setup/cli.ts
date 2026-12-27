@@ -4,7 +4,7 @@ import { guard, WRITE, parse, integer, meta, type Options, type Output } from '#
 import { recordExitCode } from '#cli/request-context.ts'
 import { setupCheckOutput } from './check.ts'
 import { foundHere } from './found.ts'
-import { runAgentAction } from './known-agents.ts'
+import { runAgentAction } from './agent-run.ts'
 import { readHomeServer } from '#app/server-state.ts'
 import { fixRemote, remoteState } from './tailscale.ts'
 import { requireSetupHome } from './home.ts'

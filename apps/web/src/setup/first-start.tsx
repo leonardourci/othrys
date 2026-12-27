@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Found } from '#setup/found.ts'
-import type { KnownAgent } from '#setup/known-agents.ts'
+import type { DiscoveredAgent } from '#agents/discovery.ts'
 import type { Command } from '#web-connection/connection.ts'
 import { useProjectsResource } from '#web-projects/project-resource.ts'
 import { Button, Checkbox } from '#web-shared/ui/controls.tsx'
@@ -76,11 +76,11 @@ function Agents({
   const here = found.agents.filter(({ installation }) => installation !== 'missing')
   const missing = found.agents.filter(({ installation }) => installation === 'missing')
 
-  const list = ({ agents }: { agents: KnownAgent[] }) => (
+  const list = ({ agents }: { agents: DiscoveredAgent[] }) => (
     <ul className="flex flex-col gap-1">
       {agents.map(agent => (
         <AgentLine
-          key={agent.id}
+          key={agent.account ?? agent.id}
           agent={agent}
           computer={found.computer}
           command={command}

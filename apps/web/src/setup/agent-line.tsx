@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { canRun, type AgentAction } from '#setup/agent-action.ts'
-import type { KnownAgent } from '#setup/known-agents.ts'
+import { canRun, isReady, type AgentAction } from '#setup/agent-action.ts'
+import type { DiscoveredAgent } from '#agents/discovery.ts'
 import { failureText } from '#web-accounts/account-row.tsx'
 import type { Command } from '#web-connection/connection.ts'
 import { hasIcon, ICON_SIZE, Icon } from '#web-shared/icons.tsx'
@@ -30,16 +30,18 @@ const THIS_COMPUTER = [
   '[::1]',
 ]
 
-const stateText = ({ agent }: { agent: KnownAgent }): string | undefined => {
-  if (agent.actions.length) {
+const stateText = ({
+  agent,
+  action,
+}: {
+  agent: DiscoveredAgent
+  action?: AgentAction
+}): string | undefined => {
+  if (action) {
     return undefined
   }
 
-  if (agent.installation === 'missing') {
-    return 'Not installed'
-  }
-
-  return agent.auth === 'needs-sign-in' ? 'Sign in needed' : 'Ready'
+  return isReady(agent) ? 'Ready' : 'Not installed'
 }
 
 function Action({
@@ -49,7 +51,7 @@ function Action({
   command,
   done,
 }: {
-  agent: KnownAgent
+  agent: DiscoveredAgent
   action: AgentAction
   computer: string
   command: Command
@@ -118,18 +120,22 @@ export function AgentLine({
   command,
   done,
 }: {
-  agent: KnownAgent
+  agent: DiscoveredAgent
   computer: string
   command: Command
   done(): void
 }) {
-  const [action] = agent.actions
+  const [action] = isReady(agent) ? [] : agent.actions
 
   return (
     <li className="flex min-h-9 flex-wrap items-center gap-x-2 text-ui">
       <Icon name={hasIcon({ name: agent.icon }) ? agent.icon : 'terminal'} size={ICON_SIZE.control} />
       <span className="font-medium">{agent.label}</span>
-      <span className="text-muted">{stateText({ agent })}</span>
+      <span className="text-muted">{stateText({
+        agent,
+        action,
+      })}
+      </span>
       {action && (
         <Action
           agent={agent}
