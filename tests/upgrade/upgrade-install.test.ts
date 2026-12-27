@@ -1,7 +1,7 @@
-// Runs for: apps/server/cli/version-name.ts, apps/server/cli/version.ts, apps/server/upgrade, apps/web/src/upgrade
-// Holds: installs the latest release, then runs its installed upgrader against the tested commit packed as the next release, to check that it takes that ready build with its hook program, restarts on it and preserves local files. It needs full git history with tags.
-import { execFileSync, spawn } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+// Runs for: install.sh, apps/server/cli/version-name.ts, apps/server/cli/version.ts, apps/server/upgrade, apps/web/src/upgrade
+// Holds: installs the latest release, then runs its installed upgrader against the tested commit packed as the next release, to check that it takes that ready build with its hook program, restarts on it and preserves local files. The same for an installation that install.sh made, on a computer without pnpm, to canary and back. It needs full git history with tags.
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterAll, beforeAll, expect, test } from 'vitest'
@@ -173,6 +173,83 @@ afterAll(async () => {
   )
 })
 
+// Runs an installed folder's own server and upgrader against made-up releases.
+async function serveInstalled({
+  folder,
+  home,
+  releases,
+  computer = {},
+}: {
+  folder: string
+  home: string
+  releases: string
+  // What differs on the computer it runs on, such as its PATH.
+  computer?: NodeJS.ProcessEnv
+}) {
+  const cli = join(
+    folder,
+    'dist/cli/othrys.js',
+  )
+  const env = {
+    ...process.env,
+    ...computer,
+    OTHRYS_HOME: home,
+    OTHRYS_FAKE_RELEASES: releases,
+    NODE_OPTIONS: `--import=${pathToFileURL(join(
+      import.meta.dirname,
+      '../setup/fixtures/releases.mjs',
+    )).href}`,
+  }
+  const child = spawn(
+    process.execPath,
+    [
+      cli,
+      'serve',
+      '--port',
+      '0',
+    ],
+    {
+      env,
+      detached: true,
+      stdio: 'ignore',
+    },
+  )
+  child.unref()
+  servers.push(home)
+  let pid: number
+
+  try {
+    pid = await until({
+      what: 'the installed server to answer',
+      check: () => healthyServerPid({ home }),
+    })
+  } catch (error) {
+    child.kill()
+    throw error
+  }
+
+  return {
+    folder,
+    home,
+    pid,
+    upgrade: () => execFileSync(
+      process.execPath,
+      [
+        cli,
+        'titan',
+        'upgrade',
+        '--titan',
+        'default',
+      ],
+      {
+        env,
+        stdio: 'pipe',
+        timeout: INSTALL_MS,
+      },
+    ),
+  }
+}
+
 async function startInstalledVersion({
   name,
   commit,
@@ -250,70 +327,20 @@ async function startInstalledVersion({
     CLAUDE_LOCAL_EXCLUDES,
   )
 
-  const cli = join(
-    folder,
-    'dist/cli/othrys.js',
-  )
-  const env = {
-    ...process.env,
-    OTHRYS_HOME: home,
-    OTHRYS_FAKE_RELEASES: releases,
-    NODE_OPTIONS: `--import=${pathToFileURL(join(
-      import.meta.dirname,
-      '../setup/fixtures/releases.mjs',
-    )).href}`,
-  }
-  const child = spawn(
-    process.execPath,
-    [
-      cli,
-      'serve',
-      '--port',
-      '0',
-    ],
-    {
-      env,
-      detached: true,
-      stdio: 'ignore',
-    },
-  )
-  child.unref()
-  servers.push(home)
-  let pid: number
-
-  try {
-    pid = await until({
-      what: 'the installed server to answer',
-      check: () => healthyServerPid({ home }),
-    })
-  } catch (error) {
-    child.kill()
-    throw error
-  }
-
-  return {
+  return serveInstalled({
     folder,
     home,
-    pid,
-    upgrade: () => execFileSync(
-      process.execPath,
-      [
-        cli,
-        'titan',
-        'upgrade',
-        '--titan',
-        'default',
-      ],
-      {
-        env,
-        stdio: 'pipe',
-        timeout: INSTALL_MS,
-      },
-    ),
-  }
+    releases,
+  })
 }
 
-const waitForUpgradeResult = ({ home }: { home: string }) => until({
+const waitForUpgradeResult = ({
+  home,
+  nth = 1,
+}: {
+  home: string
+  nth?: number
+}) => until({
   what: `the upgrade to end ${UPGRADE_ENDED.join(' or ')}`,
   timeoutMs: INSTALL_MS,
   check: () => {
@@ -321,23 +348,21 @@ const waitForUpgradeResult = ({ home }: { home: string }) => until({
       home,
       'titans/default/titan.log',
     )
-    const last = readFileSync(
+    const reports = readFileSync(
       log,
       'utf8',
     ).split('\n')
-      .findLast(line => line.includes('"type":"othrys.upgrade"'))
+      .filter(line => line.includes('"type":"othrys.upgrade"'))
+      .map(line => JSON.parse(line).event.data as {
+        id: string
+        state: string
+        error?: string
+        rolledBack?: boolean
+      })
+    const [id] = [...new Set(reports.map(report => report.id))].slice(nth - 1)
+    const operation = reports.findLast(report => report.id === id)
 
-    if (!last) {
-      return undefined
-    }
-
-    const operation = JSON.parse(last).event.data as {
-      state: string
-      error?: string
-      rolledBack?: boolean
-    }
-
-    return UPGRADE_ENDED.includes(operation.state) ? operation : undefined
+    return operation && UPGRADE_ENDED.includes(operation.state) ? operation : undefined
   },
 })
 
@@ -413,11 +438,17 @@ const latestRelease = () => {
   return release
 }
 
-const publishNextRelease = (): string => {
-  const version = '99.0.0'
+// Packs the tested build as the server of a made-up release, the way CI packs it.
+const packRelease = ({
+  version,
+  commit,
+}: {
+  version: string
+  commit: string
+}): string => {
   const folder = join(
     root,
-    'next-release',
+    `release-${version}`,
   )
   const versionFile = join(
     folder,
@@ -448,7 +479,7 @@ const publishNextRelease = (): string => {
         versionFile,
         'utf8',
       )),
-      commit: head,
+      commit,
     }),
   )
   execFileSync(
@@ -470,6 +501,15 @@ const publishNextRelease = (): string => {
       stdio: 'pipe',
     },
   )
+
+  return join(
+    folder,
+    'server-build',
+  )
+}
+
+const publishNextRelease = (): string => {
+  const version = '99.0.0'
   git({
     cwd: origin,
     args: [
@@ -479,10 +519,10 @@ const publishNextRelease = (): string => {
     ],
   })
 
-  return join(
-    folder,
-    'server-build',
-  )
+  return packRelease({
+    version,
+    commit: head,
+  })
 }
 
 test(
@@ -552,6 +592,306 @@ test(
         file,
       })).toBe(`local ${file}`)
     }
+  },
+  INSTALL_MS,
+)
+
+const commitOn = ({
+  repository,
+  parent,
+  message,
+}: {
+  repository: string
+  parent: string
+  message: string
+}) => git({
+  cwd: repository,
+  args: [
+    'commit-tree',
+    `${parent}^{tree}`,
+    '-p',
+    parent,
+    '-m',
+    message,
+  ],
+})
+
+test(
+  'an installation made by install.sh on a computer without pnpm upgrades to the next release, to canary and back',
+  async () => {
+    const repository = join(
+      root,
+      'script-origin.git',
+    )
+    git({
+      cwd: root,
+      args: [
+        'clone',
+        '-q',
+        '--bare',
+        origin,
+        repository,
+      ],
+    })
+    const next = commitOn({
+      repository,
+      parent: head,
+      message: 'next release',
+    })
+    const canary = commitOn({
+      repository,
+      parent: next,
+      message: 'on main',
+    })
+
+    for (const [
+      ref,
+      commit,
+    ] of Object.entries({
+        'refs/tags/v98.0.0': head,
+        'refs/tags/v98.1.0': next,
+        'refs/heads/main': canary,
+        'refs/othrys/canary': canary,
+      })) {
+      git({
+        cwd: repository,
+        args: [
+          'update-ref',
+          ref,
+          commit,
+        ],
+      })
+    }
+
+    // The other test may have published a newer made-up release in the shared origin.
+    for (const tag of git({
+      cwd: repository,
+      args: [
+        'tag',
+        '--list',
+        'v99*',
+      ],
+    }).split('\n')
+      .filter(Boolean)) {
+      git({
+        cwd: repository,
+        args: [
+          'tag',
+          '--delete',
+          tag,
+        ],
+      })
+    }
+
+    const releases = join(
+      root,
+      'script-releases',
+    )
+
+    for (const [
+      version,
+      commit,
+    ] of Object.entries({
+        '98.0.0': head,
+        '98.1.0': next,
+      })) {
+      cpSync(
+        packRelease({
+          version,
+          commit,
+        }),
+        releases,
+        { recursive: true },
+      )
+    }
+
+    const user = join(
+      root,
+      'script-user',
+    )
+    const bin = join(
+      user,
+      'bin',
+    )
+    const npxCalls = join(
+      user,
+      'npx-calls',
+    )
+    mkdirSync(
+      bin,
+      { recursive: true },
+    )
+    symlinkSync(
+      process.execPath,
+      join(
+        bin,
+        'node',
+      ),
+    )
+
+    for (const [
+      name,
+      body,
+    ] of Object.entries({
+      // The one way to pnpm on this computer: npx --yes pnpm@11 <args>.
+        npx: `echo "$*" >> "${npxCalls}"\nshift 2\nexec "${process.env.OTHRYS_TEST_PNPM}" "$@"`,
+        curl: `cp "${releases}/\${4##*/}" "$3"`,
+        systemctl: 'exit 1',
+        launchctl: 'exit 1',
+      })) {
+      writeFileSync(
+        join(
+          bin,
+          name,
+        ),
+        `#!/bin/sh\n${body}\n`,
+        { mode: 0o755 },
+      )
+    }
+
+    const gitConfig = join(
+      user,
+      'gitconfig',
+    )
+    writeFileSync(
+      gitConfig,
+      `[url "${repository}"]\n  insteadOf = https://github.com/leonardourci/othrys.git\n`,
+    )
+    const folder = join(
+      user,
+      'source',
+    )
+    const home = join(
+      user,
+      'othrys-home',
+    )
+    const computer = {
+      HOME: user,
+      PATH: `${bin}:/usr/bin:/bin`,
+      GIT_CONFIG_GLOBAL: gitConfig,
+      OTHRYS_SOURCE: folder,
+      OTHRYS_HOME: home,
+    }
+    const env = {
+      ...process.env,
+      ...computer,
+    }
+    expect(spawnSync(
+      '/bin/sh',
+      [
+        '-c',
+        'command -v pnpm',
+      ],
+      { env },
+    ).status).not.toBe(0)
+
+    const pasted = spawnSync(
+      '/bin/sh',
+      [],
+      {
+        env,
+        cwd: user,
+        encoding: 'utf8',
+        input: readFileSync(
+          join(
+            source,
+            'install.sh',
+          ),
+          'utf8',
+        ).replace(
+          '\nRELEASE=\n',
+          '\nRELEASE=v98.0.0\n',
+        ),
+      },
+    )
+    // This computer has no working login service, so the script ends with the command that starts Othrys.
+    expect(pasted.stderr).toContain(`node ${folder}/dist/cli/othrys.js serve`)
+
+    const checkout = () => git({
+      cwd: folder,
+      args: [
+        'rev-parse',
+        'HEAD',
+      ],
+    })
+    expect(checkout()).toBe(head)
+
+    const settings = join(
+      home,
+      'settings.json',
+    )
+    mkdirSync(
+      home,
+      { recursive: true },
+    )
+
+    const follow = ({ channel }: { channel: string }) => {
+      const document = existsSync(settings) ? JSON.parse(readFileSync(
+        settings,
+        'utf8',
+      )) : {}
+      writeFileSync(
+        settings,
+        JSON.stringify({
+          ...document,
+          global: {
+            ...document.global,
+            upgradeChannel: channel,
+          },
+        }),
+      )
+    }
+
+    follow({ channel: 'stable' })
+    const installed = await serveInstalled({
+      folder,
+      home,
+      releases,
+      computer,
+    })
+    let { pid } = installed
+
+    for (const [
+      index,
+      {
+        channel,
+        commit,
+      },
+    ] of [
+        {
+          channel: 'stable',
+          commit: next,
+        },
+        {
+          channel: 'canary',
+          commit: canary,
+        },
+        {
+          channel: 'stable',
+          commit: next,
+        },
+      ].entries()) {
+      follow({ channel })
+      installed.upgrade()
+      expect(await waitForUpgradeResult({
+        home,
+        nth: index + 1,
+      })).toMatchObject({ state: 'done' })
+      expect(checkout()).toBe(commit)
+      pid = await until({
+        what: `the server to run again after upgrade ${index + 1}`,
+        check: async () => {
+          const running = await healthyServerPid({ home })
+
+          return running === pid ? undefined : running
+        },
+      })
+    }
+
+    expect(readFileSync(
+      npxCalls,
+      'utf8',
+    )).toMatch(/^--yes pnpm@11 install --frozen-lockfile$/m)
   },
   INSTALL_MS,
 )
