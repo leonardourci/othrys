@@ -506,7 +506,10 @@ const answers = {
         },
       })
       await restored
-      running = undefined
+
+      if (running === id) {
+        running = undefined
+      }
     })
 
     return {}

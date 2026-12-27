@@ -86,6 +86,23 @@ export function automaticInscribeParent({
   return compacted?.id ?? pass?.parent
 }
 
+function compactionFromElsewhere({
+  state,
+  filling,
+}: {
+  state: TitanState
+  filling: Filling
+}): string | undefined {
+  const parent = automaticInscribeParent({
+    state,
+    id: filling.id,
+  })
+  const requestedForFilling = parent !== undefined
+    && automaticCompactionPass({ id: parent }) === filling.id
+
+  return requestedForFilling ? undefined : parent
+}
+
 const checkpointPath = ({ titanId }: { titanId: string }) => join(
   titanDir({ titanId }),
   'automatic-inscribe.json',
@@ -368,11 +385,11 @@ export function createAutomaticInscribe({
         filling.phase = 'compact'
         save()
         state = loadTitan({ titanId }).state
-        const parent = automaticInscribeParent({
+        const elsewhere = compactionFromElsewhere({
           state,
-          id: filling.id,
+          filling,
         })
-        const compacted = filling.observedCompaction ?? parent ?? `manual:${filling.compact}`
+        const compacted = filling.observedCompaction ?? elsewhere ?? `manual:${filling.compact}`
         const currentOperations = state.cards[TITAN_CARD]?.compaction?.operations ?? []
         const operation = currentOperations.find(operation => operation.id === compacted)
 
@@ -572,16 +589,13 @@ export function createAutomaticInscribe({
 
       state = loadTitan({ titanId }).state
       pass = state.historyMilestones?.find(item => item.id === filling.id)
-      const parent = automaticInscribeParent({
+      const elsewhere = compactionFromElsewhere({
         state,
-        id: filling.id,
+        filling,
       })
 
-      const ownCompaction = parent !== undefined
-        && automaticCompactionPass({ id: parent }) === filling.id
-
-      if (parent && !ownCompaction && parent !== filling.observedCompaction) {
-        filling.observedCompaction = parent
+      if (elsewhere && elsewhere !== filling.observedCompaction) {
+        filling.observedCompaction = elsewhere
         save()
       }
 
