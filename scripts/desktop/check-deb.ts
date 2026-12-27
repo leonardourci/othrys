@@ -3,14 +3,13 @@ import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
+import { packedOthrys, proveRunnerUsesAppProgram } from './packed-server.ts'
 
 const START_TIMEOUT_MS = 180_000
 const POLL_MS = 500
 const DEBUG_PORT = 9222
 const CLEANUP_TIMEOUT_MS = 5_000
 const CONNECT_TIMEOUT_MS = 1_000
-const SERVICE_REMOVAL_TIMEOUT_MS = 30_000
-const RUNNER_PROOF_TIMEOUT_MS = 30_000
 const DESKTOP_PORT = '47891'
 const output = process.env.RUNNER_TEMP
 
@@ -37,95 +36,10 @@ const log = join(
   output,
   'deb-proof.json',
 )
-const runnerProof = join(
-  output,
-  'deb-runner.txt',
-)
-
-const installedOthrys = ({ args }: { args: string[] }) => execFileSync(
-  '/opt/othrys/Othrys',
-  [
-    '/opt/othrys/resources/app/server/dist/cli/othrys.js',
-    ...args,
-  ],
-  {
-    env: {
-      ...process.env,
-      ELECTRON_RUN_AS_NODE: '1',
-      OTHRYS_HOME: home,
-    },
-    encoding: 'utf8',
-    timeout: SERVICE_REMOVAL_TIMEOUT_MS,
-  },
-)
-
-async function proveRunnerUsesAppProgram() {
-  const path = join(
-    home,
-    'settings.json',
-  )
-  const settings = JSON.parse(await readFile(
-    path,
-    'utf8',
-  )) as Record<string, Record<string, unknown>>
-  await writeFile(
-    path,
-    JSON.stringify({
-      ...settings,
-      accounts: {},
-      dispatch: {
-        ...settings.dispatch,
-        main: undefined,
-        default: [
-          {
-            harness: 'agent',
-            account: 'agent:parent',
-            model: 'any',
-          },
-        ],
-      },
-      global: {
-        ...settings.global,
-        agents: {
-          parent: {
-            label: 'Parent',
-            command: [
-              '/bin/sh',
-              '-c',
-              `cat > /dev/null; readlink /proc/$PPID/exe > "${runnerProof}"; tr '\\0' ' ' < /proc/$PPID/cmdline >> "${runnerProof}"; echo Done`,
-            ],
-            models: ['any'],
-          },
-        },
-      },
-    }),
-  )
-  installedOthrys({
-    args: [
-      'send',
-      '--text',
-      'Say who runs you',
-    ],
-  })
-  const deadline = Date.now() + RUNNER_PROOF_TIMEOUT_MS
-  let parent = ''
-
-  while (!parent.includes('--version') && Date.now() < deadline) {
-    await new Promise(resolve => setTimeout(
-      resolve,
-      POLL_MS,
-    ))
-    parent = await readFile(
-      runnerProof,
-      'utf8',
-    ).catch(() => '')
-  }
-
-  assert.match(
-    parent,
-    /^\/opt\/othrys\/Othrys\n.*runner\/program\.js --version/,
-  )
-  console.log(`Verified an agent in the runner: ${parent.trim()}`)
+const installed = {
+  program: '/opt/othrys/Othrys',
+  folder: '/opt/othrys/resources/app/server',
+  home,
 }
 
 const app = spawn(
@@ -384,7 +298,7 @@ try {
     }
   }
 
-  await proveRunnerUsesAppProgram()
+  await proveRunnerUsesAppProgram({ server: installed })
   verified = true
   console.log(`Verified Othrys page and ${renderers.length} sandboxed renderer(s); evidence: ${log}`)
 } catch (error) {
@@ -407,23 +321,13 @@ try {
   }
 
   try {
-    execFileSync(
-      '/opt/othrys/Othrys',
-      [
-        '/opt/othrys/resources/app/server/dist/cli/othrys.js',
+    packedOthrys({
+      server: installed,
+      args: [
         'setup',
         '--remove',
       ],
-      {
-        env: {
-          ...process.env,
-          ELECTRON_RUN_AS_NODE: '1',
-          OTHRYS_HOME: home,
-        },
-        timeout: SERVICE_REMOVAL_TIMEOUT_MS,
-        stdio: 'inherit',
-      },
-    )
+    })
   } catch (error) {
     if (verified) {
       process.exitCode = 1
