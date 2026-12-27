@@ -10,7 +10,7 @@ import { newestVersion, packageUrl } from './releases.ts'
 const TOOL = 'deslop'
 const ANSWER_MS = 20_000
 const UNKNOWN_COMMAND = /Unknown command|USAGE/
-// npm 12 refuses a package from a URL without it; older versions ignore it.
+// KEEP: npm 12 refuses a package from a URL without it; older versions ignore it.
 const FROM_URL = '--allow-remote=root'
 
 interface Program {
@@ -37,7 +37,6 @@ async function newestPackage(): Promise<string> {
   return packageUrl({ version })
 }
 
-// The repository pins its own version; only a configuration of this computer is read by the computer's own.
 export function installedProgram({
   folder,
   inRepository,
@@ -68,7 +67,6 @@ export function installedProgram({
   }
 }
 
-// The newest release, which npm downloads once and keeps in its cache.
 export async function newestProgram(): Promise<Program> {
   requireNpm({ tool: TOOL })
 

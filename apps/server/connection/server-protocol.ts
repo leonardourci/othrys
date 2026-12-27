@@ -45,7 +45,6 @@ function cloningProject({
     && args.some(arg => arg === '--clone' || arg.startsWith('--clone='))
 }
 
-// A set-up may download deslop for the first time, and then install it.
 function settingUpDeslop({
   name,
   args,

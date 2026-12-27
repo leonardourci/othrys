@@ -64,7 +64,6 @@ interface Typed {
   moved?: boolean
 }
 
-// What was typed, put onto a file that changed meanwhile, so that saving takes nothing away from it.
 function ontoNewer({
   typed,
   saved,

@@ -69,7 +69,6 @@ const waitingOf = ({
 const settingsIn = ({ text }: { text: string }) =>
   (parsed({ text }) ?? {}) as Record<string, unknown>
 
-// A project without a configuration is being set up, which is the newest deslop's work.
 async function askAboutProject({
   name,
   args = [],

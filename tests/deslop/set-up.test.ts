@@ -1,5 +1,4 @@
 // Runs for: apps/server/app/install-program.ts, apps/server/cli/commands/deslop.ts, apps/server/connection/commands/deslop-configuration.ts, apps/server/deslop
-// Holds: setting deslop up in a project without it: what the newest deslop proposes and why, the accepted file as the task's text, and a configuration that only this computer has, with deslop installed when it is missing.
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
