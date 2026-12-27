@@ -397,12 +397,12 @@ test(
         const state = stateOf({ titan })
         const automaticPass = state.historyMilestones?.find(item => item.id === automatic.id)
         const manualPass = state.historyMilestones?.find(item => item.id === manual.milestone)
-        const completed = state.cards.$titan?.compaction?.operations ?? []
+        const operations = compactions({ titan })
+        const passesEnded = automaticPass?.state === 'failed' && manualPass?.state === 'finished'
+        const compactedOnce = operations.length === 1 && operations[0]?.state === 'done'
         const chat = othrys.home().scopes[titan.id]?.queue?.chat
 
-        return automaticPass?.state === 'failed' && manualPass?.state === 'finished'
-          && completed.length === 1 && completed[0]?.state === 'done'
-          && chat !== undefined && !chat.working && !chat.holding
+        return passesEnded && compactedOnce && chat !== undefined && !chat.working && !chat.holding
       },
     })
     const state = stateOf({ titan })
