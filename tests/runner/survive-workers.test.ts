@@ -306,7 +306,7 @@ test(
             outcome: { state: 'done' },
             meta: {
               actor: 'cli',
-              at: writer.state.changedAt!,
+              at: writer.state.sessions![`codex:${worker.thread}`]!.activityObservedAt!,
             },
           }),
         }),
