@@ -485,7 +485,7 @@ test(
           ref,
           event: { deleted },
         },
-        startsWith: (...expressionArguments: [string, string]) => expressionArguments[0].startsWith(expressionArguments[1]),
+        startsWith: Function.prototype.call.bind(String.prototype.startsWith),
       },
     )
 
