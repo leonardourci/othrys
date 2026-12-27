@@ -232,8 +232,7 @@ function connection({
     reportBackground()
   }
 
-  // KEEP: Codex reports the end of a command only when its process ended, which can be long after the turn.
-  const keepOpenCommands = () => {
+  const continueOpenCommandsInBackground = () => {
     if (!openCommands.size) {
       return
     }
@@ -339,7 +338,7 @@ function connection({
             const params = object({ value: message.params })
 
             if (params.threadId === activeThread) {
-              keepOpenCommands()
+              continueOpenCommandsInBackground()
             }
 
             events.push(params)
