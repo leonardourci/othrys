@@ -148,7 +148,7 @@ test(
     expect(savedSettings().global.agents.opencode?.transport).toBe('acp')
     await workspace.getByRole(
       'button',
-      { name: /Titan agent settings:.*OpenCode/ },
+      { name: /^(Titan agent settings|Model):.*OpenCode/ },
     ).waitFor()
     const composer = workspace.getByRole(
       'textbox',
