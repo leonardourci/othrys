@@ -23,13 +23,10 @@ const document = async ({ titan }: { titan: Awaited<ReturnType<Othrys['titan']>>
 }
 
 test(
-  'a Titan that got Claude Code at its first start, on a computer without it, answers with the agent that is there',
+  'a Titan that got Claude Code before it ever worked, on a computer without it, answers with the agent that is there',
   async () => {
-    const titan = await othrys.titan({
-      id: 'default',
-      create: false,
-    })
-    expect(loadTitan({ titanId: 'default' }).state.config?.titan.agent?.harness).toBe('claude')
+    const titan = await othrys.titan()
+    expect(loadTitan({ titanId: titan.id }).state.config?.titan.agent?.harness).toBe('claude')
     await restartUnsavedHomeWithOnly({
       othrys,
       agents: { codex: SIGNED_IN.codex },
