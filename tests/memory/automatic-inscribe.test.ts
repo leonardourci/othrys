@@ -103,7 +103,7 @@ test(
     await idle({ titan })
     const { worker } = await titan.startTask({ key: 'full-worker' })
     othrys.claude.plan({
-      text: 'Fill only the worker',
+      match: ({ text }) => text.includes('Fill only the worker'),
       window: Math.floor(othrys.claude.context.used / 0.9),
     })
     await titan.owner({

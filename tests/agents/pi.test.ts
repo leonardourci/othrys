@@ -518,7 +518,7 @@ test.each([
     try {
       othrys.pi.plan({
         titan: titan.id,
-        text: '[auto-compact] Continue automatically once',
+        match: ({ text }) => text.includes('[auto-compact] Continue automatically once'),
         reply: 'First native automatic compaction is complete.',
       })
       await send({ text: '[auto-compact] Continue automatically once' })
@@ -530,7 +530,7 @@ test.each([
       })
       othrys.pi.plan({
         titan: titan.id,
-        text: '[auto-compact] Continue automatically again',
+        match: ({ text }) => text.includes('[auto-compact] Continue automatically again'),
         reply: 'Second native automatic compaction is complete.',
       })
 
