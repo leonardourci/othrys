@@ -187,6 +187,9 @@ test(
         what: 'summary focused after pressing below the title',
         check: () => card.locator('.card-panel:not([hidden])').evaluate(panel => panel === document.activeElement),
       })
+      console.log('FOCUS_SCREENSHOT_BEGIN')
+      console.log((await page.screenshot()).toString('base64'))
+      console.log('FOCUS_SCREENSHOT_END')
       expect(await card.evaluate(element => element.querySelector(':focus-visible') !== null)).toBe(false)
       await page.keyboard.press('Tab')
       expect(await card.evaluate(element => element.querySelector(':focus-visible') !== null)).toBe(true)
