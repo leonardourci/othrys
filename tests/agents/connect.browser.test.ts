@@ -478,7 +478,7 @@ test(
       .click()
     await workspace.getByRole(
       'button',
-      { name: /^Model: .*OpenCode.*DeepSeek V4.1 Flash 1214 Free/ },
+      { name: /^(Model|Titan agent settings):.*OpenCode.*DeepSeek V4.1 Flash 1214 Free/ },
     ).waitFor()
 
     const message = workspace.getByRole(
