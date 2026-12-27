@@ -1,6 +1,6 @@
 // Runs for: install.sh, apps/server/setup
 import { spawnSync } from 'node:child_process'
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from 'vitest'
@@ -58,21 +58,31 @@ const computer = ({ programs }: { programs: Record<string, string> }) => {
 }
 
 // The script as somebody gets it from the address: a file on its own, outside any clone.
-const downloaded = ({ root }: { root: string }) => {
+const downloaded = ({
+  root,
+  release = '',
+}: {
+  root: string
+  release?: string
+}) => {
   const script = join(
     root,
     'install.sh',
   )
-  copyFileSync(
+  const source = readFileSync(
     join(
       import.meta.dirname,
       '../../install.sh',
     ),
-    script,
+    'utf8',
   )
-  chmodSync(
+  writeFileSync(
     script,
-    0o755,
+    source.replace(
+      '\nRELEASE=\n',
+      `\nRELEASE=${release}\n`,
+    ),
+    { mode: 0o755 },
   )
 
   return script
@@ -127,7 +137,7 @@ test(
       0,
       0,
     ])
-    expect(calls().match(/^git clone /gm)).toHaveLength(1)
+    expect(calls().match(/^git .*clone /gm)).toHaveLength(1)
     expect(calls().match(/^npx .* install /gm)).toHaveLength(2)
     expect(calls().match(/^npx .* run build$/gm)).toHaveLength(2)
     expect(calls().match(/^node dist\/cli\/othrys\.js setup$/gm)).toHaveLength(2)
@@ -153,5 +163,42 @@ test(
     expect(result.status).toBe(1)
     expect(result.stderr).toContain('could not be installed. Check your connection, then run this again.')
     expect(calls()).not.toContain('setup')
+  },
+)
+
+test(
+  'the script of a release gets that release and its built server, builds nothing, and leaves a finished installation as it is',
+  () => {
+    const {
+      root,
+      run,
+      calls,
+    } = computer({
+      programs: {
+        git: CLONES,
+        node: '',
+        npx: '',
+        curl: 'mkdir -p "$HOME/server/dist/cli" && echo built > "$HOME/server/dist/cli/othrys.js" && tar -czf "$3" -C "$HOME/server" dist',
+      },
+    })
+    const script = downloaded({
+      root,
+      release: 'v1.2.3',
+    })
+    const first = run({ script })
+    const second = run({ script })
+
+    expect([
+      first.status,
+      second.status,
+    ]).toEqual([
+      0,
+      0,
+    ])
+    expect(calls()).toContain('--branch v1.2.3 ')
+    expect(calls().match(/^curl .*\/v1\.2\.3\/othrys-server-v1\.2\.3\.tar\.gz$/gm)).toHaveLength(1)
+    expect(calls().match(/^npx .* install /gm)).toHaveLength(1)
+    expect(calls()).not.toContain('run build')
+    expect(calls().match(/^node dist\/cli\/othrys\.js setup$/gm)).toHaveLength(2)
   },
 )

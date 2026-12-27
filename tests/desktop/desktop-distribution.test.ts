@@ -235,7 +235,15 @@ test(
       'Othrys-mac-arm64.zip',
       'Othrys-mac-x64.json',
       'Othrys-mac-x64.zip',
+      'install.sh',
     ])
+    expect(await readFile(
+      join(
+        directory,
+        'install.sh',
+      ),
+      'utf8',
+    )).toContain('\nRELEASE=v1.2.3\n')
   },
 )
 

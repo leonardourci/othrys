@@ -45,7 +45,7 @@ From October 21 to December 16, 2026, Othrys Titans merged 388 pull requests int
 You need Git, Node 22.13 or newer, and an agent you are signed in to, such as [Claude Code](https://code.claude.com/docs/en/overview), [Codex](https://developers.openai.com/codex/cli/) or Pi.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/leonardourci/othrys/main/install.sh | sh
+curl -fsSL https://github.com/leonardourci/othrys/releases/latest/download/install.sh | sh
 ```
 
 To read [the script](install.sh) first, get the source yourself:
