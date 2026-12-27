@@ -66,7 +66,7 @@ function DiscoveredAccount({
       name,
       account,
     }),
-    folder: reading?.folder ?? account.folder,
+    folder: account.folder,
   } : {
     provider: 'agent' as const,
     label: agent!.label,
@@ -98,6 +98,7 @@ function DiscoveredAccount({
     <AccountRow
       name={name}
       fields={fields}
+      displayFolder={reading?.folder}
       writes={writes}
       detail={detail}
       icon={agent?.icon}
