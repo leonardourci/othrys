@@ -3,7 +3,10 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
-import { startOthrys, type Othrys } from '../setup/othrys.ts'
+import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
+import { WAIT_MS } from '../setup/until.ts'
+import { answerQuota } from '../setup/quota.ts'
+import type { Found } from '#setup/found.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
 import { loginClis } from '../setup/login-clis.ts'
 
@@ -65,6 +68,116 @@ const onlyPrograms = ({ programs }: { programs: Record<string, string> }) => {
 }
 
 test(
+  'a held discovery keeps login actions paired with the configuration it read',
+  async () => {
+    const titan = await othrys.titan()
+    const folder = titan.folder({ name: 'old-profile' })
+    const nextFolder = titan.folder({ name: 'new-profile' })
+
+    for (const login of [
+      folder,
+      nextFolder,
+    ]) {
+      mkdirSync(
+        login,
+        { recursive: true },
+      )
+      answerQuota({
+        login,
+        answer: 'codex-week',
+      })
+    }
+
+    const bin = loginClis()
+    const hold = join(
+      folder,
+      'hold',
+    )
+    const held = join(
+      folder,
+      'held',
+    )
+    onTestFinished(() => rmSync(
+      hold,
+      { force: true },
+    ))
+    editSettings({
+      change: ({ document }) => {
+        document.accounts = {
+          'codex:snapshot': {
+            provider: 'codex',
+            folder,
+          },
+        }
+        document.global.agents = {}
+        document.dispatch = {
+          main: 'codex:snapshot',
+          default: [
+            {
+              harness: 'codex',
+              account: 'codex:snapshot',
+            },
+          ],
+        }
+      },
+    })
+    writeFileSync(
+      join(
+        bin,
+        'codex',
+      ),
+      `#!${process.execPath}
+const { existsSync, writeFileSync } = require('node:fs')
+const { join } = require('node:path')
+const folder = process.env.CODEX_HOME
+const hold = join(folder, 'hold')
+const pause = new Int32Array(new SharedArrayBuffer(4))
+const deadline = Date.now() + ${WAIT_MS}
+const POLL_MS = 50
+if (existsSync(hold)) writeFileSync(join(folder, 'held'), '')
+while (existsSync(hold) && Date.now() < deadline) Atomics.wait(pause, 0, 0, POLL_MS)
+if (existsSync(hold)) process.exit(2)
+console.log('Not logged in')
+process.exit(1)
+`,
+      { mode: 0o755 },
+    )
+    writeFileSync(
+      hold,
+      '',
+    )
+    const client = await titan.page()
+    onTestFinished(() => client.close())
+    const finding = client.send({
+      name: 'setup',
+      args: ['found'],
+    })
+    await until({
+      what: 'the old configuration lookup to pause',
+      check: () => existsSync(held),
+    })
+    await titan.owner({
+      args: [
+        'account',
+        'set',
+        'codex:snapshot',
+        '--provider',
+        'codex',
+        '--folder',
+        nextFolder,
+      ],
+    })
+    rmSync(
+      hold,
+      { force: true },
+    )
+    const answer = await finding as unknown as Found
+    expect(answer.agents.find(agent => agent.account === 'codex:snapshot')?.signInCommand).toContain(folder)
+    expect(answer.dispatchDocument?.document.accounts['codex:snapshot']?.folder).toBe(folder)
+  },
+)
+
+test(
   'the agent list finds a non-native CLI without claiming that installation is sign-in',
   async () => {
     const titan = await othrys.titan()
@@ -84,7 +197,7 @@ test(
       actions: [
         {
           type: 'connect',
-          command: 'opencode acp',
+          command: 'othrys setup agent opencode connect',
         },
       ],
     })
@@ -171,12 +284,7 @@ test(
     const failed = await titan.owner({ args: ['agents'] }) as { agents: FoundAgent[] }
     expect(failed.agents.find(agent => agent.account === 'codex:test')).toMatchObject({
       auth: 'unknown',
-      actions: [
-        {
-          type: 'connect',
-          command: `CODEX_HOME='${other}' codex`,
-        },
-      ],
+      actions: [],
     })
   },
 )
@@ -216,12 +324,7 @@ test(
       connection: 'connected',
       auth: 'unknown',
       transport: 'command',
-      actions: [
-        {
-          type: 'connect',
-          command: expect.stringContaining(` ${command}`),
-        },
-      ],
+      actions: [],
     })
     expect(existsSync(ran)).toBe(false)
   },
@@ -343,7 +446,7 @@ test(
 )
 
 test(
-  'a Pi credential file without a verified provider sign-in stays unknown',
+  'Pi sign-in stays unknown until its provider is checked, then follows the verified reading',
   async () => {
     const titan = await othrys.titan()
     const folder = join(
@@ -377,12 +480,48 @@ test(
     expect(agents.find(agent => agent.account === 'pi:stale')).toMatchObject({
       installation: 'found',
       auth: 'unknown',
-      actions: [
-        {
-          type: 'connect',
-          command: expect.stringContaining(' pi'),
-        },
+      actions: [],
+    })
+    loginClis()
+    editSettings({
+      change: ({ document }) => {
+        document.dispatch.default = [
+          {
+            harness: 'pi',
+            account: 'pi:stale',
+            model: 'test/local',
+          },
+        ]
+      },
+    })
+    await titan.owner({
+      args: [
+        'usage',
+        '--refresh',
       ],
+    })
+    const signedOut = await titan.owner({ args: ['agents'] }) as { agents: FoundAgent[] }
+    expect(signedOut.agents.find(agent => agent.account === 'pi:stale')).toMatchObject({
+      auth: 'needs-sign-in',
+      actions: [expect.objectContaining({ type: 'sign-in' })],
+    })
+    writeFileSync(
+      join(
+        folder,
+        'ready',
+      ),
+      '',
+    )
+    await titan.owner({
+      args: [
+        'usage',
+        '--refresh',
+      ],
+    })
+    const signedIn = await titan.owner({ args: ['agents'] }) as { agents: FoundAgent[] }
+    expect(signedIn.agents.find(agent => agent.account === 'pi:stale')).toMatchObject({
+      auth: 'ready',
+      actions: [],
     })
   },
 )

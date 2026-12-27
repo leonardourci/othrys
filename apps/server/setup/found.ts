@@ -7,6 +7,7 @@ import type { FolderEntry } from '#projects/folders.ts'
 import { knownProjects } from '#projects/known-projects.ts'
 import { readSettingsFile } from '#settings/file.ts'
 import { shortHome } from '#store/paths.ts'
+import { pageDocument, type PageDispatchDocument } from '#accounts/page-dispatch.ts'
 
 export interface Found {
   // KEEP: false as soon as the home has a project, also one that is on no Titan.
@@ -14,6 +15,7 @@ export interface Found {
   computer: string
   agents: DiscoveredAgent[]
   projects: (FolderEntry & { shown: string })[]
+  dispatchDocument?: PageDispatchDocument
 }
 
 export async function foundHere(): Promise<Found> {
@@ -22,6 +24,7 @@ export async function foundHere(): Promise<Found> {
   }
 
   const isNew = Object.keys(readSettingsFile().document.projects).length === 0
+  const dispatchDocument = pageDocument()
   const [
     agents,
     projects,
@@ -39,6 +42,7 @@ export async function foundHere(): Promise<Found> {
       '',
     ),
     agents,
+    dispatchDocument,
     projects: projects.map(project => ({
       ...project,
       shown: shortHome({ path: project.path }),
