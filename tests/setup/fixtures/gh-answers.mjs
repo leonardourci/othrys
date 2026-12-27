@@ -2,6 +2,7 @@
 // GitHub's answers for the fake gh: reads each pull request from $OTHRYS_FAKE_GITHUB/<owner>/<repo>/<n>.json and logs every call.
 import { appendFileSync, existsSync, readFileSync, readdirSync, watch, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileAnswer } from './gh-files.mjs'
 import { writeRecord } from './write-record.ts'
 
 const args = process.argv.slice(2)
@@ -225,6 +226,22 @@ if (args[0] === 'api') {
   ) : undefined
   const evidence = evidenceFile && existsSync(evidenceFile) ? read({ file: evidenceFile }) : {}
   const queued = /pullRequest\(number:(\d+)\)/.exec(query)
+  const file = route && fileAnswer({
+    root,
+    method: args[1] === route ? 'GET' : args[1],
+    route,
+  })
+
+  if (file) {
+    if (file.error) {
+      console.log(file.error)
+      process.exit(1)
+    }
+
+    payload(file)
+    process.exit(0)
+  }
+
   const releases = /^\/repos\/([^/]+\/[^/]+)\/releases(?:\/(latest|tags\/[^/?]+))?(?:\?.*)?$/.exec(route ?? '')
 
   if (releases) {

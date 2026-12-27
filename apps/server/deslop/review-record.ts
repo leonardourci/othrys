@@ -2,7 +2,7 @@ import { readdirSync, statSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { fieldsOf, listOf, readFields, textOf } from './json-fields.ts'
+import { fieldsOf, listOf, onlyLacksChecks, readFields, textOf } from './json-fields.ts'
 import { questionsOf, type OpenQuestions } from './open-questions.ts'
 
 const RECORD_FILE = /^\d{4}-\d{2}-\d{2}-.+\.json$/
@@ -96,13 +96,14 @@ function checksOf({ value }: { value: unknown }): RecordedCheck[] {
 
 export function readReviewRecord({ path }: { path: string }): ReviewRecord {
   const fields = readFields({ path })
+  const ending = ENDINGS.find(known => known === fields.verdict) ?? 'stopped'
 
   return {
     path,
     id: textOf({ value: fields.id }),
     number: typeof fields.pr === 'number' ? fields.pr : undefined,
     head: textOf({ value: fields.head }),
-    ending: ENDINGS.find(ending => ending === fields.verdict) ?? 'stopped',
+    ending: onlyLacksChecks(fields) ? 'pending' : ending,
     startedAt: textOf({ value: fields.date }),
     error: textOf({ value: fieldsOf({ value: fields.error }).message }),
     questions: questionsOf({ value: fields.questions }),
