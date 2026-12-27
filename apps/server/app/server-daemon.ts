@@ -2,6 +2,7 @@ import { listenWhileStarting } from '#connection/startup/http.ts'
 import { pageDocument } from '#accounts/page-dispatch.ts'
 import { forgetReadings, onAccountsChanged, pageAccounts } from '#accounts/usage.service.ts'
 import { checkAccountsAtWork, tellAccountsRunningOut } from '#accounts/running-out.ts'
+import { readFirstSignIns } from '#accounts/first-agents.ts'
 import { connectRunner } from '#runner/connection.ts'
 import { runningVoice } from '#voice/cli.ts'
 import { checkHeat, hotMachines, onHeatChange, readChartsAhead, tellRunsOfBefore, updateProgram } from '#machines/machines.service.ts'
@@ -1860,6 +1861,11 @@ export async function startServer({
     // Other lines leave the process id out; this one says which process the lines after it come from.
     pid: process.pid,
     ms: performance.now() - starting,
+  })
+
+  background({
+    name: 'first sign-ins',
+    run: readFirstSignIns,
   })
 
   const startOver = Promise.withResolvers<void>()

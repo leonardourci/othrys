@@ -5,7 +5,7 @@ import { TitanError } from '#store/errors.ts'
 import { accountsVersion } from './usage.service.ts'
 import { dispatchRevision, proposalStatus, type ProposalStatus } from './dispatch-apply.ts'
 import type { DispatchDocument } from './dispatch-check.ts'
-import { effectiveDispatch, lockedDocument, type EffectiveDispatch } from './dispatch-config.ts'
+import { effectiveDispatch, lockedDocument, onTemplate, type EffectiveDispatch } from './dispatch-config.ts'
 import { levelsNow, type LevelNow } from './dispatch.ts'
 import { storedOffers } from './model-catalog.ts'
 import { titanDispatch } from './titan-dispatch.ts'
@@ -28,23 +28,31 @@ export interface TitanDispatchPage {
   starts?: LevelNow[]
 }
 
-let shownDocument: PageDispatchDocument | undefined
+const versionNow = () => `${dispatchRevision()} ${accountsVersion()}`
+
+let shownDocument: {
+  version: string
+  document: PageDispatchDocument
+} | undefined
 
 // The revision is read first: a document newer than its revision only makes a save ask again.
 export function pageDocument(): PageDispatchDocument {
   const revision = dispatchRevision()
+  // Before the owner saves a choice, the document follows the agents of this computer.
+  const version = onTemplate() ? versionNow() : String(revision)
 
-  if (shownDocument?.revision !== revision) {
+  if (shownDocument?.version !== version) {
     shownDocument = {
-      document: lockedDocument(),
-      revision,
+      version,
+      document: {
+        document: lockedDocument(),
+        revision,
+      },
     }
   }
 
-  return shownDocument
+  return shownDocument.document
 }
-
-const versionNow = () => `${dispatchRevision()} ${accountsVersion()}`
 
 const levels = new Map<string, Promise<LevelNow[]>>()
 let levelsVersion = ''

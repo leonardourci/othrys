@@ -21,8 +21,6 @@ import { declaredWaitDeadline } from '#tasks/worker-wait.ts'
 import { cardStatus, currentState, type CardStatus } from '#tasks/card-status.ts'
 import { liveTask, rankOf, taskDone } from '#tasks/select.ts'
 
-export const TEMPLATE_NUDGE = 'Titan dispatch uses the shipped template until you save rules in Settings'
-
 const TASK_LIMIT = 40
 const OWNER_WORDS_LIMIT = 2000
 const DIGEST_HASH_CHARS = 12
