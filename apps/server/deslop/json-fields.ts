@@ -8,6 +8,10 @@ export const fieldsOf = ({ value }: { value: unknown }): Fields =>
 export const textOf = ({ value }: { value: unknown }): string | undefined =>
   typeof value === 'string' && value ? value : undefined
 
+// KEEP: deslop ends such a run as failed, although its review is done and only GitHub has not checked the commit yet.
+export const onlyLacksChecks = ({ error }: Fields): boolean =>
+  fieldsOf({ value: error }).code === 'CI_REQUIRED'
+
 export function listOf({ value }: { value: unknown }): unknown[] {
   return Array.isArray(value) ? value : []
 }

@@ -101,7 +101,7 @@ function stateText({
     case 'passed':
       return `passed${version}${review.questions ? `, ${questionsText({ questions: review.questions })}: ${review.questions.file}` : ''}`
     case 'pending':
-      return `review done${version}, CI had not finished`
+      return `review done${version}, GitHub's checks were not`
     case 'failed':
       return `failed${version}${step}${review.failure ? `: ${review.failure}` : ''}. Details: ${review.record}`
     case 'stopped':

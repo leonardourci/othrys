@@ -16,6 +16,7 @@ import { TITAN_CARD } from '#titan/identity.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { readyForReview, type Link } from '#tasks/delivery/model.ts'
 import { pullRequestStatus } from '#github/pull-request.ts'
+import { processAlarms } from '../setup/process-alarms.ts'
 import { createProject } from '../setup/projects.ts'
 import { git } from '../setup/upgrade.ts'
 import { taskFolder } from '../setup/task-folder.ts'
@@ -1853,28 +1854,6 @@ test(
   },
 )
 
-const processAlarms = async ({
-  titan,
-  task,
-}: {
-  titan: Titan
-  task: string
-}) => {
-  const ids = (loadTitan({ titanId: titan.id }).state.contextNotes ?? [])
-    .filter(note => note.task === task && note.wake?.kind === 'checks' && note.presented)
-    .map(note => note.id)
-
-  if (ids.length) {
-    await titan.owner({
-      args: [
-        'titan',
-        'processed',
-        ...ids,
-      ],
-    })
-  }
-}
-
 const refreshPullRequest = async ({
   titan,
   key,
@@ -2992,5 +2971,72 @@ test(
     const status = await pullRequestStatus({ url: 'https://github.com/o/shop/pull/307' })
     expect(status?.checks.pending).toBe(1)
     expect(status?.pendingWorkflows).toEqual([])
+  },
+)
+
+test(
+  'Titan hears once of a pull request that GitHub ran no checks on, when its card never had a worker',
+  async () => {
+    const {
+      titan,
+      main,
+    } = await watchedTitan()
+    writeFileSync(
+      join(
+        github,
+        'o',
+        'shop',
+        '971.json',
+      ),
+      JSON.stringify({
+        state: 'open',
+        title: 'No checks here',
+      }),
+    )
+    const { card } = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Only waits to be merged',
+      ],
+    })
+    const url = 'https://github.com/o/shop/pull/971'
+    await titan.owner({
+      args: [
+        'link',
+        card.id,
+        '--url',
+        url,
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'refresh-links',
+        card.id,
+      ],
+    })
+    const heard = () => mentions({
+      received: main.received,
+      text: `${url} is open and GitHub ran no checks on it`,
+    })
+    await observeStallChecks({ titan })
+    expect(heard()).toBe(0)
+
+    stallClockOffsetMs = 11 * MINUTE
+    await until({
+      what: 'Titan to hear of the pull request without checks',
+      check: () => heard() > 0,
+    })
+    await processAlarms({
+      titan,
+      task: card.id,
+    })
+    const told = heard()
+    await observeStallChecks({ titan })
+    await titan.chat({ text: 'Is there anything else?' })
+    expect(heard()).toBe(told)
   },
 )

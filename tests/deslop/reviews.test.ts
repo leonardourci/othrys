@@ -601,6 +601,53 @@ test(
   },
 )
 
+test(
+  'a review that only lacks the checks of GitHub is done, not failed, also once its checkout is gone',
+  async () => {
+    const titan = await othrys.titan()
+    const {
+      id,
+      checkout,
+      branch,
+    } = await startedTask({
+      titan,
+      project: 'not-pushed',
+    })
+    await workerLine({
+      titan,
+      key: id,
+      line: 'waiting: the review of the cart',
+    })
+    const line = `deslop on ${branch}: review done at aaaaaaa, GitHub's checks were not`
+    deslopRun({
+      checkout,
+      branch,
+      kind: 'unchecked',
+      head: REVIEWED,
+    })
+    await hears({
+      task: id,
+      text: `deslop finished its review of ${branch} at aaaaaaa, but GitHub's checks are not done on it. Nothing failed.`,
+    })
+    await stateSays({
+      task: id,
+      lines: [line],
+    })
+    rmSync(
+      join(
+        checkout,
+        '.deslop',
+      ),
+      { recursive: true },
+    )
+    await oneMoreLook({
+      task: id,
+      name: 'another-look',
+    })
+    expect(reviewLines({ task: id })).toContain(`- ${line}`)
+  },
+)
+
 const tempCheckout = ({
   task,
   name,

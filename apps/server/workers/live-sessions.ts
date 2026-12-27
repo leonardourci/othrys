@@ -250,6 +250,8 @@ export function createLiveSessions({
       })
     }
 
+    entry.opening?.abort()
+
     if (entry.session) {
       sessionCommand({
         entry,
@@ -510,6 +512,8 @@ export function createLiveSessions({
         }
 
       if (!entry.session) {
+        const opening = new AbortController()
+        entry.opening = opening
         entry.session = await providerOf({
           provider: card.agent.provider,
           taskId: card.id,
@@ -526,10 +530,13 @@ export function createLiveSessions({
             },
             env,
           }) : env,
-          signal: card.id === TITAN_CARD ? currentOwner().controller.signal : taskController({
-            titanId: currentOwner().titanId,
-            task: card.id,
-          }).signal,
+          signal: AbortSignal.any([
+            card.id === TITAN_CARD ? currentOwner().controller.signal : taskController({
+              titanId: currentOwner().titanId,
+              task: card.id,
+            }).signal,
+            opening.signal,
+          ]),
           spawned: card.id === TITAN_CARD ? currentOwner().children.spawned
             : taskChildren({
               titanId: currentOwner().titanId,
@@ -538,6 +545,7 @@ export function createLiveSessions({
         })
       }
 
+      entry.opening = undefined
       entry.stale ||= entry.session.outdated
 
       if (closing() || currentOwner().live.get(key) !== entry) {
