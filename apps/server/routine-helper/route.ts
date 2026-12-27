@@ -98,7 +98,7 @@ function firstModel({
     return names.flatMap(name => {
       const account = effective.accounts[name]
       const present = account?.provider === model.harness
-        && (model.harness === 'agent' || existsSync(loginFolder({ account })))
+        && existsSync(loginFolder({ account }))
 
       return present ? [
         {
