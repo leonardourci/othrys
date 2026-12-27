@@ -581,6 +581,11 @@ test.each([
         check: () => worker.answered > answeredBeforeHold
           && loadTitan({ titanId: titan.id }).state.cards[task.id]?.sessionActivity === 'finished',
       })
+      await until({
+        what: 'Pi instructions confirmed during compaction to retain their read receipts',
+        check: () => loadTitan({ titanId: titan.id }).state.cards[task.id]?.steering
+          ?.every(message => Boolean(message.ack)),
+      })
       await othrys.restart({ restored: titan })
       const sameRule = 'Continue after restart without changing the analyzer rule'
       await titan.owner({

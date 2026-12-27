@@ -2,7 +2,7 @@ import { titansDir } from '#store/home-migration.ts'
 import { attachedImages } from '#chat/images.ts'
 import { acknowledgeSteering, recordSteeringAttempt } from './inbox.ts'
 import { activeCompaction } from '#agents/compaction/state.ts'
-import { pendingSteering, steeringClaim, sameClaim, steeringWorkerIdentity, steeringHeld } from './steering.ts'
+import { unreadSteering, steeringClaim, sameClaim, steeringWorkerIdentity, steeringHeld } from './steering.ts'
 import { steeringNotice } from './inbox-notice.ts'
 import { decideReply } from './reply-rules.ts'
 import { applyDecision } from '#store/decision.ts'
@@ -152,7 +152,7 @@ export function createSteeringDelivery({
 
       const worker = `worker:${card.id}`
 
-      for (const message of pendingSteering({ card }).filter(message => ids.includes(message.id))) {
+      for (const message of unreadSteering({ card }).filter(message => ids.includes(message.id))) {
         acknowledgeSteering({
           derived: true,
           writer,
