@@ -158,6 +158,7 @@ export function createAutomaticInscribe({
   const path = checkpointPath({ titanId })
   let checkpoint = readCheckpoint({ titanId })
   let running = false
+  let recheck = false
   let deadline: ReturnType<typeof setTimeout> | undefined
 
   const save = () => replaceFile({
@@ -322,7 +323,13 @@ export function createAutomaticInscribe({
   }
 
   const reconcile = async () => {
-    if (running || closing() || titanHidden({ titanId })) {
+    if (running) {
+      recheck = true
+
+      return
+    }
+
+    if (closing() || titanHidden({ titanId })) {
       return
     }
 
@@ -607,6 +614,14 @@ export function createAutomaticInscribe({
       await requestCompact({ filling })
     } finally {
       running = false
+
+      if (recheck) {
+        recheck = false
+        background({
+          name: 'automatic inscribe session change',
+          run: reconcile,
+        })
+      }
     }
   }
 
