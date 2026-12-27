@@ -150,7 +150,7 @@ export default function restoreContext(pi: ContextApi): void {
           {
             role: 'custom',
             customType: 'othrys-context',
-            content: current.text,
+            content: '',
             display: false,
             timestamp: current.at,
           },

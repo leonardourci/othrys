@@ -28,35 +28,6 @@ export const piEntry = ({ record }: { record: unknown }) => {
 
 export const readPiTranscript: TranscriptReader = ({ record }) => {
   const native = object({ value: record })
-
-  const savedContext = native.type === 'custom' && native.customType === 'othrys-context'
-    ? object({ value: native.data }).text : undefined
-
-  if (typeof savedContext === 'string') {
-    return {
-      role: 'custom',
-      at: transcriptString({ value: native.timestamp }),
-      digest: injectedDigest({ text: savedContext }),
-      messages: [],
-      traces: [],
-      calls: [],
-      results: [],
-      notes: [],
-    }
-  }
-
-  if (native.type === 'compaction') {
-    return {
-      role: 'system',
-      contextReset: true,
-      messages: [],
-      traces: [],
-      calls: [],
-      results: [],
-      notes: [],
-    }
-  }
-
   const settings: Record<string, string> = {}
 
   if (native.type === 'model_change' && typeof native.provider === 'string' && typeof native.modelId === 'string') {

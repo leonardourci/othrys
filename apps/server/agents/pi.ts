@@ -1,7 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { fileURLToPath } from 'node:url'
-import { log } from '#diagnostics/diagnostics.ts'
 import type { ModelOption, Provider, HostedInput } from './provider.ts'
 import { agentSession, type AgentEnd } from './agent-session.ts'
 import type { NativeEvent } from './native-session.ts'
@@ -12,7 +10,6 @@ import { stopChild } from './stop-child.ts'
 import { object } from './transcript-usage.ts'
 import { contentParts } from './conversation.ts'
 import { compactCommand, COMPACT_COMMAND } from './compact-command.ts'
-import { PI_CONTEXT_EXTENSION, PI_CONTEXT_REQUEST } from './pi-context.ts'
 
 export type SpawnPi = ({
   cwd,
@@ -27,7 +24,6 @@ export type SpawnPi = ({
 type ObjectValue = Record<string, unknown>
 
 type RpcEvent = ObjectValue & { type: string }
-type RpcListener = ({ event }: { event: RpcEvent }) => void | Promise<void>
 const REQUEST_TIMEOUT_MS = 30_000
 const COMPACT_TIMEOUT_MS = 10 * 60_000
 const STDERR_TAIL = 4000
@@ -38,7 +34,7 @@ function connection({ child }: { child: ChildProcess }) {
     reject({ error }: { error: Error }): void
     timer: ReturnType<typeof setTimeout>
   }>()
-  let listener: RpcListener = () => {}
+  let listener: ({ event }: { event: RpcEvent }) => void = () => {}
   let buffered = ''
   let stderr = ''
   let resolveEnded: ({ error }: { error: Error }) => void = () => {}
@@ -116,11 +112,7 @@ function connection({ child }: { child: ChildProcess }) {
             waiting.resolve({ value: object({ value: record.data }) })
           }
         } else if (typeof record.type === 'string') {
-          const response = listener({ event: record as RpcEvent })
-
-          if (response) {
-            response.catch(error => fail({ error }))
-          }
+          listener({ event: record as RpcEvent })
         }
       }
     },
@@ -139,23 +131,8 @@ function connection({ child }: { child: ChildProcess }) {
 
   return {
     ended,
-    listen({ listener: next }: { listener: RpcListener }) {
+    listen({ listener: next }: { listener: ({ event }: { event: RpcEvent }) => void }) {
       listener = next
-    },
-    contextAnswer({
-      id,
-      text,
-    }: {
-      id: string
-      text?: string
-    }) {
-      if (!closed) {
-        child.stdin?.write(`${JSON.stringify({
-          type: 'extension_ui_response',
-          id,
-          value: text,
-        })}\n`)
-      }
     },
     request({
       command,
@@ -298,7 +275,6 @@ function assistantText({ message }: { message: ObjectValue }) {
 export function piProvider({ spawnPi = spawnPiDefault }: { spawnPi?: SpawnPi } = {}): Provider {
   return {
     compact: true,
-    asksOthrys: true,
     async models({
       cwd,
       env,
@@ -394,7 +370,6 @@ export function piProvider({ spawnPi = spawnPiDefault }: { spawnPi?: SpawnPi } =
       env,
       signal,
       instructions,
-      main,
       spawned,
     }) {
       const session = agent ? [
@@ -413,10 +388,6 @@ export function piProvider({ spawnPi = spawnPiDefault }: { spawnPi?: SpawnPi } =
           '--approve',
           ...session,
           ...modelArgs({ model: settings.model }),
-          ...main?.answers({ kind: 'context' }) ? [
-            '--extension',
-            fileURLToPath(PI_CONTEXT_EXTENSION),
-          ] : [],
           ...(instructions ? [
             '--append-system-prompt',
             instructions,
@@ -474,46 +445,10 @@ export function piProvider({ spawnPi = spawnPiDefault }: { spawnPi?: SpawnPi } =
         let compactionId: string | undefined
         let compactAccepted: (() => void) | undefined
         let compactCancelled = false
-        let inputGeneration = 0
-        // KEEP: Only an interrupt that cancels queued inputs refuses a steering input waiting for its snapshot.
-        let cancelGeneration = 0
         const thinking = new Set<string>()
-
-        if (main?.answers({ kind: 'context' })) {
-          await main.ask({
-            kind: 'context',
-            snapshot: true,
-          })
-        }
-
         rpc.listen({
-          listener: async ({ event }) => {
-            if (event.type === 'extension_ui_request' && event.method === 'input'
-              && event.title === PI_CONTEXT_REQUEST && typeof event.id === 'string') {
-              let text: string | undefined
-              const started = performance.now()
-
-              try {
-                text = await main?.ask({
-                  kind: 'context',
-                  compacted: true,
-                })
-              } catch (error) {
-                log({
-                  level: 'warn',
-                  operation: 'agent.context',
-                  name: 'pi',
-                  sessionId: id,
-                  error,
-                  ms: performance.now() - started,
-                })
-              }
-
-              rpc.contextAnswer({
-                id: event.id,
-                text,
-              })
-            } else if (event.type === 'message_start' && object({ value: event.message }).role === 'assistant') {
+          listener: ({ event }) => {
+            if (event.type === 'message_start' && object({ value: event.message }).role === 'assistant') {
               assistantId = randomUUID()
             } else if (event.type === 'message_update' && assistantId) {
               const update = object({ value: event.assistantMessageEvent })
@@ -654,7 +589,6 @@ export function piProvider({ spawnPi = spawnPiDefault }: { spawnPi?: SpawnPi } =
               accepted,
               emit,
             }) {
-              const generation = inputGeneration
               publish = emit
               failed = undefined
 
@@ -690,24 +624,10 @@ export function piProvider({ spawnPi = spawnPiDefault }: { spawnPi?: SpawnPi } =
               const ended = new Promise<AgentEnd>(resolve => {
                 settle = ({ end }) => resolve(end)
               })
-
-              if (main?.answers({ kind: 'context' })) {
-                await main.ask({
-                  kind: 'context',
-                  snapshot: true,
-                })
-              }
-
-              if (generation !== inputGeneration) {
-                settle = undefined
-
-                return { status: 'interrupted' }
-              }
-
               const response = await rpc.request({
                 command: {
                   type: 'prompt',
-                  message: input.context ? `${input.context}\n\n${input.text}` : input.text,
+                  message: input.text,
                   ...(input.images.length ? { images: piImages({ message: input }) } : {}),
                 },
               })
@@ -729,28 +649,10 @@ export function piProvider({ spawnPi = spawnPiDefault }: { spawnPi?: SpawnPi } =
               return result
             },
             async steer({ input }) {
-              const generation = inputGeneration
-              const cancels = cancelGeneration
-
-              if (main?.answers({ kind: 'context' })) {
-                await main.ask({
-                  kind: 'context',
-                  snapshot: true,
-                })
-              }
-
-              if (cancels !== cancelGeneration) {
-                return { stopped: true }
-              }
-
-              if (generation !== inputGeneration) {
-                return { carry: true }
-              }
-
               await rpc.request({
                 command: {
                   type: 'steer',
-                  message: input.context ? `${input.context}\n\n${input.text}` : input.text,
+                  message: input.text,
                   ...(input.images.length ? { images: piImages({ message: input }) } : {}),
                 },
               })
@@ -804,10 +706,7 @@ export function piProvider({ spawnPi = spawnPiDefault }: { spawnPi?: SpawnPi } =
               throw new Error(`Pi has no setting named ${setting}`)
             },
             async interrupt({ cancelQueued }) {
-              inputGeneration++
-
               if (cancelQueued) {
-                cancelGeneration++
                 await rpc.request({ command: { type: 'clear_queue' } })
               }
 

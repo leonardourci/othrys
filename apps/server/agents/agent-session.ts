@@ -20,7 +20,6 @@ export interface AgentDriver {
     accepted(): void
     emit({ event }: { event: NativeEvent }): void
   }): Promise<AgentEnd>
-  // KEEP: `stopped` refuses the input; `carry` keeps it for the next turn, after an interrupt that kept queued inputs.
   steer?({ input }: { input: HostedInput }): Promise<void | { stopped: true } | { carry: true }>
   set: HostedSession['set']
   interrupt: HostedSession['interrupt']
@@ -31,7 +30,6 @@ export interface AgentDriver {
 export function agentSession({ driver }: { driver: AgentDriver }): HostedSession {
   const prefetched = new Map<string, HostedInput>()
   const cancelled = new Set<string>()
-  const carried: HostedInput[] = []
   let stopGeneration = 0
   let closeLoop = () => {}
   const closed = new Promise<{ closed: true }>(resolve => {
@@ -51,7 +49,6 @@ export function agentSession({ driver }: { driver: AgentDriver }): HostedSession
       type: 'input',
       receipt: {
         inputId: input.id,
-        context: receipt.phase === 'refused' ? input.context : undefined,
         ...receipt,
       },
     },
@@ -71,8 +68,6 @@ export function agentSession({ driver }: { driver: AgentDriver }): HostedSession
         stopGeneration++
 
         if (cancelQueued) {
-          carried.length = 0
-
           for (const input of prefetched.values()) {
             cancelled.add(input.id)
             receipt({
@@ -96,33 +91,26 @@ export function agentSession({ driver }: { driver: AgentDriver }): HostedSession
         let incoming = messages.next()
         let inputEnded = false
 
-        while (!inputEnded || carried.length) {
-          const resumed = carried.shift()
-          let message: HostedInput
+        while (!inputEnded) {
+          const next = await Promise.race([
+            incoming,
+            ...exits,
+          ])
 
-          if (resumed) {
-            message = resumed
-          } else {
-            const next = await Promise.race([
-              incoming,
-              ...exits,
-            ])
-
-            if ('closed' in next) {
-              return
-            }
-
-            if ('failed' in next) {
-              throw next.failed
-            }
-
-            if (next.done) {
-              return
-            }
-
-            incoming = messages.next()
-            message = next.value
+          if ('closed' in next) {
+            return
           }
+
+          if ('failed' in next) {
+            throw next.failed
+          }
+
+          if (next.done) {
+            return
+          }
+
+          incoming = messages.next()
+          const message = next.value
 
           if (cancelled.delete(message.id)) {
             continue
@@ -132,14 +120,10 @@ export function agentSession({ driver }: { driver: AgentDriver }): HostedSession
           const generation = stopGeneration
           const turn = randomUUID()
           const inputIds: string[] = []
-
-          if (!resumed) {
-            receipt({
-              input: message,
-              phase: 'taken',
-            })
-          }
-
+          receipt({
+            input: message,
+            phase: 'taken',
+          })
           yield {
             type: 'turn-started',
             turn,
@@ -241,26 +225,7 @@ export function agentSession({ driver }: { driver: AgentDriver }): HostedSession
             })
 
             try {
-              const disposition = await driver.steer!({ input: message })
-
-              if (disposition && 'stopped' in disposition) {
-                receipt({
-                  input: message,
-                  phase: 'refused',
-                  stopped: true,
-                })
-                continue
-              }
-
-              if (disposition && 'carry' in disposition) {
-                prefetched.set(
-                  message.id,
-                  message,
-                )
-                carried.push(message)
-                continue
-              }
-
+              await driver.steer!({ input: message })
               inputIds.push(message.id)
               receipt({
                 input: message,

@@ -1,5 +1,4 @@
 import { claudeTools } from './claude-tools.ts'
-import { visibleText } from '#oracle/text.ts'
 import { SESSION_TITLE, type Note, type SourceNote } from '#tasks/model.ts'
 import type { FoundSettings, TranscriptRecord, TranscriptReader, TranscriptSource } from './provider.ts'
 import { blockText, foundSettings, injectedDigest, fastSetting, transcriptCall, transcriptString, transcriptText, transcriptTrace, trimmedString, writtenOnResume } from './transcript-content.ts'
@@ -304,14 +303,6 @@ export function claudeProvider({
         session: id,
         folder: env.CLAUDE_CONFIG_DIR,
       })
-
-      if (main?.answers({ kind: 'context' })) {
-        await main.ask({
-          kind: 'context',
-          snapshot: true,
-        })
-      }
-
       let spawnProcess: Options['spawnClaudeCodeProcess']
 
       if (spawned) {
@@ -348,7 +339,6 @@ export function claudeProvider({
       let closed = false, interrupted = false, active = false
       let inputGeneration = 0
       const nativeInputs = new Map<string, string>()
-      const nativeContexts = new Map<string, string>()
       const sentUuids = new Set<string>()
       let transcriptUuids: Set<string> | undefined
       let publish: Parameters<NativeSession['run']>[0]['emit'] | undefined
@@ -390,13 +380,6 @@ export function claudeProvider({
                 transcriptUuids = await recordedUuids({ path })
               }
 
-              if (!compact && main?.answers({ kind: 'context' })) {
-                await main.ask({
-                  kind: 'context',
-                  snapshot: true,
-                })
-              }
-
               if (generation !== inputGeneration) {
                 emit({
                   event: {
@@ -413,7 +396,6 @@ export function claudeProvider({
               }
 
               const message = item.context ? `${item.context}\n\n${text}` : text
-
               const uuid = unsentUuid({
                 owner,
                 sent: sentUuids,
@@ -424,14 +406,6 @@ export function claudeProvider({
                 uuid,
                 item.id,
               )
-
-              if (item.context) {
-                nativeContexts.set(
-                  uuid,
-                  item.context,
-                )
-              }
-
               intake.expect({ uuid })
               emit({
                 event: {
@@ -908,7 +882,6 @@ export function claudeProvider({
               ] of nativeInputs) {
                 if (inputIds.includes(input)) {
                   nativeInputs.delete(native)
-                  nativeContexts.delete(native)
                   takenAt.delete(input)
                   confirmedEarly.delete(input)
                 }
@@ -966,9 +939,7 @@ export function claudeProvider({
               const inputId = nativeInputs.get(uuid)
 
               if (inputId) {
-                const context = nativeContexts.get(uuid)
                 nativeInputs.delete(uuid)
-                nativeContexts.delete(uuid)
                 publish?.({
                   event: {
                     type: 'input',
@@ -976,7 +947,6 @@ export function claudeProvider({
                       inputId,
                       phase: 'refused',
                       stopped: true,
-                      context,
                     },
                   },
                 })
@@ -1592,9 +1562,7 @@ export const readClaudeTranscript: TranscriptReader = ({
     }
 
     if (attachment.type === 'queued_command') {
-      const prompt = textContent({ value: attachment.prompt })
-      parsed.digest = injectedDigest({ text: prompt })
-      parsed.folded = visibleText({ text: prompt })
+      parsed.folded = textContent({ value: attachment.prompt })
     }
   }
 
