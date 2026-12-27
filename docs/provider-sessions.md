@@ -1,6 +1,6 @@
 # Provider sessions
 
-Claude Code, Codex and [Pi](#pi) run under `othrys serve`. Stopping or restarting the server ends their running turns.
+Claude Code, Codex and [Pi](#pi) run under `othrys serve`. Stopping the server ends their running turns; so does restarting it, except for agents in [the runner](#the-runner). The next start resumes a worker's cut turn. When the worker's transcript shows nothing of that turn, because the agent was stopped before it wrote its input down, Othrys sends the brief or the message it had delivered again; otherwise it only tells the worker to go on. A transcript that cannot be read counts as complete, and the log names it (`turn.input-check`).
 
 While a sent message waits for an idle, open session to begin its turn, the page shows “Waiting for Claude…” or “Waiting for Codex…”. The page shows “Starting…” while a new session starts or an ended or interrupted session reopens.
 
@@ -18,9 +18,19 @@ A worker card stays working while its session has native background work or one 
 
 The runner is a small program (`apps/server/runner/program.ts`) that holds agent sessions outside the server. It loads the provider adapters and nothing of tasks, Titans, settings or the store: Othrys sends it all of that with a session's `open`, such as the hooks that keep an agent out of another polis and a command agent's command. ESLint refuses such an import in the adapters.
 
-Othrys starts it with the first agent it opens, detached as the voice server is and in a systemd scope of its own where Othrys runs under systemd. `<OTHRYS_HOME>/runner/server/running.json` records its process. It listens on 127.0.0.1 at a port of its own choice, and closes a connection whose first frame does not carry the home's token. Its log lines go to Othrys, which writes them into the home's logs with the runner's process ID.
+Othrys starts it with the first agent it opens, detached as the voice server is and in a systemd scope of its own where Othrys runs under systemd. `<OTHRYS_HOME>/runner/<version>/server/running.json` records its process. It listens on 127.0.0.1 at a port of its own choice, and closes a connection whose first frame does not carry the home's token. Its log lines go to Othrys, which writes them into the home's logs with the runner's process ID.
 
-The runner ends when Othrys does, and stops its agents first. When the runner dies, Othrys stops the agents it left, starts a new runner with the next agent, and resumes the cut turns [as after a restart](development.md#verification).
+A restart, an upgrade or a crash of Othrys leaves the runner and its agents alone. The next Othrys finds the recorded process, and the runner answers with the sessions it holds and the inputs each agent has or had. Each Titan takes over the sessions its cards name (`apps/server/workers/take-over.ts`), and Othrys closes the rest. For a session that is taken over:
+
+- The runner sends every turn Othrys has not confirmed as saved, then the running turn from its start (`history.ts`). Each input comes back with the note Othrys gave it, so the message, the instructions and the context it carried are settled as usual. A turn's end is saved under an ID made of the turn, so it counts once.
+- An owner's message that was saved as sent, was not received and is not among the agent's inputs is handed over again. If the last Othrys saved that the agent works but never handed the input over, the turn resumes as a cut one.
+- A question the agent still waits on, such as the context after a compaction, is asked again. Without an answer for 45 seconds the agent goes on without it.
+
+A runner of another version of Othrys keeps an agent until its turn is over. The agent's next message opens its session in a runner of the current version, and the old runner ends with its last agent. A runner that does not answer, or answers with a protocol number Othrys does not know (`PROTOCOL` in `frames.ts`), is stopped with its agents, and their turns resume from the saved sessions. An older Othrys without a runner finds the agents in `children.json`, stops them and resumes them.
+
+Without an Othrys for ten minutes, the runner stops its agents and ends. Stopping Othrys for good, rather than for a restart, stops the runners first, and they stop their agents. When a runner dies, Othrys stops the agents it left, starts a new runner with the next agent, and resumes the cut turns.
+
+`/health` lists the runners with their version, process and number of agents, and `othrys setup check` names them.
 
 ## Transcript records
 

@@ -1,11 +1,20 @@
-// Runs for: apps/server/diagnostics
+// Runs for: apps/server/diagnostics, apps/server/store
 import { readFileSync } from 'node:fs'
-import { afterAll, expect, test } from 'vitest'
+import { afterAll, expect, test, vi } from 'vitest'
 import { loopPeakSince, startLoopDelayTicks } from '#diagnostics/loop-delay.ts'
 import { closeLogs, flushLogs, openLogs, setLogMode } from '#diagnostics/diagnostics.ts'
 import { startFreezeWatch } from '#diagnostics/freeze-watch.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
+import { flushFile } from '#store/flush.ts'
 import { until } from '../setup/until.ts'
+
+vi.mock(
+  'node:fs',
+  async () => ({
+    ...await vi.importActual<typeof import('node:fs')>('node:fs'),
+    fsyncSync: () => blockBriefly(),
+  }),
+)
 
 const FREEZE_MS = 2500
 const SHORT_FREEZE_MS = 500
@@ -108,6 +117,44 @@ test(
       })
     } finally {
       ticks.stop()
+      watch.stop()
+    }
+  },
+)
+
+test(
+  'a freeze names the time its writes took to be safe on the disk, and none when it wrote nothing',
+  async () => {
+    setLogMode({ mode: 'on' })
+    openLogs()
+    const watch = startFreezeWatch()
+    const seen = freezeLines().length
+
+    const nextLine = ({ after }: { after: number }) => until({
+      what: 'the line of the next freeze',
+      check: async () => {
+        await flushLogs()
+
+        return freezeLines()[after]
+      },
+    })
+
+    try {
+      await until({
+        what: 'the freeze watch to start',
+        check: async () => watch.ready ? true : undefined,
+      })
+      blockBriefly()
+      expect(await nextLine({ after: seen })).toMatchObject({
+        flushMs: 0,
+        flushes: 0,
+      })
+
+      flushFile({ fd: 0 })
+      const flushing = await nextLine({ after: seen + 1 })
+      expect(flushing.flushes).toBe(1)
+      expect(flushing.flushMs).toBeGreaterThanOrEqual(SHORT_FREEZE_MS)
+    } finally {
       watch.stop()
     }
   },

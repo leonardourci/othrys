@@ -21,6 +21,7 @@ import { readSettingsFile, settingsPath, type SettingsDocument } from '#settings
 import { memoryFiles, projectFile } from '#memory/files.ts'
 import { recordExitCode } from '#cli/request-context.ts'
 import { readHomeServer } from '#app/server-state.ts'
+import type { RunnerStatus } from '#runner/connection.ts'
 import { remoteIssues, remoteState } from './tailscale.ts'
 
 export interface SetupItem {
@@ -339,6 +340,23 @@ async function probeTool({
   }
 }
 
+async function runnerSummary({ port }: { port: number }): Promise<string | undefined> {
+  const response = await fetch(
+    `http://127.0.0.1:${port}/health`,
+    { signal: AbortSignal.timeout(probeTimeout) },
+  ).catch(() => undefined)
+  const health: { runners?: RunnerStatus[] } | undefined = await response?.json()
+    .catch(() => undefined)
+  const runners = health?.runners
+  const lines = runners?.map(({
+    version,
+    pid,
+    agents,
+  }) => `${version} (process ${pid}) holds ${agents} ${agents === 1 ? 'agent' : 'agents'}`)
+
+  return lines && (lines.join(', ') || 'starts with the next agent')
+}
+
 export async function setupCheckOutput({ titanId }: { titanId: string }) {
   const loaded = loadTitan({ titanId }).state
   const items = setupCheck({
@@ -444,16 +462,16 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
     ? []
     : availableHarnesses.map(name => authenticated({ name }))
 
-  const remoteCheck = async () => {
-    const server = await readHomeServer()
-
-    return server ? remoteIssues(await remoteState({ port: server.port })) : []
-  }
+  const server = await readHomeServer()
+  const remoteCheck = async () => server
+    ? remoteIssues(await remoteState({ port: server.port }))
+    : []
 
   const [
     results,
     defaultLogins,
     remoteItems,
+    runner,
   ] = await Promise.all([
     Promise.all([
       ...toolChecks,
@@ -462,6 +480,7 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
     ]),
     Promise.all(defaultChecks),
     remoteCheck(),
+    server && runnerSummary({ port: server.port }),
   ])
 
   for (const item of results) {
@@ -494,6 +513,7 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
     return {
       titanId,
       setup: 'complete',
+      runner,
     }
   }
 
@@ -501,6 +521,7 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
 
   return {
     titanId,
+    runner,
     missing: items,
     help: [`Titan runs setup commands directly; login rows need the owner’s credentials; see the ${SET_UP_SKILL} skill`],
   }

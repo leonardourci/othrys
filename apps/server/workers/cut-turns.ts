@@ -8,6 +8,8 @@ import { closedTask, findWorkerTurnToResume, STOPPED_RESUME, WORKER_RESUME, type
 import type { createHostedDelivery } from '#messages/hosted-delivery.ts'
 import type { AgentRef, AgentSession } from './model.ts'
 import { steeringHeld } from '#messages/steering.ts'
+import { lostInput } from './lost-input.ts'
+import { loadTitan } from '#store/store.ts'
 import { log } from '#diagnostics/diagnostics.ts'
 import type { Host, Live } from '#workers/hosting/host-types.ts'
 import type { Writer } from '#store/writer.ts'
@@ -23,6 +25,10 @@ export interface CutTurn {
   text: string
   cause: CutCause
   carried?: string[]
+  worker?: {
+    agent: AgentRef
+    startedAt: string
+  }
 }
 
 export function createCutTurns({
@@ -110,6 +116,10 @@ export function createCutTurns({
       resumeAttemptId,
       text: cause === 'restart' ? WORKER_RESUME : STOPPED_RESUME,
       cause,
+      worker: session.turnStartedAt ? {
+        agent: session.agent,
+        startedAt: session.turnStartedAt,
+      } : undefined,
     } : undefined
   }
 
@@ -146,6 +156,7 @@ export function createCutTurns({
       text,
       cause,
       carried,
+      worker,
     } = cut
 
     if (task === TITAN_CARD) {
@@ -160,9 +171,15 @@ export function createCutTurns({
     }
 
     try {
+      const card = loadTitan({ titanId }).state.cards[task]
+      const lost = worker && card ? await lostInput({
+        titanId,
+        card,
+        ...worker,
+      }) : undefined
       await send({
         card: task,
-        text,
+        text: lost ?? text,
         actor: 'othrys',
         eventId: `${resumeAttemptId}:turn`,
         direct: true,

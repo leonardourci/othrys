@@ -19,13 +19,19 @@ import { compactCommand } from '#agents/compact-command.ts'
 
 const ACTIVITY_READ_BYTES = 128 * 1024
 
-export async function restoreSessionActivity({ titanId }: { titanId: string }): Promise<void> {
+export async function restoreSessionActivity({
+  titanId,
+  live,
+}: {
+  titanId: string
+  live: ReadonlyMap<string, unknown>
+}): Promise<void> {
   const state = loadTitan({ titanId }).state
 
   for (const session of Object.values(state.sessions ?? {})) {
     const path = session.agent.transcriptPath
 
-    if (!path || memoryOnlySession({
+    if (!path || live.has(session.id) || memoryOnlySession({
       state,
       session,
     })) {

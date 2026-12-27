@@ -3,6 +3,7 @@ import { Session } from 'node:inspector/promises'
 import { clearTimeout, setTimeout } from 'node:timers'
 import { parentPort, workerData } from 'node:worker_threads'
 import { TEXT_MAX, type LogLine } from './log-line.ts'
+import { readFlushes } from '#store/flush.ts'
 
 const FREEZE_MS = 200
 // KEEP: a look holds the main thread longer the more memory it uses, so a short stop is only timed.
@@ -16,12 +17,13 @@ const US_PER_MS = 1000
 
 export interface FreezeWorkerData {
   beat: Int32Array
+  flushTotals: BigInt64Array
   pollMs: number
 }
 
 type FreezeStacks = NonNullable<LogLine['stacks']>
 
-type FreezeUse = Required<Pick<LogLine, 'cpuMs' | 'systemMs' | 'pageIns' | 'preemptions'>>
+type FreezeUse = Required<Pick<LogLine, 'cpuMs' | 'systemMs' | 'pageIns' | 'preemptions' | 'flushMs' | 'flushes'>>
 
 export type FreezeMessage = 'ready' | { error: unknown } | {
   blockedMs: number
@@ -31,6 +33,7 @@ export type FreezeMessage = 'ready' | { error: unknown } | {
 
 const {
   beat,
+  flushTotals,
   pollMs,
 } = workerData as FreezeWorkerData
 
@@ -151,12 +154,19 @@ async function mainThreadStack({ expectedBeat }: { expectedBeat: number }) {
   }
 }
 
+const readUsage = () => ({
+  ...process.resourceUsage(),
+  flushed: readFlushes({ totals: flushTotals }),
+})
+
+type Usage = ReturnType<typeof readUsage>
+
 function usedBetween({
   before,
   now,
 }: {
-  before: NodeJS.ResourceUsage
-  now: NodeJS.ResourceUsage
+  before: Usage
+  now: Usage
 }): FreezeUse {
   const systemUs = now.systemCPUTime - before.systemCPUTime
   const userUs = now.userCPUTime - before.userCPUTime
@@ -166,6 +176,8 @@ function usedBetween({
     systemMs: Math.round(systemUs / US_PER_MS),
     pageIns: now.majorPageFault - before.majorPageFault,
     preemptions: now.involuntaryContextSwitches - before.involuntaryContextSwitches,
+    flushMs: Math.round((now.flushed.us - before.flushed.us) / US_PER_MS),
+    flushes: now.flushed.count - before.flushed.count,
   }
 }
 
@@ -174,13 +186,13 @@ let lastBeat = Atomics.load(
   0,
 )
 let changedAt = performance.now()
-let usageAtChange = process.resourceUsage()
+let usageAtChange = readUsage()
 let sampledAt = changedAt
 let stacks: FreezeStacks = []
 let sampling = false
 let frozen = false
 let recoveredAt: number | undefined
-let usageAtRecovery: NodeJS.ResourceUsage | undefined
+let usageAtRecovery: Usage | undefined
 
 parentPort?.postMessage('ready' satisfies FreezeMessage)
 setInterval(
@@ -194,7 +206,7 @@ setInterval(
     if (sampling) {
       if (current !== lastBeat && recoveredAt === undefined) {
         recoveredAt = now
-        usageAtRecovery = process.resourceUsage()
+        usageAtRecovery = readUsage()
       }
 
       return
@@ -208,7 +220,7 @@ setInterval(
           blockedMs: Math.round((recoveredAt ?? now) - changedAt),
           used: usedBetween({
             before: usageAtChange,
-            now: usageAtRecovery ?? process.resourceUsage(),
+            now: usageAtRecovery ?? readUsage(),
           }),
           stacks,
         } satisfies FreezeMessage)
@@ -220,7 +232,7 @@ setInterval(
       recoveredAt = undefined
       usageAtRecovery = undefined
       changedAt = now
-      usageAtChange = process.resourceUsage()
+      usageAtChange = readUsage()
       sampledAt = now
 
       return
