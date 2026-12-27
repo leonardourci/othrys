@@ -16,6 +16,7 @@ type AnswerFrame = Extract<ToRunner, { type: 'answer' }>
 
 interface HeldSession {
   provider: ProviderId
+  openedAt: string
   stop: AbortController
   inputs: ReturnType<typeof requestedInputs>
   history: ReturnType<typeof sessionHistory>
@@ -218,6 +219,7 @@ export function runnerSessions({
   }: OpenFrame): Promise<OpenedSession> => {
     const entry: HeldSession = {
       provider,
+      openedAt: new Date().toISOString(),
       history: sessionHistory(),
       attached: true,
       stop: new AbortController(),
@@ -530,6 +532,7 @@ export function runnerSessions({
       {
         session,
         provider: entry.provider,
+        openedAt: entry.openedAt,
         id: entry.session.id,
         path: entry.session.path,
         given: entry.history.given(),
