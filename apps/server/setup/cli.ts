@@ -47,7 +47,7 @@ async function startAtLogin({ port }: { port?: number }): Promise<Output> {
   const server = await serverStarted()
 
   return {
-    url: server.url,
+    url: `http://127.0.0.1:${server.port}/`,
     ...installed,
   }
 }
