@@ -64,7 +64,7 @@ function ownedService({
   }
 }
 
-function installShim({
+export function installShim({
   node,
   cli,
   userHome,
@@ -109,15 +109,23 @@ function installShim({
         throw error
       }
 
-      if (!lstatSync(shim).isFile() || readFileSync(
+      const current = lstatSync(shim).isFile() ? readFileSync(
         shim,
         'utf8',
-      ) !== command) {
+      ) : ''
+      const startsThisInstallation = current.includes(quote({ text: cli }))
+
+      if (!startsThisInstallation) {
         throw new Error(
-          `An othrys command already exists at ${shim}. Start that installation before opening the app.`,
+          `Another othrys command is already at ${shim}. Use that installation, or remove the file and run this again.`,
           { cause: error },
         )
       }
+
+      renameSync(
+        staged,
+        shim,
+      )
     }
   } finally {
     rmSync(
@@ -128,6 +136,25 @@ function installShim({
       },
     )
   }
+}
+
+export async function serverStarted() {
+  for (let attempt = 0; attempt <= START_RETRY_COUNT; attempt++) {
+    if (attempt > 0) {
+      await setTimeout(START_RETRY_MS)
+    }
+
+    const server = await readHomeServer()
+
+    if (server) {
+      return server
+    }
+  }
+
+  throw new Error(`Othrys did not start. Read ${join(
+    othrysHome(),
+    'service.log',
+  )}.`)
 }
 
 export async function startDesktop({
@@ -226,29 +253,14 @@ export async function startDesktop({
     })
   }
 
-  for (let attempt = 0; attempt <= START_RETRY_COUNT; attempt++) {
-    if (attempt > 0) {
-      await setTimeout(START_RETRY_MS)
-    }
-
-    const server = await readHomeServer()
-
-    if (server) {
-      return {
-        ...server,
-        installed,
-        owned: ownedService({
-          userHome,
-          platform,
-        }) !== undefined,
-      }
-    }
+  return {
+    ...await serverStarted(),
+    installed,
+    owned: ownedService({
+      userHome,
+      platform,
+    }) !== undefined,
   }
-
-  throw new Error(`Othrys did not start. Read ${join(
-    othrysHome(),
-    'service.log',
-  )}.`)
 }
 
 export function stopDesktop({

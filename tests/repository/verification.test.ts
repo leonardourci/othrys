@@ -591,6 +591,20 @@ test.each([
     status: 0,
   },
   {
+    name: 'a manual release check after only notes changed',
+    paths: ['changelog/0.6.1.md'],
+    event: 'workflow_dispatch',
+    output: 'tests=all\nvoice=false\nhooks=false\n',
+    status: 0,
+  },
+  {
+    name: 'a manual release check after an empty commit',
+    paths: [],
+    event: 'workflow_dispatch',
+    output: 'tests=all\nvoice=false\nhooks=false\n',
+    status: 0,
+  },
+  {
     name: 'hidden configuration',
     paths: ['.coderabbit.yaml'],
     output: 'tests=all\nvoice=false\nhooks=false\n',
@@ -677,6 +691,7 @@ test.each([
     missingSelector = false,
     checkOnly = false,
     push = false,
+    event,
     onlyNotes = false,
     output,
     summary = [],
@@ -687,6 +702,7 @@ test.each([
     missingSelector?: boolean
     checkOnly?: boolean
     push?: boolean
+    event?: string
     onlyNotes?: boolean
     output: string
     summary?: string[]
@@ -886,7 +902,7 @@ test.each([
           RUNNER_TEMP: runnerTemp,
           GITHUB_OUTPUT: outputPath,
           GITHUB_STEP_SUMMARY: summaryPath,
-          GITHUB_EVENT_NAME: push ? 'push' : 'pull_request',
+          GITHUB_EVENT_NAME: event ?? (push ? 'push' : 'pull_request'),
           ONLY_NOTES: String(onlyNotes),
         },
       },
@@ -2068,6 +2084,31 @@ const verdictOf = ({
   }
 }
 
+test(
+  'a manual release check cannot replace a pending main push in the concurrency queue',
+  () => {
+    const group = ({ event }: { event: string }) => workflow.concurrency.group.replace(
+      /\$\{\{(.*?)\}\}/g,
+      (
+        _match: string,
+        expression: string,
+      ) => String(runInNewContext(
+        expression,
+        {
+          github: {
+            event_name: event,
+            event: { pull_request: {} },
+            ref: 'refs/heads/main',
+          },
+        },
+      )),
+    )
+
+    expect(group({ event: 'push' })).toBe('tests-refs/heads/main')
+    expect(group({ event: 'workflow_dispatch' })).not.toBe(group({ event: 'push' }))
+  },
+)
+
 const BOTH_PARTS = [
   'ci',
   'ci',
@@ -2128,6 +2169,27 @@ test.each<{
       '',
       '',
     ],
+  },
+  {
+    name: 'green on manual release checks only after both approved parts passed',
+    run: {
+      event: 'workflow_dispatch',
+      scope: 'success',
+      outputs: { tests: 'all' },
+    },
+    check: 'green',
+    approvals: BOTH_PARTS,
+  },
+  {
+    name: 'red on manual release checks when another approved part failed',
+    run: {
+      event: 'workflow_dispatch',
+      scope: 'success',
+      outputs: { tests: 'all' },
+      others: 'failure',
+    },
+    check: 'red',
+    approvals: BOTH_PARTS,
   },
   {
     name: 'red when part 1 failed',
