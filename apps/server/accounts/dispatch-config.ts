@@ -11,9 +11,9 @@ import type { Meta } from '#cli/command-meta.ts'
 import { withRegistryLock } from '#store/storage.ts'
 import { agentAccounts, readSettingsFile, settingsPath, updateSettingsFile } from '#settings/file.ts'
 import { hasNativeAccounts } from './account-choice.ts'
-import { agentsHere } from './agents-here.ts'
+import { AGENT_PROGRAMS, installedAgents, usableAgents } from './agents-here.ts'
 import { candidateIssues, checkDispatch, fallbackAccount, HARNESSES, type DispatchDocument } from './dispatch-check.ts'
-import type { LevelName } from './levels.ts'
+import { LEVEL_DEFAULTS, LEVELS, type LevelName } from './levels.ts'
 
 export type Harness = AgentConfig['harness']
 export type Candidate = Omit<AgentConfig, 'quota'>
@@ -204,15 +204,58 @@ function checked({ document }: { document: unknown }): DispatchDocument {
   return document as DispatchDocument
 }
 
-// Until the owner saves a choice, the agents of this computer are the choice.
-function documentOfThisComputer(): DispatchDocument {
-  const template = templateDocument()
-  const here = agentsHere()
-  const isHere = ({ harness }: Candidate) => here.includes(harness)
+export function nativeAccounts(): Record<string, Account> {
+  const { accounts } = templateAccounts()
+  const named = Object.values(accounts).map(({ provider }) => provider)
+  const others = AGENT_PROGRAMS.filter(provider => !named.includes(provider))
 
   return {
+    ...accounts,
+    ...Object.fromEntries(others.map(provider => [
+      `${provider}:personal`,
+      {
+        provider,
+        folder: defaultLogin({ provider }),
+      },
+    ])),
+  }
+}
+
+function documentOfThisComputer(): DispatchDocument {
+  const template = templateDocument()
+  const commands = agentAccounts({ document: readSettingsFile().document })
+  const installed = installedAgents()
+  const usable = usableAgents()
+  // KEEP: A login folder without its program belongs to an agent that was used here, so its Titan keeps its account.
+  const known = Object.entries(nativeAccounts())
+    .filter(([
+      , account,
+    ]) => installed.includes(account.provider) || existsSync(loginFolder({ account })))
+  const nothingHere = !known.length && !Object.keys(commands).length
+  const accounts = nothingHere ? template.accounts : Object.fromEntries(known)
+  const providers = new Set(Object.values(accounts).map(({ provider }) => provider))
+  const hasAccount = ({ harness }: Candidate) => providers.has(harness)
+  const shipped = template.default ?? []
+  const others: Candidate[] = [
+    ...[...providers].filter(provider => !shipped.some(({ harness }) => harness === provider))
+      .map(harness => ({ harness })),
+    ...Object.keys(commands).map(account => ({
+      harness: 'agent' as const,
+      account,
+    })),
+  ]
+  const isUsable = ({ harness }: Candidate) => harness === 'agent' || usable.includes(harness)
+  const usableFirst = [
+    ...shipped.filter(hasAccount),
+    ...others,
+  ].toSorted((
+    left,
+    right,
+  ) => Number(isUsable(right)) - Number(isUsable(left)))
+  const [first] = usableFirst
+  const document: DispatchDocument = {
     ...template,
-    default: template.default?.filter(isHere),
+    default: usableFirst,
     rules: Object.fromEntries(Object.entries(template.rules ?? {}).map(([
       name,
       rule,
@@ -220,14 +263,24 @@ function documentOfThisComputer(): DispatchDocument {
       name,
       {
         ...rule,
-        candidates: rule.candidates.filter(isHere),
+        candidates: rule.candidates.filter(hasAccount),
       },
     ])),
-    accounts: Object.fromEntries(Object.entries(template.accounts)
-      .filter(([
-        , { provider },
-      ]) => here.includes(provider))),
+    accounts,
   }
+
+  // KEEP: The shipped levels name models of the shipped agents only.
+  if (first && others.includes(first)) {
+    document.levels = Object.fromEntries(LEVELS.map(level => [
+      level,
+      {
+        effort: LEVEL_DEFAULTS[level].effort,
+        models: [first],
+      },
+    ]))
+  }
+
+  return document
 }
 
 // The saved document with any errors it holds, so a patch can still repair it; readers take effectiveDispatch.

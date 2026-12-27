@@ -1,27 +1,16 @@
 import { findProgram } from '#app/find-program.ts'
+import { HARNESSES } from '#agents/providers.ts'
 import type { Harness } from './dispatch-config.ts'
 
-const FIRST_AGENTS: Harness[] = [
-  'claude',
-  'codex',
-]
+export const AGENT_PROGRAMS = HARNESSES.filter(harness => harness !== 'agent')
 
 const signedOut = new Set<Harness>()
 
 export const installedAgents = (): Harness[] =>
-  FIRST_AGENTS.filter(command => findProgram({ command }))
+  AGENT_PROGRAMS.filter(command => findProgram({ command }))
 
-// The agents a fresh installation starts with: those it can use, or those that only miss their sign-in, or both while it has neither.
-export function agentsHere(): Harness[] {
-  const installed = installedAgents()
-  const signedIn = installed.filter(harness => !signedOut.has(harness))
-
-  return [
-    signedIn,
-    installed,
-    FIRST_AGENTS,
-  ].find(agents => agents.length)!
-}
+export const usableAgents = (): Harness[] =>
+  installedAgents().filter(harness => !signedOut.has(harness))
 
 export function rememberSignIn({
   harness,

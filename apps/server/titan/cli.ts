@@ -12,7 +12,8 @@ import { titanIds, titanDir } from '#store/home-migration.ts'
 import { loadTitan } from '#store/store.ts'
 import { liveTask } from '#tasks/select.ts'
 import { titanConfig } from './config.ts'
-import { newTitanAgent } from './agent-choice.ts'
+import { newTitanAgent, startsWithMissingAgent } from './agent-choice.ts'
+import { onTemplate } from '#accounts/dispatch-config.ts'
 import { readServer, askHost } from '#app/server-state.ts'
 import { TitanError } from '#store/errors.ts'
 import { findSession } from '#workers/session-attachments.ts'
@@ -297,7 +298,12 @@ async function titanConfigCommand({ args }: { args: string[] }): Promise<Output>
         ...(session ? { session: session.id } : {}),
       }
 
-      if (!state.config && !state.cards[TITAN_CARD]) {
+      if (startsWithMissingAgent({ state })) {
+        delete titan.agent
+      }
+
+      // Until the owner saves accounts or models, a new Titan follows the agents of this computer.
+      if (!state.config && !state.cards[TITAN_CARD] && !onTemplate()) {
         titan.agent = newTitanAgent({ polis: values.polis as string | undefined })
       }
 
