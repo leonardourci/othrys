@@ -3,7 +3,7 @@ import type { ChildProcess } from 'node:child_process'
 import { askedToStop } from '#agents/stop-child.ts'
 import type { ProviderId } from '#agents/providers.ts'
 import type { HostedInput, HostedSession, Provider } from '#agents/provider.ts'
-import { cachedSessionContext, mainAnswers, type SessionRequest } from '#workers/session-seam.ts'
+import { mainAnswers, type SessionRequest } from '#workers/session-seam.ts'
 import { errorOf, frameError, type FromRunner, type HeldSummary, type OpenedSession, type ToRunner } from './frames.ts'
 import { sessionHistory } from './history.ts'
 
@@ -242,20 +242,13 @@ export function runnerSessions({
         ...options,
         signal: entry.stop.signal,
         main: mainAnswers({
-          context: answers.includes('context') ? cachedSessionContext({
-            available: () => entry.attached,
-            context: async ({
+          context: answers.includes('context') ? async ({ compacted }) => await ask({
+            session,
+            request: {
+              kind: 'context',
               compacted,
-              snapshot,
-            }) => await ask({
-              session,
-              request: {
-                kind: 'context',
-                compacted,
-                snapshot,
-              },
-            }) ?? '',
-          }) : undefined,
+            },
+          }) ?? '' : undefined,
           turnEnd: answers.includes('turnEnd') ? () => ask({
             session,
             request: { kind: 'turnEnd' },
