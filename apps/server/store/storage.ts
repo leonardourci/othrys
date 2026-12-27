@@ -7,6 +7,13 @@ import { othrysHome } from './paths.ts'
 
 export { othrysHome } from './paths.ts'
 
+function makeMissingFoldersAboveHomeWithUsualMode(): string | undefined {
+  return mkdirSync(
+    dirname(othrysHome()),
+    { recursive: true },
+  )
+}
+
 // A Titan's folder holds its spool, caches and agent files, which can quote transcripts and are as private.
 export function privateDir({
   dir,
@@ -15,11 +22,7 @@ export function privateDir({
   dir: string
   durable?: boolean
 }): void {
-  // KEEP: The folders above the home are the person's, so a missing one gets their usual mode.
-  const createdAbove = existsSync(dir) ? undefined : mkdirSync(
-    dirname(othrysHome()),
-    { recursive: true },
-  )
+  const createdAbove = existsSync(dir) ? undefined : makeMissingFoldersAboveHomeWithUsualMode()
   const created = mkdirSync(
     dir,
     {
@@ -28,12 +31,12 @@ export function privateDir({
     },
   )
   const firstCreated = createdAbove ?? created
-  const folder = lstatSync(dir)
+  const entry = lstatSync(dir)
+  const isFolderNotLink = entry.isDirectory()
 
   // On Linux, chmod notifies watchers of the parent folder even when the mode is unchanged.
   // The server's Titans-folder watcher retries Titans that failed to load, which calls this again.
-  // KEEP: A link leads to a folder of the person, such as documents kept elsewhere; its mode stays.
-  if (folder.isDirectory() && (folder.mode & 0o777) !== 0o700) {
+  if (isFolderNotLink && (entry.mode & 0o777) !== 0o700) {
     chmodSync(
       dir,
       0o700,
