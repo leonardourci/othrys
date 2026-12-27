@@ -64,4 +64,23 @@ jobs:
           FILES: ${{ inputs.files }}
         run: |
           read -r -a files <<< "$FILES"
-          pnpm exec vitest run "${files[@]}"
+          mkdir -p "$RUNNER_TEMP/proof"
+          yes > /dev/null & load_one=$!
+          yes > /dev/null & load_two=$!
+          trap 'kill "$load_one" "$load_two" 2>/dev/null || true' EXIT
+          failed=0
+          for round in $(seq 1 10); do
+            pnpm exec vitest run "${files[@]}" --maxWorkers=1 \
+              -t 'the tries on an account|an installation made by install.sh|the last chart stays' \
+              --reporter=default --reporter=json --outputFile="$RUNNER_TEMP/proof/round-$round.json" \
+              > "$RUNNER_TEMP/proof/round-$round.log" 2>&1 || failed=$((failed + 1))
+            cat "$RUNNER_TEMP/proof/round-$round.log"
+          done
+          echo "Independent repetitions with failures: $failed / 10" >> "$GITHUB_STEP_SUMMARY"
+          test "$failed" -eq 0
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: flake-proof
+          path: ${{ runner.temp }}/proof
