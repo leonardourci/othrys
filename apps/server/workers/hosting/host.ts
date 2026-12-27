@@ -1503,7 +1503,6 @@ export function createHost({
       return { stopped: card.id }
     }
 
-    // Steering that was not the owner's stays pending and rings with the next message.
     for (const id of clearedSteering) {
       entry.steering.delete(id)
     }

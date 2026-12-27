@@ -42,7 +42,6 @@ export function stopWorkerInputs({
 
 const NOT_HEARD = 'the worker was stopped before it heard this message, and hears it with the next one'
 
-// Handing a message over marked it as delivered, but the worker did not take it.
 function backInLine({
   writer,
   card,

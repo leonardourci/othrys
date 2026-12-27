@@ -236,7 +236,7 @@ export function createSteeringDelivery({
       entry.steering.add(id)
     }
 
-    // Messages the worker cannot have heard yet go in as their words; a repeat only names their IDs.
+    const noneHeardYet = messages.every(({ attempts }) => !attempts.length || attempts.at(-1)?.result === 'failed')
     sessionCommand({
       entry,
       command: {
@@ -248,7 +248,7 @@ export function createSteeringDelivery({
           })}`,
           text: '',
           steeringIds: ids,
-          inline: messages.every(({ attempts }) => !attempts.length || attempts.at(-1)?.result === 'failed'),
+          inline: noneHeardYet,
         },
       },
     })
