@@ -272,10 +272,10 @@ export function createHostRecovery({
   // KEEP: The last Othrys saved these as sent, but stopped before Titan's agent got them.
   const handOverAgain = async ({
     through,
-    named,
+    messagesInResume,
   }: {
     through: number
-    named: string[]
+    messagesInResume: string[]
   }) => {
     const state = loadTitan({ titanId }).state
     const agent = state.cards[TITAN_CARD]?.agent
@@ -291,9 +291,7 @@ export function createHostRecovery({
         || othrysCommand(message) || inscribeCompactCommand(message)
       const arrivedLater = (state.eventIds[message.id] ?? Infinity) > through
 
-      const isOpen = !settled && !arrivedLater && !named.includes(message.id)
-
-      return message.awaitsReceipt && isOpen
+      return message.awaitsReceipt && !settled && !arrivedLater && !messagesInResume.includes(message.id)
     })
 
     if (!unconfirmed.length) {
@@ -748,7 +746,7 @@ export function createHostRecovery({
 
     await handOverAgain({
       through: beforeAnyStop,
-      named: titanTurn?.named ?? [],
+      messagesInResume: titanTurn?.messagesInResume ?? [],
     })
 
     await helper.recover()

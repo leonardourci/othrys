@@ -32,8 +32,7 @@ export interface CutTurn {
   text: string
   cause: CutCause
   carried?: string[]
-  // Messages the resumed turn of Titan gives or points at.
-  named?: string[]
+  messagesInResume?: string[]
   worker?: {
     agent: AgentRef
     startedAt: string
@@ -100,7 +99,7 @@ export function createCutTurns({
         resumeAttemptId: turn.resumeAttemptId,
         text: turn.resumeMessage,
         carried: turn.carried,
-        named: turn.named,
+        messagesInResume: turn.messagesInResume,
         cause,
       }
     }

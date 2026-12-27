@@ -179,7 +179,6 @@ const inputsSince = ({
   return inputs
 }
 
-// Which of these messages, in the order they were sent, the agent wrote down. Undefined when its transcript cannot tell.
 // KEEP: Two messages can say the same, so each line in the transcript stands for one message only.
 export function writtenDown({
   agent,
