@@ -4,7 +4,7 @@
 
 ## Improved
 
-- **Know what is ready.** Agent choices share what this computer found and say when sign-in is unknown.
+- **Use the agent you have.** The message box shows its model after an agent is connected, and long names leave room for every button on a phone.
 
 ## Fixed
 
