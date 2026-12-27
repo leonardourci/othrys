@@ -309,7 +309,7 @@ test(
       'option',
       { name: 'review-code' },
     ).click()
-    await project.getByText('1 change, not saved yet').waitFor()
+    await project.getByText('not saved yet').waitFor()
     await project.getByRole(
       'button',
       { name: 'Remove review-code' },

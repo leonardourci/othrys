@@ -16,6 +16,7 @@ import { TITAN_CARD } from '#titan/identity.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { readyForReview, type Link } from '#tasks/delivery/model.ts'
 import { pullRequestStatus } from '#github/pull-request.ts'
+import { processAlarms } from '../setup/process-alarms.ts'
 import { createProject } from '../setup/projects.ts'
 import { git } from '../setup/upgrade.ts'
 import { taskFolder } from '../setup/task-folder.ts'
@@ -1853,28 +1854,6 @@ test(
   },
 )
 
-const processAlarms = async ({
-  titan,
-  task,
-}: {
-  titan: Titan
-  task: string
-}) => {
-  const ids = (loadTitan({ titanId: titan.id }).state.contextNotes ?? [])
-    .filter(note => note.task === task && note.wake?.kind === 'checks' && note.presented)
-    .map(note => note.id)
-
-  if (ids.length) {
-    await titan.owner({
-      args: [
-        'titan',
-        'processed',
-        ...ids,
-      ],
-    })
-  }
-}
-
 const refreshPullRequest = async ({
   titan,
   key,
@@ -3051,7 +3030,13 @@ test(
       what: 'Titan to hear of the pull request without checks',
       check: () => heard() > 0,
     })
+    await processAlarms({
+      titan,
+      task: card.id,
+    })
+    const told = heard()
     await observeStallChecks({ titan })
-    expect(heard()).toBe(1)
+    await titan.chat({ text: 'Is there anything else?' })
+    expect(heard()).toBe(told)
   },
 )

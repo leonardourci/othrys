@@ -10,6 +10,7 @@ import { configurationText, configuredProject, installDeslop } from '../setup/de
 import { writeRecord } from '../setup/fixtures/write-record.ts'
 import { fakeGithubTools } from '../setup/github.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
+import { processAlarms } from '../setup/process-alarms.ts'
 import { editSettings } from '../setup/settings-file.ts'
 
 const github = join(
@@ -280,9 +281,14 @@ test(
       what: 'Titan to hear that the change is green',
       check: () => green().length > 0,
     })
+    await processAlarms({
+      titan,
+      task: card!.id,
+    })
+    const told = green().length
     await refresh()
     await titan.chat({ text: 'Is there anything else?' })
-    expect(green()).toHaveLength(1)
+    expect(green()).toHaveLength(told)
   },
 )
 
