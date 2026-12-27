@@ -527,3 +527,66 @@ test(
     expect(existsSync(folder)).toBe(true)
   },
 )
+
+test(
+  'Stop before an agent confirms input records a cancelled input without an acceptance error',
+  async () => {
+    const input = inbox()
+    const events: HostedEvent[] = []
+    let stop = () => {}
+    let sent = false
+    const session = agentSession({
+      driver: {
+        id: 'stop-before-confirmation',
+        async set() {},
+        close() {},
+        async interrupt() {
+          stop()
+        },
+        send() {
+          return new Promise<AgentEnd>(resolve => {
+            stop = () => resolve({ status: 'interrupted' })
+            sent = true
+          })
+        },
+      },
+    })
+
+    const messages = async function* () {
+      for await (const message of input) {
+        yield {
+          id: message.id!,
+          text: message.text,
+          images: [],
+        }
+      }
+    }
+
+    const reading = (async () => {
+      for await (const event of session.run({ input: messages() })) {
+        events.push(event)
+      }
+    })()
+    onTestFinished(async () => {
+      input.end(); session.close(); await reading
+    })
+    input.push({
+      id: 'unconfirmed',
+      text: 'Stop before acknowledgement',
+    })
+    await until({
+      what: 'the input to reach the agent driver',
+      check: () => sent,
+    })
+    await session.interrupt({ cancelQueued: true })
+    const refused = events.find(event => typeof event === 'object' && event.type === 'input' && event.receipt.phase === 'refused')
+    expect(refused).toEqual({
+      type: 'input',
+      receipt: {
+        inputId: 'unconfirmed',
+        phase: 'refused',
+        stopped: true,
+      },
+    })
+  },
+)
