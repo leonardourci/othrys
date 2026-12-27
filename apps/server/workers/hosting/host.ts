@@ -323,6 +323,7 @@ export function createHost({
       run: automaticInscribe.reconcile,
     })
   }
+
   const closing = () => closed || idleRestart !== undefined || runner?.()?.left() === true
   const queuedTitan = new Set<string>()
 
