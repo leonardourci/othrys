@@ -153,44 +153,6 @@ test(
 )
 
 test(
-  'the server confirms a write on the disk only through flushFile',
-  async () => {
-    const eslint = new ESLint()
-    const source = "import { fsyncSync, fdatasyncSync } from 'node:fs'\nfsyncSync(1)\nfdatasyncSync(1)"
-    const cases = [
-      {
-        filePath: 'apps/server/tasks/policy.ts',
-        errors: 2,
-      },
-      {
-        filePath: 'apps/server/chat/log-read.ts',
-        errors: 2,
-      },
-      {
-        filePath: 'apps/server/store/flush.ts',
-        errors: 0,
-      },
-    ]
-
-    for (const {
-      filePath,
-      errors,
-    } of cases) {
-      const results = await eslint.lintText(
-        source,
-        { filePath },
-      )
-      const rejected = results.flatMap(result => result.messages)
-        .filter(message => message.ruleId === 'no-restricted-syntax')
-      expect(
-        rejected,
-        filePath,
-      ).toHaveLength(errors)
-    }
-  },
-)
-
-test(
   'UI matches a modifier with a shortcut key only in the shortcut list, and leaves field keys such as Mod+Enter alone',
   async () => {
     const eslint = new ESLint()

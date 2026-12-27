@@ -67,7 +67,6 @@ export function upsertWakeItem({
     mainOnly: note.mainOnly ?? false,
     routine: note.routine ?? false,
     handled: note.handled ?? false,
-    newerLine: note.newerLine,
   }
 
   if (!previous) {
@@ -140,13 +139,6 @@ export function pendingWakeItems({state}: {state: TitanState}): ContextNote[] {
       note,
     }) && !state.cards[note.task ?? '']?.hidden)
 }
-
-export const reportText = ({ note }: { note: ContextNote }) => note.newerLine
-  ? `${note.text} (newer line: ${note.newerLine})` : note.text
-
-// KEEP: Titan or the helper has to hear of a blocked worker once; only then a newer waiting or done line closes the report.
-export const heardAndPassed = ({ note }: { note: ContextNote }) =>
-  note.newerLine !== undefined && (note.shown === true || note.helperAttempted === true)
 
 export function wakeItemDue({note}: {note: ContextNote}): boolean {
   const limit = note.checkOnce || note.quotaAccount ? 1 : 2

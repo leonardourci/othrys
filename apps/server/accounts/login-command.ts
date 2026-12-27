@@ -1,5 +1,10 @@
-import { PROVIDERS } from '#agents/providers.ts'
-import { isDefaultLogin, loginVariable, type Account } from './dispatch-config.ts'
+import { isDefaultLogin, loginVariable, type Account, type Harness } from './dispatch-config.ts'
+
+const SIGN_IN: Partial<Record<Harness, string>> = {
+  claude: 'claude auth login',
+  codex: 'codex login',
+  pi: 'pi auth login <provider>',
+}
 
 const SHELL_SAFE = /^[\w@%+=:,./-]+$/
 
@@ -8,38 +13,10 @@ export const shellWord = ({ text }: { text: string }) => SHELL_SAFE.test(text) ?
   '\'\\\'\'',
 )}'`
 
-export function signInFor({
-  account,
-  modelProvider,
-}: {
-  account: Account
-  modelProvider?: string
-}): string | undefined {
-  const login = PROVIDERS[account.provider].login
+export function signInFor({ account }: { account: Account }): string | undefined {
+  const command = SIGN_IN[account.provider]
 
-  if (!('command' in login)) {
-    return undefined
-  }
-
-  const command = modelProvider === undefined ? login.command : login.command.replace(
-    '<provider>',
-    shellWord({ text: modelProvider }),
-  )
-
-  return commandForAccount({
-    account,
-    command,
-  })
-}
-
-export function commandForAccount({
-  account,
-  command,
-}: {
-  account: Account
-  command: string
-}): string {
-  if (isDefaultLogin({ account })) {
+  if (!command || isDefaultLogin({ account })) {
     return command
   }
 

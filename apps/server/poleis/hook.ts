@@ -1,4 +1,3 @@
-import type { ToolHook } from '#agents/provider.ts'
 import { existsSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { readSettingsFile } from '#settings/file.ts'
@@ -20,6 +19,17 @@ const MEMORY_FILES = [
 ]
 const TIMEOUT_SECONDS = 3
 
+interface HookGroup {
+  matcher: string
+  hooks: {
+    type: 'command'
+    command: string
+    args: string[]
+    timeout: number
+    if?: string
+  }[]
+}
+
 const fileRules = ({ files }: { files: string }) => FILE_TOOLS.map(tool => `${tool}(/${files})`)
 
 function rulesForAllMemoryFiles(): string[] {
@@ -39,7 +49,7 @@ function rulesForAllMemoryFiles(): string[] {
 }
 
 // Claude Code starts the program without a shell, which could read a damaged one as a script and stop the agent.
-export function polisHook({ polis }: { polis?: string }): ToolHook[] {
+export function polisHook({ polis }: { polis?: string }): HookGroup[] {
   const poleis = readSettingsFile().document.poleis ?? {}
 
   if (!polis || !poleis[polis]) {

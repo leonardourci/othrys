@@ -354,7 +354,6 @@ export interface OthrysOptions {
   accountCheckMs?: number
   build?: string
   keepHelperOff?: boolean
-  runnerAgents?: boolean
 }
 
 export type Othrys = Awaited<ReturnType<typeof startOthrys>>
@@ -377,7 +376,6 @@ export async function startOthrys({
   accountCheckMs,
   build,
   keepHelperOff = true,
-  runnerAgents = false,
 }: OthrysOptions = {}) {
   const home = othrysHome()
   const root = join(
@@ -402,15 +400,12 @@ export async function startOthrys({
     queueDelay: resumedQueueDelay = queueDelay,
     followDelay = 100,
     calmAfterStartMs = 0,
-    runnerVersion,
   }: {
     queueDelay?: number
     followDelay?: number
     calmAfterStartMs?: number
-    runnerVersion?: string
   } = {}) => {
     server = await startServer({
-      runnerVersion,
       port,
       query: claude.query,
       spawnCodex: codex.spawnCodex,
@@ -446,7 +441,6 @@ export async function startOthrys({
       calmAfterStartMs,
       build,
       keepHelperOff,
-      agentsInRunner: runnerAgents ? undefined : false,
     })
     port = server.port
     homePage = await openHomePage({
@@ -513,28 +507,23 @@ export async function startOthrys({
       queueDelay,
       followDelay,
       calmAfterStartMs,
-      runnerVersion,
       restored,
     }: {
       whileStopped?(): void | Promise<void>
       queueDelay?: number
       followDelay?: number
       calmAfterStartMs?: number
-      runnerVersion?: string
       restored?: { id: string }
     } = {}) => {
       await close({ restarting: true })
-      await codex.allEnded()
+      await codex.stopped()
       await closeNativeHomes()
       forgetFinishedTitans()
       await whileStopped?.()
-      // KEEP: The next server must read from disk, as after a real restart, what the test wrote.
-      await closeNativeHomes()
       const restarted = await start({
         queueDelay,
         followDelay,
         calmAfterStartMs,
-        runnerVersion,
       })
 
       if (restored) {
@@ -687,30 +676,17 @@ function titanClient({
     }
   }
 
-  const agent = async ({
+  const agent = ({
     cwd,
     titan,
-    received = false,
   }: {
     cwd?: string
     titan?: boolean
-    received?: boolean
-  }) => {
-    const session = await until({
-      what: cwd ? `an agent in ${cwd}` : `Titan ${titanId}'s agent`,
-      check: () => sessions().findLast(s => s.env.OTHRYS_TITAN === titanId
-        && (titan ? s.env.OTHRYS_ACTOR === 'titan' : s.cwd === cwd)),
-    })
-
-    if (received) {
-      await until({
-        what: 'the selected agent to receive its first input',
-        check: () => session.received.length > 0,
-      })
-    }
-
-    return session
-  }
+  }) => until({
+    what: cwd ? `an agent in ${cwd}` : `Titan ${titanId}'s agent`,
+    check: () => sessions().findLast(s => s.env.OTHRYS_TITAN === titanId
+      && (titan ? s.env.OTHRYS_ACTOR === 'titan' : s.cwd === cwd)),
+  })
 
   const folder = ({ name }: { name: string }) => {
     const path = join(

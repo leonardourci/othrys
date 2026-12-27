@@ -174,8 +174,7 @@ async function replaceLastTitan({
   }
 
   const freshId = await replace({ polis: readSettingsFile().document.titans[id]?.polis })
-  const titan = state.config?.titan
-  const agent = titan?.loan?.earlier ?? titan?.agent
+  const agent = state.config?.titan.agent
 
   if (agent) {
     await withWriter({

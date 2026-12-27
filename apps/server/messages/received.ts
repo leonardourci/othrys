@@ -53,17 +53,6 @@ export function titanInputDispatched({
     )
 }
 
-export const receivedTexts = ({ messages = [] }: { messages?: TitanMessage[] }) =>
-  messages.flatMap(({
-    text,
-    received,
-  }) => received ? [
-    {
-      text,
-      at: received,
-    },
-  ] : [])
-
 export const heldByCompaction = ({ state }: { state: TitanState }) =>
   new Set(state.cards[TITAN_CARD]?.compaction?.inputs.flatMap(input => [
     input.id,

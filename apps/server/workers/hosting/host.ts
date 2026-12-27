@@ -4,13 +4,12 @@ import { watchAccountQuota } from '#accounts/account-waits.ts'
 import { quotaNoticesPending, recordQuotaNotices } from '#accounts/quota-observation.ts'
 import { workerTaskDir } from '#messages/worker-log.ts'
 import { agentMark, ownStopsFolder } from '#workers/own-stops/folder.ts'
-import { createReviewChecks } from '#deslop/review-checks.ts'
 import { createJobEndChecks } from '#workers/job-ends.ts'
 import { stopWorkerInputs, unreadOwnerSteering } from '#workers/stop-inputs.ts'
 import { markMessagesStopped, stopTitanInputs } from '#titan/stop-inputs.ts'
 import { titanChatQueue } from '#messages/chat-queue.ts'
-import { othrysCommand } from '#messages/queue/state.ts'
-import { upgradeCommand } from '#upgrade/model.ts'
+import { compactCommand } from '#agents/compact-command.ts'
+import { serverCommandText, upgradeCommand } from '#upgrade/model.ts'
 import { background } from '#app/background.ts'
 import { nativeIdle } from '#agents/native-session.ts'
 import { toolInstructions, toolEnvironment } from '#agents/tools.ts'
@@ -21,22 +20,18 @@ import { PROVIDERS, knownProvider } from '#agents/providers.ts'
 import { activeCompaction } from '#agents/compaction/state.ts'
 import { upgradeQueue } from '#upgrade/queue.ts'
 import { requestRestart } from '#upgrade/restart.ts'
-import { trackChildren } from '#agents/children.ts'
+import { askedToStop, trackChildren } from '#agents/children.ts'
 import { createProcessEnds } from '#agents/process-ends.ts'
 import { watchAgent } from '#agents/agent-memory.ts'
 import { pendingSteering, steeringHeld } from '#messages/steering.ts'
 import { createHostedHelper } from '#routine-helper/hosted-helper.ts'
 import { randomUUID } from 'node:crypto'
 import { delimiter } from 'node:path'
-import { setTimeout as delay } from 'node:timers/promises'
 import { claudeProvider, type QueryFn } from '#agents/claude.ts'
 import { codexProvider, type SpawnCodex } from '#agents/codex.ts'
-import { commandAgentOf, commandProvider } from '#agents/command-provider.ts'
+import { commandProvider } from '#agents/agent-command.ts'
 import { piProvider, type SpawnPi } from '#agents/pi.ts'
-import { providerAsksOthrys, type AgentProcess, type Provider } from '#agents/provider.ts'
-import type { RunnerConnection } from '#runner/connection.ts'
-import type { HeldSummary } from '#runner/frames.ts'
-import { localRunner } from '#runner/local.ts'
+import type { ProcessEnd, Provider } from '#agents/provider.ts'
 import { createUsageTracker } from '#accounts/usage-tracker.ts'
 import { terminalPresence, type Presence } from '#workers/presence.ts'
 import { MAX_RESENDS } from '#messages/reply-retry.ts'
@@ -57,7 +52,7 @@ import { liveTask } from '#tasks/select.ts'
 import { taskTempEnvironment } from '#tasks/temp-folder.ts'
 import { INTERRUPTED, sessionId, sessionTask } from '#workers/session-attachments.ts'
 import { sessionFolder } from '#workers/session-folder.ts'
-import { polisFor, polisHook, taskPolis } from '#poleis/poleis.service.ts'
+import { polisFor, taskPolis } from '#poleis/poleis.service.ts'
 import { loadTitan } from '#store/store.ts'
 import { withWriter, type Writer } from '#store/writer.ts'
 import { othrysHome } from '#store/storage.ts'
@@ -67,13 +62,10 @@ import { createCatalogs } from '#accounts/model-catalog.ts'
 import { createStallChecks } from '#titan/stalls.ts'
 import { createWakeQueue } from '#titan/wake-queue.ts'
 import { createCutTurns } from '#workers/cut-turns.ts'
-import { createTakeOver } from '#workers/take-over.ts'
 import { createHostRecovery } from './host-recovery.ts'
 import { createLiveSessions, type LiveSessionScope } from '#workers/live-sessions.ts'
 import { abortTitanTasks, registerTaskHost, taskChildren, taskToolCleanup, taskUsages, trackedTaskTools, type TaskSessionOwner, type ToolApplication } from '#workers/task-runtime.ts'
 import { createCardInputs } from '#workers/card-input.ts'
-import { stoppedOnRequest } from '#workers/activity.ts'
-import { isStarting, stopStart } from '#workers/running-starts.ts'
 import { createLiveSettings } from '#agents/live-settings.ts'
 import { createTitanTurns } from '#titan/turns.ts'
 import { heldByCompaction, untakenByTitan } from '#messages/received.ts'
@@ -88,8 +80,6 @@ import { sessionCommand } from '#workers/session-seam.ts'
 import { createMessageQueue, holdCardQueue, holdMessageQueue, leftTitanQueue, queuedTitanMessages } from '#messages/queue/message-queue.service.ts'
 
 export type { QueryFn } from '#agents/claude.ts'
-
-const CLOSED_SESSION_READ_MS = 5000
 
 // After a failed start Othrys tries again after each of these waits, then every last one, until a start works.
 const RETRY_MS = [
@@ -144,12 +134,14 @@ const workersWithBackground = () => Object.fromEntries([...backgroundChecks].map
     , tasks,
   ]) => tasks.length))
 
+const othrysCommand = ({ text }: { text: string }) => compactCommand({ text })
+  || serverCommandText({ text })
+
 export function createHost({
   titanId,
   query,
   spawnCodex,
   spawnPi,
-  runner,
   changed,
   streamed = () => {},
   usageChanged = () => {},
@@ -175,7 +167,6 @@ export function createHost({
   query?: QueryFn
   spawnCodex?: SpawnCodex
   spawnPi?: SpawnPi
-  runner?(): Pick<RunnerConnection, 'open' | 'claim' | 'takeOver' | 'left'> | undefined
   presence?({ session }: { session: AgentSession }): Presence | Promise<Presence>
   changed(): void
   streamed?({
@@ -203,13 +194,13 @@ export function createHost({
   upgradeRoot?: string
   restart?(): void | Promise<void>
 }): Host {
+  const commandAgents = commandProvider({ stopGrace })
   const providers = {
     [PROVIDERS.claude.provider]: claudeProvider({ query }),
     [PROVIDERS.codex.provider]: codexProvider({ spawnCodex }),
-    [PROVIDERS.agent.provider]: commandProvider({ stopGrace }),
+    [PROVIDERS.agent.provider]: commandAgents,
     [PROVIDERS.pi.provider]: piProvider({ spawnPi }),
   }
-  const inServer = localRunner({ providers })
   const children = trackChildren({ titanId })
   const controller = new AbortController()
   const live = new Map<string, Live>()
@@ -278,8 +269,7 @@ export function createHost({
     retryAt: number
   }) =>
     attempts < retryDelays.length && retryAt <= Date.now()
-  const stopsWithOthrys = ({ entry }: { entry: Live }) => !entry.session?.outlivesOthrys
-  const midTurn = () => [...live.values()].some(entry => entry.activity === 'working' && stopsWithOthrys({ entry }))
+  const midTurn = () => [...live.values()].some(entry => entry.activity === 'working')
   midTurnChecks.add(midTurn)
   const tasksWithBackgroundJobs = (): [string, string[]] => [
     titanId,
@@ -287,7 +277,7 @@ export function createHost({
       ...new Set([...live.values()].flatMap(entry => {
         const background = entry.session?.snapshot().work.background
 
-        return entry.task !== TITAN_CARD && stopsWithOthrys({ entry }) && background?.knowledge === 'known' && background.tasks.length ? [entry.task] : []
+        return entry.task !== TITAN_CARD && background?.knowledge === 'known' && background.tasks.length ? [entry.task] : []
       })),
     ],
   ]
@@ -310,7 +300,7 @@ export function createHost({
   })
 
   let closed = false
-  const closing = () => closed || idleRestart !== undefined || runner?.()?.left() === true
+  const closing = () => closed || idleRestart !== undefined
   const queuedTitan = new Set<string>()
 
   const write = async <T>({ fn }: { fn: ({ writer }: { writer: Writer }) => T }): Promise<T> => {
@@ -564,38 +554,6 @@ export function createHost({
     return card as Card & { agent: AgentRef }
   }
 
-  const showInterrupted = ({
-    writer,
-    task,
-    note,
-  }: {
-    writer: Writer
-    task: Card
-    note: string
-  }) => {
-    const attention: Attention[] = [
-      {
-        kind: 'interrupted',
-        key: INTERRUPTED,
-        blocking: true,
-        text: note,
-      },
-      ...task.attention.filter(a => a.key !== INTERRUPTED),
-    ]
-    applyDecision({
-      writer,
-      decision: decidePush({
-        state: writer.state,
-        key: task.key,
-        input: { attention },
-        meta: {
-          at: at(),
-          actor: 'othrys',
-        },
-      }),
-    })
-  }
-
   const interrupt = ({
     writer,
     agent,
@@ -628,10 +586,26 @@ export function createHost({
     }
 
     if (task && !resuming) {
-      showInterrupted({
+      const attention: Attention[] = [
+        {
+          kind: 'interrupted',
+          key: INTERRUPTED,
+          blocking: true,
+          text: note,
+        },
+        ...task.attention.filter(a => a.key !== INTERRUPTED),
+      ]
+      applyDecision({
         writer,
-        task,
-        note,
+        decision: decidePush({
+          state: writer.state,
+          key: task.key,
+          input: { attention },
+          meta: {
+            at: at(),
+            actor: 'othrys',
+          },
+        }),
       })
     }
   }
@@ -713,13 +687,11 @@ export function createHost({
   const providerOf = ({
     provider,
     taskId,
-    held,
   }: {
     provider: string
     // The task whose agent this opens, Titan's own included, for the agent's log lines.
     taskId?: string
-    held?: HeldSummary
-  }): Provider<AgentProcess> => {
+  }): Provider => {
     const known = knownProvider({ name: provider })
 
     if (!known) {
@@ -737,9 +709,8 @@ export function createHost({
       ...chosen,
       // eslint-disable-next-line othrys/object-params -- the provider owns open's options, which pass through whole.
       open: async options => {
-        if (chosen.oneProcess && options.agent && !held) {
+        if (chosen.oneProcess && options.agent) {
           await processEnds.earlierEnded({ session: sessionId({ agent: options.agent }) })
-          options.signal.throwIfAborted()
         }
 
         const current = loadTitan({ titanId }).state
@@ -752,23 +723,42 @@ export function createHost({
           titanId,
           taskId,
         }
-        const { spawned } = options
-        const untracked = new AbortController()
+        const spawned = options.spawned
+        let processEnd: Promise<ProcessEnd> | undefined
         let ended: Promise<void> | undefined
 
-        const track = ({ child }: { child: AgentProcess }) => {
-          ended = new Promise(resolve => child.once(
-            'exit',
-            () => resolve(),
-          ))
+        // Without the caller's hook a provider starts its process itself, and nothing is tracked.
+        const tracked: typeof spawned = spawned === undefined ? undefined : ({ child }) => {
+          const exit = new Promise<ProcessEnd>(resolve => {
+            child.once(
+              'exit',
+              (
+                code,
+                signal,
+              ) => resolve({
+                code,
+                signal,
+              }),
+            )
+          })
 
-          if (chosen.oneProcess && options.agent) {
-            processEnds.remember({
-              session: sessionId({ agent: options.agent }),
-              ended,
-            })
+          ended = exit.then(() => {})
+
+          const ends = () => {
+            if (!askedToStop({ child })) {
+              processEnd = exit
+            }
           }
 
+          // Codex closes its output before its process ends.
+          child.stdout?.once(
+            'end',
+            ends,
+          )
+          child.once(
+            'exit',
+            ends,
+          )
           watchAgent({
             child,
             ids,
@@ -776,7 +766,7 @@ export function createHost({
 
           const register = async () => {
             try {
-              await spawned?.({ child })
+              await spawned({ child })
 
               if (child.pid !== undefined && taskId) {
                 const trackedChildren = taskId === TITAN_CARD ? children : taskChildren({
@@ -789,8 +779,7 @@ export function createHost({
                 })
               }
             } catch (error) {
-              // KEEP: Without a record nothing could stop this agent later, so it does not run.
-              untracked.abort()
+              child.kill()
               log({
                 level: 'error',
                 operation: 'track agent process',
@@ -808,58 +797,23 @@ export function createHost({
         const inheritsTools = options.capabilities === undefined
         const toolsRevision = inheritsTools ? toolOwner?.toolsRevision : undefined
         const capabilities = options.capabilities ?? toolOwner?.tools ?? []
-        const main = providerAsksOthrys({
-          provider: chosen,
-          env: options.env,
-        }) ? options.main : undefined
-        const signal = AbortSignal.any([
-          options.signal,
-          untracked.signal,
-        ])
-
-        const open = async () => {
-          const inRunner = runner?.()
-
-          if (held && inRunner) {
-            return inRunner.takeOver({
-              held,
-              main,
-              signal,
-              spawned: track,
-            })
-          }
-
-          const { open } = inRunner ?? inServer
-
-          return await open({
-            provider: known,
-            options: {
-              ...options,
-              capabilities,
-              env: toolEnvironment({
-                env: options.env,
-                tools: capabilities,
-                titanId,
-                task: taskId,
-              }),
-              instructions: [
-                options.instructions,
-                taskId && toolInstructions({
-                  tools: capabilities,
-                }),
-              ].filter(Boolean).join('\n\n'),
-              toolHooks: polisHook({ polis: options.env.OTHRYS_POLIS }),
-              commandAgent: known === PROVIDERS.agent.provider
-                ? commandAgentOf({ env: options.env })
-                : undefined,
-              main,
-              signal,
-              spawned: track,
-            },
-          })
-        }
-
-        const session = await open()
+        const session = await chosen.open({
+          ...options,
+          capabilities,
+          env: toolEnvironment({
+            env: options.env,
+            tools: capabilities,
+            titanId,
+            task: taskId,
+          }),
+          instructions: [
+            options.instructions,
+            taskId && toolInstructions({
+              tools: capabilities,
+            }),
+          ].filter(Boolean).join('\n\n'),
+          spawned: tracked,
+        })
         const latest = loadTitan({ titanId }).state
 
         if (!mayRun({
@@ -874,9 +828,8 @@ export function createHost({
           })
         }
 
-        // KEEP: Whether a grant that still waits reached the session of an earlier Othrys is not known, so it is applied again.
-        const toolsKnown = !held || toolOwner?.toolsApplied === toolsRevision
-        session.toolsRevision = toolsKnown ? toolsRevision : undefined
+        session.toolsRevision = toolsRevision
+        session.processEnd = () => processEnd
         ids.sessionId = `${known}:${session.id}`
 
         if (chosen.oneProcess && ended) {
@@ -902,7 +855,7 @@ export function createHost({
   const helperProviders = {
     [PROVIDERS.claude.provider]: providerOf({ provider: PROVIDERS.claude.provider }),
     [PROVIDERS.codex.provider]: providerOf({ provider: PROVIDERS.codex.provider }),
-    [PROVIDERS.agent.provider]: providerOf({ provider: PROVIDERS.agent.provider }),
+    [PROVIDERS.agent.provider]: commandAgents,
     [PROVIDERS.pi.provider]: providerOf({ provider: PROVIDERS.pi.provider }),
   }
 
@@ -1168,13 +1121,6 @@ export function createHost({
     closing,
     send,
   })
-  const reviewChecks = createReviewChecks({
-    titanId,
-    stallDelay,
-    live,
-    closing,
-    changed,
-  })
   const catalogs = createCatalogs({
     titanId,
     providers,
@@ -1224,21 +1170,11 @@ export function createHost({
     host: () => host,
   })
 
-  const takenOver = createTakeOver({
-    titanId,
-    live,
-    runner,
-    open,
-    stopAgain: ({ entry }) => interruptEntry({ entry }),
-  })
-
   const {
     recover,
     fenced,
   } = createHostRecovery({
     ...cutTurns,
-    takenOver,
-    directReply,
     titanId,
     live,
     children,
@@ -1411,33 +1347,29 @@ export function createHost({
   }: {
     ref: string
     actor?: string
-  }): Promise<{ stopped: string }> => {
+  }) => {
     const card = findCard({
       state: loadTitan({ titanId }).state,
       ref,
     })
 
-    const starts = isStarting({ task: card.id })
-    const queued = card.replies
-      ?.filter(reply => waitingCardInput({ reply }) && !reply.worker?.afterTurn) ?? []
-
-    if (!starts && !queued.length && card.agent?.host !== 'othrys') {
+    if (card.agent?.host !== 'othrys') {
       throw new TitanError({
         code: 'NO_ROUTE',
         message: 'Othrys does not run this task’s agent',
       })
     }
 
-    const session = card.agent && sessionId({ agent: card.agent })
-    const entry = session ? live.get(session) : undefined
+    const entry = live.get(sessionId({ agent: card.agent }))
     const handed = new Set([...entry?.delivered.values() ?? []].flat())
     const unread = unreadOwnerSteering({ card }).map(message => message.id)
       .filter(id => !handed.has(id))
-    const opens = entry?.opening !== undefined && entry.activity === 'working'
-    const running = opens || turnRunning({ entry })
-    const who = actor === TITAN_ACTOR ? 'Titan' : 'The owner'
+    const running = turnRunning({ entry })
 
-    if (!starts && !running && !unread.length && !entry?.input.pending() && !queued.length) {
+    const queued = card.replies
+      ?.filter(reply => waitingCardInput({ reply }) && !reply.worker?.afterTurn) ?? []
+
+    if (!running && !unread.length && !entry?.input.pending() && !queued.length) {
       return { stopped: 'none: this task’s agent is not working on a turn' }
     }
 
@@ -1475,39 +1407,18 @@ export function createHost({
           interrupt({
             writer,
             agent: card.agent!,
-            note: `${who} stopped this agent`,
+            note: `${actor === TITAN_ACTOR ? 'Titan' : 'The owner'} stopped this agent`,
             actor,
           })
         }
       },
     })
 
-    if (starts) {
-      await stopStart({ task: card.id })
-      const { agent } = loadTitan({ titanId }).state.cards[card.id]!
-      const began = agent && sessionId({ agent })
-
-      // KEEP: The agent got its message just before the stop reached the start, so its turn is stopped like any other.
-      if (began && began !== session && live.has(began)) {
-        return await stopWorker({
-          ref,
-          actor,
-        })
-      }
-
-      await write({
-        fn: ({ writer }) => showInterrupted({
-          writer,
-          task: writer.state.cards[card.id]!,
-          note: `${who} stopped this start before the agent got anything. Start it again, or send the message again, when you want it to go on.`,
-        }),
-      })
-    }
-
-    if (!session || !entry) {
+    if (!entry) {
       return { stopped: card.id }
     }
 
+    // Steering that was not the owner's stays pending and rings again with the next delivery.
     for (const id of clearedSteering) {
       entry.steering.delete(id)
     }
@@ -1528,7 +1439,7 @@ export function createHost({
 
     if (!entry.session) {
       retire({
-        key: session,
+        key: sessionId({ agent: card.agent }),
         entry,
       })
     } else if (running) {
@@ -1556,7 +1467,6 @@ export function createHost({
     titanId,
     live,
     host: () => host,
-    closing,
   })
 
   let wasHidden = titanHidden({ titanId })
@@ -2032,8 +1942,7 @@ export function createHost({
         )
 
         if (!previous || previous === assignment || !liveTask({ card })
-          || card.id === TITAN_CARD || card.agent?.host !== 'othrys' || steeringHeld({ card })
-          || stoppedOnRequest({ card }) || !mayRun({
+          || card.id === TITAN_CARD || card.agent?.host !== 'othrys' || steeringHeld({ card }) || !mayRun({
           state,
           card,
         })) {
@@ -2077,7 +1986,7 @@ export function createHost({
       await stopTaskTools()
     },
 
-    close: async () => {
+    close: () => {
       closed = true
       unwatchQuota()
       usageTracker.close()
@@ -2093,23 +2002,13 @@ export function createHost({
 
       stalls.close()
       jobEnds.close()
-      reviewChecks.close()
       abortTitanTasks({ titanId })
       controller.abort()
 
       compaction.close()
 
-      const entries = [...live.values()]
       closeSessions()
       withdrawTaskHost()
-      await Promise.race([
-        Promise.all(entries.map(entry => entry.consumed)),
-        delay(
-          CLOSED_SESSION_READ_MS,
-          undefined,
-          { ref: false },
-        ),
-      ])
     },
   }
 

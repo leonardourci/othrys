@@ -12,7 +12,6 @@ import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { TaskCardDrag, TaskDragHandle } from './card-drag.tsx'
 import { CardSummary, TaskLabels, cardTint } from './card-summary.tsx'
 import { AgentDetails } from '#web-agents/agent-details.tsx'
-import { CardReviews } from '#web-deslop/card-reviews.tsx'
 import { memo, useCallback, useMemo, useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { ReminderEditor, ReminderLabel, type ReminderDraft } from './reminder.tsx'
 import type { SentPlace } from '#chat/comment-message.ts'
@@ -555,16 +554,6 @@ export const TitanCard = memo(function TitanCard({
           notify({ text: (error as Error).message })
         }
       },
-      review: () => command({
-        name: 'deslop',
-        args: [
-          card.reviewSwitch ? '--off' : '--on',
-          '--task',
-          card.id,
-          '--event-id',
-          crypto.randomUUID(),
-        ],
-      }).catch((error: Error) => notify({ text: error.message })),
       removeParent: () => command({
         name: 'task',
         args: [
@@ -663,19 +652,6 @@ export const TitanCard = memo(function TitanCard({
               disabled={!connected}
               onClick={menuActions.removeParent}
               icon="outdent"
-              size="compact"
-            />
-          </Tooltip>
-        )}
-        {card.reviewSwitch !== undefined && (
-          <Tooltip content={card.reviewSwitch ? 'Skip the review' : 'Review with deslop'}>
-            <IconButton
-              label="Review with deslop"
-              aria-pressed={card.reviewSwitch}
-              className={card.reviewSwitch ? 'bg-gold-wash text-gold' : 'text-muted'}
-              disabled={!connected}
-              onClick={menuActions.review}
-              icon="lint"
               size="compact"
             />
           </Tooltip>
@@ -910,12 +886,6 @@ export const TitanCard = memo(function TitanCard({
                   </CardSection>
                 )}
                 <CardLinks links={card.links} expanded />
-                <CardReviews
-                  card={card}
-                  command={command}
-                  connected={connected}
-                  now={now}
-                />
                 <TaskDescription
                   titanId={titanId}
                   card={card}

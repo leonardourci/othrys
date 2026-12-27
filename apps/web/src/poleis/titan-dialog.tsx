@@ -4,7 +4,6 @@ import { DEFAULT_VIEW, VIEW_SIZE_LIMITS, viewFor } from '#preferences/view.ts'
 import { DEFAULT_REVIEW_MINUTES, pickView } from '#settings/settings.ts'
 import type { Command, useTitan } from '#web-connection/connection.ts'
 import { titanTitle } from '#web-app/view.ts'
-import { TitanDeslop } from '#web-deslop/titan-deslop.tsx'
 import { useSaveView } from '#web-preferences/save-view.ts'
 import { ReviewPreview } from '#web-settings/previews.tsx'
 import { useSharedSettings } from '#web-settings/shared-settings.ts'
@@ -140,12 +139,6 @@ export function TitanDialog({
             onChange={toggleHidden}
           />
         </SettingRow>
-        <TitanDeslop
-          titanId={titan.id}
-          command={command}
-          notify={notify}
-          connected={connected}
-        />
         <div className="border-t border-subtle px-5 pt-4">
           <Button
             className="-ml-2.25 text-red"

@@ -4,12 +4,10 @@ import { TITAN_CARD } from '#titan/identity.ts'
 import { hostedTitan } from '#titan/titan.ts'
 import { findTitanTurnToResume } from '#titan/wakes.ts'
 import { handoffPending } from './handoff-checkout.ts'
-import { closedTask, findWorkerTurnToResume, RUNNER_RESUME, STOPPED_RESUME, WORKER_RESUME, type CutCause } from './host.ts'
+import { closedTask, findWorkerTurnToResume, STOPPED_RESUME, WORKER_RESUME, type CutCause } from './host.ts'
 import type { createHostedDelivery } from '#messages/hosted-delivery.ts'
 import type { AgentRef, AgentSession } from './model.ts'
 import { steeringHeld } from '#messages/steering.ts'
-import { lostInput } from './lost-input.ts'
-import { loadTitan } from '#store/store.ts'
 import { log } from '#diagnostics/diagnostics.ts'
 import type { Host, Live } from '#workers/hosting/host-types.ts'
 import type { Writer } from '#store/writer.ts'
@@ -17,13 +15,6 @@ import type { Writer } from '#store/writer.ts'
 const NOTES: Record<CutCause, string> = {
   restart: 'Othrys stopped during this turn',
   outside: 'Something outside Othrys stopped the agent during this turn',
-  runner: 'The runner, the process that runs the agents, stopped during this turn',
-}
-
-const RESUMES: Record<CutCause, string> = {
-  restart: WORKER_RESUME,
-  outside: STOPPED_RESUME,
-  runner: RUNNER_RESUME,
 }
 
 export interface CutTurn {
@@ -32,11 +23,6 @@ export interface CutTurn {
   text: string
   cause: CutCause
   carried?: string[]
-  messagesInResume?: string[]
-  worker?: {
-    agent: AgentRef
-    startedAt: string
-  }
 }
 
 export function createCutTurns({
@@ -99,7 +85,6 @@ export function createCutTurns({
         resumeAttemptId: turn.resumeAttemptId,
         text: turn.resumeMessage,
         carried: turn.carried,
-        messagesInResume: turn.messagesInResume,
         cause,
       }
     }
@@ -118,18 +103,13 @@ export function createCutTurns({
       titanId,
       state,
       agent: session.agent,
-      cause,
     })
 
     return resumeAttemptId ? {
       task: task.id,
       resumeAttemptId,
-      text: RESUMES[cause],
+      text: cause === 'restart' ? WORKER_RESUME : STOPPED_RESUME,
       cause,
-      worker: session.turnStartedAt ? {
-        agent: session.agent,
-        startedAt: session.turnStartedAt,
-      } : undefined,
     } : undefined
   }
 
@@ -166,7 +146,6 @@ export function createCutTurns({
       text,
       cause,
       carried,
-      worker,
     } = cut
 
     if (task === TITAN_CARD) {
@@ -181,15 +160,9 @@ export function createCutTurns({
     }
 
     try {
-      const card = loadTitan({ titanId }).state.cards[task]
-      const lost = worker && card ? await lostInput({
-        titanId,
-        card,
-        ...worker,
-      }) : undefined
       await send({
         card: task,
-        text: lost ?? text,
+        text,
         actor: 'othrys',
         eventId: `${resumeAttemptId}:turn`,
         direct: true,
@@ -221,13 +194,7 @@ export function createCutTurns({
   }
 
   // A message that arrived since the stop has already started the agent again.
-  const resumeStopped = async ({
-    session: id,
-    cause,
-  }: {
-    session: string
-    cause: CutCause
-  }): Promise<void> => {
+  const resumeStopped = async ({ session: id }: { session: string }): Promise<void> => {
     const cut = await write({
       fn: ({ writer }) => {
         const session = writer.state.sessions?.[id]
@@ -235,7 +202,7 @@ export function createCutTurns({
         return session && !live.has(id) ? closeCutTurn({
           writer,
           session,
-          cause,
+          cause: 'outside',
         }) : undefined
       },
     })

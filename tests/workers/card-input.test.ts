@@ -3,7 +3,6 @@
 import { appendFileSync } from 'node:fs'
 import { prepareWorkerLogFile } from '../setup/worker-log.ts'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
-import { nativeHome } from '#store/native-home.ts'
 import { loadTitan } from '#store/store.ts'
 import { askHost } from '#app/server-state.ts'
 import { git } from '../setup/upgrade.ts'
@@ -679,57 +678,6 @@ test(
     expect(heard({ text: 'Continue on Codex after restart' })).toHaveLength(1)
     expect(codex()).toHaveLength(2)
     expect(new Set(codex().map(session => session.id)).size).toBe(1)
-  },
-)
-
-test(
-  'a message its agent answered just before a stop still counts as delivered after the next start',
-  async () => {
-    const titan = await othrys.titan()
-    const { worker } = await titan.startTask({
-      key: 'answered-at-stop',
-      harness: 'codex',
-    })
-    const launched = worker.answered
-    const text = 'Answered just before the stop'
-    const writes = Promise.withResolvers<void>()
-    onTestFinished(() => writes.resolve())
-    othrys.codex.plan({
-      titan: titan.id,
-      match: ({ text: received }) => {
-        const taken = received.includes(text)
-
-        if (taken) {
-          void nativeHome().run({ fn: () => writes.promise })
-        }
-
-        return taken
-      },
-    })
-    const args = [
-      'task',
-      'send',
-      'answered-at-stop',
-      '--text',
-      text,
-      '--harness',
-      'codex',
-      '--event-id',
-      'answered-at-stop',
-    ]
-    await titan.owner({ args })
-    await until({
-      what: 'the agent to answer before Othrys can save anything about it',
-      check: () => worker.answered > launched,
-    })
-    const restarting = othrys.restart({ restored: titan })
-    await until({
-      what: 'Othrys to close the agent session',
-      check: () => worker.closed,
-    })
-    writes.resolve()
-    await restarting
-    expect(await titan.owner({ args })).toMatchObject({ state: 'delivered' })
   },
 )
 

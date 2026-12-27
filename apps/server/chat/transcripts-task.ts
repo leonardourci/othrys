@@ -2,7 +2,6 @@ import { activeCompaction } from '#agents/compaction/state.ts'
 import { steeringHeld } from '#messages/steering.ts'
 import { queuedAgentLabel } from '#agents/providers.ts'
 import type { Card } from '#tasks/model.ts'
-import { stoppedOnRequest } from '#workers/activity.ts'
 import type { ThreadEntry } from './transcripts-read.ts'
 
 // Only what Othrys knows; a worker it does not run reads its inbox on its own time.
@@ -22,10 +21,6 @@ function waitingReason({ card }: { card: Card }) {
 
   if (card.agent.host !== 'othrys') {
     return 'Waiting for the worker to read its inbox'
-  }
-
-  if (stoppedOnRequest({ card })) {
-    return 'The worker is stopped and hears this with its next message'
   }
 
   if ((card.sessionActivity ?? card.activity) === 'working') {

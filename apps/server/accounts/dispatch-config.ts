@@ -1,4 +1,3 @@
-import { PROVIDERS } from '#agents/providers.ts'
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -348,8 +347,22 @@ export function effectiveDispatch({
   }
 }
 
+const LOGIN_VARIABLES: Record<Harness, string> = {
+  claude: 'CLAUDE_CONFIG_DIR',
+  codex: 'CODEX_HOME',
+  agent: 'OTHRYS_AGENT_HOME',
+  pi: 'PI_CODING_AGENT_DIR',
+}
+
+const DEFAULT_FOLDERS: Record<Harness, string> = {
+  claude: '.claude',
+  codex: '.codex',
+  agent: '.othrys/agents',
+  pi: '.pi/agent',
+}
+
 export function loginVariable({ provider }: { provider: Harness }): string {
-  return PROVIDERS[provider].login.variable
+  return LOGIN_VARIABLES[provider]
 }
 
 export function defaultLogin({
@@ -361,7 +374,7 @@ export function defaultLogin({
 }): string {
   return env[loginVariable({ provider })] || join(
     homedir(),
-    PROVIDERS[provider].login.folder,
+    DEFAULT_FOLDERS[provider],
   )
 }
 

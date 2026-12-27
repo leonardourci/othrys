@@ -37,15 +37,7 @@ function takeWorkerLine({
     delete card.workerAlarm
   }
 
-  // KEEP: Workers often ask the owner and write their wait, a note or a link with it, so these take nothing back.
-  const goesWithQuestion = [
-    'waiting',
-    'note',
-    'link',
-  ].includes(latest.code) && card.needsYou && card.turnStartedAt
-    && Date.parse(card.needsYou.at) >= Date.parse(card.turnStartedAt)
-
-  if (card.needsYou?.audience === 'titan' && !goesWithQuestion) {
+  if (card.needsYou?.audience === 'titan') {
     card.needsYou = null
   }
 
@@ -423,20 +415,6 @@ export function applyTask({
       state,
       ids: [event.cardId],
     })
-
-    return true
-  }
-
-  if (event.type === 'task.deslop') {
-    const card = state.cards[event.cardId]
-
-    if (card) {
-      card.deslop = event.data.after ?? undefined
-      touch({
-        card,
-        event,
-      })
-    }
 
     return true
   }

@@ -66,7 +66,6 @@ export function recordContext({
     ideasDir({ home: othrysHome() }),
     '<task>',
   ))} instead.`
-  const history = task ? 'The relevant' : `${JSON.stringify(files.titan)} and the relevant`
 
-  return `A task's current state is in ${JSON.stringify(files.state)}; read it first.${noProject} ${history} ${JSON.stringify(files.task)} and ${JSON.stringify(files.worker)} hold the history: read them directly, with tail or grep when they are large. Keep record IDs with their file scope; line numbers belong only to that file. Follow recorded transcript paths for full agent replies. Do not edit server-owned records.`
+  return `A task's current state is in ${JSON.stringify(files.state)}; read it first.${noProject} ${JSON.stringify(files.titan)} and the relevant ${JSON.stringify(files.task)} and ${JSON.stringify(files.worker)} hold the history: read them directly, with tail or grep when they are large. Keep record IDs with their file scope; line numbers belong only to that file. Follow recorded transcript paths for full agent replies. Do not edit server-owned records.`
 }

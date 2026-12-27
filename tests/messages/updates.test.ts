@@ -964,23 +964,6 @@ test(
       })
     }
 
-    const { card: inReview } = await titan.owner({
-      args: [
-        'task',
-        'create',
-        '--no-start',
-        '--title',
-        'Its pull request only waits to be merged',
-      ],
-    })
-    await titan.owner({
-      args: [
-        'link',
-        inReview.id,
-        '--url',
-        'https://github.com/o/shop/pull/9',
-      ],
-    })
     const { folder } = await titan.startTask({ key: 'moves-on' })
 
     for (const key of [

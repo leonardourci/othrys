@@ -311,7 +311,7 @@ function TitanSegment({
     disabledSort: !!editing,
     className: `${height} ${SEGMENT_BUTTON} ${DRAGGED_SEGMENT}`,
   })
-  const segment = `titan-segment flex h-6.5 items-center border-l border-polis/30 first:rounded-l-full first:border-l-0 last:rounded-r-full ${fill}`
+  const segment = `titan-segment flex h-6.5 items-center border-l border-polis/30 last:rounded-r-full ${fill}`
 
   if (editing) {
     return (
@@ -643,7 +643,7 @@ export function PolisBar({
           group={group}
           selected={selected}
           level={level}
-          headless={level === most || groups.length === 1}
+          headless={level === most}
           openSettings={openSettings}
           actions={actions}
         />

@@ -50,22 +50,7 @@ export interface CardWorkerInput {
   afterTurn?: boolean
   // Set atomically when the message is handed to this session.
   session?: string
-  handedAt?: string
 }
-
-export const handedTo = ({
-  worker,
-  session,
-  at,
-}: {
-  worker: CardWorkerInput
-  session: string
-  at: string
-}): CardWorkerInput => ({
-  ...worker,
-  session,
-  handedAt: at,
-})
 
 export const waitingCardInput = ({ reply }: { reply: Reply }) =>
   !!reply.worker && !reply.worker.session && reply.state === 'queued'

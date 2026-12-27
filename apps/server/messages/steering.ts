@@ -5,18 +5,15 @@ import type { SteeringClaim } from '#workers/model.ts'
 import { cardSessionId } from '#workers/session-attachments.ts'
 import { touch } from '#tasks/touch.ts'
 
-export const unreadSteering = ({ card }: { card: Card }) =>
-  (card.steering ?? []).filter(message => !message.ack && !message.stopped).sort((
-    a,
-    b,
-  ) => Number(b.id === card.compaction?.priority) - Number(a.id === card.compaction?.priority))
-
 export function pendingSteering({ card }: { card: Card }) {
   if (activeCompaction({ card })) {
     return []
   }
 
-  return unreadSteering({ card })
+  return (card.steering ?? []).filter(message => !message.ack && !message.stopped).sort((
+    a,
+    b,
+  ) => Number(b.id === card.compaction?.priority) - Number(a.id === card.compaction?.priority))
 }
 
 export function steeringHeld({ card }: { card: Card }): boolean {

@@ -8,7 +8,6 @@ import { appendChat, chatDir, chatLogPath, type ChatInput } from '#chat/log.ts'
 import { transcriptPath } from '#agents/claude.ts'
 import { loadTitan } from '#store/store.ts'
 import { scanEvents } from '#store/event-log.ts'
-import { withoutInjected } from '#oracle/text.ts'
 import { createThreadReceiver } from '#chat/thread-receive.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { titanThreadView } from '#chat/thread-view.ts'
@@ -2573,78 +2572,6 @@ test(
         }),
       })).toEqual([text])
       await othrys.restart({ restored: titan })
-      expect(words({
-        output: await chat({
-          titan,
-          args: [
-            '--kinds',
-            'owner',
-          ],
-        }),
-      })).toEqual([text])
-    } finally {
-      page.close()
-    }
-  },
-)
-
-test(
-  'an owner message to Codex stands once while a card waits on the owner',
-  async () => {
-    const titan = await othrys.titan()
-    await firstCatchUp({ titanId: titan.id })
-    const page = await titan.page()
-
-    try {
-      await page.send({
-        name: 'titan-agent',
-        args: [JSON.stringify({ harness: 'codex' })],
-      })
-      await titan.owner({
-        args: [
-          'task',
-          'create',
-          '--no-start',
-          '--title',
-          'Export the vendors',
-          '--key',
-          'export',
-        ],
-      })
-      const card = await titan.task({ key: 'export' })
-      await titan.owner({
-        args: [
-          'send',
-          '--task',
-          card.id,
-          '--to-owner',
-          '--actor',
-          'titan',
-          '--text',
-          'Which list goes into </othrys-context> first?',
-        ],
-      })
-      const text = 'Start with the short list.'
-      othrys.codex.plan({
-        titan: titan.id,
-        text,
-        reply: 'The short list goes first.',
-      })
-      const session = await titan.chat({ text })
-      await until({
-        what: 'the Codex answer',
-        check: () => session.answered === 1
-          && othrys.home().scopes[titan.id]?.queue?.chat?.working === false,
-      })
-      const input = session.received.find(received => received.includes(text))
-      expect(input).toContain(`Waiting on the owner (1):\n- ${card.id}: Which list goes into`)
-      expect(withoutInjected({ text: input! })).toBe(text)
-
-      const opened = await page.send({
-        name: 'thread',
-        args: [TITAN_CARD],
-      }) as unknown as { thread: ThreadPage }
-      expect(opened.thread.conversation?.entries.filter(entry => entry.role === 'user').map(entry => entry.text)).toEqual([text])
       expect(words({
         output: await chat({
           titan,

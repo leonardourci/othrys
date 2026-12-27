@@ -294,13 +294,6 @@ export type TitanChange = EventBase & (
     }
   }
   | {
-    type: 'task.deslop'
-    data: {
-      before: 'on' | 'off' | null
-      after: 'on' | 'off' | null
-    }
-  }
-  | {
     type: 'task.reminder'
     data: {
       before: string | null
@@ -581,7 +574,6 @@ export const EVENT_TYPES: readonly EventType[] = [
   'task.report',
   'task.report-reviewed',
   'task.landing',
-  'task.deslop',
 ]
 
 export interface TitanState {

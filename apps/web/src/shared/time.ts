@@ -98,10 +98,10 @@ export const fullTime = ({ at }: { at: string }) => {
   return `${date}, ${zoneCity({ zone: timeZone })}`
 }
 
-const SHOWN_MOMENT = /(\b(?:resets|until) )(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z)/g
+const RESET_MOMENT = /(\bresets )(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z)/g
 
 export const withDeviceTimes = ({ text }: { text: string }) => text.replace(
-  SHOWN_MOMENT,
+  RESET_MOMENT,
   (
     match,
     prefix: string,

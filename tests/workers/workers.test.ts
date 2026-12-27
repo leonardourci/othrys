@@ -34,9 +34,6 @@ import { WORKER_RESUME } from '#workers/host.ts'
 import { claudeProvider } from '#agents/claude.ts'
 import { codexProvider } from '#agents/codex.ts'
 import { codexProcesses } from '#agents/codex-processes.ts'
-import { commandProvider } from '#agents/command-provider.ts'
-import { piProvider } from '#agents/pi.ts'
-import { localRunner } from '#runner/local.ts'
 import type { HostedEvent, HostedSession } from '#agents/provider.ts'
 import { mainAnswers } from '#workers/session-seam.ts'
 import { fakeClaude, fakeCodex } from '../setup/agents.ts'
@@ -569,7 +566,7 @@ test(
     const next = await until({
       what: 'the retry to start a fresh worker',
       check: () => othrys.codex.sessions.find(session =>
-        session.cwd === folder && !session.closed && session.answered > 0),
+        session.cwd === folder && !session.closed && session.answered === 1),
     })
     expect(next.id).not.toBe(worker.id)
     expect((await titan.task({ key: task })).worker).toBe(`codex:${next.id}`)
@@ -1628,12 +1625,9 @@ test(
       && record.event.data.message.text === 'Keep this instruction unread')
     expect(queued).toBeDefined()
     const message = queued.event.data.message
-    const notice = await until({
-      what: 'the resumed worker receives the unread-instruction notice',
-      check: () => othrys.claude.sessions.filter(session => session.cwd === folder)
-        .flatMap(session => session.received)
-        .find(text => text.includes('Othrys steering inbox has pending instruction IDs ')),
-    })
+    const notice = othrys.claude.sessions.filter(session => session.cwd === folder)
+      .flatMap(session => session.received)
+      .find(text => text.startsWith('Othrys steering inbox has pending instruction IDs '))
     expect(notice).toContain(message.id)
     expect(notice).toContain('othrys task ack')
     expect(notice).not.toContain('Keep this instruction unread')
@@ -3035,30 +3029,6 @@ async function driven({
   }
 }
 
-const openClaude = ({
-  claude,
-  context,
-}: {
-  claude: ReturnType<typeof fakeClaude>
-  context(): Promise<string>
-}) => localRunner({
-  providers: {
-    'claude-code': claudeProvider({ query: claude.query }),
-    codex: codexProvider({}),
-    agent: commandProvider(),
-    pi: piProvider({}),
-  },
-}).open({
-  provider: 'claude-code',
-  options: {
-    cwd: process.env.TMPDIR!,
-    settings: {},
-    env: { OTHRYS_HOME: process.env.OTHRYS_HOME! },
-    signal: new AbortController().signal,
-    main: mainAnswers({ context: async ({ snapshot }) => snapshot ? 'Synthetic full snapshot' : context() }),
-  },
-})
-
 const refusedAsStopped = ({ events }: { events: HostedEvent[] }) => events.flatMap(event => typeof event === 'object'
   && event.type === 'input' && event.receipt.phase === 'refused' && event.receipt.stopped
   ? [event.receipt.inputId] : [])
@@ -3073,19 +3043,24 @@ test(
     const claude = fakeClaude()
     let renders = 0
     let release = () => {}
-    const session = await openClaude({
-      claude,
-      context: async () => {
-        renders++
+    const session = await claudeProvider({ query: claude.query }).open({
+      cwd: process.env.TMPDIR!,
+      settings: {},
+      env: { OTHRYS_HOME: process.env.OTHRYS_HOME! },
+      signal: new AbortController().signal,
+      main: mainAnswers({
+        context: async () => {
+          renders++
 
-        if (renders === 1) {
-          await new Promise<void>(resolve => {
-            release = resolve
-          })
-        }
+          if (renders === 1) {
+            await new Promise<void>(resolve => {
+              release = resolve
+            })
+          }
 
-        return `Synthetic context ${renders}`
-      },
+          return `Synthetic context ${renders}`
+        },
+      }),
     })
     const {
       input,
@@ -3505,11 +3480,16 @@ test(
   'a failed Claude context read reaches the session reader without delivering input',
   async () => {
     const claude = fakeClaude()
-    const session = await openClaude({
-      claude,
-      context: async () => {
-        throw new Error('Memory access kept changing; retry the command')
-      },
+    const session = await claudeProvider({ query: claude.query }).open({
+      cwd: process.env.TMPDIR!,
+      settings: {},
+      env: { OTHRYS_HOME: process.env.OTHRYS_HOME! },
+      signal: new AbortController().signal,
+      main: mainAnswers({
+        context: async () => {
+          throw new Error('Memory access kept changing; retry the command')
+        },
+      }),
     })
 
     const input = async function* () {

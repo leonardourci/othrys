@@ -1,5 +1,4 @@
 import { requireWorkerInPolis } from '#poleis/poleis.service.ts'
-import { createWorkerMemoryContext } from '#memory/worker-context.ts'
 import { mayRun, requireNotPaused, workToResume } from '#pauses/gate.ts'
 import { workTakenUp } from '#pauses/taken-up.ts'
 import { markQuotaWaiting, recordQuotaObservation } from '#accounts/quota-observation.ts'
@@ -20,9 +19,7 @@ import { background } from '#app/background.ts'
 import { log } from '#diagnostics/diagnostics.ts'
 import { logAgentMemory } from '#agents/agent-memory.ts'
 import type { Host, Live } from '#workers/hosting/host-types.ts'
-import { inbox, type ShownWithInput } from '#messages/update-queue.ts'
-import { RunnerStopped } from '#runner/client.ts'
-import type { HeldSummary } from '#runner/frames.ts'
+import { inbox } from '#messages/update-queue.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { ownerActor } from '#titan/actors.ts'
@@ -41,7 +38,7 @@ import type { trackChildren } from '#agents/children.ts'
 import type { createCompactionControl } from '#agents/compaction/control.ts'
 import { activeCompaction, compactCommand } from '#agents/compaction/state.ts'
 import { accountEnvironment } from '#accounts/dispatch.ts'
-import { TITAN_TURN_POLL_MS, WORKER_COMMANDS, closedTask, toolApplicationReady, type CutCause } from './host.ts'
+import { TITAN_TURN_POLL_MS, WORKER_COMMANDS, closedTask, toolApplicationReady } from './host.ts'
 import type { createHostedDelivery } from '#messages/hosted-delivery.ts'
 import { steeringMessages } from '#messages/inbox-notice.ts'
 import type { AgentRef, SessionObservation } from './model.ts'
@@ -50,7 +47,6 @@ import type { TurnOutcome, HostedSession, HostedUsage, Provider, UsageReading } 
 import { mainAnswers, sessionCommand } from './session-seam.ts'
 import { logMessageHops, ownerMessageHops, type MessageHop } from '#messages/message-hops.ts'
 import { agentTrouble } from '#agents/agent-trouble.ts'
-import { TitanError } from '#store/errors.ts'
 import { harnessOf, providerLabel } from '#agents/providers.ts'
 import { sessionId } from './session-attachments.ts'
 import { steeringWorkerIdentity } from '#messages/steering.ts'
@@ -89,18 +85,6 @@ function firstOwnerMessage({
   const untaken = message && ownerActor({ actor: message.actor }) && !message.received
 
   return untaken ? message.id : undefined
-}
-
-interface InputNote {
-  owner: boolean
-  carried?: string[]
-  steering?: string[]
-  delivered?: string[]
-  direct?: string
-  interrupted?: string
-  warnings?: string[]
-  tried?: boolean
-  shown?: ShownWithInput
 }
 
 export interface LiveSessionScope {
@@ -166,11 +150,9 @@ export interface LiveSessionScope {
   providerOf({
     provider,
     taskId,
-    held,
   }: {
     provider: string
     taskId?: string
-    held?: HeldSummary
   }): Provider
   environment({
     titan,
@@ -250,8 +232,6 @@ export function createLiveSessions({
         failed,
       })
     }
-
-    entry.opening?.abort()
 
     if (entry.session) {
       sessionCommand({
@@ -364,7 +344,6 @@ export function createLiveSessions({
     const resumeTools: TaskSessionOwner['resumeTools'] = ({ ...input }) => currentOwner().resumeTools(input)
 
     let failure: string | undefined
-    let runnerStopped = false
     let cutTurn: TurnOutcome | undefined
 
     const accountTry = () => {
@@ -427,22 +406,20 @@ export function createLiveSessions({
       })
     }
 
-    const troubleOf = ({ error }: { error?: string }) => error ? agentTrouble({
-      harness: harnessOf({ provider: card.agent.provider }),
-      error,
-      account: card.agent.account,
-    }) : undefined
-
     const adviceFor = ({ error }: { error?: string }) => {
-      const trouble = troubleOf({ error })
+      const trouble = error && agentTrouble({
+        harness: harnessOf({ provider: card.agent.provider }),
+        error,
+        account: card.agent.account,
+      })
 
-      return trouble && `${trouble.advice}, then send your message again.`
+      return trouble ? `${trouble}, then send your message again.` : undefined
     }
 
     const recordTurnOutcome = async ({ outcome }: { outcome: TurnOutcome }) => {
       const cost = outcome.usage?.cost
       const advice = outcome.status === 'failed' ? adviceFor(outcome) : undefined
-      await note({
+      note({
         fn: ({ writer }) => {
           if (card.id === TITAN_CARD && outcome.status === 'failed') {
             holdMessageQueue({
@@ -505,11 +482,6 @@ export function createLiveSessions({
         ? turns().titanSession({ agent: card.agent }) : {
           allow: WORKER_COMMANDS,
           main: mainAnswers({
-            context: createWorkerMemoryContext({
-              titanId: currentOwner().titanId,
-              task: card.id,
-              agent: card.agent,
-            }),
             turnEnd: () => reportReminder({
               task: card.id,
               entry,
@@ -518,12 +490,9 @@ export function createLiveSessions({
         }
 
       if (!entry.session) {
-        const opening = new AbortController()
-        entry.opening = opening
         entry.session = await providerOf({
           provider: card.agent.provider,
           taskId: card.id,
-          held: entry.held,
         }).open({
           cwd: folderOf({ card }),
           agent: card.agent,
@@ -536,13 +505,10 @@ export function createLiveSessions({
             },
             env,
           }) : env,
-          signal: AbortSignal.any([
-            card.id === TITAN_CARD ? currentOwner().controller.signal : taskController({
-              titanId: currentOwner().titanId,
-              task: card.id,
-            }).signal,
-            opening.signal,
-          ]),
+          signal: card.id === TITAN_CARD ? currentOwner().controller.signal : taskController({
+            titanId: currentOwner().titanId,
+            task: card.id,
+          }).signal,
           spawned: card.id === TITAN_CARD ? currentOwner().children.spawned
             : taskChildren({
               titanId: currentOwner().titanId,
@@ -550,9 +516,6 @@ export function createLiveSessions({
             }).spawned,
         })
       }
-
-      entry.opening = undefined
-      entry.stale ||= entry.session.outdated
 
       if (closing() || currentOwner().live.get(key) !== entry) {
         sessionCommand({
@@ -565,8 +528,7 @@ export function createLiveSessions({
 
       const current = loadTitan({ titanId: currentOwner().titanId }).state.cards[card.id]
 
-      // KEEP: An agent that is taken over may have these already; recovery rings what it does not have.
-      if (!entry.held && current?.agent && sessionId({ agent: current.agent }) === key
+      if (current?.agent && sessionId({ agent: current.agent }) === key
         && current.steeringGeneration === card.steeringGeneration) {
         await ringSteering({
           card: current,
@@ -589,97 +551,6 @@ export function createLiveSessions({
       }[] = []
       const resumedInputs = new Map<string, string>()
       const warningInputs = new Map<string, string[]>()
-
-      const nowWith = ({
-        id,
-        owner,
-      }: {
-        id?: string
-        owner: boolean
-      }) => {
-        if (!turnRunning) {
-          opening.push({
-            id,
-            owner,
-          })
-
-          return
-        }
-
-        entry.turnHasOwnerInput ||= owner
-        joined.push({
-          id,
-          owner,
-        })
-        answering = id ? [
-          ...answering,
-          id,
-        ] : answering
-      }
-
-      const goOnWith = ({
-        input,
-        note,
-      }: {
-        input: string
-        note: InputNote
-      }) => {
-        nowWith({
-          id: input,
-          owner: note.owner,
-        })
-
-        if (card.id === TITAN_CARD) {
-          entry.untaken.add(input)
-          entry.carried.set(
-            input,
-            note.carried ?? [],
-          )
-        }
-
-        if (note.shown) {
-          turns().stillShown(note.shown)
-        }
-
-        for (const id of note.steering ?? []) {
-          entry.steering.add(id)
-        }
-
-        if (note.delivered) {
-          entry.delivered.set(
-            input,
-            note.delivered,
-          )
-        }
-
-        if (note.direct) {
-          entry.pendingDirect.set(
-            input,
-            {
-              card: note.direct,
-              taken: false,
-            },
-          )
-        }
-
-        if (note.interrupted) {
-          resumedInputs.set(
-            input,
-            note.interrupted,
-          )
-        }
-
-        if (note.warnings) {
-          warningInputs.set(
-            input,
-            note.warnings,
-          )
-        }
-
-        if (note.tried) {
-          triedInputs.add(input)
-        }
-      }
 
       const input = async function* () {
         for await (const item of entry.input) {
@@ -832,10 +703,25 @@ export function createLiveSessions({
             steering: inlineSteering,
           })
 
-          nowWith({
-            id: item.id,
-            owner: ownerMessageId !== undefined,
-          })
+          if (!turnRunning) {
+            opening.push({
+              id: item.id,
+              owner: ownerMessageId !== undefined,
+            })
+          } else {
+            if (ownerMessageId !== undefined) {
+              entry.turnHasOwnerInput = true
+            }
+
+            joined.push({
+              id: item.id,
+              owner: ownerMessageId !== undefined,
+            })
+            answering = item.id ? [
+              ...answering,
+              item.id,
+            ] : answering
+          }
 
           const owner = compactOwner()
 
@@ -890,28 +776,13 @@ export function createLiveSessions({
             triedInputs.add(inputId)
           }
 
-          const known: InputNote = {
-            owner: ownerMessageId !== undefined,
-            carried: entry.carried.get(inputId),
-            steering: item.steeringIds,
-            delivered: inlineSteering,
-            direct: entry.pendingDirect.get(inputId)?.card,
-            interrupted: resumedInputs.get(inputId),
-            warnings: warningInputs.get(inputId),
-            tried,
-            shown: item.shown,
-          }
-
-          yield {
-            ...agentInput({
-              id: inputId,
-              text: item.text,
-              original,
-              root: titansDir(),
-              ownerMessageId,
-            }),
-            note: known,
-          }
+          yield agentInput({
+            id: inputId,
+            text: item.text,
+            original,
+            root: titansDir(),
+            ownerMessageId,
+          })
         }
       }
 
@@ -992,31 +863,8 @@ export function createLiveSessions({
       let turnStarted: number | undefined
       let givenBeforeTurn: string[] = []
       const pendingHops = new Map<string, MessageHop>()
-      let endedTurn: string | undefined
-      let catchingUp = entry.held !== undefined
 
       for await (const received of entry.session.run({ input: input() })) {
-        // KEEP: What the turn's end wrote is in the logs by the time the next event is read.
-        if (endedTurn) {
-          entry.session.saved?.({ turn: endedTurn })
-          endedTurn = undefined
-        }
-
-        if (typeof received === 'object' && received.type === 'given') {
-          goOnWith({
-            input: received.input,
-            note: received.note as InputNote,
-          })
-          continue
-        }
-
-        if (typeof received === 'object' && received.type === 'caught-up') {
-          catchingUp = false
-          entry.caughtUp?.resolve()
-          armIdle()
-          continue
-        }
-
         const activity = typeof received === 'object' && received.type === 'turn-ended' ? 'finished' : received
 
         if (typeof received === 'object' && received.type === 'turn-ended') {
@@ -1108,17 +956,13 @@ export function createLiveSessions({
           }
 
           pendingHops.clear()
-
-          if (!catchingUp) {
-            log({
-              operation: 'turn.start',
-              titanId: currentOwner().titanId,
-              taskId: card.id,
-              sessionId: key,
-              provider: card.agent.provider,
-            })
-          }
-
+          log({
+            operation: 'turn.start',
+            titanId: currentOwner().titanId,
+            taskId: card.id,
+            sessionId: key,
+            provider: card.agent.provider,
+          })
           background({
             name: 'agent.memory',
             run: () => logAgentMemory({
@@ -1342,24 +1186,15 @@ export function createLiveSessions({
         }
 
         if (typeof received === 'object' && received.type === 'turn-ended') {
-          const { outcome } = received
-          const ended = {
+          log({
             operation: 'turn.end',
             titanId: currentOwner().titanId,
             taskId: card.id,
             sessionId: key,
             provider: card.agent.provider,
-            status: outcome.status,
+            status: received.outcome.status,
             ms: turnStarted === undefined ? undefined : performance.now() - turnStarted,
-          }
-          log(outcome.status === 'failed' ? {
-            ...ended,
-            level: 'warn',
-            error: new TitanError({
-              message: outcome.error ?? 'The agent gave no reason',
-              code: troubleOf(outcome)?.code ?? 'TURN_FAILED',
-            }),
-          } : ended)
+          })
           background({
             name: 'agent.memory',
             run: () => logAgentMemory({
@@ -1417,7 +1252,6 @@ export function createLiveSessions({
           }
 
           await recordTurnOutcome({ outcome: received.outcome })
-          endedTurn = received.outcome.turn
         }
 
         if (entry.replaced || !closing() && currentOwner().live.get(key) !== entry) {
@@ -1436,15 +1270,6 @@ export function createLiveSessions({
           const mapped = current.compaction?.operations.find(operation => operation.id === known)
 
           if (mapped && mapped.state !== 'running') {
-            continue
-          }
-
-          const savedOperation = catchingUp ? current.compaction?.operations.findLast(operation =>
-            operation.session === key && operation.trigger === activity.trigger) : undefined
-          const savedThisTurn = savedOperation !== undefined && savedOperation.state !== 'running'
-            && savedOperation.startedAt >= (current.turnStartedAt ?? '')
-
-          if (savedThisTurn) {
             continue
           }
 
@@ -1713,10 +1538,7 @@ export function createLiveSessions({
       }
     } catch (error) {
       failure = (error as Error).message
-      runnerStopped = error instanceof RunnerStopped
     }
-
-    entry.caughtUp?.resolve()
 
     if (opensToTry || triedInputs.size) {
       endAccountTry({
@@ -1823,20 +1645,10 @@ export function createLiveSessions({
     }
 
     const working = !closing() && entry.activity === 'working'
-    const processEnd = closing() || runnerStopped ? undefined : entry.session?.processEnd?.()
-
-    const resume = ({ cause }: { cause: CutCause }) => resumeStopped({
-      session: key,
-      cause,
-    }).finally(sessionEnded)
+    const processEnd = closing() ? undefined : entry.session?.processEnd?.()
 
     if (!working) {
       sessionEnded()
-    } else if (runnerStopped && !entry.stopping) {
-      background({
-        name: 'agent resume',
-        run: () => resume({ cause: 'runner' }),
-      })
     } else if (!processEnd) {
       await fail()
     }
@@ -1851,7 +1663,7 @@ export function createLiveSessions({
           closing,
           processEnd,
           cutTurn: working ? {
-            resume: () => resume({ cause: 'outside' }),
+            resume: () => resumeStopped({ session: key }).finally(sessionEnded),
             fail,
           } : undefined,
         }),
@@ -1863,12 +1675,10 @@ export function createLiveSessions({
     card,
     session,
     toolResume,
-    held,
   }: {
     card: Card & { agent: AgentRef }
     session?: HostedSession
     toolResume?: string
-    held?: HeldSummary
   }): Live => {
     requireNotPaused({
       state: loadTitan({ titanId }).state,
@@ -1933,17 +1743,11 @@ export function createLiveSessions({
       ...card,
       agent: { ...card.agent },
     }
-    const saved = loadTitan({ titanId }).state.sessions?.[key]
-    const savedActivity = held ? saved?.sessionActivity ?? saved?.activity : undefined
     const entry: Live = {
       assignment,
       input: inbox(),
       replies: liveReplies(),
-      activity: savedActivity === 'working' ? 'working' : 'finished',
-      held,
-      caughtUp: held && Promise.withResolvers(),
-      // KEEP: A turn the owner stopped may still be on its way to its end.
-      stopping: savedActivity === 'interrupted',
+      activity: 'finished',
       toolsRevision: session ? session.toolsRevision : card.toolsRevision,
       toolResume,
       steering: new Set(),

@@ -1,13 +1,13 @@
 import { findProgram } from '#app/find-program.ts'
-import { HARNESSES, PROVIDERS } from '#agents/providers.ts'
+import { HARNESSES } from '#agents/providers.ts'
 import type { Harness } from './dispatch-config.ts'
 
-export const AGENT_PROGRAMS = HARNESSES.filter((harness): harness is Exclude<Harness, 'agent'> => harness !== 'agent')
+export const AGENT_PROGRAMS = HARNESSES.filter(harness => harness !== 'agent')
 
 const signedOut = new Set<Harness>()
 
 export const installedAgents = (): Harness[] =>
-  AGENT_PROGRAMS.filter(harness => findProgram({ command: PROVIDERS[harness].command }))
+  AGENT_PROGRAMS.filter(command => findProgram({ command }))
 
 export const usableAgents = (): Harness[] =>
   installedAgents().filter(harness => !signedOut.has(harness))

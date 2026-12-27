@@ -113,49 +113,23 @@ async function lastDigest({ agent }: { agent?: AgentRef }): Promise<{
 
 export function createDigestContext({
   agent,
-  initialDigest,
   render,
 }: {
-  agent?: AgentRef | (() => AgentRef | undefined)
-  initialDigest?: string
+  agent?: AgentRef
   render({
     previousDigest,
     compacted,
-    snapshot,
   }: {
     previousDigest?: string
     compacted: boolean
-    snapshot?: boolean
   }): Promise<string>
 }) {
-  let loaded = initialDigest !== undefined
-  let previousDigest = initialDigest
-  let sessionAgent = typeof agent === 'function' ? undefined : agent
+  let loaded = false
+  let previousDigest: string | undefined
 
-  return async ({
-    compacted = false,
-    snapshot,
-  }: {
-    compacted?: boolean
-    snapshot?: boolean
-  } = {}): Promise<string> => {
-    if (snapshot) {
-      if (compacted) {
-        loaded = false
-      }
-
-      return await render({
-        compacted,
-        snapshot: true,
-      })
-    }
-
+  return async ({ compacted = false }: { compacted?: boolean } = {}): Promise<string> => {
     if (!loaded && !compacted) {
-      if (!sessionAgent && typeof agent === 'function') {
-        sessionAgent = agent()
-      }
-
-      const recovered = await lastDigest({ agent: sessionAgent })
+      const recovered = await lastDigest({ agent })
       previousDigest = recovered.digest
       compacted = recovered.compacted
     }

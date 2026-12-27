@@ -3,7 +3,7 @@ import { log } from '#diagnostics/diagnostics.ts'
 import { attemptFailed, mergeObservation } from './merge-observation.ts'
 import { announceAutoMerge } from './announce-auto-merge.ts'
 import { OTHRYS_ACTOR } from '#titan/actors.ts'
-import { tellWorker } from '#messages/tell-worker.ts'
+import { sendReply } from '#messages/reply.ts'
 import { decideLink } from './links.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { TitanState } from '#store/model.ts'
@@ -133,6 +133,46 @@ function workerNews({
   }
 
   return news.length ? news.join('\n\n') : undefined
+}
+
+async function tellWorker({
+  titanId,
+  card,
+  text,
+  id,
+}: {
+  titanId: string
+  card: Card
+  text: string
+  id: string
+}): Promise<void> {
+  const session = card.sessionIds?.[0]
+
+  if (!session) {
+    return
+  }
+
+  try {
+    await sendReply({
+      titanId,
+      request: {
+        card: card.id,
+        expectedSession: session,
+        text,
+        actor: 'othrys',
+        id,
+      },
+    })
+  } catch (error) {
+    // A worker that cannot take it leaves the change on the card, where Titan reads it.
+    log({
+      level: 'warn',
+      operation: 'follow.notify',
+      titanId,
+      taskId: card.id,
+      error,
+    })
+  }
 }
 
 async function recordUnreadLink({
@@ -597,7 +637,6 @@ export async function followPullRequests({
         card: recorded.card,
         text: news,
         id: `follow:${recorded.event}`,
-        operation: 'follow.notify',
       })
     }
   }

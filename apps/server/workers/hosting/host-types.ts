@@ -9,7 +9,6 @@ import type { TitanQueue } from '#titan/wakes.ts'
 import type { CurrentAction } from '#chat/calls.ts'
 import type { ThreadPage } from '#chat/transcripts-read.ts'
 import { liveReplies } from '#agents/streaming.ts'
-import type { HeldSummary } from '#runner/frames.ts'
 import type { RuntimeHealth } from '#diagnostics/health.ts'
 import type { TaskSessionOwner } from '#workers/task-runtime.ts'
 
@@ -226,7 +225,7 @@ export interface Host {
     page: ThreadPage
   }): ThreadPage
   stopTools(): Promise<void>
-  close(): Promise<void>
+  close(): void
 }
 
 export interface Live {
@@ -235,11 +234,8 @@ export interface Live {
   consumed?: Promise<void>
   input: ReturnType<typeof inbox>
   replies: ReturnType<typeof liveReplies>
-  held?: HeldSummary
-  caughtUp?: PromiseWithResolvers<void>
   // The provider may still be loading when the first message arrives.
   session?: HostedSession
-  opening?: AbortController
   activity: string
   steering: Set<string>
   // Steering inputs sent with their words, by input id; the agent taking one marks those messages read.

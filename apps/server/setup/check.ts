@@ -7,7 +7,7 @@ import { existsSync } from 'node:fs'
 import { findProgram } from '#app/find-program.ts'
 import { gh } from '#github/api.ts'
 import type { TitanProject } from '#projects/model.ts'
-import { installedAgents } from '#accounts/agents-here.ts'
+import { AGENT_PROGRAMS, installedAgents } from '#accounts/agents-here.ts'
 import { effectiveDispatch, loginFolder, namedCandidates, nativeAccounts, type Account, type Harness } from '#accounts/dispatch-config.ts'
 import { loginStatus } from '#accounts/login-status.ts'
 import { PROVIDERS } from '#agents/providers.ts'
@@ -23,7 +23,6 @@ import { agentAccounts, readSettingsFile, settingsPath, type SettingsDocument } 
 import { memoryFiles, projectFile } from '#memory/files.ts'
 import { recordExitCode } from '#cli/request-context.ts'
 import { readHomeServer } from '#app/server-state.ts'
-import type { RunnerStatus } from '#runner/connection.ts'
 import { remoteIssues, remoteState } from './tailscale.ts'
 
 export interface SetupItem {
@@ -37,10 +36,11 @@ export function ghInstalled(): boolean {
   return findProgram({ command: gh() }) !== undefined
 }
 
-const signIn = ({ harness }: { harness: Harness }): string => {
-  const login = PROVIDERS[harness].login
-
-  return 'setup' in login ? login.setup : 'configure the command agent in settings.json'
+const SIGN_IN: Record<Harness, string> = {
+  claude: 'sign in to Claude Code (`claude`, then /login)',
+  codex: 'sign in to Codex (`codex login`)',
+  pi: 'sign in to Pi (`pi auth login <provider>`)',
+  agent: 'configure the command agent in settings.json',
 }
 
 export function setupCheck({
@@ -98,7 +98,7 @@ export function setupCheck({
           name: `account:${name}`,
           missing: `login folder ${account.folder} does not exist`,
           by: 'owner',
-          fix: `${signIn({ harness: account.provider })} with that folder, or remove ${name} in the UI`,
+          fix: `${SIGN_IN[account.provider]} with that folder, or remove ${name} in the UI`,
         })
       }
     }
@@ -113,7 +113,7 @@ export function setupCheck({
           missing: `no ${harness} login, though dispatch names ${harness} models`,
           by: 'owner',
           // Default logins count only while no account is registered; otherwise the login must be registered too.
-          fix: fallback ? signIn({ harness }) : `${signIn({ harness })}, then configure its account folder in the UI`,
+          fix: fallback ? SIGN_IN[harness] : `${SIGN_IN[harness]}, then configure its account folder in the UI`,
         })
       }
     }
@@ -332,23 +332,6 @@ async function probeTool({
   }
 }
 
-async function runnerSummary({ port }: { port: number }): Promise<string | undefined> {
-  const response = await fetch(
-    `http://127.0.0.1:${port}/health`,
-    { signal: AbortSignal.timeout(probeTimeout) },
-  ).catch(() => undefined)
-  const health: { runners?: RunnerStatus[] } | undefined = await response?.json()
-    .catch(() => undefined)
-  const runners = health?.runners
-  const lines = runners?.map(({
-    version,
-    pid,
-    agents,
-  }) => `${version} (process ${pid}) holds ${agents} ${agents === 1 ? 'agent' : 'agents'}`)
-
-  return lines && (lines.join(', ') || 'starts with the next agent')
-}
-
 export async function setupCheckOutput({ titanId }: { titanId: string }) {
   const loaded = loadTitan({ titanId }).state
   const items = setupCheck({
@@ -410,24 +393,23 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
   const installed = Object.values(nativeAccounts())
     .filter(({ provider }) => installedPrograms.includes(provider))
 
-  const authenticated = async ({
+  const authenticated = ({
+    name,
     account,
   }: {
+    name: Harness
     account: Account
-  }): Promise<boolean | undefined> => {
-    const definition = PROVIDERS[account.provider]
-    const { login } = definition
-
-    if (!('status' in login) || !('command' in definition)) {
-      return undefined
-    }
-
-    return probeTool({
-      name: definition.command,
-      args: login.status,
-      env: accountEnvironment({ account }),
-    })
-  }
+  }) => probeTool({
+    name,
+    args: name === 'claude' ? [
+      'auth',
+      'status',
+    ] : [
+      'login',
+      'status',
+    ],
+    env: accountEnvironment({ account }),
+  })
 
   const accounts = Object.entries(document.accounts ?? {})
   const accountChecks = accounts.map(async ([
@@ -436,14 +418,19 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
   ]) => {
     const folder = loginFolder({ account })
 
-    if (await authenticated({
+    if (account.provider === 'pi') {
+      return
+    }
+
+    if (!await authenticated({
+      name: account.provider,
       account,
-    }) === false) {
+    })) {
       return {
         name: `auth:${name}`,
         missing: `${name} needs its CLI or sign-in`,
         by: 'owner' as const,
-        fix: `${signIn({ harness: account.provider })} with ${folder}`,
+        fix: `${SIGN_IN[account.provider]} with ${folder}`,
       }
     }
   })
@@ -451,16 +438,16 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
     ? []
     : installed.map(async account => await loginStatus({ account }) !== 'signed-out')
 
-  const server = await readHomeServer()
-  const remoteCheck = async () => server
-    ? remoteIssues(await remoteState({ port: server.port }))
-    : []
+  const remoteCheck = async () => {
+    const server = await readHomeServer()
+
+    return server ? remoteIssues(await remoteState({ port: server.port })) : []
+  }
 
   const [
     results,
     defaultLogins,
     remoteItems,
-    runner,
   ] = await Promise.all([
     Promise.all([
       ...toolChecks,
@@ -469,7 +456,6 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
     ]),
     Promise.all(defaultChecks),
     remoteCheck(),
-    server && runnerSummary({ port: server.port }),
   ])
 
   for (const item of results) {
@@ -478,21 +464,21 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
     }
   }
 
-  if (defaultLogins.length && defaultLogins.every(status => status === false)) {
+  if (defaultLogins.length && !defaultLogins.includes(true)) {
     items.unshift({
       name: 'agent-login',
-      missing: 'The installed agents need sign-in',
+      missing: `${installed.map(({ provider }) => PROVIDERS[provider].name).join(' and ')} needs a sign-in`,
       by: 'owner',
-      fix: 'run `othrys agents` to see each agent and its sign-in action',
+      fix: installed.map(({ provider }) => SIGN_IN[provider]).join(', or '),
     })
   }
 
   if (!installed.length && !hasCommands) {
     items.unshift({
       name: 'agent-cli',
-      missing: 'No supported coding agent was found',
+      missing: 'No agent is installed',
       by: 'owner',
-      fix: 'run `othrys agents` to see the agents and their installation actions',
+      fix: `install one, such as ${AGENT_PROGRAMS.map(harness => PROVIDERS[harness].name).join(', ')}, and sign in to it`,
     })
   }
 
@@ -502,7 +488,6 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
     return {
       titanId,
       setup: 'complete',
-      runner,
     }
   }
 
@@ -510,7 +495,6 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
 
   return {
     titanId,
-    runner,
     missing: items,
     help: [`Titan runs setup commands directly; login rows need the owner’s credentials; see the ${SET_UP_SKILL} skill`],
   }

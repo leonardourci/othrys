@@ -1,5 +1,5 @@
+import { polisHook } from '#poleis/poleis.service.ts'
 import { claudeTools } from './claude-tools.ts'
-import { visibleText } from '#oracle/text.ts'
 import { SESSION_TITLE, type Note, type SourceNote } from '#tasks/model.ts'
 import type { FoundSettings, TranscriptRecord, TranscriptReader, TranscriptSource } from './provider.ts'
 import { blockText, foundSettings, injectedDigest, fastSetting, transcriptCall, transcriptString, transcriptText, transcriptTrace, trimmedString, writtenOnResume } from './transcript-content.ts'
@@ -13,7 +13,7 @@ import { randomUUID, type UUID } from 'node:crypto'
 import type { EffortLevel, Options, PermissionMode, SDKMessage, SDKRateLimitInfo, Settings, query } from '@anthropic-ai/claude-agent-sdk'
 import type { AgentSettings } from '#workers/model.ts'
 import { object, count, usageNumber, taskContext, textContent } from './transcript-usage.ts'
-import type { TranscriptUsageReader, HostedImage, HostedUsage, InputReceipt, ModelOption, Provider, ToolHook } from './provider.ts'
+import type { TranscriptUsageReader, HostedImage, HostedUsage, InputReceipt, ModelOption, Provider } from './provider.ts'
 import { nativeSession, type NativeSession } from './native-session.ts'
 import { imageBytes, ownerInputUuid } from './input.ts'
 import { compactCommand } from './compact-command.ts'
@@ -131,16 +131,17 @@ export const transcriptPath = ({
 function sdkOptions({
   settings,
   restricted,
-  toolHooks,
+  polis,
 }: {
   settings: AgentSettings
   restricted?: { enabledPlugins: Record<string, boolean> }
-  toolHooks?: ToolHook[]
+  polis?: string
 }): Partial<Options> {
   const sessionSettings: Settings = { autoCompactWindow: MAX_AUTO_COMPACT_WINDOW }
+  const otherPoleis = polisHook({ polis })
 
-  if (toolHooks?.length) {
-    sessionSettings.hooks = { PreToolUse: toolHooks }
+  if (otherPoleis.length) {
+    sessionSettings.hooks = { PreToolUse: otherPoleis }
   }
 
   if (restricted) {
@@ -220,7 +221,6 @@ export function claudeProvider({
 }): Provider {
   return {
     compact: true,
-    asksOthrys: true,
     async models({
       cwd,
       env,
@@ -289,7 +289,6 @@ export function claudeProvider({
       instructions,
       outputSchema,
       toolScope,
-      toolHooks,
       allow,
       main,
       spawned,
@@ -304,14 +303,6 @@ export function claudeProvider({
         session: id,
         folder: env.CLAUDE_CONFIG_DIR,
       })
-
-      if (main?.answers({ kind: 'context' })) {
-        await main.ask({
-          kind: 'context',
-          snapshot: true,
-        })
-      }
-
       let spawnProcess: Options['spawnClaudeCodeProcess']
 
       if (spawned) {
@@ -348,7 +339,6 @@ export function claudeProvider({
       let closed = false, interrupted = false, active = false
       let inputGeneration = 0
       const nativeInputs = new Map<string, string>()
-      const nativeContexts = new Map<string, string>()
       const sentUuids = new Set<string>()
       let transcriptUuids: Set<string> | undefined
       let publish: Parameters<NativeSession['run']>[0]['emit'] | undefined
@@ -370,6 +360,7 @@ export function claudeProvider({
           }
 
           let manualCompact = false
+          let unsentContext: string | undefined
 
           publish = emit
           const intake = watchIntake({ path })
@@ -390,14 +381,16 @@ export function claudeProvider({
                 transcriptUuids = await recordedUuids({ path })
               }
 
-              if (!compact && main?.answers({ kind: 'context' })) {
-                await main.ask({
-                  kind: 'context',
-                  snapshot: true,
-                })
-              }
+              const rendered = main?.answers({ kind: 'context' }) && !compact ? await main.ask({ kind: 'context' }) : undefined
+              const prefix = [
+                unsentContext,
+                rendered,
+              ].filter(Boolean).join('\n\n')
+              const message = prefix ? `${prefix}\n\n${text}` : text
 
               if (generation !== inputGeneration) {
+                // The rendering already counts as sent for the next digest, so the next input carries it.
+                unsentContext = prefix || undefined
                 emit({
                   event: {
                     type: 'input',
@@ -405,14 +398,13 @@ export function claudeProvider({
                       inputId: item.id,
                       phase: 'refused',
                       stopped: true,
-                      context: item.context,
                     },
                   },
                 })
                 continue
               }
 
-              const message = item.context ? `${item.context}\n\n${text}` : text
+              unsentContext = undefined
 
               const uuid = unsentUuid({
                 owner,
@@ -424,14 +416,6 @@ export function claudeProvider({
                 uuid,
                 item.id,
               )
-
-              if (item.context) {
-                nativeContexts.set(
-                  uuid,
-                  item.context,
-                )
-              }
-
               intake.expect({ uuid })
               emit({
                 event: {
@@ -560,7 +544,7 @@ export function claudeProvider({
               ...sdkOptions({
                 settings,
                 restricted,
-                toolHooks,
+                polis: env.OTHRYS_POLIS,
               }),
             },
           })
@@ -908,7 +892,6 @@ export function claudeProvider({
               ] of nativeInputs) {
                 if (inputIds.includes(input)) {
                   nativeInputs.delete(native)
-                  nativeContexts.delete(native)
                   takenAt.delete(input)
                   confirmedEarly.delete(input)
                 }
@@ -966,9 +949,7 @@ export function claudeProvider({
               const inputId = nativeInputs.get(uuid)
 
               if (inputId) {
-                const context = nativeContexts.get(uuid)
                 nativeInputs.delete(uuid)
-                nativeContexts.delete(uuid)
                 publish?.({
                   event: {
                     type: 'input',
@@ -976,7 +957,6 @@ export function claudeProvider({
                       inputId,
                       phase: 'refused',
                       stopped: true,
-                      context,
                     },
                   },
                 })
@@ -1592,9 +1572,7 @@ export const readClaudeTranscript: TranscriptReader = ({
     }
 
     if (attachment.type === 'queued_command') {
-      const prompt = textContent({ value: attachment.prompt })
-      parsed.digest = injectedDigest({ text: prompt })
-      parsed.folded = visibleText({ text: prompt })
+      parsed.folded = textContent({ value: attachment.prompt })
     }
   }
 

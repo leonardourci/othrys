@@ -13,7 +13,6 @@ import { type WakeKind } from '#titan/wake-reasons.ts'
 import { readSettings } from '#settings/store.ts'
 import { HELPER_MODELS, type HelperModels, type HelperSetting } from '#settings/model.ts'
 import { isManagedTask } from '#tasks/select.ts'
-import { supportsRoutineHelper } from '#agents/providers.ts'
 
 const NUDGES: WakeKind[] = [
   'turn ended',
@@ -82,10 +81,6 @@ function firstModel({
   effective: EffectiveDispatch
 }): AgentConfig | undefined {
   const ready = fittedModels({ list: helper }).flatMap(model => {
-    if (!supportsRoutineHelper({ harness: model.harness })) {
-      return []
-    }
-
     const chosen = model.account !== undefined && inPolis({
       limit: effective.polis,
       account: model.account,
@@ -98,7 +93,7 @@ function firstModel({
     return names.flatMap(name => {
       const account = effective.accounts[name]
       const present = account?.provider === model.harness
-        && existsSync(loginFolder({ account }))
+        && (model.harness === 'agent' || existsSync(loginFolder({ account })))
 
       return present ? [
         {
@@ -138,12 +133,8 @@ export function helperAgent({
     effective,
   })
 
-  if (helper === undefined) {
-    return undefined
-  }
-
-  if (helper !== 'auto' && !('models' in helper)) {
-    return supportsRoutineHelper({ harness: helper.harness }) ? helper : undefined
+  if (helper === undefined || helper !== 'auto' && !('models' in helper)) {
+    return helper
   }
 
   if (helper !== 'auto') {
@@ -158,10 +149,6 @@ export function helperAgent({
     state,
     dispatch: effective.dispatch,
   })
-
-  if (!supportsRoutineHelper({ harness })) {
-    return undefined
-  }
 
   return {
     harness,

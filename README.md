@@ -42,20 +42,18 @@ From October 21 to December 16, 2026, Othrys Titans merged 388 pull requests int
 
 ## Get started
 
-You need Git, Node 22.13 or newer, and an agent you are signed in to, such as [Claude Code](https://code.claude.com/docs/en/overview), [Codex](https://developers.openai.com/codex/cli/) or Pi. Paste this into a terminal on your Mac or Linux computer:
-
-```sh
-curl -fsSL https://github.com/leonardourci/othrys/releases/latest/download/install.sh | sh
-```
-
-It installs the latest stable release in your home folder, never asks for sudo, and starts Othrys. To read [the script](install.sh) first, clone the repository and run it yourself; this builds what is on main:
+You need Node 22.13 or newer and pnpm (`npm install -g pnpm`; it fetches the version this repository pins by itself). Install [Claude Code](https://code.claude.com/docs/en/overview), [Codex](https://developers.openai.com/codex/cli/) or both, and sign in with `claude auth login` or `codex login`. No database service is required.
 
 ```sh
 git clone --single-branch https://github.com/leonardourci/othrys.git
-othrys/install.sh
+cd othrys
+pnpm install
+pnpm run build
+pnpm add -g "$PWD"
+othrys serve
 ```
 
-Open the address it prints. Othrys starts again by itself when you log in; `othrys setup --remove` ends that. Your first Titan is already there. Press **Add project** on its board, then send your first message:
+Open the URL it prints and keep the server running. Your first Titan is already there. Press **Add project** on its board, then send your first message:
 
 > Look at this project and help me plan a small improvement.
 
@@ -63,11 +61,9 @@ Agree on a task with Titan, then ask it to start a worker. Follow the card's upd
 
 `othrys setup check` names whatever is still missing, each with the command that fixes it.
 
-The `othrys` command is in `~/.local/bin`. When your terminal does not find it, add that folder to your `PATH`.
+If pnpm's global bin directory is missing from PATH, run `pnpm setup`, reopen your terminal, and retry the global install. You can also run `./dist/cli/othrys.js` directly from the clone. When pnpm says that Othrys has `skills` awaiting approval, you can leave that: Othrys installs its own with `othrys setup skills`.
 
-There is also an [app for Mac and Linux](https://github.com/leonardourci/othrys/releases/latest) that brings its own Othrys. The first time you open it on a Mac, macOS says that it could not verify Othrys, because the app is not signed with Apple yet: press Done, then choose Open Anyway under System Settings → Privacy & Security.
-
-[Rust](https://rustup.rs) is optional. With it, a build from source also makes the small hook program that shows sessions you start outside Othrys.
+[Rust](https://rustup.rs) is optional. With it, the build also makes the small hook program that shows sessions you start outside Othrys.
 
 To use GitHub integration, install [GitHub CLI](https://cli.github.com/), then run `gh auth login`. Workers read failed checks and reviews with [gh-axi](https://github.com/kunchenguid/gh-axi), so install it too when they should fix those.
 

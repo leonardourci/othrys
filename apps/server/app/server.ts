@@ -44,7 +44,6 @@ import { hostRequest } from '#workers/hosting/host-request.ts'
 import { createHost, type QueryFn } from '#workers/hosting/host.ts'
 import type { SpawnCodex } from '#agents/codex.ts'
 import type { SpawnPi } from '#agents/pi.ts'
-import type { RunnerConnection } from '#runner/connection.ts'
 import { createServerWorkers } from '#workers/server-workers.ts'
 import { type TitanClient, type TitanSubscription, type MountedTitan } from '#connection/server-transport.ts'
 import { buildId } from '#connection/server-http.ts'
@@ -55,7 +54,6 @@ import { TitanError } from '#store/errors.ts'
 import { dropCopyLeases } from '#routine-helper/leases.ts'
 import { pageInterest, parsePage } from '#connection/page-cli.ts'
 import { pageStateCopies } from '#connection/page-state.ts'
-import { createReviewedCardsKeepingIdentity } from '#deslop/page-reviews.ts'
 
 export const RETRY_MS = 60_000
 export const UPGRADE_CHECK_MS = 24 * 60 * 60_000
@@ -67,7 +65,6 @@ export interface TitanMountOptions {
   query?: QueryFn
   spawnCodex?: SpawnCodex
   spawnPi?: SpawnPi
-  runner?(): Pick<RunnerConnection, 'open' | 'claim' | 'takeOver' | 'left'> | undefined
   wakeDelay?: number
   stallDelay?: number
   busyDelay?: number
@@ -106,7 +103,6 @@ export async function mountOwnedTitan({
     query,
     spawnCodex,
     spawnPi,
-    runner,
     wakeDelay,
     stallDelay,
     busyDelay,
@@ -440,7 +436,6 @@ export async function mountOwnedTitan({
       query,
       spawnCodex,
       spawnPi,
-      runner,
       wakeDelay,
       stallDelay,
       busyDelay,
@@ -775,11 +770,7 @@ export async function mountOwnedTitan({
 
       catalogIndex.close()
       fileIndex.close()
-      await waitForWork({
-        titanId,
-        work: { 'agent sessions': agents.close() },
-        deadline,
-      })
+      agents.close()
       await spend.close()
 
       await releaseHold()
@@ -927,8 +918,7 @@ export async function mountOwnedTitan({
     kick()
     touchLatest({ ids: Object.keys(state.cards) })
 
-    const reviewedCards = createReviewedCardsKeepingIdentity({ titanId })
-    const pageCopy = pageStateCopies({ state: () => reviewedCards({ state }) })
+    const pageCopy = pageStateCopies({ state: () => state })
 
     return {
       url,
@@ -965,7 +955,7 @@ export async function mountOwnedTitan({
         if (permanent) {
           permanentClose = (async () => {
             try {
-              await agents.close()
+              agents.close()
               await agents.stopTools()
             } finally {
               if (!closed()) {

@@ -1345,7 +1345,6 @@ export function TitanView({
                         storageIdentity={titan.storageTitan}
                         projectRequest={projectRequest}
                         projectRequested={chatActions.projectRequested}
-                        hasProject={edits.titans.some(({ projects }) => projects.length > 0)}
                         state={state}
                         liveThread={titanThread}
                         action={actions[TITAN_CARD]}

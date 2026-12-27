@@ -1,3 +1,4 @@
+import { DesktopSetup } from '#web-shell/setup.tsx'
 import { DocumentWindow } from '#web-memory/document-window.tsx'
 import { UsageWindow } from '#web-accounts/usage-window.tsx'
 import { openTaskFamily } from '#web-tasks/task-view.ts'
@@ -57,6 +58,10 @@ const WorkspaceInstance = memo(function WorkspaceInstance({
 })
 
 export function App() {
+  const [
+    setup,
+    setSetup,
+  ] = useState(() => new URLSearchParams(location.search).has('setup'))
   const duration = useMotionDuration()
   const titan = useTitan()
   const workspaceConnection = useMemo(
@@ -834,6 +839,21 @@ export function App() {
         connected={titan.connected}
         notify={rootNotify}
       />
+      {setup && (
+        <DesktopSetup
+          command={titan.command}
+          close={() => {
+            setSetup(false)
+            const url = new URL(location.href)
+            url.searchParams.delete('setup')
+            history.replaceState(
+              history.state,
+              '',
+              url,
+            )
+          }}
+        />
+      )}
     </MotionConfig>
   )
 }

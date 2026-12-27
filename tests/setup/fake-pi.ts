@@ -4,9 +4,7 @@ import { EventEmitter } from 'node:events'
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
-import { fileURLToPath } from 'node:url'
 import type { SpawnPi } from '#agents/pi.ts'
-import restoreContext, { PI_CONTEXT_EXTENSION, type PiContextHandlers } from '#agents/pi-context.ts'
 import type { AgentSession } from './agents.ts'
 
 type Record_ = Record<string, unknown>
@@ -47,10 +45,6 @@ const flag = ({
 export function fakePi() {
   const sessions: AgentSession[] = []
   const releases = new Map<string, () => void>()
-  const compactions: {
-    session: string
-    instructions?: string
-  }[] = []
 
   const spawnPi: SpawnPi = ({
     cwd,
@@ -96,14 +90,6 @@ export function fakePi() {
       args,
       name: '--thinking',
     }) ?? (typeof previousEffort?.thinkingLevel === 'string' ? previousEffort.thinkingLevel : 'medium')
-    let contextTokens = 15
-    const contexts: string[] = []
-    const extensionHooks = new Map<keyof PiContextHandlers, unknown>()
-    let projected = false
-    let contextAnswer: {
-      id: string
-      answer: PromiseWithResolvers<string | undefined>
-    } | undefined
     const session: AgentSession = {
       id,
       provider: 'pi',
@@ -111,7 +97,6 @@ export function fakePi() {
       cwd,
       env,
       received: [],
-      contexts,
       uuids: [],
       answered: 0,
       closed: false,
@@ -153,7 +138,7 @@ export function fakePi() {
       .at(-1)!).id : null
 
     const append = ({ entry }: { entry: Record_ }) => {
-      if (!persistent || exited) {
+      if (!persistent) {
         return
       }
 
@@ -194,8 +179,6 @@ export function fakePi() {
             exited = true
             session.closed = true
             held?.()
-            contextAnswer?.answer.resolve(undefined)
-            contextAnswer = undefined
             stdout.end()
             setImmediate(() => child.emit(
               'exit',
@@ -208,19 +191,6 @@ export function fakePi() {
         },
       },
     )
-
-    session.die = async () => {
-      if (exited) {
-        return
-      }
-
-      const ended = new Promise<void>(resolve => child.once(
-        'exit',
-        () => resolve(),
-      ))
-      child.kill()
-      await ended
-    }
 
     const send = ({ record }: { record: Record_ }) => {
       if (!exited) {
@@ -246,44 +216,7 @@ export function fakePi() {
       },
     })
 
-    if (flag({
-      args,
-      name: '--extension',
-    }) === fileURLToPath(PI_CONTEXT_EXTENSION)) {
-      restoreContext({
-        on: extensionHooks.set.bind(extensionHooks),
-        // eslint-disable-next-line othrys/object-params -- Pi owns native entry persistence.
-        appendEntry: (
-          customType,
-          data,
-        ) => {
-          append({
-            entry: {
-              type: 'custom',
-              customType,
-              data,
-            },
-          })
-          contexts.push(data.text)
-          projected = true
-        },
-      })
-      const start = extensionHooks.get('session_start') as PiContextHandlers['session_start'] | undefined
-      start?.(
-        {},
-        {
-          sessionManager: {
-            getBranch: () => history.map(entry => ({
-              ...entry,
-              type: String(entry.type),
-            })),
-          },
-        },
-      )
-    }
-
     const run = async ({ text }: { text: string }) => {
-      contextTokens = 15
       const user = {
         role: 'user',
         content: text,
@@ -291,51 +224,6 @@ export function fakePi() {
       }
       remember({ message: user })
       send({ record: { type: 'agent_start' } })
-
-      if (text.includes('[auto-compact]')) {
-        await compact({
-          command: {},
-          reason: 'threshold',
-        })
-      }
-
-      if (exited) {
-        return
-      }
-
-      const entries = persistent ? readFileSync(
-        file,
-        'utf8',
-      ).trim()
-        .split('\n')
-        .map(line => JSON.parse(line) as Record_) : []
-      const messages: Parameters<PiContextHandlers['context']>[0]['messages'] = entries
-        .slice(entries.findLastIndex(entry => entry.type === 'compaction') + 1)
-        .flatMap(entry => {
-          if (entry.type === 'message' && entry.message && typeof entry.message === 'object') {
-            return [entry.message as Parameters<PiContextHandlers['context']>[0]['messages'][number]]
-          }
-
-          return []
-        })
-
-      if (!messages.some(message => message.role === 'user' && message.timestamp === user.timestamp
-        && message.content === user.content)) {
-        messages.unshift(user)
-      }
-
-      const context = extensionHooks.get('context') as PiContextHandlers['context'] | undefined
-      const restored = context?.({ messages })
-
-      if (!projected && restored) {
-        for (const message of restored.messages) {
-          if (message.role === 'custom' && message.customType === 'othrys-context' && typeof message.content === 'string') {
-            contexts.push(message.content)
-            projected = true
-          }
-        }
-      }
-
       send({
         record: {
           type: 'message_end',
@@ -440,10 +328,6 @@ export function fakePi() {
         })
       }
 
-      if (exited) {
-        return
-      }
-
       const history = persistent ? readFileSync(
         file,
         'utf8',
@@ -469,8 +353,9 @@ export function fakePi() {
         ].some(value => typeof value !== 'number')
       })
       const error = malformed ? "Cannot read properties of undefined (reading 'totalTokens')"
-        : text.includes('[expired-openai]') ? 'OAuth refresh failed for openai: OpenAI OAuth token request failed (400): { "error": "invalid_grant" }'
-          : text.includes('[fail]') ? 'Synthetic Pi provider failure' : undefined
+        : text.includes('[expired-anthropic]') ? 'OAuth refresh failed for anthropic: { "error": "invalid_grant" }'
+          : text.includes('[expired-openai]') ? 'OAuth refresh failed for openai: OpenAI OAuth token request failed (400): { "error": "invalid_grant" }'
+            : text.includes('[fail]') ? 'Synthetic Pi provider failure' : undefined
       const reply = aborted || error ? '' : `Pi: done ${session.answered + 1}`
       const assistant = {
         role: 'assistant',
@@ -522,7 +407,6 @@ export function fakePi() {
         },
       })
       remember({ message: assistant })
-
       session.answered++
       send({
         record: {
@@ -530,144 +414,6 @@ export function fakePi() {
           aborted,
         },
       })
-    }
-
-    const compact = async ({
-      command,
-      reason = 'manual',
-    }: {
-      command: Record_
-      reason?: 'manual' | 'threshold'
-    }) => {
-      projected = false
-      const instructions = typeof command.customInstructions === 'string' ? command.customInstructions : undefined
-
-      if (reason === 'manual') {
-        compactions.push({
-          session: id,
-          instructions,
-        })
-      }
-
-      send({
-        record: {
-          type: 'compaction_start',
-          reason,
-        },
-      })
-      let aborted = false
-
-      if (instructions?.includes('[hold]')) {
-        await new Promise<void>(resolve => {
-          held = () => {
-            aborted = true
-            resolve()
-          }
-
-          releases.set(
-            id,
-            resolve,
-          )
-        })
-        held = undefined
-        releases.delete(id)
-      }
-
-      let error: string | undefined
-
-      if (aborted) {
-        error = 'Compaction aborted'
-      } else if (parentId === null || instructions?.includes('[fail]')) {
-        error = 'Nothing to compact (session too small)'
-      }
-
-      if (error) {
-        send({
-          record: {
-            type: 'compaction_end',
-            reason,
-            aborted,
-            willRetry: false,
-            ...aborted ? {} : { errorMessage: `Compaction failed: ${error}` },
-          },
-        })
-        send({
-          record: {
-            id: command.id,
-            type: 'response',
-            command: 'compact',
-            success: false,
-            error,
-          },
-        })
-
-        return
-      }
-
-      const result = {
-        summary: 'Synthetic Pi memory retained',
-        firstKeptEntryId: parentId,
-        tokensBefore: 15,
-      }
-      contextTokens = 5
-      append({
-        entry: {
-          type: 'compaction',
-          ...result,
-        },
-      })
-
-      const restore = extensionHooks.get('session_compact') as PiContextHandlers['session_compact'] | undefined
-      await restore?.(
-        {},
-        {
-          ui: {
-          // eslint-disable-next-line othrys/object-params -- Pi owns its RPC UI input signature.
-            input: async (
-              title,
-              placeholder,
-              options,
-            ) => {
-              const request = randomUUID()
-              const answer = Promise.withResolvers<string | undefined>()
-              contextAnswer = {
-                id: request,
-                answer,
-              }
-              send({
-                record: {
-                  type: 'extension_ui_request',
-                  id: request,
-                  method: 'input',
-                  title,
-                  placeholder,
-                  timeout: options.timeout,
-                },
-              })
-
-              return answer.promise
-            },
-          },
-        },
-      )
-
-      send({
-        record: {
-          type: 'compaction_end',
-          reason,
-          result,
-          aborted: false,
-          willRetry: false,
-        },
-      })
-
-      if (reason === 'manual') {
-        answer({
-          id: command.id,
-          command: 'compact',
-          data: result,
-        })
-      }
     }
 
     let buffered = ''
@@ -687,10 +433,7 @@ export function fakePi() {
           newline = buffered.indexOf('\n')
           const type = String(command.type)
 
-          if (type === 'extension_ui_response' && contextAnswer && command.id === contextAnswer.id) {
-            contextAnswer.answer.resolve(typeof command.value === 'string' ? command.value : undefined)
-            contextAnswer = undefined
-          } else if (type === 'get_state') {
+          if (type === 'get_state') {
             answer({
               id: command.id,
               command: type,
@@ -730,7 +473,7 @@ export function fakePi() {
                   0,
                 ),
                 contextUsage: {
-                  tokens: contextTokens,
+                  tokens: 15,
                   contextWindow: 200000,
                 },
               },
@@ -759,8 +502,6 @@ export function fakePi() {
                 ],
               },
             })
-          } else if (type === 'compact') {
-            void compact({ command })
           } else if (type === 'prompt' && String(command.message).includes('[refuse]')) {
             send({
               record: {
@@ -791,7 +532,6 @@ export function fakePi() {
               })
             }
           } else if (type === 'abort') {
-            session.interrupts = (session.interrupts ?? 0) + 1
             held?.()
             answer({
               id: command.id,
@@ -854,18 +594,9 @@ export function fakePi() {
 
   return {
     sessions,
-    compactions,
     spawnPi,
     release({ session }: { session: string }) {
-      const release = releases.get(session)
-
-      if (!release) {
-        return false
-      }
-
-      release()
-
-      return true
+      releases.get(session)?.()
     },
   }
 }

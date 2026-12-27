@@ -1,7 +1,7 @@
 {
   "license": "Apache-2.0",
   "name": "othrys",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "private": true,
   "description": "Every agent and its work in Othrys",
   "type": "module",
@@ -49,7 +49,6 @@
     "settings-schema": "node --conditions=source scripts/settings-schema/write.ts",
     "lint:css": "biome lint . --error-on-warnings",
     "shell:check-deb": "node scripts/desktop/check-deb.ts",
-    "shell:check-server": "node scripts/desktop/check-server.ts",
     "shell:desktop": "node --conditions=source scripts/desktop/build-desktop.ts",
     "shell:android": "node --conditions=source scripts/mobile/build-android.ts",
     "shell:refresh": "node scripts/desktop/refresh-desktop.ts",
@@ -58,11 +57,9 @@
     "voice:test": "cargo test --locked --manifest-path apps/voice-server/Cargo.toml"
   },
   "dependencies": {
-    "@agentclientprotocol/sdk": "2.16.1",
     "@anthropic-ai/claude-agent-sdk": "0.3.285",
     "ws": "^8.22.0",
-    "yaml": "^2.9.1",
-    "zod": "^4.6.7"
+    "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.6",
@@ -81,7 +78,7 @@
     "@types/react-dom": "^19.3.0",
     "@types/ws": "^8.18.2",
     "@vitejs/plugin-react": "^6.1.2",
-    "deslop": "https://github.com/leonardourci/deslop/releases/download/v0.7.4/deslop.tgz",
+    "deslop": "https://github.com/leonardourci/deslop/releases/download/v0.7.2/deslop.tgz",
     "electron": "45.6.1",
     "eslint": "^10.12.0",
     "eslint-plugin-better-tailwindcss": "4.11.0",

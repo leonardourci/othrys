@@ -9,11 +9,12 @@ import { titanConfig } from '#titan/config.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { memoryPath, titanMemoryFiles } from './files.ts'
-import { MEMORY_CONTEXT_TOKENS, MEMORY_BYTES_PER_TOKEN } from './context.ts'
 
 const CHECK_INTERVAL_MS = 86_400_000
+const STARTUP_BUDGET_TOKENS = 7500
 const MEMORY_GROWTH_TOKENS = 250
 const INSTRUCTION_GROWTH_BYTES = 2048
+const BYTES_PER_TOKEN = 3
 
 interface GrowthRecord {
   evaluatedAt?: string
@@ -26,7 +27,7 @@ interface Surface {
   memory: boolean
 }
 
-const estimatedTokens = ({ bytes }: { bytes: number }) => Math.ceil(bytes / MEMORY_BYTES_PER_TOKEN)
+const estimatedTokens = ({ bytes }: { bytes: number }) => Math.ceil(bytes / BYTES_PER_TOKEN)
 
 const recordPath = ({ titanId }: { titanId: string }) => join(
   titanDir({ titanId }),
@@ -168,8 +169,8 @@ function summarizeStartupMemory({
 
   return {
     tokens,
-    budget: MEMORY_CONTEXT_TOKENS,
-    overBudget: tokens > MEMORY_CONTEXT_TOKENS,
+    budget: STARTUP_BUDGET_TOKENS,
+    overBudget: tokens > STARTUP_BUDGET_TOKENS,
     files,
   }
 }

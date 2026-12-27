@@ -1,21 +1,19 @@
 import { waitingOnOwner, waitClockText } from '#tasks/worker-wait.ts'
 import type { ContextNote } from './context-notes.ts'
-import { reportText } from './wake-items.ts'
 import { taskDone } from '#tasks/select.ts'
 import { recordContext } from './file-context.ts'
 import { WAKE_TURN } from './wake-ids.ts'
 import { sessionFields } from '#workers/session-facts.ts'
 import type { TitanState } from '#store/model.ts'
 import { isCommand, queuedTitanMessages } from '#messages/queue/state.ts'
-import { heldByCompaction, missingFromTitan, receivedTexts } from '#messages/received.ts'
-import { writtenDown } from '#workers/lost-input.ts'
 import { QUIET_REPLY, reportActor, titanDelivery } from './titan.ts'
 import { ownerActor } from './actors.ts'
 import { taskMention } from '#chat/mentions.ts'
 import type { AgentRef } from '#workers/model.ts'
 import { readChanges, scanChanges } from '#store/event-log.ts'
 import { TITAN_CARD } from './identity.ts'
-import { maxResumes, resumesInARow, type CutCause } from '#workers/host.ts'
+import { MAX_RESUMES, resumesInARow, type CutCause } from '#workers/host.ts'
+import { missingFromTitan } from '#messages/received.ts'
 import { sessionId } from '#workers/session-attachments.ts'
 import type { TitanChatQueue } from '#messages/chat-queue.ts'
 
@@ -39,19 +37,20 @@ export const REPLY_RULES = [
   'Respond to worker messages already settled by standing preferences. On the second or plainly recurring snag, add it to the project’s memory file and tell the owner in one sentence.',
 ].join('\n')
 
-export const withoutClosingTags = ({ text }: { text: string }) => text.replace(
-  /<\/othrys-(wake|context)/gi,
-  '<\\/othrys-$1',
+// A worker's words cannot close the wake, or what follows them would reach Titan outside it.
+export const sealed = ({ text }: { text: string }) => text.replace(
+  /<\/othrys-wake/gi,
+  '<\\/othrys-wake',
 )
 
 export function ownerWaitingText({ state }: { state: TitanState }): string {
   const waiting = Object.values(state.cards).filter(card => !taskDone({ card })
-    && (card.needsYou || waitingOnOwner({card})))
+    && waitingOnOwner({card}))
 
   return waiting.length ? `Waiting on the owner (${waiting.length}):\n${waiting.slice(
     0,
     20,
-  ).map(card => `- ${card.id}: ${withoutClosingTags({
+  ).map(card => `- ${card.id}: ${sealed({
     text: (card.needsYou?.text ?? card.workerLog?.latest?.text ?? '').slice(
       0,
       180,
@@ -113,7 +112,7 @@ export function recapText({
       title: card.title,
     })}` : ''
 
-    return `- ${message.at}${task}:\n${withoutClosingTags({ text: message.text })}`
+    return `- ${message.at}${task}:\n${sealed({ text: message.text })}`
   })
 
   const reports = sent.filter(message => reportActor({ actor: message.actor })).length
@@ -141,24 +140,6 @@ export function recapText({
   }
 }
 
-const CUTS: Record<CutCause, {
-  cut: string
-  tell: string
-}> = {
-  restart: {
-    cut: 'An Othrys server restart',
-    tell: 'tell the owner in one line that the restart cut your reply',
-  },
-  outside: {
-    cut: 'Something outside Othrys',
-    tell: 'do not repeat the notice the owner already has about it. If a command of yours caused the stop, do not run it again',
-  },
-  runner: {
-    cut: 'A stop of the runner, the process that runs your session,',
-    tell: 'tell the owner in one line that it cut your reply. If a command of yours caused the stop, do not run it again',
-  },
-}
-
 export function findTitanTurnToResume({
   titanId,
   state,
@@ -173,7 +154,6 @@ export function findTitanTurnToResume({
   resumeAttemptId: string
   resumeMessage: string
   carried: string[]
-  messagesInResume: string[]
 } | undefined {
   const session = state.sessions?.[sessionId({ agent })]
   const lastFinishedSeq = session?.turnFinishedSeq ?? 0
@@ -209,7 +189,7 @@ export function findTitanTurnToResume({
     })[0],
   }) : 0)
 
-  if (!cutTitanTurn || resumes >= maxResumes({ cause })) {
+  if (!cutTitanTurn || resumes >= MAX_RESUMES) {
     return undefined
   }
 
@@ -282,22 +262,6 @@ export function findTitanTurnToResume({
     ...written,
   ].filter(id => !notForThisTurn.has(id))
 
-  const held = heldByCompaction({ state })
-  const unconfirmed = (state.titanMessages ?? []).filter(message => message.awaitsReceipt
-    && !message.received && !message.failure && !held.has(message.id) && !isCommand({ message })
-    && unansweredMessages.includes(message.id))
-  const taken = writtenDown({
-    agent,
-    sent: unconfirmed,
-    confirmed: receivedTexts({ messages: state.titanMessages }),
-  })
-  const neverTaken = unconfirmed.filter(({ id }) => taken && !taken.has(id))
-  const toHandOver = [
-    ...neverTaken,
-    ...handed,
-  ]
-  const toRead = unansweredMessages.filter(id => !neverTaken.some(message => message.id === id))
-
   const wakeThroughSeq = WAKE_TURN.exec(cutTitanTurn.id)?.[1]
   const isStallCheck = /^(stall|wait|unconfirmed):/.test(cutTitanTurn.id)
   const unfinishedWork: string[] = []
@@ -318,22 +282,24 @@ export function findTitanTurnToResume({
 
   const interruptedWork = unfinishedWork.join(' and ') || 'a turn'
   const ownerReads = [
-    ...toRead.map(id => `Read owner message ${JSON.stringify(id)} in titan.log in full.`),
-    ...toHandOver.map(message => `Owner message:\n${withoutClosingTags({ text: titanDelivery({ message }) })}`),
+    ...unansweredMessages.map(id => `Read owner message ${JSON.stringify(id)} in titan.log in full.`),
+    ...handed.map(message => `Owner message:\n${sealed({ text: titanDelivery({ message }) })}`),
   ]
 
   const {
     cut,
     tell,
-  } = CUTS[cause]
+  } = cause === 'restart' ? {
+    cut: 'An Othrys server restart',
+    tell: 'tell the owner in one line that the restart cut your reply',
+  } : {
+    cut: 'Something outside Othrys',
+    tell: 'do not repeat the notice the owner already has about it. If a command of yours caused the stop, do not run it again',
+  }
 
   return {
     resumeAttemptId,
-    carried: toHandOver.map(message => message.id),
-    messagesInResume: [
-      ...unansweredMessages,
-      ...handed.map(message => message.id),
-    ],
+    carried: handed.map(message => message.id),
     resumeMessage: `<othrys-wake>${cut} cut your last turn before you answered ${interruptedWork}. ${recordContext({ titanId })} Answer what is still open and ${tell}.\n${[...ownerReads].join('\n')}\n${ownerWaitingText({ state })}\n${REPLY_RULES}</othrys-wake>`,
   }
 }
@@ -348,7 +314,7 @@ export function currentWakeText({
   notes?: ContextNote[]
 }): string {
   const items = notes ?? []
-  const details = items.map(note => `record ${JSON.stringify(note.id)}: ${withoutClosingTags({text:reportText({note})})}`)
+  const details = items.map(note => `record ${JSON.stringify(note.id)}: ${sealed({text:note.text})}`)
   const clocks = [...new Set(items.flatMap(note => note.task ?? []))].map(task =>
     `${task}: ${waitClockText({
       line:state.cards[task]?.workerLog?.latest,

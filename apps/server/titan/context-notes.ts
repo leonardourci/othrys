@@ -5,7 +5,7 @@ import { activeHelperBatches, needsMain } from '#routine-helper/state.ts'
 import { TITAN_CARD } from './identity.ts'
 import { taskMention } from '#chat/mentions.ts'
 import type { WakeReason } from './wake-reasons.ts'
-import { heardAndPassed, normalizeWakeItems, reportText, upsertWakeItem, wakeItemDue } from './wake-items.ts'
+import { normalizeWakeItems, upsertWakeItem, wakeItemDue } from './wake-items.ts'
 
 const CONTEXT_NOTE_LIMIT = 20
 const CONTEXT_TURN_LINES = 8
@@ -42,7 +42,6 @@ export interface ContextNote {
   mainOnly?: boolean
   presented?: boolean
   shown?: boolean
-  newerLine?: string
 }
 
 export const isUpdate = ({ note }: { note: ContextNote }) => note.report === true && !note.handled
@@ -133,7 +132,7 @@ export function applyContextNotes({
         )
       }
 
-      return !heardAndPassed({ note })
+      return true
     })
     state.titanHandledSeq = Math.max(
       state.titanHandledSeq ?? 0,
@@ -264,8 +263,6 @@ export function applyContextNotes({
       }
     }
 
-    state.contextNotes = state.contextNotes?.filter(note => !heardAndPassed({ note }))
-
     for (const outcome of event.data.outcomes) {
       const forTitan = needsMain({outcome})
 
@@ -347,9 +344,8 @@ function noteLine({
     return `- ${line({ text: escaped({ text: note.text }) })}`
   }
 
-  const text = reportText({ note })
   const briefText = line({
-    text,
+    text: note.text,
     limit: BRIEF_UPDATE_CHARS,
   })
 
@@ -380,7 +376,7 @@ function noteLine({
   const from = note.from ? ` (from ${note.from})` : ''
   const source = note.source && note.source !== note.id ? `; latest record ${JSON.stringify(note.source)}` : ''
 
-  return `${record} ${note.task ?? 'no task'} [${status}]: ${escaped({ text })}${from}${source}`
+  return `${record} ${note.task ?? 'no task'} [${status}]: ${escaped({ text: note.text })}${from}${source}`
 }
 
 export interface TurnNotes {
@@ -535,7 +531,7 @@ export function contextNoteBlock({
   }
 
   const onOneLine = updates.filter(note => !inFull.has(note.id))
-  const cutToOneLine = onOneLine.some(note => reportText({ note }).length > BRIEF_UPDATE_CHARS)
+  const cutToOneLine = onOneLine.some(note => note.text.length > BRIEF_UPDATE_CHARS)
   const savedCut = updates.some(note => note.text.split('\n').some(part => part.endsWith('…')))
 
   if (cutToOneLine || savedCut) {

@@ -1,6 +1,5 @@
 import type { SourceNote } from '#tasks/model.ts'
 import type { ChildProcess } from 'node:child_process'
-import type { EventEmitter } from 'node:events'
 import type { Stats } from 'node:fs'
 import type { HelperUsageTotal } from '#routine-helper/state.ts'
 import type { AgentRef, AgentSettings } from '#workers/model.ts'
@@ -118,8 +117,6 @@ export type HostedInput = {
   text: string
   images: HostedImage[]
   ownerMessageId?: string
-  context?: string
-  note?: unknown
 }
 export type InputReceipt = {
   inputId: string
@@ -130,7 +127,6 @@ export type InputReceipt = {
   // When the harness took the input, by its own record; without it, the receipt's arrival is that moment.
   at?: string
   stopped?: true
-  context?: string
 }
 export type NativeWork = {
   runningTurns: string[]
@@ -180,12 +176,6 @@ export type HostedFact = {
   type: 'ended'
   reason: 'closed' | 'failed'
   error?: string
-} | {
-  type: 'given'
-  input: string
-  note?: unknown
-} | {
-  type: 'caught-up'
 }
 // carried: the message the agent took last, mid-turn, opens its next turn instead of joining this one.
 export type HostedEvent = 'working' | 'finished' | 'carried' | HostedText | {
@@ -200,30 +190,8 @@ export interface ProcessEnd {
   signal: NodeJS.Signals | null
 }
 
-export interface ToolHook {
-  matcher: string
-  hooks: {
-    type: 'command'
-    command: string
-    args: string[]
-    timeout: number
-    if?: string
-  }[]
-}
-
-export interface CommandAgent {
-  label: string
-  command: string[]
-  models: string[]
-  transport?: 'acp'
-}
-
-export interface AgentProcess extends Pick<ChildProcess, 'pid' | 'exitCode' | 'signalCode'>, Pick<EventEmitter, 'once'> {}
-
 export interface HostedSession {
   toolsRevision?: string
-  outlivesOthrys?: true
-  outdated?: boolean
   // How the agent's process ends, once its output or the process ended without Othrys asking.
   processEnd?(): Promise<ProcessEnd> | undefined
   id: string
@@ -236,6 +204,8 @@ export interface HostedSession {
     // Runs before bounded viewer queues. A failure reason stops the session.
     observe?({ event }: { event: HostedEvent }): string | void
   }): AsyncIterable<HostedEvent>
+  // Returning from an attachment only removes that reader; close owns shutdown.
+  attach(): AsyncIterable<HostedEvent>
   snapshot(): {
     work: NativeWork
     outcome?: TurnOutcome
@@ -249,7 +219,6 @@ export interface HostedSession {
   }): Promise<void>
   // Ends the running turn early; the session stays open for the next message.
   interrupt({ cancelQueued }: { cancelQueued: boolean }): Promise<void>
-  saved?({ turn }: { turn: string }): void
   commands?(): Promise<{
     name: string
     description: string
@@ -322,9 +291,8 @@ export async function titanFastReaches({
   })
 }
 
-export interface Provider<Child extends AgentProcess = ChildProcess> {
+export interface Provider {
   compact?: true
-  asksOthrys?: true | (({ env }: { env: NodeJS.ProcessEnv }) => boolean)
   oneProcess?: true
   // KEEP: The provider catalog is independent of folder settings.
   models({
@@ -354,8 +322,6 @@ export interface Provider<Child extends AgentProcess = ChildProcess> {
     outputSchema,
     capabilities,
     toolScope,
-    toolHooks,
-    commandAgent,
     allow,
     main,
     spawned,
@@ -365,8 +331,6 @@ export interface Provider<Child extends AgentProcess = ChildProcess> {
     outputSchema?: Record<string, unknown>
     capabilities?: string[]
     toolScope?: 'routine' | 'titan'
-    toolHooks?: ToolHook[]
-    commandAgent?: CommandAgent
     main?: MainAnswers
     // Commands the session runs without asking, such as Othrys's own CLI for Titan.
     allow?: string[]
@@ -376,20 +340,8 @@ export interface Provider<Child extends AgentProcess = ChildProcess> {
     env: NodeJS.ProcessEnv
     signal: AbortSignal
     // Each agent process the session starts, so the server can stop one an earlier server left behind.
-    spawned?({ child }: { child: Child }): void | Promise<void>
+    spawned?({ child }: { child: ChildProcess }): void | Promise<void>
   }): Promise<HostedSession>
-}
-
-export function providerAsksOthrys({
-  provider,
-  env,
-}: {
-  provider: Provider
-  env: NodeJS.ProcessEnv
-}): boolean {
-  return typeof provider.asksOthrys === 'function'
-    ? provider.asksOthrys({ env })
-    : provider.asksOthrys === true
 }
 
 export interface TranscriptMessage {

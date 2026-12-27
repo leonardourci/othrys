@@ -179,11 +179,6 @@ jobs:
           codesign --verify --deep --strict "$RUNNER_TEMP/download/Othrys.app"
           codesign --display --requirements - "$RUNNER_TEMP/download/Othrys.app" | grep -F 'designated => identifier "app.othrys.desktop"'
           test -x "$RUNNER_TEMP/download/Othrys.app/Contents/Resources/app/server/dist/hook-program/darwin-$ARCHITECTURE/othrys-hook"
-      - name: Start the server of the app inside the download
-        timeout-minutes: 5
-        env:
-          CONTENTS: ${{ runner.temp }}/download/Othrys.app/Contents
-        run: pnpm shell:check-server "$CONTENTS/MacOS/Othrys" "$CONTENTS/Resources/app/server"
       - uses: actions/upload-artifact@v4
         with:
           name: mac-${{ matrix.architecture }}
@@ -242,13 +237,6 @@ jobs:
           ARCHITECTURE: ${{ matrix.architecture }}
           OTHRYS_DESKTOP_VERSION: ${{ needs.check.outputs.version }}
         run: pnpm shell:desktop "$ARCHITECTURE"
-      - name: Install the package and start the server of its app
-        timeout-minutes: 5
-        env:
-          ARCHITECTURE: ${{ matrix.architecture }}
-        run: |
-          sudo apt-get install -y "./apps/desktop/build/Othrys-linux-$ARCHITECTURE.deb"
-          pnpm shell:check-server /opt/othrys/Othrys /opt/othrys/resources/app/server
       - uses: actions/upload-artifact@v4
         with:
           name: linux-${{ matrix.architecture }}

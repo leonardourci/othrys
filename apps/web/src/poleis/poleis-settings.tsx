@@ -12,18 +12,14 @@ import { NewMenu, type CreateTitan } from '#web-app/new-menu.tsx'
 import { polisGroups } from './polis-bar.tsx'
 import { lookCommand, polisTone } from './polis-looks.tsx'
 import { titanTitle } from '#web-app/view.ts'
-import { useDeslopOverview } from '#web-deslop/deslop-overview.ts'
-import { DeslopStatus } from '#web-deslop/project-deslop.tsx'
 import { MemoryDialog, type OpenMemory } from '#web-memory/memory-dialog.tsx'
 import { RepositoryOwnership } from '#web-projects/ownership.tsx'
-import { ProjectDialog } from '#web-projects/project-dialog.tsx'
 import { RemoveTitanDialog } from '#web-settings/remove-titan-dialog.tsx'
 import { usePageProjects } from '#web-settings/shared-settings.ts'
 import type { Save } from '#web-settings/titan-settings.tsx'
 import { useCachedList } from '#web-shared/cached-list.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { ChipButton, ChipList } from '#web-shared/ui/chip.tsx'
-import { Button } from '#web-shared/ui/controls.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { polisIconId } from '#web-shared/ui/icons/identity.ts'
 import { Place } from '#web-shared/ui/suggestion-picker.tsx'
@@ -67,9 +63,6 @@ type Opened = {
 } | {
   kind: 'looks'
   polis: string
-} | {
-  kind: 'project'
-  name: string
 } | {
   kind: 'memory'
   memory: OpenMemory
@@ -268,16 +261,6 @@ export function PoleisSettings({
   const registered = Object.keys(effective?.accounts ?? {})
   const accountLabel = ({ name }: { name: string }) => accountLabels[name] ?? name
   const close = () => setOpened(undefined)
-  const {
-    overview: deslop,
-    change: changeDeslop,
-  } = useDeslopOverview({
-    command,
-    notify,
-    connected,
-  })
-  const deslopIn = ({ name }: { name: string }) =>
-    deslop?.projects.find(project => project.name === name)
 
   const changePolis = async ({
     name,
@@ -446,23 +429,6 @@ export function PoleisSettings({
       )
     }
 
-    if (opened?.kind === 'project') {
-      const project = deslopIn(opened)
-
-      return project ? (
-        <ProjectDialog
-          project={project}
-          command={command}
-          commandFor={commandFor}
-          changeDeslop={changeDeslop}
-          openCard={openCard}
-          notify={notify}
-          connected={connected}
-          close={close}
-        />
-      ) : null
-    }
-
     const titan = titans.find(({ id }) => id === opened?.id)
 
     if (!opened || !titan) {
@@ -551,28 +517,11 @@ export function PoleisSettings({
           {shownProjects.map(([
             name,
             { folder },
-          ]) => {
-            const project = deslopIn({ name })
-
-            return (
-              <PolisRow key={name} label={<b className="min-w-0 wrap-anywhere text-ink">{name}</b>}>
-                {folder && <Place path={folder} />}
-                {project && (
-                  <Button
-                    className="ml-auto shrink-0"
-                    aria-label={`Open ${name}`}
-                    onClick={() => setOpened({
-                      kind: 'project',
-                      name,
-                    })}
-                  >
-                    <DeslopStatus project={project} />
-                    <span className="text-muted"><Icon name="chevron_right" size={ICON_SIZE.inline} /></span>
-                  </Button>
-                )}
-              </PolisRow>
-            )
-          })}
+          ]) => (
+            <PolisRow key={name} label={<b className="min-w-0 wrap-anywhere text-ink">{name}</b>}>
+              {folder && <Place path={folder} />}
+            </PolisRow>
+          ))}
         </PolisSection>
       )}
       {shownGroups.map(group => (

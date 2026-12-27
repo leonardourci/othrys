@@ -32,18 +32,16 @@ export const TITAN_TURN_POLL_MS = 20
 
 const LEGACY_WORKER_RESUME = 'Othrys restarted during your turn; continue from where you stopped.'
 export const WORKER_RESUME = `${LEGACY_WORKER_RESUME} Restart foreground listeners that should still run and re-check any tmux jobs before continuing.`
-export const RUNNER_RESUME = 'The runner, the process that runs your session, stopped during your turn; continue from where you stopped. Restart foreground listeners that should still run and re-check any tmux jobs before continuing. If a command of yours stopped it, do not run it again.'
-export type CutCause = 'restart' | 'outside' | 'runner'
+export type CutCause = 'restart' | 'outside'
 
 export const STOPPED_RESUME = 'Something outside Othrys stopped you during your turn, together with other agents; continue from where you stopped. Restart foreground listeners that should still run and re-check any tmux jobs before continuing. If a command of yours did it, do not run it again.'
-const TITAN_RESUME = /^<othrys-wake>(?:An? Othrys server restart|Something outside Othrys|A stop of the runner, the process that runs your session,) cut your last turn/
+const TITAN_RESUME = /^<othrys-wake>(?:An? Othrys server restart|Something outside Othrys) cut your last turn/
 
 export const resumeMessage = ({ text }: { text: string }) =>
   [
     WORKER_RESUME,
     LEGACY_WORKER_RESUME,
     STOPPED_RESUME,
-    RUNNER_RESUME,
   ].includes(text.trim()) || TITAN_RESUME.test(text)
 
 export { WORKER_COMMANDS } from '#cli/command-registry.ts'
@@ -97,10 +95,7 @@ export function steeringAssignment({
 }
 
 // A turn a restart cut resumes, and so does its resume when another restart cuts that, up to this many in a row.
-const MAX_RESUMES = 3
-
-// KEEP: A turn that stops its runner twice may be what stops it, and every agent runs there.
-export const maxResumes = ({ cause }: { cause: CutCause }) => cause === 'runner' ? 1 : MAX_RESUMES
+export const MAX_RESUMES = 3
 
 // How many resumes in a row led to this turn: a resume turn's id names the turn it resumed.
 export function resumesInARow({
@@ -121,16 +116,15 @@ export function resumesInARow({
   return count
 }
 
+// A worker's cut turn is resumed at most once per cut, and at most MAX_RESUMES times in a row.
 export function findWorkerTurnToResume({
   titanId,
   state,
   agent,
-  cause,
 }: {
   titanId: string
   state: TitanState
   agent: AgentRef
-  cause: CutCause
 }): string | undefined {
   const workerSession = sessionId({ agent })
   const session = state.sessions?.[workerSession]
@@ -144,7 +138,7 @@ export function findWorkerTurnToResume({
     const turn = session.turn
     const attempt = `resume:${turn.seq}`
 
-    if (turn.resumes >= maxResumes({ cause }) || attempt in state.eventIds) {
+    if (turn.resumes >= MAX_RESUMES || attempt in state.eventIds) {
       return undefined
     }
 
@@ -203,7 +197,7 @@ export function findWorkerTurnToResume({
       titanId,
       seqs: [seq],
     })[0],
-  }) >= maxResumes({ cause })) {
+  }) >= MAX_RESUMES) {
     return undefined
   }
 

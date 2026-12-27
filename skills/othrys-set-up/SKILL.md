@@ -14,4 +14,4 @@ metadata:
 
 A foreground `othrys serve` runs the app without installing a service. Use Ctrl+C to stop it. For trials, select a temporary home and a unique portless name, or use `--port 0`.
 
-For a Mac app installation, use the bundled `othrys` command. Keep the existing service when the app attaches to a dev installation; see [App shells](../../docs/shells.md) for installation, background lifetime and isolated trials. Tailscale is optional; use `othrys-set-up-remote-access` when remote access is wanted.
+For a Mac app installation, use the bundled `othrys` command and the setup screen (Othrys → Set up Othrys). Keep the existing service when the app attaches to a dev installation; see [App shells](../../docs/shells.md) for installation, background lifetime and isolated trials. Tailscale is optional; use `othrys-set-up-remote-access` when remote access is wanted.

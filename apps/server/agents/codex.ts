@@ -521,13 +521,11 @@ function connection({
       turnId,
       manualCompact = false,
       started,
-      refreshContext,
     }: {
       threadId: string
       turnId?: string
       manualCompact?: boolean
       started?({ id }: { id: string }): Promise<void>
-      refreshContext?(): Promise<void>
     }): AsyncGenerator<
       HostedText | HostedTool | HostedThinking | HostedUsage | HostedQuota
       | HostedCompaction | { turn: ObjectValue }
@@ -588,10 +586,6 @@ function connection({
 
             if (manualCompact) {
               compacted = turn.status === 'completed'
-
-              if (compacted) {
-                await refreshContext?.()
-              }
             }
 
             if (compactId) {
@@ -624,7 +618,6 @@ function connection({
                 }
               } else if (!manualCompact) {
                 compactId = undefined
-                await refreshContext?.()
                 yield {
                   type: 'compaction',
                   id: item.id,
@@ -949,7 +942,6 @@ export function codexProvider({
 }: { spawnCodex?: SpawnCodex }): Provider {
   return {
     compact: true,
-    asksOthrys: true,
     oneProcess: true,
     async models({
       cwd,
@@ -1116,56 +1108,6 @@ export function codexProvider({
         }
 
         const id = thread.id
-
-        if (main?.answers({ kind: 'context' })) {
-          await main.ask({
-            kind: 'context',
-            snapshot: true,
-          })
-        }
-
-        const refreshContext = main?.answers({ kind: 'context' }) ? async () => {
-          const started = performance.now()
-
-          try {
-            const text = await main.ask({
-              kind: 'context',
-              compacted: true,
-            })
-
-            if (text) {
-              await rpc.request({
-                method: 'thread/inject_items',
-                params: {
-                  threadId: id,
-                  items: [
-                    {
-                      type: 'message',
-                      role: 'developer',
-                      content: [
-                        {
-                          type: 'input_text',
-                          text,
-                        },
-                      ],
-                    },
-                  ],
-                },
-              })
-              rpc.compacted()
-            }
-          } catch (error) {
-            log({
-              level: 'warn',
-              operation: 'agent.context',
-              name: 'codex',
-              sessionId: id,
-              error,
-              ms: performance.now() - started,
-            })
-          }
-        } : undefined
-
         const resultModel = result.model
         const resultEffort = result.reasoningEffort
         let turnId: string | undefined, interrupted = false
@@ -1230,6 +1172,7 @@ export function codexProvider({
             // One read of the next message is always open, so a message that arrives mid-turn joins the running turn.
             let incoming = messages.next()
             let inputDone = false
+            const carriedContext = new Map<string, string>()
             const turnInput = ({
               text,
               message,
@@ -1298,23 +1241,23 @@ export function codexProvider({
                 compacted = rpc.compacted()
               }
 
-              let { context } = message
+              const previousContext = carriedContext.get(message.id)
+              carriedContext.delete(message.id)
+              let currentContext: string | undefined
 
-              if (contextSource && (compacted || context === undefined)) {
-                context = await contextSource.ask({
+              if (contextSource) {
+                currentContext = await contextSource.ask({
                   kind: 'context',
                   compacted,
                 })
               }
 
-              const text = context ? `${context}\n\n${said}` : said
-
-              if (contextSource) {
-                await contextSource.ask({
-                  kind: 'context',
-                  snapshot: true,
-                })
-              }
+              const text = [
+                compacted ? undefined : previousContext,
+                currentContext,
+                said,
+              ]
+                .filter(part => part !== undefined).join('\n\n')
 
               if (manualCompact && said.trim() !== '/compact') {
                 yield 'working'
@@ -1450,7 +1393,6 @@ export function codexProvider({
                 threadId: id,
                 turnId: runningTurn,
                 manualCompact,
-                refreshContext,
                 started: async ({ id }) => {
                   turnId = id
                   runningTurn = id
@@ -1529,16 +1471,10 @@ export function codexProvider({
                     continue
                   }
 
-                  const text = message.context ? `${message.context}\n\n${message.text}` : message.text
+                  const rendered = main?.answers({ kind: 'context' }) ? await main.ask({ kind: 'context' }) : undefined
+                  const text = rendered ? `${rendered}\n\n${message.text}` : message.text
 
                   try {
-                    if (main?.answers({ kind: 'context' })) {
-                      await main.ask({
-                        kind: 'context',
-                        snapshot: true,
-                      })
-                    }
-
                     await rpc.request({
                       method: 'turn/steer',
                       params: {
@@ -1588,6 +1524,13 @@ export function codexProvider({
                       correlationId: message.id,
                       error,
                     })
+
+                    if (rendered) {
+                      carriedContext.set(
+                        message.id,
+                        rendered,
+                      )
+                    }
 
                     carried.push(message)
                     emit({
@@ -1714,7 +1657,6 @@ export function codexProvider({
                       inputId: message.id,
                       phase: 'refused',
                       stopped: true,
-                      context: message.context,
                     },
                   },
                 })
@@ -2120,10 +2062,6 @@ export const readCodexTranscript: TranscriptReader = ({ record }) => {
 
   if (entry.type !== 'response_item') {
     return parsed
-  }
-
-  if (payload.type === 'message' && payload.role === 'developer') {
-    parsed.digest = injectedDigest({ text: textContent({ value: payload.content }) })
   }
 
   if (payload.type === 'message' && (payload.role === 'user' || payload.role === 'assistant')) {

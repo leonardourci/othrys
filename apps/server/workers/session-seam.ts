@@ -1,49 +1,36 @@
 import type { Live } from '#workers/hosting/host-types.ts'
 import type { HostedSession } from '#agents/provider.ts'
 
-const CONTEXT_AVAILABILITY_POLL_MS = 20
-
 type ContextRequest = {
   kind: 'context'
   compacted?: boolean
-  snapshot?: boolean
 }
 
 type TurnEndRequest = {
   kind: 'turnEnd'
   compacted?: never
-  snapshot?: never
 }
 
-export type SessionRequest = ContextRequest | TurnEndRequest
+type SessionRequest = ContextRequest | TurnEndRequest
 export type MainAnswers = ReturnType<typeof mainAnswers>
 
 export function mainAnswers({
   context,
   turnEnd,
 }: {
-  context?({
-    compacted,
-    snapshot,
-  }: {
-    compacted?: boolean
-    snapshot?: boolean
-  }): Promise<string>
+  context?({ compacted }: { compacted?: boolean }): Promise<string>
   turnEnd?(): Promise<string | undefined>
 }) {
   function ask({ kind }: ContextRequest): Promise<string>
+  function ask({ kind }: TurnEndRequest): Promise<string | undefined>
   function ask({ kind }: SessionRequest): Promise<string | undefined>
 
   async function ask({
     kind,
     compacted,
-    snapshot,
   }: SessionRequest): Promise<string | undefined> {
     if (kind === 'context' && context) {
-      return context({
-        compacted,
-        snapshot,
-      })
+      return context({ compacted })
     }
 
     if (kind === 'turnEnd' && turnEnd) {
@@ -56,69 +43,6 @@ export function mainAnswers({
   return {
     answers: ({ kind }: { kind: SessionRequest['kind'] }) => (kind === 'context' ? context : turnEnd) !== undefined,
     ask,
-  }
-}
-
-export function cachedSessionContext({
-  available,
-  context,
-}: {
-  available(): boolean
-  context({
-    compacted,
-    snapshot,
-  }: {
-    compacted?: boolean
-    snapshot?: boolean
-  }): Promise<string>
-}) {
-  let cached = ''
-
-  return async ({
-    compacted,
-    snapshot,
-  }: {
-    compacted?: boolean
-    snapshot?: boolean
-  }): Promise<string> => {
-    if (!snapshot && !compacted) {
-      return ''
-    }
-
-    if (!available()) {
-      return cached
-    }
-
-    let timer: ReturnType<typeof setInterval> | undefined
-    const detached = new Promise<string>(resolve => {
-      timer = setInterval(
-        () => {
-          if (!available()) {
-            resolve(cached)
-          }
-        },
-        CONTEXT_AVAILABILITY_POLL_MS,
-      )
-    })
-    let text: string
-
-    try {
-      text = await Promise.race([
-        context({
-          compacted,
-          snapshot: true,
-        }),
-        detached,
-      ])
-    } finally {
-      clearInterval(timer)
-    }
-
-    if (text) {
-      cached = text
-    }
-
-    return cached
   }
 }
 

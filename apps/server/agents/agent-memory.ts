@@ -1,4 +1,4 @@
-import type { AgentProcess } from './provider.ts'
+import type { ChildProcess } from 'node:child_process'
 import { runFile } from '#app/run-process.ts'
 import { log, logMode } from '#diagnostics/diagnostics.ts'
 import { logged } from '#diagnostics/log-line.ts'
@@ -43,7 +43,7 @@ export function watchAgent({
   child,
   ids,
 }: {
-  child: AgentProcess
+  child: ChildProcess
   ids: AgentIds
 }): void {
   const pid = child.pid

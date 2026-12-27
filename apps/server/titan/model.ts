@@ -1,18 +1,8 @@
-import type { OwnerAsk } from '#tasks/model.ts'
 import type { AgentConfig } from '#workers/model.ts'
 import type { EventBase } from '#store/events.ts'
 
-export interface TitanAgentLoan {
-  earlier: AgentConfig
-  until?: string
-  ask?: OwnerAsk
-  held?: true
-}
-
 export interface TitanIdentity {
   agent?: AgentConfig
-  // KEEP: Versions before 2026-12-27 keep this field and never end the loan.
-  loan?: TitanAgentLoan
   id: string
   name: string
   session?: string
@@ -57,8 +47,6 @@ export interface TitanMessage {
   at: string
   actor: string
   titan: string
-  // KEEP: Versions before 2026-12-27 left this out, so their messages without a receipt may have arrived.
-  awaitsReceipt?: true
   // When Titan's harness confirmed it took the message.
   received?: string
   // Since when. Versions before 2026-12-24 saved true on every message without a receipt, so true proves nothing.

@@ -11,7 +11,6 @@ import { followSchedule } from '#tasks/delivery/follow-schedule.ts'
 import { followPullRequests, followedLinks, needsPullRequestFollow } from '#tasks/delivery/follow.ts'
 import { mergeGreenPullRequests } from '#tasks/delivery/auto-merge.ts'
 import { fireReminders } from '#tasks/fire-reminders.ts'
-import { endDueLoan } from '#titan/agent-loan.ts'
 import { resumeWaits, waitResumesPending, notifyWaitResumes } from '#tasks/resume-waits.ts'
 import type { ReminderScheduler } from '#tasks/reminder-scheduler.ts'
 import { reminderDeadline } from '#tasks/reminders.ts'
@@ -340,11 +339,6 @@ export function createServerTick({
           },
         })
         await fireReminders({
-          titanId,
-          at: new Date(reminderScheduler.now()).toISOString(),
-          state: state(),
-        })
-        await endDueLoan({
           titanId,
           at: new Date(reminderScheduler.now()).toISOString(),
           state: state(),

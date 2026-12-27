@@ -1,5 +1,5 @@
 import { mayRun, runBlocker, waitsForQuota } from '#pauses/gate.ts'
-import { endAccountTry, tryAccount } from '#accounts/account-waits.ts'
+import { accountOut, endAccountTry, tryAccount } from '#accounts/account-waits.ts'
 import { recordContext } from './file-context.ts'
 import { projectsFor } from '#projects/read.ts'
 
@@ -9,12 +9,11 @@ import { refreshLine } from './refresh-line.ts'
 import { titanNotice } from './settings-notice.ts'
 import { carryConversation } from '#agents/provider-switch.ts'
 import { stopTitanInputs } from './stop-inputs.ts'
-import type { ShownWithInput } from '#messages/update-queue.ts'
 import type { MessageQueue } from '#messages/queue/message-queue.service.ts'
 import { titanDeliveryId } from '#messages/received.ts'
 import { heldForOwner, pendingWakeItems, wakeItemDue } from './wake-items.ts'
 import { contextNoteBlock, turnNotes, contextReportStatus, isUpdate, type ContextNote } from './context-notes.ts'
-import { agentLastUsed, agentSettings, choosesFirstAgent, sameAgent, titanCandidate, runsDifferently, startsFromSummary, withAccount } from './agent-choice.ts'
+import { agentLastUsed, agentSettings, choosesFirstAgent, titanCandidate, runsDifferently, startsFromSummary, withAccount } from './agent-choice.ts'
 import { compactionContext } from '#chat/history.ts'
 import { heldInscribeCompact, INSCRIBE_ASK, inscribeAskId, inscribeCompactCommand, inscribeOutcome } from '#memory/inscribe-compact.ts'
 import { failTitanInput, untakenByTitan } from '#messages/received.ts'
@@ -27,7 +26,7 @@ import { taskMention } from '#chat/mentions.ts'
 import type { TitanMessage } from './model.ts'
 import type { createTitanOperations, createTitanOutage } from './operations.ts'
 import type { createWakeQueue } from './wake-queue.ts'
-import { currentWakeText, ownerWaitingText, REPLY_RULES, withoutClosingTags } from './wakes.ts'
+import { currentWakeText, ownerWaitingText, REPLY_RULES, sealed } from './wakes.ts'
 import { ownerActor, triesAtOnce } from './actors.ts'
 import { showTitan, titanHidden } from '#settings/store.ts'
 import { log } from '#diagnostics/diagnostics.ts'
@@ -319,35 +318,31 @@ export function createTitanTurns({
       toolScope: 'titan' as const,
       main: mainAnswers({
         context: createDigestContext({
-          agent: () => agent ?? loadTitan({ titanId }).state.cards[TITAN_CARD]?.agent,
+          agent,
           render: async ({
             previousDigest,
             compacted,
-            snapshot,
           }) => {
             const state = loadTitan({ titanId }).state
-            const startsSession = !snapshot && (opensNewSession || switched) && !contextSent
+            const startsSession = (opensNewSession || switched) && !contextSent
             const conversation = opensNewSession && startsSession ? conversationContext({
               titanId,
               state,
             }) : ''
-
-            if (!snapshot) {
-              contextSent = true
-            }
+            contextSent = true
 
             const memory = await digest({
               previousDigest,
               checkpointed: true,
             })
 
-            if (!compacted && !startsSession && !snapshot) {
+            if (!compacted && !startsSession) {
               return memory
             }
 
             const refresh = refreshLine({ titanId })
             const context = conversation
-              ? `Conversation context:\n${withoutClosingTags({ text: conversation })}\n${refresh}`
+              ? `Conversation context:\n${sealed({ text: conversation })}\n${refresh}`
               : refresh
 
             return memory.replace(
@@ -361,7 +356,6 @@ export function createTitanTurns({
   }
 
   let stopGeneration = 0
-  let opening: AbortController | undefined
 
   // A turn that a Stop overtook never reaches the agent, so the owner's messages it carried read as stopped.
   const stoppedBefore = ({
@@ -583,26 +577,25 @@ export function createTitanTurns({
     }
 
     const queuedState = loadTitan({ titanId }).state
-
-    const chooseAgent = () => {
-      const { state } = loadTitan({ titanId })
-
-      return withAccount({
-        state,
-        agent: selected ?? titanCandidate({
-          state,
-          dispatch: effectiveDispatch().dispatch,
-        }),
-      })
-    }
-
+    const mayKeepLastAgent = !ownerActor({ actor }) && !startsFromSummary({ state: queuedState })
+    const lastAgent = mayKeepLastAgent && queuedState.titanAgent ? withAccount({
+      state: queuedState,
+      agent: queuedState.titanAgent,
+    }) : undefined
+    const lastAgentIsOut = lastAgent?.account !== undefined && accountOut({
+      account: lastAgent.account,
+      model: lastAgent.model,
+    })
+    const keptAgent = lastAgentIsOut ? undefined : lastAgent
+    const chooseAgent = () => withAccount({
+      state: queuedState,
+      agent: selected ?? keptAgent ?? titanCandidate({
+        state: queuedState,
+        dispatch: effectiveDispatch().dispatch,
+      }),
+    })
     const waitsForSignIns = !selected && choosesFirstAgent({ state: queuedState })
-
-    if (!waitsForSignIns) {
-      // KEEP: a message that no account can take is refused here, while its sender still waits for the answer.
-      chooseAgent()
-    }
-
+    const agentAtOnce = waitsForSignIns ? undefined : chooseAgent()
     const message = queuedState.titanMessages?.find(message => message.id === id) ?? { id }
     const deliveryId = titanDeliveryId({
       message,
@@ -621,7 +614,7 @@ export function createTitanTurns({
         await firstSignInsRead()
       }
 
-      const chosenAgent = chooseAgent()
+      const chosenAgent = agentAtOnce ?? chooseAgent()
 
       if (closing()) {
         return { state: 'queued' }
@@ -916,8 +909,6 @@ export function createTitanTurns({
         }
 
         if (!agent || !live.has(sessionId({ agent }))) {
-          const attempt = new AbortController()
-          opening = attempt
           prepared = await providerOf({
             provider,
             taskId: TITAN_CARD,
@@ -942,13 +933,9 @@ export function createTitanTurns({
               },
               env: environment({ titan: true }),
             }) : environment({ titan: true }),
-            signal: AbortSignal.any([
-              controller.signal,
-              attempt.signal,
-            ]),
+            signal: controller.signal,
             spawned: children.spawned,
           })
-          opening = undefined
         }
 
         if (generation !== stopGeneration) {
@@ -1070,25 +1057,18 @@ export function createTitanTurns({
               decision: delivery,
             })
 
-            const lastSaved = writer.state.titanAgent
-
-            if (!lastSaved || !sameAgent({
-              left: lastSaved,
-              right: requestedAgent,
-            })) {
-              applyDecision({
-                writer,
-                decision: titanEvent({
-                  state: writer.state,
-                  cardId: TITAN_CARD,
-                  meta,
-                  change: {
-                    type: 'titan.agent-used',
-                    data: requestedAgent,
-                  },
-                }),
-              })
-            }
+            applyDecision({
+              writer,
+              decision: titanEvent({
+                state: writer.state,
+                cardId: TITAN_CARD,
+                meta,
+                change: {
+                  type: 'titan.agent-used',
+                  data: requestedAgent,
+                },
+              }),
+            })
 
             return writer.state.cards[TITAN_CARD] as Card & { agent: AgentRef }
           },
@@ -1136,7 +1116,7 @@ export function createTitanTurns({
         const presentedTasks = pendingBatches.flatMap(batch => batch.tasks)
 
         if (activeHelperBatches({ state: helperState }).length) {
-          helperText = `\n<othrys-wake>${withoutClosingTags({ text: helperLeases({ state: helperState }).join('\n') })}</othrys-wake>`
+          helperText = `\n<othrys-wake>${sealed({ text: helperLeases({ state: helperState }).join('\n') })}</othrys-wake>`
         }
 
         if (pendingBatches.length) {
@@ -1153,7 +1133,7 @@ export function createTitanTurns({
 
           const handedBack = pendingBatches.length === 1 ? 'a batch' : `${pendingBatches.length} batches`
           const notice = `The routine helper handed back ${handedBack} for ${tasks.join(', ')}: ${errors.join('; ')}`
-          helperText += `\n<othrys-wake>${withoutClosingTags({ text: notice })}. These tasks are yours now: check their current state before acting, because earlier actions may have completed.</othrys-wake>`
+          helperText += `\n<othrys-wake>${sealed({ text: notice })}. These tasks are yours now: check their current state before acting, because earlier actions may have completed.</othrys-wake>`
         }
 
         const continuingTurn = joinsTurn && running?.activity === 'working'
@@ -1208,13 +1188,11 @@ export function createTitanTurns({
           )
         }
 
-        const shownNotes = [
+        for (const note of [
           ...updates,
           ...asides.filter(note => !isUpdate({ note })),
           ...routine,
-        ]
-
-        for (const note of shownNotes) {
+        ]) {
           readContextNote({
             note,
             state: contextState,
@@ -1243,8 +1221,6 @@ export function createTitanTurns({
 
         const replyRules = updates.some(note => note.helper) && !inputText.includes(REPLY_RULES)
           ? `<othrys-wake>${REPLY_RULES}</othrys-wake>` : ''
-
-        const waitingOnOwner = ownerActor({ actor }) ? ownerWaitingText({ state: contextState }) : ''
 
         if (closing()) {
           throw new Error('Othrys is stopping')
@@ -1282,7 +1258,7 @@ export function createTitanTurns({
             input: {
               text: compacting ? text : [
                 context,
-                waitingOnOwner && `<othrys-context>${waitingOnOwner}</othrys-context>`,
+                ownerActor({actor}) ? ownerWaitingText({state:contextState}) : undefined,
                 replyRules,
                 resumeSummary ? `<othrys-wake>${resumeSummary}</othrys-wake>` : undefined,
                 inputText + helperText,
@@ -1291,10 +1267,6 @@ export function createTitanTurns({
               id,
               agent: requestedAgent,
               carried: listed,
-              shown: {
-                notes: shownNotes.map(note => note.id),
-                batches: pendingBatches.map(batch => batch.id),
-              },
             },
           },
         })
@@ -1312,13 +1284,6 @@ export function createTitanTurns({
           titanId,
           task: TITAN_CARD,
         })
-
-        if (generation !== stopGeneration) {
-          return stoppedBefore({
-            id,
-            carried,
-          })
-        }
 
         return await startFailed({
           error,
@@ -1523,19 +1488,6 @@ export function createTitanTurns({
     }
   }
 
-  const stillShown = ({
-    notes,
-    batches,
-  }: ShownWithInput) => {
-    for (const id of notes) {
-      contextPresented.add(id)
-    }
-
-    for (const id of batches) {
-      helperBatchesPresented.add(id)
-    }
-  }
-
   const recordInterruptedSessionEnd = () => background({
     name: 'Titan session end',
     run: async () => {
@@ -1576,14 +1528,11 @@ export function createTitanTurns({
   return {
     cancel: () => {
       stopGeneration += 1
-      opening?.abort()
-      opening = undefined
     },
     digest,
     titanSession,
     titan,
     releaseHidden,
-    stillShown,
     startedByOwner,
     turnFinished,
     activityChanged: turnEnded,

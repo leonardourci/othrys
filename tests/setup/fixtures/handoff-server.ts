@@ -52,7 +52,6 @@ const server = await startServer({
   queueDelay: 100,
   cleanupDelay: 0,
   recoveryPause: 100,
-  agentsInRunner: false,
 })
 await server.open({ id: titanId })
 process.send?.('ready')

@@ -16,7 +16,7 @@ The server loads native state and mounts the named and default Titans before pub
 
 On a fresh installation, the app installs a per-home launchd service pointing at its bundled server and Electron’s Node runtime, then opens Othrys directly. No server address or separate Node installation is needed; installed reporting hooks use the bundled runtime too. It also installs `~/.local/bin/othrys`; add `~/.local/bin` to your terminal’s PATH. Keep the installed app in place while its service is installed. Use `othrys setup --remove` to uninstall the background service.
 
-The first page is the same in the app and in a browser: the empty chat shows the agents found on this computer, with the command that installs or signs in what is missing, and the repositories the owner works in, with one button that adds the ticked ones. It looks again by itself until an agent is ready, and nothing on it blocks the message box. `othrys setup check` lists everything else that is missing. Tailscale is optional; Settings › Access sets it up for phone or remote access.
+The setup screen uses `othrys setup check` to show missing tools and logins. Install Git, GitHub CLI and either Claude Code or Codex, then sign in as directed and choose Check again. Open it again with Othrys → Set up Othrys. Tailscale is optional; Settings › Access sets it up for phone or remote access.
 
 Closing the window or quitting the app leaves Othrys running by default. Settings → About → Stop Othrys when quitting the app stops the service on Quit. Opening the app starts it again. This setting applies only to the unchanged service installed by the app. See [Mac distribution and updates](#mac-distribution-and-updates) for app updates and source refresh.
 
@@ -26,9 +26,9 @@ For isolated trials, set both `HOME` to a temporary user home and `OTHRYS_HOME` 
 
 Build with `pnpm install` and `pnpm shell:desktop` on an x64 or arm64 Linux machine. The build needs `curl`, `file`, `desktop-file-utils` and `squashfs-tools`; it downloads appimagetool 1.9.1 and the AppImage runtime. Release CI builds both architectures on native Linux runners and attaches them to GitHub releases. The Debian package is written to `apps/desktop/build/Othrys-linux-<architecture>.deb` using the system `dpkg-deb` with zstd level 6 compression, with no extra Node dependency. [Ubuntu 22.04’s package tools support this format](https://manpages.ubuntu.com/manpages/jammy/en/man1/dpkg-deb.1.html). The unsigned AppImage is written to `apps/desktop/build/Othrys-linux-<architecture>.AppImage`. The build uses the host architecture and bundles the server and Electron runtime.
 
-Make the AppImage executable (`chmod +x Othrys-<version>-linux-x64.AppImage`, with the release version) and open it. First launch copies the runtime into `~/.local/share/othrys/app`, installs a systemd user service and `~/.local/bin/othrys`, and opens the same first page as the Mac. Add `~/.local/bin` to your shell's PATH. The installed runtime must stay in place while the service is installed. The desktop needs GTK 3, NSS, ALSA, GBM and unprivileged user namespaces for Electron's sandbox. FUSE is required to mount the AppImage; on systems without it, launch with `--appimage-extract-and-run`.
+Make the AppImage executable (`chmod +x Othrys-<version>-linux-x64.AppImage`, with the release version) and open it. First launch copies the runtime into `~/.local/share/othrys/app`, installs a systemd user service and `~/.local/bin/othrys`, and opens the same setup screen as the Mac. Add `~/.local/bin` to your shell's PATH. The installed runtime must stay in place while the service is installed. The desktop needs GTK 3, NSS, ALSA, GBM and unprivileged user namespaces for Electron's sandbox. FUSE is required to mount the AppImage; on systems without it, launch with `--appimage-extract-and-run`.
 
-Linux shows no menu bar; the menu shortcuts still work.
+Linux shows no menu bar; press Ctrl+Shift+, to open the setup screen again, and the other menu shortcuts still work.
 
 Closing the window quits the Linux app and leaves the service running. The shared Stop Othrys when quitting the app setting is off by default; enabling it stops only the unchanged app-owned service. Opening the app starts that service again. An existing local server is opened without replacing its service. Use `othrys setup --remove` to uninstall the background service. Automatic app updates are available only on Mac with a signing identity.
 
@@ -43,8 +43,6 @@ To update an app-installed service, run `othrys setup --remove`, quit the app, i
 `sudo apt remove othrys-desktop` removes the application, menu entry, icon and loaded AppArmor profile. It leaves `~/.othrys`, browser data and the user's service and CLI shim intact. To remove an app-installed background service too, run `othrys setup --remove` before uninstalling the package. Neither command deletes your Othrys home.
 
 The package tests the profile with `apparmor_parser` before installing it, following [electron-builder's Debian installer](https://github.com/electron-userland/electron-builder/blob/master/packages/app-builder-lib/templates/linux/after-install.tpl). Ubuntu 22.04's older parser skips the profile; user namespaces work there without it. When the namespace restriction is enabled, an unsupported profile or load failure makes package configuration fail with guidance instead of leaving an unusable installation. See [Ubuntu's explanation](https://ubuntu.com/blog/ubuntu-23-10-restricted-unprivileged-user-namespaces) and [Ubuntu 24.04 release notes](https://discourse.ubuntu.com/t/ubuntu-24-04-lts-noble-numbat-release-notes/39890).
-
-To run Othrys without the app, use the line in [Get started](../README.md#get-started). It downloads the server built for the release, starts it at login and prints the address to open.
 
 ## Desktop window
 
@@ -77,8 +75,6 @@ On the saved server, long-press a message box and choose Paste to attach an imag
 `apps/web/src/shell/` and `apps/web/shell.html` contain the shared connection page. The existing `apps/web/` interface stays on the server. `apps/desktop/` contains Electron hosting and `apps/mobile/` contains Capacitor configuration and the generated Android project, with host navigation in `MainActivity.java`. App-owned dialogs, hints and validation messages use Othrys components. Browser and OS file access, installation permissions and standard editing menus remain native. No native notification, sharing or clipboard plugins are installed. iOS is not generated.
 
 `pnpm run lint` includes shell TypeScript checks and lint. The connection page tests run with the normal test suite. To try the native apps, use an isolated Othrys home. Log in, type in chat, scroll and open the `/` picker. Stop the server to see the recovery page, restart it and reconnect, then relaunch Android to confirm it remembers the address and login. On Mac, verify both a fresh installation and attachment to a running dev service, plus the default background lifetime and opt-in stop-on-quit setting.
-
-The server inside a desktop app gets the packages that `package.json` lists under `dependencies`, with everything those depend on, but not their peer dependencies. When a new library requires a peer, list the peer under `dependencies` too. `tests/desktop/desktop-bundle.test.ts` packs the real packages and names what one of them would miss.
 
 ## Mac distribution and updates
 

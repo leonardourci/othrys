@@ -280,7 +280,7 @@ const RAW_GLOBAL_SCHEMA = {
   }),
   agents: {
     type: 'object',
-    description: 'Configured agents, available as agent:<name> accounts. With transport acp the command speaks ACP v1 over stdin and stdout. Otherwise each turn runs the command with its prompt on stdin unless {prompt} is used. Supported command placeholders: {session}, {model}, {effort}, {cwd}, {instructions}.',
+    description: 'Command agents, available as agent:<name> accounts. Each turn runs the command with its prompt on stdin unless {prompt} is used. Supported placeholders: {session}, {model}, {effort}, {cwd}, {instructions}.',
     default: {},
     propertyNames: {
       type: 'string',
@@ -294,10 +294,6 @@ const RAW_GLOBAL_SCHEMA = {
         'models',
       ],
       properties: {
-        transport: {
-          type: 'string',
-          enum: ['acp'],
-        },
         label: {
           type: 'string',
           minLength: 1,
@@ -407,14 +403,10 @@ const RAW_GLOBAL_SCHEMA = {
     default: DEFAULT_SETTINGS.allowedHosts,
   },
   runnerPort: whole({
-    description: 'The port on 127.0.0.1 where a runner (othrys runner start --hub 127.0.0.1:<port>) dials this server; 0 opens no port. No agent runs in such a runner yet. Read at start.',
+    description: 'The port on 127.0.0.1 where a runner (othrys runner start --hub 127.0.0.1:<port>) dials this server; 0 opens no port. Agents still run in the server. Read at start.',
     minimum: 0,
     maximum: 65535,
     default: DEFAULT_SETTINGS.runnerPort,
-  }),
-  agentsInRunner: bool({
-    description: 'Run the agents in the runner, a process of its own that Othrys starts, so they work on while Othrys restarts. On by default; false runs them in the server, which cuts their turns when it stops. Read at start.',
-    default: DEFAULT_SETTINGS.agentsInRunner,
   }),
   androidRefreshOnUpgrade: bool({
     description: 'After a source upgrade, build and retain the signed Android APK on this computer for in-app updates. Requires JDK 21, Android SDK and the original signing key. Independent of Mac desktopUpdates.',
@@ -606,10 +598,6 @@ const RAW_TITAN_SCHEMA = {
     default: DEFAULT_SETTINGS.reviewMinutes,
     affects: ['periodic review of this Titan’s tasks'],
   },
-  deslop: bool({
-    description: 'Reviews with deslop for this Titan’s tasks, in projects that use it. Off, workers are told not to run it, and cards and merges say nothing about it. A task’s own choice wins.',
-    default: true,
-  }),
 } satisfies Record<string, DescribedSetting>
 
 export const TITAN_SCHEMA = noted({ schema: RAW_TITAN_SCHEMA })
@@ -675,10 +663,6 @@ const PROJECT_SCHEMA: Record<string, SettingSchema> = {
     }),
     requires: ['repo'],
   },
-  deslop: bool({
-    description: 'Reviews with deslop, when the repository uses it. Off, workers are told not to run it, and cards and merges say nothing about it. A task’s own choice wins. GitHub may still ask for the deslop check before a merge.',
-    default: true,
-  }),
   startCommand: {
     type: 'object',
     description: 'A named command that starts this project’s workers.',

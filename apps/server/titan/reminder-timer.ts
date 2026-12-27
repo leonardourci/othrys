@@ -2,7 +2,6 @@ import { log } from '#diagnostics/diagnostics.ts'
 import type { TitanState } from '#store/model.ts'
 import { fireReminders } from '#tasks/fire-reminders.ts'
 import { background } from '#app/background.ts'
-import { endDueLoan } from './agent-loan.ts'
 
 const REMINDER_POLL_MS = 15_000
 
@@ -22,16 +21,9 @@ export function startReminderTimer({
     }
 
     try {
-      const due = {
+      await fireReminders({
         titanId,
         at: new Date().toISOString(),
-      }
-      await fireReminders({
-        ...due,
-        state: state(),
-      })
-      await endDueLoan({
-        ...due,
         state: state(),
       })
     } catch (error) {

@@ -5,15 +5,10 @@ import { count, object, taskContext, textContent } from './transcript-usage.ts'
 import { contentParts } from './conversation.ts'
 import type { ConversationBlock, ConversationReader } from './conversation.ts'
 
-const REFUSED_LOGIN = /OAuth refresh failed for ([\w-]+):.*invalid_grant/s
-
-export function piError({ error }: { error: string }): string {
-  const provider = REFUSED_LOGIN.exec(error)?.[1]
-
-  return provider
-    ? `Pi's login to ${provider} expired. Sign in again with \`pi auth login ${provider}\` using this account's Pi config folder, or choose a working model to continue.`
+export const piError = ({ error }: { error: string }) =>
+  /OAuth refresh failed for openai:/.test(error) && error.includes('invalid_grant')
+    ? "Pi's OpenAI login expired. Sign in again with `pi auth login openai` using this account's Pi config folder, or choose a working model to continue."
     : error
-}
 
 export const piMessageId = ({ message }: { message: Record<string, unknown> }) =>
   `pi-message:${createHash('sha256').update(JSON.stringify(message))
@@ -28,35 +23,6 @@ export const piEntry = ({ record }: { record: unknown }) => {
 
 export const readPiTranscript: TranscriptReader = ({ record }) => {
   const native = object({ value: record })
-
-  const savedContext = native.type === 'custom' && native.customType === 'othrys-context'
-    ? object({ value: native.data }).text : undefined
-
-  if (typeof savedContext === 'string') {
-    return {
-      role: 'custom',
-      at: transcriptString({ value: native.timestamp }),
-      digest: injectedDigest({ text: savedContext }),
-      messages: [],
-      traces: [],
-      calls: [],
-      results: [],
-      notes: [],
-    }
-  }
-
-  if (native.type === 'compaction') {
-    return {
-      role: 'system',
-      contextReset: true,
-      messages: [],
-      traces: [],
-      calls: [],
-      results: [],
-      notes: [],
-    }
-  }
-
   const settings: Record<string, string> = {}
 
   if (native.type === 'model_change' && typeof native.provider === 'string' && typeof native.modelId === 'string') {

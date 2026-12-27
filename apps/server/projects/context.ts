@@ -1,3 +1,4 @@
+import { memoryText, projectFile } from '#memory/files.ts'
 import { projectsFor } from './read.ts'
 import { matchesProject } from './identity.ts'
 import type { TitanState } from '#store/model.ts'
@@ -20,5 +21,7 @@ export function projectWorkerContext({
     return ''
   }
 
-  return project.github?.length ? GITHUB_HINT : ''
+  const memory = `Memory for project ${project.name}:\n${memoryText({ file: projectFile({ project }) })}`
+
+  return project.github?.length ? `${GITHUB_HINT}\n\n${memory}` : memory
 }

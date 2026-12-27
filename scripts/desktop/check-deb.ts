@@ -3,13 +3,13 @@ import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
-import { packedOthrys, proveRunnerUsesAppProgram } from './packed-server.ts'
 
 const START_TIMEOUT_MS = 180_000
 const POLL_MS = 500
 const DEBUG_PORT = 9222
 const CLEANUP_TIMEOUT_MS = 5_000
 const CONNECT_TIMEOUT_MS = 1_000
+const SERVICE_REMOVAL_TIMEOUT_MS = 30_000
 const DESKTOP_PORT = '47891'
 const output = process.env.RUNNER_TEMP
 
@@ -36,12 +36,6 @@ const log = join(
   output,
   'deb-proof.json',
 )
-const installed = {
-  program: '/opt/othrys/Othrys',
-  folder: '/opt/othrys/resources/app/server',
-  home,
-}
-
 const app = spawn(
   '/opt/othrys/Othrys',
   [`--remote-debugging-port=${DEBUG_PORT}`],
@@ -93,7 +87,7 @@ try {
   )
   await page.locator('body').waitFor()
   await page.waitForFunction(
-    () => document.body.innerText.includes('What are we working on?'),
+    () => document.body.innerText.includes('Othrys'),
     undefined,
     { timeout: START_TIMEOUT_MS },
   )
@@ -241,6 +235,13 @@ try {
   await page.getByRole(
     'button',
     {
+      name: 'Open Othrys',
+      exact: true,
+    },
+  ).click()
+  await page.getByRole(
+    'button',
+    {
       name: 'Settings',
       exact: true,
     },
@@ -298,7 +299,6 @@ try {
     }
   }
 
-  await proveRunnerUsesAppProgram({ server: installed })
   verified = true
   console.log(`Verified Othrys page and ${renderers.length} sandboxed renderer(s); evidence: ${log}`)
 } catch (error) {
@@ -321,13 +321,23 @@ try {
   }
 
   try {
-    packedOthrys({
-      server: installed,
-      args: [
+    execFileSync(
+      '/opt/othrys/Othrys',
+      [
+        '/opt/othrys/resources/app/server/dist/cli/othrys.js',
         'setup',
         '--remove',
       ],
-    })
+      {
+        env: {
+          ...process.env,
+          ELECTRON_RUN_AS_NODE: '1',
+          OTHRYS_HOME: home,
+        },
+        timeout: SERVICE_REMOVAL_TIMEOUT_MS,
+        stdio: 'inherit',
+      },
+    )
   } catch (error) {
     if (verified) {
       process.exitCode = 1

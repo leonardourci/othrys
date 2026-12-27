@@ -167,8 +167,6 @@ export interface Card {
   usage?: import('#agents/provider.ts').AgentUsage
   // Facts that read other cards, which the server derives for the page; never used as Titan state.
   facts?: CardFacts
-  reviews?: import('#deslop/model.ts').PageReview[]
-  reviewSwitch?: boolean
   brief?: string
   // The card's Intent: what the owner wants from the task, newest version.
   intent?: string
@@ -177,7 +175,6 @@ export interface Card {
   base?: string
   // A rule the owner chose for this task only, over its project's.
   landing?: LandingRule
-  deslop?: 'on' | 'off'
   reminder?: TaskReminder
   doneAt?: string
   keepDone?: boolean

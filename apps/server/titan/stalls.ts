@@ -19,17 +19,15 @@ import type { WakeReason } from './wake-reasons.ts'
 import { agentActivity, REFUSED_TURN } from '#workers/activity.ts'
 import { readSettings, titanHidden } from '#settings/store.ts'
 import { taskDone } from '#tasks/select.ts'
-import { checksGreen, pendingChecks, ranChecks, readyForReview } from '#tasks/delivery/model.ts'
-import { unwatchedPullRequests } from '#tasks/delivery/following.ts'
+import { checksGreen, pendingChecks, readyForReview } from '#tasks/delivery/model.ts'
 import { currentWorkerLine, owesReport } from '#messages/final-report.ts'
-import { isParked, neverStarted } from '#tasks/card-status.ts'
+import { isParked } from '#tasks/card-status.ts'
 import { WAIT_RECHECK_MS, declaredWaitDeadline, waitingOnOwner, waitClockText } from '#tasks/worker-wait.ts'
 
 const MINUTE_MS = 60_000
 const PENDING_CHECKS_RECHECK_MS = 20 * MINUTE_MS
 const RUNNING_CHECKS_STALL_MS = 45 * MINUTE_MS
 const UNSTARTED_CHECKS_STALL_MS = 180 * MINUTE_MS
-const NO_CHECKS_AFTER_MS = 10 * MINUTE_MS
 const MAX_WRITE_SCAN_ENTRIES = 2000
 const UNSCANNED_NAMES = new Set([
   '.git',
@@ -125,35 +123,6 @@ type StallItem = WakeReason & {
   id: string
   card: string
   mainOnly?: boolean
-}
-
-function neverChecked({
-  card,
-  now,
-}: {
-  card: Card
-  now: number
-}): StallItem[] {
-  return unwatchedPullRequests({ card }).flatMap(({
-    url,
-    state,
-    draft,
-    checks,
-    linkedAt = '',
-  }) => {
-    const settled = state === 'open' && !draft && checks !== undefined
-      && !ranChecks({ checks }) && pendingChecks({ checks }) === 0
-
-    return settled && now - Date.parse(linkedAt) >= NO_CHECKS_AFTER_MS ? [
-      {
-        id: `no-checks:${card.id}:${url}`,
-        card: card.id,
-        kind: 'checks' as const,
-        pullRequestUrl: url,
-        detail: `${url} is open and GitHub ran no checks on it, and no worker watches it`,
-      },
-    ] : []
-  })
 }
 
 export function createStallChecks({
@@ -535,17 +504,7 @@ export function createStallChecks({
       recheck,
     }))
 
-    const neverStartedCards = Object.values(state.cards).filter(card => card.id !== TITAN_CARD
-      && card.links.length > 0 && !card.hidden && !taskDone({ card }) && neverStarted({ card }))
-    stalls.push(...neverStartedCards.flatMap(card => neverChecked({
-      card,
-      now,
-    })))
-
-    const observed = new Map([
-      ...checked,
-      ...neverStartedCards,
-    ].map(card => [
+    const observed = new Map(checked.map(card=>[
       card.id,
       card,
     ]))

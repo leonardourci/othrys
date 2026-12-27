@@ -560,9 +560,6 @@ function summary({ event }: { event: TitanEvent }): string {
     case 'task.landing': return event.data.after
       ? `For this task only: lands as ${landingWording({ rule: event.data.after })}`
       : 'Follows its project\'s landing rule again'
-    case 'task.deslop': return event.data.after
-      ? `For this task only: deslop ${event.data.after}`
-      : 'Follows its project and its Titan about deslop again'
     case 'task.moved-out': return `Moved to Titan ${event.data.to}`
     case 'task.moved-in': return `Moved here from Titan ${event.data.from}`
     case 'task.copy': return event.data.after.merged && event.data.after.merged.commit !== event.data.before?.merged?.commit

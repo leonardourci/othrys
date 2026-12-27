@@ -139,36 +139,6 @@ test(
 )
 
 test(
-  'a Codex worker closes when idle after a command that ended within its turn',
-  async () => {
-    const titan = await othrys.titan()
-    await titan.startTask({
-      key: 'short-command',
-      harness: 'codex',
-    })
-    const command = Promise.withResolvers<void>()
-    const held = othrys.codex.plan({
-      titan: titan.id,
-      match: ({ text }) => text.includes('Build the preview'),
-      hold: true,
-      commandEnds: command.promise,
-    })
-    const worker = await codexHears({
-      titan,
-      key: 'short-command',
-      text: 'Build the preview',
-    })
-    command.resolve()
-    held.release()
-
-    await until({
-      what: 'the idle worker to close',
-      check: () => worker.closed,
-    })
-  },
-)
-
-test(
   'a Codex worker whose command goes on after the turn stays open until that command ends',
   async () => {
     const titan = await othrys.titan()

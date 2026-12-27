@@ -1,5 +1,4 @@
-import { log } from '#diagnostics/diagnostics.ts'
-import { githubApi, githubErrorCode, githubRefused, githubApiPages, githubQuery } from './api.ts'
+import { githubErrorCode, githubRefused, githubApiPages, githubQuery } from './api.ts'
 import { pullRequestDetails, pullRequestRef } from './pull-request.ts'
 
 interface RequiredCheck {
@@ -10,7 +9,6 @@ interface RequiredCheck {
 export interface MergeEvidence {
   head: string
   problems: string[]
-  greenStatuses: string[]
 }
 
 export type MergeOutcome = {
@@ -175,34 +173,6 @@ async function readClassicRequirements({
   }
 }
 
-export async function requiredChecks({ repo }: { repo: string }): Promise<string[]> {
-  const required: RequiredCheck[] = []
-
-  try {
-    const base = object({ value: await githubApi({ args: [`/repos/${repo}`] }) }).default_branch
-
-    if (typeof base === 'string') {
-      const question = {
-        repo,
-        base,
-        required,
-      }
-      await Promise.all([
-        readBranchRequirements(question),
-        readClassicRequirements(question),
-      ])
-    }
-  } catch (error) {
-    log({
-      level: 'warn',
-      operation: 'github.required-checks',
-      error,
-    })
-  }
-
-  return required.map(({ context }) => context)
-}
-
 async function readCheckRuns({
   repo,
   head,
@@ -246,13 +216,11 @@ async function readCommitStatuses({
   head,
   reported,
   problems,
-  greenStatuses,
 }: {
   repo: string
   head: string
   reported: RequiredCheck[]
   problems: string[]
-  greenStatuses: string[]
 }): Promise<void> {
   const statuses = await githubApiPages({ path: `/repos/${repo}/commits/${head}/statuses` })
   const seen = new Set<string>()
@@ -274,8 +242,6 @@ async function readCommitStatuses({
       problems.push(`commit status still pending: ${status.context}`)
     } else if (status.state !== 'success') {
       problems.push(`commit status is not green: ${status.context}`)
-    } else {
-      greenStatuses.push(status.context)
     }
 
     reported.push({ context: status.context })
@@ -291,7 +257,6 @@ export async function pullRequestMergeEvidence({ url }: { url: string }): Promis
 
   const details = await pullRequestDetails({ url })
   const problems: string[] = []
-  const greenStatuses: string[] = []
 
   if (!details.open || details.merged) {
     problems.push('the pull request is no longer open')
@@ -365,7 +330,6 @@ export async function pullRequestMergeEvidence({ url }: { url: string }): Promis
         head,
         reported: evidence.reported,
         problems: evidence.problems,
-        greenStatuses,
       }),
     }),
   ])
@@ -385,7 +349,6 @@ export async function pullRequestMergeEvidence({ url }: { url: string }): Promis
   return {
     head,
     problems,
-    greenStatuses,
   }
 }
 

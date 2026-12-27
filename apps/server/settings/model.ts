@@ -1,4 +1,4 @@
-import type { CommandAgent } from '#agents/provider.ts'
+import type { CommandAgent } from '#agents/agent-command.ts'
 import type { MachinesSettings } from '#machines/model.ts'
 import type { VoiceSettings } from '#voice/model.ts'
 import type { LogMode } from '#diagnostics/log-line.ts'
@@ -76,7 +76,6 @@ export interface Settings extends SharedView {
   logMaxMB: number
   allowedHosts: string[]
   runnerPort: number
-  agentsInRunner: boolean
   androidRefreshOnUpgrade: boolean
   desktopRefreshOnUpgrade: boolean
   desktopUpdates: boolean
@@ -112,7 +111,6 @@ export const SETTING_KEYS = [
   'logMaxMB',
   'allowedHosts',
   'runnerPort',
-  'agentsInRunner',
   'androidRefreshOnUpgrade',
   'desktopRefreshOnUpgrade',
   'desktopUpdates',

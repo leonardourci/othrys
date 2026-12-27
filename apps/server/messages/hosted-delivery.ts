@@ -389,10 +389,6 @@ export function createHostedDelivery({
     entry.sentAt = Date.now()
 
     if (direct || card.id === TITAN_CARD) {
-      const olderSteeringRung = inputId ? ringSteering({
-        card,
-        entry,
-      }) : undefined
       sessionCommand({
         entry,
         command: {
@@ -404,8 +400,6 @@ export function createHostedDelivery({
           },
         },
       })
-
-      await olderSteeringRung
 
       // Its reply stays queued until the provider confirms the agent got it.
       if (inputId && card.id !== TITAN_CARD) {

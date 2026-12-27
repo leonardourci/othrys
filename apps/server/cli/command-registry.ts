@@ -46,7 +46,6 @@ const COMMAND_REGISTRY = {
     repeatable: true,
   },
   polis: { page: true },
-  deslop: { page: true },
   machines: {
     page: true,
     repeatable: true,
@@ -220,10 +219,6 @@ const COMMAND_REGISTRY = {
     page: true,
     scope: { reads: [''] },
   },
-  agents: {
-    page: true,
-    scope: { reads: [''] },
-  },
   integrations: {
     page: true,
     scope: { reads: [''] },
@@ -271,12 +266,7 @@ const COMMAND_REGISTRY = {
   setup: {
     page: true,
     repeatable: true,
-    scope: {
-      reads: [
-        'check',
-        'found',
-      ],
-    },
+    scope: { reads: ['check'] },
     agentNotices: ({ args }) => args[0] !== 'check',
   },
 } as const satisfies Record<string, Entry>

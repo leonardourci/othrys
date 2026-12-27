@@ -33,7 +33,6 @@ const INJECTED_TAGS = [
   'user-prompt-submit-hook',
   'othrys-wake',
   'othrys-digest',
-  'othrys-memory',
   'othrys-context',
   'othrys-worker',
 ]

@@ -3,7 +3,6 @@ import { pageDocument } from '#accounts/page-dispatch.ts'
 import { forgetReadings, onAccountsChanged, pageAccounts } from '#accounts/usage.service.ts'
 import { checkAccountsAtWork, tellAccountsRunningOut } from '#accounts/running-out.ts'
 import { readFirstSignIns } from '#accounts/first-agents.ts'
-import { connectRunner } from '#runner/connection.ts'
 import { runningVoice } from '#voice/cli.ts'
 import { checkHeat, hotMachines, onHeatChange, readChartsAhead, tellRunsOfBefore, updateProgram } from '#machines/machines.service.ts'
 import { isInstallPath, serveInstall } from '#machines/serve-install.ts'
@@ -59,8 +58,7 @@ import { TitanError } from '#store/errors.ts'
 import { CREATION_POLL_MS, RETRY_MS, UPGRADE_CHECK_MS, UPGRADE_RECHECK_MS, mountOwnedTitan, type TitanMountOptions } from './server.ts'
 import { watchPath } from '#store/watch.ts'
 import { pageSettings, readSettings } from '#settings/store.ts'
-import { HAND_EDIT, onSettingsChange, resetSettingsReadCache, settingsPath, unreadSettings } from '#settings/file.ts'
-import { DEFAULT_SETTINGS } from '#settings/settings.ts'
+import { HAND_EDIT, onSettingsChange, resetSettingsReadCache, settingsPath } from '#settings/file.ts'
 import { recordProjectChanges } from '#projects/settings.ts'
 import { keepAgentsAtWork } from '#titan/kept-agent.ts'
 import { finishSettingsMove, markInstalledChangesSeen, migrateDevelopmentUpgradeChannel, migrateDispatchLevels, migrateFocusModeDefault, migratePoleis, moveSettingsFile } from '#settings/migrate.ts'
@@ -166,8 +164,6 @@ export async function startServer({
   probeTimeout?: number
   taskFilesRecheckMs?: number
   build?: string
-  runnerVersion?: string
-  agentsInRunner?: boolean
 } & TitanMountOptions): Promise<RunningServer> {
   const starting = performance.now()
 
@@ -457,23 +453,6 @@ export async function startServer({
         publishHome()
       },
     })
-  }
-
-  const runner = connectRunner({ version: options.runnerVersion })
-  let runnerChoice = options.agentsInRunner
-
-  const usesRunnerOnceSettingsAreRead = () => {
-    if (runnerChoice === undefined && !unreadSettings()) {
-      runnerChoice = readSettings().settings.agentsInRunner
-    }
-
-    return runnerChoice ?? DEFAULT_SETTINGS.agentsInRunner
-  }
-
-  if (usesRunnerOnceSettingsAreRead()) {
-    await runner.findRunning()
-  } else {
-    await runner.close()
   }
 
   const voice = createVoiceService()
@@ -769,7 +748,6 @@ export async function startServer({
         titans,
         skipped,
         midTurn: agentsMidTurn(),
-        runners: usesRunnerOnceSettingsAreRead() ? runner.status() : undefined,
       }
 
       return reply({
@@ -1284,10 +1262,7 @@ export async function startServer({
         url: `http://127.0.0.1:${bound}/titan/${id}/`,
         open,
         titansChanged,
-        options: {
-          ...options,
-          runner: () => usesRunnerOnceSettingsAreRead() ? runner : undefined,
-        },
+        options,
       }).finally(() => opened())
     }
 
@@ -1713,11 +1688,6 @@ export async function startServer({
       runningVoice.service = undefined
     }
 
-    // KEEP: Left first, so closing the Titans does not close their agents.
-    if (restarting) {
-      await runner.leave()
-    }
-
     const deadline = Date.now() + BACKGROUND_STOP_MS
     await waitForWork({
       work: {
@@ -1772,10 +1742,6 @@ export async function startServer({
         }
       }))
     } finally {
-      if (!restarting) {
-        await runner.close()
-      }
-
       for (const ws of wss.clients) {
         ws.terminate()
       }
@@ -1907,7 +1873,7 @@ export async function startServer({
       status: 'failed',
       error,
     })
-    await close({ restarting: true })
+    await close()
     throw error
   }
 
@@ -1937,7 +1903,6 @@ export async function startServer({
         await Promise.all([...startingTitans].map(id => mountDiscoveredTitan({ id })))
       }
 
-      await runner.closeUnclaimed()
       startup.finish({ status: 'ready' })
       startingTitans.clear()
       startOver.resolve()

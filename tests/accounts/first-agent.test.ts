@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { firstSignInsRead } from '#accounts/first-agents.ts'
 import { loadTitan } from '#store/store.ts'
-import { restartUnsavedHomeWithOnly, SIGNED_IN, SIGNED_OUT, writeAgentProgram } from '../setup/agent-programs.ts'
+import { restartUnsavedHomeWithOnly, SIGNED_IN, SIGNED_OUT } from '../setup/agent-programs.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
 
@@ -157,37 +157,6 @@ test(
     })
     expect((await titan.chat({ text: 'Go on at once' })).provider).toBe('codex')
     expect(areSignInsRead).toBe(false)
-  },
-)
-
-test(
-  'an agent signed in from a terminal gets the first message once the first page shows it as ready',
-  async () => {
-    await restartUnsavedHomeWithOnly({
-      othrys,
-      agents: SIGNED_OUT,
-    })
-    await firstSignInsRead()
-    const titan = await othrys.titan()
-    const page = await titan.page()
-    onTestFinished(() => page.close())
-    writeAgentProgram({
-      harness: 'codex',
-      body: SIGNED_IN.codex,
-    })
-    expect(await page.send({
-      name: 'setup',
-      args: ['found'],
-    })).toMatchObject({
-      agents: expect.arrayContaining([
-        expect.objectContaining({
-          id: 'codex',
-          auth: 'ready',
-        }),
-      ]),
-    })
-
-    expect((await titan.chat({ text: 'Plan after the sign-in' })).provider).toBe('codex')
   },
 )
 

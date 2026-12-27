@@ -649,7 +649,7 @@ test(
 )
 
 test(
-  'a task message whose receipt a restart cut counts as delivered and stays in the chat, and one the owner removed shows nowhere',
+  'a task message that left the queue without reaching the worker stays in the chat, and one the owner removed shows nowhere',
   async () => {
     const titan = await othrys.titan()
     const { worker } = await titan.startTask({ key: 'atlas' })
@@ -729,8 +729,8 @@ test(
     expect(reply()?.received).toBeUndefined()
     await othrys.restart()
     await until({
-      what: 'the message the worker wrote down to count as delivered',
-      check: () => reply()?.state === 'delivered',
+      what: 'the unconfirmed message to leave the queue',
+      check: () => reply()?.state === 'delivery_unknown',
     })
 
     const page = await openTitan({

@@ -4,7 +4,6 @@ import { startupPhase } from '#diagnostics/startup.ts'
 import { restoreSessionActivity } from '#workers/session-recovery.ts'
 import { handoffPending, recoverHandoffs } from '#workers/handoff-checkout.ts'
 import type { createCutTurns, CutTurn } from '#workers/cut-turns.ts'
-import { writtenDown } from '#workers/lost-input.ts'
 import { applyDecision } from '#store/decision.ts'
 import { background } from '#app/background.ts'
 import { log } from '#diagnostics/diagnostics.ts'
@@ -14,14 +13,6 @@ import type { Writer } from '#store/writer.ts'
 import { decideSessionFacts, staleChildSessions } from '#workers/session-facts.ts'
 import { titanDelivery, titanEvent, othrysRunsTitan } from '#titan/titan.ts'
 import { undeliveredMessagesSince } from '#messages/chat-queue.ts'
-import { othrysCommand } from '#messages/queue/state.ts'
-import { inscribeCompactCommand } from '#memory/inscribe-compact.ts'
-import { heldByCompaction, receivedTexts } from '#messages/received.ts'
-import { activeCompaction } from '#agents/compaction/state.ts'
-import { sessionId } from '#workers/session-attachments.ts'
-import { stoppedOnRequest } from '#workers/activity.ts'
-import type { createTakeOver } from '#workers/take-over.ts'
-import type { Card } from '#tasks/model.ts'
 import type { TitanMessage } from '#titan/model.ts'
 import { ownerActor } from '#titan/actors.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
@@ -56,8 +47,6 @@ export function createHostRecovery({
   note,
   closeCutTurn,
   resumeCutTurn,
-  takenOver,
-  directReply,
   endOperation,
   send,
   helper,
@@ -73,8 +62,6 @@ export function createHostRecovery({
   at(): string
   write<T>({ fn }: { fn: ({ writer }: { writer: Writer }) => T }): Promise<T>
   note({ fn }: { fn: ({ writer }: { writer: Writer }) => void }): Promise<void>
-  takenOver: ReturnType<typeof createTakeOver>
-  directReply: ReturnType<typeof createHostedDelivery>['directReply']
   endOperation: ReturnType<typeof createTitanOperations>['endOperation']
   send: ReturnType<typeof createHostedDelivery>['send']
   helper: ReturnType<typeof createRoutineHelper>
@@ -145,8 +132,7 @@ export function createHostRecovery({
     for (const task of notice.tasks) {
       const card = loadTitan({ titanId }).state.cards[task]
 
-      if (!card || !liveTask({ card }) || closedTask({ card }) || card.agent?.host !== 'othrys'
-        || live.has(sessionId({ agent: card.agent }))) {
+      if (!card || !liveTask({ card }) || closedTask({ card }) || card.agent?.host !== 'othrys') {
         continue
       }
 
@@ -177,196 +163,6 @@ export function createHostRecovery({
     }
   }
 
-  // KEEP: A reply still queued for an Othrys-hosted card went the Othrys route; a card send not yet handed to a session stays queued for its own reconcile.
-  const unsettledReplies = ({ card }: { card: Card }) => {
-    const { agent } = card
-
-    if (agent?.host !== 'othrys') {
-      return []
-    }
-
-    const session = sessionId({ agent })
-    const held = new Set([
-      ...(card.steering ?? []).flatMap(message => message.reply ? [message.reply] : []),
-      ...(card.compaction?.inputs ?? []).map(input => input.id),
-    ])
-
-    const unsettled = (card.replies ?? [])
-      .filter(reply => reply.state === 'queued' && !held.has(reply.id) && !waitingCardInput({ reply }))
-      .map(({
-        id,
-        worker,
-        text,
-      }) => ({
-        id,
-        text,
-        // KEEP: Only a record that names this session shows that the message was on its way to it.
-        onItsWay: worker?.session === session,
-        handedAt: worker?.session === session ? worker.handedAt : undefined,
-        heldByRunner: takenOver.has({
-          session,
-          input: id,
-        }),
-      }))
-    const sent = unsettled.flatMap(({
-      id,
-      text,
-      handedAt,
-      heldByRunner,
-    }) => heldByRunner === undefined && handedAt && text ? [
-      {
-        id,
-        text,
-        at: handedAt,
-      },
-    ] : [])
-    const arrived = writtenDown({
-      agent,
-      sent,
-      confirmed: [
-        ...(card.replies ?? []).map(({
-          text,
-          received,
-        }) => ({
-          text,
-          at: received,
-        })),
-        ...(card.steering ?? []).map(({
-          text,
-          ack,
-        }) => ({
-          text,
-          at: ack?.at,
-        })),
-      ].flatMap(({
-        text,
-        at,
-      }) => text && at ? [
-        {
-          text,
-          at,
-        },
-      ] : []),
-    })
-
-    return unsettled.map(({
-      id,
-      onItsWay,
-      handedAt,
-      heldByRunner,
-    }) => {
-      const checked = arrived !== undefined && sent.some(message => message.id === id)
-      const written = checked ? arrived.has(id) : undefined
-      const reached = heldByRunner ?? written
-
-      return {
-        id,
-        reached,
-        written,
-        handedAt,
-        lost: reached === false && onItsWay && !stoppedOnRequest({ card }),
-      }
-    })
-  }
-
-  // KEEP: The last Othrys saved these as sent, but stopped before Titan's agent got them.
-  const handOverAgain = async ({
-    through,
-    messagesInResume,
-  }: {
-    through: number
-    messagesInResume: string[]
-  }) => {
-    const state = loadTitan({ titanId }).state
-    const agent = state.cards[TITAN_CARD]?.agent
-
-    if (agent && agent.host !== 'othrys') {
-      return
-    }
-
-    const held = heldByCompaction({ state })
-    const unconfirmed = (state.titanMessages ?? []).filter(message => {
-      const settled = message.received || message.stopped || message.failure
-        || message.queued || message.quotaWaiting || held.has(message.id)
-        || othrysCommand(message) || inscribeCompactCommand(message)
-      const arrivedLater = (state.eventIds[message.id] ?? Infinity) > through
-
-      const named = messagesInResume.includes(message.id)
-
-      return message.awaitsReceipt && !settled && !arrivedLater && !named
-    })
-
-    if (!unconfirmed.length) {
-      return
-    }
-
-    const heldByRunner = ({ message }: { message: TitanMessage }) => agent && takenOver.has({
-      session: sessionId({ agent }),
-      input: message.id,
-    })
-    const unanswered = unconfirmed.filter(message => !heldByRunner({ message }))
-    const written = agent && writtenDown({
-      agent,
-      sent: unanswered.filter(message => heldByRunner({ message }) === undefined),
-      confirmed: receivedTexts({ messages: state.titanMessages }),
-    })
-    const arrived = unanswered.filter(({ id }) => written?.has(id))
-    // KEEP: No turn with this message was cut, so one that nobody can tell about most likely never left Othrys.
-    const missing = unanswered.filter(message => !arrived.includes(message))
-
-    await write({
-      fn: ({ writer }) => {
-        const settle = ({ change }: { change: Parameters<typeof titanEvent>[0]['change'] }) => applyDecision({
-          writer,
-          decision: titanEvent({
-            state: writer.state,
-            cardId: TITAN_CARD,
-            meta: {
-              at: at(),
-              actor: 'othrys',
-            },
-            change,
-          }),
-        })
-
-        for (const { id } of arrived) {
-          settle({
-            change: {
-              type: 'titan.received',
-              data: {
-                message: id,
-                at: at(),
-              },
-            },
-          })
-        }
-
-        for (const { id } of missing) {
-          settle({
-            change: {
-              type: 'titan.input',
-              data: {
-                message: id,
-                state: 'retrying',
-              },
-            },
-          })
-        }
-      },
-    })
-
-    for (const message of missing) {
-      background({
-        name: 'Titan message handed over again',
-        run: () => host().titan({
-          id: message.id,
-          text: titanDelivery({ message }),
-          actor: message.actor,
-        }),
-      })
-    }
-  }
-
   const postUpgradeNotices = async () => {
     for (const notice of upgradeNoticesFor({ titanId })) {
       await titanNotice({
@@ -384,9 +180,6 @@ export function createHostRecovery({
   }
 
   const recover: Host['recover'] = async () => {
-    const found = loadTitan({ titanId }).state
-    // KEEP: What came after a stop of Titan began reaches it with the recap of that stop.
-    const beforeAnyStop = found.titanOperation?.seq ?? found.seq
     await write({
       fn: ({ writer }) => {
         keepProvenQuotaWaits({ writer })
@@ -413,11 +206,7 @@ export function createHostRecovery({
         })
       },
     })
-    await takenOver.takeOver()
-    await restoreSessionActivity({
-      titanId,
-      live,
-    })
+    await restoreSessionActivity({ titanId })
     // A session whose earlier processes could not be stopped is left interrupted rather than run twice.
     fenced = false
     fenced = await children.sweep()
@@ -473,14 +262,9 @@ export function createHostRecovery({
       },
     })
 
-    const {
-      titanOperation: cut,
-      cards,
-    } = loadTitan({ titanId }).state
-    const compacting = activeCompaction({ card: cards[TITAN_CARD] })
-    const compactsOn = cut?.kind === 'compaction' && compacting !== undefined && live.has(compacting.session)
+    const cut = loadTitan({ titanId }).state.titanOperation
 
-    if (cut && !compactsOn) {
+    if (cut) {
       endOperation({
         id: cut.id,
         error: `Othrys restarted during the ${cut.kind}`,
@@ -521,29 +305,15 @@ export function createHostRecovery({
         for (const session of Object.values(writer.state.sessions ?? {})) {
           const wasWorking = (session.sessionActivity ?? session.activity) === 'working'
 
-          const task = session.taskId ? writer.state.cards[session.taskId] : undefined
-          const lost = task ? unsettledReplies({ card: task }).filter(reply => reply.lost) : []
-          const startsNow = lost.length > 0
-          const beganWithLost = lost.some(({ handedAt }) => handedAt !== undefined
-            && session.turnStartedAt !== undefined && handedAt <= session.turnStartedAt)
-          const goesOn = live.has(session.id)
-            && (startsNow || !takenOver.neverStarted({ session: session.id }))
-
-          if (session.agent.host !== 'othrys' || goesOn || !wasWorking) {
+          if (session.agent.host !== 'othrys' || live.has(session.id) || !wasWorking) {
             continue
-          }
-
-          const waiting = live.get(session.id)
-
-          if (waiting) {
-            waiting.activity = 'interrupted'
           }
 
           const cut = closeCutTurn({
             writer,
             session,
             cause: 'restart',
-            resumable: fenced && !cutCompactions.has(session.id) && !beganWithLost,
+            resumable: fenced && !cutCompactions.has(session.id),
           })
 
           if (cut) {
@@ -639,7 +409,6 @@ export function createHostRecovery({
         state: loadTitan({ titanId }).state,
         card,
       }) || card.id === TITAN_CARD || !liveTask({ card }) || card.agent?.host !== 'othrys' || steeringHeld({ card })
-        || stoppedOnRequest({ card })
         || handoffPending({
           titanId,
           task: card.id,
@@ -672,37 +441,23 @@ export function createHostRecovery({
       }
     }
 
-    const neverHanded: {
-      card: string
-      inputId: string
-    }[] = []
-    const arrived: typeof neverHanded = []
-
-    // KEEP: When neither the runner nor the transcript can tell whether a message arrived, Othrys never sends it again by itself.
+    // A direct message handed to an agent the restart stopped may or may not have arrived; Othrys never sends it again by itself.
     await note({
       fn: ({ writer }) => {
         for (const card of Object.values(writer.state.cards)) {
-          for (const {
-            id,
-            reached,
-            written,
-            lost,
-          } of unsettledReplies({ card })) {
-            if (lost) {
-              neverHanded.push({
-                card: card.id,
-                inputId: id,
-              })
-            }
+          if (card.agent?.host !== 'othrys') {
+            continue
+          }
 
-            if (written) {
-              arrived.push({
-                card: card.id,
-                inputId: id,
-              })
-            }
+          const held = new Set([
+            ...(card.steering ?? []).flatMap(message => message.reply ? [message.reply] : []),
+            ...(card.compaction?.inputs ?? []).map(input => input.id),
+          ])
 
-            if (lost || reached) {
+          for (const reply of card.replies ?? []) {
+            // The card's agent is Othrys-hosted, so a reply still queued for it went the Othrys route.
+            // A card send not yet handed to a session stays queued for its own reconcile.
+            if (reply.state !== 'queued' || held.has(reply.id) || waitingCardInput({ reply })) {
               continue
             }
 
@@ -712,7 +467,7 @@ export function createHostRecovery({
                 state: writer.state,
                 ref: card.id,
                 data: {
-                  reply: id,
+                  reply: reply.id,
                   state: 'delivery_unknown',
                   route: 'othrys',
                   detail: 'Othrys restarted before the agent confirmed this message; send it again if it did not arrive',
@@ -720,35 +475,13 @@ export function createHostRecovery({
                 meta: {
                   at: at(),
                   actor: 'othrys',
-                  id: `unconfirmed:${id}`,
+                  id: `unconfirmed:${reply.id}`,
                 },
               }),
             })
           }
         }
       },
-    })
-
-    for (const reply of arrived) {
-      await directReply({
-        ...reply,
-        state: 'delivered',
-        received: at(),
-      })
-    }
-
-    for (const reply of neverHanded) {
-      await directReply({
-        ...reply,
-        state: 'failed',
-        backInLine: true,
-        detail: 'Othrys restarted before it handed this message over; nothing was delivered',
-      })
-    }
-
-    await handOverAgain({
-      through: beforeAnyStop,
-      messagesInResume: titanTurn?.messagesInResume ?? [],
     })
 
     await helper.recover()

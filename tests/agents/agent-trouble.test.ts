@@ -1,6 +1,6 @@
 // Runs for: apps/server/accounts, apps/server/agents, apps/server/connection/commands, apps/server/messages, apps/server/workers
 // Holds: what Othrys says when an agent is not installed or its login is missing or expired: in Titan's chat, for a worker, in place of the model list and in the log.
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import { afterEach, beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { flushLogs } from '#diagnostics/diagnostics.ts'
@@ -13,11 +13,6 @@ const NOT_FOUND = 'Claude Code native binary not found at claude. Please ensure 
 const SIGNED_OUT = 'Not logged in · Please run /login'
 const GET_CLAUDE = 'Claude Code is not installed on this computer. Install it from https://code.claude.com/docs/en/overview'
 
-const REPLACED_READ_CODES = [
-  'THREAD_CANCELLED',
-  'THREAD_SUPERSEDED',
-]
-
 let othrys: Othrys
 
 beforeAll(async () => {
@@ -27,12 +22,12 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
-const withoutProgram = ({ command }: { command: string }) => vi.stubEnv(
+const withoutClaude = () => vi.stubEnv(
   'PATH',
   process.env.PATH!.split(delimiter)
     .filter(folder => !existsSync(join(
       folder,
-      command,
+      'claude',
     )))
     .join(delimiter),
 )
@@ -41,27 +36,12 @@ const chatOf = async ({ titan }: { titan: Titan }) => {
   const page = await titan.page()
 
   try {
-    const answer = await page.send({
+    const { thread } = await page.send({
       name: 'thread',
       args: [TITAN_CARD],
-    }) as {
-      type: string
-      code?: string
-      error?: string
-      thread?: { conversation?: { entries: { text: string }[] } }
-    }
+    }) as { thread: { conversation: { entries: { text: string }[] } } }
 
-    const readWasReplaced = answer.type === 'error' && REPLACED_READ_CODES.includes(answer.code ?? '')
-
-    if (readWasReplaced) {
-      return []
-    }
-
-    if (!answer.thread?.conversation) {
-      throw new Error(`Conversation read failed: ${answer.code ?? 'missing conversation'} ${answer.error ?? ''}`)
-    }
-
-    return answer.thread.conversation.entries.map(({ text }) => text)
+    return thread.conversation.entries.map(({ text }) => text)
   } finally {
     page.close()
   }
@@ -98,7 +78,7 @@ test(
       match: ({ text }) => text.includes('Is anybody there?'),
       claudeTurnError: NOT_FOUND,
     })
-    withoutProgram({ command: 'claude' })
+    withoutClaude()
     await titan.owner({
       args: [
         'send',
@@ -158,13 +138,7 @@ test(
   },
 )
 
-const registerPi = async ({
-  titan,
-  folder = process.env.PI_CODING_AGENT_DIR!,
-}: {
-  titan: Titan
-  folder?: string
-}) => {
+const registerPi = async ({ titan }: { titan: Titan }) => {
   const saved = savedSettings()
   onTestFinished(() => editSettings({
     change: ({ document }) => {
@@ -179,7 +153,7 @@ const registerPi = async ({
       '--provider',
       'pi',
       '--folder',
-      folder,
+      process.env.PI_CODING_AGENT_DIR!,
     ],
   })
 }
@@ -252,7 +226,12 @@ test.each([
   {
     harness: 'pi',
     refusal: '[expired-openai]',
-    signIn: ({ folder }: { folder: string }) => `PI_CODING_AGENT_DIR='${folder}' pi auth login openai`,
+    signIn: ({ folder }: { folder: string }) => `PI_CODING_AGENT_DIR=${folder} pi auth login openai`,
+  },
+  {
+    harness: 'pi',
+    refusal: '[expired-anthropic]',
+    signIn: ({ folder }: { folder: string }) => `PI_CODING_AGENT_DIR=${folder} pi auth login anthropic`,
   },
 ] as const)(
   'a $harness worker whose login expired is named in Titan\'s chat with its sign-in command, and the log names the cause',
@@ -264,18 +243,7 @@ test.each([
     const titan = await othrys.titan()
 
     if (harness === 'pi') {
-      const folder = join(
-        process.env.TMPDIR!,
-        'pi-<provider>',
-      )
-      mkdirSync(
-        folder,
-        { recursive: true },
-      )
-      await registerPi({
-        titan,
-        folder,
-      })
+      await registerPi({ titan })
     }
 
     const { accounts } = await titan.owner({
@@ -361,56 +329,27 @@ test(
   },
 )
 
-test.each([
-  {
-    harness: 'claude',
-    advice: GET_CLAUDE,
-  },
-  {
-    harness: 'pi',
-    advice: 'Pi is not installed on this computer. Install it from https://pi.dev/',
-  },
-] as const)(
-  'a $harness model list that cannot be read names the agent that is not installed',
-  async ({
-    harness,
-    advice,
-  }) => {
+test(
+  'a model list that cannot be read names the agent that is not installed',
+  async () => {
     const titan = await othrys.titan()
-
-    if (harness === 'pi') {
-      await registerPi({ titan })
-      const spawnPi = othrys.pi.spawnPi
-      onTestFinished(async () => {
-        othrys.pi.spawnPi = spawnPi
-        await othrys.restart()
-      })
-
-      othrys.pi.spawnPi = () => {
-        throw new Error('spawn pi ENOENT')
-      }
-
-      await othrys.restart()
-    } else {
-      othrys.claude.models.failure = NOT_FOUND
-    }
-
     const page = await titan.page()
     onTestFinished(() => {
       othrys.claude.models.failure = undefined
       page.close()
     })
-    withoutProgram({ command: harness })
+    othrys.claude.models.failure = NOT_FOUND
+    withoutClaude()
 
     expect(await page.send({
       name: 'models',
       args: [
-        harness,
+        'claude',
         '--refresh',
       ],
     })).toMatchObject({
       type: 'error',
-      error: `${advice}, then reload.`,
+      error: `${GET_CLAUDE}, then reload.`,
     })
   },
 )

@@ -1,7 +1,6 @@
 import { Worker } from 'node:worker_threads'
 import { log } from './diagnostics.ts'
 import { SOURCE_CONDITIONS } from '#app/source-conditions.ts'
-import { flushTotals } from '#store/flush.ts'
 import type { FreezeMessage, FreezeWorkerData } from './freeze-worker.ts'
 
 const WORKER = new URL(
@@ -27,7 +26,6 @@ export function startFreezeWatch() {
       execArgv: SOURCE_CONDITIONS,
       workerData: {
         beat,
-        flushTotals,
         pollMs: HEARTBEAT_MS,
       } satisfies FreezeWorkerData,
     },
