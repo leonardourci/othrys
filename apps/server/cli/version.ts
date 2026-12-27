@@ -12,7 +12,6 @@ export interface OthrysVersion {
 
 const COMMIT_LENGTH = 7
 export const RELEASE_TAG = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
-const DESCRIBED = /^v(\d+)\.(\d+)\.(\d+)-(\d+)-g([0-9a-f]+)$/
 const VERSION_LABEL = new RegExp(`^(?:v\\d+\\.\\d+\\.\\d+(?:-canary\\.\\d+)?|${DATED_CANARY.source.slice(
   1,
   -1,
@@ -57,45 +56,39 @@ async function lastRelease({
       'tag',
       '--merged',
       commit,
+      '--sort=-version:refname',
     ],
   })).split('\n')
     .filter(tag => RELEASE_TAG.test(tag))
 
-  if (!releaseTags.length) {
+  const tag = releaseTags[0]
+
+  if (!tag) {
     return undefined
   }
 
-  const described = DESCRIBED.exec(await git({
+  const distance = Number(await git({
     root,
     args: [
-      'describe',
-      '--tags',
-      '--long',
-      '--first-parent',
-      '--always',
-      `--abbrev=${COMMIT_LENGTH}`,
-      ...releaseTags.map(tag => `--match=${tag}`),
-      commit,
+      'rev-list',
+      '--count',
+      `${tag}..${commit}`,
     ],
   }))
 
-  if (!described) {
-    return undefined
-  }
-
   const [
-    , major,
+    major,
+    minor,
+    patch,
+  ] = tag.slice(1).split('.')
+    .map(Number)
+
+  return {
+    tag,
+    major,
     minor,
     patch,
     distance,
-  ] = described
-
-  return {
-    tag: `v${major}.${minor}.${patch}`,
-    major: Number(major),
-    minor: Number(minor),
-    patch: Number(patch),
-    distance: Number(distance),
   }
 }
 

@@ -466,14 +466,14 @@ test(
       what: 'the turn to end in the records',
       check: () => endsSaved({ titan }).length === 1,
     })
-    await gone({ pid: agent.pid })
-    await gone({ pid: old.pid })
 
     const next = await tell({
       titan,
       text: 'Go on in the new runner',
     })
     expect(next.thread).toBe(agent.thread)
+    await gone({ pid: agent.pid })
+    await gone({ pid: old.pid })
     expect(await runners()).toEqual([
       {
         pid: expect.any(Number),
