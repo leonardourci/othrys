@@ -861,10 +861,17 @@ test(
       check: async () => (await detailedLine.getAttribute('d'))!.split(' L').length > CHART_POINTS.list,
     })
     const sendHeld = await holdSends({ page })
-    await chooseTime({
-      usage,
-      name: 'Hour',
-    })
+    await page.keyboard.press('Escape')
+    await usage.waitFor({ state: 'detached' })
+    await page.getByRole(
+      'button',
+      { name: 'Usage' },
+    ).click()
+    await usage.getByRole(
+      'tab',
+      { name: 'Machines' },
+    ).click()
+    await openMachine({ usage })
     await chooseTime({
       usage,
       name: 'Day',
