@@ -55,10 +55,10 @@ class RunnerProcess extends EventEmitter implements AgentProcess {
 
 export function runnerClient({
   send,
-  sessionEnded = () => {},
+  released = () => {},
 }: {
   send({ frame }: { frame: ToRunner }): void
-  sessionEnded?(): void
+  released?(): void
 }) {
   let left = false
   let stopped: Error | undefined
@@ -71,7 +71,7 @@ export function runnerClient({
 
   const forget = ({ session }: { session: string }) => {
     sessions.delete(session)
-    sessionEnded()
+    released()
   }
 
   const call = async <Value>({ frame }: { frame: Call }): Promise<Value> => {
@@ -474,6 +474,7 @@ export function runnerClient({
     } else if (frame.type === 'process-exited') {
       processes.get(frame.process)?.exit(frame)
       processes.delete(frame.process)
+      released()
     } else {
       sessions.get(frame.session)?.receive({ frame })
     }
@@ -526,6 +527,7 @@ export function runnerClient({
       },
     }),
     sessions: () => sessions.size,
+    unused: () => sessions.size === 0 && processes.size === 0,
     // KEEP: Its agents go on in the runner, so a session closed from now on ends only here.
     leave() {
       left = true

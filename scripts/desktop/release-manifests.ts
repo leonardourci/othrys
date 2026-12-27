@@ -17,6 +17,8 @@ export async function prepareRelease({
     'mac-x64.dmg',
     'linux-arm64.AppImage',
     'linux-x64.AppImage',
+    'linux-arm64.deb',
+    'linux-x64.deb',
   ]
 
   const installers = downloads.map(download => ({
