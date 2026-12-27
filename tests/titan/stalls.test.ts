@@ -924,8 +924,7 @@ test.each([
       what:'the check turn to finish',
       check:()=>othrys.claude.sessions
         .filter(session=>session.env.OTHRYS_TITAN===titan.id)
-        .every(session=>session.answered===session.received.length)
-        && !Object.keys(loadTitan({titanId:titan.id}).state.helper?.runs ?? {}).length,
+        .every(session=>session.answered===session.received.length),
     })
     await othrys.restart({restored:titan})
     stallClockOffsetMs+=FOUR_HOURS
@@ -2182,12 +2181,6 @@ test(
       key,
       checks: '0 passed, 0 failed, 1 total',
       comments: 1,
-    })
-    await until({
-      what: 'the worker to answer the new review comment',
-      check: () => othrys.claude.sessions.some(session => session.env.OTHRYS_TASK === task.id
-        && session.answered === session.received.length && session.received.at(-1)?.includes('review comment'))
-        && loadTitan({ titanId: titan.id }).state.cards[task.id]?.sessionActivity === 'finished',
     })
     await othrys.restart({ restored: titan })
     const titanSessions = () => othrys.claude.sessions

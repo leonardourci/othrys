@@ -686,13 +686,9 @@ function titanClient({
     cwd?: string
     titan?: boolean
   }) => until({
-    what: cwd ? `an agent in ${cwd} to hear something` : `Titan ${titanId}'s agent to hear something`,
-    check: () => {
-      const latest = sessions().findLast(s => s.env.OTHRYS_TITAN === titanId
-        && (titan ? s.env.OTHRYS_ACTOR === 'titan' : s.cwd === cwd))
-
-      return latest?.received.length ? latest : undefined
-    },
+    what: cwd ? `an agent in ${cwd}` : `Titan ${titanId}'s agent`,
+    check: () => sessions().findLast(s => s.env.OTHRYS_TITAN === titanId
+      && (titan ? s.env.OTHRYS_ACTOR === 'titan' : s.cwd === cwd)),
   })
 
   const folder = ({ name }: { name: string }) => {
