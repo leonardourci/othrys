@@ -4,7 +4,6 @@ on:
   pull_request:
     paths:
       - apps/mobile/**
-      - '!apps/mobile/**/*.md'
       - scripts/mobile/**
       - apps/web/shell.html
       - apps/web/shell.vite.config.ts

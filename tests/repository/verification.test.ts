@@ -486,6 +486,7 @@ test(
     const app = config.kinds.find((kind: { name: string }) => kind.name === 'phone app')
     const { paths } = readWorkflow({ file: 'android.yml' }).on.pull_request
     expect(paths).toEqual(expect.arrayContaining(app.match))
+    expect(paths.filter((path: string) => path.startsWith('!'))).toEqual([])
     expect(select({
       config,
       paths: ['apps/mobile/android/app/src/main/java/app/othrys/mobile/MainActivity.java'],
