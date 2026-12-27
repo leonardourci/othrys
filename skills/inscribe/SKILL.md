@@ -78,7 +78,7 @@ Refresh a date only on evidence from the swept conversation that you can name in
 
 ## Report
 
-For an automatic request, send no report to the owner: its chat milestone opens the pass details. If the owner has not joined the turn, end with `NO_REPLY` alone; answer any owner message normally. For an owner-requested pass, end with a short report the owner can read on a phone:
+For an automatic request, send no report to the owner; Othrys shows one plain milestone in the chat. If the owner has not joined the turn, end with `NO_REPLY` alone; answer any owner message normally. For an owner-requested pass, end with a short report the owner can read on a phone:
 
 - One line per file you read: `unchanged`, `added`, `rewritten`, `archived` or `moved`, with what changed.
 - Startup memory before and after the pass, from the start and finish `memory` fields, against the budget. If either measurement is unavailable, say which one and why. If the final total is over budget, say so and explain what kept it over.
