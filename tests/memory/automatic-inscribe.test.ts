@@ -699,6 +699,7 @@ test(
       'failed',
       'done',
     ])
+    expect(stateOf({ titan }).titanMessages?.filter(message => message.kind === 'divider')).toHaveLength(1)
     expect(stateOf({ titan }).titanMessages?.filter(message => message.text === 'Inscribed and compacted')).toHaveLength(1)
     expect(othrys.home().scopes[titan.id]?.queue?.chat?.compactOperations).toEqual([])
 

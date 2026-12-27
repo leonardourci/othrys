@@ -294,7 +294,7 @@ export function applyHistory({
     inscribed,
   })
 
-  const dividerId = `milestone:${operation.id}`
+  const dividerId = `milestone:${pass ?? operation.id}`
   const combined = operation.kind === 'compaction' && operation.state === 'finished'
   const children = combined ? passes.map(item => `milestone:${item.id}`) : []
   state.titanMessages = [
