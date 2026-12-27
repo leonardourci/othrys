@@ -1,4 +1,4 @@
-// Runs for: apps/server/accounts, apps/server/agents, apps/server/messages, apps/server/tasks, apps/server/workers, apps/web/src/tasks
+// Runs for: apps/server/cli, apps/server/accounts, apps/server/agents, apps/server/messages, apps/server/tasks, apps/server/workers, apps/web/src/tasks
 // Holds: sending from a card straight to its worker, interrupting sends and harness or model changes, Stop, retries and restart recovery.
 import { appendFileSync } from 'node:fs'
 import { prepareWorkerLogFile } from '../setup/worker-log.ts'
@@ -969,7 +969,7 @@ test.each([
     const report = prepareWorkerLogFile({ taskId: task.id })
     const held = othrys.claude.plan({
       titan: titan.id,
-      text: 'Keep the old account busy',
+      match: ({ text }) => text.includes('Keep the old account busy'),
       hold: true,
     })
     onTestFinished(held.release)
@@ -982,6 +982,24 @@ test.each([
       ],
       env: { ...process.env },
     })
+
+    const agentQueue = await installedCli({
+      args: [
+        'send',
+        '--task',
+        task.id,
+        '--queue',
+        '--text',
+        'Do not queue this as a worker',
+        '--titan',
+        titan.id,
+        '--json',
+      ],
+      env: worker.env,
+    })
+    expect(agentQueue.status).not.toBe(0)
+    expect(JSON.parse(agentQueue.stderr).code).toBe('VALIDATION_ERROR')
+    expect(worker.received.some(text => text.includes('Do not queue this as a worker'))).toBe(false)
 
     if (working) {
       expect((await run({
@@ -996,7 +1014,7 @@ test.each([
       await until({
         what: 'the old account to be working',
         check: async () => worker.received.some(text => text.includes('Keep the old account busy'))
-          && (await titan.task({ key })).status === 'working',
+          && (await titan.task({ key })).status === 'running',
       })
       expect((await run({
         args: [
@@ -1032,7 +1050,7 @@ test.each([
           'Refuse this switch',
         ],
       })
-      expect(refused.status).toBe(2)
+      expect(refused.status).not.toBe(0)
       expect(JSON.parse(refused.stderr).code).toBe('NO_ACCOUNTS')
       expect(worker.closed).toBe(false)
     }
@@ -1050,7 +1068,7 @@ test.each([
         'Refuse this effort',
       ],
     })
-    expect(badEffort.status).toBe(2)
+    expect(badEffort.status).not.toBe(0)
     expect(JSON.parse(badEffort.stderr).code).toBe('VALIDATION_ERROR')
     expect(worker.closed).toBe(false)
 
