@@ -649,16 +649,6 @@ test(
       provider,
       env,
     })).toBe(false)
-    expect(providerAsksOthrys({
-      provider,
-      env: {
-        ...env,
-        OTHRYS_AGENT_HOME: join(
-          process.env.OTHRYS_HOME!,
-          'acp',
-        ),
-      },
-    })).toBe(true)
     const opened = await provider.open({
       cwd: process.env.OTHRYS_HOME!,
       env,

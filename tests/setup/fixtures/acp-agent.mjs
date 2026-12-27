@@ -278,7 +278,7 @@ async function prompt({
     },
   })
   reply({
-    id: id,
+    id,
     result: { stopReason: turn.stopped ? 'cancelled' : 'end_turn' },
   })
   running = undefined
@@ -304,7 +304,7 @@ async function receive({ message }) {
       clientCapabilities: params.clientCapabilities,
     })
     reply({
-      id: id,
+      id,
       result: {
         protocolVersion: process.argv.includes('--v2') ? 2 : 1,
         agentCapabilities: { loadSession: !bare },
@@ -314,7 +314,7 @@ async function receive({ message }) {
   } else if (method === 'session/new') {
     sessionId = randomUUID()
     reply({
-      id: id,
+      id,
       result: {
         sessionId,
         ...setup(),
@@ -333,7 +333,7 @@ async function receive({ message }) {
       },
     })
     reply({
-      id: id,
+      id,
       result: setup(),
     })
   } else if (method === 'session/set_config_option') {
@@ -347,7 +347,7 @@ async function receive({ message }) {
     }
 
     reply({
-      id: id,
+      id,
       result: { configOptions: configOptions() },
     })
   } else if (method === 'session/set_mode') {
@@ -357,7 +357,7 @@ async function receive({ message }) {
       mode: currentMode,
     })
     reply({
-      id: id,
+      id,
       result: {},
     })
   } else if (method === 'session/prompt') {
@@ -370,7 +370,7 @@ async function receive({ message }) {
     }
   } else if (method === 'session/delete' || method === 'session/close') {
     reply({
-      id: id,
+      id,
       result: {},
     })
   } else if (id !== undefined) {
