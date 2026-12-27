@@ -77,16 +77,38 @@ export function automaticInscribeParent({
   return compacted?.id ?? pass?.parent
 }
 
-function readCheckpoint({ path }: { path: string }): Checkpoint | undefined {
+const checkpointPath = ({ titanId }: { titanId: string }) => join(
+  titanDir({ titanId }),
+  'automatic-inscribe.json',
+)
+
+function readCheckpoint({ titanId }: { titanId: string }): Checkpoint | undefined {
   try {
     return JSON.parse(readFileSync(
-      path,
+      checkpointPath({ titanId }),
       'utf8',
     )) as Checkpoint
   } catch (error) {
     if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
       throw error
     }
+  }
+}
+
+// The unfinished automatic pass saved before a restart, and the native session it was asked of.
+export function savedAutomaticPass({ titanId }: { titanId: string }): {
+  id: string
+  session: string
+} | undefined {
+  const checkpoint = readCheckpoint({ titanId })
+
+  if (!checkpoint?.filling || checkpoint.filling.phase === 'done') {
+    return undefined
+  }
+
+  return {
+    id: checkpoint.filling.id,
+    session: checkpoint.session,
   }
 }
 
@@ -126,11 +148,8 @@ export function createAutomaticInscribe({
   titan: Host['titan']
   changed(): void
 }) {
-  const path = join(
-    titanDir({ titanId }),
-    'automatic-inscribe.json',
-  )
-  let checkpoint = readCheckpoint({ path })
+  const path = checkpointPath({ titanId })
+  let checkpoint = readCheckpoint({ titanId })
   let running = false
   let deadline: ReturnType<typeof setTimeout> | undefined
 
@@ -270,7 +289,7 @@ export function createAutomaticInscribe({
       const session = sessionId({ agent })
       const entry = live.get(session)
 
-      if (!entry?.session) {
+      if (!entry) {
         const filling = checkpoint?.session === session ? checkpoint.filling : undefined
         const ownerFirst = ownerInputWaiting({ state }) || queuedTitan.size > 0
 
@@ -307,24 +326,11 @@ export function createAutomaticInscribe({
         return
       }
 
-      if (entry.caughtUp) {
+      if (!entry.session || entry.caughtUp) {
         return
       }
 
-      if (closing()) {
-        return
-      }
-
-      state = loadTitan({ titanId }).state
-      const currentAgent = state.cards[TITAN_CARD]?.agent
-
-      const sameSession = currentAgent && sessionId({ agent: currentAgent }) === session
-
-      if (!sameSession || live.get(session) !== entry) {
-        return
-      }
-
-      const operations = state.cards[TITAN_CARD]?.compaction?.operations ?? []
+      const operations = card.compaction?.operations ?? []
       const latest = operations.findLast(operation => operation.session === session && operation.state === 'done')
 
       if (checkpoint?.session !== session) {
@@ -361,8 +367,16 @@ export function createAutomaticInscribe({
       }
 
       if (outcome) {
-        checkpoint.normalTurn = outcome.inputIds.some(id => !automaticInscribeInput({ id })
-          && !id.startsWith(`operation:manual:${AUTOMATIC_INSCRIBE_PREFIX}`))
+        const messages = state.titanMessages ?? []
+        checkpoint.normalTurn = outcome.inputIds.some(id => {
+          const automatic = automaticInscribeInput({ id })
+            || id.startsWith(`operation:manual:${AUTOMATIC_INSCRIBE_PREFIX}`)
+
+          const message = messages.find(message => message.id === id)
+          const fromOwner = message !== undefined && ownerActor({ actor: message.actor })
+
+          return !automatic || fromOwner
+        })
       }
 
       const fullness = reportedFullness({ reading: checkpoint.reading })
