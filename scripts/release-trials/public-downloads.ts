@@ -155,7 +155,6 @@ const receipt = {
   draft: false,
   prerelease: false,
   notesMatchApprovedBody: true,
-  androidUploadFollowsPublicProof: true,
   files,
 }
 writeFileSync(

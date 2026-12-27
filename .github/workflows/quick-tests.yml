@@ -62,7 +62,7 @@ jobs:
           fi
       - name: Use only the public installer or the installed 0.6.1 upgrader
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ matrix.mode == 'upgrade' && github.token || '' }}
           MODE: ${{ matrix.mode }}
           CI: 'true'
         run: node scripts/release-trials/public-server.ts "$MODE"
