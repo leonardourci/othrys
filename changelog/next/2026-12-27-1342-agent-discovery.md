@@ -1,6 +1,6 @@
 ## New
 
-Nothing.
+- **Find your coding agents.** `othrys agents` shows what is installed, what sign-in is known, and the command for each available action.
 
 ## Improved
 
@@ -8,7 +8,7 @@ Nothing.
 
 ## Fixed
 
-Nothing.
+- **Pi counts too.** Setup accepts Pi when it is the only installed coding agent.
 
 ## Upgrade notes
 
@@ -16,8 +16,8 @@ Nothing.
 
 ## For agents
 
-Nothing.
+`othrys agents --json` and the page command `agents` return installation, connection and auth facts, with `{ type, command }` for each allowed action.
 
 ## Internal
 
-Nothing.
+- **One source for setup.** Agent login homes, sign-in instructions and install commands come from shared metadata.
