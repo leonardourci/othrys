@@ -47,7 +47,6 @@ export interface AgentSession {
   arrivedPrompts?: string[]
   refused?: number[]
   contexts?: string[]
-  askContext?(): Promise<void>
   stopReminders?: string[]
   uuids: (string | undefined)[]
   // Received messages whose turn ended.
@@ -449,34 +448,6 @@ export function fakeClaude() {
       died.reject(new Error(`Claude Code process exited with code ${code}`))
     }
 
-    const askContext = async () => {
-      for (const matcher of options.hooks?.SessionStart ?? []) {
-        for (const hook of matcher.hooks) {
-          const output = await hook(
-            {
-              hook_event_name: 'SessionStart',
-              source: 'compact',
-              session_id: id,
-              transcript_path: transcript,
-              cwd: session.cwd,
-            },
-            undefined,
-            { signal: new AbortController().signal },
-          )
-
-          if ('hookSpecificOutput' in output && output.hookSpecificOutput?.hookEventName === 'SessionStart') {
-            const context = output.hookSpecificOutput.additionalContext
-
-            if (context) {
-              session.contexts?.push(context)
-            }
-          }
-        }
-      }
-    }
-
-    session.askContext = askContext
-
     async function* run(): AsyncGenerator<SDKMessage> {
       for (;;) {
         const message = session.closed ? undefined : waiting.shift()
@@ -585,7 +556,30 @@ export function fakeClaude() {
         }
 
         if (plan?.compactTo !== undefined && !interrupted) {
-          await askContext()
+          for (const matcher of options.hooks?.SessionStart ?? []) {
+            for (const hook of matcher.hooks) {
+              const output = await hook(
+                {
+                  hook_event_name: 'SessionStart',
+                  source: 'compact',
+                  session_id: id,
+                  transcript_path: transcript,
+                  cwd: session.cwd,
+                },
+                undefined,
+                { signal: new AbortController().signal },
+              )
+
+              if ('hookSpecificOutput' in output && output.hookSpecificOutput?.hookEventName === 'SessionStart') {
+                const context = output.hookSpecificOutput.additionalContext
+
+                if (context) {
+                  session.contexts?.push(context)
+                }
+              }
+            }
+          }
+
           appendFileSync(
             transcript,
             `${JSON.stringify({
