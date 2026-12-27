@@ -5,7 +5,7 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { foundHere } from '#setup/found.ts'
-import { openTitan } from '../setup/browser/page.ts'
+import { nextFrames, openTitan } from '../setup/browser/page.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { editSettings } from '../setup/settings-file.ts'
 
@@ -107,9 +107,23 @@ const openFirstPage = async ({ projects = [] }: { projects?: string[] } = {}) =>
     what: 'the server to know the projects of the home',
     check: async () => (await foundHere()).isNew === (projects.length === 0),
   })
+  const toldNotNew = Promise.withResolvers<void>()
   const page = await openTitan({
     port: othrys.port(),
     titanId: titan.id,
+    beforeLoad: async ({ page }) => {
+      page.on(
+        'websocket',
+        socket => socket.on(
+          'framereceived',
+          ({ payload }) => {
+            if (payload.includes('"isNew":false')) {
+              toldNotNew.resolve()
+            }
+          },
+        ),
+      )
+    },
   })
   onTestFinished(async () => {
     await page.close()
@@ -126,6 +140,7 @@ const openFirstPage = async ({ projects = [] }: { projects?: string[] } = {}) =>
 
   return {
     page,
+    toldNotNew: toldNotNew.promise,
     workspace,
     firstStart: workspace.getByRole(
       'region',
@@ -195,12 +210,19 @@ test(
 test(
   'a home with a project shows nothing of the first page, not even in a new Titan without a message',
   async () => {
-    installClaude()
+    installClaude({ signedIn: false })
     const {
+      page,
+      toldNotNew,
       workspace,
       firstStart,
     } = await openFirstPage({ projects: ['shop'] })
     await workspace.getByText('What are we working on?').waitFor()
+    await toldNotNew
+    await nextFrames({
+      page,
+      count: 2,
+    })
     expect(await firstStart.count()).toBe(0)
   },
 )
