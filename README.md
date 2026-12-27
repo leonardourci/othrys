@@ -48,7 +48,7 @@ You need Git, Node 22.13 or newer, and an agent you are signed in to, such as [C
 curl -fsSL https://github.com/leonardourci/othrys/releases/latest/download/install.sh | sh
 ```
 
-It installs the latest stable release in your home folder, never asks for sudo, and starts Othrys. To read [the script](install.sh) first, get the source yourself; this builds what is on main:
+It installs the latest stable release in your home folder, never asks for sudo, and starts Othrys. To read [the script](install.sh) first, clone the repository and run it yourself; this builds what is on main:
 
 ```sh
 git clone --single-branch https://github.com/leonardourci/othrys.git
