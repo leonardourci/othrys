@@ -52,18 +52,21 @@ const DOWNLOAD_STALL_MS = 60_000
 const closeMicrophone = ({ stream }: { stream: MediaStream }) =>
   stream.getTracks().forEach(track => track.stop())
 
-// Echo cancellation makes a phone set up its call audio first, and a dictation plays nothing it would have to cancel.
-const MICROPHONE = { audio: { echoCancellation: false } }
+const MICROPHONE_WITHOUT_ECHO_CANCELLATION = { audio: { echoCancellation: false } }
 
-let audioStart: Promise<unknown> | undefined
+let devicesListed = false
 
-// Listing the devices starts the browser's audio process before the first press, with the microphone off.
-const startAudio = () => {
-  audioStart ??= navigator.mediaDevices?.enumerateDevices().catch(() => undefined)
+const listDevicesToStartAudio = () => {
+  if (devicesListed || !navigator.mediaDevices) {
+    return
+  }
+
+  devicesListed = true
+  navigator.mediaDevices.enumerateDevices().catch(() => undefined)
 }
 
 async function startRecording(): Promise<MediaRecorder> {
-  const stream = await navigator.mediaDevices.getUserMedia(MICROPHONE)
+  const stream = await navigator.mediaDevices.getUserMedia(MICROPHONE_WITHOUT_ECHO_CANCELLATION)
 
   try {
     const recorder = new MediaRecorder(stream)
@@ -535,7 +538,7 @@ export function useVoiceInput<Saved>({
   )
 
   useEffect(
-    startAudio,
+    listDevicesToStartAudio,
     [],
   )
 
