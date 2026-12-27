@@ -1,6 +1,6 @@
 import { hostname, homedir } from 'node:os'
 import { delimiter, join } from 'node:path'
-import { rememberSignIn, usableAgents } from '#accounts/agents-here.ts'
+import { installedAgents, rememberSignIn, usableAgents } from '#accounts/agents-here.ts'
 import { nativeAccounts, onTemplate, type Account, type Harness } from '#accounts/dispatch-config.ts'
 import { signInFor } from '#accounts/login-command.ts'
 import { loginStatus } from '#accounts/login-status.ts'
@@ -121,6 +121,11 @@ async function nativeAgent({
 
 // ponytail: only the agents Othrys drives today; the catalog of task-7e151635 replaces this source with the same shape.
 export async function knownAgents(): Promise<KnownAgent[]> {
+  // Somebody may have installed one in a terminal, in a folder that only the shell knows.
+  if (!installedAgents().length) {
+    await addShellPath()
+  }
+
   const usableBefore = usableAgents().join()
   const native = await Promise.all(Object.entries(nativeAccounts()).map(([
     name,
