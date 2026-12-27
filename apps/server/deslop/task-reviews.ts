@@ -1,21 +1,27 @@
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { git } from '#projects/git.ts'
 import type { Card } from '#tasks/model.ts'
 import { tempFolderPath } from '#tasks/temp-folder.ts'
-import type { Review } from './review.ts'
-import { readReviewRecord, readRun, runsIn, type DeslopRun, type KnownRuns } from './run-file.ts'
+import { repositoryFolder, type Review } from './review.ts'
+import { finishedRecords, readReviewRecord, reviewsFolder, type KnownRecords, type ReviewRecord } from './review-record.ts'
+import { readRun, runsIn, type DeslopRun, type KnownRuns } from './run-file.ts'
 import { runProcessGone } from './run-process.ts'
 
 interface ReviewReader {
   runs: KnownRuns
+  records: KnownRecords
   confirmed: Set<string>
   ended: Map<string, Review>
+  heads: Map<string, string>
 }
 
 export const createReviewReader = (): ReviewReader => ({
   runs: new Map(),
+  records: new Map(),
   confirmed: new Set(),
   ended: new Map(),
+  heads: new Map(),
 })
 
 function foldersIn({ path }: { path: string }): string[] {
@@ -104,9 +110,56 @@ async function diedWhileRunning({
     return false
   }
 
-  const stillSaysRunning = readRun({ path: run.path })?.status === 'running'
+  const stillSaysRunning = readRun(run)?.status === 'running'
 
   return stillSaysRunning
+}
+
+function failureOf({
+  record,
+  error = record.error,
+}: {
+  record: ReviewRecord
+  error?: string
+}): string | undefined {
+  const failed = record.checks.filter(({ state }) => state === 'failed').map(({ name }) => name)
+
+  return failed.join(', ') || error?.split('\n')[0]
+}
+
+async function branchHeadWhenRunFirstSeen({
+  run,
+  heads,
+}: {
+  run: DeslopRun
+  heads: Map<string, string>
+}): Promise<string | undefined> {
+  const known = heads.get(run.id)
+
+  if (known) {
+    return known
+  }
+
+  const branch = await git({
+    cwd: run.checkout,
+    args: [
+      'rev-parse',
+      '--verify',
+      '--quiet',
+      `refs/heads/${run.branch}`,
+    ],
+  })
+
+  if (!branch.ok) {
+    return undefined
+  }
+
+  heads.set(
+    run.id,
+    branch.out,
+  )
+
+  return branch.out
 }
 
 async function reviewOf({
@@ -139,9 +192,15 @@ async function reviewOf({
     step: run.step,
     startedAt: run.startedAt,
     updatedAt: run.updatedAt,
-    head: record.head ?? run.head,
+    head: record.head ?? run.head ?? await branchHeadWhenRunFirstSeen({
+      run,
+      heads: reader.heads,
+    }),
     record: run.record,
-    failure: record.failedChecks.join(', ') || run.error?.split('\n')[0],
+    failure: failureOf({
+      record,
+      error: run.error,
+    }),
     questions: run.questions,
   }
 
@@ -153,6 +212,39 @@ async function reviewOf({
   }
 
   return review
+}
+
+function reviewFromRecordInHome({
+  repository,
+  branch,
+  known,
+}: {
+  repository: string
+  branch: string
+  known: KnownRecords
+}): Review | undefined {
+  const [record] = finishedRecords({
+    folder: reviewsFolder({
+      repository,
+      branch,
+    }),
+    known,
+  })
+
+  return record && {
+    run: record.id,
+    repository,
+    branch,
+    number: record.number,
+    state: record.ending,
+    gone: false,
+    startedAt: record.startedAt,
+    updatedAt: record.endedAt,
+    head: record.head,
+    record: record.path,
+    failure: failureOf({ record }),
+    questions: record.questions,
+  }
 }
 
 export async function taskReviews({
@@ -169,8 +261,30 @@ export async function taskReviews({
     }),
   })
 
-  return Promise.all(runs.map(run => reviewOf({
+  const reviews = await Promise.all(runs.map(run => reviewOf({
     run,
     reader,
   })))
+  const recorded = (card.branches ?? []).flatMap(({
+    repository: repo,
+    branch,
+  }) => {
+    const repository = repositoryFolder({ repo })
+    const hasRun = runs.some(run => run.repository === repository && run.branch === branch)
+    const review = hasRun ? undefined : reviewFromRecordInHome({
+      repository,
+      branch,
+      known: reader.records,
+    })
+
+    return review ? [review] : []
+  })
+
+  return [
+    ...reviews,
+    ...recorded,
+  ].toSorted((
+    a,
+    b,
+  ) => b.startedAt.localeCompare(a.startedAt))
 }

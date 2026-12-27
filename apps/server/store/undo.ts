@@ -131,6 +131,7 @@ export function decideUndo({
     'task.report',
     'task.report-reviewed',
     'task.landing',
+    'task.deslop',
     'task.permission',
     'titan.message',
     'titan.status',

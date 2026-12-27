@@ -34,6 +34,7 @@ import { commandAgentOf, commandProvider } from '#agents/command-provider.ts'
 import { piProvider, type SpawnPi } from '#agents/pi.ts'
 import type { AgentProcess, Provider } from '#agents/provider.ts'
 import type { RunnerConnection } from '#runner/connection.ts'
+import type { HeldSummary } from '#runner/frames.ts'
 import { localRunner } from '#runner/local.ts'
 import { createUsageTracker } from '#accounts/usage-tracker.ts'
 import { terminalPresence, type Presence } from '#workers/presence.ts'
@@ -65,6 +66,7 @@ import { createCatalogs } from '#accounts/model-catalog.ts'
 import { createStallChecks } from '#titan/stalls.ts'
 import { createWakeQueue } from '#titan/wake-queue.ts'
 import { createCutTurns } from '#workers/cut-turns.ts'
+import { createTakeOver } from '#workers/take-over.ts'
 import { createHostRecovery } from './host-recovery.ts'
 import { createLiveSessions, type LiveSessionScope } from '#workers/live-sessions.ts'
 import { abortTitanTasks, registerTaskHost, taskChildren, taskToolCleanup, taskUsages, trackedTaskTools, type TaskSessionOwner, type ToolApplication } from '#workers/task-runtime.ts'
@@ -173,7 +175,7 @@ export function createHost({
   query?: QueryFn
   spawnCodex?: SpawnCodex
   spawnPi?: SpawnPi
-  runner?: Pick<RunnerConnection, 'open'>
+  runner?: Pick<RunnerConnection, 'open' | 'claim' | 'takeOver'>
   presence?({ session }: { session: AgentSession }): Presence | Promise<Presence>
   changed(): void
   streamed?({
@@ -275,7 +277,8 @@ export function createHost({
     retryAt: number
   }) =>
     attempts < retryDelays.length && retryAt <= Date.now()
-  const midTurn = () => [...live.values()].some(entry => entry.activity === 'working')
+  const stopsWithOthrys = ({ entry }: { entry: Live }) => !entry.session?.outlivesOthrys
+  const midTurn = () => [...live.values()].some(entry => entry.activity === 'working' && stopsWithOthrys({ entry }))
   midTurnChecks.add(midTurn)
   const tasksWithBackgroundJobs = (): [string, string[]] => [
     titanId,
@@ -283,7 +286,7 @@ export function createHost({
       ...new Set([...live.values()].flatMap(entry => {
         const background = entry.session?.snapshot().work.background
 
-        return entry.task !== TITAN_CARD && background?.knowledge === 'known' && background.tasks.length ? [entry.task] : []
+        return entry.task !== TITAN_CARD && stopsWithOthrys({ entry }) && background?.knowledge === 'known' && background.tasks.length ? [entry.task] : []
       })),
     ],
   ]
@@ -693,10 +696,12 @@ export function createHost({
   const providerOf = ({
     provider,
     taskId,
+    held,
   }: {
     provider: string
     // The task whose agent this opens, Titan's own included, for the agent's log lines.
     taskId?: string
+    held?: HeldSummary
   }): Provider<AgentProcess> => {
     const known = knownProvider({ name: provider })
 
@@ -768,36 +773,53 @@ export function createHost({
         const inheritsTools = options.capabilities === undefined
         const toolsRevision = inheritsTools ? toolOwner?.toolsRevision : undefined
         const capabilities = options.capabilities ?? toolOwner?.tools ?? []
-        const { open } = runner && taskId === TITAN_CARD ? runner : inServer
-        const session = await open({
-          provider: known,
-          options: {
-            ...options,
-            capabilities,
-            env: toolEnvironment({
-              env: options.env,
-              tools: capabilities,
-              titanId,
-              task: taskId,
-            }),
-            instructions: [
-              options.instructions,
-              taskId && toolInstructions({
+        const main = chosen.asksOthrys ? options.main : undefined
+        const signal = AbortSignal.any([
+          options.signal,
+          untracked.signal,
+        ])
+
+        const open = async () => {
+          if (held && runner) {
+            return runner.takeOver({
+              held,
+              main,
+              signal,
+              spawned: track,
+            })
+          }
+
+          const { open } = runner && taskId === TITAN_CARD ? runner : inServer
+
+          return await open({
+            provider: known,
+            options: {
+              ...options,
+              capabilities,
+              env: toolEnvironment({
+                env: options.env,
                 tools: capabilities,
+                titanId,
+                task: taskId,
               }),
-            ].filter(Boolean).join('\n\n'),
-            toolHooks: polisHook({ polis: options.env.OTHRYS_POLIS }),
-            commandAgent: known === PROVIDERS.agent.provider
-              ? commandAgentOf({ env: options.env })
-              : undefined,
-            main: chosen.asksOthrys ? options.main : undefined,
-            signal: AbortSignal.any([
-              options.signal,
-              untracked.signal,
-            ]),
-            spawned: track,
-          },
-        })
+              instructions: [
+                options.instructions,
+                taskId && toolInstructions({
+                  tools: capabilities,
+                }),
+              ].filter(Boolean).join('\n\n'),
+              toolHooks: polisHook({ polis: options.env.OTHRYS_POLIS }),
+              commandAgent: known === PROVIDERS.agent.provider
+                ? commandAgentOf({ env: options.env })
+                : undefined,
+              main,
+              signal,
+              spawned: track,
+            },
+          })
+        }
+
+        const session = await open()
         const latest = loadTitan({ titanId }).state
 
         if (!mayRun({
@@ -812,7 +834,9 @@ export function createHost({
           })
         }
 
-        session.toolsRevision = toolsRevision
+        // KEEP: Whether a grant that still waits reached the session of an earlier Othrys is not known, so it is applied again.
+        const toolsKnown = !held || toolOwner?.toolsApplied === toolsRevision
+        session.toolsRevision = toolsKnown ? toolsRevision : undefined
         ids.sessionId = `${known}:${session.id}`
         log({
           operation: 'session.open',
@@ -1101,6 +1125,7 @@ export function createHost({
     stallDelay,
     live,
     closing,
+    changed,
   })
   const catalogs = createCatalogs({
     titanId,
@@ -1151,11 +1176,21 @@ export function createHost({
     host: () => host,
   })
 
+  const takenOver = createTakeOver({
+    titanId,
+    live,
+    runner,
+    open,
+    stopAgain: ({ entry }) => interruptEntry({ entry }),
+  })
+
   const {
     recover,
     fenced,
   } = createHostRecovery({
     ...cutTurns,
+    takenOver,
+    directReply,
     titanId,
     live,
     children,

@@ -65,6 +65,46 @@ const FAILED_CHECKS = [
     ],
   },
 ]
+const FINDINGS = `Fixed: src/cart.ts:12 the total was counted twice.
+  Now one place adds it up.
+Question [blocker] src/link.ts:88 A lost connection drops the turn. Send it again, or mark it as cut?
+Kept: src/price.ts:3 the comment, the PR lists it.
+`
+
+const questionsFile = ({
+  branch,
+  run,
+}: {
+  branch: string
+  run: string
+}) => `# deslop questions: ${branch}
+<!-- first commit: 7a5d98476c03f6d911c49a46748ef2a17c7f7df9 -->
+
+<!-- Write your decision under Answer:, then run deslop answer. -->
+
+## Q1 [later] applied
+File: src/old.ts:1
+Asked: 2026-12-20, run an-older-run
+Question: Something settled long ago?
+Recommendation: A
+Answer: applied
+
+## Q2 [blocker] open
+File: src/link.ts:88
+Asked: 2026-12-26, run ${run}
+Question: A lost connection drops the turn. Send it again, or mark it as cut?
+Options: A) send it again B) mark it as cut
+Recommendation: A, because the turn carries its own ID.
+Answer:
+
+## Q3 [later] open
+File: src/start.ts:21
+Asked: 2026-12-26, run ${run}
+Question: Should a change apply without a restart?
+Options: A) yes B) no
+Recommendation: B, nobody changes it while agents run.
+Answer: keep it
+`
 const RUNS = {
   running: {
     run: {
@@ -94,7 +134,7 @@ const RUNS = {
   },
 }
 
-const STARTED_AFTER_EVERY_PROCESS ='2099-01-01T10:00:00.000Z'
+const STARTED_AFTER_EVERY_PROCESS = '2099-01-01T10:00:00.000Z'
 
 interface WrittenRun {
   id: string
@@ -161,9 +201,20 @@ export function deslopRun({
       head,
       checks,
       commits: [],
-      findings: '',
+      findings: kind === 'asking' ? FINDINGS : '',
     }) : '',
   )
+
+  if (kind === 'asking') {
+    writeFileSync(
+      questions,
+      questionsFile({
+        branch,
+        run: id,
+      }),
+    )
+  }
+
   const file = join(
     checkout,
     '.deslop',

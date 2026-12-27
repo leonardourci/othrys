@@ -2,6 +2,11 @@ import { currentWorkerLine } from '#messages/final-report.ts'
 import type { Card, WorkerLine } from '#tasks/model.ts'
 import { reviewedLink, shortCommit, type Review } from './review.ts'
 
+interface ReviewNews {
+  id: string
+  text: string
+}
+
 const NEWS_ID = 'deslop:'
 const WAITS_FOR_DESLOP = /^deslop\b/i
 const PULL_REQUEST_NUMBER = /(?:#|\/pull\/)(\d+)/g
@@ -11,6 +16,12 @@ function newsId({ reviews }: { reviews: Review[] }): string {
   const runs = reviews.map(({ run }) => run)
 
   return `${NEWS_ID}${runs.join('+')}`
+}
+
+export function waitsForDeslop({ card }: { card: Card }): boolean {
+  const line = currentWorkerLine({ card })
+
+  return line?.code === 'waiting' && WAITS_FOR_DESLOP.test(line.text)
 }
 
 function wasTold({
@@ -26,19 +37,20 @@ function wasTold({
 }
 
 function waitsForReview({
+  card,
   line,
   review,
 }: {
+  card: Card
   line: WorkerLine
   review: Review
 }): boolean {
-  const waitsForDeslop = line.code === 'waiting' && WAITS_FOR_DESLOP.test(line.text)
   const named = [...line.text.matchAll(PULL_REQUEST_NUMBER)].map(match => Number(match[1]))
   const namesOthers = named.length > 0
     && review.number !== undefined
     && !named.includes(review.number)
 
-  return waitsForDeslop && !namesOthers
+  return waitsForDeslop({ card }) && !namesOthers
 }
 
 function isNews({
@@ -64,6 +76,7 @@ function isNews({
 
   // KEEP: a run that cannot even start ends before the worker wrote its line, and nobody knows when a run died while Othrys was down.
   if (waitsForReview({
+    card,
     line,
     review,
   })) {
@@ -102,13 +115,28 @@ function newsText({
     case 'pending':
       return `deslop finished its review of ${what}, but CI had not finished. Nothing failed. Start deslop again when the checks are done; it keeps the review.`
     case 'failed':
-      return `deslop failed on ${what}, step ${review.step}${review.failure ? `: ${review.failure}` : ''}. Read ${review.record}, fix it on your branch and start deslop again.`
+      return `deslop failed on ${what}${review.step ? `, step ${review.step}` : ''}${review.failure ? `: ${review.failure}` : ''}. Read ${review.record}, fix it on your branch and start deslop again.`
     default:
-      return `deslop stopped on ${what} at step ${review.step}, before it was done${review.gone ? ': its process is gone' : ''}. Start it again if you still need the review.`
+      return `deslop stopped on ${what}${review.step ? ` at step ${review.step}` : ''}, before it was done${review.gone ? ': its process is gone' : ''}. Start it again if you still need the review.`
   }
 }
 
-// One message for everything the worker has not heard, since a second one would find it at work on the first.
+export function switchedOffNews({ card }: { card: Card }): ReviewNews | undefined {
+  const line = currentWorkerLine({ card })
+
+  if (!line || !waitsForDeslop({ card })) {
+    return undefined
+  }
+
+  const id = `deslop-off:${card.id}:${line.at}`
+  const told = card.replies?.some(reply => reply.id === id)
+
+  return told ? undefined : {
+    id,
+    text: 'deslop is switched off for this task. Go on without its review.',
+  }
+}
+
 export function reviewNews({
   card,
   reviews,
@@ -117,10 +145,7 @@ export function reviewNews({
   card: Card
   reviews: Review[]
   now: number
-}): {
-  id: string
-  text: string
-} | undefined {
+}): ReviewNews | undefined {
   const news = reviews.filter(review => isNews({
     card,
     review,

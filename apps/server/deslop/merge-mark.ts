@@ -6,6 +6,7 @@ import type { Link } from '#tasks/delivery/model.ts'
 import type { Card } from '#tasks/model.ts'
 import { observedReviews } from './observed.ts'
 import { reviewedLink, shortCommit } from './review.ts'
+import { deslopOn } from './switch.ts'
 import { usesDeslop } from './uses-deslop.ts'
 
 const STATUS = 'deslop'
@@ -35,12 +36,14 @@ async function markedInCopy({
 }
 
 export async function unreviewedVersion({
+  titanId,
   state,
   card,
   link,
   head,
   greenStatuses,
 }: {
+  titanId: string
   state: TitanState
   card: Card
   link: Link
@@ -53,7 +56,12 @@ export async function unreviewedVersion({
     links: [link],
   }))
 
-  if (!repo || greenStatuses.includes(STATUS)) {
+  const wanted = deslopOn({
+    titanId,
+    card,
+  })
+
+  if (!repo || !wanted || greenStatuses.includes(STATUS)) {
     return undefined
   }
 

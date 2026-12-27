@@ -16,6 +16,7 @@ import { cliCommand } from './cli-command.ts'
 import { compactCommand } from './compact.ts'
 import { documentsCommand } from './documents.ts'
 import { drawingsCommand } from './drawings.ts'
+import { reviewCommand } from './review.ts'
 import { filesCommand } from './files.ts'
 import { memoryCommand } from './memory.ts'
 import { settingsTextCommand } from './settings-text.ts'
@@ -260,6 +261,7 @@ export function createServerCommands({
       'memory',
       'documents',
       'drawings',
+      'review',
       'settings-text',
       'draft',
       'compact',
@@ -371,6 +373,13 @@ export function createServerCommands({
             send,
             state: state(),
             titanId,
+          })
+        } else if (name === 'review') {
+          reviewCommand({
+            ws,
+            id,
+            args,
+            send,
           })
         } else if (name === 'settings-text') {
           await settingsTextCommand({
