@@ -8,7 +8,7 @@ Nothing.
 
 ## Fixed
 
-Nothing.
+- **Sending a worker to another account works.** `othrys send --task` now takes an account, harness, model and effort, and moves the worker with its waiting messages.
 
 ## Upgrade notes
 
@@ -16,8 +16,8 @@ Nothing.
 
 ## For agents
 
-Nothing.
+`othrys send --task <task> --account <account> --text <message>` moves a working or idle worker to that account; `--harness`, `--model` and `--effort` are optional. Waiting messages go with it.
 
 ## Internal
 
-**Worker accounts.** The installed send command moves working and idle workers to the chosen account with their waiting messages.
+Nothing.
