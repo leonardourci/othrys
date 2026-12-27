@@ -15,9 +15,12 @@ import { decideSessionFacts, staleChildSessions } from '#workers/session-facts.t
 import { titanDelivery, titanEvent, othrysRunsTitan } from '#titan/titan.ts'
 import { undeliveredMessagesSince } from '#messages/chat-queue.ts'
 import { othrysCommand } from '#messages/queue/state.ts'
+import { COMPACTION_CUT_BY_RESTART, unfinishedAutomaticPass } from '#memory/automatic-inscribe.ts'
+import { automaticCompactionPass } from '#memory/names.ts'
 import { inscribeCompactCommand } from '#memory/inscribe-compact.ts'
 import { heldByCompaction, receivedTexts } from '#messages/received.ts'
 import { activeCompaction } from '#agents/compaction/state.ts'
+import type { Compaction } from '#agents/compaction/model.ts'
 import { sessionId } from '#workers/session-attachments.ts'
 import { stoppedOnRequest } from '#workers/activity.ts'
 import type { createTakeOver } from '#workers/take-over.ts'
@@ -444,10 +447,15 @@ export function createHostRecovery({
 
     // No stop outlives the server: an upgrade or restart the step above did not end, or a compaction of Titan
     // the stop cut, ends here, and Titan gets the recap and its queue.
+    const automaticPass = unfinishedAutomaticPass({ titanId })
+    const sessionStillRunsPass = automaticPass !== undefined && live.has(automaticPass.session)
+      && !takenOver.neverStarted({ session: automaticPass.session })
+    const survivingPass = sessionStillRunsPass ? automaticPass.id : undefined
     await note({
       fn: ({ writer }) => {
         for (const pass of writer.state.historyMilestones ?? []) {
-          if (pass.state === 'started' && (pass.kind === 'inscribe' || pass.blocking === false)) {
+          if (pass.state === 'started' && pass.id !== survivingPass
+            && (pass.kind === 'inscribe' || pass.blocking === false)) {
             applyDecision({
               writer,
               decision: operationEvent({
@@ -478,7 +486,12 @@ export function createHostRecovery({
       cards,
     } = loadTitan({ titanId }).state
     const compacting = activeCompaction({ card: cards[TITAN_CARD] })
-    const compactsOn = cut?.kind === 'compaction' && compacting !== undefined && live.has(compacting.session)
+    // KEEP: An automatic compaction that never reached the runner's agent is cut too; nothing else would end it.
+    const compactionCut = ({ operation }: { operation: Compaction }) => !live.has(operation.session)
+      || (automaticCompactionPass({ id: operation.id }) !== undefined
+        && takenOver.neverStarted({ session: operation.session }))
+    const compactsOn = cut?.kind === 'compaction' && compacting !== undefined
+      && !compactionCut({ operation: compacting })
 
     if (cut && !compactsOn) {
       endOperation({
@@ -496,7 +509,7 @@ export function createHostRecovery({
         for (const card of Object.values(writer.state.cards)) {
           const operation = card.compaction?.operations.findLast(operation => operation.state === 'running')
 
-          if (operation && !live.has(operation.session)) {
+          if (operation && compactionCut({ operation })) {
             if (operation.trigger === 'manual') {
               cutCompactions.add(operation.session)
             }
@@ -511,7 +524,7 @@ export function createHostRecovery({
                   ...operation,
                   state: 'failed',
                   endedAt: at(),
-                  error: 'Othrys restarted during compaction',
+                  error: COMPACTION_CUT_BY_RESTART,
                 },
               },
             })
