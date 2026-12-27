@@ -2079,6 +2079,7 @@ export function createHost({
 
     close: async () => {
       closed = true
+      children.close()
       unwatchQuota()
       usageTracker.close()
       midTurnChecks.delete(midTurn)
