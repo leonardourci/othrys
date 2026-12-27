@@ -2,7 +2,12 @@
 import { appendFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
+import { applyDecision } from '#store/decision.ts'
+import { readEvents } from '#store/event-log.ts'
 import { loadTitan } from '#store/store.ts'
+import { withWriter } from '#store/writer.ts'
+import { TITAN_CARD } from '#titan/identity.ts'
+import { titanEvent } from '#titan/titan.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { stallClock } from '../setup/stall-clock.ts'
 import { prepareWorkerLogFile, workerLine } from '../setup/worker-log.ts'
@@ -927,5 +932,91 @@ test(
     await app.restart({restored:{id:titan.id}})
     await observeStallChecks({ titan })
     expect(heard({titan})).toHaveLength(before+2)
+  },
+)
+
+test(
+  'after a restart a worker\'s report wakes Titan on the agent it ran last, not on the one an old version saved',
+  async () => {
+    const {
+      titan,
+      task,
+    } = await watching()
+    // KEEP: Versions before December 2026 saved a finished change of Titan's agent. Nothing writes one now.
+    await withWriter({
+      titanId: titan.id,
+      fn: ({ writer }) => applyDecision({
+        writer,
+        decision: titanEvent({
+          state: writer.state,
+          cardId: TITAN_CARD,
+          meta: {
+            at: '2025-11-24T13:44:26Z',
+            actor: 'othrys',
+          },
+          change: {
+            type: 'titan.agent-change',
+            data: {
+              id: 'old-change',
+              previous: { harness: 'codex' },
+              next: {
+                harness: 'claude',
+                account: 'claude:test',
+                model: 'opus',
+              },
+              kind: 'agent',
+              state: 'finished',
+            },
+          },
+        }),
+      }),
+    })
+    const page = await titan.page()
+    await page.send({
+      name: 'titan-agent',
+      args: [
+        JSON.stringify({
+          harness: 'codex',
+          account: 'codex:test',
+        }),
+      ],
+    })
+    page.close()
+
+    for (const text of [
+      'Go on with Codex.',
+      'And once more.',
+    ]) {
+      const session = await titan.chat({ text })
+      await until({
+        what: `Titan to answer "${text}"`,
+        check: () => session.answered === session.received.length,
+      })
+    }
+
+    await app.restart({ restored: { id: titan.id } })
+    await workerLine({
+      titan,
+      key: task.id,
+      line: 'reply: The synthetic audit is written',
+    })
+    const wokenOn = () => ([
+      'claude',
+      'codex',
+    ] as const).filter(harness => app[harness].sessions
+      .some(session => session.env.OTHRYS_TITAN === titan.id && !session.env.OTHRYS_TASK
+        && !session.env.OTHRYS_ACTOR?.startsWith('helper:')
+        && session.received.some(input => input.includes('The synthetic audit is written'))))
+    await until({
+      what: 'the report to wake Titan',
+      check: () => wokenOn().length > 0,
+    })
+    expect(wokenOn()).toEqual(['codex'])
+    expect(readEvents({ titanId: titan.id })
+      .flatMap(event => event.type === 'titan.agent-used' ? [event.data.harness] : [])
+      .slice(-2)).toEqual([
+      'claude',
+      'codex',
+    ])
   },
 )

@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import type { TitanState } from '#store/model.ts'
 import { log } from '#diagnostics/diagnostics.ts'
 import { modelOption, type ModelOption } from '#agents/provider.ts'
@@ -157,6 +158,19 @@ export function agentSettings({ agent }: { agent: Partial<AgentConfig> }): Agent
       String(value),
     ]))
 }
+
+const asSaved = ({ agent }: { agent: AgentConfig }): unknown => JSON.parse(JSON.stringify(agent))
+
+export const sameAgent = ({
+  left,
+  right,
+}: {
+  left: AgentConfig
+  right: AgentConfig
+}): boolean => isDeepStrictEqual(
+  asSaved({ agent: left }),
+  asSaved({ agent: right }),
+)
 
 export async function runsDifferently({
   previous,
