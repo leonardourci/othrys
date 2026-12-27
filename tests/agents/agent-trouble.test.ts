@@ -158,6 +158,60 @@ const registerPi = async ({ titan }: { titan: Titan }) => {
   })
 }
 
+const turnEndLine = async ({ id }: { id: string }) => {
+  await flushLogs()
+
+  return logFiles().flatMap(({ path }) => readFileSync(
+    path,
+    'utf8',
+  ).split('\n'))
+    .find(text => text.includes('"turn.end"') && text.includes(id))!
+}
+
+test(
+  'a worker turn that fails for another reason is logged as a warning with the code TURN_FAILED',
+  async () => {
+    const titan = await othrys.titan()
+    const title = 'Sweep the yard'
+    const reason = 'The model is overloaded, try later'
+    othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes(title),
+      claudeErrorResult: reason,
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--key',
+        'yard',
+        '--title',
+        title,
+        '--harness',
+        'claude',
+        '--folder',
+        titan.folder({ name: 'yard' }),
+      ],
+    })
+    await until({
+      what: 'the failed turn to be logged',
+      check: async () => {
+        const { id } = await titan.task({ key: 'yard' })
+
+        return await turnEndLine({ id }) !== undefined
+      },
+    })
+    const { id } = await titan.task({ key: 'yard' })
+    const line = await turnEndLine({ id })
+    expect(JSON.parse(line)).toMatchObject({
+      level: 'warn',
+      status: 'failed',
+      error: { code: 'TURN_FAILED' },
+    })
+    expect(line).not.toContain(reason)
+  },
+)
+
 test.each([
   {
     harness: 'claude',
@@ -229,12 +283,7 @@ test.each([
     })
 
     const { id } = await titan.task({ key: 'gate' })
-    await flushLogs()
-    const line = logFiles().flatMap(({ path }) => readFileSync(
-      path,
-      'utf8',
-    ).split('\n'))
-      .find(text => text.includes('"turn.end"') && text.includes(id))!
+    const line = await turnEndLine({ id })
     expect(JSON.parse(line)).toMatchObject({
       level: 'warn',
       status: 'failed',
