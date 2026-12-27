@@ -547,7 +547,8 @@ export function createAutomaticInscribe({
         id: filling.id,
       })
 
-      const ownCompaction = parent !== undefined && automaticCompactionPass({ id: parent }) === filling.id
+      const ownCompaction = parent !== undefined
+        && automaticCompactionPass({ id: parent }) === filling.id
 
       if (parent && !ownCompaction && parent !== filling.observedCompaction) {
         filling.observedCompaction = parent

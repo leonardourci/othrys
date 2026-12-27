@@ -286,7 +286,8 @@ export function applyHistory({
   }
 
   const pass = automaticCompactionPass({ id: operation.id })
-  const passes = state.historyMilestones.filter(item => item.parent === operation.id || item.id === pass)
+  const passes = state.historyMilestones.filter(item => item.parent === operation.id
+    || item.id === pass)
   const inscribed = passes.some(item => item.kind === 'inscribe' && item.state === 'finished')
   const label = operationLabel({
     ...operation,
