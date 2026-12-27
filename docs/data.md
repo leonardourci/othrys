@@ -78,7 +78,7 @@ Before Othrys 0.6.0 first changes a format 1 home, it saves one copy of its data
 
 A server starting on a home from before `settings.json` moves its settings in once: it builds the file from `settings/events.jsonl`, `config/dispatch-changes.jsonl` (or the two `config/` files before it), each Titan's saved name, icon and projects, with each repository's GitHub origin as its `github` link, and the old shared helper and recheck interval, which every Titan keeps. It checks the result and writes it. Once the home is open, it gives each task that saved a repository folder as its project the name of that project, then deletes `settings/`, `config/` and, once memory lives under `memory/`, the old `projects/<hash>/` memory logs. If the old files cannot become a valid `settings.json`, the server refuses to start, names the problem and leaves them unchanged.
 
-To move memory from a native home that used memory logs, stop the Othrys server and run `pnpm migrate-memory-files` from the Othrys checkout with the same `OTHRYS_HOME`. The migration backs up the old logs, leaves them on disk and skips Markdown files that already exist. Run it before editing the migrated files in Memory.
+To move memory from a native home that used memory logs, stop the Othrys server and run `pnpm migrate-memory-files` from the Othrys checkout with the same `OTHRYS_HOME`. The migration backs up the old logs, leaves them on disk and skips Markdown files that already exist. Run it before editing the migrated files in Settings › Poleis & projects.
 
 If a harness deletes its native transcripts, replies missing from the Titan's chat log can be lost. Othrys keeps the owner’s saved messages, decisions and worker reports.
 
