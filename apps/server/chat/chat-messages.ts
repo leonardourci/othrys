@@ -95,7 +95,7 @@ export const injectedInstructions = ({
 }: {
   entry: ThreadEntry
   provider?: string
-}) => provider === 'codex' && ownMessage({ entry }) && /^# AGENTS\.md instructions(?: for [^\n]*)?\s*<INSTRUCTIONS>[\s\S]*<\/INSTRUCTIONS>\s*$/.test(entry.text.trim())
+}) => provider === 'codex' && ownMessage({ entry }) && /^# AGENTS\.md instructions(?: for [^\n]*)?\s*(?:<INSTRUCTIONS>[\s\S]*<\/INSTRUCTIONS>\s*)?$/.test(entry.text.trim())
 
 export const normalizedMessageText = ({ text }: { text: string }) => text.trim().replace(
   /\s+/g,

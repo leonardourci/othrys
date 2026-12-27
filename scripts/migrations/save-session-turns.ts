@@ -189,7 +189,10 @@ try {
     const dir = titanDir({ titanId })
     const started = performance.now()
     const recordsBefore = turnRecords({ dir })
-    await restoreSessionActivity({ titanId })
+    await restoreSessionActivity({
+      titanId,
+      live: new Map(),
+    })
     const turns = turnRecords({ dir }) - recordsBefore
     const workerLogs = await saveWorkerLogPositions({ titanId })
     const reports = await handleCoveredReports({ titanId })

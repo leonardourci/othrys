@@ -1,9 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto'
 import {
-  closeSync, existsSync, fsyncSync, openSync, readFileSync, readdirSync,
+  closeSync, existsSync, openSync, readFileSync, readdirSync,
   renameSync, rmSync, writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
+import { flushFile } from '#store/flush.ts'
 import { titanDir } from '#store/home-migration.ts'
 import { withWriter } from '#store/writer.ts'
 import { privateDir } from '#store/storage.ts'
@@ -58,7 +59,7 @@ export function bufferCapture({
       descriptor,
       JSON.stringify(capture),
     )
-    fsyncSync(descriptor)
+    flushFile({ fd: descriptor })
   } finally {
     closeSync(descriptor)
   }
