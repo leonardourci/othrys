@@ -413,7 +413,8 @@ test.each([
     const heldId = role === 'Titan' ? held.message : held.reply.reply
     await until({
       what: 'the follow-up waits behind the running compaction',
-      check: () => card().compaction?.inputs.some(input => input.id === heldId || input.carried?.includes(heldId)),
+      check: () => card().compaction?.inputs.some(input =>
+        input.id === heldId || input.carried?.includes(heldId)),
     })
     expect(worker.received).toHaveLength(2)
     othrys.pi.release({ session: worker.id })
