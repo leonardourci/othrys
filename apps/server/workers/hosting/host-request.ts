@@ -9,17 +9,13 @@ import { loadTitan } from '#store/store.ts'
 import { findCard } from '#tasks/push-rules.ts'
 import { helperGrant, type HelperAction } from '#routine-helper/route.ts'
 import { isAbsolute } from 'node:path'
-import { field, MAX_FIELD_CHARACTERS } from '#connection/http.ts'
-import { MEMORY_BYTES_PER_TOKEN, WORKER_MEMORY_CONTEXT_TOKENS } from '#memory/context.ts'
+import { field } from '#connection/http.ts'
 import { effectiveDispatch } from '#accounts/dispatch-config.ts'
 import { validateChoice, chosenSettings, readQuota, type DispatchChoice } from '#accounts/dispatch.ts'
 import { knownHarness, providerIdOf } from '#agents/providers.ts'
 import { titanFastReaches, modelIds } from '#agents/provider.ts'
 import { SETTINGS } from '#workers/host.ts'
 import type { PauseScope } from '#pauses/model.ts'
-
-const MAX_START_PROMPT_CHARACTERS = MAX_FIELD_CHARACTERS
-  + WORKER_MEMORY_CONTEXT_TOKENS * MEMORY_BYTES_PER_TOKEN
 
 // The host names the helper's reply action 'send'.
 const HELPER_ACTIONS: Record<string, HelperAction> = {
@@ -302,7 +298,6 @@ async function hostRequestUnlocked({
         prompt: field({
           body,
           name: 'prompt',
-          max: MAX_START_PROMPT_CHARACTERS,
         })!,
         folder,
         settings,

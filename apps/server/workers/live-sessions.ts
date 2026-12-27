@@ -1,5 +1,4 @@
 import { requireWorkerInPolis } from '#poleis/poleis.service.ts'
-import { createWorkerMemoryContext } from '#memory/worker-context.ts'
 import { mayRun, requireNotPaused, workToResume } from '#pauses/gate.ts'
 import { workTakenUp } from '#pauses/taken-up.ts'
 import { markQuotaWaiting, recordQuotaObservation } from '#accounts/quota-observation.ts'
@@ -505,11 +504,6 @@ export function createLiveSessions({
         ? turns().titanSession({ agent: card.agent }) : {
           allow: WORKER_COMMANDS,
           main: mainAnswers({
-            context: createWorkerMemoryContext({
-              titanId: currentOwner().titanId,
-              task: card.id,
-              agent: card.agent,
-            }),
             turnEnd: () => reportReminder({
               task: card.id,
               entry,
