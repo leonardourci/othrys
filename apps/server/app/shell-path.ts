@@ -1,5 +1,6 @@
 import { userInfo } from 'node:os'
 import { delimiter } from 'node:path'
+import { log } from '#diagnostics/diagnostics.ts'
 import { runFile } from './run-process.ts'
 
 const MARK = 'othrys-shell-path:'
@@ -7,8 +8,7 @@ const SHELL_TIMEOUT_MS = 10_000
 
 const folders = ({ path }: { path: string }) => path.split(delimiter).filter(Boolean)
 
-// An app and a login service start with a short PATH, while people install agents where only their own shell looks, such as nvm's folder.
-export async function addShellPath(): Promise<void> {
+async function readShellPath(): Promise<string | undefined> {
   const { stdout } = await runFile({
     command: process.env.SHELL || userInfo().shell || '/bin/sh',
     // KEEP: interactive as well as login, because nvm and most installers write to the file that only an interactive shell reads.
@@ -18,12 +18,38 @@ export async function addShellPath(): Promise<void> {
     ],
     options: {
       timeout: SHELL_TIMEOUT_MS,
-      // An interactive shell ignores SIGTERM.
+      // KEEP: an interactive shell ignores SIGTERM.
       killSignal: 'SIGKILL',
     },
   })
-  const shellPath = stdout.split(MARK).at(-1)
-    ?.split('\n')[0] ?? ''
+
+  if (!stdout.includes(MARK)) {
+    return undefined
+  }
+
+  return stdout.split(MARK).at(-1)
+    ?.split('\n')[0]
+}
+
+export async function addShellPath(): Promise<void> {
+  let shellPath: string | undefined
+
+  try {
+    shellPath = await readShellPath()
+  } catch (error) {
+    log({
+      level: 'warn',
+      operation: 'shell-path',
+      error,
+    })
+
+    return
+  }
+
+  if (shellPath === undefined) {
+    return
+  }
+
   const known = folders({ path: process.env.PATH ?? '' })
 
   process.env.PATH = [

@@ -2,7 +2,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { expect, test, vi } from 'vitest'
+import { expect, onTestFinished, test, vi } from 'vitest'
 import { othrys as runOthrys, parsed, startOthrys, until } from '../setup/othrys.ts'
 
 const script = ({
@@ -45,6 +45,9 @@ test(
       path: shell,
       body: `PATH="${agents}" exec /bin/sh -c "$2"`,
     })
+    onTestFinished(() => {
+      vi.unstubAllEnvs()
+    })
     vi.stubEnv(
       'OTHRYS_SERVICE_ROLE',
       'application',
@@ -80,6 +83,5 @@ test(
       check: async () => !(await missing()).includes('agent-cli'),
     })
     expect(process.env.PATH?.endsWith(`:${agents}`)).toBe(true)
-    vi.unstubAllEnvs()
   },
 )
