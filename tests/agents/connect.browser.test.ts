@@ -9,6 +9,7 @@ import { openTitan } from '../setup/browser/page.ts'
 import { loginClis } from '../setup/login-clis.ts'
 import { WAIT_MS } from '../setup/until.ts'
 import { shortHome } from '#store/paths.ts'
+import type { Found } from '#setup/found.ts'
 
 let othrys: Othrys
 beforeAll(async () => {
@@ -613,12 +614,21 @@ test(
     const titan = await othrys.titan()
     const client = await titan.page()
     onTestFinished(() => client.close())
+    const found = await client.send({
+      name: 'setup',
+      args: ['found'],
+    }) as unknown as Found
+    const codex = found.agents.find(agent => agent.id === 'codex')
+    expect(codex).toMatchObject({
+      auth: 'needs-sign-in',
+      account: expect.any(String),
+    })
     expect(await client.send({
       name: 'titan-agent',
       args: [
         JSON.stringify({
           harness: 'codex',
-          account: 'codex:default',
+          account: codex!.account,
         }),
       ],
     })).toMatchObject({ type: 'receipt' })
