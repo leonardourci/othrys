@@ -2,7 +2,7 @@
 // Holds: what Othrys reads from deslop's run and review files: the lines in a task's state.md, the notice when a merged version was not reviewed, and the message that wakes the worker when a review ends, also when its process died while Othrys was down. The files have the shape that deslop wrote in real runs.
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { tempFolderPath } from '#tasks/temp-folder.ts'
@@ -272,6 +272,99 @@ test(
       lines: [
         `deslop on ${url}: passed at aaaaaaa, but the pull request is at ccccccc, 5 open questions (2 blocking): ${questions}`,
         failedLine,
+      ],
+    })
+  },
+)
+
+test(
+  'a running review stands under its pull request, although deslop names the commit only at the end',
+  async () => {
+    const titan = await othrys.titan()
+    const {
+      id,
+      checkout,
+      branch,
+    } = await startedTask({
+      titan,
+      project: 'running',
+    })
+    const url = pullRequest({
+      number: 22,
+      head: git({
+        cwd: checkout,
+        args: [
+          'rev-parse',
+          'HEAD',
+        ],
+      }),
+    })
+    await link({
+      titan,
+      task: id,
+      url,
+    })
+    deslopRun({
+      checkout,
+      branch,
+      kind: 'running',
+    })
+    await stateSays({
+      task: id,
+      lines: [`deslop on ${url}: running since 2099-01-01T10:00:00.000Z, step checks`],
+    })
+  },
+)
+
+test(
+  'a review stays on its task after the checkout with its run file is gone',
+  async () => {
+    const titan = await othrys.titan()
+    const {
+      id,
+      checkout,
+      branch,
+    } = await startedTask({
+      titan,
+      project: 'gone-checkout',
+    })
+    const line = `deslop on ${branch}: passed at aaaaaaa`
+    deslopRun({
+      checkout,
+      branch,
+      kind: 'passed',
+      head: REVIEWED,
+    })
+    await until({
+      what: 'the branch to be recorded on the task',
+      check: () => taskStateText({ task: id }).includes(`branch: o/shop ${branch}`),
+    })
+    await stateSays({
+      task: id,
+      lines: [line],
+    })
+    rmSync(
+      join(
+        checkout,
+        '.deslop',
+      ),
+      { recursive: true },
+    )
+    deslopRun({
+      checkout: join(
+        tempFolderPath({ task: id }),
+        'other',
+      ),
+      branch: 'another-look',
+      kind: 'passed',
+      head: REVIEWED,
+      startedAt: '2020-01-01T10:00:00.000Z',
+    })
+    await stateSays({
+      task: id,
+      lines: [
+        line,
+        'deslop on another-look: passed at aaaaaaa',
       ],
     })
   },
