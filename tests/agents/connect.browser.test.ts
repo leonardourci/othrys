@@ -237,6 +237,8 @@ test(
         'account',
         'set',
         'codex:extra',
+        '--provider',
+        'codex',
         '--folder',
         nextFolder,
       ],

@@ -186,6 +186,7 @@ test(
       commands: { opencode: plain },
     })
     install()
+    const titan = await othrys.titan()
     editSettings({
       change: ({ document }) => {
         document.dispatch = {
@@ -210,16 +211,12 @@ test(
       },
     })
     const before = savedSettings()
-    const titan = await othrys.titan({ create: false })
     await titan.owner({
       args: [
         'titan',
-        'create',
-        titan.id,
+        'set',
         '--polis',
         'personal',
-        '--helper',
-        'off',
       ],
     })
     const probesBefore = heard().length
