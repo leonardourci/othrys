@@ -889,5 +889,4 @@ test(
       'utf8',
     )).toMatch(/^--yes pnpm@11 install --frozen-lockfile$/m)
   },
-  INSTALL_MS,
 )
