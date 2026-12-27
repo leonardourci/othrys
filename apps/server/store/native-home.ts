@@ -1,7 +1,7 @@
 import { withPauseFiles, clearPauseFiles, pauseFilesRevision } from '#pauses/files.ts'
 import { withWakeAttention } from '#titan/wake-items.ts'
 import { withAccountWaits } from '#accounts/account-waits.ts'
-import { finishLoading, finishLoadingAsync, LOADING_YIELD_MS } from './loading.ts'
+import { finishLoading, finishLoadingAsync } from './loading.ts'
 import { startupPhase } from '#diagnostics/startup.ts'
 import { randomUUID } from 'node:crypto'
 import { recordEventId } from '#cli/command-meta.ts'
@@ -979,7 +979,6 @@ export class NativeHome {
     try {
       await finishLoadingAsync({
         steps: this.untilClosing({ steps: this.taskStateSteps({ titan }) }),
-        yieldAfterMs: LOADING_YIELD_MS,
       })
     } finally {
       this.taskStatePasses.delete(titan)
