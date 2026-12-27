@@ -38,7 +38,7 @@ export function titanCandidate({
     })[0] ?? { harness }
 }
 
-// Othrys 0.6.0 stored Claude Code for every new Titan, also on a computer without it.
+// KEEP: Othrys 0.6.0 stored Claude Code for every new Titan, also on a computer without it.
 export function startsWithMissingAgent({
   state,
 }: {

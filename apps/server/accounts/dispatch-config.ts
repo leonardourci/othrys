@@ -221,7 +221,6 @@ export function nativeAccounts(): Record<string, Account> {
   }
 }
 
-// The logins a home works with until its owner saves accounts: those of the agents that are on this computer.
 export function accountsHere({
   document,
 }: {
