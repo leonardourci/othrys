@@ -4,7 +4,7 @@ case "$1" in
   remove|purge)
     if [ -f /etc/apparmor.d/othrys-desktop ]; then
       if command -v apparmor_parser >/dev/null 2>&1 && [ -d /sys/kernel/security/apparmor ]; then
-        apparmor_parser --remove /etc/apparmor.d/othrys-desktop
+        apparmor_parser --remove /etc/apparmor.d/othrys-desktop || true
       fi
       rm -f /etc/apparmor.d/othrys-desktop
       if [ -d /var/cache/apparmor ]; then
