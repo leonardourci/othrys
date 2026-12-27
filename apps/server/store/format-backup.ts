@@ -1,6 +1,7 @@
-import { execFileSync } from 'node:child_process'
-import { constants, cpSync, existsSync, lstatSync, readdirSync, renameSync, rmSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { accessSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync } from 'node:fs'
+import { join, relative, resolve } from 'node:path'
+import { log } from '#diagnostics/diagnostics.ts'
 import { homeVersion, migrateOldLayout, NEW_LAYOUT_FORMAT, syncTree } from './layout-migration.ts'
 import { privateDir, replaceFile, syncDirectory } from './storage.ts'
 
@@ -31,6 +32,13 @@ const DATA_BEFORE_FORMAT_2 = [
   'titans',
   'memory',
 ]
+// The upgrade writes into these, also when the owner keeps one elsewhere behind a link.
+const DATA_FOLDERS = new Set([
+  'titans',
+  'projects',
+  'memory',
+  'documents',
+])
 const ABOUT = `# This home before Othrys 0.6.0 changed it
 
 Othrys saved this copy of your settings, Titans, tasks, memory and documents once, before it changed the home to format ${NEW_LAYOUT_FORMAT}. Othrys never reads or changes it again.
@@ -50,55 +58,129 @@ const holdsData = ({ name }: { name: string }) => !NOT_DATA_NAMES.has(name)
   && !NOT_DATA_PREFIXES.some(prefix => name.startsWith(prefix))
 
 // KEEP: Node's clone flag copies every byte on macOS.
-function cloneWithSystemCopy({
+function clonedBySystem({
   from,
   to,
 }: {
   from: string
   to: string
-}): void {
-  execFileSync(
+}): boolean {
+  const {
+    status,
+    stderr,
+  } = spawnSync(
     '/bin/cp',
     [
       '-cRp',
       from,
       to,
     ],
-    { stdio: 'pipe' },
+    { encoding: 'utf8' },
   )
+
+  if (status === 0 && !stderr) {
+    return true
+  }
+
+  rmSync(
+    to,
+    {
+      recursive: true,
+      force: true,
+    },
+  )
+
+  return false
+}
+
+function canRead({
+  path,
+  isDirectory,
+}: {
+  path: string
+  isDirectory: boolean
+}): boolean {
+  try {
+    accessSync(
+      path,
+      isDirectory ? constants.R_OK | constants.X_OK : constants.R_OK,
+    )
+
+    return true
+  } catch {
+    return false
+  }
 }
 
 function copyEntry({
   from,
   to,
+  skipped,
 }: {
   from: string
   to: string
+  skipped: string[]
 }): void {
-  if (process.platform === 'darwin') {
-    cloneWithSystemCopy({
-      from,
+  if (process.platform === 'darwin' && clonedBySystem({
+    from,
+    to,
+  })) {
+    return
+  }
+
+  const entry = lstatSync(from)
+
+  if (entry.isSymbolicLink()) {
+    symlinkSync(
+      readlinkSync(from),
       to,
-    })
+    )
 
     return
   }
 
-  cpSync(
-    from,
-    to,
-    {
-      recursive: true,
-      preserveTimestamps: true,
-      verbatimSymlinks: true,
-      mode: constants.COPYFILE_FICLONE,
-      // eslint-disable-next-line othrys/object-params -- Node owns the filter signature.
-      filter: source => {
-        const entry = lstatSync(source)
+  const canBeCopied = (entry.isFile() || entry.isDirectory()) && canRead({
+    path: from,
+    isDirectory: entry.isDirectory(),
+  })
 
-        return entry.isFile() || entry.isDirectory() || entry.isSymbolicLink()
-      },
-    },
+  if (!canBeCopied) {
+    skipped.push(from)
+
+    return
+  }
+
+  if (entry.isFile()) {
+    copyFileSync(
+      from,
+      to,
+      constants.COPYFILE_FICLONE,
+    )
+  } else {
+    mkdirSync(
+      to,
+      { mode: entry.mode | 0o700 },
+    )
+
+    for (const name of readdirSync(from)) {
+      copyEntry({
+        from: join(
+          from,
+          name,
+        ),
+        to: join(
+          to,
+          name,
+        ),
+        skipped,
+      })
+    }
+  }
+
+  utimesSync(
+    to,
+    entry.atime,
+    entry.mtime,
   )
 }
 
@@ -108,7 +190,16 @@ function dropSearchIndexes({ home }: { home: string }): void {
     'titans',
   )
 
-  for (const titan of existsSync(titans) ? readdirSync(titans) : []) {
+  if (!existsSync(titans)) {
+    return
+  }
+
+  const folders = readdirSync(
+    titans,
+    { withFileTypes: true },
+  ).filter(entry => entry.isDirectory())
+
+  for (const { name } of folders) {
     for (const ending of [
       '',
       '-wal',
@@ -117,7 +208,7 @@ function dropSearchIndexes({ home }: { home: string }): void {
       rmSync(
         join(
           titans,
-          titan,
+          name,
           `oracle.db${ending}`,
         ),
         { force: true },
@@ -147,6 +238,8 @@ export function backUpOldFormat({ home }: { home: string }): boolean {
     },
   )
 
+  const skipped: string[] = []
+
   try {
     privateDir({
       dir: unfinished,
@@ -154,15 +247,18 @@ export function backUpOldFormat({ home }: { home: string }): boolean {
     })
 
     for (const name of readdirSync(home).filter(entry => holdsData({ name: entry }))) {
+      const path = join(
+        home,
+        name,
+      )
+      const isLinkedFolder = DATA_FOLDERS.has(name) && existsSync(path)
       copyEntry({
-        from: join(
-          home,
-          name,
-        ),
+        from: isLinkedFolder ? realpathSync(path) : path,
         to: join(
           unfinished,
           name,
         ),
+        skipped,
       })
     }
 
@@ -195,6 +291,17 @@ export function backUpOldFormat({ home }: { home: string }): boolean {
     )
 
     throw error
+  }
+
+  for (const path of skipped) {
+    log({
+      level: 'warn',
+      operation: 'home.backup-skipped',
+      file: relative(
+        home,
+        path,
+      ),
+    })
   }
 
   return true

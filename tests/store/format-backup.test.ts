@@ -1,11 +1,12 @@
 // Runs for: apps/server/store, apps/server/app
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
 import { loadTitan } from '#store/store.ts'
 import { createTitanFiles } from '#store/file-home.ts'
-import { upgradeOldFormat } from '#store/format-backup.ts'
+import { backUpOldFormat, upgradeOldFormat } from '#store/format-backup.ts'
 import { startOthrys, type Othrys } from '../setup/othrys.ts'
 import { scratchHome } from '../setup/task-folder.ts'
 
@@ -74,6 +75,23 @@ function makeOld({ home }: { home: string }) {
   })
 }
 
+const logged = ({
+  home,
+  operation,
+}: {
+  home: string
+  operation: string
+}) => readdirSync(join(
+  home,
+  'logs',
+)).filter(name => name.endsWith('.jsonl'))
+  .flatMap(name => read({
+    home,
+    path: `logs/${name}`,
+  }).split('\n'))
+  .filter(line => line.includes(`"operation":"${operation}"`))
+  .map(line => JSON.parse(line))
+
 const dropCopy = ({ home }: { home: string }) => rmSync(
   join(
     home,
@@ -137,17 +155,12 @@ test(
       ?.filter(message => message.id === 'home-backup-failed')
     expect(notices).toHaveLength(1)
     expect(notices![0]!.text).toMatch(/could not save a copy.*(ENOTDIR|EEXIST).*no complete way back/s)
-    const lines = readdirSync(join(
+    const lines = logged({
       home,
-      'logs',
-    )).filter(name => name.endsWith('.jsonl'))
-      .flatMap(name => read({
-        home,
-        path: `logs/${name}`,
-      }).split('\n'))
-      .filter(line => line.includes('"operation":"home.backup"'))
+      operation: 'home.backup',
+    })
     expect(lines).toHaveLength(1)
-    expect(JSON.parse(lines[0]!)).toMatchObject({
+    expect(lines[0]).toMatchObject({
       level: 'warn',
       error: { code: expect.stringMatching(/^(ENOTDIR|EEXIST)$/) },
     })
@@ -257,6 +270,180 @@ test(
       },
     })
     expect(saved()).toEqual(before)
+  },
+)
+
+test(
+  'files that Finder leaves, a dead link, a pipe and an unreadable file never cost the whole copy, and what is missing stands in the log',
+  async () => {
+    const titan = await othrys.titan()
+    const home = scratchHome()
+    const agent = `titans/${titan.id}/agent`
+    const log = `titans/${titan.id}/titan.log`
+    let before = ''
+    await othrys.restart({
+      whileStopped: () => {
+        makeOld({ home })
+        dropCopy({ home })
+
+        for (const path of [
+          '.DS_Store',
+          'titans/.DS_Store',
+          'titans/._default',
+          'documents/.DS_Store',
+          `${agent}/secret`,
+          `${agent}/beside.txt`,
+        ]) {
+          write({
+            home,
+            path,
+            text: path,
+          })
+        }
+
+        symlinkSync(
+          '/nowhere',
+          join(
+            home,
+            'documents/gone.md',
+          ),
+        )
+        execFileSync(
+          'mkfifo',
+          [
+            join(
+              home,
+              agent,
+              'pipe',
+            ),
+          ],
+        )
+        chmodSync(
+          join(
+            home,
+            agent,
+            'secret',
+          ),
+          0,
+        )
+        before = read({
+          home,
+          path: log,
+        })
+      },
+    })
+
+    for (const [
+      path,
+      text,
+    ] of [
+        [
+          log,
+          before,
+        ],
+        [
+          '.DS_Store',
+          '.DS_Store',
+        ],
+        [
+          'titans/.DS_Store',
+          'titans/.DS_Store',
+        ],
+        [
+          `${agent}/beside.txt`,
+          `${agent}/beside.txt`,
+        ],
+      ] as const) {
+      expect(read({
+        home,
+        path: `${BACKUP}/${path}`,
+      })).toBe(text)
+    }
+
+    expect(lstatSync(join(
+      home,
+      BACKUP,
+      'documents/gone.md',
+    )).isSymbolicLink()).toBe(true)
+    expect(existsSync(join(
+      home,
+      BACKUP,
+      agent,
+      'secret',
+    ))).toBe(false)
+    expect(logged({
+      home,
+      operation: 'home.backup-skipped',
+    }).map(line => line.file)).toEqual(expect.arrayContaining([`${agent}/secret`]))
+  },
+)
+
+test(
+  'folders kept elsewhere behind a link are saved with what is in them, and stay as they are',
+  () => {
+    const home = oldHome()
+    const elsewhere = mkdtempSync(join(
+      tmpdir(),
+      'othrys-elsewhere-',
+    ))
+    write({
+      home,
+      path: 'titans/a/oracle.db',
+      text: 'an index',
+    })
+
+    for (const name of [
+      'titans',
+      'memory',
+    ]) {
+      renameSync(
+        join(
+          home,
+          name,
+        ),
+        join(
+          elsewhere,
+          name,
+        ),
+      )
+      symlinkSync(
+        join(
+          elsewhere,
+          name,
+        ),
+        join(
+          home,
+          name,
+        ),
+      )
+    }
+
+    expect(backUpOldFormat({ home })).toBe(true)
+
+    for (const name of [
+      'titans',
+      'memory',
+    ]) {
+      expect(lstatSync(join(
+        home,
+        BACKUP,
+        name,
+      )).isDirectory()).toBe(true)
+    }
+
+    expect(read({
+      home,
+      path: `${BACKUP}/memory/titans/a.md`,
+    })).toBe('a notes\n')
+    expect(existsSync(join(
+      home,
+      BACKUP,
+      'titans/a/oracle.db',
+    ))).toBe(false)
+    expect(read({
+      home: elsewhere,
+      path: 'titans/a/oracle.db',
+    })).toBe('an index')
   },
 )
 
