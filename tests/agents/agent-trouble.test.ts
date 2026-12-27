@@ -13,6 +13,11 @@ const NOT_FOUND = 'Claude Code native binary not found at claude. Please ensure 
 const SIGNED_OUT = 'Not logged in · Please run /login'
 const GET_CLAUDE = 'Claude Code is not installed on this computer. Install it from https://code.claude.com/docs/en/overview'
 
+const REPLACED_READ_CODES = [
+  'THREAD_CANCELLED',
+  'THREAD_SUPERSEDED',
+]
+
 let othrys: Othrys
 
 beforeAll(async () => {
@@ -46,10 +51,9 @@ const chatOf = async ({ titan }: { titan: Titan }) => {
       thread?: { conversation?: { entries: { text: string }[] } }
     }
 
-    if (answer.type === 'error' && [
-      'THREAD_CANCELLED',
-      'THREAD_SUPERSEDED',
-    ].includes(answer.code ?? '')) {
+    const readWasReplaced = answer.type === 'error' && REPLACED_READ_CODES.includes(answer.code ?? '')
+
+    if (readWasReplaced) {
       return []
     }
 

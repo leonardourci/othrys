@@ -20,4 +20,4 @@ Nothing.
 
 ## Internal
 
-**Conversation checks.** Agent-error tests retry conversation reads that startup cancels or replaces.
+- **Conversation checks.** Agent-error tests retry conversation reads that startup cancels or replaces.
