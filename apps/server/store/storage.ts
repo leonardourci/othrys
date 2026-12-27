@@ -24,7 +24,9 @@ export function privateDir({
   dir: string
   durable?: boolean
 }): void {
-  const createdAbove = existsSync(dir) ? undefined : makeMissingFoldersAboveHomeWithUsualMode({ dir })
+  const createdAbove = existsSync(dir)
+    ? undefined
+    : makeMissingFoldersAboveHomeWithUsualMode({ dir })
   const created = mkdirSync(
     dir,
     {
