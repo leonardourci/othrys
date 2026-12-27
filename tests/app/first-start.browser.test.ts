@@ -4,8 +4,10 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
+import { foundHere } from '#setup/found.ts'
 import { openTitan } from '../setup/browser/page.ts'
-import { startOthrys, type Othrys } from '../setup/othrys.ts'
+import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
+import { editSettings } from '../setup/settings-file.ts'
 
 const agents = join(
   homedir(),
@@ -69,8 +71,13 @@ beforeAll(async () => {
   }
 })
 
-// A computer whose only agent programs are the ones in its own folder.
-const openFirstPage = async () => {
+// A computer whose only agent programs are the ones in its own folder, with a home that has these projects and no other.
+const openFirstPage = async ({ projects = [] }: { projects?: string[] } = {}) => {
+  editSettings({
+    change: ({ document }) => {
+      document.projects = {}
+    },
+  })
   vi.stubEnv(
     'PATH',
     `${agents}:${dirname(process.execPath)}:/usr/bin:/bin`,
@@ -81,6 +88,25 @@ const openFirstPage = async () => {
     '/usr/bin/true',
   )
   const titan = await othrys.titan()
+
+  for (const name of projects) {
+    await titan.owner({
+      args: [
+        'project',
+        'add',
+        join(
+          homedir(),
+          'projects',
+          name,
+        ),
+      ],
+    })
+  }
+
+  await until({
+    what: 'the server to know the projects of the home',
+    check: async () => (await foundHere()).isNew === (projects.length === 0),
+  })
   const page = await openTitan({
     port: othrys.port(),
     titanId: titan.id,
@@ -173,7 +199,7 @@ test(
     const {
       workspace,
       firstStart,
-    } = await openFirstPage()
+    } = await openFirstPage({ projects: ['shop'] })
     await workspace.getByText('What are we working on?').waitFor()
     expect(await firstStart.count()).toBe(0)
   },
