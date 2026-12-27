@@ -321,3 +321,34 @@ test(
     }
   },
 )
+
+test(
+  'a Debian installation stays at its package-owned path even when an AppImage runtime already exists',
+  async () => {
+    const bundle = join(
+      homedir(),
+      'deb-runtime',
+    )
+    mkdirSync(
+      join(
+        bundle,
+        'resources/app',
+      ),
+      { recursive: true },
+    )
+    writeFileSync(
+      join(
+        bundle,
+        'resources/app/package.json',
+      ),
+      JSON.stringify({
+        name: 'othrys-desktop',
+        installation: 'deb',
+      }),
+    )
+    expect(await installLinuxDesktopApp({
+      bundle,
+      userHome: homedir(),
+    })).toBe(realpathSync(bundle))
+  },
+)
