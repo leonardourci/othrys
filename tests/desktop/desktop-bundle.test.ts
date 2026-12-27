@@ -1,6 +1,7 @@
 // Runs for: apps/desktop, apps/mobile, apps/server/setup, scripts/desktop
 import { execFileSync, spawnSync } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, onTestFinished, test } from 'vitest'
@@ -397,6 +398,16 @@ test(
       },
     )
     expect(answer).toContain('Claude Code native binary not found at claude.')
+  },
+)
+
+test(
+  'an installation brings the Claude SDK without its copy of Claude Code',
+  () => {
+    const sdk = createRequire(bundler).resolve(SDK)
+    const program = `${SDK}-${process.platform}-${process.arch}/claude`
+
+    expect(() => createRequire(sdk).resolve(program)).toThrow('Cannot find module')
   },
 )
 
