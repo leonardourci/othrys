@@ -1115,7 +1115,6 @@ export function createHost({
     live,
     queuedTitan,
     messageQueue,
-    queueEmptied: titanSessionChanged,
     closing,
     restartGivenUp: () => idleRestart?.promise,
     changed,
