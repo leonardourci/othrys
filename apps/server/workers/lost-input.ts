@@ -100,6 +100,7 @@ function newestSign({
   }
 }
 
+// KEEP: Codex takes a message, runs its start hooks and only then writes it down; a stop in between loses it.
 export async function lostInput({
   titanId,
   card,
