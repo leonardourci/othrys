@@ -1,7 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import { accessSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
-import { log } from '#diagnostics/diagnostics.ts'
 import { homeVersion, migrateOldLayout, NEW_LAYOUT_FORMAT, syncTree } from './layout-migration.ts'
 import { privateDir, replaceFile, syncDirectory } from './storage.ts'
 
@@ -216,7 +215,7 @@ function dropSearchIndexes({ home }: { home: string }): void {
   }
 }
 
-export function backUpOldFormat({ home }: { home: string }): boolean {
+export function backUpOldFormat({ home }: { home: string }): { skipped: string[] } | undefined {
   const backup = backupPath({ home })
 
   const hasData = DATA_BEFORE_FORMAT_2.some(name => existsSync(join(
@@ -225,7 +224,7 @@ export function backUpOldFormat({ home }: { home: string }): boolean {
   )))
 
   if (!hasData || !isOldFormat({ home }) || existsSync(backup)) {
-    return false
+    return undefined
   }
 
   const unfinished = `${backup}.unfinished`
@@ -294,22 +293,19 @@ export function backUpOldFormat({ home }: { home: string }): boolean {
     throw error
   }
 
-  for (const path of skipped) {
-    log({
-      level: 'warn',
-      operation: 'home.backup-skipped',
-      file: relative(
-        home,
-        path,
-      ),
-    })
+  return {
+    skipped: skipped.map(path => relative(
+      home,
+      path,
+    )),
   }
-
-  return true
 }
 
-export function upgradeOldFormat({ home }: { home: string }): { backupError?: Error } {
-  let saved = false
+export function upgradeOldFormat({ home }: { home: string }): {
+  backupError?: Error
+  skipped: string[]
+} {
+  let saved: ReturnType<typeof backUpOldFormat>
   let backupError: Error | undefined
 
   try {
@@ -337,5 +333,8 @@ export function upgradeOldFormat({ home }: { home: string }): { backupError?: Er
     throw error
   }
 
-  return backupError ? { backupError } : {}
+  return {
+    backupError,
+    skipped: saved?.skipped ?? [],
+  }
 }

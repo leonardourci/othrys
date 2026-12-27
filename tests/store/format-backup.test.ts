@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
+import { flushLogs } from '#diagnostics/diagnostics.ts'
 import { loadTitan } from '#store/store.ts'
 import { createTitanFiles } from '#store/file-home.ts'
 import { backUpOldFormat, upgradeOldFormat } from '#store/format-backup.ts'
@@ -75,22 +76,26 @@ function makeOld({ home }: { home: string }) {
   })
 }
 
-const logged = ({
+const logged = async ({
   home,
   operation,
 }: {
   home: string
   operation: string
-}) => readdirSync(join(
-  home,
-  'logs',
-)).filter(name => name.endsWith('.jsonl'))
-  .flatMap(name => read({
+}) => {
+  await flushLogs()
+
+  return readdirSync(join(
     home,
-    path: `logs/${name}`,
-  }).split('\n'))
-  .filter(line => line.includes(`"operation":"${operation}"`))
-  .map(line => JSON.parse(line))
+    'logs',
+  )).filter(name => name.endsWith('.jsonl'))
+    .flatMap(name => read({
+      home,
+      path: `logs/${name}`,
+    }).split('\n'))
+    .filter(line => line.includes(`"operation":"${operation}"`))
+    .map(line => JSON.parse(line))
+}
 
 const dropCopy = ({ home }: { home: string }) => rmSync(
   join(
@@ -155,7 +160,7 @@ test(
       ?.filter(message => message.id === 'home-backup-failed')
     expect(notices).toHaveLength(1)
     expect(notices![0]!.text).toMatch(/could not save a copy.*(ENOTDIR|EEXIST).*no complete way back/s)
-    const lines = logged({
+    const lines = await logged({
       home,
       operation: 'home.backup',
     })
@@ -371,10 +376,11 @@ test(
       agent,
       'secret',
     ))).toBe(false)
-    expect(logged({
+    const skipped = await logged({
       home,
       operation: 'home.backup-skipped',
-    }).map(line => line.file)).toEqual(expect.arrayContaining([`${agent}/secret`]))
+    })
+    expect(skipped.map(line => line.file)).toEqual(expect.arrayContaining([`${agent}/secret`]))
   },
 )
 
@@ -418,7 +424,7 @@ test(
       )
     }
 
-    expect(backUpOldFormat({ home })).toBe(true)
+    expect(backUpOldFormat({ home })).toEqual({ skipped: [] })
 
     for (const name of [
       'titans',
@@ -480,7 +486,7 @@ test(
       path: 'memory/owner.md',
       text: 'added with the old version\n',
     })
-    expect(upgradeOldFormat({ home })).toEqual({})
+    expect(upgradeOldFormat({ home })).toEqual({ skipped: [] })
     expect(read({
       home,
       path: `${BACKUP}/memory/owner.md`,
@@ -495,7 +501,7 @@ test(
       tmpdir(),
       'othrys-backup-new-',
     ))
-    expect(upgradeOldFormat({ home })).toEqual({})
+    expect(upgradeOldFormat({ home })).toEqual({ skipped: [] })
     expect(readdirSync(home)).toEqual([])
   },
 )

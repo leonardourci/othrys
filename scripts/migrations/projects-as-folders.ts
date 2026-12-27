@@ -10,7 +10,10 @@ try {
   if (process.argv[2] === 'cleanup') {
     console.log(`removed the old folders of ${removeOldLayout({ home })} tasks`)
   } else {
-    backUpOldFormat({ home })
+    for (const file of backUpOldFormat({ home })?.skipped ?? []) {
+      console.warn(`not in the backup, because it cannot be read: ${file}`)
+    }
+
     const manifest = copyIntoNewLayout({ home })
     const problems = verifyNewLayout({ home })
 
