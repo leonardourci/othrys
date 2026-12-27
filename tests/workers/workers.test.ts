@@ -569,7 +569,7 @@ test(
     const next = await until({
       what: 'the retry to start a fresh worker',
       check: () => othrys.codex.sessions.find(session =>
-        session.cwd === folder && !session.closed && session.answered > 0),
+        session.cwd === folder && !session.closed && session.answered === 1),
     })
     expect(next.id).not.toBe(worker.id)
     expect((await titan.task({ key: task })).worker).toBe(`codex:${next.id}`)
@@ -4058,10 +4058,7 @@ test(
       'utf8',
     )))
     expect(done.task.doneAt).toBeUndefined()
-    await until({
-      what: 'the worker to show as finished once its turn is over',
-      check: async () => (await titan.task({ key: 'facts' })).status === 'finished',
-    })
+    expect((await titan.task({ key: 'facts' })).status).toBe('finished')
     await titan.owner({
       args: [
         'task',
