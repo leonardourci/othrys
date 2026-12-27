@@ -103,7 +103,7 @@ test(
     await idle({ titan })
     const { worker } = await titan.startTask({ key: 'full-worker' })
     othrys.claude.plan({
-      text: 'Fill only the worker',
+      match: ({ text }) => text.includes('Fill only the worker'),
       window: Math.floor(othrys.claude.context.used / 0.9),
     })
     await titan.owner({
@@ -309,6 +309,108 @@ test(
     await idle({ titan })
     expect(passes({ titan })).toHaveLength(0)
     expect(compactions({ titan })).toHaveLength(1)
+  },
+)
+
+test(
+  'an /inscribe-compact waiting behind an automatic pass that ends unfinished runs its own pass and compacts once',
+  async () => {
+    const titan = await othrys.titan()
+    const commandAsk = 'the owner sent /inscribe-compact'
+    await titan.chat({ text: 'Before the saved sweep' })
+    await idle({ titan })
+    const previous = await titan.owner({
+      args: [
+        'titan',
+        'inscribe',
+        'start',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'titan',
+        'inscribe',
+        'finish',
+        '--through',
+        String(previous.through),
+      ],
+    })
+    const held = holdPass({ titan })
+    const saving = othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes(commandAsk),
+      hold: true,
+    })
+    compactNext({ titan })
+    othrys.claude.plan({
+      titan: titan.id,
+      text: 'Fill before the owner command waits',
+      window: Math.floor(othrys.claude.context.used / 0.86),
+    })
+    const session = await titan.chat({ text: 'Fill before the owner command waits' })
+    await awaitPass({
+      titan,
+      session,
+    })
+    const automatic = passes({ titan })[0]
+    await titan.owner({
+      args: [
+        'titan',
+        'send',
+        '--text',
+        '/inscribe-compact',
+      ],
+    })
+    await until({
+      what: 'the owner command to wait behind the automatic turn',
+      check: () => othrys.home().scopes[titan.id]?.queue?.chat?.compactInputs
+        .some(input => input.text === '/inscribe-compact'),
+    })
+    held.release()
+    await until({
+      what: 'the owner\'s inscribe request to reach the native session',
+      check: () => session.received.some(text => text.includes(commandAsk)),
+    })
+    expect(passes({ titan })[0].state).toBe('started')
+    const manual = await titan.owner({
+      args: [
+        'titan',
+        'inscribe',
+        'start',
+      ],
+    })
+    expect(manual.milestone).not.toBe(automatic.id)
+    expect(manual.after).toBe(previous.through)
+    await titan.owner({
+      args: [
+        'titan',
+        'inscribe',
+        'finish',
+        '--through',
+        String(manual.through),
+      ],
+    })
+    saving.release()
+    await done({ titan })
+    const state = stateOf({ titan })
+    expect(state.historyMilestones?.find(item => item.id === manual.milestone)?.state).toBe('finished')
+    expect(state.titanMessages?.findLast(message => message.text === '/inscribe-compact')?.failure).toBeUndefined()
+    expect(passes({ titan })).toMatchObject([
+      {
+        id: automatic.id,
+        state: 'failed',
+      },
+    ])
+    expect(compactions({ titan }).map(operation => operation.state)).toEqual(['done'])
+    expect(session.received.filter(text => text === '/compact')).toHaveLength(1)
+    const next = await titan.owner({
+      args: [
+        'titan',
+        'inscribe',
+        'start',
+      ],
+    })
+    expect(next.after).toBe(manual.through)
   },
 )
 
