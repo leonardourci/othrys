@@ -2,6 +2,7 @@ import { listenWhileStarting } from '#connection/startup/http.ts'
 import { pageDocument } from '#accounts/page-dispatch.ts'
 import { forgetReadings, onAccountsChanged, pageAccounts } from '#accounts/usage.service.ts'
 import { checkAccountsAtWork, tellAccountsRunningOut } from '#accounts/running-out.ts'
+import { readFirstSignIns } from '#accounts/first-agents.ts'
 import { connectRunner } from '#runner/connection.ts'
 import { runningVoice } from '#voice/cli.ts'
 import { checkHeat, hotMachines, onHeatChange, readChartsAhead, tellRunsOfBefore, updateProgram } from '#machines/machines.service.ts'
@@ -43,7 +44,7 @@ import { SETTINGS_ROUTE, allowedRequest, pageRoute, requestUrl, TITAN_PATH, WEB_
 import { MAX_SAVE_BYTES, messageLimit } from '#connection/server-protocol.ts'
 import type { UpgradeStatus } from '#upgrade/model.ts'
 import { background } from './background.ts'
-import { createTitan, listTitans, nameUnnamedTitans } from '#connection/server-titans.ts'
+import { createTitan, listTitans, settleNewTitans } from '#connection/server-titans.ts'
 import { BACKGROUND_STOP_MS, waitForWork } from '#workers/stop-wait.ts'
 import { bearer, reply, serveStatic, buildId, parseMessage } from '#connection/server-http.ts'
 import { titanIds, titansDir } from '#store/home-migration.ts'
@@ -1879,6 +1880,11 @@ export async function startServer({
     ms: performance.now() - starting,
   })
 
+  background({
+    name: 'first sign-ins',
+    run: readFirstSignIns,
+  })
+
   const startOver = Promise.withResolvers<void>()
   fillRanDays({
     startOver: startOver.promise,
@@ -1939,8 +1945,8 @@ export async function startServer({
   })
 
   background({
-    name: 'name Titans',
-    run: nameUnnamedTitans,
+    name: 'settle new Titans',
+    run: settleNewTitans,
   })
 
   return {

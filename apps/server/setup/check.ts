@@ -1,4 +1,3 @@
-import { HARNESSES, PROVIDERS } from '#agents/providers.ts'
 import { runFile } from '#app/run-process.ts'
 import { poleisWarnings } from '#poleis/poleis.service.ts'
 import { projectsFor } from '#projects/read.ts'
@@ -7,9 +6,11 @@ import { SET_UP_SKILL } from './skill-names.ts'
 import { existsSync } from 'node:fs'
 import { findProgram } from '#app/find-program.ts'
 import { gh } from '#github/api.ts'
-import { TEMPLATE_NUDGE } from '#titan/digest.ts'
 import type { TitanProject } from '#projects/model.ts'
-import { effectiveDispatch, loginFolder, namedCandidates, onTemplate, type Account, type Harness } from '#accounts/dispatch-config.ts'
+import { installedAgents } from '#accounts/agents-here.ts'
+import { effectiveDispatch, loginFolder, namedCandidates, nativeAccounts, type Account, type Harness } from '#accounts/dispatch-config.ts'
+import { loginStatus } from '#accounts/login-status.ts'
+import { PROVIDERS } from '#agents/providers.ts'
 import { accountEnvironment } from '#accounts/dispatch.ts'
 import { checkQuotaTool } from '#accounts/usage.service.ts'
 import { buildHasHookProgram, hookStatus } from './hook-program.ts'
@@ -18,7 +19,7 @@ import { skillStatus } from './skills.ts'
 import { sharingTitans } from '#projects/read.ts'
 import { serviceFile } from './service.ts'
 import { loadTitan } from '#store/store.ts'
-import { readSettingsFile, settingsPath, type SettingsDocument } from '#settings/file.ts'
+import { agentAccounts, readSettingsFile, settingsPath, type SettingsDocument } from '#settings/file.ts'
 import { memoryFiles, projectFile } from '#memory/files.ts'
 import { recordExitCode } from '#cli/request-context.ts'
 import { readHomeServer } from '#app/server-state.ts'
@@ -77,15 +78,6 @@ export function setupCheck({
       missing: problem,
       by: 'titan',
       fix: `correct poleis.${polis}, or the polis of the Titan or project, in settings.json`,
-    })
-  }
-
-  if (onTemplate()) {
-    items.push({
-      name: 'config',
-      missing: TEMPLATE_NUDGE,
-      by: 'titan',
-      fix: 'configure dispatch rules in the UI',
     })
   }
 
@@ -412,20 +404,18 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
     } : undefined
   }
 
-  const availableHarnesses = HARNESSES.filter(harness => {
-    const definition = PROVIDERS[harness]
-
-    return 'command' in definition && findProgram({ command: definition.command })
-  })
+  const { document } = readSettingsFile()
+  const hasCommands = Object.keys(agentAccounts({ document })).length > 0
+  const installedPrograms = installedAgents()
+  const installed = Object.values(nativeAccounts())
+    .filter(({ provider }) => installedPrograms.includes(provider))
 
   const authenticated = async ({
-    name,
     account,
   }: {
-    name: Harness
-    account?: Account
+    account: Account
   }): Promise<boolean | undefined> => {
-    const definition = PROVIDERS[name]
+    const definition = PROVIDERS[account.provider]
     const { login } = definition
 
     if (!('status' in login) || !('command' in definition)) {
@@ -435,11 +425,11 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
     return probeTool({
       name: definition.command,
       args: login.status,
-      env: account ? accountEnvironment({ account }) : { ...process.env },
+      env: accountEnvironment({ account }),
     })
   }
 
-  const accounts = Object.entries(readSettingsFile().document.accounts ?? {})
+  const accounts = Object.entries(document.accounts ?? {})
   const accountChecks = accounts.map(async ([
     name,
     account,
@@ -447,7 +437,6 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
     const folder = loginFolder({ account })
 
     if (await authenticated({
-      name: account.provider,
       account,
     }) === false) {
       return {
@@ -458,9 +447,9 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
       }
     }
   })
-  const defaultChecks = accounts.length
+  const defaultChecks = accounts.length || hasCommands
     ? []
-    : availableHarnesses.map(name => authenticated({ name }))
+    : installed.map(async account => await loginStatus({ account }) !== 'signed-out')
 
   const server = await readHomeServer()
   const remoteCheck = async () => server
@@ -498,7 +487,7 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
     })
   }
 
-  if (!availableHarnesses.length) {
+  if (!installed.length && !hasCommands) {
     items.unshift({
       name: 'agent-cli',
       missing: 'No supported coding agent was found',

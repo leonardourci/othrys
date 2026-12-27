@@ -1,10 +1,11 @@
 import type { TitanState } from '#store/model.ts'
 import { inPolis, onlyAccountOf, outsidePolis, polisFor, type PolisLimit } from '#poleis/poleis.service.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
+import type { AgentRef } from '#workers/model.ts'
 import { harnessAccount } from './account-choice.ts'
 import { roomPerAgent, tightestRoom } from './account-room.ts'
-import { effectiveDispatch, loginFolder, type Account, type EffectiveDispatch, type Harness } from './dispatch-config.ts'
-import { fallbackAccount, HARNESSES } from '#agents/providers.ts'
+import { effectiveDispatch, loginFolder, type Account, type Candidate, type EffectiveDispatch, type Harness, type TitanDispatch } from './dispatch-config.ts'
+import { fallbackAccount, HARNESSES, harnessOf } from '#agents/providers.ts'
 import { keptReading } from './quota-store.ts'
 
 function byRoom({
@@ -97,14 +98,57 @@ export function polisDispatch({
   }
 }
 
-export const titanDispatch = ({
+export function defaultsOf({
+  dispatch,
+  running,
+}: {
+  dispatch: TitanDispatch
+  running?: Pick<AgentRef, 'provider' | 'account'>
+}): Candidate[] {
+  const defaults = dispatch.default ?? []
+
+  if (!running) {
+    return defaults
+  }
+
+  const runningHarness = harnessOf({ provider: running.provider })
+  const isRunning = ({
+    harness,
+    account,
+  }: Candidate) => harness === runningHarness && (!account || account === running.account)
+
+  return defaults.toSorted((
+    left,
+    right,
+  ) => Number(isRunning(right)) - Number(isRunning(left)))
+}
+
+export function titanDispatch({
   state,
 }: {
   state: Pick<TitanState, 'cards' | 'config'>
-}): EffectiveDispatch => polisDispatch({
-  limit: polisFor({ titanId: state.config?.id }),
-  running: state.cards[TITAN_CARD]?.agent?.account,
-})
+}): EffectiveDispatch {
+  const agent = state.cards[TITAN_CARD]?.agent
+  const effective = polisDispatch({
+    limit: polisFor({ titanId: state.config?.id }),
+    running: agent?.account,
+  })
+
+  if (!agent || !effective.dispatch.default) {
+    return effective
+  }
+
+  return {
+    ...effective,
+    dispatch: {
+      ...effective.dispatch,
+      default: defaultsOf({
+        dispatch: effective.dispatch,
+        running: agent,
+      }),
+    },
+  }
+}
 
 export const runsOwnLogin = ({
   effective,
