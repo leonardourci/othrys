@@ -44,10 +44,10 @@ async function startAtLogin({ port }: { port?: number }): Promise<Output> {
     port,
     searchPath,
   })
-  const { port: bound } = await serverStarted()
+  const server = await serverStarted()
 
   return {
-    url: `http://127.0.0.1:${bound}/`,
+    url: server.url,
     ...installed,
   }
 }
