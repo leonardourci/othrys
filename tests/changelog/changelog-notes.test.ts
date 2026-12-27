@@ -1,13 +1,15 @@
-// Runs for: apps/server/changelog, apps/server/upgrade, apps/web/src/changelog
+// Runs for: apps/server/changelog, apps/server/upgrade, apps/web/src/changelog, scripts/changelog
 // Holds: `pnpm changelog` on a scratch repository: a new note's sections, every problem the check names, the note a pull request must add, `check --fix` formatting, and a release's order, folding and version.
-import { execFileSync } from 'node:child_process'
-import { cpSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { expect, test } from 'vitest'
 import { changelogData } from '#changelog/notes.ts'
 import { changelog, note, notes, NOTES, repository, write } from '../setup/changelog.ts'
 import { git } from '../setup/upgrade.ts'
+
+const CHILD_PROCESS_TIMEOUT_MS = 30_000
 
 test(
   'a new note has every section, says Nothing. in each and passes the check',
@@ -831,5 +833,260 @@ test(
       'changelog',
       'NaN.NaN.NaN.md',
     ))).toBe(false)
+  },
+)
+
+function mergeBackRepository() {
+  const root = repository()
+  const releasedNote = '2026-12-20-901-fix.md'
+  const futureNote = '2026-12-20-905-feature.md'
+  const releasedText = note({
+    fixed: '- **First reply.** The first message gets an answer.',
+    agents: '- Keep the selected agent.',
+  })
+  const futureText = note({ newItem: '- **New board.** Open another board.' })
+  write({
+    root,
+    file: releasedNote,
+    text: releasedText,
+  })
+  write({
+    root,
+    file: futureNote,
+    text: futureText,
+  })
+  git({
+    cwd: root,
+    args: [
+      'add',
+      '-A',
+    ],
+  })
+  git({
+    cwd: root,
+    args: [
+      'commit',
+      '-m',
+      'Main fixes and features',
+    ],
+  })
+  const base = git({
+    cwd: root,
+    args: [
+      'rev-parse',
+      'HEAD',
+    ],
+  })
+  git({
+    cwd: root,
+    args: [
+      'switch',
+      '-c',
+      'patch',
+      'v0.5.0',
+    ],
+  })
+  mkdirSync(
+    join(
+      root,
+      NOTES,
+    ),
+    { recursive: true },
+  )
+  write({
+    root,
+    file: releasedNote,
+    text: releasedText,
+  })
+  git({
+    cwd: root,
+    args: [
+      'add',
+      '-A',
+    ],
+  })
+  git({
+    cwd: root,
+    args: [
+      'commit',
+      '-m',
+      'Pick the fix',
+    ],
+  })
+  const release = changelog({
+    root,
+    args: [
+      'release',
+      '0.6.1',
+    ],
+  })
+  expect(
+    release.status,
+    release.stderr,
+  ).toBe(0)
+  git({
+    cwd: root,
+    args: [
+      'add',
+      '-A',
+    ],
+  })
+  git({
+    cwd: root,
+    args: [
+      'commit',
+      '-m',
+      'Prepare patch release',
+    ],
+  })
+  git({
+    cwd: root,
+    args: [
+      'switch',
+      'main',
+    ],
+  })
+  git({
+    cwd: root,
+    args: [
+      'merge',
+      '--no-ff',
+      'patch',
+      '-m',
+      'Merge patch tip',
+    ],
+  })
+  const releasedPath = join(
+    root,
+    NOTES,
+    releasedNote,
+  )
+  const futurePath = join(
+    root,
+    NOTES,
+    futureNote,
+  )
+  expect(existsSync(releasedPath)).toBe(true)
+  rmSync(releasedPath)
+
+  return {
+    root,
+    base,
+    releasedPath,
+    futurePath,
+    releasedText,
+    futureText,
+  }
+}
+
+const checkMergeBack = ({
+  root,
+  base,
+}: {
+  root: string
+  base: string
+}) => spawnSync(
+  process.execPath,
+  [
+    '--conditions=source',
+    join(
+      import.meta.dirname,
+      '..',
+      '..',
+      'scripts/changelog/check-merge-back.ts',
+    ),
+    base,
+    '0.6.1',
+  ],
+  {
+    cwd: root,
+    encoding: 'utf8',
+    timeout: CHILD_PROCESS_TIMEOUT_MS,
+  },
+)
+
+test(
+  'the merge-back check accepts exactly the released notes removed and other main notes unchanged',
+  () => {
+    const fixture = mergeBackRepository()
+    const result = checkMergeBack(fixture)
+    expect(
+      result.status,
+      result.stderr,
+    ).toBe(0)
+    expect(result.stdout).toContain('Verified notes: 1 released and removed; 1 unreleased and unchanged.')
+    expect(readFileSync(
+      fixture.futurePath,
+      'utf8',
+    )).toBe(fixture.futureText)
+  },
+)
+
+test(
+  'the merge-back check refuses an unreleased note removed or changed, without repairing it',
+  () => {
+    const fixture = mergeBackRepository()
+    rmSync(fixture.futurePath)
+    const missing = checkMergeBack(fixture)
+    expect(missing.status).toBe(1)
+    expect(missing.stderr).toContain('905-feature.md: not fully included')
+    expect(existsSync(fixture.futurePath)).toBe(false)
+    writeFileSync(
+      fixture.futurePath,
+      fixture.futureText + '\n',
+    )
+    const changed = checkMergeBack(fixture)
+    expect(changed.status).toBe(1)
+    expect(changed.stderr).toContain('905-feature.md: an unreleased main note changed')
+    expect(readFileSync(
+      fixture.futurePath,
+      'utf8',
+    )).toBe(fixture.futureText + '\n')
+  },
+)
+
+test(
+  'the merge-back check refuses a retained duplicate or an incompletely released note',
+  () => {
+    const fixture = mergeBackRepository()
+    writeFileSync(
+      fixture.releasedPath,
+      fixture.releasedText,
+    )
+    const duplicate = checkMergeBack(fixture)
+    expect(duplicate.status).toBe(1)
+    expect(duplicate.stderr).toContain('901-fix.md: already included')
+    rmSync(fixture.releasedPath)
+    const releasePath = join(
+      fixture.root,
+      'changelog/0.6.1.md',
+    )
+    const text = readFileSync(
+      releasePath,
+      'utf8',
+    ).split('\n')
+      .filter(line => !line.startsWith('- Keep the selected agent.'))
+      .join('\n')
+    writeFileSync(
+      releasePath,
+      text,
+    )
+    const incomplete = checkMergeBack(fixture)
+    expect(incomplete.status).toBe(1)
+    expect(incomplete.stderr).toContain('901-fix.md: not fully included')
+  },
+)
+
+test(
+  'the merge-back check requires a pinned main commit',
+  () => {
+    const root = repository()
+    const result = checkMergeBack({
+      root,
+      base: 'main',
+    })
+    expect(result.status).toBe(2)
+    expect(result.stderr).toContain('Usage: pnpm changelog:check-merge-back')
+    expect(notes({ root })).toEqual([])
   },
 )

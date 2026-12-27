@@ -88,7 +88,6 @@ interface TurnPlan {
   folds?: boolean
   reminded?(): Promise<void>
   beforeStop?(): void
-  // Codex starts a command in this turn and reports its end once this resolves, also after the turn.
   commandEnds?: Promise<void>
   // Codex answers the turn start with an error, so the agent never takes the message.
   refuse?: boolean

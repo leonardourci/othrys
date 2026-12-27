@@ -13,6 +13,7 @@ import { MILLISECONDS_PER_MINUTE } from '#settings/settings.ts'
 import { recordContext, recordFiles } from '#titan/file-context.ts'
 import { READ_FORMS, readCommand } from './read-grant.ts'
 import { createDigestContext } from '#titan/digest-context.ts'
+import { RunnerStopped } from '#runner/client.ts'
 import { mainAnswers } from '#workers/session-seam.ts'
 import { clip } from '#oracle/text.ts'
 import { scanEvents } from '#store/event-log.ts'
@@ -50,6 +51,7 @@ type Completion = {
 }
 
 const HELPER_TRY = '$helper'
+const HELPER_RESUME = 'The runner, the process that runs your session, stopped during this turn. Continue from where you stopped, and do not repeat an action you already took.'
 const WRITE_ATTEMPTS = 5
 const WRITE_RETRY_MS = 250
 const DIALOG_MESSAGES = 20
@@ -649,20 +651,19 @@ export function createRoutineHelper({
         line:loadTitan({titanId}).state.cards[task]?.workerLog?.latest,
         now:Date.now(),
       })}`).join('\n')}\n${batch.prompt}`
-      const message = agentInput({
-        id: batch.id,
-        text,
-        original: batch.prompt,
-        root: titansDir(),
-      })
 
-      const input = async function* () {
+      const input = async function* ({ resumed }: { resumed: boolean }) {
         if (canRun()) {
-          yield message
+          yield agentInput({
+            id: resumed ? `${batch.id}:resume` : batch.id,
+            text: resumed ? `${HELPER_RESUME}\n\n${text}` : text,
+            original: batch.prompt,
+            root: titansDir(),
+          })
         }
       }
 
-      const turn = async () => {
+      const turn = async ({ resumed }: { resumed: boolean }) => {
         if (closed || signal.aborted || !canRun()) {
           throw new Error('Helper turn was stopped')
         }
@@ -707,7 +708,7 @@ export function createRoutineHelper({
         }
 
         for await (const event of active.run({
-          input: input(),
+          input: input({ resumed }),
         })) {
           if (typeof event === 'object' && event.type === 'quota') {
             await recordQuotaObservation({
@@ -791,6 +792,18 @@ export function createRoutineHelper({
         throw new Error('Helper ended without finishing its turn')
       }
 
+      const turnInRunner = async () => {
+        try {
+          return await turn({ resumed: false })
+        } catch (error) {
+          if (!(error instanceof RunnerStopped)) {
+            throw error
+          }
+
+          return await turn({ resumed: true })
+        }
+      }
+
       let expire = () => {}
       const timeout = new Promise<never>((
         _resolve,
@@ -836,7 +849,7 @@ export function createRoutineHelper({
 
       try {
         outcomes = await Promise.race([
-          turn(),
+          turnInRunner(),
           timeout,
           stopped,
         ])
