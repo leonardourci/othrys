@@ -8,7 +8,7 @@ import { poleisOfProject } from '#poleis/poleis.service.ts'
 import { projectFolderName } from '#projects/folder-name.ts'
 import { readSettingsFile, type SettingsDocument } from '#settings/file.ts'
 import { TitanError } from '#store/errors.ts'
-import { finishLoadingAsync, LOADING_YIELD_MS } from '#store/loading.ts'
+import { finishLoadingAsync } from '#store/loading.ts'
 import { within } from '#store/paths.ts'
 import { othrysHome, replaceFile } from '#store/storage.ts'
 import { indexedTaskFolder, indexedTaskOwner } from '#store/task-index.ts'
@@ -250,7 +250,6 @@ function* listedSteps(): Generator<void, Listed[]> {
 
 const allDocuments = () => finishLoadingAsync({
   steps: listedSteps(),
-  yieldAfterMs: LOADING_YIELD_MS,
 })
 
 export async function listDocuments({
@@ -272,7 +271,6 @@ export async function listDocuments({
       documents: own,
       query,
     }),
-    yieldAfterMs: LOADING_YIELD_MS,
   })
 
   return {

@@ -4,7 +4,7 @@ import { titanThreadView } from '#chat/thread-view.ts'
 import { wireThread } from '#chat/thread-wire.ts'
 import { traces } from '#preferences/view.ts'
 import { readSavedMemorySteps } from '#tasks/card-files.ts'
-import { finishLoadingAsync, LOADING_YIELD_MS } from '#store/loading.ts'
+import { finishLoadingAsync } from '#store/loading.ts'
 import { titanIds, titanDir } from '#store/home-migration.ts'
 import { NativePositions, nextNativePosition } from '#store/native-positions.ts'
 import { assembleNative, nativeId, nativeReferences, type NativeState } from '#store/native-state.ts'
@@ -160,7 +160,6 @@ export async function readSavedHome(): Promise<{
 
   await finishLoadingAsync({
     steps: read(),
-    yieldAfterMs: LOADING_YIELD_MS,
   })
 
   return {
