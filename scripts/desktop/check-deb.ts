@@ -79,6 +79,7 @@ try {
   await page.locator('body').waitFor()
   await page.waitForFunction(
     () => document.body.innerText.includes('Othrys'),
+    undefined,
     { timeout: START_TIMEOUT_MS },
   )
   await page.screenshot({
