@@ -797,7 +797,7 @@ export function createHost({
             })
           }
 
-          const { open } = runner && taskId === TITAN_CARD ? runner : inServer
+          const { open } = runner ?? inServer
 
           return await open({
             provider: known,
