@@ -3,7 +3,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { beforeAll, expect, test } from 'vitest'
+import { afterEach, beforeAll, expect, test } from 'vitest'
 import type { SetUpProposal } from '#deslop/model.ts'
 import { configurationText, fakeNpm, installDeslop, projectAtGithub } from '../setup/deslop-project.ts'
 import { fakeGithubTools } from '../setup/github.ts'
@@ -43,6 +43,10 @@ beforeAll(async () => {
   )
   npm = fakeNpm()
   othrys = await startOthrys()
+})
+
+afterEach(() => {
+  npm.goOnline()
 })
 
 const bareProject = async ({
@@ -379,6 +383,12 @@ test(
       titan,
       name: 'resent',
     })
+
+    writeFileSync(
+      npm.program,
+      '#!/bin/sh\necho mine\n',
+      { mode: 0o755 },
+    )
 
     for (const id of [
       'here-first',

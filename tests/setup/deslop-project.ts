@@ -219,6 +219,9 @@ exec '${OWN_DESLOP}' "$@"
       offline,
       only,
     ),
-    goOnline: () => rmSync(offline),
+    goOnline: () => rmSync(
+      offline,
+      { force: true },
+    ),
   }
 }
