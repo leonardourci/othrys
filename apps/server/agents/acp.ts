@@ -305,6 +305,7 @@ export function acpSessions({ stopGrace }: { stopGrace?: number } = {}): Pick<Pr
         update,
         spawned,
         stopGrace,
+        signal,
       })
       processes.remember({
         session: id,
