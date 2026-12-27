@@ -465,8 +465,8 @@ export async function startServer({
 
   // KEEP: No agent starts while settings.json cannot be read, so the choice waits for the file too.
   const usesRunner = () => {
-    if (!unreadSettings()) {
-      runnerChoice ??= readSettings().settings.agentsInRunner
+    if (runnerChoice === undefined && !unreadSettings()) {
+      runnerChoice = readSettings().settings.agentsInRunner
     }
 
     return runnerChoice ?? DEFAULT_SETTINGS.agentsInRunner
