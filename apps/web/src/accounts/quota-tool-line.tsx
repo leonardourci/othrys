@@ -5,22 +5,30 @@ import { failureText } from './account-row.tsx'
 import { useAccountReadings } from './use-account-readings.ts'
 
 export function QuotaToolLine({ command }: { command: Command }) {
-  const update = useAccountReadings()?.toolUpdate
+  const offer = useAccountReadings()?.toolOffer
   const [
-    updating,
-    setUpdating,
+    working,
+    setWorking,
   ] = useState(false)
   const [
     problem,
     setProblem,
   ] = useState<string>()
 
-  if (!update) {
+  if (!offer) {
     return null
   }
 
+  const action = offer.installed ? {
+    name: 'Update',
+    running: 'Updating…',
+  } : {
+    name: 'Install',
+    running: 'Installing…',
+  }
+
   const run = async () => {
-    setUpdating(true)
+    setWorking(true)
     setProblem(undefined)
 
     try {
@@ -31,18 +39,18 @@ export function QuotaToolLine({ command }: { command: Command }) {
     } catch (error) {
       setProblem(failureText({ error }))
     } finally {
-      setUpdating(false)
+      setWorking(false)
     }
   }
 
   return (
     <div className="quota-tool-line flex flex-wrap items-center justify-between gap-2 border-t border-subtle py-2 text-meta text-muted">
-      <span>quota-axi {update.latest} is out</span>
+      <span>quota-axi {offer.installed ? `${offer.latest} is out` : 'is not installed'}</span>
       <Button
         className="text-meta"
-        disabled={updating}
+        disabled={working}
         onClick={() => void run()}
-      >{updating ? 'Updating…' : 'Update'}
+      >{working ? action.running : action.name}
       </Button>
       {problem && <p className="basis-full text-red" role="alert">{problem}</p>}
     </div>

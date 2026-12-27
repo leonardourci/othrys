@@ -6,7 +6,7 @@ import { readHomeServer } from '#app/server-state.ts'
 import { remoteAccess } from './tailscale.ts'
 import { requireSetupHome } from './home.ts'
 import { setupSkills } from './skills.ts'
-import { updateQuotaTool } from '#accounts/usage.service.ts'
+import { installOrUpdateQuotaTool } from '#accounts/usage.service.ts'
 import { setupService } from './service.ts'
 import { hookLogins, HOOK_HARNESSES, setupHooks, type HookHarness, type HookLogin } from './hooks.ts'
 import { defaultLogin } from '#accounts/dispatch-config.ts'
@@ -49,15 +49,15 @@ export const setup = guard({
     }
 
     if (positionals[0] === 'quota-axi') {
-      await updateQuotaTool()
+      await installOrUpdateQuotaTool()
 
-      return { updated: 'quota-axi' }
+      return { ready: 'quota-axi' }
     }
 
     if (browserCommand.getStore()) {
       throw new TitanError({
         code: 'VALIDATION_ERROR',
-        message: 'The page can only check setup and update quota-axi. Run other setup changes from a terminal.',
+        message: 'The page can only check setup and install or update quota-axi. Run other setup changes from a terminal.',
       })
     }
 

@@ -117,13 +117,10 @@ export function readRepoState({
   }
 }
 
-export function describeRepoState({
-  repository,
-  state,
-}: {
-  repository: string
-  state: RepoState
-}): string {
+export function repoStateLines({ state }: { state: RepoState }): {
+  issues: string[]
+  pullRequests: string[]
+} {
   const line = ({
     number,
     title,
@@ -131,14 +128,32 @@ export function describeRepoState({
     note = '',
   }: RepoItem & { note?: string }) => `#${number} ${title} (${author}${note})`
 
-  return [
-    `GitHub ${repository}, read ${state.fetchedAt}:`,
-    `open issues: ${state.issues.length || 'none'}`,
-    ...state.issues.map(line),
-    `open pull requests: ${state.pullRequests.length || 'none'}`,
-    ...state.pullRequests.map(pr => line({
+  return {
+    issues: state.issues.map(line),
+    pullRequests: state.pullRequests.map(pr => line({
       ...pr,
       note: `, ${pr.review}`,
     })),
+  }
+}
+
+export function describeRepoState({
+  repository,
+  state,
+}: {
+  repository: string
+  state: RepoState
+}): string {
+  const {
+    issues,
+    pullRequests,
+  } = repoStateLines({ state })
+
+  return [
+    `GitHub ${repository}, read ${state.fetchedAt}:`,
+    `open issues: ${issues.length || 'none'}`,
+    ...issues,
+    `open pull requests: ${pullRequests.length || 'none'}`,
+    ...pullRequests,
   ].join('\n')
 }
