@@ -413,6 +413,12 @@ test(
         },
       })
     } catch (error) {
+      const health = await titan.owner({
+        args: [
+          'debug',
+          'health',
+        ],
+      })
       const state = stateOf({ titan })
       const chat = othrys.home().scopes[titan.id]?.queue?.chat
       const file = join(
@@ -426,6 +432,8 @@ test(
           manual: state.historyMilestones?.find(item => item.id === manual.milestone),
           operations: compactions({ titan }),
           activity: state.cards.$titan?.sessionActivity,
+          native: health.native,
+          recovery: health.recovery,
           queue: chat && {
             working: chat.working,
             holding: chat.holding,
