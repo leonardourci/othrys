@@ -20,4 +20,4 @@ Nothing.
 
 ## Internal
 
-**Machine charts.** The first chart stays pale when another time is chosen before detailed readings arrive.
+- **Machine charts.** The first chart stays pale when another time is chosen before detailed readings arrive.
