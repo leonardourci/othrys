@@ -94,8 +94,7 @@ const RUNS = {
   },
 }
 
-// KEEP: later than the start of any test process, so a run with the test's own process number counts as alive.
-const STARTED_AT = '2099-01-01T10:00:00.000Z'
+const STARTED_AFTER_EVERY_PROCESS ='2099-01-01T10:00:00.000Z'
 
 interface WrittenRun {
   id: string
@@ -111,7 +110,7 @@ export function deslopRun({
   head,
   number,
   pid = process.pid,
-  startedAt = STARTED_AT,
+  startedAt = STARTED_AFTER_EVERY_PROCESS,
   updatedAt = startedAt,
 }: {
   checkout: string
