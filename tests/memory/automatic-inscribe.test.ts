@@ -237,6 +237,15 @@ test(
     expect(statSync(path).isDirectory()).toBe(true)
     expect(compactions({ titan })).toHaveLength(0)
     restore()
+    const page = await titan.page()
+    onTestFinished(() => page.close())
+    await page.send({
+      name: 'task',
+      args: [
+        'show',
+        'cleanup-after-save-error',
+      ],
+    })
     await done({ titan })
     expect(compactions({ titan }).map(operation => operation.state)).toEqual(['done'])
     expect(passes({ titan })).toHaveLength(1)
