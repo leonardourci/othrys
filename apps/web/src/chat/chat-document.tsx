@@ -4,7 +4,8 @@ import { openDocument } from '#web-memory/open-document.ts'
 import { useCachedList } from '#web-shared/cached-list.ts'
 import { InlineButton } from '#web-shared/ui/controls.tsx'
 import { ChatTokenText } from './chat-token-text.tsx'
-import { ChatConnectedContext, ChatPlaceContext, homeRoute, SECOND_LOOK_MS, type ChatPlace } from './home-route.ts'
+import { isDocument } from '#documents/route.ts'
+import { ChatConnectedContext, ChatPlaceContext, chatRoute, SECOND_LOOK_MS, type ChatPlace } from './home-route.ts'
 import { Sourced } from './sourced.tsx'
 
 const PATH = String.raw`(?:~?\/|documents\/)`
@@ -22,12 +23,12 @@ const documentRoute = ({
   path: string
   place?: ChatPlace
 }) => {
-  const route = place && /\.(?:md|html)$/.test(path) ? homeRoute({
+  const route = place && chatRoute({
     path,
     place,
-  }) : undefined
+  })
 
-  return route && /^(?:tasks\/[^/]+\/)?documents\//.test(route) ? route : undefined
+  return route && isDocument({ file: route }) ? route : undefined
 }
 
 export function DocumentButton({

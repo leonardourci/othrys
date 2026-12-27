@@ -71,6 +71,29 @@ export function motionDuration({
   return durations[speed]
 }
 
+export function pauseEndlessMotionWhileAway() {
+  const update = () => {
+    document.documentElement.toggleAttribute(
+      'data-window-away',
+      document.hidden || !document.hasFocus(),
+    )
+  }
+
+  window.addEventListener(
+    'focus',
+    update,
+  )
+  window.addEventListener(
+    'blur',
+    update,
+  )
+  document.addEventListener(
+    'visibilitychange',
+    update,
+  )
+  update()
+}
+
 function motionPreference() {
   return `${document.documentElement.dataset.motion ?? MOTION_MODE}:${motionMedia?.matches ?? false}`
 }

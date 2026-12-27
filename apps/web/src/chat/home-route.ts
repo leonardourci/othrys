@@ -1,4 +1,5 @@
 import { createContext } from 'react'
+import { homeRoute } from '#documents/route.ts'
 
 export interface ChatPlace {
   titanId: string
@@ -13,60 +14,19 @@ export const SECOND_LOOK_MS = 4000
 
 export const ChatPlaceContext = createContext<ChatPlace | undefined>(undefined)
 
-const DOCUMENTS = 'documents/'
-const TASK_FILE = /(?:^|\/)([^/]+)\/((?:documents|pictures)\/.+)$/
-
 const writtenHomeNames = () => (document.querySelector<HTMLMetaElement>('meta[name=othrys-home]')?.content ?? '')
   .split(' ')
   .filter(Boolean)
   .map(decodeURIComponent)
 
-function fileInHome({ path }: { path: string }): string | undefined {
-  if (path.startsWith(DOCUMENTS)) {
-    return path
-  }
-
-  const home = writtenHomeNames().find(name => path.startsWith(`${name}/`))
-
-  return home && path.slice(home.length + 1)
-}
-
-const isTaskFolder = ({
-  folder,
-  task,
-}: {
-  folder: string
-  task: string
-}) => folder === task || folder.endsWith(`--${task.replace(
-  /^task-/,
-  '',
-)}`)
-
-export function homeRoute({
+export const chatRoute = ({
   path,
   place,
 }: {
   path: string
   place?: ChatPlace
-}): string | undefined {
-  const file = fileInHome({ path })
-  const isPlain = file?.split('/').every(part => part && part !== '.' && part !== '..')
-
-  if (!file || !isPlain) {
-    return undefined
-  }
-
-  if (file.startsWith(DOCUMENTS)) {
-    return file
-  }
-
-  const [
-    , folder,
-    inTask,
-  ] = TASK_FILE.exec(file) ?? []
-
-  return place?.task && folder && isTaskFolder({
-    folder,
-    task: place.task,
-  }) ? `tasks/${place.task}/${inTask}` : undefined
-}
+}): string | undefined => homeRoute({
+  path,
+  task: place?.task,
+  homes: writtenHomeNames(),
+})

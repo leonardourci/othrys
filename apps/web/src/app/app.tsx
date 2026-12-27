@@ -23,6 +23,7 @@ import { useTitanEdits } from '#web-titan/titan-edits.ts'
 import { placements } from '#web-titan/titan-order.ts'
 import { ProfileSurface } from './profile-surface.tsx'
 import { TitanView } from './workspace.tsx'
+import { LinkTitanContext } from '#web-tasks/card-links.tsx'
 import { useComposerShortcut } from '#web-chat/composer-shortcut.ts'
 import { useUpgradeCheckOnReturn } from '#web-upgrade/check-upgrade.ts'
 import { phoneLayout } from '#web-shared/card-sizing.ts'
@@ -42,15 +43,17 @@ const WorkspaceInstance = memo(function WorkspaceInstance({
   navigate: ReturnType<typeof useTitan>['navigate']
 }) {
   return (
-    <TitanView
-      {...props}
-      titan={{
-        ...titan,
-        ...workspace,
-        navigate,
-        command: titan.commandFor({id: workspace.navigation.titanId}),
-      }}
-    />
+    <LinkTitanContext value={workspace.navigation.titanId}>
+      <TitanView
+        {...props}
+        titan={{
+          ...titan,
+          ...workspace,
+          navigate,
+          command: titan.commandFor({id: workspace.navigation.titanId}),
+        }}
+      />
+    </LinkTitanContext>
   )
 })
 

@@ -1,6 +1,6 @@
 // Runs for: apps/server/app, apps/server/connection, apps/server/diagnostics, apps/server/store
 import { expect, test, vi } from 'vitest'
-import { emptyTitan } from '#store/reducer.ts'
+import { emptyTitan } from '#store/empty-titan.ts'
 import type { Writer } from '#store/writer.ts'
 import { createDiagnosticRecovery } from '#diagnostics/recovery.ts'
 

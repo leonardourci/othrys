@@ -11,6 +11,7 @@ export interface TranscriptRead {
   reset: boolean
   lines: {
     pos: number
+    end: number
     record: unknown
   }[]
   end: number
@@ -98,6 +99,7 @@ export function readTranscript({
       try {
         lines.push({
           pos: from + start,
+          end: from + end + 1,
           record: JSON.parse(buf.toString(
             'utf8',
             start,

@@ -3,7 +3,7 @@ import { draft, keysWhere } from '#store/draft.ts'
 import { expect, test } from 'vitest'
 import type { TitanEvent, TitanState } from '#store/model.ts'
 import { nativeChanges, nativeFact, reduceNative, type NativeState } from '#store/native-state.ts'
-import { emptyTitan } from '#store/reducer.ts'
+import { emptyTitan } from '#store/empty-titan.ts'
 import type { LogEntry } from '#store/log.ts'
 
 function deepFreeze({ value }: { value: unknown }): void {

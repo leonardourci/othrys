@@ -94,6 +94,7 @@ function entriesOf({
   source,
   record,
   offset,
+  end,
   tools = false,
   thinking = false,
 }: {
@@ -102,10 +103,12 @@ function entriesOf({
   source: NativeSource
   record: unknown
   offset: number
+  end: number
 }): SessionEntry[] {
   return recordEntries({
     record,
     offset,
+    end,
     path: source.path,
     session: source.session,
     tools,
@@ -269,6 +272,7 @@ export function nativeWindow({
           source,
           record: line.record,
           offset: line.pos,
+          end: line.end,
           tools,
           thinking,
         })) {
@@ -350,6 +354,7 @@ export function nativeRecord({
         source,
         record: line.record,
         offset: line.pos,
+        end: line.end,
       })
         .find(candidate => candidate.reference === reference)
 

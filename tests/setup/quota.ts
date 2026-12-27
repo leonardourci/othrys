@@ -1,5 +1,5 @@
-import { readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { delimiter, join } from 'node:path'
 import { onTestFinished, vi } from 'vitest'
 import { forgetReadings } from '#accounts/usage.service.ts'
 import { othrysHome } from '#store/paths.ts'
@@ -35,6 +35,92 @@ export function oldQuotaTool({ stuck = false }: { stuck?: boolean } = {}): () =>
   onTestFinished(update)
 
   return update
+}
+
+const QUOTA_TOOL = 'quota-axi'
+const NPM_REFUSED = `npm error code EACCES
+npm error syscall mkdir
+npm error path /usr/local/lib/node_modules/quota-axi
+npm error errno -13`
+
+function folderWithoutQuotaTool({
+  folder,
+  copy,
+}: {
+  folder: string
+  copy: string
+}): string {
+  if (!existsSync(join(
+    folder,
+    QUOTA_TOOL,
+  ))) {
+    return folder
+  }
+
+  mkdirSync(copy)
+
+  for (const name of readdirSync(folder).filter(name => name !== QUOTA_TOOL)) {
+    symlinkSync(
+      join(
+        folder,
+        name,
+      ),
+      join(
+        copy,
+        name,
+      ),
+    )
+  }
+
+  return copy
+}
+
+export function missingQuotaTool({ stuck = false }: { stuck?: boolean } = {}): void {
+  const folder = mkdtempSync(join(
+    process.env.TMPDIR!,
+    'no-quota-axi-',
+  ))
+  const installed = join(
+    folder,
+    'installed',
+  )
+  mkdirSync(installed)
+  const quotaTool = join(
+    process.env.TMPDIR!,
+    'othrys-run',
+    'bin',
+    QUOTA_TOOL,
+  )
+  const install = `ln -s '${quotaTool}' '${installed}/${QUOTA_TOOL}' && echo 'added 5 packages in 2s'`
+  const refuse = `echo '${NPM_REFUSED}' >&2\nexit 243`
+  writeFileSync(
+    join(
+      installed,
+      'npm',
+    ),
+    `#!/bin/sh\n[ "$*" = 'install -g ${QUOTA_TOOL}' ] || exit 79\n${stuck ? refuse : install}\n`,
+    { mode: 0o755 },
+  )
+  const folders = process.env.PATH!.split(delimiter).map((
+    folderOnPath,
+    index,
+  ) => folderWithoutQuotaTool({
+    folder: folderOnPath,
+    copy: join(
+      folder,
+      String(index),
+    ),
+  }))
+  vi.stubEnv(
+    'PATH',
+    [
+      installed,
+      ...folders,
+    ].join(delimiter),
+  )
+  onTestFinished(() => {
+    vi.unstubAllEnvs()
+  })
 }
 
 export type QuotaAnswer =

@@ -15,7 +15,8 @@ import { PictureName, PictureRow } from './chat-picture.tsx'
 import { DocumentButton, WrittenLink, WrittenText } from './chat-document.tsx'
 import { pictureAt, pictureInCode, picturesInText, type Picture } from './chat-pictures.ts'
 import { ChatPlaceContext, type ChatPlace } from './home-route.ts'
-import { DocumentPlaceContext, documentFile, isDocument } from './document-place.ts'
+import { isDocument } from '#documents/route.ts'
+import { DocumentPlaceContext, documentFile } from './document-place.ts'
 
 // Tokens become React elements; raw HTML remains visible text.
 function markdownHref({ href }: { href: string }): string | undefined {
