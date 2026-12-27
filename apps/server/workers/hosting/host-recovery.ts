@@ -412,7 +412,8 @@ export function createHostRecovery({
           const wasWorking = (session.sessionActivity ?? session.activity) === 'working'
 
           const task = session.taskId ? writer.state.cards[session.taskId] : undefined
-          const startsNow = task && unsettledReplies({ card: task }).some(({ reached }) => reached === false)
+          const startsNow = task && unsettledReplies({ card: task })
+            .some(({ reached }) => reached === false)
           const goesOn = live.has(session.id)
             && (startsNow || !takenOver.neverStarted({ session: session.id }))
 

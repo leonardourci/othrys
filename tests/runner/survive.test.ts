@@ -298,7 +298,7 @@ test(
                 },
                 meta: {
                   actor: 'othrys',
-                  at: new Date().toISOString(),
+                  at: '2026-01-05T10:00:00.000Z',
                 },
               }),
             })
@@ -314,7 +314,8 @@ test(
     expect(next.thread).toBe(agent.thread)
     await finished({ titan })
     expect(endsSaved({ titan })).toHaveLength(1)
-    expect(loadTitan({ titanId: titan.id }).state.titanMessages?.map(message => message.text)).toEqual([
+    const { titanMessages } = loadTitan({ titanId: titan.id }).state
+    expect(titanMessages?.map(message => message.text)).toEqual([
       'Work until an older Othrys starts [hold:older]',
       'Back in the new version',
     ])

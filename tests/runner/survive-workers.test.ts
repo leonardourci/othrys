@@ -306,7 +306,7 @@ test(
             outcome: { state: 'done' },
             meta: {
               actor: 'cli',
-              at: new Date().toISOString(),
+              at: '2026-01-05T10:00:00.000Z',
             },
           }),
         }),
@@ -345,7 +345,7 @@ test(
           const { agent } = writer.state.cards[task]!
           const meta = {
             actor: 'othrys',
-            at: new Date().toISOString(),
+            at: '2026-01-05T10:00:00.000Z',
           }
           applyDecision({
             writer,

@@ -90,7 +90,11 @@ const outcomes = ({
 }: {
   titan: Titan
   task: string
-}) => loadTitan({ titanId: titan.id }).state.helper?.outcomes.filter(outcome => outcome.task === task).length ?? 0
+}) => {
+  const recorded = loadTitan({ titanId: titan.id }).state.helper?.outcomes ?? []
+
+  return recorded.filter(outcome => outcome.task === task).length
+}
 
 const helperAtWork = async ({ key }: { key: string }) => {
   const titan = await othrys.titan()

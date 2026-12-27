@@ -114,11 +114,11 @@ const startAgent = async ({
 }
 
 test.each([
-  'SIGKILL',
-  'SIGTERM',
+  { signal: 'SIGKILL' },
+  { signal: 'SIGTERM' },
 ] as const)(
-  'after %s ends the runner, every cut turn goes on once in a new one, and a message lost with it is sent again once',
-  async signal => {
+  'after $signal ends the runner, every cut turn goes on once in a new one, and a message lost with it is sent again once',
+  async ({ signal }) => {
     const titan = await othrys.titan()
     const lost = await startWorker({
       titan,
@@ -229,20 +229,20 @@ test.each([
 )
 
 test.each([
-  [
-    'worker',
-    'Titan',
-  ],
-  [
-    'Titan',
-    'worker',
-  ],
+  {
+    twice: 'worker',
+    once: 'Titan',
+  },
+  {
+    twice: 'Titan',
+    once: 'worker',
+  },
 ] as const)(
-  'a turn of the %s whose runner dies twice stops and says so, while the %s goes on, and the next message continues it',
-  async (
+  'a turn of the $twice whose runner dies twice stops and says so, while the $once goes on, and the next message continues it',
+  async ({
     twice,
     once,
-  ) => {
+  }) => {
     const titan = await othrys.titan()
     const release = holdTurns()
     const stopped = await startAgent({
