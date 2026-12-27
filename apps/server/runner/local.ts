@@ -17,6 +17,7 @@ export function localRunner({
     const line = JSON.stringify(frame)
     deliver(() => receive({ frame: JSON.parse(line) as Frame }))
   }
+
   const client = runnerClient({
     send: later<ToRunner>({ receive: ({ frame }) => sessions.receive({ frame }) }),
   })
