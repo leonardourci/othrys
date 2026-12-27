@@ -312,6 +312,11 @@ test(
       ],
     })
     await until({
+      what: 'Pi to refuse the turn',
+      check: () => othrys.pi.sessions.some(session => session.env.OTHRYS_TITAN === titan.id
+        && session.answered === 1),
+    })
+    await until({
       what: 'the chat to name the expired login once',
       check: async () => (await chatOf({ titan }))
         .filter(text => text.includes('Sign in again with `pi auth login openai`')).length === 1,
