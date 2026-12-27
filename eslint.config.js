@@ -48,7 +48,7 @@ const IMPORT_RESTRICTIONS = [
 
 const RUNNER_CODE = [
   'apps/server/agents/{agent-command,agent-session,claude,claude-intake,claude-tools,codex,codex-processes,native-session,pi,stop-child}.ts',
-  'apps/server/runner/{frames,link,program,server,sessions}.ts',
+  'apps/server/runner/{frames,history,link,program,server,sessions}.ts',
 ]
 const OTHRYS_STATE_IMPORT = {
   regex: '^#(?!agents/|runner/|diagnostics/|app/run-process|store/(?:paths|storage|file-identity|errors)|tasks/model|workers/session-seam|oracle/text)',

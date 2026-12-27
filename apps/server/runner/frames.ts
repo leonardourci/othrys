@@ -12,10 +12,23 @@ export type Hello = {
   token: string
 }
 
+// A session an earlier Othrys left in the runner.
+export type HeldSummary = OpenedSession & {
+  session: string
+  provider: ProviderId
+  // Inputs its agent has or had.
+  given: string[]
+  processes: {
+    process: string
+    pid?: number
+  }[]
+}
+
 export type Greeting = {
   type: 'welcome'
   protocol: number
   version: string
+  sessions: HeldSummary[]
 }
 
 export type LogFrame = {
@@ -42,6 +55,15 @@ export type ToRunner = {
 } | {
   type: 'run' | 'close'
   session: string
+} | {
+  // Another Othrys takes the session over: it hears of every turn not saved yet, and then what happens.
+  type: 'attach'
+  session: string
+} | {
+  // The turn and all before it are in Othrys's logs.
+  type: 'saved'
+  session: string
+  turn: string
 } | {
   type: 'input'
   session: string

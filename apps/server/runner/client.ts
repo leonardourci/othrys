@@ -6,7 +6,7 @@ import { killLeaderOnly } from '#agents/stop-child.ts'
 import { log } from '#diagnostics/diagnostics.ts'
 import type { MainAnswers } from '#workers/session-seam.ts'
 import { eventStream } from './event-stream.ts'
-import { errorOf, frameError, type FromRunner, type OpenedSession, type ToRunner } from './frames.ts'
+import { errorOf, frameError, type FromRunner, type HeldSummary, type OpenedSession, type ToRunner } from './frames.ts'
 import { sessionInputs } from './session-inputs.ts'
 
 type OpenOptions = Parameters<Provider<AgentProcess>['open']>[0]
@@ -53,7 +53,15 @@ class RunnerProcess extends EventEmitter implements AgentProcess {
   }
 }
 
-export function runnerClient({ send }: { send({ frame }: { frame: ToRunner }): void }) {
+export function runnerClient({
+  send,
+  sessionEnded = () => {},
+}: {
+  send({ frame }: { frame: ToRunner }): void
+  sessionEnded?(): void
+}) {
+  let left = false
+  let stopped: Error | undefined
   const calls = new Map<string, PromiseWithResolvers<unknown>>()
   const processes = new Map<string, RunnerProcess>()
   const sessions = new Map<string, {
@@ -61,7 +69,10 @@ export function runnerClient({ send }: { send({ frame }: { frame: ToRunner }): v
     lost({ error }: { error: Error }): void
   }>()
 
-  let stopped: Error | undefined
+  const forget = ({ session }: { session: string }) => {
+    sessions.delete(session)
+    sessionEnded()
+  }
 
   const call = async <Value>({ frame }: { frame: Call }): Promise<Value> => {
     if (stopped) {
@@ -109,20 +120,13 @@ export function runnerClient({ send }: { send({ frame }: { frame: ToRunner }): v
     }
   }
 
-  const open = async ({
-    provider,
-    options,
-  }: {
-    provider: ProviderId
-    options: OpenOptions
-  }): Promise<HostedSession> => {
-    const {
-      main,
-      signal,
-      spawned,
-      ...plain
-    } = options
-    const session = randomUUID()
+  // Reads one session of the runner, whether this Othrys opened it or takes it over.
+  const follow = ({
+    session,
+    main,
+    signal,
+    spawned,
+  }: Pick<OpenOptions, 'main' | 'signal' | 'spawned'> & { session: string }) => {
     const events = eventStream()
     let work = IDLE
     let outcome: TurnOutcome | undefined
@@ -182,7 +186,7 @@ export function runnerClient({ send }: { send({ frame }: { frame: ToRunner }): v
     }
 
     const ended = ({ error }: { error?: Error }) => {
-      sessions.delete(session)
+      forget({ session })
       inputs.end()
       events.end({ error })
     }
@@ -236,8 +240,14 @@ export function runnerClient({ send }: { send({ frame }: { frame: ToRunner }): v
         close,
       )
 
+      if (left) {
+        ended({})
+
+        return
+      }
+
       if (!running) {
-        sessions.delete(session)
+        forget({ session })
       }
 
       send({
@@ -254,38 +264,10 @@ export function runnerClient({ send }: { send({ frame }: { frame: ToRunner }): v
       { once: true },
     )
 
-    const opening = call<OpenedSession>({
-      frame: {
-        type: 'open',
-        call: randomUUID(),
-        session,
-        provider,
-        options: plain,
-        answers: ([
-          'context',
-          'turnEnd',
-        ] as const).filter(kind => main?.answers({ kind })),
-      },
-    })
-
-    if (signal.aborted) {
-      close()
-    }
-
-    let opened: OpenedSession
-
-    try {
-      opened = await opening
-    } catch (error) {
-      signal.removeEventListener(
-        'abort',
-        close,
-      )
-      sessions.delete(session)
-      throw error
-    }
-
-    return {
+    const hosted = ({
+      start,
+      ...opened
+    }: OpenedSession & { start: 'run' | 'attach' }): HostedSession => ({
       ...opened,
       processEnd: () => processEnd,
       run({ input }) {
@@ -297,7 +279,7 @@ export function runnerClient({ send }: { send({ frame }: { frame: ToRunner }): v
         inputs.from({ input })
         send({
           frame: {
-            type: 'run',
+            type: start,
             session,
           },
         })
@@ -346,8 +328,129 @@ export function runnerClient({ send }: { send({ frame }: { frame: ToRunner }): v
           session,
         },
       }),
+      saved: ({ turn }) => send({
+        frame: {
+          type: 'saved',
+          session,
+          turn,
+        },
+      }),
       close,
+    })
+
+    // An open that failed leaves nothing to listen for.
+    const abandon = () => {
+      signal.removeEventListener(
+        'abort',
+        close,
+      )
+      forget({ session })
     }
+
+    return {
+      receive,
+      hosted,
+      close,
+      abandon,
+    }
+  }
+
+  const open = async ({
+    provider,
+    options: {
+      main,
+      signal,
+      spawned,
+      ...options
+    },
+  }: {
+    provider: ProviderId
+    options: OpenOptions
+  }): Promise<HostedSession> => {
+    const session = randomUUID()
+    const {
+      hosted,
+      close,
+      abandon,
+    } = follow({
+      session,
+      main,
+      signal,
+      spawned,
+    })
+    const opening = call<OpenedSession>({
+      frame: {
+        type: 'open',
+        call: randomUUID(),
+        session,
+        provider,
+        options,
+        answers: ([
+          'context',
+          'turnEnd',
+        ] as const).filter(kind => main?.answers({ kind })),
+      },
+    })
+
+    if (signal.aborted) {
+      close()
+    }
+
+    try {
+      return hosted({
+        ...await opening,
+        start: 'run',
+      })
+    } catch (error) {
+      abandon()
+      throw error
+    }
+  }
+
+  // Takes over a session an earlier Othrys left in the runner.
+  const takeOver = ({
+    held,
+    main,
+    signal,
+    spawned,
+  }: Pick<OpenOptions, 'main' | 'signal' | 'spawned'> & { held: HeldSummary }): HostedSession => {
+    const {
+      session,
+      id,
+      path,
+      processes: running,
+    } = held
+    const {
+      receive,
+      hosted,
+      close,
+    } = follow({
+      session,
+      main,
+      signal,
+      spawned,
+    })
+
+    if (signal.aborted) {
+      close()
+    }
+
+    for (const { process, pid } of running) {
+      receive({
+        frame: {
+          type: 'spawned',
+          session,
+          process,
+          pid,
+        },
+      })
+    }
+
+    return hosted({
+      id,
+      path,
+      start: 'attach',
+    })
   }
 
   const answered = ({
@@ -415,6 +518,19 @@ export function runnerClient({ send }: { send({ frame }: { frame: ToRunner }): v
 
   return {
     open,
+    takeOver,
+    closeSession: ({ session }: { session: string }) => send({
+      frame: {
+        type: 'close',
+        session,
+      },
+    }),
+    sessions: () => sessions.size,
+    // KEEP: Its agents go on in the runner, so a session closed from now on ends only here.
+    leave() {
+      left = true
+      stopped = new Error('Othrys is stopping')
+    },
     receive,
     lost,
   }
