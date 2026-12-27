@@ -1,4 +1,4 @@
-// Runs for: apps/server/agents, apps/server/setup, apps/web/src/setup, apps/web/src/accounts, apps/web/src/agents, apps/web/src/chat, apps/server/titan, apps/server/connection/commands
+// Runs for: apps/server/agents, apps/server/setup, apps/server/accounts, apps/web/src/setup, apps/web/src/accounts, apps/web/src/agents, apps/web/src/chat, apps/server/titan, apps/server/connection/commands
 import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
