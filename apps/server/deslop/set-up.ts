@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs'
+import { isDeepStrictEqual } from 'node:util'
 import { TitanError } from '#store/errors.ts'
 import { checkConfiguration, configuredProject, ownRepository, readConfiguration, requireValid, writeConfiguration } from './configuration.ts'
 import type { SetUpProposal } from './model.ts'
 import { changeTask } from './overview.ts'
-import { askDeslop, installWhereMissing, newestProgram } from './program.ts'
+import { askDeslop, installWhereMissing, newestProgram, parsed } from './program.ts'
 import { configFile } from './uses-deslop.ts'
 
 interface Preview {
@@ -89,10 +90,15 @@ function savedHere({
 }): boolean {
   const file = configurationOf({ name })
 
-  return file !== undefined && !file.inRepository && readFileSync(
-    file.path,
-    'utf8',
-  ) === text
+  return file !== undefined && !file.inRepository && isDeepStrictEqual(
+    parsed({
+      text: readFileSync(
+        file.path,
+        'utf8',
+      ),
+    }),
+    parsed({ text }),
+  )
 }
 
 export async function setUpOnThisComputer({
@@ -109,22 +115,20 @@ export async function setUpOnThisComputer({
     })
   }
 
-  const checked = await checkConfiguration({
-    name,
-    scope: 'project',
-    text,
-  })
-  requireValid(checked)
-
   // KEEP: the page sends a save again when it lost the answer.
   if (savedHere({
     name,
-    text: checked.text,
+    text,
   })) {
     return
   }
 
   requireNotSetUp({ name })
+  requireValid(await checkConfiguration({
+    name,
+    scope: 'project',
+    text,
+  }))
   await installWhereMissing()
   requireNotSetUp({ name })
   await writeConfiguration({
