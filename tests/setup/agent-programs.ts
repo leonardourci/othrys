@@ -29,7 +29,6 @@ export async function restartUnsavedHomeWithOnly({
 }: {
   othrys: Othrys
   agents: AgentPrograms
-  // Commands the owner added in settings.json.
   commands?: SettingsDocument['global']['agents']
 }): Promise<void> {
   const bin = join(

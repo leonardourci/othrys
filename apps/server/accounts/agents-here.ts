@@ -2,7 +2,6 @@ import { findProgram } from '#app/find-program.ts'
 import { HARNESSES } from '#agents/providers.ts'
 import type { Harness } from './dispatch-config.ts'
 
-// Every agent Othrys drives through a program of that name; commands the owner added have their own in settings.json.
 export const AGENT_PROGRAMS = HARNESSES.filter(harness => harness !== 'agent')
 
 const signedOut = new Set<Harness>()

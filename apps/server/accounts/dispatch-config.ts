@@ -204,7 +204,6 @@ function checked({ document }: { document: unknown }): DispatchDocument {
   return document as DispatchDocument
 }
 
-// The own login of every agent program, whether it is installed or not.
 export function nativeAccounts(): Record<string, Account> {
   const { accounts } = templateAccounts()
   const named = Object.values(accounts).map(({ provider }) => provider)
@@ -222,13 +221,12 @@ export function nativeAccounts(): Record<string, Account> {
   }
 }
 
-// Until the owner saves a choice, a home works with the agents it can use, and the shipped order decides between them.
 function documentOfThisComputer(): DispatchDocument {
   const template = templateDocument()
   const commands = agentAccounts({ document: readSettingsFile().document })
   const installed = installedAgents()
   const usable = usableAgents()
-  // A login folder without its program belongs to an agent that was used here, so its Titan keeps its account.
+  // KEEP: A login folder without its program belongs to an agent that was used here, so its Titan keeps its account.
   const known = Object.entries(nativeAccounts())
     .filter(([
       , account,
@@ -247,17 +245,17 @@ function documentOfThisComputer(): DispatchDocument {
     })),
   ]
   const isUsable = ({ harness }: Candidate) => harness === 'agent' || usable.includes(harness)
-  const candidates = [
+  const usableFirst = [
     ...shipped.filter(hasAccount),
     ...others,
   ].toSorted((
     left,
     right,
   ) => Number(isUsable(right)) - Number(isUsable(left)))
-  const [first] = candidates
+  const [first] = usableFirst
   const document: DispatchDocument = {
     ...template,
-    default: candidates,
+    default: usableFirst,
     rules: Object.fromEntries(Object.entries(template.rules ?? {}).map(([
       name,
       rule,
@@ -271,7 +269,7 @@ function documentOfThisComputer(): DispatchDocument {
     accounts,
   }
 
-  // The shipped levels name models of the shipped agents only.
+  // KEEP: The shipped levels name models of the shipped agents only.
   if (first && others.includes(first)) {
     document.levels = Object.fromEntries(LEVELS.map(level => [
       level,

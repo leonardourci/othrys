@@ -407,8 +407,9 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
 
   const { document } = readSettingsFile()
   const hasCommands = Object.keys(agentAccounts({ document })).length > 0
+  const installedPrograms = installedAgents()
   const installed = Object.values(nativeAccounts())
-    .filter(({ provider }) => installedAgents().includes(provider))
+    .filter(({ provider }) => installedPrograms.includes(provider))
 
   const authenticated = ({
     name,

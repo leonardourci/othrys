@@ -98,7 +98,6 @@ export function polisDispatch({
   }
 }
 
-// Until the owner saves a choice, a Titan stays with the agent it already runs on.
 export function defaultsOf({
   dispatch,
   running,
