@@ -1,0 +1,432 @@
+import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { background } from '#app/background.ts'
+import { COMPACTION_DEADLINE_MS } from '#agents/compaction/control.ts'
+import { activeCompaction, COMPACT_COMMAND } from '#agents/compaction/state.ts'
+import type { UsageReading } from '#agents/provider.ts'
+import { inscribeOperation } from '#chat/history.ts'
+import { titanWorking } from '#messages/chat-queue.ts'
+import { queuedTitanMessages } from '#messages/queue/state.ts'
+import { titanDeliveryId } from '#messages/received.ts'
+import { mayRun } from '#pauses/gate.ts'
+import { applyDecision } from '#store/decision.ts'
+import { titanHidden } from '#settings/store.ts'
+import { titanDir } from '#store/home-migration.ts'
+import type { TitanState } from '#store/model.ts'
+import { loadTitan } from '#store/store.ts'
+import { replaceFile } from '#store/storage.ts'
+import type { Writer } from '#store/writer.ts'
+import { ownerActor } from '#titan/actors.ts'
+import { TITAN_CARD } from '#titan/identity.ts'
+import { operationEvent } from '#titan/operations.ts'
+import { QUIET_REPLY } from '#titan/titan.ts'
+import type { Host, Live } from '#workers/hosting/host-types.ts'
+import { sessionId } from '#workers/session-attachments.ts'
+
+const AUTOMATIC_INSCRIBE_FRACTION = 0.85
+const AUTOMATIC_INSCRIBE_DEADLINE_MS = COMPACTION_DEADLINE_MS
+const AUTOMATIC_PREFIX = 'inscribe:auto:'
+
+interface Filling {
+  id: string
+  since: string
+  phase: 'inscribe' | 'compact' | 'done'
+  ask: string
+  compact: string
+  observedCompaction?: string
+}
+
+interface Checkpoint {
+  session: string
+  armed: boolean
+  compaction?: string
+  missedCompaction?: string
+  reading?: UsageReading
+  filling?: Filling
+}
+
+export const automaticInscribeInput = ({ id }: { id: string }) => id.startsWith(AUTOMATIC_PREFIX)
+
+export const ownerInputWaiting = ({ state }: { state: TitanState }) =>
+  queuedTitanMessages({ state }).some(message => ownerActor({ actor: message.actor }))
+  || (state.messageQueue?.handed?.length ?? 0) > 0
+
+export function automaticInscribeParent({
+  state,
+  id,
+}: {
+  state: TitanState
+  id: string
+}): string | undefined {
+  if (!automaticInscribeInput({ id })) {
+    return undefined
+  }
+
+  const pass = state.historyMilestones?.find(item => item.id === id)
+  const started = pass?.receipts?.[0]?.at
+  const compacted = state.cards[TITAN_CARD]?.compaction?.operations.findLast(operation =>
+    operation.state === 'done' && started !== undefined && operation.startedAt >= started)
+
+  return compacted?.id ?? pass?.parent
+}
+
+function readCheckpoint({ path }: { path: string }): Checkpoint | undefined {
+  try {
+    return JSON.parse(readFileSync(
+      path,
+      'utf8',
+    )) as Checkpoint
+  } catch (error) {
+    if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
+      throw error
+    }
+  }
+}
+
+export function createAutomaticInscribe({
+  titanId,
+  live,
+  queuedTitan,
+  readings,
+  closing,
+  at,
+  write,
+  titan,
+}: {
+  titanId: string
+  live: ReadonlyMap<string, Live>
+  queuedTitan: ReadonlySet<string>
+  readings: ReadonlyMap<string, UsageReading>
+  closing(): boolean
+  at(): string
+  write<T>({ fn }: { fn: ({ writer }: { writer: Writer }) => T }): Promise<T>
+  titan: Host['titan']
+}) {
+  const path = join(
+    titanDir({ titanId }),
+    'automatic-inscribe.json',
+  )
+  let checkpoint = readCheckpoint({ path })
+  let running = false
+  let deadline: ReturnType<typeof setTimeout> | undefined
+
+  const save = () => replaceFile({
+    path,
+    text: `${JSON.stringify(checkpoint)}\n`,
+  })
+
+  const recordPass = async ({
+    filling,
+    action,
+    error,
+  }: {
+    filling: Filling
+    action: 'start' | 'fail'
+    error?: string
+  }) => {
+    const milestones = loadTitan({ titanId }).state.historyMilestones ?? []
+    const saved = milestones.find(item => item.id === filling.id)
+
+    if (saved && (action === 'start' || saved.state !== 'started')) {
+      return
+    }
+
+    await write({
+      fn: ({ writer }) => {
+        const previous = writer.state.historyMilestones?.find(item => item.id === filling.id)
+
+        if (previous && (action === 'start' || previous.state !== 'started')) {
+          return
+        }
+
+        const operation = inscribeOperation({
+          state: writer.state,
+          id: filling.id,
+          action,
+          error,
+        })
+        const parent = automaticInscribeParent({
+          state: writer.state,
+          id: filling.id,
+        })
+        operation.parent = parent ?? filling.observedCompaction ?? `manual:${filling.compact}`
+        applyDecision({
+          writer,
+          decision: operationEvent({
+            state: writer.state,
+            operation,
+            meta: {
+              actor: 'othrys',
+              at: at(),
+            },
+          }),
+        })
+      },
+    })
+  }
+
+  const quiet = ({
+    state,
+    entry,
+  }: {
+    state: TitanState
+    entry: Live
+  }) => {
+    const work = entry.session?.snapshot().work
+    const betweenTurns = work !== undefined && work.runningTurns.length === 0
+      && work.runningTools.length === 0 && work.unsettledInputs.length === 0
+      && work.pendingControls.length === 0 && (work.queue.knowledge !== 'known' || work.queue.count === 0)
+
+    return betweenTurns && !titanWorking({ state }) && entry.activity !== 'working' && queuedTitan.size === 0
+      && entry.untaken.size === 0 && !ownerInputWaiting({ state })
+      && !state.titanOperation && !activeCompaction({ card: state.cards[TITAN_CARD] })
+  }
+
+  const armDeadline = ({ filling }: { filling?: Filling }) => {
+    clearTimeout(deadline)
+
+    if (filling?.phase !== 'inscribe') {
+      return
+    }
+
+    const remaining = Date.parse(filling.since) + AUTOMATIC_INSCRIBE_DEADLINE_MS - Date.parse(at())
+
+    if (remaining > 0) {
+      deadline = setTimeout(
+        () => background({
+          name: 'automatic inscribe deadline',
+          run: reconcile,
+        }),
+        remaining,
+      ).unref()
+    }
+  }
+
+  const reconcile = async () => {
+    if (running || closing() || titanHidden({ titanId })) {
+      return
+    }
+
+    running = true
+
+    try {
+      let state = loadTitan({ titanId }).state
+      const card = state.cards[TITAN_CARD]
+      const agent = card?.agent
+
+      if (!agent || agent.host !== 'othrys') {
+        return
+      }
+
+      const session = sessionId({ agent })
+      const entry = live.get(session)
+
+      if (!entry?.session) {
+        return
+      }
+
+      await entry.caughtUp
+
+      if (closing()) {
+        return
+      }
+
+      state = loadTitan({ titanId }).state
+      const currentAgent = state.cards[TITAN_CARD]?.agent
+
+      const sameSession = currentAgent && sessionId({ agent: currentAgent }) === session
+
+      if (!sameSession || live.get(session) !== entry) {
+        return
+      }
+
+      const operations = state.cards[TITAN_CARD]?.compaction?.operations ?? []
+      const latest = operations.findLast(operation => operation.session === session && operation.state === 'done')
+
+      if (checkpoint?.session !== session) {
+        if (checkpoint?.filling && checkpoint.filling.phase !== 'done') {
+          await recordPass({
+            filling: checkpoint.filling,
+            action: 'fail',
+            error: 'The native session changed before the automatic pass completed',
+          })
+        }
+
+        checkpoint = {
+          session,
+          armed: true,
+          compaction: latest?.id,
+        }
+        save()
+      }
+
+      const before = JSON.stringify(checkpoint)
+      checkpoint.reading = {
+        ...checkpoint.reading,
+        ...readings.get(session),
+      }
+      const used = checkpoint.reading.used
+      const window = checkpoint.reading.window
+      const known = typeof used === 'number' && Number.isFinite(used) && used >= 0
+        && typeof window === 'number' && Number.isFinite(window) && window > 0
+      const full = known && used >= window * AUTOMATIC_INSCRIBE_FRACTION
+      const nativeCompacted = latest !== undefined && latest.id !== checkpoint.compaction
+
+      if (nativeCompacted) {
+        checkpoint.compaction = latest.id
+
+        if (checkpoint.filling && checkpoint.filling.phase !== 'done') {
+          checkpoint.filling.observedCompaction = latest.id
+        } else if (latest.trigger === 'auto') {
+          checkpoint.missedCompaction = latest.id
+        }
+      }
+
+      if (known && !full && (!checkpoint.filling || checkpoint.filling.phase === 'done')) {
+        checkpoint.armed = true
+      }
+
+      if (JSON.stringify(checkpoint) !== before) {
+        save()
+      }
+
+      if (!mayRun({
+        state,
+        card,
+        account: agent.account ?? null,
+      })) {
+        return
+      }
+
+      let filling = checkpoint.filling
+      const pending = filling && filling.phase !== 'done'
+      const missed = checkpoint.missedCompaction
+
+      if (!pending && (missed || checkpoint.armed && full) && quiet({
+        state,
+        entry,
+      })) {
+        const id = `${AUTOMATIC_PREFIX}${randomUUID()}`
+        filling = {
+          id,
+          since: at(),
+          phase: 'inscribe',
+          ask: `${id}:ask`,
+          compact: `${id}:compact`,
+        }
+
+        if (missed) {
+          filling.observedCompaction = missed
+        }
+
+        checkpoint.armed = false
+        checkpoint.filling = filling
+        delete checkpoint.missedCompaction
+        save()
+      }
+
+      if (!filling || filling.phase === 'done') {
+        return
+      }
+
+      await recordPass({
+        filling,
+        action: 'start',
+      })
+      state = loadTitan({ titanId }).state
+      let pass = state.historyMilestones?.find(item => item.id === filling.id)
+      const asked = state.eventIds[titanDeliveryId({ message: { id: filling.ask } })]
+      const expired = Date.parse(at()) - Date.parse(filling.since) >= AUTOMATIC_INSCRIBE_DEADLINE_MS
+
+      if (filling.phase === 'inscribe' && pass?.state === 'started' && expired) {
+        await recordPass({
+          filling,
+          action: 'fail',
+          error: 'The automatic inscribe pass exceeded its deadline',
+        })
+        const through = pass.through
+        const ownerJoined = state.titanMessages?.some(message => {
+          const owner = ownerActor({ actor: message.actor })
+
+          return owner && message.received && (state.eventIds[message.id] ?? 0) > through
+        })
+
+        if (!ownerJoined && entry.activity === 'working') {
+          await entry.session.interrupt({ cancelQueued: false })
+        }
+      } else if (filling.phase === 'inscribe' && pass?.state === 'started' && asked !== undefined
+        && quiet({
+          state,
+          entry,
+        })) {
+        await recordPass({
+          filling,
+          action: 'fail',
+          error: 'Titan ended without finishing the automatic inscribe pass',
+        })
+      }
+
+      state = loadTitan({ titanId }).state
+      pass = state.historyMilestones?.find(item => item.id === filling.id)
+      const parent = automaticInscribeParent({
+        state,
+        id: filling.id,
+      })
+
+      if (parent && parent !== `manual:${filling.compact}` && parent !== filling.observedCompaction) {
+        filling.observedCompaction = parent
+        save()
+      }
+
+      if (filling.phase === 'inscribe' && pass && pass.state !== 'started') {
+        filling.phase = 'compact'
+        save()
+      }
+
+      armDeadline({ filling })
+
+      if (!quiet({
+        state,
+        entry,
+      })) {
+        return
+      }
+
+      if (filling.phase === 'inscribe') {
+        const text = `<othrys-wake>Run the inscribe skill now: Othrys is saving this Titan before automatic compaction. Continue the existing pass ${filling.id}; use its saved bounds, and finish or fail with that exact key. If there is nothing lasting to save since its last successful sweep, finish at once without editing a file. Othrys compacts afterwards even if this pass fails. This is an automatic pass: do not send the owner a report. If no owner message joins this turn, end with ${QUIET_REPLY} alone; otherwise answer the owner normally. Owner messages join this turn immediately.</othrys-wake>`
+        await titan({
+          id: filling.ask,
+          actor: 'othrys',
+          text,
+        })
+
+        return
+      }
+
+      const compacted = filling.observedCompaction ?? `manual:${filling.compact}`
+      const currentOperations = state.cards[TITAN_CARD]?.compaction?.operations ?? []
+      const operation = currentOperations.find(operation => operation.id === compacted)
+
+      if (operation && operation.state !== 'running') {
+        filling.phase = 'done'
+        save()
+
+        return
+      }
+
+      await titan({
+        id: filling.compact,
+        actor: 'othrys',
+        text: COMPACT_COMMAND,
+      })
+    } finally {
+      running = false
+    }
+  }
+
+  return {
+    reconcile,
+    close: () => clearTimeout(deadline),
+  }
+}
