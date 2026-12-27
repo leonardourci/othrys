@@ -7,6 +7,10 @@ import { join } from 'node:path'
 import { expect, onTestFinished, test } from 'vitest'
 
 const SDK = '@anthropic-ai/claude-agent-sdk'
+const PEERS_ONLY_CLAUDE_SDK_TYPES_IMPORT = [
+  `${SDK} needs @anthropic-ai/sdk`,
+  `${SDK} needs @modelcontextprotocol/sdk`,
+]
 const repository = join(
   import.meta.dirname,
   '../..',
@@ -433,11 +437,7 @@ test(
       },
     )
     expect(load.stderr).toBe('')
-    // KEEP: Only the types of the Claude SDK import these two; its code brings its own copy of them.
-    expect(missingPackages({ packages })).toEqual([
-      `${SDK} needs @anthropic-ai/sdk`,
-      `${SDK} needs @modelcontextprotocol/sdk`,
-    ])
+    expect(missingPackages({ packages })).toEqual(PEERS_ONLY_CLAUDE_SDK_TYPES_IMPORT)
 
     const emptyPath = join(
       root,
