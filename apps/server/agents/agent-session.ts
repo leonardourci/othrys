@@ -176,9 +176,7 @@ export function agentSession({ driver }: { driver: AgentDriver }): HostedSession
               receipt({
                 input: message,
                 phase: 'refused',
-                ...(end.status === 'interrupted'
-                  ? { stopped: true as const }
-                  : { error: end.error ?? 'The command did not accept this input' }),
+                error: end.error ?? 'The command did not accept this input',
               })
             }
 

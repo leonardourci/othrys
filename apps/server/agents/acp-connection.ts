@@ -60,7 +60,7 @@ export async function openAcp({
   const connection = client()
     .onRequest(
       methods.client.session.requestPermission,
-      ({ options }) => {
+      ({ params: { options } }) => {
         const allow = options.find(option => option.kind === 'allow_once')
         ?? options.find(option => option.kind === 'allow_always')
 
@@ -76,19 +76,12 @@ export async function openAcp({
     )
     .onNotification(
       methods.client.session.update,
-      ({
-        sessionId,
-        update: change,
-      }) => update({
-        notification: {
-          sessionId,
-          update: change,
-        },
-      }),
+      ({ params }) => update({ notification: params }),
     )
     .connect(ndJsonStream(
       Writable.toWeb(child.stdin),
-      Readable.toWeb(child.stdout),
+      // KEEP: Node and the SDK declare the same web stream through different standard libraries.
+      Readable.toWeb(child.stdout) as unknown as Parameters<typeof ndJsonStream>[1],
     ))
   const fail = (error: Error) => connection.close(error)
   child.once(
