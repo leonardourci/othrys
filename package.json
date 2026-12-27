@@ -36,6 +36,7 @@
     "lint:fix": "eslint --fix . && pnpm run changelog check --fix",
     "lint:changed": "bash -o pipefail -c \"git diff -z --name-only --diff-filter=d origin/main... -- '*.ts' '*.tsx' '*.js' '*.mjs' | xargs -0 -r eslint --no-warn-ignored --fix\"",
     "changelog": "node --conditions=source scripts/changelog/cli.ts",
+    "changelog:check-merge-back": "node --conditions=source scripts/changelog/check-merge-back.ts",
     "knip": "knip --tsConfig tsconfig.build.json",
     "verify": "pnpm run lint && pnpm test",
     "deslop": "DESLOP_CHECK_WRAPPER=scripts/ci/run-now.sh deslop run",
