@@ -485,11 +485,7 @@ test(
           ref,
           event: { deleted },
         },
-        // eslint-disable-next-line othrys/object-params -- GitHub expressions use positional arguments.
-        startsWith: (
-          value: string,
-          prefix: string,
-        ) => value.startsWith(prefix),
+        startsWith: (...expressionArguments: [string, string]) => expressionArguments[0].startsWith(expressionArguments[1]),
       },
     )
 
