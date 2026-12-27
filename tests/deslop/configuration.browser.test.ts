@@ -1,11 +1,11 @@
 // Runs for: apps/server/connection/commands/deslop-configuration.ts, apps/server/deslop, apps/server/github/file-change.ts, apps/web/src/deslop, apps/web/src/poleis, apps/web/src/settings/json-changes.ts, apps/web/src/settings/json-field.tsx
-import { mkdirSync, readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { Locator, Page } from 'playwright-core'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { nextFrames, openTitan } from '../setup/browser/page.ts'
-import { configuredProject, installDeslop } from '../setup/deslop-project.ts'
+import { configuredProject, fakeNpm, installDeslop, projectAtGithub } from '../setup/deslop-project.ts'
 import { fakeGithubTools } from '../setup/github.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 
@@ -262,5 +262,92 @@ test(
       name: 'older',
     })
     await older.getByText('once the project has a newer deslop').waitFor()
+  },
+)
+
+test(
+  'a project without deslop is set up from what was found in it, and a failed installation keeps what was typed',
+  async () => {
+    const releases = join(
+      github,
+      'leonardourci',
+      'deslop',
+    )
+    mkdirSync(
+      releases,
+      { recursive: true },
+    )
+    writeFileSync(
+      join(
+        releases,
+        'releases.json',
+      ),
+      JSON.stringify([{ tag_name: 'v0.10.0' }]),
+    )
+    const npm = fakeNpm()
+    const titan = await othrys.titan()
+    const { path } = await projectAtGithub({
+      titan,
+      name: 'fresh',
+    })
+    writeFileSync(
+      join(
+        path,
+        'package.json',
+      ),
+      JSON.stringify({ scripts: { test: 'vitest run' } }),
+    )
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    onTestFinished(() => page.close())
+    const project = await openProject({
+      page,
+      name: 'fresh',
+    })
+    const button = ({ name }: { name: string }) => project.getByRole(
+      'button',
+      { name },
+    )
+    await button({ name: 'Set up' }).click()
+    const found = project.getByLabel('What deslop found')
+    await found.waitFor()
+    expect(await found.innerText()).toContain('npm run test')
+    expect(await found.innerText()).toContain('package.json')
+
+    await button({ name: 'Change something first' }).click()
+    const limit = project.getByRole(
+      'textbox',
+      { name: 'GitHub checks time limit' },
+    )
+    await fill({
+      field: limit,
+      value: '90',
+    })
+    await project.getByRole(
+      'radio',
+      { name: 'Only on this computer' },
+    ).click()
+    npm.goOffline()
+    await button({ name: 'Save' }).click()
+    await page.getByText('npm could not install deslop (ENOTFOUND)').waitFor()
+    expect(await limit.inputValue()).toBe('90')
+
+    npm.goOnline()
+    await button({ name: 'Save' }).click()
+    await project.getByText('Review with deslop').waitFor()
+    const saved = JSON.parse(readFileSync(
+      join(
+        homedir(),
+        '.deslop',
+        'repos',
+        'o--fresh',
+        'config.json',
+      ),
+      'utf8',
+    ))
+    expect(saved).toMatchObject({ ciTimeoutMinutes: 90 })
+    expect(await limit.inputValue()).toBe('90')
   },
 )
