@@ -12,6 +12,7 @@ import { SettingRow } from '#web-shared/ui/setting-row.tsx'
 import { CommandsField, recordOf, type ConfigurationDocument } from './configuration-commands.tsx'
 import { errorsAt, FieldValue, Mistakes } from './configuration-field.tsx'
 import { KindsField } from './configuration-kinds.tsx'
+import { ReviewerSetting } from './configuration-reviewer.tsx'
 
 const CHECK_AFTER_MS = 300
 const FIRST_SETTINGS = [
@@ -505,15 +506,41 @@ export function ProjectConfiguration({
     active,
   }) => active && scope !== 'person')
 
-  return file ? (
-    <Editor
-      key={file.sha256}
-      project={project}
-      configuration={configuration}
-      file={file}
-      command={command}
-      connected={connected}
-      notify={notify}
-    />
-  ) : null
+  const reviewer = configuration.schemas.person.properties?.reviewer
+
+  return (
+    <>
+      {file && (
+        <Editor
+          key={file.sha256}
+          project={project}
+          configuration={configuration}
+          file={file}
+          command={command}
+          connected={connected}
+          notify={notify}
+        />
+      )}
+      {reviewer && (
+        <section aria-label="Yours" className="border-t border-line settings-columns">
+          <h3 className="mx-0 mt-0 mb-0 px-5 pt-3.5 text-ui font-bold">
+            Yours
+            <span className="block text-meta font-normal text-muted">On this computer, for all projects. A change is saved at once.</span>
+          </h3>
+          <ReviewerSetting
+            project={project}
+            configuration={configuration}
+            field={reviewer}
+            command={command}
+            disabled={!connected}
+            saved={({ configuration: next }) => receiveValue({
+              key: configurationKey({ project }),
+              value: next,
+            })}
+            notify={notify}
+          />
+        </section>
+      )}
+    </>
+  )
 }

@@ -5,7 +5,7 @@ import { NameChips } from '#web-poleis/polis-chips.tsx'
 import { Button, Input, Switch } from '#web-shared/ui/controls.tsx'
 import { Segmented } from '#web-shared/ui/segmented.tsx'
 
-export interface FieldControl {
+interface FieldControl {
   label: string
   field: ConfigurationField
   value: unknown
