@@ -1194,11 +1194,18 @@ test(
     })
     const retried = othrys.claude.sessions.filter(({ env }) => env.OTHRYS_TITAN === titan.id
       && env.OTHRYS_ACTOR === 'titan').at(-1)!
-    await retried.die!()
+    await retried.die!({ code: 1 })
     await until({
-      what: 'both compactions to fail',
+      what: 'both compactions to fail and the filling to settle before the owner reopens it',
       check: () => compactions({ titan }).length === 2
-        && compactions({ titan }).every(operation => operation.state === 'failed'),
+        && compactions({ titan }).every(operation => operation.state === 'failed')
+        && JSON.parse(readFileSync(
+          join(
+            titanDir({ titanId: titan.id }),
+            'automatic-inscribe.json',
+          ),
+          'utf8',
+        )).filling.phase === 'done',
     })
     othrys.claude.plan({
       titan: titan.id,
