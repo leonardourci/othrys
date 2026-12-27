@@ -1,6 +1,6 @@
 # Provider sessions
 
-Claude Code, Codex and [Pi](#pi) run under `othrys serve`. Stopping the server ends their running turns; so does restarting it, except for agents in [the runner](#the-runner).
+Claude Code, Codex and [Pi](#pi) run under `othrys serve`. Stopping the server ends their running turns; so does restarting it, except for agents in [the runner](#the-runner). The next start resumes a worker's cut turn. When the worker's transcript shows nothing of that turn, because the agent was stopped before it wrote its input down, Othrys sends the brief or the message it had delivered again; otherwise it only tells the worker to go on. A transcript that cannot be read counts as complete, and the log names it (`turn.input-check`).
 
 While a sent message waits for an idle, open session to begin its turn, the page shows “Waiting for Claude…” or “Waiting for Codex…”. The page shows “Starting…” while a new session starts or an ended or interrupted session reopens.
 
