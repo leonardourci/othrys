@@ -1118,7 +1118,7 @@ test.each([
 
     if (!working) {
       expect(next.model).toBe('sonnet')
-      expect(next.effort).toBe('high')
+      expect(card().settings?.effort).toBe('high')
     }
 
     expect(card().agent?.account).toBe(account)
