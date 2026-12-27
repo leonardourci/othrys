@@ -38,7 +38,6 @@ interface ReviewLook {
   detail: string
 }
 
-// How a review reads in one line: its icon and color, what happened, and the one fact beside it.
 export function reviewLook({ review }: { review: PageReview }): ReviewLook {
   switch (review.state) {
     case 'running':

@@ -40,15 +40,15 @@ export function createReviewChecks({
 
   const readReviews = async ({
     card,
-    inUse,
+    projectUsesDeslop,
   }: {
     card: Card
-    inUse: boolean
+    projectUsesDeslop: boolean
   }): Promise<ObservedReviews> => {
     if (!followsReviews({ card })) {
       return {
         reviews: [],
-        inUse: false,
+        projectUsesDeslop: false,
       }
     }
 
@@ -58,7 +58,7 @@ export function createReviewChecks({
           card,
           reader,
         }),
-        inUse,
+        projectUsesDeslop,
       }
     } catch (error) {
       log({
@@ -120,7 +120,7 @@ export function createReviewChecks({
     for (const card of Object.values(state.cards)) {
       const observed = await readReviews({
         card,
-        inUse: card.project !== undefined && projects.has(card.project),
+        projectUsesDeslop: card.project !== undefined && projects.has(card.project),
       })
 
       if (closing()) {

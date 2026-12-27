@@ -2,13 +2,12 @@ import type { Review } from './review.ts'
 
 export interface ObservedReviews {
   reviews: Review[]
-  // Whether the task's project uses deslop, so a pull request without a review can say so.
-  inUse: boolean
+  projectUsesDeslop: boolean
 }
 
 const NOTHING: ObservedReviews = {
   reviews: [],
-  inUse: false,
+  projectUsesDeslop: false,
 }
 const observedByTask = new Map<string, ObservedReviews>()
 let changes = 0

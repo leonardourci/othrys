@@ -90,8 +90,7 @@ function questionsText({ file }: { file: string }): string {
   }
 }
 
-// The questions this review asked, and older ones that are still open.
-export function readQuestions({
+export function readQuestionsOfRunAndOpenOnes({
   file,
   run,
 }: {

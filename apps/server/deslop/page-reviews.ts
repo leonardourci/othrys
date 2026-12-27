@@ -38,7 +38,7 @@ function pageReview({
 function cardReviews({ card }: { card: Card }): PageReview[] {
   const {
     reviews,
-    inUse,
+    projectUsesDeslop,
   } = observedTask({ task: card.id })
   const rows = reviews.flatMap(review => {
     const link = reviewedLink({
@@ -57,7 +57,7 @@ function cardReviews({ card }: { card: Card }): PageReview[] {
     ]
   })
   const reviewed = new Set(rows.map(({ link }) => link?.url))
-  const unreviewed = inUse ? card.links.filter(link =>
+  const unreviewed = projectUsesDeslop ? card.links.filter(link =>
     link.kind === 'github_pr' && link.state === 'open' && !reviewed.has(link.url)) : []
 
   return [
