@@ -198,8 +198,13 @@ test(
   'a durable folder outside a missing home is created without creating the home or hanging',
   () => {
     const person = scratchIn({ folder: tmpdir() })
-    const homeParent = join(
+    const homeSide = join(
       person,
+      'home-side',
+    )
+    mkdirSync(homeSide)
+    const homeParent = join(
+      homeSide,
       'missing-home-parent',
     )
     const outside = join(
