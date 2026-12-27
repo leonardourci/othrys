@@ -36,11 +36,11 @@ type TakingOver = Parameters<Connection['client']['takeOver']>[0]
 async function greet({
   url,
   lost,
-  sessionEnded,
+  released,
 }: {
   url: string
   lost(): void
-  sessionEnded(): void
+  released(): void
 }) {
   const {
     hostname,
@@ -54,7 +54,7 @@ async function greet({
   let connected = false
   const client = runnerClient({
     send: ({ frame }) => link.send({ frame }),
-    sessionEnded,
+    released,
   })
   const link = openLink({
     socket,
@@ -160,9 +160,9 @@ export function connectRunner({ version = installedVersion() }: { version?: stri
 
   const stopUnused = async ({ runner }: { runner: Runner }) => {
     const waiting = unclaimed.some(left => left.runner === runner)
-    const empty = !runner.connection.client.sessions()
+    const unused = runner.connection.client.unused()
 
-    if (runner.outdated && !waiting && !closing.signal.aborted && empty) {
+    if (runner.outdated && !waiting && !closing.signal.aborted && unused) {
       runners.delete(runner)
       runner.connection.leave()
       await stopProcess({ name: runner.name })
@@ -199,7 +199,7 @@ export function connectRunner({ version = installedVersion() }: { version?: stri
           })
         }
       },
-      sessionEnded: () => background({
+      released: () => background({
         name: 'runner cleanup',
         run: () => stopUnused({ runner }),
       }),
