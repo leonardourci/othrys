@@ -136,7 +136,6 @@ export async function bundleServer({ output }: { output: string }) {
       ...name.startsWith('@') ? ['..'] : [],
     )
 
-    // Optional packages stay out: they carry agents' own programs, and Othrys starts the ones the person installed.
     for (const child of Object.keys(manifest.dependencies ?? {})) {
       await dependency({
         name: child,

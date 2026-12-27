@@ -14,11 +14,10 @@ const bundler = join(
   repository,
   'scripts/desktop/bundle-server.ts',
 )
-// The first bytes of a program for Linux, Mac (64-bit and universal) and Windows.
-const NATIVE_PROGRAM = /^(7f454c46|cffaedfe|cafebabe|4d5a)/
+const LINUX_MAC_OR_WINDOWS_PROGRAM_START = /^(7f454c46|cffaedfe|cafebabe|4d5a)/
 
 function isNativeProgram({ path }: { path: string }) {
-  return statSync(path).isFile() && NATIVE_PROGRAM.test(readFileSync(path).toString(
+  return statSync(path).isFile() && LINUX_MAC_OR_WINDOWS_PROGRAM_START.test(readFileSync(path).toString(
     'hex',
     0,
     4,
@@ -297,6 +296,13 @@ test(
     const root = mkdtempSync(join(
       process.env.TMPDIR!,
       'desktop-packages-',
+    ))
+    onTestFinished(() => rmSync(
+      root,
+      {
+        recursive: true,
+        force: true,
+      },
     ))
     const prepared = join(
       root,
