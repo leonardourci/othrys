@@ -34,6 +34,25 @@ Closing the window quits the Linux app and leaves the service running. The share
 
 For isolated testing, use a disposable Linux user or machine and set `OTHRYS_HOME` to a temporary folder and `OTHRYS_DESKTOP_PORT` to an unused port. The user service uses that Linux user's systemd configuration; never point a Linux trial at a shared Mac home.
 
+### Ubuntu 23.10 and later
+
+Ubuntu restricts user namespaces with AppArmor, so an AppImage without a profile can abort with a Chromium sandbox error. Keep the sandbox enabled and allow user namespaces for this app alone. Put the download in a fixed place; these commands use the 0.6.0 x64 filename, which you should replace with the version and architecture you downloaded:
+
+```sh
+install -Dm755 ./Othrys-0.6.0-linux-x64.AppImage "$HOME/Applications/Othrys.AppImage"
+sudo tee /etc/apparmor.d/othrys-appimage >/dev/null <<EOF
+abi <abi/4.0>,
+include <tunables/global>
+profile othrys-appimage "$HOME/Applications/Othrys.AppImage" flags=(unconfined) {
+  userns,
+}
+EOF
+sudo apparmor_parser -r /etc/apparmor.d/othrys-appimage
+"$HOME/Applications/Othrys.AppImage"
+```
+
+The profile applies to exactly that path; keep future versions there too. If you move the app, update the path in the profile and reload it. The server archive, with Othrys opened in a browser, works without this profile.
+
 ## Desktop window
 
 The Mac and Linux apps have no native title bar: Othrys’s top bar is the top of the window. Drag its empty space to move the window and double-click it to zoom. The Mac window buttons sit at the left of the bar, and Linux’s at the right. An app attached to an Othrys older than this window style draws its buttons over the page, so upgrade that installation.
