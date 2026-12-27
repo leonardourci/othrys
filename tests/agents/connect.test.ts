@@ -60,6 +60,13 @@ test(
     const titan = await othrys.titan()
     const page = await titan.page()
     onTestFinished(() => page.close())
+    expect(await page.send({
+      name: 'models',
+      args: ['claude'],
+    })).toMatchObject({
+      type: 'receipt',
+      models: [],
+    })
     const before = savedSettings()
     const count = heard().length
     const ready = join(
@@ -330,5 +337,19 @@ test(
       code: 'VALIDATION_ERROR',
     })
     expect(savedSettings()).toEqual(before)
+    expect(await page.send({
+      name: 'titan-agent',
+      args: [JSON.stringify({ harness: 'claude' })],
+    })).toMatchObject({ type: 'receipt' })
+    expect(await page.send({
+      name: 'models',
+      args: [
+        'claude',
+        '--refresh',
+      ],
+    })).toMatchObject({
+      type: 'error',
+      error: expect.stringContaining('Claude Code is not installed'),
+    })
   },
 )

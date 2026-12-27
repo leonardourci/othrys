@@ -122,6 +122,7 @@ test(
       'Sign-in unknown',
       { exact: true },
     ).waitFor()
+    expect(await workspace.getByRole('alert').count()).toBe(0)
     const original = await row.elementHandle()
     await row.getByRole(
       'button',
@@ -140,6 +141,10 @@ test(
       { exact: true },
     ).count()).toBe(0)
     expect(savedSettings().global.agents.opencode?.transport).toBe('acp')
+    await workspace.getByRole(
+      'button',
+      { name: /Titan agent settings:.*OpenCode/ },
+    ).waitFor()
     const composer = workspace.getByRole(
       'textbox',
       {
