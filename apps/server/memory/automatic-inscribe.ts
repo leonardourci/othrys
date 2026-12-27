@@ -327,17 +327,30 @@ export function createAutomaticInscribe({
     })
   }
 
-  const completeFilling = ({
+  const compactOrComplete = async ({
     record,
     filling,
+    compacted,
   }: {
     record: Checkpoint
     filling: Filling
+    compacted: string
   }) => {
-    filling.phase = 'done'
-    record.armed = filling.compactedBelowThreshold === true
-    save()
-    changed()
+    const operations = loadTitan({ titanId }).state.cards[TITAN_CARD]?.compaction?.operations ?? []
+    const operation = operations.find(operation => operation.id === compacted)
+
+    if (cutByRestart({ operation })) {
+      renewCompact({ filling })
+    } else if (operation && operation.state !== 'running') {
+      filling.phase = 'done'
+      record.armed = filling.compactedBelowThreshold === true
+      save()
+      changed()
+
+      return
+    }
+
+    await requestCompact({ filling })
   }
 
   const reconcile = async () => {
@@ -366,10 +379,11 @@ export function createAutomaticInscribe({
       const entry = live.get(session)
 
       if (!entry) {
-        const filling = checkpoint?.session === session ? checkpoint.filling : undefined
+        const record = checkpoint?.session === session ? checkpoint : undefined
+        const filling = record?.filling
         const cutTurnStillOpen = titanWorking({ state })
 
-        if (!filling || filling.phase === 'done' || cutTurnStillOpen || !mayAskTitan({ state })
+        if (!record || !filling || filling.phase === 'done' || cutTurnStillOpen || !mayAskTitan({ state })
           || !mayRun({
             state,
             card,
@@ -389,22 +403,11 @@ export function createAutomaticInscribe({
           state,
           filling,
         })
-        const compacted = filling.observedCompaction ?? elsewhere ?? `manual:${filling.compact}`
-        const currentOperations = state.cards[TITAN_CARD]?.compaction?.operations ?? []
-        const operation = currentOperations.find(operation => operation.id === compacted)
-
-        if (cutByRestart({ operation })) {
-          renewCompact({ filling })
-        } else if (operation && operation.state !== 'running' && checkpoint) {
-          completeFilling({
-            record: checkpoint,
-            filling,
-          })
-
-          return
-        }
-
-        await requestCompact({ filling })
+        await compactOrComplete({
+          record,
+          filling,
+          compacted: filling.observedCompaction ?? elsewhere ?? `manual:${filling.compact}`,
+        })
 
         return
       }
@@ -624,22 +627,11 @@ export function createAutomaticInscribe({
         return
       }
 
-      const compacted = filling.observedCompaction ?? `manual:${filling.compact}`
-      const currentOperations = state.cards[TITAN_CARD]?.compaction?.operations ?? []
-      const operation = currentOperations.find(operation => operation.id === compacted)
-
-      if (cutByRestart({ operation })) {
-        renewCompact({ filling })
-      } else if (operation && operation.state !== 'running') {
-        completeFilling({
-          record: checkpoint,
-          filling,
-        })
-
-        return
-      }
-
-      await requestCompact({ filling })
+      await compactOrComplete({
+        record: checkpoint,
+        filling,
+        compacted: filling.observedCompaction ?? `manual:${filling.compact}`,
+      })
     } finally {
       running = false
 
