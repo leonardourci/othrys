@@ -1,5 +1,5 @@
 import { mayRun, runBlocker, waitsForQuota } from '#pauses/gate.ts'
-import { accountOut, endAccountTry, tryAccount } from '#accounts/account-waits.ts'
+import { endAccountTry, tryAccount } from '#accounts/account-waits.ts'
 import { recordContext } from './file-context.ts'
 import { projectsFor } from '#projects/read.ts'
 
@@ -29,7 +29,7 @@ import { taskMention } from '#chat/mentions.ts'
 import type { TitanMessage } from './model.ts'
 import type { createTitanOperations, createTitanOutage } from './operations.ts'
 import type { createWakeQueue } from './wake-queue.ts'
-import { currentWakeText, ownerWaitingText, REPLY_RULES, sealed } from './wakes.ts'
+import { currentWakeText, ownerWaitingText, REPLY_RULES, withoutClosingTags } from './wakes.ts'
 import { ownerActor, triesAtOnce } from './actors.ts'
 import { showTitan, titanHidden } from '#settings/store.ts'
 import { log } from '#diagnostics/diagnostics.ts'
@@ -96,6 +96,7 @@ export function createTitanTurns({
   live,
   queuedTitan,
   messageQueue,
+  queueEmptied,
   closing,
   restartGivenUp,
   changed,
@@ -129,6 +130,7 @@ export function createTitanTurns({
   live: Map<string, Live>
   queuedTitan: Set<string>
   messageQueue: MessageQueue
+  queueEmptied(): void
   closing(): boolean
   restartGivenUp(): Promise<void> | undefined
   changed(): void
@@ -349,7 +351,7 @@ export function createTitanTurns({
 
             const refresh = refreshLine({ titanId })
             const context = conversation
-              ? `Conversation context:\n${sealed({ text: conversation })}\n${refresh}`
+              ? `Conversation context:\n${withoutClosingTags({ text: conversation })}\n${refresh}`
               : refresh
 
             return memory.replace(
@@ -594,25 +596,26 @@ export function createTitanTurns({
     }
 
     const queuedState = loadTitan({ titanId }).state
-    const mayKeepLastAgent = !ownerActor({ actor }) && !startsFromSummary({ state: queuedState })
-    const lastAgent = mayKeepLastAgent && queuedState.titanAgent ? withAccount({
-      state: queuedState,
-      agent: queuedState.titanAgent,
-    }) : undefined
-    const lastAgentIsOut = lastAgent?.account !== undefined && accountOut({
-      account: lastAgent.account,
-      model: lastAgent.model,
-    })
-    const keptAgent = lastAgentIsOut ? undefined : lastAgent
-    const chooseAgent = () => withAccount({
-      state: queuedState,
-      agent: selected ?? keptAgent ?? titanCandidate({
-        state: queuedState,
-        dispatch: effectiveDispatch().dispatch,
-      }),
-    })
+
+    const chooseAgent = () => {
+      const { state } = loadTitan({ titanId })
+
+      return withAccount({
+        state,
+        agent: selected ?? titanCandidate({
+          state,
+          dispatch: effectiveDispatch().dispatch,
+        }),
+      })
+    }
+
     const waitsForSignIns = !selected && choosesFirstAgent({ state: queuedState })
-    const agentAtOnce = waitsForSignIns ? undefined : chooseAgent()
+
+    if (!waitsForSignIns) {
+      // KEEP: a message that no account can take is refused here, while its sender still waits for the answer.
+      chooseAgent()
+    }
+
     const message = queuedState.titanMessages?.find(message => message.id === id) ?? { id }
     const deliveryId = titanDeliveryId({
       message,
@@ -631,7 +634,7 @@ export function createTitanTurns({
         await firstSignInsRead()
       }
 
-      const chosenAgent = agentAtOnce ?? chooseAgent()
+      const chosenAgent = chooseAgent()
 
       if (closing()) {
         return { state: 'queued' }
@@ -1162,7 +1165,7 @@ export function createTitanTurns({
         const presentedTasks = pendingBatches.flatMap(batch => batch.tasks)
 
         if (activeHelperBatches({ state: helperState }).length) {
-          helperText = `\n<othrys-wake>${sealed({ text: helperLeases({ state: helperState }).join('\n') })}</othrys-wake>`
+          helperText = `\n<othrys-wake>${withoutClosingTags({ text: helperLeases({ state: helperState }).join('\n') })}</othrys-wake>`
         }
 
         if (pendingBatches.length) {
@@ -1179,7 +1182,7 @@ export function createTitanTurns({
 
           const handedBack = pendingBatches.length === 1 ? 'a batch' : `${pendingBatches.length} batches`
           const notice = `The routine helper handed back ${handedBack} for ${tasks.join(', ')}: ${errors.join('; ')}`
-          helperText += `\n<othrys-wake>${sealed({ text: notice })}. These tasks are yours now: check their current state before acting, because earlier actions may have completed.</othrys-wake>`
+          helperText += `\n<othrys-wake>${withoutClosingTags({ text: notice })}. These tasks are yours now: check their current state before acting, because earlier actions may have completed.</othrys-wake>`
         }
 
         const continuingTurn = joinsTurn && running?.activity === 'working'
@@ -1270,6 +1273,8 @@ export function createTitanTurns({
         const replyRules = updates.some(note => note.helper) && !inputText.includes(REPLY_RULES)
           ? `<othrys-wake>${REPLY_RULES}</othrys-wake>` : ''
 
+        const waitingOnOwner = ownerActor({ actor }) ? ownerWaitingText({ state: contextState }) : ''
+
         if (closing()) {
           throw new Error('Othrys is stopping')
         }
@@ -1306,7 +1311,7 @@ export function createTitanTurns({
             input: {
               text: compacting ? text : [
                 context,
-                ownerActor({actor}) ? ownerWaitingText({state:contextState}) : undefined,
+                waitingOnOwner && `<othrys-context>${waitingOnOwner}</othrys-context>`,
                 replyRules,
                 resumeSummary ? `<othrys-wake>${resumeSummary}</othrys-wake>` : undefined,
                 inputText + helperText,
@@ -1376,6 +1381,7 @@ export function createTitanTurns({
 
           if (!queuedTitan.size) {
             messageQueue.releaseSoon()
+            queueEmptied()
           }
         }
       })()
