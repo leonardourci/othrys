@@ -1,4 +1,4 @@
-import { homeRoute, type ChatPlace } from './home-route.ts'
+import { chatRoute, type ChatPlace } from './home-route.ts'
 import { imageType, shownImagePath, WRITTEN_IMAGE } from '#chat/images.ts'
 
 export interface Picture {
@@ -13,7 +13,7 @@ export const pictureRoute = ({
 }: {
   path: string
   place?: ChatPlace
-}): string | undefined => imageType({ path }) && homeRoute({
+}): string | undefined => imageType({ path }) && chatRoute({
   path,
   place,
 })

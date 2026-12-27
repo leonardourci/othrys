@@ -61,6 +61,7 @@ export function startFreezeWatch() {
         level: 'warn',
         operation: 'loop.freeze',
         ms: message.blockedMs,
+        ...message.used,
         stacks: message.stacks,
       })
     },

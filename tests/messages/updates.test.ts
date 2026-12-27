@@ -4,7 +4,8 @@ import { agentCli, startOthrys, until, type AgentSession, type Othrys, type Tita
 import { workerLine } from '../setup/worker-log.ts'
 import { readEvents } from '#store/event-log.ts'
 import { loadTitan } from '#store/store.ts'
-import { emptyTitan, reduce } from '#store/reducer.ts'
+import { emptyTitan } from '#store/empty-titan.ts'
+import { reduce } from '#store/reducer.ts'
 import type { TitanEvent } from '#store/model.ts'
 
 let othrys: Othrys

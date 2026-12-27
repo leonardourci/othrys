@@ -38,7 +38,7 @@ import { taskUpdates } from './updates-page.ts'
 import { taskFields, attentionLabel, cardRow, taskHistory, type TaskField } from './cli.ts'
 import { startOverride, startFlags, sessionRef, afterAttach } from '#workers/cli.ts'
 import { copyCommand } from '#projects/copies-cli.ts'
-import { liveTask, isManagedTask } from './select.ts'
+import { liveTask, isManagedTask, taskDone } from './select.ts'
 import { interactive, findSession } from '#workers/session-attachments.ts'
 import { findProject } from '#projects/read.ts'
 import { decideQueue, queueRequestGap } from '#workers/queue-decisions.ts'
@@ -358,12 +358,27 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
           when,
           now: m.at,
         })
+
+        if (after === m.at) {
+          inform({
+            reason: 'Reminder time has passed; the reminder is due now',
+            clear: 'Review the task reminder in the UI.',
+          })
+        }
+
         const repeat = reminderRepeat({
-          card: task,
           when,
           every: values.every as string | undefined,
           until: values.until as string | undefined,
         })
+
+        if (repeat?.until === 'task-done' && taskDone({ card: task })) {
+          inform({
+            task: task.id,
+            reason: 'Task is already done; its recurring reminder stops immediately',
+            clear: `Review the recurring reminder on task ${task.id} in the UI.`,
+          })
+        }
 
         return after === (task.reminder?.at ?? null) && !task.reminder?.dueAt
           && JSON.stringify(repeat) === JSON.stringify(task.reminder?.repeat) ? { skipped: 'unchanged' }

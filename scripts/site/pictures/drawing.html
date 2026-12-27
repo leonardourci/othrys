@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>How paying works</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; padding: 28px; font: 17px/1.45 system-ui, sans-serif; background: light-dark(#fff, #0e0f11); color: light-dark(#242424, #e9e6df); }
+  h1 { font-size: 25px; margin: 0 0 6px; }
+  p { margin: 0 0 22px; color: light-dark(#595959, #a5a29c); }
+  .steps { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+  .step { border: 2px solid light-dark(#d4d4d4, #303136); border-radius: 12px; padding: 16px; }
+  .step b { display: block; font-size: 19px; }
+  .new { border-color: light-dark(#997022, #f4c95d); background: light-dark(#fff8e8, #2b2518); }
+  .card { width: 104px; height: 64px; border-radius: 8px; margin: 0 0 12px; background: light-dark(#345e88, #94b5dc); position: relative; }
+  .card::after { content: "4242"; position: absolute; right: 9px; bottom: 5px; font: 700 14px ui-monospace, monospace; color: light-dark(#fff, #0e0f11); }
+  .plain { background: light-dark(#ebebeb, #292a30); }
+  .plain::after { content: ""; }
+</style>
+<h1>Paying with a saved card</h1>
+<p>One new step. The rest of the checkout stays as it is.</p>
+<div class="steps">
+  <div class="step"><div class="card plain"></div><b>Cart</b>Total and address</div>
+  <div class="step new"><div class="card"></div><b>Pick a card</b>The last one is chosen already</div>
+  <div class="step"><div class="card plain"></div><b>Pay</b>One press, nothing to type</div>
+  <div class="step"><div class="card plain"></div><b>Receipt</b>On screen and by email</div>
+</div>
+</html>

@@ -5,7 +5,7 @@ import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { othrysHome } from '#store/paths.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
-import { nextFrames, openTitan, outdatePage } from '../setup/browser/page.ts'
+import { endlessMotion, nextFrames, openTitan, outdatePage, placeWindow } from '../setup/browser/page.ts'
 
 let othrys: Othrys
 beforeAll(async () => {
@@ -133,6 +133,13 @@ ${original.replace(
 
       try {
         expect(await refresh.getAttribute('aria-busy')).toBe('true')
+        expect(await endlessMotion({ page })).toEqual(['running'])
+        await placeWindow({
+          page,
+          front: false,
+        })
+        expect(await endlessMotion({ page })).toEqual(['paused'])
+        await placeWindow({ page })
       } finally {
         rmSync(
           hold,
