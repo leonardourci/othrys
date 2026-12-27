@@ -57,10 +57,12 @@ beforeAll(async () => {
 const stopsThatGaveUp = ({ titan }: { titan: Titan }) => readdirSync(inHome({ name: 'logs' }))
   .filter(name => name.endsWith('.jsonl'))
   .flatMap(name => readFileSync(
-    inHome({ name: join(
-      'logs',
-      name,
-    ) }),
+    inHome({
+      name: join(
+        'logs',
+        name,
+      ),
+    }),
     'utf8',
   ).split('\n'))
   .filter(line => line.includes('"gave-up"') && line.includes(titan.id))

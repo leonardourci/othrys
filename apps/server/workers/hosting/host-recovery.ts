@@ -329,7 +329,10 @@ export function createHostRecovery({
       },
     })
 
-    const { titanOperation: cut, cards } = loadTitan({ titanId }).state
+    const {
+      titanOperation: cut,
+      cards,
+    } = loadTitan({ titanId }).state
     const compacting = activeCompaction({ card: cards[TITAN_CARD] })
     const compactsOn = cut?.kind === 'compaction' && compacting !== undefined && live.has(compacting.session)
 

@@ -432,7 +432,10 @@ export function runnerClient({
       close()
     }
 
-    for (const { process, pid } of running) {
+    for (const {
+      process,
+      pid,
+    } of running) {
       receive({
         frame: {
           type: 'spawned',
