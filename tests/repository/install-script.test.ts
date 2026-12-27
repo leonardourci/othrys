@@ -1,15 +1,21 @@
 // Runs for: install.sh, apps/server/setup
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, test } from 'vitest'
+import { expect, onTestFinished, test } from 'vitest'
 
-// A computer with only these programs, whose stand-ins write down how they were called.
 const computer = ({ programs }: { programs: Record<string, string> }) => {
   const root = mkdtempSync(join(
     tmpdir(),
     'install-',
+  ))
+  onTestFinished(() => rmSync(
+    root,
+    {
+      recursive: true,
+      force: true,
+    },
   ))
   const bin = join(
     root,
@@ -57,7 +63,6 @@ const computer = ({ programs }: { programs: Record<string, string> }) => {
   }
 }
 
-// The script as somebody gets it from the address: a file on its own, outside any clone.
 const downloaded = ({
   root,
   release = '',

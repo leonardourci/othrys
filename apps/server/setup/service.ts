@@ -62,7 +62,7 @@ const resolve = ({ path }: { path: string }) => {
   }
 }
 
-// Always the launcher, which starts the active build; setup itself may run inside one of the builds.
+// KEEP: setup itself may run inside one of the builds, so the path is always the launcher, which starts the active build.
 export const OTHRYS_LAUNCHER = join(
   OTHRYS_ROOT,
   import.meta.url.endsWith('.ts') ? 'apps/server/cli/othrys.ts' : 'dist/cli/othrys.js',

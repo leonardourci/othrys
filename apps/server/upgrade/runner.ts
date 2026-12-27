@@ -380,6 +380,25 @@ const PNPM_THROUGH_NPX = [
   'pnpm@11',
 ]
 
+const pnpmInvocation = ({ args }: { args: string[] }) => {
+  const installed = findProgram({ command: 'pnpm' }) !== undefined
+
+  if (installed) {
+    return {
+      command: 'pnpm',
+      args,
+    }
+  }
+
+  return {
+    command: 'npx',
+    args: [
+      ...PNPM_THROUGH_NPX,
+      ...args,
+    ],
+  }
+}
+
 // pnpm stops to ask before replacing node_modules unless it knows no one can answer.
 const pnpm = ({
   root,
@@ -395,17 +414,7 @@ const pnpm = ({
   env?: Record<string, string>
 }) => run({
   root,
-  // An installation made by install.sh has no pnpm of its own.
-  ...findProgram({ command: 'pnpm' }) ? {
-    command: 'pnpm',
-    args,
-  } : {
-    command: 'npx',
-    args: [
-      ...PNPM_THROUGH_NPX,
-      ...args,
-    ],
-  },
+  ...pnpmInvocation({ args }),
   timeout: BUILD_MS,
   env: {
     CI: 'true',

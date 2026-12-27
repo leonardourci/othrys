@@ -3,7 +3,6 @@ import { createReadStream, lstatSync } from 'node:fs'
 import { lstat, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
-// Each release installs itself: its script names its own version, whatever main holds by then.
 async function releaseInstaller({ version }: { version: string }): Promise<string> {
   const script = await readFile(
     join(

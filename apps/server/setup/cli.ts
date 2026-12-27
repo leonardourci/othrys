@@ -16,7 +16,6 @@ import { findProgram } from '#app/find-program.ts'
 import { hookLogins, HOOK_HARNESSES, setupHooks, type HookHarness, type HookLogin } from './hooks.ts'
 import { defaultLogin } from '#accounts/dispatch-config.ts'
 
-// Installs the login service and answers with the address once it runs. A computer without the command gets one, as with the app.
 async function startAtLogin({ port }: { port?: number }): Promise<Output> {
   const userHome = homedir()
   const commands = join(
@@ -24,8 +23,9 @@ async function startAtLogin({ port }: { port?: number }): Promise<Output> {
     '.local/bin',
   )
   let searchPath = process.env.PATH ?? ''
+  const hasCommand = findProgram({ command: 'othrys' }) !== undefined
 
-  if (!findProgram({ command: 'othrys' })) {
+  if (!hasCommand) {
     installShim({
       node: stableNode({
         node: process.execPath,

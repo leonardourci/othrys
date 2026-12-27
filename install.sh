@@ -7,7 +7,7 @@
 # and starts Othrys at login. Everything stays in your home folder, and nothing needs sudo.
 set -eu
 
-# A published release has its version here. Without one, the script builds what is on main, or the clone it lies in.
+# KEEP: scripts/desktop/release-manifests.ts fills in this line, which must stay exactly `RELEASE=` until then.
 RELEASE=
 
 REPOSITORY=https://github.com/leonardourci/othrys
@@ -24,7 +24,6 @@ packages() {
     stop 'The packages of Othrys could not be installed. Check your connection, then run this again.'
 }
 
-# Unpacks beside its place first, so a cut download never looks like a finished one.
 download_server() {
   rm -rf .server
   mkdir .server
@@ -57,7 +56,6 @@ if [ -z "$RELEASE" ]; then
   packages
   npx --yes "$PNPM" --silent run build </dev/null ||
     stop "Othrys could not be built. $FOLDER/dist/build.log says why."
-# Once it is there, Othrys upgrades itself, so a second run leaves it as it is.
 elif [ ! -f dist/cli/othrys.js ]; then
   echo 'Downloading the server'
   packages --prod --ignore-scripts
