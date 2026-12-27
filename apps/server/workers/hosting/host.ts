@@ -78,6 +78,7 @@ import { createLiveSettings } from '#agents/live-settings.ts'
 import { createTitanTurns } from '#titan/turns.ts'
 import { heldByCompaction, untakenByTitan } from '#messages/received.ts'
 import { heldInscribeCompact } from '#memory/inscribe-compact.ts'
+import { createAutomaticInscribe } from '#memory/automatic-inscribe.ts'
 import { createWorkerStarts } from '#workers/hosted-start.ts'
 import { createHostedDelivery } from '#messages/hosted-delivery.ts'
 import { createTitanOperations, createTitanOutage } from '#titan/operations.ts'
@@ -1150,6 +1151,17 @@ export function createHost({
     digest,
     titan,
   } = turns
+  const automaticInscribe = createAutomaticInscribe({
+    titanId,
+    live,
+    queuedTitan,
+    readings: taskUsages({ titanId }),
+    closing: () => closing() || !fenced(),
+    at,
+    write,
+    titan,
+    changed,
+  })
 
   // A stall or an ended wait makes no event, so it is polled.
   const stalls = createStallChecks({
@@ -1947,6 +1959,14 @@ export function createHost({
         releaseCompact({ card: TITAN_CARD })
       }
 
+      await automaticInscribe.reconcile()
+
+      if (closing()) {
+        return
+      }
+
+      state = loadTitan({ titanId }).state
+
       for (const card of Object.values(state.cards)) {
         const application = toolApplications.get(card.id)
         const attempted = application !== undefined && application.revision === card.toolsRevision
@@ -2079,6 +2099,7 @@ export function createHost({
 
     close: async () => {
       closed = true
+      automaticInscribe.close()
       unwatchQuota()
       usageTracker.close()
       midTurnChecks.delete(midTurn)
