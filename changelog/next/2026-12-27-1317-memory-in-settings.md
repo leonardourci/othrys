@@ -4,7 +4,7 @@ Nothing.
 
 ## Improved
 
-**A simpler header.** Memory files open from Settings › Poleis & projects; the extra Memory button is gone.
+- **A simpler header.** Memory files open from Settings › Poleis & projects; the extra Memory button is gone.
 
 ## Fixed
 
