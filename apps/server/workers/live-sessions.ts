@@ -428,10 +428,15 @@ export function createLiveSessions({
       account: card.agent.account,
     }) : undefined
 
+    const adviceFor = ({ error }: { error?: string }) => {
+      const trouble = troubleOf({ error })
+
+      return trouble && `${trouble.advice}, then send your message again.`
+    }
+
     const recordTurnOutcome = async ({ outcome }: { outcome: TurnOutcome }) => {
       const cost = outcome.usage?.cost
-      const trouble = outcome.status === 'failed' ? troubleOf(outcome) : undefined
-      const advice = trouble && `${trouble.advice}, then send your message again.`
+      const advice = outcome.status === 'failed' ? adviceFor(outcome) : undefined
       await note({
         fn: ({ writer }) => {
           if (card.id === TITAN_CARD && outcome.status === 'failed') {
