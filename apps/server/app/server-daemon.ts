@@ -167,7 +167,6 @@ export async function startServer({
   taskFilesRecheckMs?: number
   build?: string
   runnerVersion?: string
-  // Tests whose stand-in agents live in their own process say false; the setting decides without it.
   agentsInRunner?: boolean
 } & TitanMountOptions): Promise<RunningServer> {
   const starting = performance.now()
