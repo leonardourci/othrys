@@ -13,7 +13,9 @@ export function localRunner({
   providers: Record<ProviderId, Provider>
   deliver?: typeof queueMicrotask
 }) {
-  const later = <Frame>({ receive }: { receive: Receive<Frame> }): Receive<Frame> => ({ frame }) => {
+  const later = <Frame>({ receive }: {
+    receive: Receive<Frame>
+  }): Receive<Frame> => ({ frame }) => {
     const line = JSON.stringify(frame)
     deliver(() => receive({ frame: JSON.parse(line) as Frame }))
   }
