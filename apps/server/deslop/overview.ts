@@ -10,7 +10,7 @@ import { newestVersion, olderThan, projectVersion } from './releases.ts'
 import { newestRecord } from './review-record.ts'
 import { repositoryFolder } from './review.ts'
 import { reviewOfRecord } from './task-reviews.ts'
-import { configFile, usesDeslop } from './uses-deslop.ts'
+import { configFile } from './uses-deslop.ts'
 
 const CHECK = 'deslop'
 
@@ -52,13 +52,13 @@ function projectRow({
   repo: string
   newest?: string
 }): DeslopProject {
-  const uses = usesDeslop({
+  const config = configFile({
     project: {
       path: repo,
       github: project.github,
     },
   })
-  const version = uses ? projectVersion({ path: repo }) : undefined
+  const version = config && projectVersion({ path: repo })
   const on = project.deslop !== false
   const outdated = version !== undefined && newest !== undefined && olderThan({
     version,
@@ -68,7 +68,7 @@ function projectRow({
   return {
     name,
     titans: project.titans,
-    uses,
+    config,
     on,
     version,
     update: outdated ? newest : undefined,
@@ -109,19 +109,20 @@ export async function deslopOverview(): Promise<DeslopOverview> {
   }
 }
 
-function lastReview({ repositories }: { repositories: string[] }): PageReview | undefined {
-  const reviews = repositories.map(repo => repositoryFolder({ repo })).flatMap(repository => {
-    const record = newestRecord({ repository })
+async function lastReview({
+  repositories,
+}: { repositories: string[] }): Promise<PageReview | undefined> {
+  const reviews = await Promise.all(repositories.map(async repo => {
+    const repository = repositoryFolder({ repo })
+    const record = await newestRecord({ repository })
 
-    return record ? [
-      reviewOfRecord({
-        record,
-        repository,
-        branch: decodeURIComponent(basename(dirname(record.path))),
-      }),
-    ] : []
-  })
-  const [last] = reviews.toSorted((
+    return record && reviewOfRecord({
+      record,
+      repository,
+      branch: decodeURIComponent(basename(dirname(record.path))),
+    })
+  }))
+  const [last] = reviews.filter(review => review !== undefined).toSorted((
     a,
     b,
   ) => b.updatedAt.localeCompare(a.updatedAt))
@@ -142,7 +143,13 @@ export async function deslopProjectDetails({
   }
 
   const { github: repositories = [] } = project
-  const checks = await Promise.all(repositories.map(repo => requiredChecks({ repo })))
+  const [
+    checks,
+    last,
+  ] = await Promise.all([
+    Promise.all(repositories.map(repo => requiredChecks({ repo }))),
+    lastReview({ repositories }),
+  ])
 
   return {
     config: configFile({
@@ -152,6 +159,6 @@ export async function deslopProjectDetails({
       },
     }),
     required: checks.flat().includes(CHECK),
-    last: lastReview({ repositories }),
+    last,
   }
 }

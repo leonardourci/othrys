@@ -16,10 +16,15 @@ export interface PageReview {
   at?: string
 }
 
+export interface DeslopConfigFile {
+  path: string
+  inRepository: boolean
+}
+
 export interface DeslopProject {
   name: string
   titans: string[]
-  uses: boolean
+  config?: DeslopConfigFile
   on: boolean
   version?: string
   update?: string
@@ -31,10 +36,7 @@ export interface DeslopProject {
 }
 
 export interface DeslopProjectDetails {
-  config?: {
-    path: string
-    inRepository: boolean
-  }
+  config?: DeslopConfigFile
   required: boolean
   last?: PageReview
 }

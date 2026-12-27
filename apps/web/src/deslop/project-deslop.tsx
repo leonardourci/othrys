@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import type { DeslopProject, DeslopProjectDetails } from '#deslop/model.ts'
+import type { DeslopConfigFile, DeslopProject, DeslopProjectDetails } from '#deslop/model.ts'
 import type { Command } from '#web-connection/connection.ts'
 import { useCachedList } from '#web-shared/cached-list.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
@@ -32,7 +32,7 @@ export interface ChangeDeslop {
 const fileName = ({ path }: { path: string }) => path.slice(path.lastIndexOf('/') + 1)
 
 export function deslopStatus({ project }: { project: DeslopProject }): string {
-  if (!project.uses) {
+  if (!project.config) {
     return 'deslop not used'
   }
 
@@ -49,14 +49,31 @@ function Fact({
   return (
     <div className="min-w-0">
       <dt className="text-meta text-muted">{name}</dt>
-      <dd className="m-0 flex flex-wrap items-center gap-1.5 wrap-anywhere">{children}</dd>
+      <dd className="m-0 truncate">{children}</dd>
     </div>
   )
 }
 
+function TwoLines({
+  first,
+  second = '\u00a0',
+}: {
+  first: ReactNode
+  second?: string
+}) {
+  return (
+    <>
+      <span className="block truncate">{first}</span>
+      <span className="block truncate text-meta text-muted">{second}</span>
+    </>
+  )
+}
+
+const PALE = 'opacity-60'
+
 function LastReview({ last }: { last: DeslopProjectDetails['last'] }) {
   if (!last) {
-    return 'None yet'
+    return <TwoLines first="None yet" />
   }
 
   const age = relativeTime({
@@ -66,36 +83,48 @@ function LastReview({ last }: { last: DeslopProjectDetails['last'] }) {
   })
 
   return (
-    <>
-      <ReviewMark review={last} />
-      {reviewLook({ review: last }).text}
-      <span className="text-meta text-muted">{`${last.name} · ${age}`}</span>
-    </>
+    <TwoLines
+      first={(
+        <span className="flex items-center gap-1.5">
+          <ReviewMark review={last} />
+          {reviewLook({ review: last }).text}
+        </span>
+      )}
+      second={`${last.name} · ${age}`}
+    />
   )
 }
 
 function Facts({
   project,
+  config,
   details,
+  failed,
 }: {
   project: DeslopProject
-  details: DeslopProjectDetails
+  config: DeslopConfigFile
+  details?: DeslopProjectDetails
+  failed: boolean
 }) {
-  const { config } = details
+  const standIn = <span className={PALE}>{failed ? 'Not known' : '…'}</span>
+  const required = details?.required ? 'Asks for deslop' : 'Does not ask'
 
   return (
-    <dl className="m-0 grid grid-cols-2 gap-x-4 gap-y-2.5 border-b border-line bg-raised px-5 py-3.5 phone:grid-cols-4">
+    <dl
+      className="m-0 grid grid-cols-2 gap-x-4 gap-y-2.5 border-b border-line bg-raised px-5 py-3.5 phone:grid-cols-4"
+      aria-busy={!details && !failed}
+    >
       <Fact name="Version">{project.version ?? 'Not in package.json'}</Fact>
       <Fact name="Configuration">
-        {config && (
-          <span>
-            <code className="font-mono text-code">{fileName(config)}</code>
-            <span className="block text-meta text-muted">{config.inRepository ? 'in the repository' : 'only on this computer'}</span>
-          </span>
-        )}
+        <TwoLines
+          first={<code className="font-mono text-code">{fileName(config)}</code>}
+          second={config.inRepository ? 'in the repository' : 'only on this computer'}
+        />
       </Fact>
-      <Fact name="GitHub, before a merge">{details.required ? 'Asks for deslop' : 'Does not ask'}</Fact>
-      <Fact name="Last review"><LastReview last={details.last} /></Fact>
+      <Fact name="GitHub, before a merge">{details ? required : standIn}</Fact>
+      <Fact name="Last review">
+        {details ? <LastReview last={details.last} /> : <TwoLines first={standIn} />}
+      </Fact>
     </dl>
   )
 }
@@ -133,19 +162,19 @@ function ProjectChange({
     )
   }
 
-  if (project.uses && update === undefined) {
+  if (project.config && update === undefined) {
     return null
   }
 
-  const label = project.uses ? `Update to ${update}` : 'Set up'
+  const label = project.config ? `Update to ${update}` : 'Set up'
 
   return (
     <Button
-      variant={project.uses ? 'surface' : 'primary'}
+      variant={project.config ? 'surface' : 'primary'}
       disabled={!connected || starting}
       onClick={async () => {
         setStarting(true)
-        await start({ action: project.uses ? '--update' : '--set-up' })
+        await start({ action: project.config ? '--update' : '--set-up' })
         setStarting(false)
       }}
     >{starting ? 'Starting a task…' : label}
@@ -176,7 +205,7 @@ export function ProjectDeslop({
   } = useCachedList<DeslopProjectDetails>({
     key: `deslop-project:${project.name}`,
     connected,
-    open: project.uses,
+    open: project.config !== undefined,
     fetch: async () => await command({
       name: 'deslop',
       args: [
@@ -210,7 +239,7 @@ export function ProjectDeslop({
     />
   )
 
-  if (!project.uses) {
+  if (!project.config) {
     return (
       <div className="flex flex-col items-start gap-2.5 px-5 py-4">
         <b>deslop is not used here</b>
@@ -222,10 +251,13 @@ export function ProjectDeslop({
 
   return (
     <>
-      {details
-        ? <Facts project={project} details={details} />
-        : <p role="status" className="m-0 px-5 py-4 text-muted">{error ? '' : 'Looking at the project…'}</p>}
-      <div className="flex flex-wrap items-center gap-3 px-5 py-4">
+      <Facts
+        project={project}
+        config={project.config}
+        details={details}
+        failed={error !== undefined}
+      />
+      <div className="mt-4 flex min-h-8.5 items-center gap-3 px-5">
         <Switch
           label={`deslop in ${project.name}`}
           caption="Review with deslop"
@@ -239,14 +271,13 @@ export function ProjectDeslop({
             ],
           })}
         />
-        <span className="ml-auto">{changeButton}</span>
-        {!project.on && (
-          <p className="m-0 w-full text-muted">
-            Workers are told not to run it, and cards say nothing about it.
-            {details?.required && ' GitHub still asks for deslop before a merge here.'}
-          </p>
-        )}
+        <span className="ml-auto flex min-w-0">{changeButton}</span>
       </div>
+      <p className="m-0 px-5 pt-2.5 pb-4 text-muted">
+        {project.on
+          ? 'Workers run it on each finished change, and cards say how it went.'
+          : 'Workers are told not to run it, and cards say nothing about it.'}
+      </p>
     </>
   )
 }
@@ -254,7 +285,7 @@ export function ProjectDeslop({
 export function DeslopStatus({ project }: { project: DeslopProject }) {
   return (
     <span className="flex items-center gap-1.5 text-meta text-muted">
-      {project.uses && <Icon name={project.on ? 'check' : 'minus'} size={ICON_SIZE.inline} />}
+      {project.config && <Icon name={project.on ? 'check' : 'minus'} size={ICON_SIZE.inline} />}
       {deslopStatus({ project })}
     </span>
   )
