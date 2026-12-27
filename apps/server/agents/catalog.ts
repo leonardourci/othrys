@@ -44,7 +44,7 @@ export const AGENT_CATALOG: AgentDefinition[] = [
     transport: 'acp',
     integration: 'native',
     install: 'https://opencode.ai/docs/',
-    installCommand: 'npm install -g opencode-ai',
+    installCommand: 'npm install -g @opencode/cli',
     launch: [
       'opencode',
       'acp',
