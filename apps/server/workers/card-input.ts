@@ -17,7 +17,7 @@ import { previousSessionNote } from './worker-brief.ts'
 import { TitanError } from '#store/errors.ts'
 import { findCard } from '#tasks/push-rules.ts'
 import type { Card } from '#tasks/model.ts'
-import { candidateIssues } from '#accounts/dispatch-check.ts'
+import { accountProblem, candidateIssues, effortProblem } from '#accounts/dispatch-check.ts'
 import { handedTo, waitingCardInput, type AgentConfig, type Reply } from './model.ts'
 import { harnessOf } from '#agents/providers.ts'
 import { decideReply, moveWaitingInputs } from '#messages/reply-rules.ts'
@@ -186,6 +186,7 @@ export async function queueCardInput({
   agent,
   meta,
   afterTurn = false,
+  replaceWaitingAgent = false,
 }: {
   titanId: string
   task: string
@@ -193,6 +194,7 @@ export async function queueCardInput({
   agent: AgentConfig
   meta: Meta
   afterTurn?: boolean
+  replaceWaitingAgent?: boolean
 }) {
   validateCardInput({
     text,
@@ -228,6 +230,34 @@ export async function queueCardInput({
         }
       }
 
+      if (replaceWaitingAgent) {
+        const accountIssue = agent.account && accountProblem({
+          name: agent.account,
+          harness: agent.harness,
+          accounts: effectiveDispatch().accounts,
+        })
+
+        if (accountIssue) {
+          throw new TitanError({
+            code: 'NO_ACCOUNTS',
+            message: accountIssue,
+          })
+        }
+
+        const effortIssue = agent.effort && effortProblem({
+          harness: agent.harness,
+          model: agent.model,
+          effort: agent.effort,
+        })
+
+        if (effortIssue) {
+          throw new TitanError({
+            code: 'VALIDATION_ERROR',
+            message: effortIssue,
+          })
+        }
+      }
+
       requireCardInputTarget({ card })
       requireSwitchInPolis({
         titanId,
@@ -257,7 +287,9 @@ export async function queueCardInput({
         to: agent,
       })
 
-      if (leavesAccount) {
+      const movesWaiting = replaceWaitingAgent || leavesAccount
+
+      if (movesWaiting) {
         moveWaitingInputs({
           writer,
           card: card.id,
@@ -268,7 +300,7 @@ export async function queueCardInput({
 
       const answersTitan = card.needsYou?.audience === 'owner' && ownerActor({ actor: meta.actor })
         && commentsOnDrawing({ text })
-      const selectedAgent = leavesAccount ? agent : waitingAgent ?? agent
+      const selectedAgent = movesWaiting ? agent : waitingAgent ?? agent
       applyDecision({
         writer,
         decision: decideReply({
