@@ -15,6 +15,11 @@ beforeAll(async () => {
 })
 beforeEach(() => {
   const saved = savedSettings()
+  const previousFailure = othrys.claude.models.failure
+  othrys.claude.models.failure = 'native binary not found'
+  onTestFinished(() => {
+    othrys.claude.models.failure = previousFailure
+  })
   onTestFinished(() => editSettings({
     change: ({ document }) => Object.assign(
       document,
