@@ -16,6 +16,7 @@ type MicrophoneTestWindow = Window & {
   resumeWaveform?: () => void
   microphoneAsked?: MediaStreamConstraints[]
   devicesListed?: number
+  nothingSpoken?: boolean
   waveformReads?: number
 }
 
@@ -91,6 +92,27 @@ const stubMicrophone = ({
         state.devicesListed = (state.devicesListed ?? 0) + 1
 
         return listDevices()
+      }
+
+      const startRecorder = MediaRecorder.prototype.start
+
+      MediaRecorder.prototype.start = function () {
+        this.addEventListener(
+          'dataavailable',
+          event => {
+            const { data } = event
+            const spoken = state.nothingSpoken ? data : new Blob([
+              data,
+              new Uint8Array(1000),
+            ])
+            Object.defineProperty(
+              event,
+              'data',
+              { value: spoken },
+            )
+          },
+        )
+        startRecorder.call(this)
       }
 
       state.microphoneAsked = []
@@ -379,9 +401,13 @@ test(
   'the shortcut pressed at the moment the words appear starts the next recording',
   async () => {
     const {
+      page,
       composer,
       stop,
-    } = await openChat({})
+    } = await openChat({ mock: false })
+    const { answer } = await holdClips({ page })
+    await composer.fill('keep this')
+    await composer.press('End')
     await composer.press('Alt+KeyT')
     await stop.waitFor()
     await composer.evaluate(
@@ -411,12 +437,14 @@ test(
           },
         )
       },
-      MOCKED,
+      'first words',
     )
     await composer.press('Alt+KeyT')
-    await composer.getByText(MOCKED).waitFor()
+    await stop.waitFor({ state: 'hidden' })
+    await answer({ transcript: { text: 'first words' } })
     await stop.click()
-    await expect.poll(() => composer.textContent()).toBe(`${MOCKED} ${MOCKED}`)
+    await answer({ transcript: { text: 'and more' } })
+    await expect.poll(() => composer.textContent()).toBe('keep this first words and more')
   },
 )
 
@@ -772,16 +800,27 @@ test.each([
   {
     place: 'the message box',
     label: 'Dictate reply',
+    surface: 'message',
+  },
+  {
+    place: 'a comment',
+    label: 'Dictate comment',
+    surface: 'comment',
   },
   {
     place: 'a selection',
     label: 'Dictate comment on selection',
+    surface: 'selection',
   },
 ])(
-  'at $place a recording starts while the mouse button is still down, and a press that slides off keeps nothing',
-  async ({ label }) => {
+  'at $place a recording starts while the mouse button is still down, a press that slides off keeps nothing, and the log names the place',
+  async ({
+    label,
+    surface,
+  }) => {
     const sentence = 'Press once and speak.'
     const {
+      titan,
       page,
       workspace,
       stop,
@@ -790,6 +829,17 @@ test.each([
       workspace,
       text: sentence,
     })
+
+    if (surface === 'comment') {
+      await workspace.getByRole(
+        'button',
+        {
+          name: 'Comment on selection',
+          exact: true,
+        },
+      ).click()
+    }
+
     const mic = workspace.getByRole(
       'button',
       {
@@ -836,6 +886,12 @@ test.each([
       .waitFor()
     expect(await workspace.getByRole('textbox').filter({ hasText: `${MOCKED} ${MOCKED}` })
       .count()).toBe(0)
+    const placesLogged = () => dictationsLogged({ titanId: titan.id }).map(line => line.surface)
+    await expect.poll(placesLogged).toEqual([
+      surface,
+      surface,
+      surface,
+    ])
   },
 )
 
@@ -895,6 +951,40 @@ test(
     expect(await page.evaluate(() => (window as MicrophoneTestWindow).microphoneAsked)).toEqual([])
     await mic.tap()
     await stop.waitFor()
+  },
+)
+
+test(
+  'a recording let go before it holds any sound says nothing, sends nothing and leaves the draft alone',
+  async () => {
+    const {
+      page,
+      workspace,
+      composer,
+    } = await openChat({ mock: false })
+    const { unanswered } = await holdClips({ page })
+    await composer.fill('keep this')
+    await page.evaluate(() => {
+      (window as MicrophoneTestWindow).nothingSpoken = true
+      const start = MediaRecorder.prototype.start
+
+      MediaRecorder.prototype.start = function () {
+        start.call(this)
+        this.stop()
+      }
+    })
+    await composer.press('Alt+KeyT')
+    await expect.poll(() => microphoneOn({ page })).toBe(false)
+    await workspace.getByRole(
+      'button',
+      {
+        name: 'Dictate reply',
+        exact: true,
+      },
+    ).waitFor()
+    expect(unanswered()).toBe(0)
+    expect(await workspace.getByRole('alert').count()).toBe(0)
+    expect(await composer.textContent()).toBe('keep this')
   },
 )
 
@@ -1431,6 +1521,7 @@ async function holdClips({ page }: { page: Page }) {
 
   return {
     warms,
+    unanswered: () => clips.length,
     answer: async ({ transcript }: { transcript: { text?: string } }) => {
       const clip = await until({
         what: 'a clip to transcribe',
