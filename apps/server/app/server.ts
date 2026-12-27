@@ -67,7 +67,7 @@ export interface TitanMountOptions {
   query?: QueryFn
   spawnCodex?: SpawnCodex
   spawnPi?: SpawnPi
-  runner?: Pick<RunnerConnection, 'open' | 'claim' | 'takeOver'>
+  runner?: Pick<RunnerConnection, 'open' | 'claim' | 'takeOver' | 'left'>
   wakeDelay?: number
   stallDelay?: number
   busyDelay?: number
