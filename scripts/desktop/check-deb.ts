@@ -36,6 +36,98 @@ const log = join(
   output,
   'deb-proof.json',
 )
+const runnerProof = join(
+  output,
+  'deb-runner.txt',
+)
+
+const installedOthrys = ({ args }: { args: string[] }) => execFileSync(
+  '/opt/othrys/Othrys',
+  [
+    '/opt/othrys/resources/app/server/dist/cli/othrys.js',
+    ...args,
+  ],
+  {
+    env: {
+      ...process.env,
+      ELECTRON_RUN_AS_NODE: '1',
+      OTHRYS_HOME: home,
+    },
+    encoding: 'utf8',
+    timeout: SERVICE_REMOVAL_TIMEOUT_MS,
+  },
+)
+
+// The app runs the server, and so the runner, with its own program instead of Node.
+async function proveRunner() {
+  const path = join(
+    home,
+    'settings.json',
+  )
+  const settings = JSON.parse(await readFile(
+    path,
+    'utf8',
+  )) as Record<string, Record<string, unknown>>
+  await writeFile(
+    path,
+    JSON.stringify({
+      ...settings,
+      accounts: {},
+      dispatch: {
+        ...settings.dispatch,
+        main: undefined,
+        default: [
+          {
+            harness: 'agent',
+            account: 'agent:parent',
+            model: 'any',
+          },
+        ],
+      },
+      global: {
+        ...settings.global,
+        agents: {
+          parent: {
+            label: 'Parent',
+            command: [
+              '/bin/sh',
+              '-c',
+              `cat > /dev/null; readlink /proc/$PPID/exe > "${runnerProof}"; tr '\\0' ' ' < /proc/$PPID/cmdline >> "${runnerProof}"; echo Done`,
+            ],
+            models: ['any'],
+          },
+        },
+      },
+    }),
+  )
+  installedOthrys({
+    args: [
+      'send',
+      '--text',
+      'Say who runs you',
+    ],
+  })
+  const deadline = Date.now() + CLEANUP_TIMEOUT_MS * 6
+  let parent = ''
+
+  while (!parent.includes('--version') && Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(
+      resolve,
+      POLL_MS,
+    ))
+    parent = await readFile(
+      runnerProof,
+      'utf8',
+    ).catch(() => '')
+  }
+
+  assert.match(
+    parent,
+    /^\/opt\/othrys\/Othrys\n.*runner\/program\.js --version/,
+  )
+  console.log(`Verified an agent in the runner: ${parent.trim()}`)
+}
+
 const app = spawn(
   '/opt/othrys/Othrys',
   [`--remote-debugging-port=${DEBUG_PORT}`],
@@ -292,6 +384,7 @@ try {
     }
   }
 
+  await proveRunner()
   verified = true
   console.log(`Verified Othrys page and ${renderers.length} sandboxed renderer(s); evidence: ${log}`)
 } catch (error) {
