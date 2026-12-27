@@ -127,7 +127,7 @@ test(
 )
 
 test(
-  'when the runner is killed its agent stops too, and the next message reaches a new agent in a new runner',
+  'when the runner is killed its agent stops too, and the turn goes on in a new runner',
   async () => {
     await othrys.restart()
     const titan = await othrys.titan()
@@ -142,9 +142,9 @@ test(
     )
     await gone({ pid: agent.pid })
 
-    const next = await tell({
-      titan,
-      text: 'Go on in a new runner',
+    const next = await until({
+      what: 'a new agent to go on with the turn',
+      check: () => heard().find(({ input }) => input.includes('cut your last turn')),
     })
     expect(next.parent).toBe(await runnerPid())
     expect(next.parent).not.toBe(runner)

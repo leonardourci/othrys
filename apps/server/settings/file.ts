@@ -31,6 +31,7 @@ export interface TitanSettings {
   helper: HelperSetting
   helperTurnMinutes: number
   reviewMinutes: number
+  deslop?: boolean
 }
 
 export interface ProjectSettings {
@@ -41,6 +42,7 @@ export interface ProjectSettings {
   landing?: Landing
   merge?: Merger
   copy?: string
+  deslop?: boolean
   startCommand?: {
     name: string
     command: string
@@ -371,24 +373,29 @@ const serializeWithSchema = ({ document }: { document: SettingsDocument }) => `$
   2,
 )}\n`
 
-type HandEdit = ({
-  before,
-  after,
-  at,
-}: {
+export interface SettingsChange {
   before: SettingsDocument
   after: SettingsDocument
+  actor: string
   at: string
-}) => void
-
-const handEditListeners = new Set<HandEdit>()
-
-export function onHandEdit({ listener }: { listener: HandEdit }): () => void {
-  handEditListeners.add(listener)
-
-  return () => handEditListeners.delete(listener)
 }
 
+type ChangeListener = ({
+  before,
+  after,
+  actor,
+  at,
+}: SettingsChange) => void
+
+const changeListeners = new Set<ChangeListener>()
+
+export function onSettingsChange({ listener }: { listener: ChangeListener }): () => void {
+  changeListeners.add(listener)
+
+  return () => changeListeners.delete(listener)
+}
+
+export const HAND_EDIT = 'file'
 const UNREAD_AT_START = 'unread'
 
 let applied: {
@@ -514,12 +521,7 @@ function recordChanges({
   after,
   actor,
   at,
-}: {
-  before: SettingsDocument
-  after: SettingsDocument
-  actor: string
-  at: string
-}) {
+}: SettingsChange) {
   for (const change of changes({
     before,
     after,
@@ -531,6 +533,15 @@ function recordChanges({
         actor,
         ...change,
       },
+    })
+  }
+
+  for (const listener of changeListeners) {
+    listener({
+      before,
+      after,
+      actor,
+      at,
     })
   }
 }
@@ -604,21 +615,12 @@ export function readSettingsFile(): SettingsFileRead {
       : checkSettingsDocument({ value: JSON.parse(text) as unknown })
 
     if (previous && previous.key !== UNREAD_AT_START && previous.text !== text) {
-      const at = new Date().toISOString()
       recordChanges({
         before: previous.document,
         after: document,
-        actor: 'file',
-        at,
+        actor: HAND_EDIT,
+        at: new Date().toISOString(),
       })
-
-      for (const listener of handEditListeners) {
-        listener({
-          before: previous.document,
-          after: document,
-          at,
-        })
-      }
     }
 
     applied = {

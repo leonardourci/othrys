@@ -9,8 +9,8 @@ import { createJobEndChecks } from '#workers/job-ends.ts'
 import { stopWorkerInputs, unreadOwnerSteering } from '#workers/stop-inputs.ts'
 import { markMessagesStopped, stopTitanInputs } from '#titan/stop-inputs.ts'
 import { titanChatQueue } from '#messages/chat-queue.ts'
-import { compactCommand } from '#agents/compact-command.ts'
-import { serverCommandText, upgradeCommand } from '#upgrade/model.ts'
+import { othrysCommand } from '#messages/queue/state.ts'
+import { upgradeCommand } from '#upgrade/model.ts'
 import { background } from '#app/background.ts'
 import { nativeIdle } from '#agents/native-session.ts'
 import { toolInstructions, toolEnvironment } from '#agents/tools.ts'
@@ -22,6 +22,7 @@ import { activeCompaction } from '#agents/compaction/state.ts'
 import { upgradeQueue } from '#upgrade/queue.ts'
 import { requestRestart } from '#upgrade/restart.ts'
 import { trackChildren } from '#agents/children.ts'
+import { createProcessEnds } from '#agents/process-ends.ts'
 import { watchAgent } from '#agents/agent-memory.ts'
 import { pendingSteering, steeringHeld } from '#messages/steering.ts'
 import { createHostedHelper } from '#routine-helper/hosted-helper.ts'
@@ -141,9 +142,6 @@ const workersWithBackground = () => Object.fromEntries([...backgroundChecks].map
     , tasks,
   ]) => tasks.length))
 
-const othrysCommand = ({ text }: { text: string }) => compactCommand({ text })
-  || serverCommandText({ text })
-
 export function createHost({
   titanId,
   query,
@@ -213,6 +211,7 @@ export function createHost({
   const children = trackChildren({ titanId })
   const controller = new AbortController()
   const live = new Map<string, Live>()
+  const processEnds = createProcessEnds()
   const toolRetries = new Map<string, NodeJS.Timeout>()
   const toolApplications = new Map<string, ToolApplication>()
   const stopTaskTools = taskToolCleanup({ titanId })
@@ -720,6 +719,10 @@ export function createHost({
       ...chosen,
       // eslint-disable-next-line othrys/object-params -- the provider owns open's options, which pass through whole.
       open: async options => {
+        if (chosen.oneProcess && options.agent && !held) {
+          await processEnds.earlierEnded({ session: sessionId({ agent: options.agent }) })
+        }
+
         const current = loadTitan({ titanId }).state
         requireNotPaused({
           state: current,
@@ -732,8 +735,13 @@ export function createHost({
         }
         const { spawned } = options
         const untracked = new AbortController()
+        let ended: Promise<void> | undefined
 
         const track = ({ child }: { child: AgentProcess }) => {
+          ended = new Promise(resolve => child.once(
+            'exit',
+            () => resolve(),
+          ))
           watchAgent({
             child,
             ids,
@@ -789,7 +797,7 @@ export function createHost({
             })
           }
 
-          const { open } = runner && taskId === TITAN_CARD ? runner : inServer
+          const { open } = runner ?? inServer
 
           return await open({
             provider: known,
@@ -838,6 +846,14 @@ export function createHost({
         const toolsKnown = !held || toolOwner?.toolsApplied === toolsRevision
         session.toolsRevision = toolsKnown ? toolsRevision : undefined
         ids.sessionId = `${known}:${session.id}`
+
+        if (chosen.oneProcess && ended) {
+          processEnds.remember({
+            session: ids.sessionId,
+            ended,
+          })
+        }
+
         log({
           operation: 'session.open',
           ...ids,
@@ -1125,6 +1141,7 @@ export function createHost({
     stallDelay,
     live,
     closing,
+    changed,
   })
   const catalogs = createCatalogs({
     titanId,

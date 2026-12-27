@@ -1,9 +1,12 @@
 // Runs for: apps/server/accounts, apps/server/agents, apps/server/connection/commands, apps/server/messages, apps/server/workers
-// Holds: what Othrys says when an agent is not installed or its account is signed out: in Titan's chat, for a worker, and in place of the model list.
-import { existsSync } from 'node:fs'
+// Holds: what Othrys says when an agent is not installed or its login is missing or expired: in Titan's chat, for a worker, in place of the model list and in the log.
+import { existsSync, readFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import { afterEach, beforeAll, expect, onTestFinished, test, vi } from 'vitest'
+import { flushLogs } from '#diagnostics/diagnostics.ts'
+import { logFiles } from '#diagnostics/log-files.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
+import { editSettings, savedSettings } from '../setup/settings-file.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 
 const NOT_FOUND = 'Claude Code native binary not found at claude. Please ensure Claude Code is installed via native installer or specify a valid path with options.pathToClaudeCodeExecutable.'
@@ -131,6 +134,192 @@ test(
     await saysInChat({
       titan,
       text: `Paint the fence stopped. claude:test is signed out. Run \`${await signInCommand({ titan })}\` in a terminal, then send your message again.`,
+    })
+  },
+)
+
+const registerPi = async ({ titan }: { titan: Titan }) => {
+  const saved = savedSettings()
+  onTestFinished(() => editSettings({
+    change: ({ document }) => {
+      document.accounts = saved.accounts
+    },
+  }))
+  await titan.owner({
+    args: [
+      'account',
+      'set',
+      'pi:test',
+      '--provider',
+      'pi',
+      '--folder',
+      process.env.PI_CODING_AGENT_DIR!,
+    ],
+  })
+}
+
+const turnEndLine = async ({ id }: { id: string }) => {
+  await flushLogs()
+
+  return logFiles().flatMap(({ path }) => readFileSync(
+    path,
+    'utf8',
+  ).split('\n'))
+    .find(text => text.includes('"turn.end"') && text.includes(id))!
+}
+
+test(
+  'a worker turn that fails for another reason is logged as a warning with the code TURN_FAILED',
+  async () => {
+    const titan = await othrys.titan()
+    const title = 'Sweep the yard'
+    const reason = 'The model is overloaded, try later'
+    othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes(title),
+      claudeErrorResult: reason,
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--key',
+        'yard',
+        '--title',
+        title,
+        '--harness',
+        'claude',
+        '--folder',
+        titan.folder({ name: 'yard' }),
+      ],
+    })
+    await until({
+      what: 'the failed turn to be logged',
+      check: async () => {
+        const { id } = await titan.task({ key: 'yard' })
+
+        return await turnEndLine({ id }) !== undefined
+      },
+    })
+    const { id } = await titan.task({ key: 'yard' })
+    const line = await turnEndLine({ id })
+    expect(JSON.parse(line)).toMatchObject({
+      level: 'warn',
+      status: 'failed',
+      error: { code: 'TURN_FAILED' },
+    })
+    expect(line).not.toContain(reason)
+  },
+)
+
+test.each([
+  {
+    harness: 'claude',
+    refusal: 'Session expired. Please run /login to sign in again.',
+    signIn: ({ folder }: { folder: string }) => `CLAUDE_CONFIG_DIR=${folder} claude auth login`,
+  },
+  {
+    harness: 'codex',
+    refusal: 'Your access token could not be refreshed. Please log out and sign in again.',
+    signIn: ({ folder }: { folder: string }) => `CODEX_HOME=${folder} codex login`,
+  },
+  {
+    harness: 'pi',
+    refusal: '[expired-openai]',
+    signIn: ({ folder }: { folder: string }) => `PI_CODING_AGENT_DIR=${folder} pi auth login openai`,
+  },
+] as const)(
+  'a $harness worker whose login expired is named in Titan\'s chat with its sign-in command, and the log names the cause',
+  async ({
+    harness,
+    refusal,
+    signIn,
+  }) => {
+    const titan = await othrys.titan()
+
+    if (harness === 'pi') {
+      await registerPi({ titan })
+    }
+
+    const { accounts } = await titan.owner({
+      args: [
+        'account',
+        'list',
+      ],
+    }) as { accounts: Record<string, { folder: string }> }
+    const account = `${harness}:test`
+    const title = `Mend the gate with ${harness}`
+    const match = ({ text }: { text: string }) => text.includes(title)
+    othrys.claude.plan({
+      titan: titan.id,
+      match,
+      claudeErrorResult: refusal,
+    })
+    othrys.codex.plan({
+      titan: titan.id,
+      match,
+      codexTurnError: refusal,
+      codexErrorInfo: 'unauthorized',
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--key',
+        'gate',
+        '--title',
+        title,
+        '--brief',
+        `${title} ${refusal}`,
+        '--harness',
+        harness,
+        '--folder',
+        titan.folder({ name: `gate-${harness}` }),
+      ],
+    })
+    await saysInChat({
+      titan,
+      text: `${title} stopped. ${account} is signed out. Run \`${signIn({ folder: accounts[account]!.folder })}\` in a terminal, then send your message again.`,
+    })
+
+    const { id } = await titan.task({ key: 'gate' })
+    const line = await turnEndLine({ id })
+    expect(JSON.parse(line)).toMatchObject({
+      level: 'warn',
+      status: 'failed',
+      error: { code: 'AUTH_REQUIRED' },
+    })
+    expect(line).not.toContain(refusal)
+  },
+)
+
+test(
+  'Titan on Pi says in its chat that its login expired and how to sign in again',
+  async () => {
+    const titan = await othrys.titan()
+    await registerPi({ titan })
+    const page = await titan.page()
+    await page.send({
+      name: 'titan-agent',
+      args: [JSON.stringify({ harness: 'pi' })],
+    })
+    page.close()
+    await titan.owner({
+      args: [
+        'send',
+        '--text',
+        'Are you there? [expired-openai]',
+      ],
+    })
+    await until({
+      what: 'Pi to refuse the turn',
+      check: () => othrys.pi.sessions.some(session => session.env.OTHRYS_TITAN === titan.id
+        && session.answered === 1),
+    })
+    await until({
+      what: 'the chat to name the expired login once',
+      check: async () => (await chatOf({ titan }))
+        .filter(text => text.includes('Sign in again with `pi auth login openai`')).length === 1,
     })
   },
 )

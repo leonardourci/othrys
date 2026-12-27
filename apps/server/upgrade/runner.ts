@@ -1,3 +1,4 @@
+import { findProgram } from '#app/find-program.ts'
 import { spawn } from 'node:child_process'
 import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
@@ -374,6 +375,30 @@ async function localWorkSavedSince({
     .map(({ commit }) => commit)
 }
 
+const PNPM_THROUGH_NPX = [
+  '--yes',
+  'pnpm@11',
+]
+
+const pnpmInvocation = ({ args }: { args: string[] }) => {
+  const installed = findProgram({ command: 'pnpm' }) !== undefined
+
+  if (installed) {
+    return {
+      command: 'pnpm',
+      args,
+    }
+  }
+
+  return {
+    command: 'npx',
+    args: [
+      ...PNPM_THROUGH_NPX,
+      ...args,
+    ],
+  }
+}
+
 // pnpm stops to ask before replacing node_modules unless it knows no one can answer.
 const pnpm = ({
   root,
@@ -389,8 +414,7 @@ const pnpm = ({
   env?: Record<string, string>
 }) => run({
   root,
-  command: 'pnpm',
-  args,
+  ...pnpmInvocation({ args }),
   timeout: BUILD_MS,
   env: {
     CI: 'true',
@@ -1288,6 +1312,14 @@ async function upgrade({
 
         if (pulledAlready && !backward) {
           return
+        }
+
+        if (channel === 'stable' && !pulledAlready && !await isAncestor({
+          root,
+          commit: to,
+          ancestor: head,
+        })) {
+          throw new Error('This checkout and the stable patch have diverged. Switch Upgrade channel to canary, upgrade there first, then switch back to stable and upgrade again. Publish or move any local-only commits first. Nothing was changed.')
         }
 
         if (backward) {

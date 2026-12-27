@@ -77,7 +77,10 @@ test(
       harness: 'claude',
       host: 'othrys',
     })
-    const worker = await titan.agent({ cwd: folder })
+    const worker = await titan.agent({
+      cwd: folder,
+      received: true,
+    })
     expect(worker.received).toHaveLength(1)
     expect(worker.received[0]).toContain('Write the CSV export')
 
@@ -257,7 +260,10 @@ test(
       ],
     })
     await titan.owner({ args: start })
-    const worker = await titan.agent({ cwd: folder })
+    const worker = await titan.agent({
+      cwd: folder,
+      received: true,
+    })
     expect(worker.received).toHaveLength(1)
     expect(await titan.owner({ args: start })).toMatchObject({ event: 'none: duplicate' })
     expect(worker.received).toHaveLength(1)
@@ -412,7 +418,10 @@ test(
         host: 'othrys',
       },
     })
-    const worker = await titan.agent({ cwd: folder })
+    const worker = await titan.agent({
+      cwd: folder,
+      received: true,
+    })
     expect(worker.received).toHaveLength(1)
     expect(worker.received[0]).toContain('fix the usage ring')
     expect(worker.received[0]).toContain('Show the usage the agent reports')
@@ -595,7 +604,10 @@ test(
       queued: expect.stringContaining('is in Ideas'),
     })
     expect(behind.help.join('\n')).toContain('task.log session records')
-    expect((await titan.agent({ cwd: importFolder })).received[0]).toContain('Read the exported CSV back')
+    expect((await titan.agent({
+      cwd: importFolder,
+      received: true,
+    })).received[0]).toContain('Read the exported CSV back')
     expect(othrys.claude.sessions.filter(session => session.cwd === folder)).toHaveLength(1)
 
     const refusals = [

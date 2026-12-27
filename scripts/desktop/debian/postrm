@@ -1,0 +1,18 @@
+#!/bin/sh
+set -eu
+case "$1" in
+  remove|purge)
+    if [ -f /etc/apparmor.d/othrys-desktop ]; then
+      if command -v apparmor_parser >/dev/null 2>&1 && [ -d /sys/kernel/security/apparmor ]; then
+        apparmor_parser --remove /etc/apparmor.d/othrys-desktop || true
+      fi
+      rm -f /etc/apparmor.d/othrys-desktop
+      if [ -d /var/cache/apparmor ]; then
+        find /var/cache/apparmor -type f -name othrys-desktop -delete
+      fi
+    fi
+    if command -v update-desktop-database >/dev/null 2>&1; then
+      update-desktop-database /usr/share/applications
+    fi
+    ;;
+esac

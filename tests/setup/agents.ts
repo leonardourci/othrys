@@ -5,6 +5,7 @@ import { EventEmitter } from 'node:events'
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
+import { setTimeout as delay } from 'node:timers/promises'
 import { PassThrough } from 'node:stream'
 import type { ModelInfo, Options, SDKControlGetContextUsageResponse, SDKMessage, SDKUserMessage, SDKRateLimitInfo } from '@anthropic-ai/claude-agent-sdk'
 import { transcriptPath, type QueryFn } from '#agents/claude.ts'
@@ -24,6 +25,7 @@ const recording = <T>({ name }: { name: string }) => JSON.parse(readFileSync(
 
 const LOWERED_CLAUDE_WINDOW = 400_000
 const MAX_STOP_BLOCKS = 8
+const CODEX_END_MS = 100
 const claudeRecording = recording<{
   models: ModelInfo[]
   context: Pick<SDKControlGetContextUsageResponse, 'model' | 'rawMaxTokens'>
@@ -47,6 +49,7 @@ export interface AgentSession {
   arrivedPrompts?: string[]
   refused?: number[]
   contexts?: string[]
+  interrupts?: number
   stopReminders?: string[]
   uuids: (string | undefined)[]
   // Received messages whose turn ended.
@@ -86,6 +89,7 @@ interface TurnPlan {
   folds?: boolean
   reminded?(): Promise<void>
   beforeStop?(): void
+  commandEnds?: Promise<void>
   // Codex answers the turn start with an error, so the agent never takes the message.
   refuse?: boolean
   withoutReceipt?: boolean
@@ -556,6 +560,19 @@ export function fakeClaude() {
         }
 
         if (plan?.compactTo !== undefined && !interrupted) {
+          appendFileSync(
+            transcript,
+            `${JSON.stringify({
+              type: 'system',
+              subtype: 'compact_boundary',
+              timestamp: new Date().toISOString(),
+              compactMetadata: {
+                trigger: plan.compacting ? 'manual' : 'auto',
+                postTokens: plan.compactTo,
+              },
+            })}\n`,
+          )
+
           for (const matcher of options.hooks?.SessionStart ?? []) {
             for (const hook of matcher.hooks) {
               const output = await hook(
@@ -575,23 +592,22 @@ export function fakeClaude() {
 
                 if (context) {
                   session.contexts?.push(context)
+                  appendFileSync(
+                    transcript,
+                    `${JSON.stringify({
+                      type: 'attachment',
+                      timestamp: new Date().toISOString(),
+                      attachment: {
+                        type: 'hook_additional_context',
+                        content: [context],
+                      },
+                    })}\n`,
+                  )
                 }
               }
             }
           }
 
-          appendFileSync(
-            transcript,
-            `${JSON.stringify({
-              type: 'system',
-              subtype: 'compact_boundary',
-              timestamp: new Date().toISOString(),
-              compactMetadata: {
-                trigger: plan.compacting ? 'manual' : 'auto',
-                postTokens: plan.compactTo,
-              },
-            })}\n`,
-          )
           hasReplySinceCompaction = false
           yield {
             type: 'system',
@@ -853,6 +869,7 @@ export function fakeClaude() {
         },
         // Claude Code cancels the messages it has not taken only when asked to.
         interrupt: async ({ cancelQueued }: { cancelQueued?: boolean } = {}) => {
+          session.interrupts = (session.interrupts ?? 0) + 1
           const queued = (cancelQueued ? waiting.splice(0) : waiting).map(message => message.uuid!)
           stop?.()
 
@@ -953,6 +970,9 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
     }
   }
 
+  const writers = new Map<string, object>()
+  const ending = new Set<Promise<void>>()
+
   const spawnCodex: SpawnCodex = ({
     cwd,
     env,
@@ -964,6 +984,7 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
       cwd,
       env,
       received: [],
+      contexts: [],
       uuids: [],
       answered: 0,
       closed: false,
@@ -1016,11 +1037,22 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
         }
 
         stdout.end()
-        setImmediate(() => child.emit(
-          'exit',
-          code,
-          signal,
-        ))
+
+        const end = async () => {
+          await delay(CODEX_END_MS)
+
+          if (writers.get(session.id) === session) {
+            writers.delete(session.id)
+          }
+
+          child.emit(
+            'exit',
+            code,
+            signal,
+          )
+        }
+
+        ending.add(end())
       }
     }
 
@@ -1072,6 +1104,13 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
 
     // Codex's auto-compaction: the compaction item, then the count it reports for the compacted context.
     const compact = ({ tokens }: { tokens: number }) => {
+      record({
+        type: 'compacted',
+        payload: {
+          message: '',
+          replacement_history: null,
+        },
+      })
       const item = {
         type: 'contextCompaction',
         id: randomUUID(),
@@ -1126,6 +1165,26 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
         }
 
         const params = (message.params ?? {}) as Message
+
+        if (message.method === 'thread/inject_items') {
+          for (const item of params.items as Message[]) {
+            record({
+              type: 'response_item',
+              payload: item,
+            })
+            const text = (item.content as { text?: string }[]).map(block => block.text ?? '').join('\n')
+            session.contexts!.push(text)
+          }
+
+          send({
+            message: {
+              id: message.id,
+              result: {},
+            },
+          })
+
+          return
+        }
 
         if (message.method === 'initialize') {
           const declared = params.capabilities as { experimentalApi?: boolean } | null
@@ -1183,6 +1242,20 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
           return
         }
 
+        if (message.method === 'thread/resume' && writers.has(String(params.threadId))) {
+          send({
+            message: {
+              id: message.id,
+              error: {
+                code: -32600,
+                message: `thread ${String(params.threadId)} already has an active writer`,
+              },
+            },
+          })
+
+          return
+        }
+
         if (message.method === 'thread/start' || message.method === 'thread/resume') {
           session.model = typeof params.model === 'string' ? params.model : undefined
           session.security = {
@@ -1202,6 +1275,10 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
             session.id = randomUUID()
           }
 
+          writers.set(
+            session.id,
+            session,
+          )
           transcript = join(
             env.CODEX_HOME ?? process.env.CODEX_HOME!,
             'sessions',
@@ -1385,6 +1462,46 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
           turn: replay?.id,
         })
 
+        if (replay && plan?.commandEnds) {
+          const report = ({
+            method,
+            result,
+          }: {
+            method: string
+            result: Message
+          }) => send({
+            message: {
+              method,
+              params: {
+                threadId: session.id,
+                turnId: replay.id,
+                item: {
+                  id: `${replay.id}:command`,
+                  type: 'commandExecution',
+                  command: 'pnpm dev',
+                  commandActions: [],
+                  processId: '4242',
+                  ...result,
+                },
+              },
+            },
+          })
+          report({
+            method: 'item/started',
+            result: {
+              status: 'inProgress',
+              exitCode: null,
+            },
+          })
+          void plan.commandEnds.then(() => report({
+            method: 'item/completed',
+            result: {
+              status: 'failed',
+              exitCode: 137,
+            },
+          }))
+        }
+
         const answer = plan?.reply ?? reply
         let sentText = false
 
@@ -1413,6 +1530,16 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
 
           if (replay?.cancelled) {
             return
+          }
+
+          if (notification.method === 'item/completed' && notificationItem?.type === 'contextCompaction') {
+            record({
+              type: 'compacted',
+              payload: {
+                message: '',
+                replacement_history: null,
+              },
+            })
           }
 
           if (notification.method === 'item/agentMessage/delta') {
@@ -1580,6 +1707,7 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
     reuseNextSession: ({ id }: { id: string }) => {
       reusedSession = id
     },
+    allEnded: () => Promise.all(ending),
     plan: turns.plan,
     reply,
     // The context the recorded turn reports.

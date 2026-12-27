@@ -2,6 +2,7 @@ import { listenWhileStarting } from '#connection/startup/http.ts'
 import { pageDocument } from '#accounts/page-dispatch.ts'
 import { forgetReadings, onAccountsChanged, pageAccounts } from '#accounts/usage.service.ts'
 import { checkAccountsAtWork, tellAccountsRunningOut } from '#accounts/running-out.ts'
+import { readFirstSignIns } from '#accounts/first-agents.ts'
 import { connectRunner } from '#runner/connection.ts'
 import { runningVoice } from '#voice/cli.ts'
 import { checkHeat, hotMachines, onHeatChange, readChartsAhead, tellRunsOfBefore, updateProgram } from '#machines/machines.service.ts'
@@ -43,7 +44,8 @@ import { SETTINGS_ROUTE, allowedRequest, pageRoute, requestUrl, TITAN_PATH, WEB_
 import { MAX_SAVE_BYTES, messageLimit } from '#connection/server-protocol.ts'
 import type { UpgradeStatus } from '#upgrade/model.ts'
 import { background } from './background.ts'
-import { createTitan, listTitans, nameUnnamedTitans } from '#connection/server-titans.ts'
+import { addShellPath, missesAgentOfThisHome } from './shell-path.ts'
+import { createTitan, listTitans, settleNewTitans } from '#connection/server-titans.ts'
 import { BACKGROUND_STOP_MS, waitForWork } from '#workers/stop-wait.ts'
 import { bearer, reply, serveStatic, buildId, parseMessage } from '#connection/server-http.ts'
 import { titanIds, titansDir } from '#store/home-migration.ts'
@@ -57,8 +59,9 @@ import { TitanError } from '#store/errors.ts'
 import { CREATION_POLL_MS, RETRY_MS, UPGRADE_CHECK_MS, UPGRADE_RECHECK_MS, mountOwnedTitan, type TitanMountOptions } from './server.ts'
 import { watchPath } from '#store/watch.ts'
 import { pageSettings, readSettings } from '#settings/store.ts'
-import { onHandEdit, resetSettingsReadCache, settingsPath } from '#settings/file.ts'
+import { HAND_EDIT, onSettingsChange, resetSettingsReadCache, settingsPath } from '#settings/file.ts'
 import { recordProjectChanges } from '#projects/settings.ts'
+import { keepAgentsAtWork } from '#titan/kept-agent.ts'
 import { finishSettingsMove, markInstalledChangesSeen, migrateDevelopmentUpgradeChannel, migrateDispatchLevels, migrateFocusModeDefault, migratePoleis, moveSettingsFile } from '#settings/migrate.ts'
 import { replaceFile } from '#store/storage.ts'
 import { upgradeAvailable } from '#upgrade/runner.ts'
@@ -79,6 +82,7 @@ const MESSAGE_TOO_BIG = 1009
 const HEAT_CHECK_MS = 30_000
 const ACCOUNT_CHECK_MS = 60_000
 const CALM_AFTER_START_MS = 60_000
+const SHOW_WAIT_AFTER_MS = 1000
 
 // A page's open cards as page command arguments, from its subscribe message or its socket URL.
 const pageArgs = ({ value }: { value: unknown }) => Array.isArray(value) && value.every(arg => typeof arg === 'string')
@@ -177,6 +181,9 @@ export async function startServer({
   const releaseClaim = await claimServer()
   await forgetReadings()
   const startup = startStartup()
+  const isService = process.env.OTHRYS_SERVICE_ROLE === 'application'
+    || process.env.XPC_SERVICE_NAME === serviceFile().label
+  const shellPathAdded = isService ? addShellPath() : undefined
   const settingsLoaded = startup.phase({ name: 'settings.load' })
   let early: Awaited<ReturnType<typeof listenWhileStarting>> | undefined
   let epoch: string
@@ -791,6 +798,17 @@ export async function startServer({
       path,
       home,
     })
+  }
+
+  if (shellPathAdded && missesAgentOfThisHome()) {
+    const { waitsFor } = early
+    const slow = setTimeout(
+      () => waitsFor({ what: 'your shell to say where your agents are' }),
+      SHOW_WAIT_AFTER_MS,
+    )
+    // KEEP: before the first Titan opens, so that no agent starts with a PATH that misses it.
+    await shellPathAdded
+    clearTimeout(slow)
   }
 
   early.activate({
@@ -1583,22 +1601,34 @@ export async function startServer({
     publishHome()
   }
 
-  const stopHandEdits = onHandEdit({
+  const stopSettingsChanges = onSettingsChange({
     listener: ({
       before,
       after,
+      actor,
       at,
-    }) => background({
-      name: 'settings hand edit',
-      run: () => recordProjectChanges({
+    }) => {
+      keepAgentsAtWork({
         before,
         after,
-        meta: {
-          actor: 'file',
-          at,
-        },
-      }),
-    }),
+        actor,
+        at,
+      })
+
+      if (actor === HAND_EDIT) {
+        background({
+          name: 'settings hand edit',
+          run: () => recordProjectChanges({
+            before,
+            after,
+            meta: {
+              actor,
+              at,
+            },
+          }),
+        })
+      }
+    },
   })
   const settingsWatcher = watchPath({
     path: dirname(settingsPath()),
@@ -1692,7 +1722,7 @@ export async function startServer({
     upgradeCheck.ask = undefined
     watcher.close()
     settingsWatcher.close()
-    stopHandEdits()
+    stopSettingsChanges()
     memory.close()
     stopMemory()
     stopAccounts()
@@ -1858,8 +1888,7 @@ export async function startServer({
         port: bound,
         url: serverUrl,
         socket: named.socket,
-        service: process.env.OTHRYS_SERVICE_ROLE === 'application'
-          || process.env.XPC_SERVICE_NAME === serviceFile().label,
+        service: isService,
         serveArgs: process.argv[2] === 'serve' ? process.argv.slice(3) : undefined,
       } satisfies ServerInfo),
     })
@@ -1877,6 +1906,11 @@ export async function startServer({
     // Other lines leave the process id out; this one says which process the lines after it come from.
     pid: process.pid,
     ms: performance.now() - starting,
+  })
+
+  background({
+    name: 'first sign-ins',
+    run: readFirstSignIns,
   })
 
   const startOver = Promise.withResolvers<void>()
@@ -1939,8 +1973,8 @@ export async function startServer({
   })
 
   background({
-    name: 'name Titans',
-    run: nameUnnamedTitans,
+    name: 'settle new Titans',
+    run: settleNewTitans,
   })
 
   return {

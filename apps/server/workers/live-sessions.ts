@@ -1,4 +1,5 @@
 import { requireWorkerInPolis } from '#poleis/poleis.service.ts'
+import { createWorkerMemoryContext } from '#memory/worker-context.ts'
 import { mayRun, requireNotPaused, workToResume } from '#pauses/gate.ts'
 import { workTakenUp } from '#pauses/taken-up.ts'
 import { markQuotaWaiting, recordQuotaObservation } from '#accounts/quota-observation.ts'
@@ -20,6 +21,7 @@ import { log } from '#diagnostics/diagnostics.ts'
 import { logAgentMemory } from '#agents/agent-memory.ts'
 import type { Host, Live } from '#workers/hosting/host-types.ts'
 import { inbox, type ShownWithInput } from '#messages/update-queue.ts'
+import { RunnerStopped } from '#runner/client.ts'
 import type { HeldSummary } from '#runner/frames.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
@@ -39,7 +41,7 @@ import type { trackChildren } from '#agents/children.ts'
 import type { createCompactionControl } from '#agents/compaction/control.ts'
 import { activeCompaction, compactCommand } from '#agents/compaction/state.ts'
 import { accountEnvironment } from '#accounts/dispatch.ts'
-import { TITAN_TURN_POLL_MS, WORKER_COMMANDS, closedTask, toolApplicationReady } from './host.ts'
+import { TITAN_TURN_POLL_MS, WORKER_COMMANDS, closedTask, toolApplicationReady, type CutCause } from './host.ts'
 import type { createHostedDelivery } from '#messages/hosted-delivery.ts'
 import { steeringMessages } from '#messages/inbox-notice.ts'
 import type { AgentRef, SessionObservation } from './model.ts'
@@ -48,6 +50,7 @@ import type { TurnOutcome, HostedSession, HostedUsage, Provider, UsageReading } 
 import { mainAnswers, sessionCommand } from './session-seam.ts'
 import { logMessageHops, ownerMessageHops, type MessageHop } from '#messages/message-hops.ts'
 import { agentTrouble } from '#agents/agent-trouble.ts'
+import { TitanError } from '#store/errors.ts'
 import { harnessOf, providerLabel } from '#agents/providers.ts'
 import { sessionId } from './session-attachments.ts'
 import { steeringWorkerIdentity } from '#messages/steering.ts'
@@ -359,6 +362,7 @@ export function createLiveSessions({
     const resumeTools: TaskSessionOwner['resumeTools'] = ({ ...input }) => currentOwner().resumeTools(input)
 
     let failure: string | undefined
+    let runnerStopped = false
     let cutTurn: TurnOutcome | undefined
 
     const accountTry = () => {
@@ -421,14 +425,16 @@ export function createLiveSessions({
       })
     }
 
-    const adviceFor = ({ error }: { error?: string }) => {
-      const trouble = error && agentTrouble({
-        harness: harnessOf({ provider: card.agent.provider }),
-        error,
-        account: card.agent.account,
-      })
+    const troubleOf = ({ error }: { error?: string }) => error ? agentTrouble({
+      harness: harnessOf({ provider: card.agent.provider }),
+      error,
+      account: card.agent.account,
+    }) : undefined
 
-      return trouble ? `${trouble}, then send your message again.` : undefined
+    const adviceFor = ({ error }: { error?: string }) => {
+      const trouble = troubleOf({ error })
+
+      return trouble && `${trouble.advice}, then send your message again.`
     }
 
     const recordTurnOutcome = async ({ outcome }: { outcome: TurnOutcome }) => {
@@ -497,6 +503,11 @@ export function createLiveSessions({
         ? turns().titanSession({ agent: card.agent }) : {
           allow: WORKER_COMMANDS,
           main: mainAnswers({
+            context: createWorkerMemoryContext({
+              titanId: currentOwner().titanId,
+              task: card.id,
+              agent: card.agent,
+            }),
             turnEnd: () => reportReminder({
               task: card.id,
               entry,
@@ -1323,15 +1334,24 @@ export function createLiveSessions({
         }
 
         if (typeof received === 'object' && received.type === 'turn-ended') {
-          log({
+          const { outcome } = received
+          const ended = {
             operation: 'turn.end',
             titanId: currentOwner().titanId,
             taskId: card.id,
             sessionId: key,
             provider: card.agent.provider,
-            status: received.outcome.status,
+            status: outcome.status,
             ms: turnStarted === undefined ? undefined : performance.now() - turnStarted,
-          })
+          }
+          log(outcome.status === 'failed' ? {
+            ...ended,
+            level: 'warn',
+            error: new TitanError({
+              message: outcome.error ?? 'The agent gave no reason',
+              code: troubleOf(outcome)?.code ?? 'TURN_FAILED',
+            }),
+          } : ended)
           background({
             name: 'agent.memory',
             run: () => logAgentMemory({
@@ -1685,6 +1705,7 @@ export function createLiveSessions({
       }
     } catch (error) {
       failure = (error as Error).message
+      runnerStopped = error instanceof RunnerStopped
     }
 
     entry.caughtUp?.resolve()
@@ -1794,10 +1815,20 @@ export function createLiveSessions({
     }
 
     const working = !closing() && entry.activity === 'working'
-    const processEnd = closing() ? undefined : entry.session?.processEnd?.()
+    const processEnd = closing() || runnerStopped ? undefined : entry.session?.processEnd?.()
+
+    const resume = ({ cause }: { cause: CutCause }) => resumeStopped({
+      session: key,
+      cause,
+    }).finally(sessionEnded)
 
     if (!working) {
       sessionEnded()
+    } else if (runnerStopped && !entry.stopping) {
+      background({
+        name: 'agent resume',
+        run: () => resume({ cause: 'runner' }),
+      })
     } else if (!processEnd) {
       await fail()
     }
@@ -1812,7 +1843,7 @@ export function createLiveSessions({
           closing,
           processEnd,
           cutTurn: working ? {
-            resume: () => resumeStopped({ session: key }).finally(sessionEnded),
+            resume: () => resume({ cause: 'outside' }),
             fail,
           } : undefined,
         }),

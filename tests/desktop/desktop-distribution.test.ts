@@ -209,6 +209,8 @@ test(
       'Othrys-mac-x64.dmg',
       'Othrys-linux-arm64.AppImage',
       'Othrys-linux-x64.AppImage',
+      'Othrys-linux-arm64.deb',
+      'Othrys-linux-x64.deb',
       'Othrys-mac-arm64.zip',
       'Othrys-mac-x64.zip',
     ]) {
@@ -228,14 +230,24 @@ test(
     })
     expect((await readdir(directory)).sort()).toEqual([
       'Othrys-1.2.3-linux-arm64.AppImage',
+      'Othrys-1.2.3-linux-arm64.deb',
       'Othrys-1.2.3-linux-x64.AppImage',
+      'Othrys-1.2.3-linux-x64.deb',
       'Othrys-1.2.3-mac-arm64.dmg',
       'Othrys-1.2.3-mac-x64.dmg',
       'Othrys-mac-arm64.json',
       'Othrys-mac-arm64.zip',
       'Othrys-mac-x64.json',
       'Othrys-mac-x64.zip',
+      'install.sh',
     ])
+    expect(await readFile(
+      join(
+        directory,
+        'install.sh',
+      ),
+      'utf8',
+    )).toContain('\nRELEASE=v1.2.3\n')
   },
 )
 
@@ -250,6 +262,8 @@ test(
     })
     const downloads = [
       'Othrys-linux-arm64.AppImage',
+      'Othrys-linux-arm64.deb',
+      'Othrys-linux-x64.deb',
       'Othrys-mac-arm64.dmg',
       'Othrys-mac-arm64.zip',
       'Othrys-mac-x64.dmg',
@@ -276,10 +290,9 @@ test(
     await mkdir(installer)
     await expect(prepare()).rejects.toThrow(`Expected a nonempty release download: ${missing}`)
     const filesWithInstaller = [
-      downloads[0],
+      ...downloads,
       missing,
-      ...downloads.slice(1),
-    ]
+    ].sort()
     expect((await readdir(directory)).sort()).toEqual(filesWithInstaller)
     await rmdir(installer)
     await writeFile(

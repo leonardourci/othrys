@@ -1,6 +1,6 @@
 import { pullRequestRef } from '#github/pull-request.ts'
 import type { Link } from '#tasks/delivery/model.ts'
-import type { OpenQuestions } from './run-file.ts'
+import type { OpenQuestions } from './open-questions.ts'
 
 const SHA_CHARS = 7
 
@@ -12,7 +12,7 @@ export interface Review {
   state: 'running' | 'passed' | 'failed' | 'stopped' | 'pending'
   gone: boolean
   goneAt?: string
-  step: string
+  step?: string
   startedAt: string
   updatedAt: string
   head?: string
@@ -93,17 +93,19 @@ function stateText({
     link,
   })
 
+  const step = review.step ? `, step ${review.step}` : ''
+
   switch (review.state) {
     case 'running':
-      return `running since ${review.startedAt}, step ${review.step}`
+      return `running since ${review.startedAt}${step}`
     case 'passed':
       return `passed${version}${review.questions ? `, ${questionsText({ questions: review.questions })}: ${review.questions.file}` : ''}`
     case 'pending':
       return `review done${version}, CI had not finished`
     case 'failed':
-      return `failed${version}, step ${review.step}${review.failure ? `: ${review.failure}` : ''}. Details: ${review.record}`
+      return `failed${version}${step}${review.failure ? `: ${review.failure}` : ''}. Details: ${review.record}`
     case 'stopped':
-      return `stopped at step ${review.step}${review.gone ? ', its process is gone' : ''}`
+      return `stopped${review.step ? ` at step ${review.step}` : ''}${review.gone ? ', its process is gone' : ''}`
   }
 }
 

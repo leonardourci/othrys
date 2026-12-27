@@ -521,9 +521,12 @@ export async function startOthrys({
       restored?: { id: string }
     } = {}) => {
       await close({ restarting: true })
+      await codex.allEnded()
       await closeNativeHomes()
       forgetFinishedTitans()
       await whileStopped?.()
+      // KEEP: The next server must read from disk, as after a real restart, what the test wrote.
+      await closeNativeHomes()
       const restarted = await start({
         queueDelay,
         followDelay,
@@ -681,17 +684,30 @@ function titanClient({
     }
   }
 
-  const agent = ({
+  const agent = async ({
     cwd,
     titan,
+    received = false,
   }: {
     cwd?: string
     titan?: boolean
-  }) => until({
-    what: cwd ? `an agent in ${cwd}` : `Titan ${titanId}'s agent`,
-    check: () => sessions().findLast(s => s.env.OTHRYS_TITAN === titanId
-      && (titan ? s.env.OTHRYS_ACTOR === 'titan' : s.cwd === cwd)),
-  })
+    received?: boolean
+  }) => {
+    const session = await until({
+      what: cwd ? `an agent in ${cwd}` : `Titan ${titanId}'s agent`,
+      check: () => sessions().findLast(s => s.env.OTHRYS_TITAN === titanId
+        && (titan ? s.env.OTHRYS_ACTOR === 'titan' : s.cwd === cwd)),
+    })
+
+    if (received) {
+      await until({
+        what: 'the selected agent to receive its first input',
+        check: () => session.received.length > 0,
+      })
+    }
+
+    return session
+  }
 
   const folder = ({ name }: { name: string }) => {
     const path = join(

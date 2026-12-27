@@ -151,6 +151,7 @@ export async function lostInput({
       await taskPrompt({
         titanId,
         card,
+        folder: agent.cwd,
       }),
     ]),
     ...replies.map(reply => [

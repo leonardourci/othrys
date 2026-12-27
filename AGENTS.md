@@ -71,7 +71,7 @@ When a path from an older document, task or branch is gone, look it up in [Moved
 | `apps/server/oracle/` | on-demand Oracle search over tasks, events and notes |
 | `apps/server/accounts/` | accounts, their limits, levels and models, dispatch and spend; `usage.service.ts` reads each account once through the `AccountReading` interface and its `quota-axi` reader and shares it with dispatch, the composer and the usage window |
 | `apps/server/task-sources/` | task sources, called external sources in the CLI, events and docs: the process and review results that workers claim |
-| `apps/server/deslop/` | what [deslop](https://github.com/leonardourci/deslop) writes about its reviews: finding the runs of a task, telling a dead one from a running one, the lines in `state.md` and the notice at a merge |
+| `apps/server/deslop/` | what [deslop](https://github.com/leonardourci/deslop) writes about its reviews: finding the runs of a task, telling a dead one from a running one, the lines in `state.md` and on the card, the review window's content, the message that wakes the worker and the notice at a merge |
 | `apps/server/runner/` | the runner, which holds the agents' sessions: `sessions.ts` is its side of the link and `client.ts` Othrys's, with an agent's inputs in `session-inputs.ts` and its events in `event-stream.ts`; `frames.ts` lists what both sides send and `local.ts` joins them in one process; `program.ts` is the runner as a program of its own, `server.ts` its door, `history.ts` what it remembers for the next Othrys, and `connection.ts` how Othrys starts, finds, reaches and stops it; also the framed TCP link, the hub's runner door, the runner's dial loop and `othrys runner start` |
 | `apps/server/routine-helper/` | the routine helper: its state, leases, runner and commands |
 | `apps/server/setup/` | setup checks, the hook and skill installers, skill names, the login service and the `integrations` command |
@@ -87,13 +87,14 @@ When a path from an older document, task or branch is gone, look it up in [Moved
 | `apps/voice-server/` | `othrys-voice-server`, a Rust program of its own that turns recorded speech into text on this computer |
 | `setup/` | example account and dispatch settings |
 | `skills/` | the agent skills shipped with the CLI: `othrys-use-cli`, `othrys-report-progress`, and Titan's `othrys-orchestrate` contract with its detail skills (`othrys-manage-workers`, `othrys-arrange-columns`, `inscribe`, `othrys-set-up`, `othrys-set-up-remote-access`, `othrys-change-settings`) |
+| `scripts/desktop/` | desktop builds, AppImage and Debian packaging, installer scripts and release download names |
 | `scripts/build/` | `pnpm run build`, which builds beside `dist` and replaces it only after the build passed; `bundle-program.ts` puts the copies of `othrys-vitals` and the voice server in a build |
 | `scripts/hook/` | puts the hook program's copies in a build |
 | `scripts/voice-server/` | builds the voice server on this computer |
 | `scripts/settings-schema/` | `pnpm settings-schema`, which writes `settings.schema.json` from `apps/server/settings/schema.ts` |
 | `scripts/fixtures/` | `pnpm refresh-agent-fixtures`, which records the agent sessions the fakes replay |
 | `scripts/ci/` | `test-scope.ts`, which chooses a pull request's test files, `test-parts.ts`, which shares them over CI machines, `code-fingerprint.ts`, which tells whether the code changed since tests passed, `name-retried-tests.ts`, which names in CI the tests that passed only when run again, and `share-machines.ts`, which approves waiting pull requests as machines get free |
-| `scripts/changelog/` | `pnpm changelog`: `new`, `check [--fix]` and `release` for the changelog notes |
+| `scripts/changelog/` | `pnpm changelog`: `new`, `check [--fix]` and `release` for the changelog notes, and `pnpm changelog:check-merge-back` to verify patch-note consolidation |
 | `scripts/migrations/` | one-time home migrations, run by hand with the server stopped, such as `pnpm migrate-session-turns` |
 | `tests/` | the test suite: one folder per feature, driving a real server through `othrys` and the page's data calls, with its few checks of the real page in `<name>.browser.test.ts`; `desktop/`, `mobile/` and `repository/` (CI, lint and releases) beside them, and the shared setup, fakes and fixtures in `setup/` |
 | `changelog/` | `template.md` (the sections of a note), `voice.md` (how a note sounds), `release-template.md`, the notes of unreleased pull requests in `next/` and one file per release |

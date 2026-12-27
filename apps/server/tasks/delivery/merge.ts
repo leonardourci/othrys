@@ -318,6 +318,7 @@ export async function mergeCommand({
       problems,
     } = evidence
     const unreviewed = await unreviewedVersion({
+      titanId,
       state,
       card,
       link,

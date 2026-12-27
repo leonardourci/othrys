@@ -3,7 +3,7 @@ import type { ChildProcess } from 'node:child_process'
 import { askedToStop } from '#agents/stop-child.ts'
 import type { ProviderId } from '#agents/providers.ts'
 import type { HostedInput, HostedSession, Provider } from '#agents/provider.ts'
-import { mainAnswers, type SessionRequest } from '#workers/session-seam.ts'
+import { cachedSessionContext, mainAnswers, type SessionRequest } from '#workers/session-seam.ts'
 import { errorOf, frameError, type FromRunner, type HeldSummary, type OpenedSession, type ToRunner } from './frames.ts'
 import { sessionHistory } from './history.ts'
 
@@ -16,6 +16,7 @@ type AnswerFrame = Extract<ToRunner, { type: 'answer' }>
 
 interface HeldSession {
   provider: ProviderId
+  openedAt: string
   stop: AbortController
   inputs: ReturnType<typeof requestedInputs>
   history: ReturnType<typeof sessionHistory>
@@ -218,6 +219,7 @@ export function runnerSessions({
   }: OpenFrame): Promise<OpenedSession> => {
     const entry: HeldSession = {
       provider,
+      openedAt: new Date().toISOString(),
       history: sessionHistory(),
       attached: true,
       stop: new AbortController(),
@@ -240,13 +242,20 @@ export function runnerSessions({
         ...options,
         signal: entry.stop.signal,
         main: mainAnswers({
-          context: answers.includes('context') ? async ({ compacted }) => await ask({
-            session,
-            request: {
-              kind: 'context',
+          context: answers.includes('context') ? cachedSessionContext({
+            available: () => entry.attached,
+            context: async ({
               compacted,
-            },
-          }) ?? '' : undefined,
+              snapshot,
+            }) => await ask({
+              session,
+              request: {
+                kind: 'context',
+                compacted,
+                snapshot,
+              },
+            }) ?? '',
+          }) : undefined,
           turnEnd: answers.includes('turnEnd') ? () => ask({
             session,
             request: { kind: 'turnEnd' },
@@ -517,8 +526,8 @@ export function runnerSessions({
       ] of held) {
         entry.attached = false
 
-        // KEEP: Nobody will claim a session that has no name yet.
-        if (!entry.session) {
+        // KEEP: Nobody will claim a session that has no name yet, and one whose agent is gone has nothing to go on with: an older Othrys may have ended the agent and its turn.
+        if (!entry.session || entry.ended) {
           close({ session })
         }
       }
@@ -530,6 +539,7 @@ export function runnerSessions({
       {
         session,
         provider: entry.provider,
+        openedAt: entry.openedAt,
         id: entry.session.id,
         path: entry.session.path,
         given: entry.history.given(),
@@ -544,8 +554,13 @@ export function runnerSessions({
         ] : []),
       },
     ] : []),
+    // KEEP: Othrys must see only the closed link, which tells it that the runner cut these turns.
     async closeAll() {
-      for (const session of held.keys()) {
+      for (const [
+        session,
+        entry,
+      ] of held) {
+        entry.attached = false
         close({ session })
       }
 

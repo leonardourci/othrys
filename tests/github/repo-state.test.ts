@@ -468,7 +468,10 @@ test(
         'claude',
       ],
     })
-    const worker = await titan.agent({ cwd: agent.folder })
+    const worker = await titan.agent({
+      cwd: agent.folder,
+      received: true,
+    })
     expect.soft(worker.received[0]).toContain('`othrys github`')
     expect((await titan.as({ session: worker }).run({ args: ['github'] })).repositories[0])
       .toMatchObject(listed({ issue: 'Receipt is blank' }))
