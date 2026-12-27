@@ -24,7 +24,7 @@ For isolated trials, set both `HOME` to a temporary user home and `OTHRYS_HOME` 
 
 ## Linux
 
-Build with `pnpm install` and `pnpm shell:desktop` on an x64 or arm64 Linux machine. The build needs `curl`, `file`, `desktop-file-utils` and `squashfs-tools`; it downloads appimagetool 1.9.1 and the AppImage runtime. Release CI builds both architectures on native Linux runners and attaches them to GitHub releases. The unsigned AppImage is written to `apps/desktop/build/Othrys-linux-<architecture>.AppImage`. The build uses the host architecture and bundles the server and Electron runtime.
+Build with `pnpm install` and `pnpm shell:desktop` on an x64 or arm64 Linux machine. The build needs `curl`, `file`, `desktop-file-utils` and `squashfs-tools`; it downloads appimagetool 1.9.1 and the AppImage runtime. Release CI builds both architectures on native Linux runners and attaches them to GitHub releases. The Debian package is written to `apps/desktop/build/Othrys-linux-<architecture>.deb` using the system `dpkg-deb`, with no extra Node dependency. The unsigned AppImage is written to `apps/desktop/build/Othrys-linux-<architecture>.AppImage`. The build uses the host architecture and bundles the server and Electron runtime.
 
 Make the AppImage executable (`chmod +x Othrys-<version>-linux-x64.AppImage`, with the release version) and open it. First launch copies the runtime into `~/.local/share/othrys/app`, installs a systemd user service and `~/.local/bin/othrys`, and opens the same setup screen as the Mac. Add `~/.local/bin` to your shell's PATH. The installed runtime must stay in place while the service is installed. The desktop needs GTK 3, NSS, ALSA, GBM and unprivileged user namespaces for Electron's sandbox. FUSE is required to mount the AppImage; on systems without it, launch with `--appimage-extract-and-run`.
 
@@ -36,22 +36,13 @@ For isolated testing, use a disposable Linux user or machine and set `OTHRYS_HOM
 
 ### Ubuntu 23.10 and later
 
-For 0.6.0 on Ubuntu 23.10 and later, use the server archive and open Othrys in a browser. The AppImage needs an AppArmor exception on these systems, and its installed runtime has not passed the full sandbox verification. A desktop `.deb` that installs the required profile is follow-up work.
+Download the `.deb` for your architecture and open it in the package installer, or run `sudo apt install ./Othrys-<version>-linux-<architecture>.deb`. The package installs the runtime under `/opt/othrys`, a menu entry and icon, and an AppArmor profile for exactly `/opt/othrys/Othrys`. Electron's sandbox stays enabled. No system-wide protection needs changing. The AppImage remains available for other distributions.
 
-With the Node and pnpm requirements from [Get started](../README.md#get-started), install the matching source and GitHub-built server archive:
+To update, quit the app, install the newer `.deb` the same way, and reopen Othrys. There is no apt repository. The app's automatic updater runs only on Mac; it never replaces Debian-owned files. Settings → About repeats the package update instructions. A fresh Debian installation runs its bundled server from `/opt/othrys` without copying it to the user's home. An existing local server is still opened as before.
 
-```sh
-git clone --branch v0.6.0 https://github.com/leonardourci/othrys.git
-cd othrys
-pnpm install --frozen-lockfile --ignore-scripts
-curl --fail --location --output othrys-server-v0.6.0.tar.gz \
-  https://github.com/leonardourci/othrys/releases/download/v0.6.0/othrys-server-v0.6.0.tar.gz
-tar -xzf othrys-server-v0.6.0.tar.gz
-pnpm add -g "$PWD"
-othrys serve
-```
+`sudo apt remove othrys-desktop` removes the application, menu entry, icon and loaded AppArmor profile. It leaves `~/.othrys`, browser data and the user's service and CLI shim intact. To remove an app-installed background service too, run `othrys setup --remove` before uninstalling the package. Neither command deletes your Othrys home.
 
-Open the printed URL and keep the server running. This uses the published server build in place of `pnpm run build`; no AppArmor changes are needed. If pnpm needs its global bin directory set up, follow the command in Get started.
+The package tests the profile with `apparmor_parser` before installing it, following [electron-builder's Debian installer](https://github.com/electron-userland/electron-builder/blob/master/packages/app-builder-lib/templates/linux/after-install.tpl). Ubuntu 22.04's older parser skips the profile; user namespaces work there without it. When the namespace restriction is enabled, an unsupported profile or load failure makes package configuration fail with guidance instead of leaving an unusable installation. See [Ubuntu's explanation](https://ubuntu.com/blog/ubuntu-23-10-restricted-unprivileged-user-namespaces) and [Ubuntu 24.04 release notes](https://discourse.ubuntu.com/t/ubuntu-24-04-lts-noble-numbat-release-notes/39890).
 
 ## Desktop window
 
@@ -89,7 +80,7 @@ On the saved server, long-press a message box and choose Paste to attach an imag
 
 Build on macOS with `pnpm shell:desktop arm64` for Apple Silicon or `pnpm shell:desktop x64` for Intel. The two builds are separate, never universal. Each `apps/desktop/build/Othrys-darwin-<architecture>/` directory holds `Othrys.app`, a drag-to-Applications DMG, and a zip for the native Mac updater. The DMG opens with Othrys's dark and gold background, drag arrow, Applications shortcut, fixed icon positions and volume icon. Both distribution formats preserve the ad-hoc app signature; check a mounted or extracted app with `codesign --verify --deep --strict <path>/Othrys.app`. Ad-hoc signing is not Apple Developer ID signing or notarization. After dragging a downloaded build to Applications, open it once and, if macOS blocks it, choose System Settings → Privacy & Security → Open Anyway, then confirm Open.
 
-The release workflow builds both architectures before publishing, attaches both DMGs and zips, and writes one Squirrel JSON update manifest per architecture with the zip's SHA-256 and byte size. Publication renames the DMGs and AppImages to `Othrys-<version>-<platform>-<architecture>`; the updater zips and manifests keep their names. To dry-run this without publishing, put both DMGs, zips and AppImages into a directory and run `node scripts/desktop/prepare-release.ts <directory> <version> https://github.com/leonardourci/othrys/releases/download/v<version>`. It writes `Othrys-mac-arm64.json` and `Othrys-mac-x64.json` and renames the downloads. Canary app releases are not published automatically yet; `global.desktopUpdateChannel: "canary"` also accepts prereleases with the same assets when those are published.
+The release workflow builds both architectures before publishing, attaches both DMGs and zips, and writes one Squirrel JSON update manifest per architecture with the zip's SHA-256 and byte size. Publication renames the DMGs, AppImages and Debian packages to `Othrys-<version>-<platform>-<architecture>`; the updater zips and manifests keep their names. To dry-run this without publishing, put both DMGs, zips and AppImages into a directory and run `node scripts/desktop/prepare-release.ts <directory> <version> https://github.com/leonardourci/othrys/releases/download/v<version>`. It writes `Othrys-mac-arm64.json` and `Othrys-mac-x64.json` and renames the downloads. Canary app releases are not published automatically yet; `global.desktopUpdateChannel: "canary"` also accepts prereleases with the same assets when those are published.
 
 To refresh an installed Mac window with source upgrades, set `global.desktopRefreshOnUpgrade` to `true` in your Othrys home's `settings.json` (or turn on “Refresh Mac app after source upgrades” in Settings → About), then run `/upgrade`. This setting defaults to false. A successful source build rebuilds the app from that checkout and replaces `/Applications/Othrys.app` only if it exists. If its window is running, it relaunches the window without running the app's stop-on-quit action. The source upgrade retains its normal service restart; refreshing the window adds no service stop or restart. A missing app is left absent. To build without distribution images, use `pnpm shell:desktop <architecture> --app-only`.
 

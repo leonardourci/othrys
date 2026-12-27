@@ -440,3 +440,7 @@ Voice API requests use the normal HTTP request/timing/error diagnostics. The pag
 Settings > Voice lists the model with its install/delete action and a discrete idle unload slider. Spoken language defaults to automatic detection; its override remains in settings.json. To use another transcription server, edit `voice.serverUrl` and `voice.model` in settings.json; the JSON Schema documents both. The server URL is intentionally configured through the file.
 
 Linux release builds disable host-specific GGML instruction tuning and the optional AVX2/FMA/BMI2 paths, so the speech executable does not inherit the GitHub runner’s CPU instruction set. The engine crate already pins its portable CPU floor on macOS.
+
+### Debian desktop proof
+
+The Debian desktop proof workflow builds both Linux installers and checks package installation, a real Othrys window under Xvfb, renderer seccomp, no-new-privileges and a separate user namespace, then package removal and preservation of the Othrys home. Its Ubuntu 24.04 x64 and arm64 jobs enable the namespace restriction and verify the app's AppArmor label; Ubuntu 22.04 checks compatibility with the older parser. Jobs run one at a time. It can be dispatched manually; the packaging branch also runs it on push while the installer is being verified. Evidence and the window screenshot are retained as workflow artifacts.
