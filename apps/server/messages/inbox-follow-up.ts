@@ -12,7 +12,7 @@ import { withWriter, type Writer } from '#store/writer.ts'
 import type { NotificationResult } from './inbox-notice.ts'
 import { pendingSteering, sameClaim, steeringClaim } from './steering.ts'
 import { notifySteering } from './inbox-delivery.ts'
-import { agentActivity } from '#workers/activity.ts'
+import { agentActivity, stoppedOnRequest } from '#workers/activity.ts'
 import { terminalPresence, type Presence } from '#workers/presence.ts'
 
 const STEERING_GRACE_MS = 90_000
@@ -20,7 +20,8 @@ const STEERING_RING_LIMIT = 3
 const STEERING_DEFERRAL_LIMIT = 2
 
 function oldestUnread({ card }: { card: Card }): SteeringMessage | undefined {
-  if (!liveTask({ card }) || taskDone({ card }) || card.id === TITAN_CARD) {
+  if (!liveTask({ card }) || taskDone({ card }) || card.id === TITAN_CARD
+    || stoppedOnRequest({ card })) {
     return undefined
   }
 

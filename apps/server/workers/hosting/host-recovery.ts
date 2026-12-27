@@ -18,6 +18,7 @@ import { inscribeCompactCommand } from '#memory/inscribe-compact.ts'
 import { heldByCompaction } from '#messages/received.ts'
 import { activeCompaction } from '#agents/compaction/state.ts'
 import { sessionId } from '#workers/session-attachments.ts'
+import { stoppedOnRequest } from '#workers/activity.ts'
 import type { createTakeOver } from '#workers/take-over.ts'
 import type { Card } from '#tasks/model.ts'
 import type { TitanMessage } from '#titan/model.ts'
@@ -540,6 +541,7 @@ export function createHostRecovery({
         state: loadTitan({ titanId }).state,
         card,
       }) || card.id === TITAN_CARD || !liveTask({ card }) || card.agent?.host !== 'othrys' || steeringHeld({ card })
+        || stoppedOnRequest({ card })
         || handoffPending({
           titanId,
           task: card.id,
