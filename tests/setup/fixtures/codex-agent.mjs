@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 // KEEP: A message with [hold:<name>] keeps its turn open until the test writes the file <home>/<name>; the tests rely on it.
 import { randomUUID } from 'node:crypto'
-import { appendFileSync, existsSync, mkdirSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { setTimeout as delay } from 'node:timers/promises'
 
 const POLL_MS = 10
+const END_MS = 500
 const home = process.env.OTHRYS_HOME
 let threadId = randomUUID()
 let transcript
@@ -110,6 +111,19 @@ async function turn({
   })
 }
 
+const alive = ({ pid }) => {
+  try {
+    process.kill(
+      pid,
+      0,
+    )
+
+    return true
+  } catch {
+    return false
+  }
+}
+
 function open({ resumed }) {
   threadId = resumed ?? threadId
   transcript = join(
@@ -120,6 +134,21 @@ function open({ resumed }) {
   mkdirSync(
     dirname(transcript),
     { recursive: true },
+  )
+  const writer = `${transcript}.writer`
+
+  if (existsSync(writer) && alive({
+    pid: Number(readFileSync(
+      writer,
+      'utf8',
+    )),
+  })) {
+    throw new Error(`thread ${threadId} already has an active writer`)
+  }
+
+  writeFileSync(
+    writer,
+    String(process.pid),
   )
 
   return {
@@ -171,6 +200,27 @@ const answers = {
   },
 }
 
+const answer = ({ request }) => {
+  try {
+    return { result: answers[request.method]?.(request.params) ?? {} }
+  } catch (error) {
+    return {
+      error: {
+        code: -32600,
+        message: error.message,
+      },
+    }
+  }
+}
+
+process.on(
+  'SIGTERM',
+  () => setTimeout(
+    () => process.exit(),
+    END_MS,
+  ),
+)
+
 createInterface({ input: process.stdin }).on(
   'line',
   line => {
@@ -180,7 +230,7 @@ createInterface({ input: process.stdin }).on(
       send({
         message: {
           id: request.id,
-          result: answers[request.method]?.(request.params) ?? {},
+          ...answer({ request }),
         },
       })
     }
