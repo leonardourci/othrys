@@ -25,6 +25,7 @@ import { operationEvent } from '#titan/operations.ts'
 import { QUIET_REPLY } from '#titan/titan.ts'
 import type { Host, Live } from '#workers/hosting/host-types.ts'
 import { sessionId } from '#workers/session-attachments.ts'
+import { sessionCommand } from '#workers/session-seam.ts'
 import { AUTOMATIC_INSCRIBE_PREFIX, automaticCompactionPass, automaticInscribeInput } from './names.ts'
 
 const AUTOMATIC_INSCRIBE_FRACTION = 0.85
@@ -349,8 +350,9 @@ export function createAutomaticInscribe({
 
       if (!entry) {
         const filling = checkpoint?.session === session ? checkpoint.filling : undefined
+        const cutTurnStillOpen = titanWorking({ state })
 
-        if (!filling || filling.phase === 'done' || !mayAskTitan({ state })
+        if (!filling || filling.phase === 'done' || cutTurnStillOpen || !mayAskTitan({ state })
           || !mayRun({
             state,
             card,
@@ -548,7 +550,13 @@ export function createAutomaticInscribe({
           && item.state === 'finished')
 
         if (!finished && !protectsOwner && entry.activity === 'working') {
-          await entry.session.interrupt({ cancelQueued: false })
+          await sessionCommand({
+            entry,
+            command: {
+              kind: 'interrupt',
+              cancelQueued: false,
+            },
+          })
         }
       } else if (filling.phase === 'inscribe' && pass?.state === 'started' && asked !== undefined
         && quiet({
