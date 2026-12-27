@@ -4,8 +4,7 @@ import { titanWorking } from '#messages/chat-queue.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { TitanMessage } from '#titan/model.ts'
 import { titanDeliveryId } from '#messages/received.ts'
-
-export const INSCRIBE_COMPACT_COMMAND = '/inscribe-compact'
+import { INSCRIBE_COMPACT_COMMAND } from './names.ts'
 
 export const INSCRIBE_ASK = `<othrys-wake>Run the inscribe skill now: the owner sent ${INSCRIBE_COMPACT_COMMAND}, and Othrys compacts this session once the pass finishes, or not at all if it fails. Its sweep starts at the last inscribe, so it covers everything since then.</othrys-wake>`
 

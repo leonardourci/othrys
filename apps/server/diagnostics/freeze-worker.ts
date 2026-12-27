@@ -12,6 +12,7 @@ const PAUSE_TIMEOUT_MS = 2000
 const MAX_STACKS = 2
 const MAX_FRAMES = 12
 const PATH_SEGMENTS = 3
+const US_PER_MS = 1000
 
 export interface FreezeWorkerData {
   beat: Int32Array
@@ -20,8 +21,11 @@ export interface FreezeWorkerData {
 
 type FreezeStacks = NonNullable<LogLine['stacks']>
 
+type FreezeUse = Required<Pick<LogLine, 'cpuMs' | 'systemMs' | 'pageIns' | 'preemptions'>>
+
 export type FreezeMessage = 'ready' | { error: unknown } | {
   blockedMs: number
+  used: FreezeUse
   stacks: FreezeStacks
 }
 
@@ -147,16 +151,36 @@ async function mainThreadStack({ expectedBeat }: { expectedBeat: number }) {
   }
 }
 
+function usedBetween({
+  before,
+  now,
+}: {
+  before: NodeJS.ResourceUsage
+  now: NodeJS.ResourceUsage
+}): FreezeUse {
+  const systemUs = now.systemCPUTime - before.systemCPUTime
+  const userUs = now.userCPUTime - before.userCPUTime
+
+  return {
+    cpuMs: Math.round((userUs + systemUs) / US_PER_MS),
+    systemMs: Math.round(systemUs / US_PER_MS),
+    pageIns: now.majorPageFault - before.majorPageFault,
+    preemptions: now.involuntaryContextSwitches - before.involuntaryContextSwitches,
+  }
+}
+
 let lastBeat = Atomics.load(
   beat,
   0,
 )
 let changedAt = performance.now()
+let usageAtChange = process.resourceUsage()
 let sampledAt = changedAt
 let stacks: FreezeStacks = []
 let sampling = false
 let frozen = false
 let recoveredAt: number | undefined
+let usageAtRecovery: NodeJS.ResourceUsage | undefined
 
 parentPort?.postMessage('ready' satisfies FreezeMessage)
 setInterval(
@@ -170,6 +194,7 @@ setInterval(
     if (sampling) {
       if (current !== lastBeat && recoveredAt === undefined) {
         recoveredAt = now
+        usageAtRecovery = process.resourceUsage()
       }
 
       return
@@ -181,6 +206,10 @@ setInterval(
       if (frozen) {
         parentPort?.postMessage({
           blockedMs: Math.round((recoveredAt ?? now) - changedAt),
+          used: usedBetween({
+            before: usageAtChange,
+            now: usageAtRecovery ?? process.resourceUsage(),
+          }),
           stacks,
         } satisfies FreezeMessage)
         stacks = []
@@ -189,7 +218,9 @@ setInterval(
       frozen = false
       lastBeat = current
       recoveredAt = undefined
+      usageAtRecovery = undefined
       changedAt = now
+      usageAtChange = process.resourceUsage()
       sampledAt = now
 
       return

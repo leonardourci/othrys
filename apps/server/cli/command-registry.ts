@@ -233,6 +233,9 @@ const COMMAND_REGISTRY = {
   clean: {
     scope: { reads: [''] },
   },
+  github: {
+    scope: { reads: [''] },
+  },
   voice: {
     repeatable: true,
     scope: {

@@ -152,6 +152,88 @@ test(
   },
 )
 
+test.each([
+  {
+    how: 'is covered by its saved position',
+    lines: 2,
+    saved: 2,
+    flushed: false,
+  },
+  {
+    how: 'holds a line behind its saved position',
+    lines: 2,
+    saved: 1,
+    flushed: true,
+  },
+  {
+    how: 'has no saved position',
+    lines: 1,
+    saved: 0,
+    flushed: true,
+  },
+  {
+    how: 'was cut off before its first byte',
+    lines: 0,
+    saved: 0,
+    flushed: true,
+  },
+])(
+  'opening a log that $how flushes its folder: $flushed',
+  async ({
+    lines,
+    saved,
+    flushed,
+  }) => {
+    const dir = folder()
+    const path = join(
+      dir,
+      'task.log',
+    )
+    writeFileSync(
+      path,
+      '',
+    )
+    const positions = [
+      {
+        n: 0,
+        bytes: 0,
+      },
+    ]
+
+    for (let line = 1; line <= lines; line++) {
+      positions.push(appendLog({
+        path,
+        after: positions.at(-1)!,
+        entries: [
+          message({
+            id: `line-${line}`,
+            text: 'Kept',
+          }),
+        ],
+      }))
+    }
+
+    const syncs = await recordSyncs()
+
+    try {
+      const read: string[] = []
+      expect(readLog({
+        path,
+        after: positions[saved],
+        accept: ({ entry }) => read.push(entry.id),
+      })).toEqual(positions.at(-1))
+      expect(read).toHaveLength(lines - saved)
+      expect(syncs.synced.has(statSync(dir).ino)).toBe(flushed)
+    } finally {
+      syncs.restore()
+      rmSync(
+        dir,
+        { recursive: true },
+      )
+    }
+  },
+)
+
 test(
   'retrying Titan creation syncs the home even when its titans directory already exists',
   async () => {

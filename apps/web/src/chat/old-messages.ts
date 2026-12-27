@@ -1,7 +1,7 @@
 import type { ThreadEntry, ThreadPage } from '#chat/transcripts-read.ts'
 
 export const ROWS_BEFORE_LETTING_GO = 100
-const KEPT_ROWS = 100
+export const KEPT_ROWS = 100
 const KEPT_SCREENS = 8
 const ROW_IN_USE = ':focus-within, :has(.comment-card, .disclosure[open], .trace[data-opened])'
 

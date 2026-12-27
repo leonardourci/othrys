@@ -27,7 +27,7 @@ import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { markdownText } from '#web-chat/markdown-text.ts'
 import { Highlight, SettingRow } from '#web-shared/ui/setting-row.tsx'
 import { relativeTime } from '#web-tasks/brief.ts'
-import { CardLinks } from '#web-tasks/card-links.tsx'
+import { CardLinks, LinkTitanContext } from '#web-tasks/card-links.tsx'
 import { CardSummary } from '#web-tasks/card-summary.tsx'
 import { CardContent } from '#web-tasks/card-shell.tsx'
 import { taskRollup } from '#web-tasks/project-view.ts'
@@ -141,7 +141,9 @@ function TaskPreview({
             heading={<h3 className="oracle-card-title"><Highlight text={card.title} terms={terms} /></h3>}
           />
           {said && <p className="oracle-card-said line-clamp-4 text-muted"><Highlight text={markdownText({ text: said.text })} terms={terms} /></p>}
-          <CardLinks links={card.links} expanded={false} />
+          <LinkTitanContext value={state.config?.id}>
+            <CardLinks links={card.links} expanded={false} />
+          </LinkTitanContext>
         </CardContent>
       </div>
       <Snippets hit={hit} now={now} />

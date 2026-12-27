@@ -65,7 +65,6 @@ export function downloadProgress({
 }
 
 export type Warm = {
-  lease: string
   status: VoiceStatus
   phase: VoicePhaseOnServer
 }
@@ -113,12 +112,7 @@ async function call({
   return response.json()
 }
 
-export const warmService = (): Promise<Warm> => call({
-  path: 'warm',
-  body: {},
-})
-
-export const renewLease = ({ lease }: { lease: string }) => call({
+export const warmService = ({ lease }: { lease: string }): Promise<Warm> => call({
   path: 'warm',
   body: { lease },
 })

@@ -2,7 +2,8 @@ import { log } from '#diagnostics/diagnostics.ts'
 import { replaceFile, privateDir } from '#store/storage.ts'
 import { dirname } from 'node:path'
 import { githubQuery } from './api.ts'
-import { REPO_LIST_LIMIT, repoStatePath, reviewState, validRepoState, type RepoState } from './repo-state-file.ts'
+import { REPO_LIST_LIMIT, readRepoState, repoStatePath, reviewState, validRepoState, type RepoState } from './repo-state-file.ts'
+import { REPO_STATE_POLL_MS } from './repo-state-refresh.ts'
 
 const QUERY = 'query($owner:String!,$repo:String!){repository(owner:$owner,name:$repo){'
   + `issues(first:${REPO_LIST_LIMIT},states:OPEN,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{number title author{login}}}`
@@ -115,4 +116,35 @@ export async function refreshRepoState({
       error,
     })
   }
+}
+
+export const isRecent = ({ state }: { state: RepoState }): boolean =>
+  Date.now() - Date.parse(state.fetchedAt) < REPO_STATE_POLL_MS
+
+export async function newestRepoState({
+  titanId,
+  repository,
+}: {
+  titanId: string
+  repository: string
+}): Promise<RepoState | undefined> {
+  const kept = readRepoState({
+    titanId,
+    repository,
+  })
+
+  if (kept && isRecent({ state: kept })) {
+    return kept
+  }
+
+  await refreshRepoState({
+    titanId,
+    repository,
+    closed: () => false,
+  })
+
+  return readRepoState({
+    titanId,
+    repository,
+  })
 }

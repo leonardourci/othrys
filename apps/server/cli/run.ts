@@ -100,7 +100,7 @@ is named <YYYY-MM-DD>-<HHMM>--<uuid>, or by the task id for older tasks, and a
 sub-task's folder is inside its parent's subtasks/.
 Add --json when a script reads an action receipt or the Titan.
 Workers report with task status <done|waiting|needs-you|blocked> "<text>" [--until <ISO time|minutes>],
-task note "<text>", task link <url> "<label>" and task reply "<text>", which append the line to
+task note "<text>", task link <url or document path> "<label>" and task reply "<text>", which append the line to
 their worker.log; appending it by hand is equivalent.
 Only Titan and the owner set a task's outcome.
 Hiding a task takes its card off the board and stops its worker. Unhiding returns

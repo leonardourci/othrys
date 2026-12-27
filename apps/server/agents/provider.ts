@@ -402,6 +402,7 @@ export interface TranscriptRecord {
 export type TranscriptSource = {
   path: string
   offset: number
+  nextLineStart?: number
   openFile?: {
     descriptor: number
     stat: Stats

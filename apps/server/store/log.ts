@@ -296,7 +296,10 @@ export function* readLogSteps({
       })
     }
 
-    if (!readOnly) {
+    // KEEP: a position is saved only after its log and folder reached the disk. An empty log may be one whose creation was cut off.
+    const confirmed = after.bytes > 0 && size === after.bytes
+
+    if (!readOnly && !confirmed) {
       syncDirectory({ dir: dirname(path) })
     }
 

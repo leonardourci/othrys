@@ -1,6 +1,6 @@
 // Runs for: apps/desktop, apps/mobile, apps/web/src/shell, scripts/desktop
 import type {} from '#web-shell/native-surface-state.ts'
-import { afterAll, beforeAll, expect, test } from 'vitest'
+import { afterAll, beforeAll, expect, onTestFinished, test } from 'vitest'
 import { existsSync } from 'node:fs'
 import type { Page } from 'playwright-core'
 import { join, relative, sep } from 'node:path'
@@ -146,6 +146,93 @@ test(
     expect(new URL(page.url()).searchParams.has('offline')).toBe(true)
     await address.fill('https://example.com/')
     expect(await page.getByRole('alert').count()).toBe(0)
+  },
+)
+
+test.each([
+  {
+    problem: 'name',
+    says: 'This device does not know studio.example.ts.net. Open Tailscale on this device and connect it.',
+  },
+  {
+    problem: 'silent',
+    says: 'studio.example.ts.net does not answer. That computer may be asleep or switched off, or Tailscale is not connected there.',
+  },
+  {
+    problem: 'stopped',
+    says: 'studio.example.ts.net answers, but Othrys is not running there. Start Othrys on that computer.',
+  },
+  {
+    problem: 'refused',
+    says: 'Othrys does not allow the name studio.example.ts.net. Open Settings › Access in Othrys on that computer.',
+  },
+  {
+    problem: 'certificate',
+    says: 'studio.example.ts.net has no valid certificate. Check the address.',
+  },
+  {
+    problem: 'silent',
+    server: 'http://192.168.1.20:4747/',
+    says: '192.168.1.20 does not answer. That computer may be asleep or switched off.',
+  },
+  {
+    problem: 'name',
+    offline: true,
+    says: 'This device has no connection. Check Wi-Fi or mobile data, then try again.',
+  },
+])(
+  'a failed connection says what is wrong instead of a list of guesses ($problem, device offline: $offline)',
+  async ({
+    problem,
+    server = 'https://studio.example.ts.net/',
+    offline = false,
+    says,
+  }) => {
+    const page = await openTitan({
+      port,
+      titanId: 'unused',
+      engine: 'chromium',
+    })
+    onTestFinished(() => page.close())
+
+    if (offline) {
+      await page.addInitScript(() => Object.defineProperty(
+        navigator,
+        'onLine',
+        { get: () => false },
+      ))
+    }
+
+    const parameters = new URLSearchParams({
+      offline: '1',
+      problem,
+      server,
+    })
+    await page.goto(`http://127.0.0.1:${port}/?${parameters}`)
+    await page.getByText(
+      says,
+      { exact: true },
+    ).waitFor()
+    expect(await page.getByText('More details').count()).toBe(0)
+    expect(await page.getByRole(
+      'textbox',
+      { name: 'Server address' },
+    ).inputValue()).toBe(server)
+  },
+)
+
+test(
+  'a failure of another kind keeps the general advice, which names Settings › Access',
+  async () => {
+    const page = await openTitan({
+      port,
+      titanId: 'unused',
+      engine: 'chromium',
+    })
+    onTestFinished(() => page.close())
+    await page.goto(`http://127.0.0.1:${port}/?offline=1&problem=other&server=https%3A%2F%2Fstudio.example.ts.net%2F`)
+    await page.getByText(/^Can't reach Othrys\. Open Settings › Access in Othrys on your computer/).waitFor()
+    expect(await page.getByText('More details').count()).toBe(1)
   },
 )
 
