@@ -6,6 +6,7 @@ import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { askHost } from '#app/server-state.ts'
 import { loadTitan } from '#store/store.ts'
 import { transcriptPath } from '#agents/claude.ts'
+import type { ThreadPage } from '#chat/transcripts-read.ts'
 import { editSettings, limitAccounts, savedSettings } from '../setup/settings-file.ts'
 import { startOthrys, until, type AgentSession, type Othrys, type Titan } from '../setup/othrys.ts'
 import { memoryFilePath } from '../setup/memory-path.ts'
@@ -524,19 +525,13 @@ test.each([
       const { thread } = await page.send({
         name: 'thread',
         args: [role === 'Titan' ? '$titan' : 'pi-compact'],
-      }) as {
-        thread: {
-          entries: {
-            role: string
-            text: string
-          }[]
-        }
-      }
+      }) as { thread: ThreadPage }
+      const entries = thread.conversation ? thread.conversation.entries : thread.entries
 
       return {
         compactions: card().compaction?.operations.filter(operation => operation.trigger === 'auto')
           .map(operation => operation.state),
-        replies: thread.entries.filter(entry => entry.role === 'assistant').map(entry => entry.text),
+        replies: entries.filter(entry => entry.role === 'assistant').map(entry => entry.text),
       }
     }
 
