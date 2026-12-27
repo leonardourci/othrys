@@ -192,6 +192,59 @@ test(
   },
 )
 
+test(
+  'owner messages whose keys look automatic still join a running turn and can fill the Titan',
+  async () => {
+    const titan = await othrys.titan()
+    const long = othrys.claude.plan({
+      titan: titan.id,
+      text: 'Start a long turn',
+      hold: true,
+    })
+    const session = await titan.chat({ text: 'Start a long turn' })
+    await titan.owner({
+      args: [
+        'send',
+        '--text',
+        'Join despite the automatic-looking key',
+        '--idempotency-key',
+        'inscribe:auto:owner-join',
+      ],
+    })
+    await until({
+      what: 'the owner message to join while the turn is still held',
+      check: () => session.received.some(text => text.includes('Join despite the automatic-looking key')),
+    })
+    long.release()
+    await idle({ titan })
+    expect(passes({ titan })).toHaveLength(0)
+    const held = holdPass({ titan })
+    compactNext({ titan })
+    othrys.claude.plan({
+      titan: titan.id,
+      text: 'Fill despite the automatic-looking key',
+      window: Math.floor(othrys.claude.context.used / 0.86),
+    })
+    await titan.owner({
+      args: [
+        'send',
+        '--text',
+        'Fill despite the automatic-looking key',
+        '--idempotency-key',
+        'inscribe:auto:owner-fill',
+      ],
+    })
+    await awaitPass({
+      titan,
+      session,
+    })
+    await finish({ titan })
+    held.release()
+    await done({ titan })
+    expect(passes({ titan })).toHaveLength(1)
+  },
+)
+
 test.each([
   { ending: 'fail' },
   { ending: 'unfinished' },

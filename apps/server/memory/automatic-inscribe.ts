@@ -270,7 +270,7 @@ export function createAutomaticInscribe({
       const session = sessionId({ agent })
       const entry = live.get(session)
 
-      if (!entry?.session) {
+      if (!entry) {
         const filling = checkpoint?.session === session ? checkpoint.filling : undefined
         const ownerFirst = ownerInputWaiting({ state }) || queuedTitan.size > 0
 
@@ -307,24 +307,11 @@ export function createAutomaticInscribe({
         return
       }
 
-      if (entry.caughtUp) {
+      if (!entry.session || entry.caughtUp) {
         return
       }
 
-      if (closing()) {
-        return
-      }
-
-      state = loadTitan({ titanId }).state
-      const currentAgent = state.cards[TITAN_CARD]?.agent
-
-      const sameSession = currentAgent && sessionId({ agent: currentAgent }) === session
-
-      if (!sameSession || live.get(session) !== entry) {
-        return
-      }
-
-      const operations = state.cards[TITAN_CARD]?.compaction?.operations ?? []
+      const operations = card.compaction?.operations ?? []
       const latest = operations.findLast(operation => operation.session === session && operation.state === 'done')
 
       if (checkpoint?.session !== session) {
@@ -361,8 +348,13 @@ export function createAutomaticInscribe({
       }
 
       if (outcome) {
-        checkpoint.normalTurn = outcome.inputIds.some(id => !automaticInscribeInput({ id })
-          && !id.startsWith(`operation:manual:${AUTOMATIC_INSCRIBE_PREFIX}`))
+        const messages = state.titanMessages ?? []
+        checkpoint.normalTurn = outcome.inputIds.some(id => {
+          const automatic = automaticInscribeInput({ id })
+            || id.startsWith(`operation:manual:${AUTOMATIC_INSCRIBE_PREFIX}`)
+
+          return !automatic || messages.some(message => message.id === id && ownerActor({ actor: message.actor }))
+        })
       }
 
       const fullness = reportedFullness({ reading: checkpoint.reading })

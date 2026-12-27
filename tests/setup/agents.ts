@@ -83,7 +83,6 @@ interface TurnPlan {
   compacting?: boolean
   // Compacts to this many tokens: Claude (with compacting) then ends the turn as /compact does once released or stopped; Codex compacts just before the turn ends.
   compactTo?: number
-  // The agent reports this context window from this turn on.
   window?: number
   background?: string[]
   folds?: boolean
