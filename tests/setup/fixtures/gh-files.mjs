@@ -198,6 +198,17 @@ export function fileAnswer({
     return { value: head ? open.filter(pull => pull.head.ref === head) : open }
   }
 
+  const same = JSON.stringify(branches[sent.head]) === JSON.stringify(branches[sent.base])
+
+  if (same || open.some(pull => pull.head.ref === sent.head)) {
+    return {
+      error: failure({
+        status: 422,
+        message: 'Validation Failed',
+      }),
+    }
+  }
+
   const taken = readdirSync(folder).map(file => Number.parseInt(
     file,
     10,

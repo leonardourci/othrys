@@ -1,11 +1,12 @@
 // Runs for: apps/server/connection/commands/deslop-configuration.ts, apps/server/deslop, apps/server/github/file-change.ts, apps/web/src/deslop, apps/web/src/poleis, apps/web/src/settings/json-changes.ts, apps/web/src/settings/json-field.tsx
+import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { Locator, Page } from 'playwright-core'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { nextFrames, openTitan } from '../setup/browser/page.ts'
-import { configuredProject, installDeslop } from '../setup/deslop-project.ts'
+import { configurationText, configuredProject, installDeslop } from '../setup/deslop-project.ts'
 import { fakeGithubTools } from '../setup/github.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 
@@ -115,19 +116,32 @@ test(
     const grip = button({ name: /^Move code$/ })
     await grip.focus()
 
-    for (const key of [
-      'Space',
-      'ArrowUp',
-      'Space',
-    ]) {
-      await page.keyboard.press(key)
-      // KEEP: dnd-kit starts listening for the next key a moment after it took this one.
-      await nextFrames({
-        page,
-        count: SETTLING_FRAMES,
-      })
+    const press = async ({ keys }: { keys: string[] }) => {
+      for (const key of keys) {
+        await page.keyboard.press(key)
+        // KEEP: dnd-kit starts listening for the next key a moment after it took this one.
+        await nextFrames({
+          page,
+          count: SETTLING_FRAMES,
+        })
+      }
     }
 
+    await press({
+      keys: [
+        'Space',
+        'ArrowUp',
+        'Escape',
+      ],
+    })
+    expect(await nameOfFirst()).toBe('docs')
+    await press({
+      keys: [
+        'Space',
+        'ArrowUp',
+        'Space',
+      ],
+    })
     expect(await nameOfFirst()).toBe('code')
     expect(await grip.evaluate(element => element === document.activeElement)).toBe(true)
 
@@ -194,6 +208,141 @@ test(
 )
 
 test(
+  'what was typed stays when the window closes and the file changes meanwhile, and Discard takes it back for good',
+  async () => {
+    const titan = await othrys.titan()
+    const { project: name } = await configuredProject({
+      titan,
+      github,
+      name: 'kept',
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    onTestFinished(() => page.close())
+    const project = await openProject({
+      page,
+      name,
+    })
+    const limit = project.getByRole(
+      'textbox',
+      { name: 'GitHub checks time limit' },
+    )
+    await fill({
+      field: limit,
+      value: '70',
+    })
+    await project.getByText('1 change, not saved yet').waitFor()
+    await page.keyboard.press('Escape')
+    await project.waitFor({ state: 'hidden' })
+
+    const elsewhere = await titan.page()
+    const text = configurationText({ agentTimeoutMinutes: 30 })
+    const before = createHash('sha256').update(configurationText())
+      .digest('hex')
+    expect(await elsewhere.send({
+      name: 'deslop-configuration',
+      args: [
+        'propose',
+        name,
+        text,
+        before,
+      ],
+    })).toMatchObject({ type: 'receipt' })
+    await page.getByRole(
+      'button',
+      { name: `Open ${name}` },
+    ).click()
+    await project.getByText('The file changed meanwhile. Yours stays').waitFor()
+    expect(await limit.inputValue()).toBe('70')
+
+    await project.getByRole(
+      'radio',
+      { name: 'JSON' },
+    ).click()
+    const json = project.getByRole(
+      'textbox',
+      { name: `${name} configuration text` },
+    )
+    expect(await json.inputValue()).toContain('"ciTimeoutMinutes": 70')
+    await json.press('End')
+    await json.pressSequentially(' ')
+    await project.getByRole(
+      'button',
+      { name: 'Discard' },
+    ).click()
+    expect(await json.inputValue()).toBe(text)
+    await json.press('End')
+    await json.pressSequentially(' ')
+    expect(await json.inputValue()).not.toContain('"ciTimeoutMinutes"')
+  },
+)
+
+test(
+  'a renamed command is renamed in its kinds, and an instruction that was added and removed leaves the kind as it was',
+  async () => {
+    const titan = await othrys.titan()
+    const { project: name } = await configuredProject({
+      titan,
+      github,
+      name: 'commands',
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    onTestFinished(() => page.close())
+    const project = await openProject({
+      page,
+      name,
+    })
+    await project.getByRole(
+      'button',
+      { name: /^docs/ },
+    ).click()
+    await project.getByRole(
+      'button',
+      { name: 'Add to Instructions of docs' },
+    ).click()
+    await page.getByRole(
+      'option',
+      { name: 'review-code' },
+    ).click()
+    await project.getByText('1 change, not saved yet').waitFor()
+    await project.getByRole(
+      'button',
+      { name: 'Remove review-code' },
+    ).click()
+    await project.getByText('not saved yet').waitFor({ state: 'hidden' })
+
+    await fill({
+      field: project.getByRole(
+        'textbox',
+        { name: 'Name of tests' },
+      ),
+      value: 'unit',
+    })
+    await project.getByRole(
+      'radio',
+      { name: 'JSON' },
+    ).click()
+    const shown = JSON.parse(await project.getByRole(
+      'textbox',
+      { name: `${name} configuration text` },
+    ).inputValue()) as {
+      commands: Record<string, string>
+      kinds: { commands: string[] }[]
+    }
+    expect(shown.commands).toEqual({ unit: 'npm test' })
+    expect(shown.kinds.map(({ commands }) => commands)).toEqual([
+      [],
+      ['unit'],
+    ])
+  },
+)
+
+test(
   'on a phone a person adds a reviewer and its model, and an old deslop is said to be too old to change its configuration',
   async () => {
     const titan = await othrys.titan()
@@ -233,13 +382,21 @@ test(
       'option',
       { name: 'codex' },
     ).click()
-    await fill({
-      field: own.getByRole(
-        'textbox',
-        { name: 'Model of codex' },
-      ),
-      value: 'gpt-6.1-terra',
-    })
+    const model = own.getByRole(
+      'textbox',
+      { name: 'Model of codex' },
+    )
+    const effort = own.getByRole(
+      'textbox',
+      { name: 'Effort of codex' },
+    )
+    await model.fill('gpt-6.1-terra')
+    await model.press('Tab')
+    await page.keyboard.type('high')
+    expect(await effort.inputValue()).toBe('high')
+    await effort.blur()
+    const box = await effort.boundingBox()
+    expect(box!.x + box!.width).toBeLessThan(PHONE.viewport.width)
     const saved = () => readFileSync(
       join(
         homedir(),
@@ -250,11 +407,24 @@ test(
     )
     await until({
       what: 'the reviewer and its model on disk',
-      check: () => saved().includes('gpt-6.1-terra'),
+      check: () => saved().includes('"effort": "high"'),
     })
     expect(JSON.parse(saved())).toEqual({
       reviewer: 'codex',
-      reviewerModels: { codex: { model: 'gpt-6.1-terra' } },
+      reviewerModels: {
+        codex: {
+          model: 'gpt-6.1-terra',
+          effort: 'high',
+        },
+      },
+    })
+    await own.getByRole(
+      'button',
+      { name: 'Remove codex' },
+    ).click()
+    await until({
+      what: 'the reviewer to be gone from the file',
+      check: () => !('reviewer' in JSON.parse(saved())),
     })
 
     const older = await openProject({

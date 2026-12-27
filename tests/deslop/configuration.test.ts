@@ -3,13 +3,14 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { beforeAll, expect, test } from 'vitest'
+import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import type { ConfigurationCheck, DeslopConfiguration, WaitingConfiguration } from '#deslop/model.ts'
 import { loadTitan } from '#store/store.ts'
 import { configurationText, configuredProject, installDeslop } from '../setup/deslop-project.ts'
 import { writeRecord } from '../setup/fixtures/write-record.ts'
 import { fakeGithubTools } from '../setup/github.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
+import { editSettings } from '../setup/settings-file.ts'
 
 const github = join(
   process.env.TMPDIR!,
@@ -280,6 +281,7 @@ test(
       check: () => green().length > 0,
     })
     await refresh()
+    await titan.chat({ text: 'Is there anything else?' })
     expect(green()).toHaveLength(1)
   },
 )
@@ -313,6 +315,10 @@ test(
           'titles: deslop “Commands” changed',
         ],
         [
+          { tryNotes: 'Open the shop and put two things into the cart.' },
+          'titles: deslop “Trial instructions” changed',
+        ],
+        [
           { ciTimeoutMinutes: 60 },
           'titles: no deslop setting changed',
         ],
@@ -332,8 +338,8 @@ test(
       close({ number: waiting!.number })
     }
 
-    expect(numbers.size).toBe(4)
-    expect(cards()).toHaveLength(4)
+    expect(numbers.size).toBe(5)
+    expect(cards()).toHaveLength(5)
   },
 )
 
@@ -366,17 +372,40 @@ test(
       folder,
       'files.json',
     )
-    writeRecord({
+    const githubHas = ({ ...main }: Record<string, string>) => writeRecord({
       file: files,
-      content: JSON.stringify({ main: { 'deslop.config.json': configurationText({ ciTimeoutMinutes: 45 }) } }),
+      content: JSON.stringify({ main }),
     })
-    expect(await propose({
+    const slower = {
       text: configurationText({ ciTimeoutMinutes: 90 }),
       before: shown,
-    })).toMatchObject({
-      type: 'error',
-      code: 'CONFLICT',
-    })
+    }
+
+    for (const [
+      main,
+      reason,
+    ] of [
+        [
+          { 'deslop.config.json': configurationText({ ciTimeoutMinutes: 45 }) },
+          'is not the one in this project’s folder',
+        ],
+        [
+          { 'deslop.config.json': slower.text },
+          'GitHub already has deslop.config.json like this',
+        ],
+        [
+          { 'README.md': 'shop' },
+          'is not on the branch main of o/refused yet',
+        ],
+      ] as const) {
+      githubHas(main)
+      expect(await propose(slower)).toMatchObject({
+        type: 'error',
+        code: 'CONFLICT',
+        error: expect.stringContaining(reason),
+      })
+    }
+
     expect(Object.keys(branches())).toEqual(['main'])
     expect(pullRequests()).toEqual([])
     expect(cards()).toEqual([])
@@ -466,5 +495,102 @@ test(
       ],
     })
     expect(jsonFile({ path: onThisComputer })).toMatchObject({ ciTimeoutMinutes: 90 })
+  },
+)
+
+test(
+  'without GitHub the configuration still shows and the reviewer is saved, and the page hears that a waiting change is unknown',
+  async () => {
+    const titan = await othrys.titan()
+    const {
+      ask,
+      read,
+    } = await projectOnPage({
+      titan,
+      name: 'offline',
+    })
+    const person = (await read()).files.find(({ scope }) => scope === 'person')
+    vi.stubEnv(
+      'OTHRYS_GH',
+      join(
+        github,
+        'no-such-program',
+      ),
+    )
+    onTestFinished(() => {
+      vi.unstubAllEnvs()
+    })
+    const configuration = await read()
+    expect(configuration.waitingUnknown).toBe(true)
+    expect(configuration.files.find(({ active }) => active)?.text).toBe(configurationText())
+    expect(await ask({
+      action: 'write',
+      values: [
+        'person',
+        JSON.stringify({ reviewer: 'pi' }),
+        person?.sha256 ?? 'none',
+      ],
+    })).toMatchObject({
+      type: 'receipt',
+      configuration: { effective: { reviewer: 'pi' } },
+    })
+  },
+)
+
+test(
+  'the change goes to the repository of the project’s folder, and nothing is opened when no Titan could merge it',
+  async () => {
+    const titan = await othrys.titan()
+    const {
+      project,
+      propose,
+      shownHash,
+      branches,
+      pullRequests,
+    } = await projectOnPage({
+      titan,
+      name: 'second',
+    })
+    const change = {
+      text: configurationText({ ciTimeoutMinutes: 90 }),
+      before: await shownHash(),
+    }
+    const edit = ({
+      github: repositories,
+      titans,
+    }: {
+      github: string[]
+      titans: string[]
+    }) => editSettings({
+      change: ({ document }) => {
+        Object.assign(
+          document.projects[project]!,
+          {
+            github: repositories,
+            titans,
+          },
+        )
+      },
+    })
+    edit({
+      github: ['o/second'],
+      titans: [],
+    })
+    expect(await propose(change)).toMatchObject({
+      type: 'error',
+      error: expect.stringContaining('no Titan that could merge the change'),
+    })
+    expect(Object.keys(branches())).toEqual(['main'])
+
+    edit({
+      github: [
+        'o/first',
+        'o/second',
+      ],
+      titans: [titan.id],
+    })
+    const { waiting } = await propose(change)
+    expect(waiting?.url).toBe('https://github.com/o/second/pull/901')
+    expect(pullRequests()).toEqual(['901.json'])
   },
 )

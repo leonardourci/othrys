@@ -2994,3 +2994,64 @@ test(
     expect(status?.pendingWorkflows).toEqual([])
   },
 )
+
+test(
+  'Titan hears once of a pull request that GitHub ran no checks on, when its card never had a worker',
+  async () => {
+    const {
+      titan,
+      main,
+    } = await watchedTitan()
+    writeFileSync(
+      join(
+        github,
+        'o',
+        'shop',
+        '971.json',
+      ),
+      JSON.stringify({
+        state: 'open',
+        title: 'No checks here',
+      }),
+    )
+    const { card } = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Only waits to be merged',
+      ],
+    })
+    const url = 'https://github.com/o/shop/pull/971'
+    await titan.owner({
+      args: [
+        'link',
+        card.id,
+        '--url',
+        url,
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'refresh-links',
+        card.id,
+      ],
+    })
+    const heard = () => mentions({
+      received: main.received,
+      text: `${url} is open and GitHub ran no checks on it`,
+    })
+    await observeStallChecks({ titan })
+    expect(heard()).toBe(0)
+
+    stallClockOffsetMs = 11 * MINUTE
+    await until({
+      what: 'Titan to hear of the pull request without checks',
+      check: () => heard() > 0,
+    })
+    await observeStallChecks({ titan })
+    expect(heard()).toBe(1)
+  },
+)
