@@ -176,7 +176,7 @@ export function createHost({
   query?: QueryFn
   spawnCodex?: SpawnCodex
   spawnPi?: SpawnPi
-  runner?: Pick<RunnerConnection, 'open' | 'claim' | 'takeOver'>
+  runner?(): Pick<RunnerConnection, 'open' | 'claim' | 'takeOver' | 'left'> | undefined
   presence?({ session }: { session: AgentSession }): Presence | Promise<Presence>
   changed(): void
   streamed?({
@@ -311,7 +311,7 @@ export function createHost({
   })
 
   let closed = false
-  const closing = () => closed || idleRestart !== undefined
+  const closing = () => closed || idleRestart !== undefined || runner?.()?.left() === true
   const queuedTitan = new Set<string>()
 
   const write = async <T>({ fn }: { fn: ({ writer }: { writer: Writer }) => T }): Promise<T> => {
@@ -819,8 +819,10 @@ export function createHost({
         ])
 
         const open = async () => {
-          if (held && runner) {
-            return runner.takeOver({
+          const inRunner = runner?.()
+
+          if (held && inRunner) {
+            return inRunner.takeOver({
               held,
               main,
               signal,
@@ -828,7 +830,7 @@ export function createHost({
             })
           }
 
-          const { open } = runner ?? inServer
+          const { open } = inRunner ?? inServer
 
           return await open({
             provider: known,
@@ -1566,6 +1568,7 @@ export function createHost({
     titanId,
     live,
     host: () => host,
+    closing,
   })
 
   let wasHidden = titanHidden({ titanId })

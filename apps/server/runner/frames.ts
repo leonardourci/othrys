@@ -15,7 +15,6 @@ export type Hello = {
 export type HeldSummary = OpenedSession & {
   session: string
   provider: ProviderId
-  openedAt: string
   given: string[]
   processes: {
     process: string

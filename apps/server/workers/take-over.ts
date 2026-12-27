@@ -6,7 +6,6 @@ import { mayRun } from '#pauses/gate.ts'
 import type { RunnerConnection } from '#runner/connection.ts'
 import type { HeldSummary } from '#runner/frames.ts'
 import type { TitanState } from '#store/model.ts'
-import type { TitanMessage } from '#titan/model.ts'
 import { loadTitan } from '#store/store.ts'
 import type { Card } from '#tasks/model.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
@@ -30,7 +29,7 @@ export function createTakeOver({
 }: {
   titanId: string
   live: Map<string, Live>
-  runner?: Pick<RunnerConnection, 'claim'>
+  runner?(): Pick<RunnerConnection, 'claim'> | undefined
   open({
     card,
     held,
@@ -73,7 +72,7 @@ export function createTakeOver({
   }
 
   const take = ({ card }: { card: HostedCard }): Live | undefined => {
-    const held = runner?.claim({
+    const held = runner?.()?.claim({
       provider: card.agent.provider,
       id: card.agent.sessionId,
     })
@@ -116,13 +115,14 @@ export function createTakeOver({
     const held = taken.get(session)
     const entry = live.get(session)
 
-    if (!held || !entry) {
+    if (!held) {
       return undefined
     }
 
-    return held.given.includes(input)
-      || untakenInputs({ entry }).includes(input)
-      || entry.pendingDirect.has(input)
+    const onItsWay = entry !== undefined
+      && (untakenInputs({ entry }).includes(input) || entry.pendingDirect.has(input))
+
+    return onItsWay || held.given.includes(input)
   }
 
   return {
@@ -164,20 +164,5 @@ export function createTakeOver({
         && !entry.pendingDirect.size && nativeIdle({ work: entry.session.snapshot().work })
     },
     has,
-    // KEEP: The log does not say which session a message went to. Titan has one session at a time, so only what was saved after the runner opened this one was on its way to it.
-    missed: ({
-      session,
-      message,
-    }: {
-      session: string
-      message: Pick<TitanMessage, 'id' | 'at'>
-    }): boolean => {
-      const openedAt = taken.get(session)?.openedAt
-
-      return openedAt !== undefined && message.at > openedAt && has({
-        session,
-        input: message.id,
-      }) === false
-    },
   }
 }

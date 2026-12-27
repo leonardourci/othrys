@@ -47,6 +47,8 @@ export interface TitanMessage {
   at: string
   actor: string
   titan: string
+  // KEEP: Versions before 2026-12-27 left this out, so their messages without a receipt may have arrived.
+  awaitsReceipt?: true
   // When Titan's harness confirmed it took the message.
   received?: string
   // Since when. Versions before 2026-12-24 saved true on every message without a receipt, so true proves nothing.
