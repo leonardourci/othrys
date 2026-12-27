@@ -1,6 +1,6 @@
 # Tests
 
-The suite runs on [Vitest](https://vitest.dev). Most of it drives a real Othrys server the way its users do: the owner and the agents through the built `othrys`, the page through its resumed WebSocket. The browser checks open the real page in Chrome or in Playwright's Chromium, Firefox and WebKit. Touch emulation covers pointer events and media queries. It does not show the native iOS selection menu or handles.
+The suite runs on [Vitest](https://vitest.dev). Most of it drives a real Othrys server the way its users do: the owner and the agents through the built `othrys`, the page through its resumed WebSocket. The browser checks open the real page in Chrome or in Playwright's Chromium and WebKit. Touch emulation covers pointer events and media queries. It does not show the native iOS selection menu or handles.
 
 ```text
 tests/
@@ -12,7 +12,7 @@ tests/
 
 ## Running
 
-The targeted browser checks require an installed Chrome and Playwright's Chromium, Firefox and WebKit (`pnpm exec playwright-core install chromium firefox webkit`); they launch their own headless session with a scratch profile and never attach to an existing browser. They use the pinned `playwright-core` development dependency.
+The targeted browser checks require an installed Chrome and Playwright's Chromium and WebKit (`pnpm exec playwright-core install chromium webkit`); they launch their own headless session with a scratch profile and never attach to an existing browser. They use the pinned `playwright-core` development dependency.
 
 Run:
 

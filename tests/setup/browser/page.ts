@@ -1,4 +1,4 @@
-import { chromium, webkit, firefox, type Browser, type BrowserContext, type Page } from 'playwright-core'
+import { chromium, webkit, type Browser, type BrowserContext, type Page } from 'playwright-core'
 import { afterAll, afterEach } from 'vitest'
 
 const NO_KEYCHAIN_PROMPT = [
@@ -15,23 +15,15 @@ const VIEWPORT = {
   height: 900,
 }
 
-type Engine = 'chrome' | 'chromium' | 'webkit' | 'firefox'
+type Engine = 'chrome' | 'chromium' | 'webkit'
 
-const launch = ({ engine }: { engine: Engine }) => {
-  if (engine === 'webkit') {
-    return webkit.launch({ headless: true })
-  }
-
-  if (engine === 'firefox') {
-    return firefox.launch({ headless: true })
-  }
-
-  return chromium.launch({
+const launch = ({ engine }: { engine: Engine }) => engine === 'webkit'
+  ? webkit.launch({ headless: true })
+  : chromium.launch({
     channel: engine === 'chrome' ? 'chrome' : undefined,
     headless: true,
     args: CHROME_FLAGS,
   })
-}
 
 const browsers = new Map<Engine, Promise<Browser>>()
 const contexts = new Set<BrowserContext>()
