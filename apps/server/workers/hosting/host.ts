@@ -33,7 +33,7 @@ import { claudeProvider, type QueryFn } from '#agents/claude.ts'
 import { codexProvider, type SpawnCodex } from '#agents/codex.ts'
 import { commandAgentOf, commandProvider } from '#agents/command-provider.ts'
 import { piProvider, type SpawnPi } from '#agents/pi.ts'
-import type { AgentProcess, Provider } from '#agents/provider.ts'
+import { providerAsksOthrys, type AgentProcess, type Provider } from '#agents/provider.ts'
 import type { RunnerConnection } from '#runner/connection.ts'
 import type { HeldSummary } from '#runner/frames.ts'
 import { localRunner } from '#runner/local.ts'
@@ -72,6 +72,8 @@ import { createHostRecovery } from './host-recovery.ts'
 import { createLiveSessions, type LiveSessionScope } from '#workers/live-sessions.ts'
 import { abortTitanTasks, registerTaskHost, taskChildren, taskToolCleanup, taskUsages, trackedTaskTools, type TaskSessionOwner, type ToolApplication } from '#workers/task-runtime.ts'
 import { createCardInputs } from '#workers/card-input.ts'
+import { stoppedOnRequest } from '#workers/activity.ts'
+import { isStarting, stopStart } from '#workers/running-starts.ts'
 import { createLiveSettings } from '#agents/live-settings.ts'
 import { createTitanTurns } from '#titan/turns.ts'
 import { heldByCompaction, untakenByTitan } from '#messages/received.ts'
@@ -173,7 +175,7 @@ export function createHost({
   query?: QueryFn
   spawnCodex?: SpawnCodex
   spawnPi?: SpawnPi
-  runner?: Pick<RunnerConnection, 'open' | 'claim' | 'takeOver'>
+  runner?: Pick<RunnerConnection, 'open' | 'claim' | 'takeOver' | 'left'>
   presence?({ session }: { session: AgentSession }): Presence | Promise<Presence>
   changed(): void
   streamed?({
@@ -308,7 +310,7 @@ export function createHost({
   })
 
   let closed = false
-  const closing = () => closed || idleRestart !== undefined
+  const closing = () => closed || idleRestart !== undefined || runner?.left() === true
   const queuedTitan = new Set<string>()
 
   const write = async <T>({ fn }: { fn: ({ writer }: { writer: Writer }) => T }): Promise<T> => {
@@ -562,6 +564,38 @@ export function createHost({
     return card as Card & { agent: AgentRef }
   }
 
+  const showInterrupted = ({
+    writer,
+    task,
+    note,
+  }: {
+    writer: Writer
+    task: Card
+    note: string
+  }) => {
+    const attention: Attention[] = [
+      {
+        kind: 'interrupted',
+        key: INTERRUPTED,
+        blocking: true,
+        text: note,
+      },
+      ...task.attention.filter(a => a.key !== INTERRUPTED),
+    ]
+    applyDecision({
+      writer,
+      decision: decidePush({
+        state: writer.state,
+        key: task.key,
+        input: { attention },
+        meta: {
+          at: at(),
+          actor: 'othrys',
+        },
+      }),
+    })
+  }
+
   const interrupt = ({
     writer,
     agent,
@@ -594,26 +628,10 @@ export function createHost({
     }
 
     if (task && !resuming) {
-      const attention: Attention[] = [
-        {
-          kind: 'interrupted',
-          key: INTERRUPTED,
-          blocking: true,
-          text: note,
-        },
-        ...task.attention.filter(a => a.key !== INTERRUPTED),
-      ]
-      applyDecision({
+      showInterrupted({
         writer,
-        decision: decidePush({
-          state: writer.state,
-          key: task.key,
-          input: { attention },
-          meta: {
-            at: at(),
-            actor: 'othrys',
-          },
-        }),
+        task,
+        note,
       })
     }
   }
@@ -721,6 +739,7 @@ export function createHost({
       open: async options => {
         if (chosen.oneProcess && options.agent && !held) {
           await processEnds.earlierEnded({ session: sessionId({ agent: options.agent }) })
+          options.signal.throwIfAborted()
         }
 
         const current = loadTitan({ titanId }).state
@@ -742,6 +761,14 @@ export function createHost({
             'exit',
             () => resolve(),
           ))
+
+          if (chosen.oneProcess && options.agent) {
+            processEnds.remember({
+              session: sessionId({ agent: options.agent }),
+              ended,
+            })
+          }
+
           watchAgent({
             child,
             ids,
@@ -781,7 +808,10 @@ export function createHost({
         const inheritsTools = options.capabilities === undefined
         const toolsRevision = inheritsTools ? toolOwner?.toolsRevision : undefined
         const capabilities = options.capabilities ?? toolOwner?.tools ?? []
-        const main = chosen.asksOthrys ? options.main : undefined
+        const main = providerAsksOthrys({
+          provider: chosen,
+          env: options.env,
+        }) ? options.main : undefined
         const signal = AbortSignal.any([
           options.signal,
           untracked.signal,
@@ -1379,29 +1409,33 @@ export function createHost({
   }: {
     ref: string
     actor?: string
-  }) => {
+  }): Promise<{ stopped: string }> => {
     const card = findCard({
       state: loadTitan({ titanId }).state,
       ref,
     })
 
-    if (card.agent?.host !== 'othrys') {
+    const starts = isStarting({ task: card.id })
+    const queued = card.replies
+      ?.filter(reply => waitingCardInput({ reply }) && !reply.worker?.afterTurn) ?? []
+
+    if (!starts && !queued.length && card.agent?.host !== 'othrys') {
       throw new TitanError({
         code: 'NO_ROUTE',
         message: 'Othrys does not run this task’s agent',
       })
     }
 
-    const entry = live.get(sessionId({ agent: card.agent }))
+    const session = card.agent && sessionId({ agent: card.agent })
+    const entry = session ? live.get(session) : undefined
     const handed = new Set([...entry?.delivered.values() ?? []].flat())
     const unread = unreadOwnerSteering({ card }).map(message => message.id)
       .filter(id => !handed.has(id))
-    const running = turnRunning({ entry })
+    const opens = entry?.opening !== undefined && entry.activity === 'working'
+    const running = opens || turnRunning({ entry })
+    const who = actor === TITAN_ACTOR ? 'Titan' : 'The owner'
 
-    const queued = card.replies
-      ?.filter(reply => waitingCardInput({ reply }) && !reply.worker?.afterTurn) ?? []
-
-    if (!running && !unread.length && !entry?.input.pending() && !queued.length) {
+    if (!starts && !running && !unread.length && !entry?.input.pending() && !queued.length) {
       return { stopped: 'none: this task’s agent is not working on a turn' }
     }
 
@@ -1439,18 +1473,39 @@ export function createHost({
           interrupt({
             writer,
             agent: card.agent!,
-            note: `${actor === TITAN_ACTOR ? 'Titan' : 'The owner'} stopped this agent`,
+            note: `${who} stopped this agent`,
             actor,
           })
         }
       },
     })
 
-    if (!entry) {
+    if (starts) {
+      await stopStart({ task: card.id })
+      const { agent } = loadTitan({ titanId }).state.cards[card.id]!
+      const began = agent && sessionId({ agent })
+
+      // KEEP: The agent got its message just before the stop reached the start, so its turn is stopped like any other.
+      if (began && began !== session && live.has(began)) {
+        return await stopWorker({
+          ref,
+          actor,
+        })
+      }
+
+      await write({
+        fn: ({ writer }) => showInterrupted({
+          writer,
+          task: writer.state.cards[card.id]!,
+          note: `${who} stopped this start before the agent got anything. Start it again, or send the message again, when you want it to go on.`,
+        }),
+      })
+    }
+
+    if (!session || !entry) {
       return { stopped: card.id }
     }
 
-    // Steering that was not the owner's stays pending and rings again with the next delivery.
     for (const id of clearedSteering) {
       entry.steering.delete(id)
     }
@@ -1471,7 +1526,7 @@ export function createHost({
 
     if (!entry.session) {
       retire({
-        key: sessionId({ agent: card.agent }),
+        key: session,
         entry,
       })
     } else if (running) {
@@ -1499,6 +1554,7 @@ export function createHost({
     titanId,
     live,
     host: () => host,
+    closing,
   })
 
   let wasHidden = titanHidden({ titanId })
@@ -1974,7 +2030,8 @@ export function createHost({
         )
 
         if (!previous || previous === assignment || !liveTask({ card })
-          || card.id === TITAN_CARD || card.agent?.host !== 'othrys' || steeringHeld({ card }) || !mayRun({
+          || card.id === TITAN_CARD || card.agent?.host !== 'othrys' || steeringHeld({ card })
+          || stoppedOnRequest({ card }) || !mayRun({
           state,
           card,
         })) {

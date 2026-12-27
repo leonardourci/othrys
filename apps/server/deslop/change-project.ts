@@ -2,8 +2,11 @@ import type { Output } from '#cli/cli-support.ts'
 import type { Meta } from '#cli/command-meta.ts'
 import { readSettingsFile } from '#settings/file.ts'
 import { TitanError } from '#store/errors.ts'
+import { loadTitan } from '#store/store.ts'
 import { createCommand } from '#workers/create.ts'
+import { checkConfiguration, requireValid } from './configuration.ts'
 import { changeTask, changeTaskKey } from './overview.ts'
+import { requireNotSetUp } from './set-up.ts'
 import { newestVersion, packageUrl, projectVersion } from './releases.ts'
 
 const LAND = 'Run the project\'s own checks, commit the change on your branch and open a pull request that says which version came in.'
@@ -20,9 +23,25 @@ Run \`deslop upgrade\` with the version the project has installed. It changes pa
 
 ${LAND}`
 
-const setUpBrief = ({ to }: { to: string }) => `Set deslop up in this repository. It reviews committed work, fixes what is settled and marks the commit.
+const acceptedBrief = ({ text }: { text: string }) => `Write exactly this as \`deslop.config.json\`. The owner read and accepted it in Othrys, so change nothing in it, and say so when it does not work.
 
-Install ${packageUrl({ version: to })} as a dev dependency with the project's package manager and read \`deslop help\`. Run \`deslop init\` with the project's own lint, type and test commands, and with the CI checks it should wait for when the repository has any. Add a \`deslop\` script beside the others.
+\`\`\`json
+${text.trimEnd()}
+\`\`\``
+
+const CHOOSE = 'Run `deslop init` with the project\'s own lint, type and test commands, and with the CI checks it should wait for when the repository has any.'
+
+const setUpBrief = ({
+  to,
+  text,
+}: {
+  to: string
+  text?: string
+}) => `Set deslop up in this repository. It reviews committed work, fixes what is settled and marks the commit.
+
+Install ${packageUrl({ version: to })} as a dev dependency with the project's package manager and read \`deslop help\`. Add a \`deslop\` script beside the others.
+
+${text === undefined ? CHOOSE : acceptedBrief({ text })}
 
 ${LAND}`
 
@@ -31,11 +50,13 @@ export async function startProjectChange({
   titanId,
   project,
   kind,
+  text,
   meta,
 }: {
   titanId: string
   project: string
   kind: 'update' | 'set-up'
+  text?: string
   meta: Meta
 }): Promise<Output> {
   const saved = readSettingsFile().document.projects[project]
@@ -47,13 +68,29 @@ export async function startProjectChange({
     })
   }
 
-  const running = changeTask({
-    project,
-    titans: saved.titans,
-  })
+  const key = `${changeTaskKey({ project })}${meta.id ?? meta.at}`
+  const sentBefore = loadTitan({ titanId }).state.keys[key]
 
-  if (running) {
-    return { task: running.id }
+  if (sentBefore) {
+    return { task: sentBefore }
+  }
+
+  if (text === undefined) {
+    const running = changeTask({
+      project,
+      titans: saved.titans,
+    })
+
+    if (running) {
+      return { task: running.id }
+    }
+  } else {
+    requireNotSetUp({ name: project })
+    requireValid(await checkConfiguration({
+      name: project,
+      scope: 'project',
+      text,
+    }))
   }
 
   const to = await newestVersion()
@@ -65,19 +102,26 @@ export async function startProjectChange({
     })
   }
 
+  if (text !== undefined) {
+    requireNotSetUp({ name: project })
+  }
+
   const updating = kind === 'update'
   const created = await createCommand({
     titanId,
     positionals: [],
     values: {
       title: updating ? `Update deslop to ${to}` : `Set up deslop ${to}`,
-      key: `${changeTaskKey({ project })}${meta.id ?? meta.at}`,
+      key,
       project,
       level: 'simple',
       brief: updating ? updateBrief({
         from: projectVersion({ path: saved.repo }),
         to,
-      }) : setUpBrief({ to }),
+      }) : setUpBrief({
+        to,
+        text,
+      }),
     },
     meta,
   })

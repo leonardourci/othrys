@@ -113,7 +113,7 @@ function newsText({
         ? `deslop passed ${what} and asks ${review.questions.open === 1 ? 'a question' : `${review.questions.open} questions`}${review.questions.blockers ? `, ${review.questions.blockers} blocking` : ''}. Answer under each \`Answer:\` in ${review.questions.file}, then run \`deslop answer\`.`
         : `deslop passed ${what}.`
     case 'pending':
-      return `deslop finished its review of ${what}, but CI had not finished. Nothing failed. Start deslop again when the checks are done; it keeps the review.`
+      return `deslop finished its review of ${what}, but GitHub's checks are not done on it. Nothing failed. Push it if you have not, and start deslop again when the checks are done; it keeps the review.`
     case 'failed':
       return `deslop failed on ${what}${review.step ? `, step ${review.step}` : ''}${review.failure ? `: ${review.failure}` : ''}. Read ${review.record}, fix it on your branch and start deslop again.`
     default:

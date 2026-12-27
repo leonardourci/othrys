@@ -2,6 +2,7 @@ import { appendFileSync } from 'node:fs'
 import type { ToolCall } from '@agentclientprotocol/sdk'
 import type { TranscriptReader, TranscriptRecord, TranscriptUsageReader, UsageReading } from './provider.ts'
 import { object } from './transcript-usage.ts'
+import { transcriptText } from './transcript-content.ts'
 import { readTranscript } from './transcript-read.ts'
 import type { ConversationReader, ConversationBlock } from './conversation.ts'
 
@@ -35,7 +36,7 @@ export function acpTranscript({ path }: { path: string }) {
         nativeId = row.nativeId
       }
 
-      const entry = readAcpTranscript({ record })
+      const entry = acpRecord({ record })
 
       for (const message of entry?.messages ?? []) {
         if (message.id) {
@@ -91,7 +92,7 @@ export function acpTranscript({ path }: { path: string }) {
   }
 }
 
-export const readAcpTranscript: TranscriptReader = ({ record }) => {
+const acpRecord: TranscriptReader = ({ record }) => {
   const entry = object({ value: record })
 
   if (entry.othrysAcp !== 1 || !entry.record) {
@@ -99,6 +100,30 @@ export const readAcpTranscript: TranscriptReader = ({ record }) => {
   }
 
   return entry.record as TranscriptRecord
+}
+
+export const readAcpTranscript: TranscriptReader = ({ record }) => {
+  const entry = acpRecord({ record })
+
+  if (!entry) {
+    return undefined
+  }
+
+  return {
+    ...entry,
+    messages: entry.messages.flatMap(message => transcriptText({
+      id: message.id,
+      messageId: message.messageId,
+      at: message.at ?? entry.at,
+      texts: [
+        {
+          text: message.text,
+          block: message.block,
+          hidden: message.internal,
+        },
+      ],
+    })),
+  }
 }
 
 export function readAcpUsage({
@@ -123,7 +148,7 @@ export function acpConversationReader({ records }: { records: unknown[] }): Conv
 
   for (const record of records) {
     const stored = object({ value: record })
-    const entry = readAcpTranscript({ record })
+    const entry = acpRecord({ record })
     const id = entry?.traces.find(trace => trace.call)?.call
 
     if (id && stored.nativeTool) {
@@ -135,7 +160,7 @@ export function acpConversationReader({ records }: { records: unknown[] }): Conv
   }
 
   return ({ record }) => {
-    const entry = readAcpTranscript({ record })
+    const entry = acpRecord({ record })
 
     if (!entry || ![
       'user',

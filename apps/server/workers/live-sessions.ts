@@ -1,4 +1,5 @@
 import { requireWorkerInPolis } from '#poleis/poleis.service.ts'
+import { createWorkerMemoryContext } from '#memory/worker-context.ts'
 import { mayRun, requireNotPaused, workToResume } from '#pauses/gate.ts'
 import { workTakenUp } from '#pauses/taken-up.ts'
 import { markQuotaWaiting, recordQuotaObservation } from '#accounts/quota-observation.ts'
@@ -249,6 +250,8 @@ export function createLiveSessions({
         failed,
       })
     }
+
+    entry.opening?.abort()
 
     if (entry.session) {
       sessionCommand({
@@ -502,6 +505,11 @@ export function createLiveSessions({
         ? turns().titanSession({ agent: card.agent }) : {
           allow: WORKER_COMMANDS,
           main: mainAnswers({
+            context: createWorkerMemoryContext({
+              titanId: currentOwner().titanId,
+              task: card.id,
+              agent: card.agent,
+            }),
             turnEnd: () => reportReminder({
               task: card.id,
               entry,
@@ -510,6 +518,8 @@ export function createLiveSessions({
         }
 
       if (!entry.session) {
+        const opening = new AbortController()
+        entry.opening = opening
         entry.session = await providerOf({
           provider: card.agent.provider,
           taskId: card.id,
@@ -526,10 +536,13 @@ export function createLiveSessions({
             },
             env,
           }) : env,
-          signal: card.id === TITAN_CARD ? currentOwner().controller.signal : taskController({
-            titanId: currentOwner().titanId,
-            task: card.id,
-          }).signal,
+          signal: AbortSignal.any([
+            card.id === TITAN_CARD ? currentOwner().controller.signal : taskController({
+              titanId: currentOwner().titanId,
+              task: card.id,
+            }).signal,
+            opening.signal,
+          ]),
           spawned: card.id === TITAN_CARD ? currentOwner().children.spawned
             : taskChildren({
               titanId: currentOwner().titanId,
@@ -538,6 +551,7 @@ export function createLiveSessions({
         })
       }
 
+      entry.opening = undefined
       entry.stale ||= entry.session.outdated
 
       if (closing() || currentOwner().live.get(key) !== entry) {

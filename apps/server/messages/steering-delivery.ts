@@ -2,8 +2,10 @@ import { titansDir } from '#store/home-migration.ts'
 import { attachedImages } from '#chat/images.ts'
 import { acknowledgeSteering, recordSteeringAttempt } from './inbox.ts'
 import { activeCompaction } from '#agents/compaction/state.ts'
-import { pendingSteering, steeringClaim, sameClaim, steeringWorkerIdentity, steeringHeld } from './steering.ts'
+import { unreadSteering, steeringClaim, sameClaim, steeringWorkerIdentity, steeringHeld } from './steering.ts'
 import { steeringNotice } from './inbox-notice.ts'
+import { decideReply } from './reply-rules.ts'
+import { applyDecision } from '#store/decision.ts'
 import { createHash, randomUUID } from 'node:crypto'
 import { TitanError } from '#store/errors.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
@@ -105,6 +107,7 @@ export function createSteeringDelivery({
     attempt?: string
   }) => {
     const sameOpening = entry?.task === card.id && entry.generation === card.steeringGeneration
+    const order = card.steering?.find(message => message.id === ref)?.order
 
     return [...(card.steering ?? [])].sort((
       a,
@@ -115,13 +118,16 @@ export function createSteeringDelivery({
         return false
       }
 
+      const waits = !sameOpening || !entry.steering.has(message.id)
+
       if (attempt) {
         const alreadyAttempted = message.attempts.some(known => known.id === attempt)
+        const waitsBefore = waits && order !== undefined && message.order < order
 
-        return message.id === ref && !alreadyAttempted
+        return message.id === ref ? !alreadyAttempted : waitsBefore
       }
 
-      return !sameOpening || !entry.steering.has(message.id)
+      return waits
     })
   }
 
@@ -146,7 +152,7 @@ export function createSteeringDelivery({
 
       const worker = `worker:${card.id}`
 
-      for (const message of pendingSteering({ card }).filter(message => ids.includes(message.id))) {
+      for (const message of unreadSteering({ card }).filter(message => ids.includes(message.id))) {
         acknowledgeSteering({
           derived: true,
           writer,
@@ -167,6 +173,26 @@ export function createSteeringDelivery({
             card,
           }),
         })
+        const waited = card.replies?.some(reply => reply.id === message.reply && reply.state === 'queued')
+
+        if (waited) {
+          applyDecision({
+            writer,
+            decision: decideReply({
+              state: writer.state,
+              ref: card.id,
+              data: {
+                reply: message.reply!,
+                state: 'delivered',
+                route: 'othrys',
+              },
+              meta: {
+                actor: 'othrys',
+                at: at(),
+              },
+            }),
+          })
+        }
       }
     },
   })
@@ -210,7 +236,7 @@ export function createSteeringDelivery({
       entry.steering.add(id)
     }
 
-    // Messages never tried before go in as their words; a repeat only names their IDs.
+    const noneHeardYet = messages.every(({ attempts }) => !attempts.length || attempts.at(-1)?.result === 'failed')
     sessionCommand({
       entry,
       command: {
@@ -222,7 +248,7 @@ export function createSteeringDelivery({
           })}`,
           text: '',
           steeringIds: ids,
-          inline: messages.every(message => !message.attempts.length),
+          inline: noneHeardYet,
         },
       },
     })
@@ -247,7 +273,7 @@ export function createSteeringDelivery({
             ref: card.id,
             id: message.id,
             attempt: {
-              id: attempt ?? randomUUID(),
+              id: message.id === ref && attempt ? attempt : randomUUID(),
               claim,
               at: at(),
               actor: 'othrys',

@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import type { RunnerStatus } from '#runner/connection.ts'
 import { othrysHome } from '#store/paths.ts'
 import { processStart } from '#store/process-identity.ts'
@@ -81,9 +82,44 @@ export const holdTurns = () => {
   )
 }
 
+export const holdOpenings = () => {
+  letGo({ hold: 'hold-openings' })
+
+  return {
+    opening: () => existsSync(inHome({ name: 'openings' })) ? Number(readFileSync(
+      inHome({ name: 'openings' }),
+      'utf8',
+    )) : undefined,
+    release: () => rmSync(
+      inHome({ name: 'hold-openings' }),
+      { force: true },
+    ),
+  }
+}
+
+export const holdRunnerStart = () => {
+  const { NODE_OPTIONS = '' } = process.env
+  const fixture = pathToFileURL(join(
+    import.meta.dirname,
+    'fixtures',
+    'hold-runner.mjs',
+  ))
+  process.env.NODE_OPTIONS = `${NODE_OPTIONS} --import=${fixture}`
+  letGo({ hold: 'hold-runner' })
+
+  return () => {
+    process.env.NODE_OPTIONS = NODE_OPTIONS
+    rmSync(
+      inHome({ name: 'hold-runner' }),
+      { force: true },
+    )
+  }
+}
+
 export function forgetHeard(): void {
   for (const name of [
     'heard.jsonl',
+    'openings',
     ...released,
   ]) {
     rmSync(

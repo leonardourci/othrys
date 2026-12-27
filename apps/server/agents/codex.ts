@@ -521,11 +521,13 @@ function connection({
       turnId,
       manualCompact = false,
       started,
+      refreshContext,
     }: {
       threadId: string
       turnId?: string
       manualCompact?: boolean
       started?({ id }: { id: string }): Promise<void>
+      refreshContext?(): Promise<void>
     }): AsyncGenerator<
       HostedText | HostedTool | HostedThinking | HostedUsage | HostedQuota
       | HostedCompaction | { turn: ObjectValue }
@@ -586,6 +588,10 @@ function connection({
 
             if (manualCompact) {
               compacted = turn.status === 'completed'
+
+              if (compacted) {
+                await refreshContext?.()
+              }
             }
 
             if (compactId) {
@@ -618,6 +624,7 @@ function connection({
                 }
               } else if (!manualCompact) {
                 compactId = undefined
+                await refreshContext?.()
                 yield {
                   type: 'compaction',
                   id: item.id,
@@ -1109,6 +1116,56 @@ export function codexProvider({
         }
 
         const id = thread.id
+
+        if (main?.answers({ kind: 'context' })) {
+          await main.ask({
+            kind: 'context',
+            snapshot: true,
+          })
+        }
+
+        const refreshContext = main?.answers({ kind: 'context' }) ? async () => {
+          const started = performance.now()
+
+          try {
+            const text = await main.ask({
+              kind: 'context',
+              compacted: true,
+            })
+
+            if (text) {
+              await rpc.request({
+                method: 'thread/inject_items',
+                params: {
+                  threadId: id,
+                  items: [
+                    {
+                      type: 'message',
+                      role: 'developer',
+                      content: [
+                        {
+                          type: 'input_text',
+                          text,
+                        },
+                      ],
+                    },
+                  ],
+                },
+              })
+              rpc.compacted()
+            }
+          } catch (error) {
+            log({
+              level: 'warn',
+              operation: 'agent.context',
+              name: 'codex',
+              sessionId: id,
+              error,
+              ms: performance.now() - started,
+            })
+          }
+        } : undefined
+
         const resultModel = result.model
         const resultEffort = result.reasoningEffort
         let turnId: string | undefined, interrupted = false
@@ -1252,6 +1309,13 @@ export function codexProvider({
 
               const text = context ? `${context}\n\n${said}` : said
 
+              if (contextSource) {
+                await contextSource.ask({
+                  kind: 'context',
+                  snapshot: true,
+                })
+              }
+
               if (manualCompact && said.trim() !== '/compact') {
                 yield 'working'
                 const compactId = randomUUID()
@@ -1386,6 +1450,7 @@ export function codexProvider({
                 threadId: id,
                 turnId: runningTurn,
                 manualCompact,
+                refreshContext,
                 started: async ({ id }) => {
                   turnId = id
                   runningTurn = id
@@ -1467,6 +1532,13 @@ export function codexProvider({
                   const text = message.context ? `${message.context}\n\n${message.text}` : message.text
 
                   try {
+                    if (main?.answers({ kind: 'context' })) {
+                      await main.ask({
+                        kind: 'context',
+                        snapshot: true,
+                      })
+                    }
+
                     await rpc.request({
                       method: 'turn/steer',
                       params: {
@@ -2048,6 +2120,10 @@ export const readCodexTranscript: TranscriptReader = ({ record }) => {
 
   if (entry.type !== 'response_item') {
     return parsed
+  }
+
+  if (payload.type === 'message' && payload.role === 'developer') {
+    parsed.digest = injectedDigest({ text: textContent({ value: payload.content }) })
   }
 
   if (payload.type === 'message' && (payload.role === 'user' || payload.role === 'assistant')) {

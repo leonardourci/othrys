@@ -20,6 +20,7 @@ import { mainAnswers, sessionCommand } from './session-seam.ts'
 import { DEFAULT_PROVIDER, PROVIDERS, harnessOf, knownProvider } from '#agents/providers.ts'
 import { sessionId, withoutInterrupted, replacedSessionEventId } from './session-attachments.ts'
 import { decideSession } from './sessions.ts'
+import { startAttached, startSignal } from './running-starts.ts'
 import { freeTask } from './start.ts'
 import { titanEvent } from '#titan/titan.ts'
 import type { Card } from '#tasks/model.ts'
@@ -31,6 +32,7 @@ import { applyDecision } from '#store/decision.ts'
 import type { Host, Live } from '#workers/hosting/host-types.ts'
 import { withWriter, type Writer } from '#store/writer.ts'
 import { loadTitan } from '#store/store.ts'
+import { createWorkerMemoryContext } from '#memory/worker-context.ts'
 import { base } from '#cli/command-meta.ts'
 
 // Starting a worker in Othrys, and continuing an outside Claude Code or Codex session in Othrys.
@@ -335,6 +337,7 @@ export function createWorkerStarts({
     }
 
     const firstInput = inputId ?? `${id}:launch-input`
+    const stopped = startSignal({ task: target.id })
     starting.add(target.id)
     const finishStart = trackStart()
     tryAccount({
@@ -362,6 +365,12 @@ export function createWorkerStarts({
         settings,
         allow: WORKER_COMMANDS,
         main: mainAnswers({
+          context: createWorkerMemoryContext({
+            titanId,
+            task: target.id,
+            prompt,
+            folder: cwd,
+          }),
           turnEnd: () => reportReminder({
             task: target.id,
             entry,
@@ -382,10 +391,13 @@ export function createWorkerStarts({
           folder: cwd,
           steeringWorker: `${id}:attach`,
         }),
-        signal: taskController({
-          titanId,
-          task: target.id,
-        }).signal,
+        signal: AbortSignal.any([
+          taskController({
+            titanId,
+            task: target.id,
+          }).signal,
+          stopped,
+        ]),
         spawned: taskChildren({
           titanId,
           task: target.id,
@@ -407,6 +419,7 @@ export function createWorkerStarts({
       } : undefined
 
       const claim = ({ writer }: { writer: Writer }) => {
+        stopped.throwIfAborted()
         requireNotPaused({
           state: writer.state,
           card: writer.state.cards[target.id],
@@ -479,6 +492,8 @@ export function createWorkerStarts({
             existing: sessionKey,
           }
         }
+
+        startAttached({ task: card.id })
 
         if (replacement) {
           applyDecision({
@@ -602,7 +617,8 @@ export function createWorkerStarts({
         }
 
         if (inputId) {
-          const queued = card.replies?.find(reply => reply.id === inputId && reply.worker)
+          const queued = card.replies?.find(reply => reply.id === inputId && reply.worker
+            && reply.state === 'queued')
 
           if (!queued?.worker) {
             throw new TitanError({

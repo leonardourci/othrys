@@ -2,6 +2,7 @@ import { meta } from '#cli/cli-support.ts'
 import { defineCommand, UsageError } from '#cli/define-command.ts'
 import { startProjectChange } from '#deslop/change-project.ts'
 import { deslopOverview, deslopProjectDetails } from '#deslop/overview.ts'
+import { proposeSetUp, setUpOnThisComputer } from '#deslop/set-up.ts'
 import { switchInSettings, switchTask, type TaskChoice } from '#deslop/set-switch.ts'
 
 function chosen({ flags }: { flags: Record<string, unknown> }): string[] {
@@ -32,6 +33,15 @@ export const deslopCommand = defineCommand({
     'set-up': {
       type: 'boolean',
       description: 'With --project: start a task that sets deslop up in the project.',
+    },
+    configuration: {
+      type: 'string',
+      placeholder: '<json>',
+      description: 'With --set-up: the whole text of the configuration, which deslop checks first. Without it, the task or deslop itself chooses one.',
+    },
+    'on-this-computer': {
+      type: 'boolean',
+      description: 'With --set-up: keep the configuration only on this computer, under ~/.deslop, and change nothing in the repository. It is saved at once, and deslop is installed with npm when this computer has none.',
     },
     project: {
       type: 'string',
@@ -73,6 +83,13 @@ export const deslopCommand = defineCommand({
         task: input.task,
       },
     })
+
+    if ((input.configuration !== undefined || input['on-this-computer']) && !input['set-up']) {
+      throw new UsageError({
+        message: '--configuration and --on-this-computer belong to --set-up',
+        fix: 'add --set-up and --project with its name in settings.json',
+      })
+    }
 
     const onlyLooks = !actions.length && (!places.length || (places.length === 1 && input.project))
 
@@ -126,11 +143,21 @@ export const deslopCommand = defineCommand({
       })
     }
 
+    if (project && input['on-this-computer']) {
+      await setUpOnThisComputer({
+        name: project,
+        text: input.configuration ?? (await proposeSetUp({ name: project })).text,
+      })
+
+      return { ...await deslopOverview() }
+    }
+
     if (project && (input.update || input['set-up'])) {
       const started = await startProjectChange({
         titanId,
         project,
         kind: input.update ? 'update' : 'set-up',
+        text: input.configuration,
         meta: change,
       })
 
