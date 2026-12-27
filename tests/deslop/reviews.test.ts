@@ -5,7 +5,9 @@ import { once } from 'node:events'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
+import { withWriter } from '#store/writer.ts'
 import { tempFolderPath } from '#tasks/temp-folder.ts'
+import { titanEvent } from '#titan/titan.ts'
 import { deslopRun, endedProcess } from '../setup/deslop.ts'
 import { writeRecord } from '../setup/fixtures/write-record.ts'
 import { fakeGithubTools } from '../setup/github.ts'
@@ -813,6 +815,195 @@ test(
   },
 )
 
+const chooseForTask = ({
+  titan,
+  task,
+  after,
+}: {
+  titan: Titan
+  task: string
+  after: 'on' | 'off'
+}) => withWriter({
+  titanId: titan.id,
+  fn: ({ writer }) => {
+    const decision = titanEvent({
+      state: writer.state,
+      cardId: task,
+      meta: {
+        actor: 'web',
+        at: '2026-12-27T10:00:00.000Z',
+      },
+      change: {
+        type: 'task.deslop',
+        data: {
+          before: null,
+          after,
+        },
+      },
+    })
+
+    if ('event' in decision) {
+      writer.append({ event: decision.event })
+    }
+  },
+})
+
+const briefOf = ({ task }: { task: string }) => othrys.claude.sessions
+  .filter(({ env }) => env.OTHRYS_TASK === task)
+  .flatMap(({ received }) => received)
+  .join('\n')
+
+test(
+  'switched off for the project or the Titan, reviews are silent and new workers are told not to run deslop, unless the task itself is on',
+  async () => {
+    const titan = await othrys.titan()
+    const {
+      id,
+      project,
+      checkout,
+      branch,
+    } = await startedTask({
+      titan,
+      project: 'quiet',
+    })
+    writeFileSync(
+      join(
+        project,
+        'deslop.config.json',
+      ),
+      '{}',
+    )
+    deslopRun({
+      checkout,
+      branch,
+      kind: 'passed',
+      head: REVIEWED,
+    })
+    const line = `deslop on ${branch}: passed at aaaaaaa`
+    await stateSays({
+      task: id,
+      lines: [line],
+    })
+
+    editSettings({
+      change: ({ document }) => {
+        document.projects.quiet!.deslop = false
+      },
+    })
+    await stateSays({
+      task: id,
+      lines: [],
+    })
+    const url = pullRequest({
+      number: 61,
+      head: NEWER,
+    })
+    await link({
+      titan,
+      task: id,
+      url,
+    })
+    const merged = await titan.owner({
+      args: [
+        'task',
+        'merge',
+        id,
+        '--url',
+        url,
+      ],
+    })
+    expect(JSON.stringify(merged.notices ?? [])).not.toContain('deslop')
+
+    const { card } = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--title',
+        'Another change',
+        '--project',
+        'quiet',
+      ],
+    })
+    await until({
+      what: 'the new worker to be told not to run deslop',
+      check: () => briefOf({ task: card.id }).includes('deslop is switched off for this task. Do not run it'),
+    })
+    expect(briefOf({ task: card.id })).not.toContain('Start it with --detach')
+
+    await chooseForTask({
+      titan,
+      task: id,
+      after: 'on',
+    })
+    await stateSays({
+      task: id,
+      lines: [line],
+    })
+    await chooseForTask({
+      titan,
+      task: id,
+      after: 'off',
+    })
+    editSettings({
+      change: ({ document }) => {
+        delete document.projects.quiet!.deslop
+      },
+    })
+    await stateSays({
+      task: id,
+      lines: [],
+    })
+  },
+)
+
+test(
+  'a Titan switched off is silent about its own tasks, and a worker that waits for deslop is told to go on',
+  async () => {
+    const titan = await othrys.titan()
+    const task = await waitingWorker({
+      titan,
+      key: 'let-go',
+      line: 'waiting: deslop on the cart',
+    })
+    editSettings({
+      change: ({ document }) => {
+        document.titans[titan.id]!.deslop = false
+      },
+    })
+    await until({
+      what: 'the waiting worker to be told that deslop is off',
+      check: () => briefOf({ task }).includes('deslop is switched off for this task. Go on without its review.'),
+    })
+    deslopRun({
+      checkout: tempCheckout({
+        task,
+        name: 'cart',
+      }),
+      branch: 'the-cart',
+      kind: 'failed',
+    })
+    const other = await othrys.titan()
+    const loud = await waitingWorker({
+      titan: other,
+      key: 'still-on',
+      line: 'waiting: the cart',
+    })
+    deslopRun({
+      checkout: tempCheckout({
+        task: loud,
+        name: 'cart',
+      }),
+      branch: 'the-cart',
+      kind: 'failed',
+    })
+    await hears({
+      task: loud,
+      text: 'deslop failed on the-cart',
+    })
+    expect(heard({ task })).toEqual([])
+  },
+)
+
 test(
   'only a worker of a project that uses deslop is told to run it, without a watcher of its own',
   async () => {
@@ -821,12 +1012,8 @@ test(
       titan,
       project: 'plain',
     })
-    const brief = ({ task }: { task: string }) => othrys.claude.sessions
-      .filter(({ env }) => env.OTHRYS_TASK === task)
-      .flatMap(({ received }) => received)
-      .join('\n')
-    expect(brief({ task: without.id })).toContain('<othrys-worker')
-    expect(brief({ task: without.id })).not.toContain('deslop')
+    expect(briefOf({ task: without.id })).toContain('<othrys-worker')
+    expect(briefOf({ task: without.id })).not.toContain('deslop')
 
     writeFileSync(
       join(
@@ -855,7 +1042,7 @@ test(
     })
     await until({
       what: 'the second worker to be told about deslop',
-      check: () => brief({ task: card.id }).includes('Othrys wakes you when it passes, asks something, fails or stops'),
+      check: () => briefOf({ task: card.id }).includes('Othrys wakes you when it passes, asks something, fails or stops'),
     })
   },
 )
