@@ -195,8 +195,9 @@ try {
   console.log(`Verified Othrys page and ${renderers.length} sandboxed renderer(s); evidence: ${log}`)
 } finally {
   if (browser) {
-    const session = await browser.newBrowserCDPSession()
-    await session.send('Browser.close').catch(() => {})
+    await browser.newBrowserCDPSession()
+      .then(session => session.send('Browser.close'))
+      .catch(console.error)
     await browser.close().catch(console.error)
   }
 
@@ -226,7 +227,7 @@ try {
     }
 
     console.error(
-      'Could not remove the trial service after the failed proof',
+      'Could not remove the trial service',
       error,
     )
   }

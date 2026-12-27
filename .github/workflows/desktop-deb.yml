@@ -40,6 +40,7 @@ jobs:
           pnpm run typecheck
           pnpm exec vitest run tests/desktop/desktop-linux.test.ts tests/desktop/desktop-distribution.test.ts
       - name: Prove the regression tests fail without the changes
+        if: matrix.runner == 'ubuntu-24.04'
         run: |
           cp apps/desktop/install.ts "$RUNNER_TEMP/install-fixed.ts"
           cp scripts/desktop/release-manifests.ts "$RUNNER_TEMP/manifests-fixed.ts"
