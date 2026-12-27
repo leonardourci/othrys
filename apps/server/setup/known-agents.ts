@@ -11,20 +11,13 @@ import { runProcess } from '#app/run-process.ts'
 import { addShellPath } from '#app/shell-path.ts'
 import { readSettingsFile } from '#settings/file.ts'
 import { TitanError } from '#store/errors.ts'
+import { canRun, type AgentAction } from './agent-action.ts'
 
 const ACTION_TIMEOUT_MS = 10 * 60_000
 
 const INSTALL: Partial<Record<Harness, string>> = {
   claude: 'curl -fsSL https://claude.ai/install.sh | bash',
   codex: 'curl -fsSL https://chatgpt.com/codex/install.sh | sh',
-}
-
-export interface AgentAction {
-  kind: 'install' | 'sign-in'
-  // What the action runs, as somebody would type it.
-  command: string
-  // False for a command that needs an answer in a terminal, which the page only offers to copy.
-  runs: boolean
 }
 
 // What Othrys knows about one agent, whether it is on this computer or not.
@@ -40,7 +33,10 @@ export interface KnownAgent {
   version?: string
   account?: string
   actions: AgentAction[]
-  limitations: string[]
+  limitations: {
+    feature: string
+    text: string
+  }[]
 }
 
 export const thisComputer = () => hostname().replace(
@@ -92,15 +88,13 @@ async function nativeAgent({
 
   if (!isInstalled && install) {
     actions.push({
-      kind: 'install',
+      type: 'install',
       command: install,
-      runs: true,
     })
   } else if (login === 'signed-out' && signIn) {
     actions.push({
-      kind: 'sign-in',
+      type: 'sign-in',
       command: signIn,
-      runs: !signIn.includes('<'),
     })
   }
 
@@ -172,18 +166,18 @@ const running = new Map<string, Promise<void>>()
 
 async function run({
   id,
-  kind,
+  type,
 }: {
   id: string
-  kind: string
+  type: string
 }): Promise<void> {
   const agent = (await knownAgents()).find(agent => agent.id === id)
-  const action = agent?.actions.find(action => action.kind === kind && action.runs)
+  const action = agent?.actions.find(action => action.type === type && canRun(action))
 
   if (!agent || !action) {
     throw new TitanError({
       code: 'NOT_FOUND',
-      message: `${agent?.label ?? id} has nothing to ${kind === 'install' ? 'install' : 'sign in to'} now`,
+      message: `${agent?.label ?? id} has nothing to ${type === 'install' ? 'install' : 'sign in to'} now`,
     })
   }
 
@@ -200,7 +194,7 @@ async function run({
   if (status !== 0) {
     throw new TitanError({
       code: 'UNAVAILABLE',
-      message: `${agent.label} could not be ${kind === 'install' ? 'installed' : 'signed in'}`,
+      message: `${agent.label} could not be ${type === 'install' ? 'installed' : 'signed in'}`,
       help: [`Run \`${action.command}\` in a terminal to see why`],
     })
   }
@@ -220,15 +214,15 @@ async function run({
 // Two presses, or two open pages, share one run.
 export function runAgentAction({
   id,
-  kind,
+  type,
 }: {
   id: string
-  kind: string
+  type: string
 }): Promise<void> {
-  const key = `${id} ${kind}`
+  const key = `${id} ${type}`
   const started = running.get(key) ?? run({
     id,
-    kind,
+    type,
   }).finally(() => running.delete(key))
   running.set(
     key,

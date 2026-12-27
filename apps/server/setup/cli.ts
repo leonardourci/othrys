@@ -73,7 +73,7 @@ export const setup = guard({
     if (positionals[0] === 'agent') {
       await runAgentAction({
         id: positionals[1] ?? '',
-        kind: positionals[2] ?? '',
+        type: positionals[2] ?? '',
       })
 
       return { ...await foundHere() }

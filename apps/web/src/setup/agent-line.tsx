@@ -1,12 +1,13 @@
 import { useState } from 'react'
-import type { AgentAction, KnownAgent } from '#setup/known-agents.ts'
+import { canRun, type AgentAction } from '#setup/agent-action.ts'
+import type { KnownAgent } from '#setup/known-agents.ts'
 import { failureText } from '#web-accounts/account-row.tsx'
 import type { Command } from '#web-connection/connection.ts'
 import { hasIcon, ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { CopyButton } from '#web-shared/ui/copy-button.tsx'
 
-const WORDS: Record<AgentAction['kind'], {
+const WORDS: Record<AgentAction['type'], {
   name: string
   running: string
 }> = {
@@ -17,6 +18,10 @@ const WORDS: Record<AgentAction['kind'], {
   'sign-in': {
     name: 'Sign in',
     running: 'Waiting for your browser…',
+  },
+  'connect': {
+    name: 'Connect',
+    running: 'Connecting…',
   },
 }
 const THIS_COMPUTER = [
@@ -61,7 +66,7 @@ function Action({
   const {
     name,
     running,
-  } = WORDS[action.kind]
+  } = WORDS[action.type]
   const elsewhere = !THIS_COMPUTER.includes(location.hostname)
   const label = elsewhere ? `${name} on ${computer}` : name
 
@@ -75,7 +80,7 @@ function Action({
         args: [
           'agent',
           agent.id,
-          action.kind,
+          action.type,
         ],
       })
       done()
@@ -88,7 +93,7 @@ function Action({
 
   return (
     <>
-      {action.runs && (
+      {canRun(action) && (
         <Button
           variant="surface"
           className="ml-auto text-meta"
