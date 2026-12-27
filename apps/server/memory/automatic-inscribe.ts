@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { background } from '#app/background.ts'
 import { COMPACTION_DEADLINE_MS } from '#agents/compaction/control.ts'
+import type { Compaction } from '#agents/compaction/model.ts'
 import { activeCompaction, COMPACT_COMMAND } from '#agents/compaction/state.ts'
 import type { UsageReading } from '#agents/provider.ts'
 import { inscribeOperation } from '#chat/history.ts'
@@ -24,10 +25,16 @@ import { operationEvent } from '#titan/operations.ts'
 import { QUIET_REPLY } from '#titan/titan.ts'
 import type { Host, Live } from '#workers/hosting/host-types.ts'
 import { sessionId } from '#workers/session-attachments.ts'
-import { AUTOMATIC_INSCRIBE_PREFIX, automaticInscribeInput } from './names.ts'
+import { AUTOMATIC_INSCRIBE_PREFIX, automaticCompactionPass, automaticInscribeInput } from './names.ts'
 
 const AUTOMATIC_INSCRIBE_FRACTION = 0.85
 const AUTOMATIC_INSCRIBE_DEADLINE_MS = COMPACTION_DEADLINE_MS
+
+// KEEP: Recovery saves this error only once the runner's replay shows no result, so it marks a compaction to request again.
+export const COMPACTION_CUT_BY_RESTART = 'Othrys restarted during compaction'
+
+const cutByRestart = ({ operation }: { operation?: Compaction }) => operation?.state === 'failed'
+  && operation.error === COMPACTION_CUT_BY_RESTART
 
 interface Filling {
   id: string
@@ -35,6 +42,7 @@ interface Filling {
   phase: 'inscribe' | 'compact' | 'done'
   ask: string
   compact: string
+  compactAttempt?: number
   observedCompaction?: string
   compactedBelowThreshold?: true
 }
@@ -283,6 +291,14 @@ export function createAutomaticInscribe({
     })
   }
 
+  // An ended operation never reopens, so the next request needs an ID of its own.
+  const renewCompact = ({ filling }: { filling: Filling }) => {
+    const attempt = (filling.compactAttempt ?? 1) + 1
+    filling.compactAttempt = attempt
+    filling.compact = `${filling.id}:compact:${attempt}`
+    save()
+  }
+
   const completeFilling = ({
     record,
     filling,
@@ -330,7 +346,9 @@ export function createAutomaticInscribe({
         const compacted = filling.observedCompaction ?? `manual:${filling.compact}`
         const operation = card.compaction?.operations.find(operation => operation.id === compacted)
 
-        if (operation && operation.state !== 'running' && checkpoint) {
+        if (cutByRestart({ operation })) {
+          renewCompact({ filling })
+        } else if (operation && operation.state !== 'running' && checkpoint) {
           completeFilling({
             record: checkpoint,
             filling,
@@ -529,7 +547,10 @@ export function createAutomaticInscribe({
         id: filling.id,
       })
 
-      if (parent && parent !== `manual:${filling.compact}` && parent !== filling.observedCompaction) {
+      const ownCompaction = parent !== undefined
+        && automaticCompactionPass({ id: parent }) === filling.id
+
+      if (parent && !ownCompaction && parent !== filling.observedCompaction) {
         filling.observedCompaction = parent
         save()
       }
@@ -563,7 +584,9 @@ export function createAutomaticInscribe({
       const currentOperations = state.cards[TITAN_CARD]?.compaction?.operations ?? []
       const operation = currentOperations.find(operation => operation.id === compacted)
 
-      if (operation && operation.state !== 'running') {
+      if (cutByRestart({ operation })) {
+        renewCompact({ filling })
+      } else if (operation && operation.state !== 'running') {
         completeFilling({
           record: checkpoint,
           filling,
