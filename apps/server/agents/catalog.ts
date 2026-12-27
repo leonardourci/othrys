@@ -171,14 +171,30 @@ export function catalogAccount({
   definition: AgentDefinition
   agents: Record<string, CommandAgent>
 }): string | undefined {
-  return Object.keys(agents).find(name => {
-    const agent = agents[name]!
-
-    return agent.transport === definition.transport
-      && agent.command.length === definition.launch.length
-      && agent.command.every((
-        part,
-        index,
-      ) => part === definition.launch[index])
-  })
+  return Object.keys(agents).find(name => matches({
+    definition,
+    agent: agents[name]!,
+  }))
 }
+
+const matches = ({
+  definition,
+  agent,
+}: {
+  definition: AgentDefinition
+  agent: CommandAgent
+}): boolean =>
+  agent.transport === definition.transport
+  && agent.command.length === definition.launch.length
+  && agent.command.every((
+    part,
+    index,
+  ) => part === definition.launch[index])
+
+export const catalogDefinition = ({
+  agent,
+}: { agent: CommandAgent }): AgentDefinition | undefined =>
+  AGENT_CATALOG.find(definition => matches({
+    definition,
+    agent,
+  }))
