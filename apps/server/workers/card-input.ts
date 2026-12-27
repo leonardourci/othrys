@@ -196,6 +196,13 @@ export async function queueCardInput({
   afterTurn?: boolean
   replaceWaitingAgent?: boolean
 }) {
+  if (afterTurn && (agentRequest() || !ownerActor({ actor: meta.actor }) || meta.actor.startsWith('agent:'))) {
+    throw new TitanError({
+      code: 'VALIDATION_ERROR',
+      message: '--queue is for the owner\'s own messages to a task',
+    })
+  }
+
   validateCardInput({
     text,
     agent,
