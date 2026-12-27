@@ -46,15 +46,16 @@ export function createReviewChecks({
     card: Card
     projectUsesDeslop: boolean
   }): Promise<ObservedReviews> => {
-    const wanted = followsReviews({ card }) && deslopOn({
+    const on = deslopOn({
       titanId,
       card,
     })
 
-    if (!wanted) {
+    if (!followsReviews({ card })) {
       return {
         reviews: [],
-        projectUsesDeslop: false,
+        projectUsesDeslop,
+        on,
       }
     }
 
@@ -65,6 +66,7 @@ export function createReviewChecks({
           reader,
         }),
         projectUsesDeslop,
+        on,
       }
     } catch (error) {
       log({

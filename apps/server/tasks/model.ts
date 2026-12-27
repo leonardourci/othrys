@@ -168,6 +168,8 @@ export interface Card {
   // Facts that read other cards, which the server derives for the page; never used as Titan state.
   facts?: CardFacts
   reviews?: import('#deslop/model.ts').PageReview[]
+  // Whether deslop is on for the task; missing where the project does not use it.
+  reviewSwitch?: boolean
   brief?: string
   // The card's Intent: what the owner wants from the task, newest version.
   intent?: string

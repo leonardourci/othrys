@@ -35,6 +35,14 @@ const PAGE_TEXT: Record<string, PageText> = {
     widget: 'voice',
     keywords: 'microphone speech audio transcription Cohere download language',
   },
+  codeReview: {
+    title: 'Reviews with deslop',
+    section: 'code-review',
+    icon: 'lint',
+    widget: 'code-review',
+    widgetDescription: 'Which projects use deslop and in which version, and where it is switched off.',
+    keywords: 'deslop review reviews code quality check version update project titan',
+  },
   theme: {
     title: 'Theme',
     section: 'appearance',
@@ -291,6 +299,11 @@ export const SETTINGS_SECTIONS = [
     id: 'models',
     label: 'Models',
     icon: 'model',
+  },
+  {
+    id: 'code-review',
+    label: 'Code review',
+    icon: 'lint',
   },
   {
     id: 'voice',

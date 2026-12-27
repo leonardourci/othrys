@@ -919,7 +919,7 @@ export async function mountOwnedTitan({
     kick()
     touchLatest({ ids: Object.keys(state.cards) })
 
-    const reviewedCards = createReviewedCards()
+    const reviewedCards = createReviewedCards({ titanId })
     const pageCopy = pageStateCopies({ state: () => reviewedCards({ state }) })
 
     return {
