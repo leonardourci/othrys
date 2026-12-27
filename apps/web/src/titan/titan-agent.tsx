@@ -3,6 +3,7 @@ import type { TitanState } from '#store/model.ts'
 import type { AgentConfig } from '#workers/model.ts'
 import { AgentPickers } from '#web-agents/agent-pickers.tsx'
 import type { Command } from '#web-connection/connection.ts'
+import { useAgentDiscovery } from '#web-setup/agent-discovery.ts'
 
 export function TitanAgent({
   state,
@@ -18,8 +19,18 @@ export function TitanAgent({
   const {
     effective,
   } = useTitanDispatch({ command })
+  const discovery = useAgentDiscovery({
+    command,
+    connected,
+  })
   const rule = effective?.dispatch.rules?.titan?.candidates[0] ?? effective?.dispatch.default?.[0]
-  const agent: AgentConfig = state.config?.titan.agent ?? rule ?? { harness: 'claude' }
+  const agent = state.config?.titan.agent ?? rule
+
+  const hasAgent = discovery.value?.agents.some(found => found.installation === 'found' && found.connection === 'connected')
+
+  if (!agent || !hasAgent) {
+    return null
+  }
 
   const save = ({ next }: { next: AgentConfig }) => {
     void command({
