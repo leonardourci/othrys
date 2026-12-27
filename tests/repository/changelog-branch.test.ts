@@ -88,13 +88,16 @@ function changelogCheckout() {
     ],
   })
 
-  onTestFinished(() => rmSync(
-    root,
-    {
-      recursive: true,
-      force: true,
-    },
-  ))
+  onTestFinished(() => {
+    vi.unstubAllEnvs()
+    rmSync(
+      root,
+      {
+        recursive: true,
+        force: true,
+      },
+    )
+  })
 
   const commit = ({
     files,
