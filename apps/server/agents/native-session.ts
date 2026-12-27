@@ -145,6 +145,7 @@ export function nativeSession({ native }: { native: NativeSession }): HostedSess
     texts.clear()
     structured = undefined
     work.runningTurns = []
+    work.runningTools = []
 
     for (const resume of turnWaiters) {
       resume()
