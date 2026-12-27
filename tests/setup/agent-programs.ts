@@ -2,7 +2,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { onTestFinished, vi } from 'vitest'
-import type { GlobalSettings } from '#settings/model.ts'
+import type { SettingsDocument } from '#settings/file.ts'
 import type { Othrys } from './othrys.ts'
 import { editSettings } from './settings-file.ts'
 
@@ -30,7 +30,7 @@ export async function restartUnsavedHomeWithOnly({
   othrys: Othrys
   agents: AgentPrograms
   // Commands the owner added in settings.json.
-  commands?: GlobalSettings['agents']
+  commands?: SettingsDocument['global']['agents']
 }): Promise<void> {
   const bin = join(
     homedir(),

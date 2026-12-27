@@ -94,7 +94,7 @@ test(
       ),
       '{}',
     )
-    await restartWithOnly({
+    await restartUnsavedHomeWithOnly({
       othrys,
       agents: { pi: 'exit 0' },
     })
@@ -109,7 +109,7 @@ test(
 test(
   'with only a command the owner added, the first message and the first task go to that command',
   async () => {
-    await restartWithOnly({
+    await restartUnsavedHomeWithOnly({
       othrys,
       agents: {},
       commands: {
