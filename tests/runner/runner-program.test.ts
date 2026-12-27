@@ -1,8 +1,16 @@
 // Runs for: apps/server/runner, apps/server/programs, apps/server/agents
 // Holds: Titan's agent in the runner, a real process that starts real agents, from its first message to the end of both.
 import { existsSync, readFileSync } from 'node:fs'
+import { connect } from 'node:net'
 import { join } from 'node:path'
-import { beforeAll, expect, test } from 'vitest'
+import { beforeAll, expect, onTestFinished, test } from 'vitest'
+import { commandSessions } from '#agents/agent-command.ts'
+import { claudeProvider } from '#agents/claude.ts'
+import { codexProvider } from '#agents/codex.ts'
+import { piProvider } from '#agents/pi.ts'
+import { PROTOCOL } from '#runner/frames.ts'
+import { openLink } from '#runner/link.ts'
+import { serveRunner } from '#runner/server.ts'
 import { othrysHome } from '#store/paths.ts'
 import { processStart } from '#store/process-identity.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
@@ -143,5 +151,50 @@ test(
     })
     expect(next.parent).toBe(runnerPid())
     expect(next.parent).not.toBe(runner)
+  },
+)
+
+test(
+  'the runner answers the first connection with the home\'s token and closes every other one',
+  async () => {
+    const runner = await serveRunner({
+      providers: {
+        agent: commandSessions(),
+        'claude-code': claudeProvider({}),
+        codex: codexProvider({}),
+        pi: piProvider(),
+      },
+      port: 0,
+      token: 'the-home-token',
+      version: '1.0.0',
+      aloneMs: 60_000,
+      left: () => {},
+    })
+
+    const answerTo = async ({ token }: { token: string }) => {
+      const answer = Promise.withResolvers<unknown>()
+      const link = openLink({
+        socket: connect({
+          host: '127.0.0.1',
+          port: runner.port,
+        }),
+        onFrame: ({ frame }) => answer.resolve(frame.type),
+        onClose: () => answer.resolve('closed'),
+      })
+      onTestFinished(() => link.close())
+      link.send({
+        frame: {
+          type: 'hello',
+          protocol: PROTOCOL,
+          token,
+        },
+      })
+
+      return await answer.promise
+    }
+
+    expect(await answerTo({ token: 'another-token1' })).toBe('closed')
+    expect(await answerTo({ token: 'the-home-token' })).toBe('welcome')
+    expect(await answerTo({ token: 'the-home-token' })).toBe('closed')
   },
 )
