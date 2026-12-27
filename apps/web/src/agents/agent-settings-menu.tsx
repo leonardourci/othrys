@@ -411,7 +411,7 @@ export function AgentSettingsMenu({
               size={iconSize}
             />
           )}
-          {effort && <span className="agent-settings-effort shrink-0 text-muted in-[.card]:hidden max-phone:hidden">{valueLabel({ choice: effort })}</span>}
+          {effort && <span className="agent-settings-effort shrink-0 text-muted in-[.card]:hidden max-small-phone:hidden">{valueLabel({ choice: effort })}</span>}
         </>
       )}
     >
