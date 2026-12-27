@@ -44,6 +44,8 @@ To update an app-installed service, run `othrys setup --remove`, quit the app, i
 
 The package tests the profile with `apparmor_parser` before installing it, following [electron-builder's Debian installer](https://github.com/electron-userland/electron-builder/blob/master/packages/app-builder-lib/templates/linux/after-install.tpl). Ubuntu 22.04's older parser skips the profile; user namespaces work there without it. When the namespace restriction is enabled, an unsupported profile or load failure makes package configuration fail with guidance instead of leaving an unusable installation. See [Ubuntu's explanation](https://ubuntu.com/blog/ubuntu-23-10-restricted-unprivileged-user-namespaces) and [Ubuntu 24.04 release notes](https://discourse.ubuntu.com/t/ubuntu-24-04-lts-noble-numbat-release-notes/39890).
 
+To run Othrys without the app, use the line in [Get started](../README.md#get-started). It downloads the server built for the release, starts it at login and prints the address to open.
+
 ## Desktop window
 
 The Mac and Linux apps have no native title bar: Othrys’s top bar is the top of the window. Drag its empty space to move the window and double-click it to zoom. The Mac window buttons sit at the left of the bar, and Linux’s at the right. An app attached to an Othrys older than this window style draws its buttons over the page, so upgrade that installation.
