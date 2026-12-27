@@ -1,4 +1,5 @@
 import { claudeTools } from './claude-tools.ts'
+import { visibleText } from '#oracle/text.ts'
 import { SESSION_TITLE, type Note, type SourceNote } from '#tasks/model.ts'
 import type { FoundSettings, TranscriptRecord, TranscriptReader, TranscriptSource } from './provider.ts'
 import { blockText, foundSettings, injectedDigest, fastSetting, transcriptCall, transcriptString, transcriptText, transcriptTrace, trimmedString, writtenOnResume } from './transcript-content.ts'
@@ -1592,7 +1593,9 @@ export const readClaudeTranscript: TranscriptReader = ({
     }
 
     if (attachment.type === 'queued_command') {
-      parsed.folded = textContent({ value: attachment.prompt })
+      const prompt = textContent({ value: attachment.prompt })
+      parsed.digest = injectedDigest({ text: prompt })
+      parsed.folded = visibleText({ text: prompt })
     }
   }
 
