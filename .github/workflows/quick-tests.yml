@@ -5,6 +5,10 @@ on:
     inputs:
       files:
         description: Test files, separated by spaces; none checks only the types
+      repeat_pi:
+        description: Repeat the Pi held-input gate case fifteen fresh times
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -18,7 +22,7 @@ jobs:
     name: Quick tests
     if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -59,9 +63,27 @@ jobs:
         timeout-minutes: 5
 
       - name: Tests
+        id: selected
         if: inputs.files != ''
         env:
           FILES: ${{ inputs.files }}
         run: |
           read -r -a files <<< "$FILES"
           pnpm exec vitest run "${files[@]}"
+
+      - name: Repeat the Pi gate case fifteen times
+        if: ${{ always() && !cancelled() && inputs.repeat_pi && steps.selected.outcome != 'skipped' }}
+        run: |
+          failed=0
+          for iteration in {1..15}; do
+            echo "::group::Pi gate execution $iteration of 15"
+            if pnpm exec vitest run tests/agents/pi.test.ts --retry=0 --testNamePattern='a failed or stopped Pi compaction clears its gate and keeps later messages usable'; then
+              printf -- '- Pi gate execution %s: passed\n' "$iteration" >> "$GITHUB_STEP_SUMMARY"
+            else
+              failed=$((failed + 1))
+              printf -- '- Pi gate execution %s: failed\n' "$iteration" >> "$GITHUB_STEP_SUMMARY"
+            fi
+            echo '::endgroup::'
+          done
+          printf 'Pi gate: %s failed of 15 fresh executions\n' "$failed"
+          test "$failed" -eq 0
