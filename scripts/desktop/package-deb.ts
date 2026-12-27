@@ -148,6 +148,15 @@ Categories=Development;
 Terminal=false
 `,
     )
+    execFileSync(
+      'chmod',
+      [
+        '-R',
+        'u=rwX,go=rX',
+        staging,
+      ],
+      { timeout: PACKAGE_TIMEOUT_MS },
+    )
     const artifact = resolve(`apps/desktop/build/Othrys-linux-${architecture}.deb`)
     execFileSync(
       'dpkg-deb',
