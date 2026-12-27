@@ -211,15 +211,31 @@ test(
       processWithHeldExit(),
       processWithHeldExit(),
     ])
-    const failed = agents.map(agent => expect(tracker.spawned({
+    const registrations = agents.map(agent => tracker.spawned({
       child: agent.reported,
-    })).rejects.toMatchObject({ code: 'ENOTDIR' }))
-    await expect(tracker.close()).rejects.toMatchObject({
-      errors: [
-        { code: 'ENOTDIR' },
-        { code: 'ENOTDIR' },
-      ],
+    }))
+    const settled = await Promise.allSettled([
+      tracker.close(),
+      ...registrations,
+    ])
+    expect(settled[0]).toMatchObject({
+      status: 'rejected',
+      reason: {
+        errors: [
+          { code: 'ENOTDIR' },
+          { code: 'ENOTDIR' },
+        ],
+      },
     })
-    await Promise.all(failed)
+    expect(settled.slice(1)).toMatchObject([
+      {
+        status: 'rejected',
+        reason: { code: 'ENOTDIR' },
+      },
+      {
+        status: 'rejected',
+        reason: { code: 'ENOTDIR' },
+      },
+    ])
   },
 )
