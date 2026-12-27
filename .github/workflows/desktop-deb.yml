@@ -39,6 +39,26 @@ jobs:
         run: |
           pnpm run typecheck
           pnpm exec vitest run tests/desktop/desktop-linux.test.ts tests/desktop/desktop-distribution.test.ts
+      - name: Prove the regression tests fail without the changes
+        run: |
+          cp apps/desktop/install.ts "$RUNNER_TEMP/install-fixed.ts"
+          cp scripts/desktop/release-manifests.ts "$RUNNER_TEMP/manifests-fixed.ts"
+          trap 'cp "$RUNNER_TEMP/install-fixed.ts" apps/desktop/install.ts; cp "$RUNNER_TEMP/manifests-fixed.ts" scripts/desktop/release-manifests.ts' EXIT
+          git show origin/main:apps/desktop/install.ts > apps/desktop/install.ts
+          git show origin/main:scripts/desktop/release-manifests.ts > scripts/desktop/release-manifests.ts
+          if pnpm exec vitest run tests/desktop/desktop-linux.test.ts tests/desktop/desktop-distribution.test.ts -t 'a Debian installation stays|release downloads carry' --reporter=json --outputFile="$RUNNER_TEMP/deb-regressions.json"; then
+            echo 'Expected both Debian regressions to fail against main'
+            exit 1
+          fi
+          node --input-type=module <<'JS'
+          import { readFileSync } from 'node:fs'
+          import assert from 'node:assert/strict'
+          const report = JSON.parse(readFileSync(process.env.RUNNER_TEMP + '/deb-regressions.json', 'utf8'))
+          const cases = report.testResults.flatMap(file => file.assertionResults).filter(test => /a Debian installation stays|release downloads carry/.test(test.fullName))
+          assert.equal(cases.length, 2)
+          assert(cases.every(test => test.status === 'failed'))
+          console.log('Both Debian behavior regressions fail against main')
+          JS
       - name: Enable and verify namespace restriction
         if: matrix.runner != 'ubuntu-22.04'
         run: |
@@ -52,6 +72,8 @@ jobs:
           desktop-file-validate /usr/share/applications/othrys.desktop
           test -f /usr/share/icons/hicolor/scalable/apps/othrys.svg
           test "$(stat -c %a /opt/othrys/chrome-sandbox)" = 755
+          test -x /opt/othrys/Othrys
+          test -r /opt/othrys/resources/app/package.json
       - name: Open the real app and inspect its sandbox
         env:
           RESTRICT_USERNS: ${{ matrix.runner != 'ubuntu-22.04' && '1' || '0' }}
@@ -61,7 +83,7 @@ jobs:
           export XDG_RUNTIME_DIR=/run/user/$(id -u)
           export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
           systemctl --user status
-          xvfb-run -a pnpm exec node scripts/desktop/check-deb.ts
+          xvfb-run -a pnpm shell:check-deb
       - name: Remove, purge and preserve owner data
         run: |
           sudo apt-get remove -y othrys-desktop
@@ -78,6 +100,7 @@ jobs:
         with:
           name: deb-proof-${{ matrix.runner }}
           path: |
+            ${{ runner.temp }}/deb-regressions.json
             ${{ runner.temp }}/deb-proof.json
             ${{ runner.temp }}/deb-window.png
             ${{ runner.temp }}/deb-home/diagnostics/

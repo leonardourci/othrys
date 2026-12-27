@@ -44,6 +44,7 @@ const app = spawn(
     stdio: 'inherit',
   },
 )
+let verified = false
 let browser: Awaited<ReturnType<typeof chromium.connectOverCDP>> | undefined
 
 try {
@@ -190,30 +191,43 @@ try {
       2,
     ),
   )
+  verified = true
   console.log(`Verified Othrys page and ${renderers.length} sandboxed renderer(s); evidence: ${log}`)
 } finally {
   if (browser) {
     const session = await browser.newBrowserCDPSession()
     await session.send('Browser.close').catch(() => {})
-    await browser.close()
+    await browser.close().catch(console.error)
   }
 
   app.kill('SIGTERM')
-  execFileSync(
-    '/opt/othrys/Othrys',
-    [
-      '/opt/othrys/resources/app/server/dist/cli/othrys.js',
-      'setup',
-      '--remove',
-    ],
-    {
-      env: {
-        ...process.env,
-        ELECTRON_RUN_AS_NODE: '1',
-        OTHRYS_HOME: home,
+
+  try {
+    execFileSync(
+      '/opt/othrys/Othrys',
+      [
+        '/opt/othrys/resources/app/server/dist/cli/othrys.js',
+        'setup',
+        '--remove',
+      ],
+      {
+        env: {
+          ...process.env,
+          ELECTRON_RUN_AS_NODE: '1',
+          OTHRYS_HOME: home,
+        },
+        timeout: 30_000,
+        stdio: 'inherit',
       },
-      timeout: 30_000,
-      stdio: 'inherit',
-    },
-  )
+    )
+  } catch (error) {
+    if (verified) {
+      process.exitCode = 1
+    }
+
+    console.error(
+      'Could not remove the trial service after the failed proof',
+      error,
+    )
+  }
 }
