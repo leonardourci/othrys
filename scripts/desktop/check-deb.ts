@@ -259,7 +259,10 @@ try {
         ),
       })
       await guidance.evaluate(element => {
-        element.hidden = true
+        element.setAttribute(
+          'hidden',
+          '',
+        )
       })
       await page.screenshot({
         path: join(
@@ -268,7 +271,7 @@ try {
         ),
       })
       await guidance.evaluate(element => {
-        element.hidden = false
+        element.removeAttribute('hidden')
       })
     }
   }

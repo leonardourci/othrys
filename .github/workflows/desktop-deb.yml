@@ -33,12 +33,12 @@ jobs:
       - run: corepack enable
       - run: sudo apt-get update && sudo apt-get install -y file desktop-file-utils squashfs-tools xvfb apparmor dbus-user-session libgtk-3-0 libnss3 libgbm1 libasound2-dev
       - run: pnpm install --frozen-lockfile
+      - name: Types
+        run: pnpm run typecheck
       - name: Build the Linux installers for this runner
         run: pnpm shell:desktop
-      - name: Types and desktop behavior tests
-        run: |
-          pnpm run typecheck
-          pnpm exec vitest run tests/desktop/desktop-linux.test.ts tests/desktop/desktop-distribution.test.ts
+      - name: Desktop behavior tests
+        run: pnpm exec vitest run tests/desktop/desktop-linux.test.ts tests/desktop/desktop-distribution.test.ts
       - name: Prove the regression tests fail without the changes
         if: matrix.runner == 'ubuntu-24.04'
         run: |
