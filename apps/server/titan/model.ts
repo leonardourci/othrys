@@ -1,8 +1,20 @@
+import type { OwnerAsk } from '#tasks/model.ts'
 import type { AgentConfig } from '#workers/model.ts'
 import type { EventBase } from '#store/events.ts'
 
+export interface TitanAgentLoan {
+  earlier: AgentConfig
+  until?: string
+  // The owner's words that allowed it; the owner's own loan from a terminal has none.
+  ask?: OwnerAsk
+  // The time is over, but the earlier account refuses work.
+  held?: true
+}
+
 export interface TitanIdentity {
   agent?: AgentConfig
+  // KEEP: Versions before 2026-12-27 keep this field and never end the loan.
+  loan?: TitanAgentLoan
   id: string
   name: string
   session?: string
