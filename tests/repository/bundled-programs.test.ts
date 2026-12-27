@@ -130,3 +130,36 @@ test.each([
     })
   },
 )
+
+test(
+  'a build folder from before the programs were kept for each system holds no program to carry',
+  () => {
+    const root = mkdtempSync(join(
+      process.env.TMPDIR!,
+      'program-build-old-',
+    ))
+    const old = join(
+      root,
+      'dist/voice-server',
+    )
+    mkdirSync(
+      old,
+      { recursive: true },
+    )
+    writeFileSync(
+      join(
+        old,
+        'othrys-voice-server',
+      ),
+      'bare program',
+    )
+    expect(bundleProgram({
+      folder: 'voice-server',
+      root,
+      out: join(
+        root,
+        'out',
+      ),
+    })).toEqual([])
+  },
+)

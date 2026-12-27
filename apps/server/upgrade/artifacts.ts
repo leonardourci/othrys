@@ -149,7 +149,9 @@ async function findCanaryRun({
       return { run: run.id }
     }
 
-    expired ||= artifact?.expired ?? false
+    if (artifact?.expired) {
+      expired = true
+    }
   }
 
   return { unavailable: expired ? 'The CI build artifact has expired.' : 'No CI build is available for this commit.' }
