@@ -41,6 +41,24 @@ vi.mock(
   },
 )
 
+// The loader steps aside only after some milliseconds of work, and a test's home loads faster than that.
+const STEP_ASIDE_MS = 10
+const now = performance.now.bind(performance)
+let ahead = 0
+
+beforeAll(() => {
+  vi.spyOn(
+    performance,
+    'now',
+  ).mockImplementation(() => {
+    if (gate.armed) {
+      ahead += STEP_ASIDE_MS
+    }
+
+    return now() + ahead
+  })
+})
+
 let app: Awaited<ReturnType<typeof startOthrys>>
 beforeAll(async () => {
   app = await startOthrys()
