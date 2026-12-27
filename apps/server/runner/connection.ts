@@ -139,10 +139,16 @@ export function connectRunner() {
   }
 
   return {
-    async open(session: Parameters<Awaited<ReturnType<typeof greet>>['open']>[0]) {
+    async open({
+      provider,
+      options,
+    }: Parameters<Awaited<ReturnType<typeof greet>>['open']>[0]) {
       const { open } = await connected()
 
-      return open(session)
+      return open({
+        provider,
+        options,
+      })
     },
     async close() {
       closing.abort()

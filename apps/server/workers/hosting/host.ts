@@ -786,7 +786,9 @@ export function createHost({
               }),
             ].filter(Boolean).join('\n\n'),
             toolHooks: polisHook({ polis: options.env.OTHRYS_POLIS }),
-            commandAgent: known === PROVIDERS.agent.provider ? commandAgentOf({ env: options.env }) : undefined,
+            commandAgent: known === PROVIDERS.agent.provider
+              ? commandAgentOf({ env: options.env })
+              : undefined,
             main: chosen.asksOthrys ? options.main : undefined,
             signal: AbortSignal.any([
               options.signal,
