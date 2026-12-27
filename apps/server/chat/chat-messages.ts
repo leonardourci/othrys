@@ -58,12 +58,6 @@ export function messageInConversation({
   return message.kind !== 'divider' || !message.task
 }
 
-export const milestoneLabels = ({ messages }: { messages: TitanMessage[] }) =>
-  new Map(messages.filter(message => message.kind === 'divider').map(message => [
-    message.id,
-    message.text,
-  ]))
-
 export interface TurnTiming {
   start: string
   end: string

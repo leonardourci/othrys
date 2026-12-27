@@ -2,8 +2,6 @@ import { integer, type Output } from '#cli/cli-support.ts'
 import { TitanError } from '#store/errors.ts'
 import { CHAT_KINDS, type ChatKind, type ChatLine } from './log.ts'
 import { expandChat, readChat } from './log-read.ts'
-import { loadTitan } from '#store/store.ts'
-import { milestoneLabels } from './chat-messages.ts'
 
 const lineText = ({ line }: { line: ChatLine }) =>
   `${line.n} ${line.at} ${line.kind} ${line.text.replaceAll(
@@ -71,7 +69,6 @@ export function titanChat({
     kinds: kindsOf({ value: values.kinds }),
   })
   const help: string[] = []
-  const labels = milestoneLabels({ messages: loadTitan({ titanId }).state.titanMessages ?? [] })
 
   if (page.older) {
     help.push(`Older: \`othrys titan chat --titan ${titanId} --before ${page.older}\``)
@@ -82,13 +79,7 @@ export function titanChat({
   }
 
   return {
-    lines: page.lines.map(line => lineText({
-      line: line.kind === 'milestone'
-        ? {
-          ...line,
-          text: labels.get(line.id) ?? line.text,
-        } : line,
-    })),
+    lines: page.lines.map(line => lineText({ line })),
     older: page.older,
     newer: page.newer,
     help,
