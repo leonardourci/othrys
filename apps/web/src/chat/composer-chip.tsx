@@ -91,7 +91,14 @@ export function ComposerChip({
           icons={look?.icons ?? []}
           className={look?.tone ?? ''}
           data-kind={chip.kind}
-          onClick={open}
+          tabIndex={-1}
+          onClick={event => {
+            event.currentTarget.focus({
+              preventScroll: true,
+              focusVisible: event.detail === 0,
+            })
+            open()
+          }}
         >
           {chipText({ chip })}
         </ReferenceBadge>
