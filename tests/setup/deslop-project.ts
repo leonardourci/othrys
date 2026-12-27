@@ -172,6 +172,13 @@ export function fakeNpm() {
     bin,
     'deslop',
   )
+  rmSync(
+    bin,
+    {
+      recursive: true,
+      force: true,
+    },
+  )
   mkdirSync(bin)
   writeFileSync(
     join(
@@ -180,8 +187,12 @@ export function fakeNpm() {
     ),
     `#!/bin/sh
 echo "$*" >> '${calls}'
+if [ -e '${offline}' ]; then
+  case "$(cat '${offline}') $1" in
+    all*|install*install) printf 'npm warn Unknown project config\\nnpm error code ENOTFOUND\\n' >&2; exit 1 ;;
+  esac
+fi
 if [ "$1" = install ]; then
-  [ -e '${offline}' ] && { echo 'npm error code ENOTFOUND' >&2; exit 1; }
   printf '#!/bin/sh\\nexec "%s" "$@"\\n' '${OWN_DESLOP}' > '${program}'
   chmod 755 '${program}'
   exit
@@ -204,9 +215,9 @@ exec '${OWN_DESLOP}' "$@"
       'utf8',
     ).trim()
       .split('\n'),
-    goOffline: () => writeFileSync(
+    goOffline: ({ only = 'all' }: { only?: 'all' | 'install' } = {}) => writeFileSync(
       offline,
-      '',
+      only,
     ),
     goOnline: () => rmSync(offline),
   }
