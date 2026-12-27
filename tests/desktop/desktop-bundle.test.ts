@@ -17,11 +17,17 @@ const bundler = join(
 const LINUX_MAC_OR_WINDOWS_PROGRAM_START = /^(7f454c46|cffaedfe|cafebabe|4d5a)/
 
 function isNativeProgram({ path }: { path: string }) {
-  return statSync(path).isFile() && LINUX_MAC_OR_WINDOWS_PROGRAM_START.test(readFileSync(path).toString(
+  if (!statSync(path).isFile()) {
+    return false
+  }
+
+  const firstBytes = readFileSync(path).toString(
     'hex',
     0,
     4,
-  ))
+  )
+
+  return LINUX_MAC_OR_WINDOWS_PROGRAM_START.test(firstBytes)
 }
 
 function bundleInto({
