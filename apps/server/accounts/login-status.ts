@@ -1,5 +1,7 @@
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { runProcess } from '#app/run-process.ts'
-import type { Account } from './dispatch-config.ts'
+import { loginFolder, type Account } from './dispatch-config.ts'
 import { accountEnvironment } from './dispatch.ts'
 
 const STATUS_RUN_MS = 15_000
@@ -34,7 +36,16 @@ export async function loginStatus({
 }: {
   account: Account
 }): Promise<LoginStatus | undefined> {
-  if (account.provider !== 'claude' && account.provider !== 'codex') {
+  if (account.provider === 'pi') {
+    const signedIn = existsSync(join(
+      loginFolder({ account }),
+      'auth.json',
+    ))
+
+    return signedIn ? 'signed-in' : 'signed-out'
+  }
+
+  if (account.provider === 'agent') {
     return undefined
   }
 
