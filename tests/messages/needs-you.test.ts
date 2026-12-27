@@ -72,6 +72,38 @@ test(
 )
 
 test(
+  'a worker that asks the owner and waits in the same breath still needs the owner, until its next other line',
+  async () => {
+    const titan = await app.titan()
+    const { worker } = await titan.startTask({ key: 'asks-and-waits' })
+    const { id } = await titan.task({ key: 'asks-and-waits' })
+    const card = () => loadTitan({ titanId: titan.id }).state.cards[id]!
+    appendFileSync(
+      join(
+        worker.env.OTHRYS_TASK_DIR!,
+        'worker.log',
+      ),
+      'needs-you: Sign in to the synthetic store\nwaiting: The sign-in\n',
+    )
+    await until({
+      what: 'the waiting line',
+      check: () => card().workerLog?.latest.code === 'waiting',
+    })
+    expect(card().needsYou?.text).toBe('Sign in to the synthetic store')
+    const { received } = await titan.chat({ text: 'What is open?' })
+    expect(received.at(-1)).toContain('Waiting on the owner (1)')
+    expect(received.at(-1)).toContain('Sign in to the synthetic store')
+
+    await workerLine({
+      titan,
+      key: id,
+      line: 'note: Signed in, going on',
+    })
+    expect(card().needsYou).toBeFalsy()
+  },
+)
+
+test(
   'Titan messages to the owner survive worker instructions until an owner reply',
   async () => {
     const titan = await app.titan()
