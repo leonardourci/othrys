@@ -559,6 +559,79 @@ test(
 )
 
 test(
+  'an automatic compaction that a restart cuts is requested once more without another pass, after the owner message that waited',
+  async () => {
+    const titan = await othrys.titan()
+    const heard = () => othrys.claude.sessions
+      .filter(({ env }) => env.OTHRYS_TITAN === titan.id && env.OTHRYS_ACTOR === 'titan')
+      .flatMap(session => session.received)
+    const held = holdPass({ titan })
+    othrys.claude.plan({
+      titan: titan.id,
+      text: '/compact',
+      compacting: true,
+      hold: true,
+    })
+    othrys.claude.plan({
+      titan: titan.id,
+      text: 'Fill before the cut compaction',
+      window: Math.floor(othrys.claude.context.used / 0.86),
+    })
+    const session = await titan.chat({ text: 'Fill before the cut compaction' })
+    await awaitPass({
+      titan,
+      session,
+    })
+    await finish({ titan })
+    held.release()
+    await until({
+      what: 'the automatic compaction to run in the native session',
+      check: () => session.received.includes('/compact')
+        && compactions({ titan }).some(operation => operation.state === 'running'),
+    })
+    const waiting = 'Sent while the compaction runs'
+    await titan.owner({
+      args: [
+        'send',
+        '--text',
+        waiting,
+      ],
+    })
+    compactNext({ titan })
+    await othrys.restart({ restored: titan })
+    await until({
+      what: 'the compaction requested again to finish',
+      check: () => compactions({ titan }).some(operation => operation.state === 'done'),
+    })
+    await idle({ titan })
+
+    const inputs = heard()
+    const ownerIndex = inputs.findIndex(text => text.includes(waiting))
+    expect(ownerIndex).toBeGreaterThan(inputs.indexOf('/compact'))
+    expect(ownerIndex).toBeLessThan(inputs.lastIndexOf('/compact'))
+    expect(compactions({ titan }).map(operation => operation.state)).toEqual([
+      'failed',
+      'done',
+    ])
+    expect(stateOf({ titan }).titanMessages?.filter(message => message.text === 'Inscribed and compacted')).toHaveLength(1)
+    expect(othrys.home().scopes[titan.id]?.queue?.chat?.compactOperations).toEqual([])
+
+    await othrys.restart({ restored: titan })
+    othrys.claude.plan({
+      titan: titan.id,
+      text: 'Continue after the second restart',
+      window: othrys.claude.context.window,
+    })
+    await titan.chat({ text: 'Continue after the second restart' })
+    await idle({ titan })
+    expect(heard().filter(text => text.includes(AUTOMATIC_ASK))).toHaveLength(1)
+    expect(heard().filter(text => text === '/compact')).toHaveLength(2)
+    expect(compactions({ titan })).toHaveLength(2)
+    expect(passes({ titan }).map(pass => pass.state)).toEqual(['finished'])
+  },
+)
+
+test(
   'the same native session fills twice and a compaction that leaves it full does not loop',
   async () => {
     const titan = await othrys.titan()

@@ -5,6 +5,7 @@ import type { TitanOperation } from '#titan/model.ts'
 import type { ThreadEntry } from './transcripts-read.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { operationLabel } from './operation-label.ts'
+import { automaticCompactionPass } from '#memory/names.ts'
 
 export const HISTORY_BUDGET = 6000
 
@@ -284,8 +285,9 @@ export function applyHistory({
     operation = parent
   }
 
-  const inscribed = state.historyMilestones.some(item => item.parent === operation.id
-    && item.kind === 'inscribe' && item.state === 'finished')
+  const pass = automaticCompactionPass({ id: operation.id })
+  const passes = state.historyMilestones.filter(item => item.parent === operation.id || item.id === pass)
+  const inscribed = passes.some(item => item.kind === 'inscribe' && item.state === 'finished')
   const label = operationLabel({
     ...operation,
     inscribed,
@@ -293,9 +295,7 @@ export function applyHistory({
 
   const dividerId = `milestone:${operation.id}`
   const combined = operation.kind === 'compaction' && operation.state === 'finished'
-  const children = combined
-    ? state.historyMilestones.filter(item => item.parent === operation.id).map(item => `milestone:${item.id}`)
-    : []
+  const children = combined ? passes.map(item => `milestone:${item.id}`) : []
   state.titanMessages = [
     ...(state.titanMessages ?? []).filter(message => message.id !== dividerId
       && !children.includes(message.id)),
