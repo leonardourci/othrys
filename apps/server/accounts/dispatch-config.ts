@@ -92,7 +92,7 @@ function templateRules(): Pick<TitanDispatch, 'rules' | 'levels' | 'default'> {
   }
 }
 
-export function templateAccounts(): { accounts: Record<string, Account> } {
+function templateAccounts(): { accounts: Record<string, Account> } {
   const template = readTemplate({ accounts: true }) as { accounts: Record<string, Account> }
 
   for (const account of Object.values(template.accounts)) {
