@@ -76,6 +76,7 @@ export async function serveRunner({
           return
         }
 
+        // KEEP: Only one Othrys runs in a home, so a new one means that the last one is gone.
         const last = othrys
         othrys = link
         last?.close()

@@ -71,6 +71,7 @@ export function sessionHistory() {
     current = waiting
   }
 
+  // KEEP: A long turn has thousands of events, so what a later one of the same step replaces is dropped.
   const withoutReplaced = ({ event }: { event: HostedEvent }) => typeof event !== 'object' ? current : current.filter(known => {
     if (typeof known !== 'object') {
       return true

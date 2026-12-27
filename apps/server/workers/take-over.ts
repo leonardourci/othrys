@@ -15,6 +15,7 @@ import { closedTask } from './host.ts'
 import type { AgentRef } from './model.ts'
 import { sessionId } from './session-attachments.ts'
 
+// KEEP: A runner that greeted Othrys answers at once; one that hangs here must not keep the Titan from starting.
 const CATCH_UP_MS = 10_000
 
 type HostedCard = Card & { agent: AgentRef }
@@ -135,6 +136,7 @@ export function createTakeOver({
         }
       }
     },
+    // KEEP: The last Othrys saved that this agent works, but stopped before it handed the input over.
     neverStarted: ({ session }: { session: string }) => {
       const entry = taken.has(session) ? live.get(session) : undefined
 

@@ -1632,6 +1632,7 @@ export async function startServer({
       runningVoice.service = undefined
     }
 
+    // KEEP: Left first, so closing the Titans does not close their agents.
     if (restarting) {
       await runner.leave()
     }

@@ -252,6 +252,7 @@ export function connectRunner({ version = installedVersion() }: { version?: stri
     return current
   }
 
+  // KEEP: A runner that does not answer, or not in frames this Othrys knows, ends; its agents resume from their saved sessions.
   const find = async ({ name }: { name: string }) => {
     const since = performance.now()
     const running = await findProcess({ name })

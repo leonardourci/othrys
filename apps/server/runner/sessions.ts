@@ -7,6 +7,7 @@ import { mainAnswers, type SessionRequest } from '#workers/session-seam.ts'
 import { errorOf, frameError, type FromRunner, type HeldSummary, type OpenedSession, type ToRunner } from './frames.ts'
 import { sessionHistory } from './history.ts'
 
+// KEEP: Longer than a restart of Othrys, and shorter than the minute a harness gives a hook.
 const ANSWER_MS = 45_000
 
 type OpenFrame = Extract<ToRunner, { type: 'open' }>
@@ -405,6 +406,7 @@ export function runnerSessions({
     entry?.inputs.receive({})
   }
 
+  // KEEP: One session that is gone must not take the others down with an error nobody catches.
   const withSession = ({
     session,
     work,
@@ -515,6 +517,7 @@ export function runnerSessions({
       ] of held) {
         entry.attached = false
 
+        // KEEP: Nobody will claim a session that has no name yet.
         if (!entry.session) {
           close({ session })
         }

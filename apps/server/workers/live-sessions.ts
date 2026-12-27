@@ -546,6 +546,7 @@ export function createLiveSessions({
 
       const current = loadTitan({ titanId: currentOwner().titanId }).state.cards[card.id]
 
+      // KEEP: An agent that is taken over may have these already; recovery rings what it does not have.
       if (!entry.held && current?.agent && sessionId({ agent: current.agent }) === key
         && current.steeringGeneration === card.steeringGeneration) {
         await ringSteering({
@@ -976,6 +977,7 @@ export function createLiveSessions({
       let catchingUp = entry.held !== undefined
 
       for await (const received of entry.session.run({ input: input() })) {
+        // KEEP: What the turn's end wrote is in the logs by the time the next event is read.
         if (endedTurn) {
           entry.session.saved?.({ turn: endedTurn })
           endedTurn = undefined
@@ -1901,6 +1903,7 @@ export function createLiveSessions({
       activity: savedActivity === 'working' ? 'working' : 'finished',
       held,
       caughtUp: held && Promise.withResolvers(),
+      // KEEP: A turn the owner stopped may still be on its way to its end.
       stopping: savedActivity === 'interrupted',
       toolsRevision: session ? session.toolsRevision : card.toolsRevision,
       toolResume,

@@ -833,6 +833,7 @@ export function createHost({
           })
         }
 
+        // KEEP: Whether a grant that still waits reached the session of an earlier Othrys is not known, so it is applied again.
         const toolsKnown = !held || toolOwner?.toolsApplied === toolsRevision
         session.toolsRevision = toolsKnown ? toolsRevision : undefined
         ids.sessionId = `${known}:${session.id}`
