@@ -58,16 +58,18 @@ export async function acpModels({
 
   try {
     const preview = rpc.initialized.agentCapabilities?.sessionCapabilities?.options
-    const session = preview
-      ? await rpc.connection.agent.request(
+    let config: SessionConfigOption[]
+    let sessionId: string | undefined
+
+    if (preview) {
+      const options = await rpc.connection.agent.request(
         methods.agent.session.options,
-        {
-          cwd,
-          mcpServers: [],
-        },
+        { cwd },
         acpRequestOptions(),
       )
-      : await rpc.connection.agent.request(
+      config = options.configOptions ?? []
+    } else {
+      const session = await rpc.connection.agent.request(
         methods.agent.session.new,
         {
           cwd,
@@ -75,12 +77,16 @@ export async function acpModels({
         },
         acpRequestOptions(),
       )
-    const models = modelOptions({ config: session.configOptions ?? [] })
+      config = session.configOptions ?? []
+      sessionId = session.sessionId
+    }
 
-    if (!preview && 'sessionId' in session && rpc.initialized.agentCapabilities?.sessionCapabilities?.delete) {
+    const models = modelOptions({ config })
+
+    if (sessionId && rpc.initialized.agentCapabilities?.sessionCapabilities?.delete) {
       await rpc.connection.agent.request(
         methods.agent.session.delete,
-        { sessionId: session.sessionId },
+        { sessionId },
         acpRequestOptions(),
       )
     }
@@ -231,6 +237,10 @@ export function acpSessions({ stopGrace }: { stopGrace?: number } = {}): Pick<Pr
           const tool: ToolCall = {
             ...previous,
             ...update,
+            kind: update.kind ?? previous?.kind,
+            content: update.content ?? previous?.content,
+            locations: update.locations ?? previous?.locations,
+            name: update.name ?? previous?.name,
             title: update.title ?? previous?.title ?? 'Tool',
             status: update.status ?? previous?.status ?? 'pending',
           }
