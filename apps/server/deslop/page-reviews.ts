@@ -69,8 +69,7 @@ function cardReviews({ card }: { card: Card }): PageReview[] {
   ]
 }
 
-// KEEP: a card without news keeps its identity; without it the page redraws every card.
-export function createReviewedCards(): ({ state }: { state: TitanState }) => TitanState {
+export function createCardsKeepingIdentity(): ({ state }: { state: TitanState }) => TitanState {
   const shownCards = new Map<string, {
     card: Card
     text: string

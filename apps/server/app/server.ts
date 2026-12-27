@@ -54,7 +54,7 @@ import { TitanError } from '#store/errors.ts'
 import { dropCopyLeases } from '#routine-helper/leases.ts'
 import { pageInterest, parsePage } from '#connection/page-cli.ts'
 import { pageStateCopies } from '#connection/page-state.ts'
-import { createReviewedCards } from '#deslop/page-reviews.ts'
+import { createCardsKeepingIdentity } from '#deslop/page-reviews.ts'
 
 export const RETRY_MS = 60_000
 export const UPGRADE_CHECK_MS = 24 * 60 * 60_000
@@ -923,7 +923,7 @@ export async function mountOwnedTitan({
     kick()
     touchLatest({ ids: Object.keys(state.cards) })
 
-    const reviewedCards = createReviewedCards()
+    const reviewedCards = createCardsKeepingIdentity()
     const pageCopy = pageStateCopies({ state: () => reviewedCards({ state }) })
 
     return {
