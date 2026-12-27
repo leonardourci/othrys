@@ -1,4 +1,4 @@
-// Runs for: apps/server/accounts, apps/server/agents, apps/server/chat, apps/server/messages, apps/server/task-sources, apps/server/titan, apps/server/workers, apps/web/src/chat, skills
+// Runs for: apps/server/accounts, apps/server/agents, apps/server/chat, apps/server/memory, apps/server/messages, apps/server/task-sources, apps/server/titan, apps/server/workers, apps/web/src/chat, skills
 // Holds: Titan's chat, the queue, the server's startup growth report, the routine helper's task lease, Stop, once-only delivery, resuming after a restart, and that Titan's folder holds the shipped skills.
 import { taskFolder } from '../setup/task-folder.ts'
 import * as eventLog from '#store/event-log.ts'
@@ -3478,14 +3478,15 @@ test.each([
       compactTo: 500,
     })
     const answers = session.answered
-    const previousCompactions = new Set(queue({ titanId: titan.id })?.compactOperations
-      .map(operation => operation.id))
+    const savedCompactions = () =>
+      loadTitan({ titanId: titan.id }).state.cards.$titan?.compaction?.operations ?? []
+    const previousCompactions = new Set(savedCompactions().map(operation => operation.id))
     await titan.chat({ text: 'Compact task context' })
     await until({
       what: 'the compacted turn to finish',
       check: () => {
         const current = queue({ titanId: titan.id })
-        const completed = current?.compactOperations.some(operation =>
+        const completed = savedCompactions().some(operation =>
           !previousCompactions.has(operation.id) && operation.state === 'done')
 
         return session.answered > answers && completed && !current?.working
