@@ -1154,7 +1154,7 @@ export function createHost({
     live,
     queuedTitan,
     readings: taskUsages({ titanId }),
-    closing,
+    closing: () => closing() || !fenced(),
     at,
     write,
     titan,
