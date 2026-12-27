@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { agentSession, type AgentEnd } from './agent-session.ts'
 import { openAcp, acpRequestOptions } from './acp-connection.ts'
 import { acpTranscript } from './acp-transcript.ts'
+import { injectedDigest } from './transcript-content.ts'
 import { imageBytes } from './input.ts'
 import { createProcessEnds } from './process-ends.ts'
 import type { NativeEvent } from './native-session.ts'
@@ -465,6 +466,7 @@ export function acpSessions({ stopGrace }: { stopGrace?: number } = {}): Pick<Pr
                     role: 'user',
                     inputUuid: input.id,
                     activity: 'working',
+                    digest: injectedDigest({ text: input.context ?? '' }),
                     messages: [
                       {
                         id: input.id,

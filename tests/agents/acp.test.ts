@@ -448,9 +448,13 @@ test(
     expect(loadTitan({ titanId: titan.id }).state.cards[task]?.sessionActivity).toBe('interrupted')
     await titan.owner({
       args: [
+        'task',
         'send',
-        '--task',
         key,
+        '--harness',
+        'agent',
+        '--account',
+        'agent:acp',
         '--text',
         'Finish after Stop',
       ],
@@ -486,9 +490,13 @@ test(
     })
     await titan.owner({
       args: [
+        'task',
         'send',
-        '--task',
         key,
+        '--harness',
+        'agent',
+        '--account',
+        'agent:acp',
         '--text',
         'Continue after runner loss',
       ],
@@ -587,8 +595,8 @@ test(
       check: () => heard().find(row => row.text?.endsWith('Titan through ACP [hold:titan-acp]')),
     })
     expect(first.text).toContain('<othrys-digest')
-    expect(first.text).toContain('A synthetic board task')
-    expect(first.text).toContain('blue birds')
+    expect(first.text).toContain('Open cards: 1 not started')
+    expect(first.text).toContain(`Memory file ${ownerMemory} holds saved memory`)
     expect(first.text).toContain('Conversation context:')
     await othrys.restart({ restored: { id: titan.id } })
     writeFileSync(
@@ -608,6 +616,17 @@ test(
     )
     await titan.owner({
       args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'next-digest-task',
+        '--title',
+        'Another synthetic board task',
+      ],
+    })
+    await titan.owner({
+      args: [
         'send',
         '--text',
         'After ACP takeover',
@@ -620,7 +639,8 @@ test(
     expect(next.pid).toBe(first.pid)
     expect(next.sessionId).toBe(first.sessionId)
     expect(next.text).toContain('<othrys-digest')
-    expect(next.text).toContain('green birds')
+    expect(next.text).toContain('Open cards: 2 not started')
+    expect(next.text).toContain(`Memory file ${ownerMemory} changed; reread it before relying on memory.`)
     const page = await titan.page()
     expect(JSON.stringify(await page.send({
       name: 'agents',
