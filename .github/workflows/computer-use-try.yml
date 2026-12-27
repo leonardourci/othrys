@@ -1,0 +1,75 @@
+name: Computer use try
+
+# A throwaway try on throwaway machines. It lives only on this branch, which is deleted afterwards.
+on:
+  push:
+    branches: [poseidon/computer-use-try]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: computer-use-try
+  cancel-in-progress: true
+
+env:
+  CUA_TELEMETRY: "0"
+  CUA_DRIVER_RS_TELEMETRY_ENABLED: "false"
+  DO_NOT_TRACK: "1"
+  CUA_VERSION: 0.87.0
+  AGENT_DESKTOP_VERSION: 1.4.1
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: Desktop packages
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends tigervnc-standalone-server openbox picom dbus-x11 at-spi2-core mousepad xterm xdotool x11-utils libxi6 libxtst6 libglib2.0-bin gsettings-desktop-schemas > /dev/null
+      - name: Helpers at pinned versions
+        run: |
+          mkdir -p "$RUNNER_TEMP/cua" && cd "$RUNNER_TEMP/cua"
+          curl -fsSL -o cua.tgz "https://github.com/trycua/cua/releases/download/cua-driver-rs-v$CUA_VERSION/cua-driver-rs-$CUA_VERSION-linux-x86_64-binary.tar.gz"
+          echo "80206d5a4573f9f8ed033dcadb5b2ceb35fc0b74bfd3074756f609b5c8bed131  cua.tgz" | sha256sum -c
+          tar xzf cua.tgz && echo "$PWD" >> "$GITHUB_PATH"
+          npm install -g "agent-desktop@$AGENT_DESKTOP_VERSION"
+      - name: Try
+        env: { XDG_SESSION_TYPE: x11, GDK_BACKEND: x11, NO_AT_BRIDGE: "0", LC_ALL: C.UTF-8, OUT: "${{ runner.temp }}/out" }
+        run: |
+          mkdir -p "$OUT"
+          Xtigervnc :9 -geometry 1280x800 -depth 24 -SecurityTypes None -localhost -nolisten tcp > "$OUT/xvnc.log" 2>&1 &
+          sleep 2
+          export DISPLAY=:9
+          dbus-run-session -- bash -c 'gsettings set org.gnome.desktop.interface toolkit-accessibility true; openbox & sleep 1; python3 -u try/run.py linux'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: linux, path: "${{ runner.temp }}/out", retention-days: 5 }
+
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: Helpers at pinned versions
+        run: |
+          mkdir -p "$RUNNER_TEMP/cua" && cd "$RUNNER_TEMP/cua"
+          curl -fsSL -o cua.tgz "https://github.com/trycua/cua/releases/download/cua-driver-rs-v$CUA_VERSION/cua-driver-rs-$CUA_VERSION-darwin-arm64.tar.gz"
+          echo "41ecbd3418a905c92624c11514ace06728181fbd5d5fde3b46d3e68d311a435a  cua.tgz" | shasum -a 256 -c
+          tar xzf cua.tgz && find . -maxdepth 3 | head -30
+          sudo cp -R "$(find . -name CuaDriver.app -maxdepth 3 | head -1)" /Applications/
+          codesign -dv /Applications/CuaDriver.app 2>&1 | grep -E 'Identifier|TeamIdentifier'
+          npm install -g "agent-desktop@$AGENT_DESKTOP_VERSION"
+      - name: What the machine allows
+        env: { OUT: "${{ runner.temp }}/out" }
+        run: bash try/mac-permissions.sh
+      - name: Try
+        env: { OUT: "${{ runner.temp }}/out" }
+        run: python3 -u try/run.py mac
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: mac, path: "${{ runner.temp }}/out", retention-days: 5 }

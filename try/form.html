@@ -1,0 +1,12 @@
+<!doctype html><meta charset=utf-8><title>Try form</title>
+<style>body{font:16px system-ui;margin:24px;max-width:460px}label{display:block;margin:10px 0}input,select{font:inherit;padding:6px}</style>
+<h1>New account</h1>
+<form id=f><label>Full name <input name=name></label><label>City <input name=city></label>
+<label>Password <input name=password type=password></label>
+<label><input name=terms type=checkbox> Accept the terms</label><button>Create account</button></form><p id=said></p>
+<label>Long text <textarea id=long name=long rows=4 cols=40></textarea></label>
+<script>
+const send=(path,body)=>fetch(path,{method:'POST',body:JSON.stringify(body)})
+f.onsubmit=e=>{e.preventDefault();send('/form',Object.fromEntries(new FormData(f)));said.textContent='Account created'}
+long.oninput=()=>send('/long',{length:long.value.length})
+</script>
