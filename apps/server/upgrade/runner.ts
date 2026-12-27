@@ -1290,6 +1290,14 @@ async function upgrade({
           return
         }
 
+        if (channel === 'stable' && !pulledAlready && !await isAncestor({
+          root,
+          commit: to,
+          ancestor: head,
+        })) {
+          throw new Error('This checkout and the stable patch have diverged. Switch Upgrade channel to canary, upgrade there first, then switch back to stable and upgrade again. Publish or move any local-only commits first. Nothing was changed.')
+        }
+
         if (backward) {
           await checkStableReturn({
             root,

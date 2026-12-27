@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { sameProjectPath } from '#projects/identity.ts'
 import { agentAccounts, type SettingsDocument } from '#settings/file.ts'
 import { within } from '#store/paths.ts'
-import { defaultLogin, loginFolder, templateAccounts, type Account, type Harness } from '#accounts/dispatch-config.ts'
+import { defaultLogin, accountsHere, loginFolder, type Account, type Harness } from '#accounts/dispatch-config.ts'
 import { fallbackAccount, HARNESSES } from '#agents/providers.ts'
 import { realFolder } from './folders.ts'
 import { DEFAULT_POLIS } from '#memory/owner-polis.ts'
@@ -416,7 +416,7 @@ const withAccountsInUse = ({ document }: { document: SettingsDocument }): Settin
   document.dispatch ? document : {
     ...document,
     accounts: {
-      ...templateAccounts().accounts,
+      ...accountsHere({ document }),
       ...document.accounts,
     },
   }

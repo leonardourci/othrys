@@ -150,7 +150,7 @@ export function useChatScroll() {
       let appliedGutter = ''
       let appliedWidth = 0
 
-      const sizes = new ResizeObserver(() => {
+      const fit = () => {
         const frame = element.closest<HTMLElement>('.chat-frame')
         const gutterSide = `${(element.offsetWidth - element.clientWidth) / 2}px`
 
@@ -176,7 +176,11 @@ export function useChatScroll() {
         }
 
         keepPlace()
-      })
+      }
+
+      // KEEP: the first report comes after the composer below is drawn, which would then jump to its aligned width.
+      fit()
+      const sizes = new ResizeObserver(fit)
       sizes.observe(element)
       sizes.observe(rows)
       element.addEventListener(
