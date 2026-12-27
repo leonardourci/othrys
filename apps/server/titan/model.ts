@@ -5,9 +5,7 @@ import type { EventBase } from '#store/events.ts'
 export interface TitanAgentLoan {
   earlier: AgentConfig
   until?: string
-  // The owner's words that allowed it; the owner's own loan from a terminal has none.
   ask?: OwnerAsk
-  // The time is over, but the earlier account refuses work.
   held?: true
 }
 

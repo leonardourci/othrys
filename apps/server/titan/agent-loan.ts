@@ -24,7 +24,6 @@ const withoutUnset = ({ agent }: { agent: Candidate }): Candidate =>
     , value,
   ]) => value !== undefined)) as unknown as Candidate
 
-// The agent Titan's next turn runs on, with the account, model and effort it leaves open filled in.
 export function presentAgent({ state }: { state: TitanState }): Candidate {
   const chosen = withAccount({
     state,
@@ -124,7 +123,6 @@ function saveIdentity({
   }
 }
 
-// Saves the agent Titan runs on from its next turn. Without a loan the choice stands, and it ends a loan that was running.
 export async function chooseTitanAgent({
   titanId,
   chosen,

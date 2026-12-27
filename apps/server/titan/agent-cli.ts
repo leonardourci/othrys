@@ -1,5 +1,5 @@
 import { candidates, effectiveDispatch } from '#accounts/dispatch-config.ts'
-import { meta, parse, required, type Options, type Output } from '#cli/cli-support.ts'
+import { WRITE, meta, parse, required, type Options, type Output } from '#cli/cli-support.ts'
 import type { Meta } from '#cli/command-meta.ts'
 import { agentRequest } from '#cli/request-context.ts'
 import { TitanError } from '#store/errors.ts'
@@ -21,9 +21,7 @@ const CHOICE_FLAGS = [
 ] as const
 
 const AGENT_OPTIONS: Options = {
-  titan: { type: 'string' },
-  actor: { type: 'string' },
-  reason: { type: 'string' },
+  ...WRITE,
   harness: { type: 'string' },
   account: { type: 'string' },
   model: { type: 'string' },
