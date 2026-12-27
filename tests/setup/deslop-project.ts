@@ -68,7 +68,6 @@ export function installDeslop({
   )
 }
 
-// A project whose deslop answers for real, and its repository o/<name> on the fake GitHub.
 export async function configuredProject({
   titan,
   github,

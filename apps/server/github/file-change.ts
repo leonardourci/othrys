@@ -19,7 +19,6 @@ interface FileText {
 export type WaitingChange = PullRequest & FileText
 
 export type ProposedChange = WaitingChange & {
-  // The file on the default branch, and the lines GitHub shows as changed from it.
   original: string
   lines: string
 }
@@ -208,7 +207,6 @@ async function changedLines({
   return String(file?.patch ?? '')
 }
 
-// Changes one file on a branch of its own at GitHub, so no folder on this computer is touched. While its pull request is open, the next change goes into the same one.
 export async function proposeFileChange({
   repo,
   path,

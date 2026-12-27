@@ -73,7 +73,6 @@ function checksSettled({
   return ready && changed && finished
 }
 
-// Backlog cards a free worker could take: no worker yet, not queued behind one, not held, no open pull request, and nothing waiting on the owner.
 function readyBacklog({ state }: { state: TitanState }): Card[] {
   return Object.values(state.cards).filter(card => {
     const started = card.agent || card.sessionIds?.length || card.queue
