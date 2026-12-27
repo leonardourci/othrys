@@ -174,7 +174,7 @@ export function findTitanTurnToResume({
   resumeAttemptId: string
   resumeMessage: string
   carried: string[]
-  named: string[]
+  messagesInResume: string[]
 } | undefined {
   const session = state.sessions?.[sessionId({ agent })]
   const lastFinishedSeq = session?.turnFinishedSeq ?? 0
@@ -331,7 +331,7 @@ export function findTitanTurnToResume({
   return {
     resumeAttemptId,
     carried: toHandOver.map(message => message.id),
-    named: [
+    messagesInResume: [
       ...unansweredMessages,
       ...handed.map(message => message.id),
     ],

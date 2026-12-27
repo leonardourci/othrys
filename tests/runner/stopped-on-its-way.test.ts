@@ -15,8 +15,7 @@ import { forgetHeard, heard as heardInRunner, holdOpenings, startWithRunnerAgent
 import { editSettings } from '../setup/settings-file.ts'
 
 const TOLD_TO_GO_ON = 'restarted during your turn'
-// Titan's list of tasks repeats what the owner wrote to a worker.
-const TASK_LIST = /<othrys-digest[\s\S]*?<\/othrys-digest>/
+const TASK_LIST_REPEATING_WORKER_MESSAGES = /<othrys-digest[\s\S]*?<\/othrys-digest>/
 
 const MODES = [
   {
@@ -57,7 +56,7 @@ const heard = ({ text }: { text: string }) => [
   ...othrys.codex.sessions.flatMap(session => session.received),
   ...heardInRunner().map(({ input }) => input),
 ].map(input => input.replace(
-  TASK_LIST,
+  TASK_LIST_REPEATING_WORKER_MESSAGES,
   '',
 )).filter(input => input.includes(text))
 
@@ -158,7 +157,6 @@ async function restingAgents() {
   }
 }
 
-// What a stop leaves: Othrys saved and confirmed both messages, and the worker's was already on its way to its session.
 const saveOnTheirWay = ({
   titan,
   worker,
