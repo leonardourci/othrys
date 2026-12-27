@@ -562,6 +562,7 @@ export function acpSessions({ stopGrace }: { stopGrace?: number } = {}): Pick<Pr
                   const trouble = agentTrouble({
                     harness: 'agent',
                     account: account ?? agent?.account,
+                    commandAgent,
                     error: failure,
                   })
                   const message = trouble?.advice ?? failure
@@ -579,7 +580,7 @@ export function acpSessions({ stopGrace }: { stopGrace?: number } = {}): Pick<Pr
 
                   return {
                     status: 'failed',
-                    error: failure,
+                    error: trouble ? `Authentication required: ${message}` : failure,
                     errorShown: true,
                   }
                 } finally {
