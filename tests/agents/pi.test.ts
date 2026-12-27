@@ -576,9 +576,10 @@ test(
       ],
     })
     await until({
-      what: 'Stop cancels the native compaction and unread owner message',
+      what: 'Stop cancels the native compaction and clears the unread owner message',
       check: () => card().compaction?.operations.some(operation => operation.state === 'cancelled')
-        && card().replies?.find(reply => reply.id === stopped.reply.reply)?.state === 'failed',
+        && card().replies?.find(reply => reply.id === stopped.reply.reply)?.state === 'failed'
+        && card().compaction?.inputs.length === 0,
     })
     expect(card().replies?.find(reply => reply.id === stopped.reply.reply)?.detail).toMatch(/stop/i)
     expect(worker.received.some(text => text.includes('This held message must stop'))).toBe(false)
