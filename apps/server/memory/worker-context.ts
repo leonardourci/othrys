@@ -89,7 +89,7 @@ export function workerMemoryContext({
   const project = projectsFor({ state }).find(project =>
     !project.detached && matchesProject({
       project,
-      ref: card?.project,
+      ref: card.project,
     }))
   const { polis } = taskPolis({
     titanId: owner,

@@ -687,6 +687,7 @@ export async function startTask({
       })
     }
 
+    const launchFolder = canonical({ path: folder })
     const started = await askHost({
       titanId,
       body: {
@@ -701,9 +702,9 @@ export async function startTask({
           card,
           prompt,
           replacing: replacement,
-          folder: canonical({ path: folder }),
+          folder: launchFolder,
         }),
-        ...(canonical({ path: folder }) ? { folder: canonical({ path: folder }) } : {}),
+        ...(launchFolder ? { folder: launchFolder } : {}),
         id: meta.id ?? randomUUID(),
         actor: meta.actor,
         ...(meta.reason ? { reason: meta.reason } : {}),
