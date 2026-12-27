@@ -9,6 +9,10 @@ on:
         description: Repeat the Pi held-input gate case fifteen fresh times
         type: boolean
         default: false
+      isolate_memory:
+        description: Run the three offline memory controls in fresh processes
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -70,6 +74,28 @@ jobs:
         run: |
           read -r -a files <<< "$FILES"
           pnpm exec vitest run "${files[@]}"
+
+      - name: Offline memory cases in fresh processes
+        if: ${{ always() && !cancelled() && inputs.isolate_memory && steps.selected.outcome != 'skipped' }}
+        run: |
+          failed=0
+          patterns=(
+            '^a worker receives its cached memory immediately after compaction while Othrys is away, then only current changes after takeover$'
+            '^a Titan that compacts while Othrys is away gets its full digest back with the refresh pointers$'
+            '^a compaction while Othrys is away restores the memory a steering message brought during the same turn$'
+          )
+          for pattern in "${patterns[@]}"; do
+            echo "::group::$pattern"
+            if pnpm exec vitest run tests/memory/runner-memory.test.ts --retry=0 --testNamePattern="$pattern"; then
+              printf -- '- Offline memory case passed: %s\n' "$pattern" >> "$GITHUB_STEP_SUMMARY"
+            else
+              failed=$((failed + 1))
+              printf -- '- Offline memory case failed: %s\n' "$pattern" >> "$GITHUB_STEP_SUMMARY"
+            fi
+            echo '::endgroup::'
+          done
+          printf 'Offline memory controls: %s failed of 3 fresh executions\n' "$failed"
+          test "$failed" -eq 0
 
       - name: Repeat the Pi gate case fifteen times
         if: ${{ always() && !cancelled() && inputs.repeat_pi && steps.selected.outcome != 'skipped' }}
