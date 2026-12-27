@@ -54,15 +54,15 @@ function authentication({
     return 'needs-sign-in'
   }
 
-  if (!reading?.failed && reading?.auth === 'usable') {
+  if (!reading || reading.failed) {
+    return 'unknown'
+  }
+
+  if (reading.auth === 'usable') {
     return 'ready'
   }
 
-  if (!reading?.failed && reading?.auth === 'signed-out') {
-    return 'needs-sign-in'
-  }
-
-  return 'unknown'
+  return reading.auth === 'signed-out' ? 'needs-sign-in' : 'unknown'
 }
 
 async function discover({
