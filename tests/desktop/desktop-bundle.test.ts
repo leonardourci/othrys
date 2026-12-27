@@ -31,6 +31,48 @@ function isNativeProgram({ path }: { path: string }) {
   return LINUX_MAC_OR_WINDOWS_PROGRAM_START.test(firstBytes)
 }
 
+const packageIn = ({ folder }: { folder: string }) => JSON.parse(readFileSync(
+  join(
+    folder,
+    'package.json',
+  ),
+  'utf8',
+)) as {
+  dependencies?: Record<string, string>
+  peerDependencies?: Record<string, string>
+  peerDependenciesMeta?: Record<string, { optional?: boolean }>
+}
+
+function missingPackages({ packages }: { packages: string }) {
+  const copied = readdirSync(packages).flatMap(name => name.startsWith('@')
+    ? readdirSync(join(
+      packages,
+      name,
+    )).map(inScope => `${name}/${inScope}`)
+    : name)
+
+  return copied.flatMap(name => {
+    const {
+      dependencies = {},
+      peerDependencies = {},
+      peerDependenciesMeta = {},
+    } = packageIn({
+      folder: join(
+        packages,
+        name,
+      ),
+    })
+    const requiredPeers = Object.keys(peerDependencies)
+      .filter(peer => !peerDependenciesMeta[peer]?.optional)
+
+    return [
+      ...Object.keys(dependencies),
+      ...requiredPeers,
+    ].filter(needed => !copied.includes(needed))
+      .map(needed => `${name} needs ${needed}`)
+  }).sort()
+}
+
 function bundleInto({
   output,
   cwd,
@@ -298,7 +340,7 @@ test(
 )
 
 test(
-  'the packages in the desktop app hold no program of an agent, and the Claude SDK works without one',
+  'the packages in the desktop app find what they need, hold no program of an agent, and the Claude SDK works without one',
   () => {
     const root = mkdtempSync(join(
       process.env.TMPDIR!,
@@ -375,6 +417,27 @@ test(
       ),
     }))
     expect(programs).toEqual([])
+
+    const load = spawnSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '--eval',
+        Object.keys(packageIn({ folder: output }).dependencies!)
+          .map(name => `await import('${name}')`)
+          .join('\n'),
+      ],
+      {
+        cwd: output,
+        encoding: 'utf8',
+      },
+    )
+    expect(load.stderr).toBe('')
+    // KEEP: Only the types of the Claude SDK import these two; its code brings its own copy of them.
+    expect(missingPackages({ packages })).toEqual([
+      `${SDK} needs @anthropic-ai/sdk`,
+      `${SDK} needs @modelcontextprotocol/sdk`,
+    ])
 
     const emptyPath = join(
       root,
