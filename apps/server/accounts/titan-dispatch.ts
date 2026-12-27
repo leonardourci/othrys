@@ -4,7 +4,7 @@ import { TITAN_CARD } from '#titan/identity.ts'
 import type { AgentRef } from '#workers/model.ts'
 import { harnessAccount } from './account-choice.ts'
 import { roomPerAgent, tightestRoom } from './account-room.ts'
-import { effectiveDispatch, loginFolder, onTemplate, type Account, type Candidate, type EffectiveDispatch, type Harness, type TitanDispatch } from './dispatch-config.ts'
+import { effectiveDispatch, loginFolder, type Account, type Candidate, type EffectiveDispatch, type Harness, type TitanDispatch } from './dispatch-config.ts'
 import { fallbackAccount, HARNESSES, harnessOf } from '#agents/providers.ts'
 import { keptReading } from './quota-store.ts'
 
@@ -98,6 +98,7 @@ export function polisDispatch({
   }
 }
 
+// A Titan without an agent of the owner's choice stays with the one it already runs on.
 export function defaultsOf({
   dispatch,
   running,
@@ -107,7 +108,7 @@ export function defaultsOf({
 }): Candidate[] {
   const defaults = dispatch.default ?? []
 
-  if (!running || !onTemplate()) {
+  if (!running) {
     return defaults
   }
 
@@ -134,7 +135,7 @@ export function titanDispatch({
     running: agent?.account,
   })
 
-  if (!onTemplate()) {
+  if (!agent || !effective.dispatch.default) {
     return effective
   }
 

@@ -44,7 +44,7 @@ import { SETTINGS_ROUTE, allowedRequest, pageRoute, requestUrl, TITAN_PATH, WEB_
 import { MAX_SAVE_BYTES, messageLimit } from '#connection/server-protocol.ts'
 import type { UpgradeStatus } from '#upgrade/model.ts'
 import { background } from './background.ts'
-import { createTitan, listTitans, nameUnnamedTitans } from '#connection/server-titans.ts'
+import { createTitan, listTitans, settleNewTitans } from '#connection/server-titans.ts'
 import { BACKGROUND_STOP_MS, waitForWork } from '#workers/stop-wait.ts'
 import { bearer, reply, serveStatic, buildId, parseMessage } from '#connection/server-http.ts'
 import { titanIds, titansDir } from '#store/home-migration.ts'
@@ -1946,7 +1946,7 @@ export async function startServer({
 
   background({
     name: 'name Titans',
-    run: nameUnnamedTitans,
+    run: settleNewTitans,
   })
 
   return {

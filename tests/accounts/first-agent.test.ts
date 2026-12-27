@@ -1,7 +1,9 @@
 // Runs for: apps/server/accounts, apps/server/titan
-import { writeFileSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
+import { loadTitan } from '#store/store.ts'
 import { restartUnsavedHomeWithOnly, SIGNED_IN, SIGNED_OUT } from '../setup/agent-programs.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 
@@ -27,14 +29,29 @@ test(
       othrys,
       agents: { codex: SIGNED_IN.codex },
     })
-    const titan = await othrys.titan({
-      id: 'default',
-      create: false,
-    })
+    const titan = await othrys.titan()
     const session = await titan.chat({ text: 'Plan a small improvement' })
 
     expect(session.provider).toBe('codex')
     expect(Object.keys((await document({ titan })).accounts)).toEqual(['codex:personal'])
+  },
+)
+
+test(
+  'a Titan that got Claude Code at its first start, on a computer without it, answers with the agent that is there',
+  async () => {
+    const titan = await othrys.titan({
+      id: 'default',
+      create: false,
+    })
+    expect(loadTitan({ titanId: 'default' }).state.config?.titan.agent?.harness).toBe('claude')
+    await restartUnsavedHomeWithOnly({
+      othrys,
+      agents: { codex: SIGNED_IN.codex },
+    })
+    const session = await titan.chat({ text: 'Plan after the update' })
+
+    expect(session.provider).toBe('codex')
   },
 )
 
@@ -109,6 +126,10 @@ test(
 test(
   'with only a command the owner added, the first message and the first task go to that command',
   async () => {
+    const heard = join(
+      homedir(),
+      'my-agent-heard',
+    )
     await restartUnsavedHomeWithOnly({
       othrys,
       agents: {},
@@ -119,7 +140,7 @@ test(
           command: [
             process.execPath,
             '-e',
-            'console.log("My agent answers")',
+            `process.stdin.resume().on('end', () => { require('node:fs').writeFileSync(${JSON.stringify(heard)}, ''); console.log('Here is a plan') })`,
           ],
         },
       },
@@ -133,13 +154,8 @@ test(
       ],
     })
     await until({
-      what: 'the added command to answer',
-      check: async () => JSON.stringify(await titan.owner({
-        args: [
-          'titan',
-          'chat',
-        ],
-      })).includes('My agent answers'),
+      what: 'the added command to get the first message',
+      check: () => existsSync(heard),
     })
 
     expect(await startsTasks({ titan })).toMatchObject({ launch: 'started' })

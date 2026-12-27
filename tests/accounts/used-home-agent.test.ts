@@ -10,8 +10,6 @@ beforeAll(async () => {
   othrys = await startOthrys()
 })
 
-const accountInUse = () => loadTitan({ titanId: 'default' }).state.cards[TITAN_CARD]?.agent?.account
-
 test(
   'a home used for a while without a saved choice keeps its Titan’s conversation and account, whichever agent signs out',
   async () => {
@@ -19,12 +17,11 @@ test(
       othrys,
       agents: SIGNED_IN,
     })
-    const titan = await othrys.titan({
-      id: 'default',
-      create: false,
-    })
+    const titan = await othrys.titan()
+    const inUse = () => loadTitan({ titanId: titan.id }).state
     const before = await titan.chat({ text: 'Months of work' })
-    const account = accountInUse()
+    const account = inUse().cards[TITAN_CARD]?.agent?.account
+    expect(inUse().config?.titan.agent).toBeUndefined()
     expect(before.provider).toBe('claude')
     expect(account).toBe('claude:personal')
 
@@ -63,7 +60,7 @@ test(
 
       expect(after.provider).toBe('claude')
       expect(after.id).toBe(before.id)
-      expect(accountInUse()).toBe(account)
+      expect(inUse().cards[TITAN_CARD]?.agent?.account).toBe(account)
     }
   },
 )
