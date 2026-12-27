@@ -2110,6 +2110,7 @@ export function createHost({
           { ref: false },
         ),
       ])
+      await children.close()
     },
   }
 
