@@ -84,7 +84,7 @@ test(
       actions: [
         {
           type: 'connect',
-          command: 'opencode acp',
+          command: 'othrys setup agent opencode connect',
         },
       ],
     })
@@ -171,12 +171,7 @@ test(
     const failed = await titan.owner({ args: ['agents'] }) as { agents: FoundAgent[] }
     expect(failed.agents.find(agent => agent.account === 'codex:test')).toMatchObject({
       auth: 'unknown',
-      actions: [
-        {
-          type: 'connect',
-          command: `CODEX_HOME='${other}' codex`,
-        },
-      ],
+      actions: [],
     })
   },
 )
@@ -216,12 +211,7 @@ test(
       connection: 'connected',
       auth: 'unknown',
       transport: 'command',
-      actions: [
-        {
-          type: 'connect',
-          command: expect.stringContaining(` ${command}`),
-        },
-      ],
+      actions: [],
     })
     expect(existsSync(ran)).toBe(false)
   },
@@ -343,7 +333,7 @@ test(
 )
 
 test(
-  'a Pi credential file without a verified provider sign-in stays unknown',
+  'Pi sign-in stays unknown until its provider is checked, then follows the verified reading',
   async () => {
     const titan = await othrys.titan()
     const folder = join(
@@ -377,12 +367,48 @@ test(
     expect(agents.find(agent => agent.account === 'pi:stale')).toMatchObject({
       installation: 'found',
       auth: 'unknown',
-      actions: [
-        {
-          type: 'connect',
-          command: expect.stringContaining(' pi'),
-        },
+      actions: [],
+    })
+    loginClis()
+    editSettings({
+      change: ({ document }) => {
+        document.dispatch.default = [
+          {
+            harness: 'pi',
+            account: 'pi:stale',
+            model: 'test/local',
+          },
+        ]
+      },
+    })
+    await titan.owner({
+      args: [
+        'usage',
+        '--refresh',
       ],
+    })
+    const signedOut = await titan.owner({ args: ['agents'] }) as { agents: FoundAgent[] }
+    expect(signedOut.agents.find(agent => agent.account === 'pi:stale')).toMatchObject({
+      auth: 'needs-sign-in',
+      actions: [expect.objectContaining({ type: 'sign-in' })],
+    })
+    writeFileSync(
+      join(
+        folder,
+        'ready',
+      ),
+      '',
+    )
+    await titan.owner({
+      args: [
+        'usage',
+        '--refresh',
+      ],
+    })
+    const signedIn = await titan.owner({ args: ['agents'] }) as { agents: FoundAgent[] }
+    expect(signedIn.agents.find(agent => agent.account === 'pi:stale')).toMatchObject({
+      auth: 'ready',
+      actions: [],
     })
   },
 )

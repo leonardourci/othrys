@@ -27,6 +27,28 @@ const agentsFolder = () => join(
   'agents',
 )
 
+export function writeAcpProgram({
+  command,
+  flags = [],
+}: {
+  command: string
+  flags?: string[]
+}): void {
+  const fixture = join(
+    import.meta.dirname,
+    'fixtures',
+    'acp-agent.mjs',
+  )
+  writeFileSync(
+    join(
+      agentsFolder(),
+      command,
+    ),
+    `#!/bin/sh\nexec '${process.execPath}' '${fixture}' ${flags.join(' ')} "$@"\n`,
+    { mode: 0o755 },
+  )
+}
+
 export const writeAgentProgram = ({
   harness,
   body,

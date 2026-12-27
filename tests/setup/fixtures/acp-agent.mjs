@@ -53,6 +53,7 @@ const record = ({ ...fields }) => appendFileSync(
     ...fields,
     sessionId,
     pid: process.pid,
+    parentPid: process.ppid,
   })}\n`,
 )
 const configOptions = () => bare ? [] : [
@@ -306,6 +307,17 @@ async function receive({ message }) {
 
     if (process.argv.includes('--hang-init')) {
       return
+    }
+
+    if (process.argv.includes('--hold-init')) {
+      const deadline = Date.now() + WAIT_MS
+
+      while (!existsSync(join(
+        root,
+        'initialize-ready',
+      )) && Date.now() < deadline) {
+        await delay(POLL_MS)
+      }
     }
 
     reply({
