@@ -71,6 +71,137 @@ test(
   },
 )
 
+const codexHears = async ({
+  titan,
+  key,
+  text,
+}: {
+  titan: Titan
+  key: string
+  text: string
+}) => {
+  await titan.owner({
+    args: [
+      'send',
+      '--task',
+      (await titan.task({ key })).id,
+      '--text',
+      text,
+    ],
+  })
+
+  return await until({
+    what: `Codex to hear "${text}"`,
+    check: () => othrys.codex.sessions.find(({ received }) =>
+      received.some(message => message.includes(text))),
+  })
+}
+
+test(
+  'a Codex worker stopped during a command still closes when idle, although Codex reports the command\'s end after the turn',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.startTask({
+      key: 'stopped-command',
+      harness: 'codex',
+    })
+    const command = Promise.withResolvers<void>()
+    othrys.codex.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Start the preview'),
+      hold: true,
+      commandEnds: command.promise,
+    })
+    const worker = await codexHears({
+      titan,
+      key: 'stopped-command',
+      text: 'Start the preview',
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'stop',
+        'stopped-command',
+      ],
+    })
+    command.resolve()
+    expect(await codexHears({
+      titan,
+      key: 'stopped-command',
+      text: 'Describe the preview instead',
+    })).toBe(worker)
+
+    await until({
+      what: 'the idle worker to close',
+      check: () => worker.closed,
+    })
+  },
+)
+
+test(
+  'a Codex worker closes when idle after a command that ended within its turn',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.startTask({
+      key: 'short-command',
+      harness: 'codex',
+    })
+    const command = Promise.withResolvers<void>()
+    const held = othrys.codex.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Build the preview'),
+      hold: true,
+      commandEnds: command.promise,
+    })
+    const worker = await codexHears({
+      titan,
+      key: 'short-command',
+      text: 'Build the preview',
+    })
+    command.resolve()
+    held.release()
+
+    await until({
+      what: 'the idle worker to close',
+      check: () => worker.closed,
+    })
+  },
+)
+
+test(
+  'a Codex worker whose command goes on after the turn stays open until that command ends',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.startTask({
+      key: 'long-command',
+      harness: 'codex',
+    })
+    const command = Promise.withResolvers<void>()
+    othrys.codex.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Leave the preview running'),
+      commandEnds: command.promise,
+    })
+    const worker = await codexHears({
+      titan,
+      key: 'long-command',
+      text: 'Leave the preview running',
+    })
+    await until({
+      what: 'the turn to finish',
+      check: () => worker.answered === worker.received.length,
+    })
+    await observeStallPolls()
+    expect(worker.closed).toBe(false)
+
+    command.resolve()
+    await until({
+      what: 'the worker to close after its command',
+      check: () => worker.closed,
+    })
+  },
+)
+
 test(
   'a hidden Titan closes its session and hears nothing until shown, and the owner\'s message shows it',
   async () => {
