@@ -1103,8 +1103,13 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
       }
     }
 
-    // Codex's auto-compaction: the compaction item, then the count it reports for the compacted context.
-    const compact = ({ tokens }: { tokens: number }) => {
+    const compact = ({
+      tokens,
+      turn,
+    }: {
+      tokens: number
+      turn?: string
+    }) => {
       record({
         type: 'compacted',
         payload: {
@@ -1122,6 +1127,7 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
         'item/completed',
       ]) {
         send({
+          turn,
           message: {
             method,
             params: {
@@ -1134,6 +1140,7 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
       }
 
       send({
+        turn,
         message: {
           ...recordedUsage,
           params: {
@@ -1397,6 +1404,53 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
             message: {
               id: message.id,
               result: { turnId: params.expectedTurnId },
+            },
+          })
+
+          return
+        }
+
+        if (message.method === 'thread/compact/start') {
+          const plan = turns.take({
+            text: '/compact',
+            env,
+          })
+          const turn = randomUUID()
+          send({
+            message: {
+              id: message.id,
+              result: {},
+            },
+          })
+          send({
+            message: {
+              method: 'turn/started',
+              params: {
+                threadId: session.id,
+                turn: {
+                  ...turnStart.result.turn as Message,
+                  id: turn,
+                  status: 'inProgress',
+                },
+              },
+            },
+          })
+          compact({
+            tokens: plan?.compactTo ?? recordedUsageParams.tokenUsage.last.totalTokens,
+            turn,
+          })
+          send({
+            message: {
+              method: 'turn/completed',
+              params: {
+                threadId: session.id,
+                turn: {
+                  ...turnStart.result.turn as Message,
+                  id: turn,
+                  status: 'completed',
+                  error: null,
+                },
+              },
             },
           })
 
