@@ -63,7 +63,8 @@ const reads = ({ folder }: { folder: string }) => readFileSync(
     'quota-reads',
   ),
   'utf8',
-).split('\n').length
+).trimEnd()
+  .split('\n')
 
 const usePolis = ({
   titan,
@@ -301,7 +302,7 @@ test(
       time: string
       answer: QuotaAnswer
     }) => {
-      const before = reads({ folder })
+      const before = reads({ folder }).length
       const at = `2026-01-05T${time}:00Z`
       answerQuota({
         login: folder,
@@ -311,7 +312,7 @@ test(
       clock.set({ at })
       await until({
         what: `the account to be read at ${time}`,
-        check: () => reads({ folder }) > before,
+        check: () => reads({ folder }).length > before,
       })
       await titan.owner({
         args: [
@@ -372,7 +373,7 @@ test(
 )
 
 test(
-  'an account whose reading takes three minutes is read again five minutes after that reading began',
+  'an account whose reading takes ten seconds is read again five minutes after that reading began, without quota-axi\'s last answer',
   async () => {
     const clock = useFakeClock({
       now: START,
@@ -420,19 +421,23 @@ test(
         'held',
       )),
     })
-    clock.set({ at: '2026-01-05T10:08:00Z' })
+    clock.set({ at: '2026-01-05T10:05:10Z' })
     release()
     await until({
       what: 'the second reading to end',
       check: () => readAt({ at: '2026-01-05T10:05:00.000Z' }),
     })
 
-    const before = reads({ folder })
+    const before = reads({ folder }).length
     clock.set({ at: '2026-01-05T10:10:00Z' })
     await until({
       what: 'the account to be read at 10:10',
-      check: () => reads({ folder }) > before,
+      check: () => reads({ folder }).length > before,
     })
+    expect(
+      Number(/--max-age (\d+)m/.exec(reads({ folder }).at(-1)!)?.[1]),
+      'the minutes in which quota-axi may answer with its last answer, now 4:50 old',
+    ).toBeLessThan(4.8)
   },
 )
 
