@@ -1,5 +1,3 @@
-import { bundleVoice } from '#voice-scripts/bundle.ts'
-import { bundleVitals } from '#vitals-scripts/bundle.ts'
 import { bundleHookProgram } from '#hook-program-scripts/bundle.ts'
 import { execFileSync } from 'node:child_process'
 import { closeSync, copyFileSync, chmodSync, cpSync, openSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -9,6 +7,7 @@ import { buildVersion, writeBuildVersion } from '#cli/version.ts'
 import { changelogData } from '#changelog/notes.ts'
 import { stagedBuild } from '#upgrade/staged-build.ts'
 import { RUNTIME_LAYOUT } from '#upgrade/artifacts.ts'
+import { bundleProgram } from './bundle-program.ts'
 
 const EXECUTABLE_MODE = 0o755
 const LOG = 'build.log'
@@ -179,15 +178,6 @@ try {
         EXECUTABLE_MODE,
       )
 
-      const voiceBundled = bundleVoice({
-        root,
-        out,
-      })
-
-      if (process.env.OTHRYS_REQUIRE_VOICE === '1' && !voiceBundled) {
-        throw new Error('Build the voice server with pnpm voice:build before packaging a release')
-      }
-
       hooksBundled = bundleHookProgram({
         root,
         out,
@@ -197,7 +187,18 @@ try {
         throw new Error('This build has no hook program: apps/hook/built is empty and cargo did not build one')
       }
 
-      const vitals = bundleVitals({
+      const voiceServers = bundleProgram({
+        folder: 'voice-server',
+        root,
+        out,
+      })
+
+      if (process.env.OTHRYS_REQUIRE_VOICE === '1' && !voiceServers.length) {
+        throw new Error('This build has no voice server: apps/voice-server/built is empty')
+      }
+
+      const vitals = bundleProgram({
+        folder: 'vitals',
         root,
         out,
       })

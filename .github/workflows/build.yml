@@ -5,6 +5,15 @@ on:
     branches: [main]
   workflow_call:
     inputs:
+      release-version:
+        type: string
+        default: ''
+      ref:
+        type: string
+        default: ''
+      retention-days:
+        type: number
+        default: 90
       stable:
         type: boolean
         default: false
@@ -16,23 +25,48 @@ jobs:
   hook-program:
     name: Hook program
     uses: ./.github/workflows/hook-program.yml
+    with:
+      ref: ${{ inputs.ref }}
+      retention-days: ${{ inputs.retention-days || 90 }}
 
   vitals:
     name: Vitals program
     uses: ./.github/workflows/rust-program.yml
     with:
+      ref: ${{ inputs.ref }}
+      retention-days: ${{ inputs.retention-days || 90 }}
       program: othrys-vitals
       folder: apps/vitals
 
+  voice-server:
+    name: Voice server
+    uses: ./.github/workflows/rust-program.yml
+    with:
+      ref: ${{ inputs.ref }}
+      retention-days: ${{ inputs.retention-days || 90 }}
+      program: othrys-voice-server
+      folder: apps/voice-server
+      max-kib: 102400
+      minutes: 30
+      runners: >-
+        [
+          {"runner": "macos-15-intel", "targets": "aarch64-apple-darwin=darwin-arm64"},
+          {"runner": "macos-15-intel", "targets": "x86_64-apple-darwin=darwin-x64"},
+          {"runner": "ubuntu-24.04", "targets": "x86_64-unknown-linux-gnu=linux-x64"},
+          {"runner": "ubuntu-24.04-arm", "targets": "aarch64-unknown-linux-gnu=linux-arm64"},
+          {"runner": "windows-2025", "targets": "x86_64-pc-windows-msvc=win32-x64", "suffix": ".exe"}
+        ]
+
   build:
     name: Build server and UI
-    needs: [hook-program, vitals]
+    needs: [hook-program, vitals, voice-server]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          ref: ${{ inputs.ref || github.sha }}
           persist-credentials: false
       - name: Check server publisher availability
         id: publisher
@@ -65,11 +99,22 @@ jobs:
         with:
           name: othrys-vitals
           path: apps/vitals/built
+      - uses: actions/download-artifact@v4
+        if: steps.publisher.outputs.available == 'true'
+        with:
+          name: othrys-voice-server
+          path: apps/voice-server/built
+      - name: Set the release version
+        if: inputs.release-version != ''
+        env:
+          VERSION: ${{ inputs.release-version }}
+        run: npm pkg set version="$VERSION"
       - run: pnpm run build
         if: steps.publisher.outputs.available == 'true'
         env:
           OTHRYS_REQUIRE_HOOKS: '1'
           OTHRYS_REQUIRE_VITALS: '1'
+          OTHRYS_REQUIRE_VOICE: '1'
       - name: Package server and checksum
         if: steps.publisher.outputs.available == 'true'
         id: package
@@ -84,13 +129,16 @@ jobs:
       - name: Set up the hooks from the finished package
         if: steps.publisher.outputs.available == 'true'
         run: node --conditions=source scripts/hook/check-package.ts server-build/*.tar.gz
-      - name: Find every othrys-vitals in the finished package
+      - name: Find both programs for every system in the finished package
         if: steps.publisher.outputs.available == 'true'
-        run: test "$(tar -tzf server-build/*.tar.gz | grep -cE 'dist/vitals/[a-z0-9-]+/othrys-vitals(\.exe)?$')" -eq 5
+        run: |
+          for program in vitals voice-server; do
+            test "$(tar -tzf server-build/*.tar.gz | grep -cE "dist/$program/[a-z0-9-]+/othrys-$program(\.exe)?$")" -eq 5
+          done
       - uses: actions/upload-artifact@v4
         if: steps.publisher.outputs.available == 'true'
         with:
           name: othrys-build-${{ steps.package.outputs.commit }}
           path: server-build/*
-          retention-days: 90
           if-no-files-found: error
+          retention-days: ${{ inputs.retention-days || 90 }}

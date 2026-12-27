@@ -1,4 +1,3 @@
-import { voiceProgramFingerprint } from './voice-inputs.ts'
 import { runFile } from '#app/run-process.ts'
 import { readFileSync } from 'node:fs'
 import { OTHRYS_ROOT } from '#store/installation.ts'
@@ -9,7 +8,6 @@ import { DATED_CANARY, datedCanaryLabel, versionName } from './version-name.ts'
 export interface OthrysVersion {
   label: string
   commit?: string
-  voiceProgram?: string
 }
 
 const COMMIT_LENGTH = 7
@@ -216,21 +214,7 @@ export async function gitVersion({ root }: { root: string }): Promise<OthrysVers
 }
 
 export async function buildVersion({ root }: { root: string }): Promise<OthrysVersion> {
-  const version = await gitVersion({ root }) ?? packageVersion()
-
-  if (!version.commit) {
-    return version
-  }
-
-  const voiceProgram = await voiceProgramFingerprint({
-    root,
-    commit: version.commit,
-  })
-
-  return voiceProgram ? {
-    ...version,
-    voiceProgram,
-  } : version
+  return await gitVersion({ root }) ?? packageVersion()
 }
 
 export const writeBuildVersion = ({
@@ -284,7 +268,6 @@ export function readBuildVersion({ out }: { out: string }): OthrysVersion | unde
 
   const { label } = saved
   const commit = 'commit' in saved ? saved.commit : undefined
-  const voiceProgram = 'voiceProgram' in saved ? saved.voiceProgram : undefined
 
   if (typeof label !== 'string' || !VERSION_LABEL.test(label)) {
     return undefined
@@ -294,20 +277,10 @@ export function readBuildVersion({ out }: { out: string }): OthrysVersion | unde
     return undefined
   }
 
-  if (voiceProgram !== undefined && (typeof voiceProgram !== 'string' || !/^[a-f0-9]{64}$/.test(voiceProgram))) {
-    return undefined
-  }
-
-  const version: OthrysVersion = {
+  return {
     label,
     commit,
   }
-
-  if (voiceProgram !== undefined) {
-    version.voiceProgram = voiceProgram
-  }
-
-  return version
 }
 
 const versionFolder = join(

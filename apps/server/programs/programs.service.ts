@@ -10,23 +10,20 @@ export interface ProgramDescription {
   name: string
   eventsPath: string
   observe({ line }: { line: string }): void
-  installed(): Promise<string | undefined>
-  handOver?({ url }: Address): Promise<(({ url }: Address) => Promise<unknown>) | undefined>
+  install(): Promise<string>
+  started(): Promise<void>
 }
 
 export function connectProgram({
   name,
   eventsPath,
   observe,
-  installed,
-  handOver,
+  install,
+  started,
 }: ProgramDescription) {
   const closing = new AbortController()
   const following = new AbortController()
   let connection: Promise<string> | undefined
-  let serving: string | undefined
-  let connectedPid: number | undefined
-  let reconnection: Promise<void> | undefined
 
   const follow = async ({ url }: Address) => ({
     url,
@@ -51,25 +48,20 @@ export function connectProgram({
     action: 'started' | 'found' | 'replaced'
     since: number
     pid: number
-  }) => {
-    connectedPid = pid
-    log({
-      operation: `${name}.process.connect`,
-      action,
-      pid,
-      ms: performance.now() - since,
-    })
-  }
+  }) => log({
+    operation: `${name}.process.connect`,
+    action,
+    pid,
+    ms: performance.now() - since,
+  })
 
   const connect = async () => {
     const since = performance.now()
-    const binary = await installed()
-    const checksum = binary ? await fileChecksum({ path: binary }) : undefined
+    const binary = await install()
+    const checksum = await fileChecksum({ path: binary })
     const running = await findProcess({ name })
 
-    const unchanged = running?.checksum === checksum || running?.pid === connectedPid
-
-    if (running && unchanged) {
+    if (running?.checksum === checksum) {
       try {
         const found = await follow(running)
         connected({
@@ -84,19 +76,14 @@ export function connectProgram({
       }
     }
 
-    if (!binary || !checksum) {
-      throw new Error(`The ${name} program is not installed`)
-    }
-
-    const takeOver = running ? await handOver?.(running) : undefined
     await stopProcess({ name })
-    const started = await startProcess({
+    const program = await startProcess({
       name,
       command: [binary],
       checksum,
       signal: closing.signal,
     })
-    const followed = await follow(started).catch(async error => {
+    const followed = await follow(program).catch(async error => {
       await stopProcess({ name })
 
       throw error
@@ -104,9 +91,9 @@ export function connectProgram({
     connected({
       action: running ? 'replaced' : 'started',
       since,
-      pid: started.pid,
+      pid: program.pid,
     })
-    await takeOver?.(followed)
+    await started()
 
     return followed
   }
@@ -126,15 +113,7 @@ export function connectProgram({
 
     const keep = async () => {
       try {
-        const {
-          url,
-          ended,
-        } = await connecting
-
-        if (connection === current) {
-          serving = url
-        }
-
+        const { ended } = await connecting
         await ended
 
         if (connection === current && !closing.signal.aborted) {
@@ -146,7 +125,6 @@ export function connectProgram({
       } catch {
         if (connection === current) {
           connection = undefined
-          serving = undefined
         }
 
         return
@@ -154,7 +132,6 @@ export function connectProgram({
 
       if (connection === current) {
         connection = undefined
-        serving = undefined
         await delay(
           RECONNECT_DELAY_MS,
           undefined,
@@ -181,30 +158,7 @@ export function connectProgram({
 
   return {
     url,
-    isServing: () => serving !== undefined,
-    reconnect() {
-      reconnection ??= findAgain()
-
-      return reconnection
-    },
-    async replace({
-      path,
-      idle,
-    }: {
-      path: string
-      idle(): Promise<void>
-    }) {
-      await connection?.catch(() => undefined)
-
-      const running = await findProcess({ name })
-
-      if (running && running.checksum !== await fileChecksum({ path })) {
-        await idle()
-        connection = undefined
-        serving = undefined
-        connectedPid = undefined
-      }
-    },
+    reconnect: findAgain,
     async close({ restarting = false }: { restarting?: boolean } = {}) {
       closing.abort()
       await connection?.catch(() => undefined)

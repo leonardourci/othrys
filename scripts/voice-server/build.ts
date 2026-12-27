@@ -1,34 +1,49 @@
 import { spawnSync } from 'node:child_process'
+import { copyFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 
-const root = join(
+const PROGRAM = process.platform === 'win32' ? 'othrys-voice-server.exe' : 'othrys-voice-server'
+const folder = join(
   import.meta.dirname,
-  '..',
-  '..',
+  '../../apps/voice-server',
 )
-const result = spawnSync(
+const { status } = spawnSync(
   'cargo',
   [
     'build',
     '--locked',
     '--release',
-    '--manifest-path',
-    join(
-      root,
-      'apps',
-      'voice-server',
-      'Cargo.toml',
-    ),
+    '--target-dir',
+    'target',
   ],
   {
-    cwd: root,
+    cwd: folder,
     stdio: 'inherit',
   },
 )
 
-if (result.error) {
-  process.stderr.write('Install Rust and CMake to build the bundled voice server.\n')
+if (status !== 0) {
+  process.stderr.write('Building the voice server needs Rust, CMake and a C++ compiler.\n')
   process.exit(1)
 }
 
-process.exit(result.status ?? 1)
+const built = join(
+  folder,
+  'built',
+  `${process.platform}-${process.arch}`,
+)
+mkdirSync(
+  built,
+  { recursive: true },
+)
+copyFileSync(
+  join(
+    folder,
+    'target/release',
+    PROGRAM,
+  ),
+  join(
+    built,
+    PROGRAM,
+  ),
+)

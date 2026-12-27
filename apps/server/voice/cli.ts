@@ -14,58 +14,36 @@ const unavailable = () => new TitanError({
   help: ['Run `othrys voice status` again; Settings > Voice shows the same state'],
 })
 
-const shownProgram = ({ server }: { server: NonNullable<VoiceStatus['server']> }) => {
-  const program: Record<string, unknown> = { installed: server.installed }
-
-  if (server.version) {
-    program.version = server.version
-  }
-
-  if (server.updating) {
-    program.updating = true
-  }
-
-  if (!server.installed) {
-    program.bytes = server.bytes
-    program.downloadedBytes = server.downloadedBytes
-  }
-
-  return program
-}
-
 const shown = ({ status }: { status: VoiceStatus }) => {
-  const shownStatus: Record<string, unknown> = { phase: status.phase }
-
-  if (status.server) {
-    shownStatus.program = shownProgram({ server: status.server })
+  const shownStatus: Record<string, unknown> = {
+    phase: status.phase,
+    model: {
+      name: status.model.name,
+      installed: status.model.installed,
+      bytes: status.model.bytes,
+      downloadedBytes: status.downloadedBytes,
+    },
   }
 
-  shownStatus.model = {
-    name: status.model.name,
-    installed: status.model.installed,
-    bytes: status.model.bytes,
-    downloadedBytes: status.downloadedBytes,
-  }
-  const error = status.server?.error ?? status.error
-
-  if (error) {
-    shownStatus.error = error
+  if (status.error) {
+    shownStatus.error = status.error
   }
 
   return shownStatus
 }
 
 function nextStep({ status }: { status: VoiceStatus }): string {
-  if (status.model.installed && status.server?.installed !== false) {
+  if (status.model.installed) {
     return 'Voice input is installed; press the microphone in Othrys to dictate'
   }
 
-  const busy = status.server?.updating || [
-    status.server?.phase,
-    status.phase,
-  ].some(phase => phase === 'downloading' || phase === 'verifying')
+  if (status.capabilities?.download === false) {
+    return 'Upgrade to a build from GitHub, or build the voice server with `pnpm voice:build` and `pnpm run build`'
+  }
 
-  return busy ? 'Run `othrys voice status` to follow the download' : 'Run `othrys voice install` to download what is missing'
+  const busy = status.phase === 'downloading' || status.phase === 'verifying'
+
+  return busy ? 'Run `othrys voice status` to follow the download' : 'Run `othrys voice install` to download the speech model'
 }
 
 export const voice = guard({

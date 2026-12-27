@@ -1,6 +1,6 @@
 import { TitanError } from '#store/errors.ts'
 import type { ThreadPage } from './transcripts-read.ts'
-import { threadEntryOrder } from './thread-order.ts'
+import { sendOrder, threadEntryOrder } from './thread-order.ts'
 
 export function mergeThreadPages({
   before,
@@ -48,6 +48,7 @@ export function mergeThreadPages({
         continue
       }
 
+      entries.delete(entry.id)
       entries.set(
         entry.id,
         entry,
@@ -86,6 +87,7 @@ export function mergeThreadPages({
     older,
     messages: [
       ...new Map([
+        ...(olderPage ? latest.messages ?? [] : []),
         ...(before.messages ?? []),
         ...(latest.messages ?? []),
       ].map(message => [
@@ -93,9 +95,12 @@ export function mergeThreadPages({
         message,
       ])).values(),
     ].sort((
-      a,
-      b,
-    ) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id)),
+      first,
+      second,
+    ) => sendOrder({
+      first,
+      second,
+    })),
   }
 }
 

@@ -1,12 +1,13 @@
+import type { VoiceStatus } from '#voice/model.ts'
 import { TranscriptionError } from './transcription-error.ts'
-import { postAudio, readStatus, releaseLease, startDownload, warmService, type VoiceModel, type VoiceStatus, type Warm } from './voice-api.ts'
+import { postAudio, readStatus, releaseLease, startDownload, warmService, type Warm } from './voice-api.ts'
 
 export { TranscriptionError } from './transcription-error.ts'
 
 const LEASE_RENEWAL_MS = 20_000
 const MOCK_DELAY_MS = 800
 const MOCK_TEXT = 'This is a mocked transcription of what you said.'
-const MOCK_MODEL: VoiceModel = {
+const MOCK_MODEL: VoiceStatus['model'] = {
   id: 'mock',
   name: 'Mock model',
   filename: 'mock.bin',

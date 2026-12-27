@@ -10,12 +10,6 @@
     "apps/desktop/main.ts",
     "apps/mobile/capacitor.config.ts",
     "apps/web/shell.vite.config.ts",
-    // Cloudflare runs the Worker, and the site's build puts the other two into its pages.
-    "apps/site/worker.ts",
-    "apps/site/browser.ts",
-    "apps/site/site.css",
-    "scripts/site/pictures/vitest.config.ts",
-    "scripts/site/pictures/*.scene.ts",
     "apps/web/src/shell/main.tsx",
     "apps/server/setup/hook-context.ts",
     "apps/server/setup/desktop-entry.ts",
@@ -29,12 +23,9 @@
   "ignoreIssues": {
     "apps/mobile/capacitor.config.ts": ["exports"],
     "apps/web/shell.vite.config.ts": ["exports"],
-    "apps/site/worker.ts": ["exports"],
-    "scripts/site/pictures/vitest.config.ts": ["exports"],
     "server/upgrade/artifacts.ts": ["exports"]
   },
   "ignoreBinaries": [
-    "wrangler", // Signed in to Cloudflare on the computer that deploys the site.
     "codex", // The owner's separately installed agent CLI.
     "pi" // The owner's separately installed agent CLI.
   ]
