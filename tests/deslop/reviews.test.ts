@@ -827,6 +827,41 @@ test(
   },
 )
 
+test(
+  'a worker hears how a review ended also when only its review file is left',
+  async () => {
+    const titan = await othrys.titan()
+    const {
+      id,
+      branch,
+    } = await startedTask({
+      titan,
+      project: 'only-review-file',
+    })
+    await until({
+      what: 'the branch to be recorded on the task',
+      check: () => taskStateText({ task: id }).includes(`branch: o/shop ${branch}`),
+    })
+    await workerLine({
+      titan,
+      key: id,
+      line: 'waiting: the cart',
+    })
+    const { record } = deslopRun({
+      checkout: join(
+        process.env.TMPDIR!,
+        'checkout-of-nobody',
+      ),
+      branch,
+      kind: 'failed',
+    })
+    await hears({
+      task: id,
+      text: `deslop failed on ${branch}: tests. Read ${record}, fix it`,
+    })
+  },
+)
+
 const reviewsEndedInTurn = async ({
   titan,
   key,
