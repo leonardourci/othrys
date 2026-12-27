@@ -8,7 +8,7 @@ Nothing.
 
 ## Fixed
 
-Nothing.
+- **Sign in to the right account.** Pi's sign-in hint keeps your account folder as written.
 
 ## Upgrade notes
 
