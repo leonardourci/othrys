@@ -544,8 +544,13 @@ export function runnerSessions({
         ] : []),
       },
     ] : []),
+    // KEEP: Othrys must see only the closed link, which tells it that the runner cut these turns.
     async closeAll() {
-      for (const session of held.keys()) {
+      for (const [
+        session,
+        entry,
+      ] of held) {
+        entry.attached = false
         close({ session })
       }
 
