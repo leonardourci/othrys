@@ -5,7 +5,7 @@ import { signInFor } from '#accounts/login-command.ts'
 import { PROVIDERS, type Harness } from './providers.ts'
 
 const COULD_NOT_START = /native binary not found|\bENOENT\b/
-const SIGNED_OUT = /not logged in|401 unauthorized|run \/login|sign in again/i
+const SIGNED_OUT = /authentication required|not logged in|401 unauthorized|run \/login|sign in again/i
 const PI_LOGIN = /pi auth login ([\w-]+)/
 
 export function agentTrouble({
