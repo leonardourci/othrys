@@ -65,11 +65,10 @@ beforeAll(async () => {
 
 const startAtLogin = async ({
   shellFile = '',
-  folders = [],
+  foldersInServicePath = [],
 }: {
   shellFile?: string
-  // Folders the service already has in its PATH.
-  folders?: string[]
+  foldersInServicePath?: string[]
 } = {}) => {
   vi.stubEnv(
     'OTHRYS_SERVICE_ROLE',
@@ -78,7 +77,7 @@ const startAtLogin = async ({
   vi.stubEnv(
     'PATH',
     [
-      ...folders,
+      ...foldersInServicePath,
       dirname(process.execPath),
       '/usr/bin',
       '/bin',
@@ -164,7 +163,6 @@ test(
   },
 )
 
-// A shell that answers only once the test lets it.
 const heldShell = () => {
   const go = join(
     homedir(),
@@ -214,7 +212,7 @@ test(
     const shell = heldShell()
     await startAtLogin({
       ...shell,
-      folders: [everyAgent],
+      foldersInServicePath: [everyAgent],
     })
     expect(process.env.PATH).not.toContain(`:${agents}`)
     shell.answer()

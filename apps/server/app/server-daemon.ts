@@ -43,7 +43,7 @@ import { SETTINGS_ROUTE, allowedRequest, pageRoute, requestUrl, TITAN_PATH, WEB_
 import { MAX_SAVE_BYTES, messageLimit } from '#connection/server-protocol.ts'
 import type { UpgradeStatus } from '#upgrade/model.ts'
 import { background } from './background.ts'
-import { addShellPath, missesAgent } from './shell-path.ts'
+import { addShellPath, missesAgentOfThisHome } from './shell-path.ts'
 import { createTitan, listTitans, nameUnnamedTitans } from '#connection/server-titans.ts'
 import { BACKGROUND_STOP_MS, waitForWork } from '#workers/stop-wait.ts'
 import { bearer, reply, serveStatic, buildId, parseMessage } from '#connection/server-http.ts'
@@ -798,7 +798,7 @@ export async function startServer({
     })
   }
 
-  if (shellPathAdded && missesAgent()) {
+  if (shellPathAdded && missesAgentOfThisHome()) {
     const { waitsFor } = early
     const slow = setTimeout(
       () => waitsFor({ what: 'your shell to say where your agents are' }),

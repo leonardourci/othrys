@@ -97,20 +97,21 @@ export async function addShellPath(): Promise<void> {
   }
 }
 
-// Whether an agent this home works with is missing from the PATH: one with a login folder, or a command from settings.json.
-// A home without either needs the first agent there is.
-export function missesAgent(): boolean {
+export function missesAgentOfThisHome(): boolean {
   const accounts = Object.values(effectiveDispatch().accounts)
     .filter(({ provider }) => provider !== 'agent')
-  const used = accounts.filter(account => existsSync(loginFolder({ account })))
+  const loggedInProviders = accounts.filter(account => existsSync(loginFolder({ account })))
     .map(({ provider }) => provider)
-  const commands = Object.values(readSettingsFile().document.global.agents ?? {})
+  const settingsCommands = Object.values(readSettingsFile().document.global.agents ?? {})
     .map(({ command }) => command[0]!)
   const needed = [
-    ...used,
-    ...commands,
+    ...loggedInProviders,
+    ...settingsCommands,
   ]
 
-  return needed.length ? !needed.every(command => findProgram({ command }))
-    : !accounts.some(({ provider }) => findProgram({ command: provider }))
+  if (!needed.length) {
+    return !accounts.some(({ provider }) => findProgram({ command: provider }))
+  }
+
+  return !needed.every(command => findProgram({ command }))
 }
