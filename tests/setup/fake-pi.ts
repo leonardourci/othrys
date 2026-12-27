@@ -419,7 +419,8 @@ export function fakePi() {
         const interrupted = Promise.withResolvers<void>()
 
         held = () => {
-          aborted = true; interrupted.resolve()
+          aborted = true
+          interrupted.resolve()
         }
 
         await Promise.race([
