@@ -419,6 +419,20 @@ export function applyTask({
     return true
   }
 
+  if (event.type === 'task.deslop') {
+    const card = state.cards[event.cardId]
+
+    if (card) {
+      card.deslop = event.data.after ?? undefined
+      touch({
+        card,
+        event,
+      })
+    }
+
+    return true
+  }
+
   if (event.type === 'task.kind' || event.type === 'task.report' || event.type === 'task.report-reviewed' || event.type === 'task.landing') {
     const card = state.cards[event.cardId]
 
