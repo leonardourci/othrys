@@ -20,7 +20,7 @@ export type NativeEvent = HostedEvent | NativeResult | {
   type: 'background'
   background: NativeWork['background']
 }
-export interface NativeSession extends Omit<HostedSession, 'run' | 'attach' | 'snapshot'> {
+export interface NativeSession extends Omit<HostedSession, 'run' | 'snapshot'> {
   run({
     input,
     emit,
@@ -82,7 +82,7 @@ export function nativeSession({ native }: { native: NativeSession }): HostedSess
 
     for (const reader of readers) {
       if (reader.queue.length >= MAX_PENDING_EVENTS) {
-        reader.error = new Error('The native session reader fell behind; attach again and read its snapshot')
+        reader.error = new Error('The native session reader fell behind')
         reader.queue.length = 0
         readers.delete(reader)
       } else {
@@ -475,13 +475,12 @@ export function nativeSession({ native }: { native: NativeSession }): HostedSess
         outcome,
       })
     },
-    attach,
     run({
       input,
       observe: sink,
     }) {
       if (started) {
-        throw new Error('The native session is already running; attach another reader instead')
+        throw new Error('The native session is already running')
       }
 
       started = true
@@ -520,7 +519,6 @@ export function nativeSession({ native }: { native: NativeSession }): HostedSess
         }
       }
 
-      // The owner catches failure and delivers it to each reader, including one that attaches later.
       pump().catch(error => finish({ error: error as Error }))
 
       return stream

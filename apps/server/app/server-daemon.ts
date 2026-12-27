@@ -181,7 +181,10 @@ export async function startServer({
   let logs: ReturnType<typeof startServerLogs> | undefined
 
   try {
-    const { backupError } = upgradeOldFormat({ home: othrysHome() })
+    const {
+      backupError,
+      skipped: notCopied,
+    } = upgradeOldFormat({ home: othrysHome() })
     ensureHomeFormat({ initialize: true })
     ensureDocumentsFolder()
 
@@ -262,6 +265,14 @@ export async function startServer({
     }
 
     const finished = await finishSettingsMove()
+
+    for (const name of notCopied) {
+      log({
+        level: 'warn',
+        operation: 'home.backup-skipped',
+        name,
+      })
+    }
 
     if (backupError) {
       await sayNoBackup({ error: backupError })

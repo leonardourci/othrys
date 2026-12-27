@@ -1,4 +1,4 @@
-// Runs for: apps/server/cli/version-name.ts, apps/server/settings, apps/web/src/accounts, apps/web/src/agents, apps/web/src/memory, apps/web/src/poleis, apps/web/src/preferences, apps/web/src/settings, apps/web/src/tasks, apps/web/src/upgrade
+// Runs for: apps/web/src/app, apps/server/cli/version-name.ts, apps/server/settings, apps/web/src/accounts, apps/web/src/agents, apps/web/src/memory, apps/web/src/poleis, apps/web/src/preferences, apps/web/src/settings, apps/web/src/tasks, apps/web/src/upgrade
 // Holds: a search finds settings by section and by word, counts the matches and marks the word. The channels of the Mac app and of the source save apart from each other. The Settings shortcut opens Settings from the focused composer and closes it back to the chat with the typed draft, and the gear's tooltip names it. After Settings closes, the workspace keeps its cards, scroll position and unsaved new-task form, and every opening and closing is logged. Settings opened over a floating card can be used, and the card comes back with its unsent text.
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { readdirSync, readFileSync } from 'node:fs'
@@ -1450,7 +1450,14 @@ test(
     await page.getByRole(
       'button',
       {
-        name: 'Memory',
+        name: 'Settings',
+        exact: true,
+      },
+    ).click()
+    await sections.getByRole(
+      'button',
+      {
+        name: 'Poleis and projects',
         exact: true,
       },
     ).click()
@@ -1654,7 +1661,7 @@ const pageFlows = ({ titanId }: { titanId: string }) => readdirSync(logsDir())
   .map(line => line.action)
 
 test(
-  'the workspace is as the owner left it after Settings closes, also when Memory opened it, and each opening and closing is logged',
+  'the workspace is as the owner left it after Settings closes, and each opening and closing is logged',
   async () => {
     const titan = await othrys.titan()
 
@@ -1702,7 +1709,7 @@ test(
       expect(await workspace.locator('[data-task]').count()).toBe(12)
     }
 
-    await button({ name: 'Memory' }).click()
+    await button({ name: 'Settings' }).click()
     await button({ name: 'Close Settings' }).waitFor()
     await page.goBack()
     await expectWorkspaceKept()
