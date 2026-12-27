@@ -15,6 +15,7 @@ export async function openAcp({
   update,
   spawned,
   stopGrace,
+  signal,
 }: {
   cwd: string
   env: NodeJS.ProcessEnv
@@ -22,7 +23,9 @@ export async function openAcp({
   update({ notification }: { notification: SessionNotification }): void
   spawned?: Parameters<Provider['open']>[0]['spawned']
   stopGrace?: number
+  signal?: AbortSignal
 }) {
+  signal?.throwIfAborted()
   const [
     program,
     ...args
@@ -40,6 +43,7 @@ export async function openAcp({
       env,
       stdio: 'pipe',
       detached: true,
+      signal,
     },
   )
   let stderr = ''
