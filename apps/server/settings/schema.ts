@@ -407,13 +407,13 @@ const RAW_GLOBAL_SCHEMA = {
     default: DEFAULT_SETTINGS.allowedHosts,
   },
   runnerPort: whole({
-    description: 'The port on 127.0.0.1 where a runner (othrys runner start --hub 127.0.0.1:<port>) dials this server; 0 opens no port. Agents still run in the server. Read at start.',
+    description: 'The port on 127.0.0.1 where a runner (othrys runner start --hub 127.0.0.1:<port>) dials this server; 0 opens no port. No agent runs in such a runner yet. Read at start.',
     minimum: 0,
     maximum: 65535,
     default: DEFAULT_SETTINGS.runnerPort,
   }),
   agentsInRunner: bool({
-    description: 'Run the agents in the runner, a process of its own that Othrys starts, so they work on while Othrys restarts. Off runs them in the server, which cuts their turns when it stops. Read at start.',
+    description: 'Run the agents in the runner, a process of its own that Othrys starts, so they work on while Othrys restarts. On by default; false runs them in the server, which cuts their turns when it stops. Read at start.',
     default: DEFAULT_SETTINGS.agentsInRunner,
   }),
   androidRefreshOnUpgrade: bool({

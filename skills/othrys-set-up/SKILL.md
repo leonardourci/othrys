@@ -8,8 +8,6 @@ metadata:
 
 # Othrys setup
 
-Start with `othrys agents` to see what this computer has and what each account needs. When the owner asks to connect an available ACP agent, run `othrys setup agent <id> connect` against the running server. It checks the protocol and registers the account without a model turn or a sign-in claim. Unknown sign-in does not prevent use. Repeating Connect is safe. Use the listed Install or Sign in action when needed; `--account <name>` selects an existing account for those two actions. Keep explicit polis choices intact; see [Agent discovery and connection](../../docs/othrys.md).
-
 `othrys setup check --titan <id>` lists missing setup and exits nonzero while anything is missing. Configure Titans, projects, dispatch and poleis in `settings.json` with `othrys-change-settings`. When the owner has more than one login, such as a work one and a personal one, ask which folders belong to each and write one polis per answer, with the Titans' `polis`; without poleis every login may be used anywhere. Ask the owner to sign in when a harness or account needs login. A `quota-axi` row is an offer to install or update it, not a fault: run `othrys setup quota-axi` when the owner agrees.
 
 `othrys setup --preview` inspects the login service. `othrys setup hooks --preview` and `othrys setup skills --preview` inspect hook and skill installation. Setup writes user-wide configuration, even under a custom `OTHRYS_HOME`; keep the selected home and follow the owner's authority before applying it.

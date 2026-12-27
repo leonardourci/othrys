@@ -539,6 +539,72 @@ test(
   },
 )
 
+test.each([
+  { newerLine: 'waiting: The synthetic token' },
+  { newerLine: 'done: Published without the synthetic registry' },
+])(
+  'a blocked report right before "$newerLine" reaches Titan once, with that newer line, and closes then',
+  async ({ newerLine }) => {
+    const {
+      titan,
+      task,
+    } = await watching()
+    appendFileSync(
+      prepareWorkerLogFile({ taskId: task.id }),
+      `blocked: The synthetic registry refuses the upload\n${newerLine}\n`,
+    )
+    const reported = () => heard({ titan })
+      .flatMap(input => input.split('\n'))
+      .filter(line => line.startsWith('- record') && line.includes('The synthetic registry refuses the upload'))
+    const blocked = () => reports({
+      titan,
+      task: task.id,
+    }).filter(note => note.topic === 'report:blocked')
+    await until({
+      what: 'Titan to hear the blocked report',
+      check: () => reported()[0],
+    })
+    expect(reported()[0]).toContain(newerLine)
+    await until({
+      what: 'the report to close after the turn',
+      check: () => !blocked().length,
+    })
+    await titan.chat({ text: 'Anything new?' })
+    expect(reported()).toHaveLength(1)
+  },
+)
+
+test(
+  'a blocked report that Titan has heard closes with the next waiting line and wakes nobody again',
+  async () => {
+    const {
+      titan,
+      task,
+    } = await watching()
+    await workerLine({
+      titan,
+      key: task.id,
+      line: 'blocked: The synthetic registry refuses the upload',
+    })
+    const blocked = () => reports({
+      titan,
+      task: task.id,
+    }).find(note => note.topic === 'report:blocked')
+    await until({
+      what: 'Titan to have heard the report',
+      check: () => blocked()?.shown,
+    })
+    await workerLine({
+      titan,
+      key: task.id,
+      line: 'waiting: The synthetic token',
+    })
+    expect(blocked()).toBeUndefined()
+    const { received } = await titan.chat({ text: 'Anything new?' })
+    expect(received.at(-1)).not.toContain('- record')
+  },
+)
+
 test(
   'a foreground listener with a future declared wait causes no quiet alarm or helper turn',
   async () => {

@@ -3,7 +3,6 @@ import { mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Locator } from 'playwright-core'
-import type { ServerMessage } from '#connection/server-transport.ts'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { useFakeClock } from '../setup/clock.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
@@ -196,7 +195,7 @@ test(
 )
 
 test(
-  'a new account appears and closes its form immediately, and Enter pressed again while saving adds it once',
+  'the form of a new account closes as its row arrives, and Enter pressed again before that adds the account once',
   async () => {
     const titan = await app.titan()
     const folder = titan.folder({ name: 'pressed-twice' })
@@ -304,19 +303,7 @@ test(
       what: 'the row and the answer to the save',
       check: () => heldRow.length > 0 && heldAnswers.length > 0,
     })
-    const preview = usage.locator('.account-row').filter({
-      has: page.getByRole(
-        'button',
-        {
-          name: 'Edit Pressed twice',
-          exact: true,
-        },
-      ),
-    })
-    await preview.waitFor()
-    const original = await preview.elementHandle()
-    expect(await row.count()).toBe(0)
-    await page.keyboard.press('Enter')
+    await row.getByLabel('Home folder').press('Enter')
 
     holdsRow = false
 
@@ -329,7 +316,6 @@ test(
       { name: 'Edit Pressed twice' },
     ).waitFor()
     expect(await row.count()).toBe(0)
-    expect(await original!.evaluate(element => element.isConnected)).toBe(true)
 
     await usage.getByRole(
       'button',
@@ -346,158 +332,6 @@ test(
     await row.getByText(`CLAUDE_CONFIG_DIR=${folder} claude auth login`).waitFor()
     expect(saves).toBe(1)
     expect(await added()).toHaveLength(1)
-  },
-)
-
-test(
-  'a refused new account restores its draft without replacing a newer form',
-  async () => {
-    const titan = await app.titan()
-    const folder = titan.folder({ name: 'refused-account' })
-    const previous = savedSettings()
-    let holdSave = false
-    let releaseSave: (() => void) | undefined
-    const saveIds = new Set<string>()
-    const refusalReasons: string[] = []
-    const page = await openTitan({
-      port: app.port(),
-      titanId: titan.id,
-      beforeLoad: async ({ page }) => {
-        await page.routeWebSocket(
-          /\/ws(\?|$)/,
-          socket => {
-            const server = socket.connectToServer()
-            socket.onMessage(message => {
-              const request = JSON.parse(String(message)) as {
-                id: string
-                name?: string
-                args?: string[]
-              }
-
-              if (holdSave && request.name === 'rule' && request.args?.[0] === 'apply') {
-                holdSave = false
-                saveIds.add(request.id)
-                releaseSave = () => server.send(message)
-              } else {
-                server.send(message)
-              }
-            })
-            server.onMessage(message => {
-              const answer = JSON.parse(String(message)) as ServerMessage
-
-              if (answer.type === 'error' && answer.id && saveIds.has(answer.id)) {
-                refusalReasons.push(answer.error)
-              }
-
-              socket.send(message)
-            })
-          },
-        )
-      },
-    })
-    onTestFinished(async () => {
-      await page.close()
-      editSettings({
-        change: ({ document }) => {
-          document.accounts = previous.accounts
-          document.dispatch = previous.dispatch
-        },
-      })
-    })
-    await page.getByRole(
-      'button',
-      {
-        name: 'Usage',
-        exact: true,
-      },
-    ).click()
-    const usage = page.getByRole(
-      'dialog',
-      {
-        name: 'Usage',
-        exact: true,
-      },
-    )
-    const form = usage.getByRole(
-      'group',
-      {
-        name: 'New account',
-        exact: true,
-      },
-    )
-    const preview = usage.locator('.account-row').filter({
-      has: page.getByRole(
-        'button',
-        {
-          name: 'Edit Restore me',
-          exact: true,
-        },
-      ),
-    })
-
-    const conflict = async ({ label }: { label: string }) => {
-      await until({
-        what: 'the account save held before the server',
-        check: () => releaseSave !== undefined,
-      })
-      await titan.owner({
-        args: [
-          'account',
-          'set',
-          'claude:concurrent',
-          '--provider',
-          'claude',
-          '--folder',
-          folder,
-          '--label',
-          label,
-        ],
-      })
-      const release = releaseSave!
-      releaseSave = undefined
-      release()
-    }
-
-    await usage.getByRole(
-      'button',
-      {
-        name: 'Add account',
-        exact: true,
-      },
-    ).click()
-    await form.getByLabel('Account name').fill('Restore me')
-    await form.getByLabel('Home folder').fill(folder)
-    holdSave = true
-    await form.getByLabel('Home folder').press('Enter')
-    await preview.waitFor()
-    expect(await form.count()).toBe(0)
-    await conflict({ label: 'Concurrent writer one' })
-    await form.waitFor()
-    const refusal = form.getByRole('alert').filter({ hasText: 'Could not add Restore me' })
-    await refusal.waitFor()
-    expect(refusalReasons[0]).toBeTruthy()
-    expect(await refusal.innerText()).toContain(refusalReasons[0])
-    expect(await form.getByLabel('Account name').inputValue()).toBe('Restore me')
-    expect(await form.getByLabel('Home folder').inputValue()).toBe(folder)
-    await preview.waitFor({ state: 'hidden' })
-
-    holdSave = true
-    await form.getByLabel('Home folder').press('Enter')
-    await preview.waitFor()
-    await usage.getByRole(
-      'button',
-      {
-        name: 'Add account',
-        exact: true,
-      },
-    ).click()
-    await form.getByLabel('Account name').fill('Newer draft')
-    await form.getByLabel('Home folder').fill(folder)
-    await conflict({ label: 'Concurrent writer two' })
-    await preview.waitFor({ state: 'hidden' })
-    expect(await form.getByLabel('Account name').inputValue()).toBe('Newer draft')
-    expect(await form.getByLabel('Home folder').inputValue()).toBe(folder)
-    expect(Object.values(savedSettings().accounts).some(account => account.label === 'Restore me')).toBe(false)
   },
 )
 

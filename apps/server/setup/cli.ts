@@ -7,7 +7,6 @@ import { recordExitCode } from '#cli/request-context.ts'
 import { setupCheckOutput } from './check.ts'
 import { foundHere } from './found.ts'
 import { runAgentAction } from './agent-run.ts'
-import { connectAgent } from '#agents/connect.ts'
 import { readHomeServer } from '#app/server-state.ts'
 import { fixRemote, remoteState } from './tailscale.ts'
 import { requireSetupHome } from './home.ts'
@@ -113,25 +112,11 @@ export const setup = guard({
     }
 
     if (positionals[0] === 'agent') {
-      if (positionals[2] === 'connect') {
-        if (values.account !== undefined) {
-          throw new TitanError({
-            code: 'VALIDATION_ERROR',
-            message: '--account selects an install or sign-in action; Connect finds or creates its own account',
-          })
-        }
-
-        await connectAgent({
-          id: positionals[1] ?? '',
-          meta: meta({ values }),
-        })
-      } else {
-        await runAgentAction({
-          id: positionals[1] ?? '',
-          type: positionals[2] ?? '',
-          account: values.account as string | undefined,
-        })
-      }
+      await runAgentAction({
+        id: positionals[1] ?? '',
+        type: positionals[2] ?? '',
+        account: values.account as string | undefined,
+      })
 
       return { ...await foundHere() }
     }

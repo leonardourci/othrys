@@ -153,25 +153,19 @@ function Editor({
 export function AccountRow({
   name,
   fields,
-  displayFolder,
   writes,
   status,
   nameChip,
   notify,
   children,
-  detail,
-  icon,
 }: {
   name: string
   fields: AccountFields
-  displayFolder?: string
   writes: AccountWrites
   status?: ReactNode
   nameChip?({ chip }: { chip: ReactNode }): ReactNode
   notify({ text }: { text: string }): void
   children?: ReactNode
-  detail?: string
-  icon?: string
 }) {
   const [
     editing,
@@ -185,7 +179,7 @@ export function AccountRow({
   const main = configured ? (
     <span className="account-main flex min-w-0 flex-1 items-center gap-2 max-phone:flex-col max-phone:items-start max-phone:gap-1">
       {chip}
-      <span className="truncate text-meta text-muted">{detail ?? 'Configured in settings.json'}</span>
+      <span className="truncate text-meta text-muted">Configured in settings.json</span>
     </span>
   ) : (
     <Button
@@ -195,14 +189,14 @@ export function AccountRow({
       onClick={() => setEditing(true)}
     >
       {chip}
-      <span className="max-w-full min-w-0 flex-1 basis-0 truncate font-mono text-meta text-muted max-phone:flex-none">{displayFolder ?? fields.folder}</span>
+      <span className="max-w-full min-w-0 flex-1 basis-0 truncate font-mono text-meta text-muted max-phone:flex-none">{fields.folder}</span>
     </Button>
   )
 
   return (
     <li className="account-row flex flex-col gap-1.5 border-t border-subtle py-2.5 first:border-t-0" data-account={name}>
       <span className="flex min-w-0 items-center gap-2 max-phone:flex-wrap max-phone:gap-y-1">
-        <Icon name={icon ?? provider.icon} size={ICON_SIZE.inline} />
+        <Icon name={provider.icon} size={ICON_SIZE.inline} />
         {editing ? (
           <Editor
             saved={fields}

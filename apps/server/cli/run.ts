@@ -12,7 +12,6 @@ import { titanCommandHandler } from '#titan/cli.ts'
 import { taskCommand } from '#tasks/task-cli.ts'
 import { REPORT_VERBS } from '#messages/report-verbs.ts'
 import { setup } from '#setup/cli.ts'
-import { connectsAgent } from '#setup/agent-action.ts'
 import { exportSettings, restoreSettings } from '#settings/backup.ts'
 import { serve } from '#app/server-cli.ts'
 import { runner } from '#runner/cli.ts'
@@ -61,6 +60,13 @@ othrys titan queue <message> --text <message>|--before <message>|--last|--now
   Edits, moves or sends now a message queued with send --queue; titan cancel <message> removes it.
 othrys task queued <task> <message> --text <message>|--before <message>|--last|--now|--remove
   Same for a task's messages sent with task send --queue; --remove takes one out.
+othrys titan agent
+othrys titan agent [--harness <harness>] [--account <name>] [--model <model>] [--effort <effort>]
+  [--until <ISO time|minutes>] --ask <owner words> --message <owner message>
+othrys titan agent --back
+  Shows the agent Titan runs on, or changes it from its next turn on. An agent needs the owner's
+  exact words and the message that holds them, an older one too. At --until Titan goes back to
+  its earlier agent by itself, and with --back at once.
 othrys titan upgrade [--event-id <id>]
 othrys titan upgrade --event-id <upgrade id> --now
   upgradeChannel selects stable or canary; stable can return an ahead checkout
@@ -70,9 +76,6 @@ othrys runner start --hub <host:port> [--name <runner>]
 othrys export --out <file>
 othrys restore <file> [--apply]
 othrys setup [check|remote|hooks|skills|quota-axi] [--preview]
-othrys setup agent <id> <install|sign-in> [--account <name>]
-othrys setup agent <id> connect
-  Connect checks ACP v1 and adds its account. It does not start a model turn or verify sign-in.
 othrys debug health|performance|timeline
 othrys debug cpu-profile --out <file> [--seconds <n>]
 othrys logs [clean]
@@ -159,6 +162,7 @@ const ROUTES: Record<string, {
   titan: {
     run: ({ args }) => titanCommandHandler(args),
     actions: [
+      'agent',
       'inscribe',
       'messages',
       'message',
@@ -534,8 +538,7 @@ export async function runCli({
     json = parsed.json
     requestInvocation().plain = !json
     const args = parsed.argv
-    const words = parsed.tokens.flatMap(token => token.kind === 'positional' ? [token.value] : [])
-    requestInvocation().name = invocationOf({ argv: words }).name
+    requestInvocation().name = invocationOf({ argv: parsed.tokens.flatMap(token => token.kind === 'positional' ? [token.value] : []) }).name
 
     if (parsed.version) {
       stdout.write(json ? `${JSON.stringify({ version: installedVersion() })}\n` : `${shownVersion()}\n`)
@@ -561,7 +564,7 @@ export async function runCli({
 
     const localCommand = localCommandOf({ command })
 
-    const changesSetup = command === 'setup' && words[1] !== 'check' && !connectsAgent({ words })
+    const changesSetup = command === 'setup' && args[1] !== 'check'
 
     if (remote && (changesSetup || localCommand)) {
       throw new TitanError({

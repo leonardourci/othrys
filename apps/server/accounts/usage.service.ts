@@ -643,7 +643,6 @@ export const keptUsages = (): AccountUsage[] =>
 export interface PageAccount extends Omit<AccountView, 'state'> {
   state: AccountView['state'] | 'reading'
   dueAt?: number
-  configuredFolder?: string
 }
 
 export interface PageAccounts {
@@ -660,7 +659,6 @@ const pageAccount = ({ usage }: { usage: AccountUsage }): PageAccount => {
   const view = {
     ...accountView({ usage }),
     folder: shortHome({ path: usage.folder }),
-    configuredFolder: usage.folder,
   }
 
   if (!readable({ account })) {

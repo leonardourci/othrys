@@ -1,13 +1,12 @@
-import { useEffect, useState } from 'react'
-import { isUsable } from '#setup/agent-action.ts'
+import { useCallback, useEffect, useState } from 'react'
+import { isReady } from '#setup/agent-action.ts'
 import type { Found } from '#setup/found.ts'
 import type { Command } from '#web-connection/connection.ts'
 import { usePageShown } from '#web-shared/screen.ts'
-import { useAgentDiscovery } from './agent-discovery.ts'
 
 const LOOK_AGAIN_MS = 4000
 
-export const hasUsableAgent = ({ found }: { found: Found }) => found.agents.some(isUsable)
+export const hasReadyAgent = ({ found }: { found: Found }) => found.agents.some(isReady)
 
 export function useFound({
   command,
@@ -17,36 +16,58 @@ export function useFound({
   connected: boolean
 }): {
   found?: Found
+  look(): void
 } {
   const shown = usePageShown()
   const [
     startedNew,
     setStartedNew,
   ] = useState<boolean>()
-  const discovery = useAgentDiscovery({
-    command,
-    connected,
-  })
-  const found = discovery.value
-  const look = discovery.reload
-  const settled = startedNew === false || found !== undefined && hasUsableAgent({ found })
+  const [
+    found,
+    setFound,
+  ] = useState<Found>()
+  const settled = startedNew === false || found !== undefined && hasReadyAgent({ found })
 
-  if (startedNew === undefined && found) {
-    setStartedNew(found.isNew)
-  }
+  const look = useCallback(
+    async () => {
+      const answer = await command({
+        name: 'setup',
+        args: ['found'],
+      }) as unknown as Found
+      setStartedNew(before => before ?? answer.isNew)
+      setFound(answer)
+    },
+    [command],
+  )
 
   useEffect(
     () => {
-      if (!connected || !shown || settled || discovery.reloading || !found && !discovery.error) {
+      if (!connected || !shown || settled) {
         return
       }
 
-      const timer = setTimeout(
-        look,
-        LOOK_AGAIN_MS,
-      )
+      let timer: ReturnType<typeof setTimeout>
+      let left = false
+
+      const lookAgain = async () => {
+        await look().catch((error: unknown) => console.error(
+          'Reading what this computer has failed',
+          error,
+        ))
+
+        if (!left) {
+          timer = setTimeout(
+            lookAgain,
+            LOOK_AGAIN_MS,
+          )
+        }
+      }
+
+      void lookAgain()
 
       return () => {
+        left = true
         clearTimeout(timer)
       }
     },
@@ -55,13 +76,11 @@ export function useFound({
       look,
       settled,
       shown,
-      found,
-      discovery.reloading,
-      discovery.error,
     ],
   )
 
   return {
     found: startedNew ? found : undefined,
+    look: () => void look(),
   }
 }

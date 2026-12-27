@@ -384,12 +384,8 @@ export function AgentSettingsMenu({
   const provider = providerFor({ harness: selection.agent.harness })
   const effort = choices.find(choice => choice.field === 'effort')
   const fastText = fast && `Fast ${fast.on ? 'on' : 'off'}`
-  const agentName = selection.agent.harness === 'agent' ? accountName({
-    account: selection.account,
-    effective: selection.effective,
-  }) : provider.label
   const summary = [
-    agentName,
+    provider.label,
     modelLabel,
     ...choices.map(choice => `${choice.title} ${valueLabel({ choice })}`),
     fastText,

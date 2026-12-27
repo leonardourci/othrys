@@ -32,7 +32,7 @@ export function signInFor({
   })
 }
 
-function commandForAccount({
+export function commandForAccount({
   account,
   command,
 }: {

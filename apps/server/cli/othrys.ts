@@ -7,7 +7,6 @@ import { recoverPendingBuild, selectActiveBuild, startupBuildDirectory } from '#
 import { OTHRYS_ROOT } from '#store/installation.ts'
 import { ensureHomeFormat, readFormatVersion } from '#store/home-format.ts'
 import { TitanError } from '#store/errors.ts'
-import { connectsAgent } from '#setup/agent-action.ts'
 
 const argv = process.argv.slice(2)
 let argumentsToRun: ReturnType<typeof cliArguments>
@@ -85,18 +84,8 @@ async function selectBuild() {
   return active
 }
 
-async function setupRunsInServer(): Promise<boolean> {
-  if (command !== 'setup') {
-    return false
-  }
-
-  const words = argumentsToRun.tokens.flatMap(token => token.kind === 'positional' ? [token.value] : [])
-
-  if (connectsAgent({ words })) {
-    return true
-  }
-
-  if (words[1] !== 'check') {
+async function runningServerAnswersSetupCheck(): Promise<boolean> {
+  if (command !== 'setup' || argumentsToRun.argv[1] !== 'check') {
     return false
   }
 
@@ -150,7 +139,7 @@ async function launch() {
     const result = runPauseCheck({ args: argumentsToRun.argv.slice(1) })
     process.stdout.write(argumentsToRun.json ? `${JSON.stringify(result)}\n` : `${result.mayRun ? 'allowed' : `paused: ${result.reason}`}\n`)
     process.exitCode = result.mayRun ? 0 : 3
-  } else if (!command || argumentsToRun.help || command === 'help' || command === 'serve' || command === 'runner' || (command === 'setup' && !await setupRunsInServer())) {
+  } else if (!command || argumentsToRun.help || command === 'help' || command === 'serve' || command === 'runner' || (command === 'setup' && !await runningServerAnswersSetupCheck())) {
     await import('./main.ts')
   } else {
     const { forward } = await import('./client.ts')

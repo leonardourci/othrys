@@ -5,8 +5,8 @@ import type { Command } from '#web-connection/connection.ts'
 import { useProjectsResource } from '#web-projects/project-resource.ts'
 import { Button, Checkbox } from '#web-shared/ui/controls.tsx'
 import { Disclosure } from '#web-shared/ui/disclosure-control.tsx'
-import { AgentList } from './agent-line.tsx'
-import { hasUsableAgent, useFound } from './use-found.ts'
+import { AgentLine } from './agent-line.tsx'
+import { hasReadyAgent, useFound } from './use-found.ts'
 
 const CHOSEN_AT_FIRST = 3
 
@@ -67,15 +67,27 @@ function ProjectChoice({
 function Agents({
   found,
   command,
+  done,
 }: {
   found: Found
   command: Command
+  done(): void
 }) {
   const here = found.agents.filter(({ installation }) => installation !== 'missing')
   const missing = found.agents.filter(({ installation }) => installation === 'missing')
 
   const list = ({ agents }: { agents: DiscoveredAgent[] }) => (
-    <AgentList agents={agents} computer={found.computer} command={command} />
+    <ul className="flex flex-col gap-1">
+      {agents.map(agent => (
+        <AgentLine
+          key={agent.account ?? agent.id}
+          agent={agent}
+          computer={found.computer}
+          command={command}
+          done={done}
+        />
+      ))}
+    </ul>
   )
 
   if (!here.length) {
@@ -109,6 +121,7 @@ export function FirstStart({
 }) {
   const {
     found,
+    look,
   } = useFound({
     command,
     connected,
@@ -118,7 +131,7 @@ export function FirstStart({
     connected,
   })
 
-  if (!found || hasProject && hasUsableAgent({ found })) {
+  if (!found || hasProject && hasReadyAgent({ found })) {
     return null
   }
 
@@ -141,7 +154,7 @@ export function FirstStart({
 
   return (
     <section className="first-start mt-5 flex flex-col gap-3" aria-label="This computer">
-      <Agents found={found} command={command} />
+      <Agents found={found} command={command} done={look} />
       {!hasProject && found.projects.length > 0 && (
         <ProjectChoice
           projects={found.projects}

@@ -7,6 +7,10 @@ import { join } from 'node:path'
 import { expect, onTestFinished, test } from 'vitest'
 
 const SDK = '@anthropic-ai/claude-agent-sdk'
+const PEERS_ONLY_CLAUDE_SDK_TYPES_IMPORT = [
+  `${SDK} needs @anthropic-ai/sdk`,
+  `${SDK} needs @modelcontextprotocol/sdk`,
+]
 const repository = join(
   import.meta.dirname,
   '../..',
@@ -29,6 +33,48 @@ function isNativeProgram({ path }: { path: string }) {
   )
 
   return LINUX_MAC_OR_WINDOWS_PROGRAM_START.test(firstBytes)
+}
+
+const packageIn = ({ folder }: { folder: string }) => JSON.parse(readFileSync(
+  join(
+    folder,
+    'package.json',
+  ),
+  'utf8',
+)) as {
+  dependencies?: Record<string, string>
+  peerDependencies?: Record<string, string>
+  peerDependenciesMeta?: Record<string, { optional?: boolean }>
+}
+
+function missingPackages({ packages }: { packages: string }) {
+  const copied = readdirSync(packages).flatMap(name => name.startsWith('@')
+    ? readdirSync(join(
+      packages,
+      name,
+    )).map(inScope => `${name}/${inScope}`)
+    : name)
+
+  return copied.flatMap(name => {
+    const {
+      dependencies = {},
+      peerDependencies = {},
+      peerDependenciesMeta = {},
+    } = packageIn({
+      folder: join(
+        packages,
+        name,
+      ),
+    })
+    const requiredPeers = Object.keys(peerDependencies)
+      .filter(peer => !peerDependenciesMeta[peer]?.optional)
+
+    return [
+      ...Object.keys(dependencies),
+      ...requiredPeers,
+    ].filter(needed => !copied.includes(needed))
+      .map(needed => `${name} needs ${needed}`)
+  }).sort()
 }
 
 function bundleInto({
@@ -298,7 +344,7 @@ test(
 )
 
 test(
-  'the packages in the desktop app hold no program of an agent, and the Claude SDK works without one',
+  'the packages in the desktop app find what they need, hold no program of an agent, and the Claude SDK works without one',
   () => {
     const root = mkdtempSync(join(
       process.env.TMPDIR!,
@@ -376,6 +422,23 @@ test(
     }))
     expect(programs).toEqual([])
 
+    const load = spawnSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '--eval',
+        Object.keys(packageIn({ folder: output }).dependencies!)
+          .map(name => `await import('${name}')`)
+          .join('\n'),
+      ],
+      {
+        cwd: output,
+        encoding: 'utf8',
+      },
+    )
+    expect(load.stderr).toBe('')
+    expect(missingPackages({ packages })).toEqual(PEERS_ONLY_CLAUDE_SDK_TYPES_IMPORT)
+
     const emptyPath = join(
       root,
       'empty',
@@ -398,6 +461,62 @@ test(
       },
     )
     expect(answer).toContain('Claude Code native binary not found at claude.')
+  },
+)
+
+test(
+  'the check of a packed server passes when it starts and runs an agent, and fails when one of its packages is missing',
+  () => {
+    const root = mkdtempSync(join(
+      process.env.TMPDIR!,
+      'desktop-server-',
+    ))
+    onTestFinished(() => rmSync(
+      root,
+      {
+        recursive: true,
+        force: true,
+      },
+    ))
+    const output = join(
+      root,
+      'server',
+    )
+    bundleInto({
+      output,
+      cwd: root,
+      env: { OTHRYS_BUILD_DIRECTORY: repository },
+    })
+    const check = () => spawnSync(
+      process.execPath,
+      [
+        join(
+          repository,
+          'scripts/desktop/check-server.ts',
+        ),
+        process.execPath,
+        output,
+      ],
+      { encoding: 'utf8' },
+    )
+    const passed = check()
+    expect(
+      passed.status,
+      passed.stderr,
+    ).toBe(0)
+    expect(passed.stdout).toContain('Verified an agent in the runner')
+
+    rmSync(
+      join(
+        output,
+        'node_modules',
+        'yaml',
+      ),
+      { recursive: true },
+    )
+    const failed = check()
+    expect(failed.stderr).toContain('The packed server ended before it answered')
+    expect(failed.status).toBe(1)
   },
 )
 

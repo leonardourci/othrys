@@ -3,13 +3,9 @@ import { canRun, isReady, type AgentAction } from '#setup/agent-action.ts'
 import type { DiscoveredAgent } from '#agents/discovery.ts'
 import { failureText } from '#web-accounts/account-row.tsx'
 import type { Command } from '#web-connection/connection.ts'
-import type { Found } from '#setup/found.ts'
 import { hasIcon, ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { CopyButton } from '#web-shared/ui/copy-button.tsx'
-import { agentRowKey, receiveFound } from './agent-discovery.ts'
-import { AgentLimitations } from '#web-agents/agent-limitations.tsx'
-import { dispatchDocument } from '#web-accounts/dispatch-resource.ts'
 
 const WORDS: Record<AgentAction['type'], {
   name: string
@@ -34,30 +30,32 @@ const THIS_COMPUTER = [
   '[::1]',
 ]
 
-const stateText = ({ agent }: { agent: DiscoveredAgent }): string => {
-  if (agent.installation === 'missing') {
-    return 'Not installed'
+const stateText = ({
+  agent,
+  action,
+}: {
+  agent: DiscoveredAgent
+  action?: AgentAction
+}): string | undefined => {
+  if (action) {
+    return undefined
   }
 
-  if (isReady(agent)) {
-    return 'Ready'
-  }
-
-  return agent.auth === 'needs-sign-in' ? 'Sign-in needed' : 'Sign-in unknown'
+  return isReady(agent) ? 'Ready' : 'Not installed'
 }
-
-export const AgentStatus = ({ agent }: { agent: DiscoveredAgent }) => <span className="text-meta text-muted">{stateText({ agent })}</span>
 
 function Action({
   agent,
   action,
   computer,
   command,
+  done,
 }: {
   agent: DiscoveredAgent
   action: AgentAction
   computer: string
   command: Command
+  done(): void
 }) {
   const [
     working,
@@ -79,27 +77,19 @@ function Action({
     setProblem(undefined)
 
     try {
-      const answer = await command({
+      await command({
         name: 'setup',
         args: [
           'agent',
           agent.id,
           action.type,
-          '--event-id',
-          crypto.randomUUID(),
           ...agent.account ? [
             '--account',
             agent.account,
           ] : [],
         ],
       })
-      const found = answer as unknown as Found
-
-      if (found.dispatchDocument) {
-        dispatchDocument().receive({ state: found.dispatchDocument })
-      }
-
-      receiveFound({ found })
+      done()
     } catch (error) {
       setProblem(failureText({ error }))
     } finally {
@@ -128,64 +118,37 @@ function Action({
   )
 }
 
-export function AgentActions({
+export function AgentLine({
   agent,
   computer,
   command,
+  done,
 }: {
   agent: DiscoveredAgent
   computer: string
   command: Command
+  done(): void
 }) {
-  const [action] = agent.actions
+  const [action] = isReady(agent) ? [] : agent.actions
 
-  return action ? (
-    <Action
-      agent={agent}
-      action={action}
-      computer={computer}
-      command={command}
-    />
-  ) : null
-}
-
-export const AgentList = ({
-  agents,
-  computer,
-  command,
-}: {
-  agents: DiscoveredAgent[]
-  computer: string
-  command: Command
-}) => (
-  <ul className="flex flex-col gap-1">
-    {agents.map(agent => (
-      <AgentLine
-        key={agentRowKey({ agent })}
-        agent={agent}
-        computer={computer}
-        command={command}
-      />
-    ))}
-  </ul>
-)
-
-function AgentLine({
-  agent,
-  computer,
-  command,
-}: {
-  agent: DiscoveredAgent
-  computer: string
-  command: Command
-}) {
   return (
     <li className="flex min-h-9 flex-wrap items-center gap-x-2 text-ui">
       <Icon name={hasIcon({ name: agent.icon }) ? agent.icon : 'terminal'} size={ICON_SIZE.control} />
       <span className="font-medium">{agent.label}</span>
-      <AgentStatus agent={agent} />
-      <AgentActions agent={agent} computer={computer} command={command} />
-      <AgentLimitations agent={agent} />
+      <span className="text-muted">{stateText({
+        agent,
+        action,
+      })}
+      </span>
+      {action && (
+        <Action
+          agent={agent}
+          action={action}
+          computer={computer}
+          command={command}
+          done={done}
+        />
+      )}
     </li>
   )
 }
