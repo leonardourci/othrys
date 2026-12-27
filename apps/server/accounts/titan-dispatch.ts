@@ -1,6 +1,7 @@
 import type { TitanState } from '#store/model.ts'
 import { inPolis, onlyAccountOf, outsidePolis, polisFor, type PolisLimit } from '#poleis/poleis.service.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
+import type { AgentRef } from '#workers/model.ts'
 import { harnessAccount } from './account-choice.ts'
 import { roomPerAgent, tightestRoom } from './account-room.ts'
 import { effectiveDispatch, loginFolder, onTemplate, type Account, type Candidate, type EffectiveDispatch, type Harness, type TitanDispatch } from './dispatch-config.ts'
@@ -97,12 +98,13 @@ export function polisDispatch({
   }
 }
 
+// Until the owner saves a choice, a Titan stays with the agent it already runs on.
 export function defaultsOf({
   dispatch,
   running,
 }: {
   dispatch: TitanDispatch
-  running?: string
+  running?: Pick<AgentRef, 'provider' | 'account'>
 }): Candidate[] {
   const defaults = dispatch.default ?? []
 
@@ -110,12 +112,16 @@ export function defaultsOf({
     return defaults
   }
 
-  const own = harnessOf({ provider: running })
+  const runningHarness = harnessOf({ provider: running.provider })
+  const isRunning = ({
+    harness,
+    account,
+  }: Candidate) => harness === runningHarness && (!account || account === running.account)
 
   return defaults.toSorted((
     left,
     right,
-  ) => Number(right.harness === own) - Number(left.harness === own))
+  ) => Number(isRunning(right)) - Number(isRunning(left)))
 }
 
 export function titanDispatch({
@@ -139,7 +145,7 @@ export function titanDispatch({
       ...effective.dispatch,
       default: defaultsOf({
         dispatch: effective.dispatch,
-        running: agent?.provider,
+        running: agent,
       }),
     },
   }

@@ -26,8 +26,8 @@ export function titanCandidate({
   state: Partial<Pick<TitanState, 'config' | 'cards'>>
   dispatch: TitanDispatch
 }): Candidate {
-  const running = state.cards?.[TITAN_CARD]?.agent?.provider
-  const harness = running ? harnessOf({ provider: running }) : DEFAULT_HARNESS
+  const running = state.cards?.[TITAN_CARD]?.agent
+  const harness = running ? harnessOf({ provider: running.provider }) : DEFAULT_HARNESS
 
   return state.config?.titan.agent ?? dispatch.rules?.titan?.candidates[0]
     ?? defaultsOf({

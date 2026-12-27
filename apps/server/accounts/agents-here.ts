@@ -1,28 +1,17 @@
 import { findProgram } from '#app/find-program.ts'
+import { HARNESSES } from '#agents/providers.ts'
 import type { Harness } from './dispatch-config.ts'
 
-const FIRST_AGENTS: Harness[] = [
-  'claude',
-  'codex',
-]
+// Every agent Othrys drives through a program of that name; commands the owner added have their own in settings.json.
+export const AGENT_PROGRAMS = HARNESSES.filter(harness => harness !== 'agent')
 
 const signedOut = new Set<Harness>()
 
 export const installedAgents = (): Harness[] =>
-  FIRST_AGENTS.filter(command => findProgram({ command }))
+  AGENT_PROGRAMS.filter(command => findProgram({ command }))
 
-export function agentsUsableFirst(): Harness[] {
-  const installed = installedAgents()
-  const usable = installed.filter(harness => !signedOut.has(harness))
-
-  return [
-    ...new Set([
-      ...usable,
-      ...installed,
-      ...FIRST_AGENTS,
-    ]),
-  ]
-}
+export const usableAgents = (): Harness[] =>
+  installedAgents().filter(harness => !signedOut.has(harness))
 
 export function rememberSignIn({
   harness,

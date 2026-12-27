@@ -2,10 +2,11 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { onTestFinished, vi } from 'vitest'
+import type { GlobalSettings } from '#settings/model.ts'
 import type { Othrys } from './othrys.ts'
 import { editSettings } from './settings-file.ts'
 
-type AgentPrograms = Partial<Record<'claude' | 'codex', string>>
+type AgentPrograms = Partial<Record<'claude' | 'codex' | 'pi', string>>
 
 export const SIGNED_IN = {
   claude: 'echo \'{"loggedIn":true}\'',
@@ -18,14 +19,18 @@ export const SIGNED_OUT = {
 const LOGIN_FOLDERS = {
   claude: 'CLAUDE_CONFIG_DIR',
   codex: 'CODEX_HOME',
+  pi: 'PI_CODING_AGENT_DIR',
 }
 
 export async function restartUnsavedHomeWithOnly({
   othrys,
   agents,
+  commands,
 }: {
   othrys: Othrys
   agents: AgentPrograms
+  // Commands the owner added in settings.json.
+  commands?: GlobalSettings['agents']
 }): Promise<void> {
   const bin = join(
     homedir(),
@@ -46,6 +51,7 @@ export async function restartUnsavedHomeWithOnly({
   for (const harness of [
     'claude',
     'codex',
+    'pi',
   ] as const) {
     const body = agents[harness]
 
@@ -88,6 +94,7 @@ export async function restartUnsavedHomeWithOnly({
             poleis: undefined,
           },
         )
+        document.global.agents = commands ?? {}
       },
     }),
   })

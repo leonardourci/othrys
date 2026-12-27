@@ -1,4 +1,6 @@
 // Runs for: apps/server/accounts, apps/server/titan
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
 import { restartUnsavedHomeWithOnly, SIGNED_IN, SIGNED_OUT } from '../setup/agent-programs.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
@@ -66,5 +68,80 @@ test(
       what: 'Claude Code to come first again',
       check: async () => await firstAgent({ titan: anyTitan }) === 'claude',
     })
+  },
+)
+
+const startsTasks = async ({ titan }: { titan: Awaited<ReturnType<Othrys['titan']>> }) => titan.owner({
+  args: [
+    'task',
+    'create',
+    '--title',
+    'A first task',
+    '--level',
+    'medium',
+    '--folder',
+    titan.folder({ name: 'first-task' }),
+  ],
+})
+
+test(
+  'on a computer with only Pi, the first message and the first task go to Pi',
+  async () => {
+    writeFileSync(
+      join(
+        process.env.PI_CODING_AGENT_DIR!,
+        'auth.json',
+      ),
+      '{}',
+    )
+    await restartWithOnly({
+      othrys,
+      agents: { pi: 'exit 0' },
+    })
+    const titan = await othrys.titan()
+    const session = await titan.chat({ text: 'Plan with Pi' })
+
+    expect(session.provider).toBe('pi')
+    expect(await startsTasks({ titan })).toMatchObject({ launch: 'started' })
+  },
+)
+
+test(
+  'with only a command the owner added, the first message and the first task go to that command',
+  async () => {
+    await restartWithOnly({
+      othrys,
+      agents: {},
+      commands: {
+        mine: {
+          label: 'My agent',
+          models: ['tiny'],
+          command: [
+            process.execPath,
+            '-e',
+            'console.log("My agent answers")',
+          ],
+        },
+      },
+    })
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'send',
+        '--text',
+        'Plan with my agent',
+      ],
+    })
+    await until({
+      what: 'the added command to answer',
+      check: async () => JSON.stringify(await titan.owner({
+        args: [
+          'titan',
+          'chat',
+        ],
+      })).includes('My agent answers'),
+    })
+
+    expect(await startsTasks({ titan })).toMatchObject({ launch: 'started' })
   },
 )
