@@ -1,5 +1,6 @@
 import { waitingOnOwner, waitClockText } from '#tasks/worker-wait.ts'
 import type { ContextNote } from './context-notes.ts'
+import { reportText } from './wake-items.ts'
 import { taskDone } from '#tasks/select.ts'
 import { recordContext } from './file-context.ts'
 import { WAKE_TURN } from './wake-ids.ts'
@@ -45,7 +46,7 @@ export const sealed = ({ text }: { text: string }) => text.replace(
 
 export function ownerWaitingText({ state }: { state: TitanState }): string {
   const waiting = Object.values(state.cards).filter(card => !taskDone({ card })
-    && waitingOnOwner({card}))
+    && (card.needsYou || waitingOnOwner({card})))
 
   return waiting.length ? `Waiting on the owner (${waiting.length}):\n${waiting.slice(
     0,
@@ -314,7 +315,7 @@ export function currentWakeText({
   notes?: ContextNote[]
 }): string {
   const items = notes ?? []
-  const details = items.map(note => `record ${JSON.stringify(note.id)}: ${sealed({text:note.text})}`)
+  const details = items.map(note => `record ${JSON.stringify(note.id)}: ${sealed({text:reportText({note})})}`)
   const clocks = [...new Set(items.flatMap(note => note.task ?? []))].map(task =>
     `${task}: ${waitClockText({
       line:state.cards[task]?.workerLog?.latest,

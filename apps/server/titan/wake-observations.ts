@@ -1,8 +1,11 @@
+import { clip } from '#oracle/text.ts'
 import type { TitanEvent, TitanState } from '#store/model.ts'
 import { taskDone } from '#tasks/select.ts'
 import { eventReasons, reasonLine } from './wake-reasons.ts'
-import { upsertWakeItem, wakeItemTopic } from './wake-items.ts'
+import { heardAndPassed, upsertWakeItem, wakeItemTopic } from './wake-items.ts'
 import { TITAN_CARD } from './identity.ts'
+
+const NEWER_LINE_CHARS = 200
 
 export function observeWakeEvent({
   state,
@@ -50,8 +53,16 @@ export function observeWakeEvent({
       || !note.episode || note.wake?.kind === 'checks' || note.wake?.kind === 'not confirmed')
 
     if (event.data.code === 'done' || event.data.code === 'waiting') {
-      state.contextNotes = state.contextNotes?.filter(note => note.task !== event.cardId
-        || wakeItemTopic({note}) !== 'report:blocked')
+      for (const note of state.contextNotes ?? []) {
+        if (note.task === event.cardId && wakeItemTopic({note}) === 'report:blocked') {
+          note.newerLine = clip({
+            text: `${event.data.code}: ${event.data.text}`,
+            size: NEWER_LINE_CHARS,
+          })
+        }
+      }
+
+      state.contextNotes = state.contextNotes?.filter(note => !heardAndPassed({note}))
     }
   }
 
