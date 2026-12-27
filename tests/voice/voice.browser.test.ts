@@ -375,6 +375,51 @@ test.each([
 )
 
 test(
+  'the shortcut pressed at the moment the words appear starts the next recording',
+  async () => {
+    const {
+      composer,
+      stop,
+    } = await openChat({})
+    await composer.press('Alt+KeyT')
+    await stop.waitFor()
+    await composer.evaluate(
+      (
+        field,
+        words,
+      ) => {
+        const pressOnceWordsAppear = new MutationObserver(() => {
+          if (field.textContent?.includes(words)) {
+            pressOnceWordsAppear.disconnect()
+            field.dispatchEvent(new KeyboardEvent(
+              'keydown',
+              {
+                code: 'KeyT',
+                altKey: true,
+                bubbles: true,
+              },
+            ))
+          }
+        })
+        pressOnceWordsAppear.observe(
+          field,
+          {
+            childList: true,
+            characterData: true,
+            subtree: true,
+          },
+        )
+      },
+      MOCKED,
+    )
+    await composer.press('Alt+KeyT')
+    await composer.getByText(MOCKED).waitFor()
+    await stop.click()
+    await expect.poll(() => composer.textContent()).toBe(`${MOCKED} ${MOCKED}`)
+  },
+)
+
+test(
   'the shortcut with no focused field uses the Titan composer and its remembered caret',
   async () => {
     const {
