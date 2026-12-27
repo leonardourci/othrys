@@ -2,7 +2,8 @@
 // Holds: automatic Titan passes, owner priority, failure, timeout, native compaction and restart recovery.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { beforeAll, expect, test } from 'vitest'
+import { afterAll, beforeAll, expect, test, vi } from 'vitest'
+import * as automaticMemory from '#memory/automatic-inscribe.ts'
 import { titanDir } from '#store/home-migration.ts'
 import { loadTitan } from '#store/store.ts'
 import { useFakeClock } from '../setup/clock.ts'
@@ -10,10 +11,25 @@ import { startOthrys, until, type AgentSession, type Othrys, type Titan } from '
 
 const AUTOMATIC_ASK = 'Othrys is saving this Titan before automatic compaction'
 let othrys: Othrys
+const controllers = new Map<string, Parameters<typeof automaticMemory.createAutomaticInscribe>[0]>()
 
 beforeAll(async () => {
+  const create = automaticMemory.createAutomaticInscribe
+  vi.spyOn(
+    automaticMemory,
+    'createAutomaticInscribe',
+  ).mockImplementation(({ ...input }) => {
+    controllers.set(
+      input.titanId,
+      input,
+    )
+
+    return create(input)
+  })
   othrys = await startOthrys()
 })
+
+afterAll(() => vi.restoreAllMocks())
 
 const stateOf = ({ titan }: { titan: Titan }) => loadTitan({ titanId: titan.id }).state
 const passes = ({ titan }: { titan: Titan }) => stateOf({ titan }).historyMilestones?.filter(item =>
@@ -421,6 +437,9 @@ test(
       })
       const state = stateOf({ titan })
       const chat = othrys.home().scopes[titan.id]?.queue?.chat
+      const controller = controllers.get(titan.id)
+      const key = state.config?.titan.session
+      const entry = key ? controller?.live.get(key) : undefined
       const file = join(
         titanDir({ titanId: titan.id }),
         'automatic-inscribe.json',
@@ -434,6 +453,24 @@ test(
           activity: state.cards.$titan?.sessionActivity,
           native: health.native,
           recovery: health.recovery,
+          gates: {
+            capturedController: controller !== undefined,
+            entryFound: entry !== undefined,
+            closing: controller?.closing(),
+            liveActivity: entry?.activity,
+            untaken: entry && [...entry.untaken],
+            queuedTitan: controller && [...controller.queuedTitan],
+            pendingInput: entry?.input.pending({ includes: () => true }),
+            caughtUp: entry?.caughtUp !== undefined,
+            ownerQueue: state.messageQueue,
+            status: state.titanStatus,
+            operation: state.titanOperation,
+            pause: state.pause,
+            cardPause: state.cards.$titan?.pause,
+            accountWaits: state.accountWaits,
+            accountTries: state.accountTries,
+            deliveryIds: Object.entries(state.eventIds).filter(([id]) => id.includes(automatic.id)),
+          },
           queue: chat && {
             working: chat.working,
             holding: chat.holding,
