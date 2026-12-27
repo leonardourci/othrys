@@ -252,14 +252,26 @@ export function backUpOldFormat({ home }: { home: string }): { skipped: string[]
       const isLinkedFolder = FOLDERS_THE_UPGRADE_WRITES_INTO.has(name)
         && lstatSync(path).isSymbolicLink()
         && existsSync(path)
+      const source = isLinkedFolder ? realpathSync(path) : path
+      const skippedBefore = skipped.length
       copyEntry({
-        from: isLinkedFolder ? realpathSync(path) : path,
+        from: source,
         to: join(
           unfinished,
           name,
         ),
         skipped,
       })
+
+      for (let index = skippedBefore; index < skipped.length; index++) {
+        skipped[index] = join(
+          path,
+          relative(
+            source,
+            skipped[index]!,
+          ),
+        )
+      }
     }
 
     dropSearchIndexes({ home: unfinished })
