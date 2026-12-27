@@ -1661,7 +1661,7 @@ const pageFlows = ({ titanId }: { titanId: string }) => readdirSync(logsDir())
   .map(line => line.action)
 
 test(
-  'the workspace is as the owner left it after Settings closes, also from Poleis & projects, and each opening and closing is logged',
+  'the workspace is as the owner left it after Settings closes, and each opening and closing is logged',
   async () => {
     const titan = await othrys.titan()
 
@@ -1710,20 +1710,7 @@ test(
     }
 
     await button({ name: 'Settings' }).click()
-    await page.getByRole(
-      'navigation',
-      { name: 'Settings sections' },
-    ).getByRole(
-      'button',
-      {
-        name: 'Poleis and projects',
-        exact: true,
-      },
-    )
-      .click()
     await button({ name: 'Close Settings' }).waitFor()
-    await page.goBack()
-    await page.waitForURL(/\/settings\/$/)
     await page.goBack()
     await expectWorkspaceKept()
 

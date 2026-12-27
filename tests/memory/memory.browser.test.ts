@@ -490,6 +490,12 @@ test(
     const last = 'mine, typed before Back'
     await text.fill(last)
     await page.goBack()
+    await page.waitForURL(/\/settings\/$/)
+    await page.goBack()
+    await page.getByRole(
+      'navigation',
+      { name: 'Settings sections' },
+    ).waitFor({ state: 'detached' })
     await dialog.waitFor({ state: 'detached' })
     await until({
       what: 'the last text on disk',
