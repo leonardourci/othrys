@@ -1158,6 +1158,7 @@ export function createHost({
     at,
     write,
     titan,
+    changed,
   })
 
   // A stall or an ended wait makes no event, so it is polled.

@@ -23,10 +23,10 @@ import { operationEvent } from '#titan/operations.ts'
 import { QUIET_REPLY } from '#titan/titan.ts'
 import type { Host, Live } from '#workers/hosting/host-types.ts'
 import { sessionId } from '#workers/session-attachments.ts'
+import { AUTOMATIC_INSCRIBE_PREFIX, automaticInscribeInput } from './names.ts'
 
 const AUTOMATIC_INSCRIBE_FRACTION = 0.85
 const AUTOMATIC_INSCRIBE_DEADLINE_MS = COMPACTION_DEADLINE_MS
-const AUTOMATIC_PREFIX = 'inscribe:auto:'
 
 interface Filling {
   id: string
@@ -35,6 +35,7 @@ interface Filling {
   ask: string
   compact: string
   observedCompaction?: string
+  compactedBelowThreshold?: true
 }
 
 interface Checkpoint {
@@ -43,10 +44,9 @@ interface Checkpoint {
   compaction?: string
   missedCompaction?: string
   reading?: Pick<UsageReading, 'used' | 'window'>
+  normalTurn?: boolean
   filling?: Filling
 }
-
-export const automaticInscribeInput = ({ id }: { id: string }) => id.startsWith(AUTOMATIC_PREFIX)
 
 export const ownerInputWaiting = ({ state }: { state: TitanState }) =>
   queuedTitanMessages({ state }).some(message => ownerActor({ actor: message.actor }))
@@ -113,6 +113,7 @@ export function createAutomaticInscribe({
   at,
   write,
   titan,
+  changed,
 }: {
   titanId: string
   live: ReadonlyMap<string, Live>
@@ -122,6 +123,7 @@ export function createAutomaticInscribe({
   at(): string
   write<T>({ fn }: { fn: ({ writer }: { writer: Writer }) => T }): Promise<T>
   titan: Host['titan']
+  changed(): void
 }) {
   const path = join(
     titanDir({ titanId }),
@@ -223,6 +225,30 @@ export function createAutomaticInscribe({
     }
   }
 
+  const requestCompact = async ({ filling }: { filling: Filling }) => {
+    const state = loadTitan({ titanId }).state
+    const delivered = titanDeliveryId({ message: { id: filling.compact } }) in state.eventIds
+    await titan({
+      id: filling.compact,
+      actor: 'othrys',
+      text: COMPACT_COMMAND,
+      release: delivered,
+    })
+  }
+
+  const completeFilling = ({
+    record,
+    filling,
+  }: {
+    record: Checkpoint
+    filling: Filling
+  }) => {
+    filling.phase = 'done'
+    record.armed = filling.compactedBelowThreshold === true
+    save()
+    changed()
+  }
+
   const reconcile = async () => {
     if (running || closing() || titanHidden({ titanId })) {
       return
@@ -243,10 +269,45 @@ export function createAutomaticInscribe({
       const entry = live.get(session)
 
       if (!entry?.session) {
+        const filling = checkpoint?.session === session ? checkpoint.filling : undefined
+        const ownerFirst = ownerInputWaiting({ state }) || queuedTitan.size > 0
+
+        if (!filling || filling.phase === 'done' || ownerFirst || state.titanOperation
+          || !mayRun({
+            state,
+            card,
+            account: agent.account ?? null,
+          })) {
+          return
+        }
+
+        const compacted = filling.observedCompaction ?? `manual:${filling.compact}`
+        const operation = card.compaction?.operations.find(operation => operation.id === compacted)
+
+        if (operation && operation.state !== 'running' && checkpoint) {
+          completeFilling({
+            record: checkpoint,
+            filling,
+          })
+
+          return
+        }
+
+        await recordPass({
+          filling,
+          action: 'fail',
+          error: 'The native session ended before the automatic pass completed',
+        })
+        filling.phase = 'compact'
+        save()
+        await requestCompact({ filling })
+
         return
       }
 
-      await entry.caughtUp
+      if (entry.caughtUp) {
+        return
+      }
 
       if (closing()) {
         return
@@ -278,15 +339,30 @@ export function createAutomaticInscribe({
           armed: true,
           compaction: latest?.id,
         }
+
+        const handled = state.historyMilestones?.some(pass => pass.kind === 'inscribe'
+          && automaticInscribeInput({ id: pass.id }) && pass.parent === latest?.id)
+
+        if (latest?.trigger === 'auto' && !handled) {
+          checkpoint.missedCompaction = latest.id
+        }
+
         save()
       }
 
       const before = JSON.stringify(checkpoint)
       const reading = readings.get(session)
+      const outcome = entry.session.snapshot().outcome
       checkpoint.reading = {
-        used: reading?.used ?? checkpoint.reading?.used,
-        window: reading?.window ?? checkpoint.reading?.window,
+        used: reading?.used ?? outcome?.usage?.used ?? checkpoint.reading?.used,
+        window: reading?.window ?? outcome?.usage?.window ?? checkpoint.reading?.window,
       }
+
+      if (outcome) {
+        checkpoint.normalTurn = outcome.inputIds.some(id => !automaticInscribeInput({ id })
+          && !id.startsWith(`operation:manual:${AUTOMATIC_INSCRIBE_PREFIX}`))
+      }
+
       const fullness = reportedFullness({ reading: checkpoint.reading })
       const full = fullness !== undefined && fullness >= AUTOMATIC_INSCRIBE_FRACTION
       const nativeCompacted = latest !== undefined && latest.id !== checkpoint.compaction
@@ -299,6 +375,10 @@ export function createAutomaticInscribe({
         } else if (latest.trigger === 'auto') {
           checkpoint.missedCompaction = latest.id
         }
+      }
+
+      if (fullness !== undefined && !full && checkpoint.filling?.observedCompaction) {
+        checkpoint.filling.compactedBelowThreshold = true
       }
 
       if (fullness !== undefined && !full && (!checkpoint.filling || checkpoint.filling.phase === 'done')) {
@@ -321,11 +401,13 @@ export function createAutomaticInscribe({
       const pending = filling && filling.phase !== 'done'
       const missed = checkpoint.missedCompaction
 
-      if (!pending && (missed || checkpoint.armed && full) && quiet({
+      const nextFilling = checkpoint.armed && full && checkpoint.normalTurn !== false
+
+      if (!pending && (missed || nextFilling) && quiet({
         state,
         entry,
       })) {
-        const id = `${AUTOMATIC_PREFIX}${randomUUID()}`
+        const id = `${AUTOMATIC_INSCRIBE_PREFIX}${randomUUID()}`
         filling = {
           id,
           since: at(),
@@ -427,17 +509,15 @@ export function createAutomaticInscribe({
       const operation = currentOperations.find(operation => operation.id === compacted)
 
       if (operation && operation.state !== 'running') {
-        filling.phase = 'done'
-        save()
+        completeFilling({
+          record: checkpoint,
+          filling,
+        })
 
         return
       }
 
-      await titan({
-        id: filling.compact,
-        actor: 'othrys',
-        text: COMPACT_COMMAND,
-      })
+      await requestCompact({ filling })
     } finally {
       running = false
     }
