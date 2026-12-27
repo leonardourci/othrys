@@ -86,6 +86,23 @@ export function automaticInscribeParent({
   return compacted?.id ?? pass?.parent
 }
 
+function compactionFromElsewhere({
+  state,
+  filling,
+}: {
+  state: TitanState
+  filling: Filling
+}): string | undefined {
+  const parent = automaticInscribeParent({
+    state,
+    id: filling.id,
+  })
+  const requestedForFilling = parent !== undefined
+    && automaticCompactionPass({ id: parent }) === filling.id
+
+  return requestedForFilling ? undefined : parent
+}
+
 const checkpointPath = ({ titanId }: { titanId: string }) => join(
   titanDir({ titanId }),
   'automatic-inscribe.json',
@@ -310,17 +327,30 @@ export function createAutomaticInscribe({
     })
   }
 
-  const completeFilling = ({
+  const compactOrComplete = async ({
     record,
     filling,
+    compacted,
   }: {
     record: Checkpoint
     filling: Filling
+    compacted: string
   }) => {
-    filling.phase = 'done'
-    record.armed = filling.compactedBelowThreshold === true
-    save()
-    changed()
+    const operations = loadTitan({ titanId }).state.cards[TITAN_CARD]?.compaction?.operations ?? []
+    const operation = operations.find(operation => operation.id === compacted)
+
+    if (cutByRestart({ operation })) {
+      renewCompact({ filling })
+    } else if (operation && operation.state !== 'running') {
+      filling.phase = 'done'
+      record.armed = filling.compactedBelowThreshold === true
+      save()
+      changed()
+
+      return
+    }
+
+    await requestCompact({ filling })
   }
 
   const reconcile = async () => {
@@ -349,10 +379,11 @@ export function createAutomaticInscribe({
       const entry = live.get(session)
 
       if (!entry) {
-        const filling = checkpoint?.session === session ? checkpoint.filling : undefined
+        const record = checkpoint?.session === session ? checkpoint : undefined
+        const filling = record?.filling
         const cutTurnStillOpen = titanWorking({ state })
 
-        if (!filling || filling.phase === 'done' || cutTurnStillOpen || !mayAskTitan({ state })
+        if (!record || !filling || filling.phase === 'done' || cutTurnStillOpen || !mayAskTitan({ state })
           || !mayRun({
             state,
             card,
@@ -365,29 +396,24 @@ export function createAutomaticInscribe({
           filling,
           error: 'The native session ended before the automatic pass completed',
         })
-        filling.phase = 'compact'
-        save()
         state = loadTitan({ titanId }).state
-        const parent = automaticInscribeParent({
+        const elsewhere = compactionFromElsewhere({
           state,
-          id: filling.id,
+          filling,
         })
-        const compacted = filling.observedCompaction ?? parent ?? `manual:${filling.compact}`
-        const currentOperations = state.cards[TITAN_CARD]?.compaction?.operations ?? []
-        const operation = currentOperations.find(operation => operation.id === compacted)
 
-        if (cutByRestart({ operation })) {
-          renewCompact({ filling })
-        } else if (operation && operation.state !== 'running' && checkpoint) {
-          completeFilling({
-            record: checkpoint,
-            filling,
-          })
-
-          return
+        if (elsewhere) {
+          filling.observedCompaction = elsewhere
+          record.compaction = elsewhere
         }
 
-        await requestCompact({ filling })
+        filling.phase = 'compact'
+        save()
+        await compactOrComplete({
+          record,
+          filling,
+          compacted: filling.observedCompaction ?? `manual:${filling.compact}`,
+        })
 
         return
       }
@@ -572,16 +598,13 @@ export function createAutomaticInscribe({
 
       state = loadTitan({ titanId }).state
       pass = state.historyMilestones?.find(item => item.id === filling.id)
-      const parent = automaticInscribeParent({
+      const elsewhere = compactionFromElsewhere({
         state,
-        id: filling.id,
+        filling,
       })
 
-      const ownCompaction = parent !== undefined
-        && automaticCompactionPass({ id: parent }) === filling.id
-
-      if (parent && !ownCompaction && parent !== filling.observedCompaction) {
-        filling.observedCompaction = parent
+      if (elsewhere && elsewhere !== filling.observedCompaction) {
+        filling.observedCompaction = elsewhere
         save()
       }
 
@@ -610,22 +633,11 @@ export function createAutomaticInscribe({
         return
       }
 
-      const compacted = filling.observedCompaction ?? `manual:${filling.compact}`
-      const currentOperations = state.cards[TITAN_CARD]?.compaction?.operations ?? []
-      const operation = currentOperations.find(operation => operation.id === compacted)
-
-      if (cutByRestart({ operation })) {
-        renewCompact({ filling })
-      } else if (operation && operation.state !== 'running') {
-        completeFilling({
-          record: checkpoint,
-          filling,
-        })
-
-        return
-      }
-
-      await requestCompact({ filling })
+      await compactOrComplete({
+        record: checkpoint,
+        filling,
+        compacted: filling.observedCompaction ?? `manual:${filling.compact}`,
+      })
     } finally {
       running = false
 
