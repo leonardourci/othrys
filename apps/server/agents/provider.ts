@@ -215,6 +215,7 @@ export interface CommandAgent {
   label: string
   command: string[]
   models: string[]
+  transport?: 'acp'
 }
 
 export interface AgentProcess extends Pick<ChildProcess, 'pid' | 'exitCode' | 'signalCode'>, Pick<EventEmitter, 'once'> {}
@@ -323,7 +324,7 @@ export async function titanFastReaches({
 
 export interface Provider<Child extends AgentProcess = ChildProcess> {
   compact?: true
-  asksOthrys?: true
+  asksOthrys?: true | (({ env }: { env: NodeJS.ProcessEnv }) => boolean)
   oneProcess?: true
   // KEEP: The provider catalog is independent of folder settings.
   models({
@@ -377,6 +378,18 @@ export interface Provider<Child extends AgentProcess = ChildProcess> {
     // Each agent process the session starts, so the server can stop one an earlier server left behind.
     spawned?({ child }: { child: Child }): void | Promise<void>
   }): Promise<HostedSession>
+}
+
+export function providerAsksOthrys({
+  provider,
+  env,
+}: {
+  provider: Provider
+  env: NodeJS.ProcessEnv
+}): boolean {
+  return typeof provider.asksOthrys === 'function'
+    ? provider.asksOthrys({ env })
+    : provider.asksOthrys === true
 }
 
 export interface TranscriptMessage {

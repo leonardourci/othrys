@@ -1,4 +1,5 @@
-import { githubErrorCode, githubRefused, githubApiPages, githubQuery } from './api.ts'
+import { log } from '#diagnostics/diagnostics.ts'
+import { githubApi, githubErrorCode, githubRefused, githubApiPages, githubQuery } from './api.ts'
 import { pullRequestDetails, pullRequestRef } from './pull-request.ts'
 
 interface RequiredCheck {
@@ -172,6 +173,34 @@ async function readClassicRequirements({
       }
     }
   }
+}
+
+export async function requiredChecks({ repo }: { repo: string }): Promise<string[]> {
+  const required: RequiredCheck[] = []
+
+  try {
+    const base = object({ value: await githubApi({ args: [`/repos/${repo}`] }) }).default_branch
+
+    if (typeof base === 'string') {
+      const question = {
+        repo,
+        base,
+        required,
+      }
+      await Promise.all([
+        readBranchRequirements(question),
+        readClassicRequirements(question),
+      ])
+    }
+  } catch (error) {
+    log({
+      level: 'warn',
+      operation: 'github.required-checks',
+      error,
+    })
+  }
+
+  return required.map(({ context }) => context)
 }
 
 async function readCheckRuns({

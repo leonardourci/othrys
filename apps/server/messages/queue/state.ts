@@ -1,3 +1,4 @@
+import { compactCommand } from '#agents/compact-command.ts'
 import { ownerActor } from '#titan/actors.ts'
 import { applyDecision } from '#store/decision.ts'
 import type { TitanEvent, TitanState } from '#store/model.ts'
@@ -10,6 +11,7 @@ import { titanEvent } from '#titan/titan.ts'
 import type { Card } from '#tasks/model.ts'
 import type { Reply } from '#workers/model.ts'
 import { waitsForQuota } from '#pauses/gate.ts'
+import { serverCommandText } from '#upgrade/model.ts'
 import { queuedCardReplies } from './order.ts'
 
 export interface MessageQueueState {
@@ -51,6 +53,9 @@ const COMMAND = /^\/[a-zA-Z][\w:-]*(?:\s|$)/
 
 export const isCommand = ({ message }: { message: Pick<TitanMessage, 'text'> }) =>
   COMMAND.test(message.text.trimStart())
+
+export const othrysCommand = ({ text }: { text: string }) => compactCommand({ text })
+  || serverCommandText({ text })
 
 export function nextCardBatch({ card }: { card: Card }): Reply[] | undefined {
   const queue = queuedCardReplies({ card })

@@ -79,7 +79,7 @@ When a path from an older document, task or branch is gone, look it up in [Moved
 | `apps/server/changelog/` | changelog notes: the template's sections, reading, checking and formatting a note, joining notes into a release, and the `changelog.json` the page's What's new window reads |
 | `apps/server/github/` | GitHub: the one door to its API, pull requests, merge evidence and repository state |
 | `apps/server/hooks/` | what the hooks report: taking it in, reading terminal sessions and usage from it, and their reply delivery |
-| `apps/server/agents/` | driving Claude Code, Codex and Pi: their processes, turns, tools and transcripts, the command runner, and compaction in `apps/server/agents/compaction/` |
+| `apps/server/agents/` | driving coding agents through native providers, ACP v1 or a configured command: their catalog, processes, turns, tools and transcripts, and compaction in `apps/server/agents/compaction/` |
 | `apps/web/` | the React + Vite + Tailwind Titan: its page shell in `apps/web/src/app/`, shared UI primitives in `apps/web/src/shared/ui/`, and one folder per feature beside them |
 | `apps/desktop/`, `apps/mobile/` | Electron desktop and Capacitor Android hosts; UI stays in `apps/web/` |
 | `apps/hook/` | the hook Othrys installs in Claude Code and Codex, one small Rust program |
@@ -94,7 +94,7 @@ When a path from an older document, task or branch is gone, look it up in [Moved
 | `scripts/settings-schema/` | `pnpm settings-schema`, which writes `settings.schema.json` from `apps/server/settings/schema.ts` |
 | `scripts/fixtures/` | `pnpm refresh-agent-fixtures`, which records the agent sessions the fakes replay |
 | `scripts/ci/` | `test-scope.ts`, which chooses a pull request's test files, `test-parts.ts`, which shares them over CI machines, `code-fingerprint.ts`, which tells whether the code changed since tests passed, `name-retried-tests.ts`, which names in CI the tests that passed only when run again, and `share-machines.ts`, which approves waiting pull requests as machines get free |
-| `scripts/changelog/` | `pnpm changelog`: `new`, `check [--fix]` and `release` for the changelog notes |
+| `scripts/changelog/` | `pnpm changelog`: `new`, `check [--fix]` and `release` for the changelog notes, and `pnpm changelog:check-merge-back` to verify patch-note consolidation |
 | `scripts/migrations/` | one-time home migrations, run by hand with the server stopped, such as `pnpm migrate-session-turns` |
 | `tests/` | the test suite: one folder per feature, driving a real server through `othrys` and the page's data calls, with its few checks of the real page in `<name>.browser.test.ts`; `desktop/`, `mobile/` and `repository/` (CI, lint and releases) beside them, and the shared setup, fakes and fixtures in `setup/` |
 | `changelog/` | `template.md` (the sections of a note), `voice.md` (how a note sounds), `release-template.md`, the notes of unreleased pull requests in `next/` and one file per release |

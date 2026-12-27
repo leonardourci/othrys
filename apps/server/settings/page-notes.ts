@@ -25,8 +25,8 @@ const PAGE_TEXT: Record<string, PageText> = {
     section: 'poleis',
     icon: 'polis-temple',
     widget: 'titan-list',
-    widgetDescription: 'Each polis with its Titans, projects, accounts and memories. Open a Titan for its recheck interval and chat width, or to hide or remove it, and see which repositories more than one Titan claims.',
-    keywords: 'titan titans hide show remove delete repository repositories ownership list switcher width memory memories inscribe icon color folder folders',
+    widgetDescription: 'Each polis with its Titans, projects, accounts and memories. Open a project for its reviews with deslop, and a Titan for its recheck interval, chat width and reviews, or to hide or remove it, and see which repositories more than one Titan claims.',
+    keywords: 'titan titans hide show remove delete repository repositories ownership list switcher width memory memories inscribe icon color folder folders deslop review reviews code quality check version update',
   },
   voice: {
     title: 'Voice input',

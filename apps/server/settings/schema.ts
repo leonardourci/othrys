@@ -280,7 +280,7 @@ const RAW_GLOBAL_SCHEMA = {
   }),
   agents: {
     type: 'object',
-    description: 'Command agents, available as agent:<name> accounts. Each turn runs the command with its prompt on stdin unless {prompt} is used. Supported placeholders: {session}, {model}, {effort}, {cwd}, {instructions}.',
+    description: 'Configured agents, available as agent:<name> accounts. With transport acp the command speaks ACP v1 over stdin and stdout. Otherwise each turn runs the command with its prompt on stdin unless {prompt} is used. Supported command placeholders: {session}, {model}, {effort}, {cwd}, {instructions}.',
     default: {},
     propertyNames: {
       type: 'string',
@@ -294,6 +294,10 @@ const RAW_GLOBAL_SCHEMA = {
         'models',
       ],
       properties: {
+        transport: {
+          type: 'string',
+          enum: ['acp'],
+        },
         label: {
           type: 'string',
           minLength: 1,
@@ -409,7 +413,7 @@ const RAW_GLOBAL_SCHEMA = {
     default: DEFAULT_SETTINGS.runnerPort,
   }),
   agentsInRunner: bool({
-    description: 'Run Titan\'s agent in the runner, a process of its own that Othrys starts and stops. Workers and the routine helper still run in the server. Read at start.',
+    description: 'Run the agents in the runner, a process of its own that Othrys starts, so they work on while Othrys restarts. Off runs them in the server, which cuts their turns when it stops. Read at start.',
     default: DEFAULT_SETTINGS.agentsInRunner,
   }),
   androidRefreshOnUpgrade: bool({

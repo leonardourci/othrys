@@ -4,7 +4,7 @@ import { TITAN_CARD } from '#titan/identity.ts'
 import { hostedTitan } from '#titan/titan.ts'
 import { findTitanTurnToResume } from '#titan/wakes.ts'
 import { handoffPending } from './handoff-checkout.ts'
-import { closedTask, findWorkerTurnToResume, STOPPED_RESUME, WORKER_RESUME, type CutCause } from './host.ts'
+import { closedTask, findWorkerTurnToResume, RUNNER_RESUME, STOPPED_RESUME, WORKER_RESUME, type CutCause } from './host.ts'
 import type { createHostedDelivery } from '#messages/hosted-delivery.ts'
 import type { AgentRef, AgentSession } from './model.ts'
 import { steeringHeld } from '#messages/steering.ts'
@@ -17,6 +17,13 @@ import type { Writer } from '#store/writer.ts'
 const NOTES: Record<CutCause, string> = {
   restart: 'Othrys stopped during this turn',
   outside: 'Something outside Othrys stopped the agent during this turn',
+  runner: 'The runner, the process that runs the agents, stopped during this turn',
+}
+
+const RESUMES: Record<CutCause, string> = {
+  restart: WORKER_RESUME,
+  outside: STOPPED_RESUME,
+  runner: RUNNER_RESUME,
 }
 
 export interface CutTurn {
@@ -109,12 +116,13 @@ export function createCutTurns({
       titanId,
       state,
       agent: session.agent,
+      cause,
     })
 
     return resumeAttemptId ? {
       task: task.id,
       resumeAttemptId,
-      text: cause === 'restart' ? WORKER_RESUME : STOPPED_RESUME,
+      text: RESUMES[cause],
       cause,
       worker: session.turnStartedAt ? {
         agent: session.agent,
@@ -211,7 +219,13 @@ export function createCutTurns({
   }
 
   // A message that arrived since the stop has already started the agent again.
-  const resumeStopped = async ({ session: id }: { session: string }): Promise<void> => {
+  const resumeStopped = async ({
+    session: id,
+    cause,
+  }: {
+    session: string
+    cause: CutCause
+  }): Promise<void> => {
     const cut = await write({
       fn: ({ writer }) => {
         const session = writer.state.sessions?.[id]
@@ -219,7 +233,7 @@ export function createCutTurns({
         return session && !live.has(id) ? closeCutTurn({
           writer,
           session,
-          cause: 'outside',
+          cause,
         }) : undefined
       },
     })

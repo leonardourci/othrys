@@ -45,6 +45,10 @@ const flag = ({
 export function fakePi() {
   const sessions: AgentSession[] = []
   const releases = new Map<string, () => void>()
+  const compactions: {
+    session: string
+    instructions?: string
+  }[] = []
 
   const spawnPi: SpawnPi = ({
     cwd,
@@ -90,6 +94,7 @@ export function fakePi() {
       args,
       name: '--thinking',
     }) ?? (typeof previousEffort?.thinkingLevel === 'string' ? previousEffort.thinkingLevel : 'medium')
+    let contextTokens = 15
     const session: AgentSession = {
       id,
       provider: 'pi',
@@ -217,6 +222,7 @@ export function fakePi() {
     })
 
     const run = async ({ text }: { text: string }) => {
+      contextTokens = 15
       const user = {
         role: 'user',
         content: text,
@@ -224,6 +230,14 @@ export function fakePi() {
       }
       remember({ message: user })
       send({ record: { type: 'agent_start' } })
+
+      if (text.includes('[auto-compact]')) {
+        await compact({
+          command: {},
+          reason: 'threshold',
+        })
+      }
+
       send({
         record: {
           type: 'message_end',
@@ -415,6 +429,108 @@ export function fakePi() {
       })
     }
 
+    const compact = async ({
+      command,
+      reason = 'manual',
+    }: {
+      command: Record_
+      reason?: 'manual' | 'threshold'
+    }) => {
+      const instructions = typeof command.customInstructions === 'string' ? command.customInstructions : undefined
+
+      if (reason === 'manual') {
+        compactions.push({
+          session: id,
+          instructions,
+        })
+      }
+
+      send({
+        record: {
+          type: 'compaction_start',
+          reason,
+        },
+      })
+      let aborted = false
+
+      if (instructions?.includes('[hold]')) {
+        await new Promise<void>(resolve => {
+          held = () => {
+            aborted = true
+            resolve()
+          }
+
+          releases.set(
+            id,
+            resolve,
+          )
+        })
+        held = undefined
+        releases.delete(id)
+      }
+
+      let error: string | undefined
+
+      if (aborted) {
+        error = 'Compaction aborted'
+      } else if (parentId === null || instructions?.includes('[fail]')) {
+        error = 'Nothing to compact (session too small)'
+      }
+
+      if (error) {
+        send({
+          record: {
+            type: 'compaction_end',
+            reason,
+            aborted,
+            willRetry: false,
+            ...aborted ? {} : { errorMessage: `Compaction failed: ${error}` },
+          },
+        })
+        send({
+          record: {
+            id: command.id,
+            type: 'response',
+            command: 'compact',
+            success: false,
+            error,
+          },
+        })
+
+        return
+      }
+
+      const result = {
+        summary: 'Synthetic Pi memory retained',
+        firstKeptEntryId: parentId,
+        tokensBefore: 15,
+      }
+      contextTokens = 5
+      append({
+        entry: {
+          type: 'compaction',
+          ...result,
+        },
+      })
+      send({
+        record: {
+          type: 'compaction_end',
+          reason,
+          result,
+          aborted: false,
+          willRetry: false,
+        },
+      })
+
+      if (reason === 'manual') {
+        answer({
+          id: command.id,
+          command: 'compact',
+          data: result,
+        })
+      }
+    }
+
     let buffered = ''
     stdin.setEncoding('utf8')
     stdin.on(
@@ -472,7 +588,7 @@ export function fakePi() {
                   0,
                 ),
                 contextUsage: {
-                  tokens: 15,
+                  tokens: contextTokens,
                   contextWindow: 200000,
                 },
               },
@@ -501,6 +617,8 @@ export function fakePi() {
                 ],
               },
             })
+          } else if (type === 'compact') {
+            void compact({ command })
           } else if (type === 'prompt' && String(command.message).includes('[refuse]')) {
             send({
               record: {
@@ -593,6 +711,7 @@ export function fakePi() {
 
   return {
     sessions,
+    compactions,
     spawnPi,
     release({ session }: { session: string }) {
       releases.get(session)?.()

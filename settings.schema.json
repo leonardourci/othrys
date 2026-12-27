@@ -58,7 +58,7 @@
   "x-widgets": {
     "titanList": {
       "type": "object",
-      "description": "Each polis with its Titans, projects, accounts and memories. Open a Titan for its recheck interval and chat width, or to hide or remove it, and see which repositories more than one Titan claims.",
+      "description": "Each polis with its Titans, projects, accounts and memories. Open a project for its reviews with deslop, and a Titan for its recheck interval, chat width and reviews, or to hide or remove it, and see which repositories more than one Titan claims.",
       "title": "Poleis",
       "x-page": {
         "section": "poleis",
@@ -84,7 +84,15 @@
           "icon",
           "color",
           "folder",
-          "folders"
+          "folders",
+          "deslop",
+          "review",
+          "reviews",
+          "code",
+          "quality",
+          "check",
+          "version",
+          "update"
         ]
       }
     },
@@ -473,7 +481,7 @@
         },
         "agents": {
           "type": "object",
-          "description": "Command agents, available as agent:<name> accounts. Each turn runs the command with its prompt on stdin unless {prompt} is used. Supported placeholders: {session}, {model}, {effort}, {cwd}, {instructions}.",
+          "description": "Configured agents, available as agent:<name> accounts. With transport acp the command speaks ACP v1 over stdin and stdout. Otherwise each turn runs the command with its prompt on stdin unless {prompt} is used. Supported command placeholders: {session}, {model}, {effort}, {cwd}, {instructions}.",
           "default": {},
           "propertyNames": {
             "type": "string",
@@ -487,6 +495,12 @@
               "models"
             ],
             "properties": {
+              "transport": {
+                "type": "string",
+                "enum": [
+                  "acp"
+                ]
+              },
               "label": {
                 "type": "string",
                 "minLength": 1
@@ -800,7 +814,7 @@
         },
         "agentsInRunner": {
           "type": "boolean",
-          "description": "Run Titan's agent in the runner, a process of its own that Othrys starts and stops. Workers and the routine helper still run in the server. Read at start.",
+          "description": "Run the agents in the runner, a process of its own that Othrys starts, so they work on while Othrys restarts. Off runs them in the server, which cuts their turns when it stops. Read at start.",
           "default": false
         },
         "androidRefreshOnUpgrade": {

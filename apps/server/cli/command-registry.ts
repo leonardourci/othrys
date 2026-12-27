@@ -46,6 +46,7 @@ const COMMAND_REGISTRY = {
     repeatable: true,
   },
   polis: { page: true },
+  deslop: { page: true },
   machines: {
     page: true,
     repeatable: true,
@@ -216,6 +217,10 @@ const COMMAND_REGISTRY = {
     scope: { reads: [''] },
   },
   card: {
+    page: true,
+    scope: { reads: [''] },
+  },
+  agents: {
     page: true,
     scope: { reads: [''] },
   },
