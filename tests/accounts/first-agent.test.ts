@@ -29,7 +29,10 @@ test(
       id: 'default',
       create: false,
     })
-    expect(loadTitan({ titanId: 'default' }).state.config?.titan.agent?.harness).toBe('claude')
+    await until({
+      what: 'the first start to store Claude Code for its Titan',
+      check: () => loadTitan({ titanId: 'default' }).state.config?.titan.agent?.harness === 'claude',
+    })
     await restartUnsavedHomeWithOnly({
       othrys,
       agents: { codex: SIGNED_IN.codex },
