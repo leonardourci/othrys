@@ -53,7 +53,7 @@ function shownAgent({ titanId }: { titanId: string }): Output {
   return {
     agent: presentAgent({ state }),
     ...(loan ? {
-      until: loan.until ?? 'you go back with --back',
+      until: loan.until,
       earlier: loan.earlier,
       ask: loan.ask,
     } : {}),
@@ -162,6 +162,16 @@ export async function titanAgentAction({ args }: { args: string[] }): Promise<Ou
     throw refuse({ message: 'Only Titan or the owner changes the agent Titan runs on' })
   }
 
+  const { state } = loadTitan({ titanId })
+  const alreadySaved = change.id !== undefined && Object.hasOwn(
+    state.eventIds,
+    change.id,
+  )
+
+  if (alreadySaved) {
+    return shownAgent({ titanId })
+  }
+
   if (values.back) {
     if (!await endLoanNow({
       titanId,
@@ -173,7 +183,6 @@ export async function titanAgentAction({ args }: { args: string[] }): Promise<Ou
     return shownAgent({ titanId })
   }
 
-  const { state } = loadTitan({ titanId })
   const until = untilOf({
     values,
     at: change.at,

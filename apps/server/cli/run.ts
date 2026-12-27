@@ -162,6 +162,7 @@ const ROUTES: Record<string, {
   titan: {
     run: ({ args }) => titanCommandHandler(args),
     actions: [
+      'agent',
       'inscribe',
       'messages',
       'message',

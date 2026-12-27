@@ -4,7 +4,7 @@ import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { readEvents } from '#store/event-log.ts'
 import { loadTitan } from '#store/store.ts'
 import { useFakeClock } from '../setup/clock.ts'
-import { startOthrys, until, type AgentSession, type Othrys, type Titan } from '../setup/othrys.ts'
+import { agentCli, startOthrys, until, type AgentSession, type Othrys, type Titan } from '../setup/othrys.ts'
 import { workerLine } from '../setup/worker-log.ts'
 
 const NOW = '2026-12-24T10:00:00Z'
@@ -69,7 +69,9 @@ async function allowed() {
       text,
     }),
   ]
-  const lend = () => titan.as({ session }).run({
+  const lend = async () => (await agentCli({
+    titan,
+    session,
     args: [
       'titan',
       'agent',
@@ -79,7 +81,7 @@ async function allowed() {
       LENT_UNTIL,
       ...quote,
     ],
-  })
+  })).output
 
   return {
     titan,
@@ -415,15 +417,21 @@ test(
       account: 'claude:test',
       model: 'sonnet',
     })
-    const back = await asTitan.run({
+    const goBack = async () => (await agentCli({
+      titan,
+      session,
       args: [
         'titan',
         'agent',
         '--back',
+        '--event-id',
+        'back-once',
       ],
-    })
+    })).output
+    const back = await goBack()
     expect(back.agent.account).toBe('claude:test')
     expect(back.agent.model).not.toBe('sonnet')
+    expect(await goBack()).toEqual(back)
     expect(await asTitan.refused({
       args: [
         'titan',
