@@ -77,7 +77,7 @@ export const showsLastNumbers = ({ account }: { account: PageAccount }) => accou
   && (account.left !== undefined || account.windows.length > 0)
 
 const readyWithoutPlan = ({ account }: { account: PageAccount }) => account.state === 'usable'
-  && 'planWindows' in PROVIDERS[account.provider]
+  && 'withoutPlanWindows' in PROVIDERS[account.provider]
 
 export function AccountStatus({ account }: { account: PageAccount }) {
   const warnAt = useQuotaWarning()

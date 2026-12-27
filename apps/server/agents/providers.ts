@@ -55,7 +55,7 @@ export const PROVIDERS = {
     skillPrefix: '$',
   },
   pi: {
-    planWindows: false,
+    withoutPlanWindows: true,
     command: 'pi',
     transport: 'pi-rpc',
     install: 'https://pi.dev/',
