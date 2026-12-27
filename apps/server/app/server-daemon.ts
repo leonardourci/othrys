@@ -59,8 +59,9 @@ import { TitanError } from '#store/errors.ts'
 import { CREATION_POLL_MS, RETRY_MS, UPGRADE_CHECK_MS, UPGRADE_RECHECK_MS, mountOwnedTitan, type TitanMountOptions } from './server.ts'
 import { watchPath } from '#store/watch.ts'
 import { pageSettings, readSettings } from '#settings/store.ts'
-import { onHandEdit, resetSettingsReadCache, settingsPath } from '#settings/file.ts'
+import { HAND_EDIT, onSettingsChange, resetSettingsReadCache, settingsPath } from '#settings/file.ts'
 import { recordProjectChanges } from '#projects/settings.ts'
+import { keepAgentsAtWork } from '#titan/kept-agent.ts'
 import { finishSettingsMove, markInstalledChangesSeen, migrateDevelopmentUpgradeChannel, migrateDispatchLevels, migrateFocusModeDefault, migratePoleis, moveSettingsFile } from '#settings/migrate.ts'
 import { replaceFile } from '#store/storage.ts'
 import { upgradeAvailable } from '#upgrade/runner.ts'
@@ -1600,22 +1601,34 @@ export async function startServer({
     publishHome()
   }
 
-  const stopHandEdits = onHandEdit({
+  const stopSettingsChanges = onSettingsChange({
     listener: ({
       before,
       after,
+      actor,
       at,
-    }) => background({
-      name: 'settings hand edit',
-      run: () => recordProjectChanges({
+    }) => {
+      keepAgentsAtWork({
         before,
         after,
-        meta: {
-          actor: 'file',
-          at,
-        },
-      }),
-    }),
+        actor,
+        at,
+      })
+
+      if (actor === HAND_EDIT) {
+        background({
+          name: 'settings hand edit',
+          run: () => recordProjectChanges({
+            before,
+            after,
+            meta: {
+              actor,
+              at,
+            },
+          }),
+        })
+      }
+    },
   })
   const settingsWatcher = watchPath({
     path: dirname(settingsPath()),
@@ -1709,7 +1722,7 @@ export async function startServer({
     upgradeCheck.ask = undefined
     watcher.close()
     settingsWatcher.close()
-    stopHandEdits()
+    stopSettingsChanges()
     memory.close()
     stopMemory()
     stopAccounts()

@@ -6,6 +6,7 @@ import { mayRun } from '#pauses/gate.ts'
 import type { RunnerConnection } from '#runner/connection.ts'
 import type { HeldSummary } from '#runner/frames.ts'
 import type { TitanState } from '#store/model.ts'
+import type { TitanMessage } from '#titan/model.ts'
 import { loadTitan } from '#store/store.ts'
 import type { Card } from '#tasks/model.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
@@ -105,6 +106,25 @@ export function createTakeOver({
     }
   }
 
+  const has = ({
+    session,
+    input,
+  }: {
+    session: string
+    input: string
+  }): boolean | undefined => {
+    const held = taken.get(session)
+    const entry = live.get(session)
+
+    if (!held || !entry) {
+      return undefined
+    }
+
+    return held.given.includes(input)
+      || untakenInputs({ entry }).includes(input)
+      || entry.pendingDirect.has(input)
+  }
+
   return {
     async takeOver() {
       const { state } = loadTitan({ titanId })
@@ -143,23 +163,21 @@ export function createTakeOver({
       return entry?.session !== undefined && entry.activity === 'working' && !entry.untaken.size
         && !entry.pendingDirect.size && nativeIdle({ work: entry.session.snapshot().work })
     },
-    has: ({
+    has,
+    // KEEP: The log does not say which session a message went to. Titan has one session at a time, so only what was saved after the runner opened this one was on its way to it.
+    missed: ({
       session,
-      input,
+      message,
     }: {
       session: string
-      input: string
-    }): boolean | undefined => {
-      const held = taken.get(session)
-      const entry = live.get(session)
+      message: Pick<TitanMessage, 'id' | 'at'>
+    }): boolean => {
+      const openedAt = taken.get(session)?.openedAt
 
-      if (!held || !entry) {
-        return undefined
-      }
-
-      return held.given.includes(input)
-        || untakenInputs({ entry }).includes(input)
-        || entry.pendingDirect.has(input)
+      return openedAt !== undefined && message.at > openedAt && has({
+        session,
+        input: message.id,
+      }) === false
     },
   }
 }

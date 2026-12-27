@@ -6,23 +6,40 @@ import { repositoryFolder } from './review.ts'
 
 const CONFIG = 'deslop.config.json'
 
-export function usesDeslop({
-  project,
-  repositories = project?.github ?? [],
-}: {
+interface ProjectPlace {
   project?: Pick<TitanProject, 'path' | 'github'>
   repositories?: string[]
-}): boolean {
-  const inRepository = project?.path !== undefined && existsSync(join(
-    project.path,
-    CONFIG,
-  ))
+}
 
-  return inRepository || repositories.some(repo => existsSync(join(
+export function configFile({
+  project,
+  repositories = project?.github ?? [],
+}: ProjectPlace): {
+  path: string
+  inRepository: boolean
+} | undefined {
+  const inRepository = project?.path === undefined ? [] : [
+    join(
+      project.path,
+      CONFIG,
+    ),
+  ]
+  const onThisComputer = repositories.map(repo => join(
     homedir(),
     '.deslop',
     'repos',
     repositoryFolder({ repo }),
     'config.json',
-  )))
+  ))
+  const path = [
+    ...inRepository,
+    ...onThisComputer,
+  ].find(file => existsSync(file))
+
+  return path === undefined ? undefined : {
+    path,
+    inRepository: inRepository.includes(path),
+  }
 }
+
+export const usesDeslop = ({ ...place }: ProjectPlace): boolean => configFile(place) !== undefined

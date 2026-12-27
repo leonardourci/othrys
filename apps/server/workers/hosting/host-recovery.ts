@@ -13,7 +13,9 @@ import type { Writer } from '#store/writer.ts'
 import { decideSessionFacts, staleChildSessions } from '#workers/session-facts.ts'
 import { titanDelivery, titanEvent, othrysRunsTitan } from '#titan/titan.ts'
 import { undeliveredMessagesSince } from '#messages/chat-queue.ts'
-import { heldByCompaction, titanInputDispatched } from '#messages/received.ts'
+import { othrysCommand } from '#messages/queue/state.ts'
+import { inscribeCompactCommand } from '#memory/inscribe-compact.ts'
+import { heldByCompaction } from '#messages/received.ts'
 import { activeCompaction } from '#agents/compaction/state.ts'
 import { sessionId } from '#workers/session-attachments.ts'
 import type { createTakeOver } from '#workers/take-over.ts'
@@ -173,7 +175,7 @@ export function createHostRecovery({
   }
 
   // KEEP: The last Othrys saved these as sent, but stopped before Titan's agent, which goes on, got them.
-  const handOverAgain = async () => {
+  const handOverAgain = async ({ through }: { through: number }) => {
     const state = loadTitan({ titanId }).state
     const agent = state.cards[TITAN_CARD]?.agent
     const held = heldByCompaction({ state })
@@ -183,15 +185,14 @@ export function createHostRecovery({
       }
 
       const settled = message.received || message.stopped || message.failure
-        || message.queued || message.quotaWaiting
+        || message.queued || message.quotaWaiting || held.has(message.id)
+        || othrysCommand(message) || inscribeCompactCommand(message)
+      const arrivedLater = (state.eventIds[message.id] ?? Infinity) > through
 
-      return !settled && titanInputDispatched({
-        state,
-        message,
-      }) && !held.has(message.id) && takenOver.has({
+      return !settled && !arrivedLater && takenOver.missed({
         session: sessionId({ agent }),
-        input: message.id,
-      }) === false
+        message,
+      })
     })
 
     if (!missing.length) {
@@ -252,6 +253,9 @@ export function createHostRecovery({
   }
 
   const recover: Host['recover'] = async () => {
+    const found = loadTitan({ titanId }).state
+    // KEEP: What came after a stop of Titan began reaches it with the recap of that stop.
+    const beforeAnyStop = found.titanOperation?.seq ?? found.seq
     await write({
       fn: ({ writer }) => {
         keepProvenQuotaWaits({ writer })
@@ -603,7 +607,11 @@ export function createHostRecovery({
       })
     }
 
-    await handOverAgain()
+    // KEEP: A turn that resumes names every message still open.
+    if (!titanTurn) {
+      await handOverAgain({ through: beforeAnyStop })
+    }
+
     await helper.recover()
 
     const helperRecords = loadTitan({ titanId }).state.helper

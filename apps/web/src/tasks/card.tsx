@@ -555,6 +555,16 @@ export const TitanCard = memo(function TitanCard({
           notify({ text: (error as Error).message })
         }
       },
+      review: () => command({
+        name: 'deslop',
+        args: [
+          card.reviewSwitch ? '--off' : '--on',
+          '--task',
+          card.id,
+          '--event-id',
+          crypto.randomUUID(),
+        ],
+      }).catch((error: Error) => notify({ text: error.message })),
       removeParent: () => command({
         name: 'task',
         args: [
@@ -653,6 +663,19 @@ export const TitanCard = memo(function TitanCard({
               disabled={!connected}
               onClick={menuActions.removeParent}
               icon="outdent"
+              size="compact"
+            />
+          </Tooltip>
+        )}
+        {card.reviewSwitch !== undefined && (
+          <Tooltip content={card.reviewSwitch ? 'Skip the review' : 'Review with deslop'}>
+            <IconButton
+              label="Review with deslop"
+              aria-pressed={card.reviewSwitch}
+              className={card.reviewSwitch ? 'bg-gold-wash text-gold' : 'text-muted'}
+              disabled={!connected}
+              onClick={menuActions.review}
+              icon="lint"
               size="compact"
             />
           </Tooltip>

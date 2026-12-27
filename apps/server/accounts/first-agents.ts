@@ -3,7 +3,18 @@ import { nativeAccounts, onTemplate } from './dispatch-config.ts'
 import { loginStatus } from './login-status.ts'
 import { accountsChanged } from './usage.service.ts'
 
-export async function readFirstSignIns(): Promise<void> {
+let reading: Promise<void> | undefined
+
+export function readFirstSignIns(): Promise<void> {
+  reading = readSignIns()
+
+  return reading
+}
+
+// KEEP: a message can arrive before the server has begun to read.
+export const firstSignInsRead = (): Promise<void> => reading ?? readFirstSignIns()
+
+async function readSignIns(): Promise<void> {
   if (!onTemplate()) {
     return
   }
