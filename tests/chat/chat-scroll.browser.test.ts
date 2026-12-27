@@ -1032,33 +1032,35 @@ test(
     const { page } = await openWorkday({
       turns: LIVE_CHAT_HISTORY_TURNS,
       device: SAFARI_WIDTH,
-      beforeLoad: ({ page }) => page.addInitScript(() => {
-        const widths = new Set<number>()
-        const notices: string[] = []
-        Object.assign(
-          window,
-          {
-            composerWidths: widths,
-            sizeNotices: notices,
-          },
-        )
-        addEventListener(
-          'error',
-          ({ message }) => notices.push(message),
-        )
+      beforeLoad: async ({ page }) => {
+        await page.addInitScript(() => {
+          const widths = new Set<number>()
+          const notices: string[] = []
+          Object.assign(
+            window,
+            {
+              composerWidths: widths,
+              sizeNotices: notices,
+            },
+          )
+          addEventListener(
+            'error',
+            ({ message }) => notices.push(message),
+          )
 
-        const sample = () => {
-          const width = document.querySelector('[aria-label="Reply to Titan"]')?.getBoundingClientRect().width
+          const sample = () => {
+            const width = document.querySelector('[aria-label="Reply to Titan"]')?.getBoundingClientRect().width
 
-          if (width) {
-            widths.add(width)
+            if (width) {
+              widths.add(width)
+            }
+
+            requestAnimationFrame(sample)
           }
 
-          requestAnimationFrame(sample)
-        }
-
-        sample()
-      }),
+          sample()
+        })
+      },
     })
     const seen = await page.evaluate(() => {
       const {
