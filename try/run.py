@@ -74,7 +74,7 @@ def front():
 def attempt(name):
     def wrap(work):
         note('=====', name)
-        try: results[name] = work() or 'done'
+        try: results[name] = work() or 'done'; time.sleep(.2)
         except Exception as e: results[name] = f'FAILED {type(e).__name__}: {e}'; traceback.print_exc()
         note('  =>', json.dumps(results[name], default=str)[:1500])
         (OUT / 'results.json').write_text(json.dumps(results, indent=1, default=str))
@@ -91,7 +91,8 @@ def open_apps():
     time.sleep(6)
     if LINUX:
         apps.append(subprocess.Popen(['mousepad', str(EDIT_FILE)], stderr=subprocess.DEVNULL)); time.sleep(2)
-        apps.append(subprocess.Popen(['xterm', '-T', 'The person works here', '-geometry', '70x18+500+350'])); time.sleep(2)
+        apps.append(subprocess.Popen(['xterm', '-T', 'The person works here', '-geometry', '60x12+850+500'])); time.sleep(2)
+        sh(['bash', '-c', 'xdotool search --name "The person works here" windowactivate --sync windowraise']); time.sleep(1)
     else:
         sh(['open', '-a', 'TextEdit', str(EDIT_FILE)]); time.sleep(3)
         sh(['open', '-a', 'Finder', str(pathlib.Path.home())]); time.sleep(2)
@@ -160,15 +161,19 @@ def _():
     (OUT / 'cua-tree.txt').write_text(mcp.call('get_window_state', {**target, 'session': 'try'}, 'form-before', keep=True)[1])
     elements, _t = read(target)
     first = len(mcp.steps)
-    fills = [{'tool': 'type_text', 'args': {**target, 'element_token': find(elements, w, FIELD), 'text': t}} for w, t in (('Full name', 'Ada Example'), ('City', 'Lisbon'))]
-    mcp.call('run_steps', {**target, 'steps': fills, 'observe': {}, 'session': 'try'}, 'fill', keep=True)
-    elements, _t = read(target)
-    password = mcp.call('type_text', {**target, 'element_token': find(elements, 'Password', FIELD + '|password'), 'text': 'not-a-real-one', 'session': 'try'}, 'password', keep=True)[1]
+    ways, fields = {}, (('Full name', 'Ada Example'), ('City', 'Lisbon'), ('Password', 'not-a-real-one'))
+    for word, value in fields:
+        for way, tool, args in (('typed behind', 'type_text', {'text': value}), ('set behind', 'set_value', {'value': value}), ('typed in front', 'type_text', {'text': value, 'delivery_mode': 'foreground'})):
+            elements, _t = read(target)
+            s, text, _i = mcp.call(tool, {**target, 'element_token': find(elements, word, FIELD + '|password'), **args, 'session': 'try'}, f'{word}: {way}', keep=True)
+            ok = not mcp.steps[-1]['error']; ways[f'{word}: {way}'] = 'accepted' if ok else text[:160]
+            if ok: break
+    middle = front()
     elements, _t = read(target)
     mcp.call('run_steps', {**target, 'steps': [{'tool': 'click', 'args': {**target, 'element_token': find(elements, 'Accept', 'check')}}, {'tool': 'click', 'args': {**target, 'element_token': find(elements, 'Create account', 'button')}}], 'observe': {}, 'session': 'try'}, 'submit', keep=True)
     time.sleep(1)
     read(target, 'form-after', picture=True)
-    return {'page received': seen['form'], 'front before': before, 'front after': front(), 'password typed': 'refus' not in password.lower()}
+    return {'page received': seen['form'], 'front before': before, 'front while': middle, 'front after': front(), 'ways': ways}
 
 @attempt('cua: save a file in a desktop app behind another window')
 def _():
@@ -201,8 +206,7 @@ def stop_test(begin, stop):
 @attempt('cua: stop in the middle')
 def _():
     target = window('Try form'); elements, _t = read(target)
-    token = find(elements, 'Long text', FIELD)
-    steps = [{'tool': 'type_text', 'args': {**target, 'element_token': token, 'text': 'abcde'}} for _ in range(40)]
+    steps = [{'tool': 'type_text', 'args': {**target, 'text': 'abcde', 'delivery_mode': 'foreground'}} for _ in range(40)]
     other = Mcp([DRIVER, 'mcp', '--socket', SOCKET])
     said = {}
     def begin():
@@ -239,7 +243,7 @@ close_apps(apps)
 
 # --- agent-desktop --------------------------------------------------------------------------------------------
 apps = open_apps(); ad_steps = []
-CHROME = 'google-chrome' if LINUX else 'Google Chrome'
+CHROME = 'chrome' if LINUX else 'Google Chrome'
 EDITOR = 'mousepad' if LINUX else 'TextEdit'
 def ad(*args, keep=False):
     code, text, ms = sh(['agent-desktop', *args])
@@ -293,7 +297,7 @@ def _():
 @attempt('agent-desktop: a picture each second')
 def _():
     out = {'ms': [], 'kB': []}
-    for i in range(5): out['ms'].append((ad('screenshot', str(OUT / 'ad-shot.png'), '--app', CHROME), ad_steps[-1]['ms'])[1]); out['kB'].append(round((OUT / 'ad-shot.png').stat().st_size / 1024)); time.sleep(.5)
+    for i in range(5): out['ms'].append((ad('screenshot', str(OUT / 'ad-shot.png'), '--app', CHROME), ad_steps[-1]['ms'])[1]); out['kB'].append(round((OUT / 'ad-shot.png').stat().st_size if (OUT / 'ad-shot.png').exists() else -1024 / 1024)); time.sleep(.5)
     return out
 
 results['agent-desktop: steps'] = ad_steps
