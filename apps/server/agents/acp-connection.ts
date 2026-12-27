@@ -1,4 +1,4 @@
-import { client, methods, ndJsonStream, PROTOCOL_VERSION, type SessionNotification } from '@agentclientprotocol/sdk'
+import { client, methods, ndJsonStream, PROTOCOL_VERSION, RequestError, type SessionNotification } from '@agentclientprotocol/sdk'
 import { spawn } from 'node:child_process'
 import { Readable, Writable } from 'node:stream'
 import type { Provider } from './provider.ts'
@@ -7,6 +7,17 @@ import { stopChild } from './stop-child.ts'
 
 const REQUEST_TIMEOUT_MS = 30_000
 const STDERR_TAIL = 4000
+
+export const acpError = ({ error }: { error: unknown }): Error => {
+  if (error instanceof RequestError && error.code === RequestError.authRequired().code) {
+    return RequestError.authRequired(
+      error.data,
+      error.message,
+    )
+  }
+
+  return error instanceof Error ? error : new Error(String(error))
+}
 
 export async function openAcp({
   cwd,
@@ -153,7 +164,7 @@ export async function openAcp({
     }
   } catch (error) {
     await close()
-    throw error
+    throw acpError({ error })
   }
 }
 
