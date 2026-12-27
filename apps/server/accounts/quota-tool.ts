@@ -1,4 +1,5 @@
 import { findProgram } from '#app/find-program.ts'
+import { installProgram } from '#app/install-program.ts'
 import { runProcess } from '#app/run-process.ts'
 import { TitanError } from '#store/errors.ts'
 
@@ -59,44 +60,6 @@ export async function readToolOffer(): Promise<ToolOffer | undefined> {
   } : undefined
 }
 
-async function installTool(): Promise<void> {
-  if (!findProgram({ command: 'npm' })) {
-    throw new TitanError({
-      code: 'UNAVAILABLE',
-      message: `${TOOL} needs npm, which is not installed here`,
-      help: ['Install Node.js (https://nodejs.org), then try again'],
-    })
-  }
-
-  const {
-    status,
-    stderr,
-  } = await runProcess({
-    command: 'npm',
-    args: [
-      'install',
-      '-g',
-      TOOL,
-    ],
-    timeout: CHANGE_TIMEOUT_MS,
-    cacheMs: 0,
-  })
-
-  if (status === 0 && installed()) {
-    return
-  }
-
-  const code = /^npm error code (\S+)$/m.exec(stderr)?.[1]
-
-  throw new TitanError({
-    code: 'UNAVAILABLE',
-    message: status === 0
-      ? `npm installed ${TOOL} in a folder that is not on PATH`
-      : `npm could not install ${TOOL}${code ? ` (${code})` : ''}`,
-    help: [`Run \`npm install -g ${TOOL}\` in a terminal to see why`],
-  })
-}
-
 async function updateTool(): Promise<void> {
   const {
     status,
@@ -126,4 +89,6 @@ async function updateTool(): Promise<void> {
   })
 }
 
-export const installOrUpdateTool = (): Promise<void> => installed() ? updateTool() : installTool()
+export const installOrUpdateTool = (): Promise<void> => installed()
+  ? updateTool()
+  : installProgram({ tool: TOOL })
