@@ -243,7 +243,7 @@ export function agentSession({ driver }: { driver: AgentDriver }): HostedSession
             try {
               const disposition = await driver.steer!({ input: message })
 
-              if (disposition?.stopped) {
+              if (disposition && 'stopped' in disposition) {
                 receipt({
                   input: message,
                   phase: 'refused',
