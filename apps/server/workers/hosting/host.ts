@@ -627,15 +627,6 @@ export function createHost({
     }
   }
 
-  const readClosedSessionsToEnd = ({ entries }: { entries: Live[] }) => Promise.race([
-    Promise.all(entries.map(entry => entry.consumed)),
-    delay(
-      CLOSED_SESSION_READ_MS,
-      undefined,
-      { ref: false },
-    ),
-  ])
-
   const agentPolis = ({
     task,
     folder,
@@ -1795,12 +1786,6 @@ export function createHost({
         }
       }
 
-      await readClosedSessionsToEnd({
-        entries: entries.map(([
-          , entry,
-        ]) => entry),
-      })
-
       return { released: entries.length }
     },
 
@@ -1992,7 +1977,14 @@ export function createHost({
       const entries = [...live.values()]
       closeSessions()
       withdrawTaskHost()
-      await readClosedSessionsToEnd({ entries })
+      await Promise.race([
+        Promise.all(entries.map(entry => entry.consumed)),
+        delay(
+          CLOSED_SESSION_READ_MS,
+          undefined,
+          { ref: false },
+        ),
+      ])
     },
   }
 
