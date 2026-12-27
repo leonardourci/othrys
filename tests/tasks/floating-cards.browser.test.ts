@@ -143,9 +143,33 @@ const cardFlows = ({ titan }: { titan: Titan }) => readdirSync(logsDir())
   .filter(line => line.titanId === titan.id)
   .map(line => line.action as string)
 
-test(
-  'opening a card by mouse or touch leaves the focus ring for keyboard navigation',
-  async () => {
+test.each([
+  {
+    engine: 'chrome',
+    touch: false,
+  },
+  {
+    engine: 'webkit',
+    touch: false,
+  },
+  {
+    engine: 'firefox',
+    touch: false,
+  },
+  {
+    engine: 'chrome',
+    touch: true,
+  },
+  {
+    engine: 'webkit',
+    touch: true,
+  },
+] as const)(
+  'opening a card leaves the focus ring for keyboard navigation ($engine, touch=$touch)',
+  async ({
+    engine,
+    touch,
+  }) => {
     const {
       titan,
       ids: [id],
@@ -153,7 +177,9 @@ test(
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
-      viewport: LAPTOP,
+      viewport: touch ? PHONE : LAPTOP,
+      engine,
+      touch,
       reducedMotion: true,
     })
     const title = rowTitle({
@@ -164,25 +190,25 @@ test(
       page,
       id: id!,
     })
-    const composer = page.locator('.titan-chat .composer-text')
+    const composer = page.locator(`[data-titan-workspace="${titan.id}"] .titan-chat .composer-text`)
 
     for (const keyboardBefore of [
       false,
       true,
     ]) {
-      await composer.click()
+      await (touch ? composer.tap() : composer.click())
 
       if (keyboardBefore) {
         await page.keyboard.press('ArrowLeft')
       }
 
       const closedCard = title.locator('xpath=ancestor::article')
-      await closedCard.click({
-        position: {
-          x: 20,
-          y: (await closedCard.boundingBox())!.height - 8,
-        },
-      })
+      const position = {
+        x: 20,
+        y: (await closedCard.boundingBox())!.height - 8,
+      }
+
+      await (touch ? closedCard.tap({ position }) : closedCard.click({ position }))
       await until({
         what: 'summary focused after pressing below the title',
         check: () => card.locator('.card-panel:not([hidden])').evaluate(panel => panel === document.activeElement),
@@ -194,7 +220,7 @@ test(
       await card.waitFor({ state: 'detached' })
     }
 
-    await title.click()
+    await (touch ? title.tap() : title.click())
     await until({
       what: 'pointer focus inside the opened card',
       check: () => card.evaluate(element => element.contains(document.activeElement)),
