@@ -69,7 +69,7 @@ function cardReviews({ card }: { card: Card }): PageReview[] {
   ]
 }
 
-// Lays what was last read about the reviews over the cards, for the page only. A card without news keeps its identity.
+// KEEP: a card without news keeps its identity; without it the page redraws every card.
 export function createReviewedCards(): ({ state }: { state: TitanState }) => TitanState {
   const shownCards = new Map<string, {
     card: Card

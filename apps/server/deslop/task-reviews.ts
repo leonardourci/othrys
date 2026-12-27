@@ -127,8 +127,7 @@ function failureOf({
   return failed.join(', ') || error?.split('\n')[0]
 }
 
-// KEEP: deslop up to 0.7 names the commit only once the run is over; until then it is where the branch stood when the run was first seen.
-async function runningHead({
+async function branchHeadWhenRunFirstSeen({
   run,
   heads,
 }: {
@@ -191,7 +190,7 @@ async function reviewOf({
     step: run.step,
     startedAt: run.startedAt,
     updatedAt: run.updatedAt,
-    head: record.head ?? run.head ?? await runningHead({
+    head: record.head ?? run.head ?? await branchHeadWhenRunFirstSeen({
       run,
       heads: reader.heads,
     }),
@@ -213,8 +212,7 @@ async function reviewOf({
   return review
 }
 
-// KEEP: the run file goes with its checkout, while the review file stays in the home.
-function recordedReview({
+function reviewFromRecordInHome({
   repository,
   branch,
   known,
@@ -271,7 +269,7 @@ export async function taskReviews({
   }) => {
     const repository = repositoryFolder({ repo })
     const hasRun = runs.some(run => run.repository === repository && run.branch === branch)
-    const review = hasRun ? undefined : recordedReview({
+    const review = hasRun ? undefined : reviewFromRecordInHome({
       repository,
       branch,
       known: reader.records,

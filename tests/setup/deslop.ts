@@ -134,7 +134,7 @@ const RUNS = {
   },
 }
 
-const STARTED_AFTER_EVERY_PROCESS ='2099-01-01T10:00:00.000Z'
+const STARTED_AFTER_EVERY_PROCESS = '2099-01-01T10:00:00.000Z'
 
 interface WrittenRun {
   id: string
