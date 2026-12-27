@@ -1,6 +1,5 @@
 import { log } from '#diagnostics/diagnostics.ts'
 import { existsSync, watch, type FSWatcher } from 'node:fs'
-import { join } from 'node:path'
 import { accountLabel } from './account-choice.ts'
 import { readSettingsFile } from '#settings/file.ts'
 import { TitanError } from '#store/errors.ts'
@@ -212,10 +211,7 @@ async function readPi({ account }: { account: Account }): Promise<AccountReading
   const readAt = Date.now()
   const providers = piProviders({ account })
 
-  if (!existsSync(join(
-    loginFolder({ account }),
-    'auth.json',
-  ))) {
+  if (await loginStatus({ account }) === 'signed-out') {
     return {
       auth: 'signed-out',
       windows: [],

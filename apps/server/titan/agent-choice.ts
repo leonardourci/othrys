@@ -3,8 +3,8 @@ import { log } from '#diagnostics/diagnostics.ts'
 import { modelOption, type ModelOption } from '#agents/provider.ts'
 import { polisFor } from '#poleis/poleis.service.ts'
 import { harnessAccount, harnessAccounts } from '#accounts/account-choice.ts'
-import { type TitanDispatch, type Candidate } from '#accounts/dispatch-config.ts'
-import { polisDispatch, titanDispatch } from '#accounts/titan-dispatch.ts'
+import { effectiveDispatch, onTemplate, type TitanDispatch, type Candidate } from '#accounts/dispatch-config.ts'
+import { defaultsWithRunningAgentFirstUntilSaved, polisDispatch, titanDispatch } from '#accounts/titan-dispatch.ts'
 import type { AgentConfig, AgentSettings } from '#workers/model.ts'
 import { DEFAULT_HARNESS, HARNESSES, harnessOf } from '#agents/providers.ts'
 import { sessionId } from '#workers/session-attachments.ts'
@@ -26,11 +26,29 @@ export function titanCandidate({
   state: Partial<Pick<TitanState, 'config' | 'cards'>>
   dispatch: TitanDispatch
 }): Candidate {
-  const running = state.cards?.[TITAN_CARD]?.agent?.provider
-  const harness = running ? harnessOf({ provider: running }) : DEFAULT_HARNESS
+  const running = state.cards?.[TITAN_CARD]?.agent
+  const harness = running ? harnessOf({ provider: running.provider }) : DEFAULT_HARNESS
 
-  return state.config?.titan.agent ?? dispatch.rules?.titan?.candidates[0]
-    ?? dispatch.default?.[0] ?? { harness }
+  const stored = startsWithMissingAgent({ state }) ? undefined : state.config?.titan.agent
+
+  return stored ?? dispatch.rules?.titan?.candidates[0]
+    ?? defaultsWithRunningAgentFirstUntilSaved({
+      dispatch,
+      running,
+    })[0] ?? { harness }
+}
+
+// KEEP: Othrys 0.6.0 stored Claude Code for every new Titan, also on a computer without it.
+export function startsWithMissingAgent({
+  state,
+}: {
+  state: Partial<Pick<TitanState, 'config' | 'cards'>>
+}): boolean {
+  const stored = state.config?.titan.agent
+  const hasWorked = state.cards?.[TITAN_CARD]?.agent !== undefined
+
+  return stored !== undefined && !hasWorked && onTemplate()
+    && !effectiveDispatch().dispatch.default?.some(({ harness }) => harness === stored.harness)
 }
 
 export function newTitanAgent({ polis }: { polis?: string }): Candidate {
