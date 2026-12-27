@@ -7,7 +7,7 @@ import { askHost } from '#app/server-state.ts'
 import { loadTitan } from '#store/store.ts'
 import { transcriptPath } from '#agents/claude.ts'
 import { editSettings, limitAccounts, savedSettings } from '../setup/settings-file.ts'
-import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
+import { startOthrys, until, type AgentSession, type Othrys, type Titan } from '../setup/othrys.ts'
 
 let othrys: Othrys
 
@@ -304,6 +304,228 @@ const sendToTitan = ({
     text,
   ],
 })
+
+test.each([
+  { role: 'worker' },
+  { role: 'Titan' },
+])(
+  'a Pi $role compacts natively, takes summary instructions and continues after repeated compactions',
+  async ({ role }) => {
+    const titan = await othrys.titan()
+    let worker: AgentSession
+
+    if (role === 'worker') {
+      ({ worker } = await titan.startTask({
+        key: 'pi-compact',
+        harness: 'pi',
+      }))
+    } else {
+      const page = await titan.page()
+
+      try {
+        await page.send({
+          name: 'titan-agent',
+          args: [JSON.stringify({ harness: 'pi' })],
+        })
+      } finally {
+        page.close()
+      }
+
+      await sendToTitan({
+        titan,
+        text: 'Remember the synthetic memory',
+      })
+      worker = await until({
+        what: 'the Pi Titan answers before compaction',
+        check: () => othrys.pi.sessions.find(session => session.env.OTHRYS_TITAN === titan.id
+          && session.answered === 1),
+      })
+    }
+
+    const card = () => Object.values(loadTitan({ titanId: titan.id }).state.cards)
+      .find(card => role === 'Titan' ? card.id === '$titan' : card.key === 'pi-compact')!
+    const send = ({ text }: { text: string }) => role === 'Titan' ? sendToTitan({
+      titan,
+      text,
+    }) : titan.owner({
+      args: [
+        'send',
+        '--task',
+        'pi-compact',
+        '--text',
+        text,
+      ],
+    })
+    const usage = () => titan.owner({
+      args: [
+        'titan',
+        'usage',
+        ...role === 'worker' ? [
+          '--task',
+          'pi-compact',
+        ] : [],
+      ],
+    })
+    const firstCompact = await send({ text: '/compact' })
+
+    const compactMessage = () => {
+      const state = loadTitan({ titanId: titan.id }).state
+
+      return state.titanMessages?.find(message => message.id === firstCompact.message)
+    }
+
+    const compactReply = () => card().replies?.find(reply => reply.id === firstCompact.reply.reply)
+    const nativeCompactions = () => othrys.pi.compactions
+      .filter(compaction => compaction.session === worker.id)
+    await until({
+      what: 'the first native Pi compaction ends',
+      check: () => card().compaction?.operations.filter(operation => operation.trigger === 'manual'
+        && operation.state === 'done').length === 1,
+    })
+    await until({
+      what: 'the compact command has an accepted receipt',
+      check: () => role === 'Titan'
+        ? compactMessage()?.received : compactReply()?.state === 'delivered',
+    })
+
+    if (role === 'Titan') {
+      expect(compactMessage()?.failure).toBeUndefined()
+    } else {
+      expect(compactReply()?.received).toEqual(expect.any(String))
+    }
+
+    await until({
+      what: 'Pi reports its smaller context before another prompt',
+      check: async () => (await usage()).context?.used === 5,
+    })
+    expect(worker.received).toHaveLength(1)
+    await send({ text: 'Continue after the first compaction' })
+    await until({
+      what: 'Pi answers after the first compaction',
+      check: () => worker.answered === 2,
+    })
+    await send({ text: '/compact [hold] Keep the project preference' })
+    await until({
+      what: 'the second Pi compaction starts natively',
+      check: () => nativeCompactions().length === 2,
+    })
+    const held = await send({ text: 'Continue after the second compaction' })
+    const heldId = role === 'Titan' ? held.message : held.reply.reply
+    await until({
+      what: 'the follow-up waits behind the running compaction',
+      check: () => card().compaction?.inputs.some(input => input.id === heldId),
+    })
+    expect(worker.received).toHaveLength(2)
+    othrys.pi.release({ session: worker.id })
+    await until({
+      what: 'the second native Pi compaction ends',
+      check: () => card().compaction?.operations.filter(operation => operation.trigger === 'manual'
+        && operation.state === 'done').length === 2 && worker.answered === 3,
+    })
+    expect(nativeCompactions()).toEqual([
+      {
+        session: worker.id,
+        instructions: undefined,
+      },
+      {
+        session: worker.id,
+        instructions: '[hold] Keep the project preference',
+      },
+    ])
+    expect(card().compaction?.inputs).toEqual([])
+    expect(worker.received.filter(received => received.includes('Continue after the first compaction'))).toHaveLength(1)
+    expect(worker.received.filter(received => received.includes('Continue after the second compaction'))).toHaveLength(1)
+    expect(card().agent?.sessionId).toBe(worker.id)
+    await send({ text: '[auto-compact] Continue automatically once' })
+    await until({
+      what: 'the first automatic Pi compaction ends',
+      check: () => card().compaction?.operations.some(operation => operation.trigger === 'auto'
+        && operation.state === 'done') && worker.answered === 4,
+    })
+    await send({ text: '[auto-compact] Continue automatically again' })
+    await until({
+      what: 'the second automatic Pi compaction has its own result',
+      check: () => card().compaction?.operations.filter(operation => operation.trigger === 'auto'
+        && operation.state === 'done').length === 2 && worker.answered === 5,
+    })
+  },
+)
+
+test(
+  'a failed or stopped Pi compaction clears its gate and keeps later messages usable',
+  async () => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({
+      key: 'pi-compact-failure',
+      harness: 'pi',
+    })
+    const card = () => Object.values(loadTitan({ titanId: titan.id }).state.cards)
+      .find(card => card.key === 'pi-compact-failure')!
+    const send = ({ text }: { text: string }) => titan.owner({
+      args: [
+        'send',
+        '--task',
+        'pi-compact-failure',
+        '--text',
+        text,
+      ],
+    })
+    await send({ text: '/compact [hold] [fail]' })
+    await until({
+      what: 'the failing compaction starts natively',
+      check: () => othrys.pi.compactions.some(compaction => compaction.session === worker.id
+        && compaction.instructions === '[hold] [fail]'),
+    })
+    const afterFailure = await send({ text: 'Continue after the failure' })
+    await until({
+      what: 'a follow-up is held behind the failing compaction',
+      check: () => card().compaction?.inputs.some(input => input.id === afterFailure.reply.reply),
+    })
+    expect(worker.received).toHaveLength(1)
+    othrys.pi.release({ session: worker.id })
+    await until({
+      what: 'Pi reports a failed native compaction and answers the held input',
+      check: () => card().compaction?.operations.some(operation => operation.state === 'failed'
+        && operation.error?.includes('Nothing to compact')) && worker.answered === 2,
+    })
+    expect(worker.received).toHaveLength(2)
+    expect(worker.received.filter(text => text.includes('Continue after the failure'))).toHaveLength(1)
+    expect(card().compaction?.inputs).toEqual([])
+    expect(card().replies?.find(reply => reply.id === afterFailure.reply.reply)?.state).toBe('delivered')
+    await send({ text: '/compact [hold]' })
+    await until({
+      what: 'the held compaction starts in Pi',
+      check: () => othrys.pi.compactions.some(compaction => compaction.session === worker.id
+        && compaction.instructions === '[hold]'),
+    })
+    const stopped = await send({ text: 'This held message must stop' })
+    await until({
+      what: 'a message is held before Stop',
+      check: () => card().compaction?.inputs.some(input => input.id === stopped.reply.reply),
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'stop',
+        'pi-compact-failure',
+      ],
+    })
+    await until({
+      what: 'Stop cancels the native compaction and unread owner message',
+      check: () => card().compaction?.operations.some(operation => operation.state === 'cancelled')
+        && card().replies?.find(reply => reply.id === stopped.reply.reply)?.state === 'failed',
+    })
+    expect(card().replies?.find(reply => reply.id === stopped.reply.reply)?.detail).toMatch(/stop/i)
+    expect(worker.received.some(text => text.includes('This held message must stop'))).toBe(false)
+    expect(card().compaction?.inputs).toEqual([])
+    await send({ text: 'Continue after Stop' })
+    await until({
+      what: 'Stop leaves Pi usable',
+      check: () => worker.answered === 3,
+    })
+    expect(worker.received).toHaveLength(3)
+  },
+)
 
 test(
   'Titan runs on Pi and carries the conversation when it switches to Claude Code and back',
