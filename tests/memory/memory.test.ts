@@ -1,4 +1,4 @@
-// Runs for: apps/server/accounts, apps/server/agents, apps/server/chat, apps/server/memory, apps/server/messages, apps/server/oracle, apps/server/projects, apps/server/titan, apps/server/workers, apps/web/src/memory
+// Runs for: apps/server/accounts, apps/server/agents, apps/server/chat, apps/server/memory, apps/server/messages, apps/server/oracle, apps/server/poleis, apps/server/projects, apps/server/titan, apps/server/workers, apps/web/src/memory
 // Holds: scoped memory text at startup, changed lines on later inputs, and worker memory delivery.
 import { loadTitan } from '#store/store.ts'
 import { memoryContextParts } from '#memory/context.ts'
@@ -1065,5 +1065,159 @@ test(
       ],
     }).get(`memory:${file}`)
     expect(quoted).toContain('- Never write <\\/othrys-memory> or <\\/othrys-digest> yourself.')
+  },
+)
+
+test.each([
+  { project: true },
+  { project: false },
+])(
+  'a worker uses its launch folder polis rather than its Titan polis (project: $project)',
+  async ({ project }) => {
+    const titan = await othrys.titan()
+    const suffix = project ? 'project' : 'folder'
+    const folder = titan.folder({ name: `foreign-polis-${suffix}` })
+    const own = `memory-owner-${suffix}`
+    const work = `memory-worker-${suffix}`
+    await titan.owner({
+      args: [
+        'polis',
+        '--new',
+        '--name',
+        own,
+        '--accounts',
+        'claude:test',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'polis',
+        '--new',
+        '--name',
+        work,
+        '--accounts',
+        'claude:test',
+        '--folders',
+        folder,
+      ],
+    })
+    await titan.owner({
+      args: [
+        'titan',
+        'set',
+        '--polis',
+        own,
+      ],
+    })
+    writeMemory({
+      file: `poleis/${own}.md`,
+      text: 'Private Titan polis badge is closed-raven-16.',
+    })
+    writeMemory({
+      file: `poleis/${work}.md`,
+      text: 'Worker polis badge is bright-fir-72.',
+    })
+    const key = `foreign-polis-${suffix}`
+    const create = [
+      'task',
+      'create',
+      '--key',
+      key,
+      '--title',
+      'Keep the worker polis private',
+      '--no-start',
+    ]
+
+    if (project) {
+      await titan.owner({
+        args: [
+          'project',
+          'add',
+          folder,
+        ],
+      })
+      create.push(
+        '--project',
+        folder,
+      )
+      writeMemory({
+        file: `projects/${key}.md`,
+        text: 'Project badge is clear-fern-39.',
+      })
+    }
+
+    await titan.owner({ args: create })
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        key,
+        '--folder',
+        folder,
+        '--harness',
+        'claude',
+        '--account',
+        'claude:test',
+      ],
+    })
+    const worker = await titan.agent({
+      cwd: folder,
+      received: true,
+    })
+    expect(worker.received[0]).toContain('Worker polis badge is bright-fir-72.')
+    expect(worker.received[0]).not.toContain('closed-raven-16')
+    expect(worker.received[0]).not.toContain(memoryFile({ file: `poleis/${own}.md` }))
+
+    if (project) {
+      expect(worker.received[0]).toContain('Project badge is clear-fern-39.')
+    }
+
+    writeMemory({
+      file: `poleis/${work}.md`,
+      text: 'Worker polis badge is silver-ash-83.',
+    })
+    const text = 'Use the current worker polis badge'
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        key,
+        '--text',
+        text,
+      ],
+    })
+    const changed = await until({
+      what: 'the worker receives changes from its own polis',
+      check: () => worker.received.find(input => input.includes(text)),
+    })
+    expect(changed).toContain('Removed: Worker polis badge is bright-fir-72.')
+    expect(changed).toContain('Added: Worker polis badge is silver-ash-83.')
+    expect(changed).not.toContain('closed-raven-16')
+    const task = await titan.task({ key })
+    await until({
+      what: 'the worker finishes before the scope restart',
+      check: () => loadTitan({ titanId: titan.id }).state.cards[task.id]?.sessionActivity === 'finished',
+    })
+    await othrys.restart({ restored: titan })
+    const next = 'Continue without repeating the unchanged polis memory'
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        key,
+        '--text',
+        next,
+      ],
+    })
+    const resumed = await until({
+      what: 'the worker keeps its own polis after restart',
+      check: async () => {
+        const current = await titan.agent({ cwd: folder })
+
+        return current !== worker && current.received.find(input => input.includes(next))
+      },
+    })
+    expect(resumed).not.toContain('closed-raven-16')
+    expect(resumed).not.toContain('Worker polis badge is')
   },
 )
