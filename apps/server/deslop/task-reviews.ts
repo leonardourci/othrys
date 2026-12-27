@@ -106,8 +106,13 @@ async function diedWhileRunning({
     confirmed,
   })
 
-  // KEEP: deslop may have written its result and ended since the file was read.
-  return processGone && readRun(run)?.status === 'running'
+  if (!processGone) {
+    return false
+  }
+
+  const stillSaysRunning = readRun(run)?.status === 'running'
+
+  return stillSaysRunning
 }
 
 function failureOf({
@@ -122,8 +127,7 @@ function failureOf({
   return failed.join(', ') || error?.split('\n')[0]
 }
 
-// KEEP: deslop up to 0.7 names the commit only once the run is over; until then it is where the branch stood when the run was first seen.
-async function runningHead({
+async function branchHeadWhenRunFirstSeen({
   run,
   heads,
 }: {
@@ -175,6 +179,7 @@ async function reviewOf({
     run,
     confirmed: reader.confirmed,
   })
+  const seenAlive = reader.confirmed.has(run.id)
   const record = readReviewRecord({ path: run.record })
   const review: Review = {
     run: run.id,
@@ -183,10 +188,11 @@ async function reviewOf({
     number: record.number,
     state: gone ? 'stopped' : run.status,
     gone,
+    goneAt: gone && seenAlive ? new Date().toISOString() : undefined,
     step: run.step,
     startedAt: run.startedAt,
     updatedAt: run.updatedAt,
-    head: record.head ?? run.head ?? await runningHead({
+    head: record.head ?? run.head ?? await branchHeadWhenRunFirstSeen({
       run,
       heads: reader.heads,
     }),
@@ -208,8 +214,7 @@ async function reviewOf({
   return review
 }
 
-// KEEP: the run file goes with its checkout, while the review file stays in the home.
-function recordedReview({
+function reviewFromRecordInHome({
   repository,
   branch,
   known,
@@ -266,7 +271,7 @@ export async function taskReviews({
   }) => {
     const repository = repositoryFolder({ repo })
     const hasRun = runs.some(run => run.repository === repository && run.branch === branch)
-    const review = hasRun ? undefined : recordedReview({
+    const review = hasRun ? undefined : reviewFromRecordInHome({
       repository,
       branch,
       known: reader.records,

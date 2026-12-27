@@ -71,10 +71,9 @@ function cardReviews({ card }: { card: Card }): PageReview[] {
   ]
 }
 
-// Lays what was last read about the reviews over the cards, for the page only. A card without news keeps its identity.
 type LayReviews = ({ state }: { state: TitanState }) => TitanState
 
-export function createReviewedCards({ titanId }: { titanId: string }): LayReviews {
+export function createReviewedCardsKeepingIdentity({ titanId }: { titanId: string }): LayReviews {
   const shownCards = new Map<string, {
     card: Card
     text: string

@@ -826,6 +826,11 @@
           "maximum": 65535,
           "default": 0
         },
+        "agentsInRunner": {
+          "type": "boolean",
+          "description": "Run Titan's agent in the runner, a process of its own that Othrys starts and stops. Workers and the routine helper still run in the server. Read at start.",
+          "default": false
+        },
         "androidRefreshOnUpgrade": {
           "type": "boolean",
           "description": "After a source upgrade, build and retain the signed Android APK on this computer for in-app updates. Requires JDK 21, Android SDK and the original signing key. Independent of Mac desktopUpdates.",

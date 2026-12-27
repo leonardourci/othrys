@@ -6,7 +6,7 @@ import type { NativeEvent } from './native-session.ts'
 import { piError, piMessageId } from './pi-transcript.ts'
 import { imageBytes } from './input.ts'
 import { lowerAgentPriority } from './agent-priority.ts'
-import { stopChild } from './children.ts'
+import { stopChild } from './stop-child.ts'
 import { object } from './transcript-usage.ts'
 import { contentParts } from './conversation.ts'
 

@@ -11,6 +11,7 @@ export interface Review {
   number?: number
   state: 'running' | 'passed' | 'failed' | 'stopped' | 'pending'
   gone: boolean
+  goneAt?: string
   step?: string
   startedAt: string
   updatedAt: string

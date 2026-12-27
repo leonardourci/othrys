@@ -1,44 +1,18 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { appendFileSync, mkdirSync } from 'node:fs'
-import { basename, join } from 'node:path'
-import { readSettings } from '#settings/store.ts'
-import { stopChild } from './children.ts'
+import { join } from 'node:path'
+import { stopChild } from './stop-child.ts'
 import { lowerAgentPriority } from './agent-priority.ts'
 import type { Provider, TranscriptReader } from './provider.ts'
 import { transcriptText } from './transcript-content.ts'
 import { object } from './transcript-usage.ts'
 import { agentSession, type AgentEnd } from './agent-session.ts'
 
-export interface CommandAgent {
-  label: string
-  command: string[]
-  models: string[]
-}
 const STDERR_TAIL = 4000
 
-const profile = ({ env }: { env: NodeJS.ProcessEnv }) => {
-  const name = basename(env.OTHRYS_AGENT_HOME ?? '')
-  const config = readSettings().settings.agents[name]
-
-  if (!config) {
-    throw new Error(`No command agent configured for ${name}`)
-  }
-
-  return config
-}
-
-export function commandProvider({ stopGrace }: { stopGrace?: number } = {}): Provider {
+export function commandSessions({ stopGrace }: { stopGrace?: number } = {}): Pick<Provider, 'open'> {
   return {
-    async models({ env }) {
-      return profile({ env }).models.map(value => ({
-        value,
-        label: value,
-      }))
-    },
-    async defaults({ models }) {
-      return models
-    },
     async open({
       cwd,
       env,
@@ -46,9 +20,13 @@ export function commandProvider({ stopGrace }: { stopGrace?: number } = {}): Pro
       agent,
       instructions,
       signal,
+      commandAgent,
       spawned,
     }) {
-      const config = profile({ env })
+      if (!commandAgent) {
+        throw new Error('A command agent needs its command')
+      }
+
       const id = agent?.sessionId ?? randomUUID()
       const folder = join(
         env.OTHRYS_AGENT_HOME!,
@@ -132,7 +110,7 @@ export function commandProvider({ stopGrace }: { stopGrace?: number } = {}): Pro
             const [
               command,
               ...args
-            ] = config.command.map(part => part.replace(
+            ] = commandAgent.command.map(part => part.replace(
               /\{(session|model|effort|cwd|prompt|instructions)\}/g,
               (
                 _,
@@ -206,7 +184,7 @@ export function commandProvider({ stopGrace }: { stopGrace?: number } = {}): Pro
               },
             )
 
-            if (!config.command.some(part => part.includes('{prompt}'))) {
+            if (!commandAgent.command.some(part => part.includes('{prompt}'))) {
               child.stdin.end(input.text)
             } else {
               child.stdin.end()

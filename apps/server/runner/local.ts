@@ -10,7 +10,7 @@ export function localRunner({
   providers,
   deliver = queueMicrotask,
 }: {
-  providers: Record<ProviderId, Provider>
+  providers: Record<ProviderId, Pick<Provider, 'open'>>
   deliver?: typeof queueMicrotask
 }) {
   const later = <Frame>({ receive }: {

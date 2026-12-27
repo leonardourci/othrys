@@ -221,17 +221,17 @@ function launch({
 
 export async function startProcess({
   name,
-  binary,
+  command: program,
   checksum,
   signal,
 }: {
   name: string
-  binary: string
+  command: string[]
   checksum: string
   signal: AbortSignal
 }): Promise<ProgramProcess> {
   const command = [
-    binary,
+    ...program,
     '--port',
     '0',
     '--exit-without-clients',

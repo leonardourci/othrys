@@ -103,10 +103,16 @@ export function createReviewChecks({
     }) ? reviewNews({
         card,
         reviews,
+        now: Date.now(),
       }) : switchedOffNews({ card })
-    const tried = news ? tries.get(news.id) ?? 0 : 0
 
-    if (!news || tried >= MOST_TRIES) {
+    if (!news) {
+      return
+    }
+
+    const tried = tries.get(news.id) ?? 0
+
+    if (tried >= MOST_TRIES) {
       return
     }
 
