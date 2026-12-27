@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { ConfigurationField, DeslopConfiguration } from '#deslop/model.ts'
+import type { ConfigurationField, ReadConfiguration } from '#deslop/model.ts'
 import type { Command } from '#web-connection/connection.ts'
 import { AddMenu } from '#web-poleis/add-menu.tsx'
 import { ICON_SIZE } from '#web-shared/icons.tsx'
@@ -12,8 +12,6 @@ const MODEL_PARTS = [
   'model',
   'effort',
 ]
-
-type Ready = Extract<DeslopConfiguration, { files: unknown }>
 
 function namesOf({ value }: { value: unknown }): string[] {
   if (Array.isArray(value)) {
@@ -76,11 +74,11 @@ export function ReviewerSetting({
   notify,
 }: {
   project: string
-  configuration: Ready
+  configuration: ReadConfiguration
   field: ConfigurationField
   command: Command
   disabled: boolean
-  saved({ configuration }: { configuration: Ready }): void
+  saved({ configuration }: { configuration: ReadConfiguration }): void
   notify({ text }: { text: string }): void
 }) {
   const [
@@ -117,7 +115,7 @@ export function ReviewerSetting({
           file?.sha256 ?? 'none',
         ],
       })
-      saved({ configuration: answer.configuration as Ready })
+      saved({ configuration: answer.configuration as ReadConfiguration })
     } catch (error) {
       notify({ text: (error as Error).message })
     } finally {

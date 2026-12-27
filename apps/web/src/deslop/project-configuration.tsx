@@ -1,280 +1,13 @@
-import { useEffect, useMemo, useState } from 'react'
-import { settingUnit } from '#deslop/setting-unit.ts'
-import type { ConfigurationCheck, ConfigurationError, ConfigurationField, ConfigurationFile, DeslopConfiguration } from '#deslop/model.ts'
+import { useState } from 'react'
+import type { ConfigurationFile, DeslopConfiguration, ReadConfiguration } from '#deslop/model.ts'
 import type { Command } from '#web-connection/connection.ts'
-import { changedLines } from '#web-settings/json-changes.ts'
-import { JsonField } from '#web-settings/json-field.tsx'
 import { receiveValue, useCachedList } from '#web-shared/cached-list.ts'
 import { ChipLink } from '#web-shared/ui/chip.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
-import { Disclosure } from '#web-shared/ui/disclosure-control.tsx'
-import { Segmented } from '#web-shared/ui/segmented.tsx'
-import { SettingRow } from '#web-shared/ui/setting-row.tsx'
-import { CommandsField, recordOf, type ConfigurationDocument } from './configuration-commands.tsx'
-import { errorsAt, FieldValue, Mistakes } from './configuration-field.tsx'
-import { KindsField } from './configuration-kinds.tsx'
+import { ConfigurationEditor, useConfigurationText } from './configuration-editor.tsx'
 import { ReviewerSetting } from './configuration-reviewer.tsx'
 
-const CHECK_AFTER_MS = 300
-const FIRST_SETTINGS = [
-  'ciTimeoutMinutes',
-  'agentTimeoutMinutes',
-  'publishLocal',
-]
-const OWN_EDITORS = [
-  'commands',
-  'kinds',
-]
-const ICONS: Record<string, string> = {
-  commands: 'terminal',
-  kinds: 'file',
-  limits: 'waiting',
-  github: 'github',
-  reviewer: 'model',
-}
-const VIEWS = [
-  {
-    value: 'visual',
-    label: 'Visual',
-    icon: 'show',
-  },
-  {
-    value: 'json',
-    label: 'JSON',
-    icon: 'json',
-  },
-]
-
-type Ready = Extract<DeslopConfiguration, { files: unknown }>
-
 const configurationKey = ({ project }: { project: string }) => `deslop-configuration:${project}`
-
-function documentOf({ text }: { text: string }): ConfigurationDocument | undefined {
-  try {
-    return recordOf({ value: JSON.parse(text) })
-  } catch {
-    return undefined
-  }
-}
-
-const textOf = ({ document }: { document: ConfigurationDocument }) => `${JSON.stringify(
-  document,
-  null,
-  2,
-)}\n`
-
-function useCheckedText({
-  project,
-  file,
-  command,
-  notify,
-}: {
-  project: string
-  file: ConfigurationFile
-  command: Command
-  notify({ text }: { text: string }): void
-}) {
-  const saved = file.text ?? ''
-  const [
-    text,
-    setText,
-  ] = useState(saved)
-  const [
-    errors,
-    setErrors,
-  ] = useState<ConfigurationError[]>(file.errors)
-  const dirty = text !== saved
-  useEffect(
-    () => {
-      if (!dirty) {
-        setErrors(file.errors)
-
-        return
-      }
-
-      let current = true
-      const timer = setTimeout(
-        () => {
-          command({
-            name: 'deslop-configuration',
-            args: [
-              'check',
-              project,
-              'project',
-              text,
-            ],
-          }).then(
-            answer => {
-              if (current) {
-                setErrors((answer.check as ConfigurationCheck).errors)
-              }
-            },
-            (error: Error) => notify({ text: error.message }),
-          )
-        },
-        CHECK_AFTER_MS,
-      )
-
-      return () => {
-        current = false
-        clearTimeout(timer)
-      }
-    },
-    [text],
-  )
-
-  return {
-    saved,
-    text,
-    setText,
-    errors,
-    dirty,
-  }
-}
-
-function Setting({
-  name,
-  field,
-  configuration,
-  document,
-  before,
-  errors,
-  disabled,
-  change,
-  openJson,
-}: {
-  name: string
-  field: ConfigurationField
-  configuration: Ready
-  document: ConfigurationDocument
-  before: ConfigurationDocument
-  errors: ConfigurationError[]
-  disabled: boolean
-  change({ document }: { document: ConfigurationDocument }): void
-  openJson(): void
-}) {
-  const label = field.title ?? name
-  const value = document[name] ?? field.default
-  const wins = configuration.sources[`/${name}`]?.scope === 'person'
-  const mine = wins ? ` Yours is ${JSON.stringify(configuration.effective?.[name])} and wins.` : ''
-
-  return (
-    <SettingRow
-      icon={ICONS[field['x-deslop-group'] ?? ''] ?? 'lint'}
-      label={label}
-      description={`${field.description ?? ''}${mine}`}
-      changed={JSON.stringify(document[name]) !== JSON.stringify(before[name])}
-    >
-      <FieldValue
-        label={label}
-        field={field}
-        value={value}
-        disabled={disabled}
-        change={({ value: next }) => {
-          const kept = Object.entries({
-            ...document,
-            [name]: next,
-          }).filter(([
-            , entry,
-          ]) => entry !== undefined)
-          change({ document: Object.fromEntries(kept) })
-        }}
-        openJson={openJson}
-        unit={settingUnit({ name })}
-      />
-      <Mistakes
-        errors={errorsAt({
-          errors,
-          pointer: `/${name}`,
-        })}
-      />
-    </SettingRow>
-  )
-}
-
-function Fields({
-  configuration,
-  document,
-  before,
-  errors,
-  disabled,
-  change,
-  openJson,
-}: {
-  configuration: Ready
-  document: ConfigurationDocument
-  before: ConfigurationDocument
-  errors: ConfigurationError[]
-  disabled: boolean
-  change({ document }: { document: ConfigurationDocument }): void
-  openJson(): void
-}) {
-  const settings = configuration.schemas.project.properties ?? {}
-  const rest = Object.keys(settings).filter(name => ![
-    ...OWN_EDITORS,
-    ...FIRST_SETTINGS,
-  ].includes(name))
-  const unknown = errors.filter(({ path }) => path && !(path.split('/')[1]! in settings))
-  const setting = ({ name }: { name: string }) => settings[name] && (
-    <Setting
-      key={name}
-      name={name}
-      field={settings[name]}
-      configuration={configuration}
-      document={document}
-      before={before}
-      errors={errors}
-      disabled={disabled}
-      change={change}
-      openJson={openJson}
-    />
-  )
-  const isChanged = ({ name }: { name: string }) =>
-    JSON.stringify(document[name]) !== JSON.stringify(before[name])
-
-  return (
-    <div className="settings-columns [&>:first-child]:border-t-0">
-      {settings.commands && (
-        <SettingRow
-          icon="terminal"
-          label={settings.commands.title ?? 'Commands'}
-          description={settings.commands.description ?? ''}
-          changed={isChanged({ name: 'commands' })}
-        >
-          <CommandsField
-            document={document}
-            errors={errors}
-            disabled={disabled}
-            change={change}
-          />
-        </SettingRow>
-      )}
-      {settings.kinds && (
-        <SettingRow
-          icon="file"
-          label={settings.kinds.title ?? 'Kinds of change'}
-          description={settings.kinds.description ?? ''}
-          changed={isChanged({ name: 'kinds' })}
-        >
-          <KindsField
-            document={document}
-            commands={Object.keys(recordOf({ value: document.commands }))}
-            field={settings.kinds}
-            errors={errors}
-            disabled={disabled}
-            change={change}
-            openJson={openJson}
-          />
-        </SettingRow>
-      )}
-      {FIRST_SETTINGS.map(name => setting({ name }))}
-      <Disclosure className="border-t border-subtle px-5 py-4" title={<span className="text-muted">{`${rest.length} more settings`}</span>}>
-        <div className="-mx-5">{rest.map(name => setting({ name }))}</div>
-      </Disclosure>
-      <div className="px-5 pb-3"><Mistakes errors={unknown} /></div>
-    </div>
-  )
-}
 
 function Editor({
   project,
@@ -285,53 +18,27 @@ function Editor({
   notify,
 }: {
   project: string
-  configuration: Ready
+  configuration: ReadConfiguration
   file: ConfigurationFile
   command: Command
   connected: boolean
   notify({ text }: { text: string }): void
 }) {
-  const {
-    saved,
-    text,
-    setText,
-    errors,
-    dirty,
-  } = useCheckedText({
+  const edited = useConfigurationText({
     project,
     file,
     command,
     notify,
   })
-  const document = documentOf({ text })
-  const before = useMemo(
-    () => documentOf({ text: saved }) ?? {},
-    [saved],
-  )
-  const [
+  const {
+    text,
+    discard,
+    errors,
+    dirty,
     view,
     setView,
-  ] = useState(document ? 'visual' : 'json')
-  const notes = useMemo(
-    () => changedLines({
-      saved,
-      typed: text,
-    }),
-    [
-      saved,
-      text,
-    ],
-  )
-  const mistakes = new Map(errors.flatMap(({
-    line,
-    message,
-  }) => line === undefined ? [] : [
-    [
-      line - 1,
-      message,
-    ] as const,
-  ]))
-  const firstChange = [...notes.keys()][0]
+    notes,
+  } = edited
   const inRepository = file.scope === 'project'
   const [
     saving,
@@ -361,7 +68,7 @@ function Editor({
         key: configurationKey({ project }),
         value: inRepository ? {
           ...configuration,
-          waiting: answer.waiting as Ready['waiting'],
+          waiting: answer.waiting as ReadConfiguration['waiting'],
         } : answer.configuration as DeslopConfiguration,
       })
     } catch (error) {
@@ -382,67 +89,33 @@ function Editor({
 
   return (
     <>
-      <div className="flex items-center gap-2.5 border-t border-line px-5 pt-3.5 pb-2.5">
-        <h3 className="m-0 min-w-0 flex-1 text-ui font-bold">
-          {inRepository ? 'In the repository' : 'Only on this computer'}
-          <span className="block text-meta font-normal text-muted">
-            {inRepository ? 'The same for everyone. A change becomes a pull request.' : 'A change is saved at once.'}
-          </span>
-        </h3>
-        <Segmented
-          label="Show the configuration as"
-          value={view}
-          options={VIEWS}
-          onChange={({ value }) => setView(value === 'visual' && !document ? 'json' : value)}
-        />
-      </div>
-      {inRepository && waiting && (
-        <p className="mx-0 mt-0 mb-2.5 flex flex-wrap items-center gap-2 bg-gold-wash px-5 py-2.5">
-          Waiting to be merged
-          <ChipLink
-            icon="github"
-            href={waiting.url}
-            target="_blank"
-            rel="noreferrer"
-          >{`#${waiting.number}`}
-          </ChipLink>
-          <span className="text-muted">Shown below as it will be then.</span>
-        </p>
-      )}
-      {view === 'visual' && document ? (
-        <Fields
-          configuration={configuration}
-          document={document}
-          before={before}
-          errors={errors}
-          disabled={!connected}
-          change={({ document: next }) => setText(textOf({ document: next }))}
-          openJson={() => setView('json')}
-        />
-      ) : (
-        <div className="px-5 pb-4">
-          <JsonField
-            key={view}
-            label={`${project} configuration text`}
-            lines={text.replace(
-              /\n$/,
-              '',
-            ).split('\n')}
-            notes={notes}
-            mistakes={mistakes}
-            first={text}
-            startAt={firstChange}
-            disabled={!connected}
-            onChange={({ text: typed }) => setText(typed)}
-          />
-          <Mistakes errors={errors.filter(({ line }) => line === undefined)} />
-        </div>
-      )}
+      <ConfigurationEditor
+        project={project}
+        configuration={configuration}
+        edited={edited}
+        title={inRepository ? 'In the repository' : 'Only on this computer'}
+        detail={inRepository ? 'The same for everyone. A change becomes a pull request.' : 'A change is saved at once.'}
+        connected={connected}
+      >
+        {inRepository && waiting && (
+          <p className="mx-0 mt-0 mb-2.5 flex flex-wrap items-center gap-2 bg-gold-wash px-5 py-2.5">
+            Waiting to be merged
+            <ChipLink
+              icon="github"
+              href={waiting.url}
+              target="_blank"
+              rel="noreferrer"
+            >{`#${waiting.number}`}
+            </ChipLink>
+            <span className="text-muted">Shown below as it will be then.</span>
+          </p>
+        )}
+      </ConfigurationEditor>
       {(dirty || errors.length > 0) && (
         <div className="sticky bottom-0 z-2 flex flex-wrap items-center gap-2 border-t border-line bg-surface px-5 py-2.5">
           <span role="status" className={`min-w-0 flex-1 ${errors.length ? 'text-red' : ''}`}>{status}</span>
           {dirty && view === 'visual' && <Button onClick={() => setView('json')}>Show the change</Button>}
-          {dirty && <Button disabled={saving} onClick={() => setText(saved)}>Discard</Button>}
+          {dirty && <Button disabled={saving} onClick={discard}>Discard</Button>}
           {dirty && (
             <Button
               variant="primary"
