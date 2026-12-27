@@ -2,7 +2,7 @@
 // Holds: durable receipts, task folder moves, corrupt logs and read-only setup.
 import { taskFolder } from '../setup/task-folder.ts'
 import { execFileSync } from 'node:child_process'
-import { appendFileSync, existsSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { assert, beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { prepareEvents, readEvents } from '#store/event-log.ts'
@@ -727,6 +727,46 @@ test(
     } finally {
       await othrys.restart()
     }
+  },
+)
+
+test(
+  'what still reads a Titan after a stop during a turn gets its last state, not one rebuilt from its logs',
+  async () => {
+    const titan = await othrys.titan()
+    const turn = othrys.claude.plan({
+      titan: titan.id,
+      text: 'Begin while Othrys stops',
+      hold: true,
+    })
+    onTestFinished(() => turn.release())
+    await titan.chat({ text: 'Begin while Othrys stops' })
+    const { dir } = loadTitan({ titanId: titan.id })
+    const log = join(
+      dir,
+      'titan.log',
+    )
+    const away = `${log}.away`
+
+    await othrys.stop()
+    renameSync(
+      log,
+      away,
+    )
+
+    try {
+      const { state } = loadTitan({ titanId: titan.id })
+      expect(state.titanMessages).toContainEqual(expect.objectContaining({ text: 'Begin while Othrys stops' }))
+    } finally {
+      renameSync(
+        away,
+        log,
+      )
+      await othrys.restart()
+    }
+
+    expect(loadTitan({ titanId: titan.id }).state.titanMessages)
+      .toContainEqual(expect.objectContaining({ text: 'Begin while Othrys stops' }))
   },
 )
 
