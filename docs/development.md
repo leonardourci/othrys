@@ -287,6 +287,8 @@ A minor or major release gets a film; a patch gets none. The owner alone decides
 
 Upload to the Othrys YouTube channel as **private**, with a title, description, subtitles, a thumbnail and a trailer. The owner handles sign-in and any phone confirmation. Make it public only on the owner's word, then check the signed-out player says it can play. Add the public link and our own poster to the GitHub release first, then `changelog/<version>.md`, then the website's `src/changelog/films.ts`, and deploy the site following its own docs. Keep a copy before editing a published release and leave its other text intact. The site loads only its own poster before a press and uses `youtube-nocookie.com` after it.
 
+After the film is public, press Like on it once as the Othrys channel.
+
 ## Background reads
 
 Message acknowledgements queue their work without waiting for watchers. Watcher reconciliation runs in separate coalesced background jobs. Codex records each turn's start without a process scan. Stop reads the process table asynchronously, verifies the identities and ancestry of matching descendants, then signals them. The start-time filter accounts for the process table's one-second timestamp precision and allows an additional second of clock skew.
