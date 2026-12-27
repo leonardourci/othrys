@@ -8,7 +8,7 @@ Nothing.
 
 ## Fixed
 
-- **Pi counts too.** Setup accepts Pi when it is the only installed coding agent.
+Nothing.
 
 ## Upgrade notes
 
