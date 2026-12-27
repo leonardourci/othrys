@@ -1,13 +1,13 @@
 // Runs for: apps/server/agents, apps/server/setup, apps/web/src/setup, apps/web/src/accounts, apps/web/src/agents
-import { beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
-import * as discovery from '#setup/found.ts'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
+import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
 import { restartUnsavedHomeWithOnly, writeAcpProgram } from '../setup/agent-programs.ts'
 import { openTitan } from '../setup/browser/page.ts'
 import { loginClis } from '../setup/login-clis.ts'
+import { WAIT_MS } from '../setup/until.ts'
 
 let othrys: Othrys
 beforeAll(async () => {
@@ -44,13 +44,25 @@ async function open({
     },
   })
   const titan = await othrys.titan()
+  let discoveryFailures = 0
+  const brokenFile = join(
+    process.env.CLAUDE_CONFIG_DIR!,
+    '.claude.json',
+  )
 
   if (failFirstDiscovery) {
-    const failed = vi.spyOn(
-      discovery,
-      'foundHere',
-    ).mockRejectedValueOnce(new Error('Temporary discovery failure'))
-    onTestFinished(() => failed.mockRestore())
+    mkdirSync(
+      process.env.CLAUDE_CONFIG_DIR!,
+      { recursive: true },
+    )
+    symlinkSync(
+      brokenFile,
+      brokenFile,
+    )
+    onTestFinished(() => rmSync(
+      brokenFile,
+      { force: true },
+    ))
   }
 
   const page = await openTitan({
@@ -60,6 +72,25 @@ async function open({
       width: 1280,
       height: 900,
     },
+    beforeLoad: async ({ page }) => {
+      page.on(
+        'websocket',
+        socket => socket.on(
+          'framereceived',
+          ({ payload }) => {
+            const message = JSON.parse(String(payload)) as { type: string }
+
+            if (message.type === 'error' && JSON.stringify(message).includes('ELOOP')) {
+              discoveryFailures++
+              rmSync(
+                brokenFile,
+                { force: true },
+              )
+            }
+          },
+        ),
+      )
+    },
   })
   onTestFinished(() => page.close())
 
@@ -67,6 +98,7 @@ async function open({
     titan,
     page,
     workspace: page.locator(`[data-titan-workspace="${titan.id}"]`),
+    discoveryFailures: () => discoveryFailures,
   }
 }
 
@@ -136,6 +168,7 @@ test(
       titan,
       page,
       workspace,
+      discoveryFailures,
     } = await open({ failFirstDiscovery: true })
     await workspace.getByRole(
       'region',
@@ -145,6 +178,7 @@ test(
       { name: 'Connect: OpenCode' },
     )
       .waitFor()
+    expect(discoveryFailures()).toBeGreaterThan(0)
     const folder = join(
       process.env.HOME!,
       'extra-login',
@@ -160,7 +194,7 @@ test(
       ),
       '',
     )
-    loginClis()
+    const loginBin = loginClis()
     await titan.owner({
       args: [
         'account',
@@ -213,25 +247,43 @@ test(
       ),
       '',
     )
-    let release!: () => void
-    const held = new Promise<void>(resolve => {
-      release = resolve
-    })
-    const foundHere = discovery.foundHere
-    let looking = false
-    const delayed = vi.spyOn(
-      discovery,
-      'foundHere',
-    ).mockImplementation(async () => {
-      looking = true
-      await held
-
-      return foundHere()
-    })
-    onTestFinished(() => {
-      release()
-      delayed.mockRestore()
-    })
+    const hold = join(
+      nextFolder,
+      'hold',
+    )
+    const held = join(
+      nextFolder,
+      'held',
+    )
+    writeFileSync(
+      hold,
+      '',
+    )
+    onTestFinished(() => rmSync(
+      hold,
+      { force: true },
+    ))
+    writeFileSync(
+      join(
+        loginBin,
+        'codex',
+      ),
+      `#!${process.execPath}
+const { existsSync, writeFileSync } = require('node:fs')
+const { join } = require('node:path')
+const folder = process.env.CODEX_HOME
+const hold = join(folder, 'hold')
+const pause = new Int32Array(new SharedArrayBuffer(4))
+const deadline = Date.now() + ${WAIT_MS}
+const POLL_MS = 50
+if (existsSync(hold)) writeFileSync(join(folder, 'held'), '')
+while (existsSync(hold) && Date.now() < deadline) Atomics.wait(pause, 0, 0, POLL_MS)
+if (existsSync(hold)) process.exit(2)
+console.log('Not logged in')
+process.exit(1)
+`,
+      { mode: 0o755 },
+    )
     await titan.owner({
       args: [
         'account',
@@ -245,15 +297,17 @@ test(
     })
     await until({
       what: 'discovery to wait on the changed login folder',
-      check: () => looking,
+      check: () => existsSync(held),
     })
     expect(await row.locator('code').filter({ hasText: oldCommand! })
       .count()).toBe(0)
     expect(await original!.evaluate(element => element.isConnected)).toBe(true)
-    release()
+    rmSync(
+      hold,
+      { force: true },
+    )
     await row.locator('code').filter({ hasText: nextFolder })
       .waitFor()
-    delayed.mockRestore()
     await titan.owner({
       args: [
         'account',
