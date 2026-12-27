@@ -11,7 +11,8 @@ import { freeWorker } from '#workers/free-worker.ts'
 import type { Live } from '#workers/hosting/host-types.ts'
 import { observedTask, observeReviews, type ObservedReviews } from './observed.ts'
 import type { Review } from './review.ts'
-import { reviewNews } from './review-news.ts'
+import { reviewNews, switchedOffNews, waitsForDeslop } from './review-news.ts'
+import { deslopOn } from './switch.ts'
 import { createReviewReader, taskReviews } from './task-reviews.ts'
 import { usesDeslop } from './uses-deslop.ts'
 
@@ -45,7 +46,12 @@ export function createReviewChecks({
     card: Card
     projectUsesDeslop: boolean
   }): Promise<ObservedReviews> => {
-    if (!followsReviews({ card })) {
+    const wanted = followsReviews({ card }) && deslopOn({
+      titanId,
+      card,
+    })
+
+    if (!wanted) {
       return {
         reviews: [],
         projectUsesDeslop: false,
@@ -89,10 +95,13 @@ export function createReviewChecks({
       return
     }
 
-    const news = reviewNews({
+    const news = deslopOn({
+      titanId,
       card,
-      reviews,
-    })
+    }) ? reviewNews({
+        card,
+        reviews,
+      }) : switchedOffNews({ card })
     const tried = news ? tries.get(news.id) ?? 0 : 0
 
     if (!news || tried >= MOST_TRIES) {
@@ -136,7 +145,7 @@ export function createReviewChecks({
         news = true
       }
 
-      if (observed.reviews.length) {
+      if (observed.reviews.length || waitsForDeslop({ card })) {
         await tell({
           task: card.id,
           reviews: observed.reviews,

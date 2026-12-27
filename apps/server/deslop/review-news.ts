@@ -1,6 +1,11 @@
 import { currentWorkerLine } from '#messages/final-report.ts'
-import type { Card, WorkerLine } from '#tasks/model.ts'
+import type { Card } from '#tasks/model.ts'
 import { reviewedLink, shortCommit, type Review } from './review.ts'
+
+interface ReviewNews {
+  id: string
+  text: string
+}
 
 const NEWS_ID = 'deslop:'
 const WAITS_FOR_SOMEBODY = /^(?:Titan|owner):/i
@@ -9,6 +14,12 @@ function newsId({ reviews }: { reviews: Review[] }): string {
   const runs = reviews.map(({ run }) => run)
 
   return `${NEWS_ID}${runs.join('+')}`
+}
+
+export function waitsForDeslop({ card }: { card: Card }): boolean {
+  const line = currentWorkerLine({ card })
+
+  return line?.code === 'waiting' && /deslop/i.test(line.text) && !WAITS_FOR_SOMEBODY.test(line.text)
 }
 
 function wasTold({
@@ -26,19 +37,15 @@ function wasTold({
 // A run that could not even start ends before the worker has written that it waits for it.
 function endedWhileWriting({
   card,
-  line,
   endedAt,
 }: {
   card: Card
-  line: WorkerLine
   endedAt: number
 }): boolean {
-  const waitsForDeslop = /deslop/i.test(line.text) && !WAITS_FOR_SOMEBODY.test(line.text)
-
   const endedInLastTurn = card.turnStartedAt !== undefined
     && endedAt >= Date.parse(card.turnStartedAt)
 
-  return waitsForDeslop && endedInLastTurn
+  return waitsForDeslop({ card }) && endedInLastTurn
 }
 
 function isNews({
@@ -67,7 +74,6 @@ function isNews({
   if (line.code === 'waiting') {
     return afterLine || endedWhileWriting({
       card,
-      line,
       endedAt,
     })
   }
@@ -105,6 +111,15 @@ function newsText({
   }
 }
 
+export function switchedOffNews({ card }: { card: Card }): ReviewNews | undefined {
+  const line = currentWorkerLine({ card })
+
+  return line && waitsForDeslop({ card }) ? {
+    id: `deslop-off:${card.id}:${line.at}`,
+    text: 'deslop is switched off for this task. Go on without its review.',
+  } : undefined
+}
+
 // One message for everything the worker has not heard, since a second one would find it at work on the first.
 export function reviewNews({
   card,
@@ -112,10 +127,7 @@ export function reviewNews({
 }: {
   card: Card
   reviews: Review[]
-}): {
-  id: string
-  text: string
-} | undefined {
+}): ReviewNews | undefined {
   const news = reviews.filter(review => isNews({
     card,
     review,
