@@ -20,8 +20,7 @@ beforeAll(async () => {
   othrys = await startOthrys()
 })
 
-// A fresh home on a computer whose only agent programs are these.
-const freshHome = async ({ agents }: { agents: Partial<Record<'claude' | 'codex', string>> }) => {
+const freshHomeWithOnlyAgents =async ({ agents }: { agents: Partial<Record<'claude' | 'codex', string>> }) => {
   const bin = join(
     homedir(),
     'agents',
@@ -99,7 +98,7 @@ test(
     const {
       titan,
       accounts,
-    } = await freshHome({ agents: { codex: SIGNED_IN.codex } })
+    } = await freshHomeWithOnlyAgents({ agents: { codex: SIGNED_IN.codex } })
     const session = await titan.chat({ text: 'Plan a small improvement' })
 
     expect(session.provider).toBe('codex')
@@ -113,7 +112,7 @@ test(
     const {
       titan,
       accounts,
-    } = await freshHome({
+    } = await freshHomeWithOnlyAgents({
       agents: {
         claude: SIGNED_OUT.claude,
         codex: SIGNED_IN.codex,
@@ -127,7 +126,7 @@ test(
 
     expect(session.provider).toBe('codex')
 
-    const both = await freshHome({ agents: SIGNED_IN })
+    const both = await freshHomeWithOnlyAgents({ agents: SIGNED_IN })
     await until({
       what: 'both agents to be offered',
       check: async () => (await both.accounts()).length === 2,

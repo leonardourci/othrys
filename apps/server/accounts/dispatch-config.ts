@@ -204,7 +204,6 @@ function checked({ document }: { document: unknown }): DispatchDocument {
   return document as DispatchDocument
 }
 
-// Until the owner saves a choice, the agents of this computer are the choice.
 function documentOfThisComputer(): DispatchDocument {
   const template = templateDocument()
   const here = agentsHere()

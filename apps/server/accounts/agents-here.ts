@@ -11,16 +11,15 @@ const signedOut = new Set<Harness>()
 export const installedAgents = (): Harness[] =>
   FIRST_AGENTS.filter(command => findProgram({ command }))
 
-// The agents a fresh installation starts with: those it can use, or those that only miss their sign-in, or both while it has neither.
 export function agentsHere(): Harness[] {
   const installed = installedAgents()
   const signedIn = installed.filter(harness => !signedOut.has(harness))
 
-  return [
-    signedIn,
-    installed,
-    FIRST_AGENTS,
-  ].find(agents => agents.length)!
+  if (signedIn.length) {
+    return signedIn
+  }
+
+  return installed.length ? installed : [...FIRST_AGENTS]
 }
 
 export function rememberSignIn({

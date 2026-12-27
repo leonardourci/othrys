@@ -38,8 +38,8 @@ let shownDocument: {
 // The revision is read first: a document newer than its revision only makes a save ask again.
 export function pageDocument(): PageDispatchDocument {
   const revision = dispatchRevision()
-  // Before the owner saves a choice, the document follows the agents of this computer.
-  const version = onTemplate() ? versionNow() : String(revision)
+  const followsThisComputer = onTemplate()
+  const version = followsThisComputer ? versionNow() : String(revision)
 
   if (shownDocument?.version !== version) {
     shownDocument = {
