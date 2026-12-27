@@ -5,6 +5,10 @@ on:
     inputs:
       files:
         description: Test files, separated by spaces; none checks only the types
+      diagnostic_seed:
+        description: Optional shuffle seed for a recorded failure
+        type: string
+        default: ''
       repeat_pi:
         description: Repeat the Pi held-input gate case fifteen fresh times
         type: boolean
@@ -79,9 +83,14 @@ jobs:
         if: inputs.files != ''
         env:
           FILES: ${{ inputs.files }}
+          DIAGNOSTIC_SEED: ${{ inputs.diagnostic_seed }}
         run: |
           read -r -a files <<< "$FILES"
-          pnpm exec vitest run "${files[@]}"
+          test_args=("${files[@]}")
+          if [ -n "$DIAGNOSTIC_SEED" ]; then
+            test_args+=(--sequence.seed "$DIAGNOSTIC_SEED")
+          fi
+          pnpm exec vitest run "${test_args[@]}"
 
       - name: Offline memory cases in fresh processes
         if: ${{ always() && !cancelled() && inputs.isolate_memory && steps.selected.outcome != 'skipped' }}
