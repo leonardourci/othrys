@@ -5,7 +5,7 @@ import { useAnchoredPanel } from '#web-shared/ui/use-anchored-panel.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { ProgressRing } from '#web-shared/ui/progress-ring.tsx'
 import { Button, ReadOnlyFields } from '#web-shared/ui/controls.tsx'
-import type { VoiceStatus } from './voice-api.ts'
+import type { VoiceStatus } from '#voice/model.ts'
 import { canRetry, isVoiceBusy, isVoiceError, showsRecorder, type Voice, type VoicePhase } from './voice-input.ts'
 import { VOICE_SHORTCUT_LABEL } from './voice-shortcut.ts'
 import { VoiceWaveform } from './voice-waveform.tsx'
@@ -40,8 +40,8 @@ function failureMessage({ voice }: { voice: Voice }) {
     return microphoneBlocked()
   }
 
-  if (voice.phase === 'unavailable' && voice.offer?.server?.error) {
-    return voice.offer.server.error
+  if (voice.phase === 'unavailable' && voice.offer?.error) {
+    return voice.offer.error
   }
 
   return FAILURES[voice.phase]
@@ -69,14 +69,11 @@ const byteSize = ({ bytes }: { bytes: number }) =>
   bytes >= 1_000_000_000 ? `${(bytes / 1_000_000_000).toFixed(2)} GB` : `${(bytes / 1_000_000).toFixed(1)} MB`
 
 function offerText({ offer }: { offer: VoiceStatus | null }) {
-  const program = offer?.server && !offer.server.installed
-    ? `the voice program (${byteSize({ bytes: offer.server.bytes })}${offer.server.license ? `, ${offer.server.license}` : ''}) and `
-    : ''
   const model = offer
     ? `up to ${byteSize({ bytes: offer.model.bytes })} for the model, ${offer.model.name}${offer.model.license ? ` (${offer.model.license})` : ''}, reused when already present`
     : 'a speech model'
 
-  return `Voice input needs a one-time download: ${program}${model}. It runs on your server.`
+  return `Voice input needs a one-time download: ${model}. It runs on your server.`
 }
 
 function ModelOffer({

@@ -1,6 +1,6 @@
-// Runs for: apps/server/cli/version-name.ts, apps/server/cli/version.ts, apps/server/cli/voice-inputs.ts, apps/server/programs, apps/server/upgrade, apps/server/voice, apps/voice-server, apps/web/src/voice, scripts/build, scripts/vitals, scripts/voice-server
+// Runs for: apps/server/cli/version-name.ts, apps/server/cli/version.ts, apps/server/programs, apps/server/upgrade, apps/server/voice, apps/voice-server, apps/web/src/voice, scripts/build
 import { spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { expect, test } from 'vitest'
 import { git } from '../setup/upgrade.ts'
@@ -9,7 +9,7 @@ import { RUNTIME_LAYOUT } from '#upgrade/artifacts.ts'
 const BUILD_TIMEOUT_MS = 30_000
 
 test(
-  'the build entry bundles the native executable, permits source builds, refuses an incomplete release, and ends with what matters while the bundler writes to a log',
+  'the build entry permits source builds without the voice server, refuses an incomplete release, and ends with what matters while the bundler writes to a log',
   () => {
     const root = join(
       process.env.TMPDIR!,
@@ -28,8 +28,6 @@ test(
     for (const folder of [
       'scripts/build',
       'scripts/hook',
-      'scripts/vitals',
-      'scripts/voice-server',
     ]) {
       cpSync(
         join(
@@ -49,7 +47,6 @@ test(
       'apps/server/changelog/notes.ts',
       'apps/server/cli/version.ts',
       'apps/server/cli/version-name.ts',
-      'apps/server/cli/voice-inputs.ts',
       'apps/server/app/run-process.ts',
       'apps/server/diagnostics/diagnostics.ts',
       'apps/server/diagnostics/log-line.ts',
@@ -192,31 +189,6 @@ test(
       'export default { root: import.meta.dirname }\n',
     )
 
-    for (const path of [
-      'apps/voice-server/src',
-      'apps/voice-server/Cargo.toml',
-      'apps/voice-server/Cargo.lock',
-      'apps/server/voice/protocol.ts',
-      '.github/workflows/voice-programs.yml',
-    ]) {
-      const destination = join(
-        root,
-        path,
-      )
-      mkdirSync(
-        dirname(destination),
-        { recursive: true },
-      )
-      cpSync(
-        join(
-          repository,
-          path,
-        ),
-        destination,
-        { recursive: true },
-      )
-    }
-
     git({
       cwd: root,
       args: [
@@ -242,10 +214,6 @@ test(
         'Build fixture',
       ],
     })
-    const target = join(
-      root,
-      'native-target',
-    )
     const build = ({ required }: { required: boolean }) => spawnSync(
       process.execPath,
       [
@@ -260,8 +228,6 @@ test(
             repository,
             'node_modules/.bin',
           )}:${process.env.PATH}`,
-          CARGO_TARGET_DIR: target,
-          CARGO_BUILD_TARGET: '',
           OTHRYS_REQUIRE_VOICE: required ? '1' : '',
         },
         encoding: 'utf8',
@@ -294,7 +260,6 @@ test(
       'utf8',
     ))
     expect(version.commit).toMatch(/^[a-f0-9]{40}$/)
-    expect(version.voiceProgram).toMatch(/^[a-f0-9]{64}$/)
     expect(existsSync(join(
       root,
       'dist/ui/index.html',
@@ -303,20 +268,22 @@ test(
       root,
       'dist/voice-server',
     ))).toBe(false)
-    const name = process.platform === 'win32' ? 'othrys-voice-server.exe' : 'othrys-voice-server'
-    const release = join(
-      target,
-      'release',
+    const incomplete = build({ required: true })
+    expect(incomplete.status).toBe(1)
+    expect(incomplete.stderr).toContain('This build has no voice server')
+
+    const system = `${process.platform}-${process.arch}/othrys-voice-server`
+    const built = join(
+      root,
+      'apps/voice-server/built',
+      system,
     )
     mkdirSync(
-      release,
+      dirname(built),
       { recursive: true },
     )
     writeFileSync(
-      join(
-        release,
-        name,
-      ),
+      built,
       'fixture-native-program',
     )
     const bundled = build({ required: true })
@@ -327,24 +294,8 @@ test(
     const destination = join(
       root,
       'dist/voice-server',
-      name,
+      system,
     )
-    expect(readFileSync(
-      destination,
-      'utf8',
-    )).toBe('fixture-native-program')
-
-    if (process.platform !== 'win32') {
-      expect(statSync(destination).mode & 0o111).toBe(0o111)
-    }
-
-    rmSync(join(
-      release,
-      name,
-    ))
-    const incomplete = build({ required: true })
-    expect(incomplete.status).toBe(1)
-    expect(incomplete.stderr).toContain('Build the voice server with pnpm voice:build')
 
     writeFileSync(
       join(

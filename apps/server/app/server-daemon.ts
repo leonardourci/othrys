@@ -2,7 +2,6 @@ import { listenWhileStarting } from '#connection/startup/http.ts'
 import { pageDocument } from '#accounts/page-dispatch.ts'
 import { forgetReadings, onAccountsChanged, pageAccounts } from '#accounts/usage.service.ts'
 import { checkAccountsAtWork, tellAccountsRunningOut } from '#accounts/running-out.ts'
-import type { VoiceProgramOptions } from '#voice/program.ts'
 import { runningVoice } from '#voice/cli.ts'
 import { checkHeat, hotMachines, onHeatChange, readChartsAhead, tellRunsOfBefore, updateProgram } from '#machines/machines.service.ts'
 import { isInstallPath, serveInstall } from '#machines/serve-install.ts'
@@ -132,7 +131,6 @@ export async function startServer({
   }
   probeTimeout?: number
   taskFilesRecheckMs?: number
-  voice?: VoiceProgramOptions
   build?: string
 } & TitanMountOptions): Promise<RunningServer> {
   const starting = performance.now()
@@ -407,7 +405,7 @@ export async function startServer({
     })
   }
 
-  const voice = createVoiceService(options.voice)
+  const voice = createVoiceService()
   runningVoice.service = voice
   const releaseRestarts = holdRestarts({ busy: voice.dictations.active })
   let runnerHub: RunnerHub | undefined

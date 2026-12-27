@@ -25,7 +25,7 @@ A first-class integration is a program that is useful without Othrys, and that O
 
 ## In Othrys
 
-- [ ] **Installs it** after a click, or with a command, never by itself. A small program comes along in the Othrys build, as `othrys-vitals` and the hook program do: nothing to wait for after an upgrade, and always the version that fits. A large one, such as the voice server, is a download: the click names the size, and Othrys checks the size and the SHA-256 before the first start.
+- [ ] **Installs it** after a click, or with a command, never by itself. The program comes along in the Othrys build, as `othrys-vitals`, the voice server and the hook program do: nothing to wait for after an upgrade, and always the version that fits. What is too large for a build, such as the voice server's 2.35 GB speech model, is a download: the click names the size, and the program checks the size and the SHA-256 before the first use.
 - [ ] **Runs a copy** outside the Othrys build folder, since old builds are removed.
 - [ ] **Starts it** so that a restart of Othrys does not end it, and finds the one that is already running.
 - [ ] **Updates it** after an upgrade, without asking again.

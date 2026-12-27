@@ -1,85 +1,33 @@
+import type { VoiceStatus } from '#voice/model.ts'
 import { TranscriptionError } from './transcription-error.ts'
-
-type VoicePhaseOnServer = 'loading' | 'ready' | 'missing' | 'unloaded'
-
-export type VoiceModel = {
-  id: string
-  name: string
-  filename: string
-  bytes: number
-  installed: boolean
-  checked?: boolean
-  license?: string
-}
-
-export type VoiceServer = {
-  installed: boolean
-  available: boolean
-  phase: string
-  bytes: number
-  downloadedBytes: number
-  updating?: boolean
-  version?: string
-  license?: string
-  error?: string
-}
-
-export type VoiceStatus = {
-  phase: VoicePhaseOnServer | 'downloading' | 'verifying' | 'error'
-  server?: VoiceServer
-  model: VoiceModel
-  models: VoiceModel[]
-  downloadedBytes: number
-  totalBytes: number
-  error?: string
-}
-
-export const isUsable = ({ status }: { status: VoiceStatus }) =>
-  status.model.installed && (status.server?.installed ?? true)
-
-export function downloadProgress({
-  status,
-  withProgram,
-}: {
-  status: VoiceStatus
-  withProgram: boolean
-}) {
-  if (status.server?.updating) {
-    return {
-      downloaded: status.server.downloadedBytes,
-      total: status.server.bytes,
-    }
-  }
-
-  const program = withProgram ? status.server : undefined
-  let programBytes = 0
-
-  if (program) {
-    programBytes = program.installed ? program.bytes : program.downloadedBytes
-  }
-
-  return {
-    downloaded: programBytes + status.downloadedBytes,
-    total: (program?.bytes ?? 0) + status.totalBytes,
-  }
-}
 
 export type Warm = {
   status: VoiceStatus
-  phase: VoicePhaseOnServer
+  phase: 'loading' | 'ready' | 'missing' | 'unloaded'
 }
 
+type Cancellable = { signal?: AbortSignal }
+
 const token = () => document.querySelector<HTMLMetaElement>('meta[name=othrys-token]')?.content ?? ''
+
+function failureOf({ status }: { status: number }) {
+  if (status === 409) {
+    return 'model-missing'
+  }
+
+  return status >= 500 ? 'unavailable' : 'failed'
+}
 
 async function call({
   path,
   method = 'POST',
   body,
+  signal,
 }: {
   path: string
   method?: string
   body?: BodyInit | object
-}) {
+} & Cancellable) {
   const multipart = body instanceof FormData
   let response: Response
 
@@ -88,6 +36,7 @@ async function call({
       `/api/voice/${path}`,
       {
         method,
+        signal,
         headers: {
           authorization: `Bearer ${token()}`,
           ...body && !multipart ? { 'content-type': 'application/json' } : {},
@@ -98,18 +47,20 @@ async function call({
   } catch {
     throw new TranscriptionError({
       failure: 'unavailable',
-      message: 'The audio service could not be reached.',
+      message: 'The voice server is unavailable.',
     })
   }
+
+  const answer = await response.json().catch(() => ({}))
 
   if (!response.ok) {
     throw new TranscriptionError({
-      failure: response.status === 409 ? 'model-missing' : response.status >= 500 ? 'unavailable' : 'failed',
-      message: `Voice request failed (${response.status}).`,
+      failure: failureOf({ status: response.status }),
+      message: answer.error ?? 'The voice server is unavailable.',
     })
   }
 
-  return response.json()
+  return answer
 }
 
 export const warmService = ({ lease }: { lease: string }): Promise<Warm> => call({
@@ -132,14 +83,21 @@ export const releaseLease = ({
   },
 })
 
-export const readStatus = (): Promise<VoiceStatus> => call({
+export const readStatus = ({ signal }: Cancellable = {}): Promise<VoiceStatus> => call({
   path: 'status',
   method: 'GET',
+  signal,
 })
 
-export const startDownload = () => call({
+export const startDownload = ({ signal }: Cancellable = {}): Promise<VoiceStatus> => call({
   path: 'download',
-  body: {},
+  signal,
+})
+
+export const deleteModel = ({ signal }: Cancellable = {}): Promise<VoiceStatus> => call({
+  path: 'model',
+  method: 'DELETE',
+  signal,
 })
 
 function audioContainer({ audio }: { audio: Blob }) {

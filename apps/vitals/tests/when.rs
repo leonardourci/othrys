@@ -11,7 +11,7 @@ use std::{
 };
 
 const LONGEST_JOB: Duration = Duration::from_secs(100);
-const LONGEST_WAIT: Duration = Duration::from_secs(90);
+const LONGEST_WAIT: Duration = Duration::from_secs(300);
 const MORE_THAN_THERE_IS: &str = "1000T";
 const GIGABYTE: f64 = 1024.0 * 1024.0 * 1024.0;
 

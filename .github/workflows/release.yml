@@ -103,16 +103,6 @@ jobs:
           node-version: 24
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Build voice server
-        run: pnpm voice:build
-      - name: Package native voice asset
-        run: node --conditions=source scripts/voice-server/assets.ts package voice-assets "$(node -p 'require("./package.json").version')" apps/voice-server/target/release/othrys-voice-server
-      - uses: actions/upload-artifact@v4
-        with:
-          name: voice-${{ runner.os }}-${{ matrix.architecture }}
-          path: voice-assets/*
-          if-no-files-found: error
       - uses: actions/download-artifact@v4
         with:
           name: hook-program
@@ -121,6 +111,12 @@ jobs:
         with:
           name: othrys-vitals
           path: apps/vitals/built
+      - uses: actions/download-artifact@v4
+        with:
+          name: othrys-voice-server
+          path: apps/voice-server/built
+      - name: Keep the voice server of this system
+        run: find apps/voice-server/built -mindepth 1 -maxdepth 1 ! -name 'darwin-${{ matrix.architecture }}' -exec rm -r {} +
       - name: Build release app
         env:
           OTHRYS_REQUIRE_HOOKS: '1'
@@ -170,20 +166,8 @@ jobs:
         with:
           node-version: 24
       - run: corepack enable
-      - run: sudo apt-get update && sudo apt-get install -y file desktop-file-utils squashfs-tools cmake ninja-build
+      - run: sudo apt-get update && sudo apt-get install -y file desktop-file-utils squashfs-tools
       - run: pnpm install --frozen-lockfile
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Set portable voice build options
-        run: cat scripts/voice-server/portable.env >> "$GITHUB_ENV"
-      - name: Build voice server
-        run: pnpm voice:build
-      - name: Package native voice asset
-        run: node --conditions=source scripts/voice-server/assets.ts package voice-assets "$(node -p 'require("./package.json").version')" apps/voice-server/target/release/othrys-voice-server
-      - uses: actions/upload-artifact@v4
-        with:
-          name: voice-${{ runner.os }}-${{ matrix.architecture }}
-          path: voice-assets/*
-          if-no-files-found: error
       - uses: actions/download-artifact@v4
         with:
           name: hook-program
@@ -192,6 +176,12 @@ jobs:
         with:
           name: othrys-vitals
           path: apps/vitals/built
+      - uses: actions/download-artifact@v4
+        with:
+          name: othrys-voice-server
+          path: apps/voice-server/built
+      - name: Keep the voice server of this system
+        run: find apps/voice-server/built -mindepth 1 -maxdepth 1 ! -name 'linux-${{ matrix.architecture }}' -exec rm -r {} +
       - name: Build release app
         env:
           OTHRYS_REQUIRE_HOOKS: '1'
@@ -208,40 +198,9 @@ jobs:
           path: apps/desktop/build/Othrys-linux-${{ matrix.architecture }}.AppImage
           if-no-files-found: error
 
-  voice-windows:
-    name: Windows x64 voice server
-    needs: check
-    permissions:
-      contents: read
-    runs-on: windows-2025
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Set portable voice build options
-        shell: bash
-        run: cat scripts/voice-server/portable.env scripts/voice-server/windows.env >> "$GITHUB_ENV"
-      - name: Build voice server
-        run: node scripts/voice-server/build.ts
-      - name: Check native HTTP API
-        run: cargo test --locked --manifest-path apps/voice-server/Cargo.toml --test http
-      - name: Package native voice asset
-        shell: bash
-        run: node --conditions=source scripts/voice-server/assets.ts package voice-assets "$(node -p 'require("./package.json").version')" apps/voice-server/target/release/othrys-voice-server.exe
-      - uses: actions/upload-artifact@v4
-        with:
-          name: voice-Windows-x64
-          path: voice-assets/*
-          if-no-files-found: error
-
   release:
     name: Publish the release
-    needs: [mac, linux, server, voice-windows]
+    needs: [mac, linux, server]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -257,6 +216,20 @@ jobs:
           path: release-assets
           merge-multiple: true
       - run: find release-assets -mindepth 1 -maxdepth 1 -type d -exec rm -r {} +
+      - uses: actions/download-artifact@v4
+        with:
+          name: othrys-voice-server
+          path: voice-servers
+      - name: Add the voice server for people who use it without Othrys
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          name="release-assets/othrys-voice-server-${TAG#v}"
+          for system in arm64 x64; do
+            cp "voice-servers/darwin-$system/othrys-voice-server" "$name-macos-$system"
+            cp "voice-servers/linux-$system/othrys-voice-server" "$name-linux-$system"
+          done
+          cp voice-servers/win32-x64/othrys-voice-server.exe "$name-windows-x64.exe"
 
       - name: Publish
         shell: bash
@@ -286,5 +259,4 @@ jobs:
           } > "$RUNNER_TEMP/notes.md"
 
           node scripts/desktop/prepare-release.ts release-assets "$version" "$downloads"
-          node --conditions=source scripts/voice-server/assets.ts manifest release-assets "$version"
           gh release create "$TAG" release-assets/* --verify-tag --latest --title "$title" --notes-file "$RUNNER_TEMP/notes.md"

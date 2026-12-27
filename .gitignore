@@ -22,6 +22,7 @@ apps/desktop/build/
 .agents/worktrees/
 
 apps/voice-server/target/
+apps/voice-server/built/
 apps/hook/target/
 apps/vitals/target/
 apps/vitals/built/
