@@ -3,8 +3,10 @@
 import { chmodSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeAll, expect, onTestFinished, test } from 'vitest'
+import { followUpSteering } from '#messages/inbox-follow-up.ts'
 import { taskLeasePresent } from '#routine-helper/leases.ts'
 import { loadTitan } from '#store/store.ts'
+import { taskStateLines } from '#titan/digest.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { startSignal } from '#workers/running-starts.ts'
 import { until, type Othrys, type Titan } from '../setup/othrys.ts'
@@ -70,11 +72,16 @@ const holdOpening = ({
     opening,
     release,
   } = holdOpenings()
+  let first: number | undefined
 
   return {
     release,
-    entered: () => opening() !== undefined,
-    ended: async () => !await alive({ pid: opening()! }),
+    entered: () => {
+      first ??= opening()
+
+      return first !== undefined
+    },
+    ended: async () => !await alive({ pid: first! }),
   }
 }
 
@@ -173,6 +180,132 @@ const finished = ({
     id,
   }).sessionActivity === 'finished',
 })
+
+const closed = ({
+  titan,
+  runner,
+  id,
+  first,
+}: {
+  titan: Titan
+  runner: Runner
+  id: string
+  first: string
+}) => until({
+  what: 'the idle worker to close',
+  check: async () => runner === 'on' ? !await alive({ pid: heardWith({ text: first })[0]!.pid })
+    : othrys.codex.sessions.find(session => session.id === card({
+      titan,
+      id,
+    }).agent?.sessionId)?.closed,
+})
+
+const heardByWorker = ({
+  titan,
+  id,
+}: {
+  titan: Titan
+  id: string
+}) => {
+  const session = card({
+    titan,
+    id,
+  }).agent?.sessionId
+
+  return [
+    ...heardWith({ text: '' }).filter(({ thread }) => thread === session)
+      .map(({ input }) => input),
+    ...[
+      ...othrys.codex.sessions,
+      ...othrys.claude.sessions,
+    ].filter(({ id }) => id === session).flatMap(({ received }) => received),
+  ]
+}
+
+const instruct = async ({
+  titan,
+  id,
+  text,
+}: {
+  titan: Titan
+  id: string
+  text: string
+}) => (await titan.owner({
+  args: [
+    'send',
+    '--task',
+    id,
+    '--text',
+    text,
+    '--actor',
+    'titan',
+  ],
+})).reply.reply as string
+
+const stateFile = ({
+  titan,
+  id,
+}: {
+  titan: Titan
+  id: string
+}) => taskStateLines({
+  state: loadTitan({ titanId: titan.id }).state,
+  card: card({
+    titan,
+    id,
+  }),
+}).join('\n')
+
+const receiptOf = async ({
+  titan,
+  id,
+  text,
+}: {
+  titan: Titan
+  id: string
+  text: string
+}) => (await titan.owner({
+  args: [
+    'task',
+    'chat',
+    id,
+  ],
+})).thread.entries.find((entry: { text: string }) => entry.text === text) as {
+  receipt: string
+  waiting?: string
+}
+
+const expectWaiting = async ({
+  titan,
+  id,
+  text,
+  reply,
+}: {
+  titan: Titan
+  id: string
+  text: string
+  reply: string
+}) => {
+  await until({
+    what: 'the message to read as waiting',
+    check: () => card({
+      titan,
+      id,
+    }).replies?.some(sent => sent.id === reply && sent.state === 'queued'),
+  })
+  expect(await receiptOf({
+    titan,
+    id,
+    text,
+  })).toMatchObject({
+    receipt: 'queued',
+    waiting: 'The worker is stopped and hears this with its next message',
+  })
+  expect(stateFile({
+    titan,
+    id,
+  })).toContain(`not heard by the worker yet: ${reply} from titan, "${text}"`)
+}
 
 const hears = ({ text }: { text: string }) => until({
   what: `an agent to hear "${text}"`,
@@ -507,10 +640,11 @@ test.each(RUNNERS)(
       id,
       text,
     })
-    await until({
-      what: 'the idle worker to close',
-      check: async () => runner === 'on' ? !await alive({ pid: heardWith({ text: first })[0]!.pid })
-        : othrys.codex.sessions.find(session => session.id === agent!.sessionId)?.closed,
+    await closed({
+      titan,
+      runner,
+      id,
+      first,
     })
     await stopWhileOpening({
       titan,
@@ -539,6 +673,209 @@ test.each(RUNNERS)(
       titan,
       id,
     }).agent?.sessionId).toBe(agent!.sessionId)
+  },
+)
+
+test.each([
+  {
+    runner: 'off',
+    next: 'a message of the owner',
+  },
+  {
+    runner: 'on',
+    next: 'a message of the owner',
+  },
+  {
+    runner: 'on',
+    next: 'a message of Titan',
+  },
+  {
+    runner: 'off',
+    next: 'a Start',
+  },
+] as const)(
+  'a message of Titan that Stop kept from the worker waits, also over a pause and a restart, starts nothing, and is heard once before $next (runner $runner)',
+  async ({
+    runner,
+    next,
+  }) => {
+    await use({ runner })
+    const titan = await othrys.titan()
+    const id = await createTask({
+      titan,
+      key: `instructed-${runner}-${next.split(' ').at(-1)!.toLowerCase()}`,
+    })
+    const first = `Finish at once in ${titan.id}`
+    await say({
+      titan,
+      id,
+      text: first,
+    })
+    await finished({
+      titan,
+      id,
+    })
+    await closed({
+      titan,
+      runner,
+      id,
+      first,
+    })
+    const before = heardByWorker({
+      titan,
+      id,
+    })
+    const text = `An instruction in ${titan.id}`
+    const waiting = {
+      titan,
+      id,
+      text,
+      reply: await stopWhileOpening({
+        titan,
+        runner,
+        id,
+        begin: () => instruct({
+          titan,
+          id,
+          text,
+        }),
+      }),
+    }
+    await expectWaiting(waiting)
+    await followUpSteering({
+      titanId: titan.id,
+      now: Date.parse('2099-01-01T00:00:00.000Z'),
+    })
+    await titan.owner({ args: ['pause'] })
+    await titan.owner({ args: ['resume'] })
+    await othrys.restart({ restored: { id: titan.id } })
+    await expectWaiting(waiting)
+    expect(card({
+      titan,
+      id,
+    }).sessionActivity).toBe('interrupted')
+    expect(heardByWorker({
+      titan,
+      id,
+    })).toEqual(before)
+    expect(loadTitan({ titanId: titan.id }).state.contextNotes
+      ?.filter(note => note.wake?.kind === 'instruction unread') ?? []).toEqual([])
+
+    const then = `Go on in ${titan.id}`
+    const goOn = {
+      'a message of the owner': () => say({
+        titan,
+        id,
+        text: then,
+      }),
+      'a message of Titan': () => instruct({
+        titan,
+        id,
+        text: then,
+      }),
+      'a Start': () => titan.owner({
+        args: [
+          'task',
+          'start',
+          id,
+          '--prompt',
+          then,
+        ],
+      }),
+    }
+    await goOn[next]()
+    await hears({ text: then })
+    await finished({
+      titan,
+      id,
+    })
+    const words = heardByWorker({
+      titan,
+      id,
+    }).slice(before.length)
+      .join('\n')
+    expect(words.split(text)).toHaveLength(2)
+    expect(words.split(then)).toHaveLength(2)
+    expect(words.indexOf(text)).toBeLessThan(words.indexOf(then))
+    await until({
+      what: 'the message to read as delivered',
+      check: async () => (await receiptOf(waiting)).receipt === 'delivered',
+    })
+    expect(stateFile({
+      titan,
+      id,
+    })).not.toContain('not heard by the worker yet')
+  },
+)
+
+test(
+  'a message of Titan that a working agent had not taken when Stop came waits, and is heard once before the next message',
+  async () => {
+    await use({ runner: 'off' })
+    const titan = await othrys.titan()
+    const id = await createTask({
+      titan,
+      key: 'mid-turn',
+    })
+    othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('<othrys-worker'),
+      partial: 'Working',
+      hold: true,
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        id,
+        '--harness',
+        'claude',
+      ],
+    })
+    const heardSoFar = () => heardByWorker({
+      titan,
+      id,
+    })
+    await until({
+      what: 'the worker to start its turn',
+      check: () => heardSoFar().length === 1,
+    })
+    const text = `An instruction in ${titan.id}`
+    const reply = await instruct({
+      titan,
+      id,
+      text,
+    })
+    await stop({
+      titan,
+      id,
+    })
+    await expectWaiting({
+      titan,
+      id,
+      text,
+      reply,
+    })
+    const then = `Go on in ${titan.id}`
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        id,
+        '--text',
+        then,
+        '--harness',
+        'claude',
+      ],
+    })
+    await until({
+      what: 'the worker to hear both',
+      check: () => heardSoFar().join('\n')
+        .includes(then),
+    })
+    const words = heardSoFar().join('\n')
+    expect(words.split(text)).toHaveLength(2)
+    expect(words.indexOf(text)).toBeLessThan(words.indexOf(then))
   },
 )
 

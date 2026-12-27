@@ -389,6 +389,11 @@ export function createHostedDelivery({
     entry.sentAt = Date.now()
 
     if (direct || card.id === TITAN_CARD) {
+      // KEEP: What already waits for the worker is older than this message, so it goes in first.
+      const older = inputId ? ringSteering({
+        card,
+        entry,
+      }) : undefined
       sessionCommand({
         entry,
         command: {
@@ -400,6 +405,8 @@ export function createHostedDelivery({
           },
         },
       })
+
+      await older
 
       // Its reply stays queued until the provider confirms the agent got it.
       if (inputId && card.id !== TITAN_CARD) {
