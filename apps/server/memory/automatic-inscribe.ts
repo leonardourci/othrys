@@ -25,6 +25,7 @@ import { operationEvent } from '#titan/operations.ts'
 import { QUIET_REPLY } from '#titan/titan.ts'
 import type { Host, Live } from '#workers/hosting/host-types.ts'
 import { sessionId } from '#workers/session-attachments.ts'
+import { sessionCommand } from '#workers/session-seam.ts'
 import { AUTOMATIC_INSCRIBE_PREFIX, automaticCompactionPass, automaticInscribeInput } from './names.ts'
 
 const AUTOMATIC_INSCRIBE_FRACTION = 0.85
@@ -158,6 +159,7 @@ export function createAutomaticInscribe({
   const path = checkpointPath({ titanId })
   let checkpoint = readCheckpoint({ titanId })
   let running = false
+  let recheck = false
   let deadline: ReturnType<typeof setTimeout> | undefined
 
   const save = () => replaceFile({
@@ -322,7 +324,13 @@ export function createAutomaticInscribe({
   }
 
   const reconcile = async () => {
-    if (running || closing() || titanHidden({ titanId })) {
+    if (running) {
+      recheck = true
+
+      return
+    }
+
+    if (closing() || titanHidden({ titanId })) {
       return
     }
 
@@ -342,8 +350,9 @@ export function createAutomaticInscribe({
 
       if (!entry) {
         const filling = checkpoint?.session === session ? checkpoint.filling : undefined
+        const cutTurnStillOpen = titanWorking({ state })
 
-        if (!filling || filling.phase === 'done' || !mayAskTitan({ state })
+        if (!filling || filling.phase === 'done' || cutTurnStillOpen || !mayAskTitan({ state })
           || !mayRun({
             state,
             card,
@@ -352,8 +361,20 @@ export function createAutomaticInscribe({
           return
         }
 
-        const compacted = filling.observedCompaction ?? `manual:${filling.compact}`
-        const operation = card.compaction?.operations.find(operation => operation.id === compacted)
+        await failPass({
+          filling,
+          error: 'The native session ended before the automatic pass completed',
+        })
+        filling.phase = 'compact'
+        save()
+        state = loadTitan({ titanId }).state
+        const parent = automaticInscribeParent({
+          state,
+          id: filling.id,
+        })
+        const compacted = filling.observedCompaction ?? parent ?? `manual:${filling.compact}`
+        const currentOperations = state.cards[TITAN_CARD]?.compaction?.operations ?? []
+        const operation = currentOperations.find(operation => operation.id === compacted)
 
         if (cutByRestart({ operation })) {
           renewCompact({ filling })
@@ -366,12 +387,6 @@ export function createAutomaticInscribe({
           return
         }
 
-        await failPass({
-          filling,
-          error: 'The native session ended before the automatic pass completed',
-        })
-        filling.phase = 'compact'
-        save()
         await requestCompact({ filling })
 
         return
@@ -535,7 +550,13 @@ export function createAutomaticInscribe({
           && item.state === 'finished')
 
         if (!finished && !protectsOwner && entry.activity === 'working') {
-          await entry.session.interrupt({ cancelQueued: false })
+          await sessionCommand({
+            entry,
+            command: {
+              kind: 'interrupt',
+              cancelQueued: false,
+            },
+          })
         }
       } else if (filling.phase === 'inscribe' && pass?.state === 'started' && asked !== undefined
         && quiet({
@@ -607,6 +628,14 @@ export function createAutomaticInscribe({
       await requestCompact({ filling })
     } finally {
       running = false
+
+      if (recheck) {
+        recheck = false
+        background({
+          name: 'automatic inscribe session change',
+          run: reconcile,
+        })
+      }
     }
   }
 
