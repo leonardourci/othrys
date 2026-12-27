@@ -246,7 +246,16 @@ test(
     ))).toEqual(['before-format-2'])
 
     await othrys.restart()
-    await othrys.restart({ whileStopped: () => makeOld({ home }) })
+    await othrys.restart({
+      whileStopped: () => {
+        makeOld({ home })
+        write({
+          home,
+          path: 'memory/owner.md',
+          text: 'changed since the copy\n',
+        })
+      },
+    })
     expect(saved()).toEqual(before)
   },
 )
