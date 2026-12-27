@@ -46,7 +46,7 @@ export function modelsCommand({
         harness,
         error: error.message,
       })
-      const advice = trouble ? `${trouble}, then reload.`
+      const advice = trouble ? `${trouble.advice}, then reload.`
         : `The models of ${PROVIDERS[harness].name} could not be read. Reload to try again.`
       fail({
         error: error instanceof TitanError ? error.message : advice,

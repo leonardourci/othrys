@@ -5,10 +5,15 @@ import { count, object, taskContext, textContent } from './transcript-usage.ts'
 import { contentParts } from './conversation.ts'
 import type { ConversationBlock, ConversationReader } from './conversation.ts'
 
-export const piError = ({ error }: { error: string }) =>
-  /OAuth refresh failed for openai:/.test(error) && error.includes('invalid_grant')
-    ? "Pi's OpenAI login expired. Sign in again with `pi auth login openai` using this account's Pi config folder, or choose a working model to continue."
+const REFUSED_LOGIN = /OAuth refresh failed for ([\w-]+):.*invalid_grant/s
+
+export function piError({ error }: { error: string }): string {
+  const provider = REFUSED_LOGIN.exec(error)?.[1]
+
+  return provider
+    ? `Pi's login to ${provider} expired. Sign in again with \`pi auth login ${provider}\` using this account's Pi config folder, or choose a working model to continue.`
     : error
+}
 
 export const piMessageId = ({ message }: { message: Record<string, unknown> }) =>
   `pi-message:${createHash('sha256').update(JSON.stringify(message))
