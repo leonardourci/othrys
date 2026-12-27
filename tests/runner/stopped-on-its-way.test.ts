@@ -1,6 +1,8 @@
 // Runs for: apps/server/app, apps/server/messages, apps/server/runner, apps/server/titan, apps/server/workers
 // Holds: a message Othrys confirmed reaches Titan and a worker once and in order, whether Othrys stops before, during or after its hand-over, with and without the runner, in the same version and in a new one.
+import { once } from 'node:events'
 import { appendFileSync } from 'node:fs'
+import { connect, createServer, type AddressInfo } from 'node:net'
 import { afterEach, beforeAll, expect, onTestFinished, test } from 'vitest'
 import { decideReply } from '#messages/reply-rules.ts'
 import { applyDecision } from '#store/decision.ts'
@@ -11,7 +13,7 @@ import { titanEvent } from '#titan/titan.ts'
 import { decideSessionFacts } from '#workers/session-facts.ts'
 import { sessionId } from '#workers/session-attachments.ts'
 import { until, type Othrys, type Titan } from '../setup/othrys.ts'
-import { forgetHeard, heard as heardInRunner, holdOpenings, startWithRunnerAgents } from '../setup/runner-agents.ts'
+import { forgetHeard, heard as heardInRunner, holdOpenings, holdRunnerStart, startWithRunnerAgents } from '../setup/runner-agents.ts'
 import { editSettings } from '../setup/settings-file.ts'
 
 const TOLD_TO_GO_ON = 'restarted during your turn'
@@ -42,6 +44,19 @@ beforeAll(async () => {
 })
 
 afterEach(forgetHeard)
+
+async function freePort(): Promise<number> {
+  const server = createServer()
+  await new Promise<void>(resolve => server.listen(
+    0,
+    '127.0.0.1',
+    resolve,
+  ))
+  const { port } = server.address() as AddressInfo
+  await new Promise(resolve => server.close(resolve))
+
+  return port
+}
 
 const startIn = async ({ runner }: { runner: boolean }) => {
   editSettings({
@@ -384,6 +399,75 @@ test.each(MODES.filter(({
       titan,
       id: worker,
     })
+    expect(heard({ text: forTitan })).toHaveLength(1)
+    expect(heard({ text: forWorker })).toHaveLength(1)
+  },
+)
+
+test(
+  'messages whose runner is still starting when Othrys stops reach Titan and a worker once',
+  async () => {
+    await startIn({ runner: true })
+    const {
+      titan,
+      worker,
+    } = await restingAgents()
+    const runnerPort = await freePort()
+    const setRunnerPort = ({ port }: { port: number }) => editSettings({
+      change: ({ document }) => {
+        document.global.runnerPort = port
+      },
+    })
+    onTestFinished(() => setRunnerPort({ port: 0 }))
+    await othrys.restart({
+      runnerVersion: 'two',
+      restored: { id: titan.id },
+      whileStopped: () => setRunnerPort({ port: runnerPort }),
+    })
+    // KEEP: Othrys leaves its runner first and closes the Titans last. Hanging up on another computer's runner takes long enough in between for the cut start to be known.
+    const otherRunner = connect({
+      port: runnerPort,
+      host: '127.0.0.1',
+      allowHalfOpen: true,
+    })
+    onTestFinished(() => {
+      otherRunner.destroy()
+    })
+    await once(
+      otherRunner,
+      'connect',
+    )
+    const release = holdRunnerStart()
+    onTestFinished(release)
+    const forTitan = `Titan, while the runner starts ${titan.id}`
+    const forWorker = `Worker, while the runner starts ${titan.id}`
+    await Promise.all([
+      tellTitan({
+        titan,
+        text: forTitan,
+      }),
+      tellWorker({
+        titan,
+        text: forWorker,
+      }),
+    ])
+    await until({
+      what: 'Titan and the worker to open their agents',
+      check: () => [
+        TITAN_CARD,
+        worker,
+      ].every(id => card({
+        titan,
+        id,
+      }).sessionActivity === 'working'),
+    })
+    await othrys.restart({
+      runnerVersion: 'two',
+      restored: { id: titan.id },
+      whileStopped: release,
+    })
+    await reaches({ text: forTitan })
+    await reaches({ text: forWorker })
     expect(heard({ text: forTitan })).toHaveLength(1)
     expect(heard({ text: forWorker })).toHaveLength(1)
   },
