@@ -61,12 +61,20 @@ export function useTitanDispatch({ command }: { command: Command }) {
   const listed = dispatch?.effective
   let effective = listed
 
-  if (listed && saved && saved.revision >= dispatch.revision
-    && hasNativeAccounts({ accounts: saved.document.accounts })) {
+  if (listed && saved && saved.revision >= dispatch.revision) {
+    const configured = saved.document.accounts
+    const keepsFallback = !hasNativeAccounts({ accounts: configured }) && listed.fallback === true
+    const implicit = keepsFallback ? Object.fromEntries(Object.entries(listed.accounts)
+      .filter(([
+        , account,
+      ]) => account.provider !== 'agent')) : {}
     effective = {
       ...listed,
-      accounts: saved.document.accounts,
-      fallback: undefined,
+      accounts: {
+        ...implicit,
+        ...configured,
+      },
+      fallback: keepsFallback ? true : undefined,
     }
   }
 

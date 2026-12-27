@@ -48,4 +48,6 @@ export const loginClis = () => {
       },
     )
   })
+
+  return bin
 }

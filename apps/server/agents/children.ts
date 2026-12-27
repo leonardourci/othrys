@@ -174,7 +174,16 @@ export function trackChildren({
 
   return {
     async close() {
-      await Promise.resolve()
+      const settled = await Promise.allSettled(registrations)
+      closed = true
+      const failures = settled.flatMap(result => result.status === 'rejected' ? [result.reason] : [])
+
+      if (failures.length) {
+        throw new AggregateError(
+          failures,
+          'Could not finish tracking every agent process',
+        )
+      }
     },
     async stopAll() {
       for (const child of read({
