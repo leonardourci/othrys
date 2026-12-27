@@ -9,6 +9,7 @@ Nothing.
 ## Fixed
 
 - **Worker memory.** Shared rules, project and polis memory reach a worker together, including after Othrys reconnects.
+- **Read instructions.** Instructions a worker took during compaction stay read after a restart.
 
 ## Upgrade notes
 
