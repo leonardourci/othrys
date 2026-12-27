@@ -1195,6 +1195,22 @@ test(
     await titan.chat({ text: 'Continue after the failed retry' })
     await idle({ titan })
 
+    console.error(
+      'RETRY_CONTROL_STATE',
+      JSON.stringify({
+        operations: compactions({ titan }),
+        checkpoint: savedCheckpoint({ titan }),
+        passes: passes({ titan }).map(({
+          id,
+          parent,
+          state,
+        }) => ({
+          id,
+          parent,
+          state,
+        })),
+      }),
+    )
     const inputs = heard()
     const ownerIndex = inputs.findIndex(text => text.includes(waiting))
     expect(ownerIndex).toBeGreaterThan(inputs.indexOf('/compact'))
