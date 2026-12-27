@@ -6,9 +6,8 @@ import { SET_UP_SKILL } from './skill-names.ts'
 import { existsSync } from 'node:fs'
 import { findProgram } from '#app/find-program.ts'
 import { gh } from '#github/api.ts'
-import { TEMPLATE_NUDGE } from '#titan/digest.ts'
 import type { TitanProject } from '#projects/model.ts'
-import { effectiveDispatch, loginFolder, namedCandidates, onTemplate, type Account, type Harness } from '#accounts/dispatch-config.ts'
+import { effectiveDispatch, loginFolder, namedCandidates, type Account, type Harness } from '#accounts/dispatch-config.ts'
 import { accountEnvironment } from '#accounts/dispatch.ts'
 import { checkQuotaTool } from '#accounts/usage.service.ts'
 import { buildHasHookProgram, hookStatus } from './hook-program.ts'
@@ -76,15 +75,6 @@ export function setupCheck({
       missing: problem,
       by: 'titan',
       fix: `correct poleis.${polis}, or the polis of the Titan or project, in settings.json`,
-    })
-  }
-
-  if (onTemplate()) {
-    items.push({
-      name: 'config',
-      missing: TEMPLATE_NUDGE,
-      by: 'titan',
-      fix: 'configure dispatch rules in the UI',
     })
   }
 

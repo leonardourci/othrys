@@ -2,6 +2,7 @@ import { listenWhileStarting } from '#connection/startup/http.ts'
 import { pageDocument } from '#accounts/page-dispatch.ts'
 import { forgetReadings, onAccountsChanged, pageAccounts } from '#accounts/usage.service.ts'
 import { checkAccountsAtWork, tellAccountsRunningOut } from '#accounts/running-out.ts'
+import { readFirstSignIns } from '#accounts/first-agents.ts'
 import { connectRunner } from '#runner/connection.ts'
 import { runningVoice } from '#voice/cli.ts'
 import { checkHeat, hotMachines, onHeatChange, readChartsAhead, tellRunsOfBefore, updateProgram } from '#machines/machines.service.ts'
@@ -43,6 +44,7 @@ import { SETTINGS_ROUTE, allowedRequest, pageRoute, requestUrl, TITAN_PATH, WEB_
 import { MAX_SAVE_BYTES, messageLimit } from '#connection/server-protocol.ts'
 import type { UpgradeStatus } from '#upgrade/model.ts'
 import { background } from './background.ts'
+import { addShellPath } from './shell-path.ts'
 import { createTitan, listTitans, nameUnnamedTitans } from '#connection/server-titans.ts'
 import { BACKGROUND_STOP_MS, waitForWork } from '#workers/stop-wait.ts'
 import { bearer, reply, serveStatic, buildId, parseMessage } from '#connection/server-http.ts'
@@ -1834,6 +1836,16 @@ export async function startServer({
       UPGRADE_CHECK_MS,
     ).unref()
 
+    const isService = process.env.OTHRYS_SERVICE_ROLE === 'application'
+      || process.env.XPC_SERVICE_NAME === serviceFile().label
+
+    if (isService) {
+      background({
+        name: 'shell path',
+        run: addShellPath,
+      })
+    }
+
     replaceFile({
       path: infoPath(),
       text: JSON.stringify({
@@ -1841,8 +1853,7 @@ export async function startServer({
         port: bound,
         url: serverUrl,
         socket: named.socket,
-        service: process.env.OTHRYS_SERVICE_ROLE === 'application'
-          || process.env.XPC_SERVICE_NAME === serviceFile().label,
+        service: isService,
         serveArgs: process.argv[2] === 'serve' ? process.argv.slice(3) : undefined,
       } satisfies ServerInfo),
     })
@@ -1860,6 +1871,11 @@ export async function startServer({
     // Other lines leave the process id out; this one says which process the lines after it come from.
     pid: process.pid,
     ms: performance.now() - starting,
+  })
+
+  background({
+    name: 'first sign-ins',
+    run: readFirstSignIns,
   })
 
   const startOver = Promise.withResolvers<void>()

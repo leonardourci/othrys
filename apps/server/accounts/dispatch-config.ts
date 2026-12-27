@@ -11,6 +11,7 @@ import type { Meta } from '#cli/command-meta.ts'
 import { withRegistryLock } from '#store/storage.ts'
 import { agentAccounts, readSettingsFile, settingsPath, updateSettingsFile } from '#settings/file.ts'
 import { hasNativeAccounts } from './account-choice.ts'
+import { agentsHere } from './agents-here.ts'
 import { candidateIssues, checkDispatch, fallbackAccount, HARNESSES, type DispatchDocument } from './dispatch-check.ts'
 import type { LevelName } from './levels.ts'
 
@@ -203,9 +204,35 @@ function checked({ document }: { document: unknown }): DispatchDocument {
   return document as DispatchDocument
 }
 
+// Until the owner saves a choice, the agents of this computer are the choice.
+function documentOfThisComputer(): DispatchDocument {
+  const template = templateDocument()
+  const here = agentsHere()
+  const isHere = ({ harness }: Candidate) => here.includes(harness)
+
+  return {
+    ...template,
+    default: template.default?.filter(isHere),
+    rules: Object.fromEntries(Object.entries(template.rules ?? {}).map(([
+      name,
+      rule,
+    ]) => [
+      name,
+      {
+        ...rule,
+        candidates: rule.candidates.filter(isHere),
+      },
+    ])),
+    accounts: Object.fromEntries(Object.entries(template.accounts)
+      .filter(([
+        , { provider },
+      ]) => here.includes(provider))),
+  }
+}
+
 // The saved document with any errors it holds, so a patch can still repair it; readers take effectiveDispatch.
 export function lockedDocument(): DispatchDocument {
-  const document = committedDocument() ?? templateDocument()
+  const document = committedDocument() ?? documentOfThisComputer()
   document.accounts = {
     ...document.accounts,
     ...agentAccounts({ document: readSettingsFile().document }),
