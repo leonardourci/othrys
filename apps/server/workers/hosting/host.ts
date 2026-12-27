@@ -311,6 +311,7 @@ export function createHost({
   })
 
   let closed = false
+  let recovered = false
   const closing = () => closed || idleRestart !== undefined || runner?.()?.left() === true
   const queuedTitan = new Set<string>()
 
@@ -928,6 +929,16 @@ export function createHost({
     controller,
     children,
     streamed,
+    titanSessionChanged: () => {
+      if (!recovered) {
+        return
+      }
+
+      background({
+        name: 'automatic inscribe session change',
+        run: automaticInscribe.reconcile,
+      })
+    },
     beginTools: ({ task }) => {
       const revision = loadTitan({ titanId }).state.cards[task]?.toolsRevision
 
@@ -2087,9 +2098,13 @@ export function createHost({
     },
 
     recover: async () => {
-      await pauseControl.holdForSettings()
-      await recover()
-      await pauseControl.followSettings()
+      try {
+        await pauseControl.holdForSettings()
+        await recover()
+        await pauseControl.followSettings()
+      } finally {
+        recovered = true
+      }
     },
 
     stopTools: async () => {
