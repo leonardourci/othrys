@@ -159,18 +159,22 @@ export function agentSettings({ agent }: { agent: Partial<AgentConfig> }): Agent
     ]))
 }
 
-const asSaved = ({ agent }: { agent: AgentConfig }): unknown => JSON.parse(JSON.stringify(agent))
+function asSaved({ agent }: { agent: AgentConfig }): unknown {
+  return JSON.parse(JSON.stringify(agent))
+}
 
-export const sameAgent = ({
+export function sameAgent({
   left,
   right,
 }: {
   left: AgentConfig
   right: AgentConfig
-}): boolean => isDeepStrictEqual(
-  asSaved({ agent: left }),
-  asSaved({ agent: right }),
-)
+}): boolean {
+  return isDeepStrictEqual(
+    asSaved({ agent: left }),
+    asSaved({ agent: right }),
+  )
+}
 
 export async function runsDifferently({
   previous,

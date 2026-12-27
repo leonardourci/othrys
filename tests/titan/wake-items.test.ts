@@ -935,6 +935,37 @@ test(
   },
 )
 
+function saveFinishedAgentChangeOfOlderVersion({ titanId }: { titanId: string }) {
+  return withWriter({
+    titanId,
+    fn: ({ writer }) => applyDecision({
+      writer,
+      decision: titanEvent({
+        state: writer.state,
+        cardId: TITAN_CARD,
+        meta: {
+          at: '2025-11-24T13:44:26Z',
+          actor: 'othrys',
+        },
+        change: {
+          type: 'titan.agent-change',
+          data: {
+            id: 'old-change',
+            previous: { harness: 'codex' },
+            next: {
+              harness: 'claude',
+              account: 'claude:test',
+              model: 'opus',
+            },
+            kind: 'agent',
+            state: 'finished',
+          },
+        },
+      }),
+    }),
+  })
+}
+
 test(
   'after a restart a worker\'s report wakes Titan on the agent it ran last, not on the one an old version saved',
   async () => {
@@ -942,35 +973,7 @@ test(
       titan,
       task,
     } = await watching()
-    // KEEP: Older versions saved a finished change of Titan's agent. Nothing writes one now.
-    await withWriter({
-      titanId: titan.id,
-      fn: ({ writer }) => applyDecision({
-        writer,
-        decision: titanEvent({
-          state: writer.state,
-          cardId: TITAN_CARD,
-          meta: {
-            at: '2025-11-24T13:44:26Z',
-            actor: 'othrys',
-          },
-          change: {
-            type: 'titan.agent-change',
-            data: {
-              id: 'old-change',
-              previous: { harness: 'codex' },
-              next: {
-                harness: 'claude',
-                account: 'claude:test',
-                model: 'opus',
-              },
-              kind: 'agent',
-              state: 'finished',
-            },
-          },
-        }),
-      }),
-    })
+    await saveFinishedAgentChangeOfOlderVersion({ titanId: titan.id })
     const page = await titan.page()
     await page.send({
       name: 'titan-agent',
