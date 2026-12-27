@@ -280,23 +280,32 @@ export function createAutomaticInscribe({
     }
   }
 
-  const requestCompact = async ({ filling }: { filling: Filling }) => {
-    const state = loadTitan({ titanId }).state
-    const delivered = titanDeliveryId({ message: { id: filling.compact } }) in state.eventIds
-    await titan({
-      id: filling.compact,
-      actor: 'othrys',
-      text: COMPACT_COMMAND,
-      release: delivered,
-    })
-  }
-
-  // An ended operation never reopens, so the next request needs an ID of its own.
+  // KEEP: An ended operation never reopens and a delivery ID is used once, so the next request needs an ID of its own.
   const renewCompact = ({ filling }: { filling: Filling }) => {
     const attempt = (filling.compactAttempt ?? 1) + 1
     filling.compactAttempt = attempt
     filling.compact = `${filling.id}:compact:${attempt}`
     save()
+  }
+
+  const requestCompact = async ({ filling }: { filling: Filling }) => {
+    const { eventIds } = loadTitan({ titanId }).state
+
+    const delivered = ({ release }: { release: boolean }) => titanDeliveryId({
+      message: { id: filling.compact },
+      release,
+    }) in eventIds
+
+    if (delivered({ release: true })) {
+      renewCompact({ filling })
+    }
+
+    await titan({
+      id: filling.compact,
+      actor: 'othrys',
+      text: COMPACT_COMMAND,
+      release: delivered({ release: false }),
+    })
   }
 
   const completeFilling = ({
@@ -570,7 +579,7 @@ export function createAutomaticInscribe({
       }
 
       if (filling.phase === 'inscribe') {
-        const text = `<othrys-wake>Run the inscribe skill now: Othrys is saving this Titan before automatic compaction. Continue the existing pass ${filling.id}; use its saved bounds, and finish or fail with that exact key. If there is nothing lasting to save since its last successful sweep, finish at once without editing a file. Othrys compacts afterwards even if this pass fails. This is an automatic pass: do not send the owner a report. If no owner message joins this turn, end with ${QUIET_REPLY} alone; otherwise answer the owner normally. Owner messages join this turn immediately.</othrys-wake>`
+        const text = `<othrys-wake>Run the inscribe skill now: Othrys is saving this Titan before automatic compaction. First run "othrys titan inscribe start --titan ${titanId} --key ${filling.id} --json" to obtain the existing pass's numeric after and through fields. Use that receipt for the sweep bounds, and finish or fail with that exact key. If there is nothing lasting to save since its last successful sweep, finish at once without editing a file. Othrys compacts afterwards even if this pass fails. For this automatic pass, write nothing before or after the final ${QUIET_REPLY}; if an owner message joins, answer it normally. Owner messages join this turn immediately.</othrys-wake>`
         await titan({
           id: filling.ask,
           actor: 'othrys',

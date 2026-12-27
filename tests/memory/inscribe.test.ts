@@ -1,5 +1,6 @@
 // Runs for: apps/server/chat, apps/server/memory, apps/server/messages, apps/server/titan, skills
 // Holds: inscribe sweep bounds, explicit compact commands, and manual pass failure and recovery.
+import { randomUUID } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { memoryPath } from '#memory/files.ts'
