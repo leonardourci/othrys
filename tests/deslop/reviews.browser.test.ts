@@ -189,7 +189,7 @@ test.each([
 )
 
 test(
-  'the card switches its own reviews off and on, and a project’s window switches the project and starts its update',
+  'the card switches its own reviews off and on, and Settings switches a whole Titan, then a project, and starts its update',
   async () => {
     const titan = await othrys.titan()
     const project = await createProject({
@@ -261,7 +261,32 @@ test(
     ).click()
     await line.waitFor()
 
+    const titanName = savedSettings().titans[titan.id]!.name!
     await page.goto(`http://127.0.0.1:${othrys.port()}/settings/poleis/`)
+    await page.getByRole('listitem').getByRole(
+      'button',
+      { name: titanName },
+    )
+      .click()
+    const titanWindow = page.getByRole(
+      'dialog',
+      { name: titanName },
+    )
+    const inTitan = titanWindow.getByRole(
+      'switch',
+      { name: 'Reviews with deslop' },
+    )
+    await inTitan.click()
+    await until({
+      what: 'the whole Titan to be switched off',
+      check: async () => await inTitan.getAttribute('aria-checked') === 'false',
+    })
+    expect(savedSettings().titans[titan.id]!.deslop).toBe(false)
+    await titanWindow.getByRole(
+      'button',
+      { name: 'Close' },
+    ).click()
+
     await page.getByRole(
       'button',
       { name: 'Open shop' },
