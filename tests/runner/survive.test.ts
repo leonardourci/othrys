@@ -286,11 +286,12 @@ test(
           titanId: titan.id,
           fn: ({ writer }) => {
             const card = writer.state.cards[TITAN_CARD]!
+            const session = writer.state.sessions![`codex:${agent.thread}`]!
             applyDecision({
               writer,
               decision: decideSessionFacts({
                 state: writer.state,
-                session: writer.state.sessions![`codex:${agent.thread}`],
+                session,
                 task: card,
                 fields: {
                   agent: card.agent!,
@@ -298,10 +299,12 @@ test(
                 },
                 meta: {
                   actor: 'othrys',
-                  at: '2026-01-05T10:00:00.000Z',
+                  // KEEP: Othrys ignores an activity older than the session's last one.
+                  at: session.activityObservedAt!,
                 },
               }),
             })
+            expect(writer.state.cards[TITAN_CARD]!.sessionActivity).toBe('finished')
           },
         })
       },

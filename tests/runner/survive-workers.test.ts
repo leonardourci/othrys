@@ -306,7 +306,7 @@ test(
             outcome: { state: 'done' },
             meta: {
               actor: 'cli',
-              at: '2026-01-05T10:00:00.000Z',
+              at: writer.state.changedAt!,
             },
           }),
         }),
@@ -343,9 +343,11 @@ test(
         titanId: titan.id,
         fn: ({ writer }) => {
           const { agent } = writer.state.cards[task]!
+          const session = writer.state.sessions![`codex:${agent!.sessionId}`]!
           const meta = {
             actor: 'othrys',
-            at: '2026-01-05T10:00:00.000Z',
+            // KEEP: Othrys ignores an activity older than the session's last one.
+            at: session.activityObservedAt!,
           }
           applyDecision({
             writer,
@@ -369,7 +371,7 @@ test(
             writer,
             decision: decideSessionFacts({
               state: writer.state,
-              session: writer.state.sessions![`codex:${agent!.sessionId}`],
+              session,
               task: writer.state.cards[task],
               fields: {
                 agent: agent!,
@@ -383,6 +385,7 @@ test(
               meta,
             }),
           })
+          expect(writer.state.cards[task]!.sessionActivity).toBe('working')
         },
       }),
       restored: { id: titan.id },
