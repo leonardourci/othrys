@@ -98,6 +98,7 @@ export function trackChildren({
     taskRuntimeDir({ task }),
     'children.json',
   ) : childrenPath({ titanId })
+  let closed = false
   const live = new Map<number, Recorded>()
   const save = () => replaceFile({
     path,
@@ -172,6 +173,9 @@ export function trackChildren({
   }
 
   return {
+    async close() {
+      await Promise.resolve()
+    },
     async stopAll() {
       for (const child of read({
         path,
@@ -201,7 +205,7 @@ export function trackChildren({
     }) {
       const child = live.get(pid)
 
-      if (child) {
+      if (child && !closed) {
         child.task = task
         save()
       }
@@ -319,10 +323,15 @@ export function trackChildren({
             preserveTools: true,
           },
         )
+
+        if (closed) {
+          return
+        }
+
         save()
 
         const forgetExited = () => {
-          if (!treeAlive({ pid })) {
+          if (!closed && !treeAlive({ pid })) {
             live.delete(pid)
             save()
           }
