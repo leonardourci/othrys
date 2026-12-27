@@ -10,7 +10,6 @@ export interface Review {
   branch: string
   number?: number
   state: 'running' | 'passed' | 'failed' | 'stopped' | 'pending'
-  // The run never reported an end: its process is gone.
   gone: boolean
   step: string
   startedAt: string

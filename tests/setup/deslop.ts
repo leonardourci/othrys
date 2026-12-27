@@ -5,7 +5,7 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { writeRecord } from './fixtures/write-record.ts'
 
-// Files that deslop 0.7 wrote in real runs, cut to one entry per list and with other folders, branches and commits.
+// KEEP: files that deslop 0.7 wrote in real runs, cut to one entry per list and with other folders, branches and commits.
 const PASSED_WITH_QUESTIONS = {
   status: 'passed',
   step: 'proof',
@@ -94,7 +94,7 @@ const RUNS = {
   },
 }
 
-// Later than the start of any test process, so a run with the test's own process number counts as alive.
+// KEEP: later than the start of any test process, so a run with the test's own process number counts as alive.
 const STARTED_AT = '2099-01-01T10:00:00.000Z'
 
 interface WrittenRun {
@@ -103,7 +103,6 @@ interface WrittenRun {
   questions: string
 }
 
-// Writes what deslop leaves behind for one run: its run file in the checkout and its review file in the home.
 export function deslopRun({
   checkout,
   branch,
@@ -202,7 +201,6 @@ export function deslopRun({
   }
 }
 
-// The number of a process that has just ended.
 export function endedProcess(): number {
   return spawnSync('true').pid
 }

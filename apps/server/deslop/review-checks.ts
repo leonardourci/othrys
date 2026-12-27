@@ -59,11 +59,14 @@ export function createReviewChecks({
         return
       }
 
-      const news = observeReviews({
+      const reviewsChanged = observeReviews({
         task: card.id,
         reviews,
       })
-      changed ||= news
+
+      if (reviewsChanged) {
+        changed = true
+      }
     }
 
     if (changed) {

@@ -25,7 +25,6 @@ export interface DeslopRun {
   step: string
   startedAt: string
   updatedAt: string
-  // The folder deslop keeps this repository's reviews in, such as owner--name.
   repository: string
   branch: string
   head?: string
@@ -115,7 +114,7 @@ export function readRun({ path }: { path: string }): DeslopRun | undefined {
     startedAt,
     updatedAt,
     repository: basename(dirname(dirname(branchFolder))),
-    // Versions of deslop up to 0.7 name the branch only in the path of the review file.
+    // KEEP: versions of deslop up to 0.7 name the branch only in the path of the review file.
     branch: textOf({ value: fields.branch }) ?? decodeURIComponent(basename(branchFolder)),
     head: textOf({ value: fields.head }),
     record,
@@ -139,7 +138,6 @@ function runFolders({ folder }: { folder: string }): string[] {
   }
 }
 
-// Every run deslop started in this checkout. A run file that did not change since the last look is not read again.
 export function runsIn({
   checkout,
   known,
@@ -190,7 +188,7 @@ export function readReviewRecord({ path }: { path: string }): ReviewRecord {
   } = readFields({ path })
   const results = new Map<string, boolean>()
 
-  // A check that ran again after a fix is listed again; its last result counts.
+  // KEEP: a check that ran again after a fix is listed again; its last result counts.
   for (const check of Array.isArray(checks) ? checks : []) {
     const {
       name,

@@ -59,7 +59,6 @@ async function markedInCopy({
   return note.ok && /"verdict":\s*"passed"/.test(note.out)
 }
 
-// What Titan reads when it merges a version deslop has not passed. It never holds a merge back.
 export async function unreviewedVersion({
   state,
   card,

@@ -148,7 +148,6 @@ async function reviewOf({
   return review
 }
 
-// The newest review of each branch the task works on, the one started last first.
 export async function taskReviews({
   card,
   reader,

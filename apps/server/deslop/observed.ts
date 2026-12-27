@@ -6,7 +6,6 @@ export function observedReviews({ task }: { task: string }): Review[] {
   return reviewsByTask.get(task) ?? []
 }
 
-// Answers whether anything about the task's reviews changed.
 export function observeReviews({
   task,
   reviews,
