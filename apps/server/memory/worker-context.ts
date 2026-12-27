@@ -7,6 +7,8 @@ import { loadTitan } from '#store/store.ts'
 import { taskRuntimeDir } from '#store/paths.ts'
 import { privateDir, replaceFile } from '#store/storage.ts'
 import { log } from '#diagnostics/diagnostics.ts'
+import { projectsFor } from '#projects/read.ts'
+import { matchesProject } from '#projects/identity.ts'
 import { createDigestContext } from '#titan/digest-context.ts'
 import { injectedDigest } from '#agents/transcript-content.ts'
 import { changedMemoryText, memoryContextParts, memorySourceHashes, MEMORY_SOURCE, MEMORY_CONTEXT_INSTRUCTIONS, MEMORY_CHANGE_INSTRUCTIONS } from './context.ts'
@@ -77,8 +79,11 @@ export function workerMemoryContext({
   const owner = nativeHome().files.locateTask({ task })?.titan ?? titanId
   const state = loadTitan({ titanId: owner }).state
   const card = state.cards[task]
-  const project = state.projects?.find(project =>
-    !project.detached && project.name === card?.project)
+  const project = projectsFor({ state }).find(project =>
+    !project.detached && matchesProject({
+      project,
+      ref: card?.project,
+    }))
   const polis = ownerPolis({ state })
   const files = [
     WORKERS_FILE,

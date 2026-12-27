@@ -55,7 +55,6 @@ interface ContextApi {
     event: Event,
     handler: PiContextHandlers[Event]
   ): void
-
 }
 
 function messageText({ content }: { content: unknown }): string {
