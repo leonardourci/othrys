@@ -520,7 +520,7 @@ test.each([
       await send({ text })
     }
 
-    const replied = async ({ text }: { text: string }) => {
+    const automaticResult = async () => {
       const { thread } = await page.send({
         name: 'thread',
         args: [role === 'Titan' ? '$titan' : 'pi-compact'],
@@ -533,7 +533,11 @@ test.each([
         }
       }
 
-      return thread.entries.some(entry => entry.role === 'assistant' && entry.text === text)
+      return {
+        compactions: card().compaction?.operations.filter(operation => operation.trigger === 'auto')
+          .map(operation => operation.state),
+        replies: thread.entries.filter(entry => entry.role === 'assistant').map(entry => entry.text),
+      }
     }
 
     try {
@@ -543,11 +547,9 @@ test.each([
         reply: 'First native automatic compaction is complete.',
       })
       await sendAutomatic({ text: '[auto-compact] Continue automatically once' })
-      await until({
-        what: 'the first automatic Pi compaction ends with its own reply',
-        check: async () => card().compaction?.operations.some(operation => operation.trigger === 'auto'
-          && operation.state === 'done')
-        && await replied({ text: 'First native automatic compaction is complete.' }),
+      await expect.poll(automaticResult).toMatchObject({
+        compactions: ['done'],
+        replies: expect.arrayContaining(['First native automatic compaction is complete.']),
       })
       othrys.pi.plan({
         titan: titan.id,
@@ -557,11 +559,12 @@ test.each([
 
       await sendAutomatic({ text: '[auto-compact] Continue automatically again' })
 
-      await until({
-        what: 'the second automatic Pi compaction ends with its own reply',
-        check: async () => card().compaction?.operations.filter(operation => operation.trigger === 'auto'
-          && operation.state === 'done').length === 2
-        && await replied({ text: 'Second native automatic compaction is complete.' }),
+      await expect.poll(automaticResult).toMatchObject({
+        compactions: [
+          'done',
+          'done',
+        ],
+        replies: expect.arrayContaining(['Second native automatic compaction is complete.']),
       })
     } finally {
       page.close()
