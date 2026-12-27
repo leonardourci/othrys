@@ -192,13 +192,16 @@ test.each([
     })
     const composer = page.locator(`[data-titan-workspace="${titan.id}"] .titan-chat .composer-text`)
 
-    for (const keyboardBefore of [
-      false,
-      true,
+    for (const focusBefore of [
+      'page',
+      'editor',
+      'keyboard',
     ]) {
-      await (touch ? composer.tap() : composer.click())
+      if (focusBefore === 'editor') {
+        await (touch ? composer.tap() : composer.click())
+      }
 
-      if (keyboardBefore) {
+      if (focusBefore === 'keyboard') {
         await page.keyboard.press('ArrowLeft')
       }
 
@@ -214,7 +217,7 @@ test.each([
         check: () => card.locator('.card-panel:not([hidden])').evaluate(panel => panel === document.activeElement),
       })
 
-      if (!keyboardBefore && engine === 'chrome') {
+      if (focusBefore === 'page' && engine === 'chrome') {
         for (const colorScheme of [
           'light',
           'dark',
@@ -228,7 +231,7 @@ test.each([
         'FOCUS_STATE',
         engine,
         touch,
-        keyboardBefore,
+        focusBefore,
         await card.evaluate(element => ({
           active: document.activeElement?.outerHTML.slice(
             0,
