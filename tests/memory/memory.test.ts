@@ -756,3 +756,120 @@ test(
     expect(changed).not.toContain('Updated project entry')
   },
 )
+
+test(
+  'worker memory keeps the whole project before the polis and complete shared entries within 12000 tokens',
+  async () => {
+    const titan = await othrys.titan()
+    const project = titan.folder({ name: 'worker-budget' })
+    await titan.owner({
+      args: [
+        'titan',
+        'set',
+        '--polis',
+        'worker-budget',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'project',
+        'add',
+        project,
+      ],
+    })
+    const projectText = `# Project\n\n- Project contract ${'p'.repeat(11000)}\n`
+    const polisText = '# Polis\n\n- Keep the supplied project contract.\n'
+    const entries = Array.from(
+      { length: 90 },
+      (
+        _,
+        index,
+      ) => `- Shared rule ${index}: ${'w'.repeat(400)}\n  Continuation ${index}: ${'c'.repeat(50)}\n`,
+    )
+    const workersText = '# Shared workers\n\n' + entries.join('')
+    const memory = [
+      {
+        file: 'projects/worker-budget.md',
+        text: projectText,
+      },
+      {
+        file: 'poleis/worker-budget.md',
+        text: polisText,
+      },
+      {
+        file: 'workers.md',
+        text: workersText,
+      },
+    ]
+
+    for (const entry of memory) {
+      writeMemory(entry)
+    }
+
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--key',
+        'worker-budget',
+        '--title',
+        'Use the complete project memory',
+        '--project',
+        project,
+        '--no-start',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        'worker-budget',
+        '--folder',
+        project,
+        '--harness',
+        'codex',
+      ],
+    })
+    const worker = await titan.agent({ cwd: project })
+    const prompt = await until({
+      what: 'the budgeted worker prompt',
+      check: () => worker.received[0],
+    })
+    expect(prompt).toContain(projectText)
+    expect(prompt).toContain(polisText)
+    const selected = memoryContextParts({
+      memory,
+      tokens: 12000,
+    })
+    const bytes = [...selected.values()].reduce(
+      (
+        total,
+        text,
+      ) => total + Buffer.byteLength(text),
+      0,
+    )
+    expect(bytes).toBeGreaterThan(22500)
+    expect(bytes).toBeLessThanOrEqual(36000)
+
+    for (const part of selected.values()) {
+      expect(prompt).toContain(part)
+    }
+
+    const shared = selected.get('memory:workers.md')!
+    expect(shared).toContain(entries[0])
+    expect(shared).not.toContain(entries.at(-1))
+    expect(shared).toContain(`Additional memory is in ${memoryFile({ file: 'workers.md' })}`)
+
+    for (const [
+      index,
+      entry,
+    ] of entries.entries()) {
+      if (shared.includes(`- Shared rule ${index}:`)) {
+        expect(shared).toContain(entry)
+      }
+    }
+
+    expect(prompt.indexOf(projectText)).toBeLessThan(prompt.indexOf(polisText))
+    expect(prompt.indexOf(polisText)).toBeLessThan(prompt.indexOf(entries[0]))
+  },
+)

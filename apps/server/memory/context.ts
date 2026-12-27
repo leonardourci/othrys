@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { memoryPath } from './files.ts'
 
 export const MEMORY_CONTEXT_TOKENS = 7500
+export const WORKER_MEMORY_CONTEXT_TOKENS = 12000
 export const MEMORY_CONTEXT_INSTRUCTIONS = 'Othrys supplies the current saved memory from the files below. This snapshot replaces earlier memory snapshots. Omitted entries remain available at the paths shown; read or edit the files when needed.'
 export const MEMORY_CHANGE_INSTRUCTIONS = 'Othrys supplies changes to saved memory. Added lines replace removed lines; unlisted memory still applies.'
 export const MEMORY_BYTES_PER_TOKEN = 3
@@ -21,7 +22,13 @@ export const memorySourceHashes = ({ memory }: { memory: MemoryText[] }) => new 
     .digest('base64url'),
 ]))
 
-export function memoryContextParts({ memory }: { memory: MemoryText[] }): Map<string, string> {
+export function memoryContextParts({
+  memory,
+  tokens = MEMORY_CONTEXT_TOKENS,
+}: {
+  memory: MemoryText[]
+  tokens?: number
+}): Map<string, string> {
   const files = memory.map(({
     file,
     text,
@@ -44,7 +51,7 @@ export function memoryContextParts({ memory }: { memory: MemoryText[] }): Map<st
   )
   let remaining = Math.max(
     0,
-    MEMORY_CONTEXT_TOKENS * MEMORY_BYTES_PER_TOKEN - pathBytes,
+    tokens * MEMORY_BYTES_PER_TOKEN - pathBytes,
   )
   const parts = new Map<string, string>()
 

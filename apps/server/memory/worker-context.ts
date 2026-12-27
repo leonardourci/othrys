@@ -11,7 +11,7 @@ import { projectsFor } from '#projects/read.ts'
 import { matchesProject } from '#projects/identity.ts'
 import { createDigestContext } from '#titan/digest-context.ts'
 import { injectedDigest } from '#agents/transcript-content.ts'
-import { changedMemoryText, memoryContextParts, memorySourceHashes, MEMORY_SOURCE, MEMORY_CONTEXT_INSTRUCTIONS, MEMORY_CHANGE_INSTRUCTIONS } from './context.ts'
+import { changedMemoryText, memoryContextParts, memorySourceHashes, WORKER_MEMORY_CONTEXT_TOKENS, MEMORY_SOURCE, MEMORY_CONTEXT_INSTRUCTIONS, MEMORY_CHANGE_INSTRUCTIONS } from './context.ts'
 import { polisFile, projectFile, readMemory } from './files.ts'
 import { WORKERS_FILE } from './names.ts'
 import { ownerPolis } from './owner-polis.ts'
@@ -86,15 +86,18 @@ export function workerMemoryContext({
     }))
   const polis = ownerPolis({ state })
   const files = [
-    WORKERS_FILE,
     ...project ? [projectFile({ project })] : [],
     ...polis === 'shared' ? [] : [polisFile({ polis })],
+    WORKERS_FILE,
   ]
   const memory = files.map(file => ({
     file,
     text: readMemory({ file }),
   }))
-  const parts = memoryContextParts({ memory })
+  const parts = memoryContextParts({
+    memory,
+    tokens: WORKER_MEMORY_CONTEXT_TOKENS,
+  })
   const sources = memorySourceHashes({ memory })
   const snapshot = Object.fromEntries([
     ...parts,
