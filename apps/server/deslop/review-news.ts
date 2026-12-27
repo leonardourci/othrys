@@ -114,10 +114,17 @@ function newsText({
 export function switchedOffNews({ card }: { card: Card }): ReviewNews | undefined {
   const line = currentWorkerLine({ card })
 
-  return line && waitsForDeslop({ card }) ? {
-    id: `deslop-off:${card.id}:${line.at}`,
+  if (!line || !waitsForDeslop({ card })) {
+    return undefined
+  }
+
+  const id = `deslop-off:${card.id}:${line.at}`
+  const told = card.replies?.some(reply => reply.id === id)
+
+  return told ? undefined : {
+    id,
     text: 'deslop is switched off for this task. Go on without its review.',
-  } : undefined
+  }
 }
 
 // One message for everything the worker has not heard, since a second one would find it at work on the first.

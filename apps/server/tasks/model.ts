@@ -176,7 +176,6 @@ export interface Card {
   base?: string
   // A rule the owner chose for this task only, over its project's.
   landing?: LandingRule
-  // The owner's choice about deslop for this task only, over its project's and its Titan's.
   deslop?: 'on' | 'off'
   reminder?: TaskReminder
   doneAt?: string
