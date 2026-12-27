@@ -3,6 +3,8 @@ import { projectsFor } from './read.ts'
 import { matchesProject } from './identity.ts'
 import type { TitanState } from '#store/model.ts'
 
+const GITHUB_HINT = 'Run `othrys github` to see what is open before you file an issue or start on one: it lists the open issues and pull requests of this project.'
+
 export function projectWorkerContext({
   state,
   project: ref,
@@ -19,5 +21,7 @@ export function projectWorkerContext({
     return ''
   }
 
-  return `Memory for project ${project.name}:\n${memoryText({ file: projectFile({ project }) })}`
+  const memory = `Memory for project ${project.name}:\n${memoryText({ file: projectFile({ project }) })}`
+
+  return project.github?.length ? `${GITHUB_HINT}\n\n${memory}` : memory
 }
