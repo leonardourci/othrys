@@ -20,7 +20,8 @@ const STEERING_RING_LIMIT = 3
 const STEERING_DEFERRAL_LIMIT = 2
 
 function oldestUnread({ card }: { card: Card }): SteeringMessage | undefined {
-  if (!liveTask({ card }) || taskDone({ card }) || card.id === TITAN_CARD || stoppedOnRequest({ card })) {
+  if (!liveTask({ card }) || taskDone({ card }) || card.id === TITAN_CARD
+    || stoppedOnRequest({ card })) {
     return undefined
   }
 
