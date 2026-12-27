@@ -454,6 +454,8 @@ export function createTitanTurns({
     resumeSummary,
     wake = false,
   }) => {
+    const automatic = actor === 'othrys' && automaticInscribeInput({ id })
+
     if (!mayRun({
       state: loadTitan({ titanId }).state,
       account: null,
@@ -512,7 +514,7 @@ export function createTitanTurns({
       return { state: 'cancelled' }
     }
 
-    if (automaticInscribeInput({ id }) && (titanBusy() || queuedTitan.size > 0
+    if (automatic && (titanBusy() || queuedTitan.size > 0
       || ownerInputWaiting({ state: loadTitan({ titanId }).state }))) {
       messageQueue.releaseSoon()
 
@@ -710,7 +712,7 @@ export function createTitanTurns({
         id: titanId,
       })
 
-      if (automaticInscribeInput({ id }) && ownerInputWaiting({ state })) {
+      if (automatic && ownerInputWaiting({ state })) {
         messageQueue.releaseSoon()
 
         return { state: 'queued' }
@@ -763,7 +765,7 @@ export function createTitanTurns({
         requestedAgent.effort = chosenAgent.effort ?? used.effort
       }
 
-      const automaticYields = automaticInscribeInput({ id }) && ownerInputWaiting({
+      const automaticYields = automatic && ownerInputWaiting({
         state: loadTitan({ titanId }).state,
       })
 
