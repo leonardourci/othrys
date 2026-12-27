@@ -3,7 +3,7 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync,
 import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { beforeAll, expect, test } from 'vitest'
+import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { flushLogs } from '#diagnostics/diagnostics.ts'
 import { loadTitan } from '#store/store.ts'
 import { createTitanFiles } from '#store/file-home.ts'
@@ -95,6 +95,18 @@ const logged = async ({
     }).split('\n'))
     .filter(line => line.includes(`"operation":"${operation}"`))
     .map(line => JSON.parse(line))
+}
+
+// CI keeps the test homes, so what a test makes unreadable is readable again when it ends.
+const makeUnreadable = ({ path }: { path: string }) => {
+  chmodSync(
+    path,
+    0,
+  )
+  onTestFinished(() => chmodSync(
+    path,
+    0o600,
+  ))
 }
 
 const dropCopy = ({ home }: { home: string }) => rmSync(
@@ -329,14 +341,13 @@ test(
           'secret',
           'other-secret',
         ]) {
-          chmodSync(
-            join(
+          makeUnreadable({
+            path: join(
               home,
               agent,
               name,
             ),
-            0,
-          )
+          })
         }
 
         before = read({
@@ -440,13 +451,12 @@ test(
       path: 'memory/secret.md',
       text: 'cannot be read',
     })
-    chmodSync(
-      join(
+    makeUnreadable({
+      path: join(
         elsewhere,
         'memory/secret.md',
       ),
-      0,
-    )
+    })
     expect(backUpOldFormat({ home })).toEqual({ skipped: ['memory/secret.md'] })
 
     for (const name of [
