@@ -393,13 +393,6 @@ export async function sendWorker({
 
   const m = meta({ values })
 
-  if (values.queue && (agentRequest() || !ownerActor({ actor: m.actor }) || m.actor.startsWith('agent:'))) {
-    throw new TitanError({
-      code: 'VALIDATION_ERROR',
-      message: '--queue is for the owner\'s own messages to a task',
-    })
-  }
-
   return queueCardInput({
     titanId,
     task,
