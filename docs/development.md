@@ -27,6 +27,8 @@ Run `pnpm lint:fix` to apply formatting. Objects, destructuring patterns, type l
 
 `pnpm run build` compiles into its own `dist.next.<pid>` folder and renames it to `dist` only after the whole build passed, so a failed or interrupted build leaves the last working `dist`.
 
+The page may import a file under `apps/server/` as long as nothing on that way imports a Node module: no browser has one. Vite stops with the name of the file that brings one in, while serving the page and in the build; move what the page needs into a file without it.
+
 Imports across folders use the `package.json` aliases: `#<folder>/<file>.ts` resolves to `apps/server/` and `#web-<folder>/<file>` to `apps/web/src/`. Built code resolves `#…` to `dist/`, so anything that runs TypeScript from `apps/server/` passes `--conditions=source`, or its `#` imports load the built files. Vitest (`vitest.config.ts`), `pnpm dev:server` and the Vite scripts pass it. A child the server starts with `execFile` and a login service installed from source take it from `SOURCE_CONDITIONS` in `apps/server/app/source-conditions.ts`. The session-start hook adds it when its CLI is a `.ts` file.
 
 See [AGENTS.md](../AGENTS.md) for the layout and design rules, and [follow-conventions](../.agents/skills/follow-conventions/SKILL.md#files-and-concerns) for when to split a file. `pnpm run lint` and `pnpm test` give deterministic verification. Each test file runs in its own process with a scratch home, native log files and no inherited agent identity; see [Testing](testing.md) for the layout and focused test commands. `pnpm run web:dev` serves the Titan through Vite. Check page changes in an isolated local preview and show them in the pull request's screenshots.

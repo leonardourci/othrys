@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
+import { appendToFirstParagraph, MEDIA_LINE, PULL_REQUEST_URL } from './linked-text.ts'
 
 interface Section {
   name: string
@@ -27,7 +28,6 @@ const NOTHING = 'Nothing.'
 export const NOTES_FOLDER = 'changelog/next'
 const CHANGELOG_FOLDER = 'changelog'
 const TEMPLATE = 'changelog/template.md'
-const PULL_REQUEST_URL = 'https://github.com/leonardourci/othrys/pull/'
 export const PLACEHOLDERS = [
   '{title}',
   '{text}',
@@ -37,7 +37,6 @@ const HEADING = /^## (.+?)\s*(?:<!--(.*)-->)?\s*$/
 const TITLED_ITEM = /^- \*\*\S[^*]*\.\*\* \S/
 const TITLE = /^- \*\*([^*]*)\*\* /
 const MAX_MARK = /^max (\d+)$/
-const MEDIA_LINE = /^\s+(?:!\[|<(?:video|img)\b)/i
 const BULLET = /^[-*] /
 const SHORT_DATE = 10
 const KEY_NUMBER_WIDTH = 8
@@ -336,21 +335,6 @@ export function emptyNote({ sections }: { sections: Section[] }) {
   })
 }
 
-const appendToFirstParagraph = ({
-  item,
-  suffix,
-}: {
-  item: string
-  suffix: string
-}) => {
-  const lines = item.split('\n')
-  const end = lines.findIndex(line => !line.trim() || MEDIA_LINE.test(line))
-  const last = end === -1 ? lines.length - 1 : end - 1
-  lines[last] = `${lines[last]}${suffix}`
-
-  return lines.join('\n')
-}
-
 const dated = ({
   item,
   note,
@@ -462,11 +446,6 @@ export interface ChangelogItem {
   text: string
   release?: string
 }
-
-export const linkedText = ({ item }: { item: ChangelogItem }) => appendToFirstParagraph({
-  item: item.text,
-  suffix: ` ([#${item.pr}](${PULL_REQUEST_URL}${item.pr}))`,
-})
 
 export interface ChangelogRelease {
   version: string

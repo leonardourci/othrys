@@ -1,4 +1,4 @@
-import { emptyTitan } from '#store/reducer.ts'
+import { emptyTitan } from '#store/empty-titan.ts'
 import type { TitanSummary } from '#connection/server-titans.ts'
 import { moveTitanStorage } from '#web-chat/outbox.ts'
 import { pendingTitan } from '#web-connection/pending-state.ts'

@@ -1,6 +1,6 @@
 // Runs for: apps/server/chat, apps/server/messages, apps/server/titan, apps/web/src/chat
 import { expect, test } from 'vitest'
-import { emptyTitan } from '#store/reducer.ts'
+import { emptyTitan } from '#store/empty-titan.ts'
 import type { TitanState } from '#store/model.ts'
 import { titanMessages } from '#chat/chat-messages.ts'
 import { titanConfig } from '#titan/config.ts'
