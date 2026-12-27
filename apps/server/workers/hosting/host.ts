@@ -4,6 +4,7 @@ import { watchAccountQuota } from '#accounts/account-waits.ts'
 import { quotaNoticesPending, recordQuotaNotices } from '#accounts/quota-observation.ts'
 import { workerTaskDir } from '#messages/worker-log.ts'
 import { agentMark, ownStopsFolder } from '#workers/own-stops/folder.ts'
+import { createReviewChecks } from '#deslop/review-checks.ts'
 import { createJobEndChecks } from '#workers/job-ends.ts'
 import { stopWorkerInputs, unreadOwnerSteering } from '#workers/stop-inputs.ts'
 import { markMessagesStopped, stopTitanInputs } from '#titan/stop-inputs.ts'
@@ -1088,6 +1089,11 @@ export function createHost({
     closing,
     send,
   })
+  const reviewChecks = createReviewChecks({
+    titanId,
+    stallDelay,
+    closing,
+  })
   const catalogs = createCatalogs({
     titanId,
     providers,
@@ -1969,6 +1975,7 @@ export function createHost({
 
       stalls.close()
       jobEnds.close()
+      reviewChecks.close()
       abortTitanTasks({ titanId })
       controller.abort()
 

@@ -2,6 +2,7 @@ import { background } from '#app/background.ts'
 import { inform } from '#cli/command-notices.ts'
 import { commit, required, type Output } from '#cli/cli-support.ts'
 import type { Meta } from '#cli/command-meta.ts'
+import { unreviewedVersion } from '#deslop/merge-mark.ts'
 import { findCard } from '#tasks/push-rules.ts'
 import { decideLink } from './links.ts'
 import { OTHRYS_ACTOR, TITAN_ACTOR, ownerActor } from '#titan/actors.ts'
@@ -316,6 +317,21 @@ export async function mergeCommand({
       head,
       problems,
     } = evidence
+    const unreviewed = await unreviewedVersion({
+      state,
+      card,
+      link,
+      head,
+      greenStatuses: evidence.greenStatuses,
+    })
+
+    if (unreviewed) {
+      inform({
+        reason: unreviewed,
+        clear: 'The merge goes on.',
+      })
+    }
+
     const claimed = await withWriter({
       titanId,
       fn: ({ writer }) => {

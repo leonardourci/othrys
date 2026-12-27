@@ -871,7 +871,6 @@ function segmentFromStateFiles({
     }
 
     const receipts = new Map<string, AcceptedFact>()
-    let lastAccepted = 0
 
     for (const [
       id,
@@ -891,10 +890,6 @@ function segmentFromStateFiles({
         return undefined
       }
 
-      lastAccepted = Math.max(
-        lastAccepted,
-        n,
-      )
       receipts.set(
         id,
         {
@@ -904,10 +899,6 @@ function segmentFromStateFiles({
           digest,
         },
       )
-    }
-
-    if (lastAccepted !== position.n) {
-      return undefined
     }
 
     return {
