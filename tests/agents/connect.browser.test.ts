@@ -570,10 +570,20 @@ test(
       height: 900,
     })
     await page.reload()
-    await workspace.getByRole(
+    const model = workspace.getByRole(
       'button',
-      { name: /^Model: / },
-    ).click()
+      { name: /^(Model|Titan agent settings):/ },
+    )
+    await model.click()
+
+    if ((await model.getAttribute('aria-label'))?.startsWith('Titan agent settings:')) {
+      await page.getByRole(
+        'option',
+        { name: /^Model:/ },
+      ).getByRole('button')
+        .click()
+    }
+
     await page.getByRole(
       'listbox',
       { name: 'Providers' },
@@ -601,6 +611,17 @@ test(
       agents: { codex: SIGNED_OUT.codex },
     })
     const titan = await othrys.titan()
+    const client = await titan.page()
+    onTestFinished(() => client.close())
+    expect(await client.send({
+      name: 'titan-agent',
+      args: [
+        JSON.stringify({
+          harness: 'codex',
+          account: 'codex:default',
+        }),
+      ],
+    })).toMatchObject({ type: 'receipt' })
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
@@ -619,7 +640,7 @@ test(
       .waitFor()
     await workspace.getByRole(
       'button',
-      { name: /^Model: .*Codex/ },
+      { name: /^(Model|Titan agent settings):.*Codex/ },
     ).waitFor()
   },
 )
@@ -646,8 +667,11 @@ test(
     await composer.fill('[auth-error]')
     await composer.press('Enter')
     await workspace.getByText(
-      /OpenCode is signed out\. Run.*opencode auth login.*in a terminal/,
+      'OpenCode is signed out. Run opencode auth login in a terminal',
+      { exact: true },
     ).waitFor()
+    await workspace.getByRole('alert').filter({ hasText: /Authentication required:.*opencode auth login/ })
+      .waitFor()
     expect(await workspace.getByText(/OTHRYS_AGENT_HOME=.*opencode auth login/).count()).toBe(0)
   },
 )
