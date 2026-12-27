@@ -3,6 +3,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
+import { useFakeClock } from '../setup/clock.ts'
 import { fakeGithubTools } from '../setup/github.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { createProject } from '../setup/projects.ts'
@@ -304,5 +305,36 @@ test(
         && received.some(text => text.includes('Update deslop in this repository from 0.2.1 to 0.10.0.')
           && text.includes('releases/download/v0.10.0/deslop.tgz'))),
     })
+  },
+)
+
+test(
+  'the newest release is asked for once an hour, and again a minute after GitHub gave no answer',
+  async () => {
+    const titan = await othrys.titan()
+    const clock = useFakeClock({
+      now: '2099-01-01T10:00:00.000Z',
+      dateOnly: true,
+    })
+    const releasesAre = ({ content }: { content: unknown }) => githubFile({
+      repo: 'leonardourci/deslop',
+      name: 'releases.json',
+      content,
+    })
+
+    const newestAt = async ({ at }: { at: string }) => {
+      clock.set({ at })
+
+      return (await deslop({ titan })).newest
+    }
+
+    releasesAre({ content: [] })
+    await newestAt({ at: '2099-01-01T10:00:00.000Z' })
+    releasesAre({ content: [{ tag_name: 'v0.11.0' }] })
+    expect(await newestAt({ at: '2099-01-01T10:00:30.000Z' })).not.toBe('0.11.0')
+    expect(await newestAt({ at: '2099-01-01T10:01:01.000Z' })).toBe('0.11.0')
+    releasesAre({ content: [{ tag_name: 'v0.10.0' }] })
+    expect(await newestAt({ at: '2099-01-01T11:00:00.000Z' })).toBe('0.11.0')
+    expect(await newestAt({ at: '2099-01-01T11:02:00.000Z' })).toBe('0.10.0')
   },
 )

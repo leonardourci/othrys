@@ -7,10 +7,11 @@ import { fieldsOf, textOf } from './json-fields.ts'
 const REPOSITORY = 'leonardourci/deslop'
 const VERSION = /(?:^|[^\d.])(\d+\.\d+\.\d+)(?!\d)/
 const ASK_AGAIN_MS = 60 * 60_000
+const ASK_AGAIN_AFTER_FAILURE_MS = 60_000
 
 let newest: {
   version?: string
-  readAt: number
+  askAgainAt: number
 } | undefined
 
 const versionIn = ({ text = '' }: { text?: string }) => VERSION.exec(text)?.[1]
@@ -19,16 +20,16 @@ export const packageUrl = ({ version }: { version: string }) =>
   `https://github.com/${REPOSITORY}/releases/download/v${version}/deslop.tgz`
 
 export async function newestVersion(): Promise<string | undefined> {
-  if (newest && Date.now() - newest.readAt < ASK_AGAIN_MS) {
+  if (newest && Date.now() < newest.askAgainAt) {
     return newest.version
   }
 
-  let version = newest?.version
+  let answered: string | undefined
 
   try {
     const release = await githubApi({ args: [`/repos/${REPOSITORY}/releases/latest`] })
     const tag = textOf({ value: fieldsOf({ value: release }).tag_name })
-    version = versionIn({ text: tag }) ?? version
+    answered = versionIn({ text: tag })
   } catch (error) {
     log({
       level: 'warn',
@@ -38,11 +39,11 @@ export async function newestVersion(): Promise<string | undefined> {
   }
 
   newest = {
-    version,
-    readAt: Date.now(),
+    version: answered ?? newest?.version,
+    askAgainAt: Date.now() + (answered ? ASK_AGAIN_MS : ASK_AGAIN_AFTER_FAILURE_MS),
   }
 
-  return version
+  return newest.version
 }
 
 function packageFields({ path }: { path: string }) {
