@@ -1013,7 +1013,6 @@ export function createLiveSessions({
         if (typeof received === 'object' && received.type === 'caught-up') {
           catchingUp = false
           entry.caughtUp?.resolve()
-          delete entry.caughtUp
           armIdle()
           continue
         }
@@ -1718,7 +1717,6 @@ export function createLiveSessions({
     }
 
     entry.caughtUp?.resolve()
-    delete entry.caughtUp
 
     if (opensToTry || triedInputs.size) {
       endAccountTry({
