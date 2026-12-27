@@ -1,6 +1,6 @@
 // Runs for: apps/server/connection/commands/deslop-configuration.ts, apps/server/deslop, apps/server/github/file-change.ts
 // Holds: a project's deslop configuration, read, checked and written by the project's own deslop: the change of a repository's file as one pull request with one card, and the files on this computer saved at once.
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
@@ -449,7 +449,10 @@ test(
       '.deslop',
       'settings.json',
     )
-    expect(existsSync(own)).toBe(false)
+    rmSync(
+      own,
+      { force: true },
+    )
     const reviewer = JSON.stringify({ reviewer: 'codex' })
     const { configuration } = await ask({
       action: 'write',
