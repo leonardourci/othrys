@@ -5,7 +5,8 @@ import { signInFor } from '#accounts/login-command.ts'
 import { PROVIDERS, type Harness } from './providers.ts'
 
 const COULD_NOT_START = /native binary not found|\bENOENT\b/
-const SIGNED_OUT = /not logged in|401 unauthorized/i
+const SIGNED_OUT = /not logged in|401 unauthorized|run \/login|sign in again/i
+const PI_LOGIN = /pi auth login ([\w-]+)/
 
 export function agentTrouble({
   harness,
@@ -15,13 +16,22 @@ export function agentTrouble({
   harness: Harness
   error: string
   account?: string
-}): string | undefined {
+}): {
+  code: string
+  advice: string
+} | undefined {
   const definition = PROVIDERS[harness]
   const page = 'install' in definition ? definition.install : undefined
-  const isMissing = page && COULD_NOT_START.test(error) && !findProgram({ command: harness })
+  const program = 'command' in definition ? definition.command : undefined
+  const isMissing = page && program && COULD_NOT_START.test(error) && !findProgram({
+    command: program,
+  })
 
   if (isMissing) {
-    return `${definition.name} is not installed on this computer. Install it from ${page}`
+    return {
+      code: 'AGENT_NOT_INSTALLED',
+      advice: `${definition.name} is not installed on this computer. Install it from ${page}`,
+    }
   }
 
   const account = name && SIGNED_OUT.test(error) ? effectiveDispatch().accounts[name] : undefined
@@ -31,8 +41,17 @@ export function agentTrouble({
     return undefined
   }
 
-  return `${accountLabel({
+  const label = accountLabel({
     name,
     account,
-  })} is signed out. Run \`${command}\` in a terminal`
+  })
+  const signIn = command.replace(
+    '<provider>',
+    PI_LOGIN.exec(error)?.[1] ?? '<provider>',
+  )
+
+  return {
+    code: 'AUTH_REQUIRED',
+    advice: `${label} is signed out. Run \`${signIn}\` in a terminal`,
+  }
 }

@@ -552,7 +552,7 @@ test(
       ],
     })
     expect(expired.thread.entries).toContainEqual(expect.objectContaining({
-      text: expect.stringContaining("Pi's OpenAI login expired. Sign in again with `pi auth login openai`"),
+      text: expect.stringContaining("Pi's login to openai expired. Sign in again with `pi auth login openai`"),
     }))
     await titan.owner({
       args: [
