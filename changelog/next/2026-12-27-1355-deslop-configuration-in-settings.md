@@ -1,6 +1,6 @@
 ## New
 
-- **Change a project's deslop settings in Settings.** Open a project, change a field or the JSON, and Othrys opens the pull request and puts it on a card.
+- **Change a project's deslop settings in Settings.** Open a project and change a field or the JSON. For a repository's configuration, Othrys opens a pull request and puts it on a card.
 
 ## Improved
 
