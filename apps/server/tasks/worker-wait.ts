@@ -42,8 +42,15 @@ export function waitingOnOwner({
   card: Pick<Card, 'needsYou' | 'workerLog'>
   line?: WorkerLine
 }): boolean {
-  return card.needsYou?.audience === 'owner' || line?.code === 'needs-you'
-    || line?.code === 'waiting' && line.text.startsWith('owner:')
+  const timedWorkerWait = line?.code === 'waiting' && waitingUntil({ line }) !== undefined
+
+  const retainedQuestion = card.needsYou?.audience === 'titan' && !timedWorkerWait
+  const ownerWait = line?.code === 'waiting' && line.text.startsWith('owner:')
+
+  return card.needsYou?.audience === 'owner'
+    || retainedQuestion
+    || line?.code === 'needs-you'
+    || ownerWait
 }
 
 export function waitClockText({

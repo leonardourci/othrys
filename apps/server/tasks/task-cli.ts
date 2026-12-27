@@ -24,8 +24,6 @@ import { decideSession } from '#workers/sessions.ts'
 import { cardStatus, currentState } from './card-status.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { TitanError } from '#store/errors.ts'
-import { agentRequest } from '#cli/request-context.ts'
-import { ownerActor } from '#titan/actors.ts'
 import { taskQueueCommand } from '#messages/queue/message-queue.service.ts'
 import { reminderTime } from './time.ts'
 import { askHost } from '#app/server-state.ts'
@@ -412,13 +410,6 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
     if (!harness) {
       throw new TitanError({
         message: `Choose --harness ${HARNESSES.join('|')}`,
-        code: 'VALIDATION_ERROR',
-      })
-    }
-
-    if (values.queue && (agentRequest() || !ownerActor({ actor: m.actor }) || m.actor.startsWith('agent:'))) {
-      throw new TitanError({
-        message: '--queue is for the owner\'s own messages to a task',
         code: 'VALIDATION_ERROR',
       })
     }
