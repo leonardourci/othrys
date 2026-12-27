@@ -38,7 +38,20 @@ For isolated testing, use a disposable Linux user or machine and set `OTHRYS_HOM
 
 For 0.6.0 on Ubuntu 23.10 and later, use the server archive and open Othrys in a browser. The AppImage needs an AppArmor exception on these systems, and its installed runtime has not passed the full sandbox verification. A desktop `.deb` that installs the required profile is follow-up work.
 
-Use the command in [Get started](../README.md#get-started). It builds Othrys in your home folder, starts it at login and prints the address to open; no AppArmor changes are needed.
+With the Node and pnpm requirements from [Get started](../README.md#get-started), install the matching source and GitHub-built server archive:
+
+```sh
+git clone --branch v0.6.0 https://github.com/leonardourci/othrys.git
+cd othrys
+pnpm install --frozen-lockfile --ignore-scripts
+curl --fail --location --output othrys-server-v0.6.0.tar.gz \
+  https://github.com/leonardourci/othrys/releases/download/v0.6.0/othrys-server-v0.6.0.tar.gz
+tar -xzf othrys-server-v0.6.0.tar.gz
+pnpm add -g "$PWD"
+othrys serve
+```
+
+Open the printed URL and keep the server running. This uses the published server build in place of `pnpm run build`; no AppArmor changes are needed. If pnpm needs its global bin directory set up, follow the command in Get started.
 
 ## Desktop window
 
