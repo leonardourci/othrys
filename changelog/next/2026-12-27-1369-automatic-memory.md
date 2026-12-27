@@ -16,7 +16,8 @@ Nothing.
 
 ## For agents
 
-- Othrys starts inscribe at 85% of a Titan's reported window. Read bounds with `othrys titan inscribe start --key <key>`, finish or fail the pass, then `NO_REPLY` unless the owner joins. Workers keep ordinary compaction.
+- For an automatic Titan pass, read bounds with `othrys titan inscribe start --key <key>`, finish or fail that pass and end with `NO_REPLY` unless the owner joins.
+- Othrys requests it at 85% of reported context use; workers keep ordinary compaction.
 
 ## Internal
 
