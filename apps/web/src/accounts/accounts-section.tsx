@@ -222,7 +222,7 @@ export function AccountsSection({
               name={name}
               agent={agent}
               account={account}
-              usage={readings?.list.find(account => account.name === name)}
+              usage={readings?.list.find(reading => reading.name === name)}
               computer={discovery.value?.computer ?? ''}
               command={command}
               writes={writes}
