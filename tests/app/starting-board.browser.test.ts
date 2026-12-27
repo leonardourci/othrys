@@ -36,8 +36,7 @@ vi.mock(
   },
 )
 
-// The loader steps aside only after some milliseconds of work, and a test's home loads faster than that.
-const STEP_ASIDE_MS = 10
+const CLOCK_JUMP_PAST_LOADER_SLICE_MS = 10
 const now = performance.now.bind(performance)
 let ahead = 0
 
@@ -47,7 +46,7 @@ beforeAll(() => {
     'now',
   ).mockImplementation(() => {
     if (gate.armed) {
-      ahead += STEP_ASIDE_MS
+      ahead += CLOCK_JUMP_PAST_LOADER_SLICE_MS
     }
 
     return now() + ahead
