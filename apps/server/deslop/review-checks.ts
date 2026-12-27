@@ -54,7 +54,7 @@ export function createReviewChecks({
     if (!followsReviews({ card })) {
       return {
         reviews: [],
-        projectUsesDeslop,
+        projectUsesDeslop: false,
         on,
       }
     }

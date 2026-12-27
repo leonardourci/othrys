@@ -1,4 +1,4 @@
-// Runs for: apps/server/deslop, apps/web/src/deslop, apps/web/src/tasks
+// Runs for: apps/server/deslop, apps/web/src/deslop, apps/web/src/tasks, apps/web/src/poleis, apps/web/src/projects
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'

@@ -1,4 +1,4 @@
-// Runs for: apps/server/cli/commands/deslop.ts, apps/server/deslop
+// Runs for: apps/server/cli/commands/deslop.ts, apps/server/deslop, apps/server/github/merge-evidence.ts
 // Holds: the deslop command: which version each project has, where its configuration is and how its last review ended, switching a project, a Titan or a task, and the one task that brings a newer deslop in.
 import { mkdirSync, utimesSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
