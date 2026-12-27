@@ -12,7 +12,7 @@ Nothing.
 
 ## Upgrade notes
 
-- On Ubuntu 23.10 and later, use the server archive in a browser for 0.6.0; follow [the Linux setup steps](https://github.com/leonardourci/othrys/blob/main/docs/shells.md#ubuntu-2310-and-later), with a desktop package to follow.
+- On Ubuntu 23.10 and later, the AppImage aborts under the default AppArmor restrictions. Install the server archive and open Othrys in a browser, as [the Linux setup steps](https://github.com/leonardourci/othrys/blob/main/docs/shells.md#ubuntu-2310-and-later) describe.
 
 ## For agents
 
