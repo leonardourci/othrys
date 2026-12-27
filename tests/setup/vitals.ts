@@ -174,6 +174,7 @@ export async function fakeVitals({
   let held: {
     promise: Promise<void>
     longerThanMs: number
+    points?: number
   } | undefined
   let keptRuns: Ran[] | undefined
 
@@ -276,7 +277,7 @@ export async function fakeVitals({
     ).searchParams
     const length = Date.parse(span.get('to')!) - Date.parse(span.get('from')!)
 
-    if (held && length > held.longerThanMs) {
+    if (held && (length > held.longerThanMs || Number(span.get('points')) === held.points)) {
       await held.promise
     }
 
@@ -328,7 +329,13 @@ export async function fakeVitals({
     wake: () => {
       awake = true
     },
-    holdHistory: ({ longerThanMs = 0 }: { longerThanMs?: number } = {}) => {
+    holdHistory: ({
+      longerThanMs = 0,
+      points,
+    }: {
+      longerThanMs?: number
+      points?: number
+    } = {}) => {
       const {
         promise,
         resolve,
@@ -336,6 +343,7 @@ export async function fakeVitals({
       held = {
         promise,
         longerThanMs,
+        points,
       }
 
       return resolve
