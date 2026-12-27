@@ -9,7 +9,7 @@ import { readSettingsFile } from '#settings/file.ts'
 import { shortHome } from '#store/paths.ts'
 
 export interface Found {
-  // KEEP: also true when the only projects are on no Titan.
+  // KEEP: false as soon as the home has a project, also one that is on no Titan.
   isNew: boolean
   computer: string
   agents: DiscoveredAgent[]

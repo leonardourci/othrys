@@ -42,7 +42,6 @@ async function startLocal() {
   const { stdout } = await localRuntime({ action: 'start' })
   const result = JSON.parse(stdout) as {
     url: string
-    installed: boolean
     owned: boolean
   }
   ownsService = result.owned
