@@ -1281,7 +1281,7 @@ export function createTitanTurns({
             input: {
               text: compacting ? text : [
                 context,
-                waitingOnOwner && `<othrys-context>${waitingOnOwner}</othrys-context>`,
+                waitingOnOwner,
                 replyRules,
                 resumeSummary ? `<othrys-wake>${resumeSummary}</othrys-wake>` : undefined,
                 inputText + helperText,

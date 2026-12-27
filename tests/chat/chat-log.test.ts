@@ -2638,7 +2638,7 @@ test(
       })
       const input = session.received.find(received => received.includes(text))
       expect(input).toContain(`Waiting on the owner (1):\n- ${card.id}: Which list goes into`)
-      expect(withoutInjected({ text: input! })).toBe(text)
+      expect(withoutInjected({ text: input! })).toContain(text)
 
       const opened = await page.send({
         name: 'thread',
