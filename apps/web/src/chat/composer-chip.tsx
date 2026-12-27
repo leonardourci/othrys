@@ -68,6 +68,7 @@ export function ComposerChip({
   open(): void
   remove(): void
 }) {
+  const opensTask = chip.kind === 'task'
   const skill = chip.kind === 'skill' ? readSkillReference({ value: chip.value }) : undefined
   let token
 
@@ -91,12 +92,15 @@ export function ComposerChip({
           icons={look?.icons ?? []}
           className={look?.tone ?? ''}
           data-kind={chip.kind}
-          tabIndex={-1}
+          tabIndex={opensTask ? -1 : undefined}
           onClick={event => {
-            event.currentTarget.focus({
-              preventScroll: true,
-              focusVisible: event.detail === 0,
-            })
+            if (opensTask) {
+              event.currentTarget.focus({
+                preventScroll: true,
+                focusVisible: event.detail === 0,
+              })
+            }
+
             open()
           }}
         >
