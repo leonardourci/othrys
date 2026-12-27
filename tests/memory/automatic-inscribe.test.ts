@@ -756,6 +756,37 @@ test(
     expect(othrys.home().scopes[titan.id]?.queue?.chat?.compactOperations).toEqual([])
     expect(stateOf({ titan }).titanMessages?.filter(message => message.text === 'Inscribed and compacted')).toHaveLength(1)
     page.close()
+
+    const successful = passes({ titan })[0]
+    holdPass({ titan })
+    othrys.claude.plan({
+      titan: titan.id,
+      text: 'Native compaction before the session exits',
+      compacting: true,
+      compactTo: 100,
+    })
+    await titan.chat({ text: 'Native compaction before the session exits' })
+    await until({
+      what: 'a second automatic pass after another native compaction',
+      check: () => passes({ titan }).length === 2
+        && session.received.filter(text => text.includes(AUTOMATIC_ASK)).length === 2,
+    })
+    await session.die!()
+    await done({ titan })
+    expect(passes({ titan })[1].state).toBe('failed')
+    expect(compactions({ titan }).map(operation => operation.state)).toEqual([
+      'done',
+      'done',
+    ])
+    expect(session.received.filter(text => text === '/compact')).toHaveLength(0)
+    const next = await titan.owner({
+      args: [
+        'titan',
+        'inscribe',
+        'start',
+      ],
+    })
+    expect(next.after).toBe(successful.through)
   },
 )
 
