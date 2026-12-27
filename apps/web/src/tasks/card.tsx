@@ -12,6 +12,7 @@ import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { TaskCardDrag, TaskDragHandle } from './card-drag.tsx'
 import { CardSummary, TaskLabels, cardTint } from './card-summary.tsx'
 import { AgentDetails } from '#web-agents/agent-details.tsx'
+import { CardReviews } from '#web-deslop/card-reviews.tsx'
 import { memo, useCallback, useMemo, useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { ReminderEditor, ReminderLabel, type ReminderDraft } from './reminder.tsx'
 import type { SentPlace } from '#chat/comment-message.ts'
@@ -886,6 +887,12 @@ export const TitanCard = memo(function TitanCard({
                   </CardSection>
                 )}
                 <CardLinks links={card.links} expanded />
+                <CardReviews
+                  card={card}
+                  command={command}
+                  connected={connected}
+                  now={now}
+                />
                 <TaskDescription
                   titanId={titanId}
                   card={card}
