@@ -731,6 +731,27 @@ test(
 )
 
 test(
+  'a turn that begins while Othrys stops gets no context, and no Titan is rebuilt from its logs',
+  async () => {
+    onTestFinished(() => othrys.restart())
+    const titan = await othrys.titan()
+    const turn = othrys.claude.plan({
+      titan: titan.id,
+      text: 'Begin while Othrys stops',
+      hold: true,
+    })
+    onTestFinished(() => turn.release())
+    const session = await titan.chat({ text: 'Begin while Othrys stops' })
+
+    await othrys.stop()
+
+    await expect(session.askContext!()).rejects.toThrow('the server that held this home has stopped')
+    expect(session.contexts).toEqual([])
+    expect(() => loadTitan({ titanId: titan.id })).toThrow('the server that held this home has stopped')
+  },
+)
+
+test(
   'a caught reducer failure leaves its event id available for a corrected append',
   async () => {
     const titan = await othrys.titan()

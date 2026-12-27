@@ -1,6 +1,6 @@
 import { nativeTitanIds, readNativeTitan } from './native-read.ts'
 import type { TitanState } from './model.ts'
-import { nativeHome, openedNativeHome, type NativeHeld } from './native-home.ts'
+import { nativeHome, openedNativeHome, requireServerNotStopped, type NativeHeld } from './native-home.ts'
 import { DEFAULT_TITAN } from './home-migration.ts'
 import { TitanError } from './errors.ts'
 import { log } from '#diagnostics/diagnostics.ts'
@@ -87,6 +87,7 @@ export function loadTitan({
   const home = openedNativeHome()
 
   if (!home) {
+    requireServerNotStopped()
     const read = readNativeTitan({ titanId })
 
     return {

@@ -1172,6 +1172,17 @@ export function keepNativeHomeClosed(): void {
   }
 }
 
+export function requireServerNotStopped(): void {
+  const path = canonical({ path: resolve(othrysHome()) })
+
+  if (path && keptClosed.has(path)) {
+    throw new TitanError({
+      code: 'STORE_CLOSED',
+      message: 'the server that held this home has stopped',
+    })
+  }
+}
+
 export function openedNativeHome(): NativeHome | undefined {
   const requested = resolve(othrysHome())
   const known = homes.get(requested)
@@ -1190,18 +1201,11 @@ export function nativeHome(): NativeHome {
     return known
   }
 
+  requireServerNotStopped()
   const requested = resolve(othrysHome())
   privateDir({ dir: dirname(requested) })
   privateDir({ dir: requested })
   const path = canonical({ path: requested })!
-
-  if (keptClosed.has(path)) {
-    throw new TitanError({
-      code: 'STORE_CLOSED',
-      message: 'the server that held this home has stopped',
-    })
-  }
-
   const home = new NativeHome({ path })
   homes.set(
     path,

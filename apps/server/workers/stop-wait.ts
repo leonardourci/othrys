@@ -16,7 +16,7 @@ export async function waitForWork({
   titanId?: string
   work: BackgroundWork
   deadline?: number
-}): Promise<{ gaveUp: boolean }> {
+}): Promise<void> {
   const left = new Set(Object.keys(work))
   const finished = Promise.all(Object.entries(work).map(async ([
     name,
@@ -54,7 +54,7 @@ export async function waitForWork({
   }
 
   if (!left.size) {
-    return { gaveUp: false }
+    return
   }
 
   leftRunning = true
@@ -65,6 +65,4 @@ export async function waitForWork({
     status: 'gave-up',
     name: [...left].join(', '),
   })
-
-  return { gaveUp: true }
 }

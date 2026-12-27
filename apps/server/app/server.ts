@@ -29,7 +29,6 @@ import { watchPath, type PathWatch } from '#store/watch.ts'
 import { reduce } from '#store/reducer.ts'
 import { titanDir } from '#store/home-migration.ts'
 import { heldTitan, holdTitan, loadTitan } from '#store/store.ts'
-import { keepNativeHomeClosed } from '#store/native-home.ts'
 import { waitForWork } from '#workers/stop-wait.ts'
 import { catchUpSpend } from '#accounts/usage.service.ts'
 import { createPageDispatch } from '#accounts/page-dispatch.ts'
@@ -748,14 +747,14 @@ export async function mountOwnedTitan({
       reminders.close()
       workerLogs.close()
       gitFollow.close()
-      const recovered = await waitForWork({
+      await waitForWork({
         titanId,
         work: { 'message recovery': recovery.close() },
         deadline,
       })
       withdrawHost()
 
-      const ran = await waitForWork({
+      await waitForWork({
         titanId,
         work: {
           ...tick.running(),
@@ -763,15 +762,11 @@ export async function mountOwnedTitan({
         },
         deadline,
       })
-      const sourced = await waitForWork({
+      await waitForWork({
         titanId,
         work: { 'task sources': sources.close() },
         deadline,
       })
-
-      if (recovered.gaveUp || ran.gaveUp || sourced.gaveUp) {
-        keepNativeHomeClosed()
-      }
 
       catalogIndex.close()
       fileIndex.close()
