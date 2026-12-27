@@ -85,7 +85,7 @@ def open_apps():
     seen['form'] = None; seen['long'] = 0; EDIT_FILE.write_text('first line\n')
     profile = OUT.parent / f'chrome-{time.time_ns()}'
     chrome = 'google-chrome' if LINUX else '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
-    flags = [f'--user-data-dir={profile}', '--no-first-run', '--no-default-browser-check', '--force-renderer-accessibility', '--window-size=900,700', '--window-position=20,20']
+    flags = [f'--user-data-dir={profile}', '--no-first-run', '--no-default-browser-check', '--force-renderer-accessibility', '--window-size=900,700', '--window-position=20,20', '--remote-debugging-port=9333']
     if not LINUX: flags += ['--use-mock-keychain']
     apps = [subprocess.Popen([chrome, *flags, URL], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)]
     time.sleep(6)
@@ -109,8 +109,8 @@ DRIVER = 'cua-driver' if LINUX else '/Applications/CuaDriver.app/Contents/MacOS/
 SOCKET = '/tmp/cua-try.sock'
 apps = open_apps()
 note('front', front())
-if LINUX: daemon = subprocess.Popen([DRIVER, 'serve', '--socket', SOCKET], stdout=open(OUT / 'serve.log', 'w'), stderr=subprocess.STDOUT)
-else: sh(['open', '-n', '-g', '/Applications/CuaDriver.app', '--args', 'serve', '--socket', SOCKET, '--no-automation-prompts'])
+if LINUX: daemon = subprocess.Popen([DRIVER, 'serve', '--socket', SOCKET, '--grant', 'existing-profile'], stdout=open(OUT / 'serve.log', 'w'), stderr=subprocess.STDOUT)
+else: sh(['open', '-n', '-g', '/Applications/CuaDriver.app', '--args', 'serve', '--socket', SOCKET, '--grant', 'existing-profile', '--no-automation-prompts'])
 for _ in range(40):
     if 'daemon is running' in sh([DRIVER, 'status', '--socket', SOCKET])[1]: break
     time.sleep(.5)
@@ -140,8 +140,10 @@ def windows():
     return s.get('windows', [])
 
 def window(title):
-    for w in windows():
-        if title.lower() in str(w.get('title', '')).lower(): return {'pid': w['pid'], 'window_id': w['window_id']}
+    for _ in range(20):
+        for w in windows():
+            if title.lower() in str(w.get('title', '')).lower(): return {'pid': w['pid'], 'window_id': w['window_id']}
+        time.sleep(.5)
     raise RuntimeError(f'no window {title}: ' + json.dumps([w.get('title') for w in windows()]))
 
 def read(target, label=None, picture=False, **more):
@@ -194,6 +196,25 @@ def _():
     read(target, 'editor-after', picture=True)
     return {'saved': saved, 'how': how, 'file': EDIT_FILE.read_text(), 'front before': before, 'front after': front()}
 
+@attempt('cua: form through the browser connection, window behind')
+def _():
+    seen['form'] = None; before, target = front(), window('Try form')
+    fill = lambda name, text: [{'eval': f"(e=>{{e.value='';e.focus();return document.activeElement.name}})(document.querySelector('[name={name}]'))"}, {'cdp': 'Input.insertText', 'params': {'text': text}}]
+    look = mcp.call('browser', {'pid': target['pid']}, 'browser look', keep=True)[1]
+    mcp.call('browser', {'pid': target['pid'], 'steps': [*fill('name', 'Grace Example'), *fill('city', 'Porto'), *fill('password', 'not-a-real-one'), {'eval': "document.querySelector('form button').click()"}]}, 'browser fill and send', keep=True)
+    time.sleep(1)
+    return {'page received': seen['form'], 'front before': before, 'front after': front()}
+
+@attempt('cua: a real click and typing with the window in front')
+def _():
+    before, target = front(), window('Try form')
+    elements, _t = read(target)
+    token = find(elements, 'Long text', FIELD)
+    mcp.call('click', {**target, 'element_token': token, 'delivery_mode': 'foreground', 'session': 'try'}, 'click in front', keep=True)
+    mcp.call('type_text', {**target, 'text': 'hello', 'delivery_mode': 'foreground', 'session': 'try'}, 'type in front', keep=True)
+    time.sleep(1)
+    return {'letters': seen['long'], 'front before': before, 'front after': front()}
+
 def stop_test(begin, stop):
     seen['long'] = 0
     t = threading.Thread(target=begin, daemon=True); t.start()
@@ -212,7 +233,7 @@ def _():
     def begin():
         s = other.ask('tools/call', {'name': 'get_window_state', 'arguments': {**target, 'tree_format': 'elements', 'include_screenshot': False, 'session': 'long'}}).get('structuredContent', {})
         tok = find(s['elements'], 'Long text', FIELD)
-        for st in steps: st['args']['element_token'] = tok
+        other.ask('tools/call', {'name': 'click', 'arguments': {**target, 'element_token': tok, 'delivery_mode': 'foreground', 'session': 'long'}})
         said['batch'] = json.dumps(other.ask('tools/call', {'name': 'run_steps', 'arguments': {**target, 'steps': steps, 'delay_ms': 100, 'session': 'long'}}))[:700]
     r = stop_test(begin, lambda: said.update(revoke=sh([DRIVER, 'revoke', '--session', 'long', '--socket', SOCKET])[1][:300]))
     r['next action'] = json.dumps(other.ask('tools/call', {'name': 'type_text', 'arguments': {**target, 'text': 'x', 'session': 'long'}}))[:400]
