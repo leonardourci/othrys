@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { VOICE_IDLE_OPTIONS, type VoiceIdle, type VoiceSettings, type VoiceStatus } from '#voice/model.ts'
-import { downloadProgress, isUsable, type VoiceServer } from '#web-voice/voice-api.ts'
+import { deleteModel, readStatus, startDownload } from '#web-voice/voice-api.ts'
 import { Button, NumberField } from '#web-shared/ui/controls.tsx'
 import { ProgressRing } from '#web-shared/ui/progress-ring.tsx'
 import { RefreshButton } from '#web-shared/ui/refresh-button.tsx'
@@ -23,68 +23,16 @@ const IDLE_LABELS: Record<VoiceIdle, string> = {
   hour1: '1 hour',
 }
 
-async function request({
-  action,
-  method = 'GET',
-  signal,
-}: {
-  action: string
-  method?: string
-  signal?: AbortSignal
-}) {
-  const token = document.querySelector<HTMLMetaElement>('meta[name=othrys-token]')?.content ?? ''
-  const response = await fetch(
-    `/api/voice/${action}`,
-    {
-      method,
-      headers: { authorization: `Bearer ${token}` },
-      signal: signal ? AbortSignal.any([
-        signal,
-        AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      ]) : AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    },
-  )
-  const body = await response.json() as VoiceStatus & { error?: string }
-
-  if (!response.ok) {
-    throw new Error(body.error ?? 'The voice server is unavailable.')
-  }
-
-  return body
-}
+const message = ({ error }: { error: unknown }) => error instanceof Error ? error.message : 'The voice server is unavailable.'
 
 function installedModelLabel({ status }: { status?: VoiceStatus }) {
-  if (!status || status.server?.updating) {
+  if (!status) {
     return 'Checking the installed voice model…'
   }
 
   const model = status.model.name
 
   return status.model.installed ? `${model} installed` : `${model} is not downloaded`
-}
-
-function programStatus({ server }: { server?: VoiceServer }) {
-  if (server?.error) {
-    return server.error
-  }
-
-  if (server?.updating) {
-    return 'Updating the voice server…'
-  }
-
-  if (server?.installed) {
-    return ''
-  }
-
-  if (server?.phase === 'downloading') {
-    return 'Installing the voice server…'
-  }
-
-  if (server?.phase === 'verifying') {
-    return 'Verifying the voice server…'
-  }
-
-  return ''
 }
 
 export function VoiceSettingsEditor({
@@ -114,30 +62,15 @@ export function VoiceSettingsEditor({
     refresh,
     setRefresh,
   ] = useState(0)
-  const programPhase = status?.server?.phase
-  const updating = status?.server?.updating === true
-  const programBusy = updating || programPhase === 'downloading' || programPhase === 'verifying'
-  const modelBusy = status ? [
+  const busy = status ? [
     'downloading',
     'verifying',
     'loading',
   ].includes(status.phase) : false
-  const busy = programBusy || modelBusy
-  const available = status?.server?.available !== false
-  const canDownload = available && status?.capabilities?.download !== false
+  const canDownload = status?.capabilities?.download !== false
   const canDelete = status?.capabilities?.delete !== false
-  const [
-    includeProgram,
-    setIncludeProgram,
-  ] = useState(false)
-  const progress = status ? downloadProgress({
-    status,
-    withProgram: includeProgram || status.server?.installed === false,
-  }) : undefined
-  const percentage = progress?.total ? progress.downloaded / progress.total * 100 : 0
-  const installed = status ? isUsable({ status }) : false
-  const programMessage = programStatus({ server: status?.server })
-  const statusError = status?.server?.error ? '' : status?.error
+  const percentage = status?.totalBytes ? status.downloadedBytes / status.totalBytes * 100 : 0
+  const installed = status?.model.installed ?? false
   const modelSize = status ? `${(status.model.bytes / 1_000_000_000).toFixed(2)} GB` : ''
   const modelLicense = status?.model.license ?? 'License not reported'
   const installedLabel = installedModelLabel({ status })
@@ -157,9 +90,11 @@ export function VoiceSettingsEditor({
 
       const poll = async () => {
         try {
-          const next = await request({
-            action: 'status',
-            signal: controller.signal,
+          const next = await readStatus({
+            signal: AbortSignal.any([
+              controller.signal,
+              AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+            ]),
           })
 
           if (controller.signal.aborted) {
@@ -167,20 +102,15 @@ export function VoiceSettingsEditor({
           }
 
           setStatus(next)
-
-          if (next.server?.installed === false) {
-            setIncludeProgram(true)
-          }
-
           setError('')
-          const active = next.server?.updating || next.server?.phase === 'downloading' || next.server?.phase === 'verifying' || next.phase === 'downloading' || next.phase === 'verifying' || next.phase === 'loading'
+          const active = next.phase === 'downloading' || next.phase === 'verifying' || next.phase === 'loading'
           timer = setTimeout(
             poll,
             active ? STATUS_POLL_MS : IDLE_POLL_MS,
           )
         } catch (failure) {
           if (!controller.signal.aborted) {
-            setError(failure instanceof Error ? failure.message : 'The voice server is unavailable.')
+            setError(message({ error: failure }))
             timer = setTimeout(
               poll,
               IDLE_POLL_MS,
@@ -206,29 +136,15 @@ export function VoiceSettingsEditor({
     ],
   )
 
-  const act = async ({
-    action,
-    method,
-  }: {
-    action: string
-    method: string
-  }) => {
-    if (action === 'download') {
-      setIncludeProgram(status?.server?.installed === false)
-    }
-
+  const act = async ({ request }: { request: typeof readStatus }) => {
     setPending(true)
     setError('')
 
     try {
-      setStatus(await request({
-        action,
-        method,
-      }))
-
+      setStatus(await request({ signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }))
       setRefresh(current => current + 1)
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'The voice request failed.')
+      setError(message({ error: failure }))
     } finally {
       setPending(false)
       setConfirmDelete(false)
@@ -243,10 +159,7 @@ export function VoiceSettingsEditor({
           label="Refresh status"
           title="Refresh status"
           disabled={pending}
-          refresh={() => act({
-            action: 'status',
-            method: 'GET',
-          })}
+          refresh={() => act({ request: readStatus })}
         />
       </div>
       <ul aria-label="Voice models" className="m-0 w-full list-none px-5 py-0">
@@ -254,19 +167,15 @@ export function VoiceSettingsEditor({
           <div className="min-w-0">
             <p className="m-0 text-ui font-medium">{status?.model.name ?? 'Cohere Transcribe 2 (Q8)'}</p>
             <p role="status" className="m-0 text-meta text-muted">{status ? `${modelSize} · ${modelLicense}` : 'Checking…'}</p>
-            {programMessage && <p role={status?.server?.error ? 'alert' : 'status'} className="m-0 text-meta text-muted">{programMessage}</p>}
           </div>
           {status && canDownload && !installed && (
-            <ProgressRing value={busy ? percentage : undefined} label={updating ? 'Updating the voice server' : 'Downloading voice model'}>
+            <ProgressRing value={busy ? percentage : undefined} label="Downloading voice model">
               <IconButton
                 icon="download"
                 label="Download model"
                 title="Download model"
                 disabled={pending || busy}
-                onClick={() => act({
-                  action: 'download',
-                  method: 'POST',
-                })}
+                onClick={() => act({ request: startDownload })}
               />
             </ProgressRing>
           )}
@@ -281,7 +190,7 @@ export function VoiceSettingsEditor({
           )}
         </li>
       </ul>
-      {statusError && <p role="alert" className="px-5 text-meta text-red">{statusError}</p>}
+      {status?.error && <p role="alert" className="px-5 text-meta text-red">{status.error}</p>}
       {error && <p role="alert" className="px-5 text-meta text-red">{error}</p>}
       <SettingRow icon="waiting" label="Unload model after" description="Frees memory when you haven't dictated for a while; the next recording loads it again.">
         <NumberField
@@ -309,10 +218,7 @@ export function VoiceSettingsEditor({
           <Button
             variant="primary"
             disabled={pending}
-            onClick={() => act({
-              action: 'model',
-              method: 'DELETE',
-            })}
+            onClick={() => act({ request: deleteModel })}
           >Delete model
           </Button>
           <Button disabled={pending} onClick={() => setConfirmDelete(false)}>Cancel</Button>

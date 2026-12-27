@@ -1,4 +1,4 @@
-// Runs for: apps/server/programs, apps/server/voice, apps/voice-server, apps/web/src/app, apps/web/src/voice, scripts/voice-server
+// Runs for: apps/server/programs, apps/server/voice, apps/voice-server, apps/web/src/app, apps/web/src/voice
 /* eslint-disable othrys/object-params -- Playwright owns the signature of route handlers. */
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -914,14 +914,6 @@ const status = ({
   installed?: boolean
 }) => ({
   phase,
-  server: {
-    installed,
-    available: true,
-    phase: installed ? 'ready' : 'missing',
-    bytes: 30_000_000,
-    downloadedBytes: 0,
-    license: 'Apache-2.0',
-  },
   model: {
     ...MODEL,
     installed,
@@ -1663,14 +1655,6 @@ test(
             installed: downloaded && ready,
           }),
           downloadedBytes: 132_000_000,
-          server: {
-            installed: downloaded && ready,
-            available: true,
-            phase: downloaded && ready ? 'ready' : 'downloading',
-            bytes: 30_000_000,
-            downloadedBytes: 15_000_000,
-            license: 'Apache-2.0',
-          },
         },
       }),
     )
@@ -1684,7 +1668,6 @@ test(
     await mic.click()
     const offer = workspace.getByRole('alert').filter({ hasText: 'Whisper Small Q8' })
     await offer.waitFor()
-    expect(await offer.textContent()).toContain('the voice program (30.0 MB, Apache-2.0)')
     expect(await offer.textContent()).toContain('up to 264.0 MB for the model')
     expect(await offer.textContent()).toContain('reused when already present')
     await page.keyboard.press('Escape')
@@ -1819,7 +1802,7 @@ test(
 )
 
 test(
-  'a voice program that cannot be installed is shown as unavailable with its reason, not offered for download',
+  'a build without the voice server says so at the microphone and offers no download',
   async () => {
     const {
       page,
@@ -1835,13 +1818,11 @@ test(
               phase: 'missing',
               installed: false,
             }),
-            server: {
-              installed: false,
-              available: false,
-              phase: 'error',
-              bytes: 30_000_000,
-              downloadedBytes: 0,
-              error: 'No voice program exists for this platform.',
+            error: 'This Othrys build has no voice server.',
+            capabilities: {
+              warm: false,
+              download: false,
+              delete: false,
             },
           },
         },
@@ -1857,7 +1838,7 @@ test(
         exact: true,
       },
     ).click()
-    const alert = workspace.getByRole('alert').filter({ hasText: 'No voice program exists for this platform.' })
+    const alert = workspace.getByRole('alert').filter({ hasText: 'This Othrys build has no voice server.' })
     await alert.waitFor()
     expect(await alert.getByRole(
       'button',

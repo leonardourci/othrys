@@ -521,7 +521,6 @@ test.each([
       'docs/line\nbreak.md',
       'docs/"quoted".md',
       'apps/voice-server/README.md',
-      'scripts/voice-server/README.md',
     ],
     output: 'tests=none\nvoice=false\nhooks=false\n',
     status: 0,
@@ -638,7 +637,7 @@ test.each([
   },
   {
     name: 'voice build options',
-    paths: ['scripts/voice-server/portable.env'],
+    paths: ['apps/voice-server/build.env'],
     output: 'tests=all\nvoice=true\nhooks=false\n',
     status: 0,
   },

@@ -1,396 +1,156 @@
-// Runs for: apps/server/cli/version-name.ts, apps/server/programs, apps/server/voice, apps/voice-server, apps/web/src/voice, scripts/voice-server
-import { createHash } from 'node:crypto'
-import { createServer } from 'node:http'
-import { readFileSync, rmSync, writeFileSync } from 'node:fs'
+// Runs for: apps/server/programs, apps/server/voice, apps/voice-server, scripts/voice-server
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterAll, beforeAll, expect, test } from 'vitest'
+import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest'
 import { localToken } from '#app/server-state.ts'
-import { voiceAssetFilename } from '#voice/asset-source.ts'
-import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
+import { startOthrys, type Othrys } from '../setup/othrys.ts'
 
-const version = '0.3.0'
-const file = voiceAssetFilename({
-  version,
-  platform: process.platform,
-  architecture: process.arch,
-})
-// The downloaded Node shebang fixture requires the POSIX test harness.
-const payload = readFileSync(join(
-  import.meta.dirname,
-  '../setup/fixtures/voice-download-engine.mjs',
-))
-let corrupt = true
-let unavailableMetadata = true
-let interrupt = true
-let resumedAt = 0
-const halfway = Math.floor(payload.length / 2)
-let binaryRequests = 0
-let root = ''
-const release = createServer((
-  req,
-  res,
-) => {
-  res.setHeader(
-    'content-type',
-    'application/json',
-  )
+const FIXTURE = readFileSync(
+  join(
+    import.meta.dirname,
+    '../setup/fixtures/voice-server.mjs',
+  ),
+  'utf8',
+)
+let othrys: Othrys
+let program: string
+let programs: string
 
-  if (req.url === '/manifest') {
-    if (unavailableMetadata) {
-      res.writeHead(503).end('{}')
-
-      return
-    }
-
-    res.end(JSON.stringify({
-      v: 1,
-      apiVersion: 1,
-      version,
-      assets: [
-        {
-          version,
-          platform: process.platform,
-          architecture: process.arch,
-          file,
-          bytes: payload.length,
-          sha256: createHash('sha256').update(payload)
-            .digest('hex'),
-        },
-      ],
-    }))
-  } else if (req.url === `/${file}`) {
-    binaryRequests++
-
-    if (corrupt) {
-      res.end(Buffer.alloc(payload.length))
-
-      return
-    }
-
-    if (interrupt) {
-      res.writeHead(
-        200,
-        { 'content-length': payload.length },
-      )
-      res.write(payload.subarray(
-        0,
-        halfway,
-      ))
-
-      return
-    }
-
-    resumedAt = Number(req.headers.range?.match(/bytes=(\d+)-/)?.[1] ?? 0)
-    res.writeHead(
-      206,
-      { 'content-range': `bytes ${resumedAt}-${payload.length - 1}/${payload.length}` },
-    )
-    res.end(payload.subarray(resumedAt))
-  } else {
-    res.writeHead(404).end()
-  }
-})
-let server: Othrys
 beforeAll(async () => {
-  await new Promise<void>(resolve => release.listen(
-    0,
-    '127.0.0.1',
-    resolve,
-  ))
-  root = `http://127.0.0.1:${(release.address() as { port: number }).port}`
-  server = await startOthrys({
-    voice: {
-      programPaths: [],
-      manifestUrl: `${root}/manifest`,
-      version: { label: `v${version}` },
+  program = join(
+    process.env.TMPDIR!,
+    'voice-program.mjs',
+  )
+  programs = join(
+    process.env.OTHRYS_HOME!,
+    'voice/server',
+  )
+  process.env.OTHRYS_VOICE_SERVER = program
+  process.env.VOICE_FIXTURE_PID = join(
+    process.env.TMPDIR!,
+    'voice-program.pid',
+  )
+  othrys = await startOthrys()
+})
+beforeEach(async () => {
+  await othrys.stop()
+  rmSync(
+    program,
+    { force: true },
+  )
+  rmSync(
+    programs,
+    {
+      recursive: true,
+      force: true,
     },
-  })
+  )
+  await othrys.start()
+  await othrys.titan()
 })
 afterAll(async () => {
-  await server.stop()
-  await new Promise<void>(resolve => release.close(() => resolve()))
+  await othrys.stop()
+  delete process.env.OTHRYS_VOICE_SERVER
+  delete process.env.VOICE_FIXTURE_PID
 })
 
-const call = async ({
-  path = 'status',
-  method = 'GET',
-}: {
-  path?: string
-  method?: string
-} = {}) => {
-  const response = await fetch(
-    `http://127.0.0.1:${server.port()}/api/voice/${path}`,
-    {
-      method,
-      headers: { authorization: `Bearer ${localToken()}` },
-    },
-  )
-
-  return {
-    status: response.status,
-    body: await response.json(),
-  }
-}
+const call = ({
+  path,
+  ...options
+}: { path: string } & RequestInit) => fetch(
+  `http://127.0.0.1:${othrys.port()}/api/voice/${path}`,
+  {
+    ...options,
+    headers: { authorization: `Bearer ${localToken()}` },
+  },
+)
 
 test(
-  'first-use status offers the platform program without downloading, rejects corrupt bytes, retries and installs the model in one operation',
+  'a build without the voice server says so to the page and in `othrys voice status`, and refuses a recording',
   async () => {
-    expect((await call()).body.server).toMatchObject({
-      available: false,
-      installed: false,
-    })
-    unavailableMetadata = false
-    const missing = await call()
-    expect(missing.body).toMatchObject({
+    const problem = `This Othrys build has no voice server for ${process.platform} ${process.arch}.`
+    expect(await (await call({ path: 'status' })).json()).toMatchObject({
       phase: 'missing',
-      model: {
-        checked: false,
-        installed: false,
-      },
-      server: {
-        installed: false,
-        available: true,
-        bytes: payload.length,
-      },
+      error: problem,
+      capabilities: { download: false },
     })
-    expect(binaryRequests).toBe(0)
-    const warm = await call({
-      path: 'warm',
-      method: 'POST',
-    })
-    expect(warm.body).toMatchObject({
-      phase: 'missing',
-      status: {
-        server: { installed: false },
-        model: { checked: false },
-      },
-    })
-    await call({
-      path: 'download',
-      method: 'POST',
-    })
-    await until({
-      what: 'checksum rejection',
-      check: async () => {
-        const current = await call()
-
-        return current.status !== 200 || current.body.server?.phase === 'error'
-      },
-    })
-    const rejected = await call()
-    expect(rejected.status).toBe(200)
-    expect(rejected.body.server.installed).toBe(false)
-    corrupt = false
-    await call({
-      path: 'download',
-      method: 'POST',
-    })
-    await until({
-      what: 'partial program progress',
-      check: async () => (await call()).body.server.downloadedBytes === halfway,
-    })
-    await server.stop()
-    interrupt = false
-    await server.start()
-    const owner = await server.titan()
-    const voice = ({ action }: { action: string }) => owner.owner({
+    const titan = await othrys.titan()
+    expect(await titan.owner({
       args: [
         'voice',
-        action,
+        'status',
       ],
-    })
-    expect(await voice({ action: 'status' })).toMatchObject({
+    })).toMatchObject({
       voice: {
-        program: { installed: false },
         model: { installed: false },
+        error: problem,
       },
     })
-    expect(binaryRequests).toBe(2)
-    await voice({ action: 'install' })
-    await until({
-      what: 'program and model ready',
-      check: async () => (await call()).body.model.installed,
+    const form = new FormData()
+    form.set(
+      'audio',
+      new Blob(['fixture-audio']),
+      'recording.webm',
+    )
+    const refused = await call({
+      path: 'transcribe',
+      method: 'POST',
+      body: form,
     })
-    expect(await voice({ action: 'status' })).toMatchObject({
-      voice: {
-        program: { installed: true },
-        model: { installed: true },
-      },
-    })
-    const installed = await call()
-    expect(installed.body).toMatchObject({
-      model: {
-        checked: true,
-        installed: true,
-      },
-      server: {
-        installed: true,
-        phase: 'ready',
-        downloadedBytes: payload.length,
-      },
-    })
-    expect(binaryRequests).toBe(3)
-    expect(resumedAt).toBe(halfway)
-    const installRecord = join(
-      process.env.OTHRYS_HOME!,
-      'voice/server',
+    expect(refused.status).toBe(503)
+    expect(await refused.json()).toMatchObject({ error: problem })
+  },
+)
+
+test(
+  'a restart keeps an unchanged voice server running, and a build with another one replaces it and clears what older versions downloaded',
+  async () => {
+    const downloaded = join(
+      programs,
       `${process.platform}-${process.arch}`,
-      'install.json',
     )
-    const savedInstall = readFileSync(
-      installRecord,
-      'utf8',
-    )
-    expect(savedInstall).toContain(createHash('sha256').update(payload)
-      .digest('hex'))
-    writeFileSync(
-      installRecord,
-      JSON.stringify({
-        ...JSON.parse(savedInstall),
-        bytes: payload.length + 1,
-      }),
+    const build = ({ source }: { source: string }) => writeFileSync(
+      program,
+      source,
+      { mode: 0o755 },
     )
 
-    try {
-      expect((await call()).body.server.installed).toBe(false)
-    } finally {
-      writeFileSync(
-        installRecord,
-        savedInstall,
-      )
-    }
+    const running = async () => {
+      expect(await (await call({ path: 'status' })).json()).toMatchObject({ model: { name: 'Fixture voice server' } })
 
-    await call({
-      path: 'model',
-      method: 'DELETE',
-    })
-    expect((await call()).body).toMatchObject({
-      model: { installed: false },
-      server: { installed: true },
-    })
-    await call({
-      path: 'download',
-      method: 'POST',
-    })
-    await until({
-      what: 'model-only reinstall',
-      check: async () => (await call()).body.model.installed,
-    })
-    expect(binaryRequests).toBe(3)
-    expect(resumedAt).toBe(halfway)
-    await server.stop()
-    await server.start()
-    await call({
-      path: 'download',
-      method: 'POST',
-    })
-    await until({
-      what: 'cached model verification',
-      check: async () => (await call()).body.verificationCalls === 3,
-    })
-    expect(JSON.parse(readFileSync(
-      join(
-        process.env.OTHRYS_HOME!,
-        'fixture-voice-model.json',
-      ),
-      'utf8',
-    )).downloads).toBe(2)
-    expect(binaryRequests).toBe(3)
-
-    for (const damage of [
-      'corrupt',
-      'missing',
-    ]) {
-      if (damage === 'corrupt') {
-        await server.stop()
-      }
-
-      const record = JSON.parse(readFileSync(
-        join(
-          process.env.OTHRYS_HOME!,
-          'voice/server',
-          `${process.platform}-${process.arch}`,
-          'install.json',
-        ),
+      return Number(readFileSync(
+        process.env.VOICE_FIXTURE_PID!,
         'utf8',
       ))
-      const path = join(
-        process.env.OTHRYS_HOME!,
-        'voice/server',
-        `${process.platform}-${process.arch}`,
-        record.sha256,
-        process.platform === 'win32' ? 'othrys-voice-server.exe' : 'othrys-voice-server',
-      )
-
-      if (damage === 'corrupt') {
-        writeFileSync(
-          path,
-          Buffer.alloc(payload.length),
-        )
-      } else {
-        rmSync(path)
-      }
-
-      if (damage === 'corrupt') {
-        await server.start()
-      }
-
-      expect((await call()).body.server.installed).toBe(false)
-      await call({
-        path: 'download',
-        method: 'POST',
-      })
-      await until({
-        what: 'damaged program repair',
-        check: async () => (await call()).body.model.installed,
-      })
-      expect(readFileSync(path)).toEqual(payload)
     }
 
-    expect(binaryRequests).toBe(5)
-    await server.stop()
-    const unsupported = await startOthrys({
-      voice: {
-        programPaths: [],
-        platform: 'unsupported',
-        manifestUrl: `${root}/manifest`,
-        version: { label: `v${version}` },
-      },
-    })
+    build({ source: FIXTURE })
+    mkdirSync(
+      join(
+        downloaded,
+        'f'.repeat(64),
+      ),
+      { recursive: true },
+    )
+    const first = await running()
+    expect(existsSync(downloaded)).toBe(false)
+    await othrys.restart()
+    expect(await running()).toBe(first)
 
-    try {
-      const response = await fetch(
-        `http://127.0.0.1:${unsupported.port()}/api/voice/status`,
-        { headers: { authorization: `Bearer ${localToken()}` } },
-      )
-      expect(await response.json()).toMatchObject({
-        server: {
-          available: false,
-          installed: false,
-        },
-        capabilities: { download: false },
-      })
-      expect(binaryRequests).toBe(5)
-      const warm = await fetch(
-        `http://127.0.0.1:${unsupported.port()}/api/voice/warm`,
-        {
-          method: 'POST',
-          headers: { authorization: `Bearer ${localToken()}` },
-          body: '{}',
-        },
-      )
-      expect(warm.status).toBe(200)
-      expect(await warm.json()).toMatchObject({
-        phase: 'missing',
-        status: {
-          server: {
-            available: false,
-            error: 'A voice server is not available for this platform.',
-          },
-        },
-      })
-    } finally {
-      await unsupported.stop()
-    }
+    const next = `${FIXTURE}\n// The next build.\n`
+    build({ source: next })
+    await othrys.restart()
+    expect(await running()).not.toBe(first)
+    expect(() => process.kill(
+      first,
+      0,
+    )).toThrow('ESRCH')
+    expect(readFileSync(
+      join(
+        programs,
+        'othrys-voice-server',
+      ),
+      'utf8',
+    )).toBe(next)
   },
 )
