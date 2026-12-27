@@ -99,6 +99,29 @@ export function applyTask({
 
   if (event.type === 'task.worker-line') {
     const card = state.cards[event.cardId]
+    const said = card?.workerLog
+
+    if (said && event.data.refusedLink) {
+      const {
+        identity,
+        off,
+        gen,
+        tail,
+      } = event.data
+      said.latest = {
+        ...said.latest,
+        identity,
+        off,
+        gen,
+        tail,
+      }
+      touch({
+        card,
+        event,
+      })
+
+      return true
+    }
 
     if (card) {
       const latest = {

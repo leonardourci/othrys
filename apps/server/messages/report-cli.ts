@@ -25,7 +25,7 @@ export const REPORT_OPTIONS: Options = {
 const USAGE: Record<string, string> = {
   status: `othrys task status <${STATES.join('|')}> "<text>" [--until <ISO time|minutes>]`,
   note: 'othrys task note "<text>"',
-  link: 'othrys task link <url> "<label>"',
+  link: 'othrys task link <url or document path> "<label>"',
   reply: 'othrys task reply "<text>"',
 }
 

@@ -8,7 +8,6 @@ interface DocumentPlace {
 export const DocumentPlaceContext = createContext<DocumentPlace | undefined>(undefined)
 
 const IN_DOCUMENTS = /^(?:tasks\/[^/]+\/)?documents\//
-const DOCUMENT = /^(?:tasks\/[^/]+\/)?documents\/.+\.(?:md|html)$/
 
 export const isInDocuments = ({ file }: { file: string }) => IN_DOCUMENTS.test(file)
 
@@ -40,5 +39,3 @@ export function documentFile({
     throw error
   }
 }
-
-export const isDocument = ({ file }: { file: string }) => DOCUMENT.test(file)

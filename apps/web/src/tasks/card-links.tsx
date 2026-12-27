@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { createContext, useContext, useState } from 'react'
 import { filterRows, prepareRow } from '#chat/suggestion-matches.ts'
 import { checksCancelled, failedChecks, type Link } from '#tasks/delivery/model.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
-import { ChipLink, ChipList } from '#web-shared/ui/chip.tsx'
+import { ChipButton, ChipLink, ChipList } from '#web-shared/ui/chip.tsx'
+import { openDocument } from '#web-memory/open-document.ts'
 import { SearchedList, useListSearch } from '#web-shared/ui/searched-list.tsx'
 import { Tooltip, LINK_TOOLTIP_DELAY } from '#web-shared/ui/tooltip.tsx'
 
@@ -20,7 +21,10 @@ export const LINK_ICONS: Record<string, string> = {
   github_pr: 'github',
   linear: 'linear',
   url: 'paperclip',
+  document: 'file',
 }
+
+export const LinkTitanContext = createContext<string | undefined>(undefined)
 
 const CHECK_LABELS: Record<string, string> = {
   failing: 'checks failed',
@@ -63,7 +67,7 @@ const shortUrl = ({ url }: { url: string }) => {
     return parsed.pathname.split('/').filter(Boolean)
       .at(-1) ?? parsed.host
   } catch {
-    return url
+    return url.slice(url.lastIndexOf('/') + 1)
   }
 }
 
@@ -89,6 +93,7 @@ export function LinkChip({
   expanded: boolean
   row?: ReturnType<ReturnType<typeof useListSearch>['row']>
 }) {
+  const titanId = useContext(LinkTitanContext)
   const {
     number,
     title,
@@ -112,6 +117,25 @@ export function LinkChip({
     </>
   )
   const icon = LINK_ICONS[link.kind]
+
+  if (link.kind === 'document') {
+    return (
+      <Tooltip delay={LINK_TOOLTIP_DELAY} content={tooltip}>
+        <ChipButton
+          {...row}
+          className="card-link data-marked:bg-hover"
+          icon={icon}
+          disabled={!titanId}
+          onClick={() => titanId && openDocument({
+            titanId,
+            file: link.url,
+            name: title,
+          })}
+        >{title}
+        </ChipButton>
+      </Tooltip>
+    )
+  }
 
   return (
     <Tooltip delay={LINK_TOOLTIP_DELAY} content={tooltip}>

@@ -85,7 +85,10 @@ export type TitanChange = EventBase & (
   }
   | {
     type: 'task.worker-line'
-    data: Omit<import('#tasks/model.ts').WorkerLine, 'at'> & { checkCopy?: boolean }
+    data: Omit<import('#tasks/model.ts').WorkerLine, 'at'> & {
+      checkCopy?: boolean
+      refusedLink?: boolean
+    }
   }
   | {
     type: 'task.worker-log'
