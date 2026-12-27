@@ -15,7 +15,6 @@ import { useModels } from '#web-agents/agent-picker.tsx'
 import { modelOptions } from './model-options.ts'
 import { HARNESSES, PROVIDERS as AGENT_PROVIDERS } from '#agents/providers.ts'
 import { useAgentDiscovery } from '#web-setup/agent-discovery.ts'
-import { AgentLimitations } from '#web-agents/agent-limitations.tsx'
 
 export const PROVIDERS = HARNESSES.map(harness => ({
   harness,
@@ -154,6 +153,7 @@ export function SelectionMenu({
   const selected = selectedAccount
     ? discovered.find(agent => agent.account === selectedAccount)
     : undefined
+  const polisNotice = selected?.limitations.find(item => item.feature === 'polis')?.text
   const orderedAccounts = Object.entries(effective.accounts).toSorted((
     [left],
     [right],
@@ -416,7 +416,7 @@ export function SelectionMenu({
           activeDescendant: filtered[active] ? `${id}-${active}` : undefined,
         }}
       />
-      {onModels && <AgentLimitations agent={selected} />}
+      {onModels && polisNotice && <p className="text-meta text-muted">{polisNotice}</p>}
       <ModelResults
 
         role="listbox"

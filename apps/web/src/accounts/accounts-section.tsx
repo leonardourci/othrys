@@ -16,7 +16,6 @@ import { QuotaToolLine } from './quota-tool-line.tsx'
 import { DraggableChip } from './chip-drag.tsx'
 import { useAccountReadings } from './use-account-readings.ts'
 import { AgentActions, AgentList, AgentStatus } from '#web-setup/agent-line.tsx'
-import { AgentLimitations } from '#web-agents/agent-limitations.tsx'
 import { agentRowKey, useAgentDiscovery } from '#web-setup/agent-discovery.ts'
 import { CommandFailure } from '#web-shared/pending-intents.ts'
 import { useStableActions } from '#web-shared/stable.ts'
@@ -83,7 +82,9 @@ function DiscoveredAccount({
   let status: ReactNode
 
   if (authStatus) {
-    status = <AgentStatus agent={agent} />
+    if (agent.auth !== 'unknown' || agent.installation === 'missing') {
+      status = <AgentStatus agent={agent} />
+    }
   } else if (showUsage) {
     status = <AccountStatus account={reading} />
   }
@@ -119,7 +120,6 @@ function DiscoveredAccount({
       ) : undefined}
     >
       {agent && <AgentActions agent={agent} computer={computer} command={command} />}
-      <AgentLimitations agent={agent} />
       {reading && accountDetails?.({ account: reading })}
       {reading?.state === 'signed-out' && !agent?.actions.length && <SignInCommand command={reading.signIn} />}
     </AccountRow>

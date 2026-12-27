@@ -8,7 +8,6 @@ import { hasIcon, ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { CopyButton } from '#web-shared/ui/copy-button.tsx'
 import { agentRowKey, receiveFound } from './agent-discovery.ts'
-import { AgentLimitations } from '#web-agents/agent-limitations.tsx'
 import { dispatchDocument } from '#web-accounts/dispatch-resource.ts'
 
 const WORDS: Record<AgentAction['type'], {
@@ -34,7 +33,7 @@ const THIS_COMPUTER = [
   '[::1]',
 ]
 
-const stateText = ({ agent }: { agent: DiscoveredAgent }): string => {
+const stateText = ({ agent }: { agent: DiscoveredAgent }): string | undefined => {
   if (agent.installation === 'missing') {
     return 'Not installed'
   }
@@ -43,10 +42,14 @@ const stateText = ({ agent }: { agent: DiscoveredAgent }): string => {
     return 'Ready'
   }
 
-  return agent.auth === 'needs-sign-in' ? 'Sign-in needed' : 'Sign-in unknown'
+  return agent.auth === 'needs-sign-in' ? 'Sign-in needed' : undefined
 }
 
-export const AgentStatus = ({ agent }: { agent: DiscoveredAgent }) => <span className="text-meta text-muted">{stateText({ agent })}</span>
+export function AgentStatus({ agent }: { agent: DiscoveredAgent }) {
+  const text = stateText({ agent })
+
+  return text ? <span className="text-meta text-muted">{text}</span> : null
+}
 
 function Action({
   agent,
@@ -119,10 +122,12 @@ function Action({
         >{working ? running : label}
         </Button>
       )}
-      <span className="flex min-w-0 basis-full items-center gap-1 text-meta text-muted">
-        <code className="min-w-0 truncate font-mono">{action.command}</code>
-        <CopyButton label={`Copy the command: ${name} ${agent.label}`} text={() => action.command} />
-      </span>
+      {action.type !== 'connect' && (
+        <span className="flex min-w-0 basis-full items-center gap-1 text-meta text-muted">
+          <code className="min-w-0 truncate font-mono">{action.command}</code>
+          <CopyButton label={`Copy the command: ${name} ${agent.label}`} text={() => action.command} />
+        </span>
+      )}
       {problem && <p className="basis-full text-meta text-red" role="alert">{problem}</p>}
     </>
   )
@@ -185,7 +190,6 @@ function AgentLine({
       <span className="font-medium">{agent.label}</span>
       <AgentStatus agent={agent} />
       <AgentActions agent={agent} computer={computer} command={command} />
-      <AgentLimitations agent={agent} />
     </li>
   )
 }
