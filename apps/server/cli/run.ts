@@ -12,6 +12,7 @@ import { titanCommandHandler } from '#titan/cli.ts'
 import { taskCommand } from '#tasks/task-cli.ts'
 import { REPORT_VERBS } from '#messages/report-verbs.ts'
 import { setup } from '#setup/cli.ts'
+import { connectsAgent } from '#setup/agent-action.ts'
 import { exportSettings, restoreSettings } from '#settings/backup.ts'
 import { serve } from '#app/server-cli.ts'
 import { runner } from '#runner/cli.ts'
@@ -69,6 +70,9 @@ othrys runner start --hub <host:port> [--name <runner>]
 othrys export --out <file>
 othrys restore <file> [--apply]
 othrys setup [check|remote|hooks|skills|quota-axi] [--preview]
+othrys setup agent <id> <install|sign-in> [--account <name>]
+othrys setup agent <id> connect
+  Connect checks ACP v1 and adds its account. It does not start a model turn or verify sign-in.
 othrys debug health|performance|timeline
 othrys debug cpu-profile --out <file> [--seconds <n>]
 othrys logs [clean]
@@ -530,7 +534,8 @@ export async function runCli({
     json = parsed.json
     requestInvocation().plain = !json
     const args = parsed.argv
-    requestInvocation().name = invocationOf({ argv: parsed.tokens.flatMap(token => token.kind === 'positional' ? [token.value] : []) }).name
+    const words = parsed.tokens.flatMap(token => token.kind === 'positional' ? [token.value] : [])
+    requestInvocation().name = invocationOf({ argv: words }).name
 
     if (parsed.version) {
       stdout.write(json ? `${JSON.stringify({ version: installedVersion() })}\n` : `${shownVersion()}\n`)
@@ -556,7 +561,7 @@ export async function runCli({
 
     const localCommand = localCommandOf({ command })
 
-    const changesSetup = command === 'setup' && args[1] !== 'check'
+    const changesSetup = command === 'setup' && words[1] !== 'check' && !connectsAgent({ words })
 
     if (remote && (changesSetup || localCommand)) {
       throw new TitanError({

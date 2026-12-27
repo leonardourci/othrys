@@ -341,6 +341,7 @@ export function createServerCommands({
             fail,
             send,
             agents,
+            titanId,
           })
         } else if (name === 'files') {
           await filesCommand({
