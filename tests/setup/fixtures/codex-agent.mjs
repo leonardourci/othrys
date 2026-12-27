@@ -6,6 +6,10 @@
 // While the file <home>/hold-turns exists, every turn stays open.
 // While the file <home>/hold-openings exists, an agent that starts does not open; <home>/openings has the process of the last one.
 // A turn that asks for the helper's outcomes ends with one for each task.
+// [context:<used>/<window>] sets the context reading the agent reports from this turn on.
+// [compact:<name>] compacts the context during its turn, once <home>/<name> exists, and leaves the reading at 100.
+// While the file <home>/held-input.json holds {match, release, reply}, a turn whose text contains match stays open until <home>/<release> exists, then answers reply.
+// Every finished turn adds a line with its thread, turn, text and context reading to <home>/finished-native.jsonl.
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
