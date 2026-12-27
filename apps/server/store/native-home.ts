@@ -94,7 +94,6 @@ type NativeView = NonNullable<ReturnType<NativeFiles['read']>>
 
 const homes = new Map<string, NativeHome>()
 const keptClosed = new Set<string>()
-// KEEP: What still runs after a stop reads the last state here; without it every read rebuilds the Titan from all its logs.
 const closedHomes = new Map<string, NativeHome>()
 
 function errorCard({
