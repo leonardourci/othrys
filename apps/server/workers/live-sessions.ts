@@ -48,6 +48,7 @@ import type { TurnOutcome, HostedSession, HostedUsage, Provider, UsageReading } 
 import { mainAnswers, sessionCommand } from './session-seam.ts'
 import { logMessageHops, ownerMessageHops, type MessageHop } from '#messages/message-hops.ts'
 import { agentTrouble } from '#agents/agent-trouble.ts'
+import { TitanError } from '#store/errors.ts'
 import { harnessOf, providerLabel } from '#agents/providers.ts'
 import { sessionId } from './session-attachments.ts'
 import { steeringWorkerIdentity } from '#messages/steering.ts'
@@ -421,14 +422,16 @@ export function createLiveSessions({
       })
     }
 
-    const adviceFor = ({ error }: { error?: string }) => {
-      const trouble = error && agentTrouble({
-        harness: harnessOf({ provider: card.agent.provider }),
-        error,
-        account: card.agent.account,
-      })
+    const troubleOf = ({ error }: { error?: string }) => error ? agentTrouble({
+      harness: harnessOf({ provider: card.agent.provider }),
+      error,
+      account: card.agent.account,
+    }) : undefined
 
-      return trouble ? `${trouble}, then send your message again.` : undefined
+    const adviceFor = ({ error }: { error?: string }) => {
+      const trouble = troubleOf({ error })
+
+      return trouble && `${trouble.advice}, then send your message again.`
     }
 
     const recordTurnOutcome = async ({ outcome }: { outcome: TurnOutcome }) => {
@@ -1323,15 +1326,24 @@ export function createLiveSessions({
         }
 
         if (typeof received === 'object' && received.type === 'turn-ended') {
-          log({
+          const { outcome } = received
+          const ended = {
             operation: 'turn.end',
             titanId: currentOwner().titanId,
             taskId: card.id,
             sessionId: key,
             provider: card.agent.provider,
-            status: received.outcome.status,
+            status: outcome.status,
             ms: turnStarted === undefined ? undefined : performance.now() - turnStarted,
-          })
+          }
+          log(outcome.status === 'failed' ? {
+            ...ended,
+            level: 'warn',
+            error: new TitanError({
+              message: outcome.error ?? 'The agent gave no reason',
+              code: troubleOf(outcome)?.code ?? 'TURN_FAILED',
+            }),
+          } : ended)
           background({
             name: 'agent.memory',
             run: () => logAgentMemory({

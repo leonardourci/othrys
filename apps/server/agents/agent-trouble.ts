@@ -9,7 +9,8 @@ const INSTALL_PAGES: Partial<Record<Harness, string>> = {
   codex: 'https://developers.openai.com/codex/cli/',
 }
 const COULD_NOT_START = /native binary not found|\bENOENT\b/
-const SIGNED_OUT = /not logged in|401 unauthorized/i
+const SIGNED_OUT = /not logged in|401 unauthorized|run \/login|sign in again/i
+const PI_LOGIN = /pi auth login ([\w-]+)/
 
 export function agentTrouble({
   harness,
@@ -19,12 +20,18 @@ export function agentTrouble({
   harness: Harness
   error: string
   account?: string
-}): string | undefined {
+}): {
+  code: string
+  advice: string
+} | undefined {
   const page = INSTALL_PAGES[harness]
   const isMissing = page && COULD_NOT_START.test(error) && !findProgram({ command: harness })
 
   if (isMissing) {
-    return `${PROVIDERS[harness].name} is not installed on this computer. Install it from ${page}`
+    return {
+      code: 'AGENT_NOT_INSTALLED',
+      advice: `${PROVIDERS[harness].name} is not installed on this computer. Install it from ${page}`,
+    }
   }
 
   const account = name && SIGNED_OUT.test(error) ? effectiveDispatch().accounts[name] : undefined
@@ -34,8 +41,17 @@ export function agentTrouble({
     return undefined
   }
 
-  return `${accountLabel({
+  const label = accountLabel({
     name,
     account,
-  })} is signed out. Run \`${command}\` in a terminal`
+  })
+  const signIn = command.replace(
+    '<provider>',
+    PI_LOGIN.exec(error)?.[1] ?? '<provider>',
+  )
+
+  return {
+    code: 'AUTH_REQUIRED',
+    advice: `${label} is signed out. Run \`${signIn}\` in a terminal`,
+  }
 }
