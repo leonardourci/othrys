@@ -344,6 +344,9 @@ test.each([
 
     const card = () => Object.values(loadTitan({ titanId: titan.id }).state.cards)
       .find(card => role === 'Titan' ? card.id === '$titan' : card.key === 'pi-compact')!
+    const heldInputs = () => role === 'Titan'
+      ? othrys.home().scopes[titan.id]?.queue?.chat?.held ?? []
+      : card().compaction?.inputs.map(input => input.id) ?? []
     const send = ({ text }: { text: string }) => role === 'Titan' ? sendToTitan({
       titan,
       text,
@@ -413,8 +416,7 @@ test.each([
     const heldId = role === 'Titan' ? held.message : held.reply.reply
     await until({
       what: 'the follow-up waits behind the running compaction',
-      check: () => card().compaction?.inputs.some(input =>
-        input.id === heldId || input.carried?.includes(heldId)),
+      check: () => heldInputs().includes(heldId),
     })
     expect(worker.received).toHaveLength(2)
     othrys.pi.release({ session: worker.id })
@@ -422,7 +424,7 @@ test.each([
       what: 'the second native Pi compaction ends',
       check: () => card().compaction?.operations.filter(operation => operation.trigger === 'manual'
         && operation.state === 'done').length === 2 && worker.answered === 3
-        && card().compaction?.inputs.length === 0,
+        && heldInputs().length === 0,
     })
     expect(nativeCompactions()).toEqual([
       {
@@ -434,7 +436,7 @@ test.each([
         instructions: '[hold] Keep the project preference',
       },
     ])
-    expect(card().compaction?.inputs).toEqual([])
+    expect(heldInputs()).toEqual([])
     expect(worker.received.filter(received => received.includes('Continue after the first compaction'))).toHaveLength(1)
     expect(worker.received.filter(received => received.includes('Continue after the second compaction'))).toHaveLength(1)
     expect(card().agent?.sessionId).toBe(worker.id)
@@ -489,7 +491,8 @@ test(
       what: 'Pi reports a failed native compaction and answers the held input',
       check: () => card().compaction?.operations.some(operation => operation.state === 'failed'
         && operation.error?.includes('Nothing to compact')) && worker.answered === 2
-        && card().compaction?.inputs.length === 0,
+        && card().compaction?.inputs.length === 0
+        && card().replies?.find(reply => reply.id === afterFailure.reply.reply)?.state === 'delivered',
     })
     expect(worker.received).toHaveLength(2)
     expect(worker.received.filter(text => text.includes('Continue after the failure'))).toHaveLength(1)
