@@ -265,7 +265,10 @@ test(
     await page.goto(`http://127.0.0.1:${othrys.port()}/settings/poleis/`)
     await page.getByRole('listitem').getByRole(
       'button',
-      { name: titanName },
+      {
+        name: titanName,
+        exact: true,
+      },
     )
       .click()
     const titanWindow = page.getByRole(
