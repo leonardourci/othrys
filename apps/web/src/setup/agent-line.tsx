@@ -170,7 +170,7 @@ export const AgentList = ({
   </ul>
 )
 
-export function AgentLine({
+function AgentLine({
   agent,
   computer,
   command,
