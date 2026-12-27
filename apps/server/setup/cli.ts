@@ -4,6 +4,7 @@ import { guard, WRITE, parse, integer, meta, type Options, type Output } from '#
 import { recordExitCode } from '#cli/request-context.ts'
 import { setupCheckOutput } from './check.ts'
 import { foundHere } from './found.ts'
+import { runAgentAction } from './known-agents.ts'
 import { readHomeServer } from '#app/server-state.ts'
 import { fixRemote, remoteState } from './tailscale.ts'
 import { requireSetupHome } from './home.ts'
@@ -31,7 +32,7 @@ export const setup = guard({
     } = parse({
       args,
       options,
-      positionals: 1,
+      positionals: 3,
     })
 
     if (positionals[0] === 'remote') {
@@ -66,6 +67,15 @@ export const setup = guard({
     }
 
     if (positionals[0] === 'found') {
+      return { ...await foundHere() }
+    }
+
+    if (positionals[0] === 'agent') {
+      await runAgentAction({
+        id: positionals[1] ?? '',
+        kind: positionals[2] ?? '',
+      })
+
       return { ...await foundHere() }
     }
 
