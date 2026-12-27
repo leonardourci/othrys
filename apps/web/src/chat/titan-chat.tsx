@@ -1,3 +1,4 @@
+import { FirstStart } from '#web-setup/first-start.tsx'
 import { liveStatusLabel, observedStatus } from '#web-tasks/observed-status.ts'
 import type { PendingTurn } from '#web-agents/pending-turns.ts'
 import { kept } from '#web-shared/stable.ts'
@@ -102,6 +103,7 @@ export const TitanChat = memo(function TitanChat({
   editTitan,
   projectRequest,
   projectRequested,
+  hasProject,
   openTask,
   action,
   taskActions,
@@ -121,6 +123,8 @@ export const TitanChat = memo(function TitanChat({
   }: TitanIdentity): void
   projectRequest?: boolean
   projectRequested?(): void
+  // Some Titan of this home has a project.
+  hasProject: boolean
   action?: CurrentAction
   pendingTurn?: PendingTurn
   taskActions?: Record<string, CurrentAction>
@@ -140,12 +144,16 @@ export const TitanChat = memo(function TitanChat({
   } = useDraftSnapshot({ drafts })
   const { setDraft } = drafts
   const scroll = useChatScroll()
+  const [isNewHome] = useState(!hasProject)
+
+  const focusComposer = () => scroll.scroller.current?.closest('.titan-chat')
+    ?.querySelector<HTMLElement>('.composer .composer-text')
+    ?.focus()
 
   useEffect(
     () => {
       if (new URLSearchParams(location.search).has('new-chat')) {
-        scroll.scroller.current?.closest('.titan-chat')?.querySelector<HTMLElement>('.composer .composer-text')
-          ?.focus()
+        focusComposer()
         const url = new URL(location.href)
         url.searchParams.delete('new-chat'); history.replaceState(
           null,
@@ -692,9 +700,20 @@ export const TitanChat = memo(function TitanChat({
                   notify={notify}
                 />
                 {!entries.length && (
-                  <p className="titan-empty mt-3 text-ui text-muted">
-                    What are we working on?
-                  </p>
+                  <>
+                    <p className="titan-empty mt-3 text-ui text-muted">
+                      What are we working on?
+                    </p>
+                    {isNewHome && (
+                      <FirstStart
+                        hasProject={hasProject}
+                        command={command}
+                        connected={connected}
+                        notify={notify}
+                        ready={focusComposer}
+                      />
+                    )}
+                  </>
                 )}
               </Chat>
             </TraceTexts.Provider>

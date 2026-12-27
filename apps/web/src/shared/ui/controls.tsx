@@ -342,6 +342,34 @@ export function Switch({
   )
 }
 
+export function Checkbox({
+  label,
+  detail,
+  checked,
+  toggle,
+}: {
+  label: string
+  detail?: string
+  checked: boolean
+  toggle(): void
+}) {
+  return (
+    <Button
+      className="group/checkbox min-h-9 w-full justify-start gap-2 px-1 text-left"
+      role="checkbox"
+      aria-label={label}
+      aria-checked={checked}
+      onClick={toggle}
+    >
+      <span className="flex size-4 shrink-0 items-center justify-center rounded-compact border border-control group-aria-checked/checkbox:border-gold-line group-aria-checked/checkbox:bg-gold-fill group-aria-checked/checkbox:text-gold-ink">
+        {checked && <Icon name="check" size={ICON_SIZE.inline} />}
+      </span>
+      <span className="shrink-0">{label}</span>
+      {detail && <small className="min-w-0 truncate text-meta text-muted">{detail}</small>}
+    </Button>
+  )
+}
+
 export interface Option {
   value: string
   label: string
