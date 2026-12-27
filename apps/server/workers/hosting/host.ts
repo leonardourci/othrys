@@ -627,6 +627,16 @@ export function createHost({
     }
   }
 
+  // KEEP: Until a closed session is read to its end, a message its agent took still looks undelivered.
+  const readToEnd = ({ entries }: { entries: Live[] }) => Promise.race([
+    Promise.all(entries.map(entry => entry.consumed)),
+    delay(
+      CLOSED_SESSION_READ_MS,
+      undefined,
+      { ref: false },
+    ),
+  ])
+
   const agentPolis = ({
     task,
     folder,
@@ -1786,17 +1796,9 @@ export function createHost({
         }
       }
 
-      // KEEP: Until a closed session is read to its end, a message its agent took still looks undelivered.
-      await Promise.race([
-        Promise.all(entries.map(([
-          , entry,
-        ]) => entry.consumed)),
-        delay(
-          CLOSED_SESSION_READ_MS,
-          undefined,
-          { ref: false },
-        ),
-      ])
+      await readToEnd({ entries: entries.map(([
+        , entry,
+      ]) => entry) })
 
       return { released: entries.length }
     },
@@ -1965,7 +1967,7 @@ export function createHost({
       await stopTaskTools()
     },
 
-    close: () => {
+    close: async () => {
       closed = true
       unwatchQuota()
       usageTracker.close()
@@ -1986,8 +1988,10 @@ export function createHost({
 
       compaction.close()
 
+      const entries = [...live.values()]
       closeSessions()
       withdrawTaskHost()
+      await readToEnd({ entries })
     },
   }
 

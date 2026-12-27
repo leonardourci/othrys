@@ -770,7 +770,11 @@ export async function mountOwnedTitan({
 
       catalogIndex.close()
       fileIndex.close()
-      agents.close()
+      await waitForWork({
+        titanId,
+        work: { 'agent sessions': agents.close() },
+        deadline,
+      })
       await spend.close()
 
       await releaseHold()
@@ -955,7 +959,7 @@ export async function mountOwnedTitan({
         if (permanent) {
           permanentClose = (async () => {
             try {
-              agents.close()
+              await agents.close()
               await agents.stopTools()
             } finally {
               if (!closed()) {
