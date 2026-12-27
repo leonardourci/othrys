@@ -1,0 +1,159 @@
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { RunnerStatus } from '#runner/connection.ts'
+import { othrysHome } from '#store/paths.ts'
+import { processStart } from '#store/process-identity.ts'
+import { startOthrys, until, type Othrys, type OthrysOptions, type Titan } from './othrys.ts'
+import { editSettings } from './settings-file.ts'
+
+export const inHome = ({ name }: { name: string }) => join(
+  othrysHome(),
+  name,
+)
+
+// Every agent is a real process in a real runner: the stand-in Codex of fixtures/codex-agent.mjs.
+export async function startWithRunnerAgents({ ...options }: OthrysOptions = {}): Promise<Othrys> {
+  const bin = join(
+    process.env.TMPDIR!,
+    'codex-agent',
+  )
+  mkdirSync(bin)
+  symlinkSync(
+    join(
+      import.meta.dirname,
+      'fixtures',
+      'codex-agent.mjs',
+    ),
+    join(
+      bin,
+      'codex',
+    ),
+  )
+  const othrys = await startOthrys(options)
+  process.env.PATH = `${bin}:${process.env.PATH}`
+  editSettings({
+    change: ({ document }) => {
+      document.dispatch.main = 'codex:test'
+      document.dispatch.default = [{ harness: 'codex' }]
+      document.global.agentsInRunner = true
+    },
+  })
+  await othrys.restart()
+
+  return othrys
+}
+
+export const heard = () => existsSync(inHome({ name: 'heard.jsonl' })) ? readFileSync(
+  inHome({ name: 'heard.jsonl' }),
+  'utf8',
+).split('\n')
+  // KEEP: What follows the last line break is a line an agent is still writing.
+  .slice(
+    0,
+    -1,
+  )
+  .map(line => JSON.parse(line) as {
+    input: string
+    thread: string
+    transcript: string
+    pid: number
+    parent: number
+  }) : []
+
+export const heardWith = ({ text }: { text: string }) => heard()
+  .filter(({ input }) => input.includes(text))
+
+const released = new Set<string>()
+
+export const letGo = ({ hold }: { hold: string }) => {
+  released.add(hold)
+  writeFileSync(
+    inHome({ name: hold }),
+    '',
+  )
+}
+
+// Every turn stays open until the returned function is called.
+export const holdTurns = () => {
+  letGo({ hold: 'hold-turns' })
+
+  return () => rmSync(
+    inHome({ name: 'hold-turns' }),
+    { force: true },
+  )
+}
+
+export function forgetHeard(): void {
+  for (const name of [
+    'heard.jsonl',
+    ...released,
+  ]) {
+    rmSync(
+      inHome({ name }),
+      { force: true },
+    )
+  }
+
+  released.clear()
+}
+
+export const alive = async ({ pid }: { pid: number }) => await processStart({ pid }) !== null
+
+export const gone = ({ pid }: { pid: number }) => until({
+  what: `process ${pid} to end`,
+  check: async () => !await alive({ pid }),
+})
+
+export const health = async ({ othrys }: { othrys: Othrys }) => await (
+  await fetch(`http://127.0.0.1:${othrys.port()}/health`)
+).json() as {
+  midTurn: boolean
+  runners: RunnerStatus[]
+}
+
+export async function stopRunner({
+  othrys,
+  signal = 'SIGKILL',
+}: {
+  othrys: Othrys
+  signal?: NodeJS.Signals
+}): Promise<void> {
+  const { runners: [runner] } = await health({ othrys })
+  process.kill(
+    runner!.pid,
+    signal,
+  )
+  await gone({ pid: runner!.pid })
+}
+
+export async function startWorker({
+  titan,
+  key,
+  brief,
+}: {
+  titan: Titan
+  key: string
+  brief: string
+}) {
+  await titan.owner({
+    args: [
+      'task',
+      'create',
+      '--title',
+      `Task ${key}`,
+      '--key',
+      key,
+      '--folder',
+      titan.folder({ name: key }),
+      '--brief',
+      brief,
+      '--harness',
+      'codex',
+    ],
+  })
+
+  return await until({
+    what: `the worker of ${key} to hear its brief`,
+    check: () => heardWith({ text: brief })[0],
+  })
+}

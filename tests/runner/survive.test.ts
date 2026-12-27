@@ -1,58 +1,26 @@
 // Runs for: apps/server/runner, apps/server/workers, apps/server/titan, apps/server/messages, apps/server/app
 // Holds: Titan's agent in the runner through a restart, a crash and a stop of Othrys, with real processes on both sides.
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeAll, expect, onTestFinished, test } from 'vitest'
-import type { RunnerStatus } from '#runner/connection.ts'
 import { startProcess } from '#programs/process.ts'
 import { applyDecision } from '#store/decision.ts'
-import { othrysHome } from '#store/paths.ts'
-import { processStart } from '#store/process-identity.ts'
 import { loadTitan } from '#store/store.ts'
 import { withWriter } from '#store/writer.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { titanEvent } from '#titan/titan.ts'
-import { CLI, othrys as sendCommand, startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
+import { CLI, othrys as sendCommand, until, type Othrys, type Titan } from '../setup/othrys.ts'
+import { alive, forgetHeard, gone, health, heard, heardWith, inHome, letGo, startWithRunnerAgents } from '../setup/runner-agents.ts'
 import { editSettings } from '../setup/settings-file.ts'
 
 let othrys: Othrys
 
-const inHome = ({ name }: { name: string }) => join(
-  othrysHome(),
-  name,
-)
-
 beforeAll(async () => {
-  const bin = join(
-    process.env.TMPDIR!,
-    'codex-agent',
-  )
-  mkdirSync(bin)
-  symlinkSync(
-    join(
-      import.meta.dirname,
-      '..',
-      'setup',
-      'fixtures',
-      'codex-agent.mjs',
-    ),
-    join(
-      bin,
-      'codex',
-    ),
-  )
-  othrys = await startOthrys()
-  process.env.PATH = `${bin}:${process.env.PATH}`
-  editSettings({
-    change: ({ document }) => {
-      document.dispatch.main = 'codex:test'
-      document.dispatch.default = [{ harness: 'codex' }]
-      document.global.agentsInRunner = true
-    },
-  })
-  await othrys.restart()
+  othrys = await startWithRunnerAgents()
 })
+
+afterEach(forgetHeard)
 
 const stopsThatGaveUp = ({ titan }: { titan: Titan }) => readdirSync(inHome({ name: 'logs' }))
   .filter(name => name.endsWith('.jsonl'))
@@ -66,45 +34,6 @@ const stopsThatGaveUp = ({ titan }: { titan: Titan }) => readdirSync(inHome({ na
     'utf8',
   ).split('\n'))
   .filter(line => line.includes('"gave-up"') && line.includes(titan.id))
-
-const heard = () => existsSync(inHome({ name: 'heard.jsonl' })) ? readFileSync(
-  inHome({ name: 'heard.jsonl' }),
-  'utf8',
-).trim()
-  .split('\n')
-  .map(line => JSON.parse(line) as {
-    input: string
-    thread: string
-    transcript: string
-    pid: number
-  }) : []
-
-const heardWith = ({ text }: { text: string }) => heard()
-  .filter(({ input }) => input.includes(text))
-
-const released = new Set<string>()
-
-const letGo = ({ hold }: { hold: string }) => {
-  released.add(hold)
-  writeFileSync(
-    inHome({ name: hold }),
-    '',
-  )
-}
-
-afterEach(() => {
-  for (const name of [
-    'heard.jsonl',
-    ...released,
-  ]) {
-    rmSync(
-      inHome({ name }),
-      { force: true },
-    )
-  }
-
-  released.clear()
-})
 
 async function tell({
   titan,
@@ -158,16 +87,7 @@ const endsSaved = ({ titan }: { titan: Titan }) => {
     .filter(id => /^native:.+:(?:completed|interrupted|failed)$/.test(id)) : []
 }
 
-const runners = async () => (await (await fetch(`http://127.0.0.1:${othrys.port()}/health`)).json() as {
-  runners: RunnerStatus[]
-}).runners
-
-const alive = async ({ pid }: { pid: number }) => await processStart({ pid }) !== null
-
-const gone = ({ pid }: { pid: number }) => until({
-  what: `process ${pid} to end`,
-  check: async () => !await alive({ pid }),
-})
+const runners = async () => (await health({ othrys })).runners
 
 const received = ({
   titan,
