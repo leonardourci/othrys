@@ -1,4 +1,3 @@
-import { effectiveDispatch } from '#accounts/dispatch-config.ts'
 import { background } from '#app/background.ts'
 import type { SettingsChange } from '#settings/file.ts'
 import { applyDecision } from '#store/decision.ts'
@@ -52,16 +51,10 @@ function keepAgent({
     state,
     id: titanId,
   })
-  const used = agentLastUsed({ state })
+  const agent = agentLastUsed({ state })
 
-  if (!used || config.titan.agent) {
+  if (!agent || config.titan.agent) {
     return
-  }
-
-  const agent = { ...used }
-
-  if (agent.account && !effectiveDispatch().accounts[agent.account]) {
-    delete agent.account
   }
 
   applyDecision({
