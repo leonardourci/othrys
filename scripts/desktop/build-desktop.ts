@@ -5,7 +5,7 @@ import { buildShellUi } from './build-ui.ts'
 import { packager } from '@electron/packager'
 import ts from 'typescript'
 import { bundleServer } from './bundle-server.ts'
-import { archiveDesktop } from './archive-desktop.ts'
+import { APP_ID, archiveDesktop } from './archive-desktop.ts'
 import { makeDmg } from './make-dmg.ts'
 import { packageDeb } from './package-deb.ts'
 import { archiveLinux } from './archive-linux.ts'
@@ -102,7 +102,7 @@ const paths = await packager({
   platform: process.platform,
   arch: architecture,
   icon: process.platform === 'darwin' ? 'apps/desktop/othrys.icns' : undefined,
-  appBundleId: 'app.othrys.desktop',
+  appBundleId: APP_ID,
   buildVersion: buildNumber,
   extendInfo: { NSMicrophoneUsageDescription: 'Othrys uses your microphone to transcribe voice input into your messages.' },
   asar: false,
