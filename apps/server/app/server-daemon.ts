@@ -266,11 +266,11 @@ export async function startServer({
 
     const finished = await finishSettingsMove()
 
-    for (const file of notCopied) {
+    for (const name of notCopied) {
       log({
         level: 'warn',
         operation: 'home.backup-skipped',
-        file,
+        name,
       })
     }
 

@@ -297,6 +297,7 @@ test(
           'titans/._default',
           'documents/.DS_Store',
           `${agent}/secret`,
+          `${agent}/other-secret`,
           `${agent}/beside.txt`,
         ]) {
           write({
@@ -323,14 +324,21 @@ test(
             ),
           ],
         )
-        chmodSync(
-          join(
-            home,
-            agent,
-            'secret',
-          ),
-          0,
-        )
+
+        for (const name of [
+          'secret',
+          'other-secret',
+        ]) {
+          chmodSync(
+            join(
+              home,
+              agent,
+              name,
+            ),
+            0,
+          )
+        }
+
         before = read({
           home,
           path: log,
@@ -380,7 +388,10 @@ test(
       home,
       operation: 'home.backup-skipped',
     })
-    expect(skipped.map(line => line.file)).toEqual(expect.arrayContaining([`${agent}/secret`]))
+    expect(skipped.map(line => line.name)).toEqual(expect.arrayContaining([
+      `${agent}/secret`,
+      `${agent}/other-secret`,
+    ]))
   },
 )
 
