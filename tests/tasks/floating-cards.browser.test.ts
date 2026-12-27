@@ -238,6 +238,17 @@ test.each([
       check: () => card.evaluate(element => element.contains(document.activeElement)),
     })
     expect(await card.evaluate(element => element.querySelector(':focus-visible') !== null)).toBe(true)
+    await page.keyboard.press('Escape')
+    await card.waitFor({ state: 'detached' })
+    await composer.fill(`[@Focus follows the opening gesture](othrys-task:${id}) `)
+    await page.keyboard.press('ArrowLeft')
+    const chip = composer.locator('[data-kind=task]')
+    await (touch ? chip.tap() : chip.click())
+    await until({
+      what: 'focus inside the card opened from a composer chip',
+      check: () => card.evaluate(element => element.contains(document.activeElement)),
+    })
+    expect(await card.evaluate(element => element.querySelector(':focus-visible') !== null)).toBe(false)
   },
 )
 
