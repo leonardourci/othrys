@@ -21,6 +21,7 @@ export interface DiscoveredAgent {
   connection: 'connected' | 'available'
   auth: 'ready' | 'needs-sign-in' | 'unknown'
   account?: string
+  signInCommand?: string
   actions: {
     type: 'connect' | 'sign-in' | 'install'
     command: string
@@ -109,6 +110,7 @@ async function discover({
     connection,
     auth,
     account: name,
+    signInCommand: signIn ?? definition.signInCommand,
     actions,
     limitations: definition.transport === 'acp' ? [
       {
