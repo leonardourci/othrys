@@ -12,6 +12,19 @@ const failure = ({
   message,
 }) => `error: HTTP ${status}: ${message}`
 
+const changedLines = ({
+  before,
+  after,
+}) => {
+  const old = before.split('\n')
+  const next = after.split('\n')
+
+  return [
+    ...old.filter(line => !next.includes(line)).map(line => `-${line}`),
+    ...next.filter(line => !old.includes(line)).map(line => `+${line}`),
+  ].join('\n')
+}
+
 const openPullRequests = ({
   folder,
   repo,
@@ -35,7 +48,10 @@ const openPullRequests = ({
     number: pull.number,
     html_url: `https://github.com/${repo}/pull/${pull.number}`,
     title: pull.title,
-    head: { ref: pull.branch },
+    head: {
+      ref: pull.branch,
+      repo: { full_name: pull.fork ?? repo },
+    },
   }))
 
 export function fileAnswer({
@@ -47,7 +63,7 @@ export function fileAnswer({
     address,
     search,
   ] = route.split('?')
-  const match = /^\/repos\/([^/]+\/[^/]+)\/(git\/refs?|contents|pulls)(?:\/(.+))?$/.exec(address)
+  const match = /^\/repos\/([^/]+\/[^/]+)\/(git\/refs?|contents|pulls|compare)(?:\/(.+))?$/.exec(address)
   const [
     , repo,
     what,
@@ -114,6 +130,26 @@ export function fileAnswer({
     save()
 
     return { value: { ref: sent.ref } }
+  }
+
+  if (what === 'compare') {
+    const [
+      base,
+      head,
+    ] = rest.split('...').map(name => branches[decodeURIComponent(name)])
+    const files = Object.keys(head).filter(file => head[file] !== base[file])
+
+    return {
+      value: {
+        files: files.map(filename => ({
+          filename,
+          patch: changedLines({
+            before: base[filename],
+            after: head[filename],
+          }),
+        })),
+      },
+    }
   }
 
   if (what === 'contents') {
@@ -184,6 +220,7 @@ export function fileAnswer({
     value: {
       number,
       html_url: `https://github.com/${repo}/pull/${number}`,
+      head: { ref: sent.head },
     },
   }
 }
