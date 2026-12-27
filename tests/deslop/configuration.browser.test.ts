@@ -24,9 +24,21 @@ const SETTLING_FRAMES = 10
 let othrys: Othrys
 
 beforeAll(async () => {
-  mkdirSync(
+  const releases = join(
     github,
+    'leonardourci',
+    'deslop',
+  )
+  mkdirSync(
+    releases,
     { recursive: true },
+  )
+  writeFileSync(
+    join(
+      releases,
+      'releases.json',
+    ),
+    JSON.stringify([{ tag_name: 'v0.10.0' }]),
   )
   process.env.OTHRYS_FAKE_GITHUB = github
   Object.assign(
@@ -268,22 +280,6 @@ test(
 test(
   'a project without deslop is set up from what was found in it, and a failed installation keeps what was typed',
   async () => {
-    const releases = join(
-      github,
-      'leonardourci',
-      'deslop',
-    )
-    mkdirSync(
-      releases,
-      { recursive: true },
-    )
-    writeFileSync(
-      join(
-        releases,
-        'releases.json',
-      ),
-      JSON.stringify([{ tag_name: 'v0.10.0' }]),
-    )
     const npm = fakeNpm()
     const titan = await othrys.titan()
     const { path } = await projectAtGithub({

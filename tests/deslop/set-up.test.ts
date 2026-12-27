@@ -8,7 +8,8 @@ import type { SetUpProposal } from '#deslop/model.ts'
 import { configurationText, fakeNpm, projectAtGithub } from '../setup/deslop-project.ts'
 import { fakeGithubTools } from '../setup/github.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
-import { editSettings } from '../setup/settings-file.ts'
+import { createProject } from '../setup/projects.ts'
+import { columnOf, editSettings } from '../setup/settings-file.ts'
 
 const NEWEST = 'https://github.com/leonardourci/deslop/releases/download/v0.10.0/deslop.tgz'
 let othrys: Othrys
@@ -113,10 +114,13 @@ test(
   'the worker that sets deslop up gets exactly the accepted file, and no task starts for a wrong one',
   async () => {
     const titan = await othrys.titan()
-    const { project } = await bareProject({
-      titan,
-      name: 'accepted',
-    })
+    const project = columnOf({
+      path: await createProject({
+        titan,
+        landing: 'pr',
+        name: 'accepted',
+      }),
+    })!
     const setUp = ({ text }: { text: string }) => ({
       args: [
         'deslop',
