@@ -14,7 +14,7 @@ import type { MessageQueue } from '#messages/queue/message-queue.service.ts'
 import { titanDeliveryId } from '#messages/received.ts'
 import { heldForOwner, pendingWakeItems, wakeItemDue } from './wake-items.ts'
 import { contextNoteBlock, turnNotes, contextReportStatus, isUpdate, type ContextNote } from './context-notes.ts'
-import { agentLastUsed, agentSettings, titanCandidate, runsDifferently, startsFromSummary, withAccount } from './agent-choice.ts'
+import { agentLastUsed, agentSettings, choosesFirstAgent, titanCandidate, runsDifferently, startsFromSummary, withAccount } from './agent-choice.ts'
 import { compactionContext } from '#chat/history.ts'
 import { heldInscribeCompact, INSCRIBE_ASK, inscribeAskId, inscribeCompactCommand, inscribeOutcome } from '#memory/inscribe-compact.ts'
 import { failTitanInput, untakenByTitan } from '#messages/received.ts'
@@ -53,6 +53,7 @@ import { moveNativeSession } from '#workers/session-move.ts'
 import type { trackChildren } from '#agents/children.ts'
 import { COMPACT_COMMAND, compactCommand } from '#agents/compaction/state.ts'
 import type { CompactInput } from '#agents/compaction/model.ts'
+import { firstSignInsRead } from '#accounts/first-agents.ts'
 import { requireAccount, titanDispatch } from '#accounts/titan-dispatch.ts'
 import { markQuotaWaiting } from '#accounts/quota-observation.ts'
 import { accountEnvironment } from '#accounts/dispatch.ts'
@@ -587,13 +588,15 @@ export function createTitanTurns({
       model: lastAgent.model,
     })
     const keptAgent = lastAgentIsOut ? undefined : lastAgent
-    const chosenAgent = withAccount({
+    const chooseAgent = () => withAccount({
       state: queuedState,
       agent: selected ?? keptAgent ?? titanCandidate({
         state: queuedState,
         dispatch: effectiveDispatch().dispatch,
       }),
     })
+    const waitsForSignIns = !selected && choosesFirstAgent({ state: queuedState })
+    const agentAtOnce = waitsForSignIns ? undefined : chooseAgent()
     const message = queuedState.titanMessages?.find(message => message.id === id) ?? { id }
     const deliveryId = titanDeliveryId({
       message,
@@ -608,6 +611,8 @@ export function createTitanTurns({
     queuedTitan.add(id)
 
     const run = async () => {
+      const chosenAgent = agentAtOnce ?? await firstSignInsRead().then(chooseAgent)
+
       if (closing()) {
         return { state: 'queued' }
       }
