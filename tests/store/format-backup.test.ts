@@ -1,5 +1,5 @@
 // Runs for: apps/server/store, apps/server/app
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
@@ -74,6 +74,17 @@ function makeOld({ home }: { home: string }) {
   })
 }
 
+const dropCopy = ({ home }: { home: string }) => rmSync(
+  join(
+    home,
+    'backups',
+  ),
+  {
+    recursive: true,
+    force: true,
+  },
+)
+
 function oldHome() {
   const home = mkdtempSync(join(
     tmpdir(),
@@ -109,6 +120,7 @@ test(
     await othrys.restart({
       whileStopped: () => {
         makeOld({ home })
+        dropCopy({ home })
         write({
           home,
           path: 'backups',
@@ -139,10 +151,6 @@ test(
       level: 'warn',
       error: { code: expect.stringMatching(/^(ENOTDIR|EEXIST)$/) },
     })
-    rmSync(join(
-      home,
-      'backups',
-    ))
   },
 )
 
@@ -156,6 +164,7 @@ test(
     await othrys.restart({
       whileStopped: () => {
         makeOld({ home })
+        dropCopy({ home })
         write({
           home,
           path: 'memory/owner.md',
@@ -246,26 +255,30 @@ test(
   'a start whose migration fails leaves no copy behind, so the next one saves what was added meanwhile',
   () => {
     const home = oldHome()
-    const log = read({
+    const project = join(
       home,
-      path: 'titans/a/titan.log',
-    })
+      'projects/linked',
+    )
     write({
       home,
-      path: 'titans/a/titan.log',
-      text: `broken\n${log}`,
+      path: 'memory/projects/linked.md',
+      text: 'project notes\n',
     })
-    expect(() => upgradeOldFormat({ home })).toThrow(/not verified/)
+    mkdirSync(join(
+      home,
+      'projects',
+    ))
+    symlinkSync(
+      tmpdir(),
+      project,
+    )
+    expect(() => upgradeOldFormat({ home })).toThrow(/not a file-store directory/)
     expect(readdirSync(join(
       home,
       'backups',
     ))).toEqual([])
 
-    write({
-      home,
-      path: 'titans/a/titan.log',
-      text: log,
-    })
+    rmSync(project)
     write({
       home,
       path: 'memory/owner.md',
