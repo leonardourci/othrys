@@ -12,7 +12,7 @@ Release only when the owner says “release”. Read [Releases](../../../docs/de
 1. Fetch origin with its tags. For a minor release branch from `origin/main`; for a patch branch from the last stable tag and backport only fixes, each with its own commit and changelog note. Find the last `v*` tag and use `gh-axi` to list every PR merged into `main` since it. Read a diff when its owner impact is unclear.
 2. Choose the version or accept the one the script picks: minor for features or a home format change, patch for fixes only. The compatibility rules for canaries and home formats are in [Releases](../../../docs/development.md#releases). Confirm `v<version>` does not exist.
 3. Run `pnpm changelog release [<version>]`.
-4. A release video is for minor and major releases; a patch release ships without one.
+4. For minor and major releases, start the release video with [make-release-video](../make-release-video/SKILL.md) as soon as the changes are known, and give it the final candidate commit; a patch release ships without one.
 
 ## Write the notes
 
