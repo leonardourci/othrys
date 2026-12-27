@@ -55,7 +55,6 @@ const isOldFormat = ({ home }: { home: string }) => (homeVersion({ home }) ?? 1)
 const holdsData = ({ name }: { name: string }) => !NOT_DATA_NAMES.has(name)
   && !NOT_DATA_PREFIXES.some(prefix => name.startsWith(prefix))
 
-// KEEP: Node's clone flag copies every byte on macOS.
 function clonedBySystem({
   from,
   to,
