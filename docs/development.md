@@ -281,6 +281,12 @@ Agents live in [the runner](provider-sessions.md#the-runner) by default and go o
 
 The restart stops the background jobs agents left running after their turn, such as a backgrounded command or a Lavish poll. Turns the restart cuts resume on their own, including a Codex turn whose shutdown appends an aborted-turn record. Explicitly stopped turns stay stopped. The resume message asks workers to restart foreground listeners that should still run and re-check tmux jobs. A queued Titan recovery wake is dropped if that session finishes the interrupted turn before the wake can run, including a reply after compaction. Just before restarting, Othrys saves in `runtime/upgrade-restart.json` the tasks whose agent reported background jobs still running, from Claude Code's background task list and Codex's running commands and child agents. After the restart, each of those workers gets one inbox message saying when Othrys restarted and asking it to restart the jobs that should still run.
 
+### Release films
+
+A minor or major release gets a film; a patch gets none. The owner alone decides to release, tags the commit and approves making the film public. The helping agent follows [make-release-video](../.agents/skills/make-release-video/SKILL.md) and has the finished film ready and shown to the owner before the release.
+
+Upload to the Othrys YouTube channel as **private**, with a title, description, subtitles, a thumbnail and a trailer. The owner handles sign-in and any phone confirmation. Make it public only on the owner's word, then check the signed-out player says it can play. Add the public link and our own poster to the GitHub release first, then `changelog/<version>.md`, then the website's `src/changelog/films.ts`, and deploy the site following its own docs. Keep a copy before editing a published release and leave its other text intact. The site loads only its own poster before a press and uses `youtube-nocookie.com` after it.
+
 ## Background reads
 
 Message acknowledgements queue their work without waiting for watchers. Watcher reconciliation runs in separate coalesced background jobs. Codex records each turn's start without a process scan. Stop reads the process table asynchronously, verifies the identities and ancestry of matching descendants, then signals them. The start-time filter accounts for the process table's one-second timestamp precision and allows an additional second of clock skew.

@@ -5,12 +5,14 @@ description: Make the short video that comes with an Othrys release and compares
 
 # Make a release video
 
-Every release comes with a video that shows what changed since the release before. The owner's two rules decide how each change is shown:
+Every minor or major release comes with a video that shows what changed since the release before. The owner's two rules decide how each change is shown:
 
 1. **Something improved:** both versions side by side, how it was and how it is now.
 2. **Something new:** how a person managed without it, then with it. Simply show it when the "without" says nothing.
 
-The sources are no part of this repository. There is one local Git repository per video, beside the music's own repository; ask the owner where they are. Copy the newest video for the next release and change it there. Never push them, and post or upload nothing: the owner uploads the film.
+A patch release gets none. Have the finished film ready and show it to the owner before the release.
+
+The sources are no part of this repository. There is one local Git repository per video, beside the music's own repository; ask the owner where they are. Copy the newest video for the next release and change it there. Never push the sources. Follow [Release films](../../../docs/development.md#release-films) for uploading privately, the steps only the owner can do, approval to make it public and where its link goes.
 
 ## Choose
 
@@ -55,4 +57,4 @@ The sources are no part of this repository. There is one local Git repository pe
 
 - [ ] Show each draft on one page that says it is a draft. A page the owner was given stays up until they say it may go.
 - [ ] `node youtube.mjs <film>` makes the folder to upload: the film, its thumbnail, subtitles, title and a description with chapters.
-- [ ] Tell the owner what in the film is made up, measured or cut. When they send the link of the uploaded film, it goes into the release notes.
+- [ ] Tell the owner what in the film is made up, measured or cut. Prepare the trailer too, then follow [Release films](../../../docs/development.md#release-films) to upload privately and place the link after the owner approves making it public.
