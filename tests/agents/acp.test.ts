@@ -475,7 +475,17 @@ test(
     expect(JSON.stringify(chat)).toContain('ACP reply: Finish after Stop')
     const messages = (chat as { thread: { entries: { text?: string }[] } }).thread.entries.map(entry => entry.text).join('\n')
     expect(messages).not.toContain('<othrys-worker')
-    expect(messages).toContain('Keep working')
+    const transcript = loadTitan({ titanId: titan.id }).state.cards[task]!.agent!.transcriptPath!
+    const saved = readFileSync(
+      transcript,
+      'utf8',
+    ).trim()
+      .split('\n')
+      .flatMap(line => readAcpTranscript({ record: JSON.parse(line) })?.messages ?? [])
+      .map(message => message.text)
+      .join('\n')
+    expect(saved).toContain('Keep working [hold:worker]')
+    expect(saved).not.toContain('<othrys-worker')
     expect(heard().filter(row => row.kind === 'prompt' && row.sessionId === worker.sessionId)
       .every(row => row.pid === worker.pid)).toBe(true)
     const { runners: [runner] } = await health({ othrys })
