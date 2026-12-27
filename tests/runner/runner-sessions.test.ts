@@ -321,6 +321,204 @@ test.each([
 )
 
 test(
+  'Pi carries a steering input waiting for its snapshot into the next turn when the interrupt keeps queued inputs',
+  async () => {
+    const pi = fakePi()
+    const folder = join(
+      process.env.TMPDIR!,
+      'pi-carried-steer',
+    )
+    mkdirSync(folder)
+    const supplied = Promise.withResolvers<string>()
+    const secondInput = Promise.withResolvers<void>()
+    const inputEnded = Promise.withResolvers<void>()
+    let waiting = false
+    let snapshots = 0
+    const session = await localRunner({
+      providers: {
+        agent: {
+          open: async () => {
+            throw new Error('Unexpected provider')
+          },
+        },
+        'claude-code': claudeProvider({}),
+        codex: codexProvider({}),
+        pi: piProvider({ spawnPi: pi.spawnPi }),
+      },
+      deliver: setImmediate,
+    }).open({
+      provider: 'pi',
+      options: {
+        cwd: folder,
+        settings: { model: 'fake/quick' },
+        env: {
+          ...process.env,
+          PI_CODING_AGENT_DIR: folder,
+        },
+        signal: new AbortController().signal,
+        main: mainAnswers({
+          context: async ({ snapshot }) => {
+            if (snapshot && ++snapshots === 3) {
+              waiting = true
+
+              return await supplied.promise
+            }
+
+            return 'The current saved context.'
+          },
+        }),
+      },
+    })
+
+    const input = async function* () {
+      yield message({
+        id: 'first',
+        text: '[hold] Keep the first turn open',
+      })
+      await secondInput.promise
+      yield {
+        ...message({
+          id: 'second',
+          text: 'This steering input must carry',
+        }),
+        context: 'Changed memory line.',
+      }
+      await inputEnded.promise
+    }
+
+    const events: HostedEvent[] = []
+    const reading = (async () => {
+      for await (const event of session.run({ input: input() })) {
+        events.push(event)
+      }
+    })()
+    const receipts = ({ phase }: { phase: string }) => events.filter(event => typeof event === 'object'
+      && event.type === 'input' && event.receipt.inputId === 'second' && event.receipt.phase === phase)
+
+    try {
+      await until({
+        what: 'the first Pi turn to accept its input',
+        check: () => pi.sessions[0]?.received.length === 1,
+      })
+      secondInput.resolve()
+      await until({
+        what: 'the steering input waits for its snapshot',
+        check: () => waiting,
+      })
+      const stopping = session.interrupt({ cancelQueued: false })
+      await until({
+        what: 'the interrupt reaches Pi while the snapshot is pending',
+        check: () => (pi.sessions[0]?.interrupts ?? 0) > 0,
+      })
+      supplied.resolve('The saved context returned after the interrupt.')
+      await stopping
+      await until({
+        what: 'the carried input starts the next turn',
+        check: () => pi.sessions[0]?.received.length === 2,
+      })
+      expect(pi.sessions[0].received[1]).toContain('This steering input must carry')
+      expect(pi.sessions[0].received[1]).toContain('Changed memory line.')
+      await until({
+        what: 'the carried input is confirmed once',
+        check: () => receipts({ phase: 'confirmed' }).length === 1,
+      })
+      expect(receipts({ phase: 'taken' })).toHaveLength(1)
+      expect(receipts({ phase: 'refused' })).toHaveLength(0)
+    } finally {
+      supplied.resolve('Finished')
+      secondInput.resolve()
+      inputEnded.resolve()
+      session.close()
+      await reading
+    }
+  },
+)
+
+test(
+  'Claude returns the memory lines of an input its native queue cancelled',
+  async () => {
+    const claude = fakeClaude()
+    const folder = join(
+      process.env.TMPDIR!,
+      'claude-queued-context',
+    )
+    mkdirSync(folder)
+    const hold = claude.plan({
+      text: 'Keep the first turn open',
+      hold: true,
+    })
+    const inputEnded = Promise.withResolvers<void>()
+    const session = await localRunner({
+      providers: {
+        agent: {
+          open: async () => {
+            throw new Error('Unexpected provider')
+          },
+        },
+        'claude-code': claudeProvider({ query: claude.query }),
+        codex: codexProvider({}),
+        pi: piProvider({}),
+      },
+      deliver: setImmediate,
+    }).open({
+      provider: 'claude-code',
+      options: {
+        cwd: folder,
+        settings: { model: 'haiku' },
+        env: {
+          ...process.env,
+          CLAUDE_CONFIG_DIR: folder,
+        },
+        signal: new AbortController().signal,
+      },
+    })
+
+    const input = async function* () {
+      yield message({
+        id: 'first',
+        text: 'Keep the first turn open',
+      })
+      yield {
+        ...message({
+          id: 'second',
+          text: 'This queued input will be cancelled',
+        }),
+        context: 'Changed memory line.',
+      }
+      await inputEnded.promise
+    }
+
+    const events: HostedEvent[] = []
+    const reading = (async () => {
+      for await (const event of session.run({ input: input() })) {
+        events.push(event)
+      }
+    })()
+
+    try {
+      await until({
+        what: 'the second input waits in the native queue behind the held turn',
+        check: () => claude.sessions[0]?.received.length === 1 && events.some(event => typeof event === 'object'
+          && event.type === 'input' && event.receipt.inputId === 'second' && event.receipt.phase === 'taken'),
+      })
+      await session.interrupt({ cancelQueued: true })
+      await until({
+        what: 'the cancelled input is refused with its memory lines',
+        check: () => events.some(event => typeof event === 'object' && event.type === 'input'
+          && event.receipt.inputId === 'second' && event.receipt.phase === 'refused' && event.receipt.stopped
+          && event.receipt.context === 'Changed memory line.'),
+      })
+      expect(claude.sessions[0].received).toHaveLength(1)
+    } finally {
+      hold.release()
+      inputEnded.resolve()
+      session.close()
+      await reading
+    }
+  },
+)
+
+test(
   'Codex retries full memory on its next input when post-compaction context could not be obtained',
   async () => {
     const codex = fakeCodex()

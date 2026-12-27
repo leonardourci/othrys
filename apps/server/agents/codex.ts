@@ -1532,6 +1532,13 @@ export function codexProvider({
                   const text = message.context ? `${message.context}\n\n${message.text}` : message.text
 
                   try {
+                    if (main?.answers({ kind: 'context' })) {
+                      await main.ask({
+                        kind: 'context',
+                        snapshot: true,
+                      })
+                    }
+
                     await rpc.request({
                       method: 'turn/steer',
                       params: {

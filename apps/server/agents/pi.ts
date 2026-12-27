@@ -475,6 +475,8 @@ export function piProvider({ spawnPi = spawnPiDefault }: { spawnPi?: SpawnPi } =
         let compactAccepted: (() => void) | undefined
         let compactCancelled = false
         let inputGeneration = 0
+        // Only an interrupt that cancels queued inputs refuses a steering input waiting for its snapshot.
+        let cancelGeneration = 0
         const thinking = new Set<string>()
 
         if (main?.answers({ kind: 'context' })) {
@@ -728,6 +730,7 @@ export function piProvider({ spawnPi = spawnPiDefault }: { spawnPi?: SpawnPi } =
             },
             async steer({ input }) {
               const generation = inputGeneration
+              const cancels = cancelGeneration
 
               if (main?.answers({ kind: 'context' })) {
                 await main.ask({
@@ -736,8 +739,12 @@ export function piProvider({ spawnPi = spawnPiDefault }: { spawnPi?: SpawnPi } =
                 })
               }
 
-              if (generation !== inputGeneration) {
+              if (cancels !== cancelGeneration) {
                 return { stopped: true }
+              }
+
+              if (generation !== inputGeneration) {
+                return { carry: true }
               }
 
               await rpc.request({
@@ -800,6 +807,7 @@ export function piProvider({ spawnPi = spawnPiDefault }: { spawnPi?: SpawnPi } =
               inputGeneration++
 
               if (cancelQueued) {
+                cancelGeneration++
                 await rpc.request({ command: { type: 'clear_queue' } })
               }
 

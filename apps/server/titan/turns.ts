@@ -341,7 +341,7 @@ export function createTitanTurns({
               checkpointed: true,
             })
 
-            if (!compacted && !startsSession) {
+            if (!compacted && !startsSession && !snapshot) {
               return memory
             }
 

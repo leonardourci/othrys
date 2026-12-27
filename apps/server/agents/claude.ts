@@ -347,6 +347,8 @@ export function claudeProvider({
       let closed = false, interrupted = false, active = false
       let inputGeneration = 0
       const nativeInputs = new Map<string, string>()
+      // The memory lines each native input carried, kept until the input is consumed or refused.
+      const nativeContexts = new Map<string, string>()
       const sentUuids = new Set<string>()
       let transcriptUuids: Set<string> | undefined
       let publish: Parameters<NativeSession['run']>[0]['emit'] | undefined
@@ -422,6 +424,14 @@ export function claudeProvider({
                 uuid,
                 item.id,
               )
+
+              if (item.context) {
+                nativeContexts.set(
+                  uuid,
+                  item.context,
+                )
+              }
+
               intake.expect({ uuid })
               emit({
                 event: {
@@ -898,6 +908,7 @@ export function claudeProvider({
               ] of nativeInputs) {
                 if (inputIds.includes(input)) {
                   nativeInputs.delete(native)
+                  nativeContexts.delete(native)
                   takenAt.delete(input)
                   confirmedEarly.delete(input)
                 }
@@ -955,7 +966,9 @@ export function claudeProvider({
               const inputId = nativeInputs.get(uuid)
 
               if (inputId) {
+                const context = nativeContexts.get(uuid)
                 nativeInputs.delete(uuid)
+                nativeContexts.delete(uuid)
                 publish?.({
                   event: {
                     type: 'input',
@@ -963,6 +976,7 @@ export function claudeProvider({
                       inputId,
                       phase: 'refused',
                       stopped: true,
+                      context,
                     },
                   },
                 })

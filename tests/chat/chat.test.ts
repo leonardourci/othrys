@@ -443,7 +443,7 @@ test(
     expect(after.resumed).toBe(true)
     expect(after.id).toBe(before.id)
     expect(before.received[0]).toContain('Task cards (all open cards):')
-    expect(before.received[0]).toMatch(/^<othrys-digest titan="[^"]+" id="[\w-]{12}">/)
+    expect(before.received[0]).toMatch(/^<othrys-digest titan="[^"]+" id="[\w-]{12}" full="true">/)
     expectRefresh({
       context: before.received[0],
       ...files,
@@ -3497,7 +3497,8 @@ test.each([
     })
     await titan.chat({ text: 'Read the full snapshot after compaction' })
     const afterCompact = session.received.find(text => text.endsWith('Read the full snapshot after compaction'))!
-    const snapshot = harness === 'claude' ? session.contexts?.at(-1) : afterCompact
+    expect(afterCompact).not.toContain('Task cards (all open cards):')
+    const snapshot = session.contexts?.at(-1)
     expect(snapshot).toContain('Task cards (all open cards):')
     expect(snapshot).not.toContain('Conversation context:')
     expect(snapshot).toContain('https://example.com/lavish')
