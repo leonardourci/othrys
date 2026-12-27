@@ -873,3 +873,93 @@ test(
     expect(prompt.indexOf(polisText)).toBeLessThan(prompt.indexOf(entries[0]))
   },
 )
+
+test(
+  'Titan memory keeps owner, polis and Titan first and prefers projects with open tasks within 7500 tokens',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'titan',
+        'set',
+        '--polis',
+        'active-memory',
+      ],
+    })
+    const personal = [
+      {
+        file: 'owner.md',
+        text: '# Owner\n\n- Owner badge is clear-elm-31.\n',
+      },
+      {
+        file: 'poleis/active-memory.md',
+        text: '# Polis\n\n- Polis badge is slate-reed-27.\n',
+      },
+      {
+        file: `titans/${titan.id}.md`,
+        text: '# Titan\n\n- Titan badge is red-pine-92.\n',
+      },
+    ]
+
+    for (const entry of personal) {
+      writeMemory(entry)
+    }
+
+    let active = ''
+
+    for (const name of [
+      'cold-first',
+      'cold-second',
+      'active-last',
+    ]) {
+      const project = titan.folder({ name })
+      await titan.owner({
+        args: [
+          'project',
+          'add',
+          project,
+        ],
+      })
+      writeMemory({
+        file: `projects/${name}.md`,
+        text: `# ${name}\n\n- ${name} contract ${'x'.repeat(13000)}\n`,
+      })
+
+      if (name === 'active-last') {
+        active = project
+      }
+    }
+
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--key',
+        'active-memory',
+        '--title',
+        'Use the active project',
+        '--project',
+        active,
+        '--no-start',
+      ],
+    })
+    const prompt = 'Use memory for my open task'
+    const session = await titan.chat({ text: prompt })
+    const context = digestOf({
+      received: session.received,
+      text: prompt,
+    })
+
+    for (const entry of personal) {
+      expect(context).toContain(entry.text)
+    }
+
+    expect(context).toContain(`- active-last contract ${'x'.repeat(13000)}`)
+    expect(context).not.toContain('- cold-first contract')
+    expect(context).not.toContain('- cold-second contract')
+    expect(context).toContain(`Additional memory is in ${memoryFile({ file: 'projects/cold-first.md' })}`)
+    expect(context.indexOf('Owner badge')).toBeLessThan(context.indexOf('Polis badge'))
+    expect(context.indexOf('Polis badge')).toBeLessThan(context.indexOf('Titan badge'))
+    expect(context.indexOf('Titan badge')).toBeLessThan(context.indexOf('- active-last contract'))
+  },
+)
