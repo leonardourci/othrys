@@ -1,5 +1,6 @@
 import type { SourceNote } from '#tasks/model.ts'
 import type { ChildProcess } from 'node:child_process'
+import type { EventEmitter } from 'node:events'
 import type { Stats } from 'node:fs'
 import type { HelperUsageTotal } from '#routine-helper/state.ts'
 import type { AgentRef, AgentSettings } from '#workers/model.ts'
@@ -117,6 +118,7 @@ export type HostedInput = {
   text: string
   images: HostedImage[]
   ownerMessageId?: string
+  context?: string
 }
 export type InputReceipt = {
   inputId: string
@@ -127,6 +129,7 @@ export type InputReceipt = {
   // When the harness took the input, by its own record; without it, the receipt's arrival is that moment.
   at?: string
   stopped?: true
+  context?: string
 }
 export type NativeWork = {
   runningTurns: string[]
@@ -190,6 +193,8 @@ export interface ProcessEnd {
   signal: NodeJS.Signals | null
 }
 
+export interface AgentProcess extends Pick<ChildProcess, 'pid' | 'exitCode' | 'signalCode'>, Pick<EventEmitter, 'once'> {}
+
 export interface HostedSession {
   toolsRevision?: string
   // How the agent's process ends, once its output or the process ended without Othrys asking.
@@ -204,8 +209,6 @@ export interface HostedSession {
     // Runs before bounded viewer queues. A failure reason stops the session.
     observe?({ event }: { event: HostedEvent }): string | void
   }): AsyncIterable<HostedEvent>
-  // Returning from an attachment only removes that reader; close owns shutdown.
-  attach(): AsyncIterable<HostedEvent>
   snapshot(): {
     work: NativeWork
     outcome?: TurnOutcome
@@ -291,8 +294,9 @@ export async function titanFastReaches({
   })
 }
 
-export interface Provider {
+export interface Provider<Child extends AgentProcess = ChildProcess> {
   compact?: true
+  asksOthrys?: true
   // KEEP: The provider catalog is independent of folder settings.
   models({
     cwd,
@@ -339,7 +343,7 @@ export interface Provider {
     env: NodeJS.ProcessEnv
     signal: AbortSignal
     // Each agent process the session starts, so the server can stop one an earlier server left behind.
-    spawned?({ child }: { child: ChildProcess }): void | Promise<void>
+    spawned?({ child }: { child: Child }): void | Promise<void>
   }): Promise<HostedSession>
 }
 
