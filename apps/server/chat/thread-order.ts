@@ -5,7 +5,6 @@ interface Sent {
   sentSeq?: number
 }
 
-// Messages that leave the queue together share one time, so their log position tells which went first.
 export const sendOrder = ({
   first,
   second,

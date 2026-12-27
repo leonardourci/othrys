@@ -48,7 +48,6 @@ export function mergeThreadPages({
         continue
       }
 
-      // Entries of one time keep the order of the page read last.
       entries.delete(entry.id)
       entries.set(
         entry.id,

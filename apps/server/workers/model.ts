@@ -72,7 +72,6 @@ export interface Reply {
   // When the agent's harness confirmed it took the message.
   received?: string
   sentAt?: string
-  // The log position at which it left the queue.
   sentSeq?: number
 }
 
