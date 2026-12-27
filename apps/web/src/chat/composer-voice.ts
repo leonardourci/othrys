@@ -14,6 +14,7 @@ export function useFieldVoice({
   read,
   change,
   fallback = false,
+  surface,
 }: {
   field: RefObject<ComposerFieldHandle | null>
   scope: RefObject<HTMLElement | null>
@@ -21,10 +22,12 @@ export function useFieldVoice({
   read(): string
   change({ text }: { text: string }): void
   fallback?: boolean
+  surface: 'message' | 'comment'
 }) {
   const readOnly = useContext(ReadOnlyFields)
   const { notify } = useComposerSources()
   const voice = useVoiceInput<DictationSpot | null>({
+    surface,
     notify,
     save: () => {
       const spot = field.current?.caret() ?? null

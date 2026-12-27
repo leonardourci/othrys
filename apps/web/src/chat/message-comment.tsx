@@ -83,6 +83,7 @@ export function MessageComment({
     drafts,
     read,
     change,
+    surface: 'comment',
   })
 
   const finishOnShortcut = ({ event }: { event: KeyboardEvent }) => {
