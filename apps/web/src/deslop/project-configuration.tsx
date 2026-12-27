@@ -36,7 +36,7 @@ function Editor({
     discard,
     errors,
     dirty,
-    changedMeanwhile,
+    meanwhile,
     view,
     setView,
     notes,
@@ -88,12 +88,9 @@ function Editor({
   const ready = inRepository ? saveTo : 'Save'
   const saveLabel = saving ? 'Saving…' : ready
   const changes = `${count} ${count === 1 ? 'change' : 'changes'}, not saved yet`
-  const unsavedStatus = changedMeanwhile
-    ? `The file changed meanwhile. Yours stays: ${changes}`
-    : changes
   const status = errors.length
     ? `${errors.length} ${errors.length === 1 ? 'mistake' : 'mistakes'}, so nothing is saved`
-    : unsavedStatus
+    : `${meanwhile}${changes}`
 
   return (
     <>

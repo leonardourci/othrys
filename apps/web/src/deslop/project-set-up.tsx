@@ -1,14 +1,15 @@
 import { useState } from 'react'
-import type { SetUpProposal } from '#deslop/model.ts'
+import type { ConfigurationError, SetUpProposal } from '#deslop/model.ts'
 import type { Command } from '#web-connection/connection.ts'
 import { useCachedList } from '#web-shared/cached-list.ts'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { Segmented } from '#web-shared/ui/segmented.tsx'
-import { kindsOf, recordOf } from './configuration-commands.tsx'
+import { kindsOf, pointerPart, recordOf } from './configuration-commands.tsx'
 import { ConfigurationEditor, useConfigurationText } from './configuration-editor.tsx'
 
 const setUpKey = ({ project }: { project: string }) => `deslop-set-up:${project}`
 
+const NO_ERRORS: ConfigurationError[] = []
 const PLACES = [
   {
     value: 'repository',
@@ -40,22 +41,36 @@ function Found({
   show({ view }: { view: 'json' }): void
 }) {
   const document = recordOf({ value: JSON.parse(proposal.text) })
-  const whyOf = ({ value }: { value: unknown }) =>
-    proposal.reasons.find(reason => reason.value === value)?.because
-  const checks = new Set(kindsOf({ document }).flatMap(kind => kind.checks as string[]))
+  const whyAt = ({ path }: { path: string }) =>
+    proposal.reasons.find(reason => reason.path === path)?.because
+  const checks = new Map(kindsOf({ document }).flatMap((
+    kind,
+    at,
+  ) => (kind.checks as string[]).map((
+    check,
+    index,
+  ) => [
+    check,
+    whyAt({ path: `/kinds/${at}/checks/${index}` }),
+  ] as const)))
   const rows = [
     ...Object.entries(recordOf({ value: document.commands })).map(([
       name,
       line,
     ]) => ({
+      key: `command ${name}`,
       name,
       value: <code className="font-mono text-code break-words">{String(line)}</code>,
-      why: whyOf({ value: line }),
+      why: whyAt({ path: `/commands/${pointerPart({ name })}` }),
     })),
-    ...[...checks].map(check => ({
+    ...[...checks].map(([
+      check,
+      why,
+    ]) => ({
+      key: `check ${check}`,
       name: 'Waits for',
       value: check,
-      why: whyOf({ value: check }),
+      why,
     })),
   ]
 
@@ -65,11 +80,12 @@ function Found({
       <p className="mx-0 mt-1 mb-3 text-muted">It looked at the project. Nothing is changed yet.</p>
       <dl aria-label="What deslop found" className="m-0">
         {rows.map(({
+          key,
           name,
           value,
           why,
         }) => (
-          <div key={`${name} ${why}`} className="flex flex-wrap items-baseline gap-x-2.5 border-t border-subtle py-2">
+          <div key={key} className="flex flex-wrap items-baseline gap-x-2.5 border-t border-subtle py-2">
             <dt className="font-bold">{name}</dt>
             <dd className="m-0 min-w-0 flex-1">{value}</dd>
             <dd className="m-0 text-meta text-muted max-phone:w-full">{why}</dd>
@@ -120,7 +136,7 @@ function Proposal({
     owner: setUpKey({ project }),
     file: {
       text: proposal.text,
-      errors: [],
+      errors: NO_ERRORS,
     },
     command,
     notify,
@@ -130,6 +146,7 @@ function Proposal({
     errors,
     dirty,
     discard,
+    meanwhile,
     setView,
   } = edited
   const changing = editing || dirty
@@ -168,7 +185,7 @@ function Proposal({
           onChange={({ value }) => setPlace(value as keyof typeof RESULTS)}
         />
         <span role="status" className={`min-w-0 basis-full ${errors.length ? 'text-red' : 'text-muted'}`}>
-          {errors.length ? mistakes : detail}
+          {errors.length ? mistakes : `${meanwhile}${detail}`}
         </span>
         <span className="ml-auto flex gap-2">
           {dirty && <Button disabled={saving} onClick={discard}>Discard</Button>}
@@ -225,7 +242,6 @@ export function ProjectSetUp({
 
   return (
     <Proposal
-      key={proposal.text}
       project={project}
       proposal={proposal}
       command={command}

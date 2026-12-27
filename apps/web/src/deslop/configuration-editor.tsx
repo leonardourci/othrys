@@ -61,6 +61,47 @@ const textOf = ({ document }: { document: ConfigurationDocument }) => `${JSON.st
 interface Typed {
   text: string
   over: string
+  moved?: boolean
+}
+
+// What was typed, put onto a file that changed meanwhile, so that saving takes nothing away from it.
+function ontoNewer({
+  typed,
+  saved,
+}: {
+  typed: Typed
+  saved: string
+}): Typed | undefined {
+  const before = documentOf({ text: typed.over })
+  const mine = documentOf({ text: typed.text })
+  const newer = documentOf({ text: saved })
+
+  if (!before || !mine || !newer) {
+    return typed
+  }
+
+  const next = { ...newer }
+
+  for (const name of new Set([
+    ...Object.keys(before),
+    ...Object.keys(mine),
+  ])) {
+    const changed = JSON.stringify(mine[name]) !== JSON.stringify(before[name])
+
+    if (changed && name in mine) {
+      next[name] = mine[name]
+    } else if (changed) {
+      delete next[name]
+    }
+  }
+
+  const text = textOf({ document: next })
+
+  return text === saved ? undefined : {
+    text,
+    over: saved,
+    moved: true,
+  }
 }
 
 const unsaved = new Map<string, Typed>()
@@ -101,21 +142,35 @@ function useTyped({
   const startAgain = () => setRound(current => current + 1)
   useEffect(
     () => {
-      if (!unsaved.has(owner)) {
-        startAgain()
+      const before = unsaved.get(owner)
+
+      if (before && before.over !== saved) {
+        keep({
+          next: ontoNewer({
+            typed: before,
+            saved,
+          }),
+        })
       }
+
+      startAgain()
     },
     [saved],
   )
+  const replaces = typed !== undefined && typed.over !== saved
+  const movedNote = typed?.moved ? 'The file changed meanwhile, and yours is on top of it. ' : ''
 
   return {
     text: typed?.text ?? saved,
-    changedMeanwhile: typed !== undefined && typed.over !== saved,
+    meanwhile: replaces
+      ? 'The file changed meanwhile, and saving puts yours in its place. '
+      : movedNote,
     round,
     setText: ({ text }: { text: string }) => keep({
       next: text === saved ? undefined : {
         text,
         over: typed?.over ?? saved,
+        moved: typed?.moved,
       },
     }),
     discard: () => {
@@ -143,7 +198,7 @@ export function useConfigurationText({
   const saved = file.text ?? ''
   const {
     text,
-    changedMeanwhile,
+    meanwhile,
     round,
     setText,
     discard,
@@ -222,7 +277,7 @@ export function useConfigurationText({
     text,
     setText,
     discard,
-    changedMeanwhile,
+    meanwhile,
     round,
     errors,
     dirty,
