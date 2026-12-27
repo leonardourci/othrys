@@ -1,9 +1,10 @@
 import { finishLoading } from './loading.ts'
 import { startupFile } from '#diagnostics/startup.ts'
-import { closeSync, constants, fdatasyncSync, fstatSync, fsyncSync, ftruncateSync, lstatSync, openSync, readSync } from 'node:fs'
+import { closeSync, constants, fstatSync, ftruncateSync, lstatSync, openSync, readSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { TitanError } from './errors.ts'
+import { flushFile } from './flush.ts'
 import { privateDir, syncDirectory, writeOpenFile } from './storage.ts'
 
 const READ_BYTES = 64 * 1024
@@ -203,7 +204,7 @@ function truncateTail({
     fd,
     bytes,
   )
-  fsyncSync(fd)
+  flushFile({ fd })
 }
 
 export function* readLogSteps({
@@ -326,7 +327,10 @@ export function* readLogSteps({
     const hasUnverifiedTail = size > after.bytes
 
     if (hasUnverifiedTail && !readOnly) {
-      fdatasyncSync(fd)
+      flushFile({
+        fd,
+        dataOnly: true,
+      })
     }
 
     let pending: Buffer[] = []

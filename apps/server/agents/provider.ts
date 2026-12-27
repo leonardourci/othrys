@@ -119,6 +119,7 @@ export type HostedInput = {
   images: HostedImage[]
   ownerMessageId?: string
   context?: string
+  note?: unknown
 }
 export type InputReceipt = {
   inputId: string
@@ -179,6 +180,12 @@ export type HostedFact = {
   type: 'ended'
   reason: 'closed' | 'failed'
   error?: string
+} | {
+  type: 'given'
+  input: string
+  note?: unknown
+} | {
+  type: 'caught-up'
 }
 // carried: the message the agent took last, mid-turn, opens its next turn instead of joining this one.
 export type HostedEvent = 'working' | 'finished' | 'carried' | HostedText | {
@@ -214,6 +221,8 @@ export interface AgentProcess extends Pick<ChildProcess, 'pid' | 'exitCode' | 's
 
 export interface HostedSession {
   toolsRevision?: string
+  outlivesOthrys?: true
+  outdated?: boolean
   // How the agent's process ends, once its output or the process ended without Othrys asking.
   processEnd?(): Promise<ProcessEnd> | undefined
   id: string
@@ -239,6 +248,7 @@ export interface HostedSession {
   }): Promise<void>
   // Ends the running turn early; the session stays open for the next message.
   interrupt({ cancelQueued }: { cancelQueued: boolean }): Promise<void>
+  saved?({ turn }: { turn: string }): void
   commands?(): Promise<{
     name: string
     description: string

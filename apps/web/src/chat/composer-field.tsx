@@ -882,7 +882,13 @@ export function ComposerField({
 
   const currentChip = ({ key }: { key: string }) => hosts.find(placed => placed.key === key)?.chip
 
-  const openChip = ({ key }: { key: string }) => {
+  const openChip = ({
+    key,
+    pointer,
+  }: {
+    key: string
+    pointer?: boolean
+  }) => {
     const chip = currentChip({ key })
 
     if (!chip) {
@@ -890,7 +896,10 @@ export function ComposerField({
     }
 
     if (chip.kind === 'task') {
-      openTask({ id: chip.value })
+      openTask({
+        id: chip.value,
+        pointer,
+      })
     } else if (chip.kind === 'image' && !isPendingImage({ path: chip.value })) {
       setViewing(chip)
     } else if (chip.kind === 'slot') {
@@ -1488,7 +1497,10 @@ export function ComposerField({
             progress={uploads[chip.value]}
             labelColors={labelColors}
             look={chipLook({ chip })}
-            open={() => openChip({ key })}
+            open={({ pointer }) => openChip({
+              key,
+              pointer,
+            })}
             remove={() => removeCard({ key })}
           />,
           host,

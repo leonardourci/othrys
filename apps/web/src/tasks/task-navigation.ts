@@ -412,11 +412,13 @@ export function useTaskNavigation({
 
   const open = async ({
     id,
-    pointer = false,
+    pointer,
+    focusByPointer = pointer,
     focusPanel = true,
   }: {
     id: string
     pointer?: boolean
+    focusByPointer?: boolean
     focusPanel?: boolean
   }): Promise<boolean> => {
     opening()
@@ -503,7 +505,13 @@ export function useTaskNavigation({
       const focusStayed = focused === focusAtOpen || focused === document.body
 
       if (focusPanel && focusStayed) {
-        panel?.focus({ preventScroll: true })
+        const options: FocusOptions = { preventScroll: true }
+
+        if (focusByPointer !== undefined) {
+          options.focusVisible = !focusByPointer
+        }
+
+        panel?.focus(options)
       }
 
       return !!panel && !signal.aborted
@@ -520,8 +528,17 @@ export function useTaskNavigation({
     }
   }
 
-  const revealTask = async ({ id }: { id: string }) => {
-    if (!await open({ id })) {
+  const revealTask = async ({
+    id,
+    pointer,
+  }: {
+    id: string
+    pointer?: boolean
+  }) => {
+    if (!await open({
+      id,
+      focusByPointer: pointer,
+    })) {
       return
     }
 

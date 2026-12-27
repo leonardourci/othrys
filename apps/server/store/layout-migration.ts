@@ -1,4 +1,4 @@
-import { closeSync, cpSync, existsSync, fsyncSync, linkSync, lstatSync, mkdtempSync, openSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs'
+import { closeSync, cpSync, existsSync, linkSync, lstatSync, mkdtempSync, openSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { readFormatVersion } from './home-format.ts'
@@ -8,6 +8,7 @@ import { TitanError } from './errors.ts'
 import { readHomeFiles } from './file-home.ts'
 import { withoutTornLine } from './log.ts'
 import { COMPONENT, legacyIdeasDir, projectTasksDir, requireLayoutDirectories } from './task-index.ts'
+import { flushFile } from './flush.ts'
 import { privateDir, replaceFile, syncDirectory } from './storage.ts'
 
 export const NEW_LAYOUT_FORMAT = 2
@@ -433,7 +434,7 @@ export function syncTree({ dir }: { dir: string }): void {
       )
 
       try {
-        fsyncSync(fd)
+        flushFile({ fd })
       } finally {
         closeSync(fd)
       }
