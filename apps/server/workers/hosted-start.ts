@@ -32,6 +32,7 @@ import { applyDecision } from '#store/decision.ts'
 import type { Host, Live } from '#workers/hosting/host-types.ts'
 import { withWriter, type Writer } from '#store/writer.ts'
 import { loadTitan } from '#store/store.ts'
+import { createWorkerMemoryContext } from '#memory/worker-context.ts'
 import { base } from '#cli/command-meta.ts'
 
 // Starting a worker in Othrys, and continuing an outside Claude Code or Codex session in Othrys.
@@ -364,6 +365,12 @@ export function createWorkerStarts({
         settings,
         allow: WORKER_COMMANDS,
         main: mainAnswers({
+          context: createWorkerMemoryContext({
+            titanId,
+            task: target.id,
+            prompt,
+            folder: cwd,
+          }),
           turnEnd: () => reportReminder({
             task: target.id,
             entry,

@@ -253,8 +253,8 @@ export function useConfigurationText({
   )
 
   const document = documentOf({ text })
-  const before = useMemo(
-    () => documentOf({ text: saved }) ?? {},
+  const savedDocument = useMemo(
+    () => documentOf({ text: saved }),
     [saved],
   )
   const [
@@ -281,7 +281,8 @@ export function useConfigurationText({
     errors,
     dirty,
     document,
-    before,
+    before: savedDocument ?? {},
+    unreadable: savedDocument === undefined,
     view,
     setView,
     notes,

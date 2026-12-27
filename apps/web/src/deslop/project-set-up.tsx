@@ -10,6 +10,7 @@ import { ConfigurationEditor, useConfigurationText } from './configuration-edito
 const setUpKey = ({ project }: { project: string }) => `deslop-set-up:${project}`
 
 const NO_ERRORS: ConfigurationError[] = []
+const NO_COMMANDS = /^No check commands/
 const PLACES = [
   {
     value: 'repository',
@@ -33,14 +34,50 @@ const RESULTS = {
   },
 }
 
-function Found({
+const commandsIn = ({ proposal }: { proposal: SetUpProposal }) =>
+  recordOf({ value: recordOf({ value: JSON.parse(proposal.text) }).commands })
+
+function Files({
   proposal,
-  show,
+  here,
 }: {
   proposal: SetUpProposal
-  show({ view }: { view: 'json' }): void
+  here: boolean
+}) {
+  if (here) {
+    return (
+      <>
+        <code className="font-mono text-code">config.json</code>
+        {' under '}
+        <code className="font-mono text-code">~/.deslop</code>
+      </>
+    )
+  }
+
+  return (
+    <>
+      <code className="font-mono text-code">deslop.config.json</code>
+      {proposal.addsToPackageJson && (
+        <>
+          {', one line in '}
+          <code className="font-mono text-code">package.json</code>
+        </>
+      )}
+    </>
+  )
+}
+
+function Found({
+  proposal,
+  here,
+  showFile,
+}: {
+  proposal: SetUpProposal
+  here: boolean
+  showFile(): void
 }) {
   const document = recordOf({ value: JSON.parse(proposal.text) })
+  const commands = Object.entries(commandsIn({ proposal }))
   const whyAt = ({ path }: { path: string }) =>
     proposal.reasons.find(reason => reason.path === path)?.because
   const checks = new Map(kindsOf({ document }).flatMap((
@@ -54,7 +91,7 @@ function Found({
     whyAt({ path: `/kinds/${at}/checks/${index}` }),
   ] as const)))
   const rows = [
-    ...Object.entries(recordOf({ value: document.commands })).map(([
+    ...commands.map(([
       name,
       line,
     ]) => ({
@@ -78,6 +115,9 @@ function Found({
     <div className="border-t border-line px-5 py-4">
       <h3 className="m-0 text-ui font-bold">This is what deslop would use</h3>
       <p className="mx-0 mt-1 mb-3 text-muted">It looked at the project. Nothing is changed yet.</p>
+      {!commands.length && (
+        <p className="mx-0 mt-0 mb-3">deslop found no test or lint command here. Without one it only reads the changes.</p>
+      )}
       <dl aria-label="What deslop found" className="m-0">
         {rows.map(({
           key,
@@ -91,9 +131,16 @@ function Found({
             <dd className="m-0 text-meta text-muted max-phone:w-full">{why}</dd>
           </div>
         ))}
+        <div className="flex flex-wrap items-center gap-x-2.5 border-t border-subtle py-2">
+          <dt className="font-bold">Files</dt>
+          <dd className="m-0 min-w-0 flex-1">
+            <Files proposal={proposal} here={here} />
+          </dd>
+          <dd className="m-0"><Button className="-mr-2.25 text-muted" onClick={showFile}>Show the file</Button></dd>
+        </div>
       </dl>
-      {proposal.warnings.map(warning => <p key={warning} className="mx-0 mt-2 mb-0 text-gold">{warning}</p>)}
-      <Button className="mt-2 -ml-2.25 text-muted" onClick={() => show({ view: 'json' })}>Show the file</Button>
+      {proposal.warnings.filter(warning => !NO_COMMANDS.test(warning))
+        .map(warning => <p key={warning} className="mx-0 mt-2 mb-0 text-gold">{warning}</p>)}
     </div>
   )
 }
@@ -150,6 +197,7 @@ function Proposal({
     setView,
   } = edited
   const changing = editing || dirty
+  const lacksCommands = !changing && !Object.keys(commandsIn({ proposal })).length
   const mistakes = `${errors.length} ${errors.length === 1 ? 'mistake' : 'mistakes'}, so nothing is saved`
   const {
     detail,
@@ -171,8 +219,9 @@ function Proposal({
       ) : (
         <Found
           proposal={proposal}
-          show={({ view }) => {
-            setView(view)
+          here={place === 'computer'}
+          showFile={() => {
+            setView('json')
             setEditing(true)
           }}
         />
@@ -189,9 +238,16 @@ function Proposal({
         </span>
         <span className="ml-auto flex gap-2">
           {dirty && <Button disabled={saving} onClick={discard}>Discard</Button>}
-          {!changing && <Button onClick={() => setEditing(true)}>Change something first</Button>}
+          {!changing && (
+            <Button
+              variant={lacksCommands ? 'primary' : undefined}
+              disabled={saving}
+              onClick={() => setEditing(true)}
+            >{lacksCommands ? 'Add a command' : 'Change something first'}
+            </Button>
+          )}
           <Button
-            variant="primary"
+            variant={lacksCommands ? 'surface' : 'primary'}
             disabled={!connected || saving || errors.length > 0}
             onClick={async () => {
               setSaving(true)

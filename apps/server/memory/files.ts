@@ -113,13 +113,6 @@ export function readMemory({ file }: { file: string }): string {
   return readMemoryPath({ path: memoryPath({ file }) })
 }
 
-export function memoryText({ file }: { file: string }): string {
-  const path = memoryPath({ file })
-  const text = readMemoryPath({ path })
-
-  return text ? `Memory file ${path}:\n${text}` : `Memory file ${path} is empty; create it to save memory there.`
-}
-
 export function saveMemory({
   file,
   text,

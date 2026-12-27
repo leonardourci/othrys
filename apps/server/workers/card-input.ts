@@ -18,7 +18,7 @@ import { TitanError } from '#store/errors.ts'
 import { findCard } from '#tasks/push-rules.ts'
 import type { Card } from '#tasks/model.ts'
 import { candidateIssues } from '#accounts/dispatch-check.ts'
-import { waitingCardInput, type AgentConfig, type Reply } from './model.ts'
+import { handedTo, waitingCardInput, type AgentConfig, type Reply } from './model.ts'
 import { harnessOf } from '#agents/providers.ts'
 import { decideReply, moveWaitingInputs } from '#messages/reply-rules.ts'
 import { sessionId } from './session-attachments.ts'
@@ -389,10 +389,12 @@ export function createCardInputs({
   titanId,
   live,
   host,
+  closing,
 }: {
   titanId: string
   live: Map<string, Live>
   host(): Host
+  closing(): boolean
 }) {
   const sending = new Set<string>()
   const wakeLine = createWakeLine({
@@ -440,6 +442,7 @@ export function createCardInputs({
         return false
       }
 
+      const at = new Date().toISOString()
       applyDecision({
         writer,
         decision: decideReply({
@@ -450,14 +453,18 @@ export function createCardInputs({
             state,
             route: 'othrys',
             detail,
-            worker: {
+            worker: session ? handedTo({
+              worker: reply.worker!,
+              session,
+              at,
+            }) : {
               ...reply.worker!,
               session,
             },
           },
           meta: {
             actor: 'othrys',
-            at: new Date().toISOString(),
+            at,
           },
         }),
       })
@@ -617,7 +624,7 @@ export function createCardInputs({
       await record({
         card,
         reply,
-        state: paused ? 'queued' : 'failed',
+        state: paused || closing() ? 'queued' : 'failed',
         detail: error instanceof Error ? error.message : String(error),
       })
     } finally {
@@ -673,6 +680,8 @@ export function createCardInputs({
             differentAgent,
           )
 
+          const at = new Date().toISOString()
+
           for (const reply of batch) {
             applyDecision({
               writer,
@@ -683,14 +692,15 @@ export function createCardInputs({
                   reply: reply.id,
                   state: 'queued',
                   route: 'othrys',
-                  worker: {
-                    ...reply.worker!,
+                  worker: handedTo({
+                    worker: reply.worker!,
                     session,
-                  },
+                    at,
+                  }),
                 },
                 meta: {
                   actor: 'othrys',
-                  at: new Date().toISOString(),
+                  at,
                 },
               }),
             })
@@ -713,6 +723,11 @@ export function createCardInputs({
           unlessInterrupted: index > 0,
         })
           .catch(() => ({ deferred: true }))
+
+        // KEEP: The next start asks the agent's transcript which of these arrived.
+        if (closing()) {
+          return
+        }
 
         if (sent?.deferred) {
           await withWriter({

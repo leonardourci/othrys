@@ -569,7 +569,7 @@ test(
     const next = await until({
       what: 'the retry to start a fresh worker',
       check: () => othrys.codex.sessions.find(session =>
-        session.cwd === folder && !session.closed && session.answered === 1),
+        session.cwd === folder && !session.closed && session.answered > 0),
     })
     expect(next.id).not.toBe(worker.id)
     expect((await titan.task({ key: task })).worker).toBe(`codex:${next.id}`)
@@ -1628,9 +1628,12 @@ test(
       && record.event.data.message.text === 'Keep this instruction unread')
     expect(queued).toBeDefined()
     const message = queued.event.data.message
-    const notice = othrys.claude.sessions.filter(session => session.cwd === folder)
-      .flatMap(session => session.received)
-      .find(text => text.startsWith('Othrys steering inbox has pending instruction IDs '))
+    const notice = await until({
+      what: 'the resumed worker receives the unread-instruction notice',
+      check: () => othrys.claude.sessions.filter(session => session.cwd === folder)
+        .flatMap(session => session.received)
+        .find(text => text.includes('Othrys steering inbox has pending instruction IDs ')),
+    })
     expect(notice).toContain(message.id)
     expect(notice).toContain('othrys task ack')
     expect(notice).not.toContain('Keep this instruction unread')
@@ -3052,7 +3055,7 @@ const openClaude = ({
     settings: {},
     env: { OTHRYS_HOME: process.env.OTHRYS_HOME! },
     signal: new AbortController().signal,
-    main: mainAnswers({ context }),
+    main: mainAnswers({ context: async ({ snapshot }) => snapshot ? 'Synthetic full snapshot' : context() }),
   },
 })
 

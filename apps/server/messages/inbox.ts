@@ -9,7 +9,7 @@ import { TitanError } from '#store/errors.ts'
 import type { Card } from '#tasks/model.ts'
 import type { SteeringAck, SteeringAttempt, SteeringClaim, SteeringMessage } from '#workers/model.ts'
 import type { Writer } from '#store/writer.ts'
-import { pendingSteering, sameClaim, steeringClaim, steeringWorkerIdentity } from './steering.ts'
+import { unreadSteering, sameClaim, steeringClaim, steeringWorkerIdentity } from './steering.ts'
 
 function invalid({ message }: { message: string }): never {
   throw new TitanError({
@@ -306,7 +306,7 @@ export function acknowledgeSteering({
     }
   }
 
-  if (!message.ack && pendingSteering({ card })[0]?.id !== id) {
+  if (!message.ack && unreadSteering({ card })[0]?.id !== id) {
     inform({
       task: card.id,
       reason: 'Steering handled before an older pending instruction',

@@ -356,7 +356,7 @@ async function prepareRefreshFiles({ titanId }: { titanId: string }) {
   )
   writeFileSync(
     memory,
-    'Private memory that stays on disk.\n',
+    'Saved Titan preference.\n',
   )
 
   return {
@@ -382,7 +382,7 @@ function expectRefresh({
   expect(refresh).toContain('othrys-orchestrate')
   expect(refresh).toContain(chatLog)
   expect(context).not.toContain('Older chat text that stays on disk.')
-  expect(context).not.toContain('Private memory that stays on disk.')
+  expect(context).toContain('Saved Titan preference.')
 }
 
 test(
@@ -443,7 +443,7 @@ test(
     expect(after.resumed).toBe(true)
     expect(after.id).toBe(before.id)
     expect(before.received[0]).toContain('Task cards (all open cards):')
-    expect(before.received[0]).toMatch(/^<othrys-digest titan="[^"]+" id="[\w-]{12}">/)
+    expect(before.received[0]).toMatch(/^<othrys-digest titan="[^"]+" id="[\w-]{12}" full="true">/)
     expectRefresh({
       context: before.received[0],
       ...files,
@@ -2135,11 +2135,8 @@ test(
         facts.find(fact => fact.id === match[1])?.event.data.text,
     )
 
-    expect(recoveredOwnerMessages).toEqual([
-      'plan the migration',
-      'also check the indexes',
-      'and the backups',
-    ])
+    expect(recoveredOwnerMessages).toEqual(['plan the migration'])
+    expect(recoveredReport).toContain('Owner message:\nalso check the indexes\nOwner message:\nand the backups\n')
 
     const { messages } = await titan.owner({
       args: [
@@ -3497,7 +3494,8 @@ test.each([
     })
     await titan.chat({ text: 'Read the full snapshot after compaction' })
     const afterCompact = session.received.find(text => text.endsWith('Read the full snapshot after compaction'))!
-    const snapshot = harness === 'claude' ? session.contexts?.at(-1) : afterCompact
+    expect(afterCompact).not.toContain('Task cards (all open cards):')
+    const snapshot = session.contexts?.at(-1)
     expect(snapshot).toContain('Task cards (all open cards):')
     expect(snapshot).not.toContain('Conversation context:')
     expect(snapshot).toContain('https://example.com/lavish')

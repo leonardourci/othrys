@@ -15,10 +15,12 @@ import { setTimeout as delay } from 'node:timers/promises'
 
 const POLL_MS = 10
 const END_MS = 500
+const CONTEXT_RESTORE_MS = 20_000
 const home = process.env.OTHRYS_HOME
 let threadId = randomUUID()
 let transcript
 let running
+let contextRestored
 
 const send = ({ message }) => process.stdout.write(`${JSON.stringify(message)}\n`)
 
@@ -131,6 +133,55 @@ const outcomes = ({ schema }) => JSON.stringify({
   })),
 })
 
+async function compactContext({ turnId }) {
+  const restored = Promise.withResolvers()
+  contextRestored = restored.resolve
+  const item = {
+    type: 'contextCompaction',
+    id: randomUUID(),
+  }
+  record({
+    type: 'compacted',
+    payload: { message: 'Earlier context was compacted.' },
+  })
+
+  for (const method of [
+    'item/started',
+    'item/completed',
+  ]) {
+    send({
+      message: {
+        method,
+        params: {
+          threadId,
+          turnId,
+          item,
+        },
+      },
+    })
+  }
+
+  let timeout
+
+  try {
+    return await Promise.race([
+      restored.promise,
+      new Promise((
+        _,
+        reject,
+      ) => {
+        timeout = setTimeout(
+          () => reject(new Error('Memory did not arrive after compaction')),
+          CONTEXT_RESTORE_MS,
+        )
+      }),
+    ])
+  } finally {
+    clearTimeout(timeout)
+    contextRestored = undefined
+  }
+}
+
 async function turn({
   id,
   text,
@@ -138,6 +189,19 @@ async function turn({
 }) {
   const hold = /\[hold:([a-z-]+)\]/.exec(text)?.[1]
   const job = /\[job:([a-z-]+)\]/.exec(text)?.[1]
+  const compact = /\[compact:([a-z-]+)\]/.exec(text)?.[1]
+  let restoredMemory
+
+  if (compact) {
+    await waitForFile({
+      name: compact,
+      while: () => running === id,
+    })
+
+    if (running === id) {
+      restoredMemory = await compactContext({ turnId: id })
+    }
+  }
 
   if (job) {
     void leaveJobRunning({
@@ -161,7 +225,14 @@ async function turn({
   }
 
   const status = running === id ? 'completed' : 'interrupted'
-  const answer = outputSchema ? outcomes({ schema: outputSchema }) : `Done with ${hold ?? 'it'}`
+  let answer = `Done with ${hold ?? 'it'}`
+
+  if (outputSchema) {
+    answer = outcomes({ schema: outputSchema })
+  } else if (compact) {
+    const badge = restoredMemory?.match(/Project badge is ([^\n]+)/)?.[1] ?? 'UNKNOWN'
+    answer = `Remembered badge: ${badge}`
+  }
 
   if (status === 'completed') {
     reportAsWorker()
@@ -299,6 +370,19 @@ const answers = {
   'skills/list': () => ({ data: [] }),
   'thread/start': () => open({}),
   'thread/resume': ({ threadId: resumed }) => open({ resumed }),
+  'thread/inject_items': ({ items }) => {
+    for (const item of items) {
+      record({
+        type: 'response_item',
+        payload: item,
+      })
+    }
+
+    contextRestored?.(items.flatMap(item => item.content ?? []).map(part => part.text ?? '')
+      .join('\n'))
+
+    return {}
+  },
   'turn/start': startTurn,
   'turn/steer': ({ input }) => {
     heard({ input })
