@@ -1,7 +1,6 @@
 // Runs for: apps/server/runner, apps/server/workers, apps/server/routine-helper
 // Holds: what goes on beside a turn in the runner when Othrys restarts or the runner dies: a worker's background command and a batch of the routine helper.
 import { readFileSync } from 'node:fs'
-import { setTimeout as delay } from 'node:timers/promises'
 import { afterEach, beforeAll, expect, test } from 'vitest'
 import { loadTitan } from '#store/store.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
@@ -66,8 +65,12 @@ test(
       check: () => loadTitan({ titanId: titan.id }).state.cards[task]?.sessionActivity === 'finished',
     })
     await othrys.restart({ restored: { id: titan.id } })
-    // KEEP: Long enough for Othrys to close an agent it takes for idle.
-    await delay(4 * IDLE_MS)
+    const control = await startWorker({
+      titan,
+      key: 'idle-control',
+      brief: 'Finish at once',
+    })
+    await gone({ pid: control.pid })
     expect(await alive({ pid: job })).toBe(true)
     expect(await alive({ pid: worker.pid })).toBe(true)
     expect(heard().filter(({ thread }) => thread === worker.thread)).toHaveLength(1)
