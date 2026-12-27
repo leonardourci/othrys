@@ -2,26 +2,9 @@ import { execFileSync } from 'node:child_process'
 import { cp, mkdir, readFile, realpath, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 
-const CLAUDE_SDK = '@anthropic-ai/claude-agent-sdk'
 const RELEASE_VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-canary\.(0|[1-9]\d*))?$/
 
-export async function bundleServer({
-  output,
-  architecture = process.arch,
-  platform = process.platform,
-}: {
-  output: string
-  architecture?: string
-  platform?: NodeJS.Platform
-}) {
-  if (platform !== 'darwin' && platform !== 'linux') {
-    throw new Error('The bundled desktop server requires Mac or Linux')
-  }
-
-  if (architecture !== 'arm64' && architecture !== 'x64') {
-    throw new Error('The bundled desktop server requires arm64 or x64')
-  }
-
+export async function bundleServer({ output }: { output: string }) {
   const releaseVersion = process.env.OTHRYS_DESKTOP_VERSION
 
   if (releaseVersion !== undefined && !RELEASE_VERSION.test(releaseVersion)) {
@@ -110,31 +93,18 @@ export async function bundleServer({
   async function dependency({
     name,
     parent,
-    optional = false,
   }: {
     name: string
     parent: string
-    optional?: boolean
   }) {
     if (copied.has(name)) {
       return
     }
 
-    let source: string
-
-    try {
-      source = await realpath(join(
-        parent,
-        name,
-      ))
-    } catch (error) {
-      if (optional && (error as NodeJS.ErrnoException).code === 'ENOENT') {
-        return
-      }
-
-      throw error
-    }
-
+    const source = await realpath(join(
+      parent,
+      name,
+    ))
     copied.add(name)
     const destination = join(
       output,
@@ -166,35 +136,11 @@ export async function bundleServer({
       ...name.startsWith('@') ? ['..'] : [],
     )
 
+    // Optional packages stay out: they carry agents' own programs, and Othrys starts the ones the person installed.
     for (const child of Object.keys(manifest.dependencies ?? {})) {
       await dependency({
         name: child,
         parent: modules,
-      })
-    }
-
-    const optionalDependencies = Object.keys(manifest.optionalDependencies ?? {})
-
-    if (name === CLAUDE_SDK) {
-      const nativePackage = `${CLAUDE_SDK}-${platform}-${architecture}`
-
-      if (!optionalDependencies.includes(nativePackage)) {
-        throw new Error(`The Claude SDK does not support ${platform} ${architecture}`)
-      }
-
-      await dependency({
-        name: nativePackage,
-        parent: modules,
-      })
-
-      return
-    }
-
-    for (const child of optionalDependencies) {
-      await dependency({
-        name: child,
-        parent: modules,
-        optional: true,
       })
     }
   }
