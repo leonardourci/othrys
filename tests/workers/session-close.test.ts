@@ -82,9 +82,9 @@ const codexHears = async ({
 }) => {
   await titan.owner({
     args: [
-      'task',
       'send',
-      key,
+      '--task',
+      (await titan.task({ key })).id,
       '--text',
       text,
     ],
