@@ -43,7 +43,7 @@ function spinAgainWithoutYielding() {
 }
 
 test(
-  'a freeze of the event loop is logged with its length, and a long one with the JavaScript stack that held it',
+  'a freeze of the event loop is logged with its length and the processor time used in it, and a long one with the JavaScript stack that held it',
   async () => {
     setLogMode({ mode: 'on' })
     openLogs()
@@ -78,6 +78,12 @@ test(
             ({ stack }: { stack: string[] }) => stack.some(frame => /spinWithoutYielding .*freeze-watch\.test\.ts:\d+/.test(frame)),
           ))
         },
+      })
+      expect(spinning.cpuMs / spinning.ms).toBeGreaterThan(short.cpuMs / short.ms)
+      expect(spinning).toMatchObject({
+        systemMs: expect.any(Number),
+        pageIns: expect.any(Number),
+        preemptions: expect.any(Number),
       })
       expect(spinning.level).toBe('warn')
       expect(spinning.ms).toBeGreaterThanOrEqual(200)
