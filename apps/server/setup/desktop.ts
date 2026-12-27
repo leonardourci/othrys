@@ -8,8 +8,6 @@ import { dirname, join } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
 import { DEFAULT_PORT, localToken, readHomeServer } from '#app/server-state.ts'
 import { configuredHome, othrysHome } from '#store/paths.ts'
-import { addShellPath } from '#app/shell-path.ts'
-import { log } from '#diagnostics/diagnostics.ts'
 import { desktopServiceMarker, launchdArguments, systemdArguments, setupService, serviceFile, startService } from './service.ts'
 
 const START_RETRY_COUNT = 240
@@ -174,11 +172,6 @@ export async function startDesktop({
   }).path)
 
   if (installed) {
-    await addShellPath().catch((error: unknown) => log({
-      level: 'warn',
-      operation: 'setup.shell-path',
-      error,
-    }))
     const options = {
       node,
       userHome,

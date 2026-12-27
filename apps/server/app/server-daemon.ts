@@ -45,7 +45,7 @@ import { SETTINGS_ROUTE, allowedRequest, pageRoute, requestUrl, TITAN_PATH, WEB_
 import { MAX_SAVE_BYTES, messageLimit } from '#connection/server-protocol.ts'
 import type { UpgradeStatus } from '#upgrade/model.ts'
 import { background } from './background.ts'
-import { addShellPath } from './shell-path.ts'
+import { addShellPath, missesAgentOfThisHome } from './shell-path.ts'
 import { createTitan, listTitans, nameUnnamedTitans } from '#connection/server-titans.ts'
 import { BACKGROUND_STOP_MS, waitForWork } from '#workers/stop-wait.ts'
 import { bearer, reply, serveStatic, buildId, parseMessage } from '#connection/server-http.ts'
@@ -82,6 +82,7 @@ const MESSAGE_TOO_BIG = 1009
 const HEAT_CHECK_MS = 30_000
 const ACCOUNT_CHECK_MS = 60_000
 const CALM_AFTER_START_MS = 60_000
+const SHOW_WAIT_AFTER_MS = 1000
 
 // A page's open cards as page command arguments, from its subscribe message or its socket URL.
 const pageArgs = ({ value }: { value: unknown }) => Array.isArray(value) && value.every(arg => typeof arg === 'string')
@@ -180,6 +181,9 @@ export async function startServer({
   const releaseClaim = await claimServer()
   await forgetReadings()
   const startup = startStartup()
+  const isService = process.env.OTHRYS_SERVICE_ROLE === 'application'
+    || process.env.XPC_SERVICE_NAME === serviceFile().label
+  const shellPathAdded = isService ? addShellPath() : undefined
   const settingsLoaded = startup.phase({ name: 'settings.load' })
   let early: Awaited<ReturnType<typeof listenWhileStarting>> | undefined
   let epoch: string
@@ -794,6 +798,17 @@ export async function startServer({
       path,
       home,
     })
+  }
+
+  if (shellPathAdded && missesAgentOfThisHome()) {
+    const { waitsFor } = early
+    const slow = setTimeout(
+      () => waitsFor({ what: 'your shell to say where your agents are' }),
+      SHOW_WAIT_AFTER_MS,
+    )
+    // KEEP: before the first Titan opens, so that no agent starts with a PATH that misses it.
+    await shellPathAdded
+    clearTimeout(slow)
   }
 
   early.activate({
@@ -1853,16 +1868,6 @@ export async function startServer({
       checkUpgrade,
       UPGRADE_CHECK_MS,
     ).unref()
-
-    const isService = process.env.OTHRYS_SERVICE_ROLE === 'application'
-      || process.env.XPC_SERVICE_NAME === serviceFile().label
-
-    if (isService) {
-      background({
-        name: 'shell path',
-        run: addShellPath,
-      })
-    }
 
     replaceFile({
       path: infoPath(),

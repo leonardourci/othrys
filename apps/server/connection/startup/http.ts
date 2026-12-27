@@ -20,6 +20,7 @@ export async function listenWhileStarting({
   const hosts = new Set<string>()
   const origins = new Set<string>()
   let starting = true
+  let waitsFor: string | undefined
   let saved: Promise<Awaited<ReturnType<typeof readSavedHome>>> | undefined
 
   // eslint-disable-next-line othrys/object-params -- Node owns the request listener signature.
@@ -146,6 +147,7 @@ export async function listenWhileStarting({
             saved: savedHome,
             scope,
             cards,
+            waitsFor,
           }),
         })
       }
@@ -307,6 +309,13 @@ export async function listenWhileStarting({
 
   return {
     http,
+    waitsFor({ what }: { what: string }) {
+      waitsFor = what
+      log({
+        operation: 'startup.waits',
+        name: what,
+      })
+    },
     activate({ request: live }: { request: RequestListener }) {
       starting = false
       saved = undefined
