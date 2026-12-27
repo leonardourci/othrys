@@ -294,6 +294,7 @@
 
 @theme static {
   --breakpoint-phone: 900px;
+  --breakpoint-small-phone: 360px;
   --transition-duration-highlight: 1200ms;
   --ease-task-highlight: ease-out;
   --shadow-task-highlight: 0 0 0 --spacing(.75) var(--color-gold-line);

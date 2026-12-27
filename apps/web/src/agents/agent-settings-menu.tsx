@@ -227,7 +227,7 @@ function SettingsMenuRow({
         onClick={onClick}
       >
         <Icon name={icon} size={ICON_SIZE.toolbar} />
-        <span className="agent-setting-text flex items-baseline gap-1.5 [&>small]:truncate [&>small]:text-ui [&>small]:text-muted"><span>{name}</span><small>{value}</small></span>
+        <span className="agent-setting-text flex min-w-0 flex-col items-start gap-0.5 whitespace-normal [&>small]:text-ui [&>small]:break-words [&>small]:text-muted"><span>{name}</span><small>{value}</small></span>
         {drills && <Icon name="chevron_right" size={ICON_SIZE.control} />}
       </Button>
     </MenuOption>
@@ -384,8 +384,12 @@ export function AgentSettingsMenu({
   const provider = providerFor({ harness: selection.agent.harness })
   const effort = choices.find(choice => choice.field === 'effort')
   const fastText = fast && `Fast ${fast.on ? 'on' : 'off'}`
+  const agentName = selection.agent.harness === 'agent' ? accountName({
+    account: selection.account,
+    effective: selection.effective,
+  }) : provider.label
   const summary = [
-    provider.label,
+    agentName,
     modelLabel,
     ...choices.map(choice => `${choice.title} ${valueLabel({ choice })}`),
     fastText,
@@ -394,20 +398,20 @@ export function AgentSettingsMenu({
   return (
     <ModelPicker
       label={`${label}: ${summary}`}
-      className="agent-settings-menu"
+      className="agent-settings-menu max-w-full min-w-0 flex-1 [&>.button]:w-full"
       chevronSize={ICON_SIZE.inline}
       disabled={disabled}
       trigger={(
         <>
           <Icon name={provider.icon} size={iconSize} />
-          <span className="agent-settings-model shrink-0">{modelLabel}</span>
+          <span className="agent-settings-model min-w-0 flex-1 truncate">{modelLabel}</span>
           {effort && (
             <Icon
               name={choiceIcon({ choice: effort })}
               size={iconSize}
             />
           )}
-          {effort && <span className="agent-settings-effort text-muted in-[.card]:hidden">{valueLabel({ choice: effort })}</span>}
+          {effort && <span className="agent-settings-effort shrink-0 text-muted in-[.card]:hidden max-small-phone:hidden">{valueLabel({ choice: effort })}</span>}
         </>
       )}
     >
