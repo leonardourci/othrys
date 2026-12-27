@@ -473,7 +473,7 @@ test(
     expect(await form.count()).toBe(0)
     await conflict({ label: 'Concurrent writer one' })
     await form.waitFor()
-    const refusal = usage.getByRole('alert').filter({ hasText: 'Could not add Restore me' })
+    const refusal = form.getByRole('alert').filter({ hasText: 'Could not add Restore me' })
     await refusal.waitFor()
     expect(refusalReasons[0]).toBeTruthy()
     expect(await refusal.innerText()).toContain(refusalReasons[0])
