@@ -7,7 +7,6 @@ dist.old/
 .vitest/
 apps/.build/
 apps/desktop/build/
-.wrangler/
 # Build output that checkouts from before the move still hold.
 /shells/
 /hook-program/
