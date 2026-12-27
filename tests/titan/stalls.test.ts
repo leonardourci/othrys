@@ -2994,3 +2994,110 @@ test(
     expect(status?.pendingWorkflows).toEqual([])
   },
 )
+
+test.each([
+  { helper: 'off' },
+  { helper: 'auto' },
+])(
+  'a retained worker question holds ordinary rechecks with helper $helper but keeps explicit deadlines',
+  async ({ helper }) => {
+    const {
+      titan,
+      main,
+    } = await watchedTitan()
+    await titan.owner({
+      args: [
+        'titan',
+        'set',
+        '--helper',
+        helper,
+      ],
+    })
+    const { worker } = await titan.startTask({ key: 'retained-owner-question' })
+    const task = await titan.task({ key: 'retained-owner-question' })
+    await until({
+      what: 'the worker to finish',
+      check: () => worker.answered === 1,
+    })
+    othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Granted tasks:'),
+      reply: JSON.stringify({
+        outcomes: [
+          {
+            task: task.id,
+            audience: 'routine',
+            silent: true,
+            summary: 'The synthetic wait was checked.',
+          },
+        ],
+      }),
+    })
+    const heard = () => othrys.claude.sessions
+      .filter(session => session.env.OTHRYS_TITAN === titan.id && !session.env.OTHRYS_TASK)
+      .flatMap(session => session.received)
+    await workerLine({
+      titan,
+      key: task.id,
+      line: 'needs-you: Which synthetic sample should I use?',
+    })
+    await workerLine({
+      titan,
+      key: task.id,
+      line: 'waiting: The sample choice',
+    })
+    const before = heard().length
+    stallClockOffsetMs = FOUR_HOURS + MINUTE
+    await observeStallChecks({ titan })
+    expect(heard()).toHaveLength(before)
+    expect(openQuestion({
+      titan,
+      task: task.id,
+    })).toBe('Which synthetic sample should I use?')
+    await titan.chat({ text: 'Show the question that is waiting for me.' })
+    expect(main.received.at(-1)).toContain('Which synthetic sample should I use?')
+
+    await workerLine({
+      titan,
+      key: task.id,
+      line: 'waiting: The scheduled sample check until 0',
+    })
+    await until({
+      what: 'the explicit deadline to wake Titan or its helper despite the retained question',
+      check: () => heard().some(text => text.includes('wait recheck:') && text.includes('The scheduled sample check')),
+    })
+    expect(openQuestion({
+      titan,
+      task: task.id,
+    })).toBe('Which synthetic sample should I use?')
+    const answeredTurns = worker.received.length
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        task.id,
+        '--text',
+        'Use the first synthetic sample.',
+      ],
+    })
+    await until({
+      what: 'the answered worker to finish its next turn',
+      check: () => worker.received.length > answeredTurns
+        && worker.answered === worker.received.length,
+    })
+    expect(openQuestion({
+      titan,
+      task: task.id,
+    })).toBeFalsy()
+    await workerLine({
+      titan,
+      key: task.id,
+      line: 'waiting: The next ordinary check',
+    })
+    stallClockOffsetMs += FOUR_HOURS + MINUTE
+    await until({
+      what: 'ordinary rechecks to work again after the answer',
+      check: () => heard().some(text => text.includes('wait recheck:') && text.includes('The next ordinary check')),
+    })
+  },
+)
