@@ -27,6 +27,7 @@ const say = ({
 }) => titan.owner({
   args: [
     'send',
+    '--queue',
     '--text',
     text,
   ],
