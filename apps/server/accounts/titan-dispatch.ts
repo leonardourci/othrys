@@ -4,7 +4,7 @@ import { TITAN_CARD } from '#titan/identity.ts'
 import type { AgentRef } from '#workers/model.ts'
 import { harnessAccount } from './account-choice.ts'
 import { roomPerAgent, tightestRoom } from './account-room.ts'
-import { effectiveDispatch, loginFolder, type Account, type Candidate, type EffectiveDispatch, type Harness, type TitanDispatch } from './dispatch-config.ts'
+import { effectiveDispatch, loginFolder, onTemplate, type Account, type Candidate, type EffectiveDispatch, type Harness, type TitanDispatch } from './dispatch-config.ts'
 import { fallbackAccount, HARNESSES, harnessOf } from '#agents/providers.ts'
 import { keptReading } from './quota-store.ts'
 
@@ -98,7 +98,7 @@ export function polisDispatch({
   }
 }
 
-export function defaultsOf({
+export function defaultsWithRunningAgentFirstUntilSaved({
   dispatch,
   running,
 }: {
@@ -107,7 +107,7 @@ export function defaultsOf({
 }): Candidate[] {
   const defaults = dispatch.default ?? []
 
-  if (!running) {
+  if (!running || !onTemplate()) {
     return defaults
   }
 
@@ -142,7 +142,7 @@ export function titanDispatch({
     ...effective,
     dispatch: {
       ...effective.dispatch,
-      default: defaultsOf({
+      default: defaultsWithRunningAgentFirstUntilSaved({
         dispatch: effective.dispatch,
         running: agent,
       }),
