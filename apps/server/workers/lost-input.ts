@@ -1,4 +1,4 @@
-import { statSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
 import { readTranscriptRecord } from '#agents/transcripts.ts'
 import { readTranscript } from '#agents/transcript-read.ts'
 import type { TranscriptRecord } from '#agents/provider.ts'
@@ -63,13 +63,13 @@ function turnSign({
   } : undefined
 }
 
-function newestSign({
+function readBackUntil<Found>({
   path,
-  provider,
+  find,
 }: {
   path: string
-  provider: string
-}): TurnSign | undefined {
+  find({ records }: { records: TranscriptRecord[] }): Found | undefined
+}): Found | undefined {
   const { size } = statSync(path)
 
   for (let bytes = FIRST_WINDOW_BYTES; ; bytes *= WINDOW_GROWTH) {
@@ -89,14 +89,152 @@ function newestSign({
       throw new Error('The transcript could not be read')
     }
 
-    const sign = read.lines.map(({ record }) => turnSign({
-      record: readTranscriptRecord({ record }),
-      provider,
-    })).findLast(found => found !== undefined)
+    const records = read.lines.map(({ record }) => readTranscriptRecord({ record }))
+    const found = find({ records })
 
-    if (sign || pos === 0) {
-      return sign
+    if (found !== undefined || pos === 0) {
+      return found
     }
+  }
+}
+
+const newestSign = ({
+  path,
+  provider,
+}: {
+  path: string
+  provider: string
+}): TurnSign | undefined => readBackUntil({
+  path,
+  find: ({ records }) => records.map(record => turnSign({
+    record,
+    provider,
+  })).findLast(sign => sign !== undefined),
+})
+
+interface SentText {
+  text: string
+  at: string
+}
+
+function timesOnLinesOfItsOwn({
+  text,
+  inside,
+}: {
+  text: string
+  inside: string
+}): number {
+  const words = text.trim()
+  let times = 0
+
+  for (let at = inside.indexOf(words); at >= 0; at = inside.indexOf(
+    words,
+    at + words.length,
+  )) {
+    const end = at + words.length
+    const startsLine = at === 0 || inside[at - 1] === '\n'
+    const endsLine = end === inside.length || inside[end] === '\n'
+
+    if (startsLine && endsLine) {
+      times += 1
+    }
+  }
+
+  return times
+}
+
+const inputsSince = ({
+  path,
+  since,
+}: {
+  path: string
+  since: string
+}): SentText[] => {
+  let inputs: SentText[] = []
+  readBackUntil({
+    path,
+    find: ({ records }) => {
+      inputs = records.flatMap(({
+        at,
+        role,
+        folded,
+        messages,
+      }) => [
+        ...role === 'user' ? messages.map(message => ({
+          at: at ?? message.at ?? '',
+          text: message.text,
+        })) : [],
+        ...folded ? [
+          {
+            at: at ?? '',
+            text: folded,
+          },
+        ] : [],
+      ]).filter(input => input.at >= since)
+
+      return records.some(({ at }) => at !== undefined && at < since) || undefined
+    },
+  })
+
+  return inputs
+}
+
+// KEEP: Two messages can say the same, so each line in the transcript stands for one message only.
+export function writtenDown({
+  agent,
+  sent,
+  confirmed,
+}: {
+  agent: AgentRef
+  sent: (SentText & { id: string })[]
+  confirmed: SentText[]
+}): ReadonlySet<string> | undefined {
+  const [first] = sent
+
+  if (!agent.transcriptPath || !first) {
+    return undefined
+  }
+
+  if (!existsSync(agent.transcriptPath)) {
+    return new Set()
+  }
+
+  try {
+    const inputs = inputsSince({
+      path: agent.transcriptPath,
+      since: first.at,
+    })
+    const known = [...confirmed]
+    const arrived = new Set<string>()
+
+    for (const message of sent) {
+      const times = ({ texts }: { texts: SentText[] }) => texts.filter(({ at }) => at >= message.at)
+        .reduce(
+          (
+            sum,
+            { text },
+          ) => sum + timesOnLinesOfItsOwn({
+            text: message.text,
+            inside: text,
+          }),
+          0,
+        )
+
+      if (message.text.trim() && times({ texts: inputs }) > times({ texts: known })) {
+        arrived.add(message.id)
+        known.push(message)
+      }
+    }
+
+    return arrived
+  } catch (error) {
+    log({
+      level: 'warn',
+      operation: 'message.reached-check',
+      error,
+    })
+
+    return undefined
   }
 }
 
