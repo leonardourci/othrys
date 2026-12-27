@@ -91,20 +91,19 @@ Othrys exposes these at `/api/voice/status`, `/api/voice/warm`, `/api/voice/down
 
 Recording leases expire after 60 seconds without renewal; the UI renews every 20 seconds. The idle watcher runs every ten seconds and protects active recordings and transcriptions. Idle options match Handy: never, immediately after transcription/cancellation, 15 seconds, 2/5/10/15 minutes or one hour. Five minutes is the default. Disappearing clients cannot pin a model forever.
 
-Downloads use the pinned Hugging Face revision and SHA256, shared cache locks, resumable `.incomplete` files and atomic publication. Explicit Download repairs a corrupt pinned blob and its pinned snapshot link only after the replacement verifies; unrelated revisions and blobs are preserved. An interrupted or corrupt file cannot be selected as a completed model. Deletion is scoped to the selected model's snapshot links and blob; other cached models remain intact.
+Downloads use the pinned Hugging Face revision and SHA256, shared cache locks, resumable `.incomplete` files and atomic publication. Explicit Download repairs a corrupt pinned blob and its pinned snapshot link only after the replacement verifies; unrelated revisions and blobs are preserved. A download becomes the model only once its size and SHA256 match, so an interrupted or corrupt one is never selected. Loading checks the size, not the SHA256: reading 2.35 GB again would hold back the first text after every start. Deletion is scoped to the selected model's snapshot links and blob; other cached models remain intact.
 
 ## Logs
 
-Every start, stop, model download, check, load, unload, transcription and failure is one JSON line, in the form [Logging](../../docs/logging.md#a-program-of-its-own) sets for every program Othrys works with: `v`, `at` (UTC), `level`, `source`, `pid` and `operation`, with `ms` for how long it took. No line holds audio, text, paths or error messages; a failure has the step in `action` and its cause in `code`, such as `TIMEOUT`, `HTTP_503`, `IO_NOTFOUND` or `VOICE_ENGINE_FAILED`.
+Every start, stop, model download, load, unload, transcription and failure is one JSON line, in the form [Logging](../../docs/logging.md#a-program-of-its-own) sets for every program Othrys works with: `v`, `at` (UTC), `level`, `source`, `pid` and `operation`, with `ms` for how long it took. No line holds audio, text, paths or error messages; a failure has the step in `action` and its cause in `code`, such as `TIMEOUT`, `HTTP_503`, `IO_NOTFOUND` or `VOICE_ENGINE_FAILED`.
 
 | Operation | Says |
 | --- | --- |
 | `voice.server.start` · `voice.server.stop` | The version that started (`name`); why it stopped (`action`: `signal`, `no_clients`) and how long it ran |
 | `voice.model.download` | The model was downloaded, with its size and how long it took |
-| `voice.model.verify` | How long checking the model's checksum took |
 | `voice.model.load` · `voice.model.unload` | The model entering memory, with how long it took, and leaving it, with why |
 | `voice.transcription` | Seconds of audio, decoding and inference time; a `warn` when it took over two seconds and longer than the recording |
-| `voice.error` | A failed `download`, `verify`, `load` or `transcribe` |
+| `voice.error` | A failed `download`, `load` or `transcribe` |
 
 The lines go to standard error and to the client of `/voice/events`. A server started by hand, `download` and `transcribe` also save them in `~/.othrys-voice-server/logs/`, one file per UTC day that only you can read, such as `2026-12-24.jsonl`. Files older than 7 days are deleted. A day's file takes every line up to 2 MB, then only warnings and errors up to 4 MB. `othrys-voice-server logs` prints them as they were saved, oldest first. With `--no-log-files`, which Othrys passes, the server saves nothing. While no client is connected, the program holds the last 1,000 lines in memory and sends them first to the next one, with the time they happened; they are lost if it ends before that. Othrys writes them into its own logs.
 
