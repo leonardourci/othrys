@@ -186,9 +186,8 @@ export function readReviewRecord({ path }: { path: string }): ReviewRecord {
     head,
     checks,
   } = readFields({ path })
-  const results = new Map<string, boolean>()
+  const lastResultByCheck = new Map<string, boolean>()
 
-  // KEEP: a check that ran again after a fix is listed again; its last result counts.
   for (const check of Array.isArray(checks) ? checks : []) {
     const {
       name,
@@ -196,7 +195,7 @@ export function readReviewRecord({ path }: { path: string }): ReviewRecord {
     } = fieldsOf({ value: check })
 
     if (typeof name === 'string') {
-      results.set(
+      lastResultByCheck.set(
         name,
         ok === true,
       )
@@ -206,7 +205,7 @@ export function readReviewRecord({ path }: { path: string }): ReviewRecord {
   return {
     number: typeof pr === 'number' ? pr : undefined,
     head: textOf({ value: head }),
-    failedChecks: [...results].flatMap(([
+    failedChecks: [...lastResultByCheck].flatMap(([
       name,
       ok,
     ]) => ok ? [] : [name]),

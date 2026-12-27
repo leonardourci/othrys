@@ -100,8 +100,13 @@ async function diedWhileRunning({
     confirmed,
   })
 
-  // KEEP: deslop may have written its result and ended since the file was read.
-  return processGone && readRun({ path: run.path })?.status === 'running'
+  if (!processGone) {
+    return false
+  }
+
+  const stillSaysRunning = readRun({ path: run.path })?.status === 'running'
+
+  return stillSaysRunning
 }
 
 async function reviewOf({
