@@ -1,3 +1,5 @@
+import { homedir } from 'node:os'
+import { delimiter, join } from 'node:path'
 import { browserCommand } from '#app/server-browser.ts'
 import { TitanError } from '#store/errors.ts'
 import { guard, WRITE, parse, integer, meta, type Options, type Output } from '#cli/cli-support.ts'
@@ -10,9 +12,47 @@ import { fixRemote, remoteState } from './tailscale.ts'
 import { requireSetupHome } from './home.ts'
 import { setupSkills } from './skills.ts'
 import { installOrUpdateQuotaTool } from '#accounts/usage.service.ts'
-import { setupService } from './service.ts'
+import { OTHRYS_LAUNCHER, setupService, stableNode } from './service.ts'
+import { installShim, serverStarted } from './desktop.ts'
+import { findProgram } from '#app/find-program.ts'
 import { hookLogins, HOOK_HARNESSES, setupHooks, type HookHarness, type HookLogin } from './hooks.ts'
 import { defaultLogin } from '#accounts/dispatch-config.ts'
+
+async function startAtLogin({ port }: { port?: number }): Promise<Output> {
+  const userHome = homedir()
+  const commands = join(
+    userHome,
+    '.local/bin',
+  )
+  let searchPath = process.env.PATH ?? ''
+  const hasCommand = findProgram({ command: 'othrys' }) !== undefined
+
+  if (!hasCommand) {
+    installShim({
+      node: stableNode({
+        node: process.execPath,
+        searchPath,
+      }),
+      cli: OTHRYS_LAUNCHER,
+      userHome,
+    })
+    searchPath = [
+      searchPath,
+      commands,
+    ].filter(Boolean).join(delimiter)
+  }
+
+  const installed = setupService({
+    port,
+    searchPath,
+  })
+  const server = await serverStarted()
+
+  return {
+    url: `http://127.0.0.1:${server.port}/`,
+    ...installed,
+  }
+}
 
 export const setup = guard({
   handler: async ({ args }) => {
@@ -114,14 +154,20 @@ export const setup = guard({
         })
       }
 
-      return setupService({
-        port: integer({
-          value: values.port,
-          flag: '--port',
-        }),
-        remove: !!values.remove,
-        preview: !!values.preview,
+      const port = integer({
+        value: values.port,
+        flag: '--port',
       })
+
+      if (values.remove || values.preview) {
+        return setupService({
+          port,
+          remove: !!values.remove,
+          preview: !!values.preview,
+        })
+      }
+
+      return startAtLogin({ port })
     }
 
     if (positionals[0] !== 'hooks') {

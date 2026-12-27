@@ -62,8 +62,14 @@ const resolve = ({ path }: { path: string }) => {
   }
 }
 
+// KEEP: setup itself may run inside one of the builds, so the path is always the launcher, which starts the active build.
+export const OTHRYS_LAUNCHER = join(
+  OTHRYS_ROOT,
+  import.meta.url.endsWith('.ts') ? 'apps/server/cli/othrys.ts' : 'dist/cli/othrys.js',
+)
+
 // A versioned path such as Homebrew's Cellar disappears on upgrade, so prefer a PATH entry that links to the same Node.
-const stableNode = ({
+export const stableNode = ({
   node,
   searchPath,
 }: {
@@ -747,11 +753,7 @@ export function setupService({
     home,
     'service.log',
   )
-  // Always the launcher, which starts the active build; setup itself may run inside one of the builds.
-  const cli = join(
-    OTHRYS_ROOT,
-    import.meta.url.endsWith('.ts') ? 'apps/server/cli/othrys.ts' : 'dist/cli/othrys.js',
-  )
+  const cli = OTHRYS_LAUNCHER
   const args = [
     stableNode({
       node,
