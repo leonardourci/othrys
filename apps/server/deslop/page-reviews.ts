@@ -130,10 +130,8 @@ export function createReviewedCardsKeepingIdentity({ titanId }: { titanId: strin
   return ({ state }) => {
     const changes = observedChanges()
     const settings = readSettingsFile().revision
-    const known = latest?.state === state && latest.changes === changes
-      && latest.settings === settings
 
-    if (latest && known) {
+    if (latest?.state === state && latest.changes === changes && latest.settings === settings) {
       return latest.shown
     }
 

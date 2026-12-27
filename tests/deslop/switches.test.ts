@@ -406,6 +406,43 @@ test(
 )
 
 test(
+  'setting deslop up starts one task whose worker gets the install instructions',
+  async () => {
+    const titan = await othrys.titan()
+    await projectWith({
+      titan,
+      name: 'bare',
+    })
+    const started = await deslop({
+      titan,
+      args: [
+        '--set-up',
+        '--project',
+        'bare',
+      ],
+    })
+    expect(rowOf({
+      answer: started,
+      name: 'bare',
+    })).toMatchObject({
+      task: {
+        id: started.task,
+        title: 'Set up deslop 0.10.0',
+      },
+    })
+    await until({
+      what: 'the worker to read what to do',
+      check: () => othrys.claude.sessions.some(({
+        env,
+        received,
+      }) => env.OTHRYS_TASK === started.task
+        && received.some(text => text.includes('Set deslop up in this repository.')
+          && text.includes('releases/download/v0.10.0/deslop.tgz'))),
+    })
+  },
+)
+
+test(
   'the newest release is asked for once an hour, and again a minute after GitHub gave no answer',
   async () => {
     const titan = await othrys.titan()
