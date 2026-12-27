@@ -431,6 +431,7 @@ test(
       what: 'the model that was typed during the first save on disk',
       check: () => saved().includes('gpt-6.1-sol'),
     })
+    await own.getByText('from ~/.deslop/settings.json').waitFor()
     expect(JSON.parse(saved())).toEqual({
       reviewer: 'codex',
       reviewerModels: {
@@ -508,6 +509,7 @@ test(
     expect(await found.innerText()).toContain('npm run test')
     expect(await found.innerText()).toContain('package.json')
     expect(await found.innerText()).toContain('.github/workflows/ci.yml')
+    expect(await found.innerText()).toContain('deslop.config.json, one line in package.json')
 
     await button({ name: 'Change something first' }).click()
     const limit = project.getByRole(
@@ -604,5 +606,62 @@ test(
       check: () => othrys.claude.sessions.some(({ received }) => received.some(text =>
         text.includes('Write exactly this as `deslop.config.json`'))),
     })
+  },
+)
+
+test(
+  'without a command to run the set-up says so and first offers to add one, and a broken file says that no review can start',
+  async () => {
+    fakeNpm()
+    const titan = await othrys.titan()
+    await createProject({
+      titan,
+      landing: 'pr',
+      name: 'wordless',
+    })
+    await configuredProject({
+      titan,
+      github,
+      name: 'broken',
+      text: '{\n  "commands": {\n    "tests": "npm test"\n  }\n  "kinds": []\n}\n',
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    onTestFinished(() => page.close())
+    const wordless = await openProject({
+      page,
+      name: 'wordless',
+    })
+    await wordless.getByRole(
+      'button',
+      { name: 'Set up' },
+    ).click()
+    await wordless.getByText('deslop found no test or lint command here.').waitFor()
+    expect(await wordless.getByLabel('What deslop found').innerText()).not.toContain('package.json')
+    await wordless.getByRole(
+      'button',
+      { name: 'Add a command' },
+    ).click()
+    await wordless.getByRole(
+      'list',
+      { name: 'Commands' },
+    ).waitFor({ state: 'attached' })
+    await wordless.getByRole(
+      'button',
+      { name: 'Add a command' },
+    ).click()
+    await wordless.getByRole(
+      'textbox',
+      { name: 'What command 1 runs' },
+    ).waitFor()
+
+    const broken = await openProject({
+      page,
+      name: 'broken',
+    })
+    await broken.getByText('deslop.config.json cannot be read.').waitFor()
+    await broken.getByText('1 mistake, so nothing is saved').waitFor()
   },
 )
