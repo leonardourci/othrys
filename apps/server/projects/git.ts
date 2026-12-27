@@ -73,29 +73,81 @@ function branchSlug({ text }: { text: string }): string {
   return slug
 }
 
+export async function readRemoteBranches({ cwd }: { cwd: string }): Promise<string[]> {
+  const remotes = await git({
+    cwd,
+    args: ['remote'],
+  })
+
+  if (!remotes.ok) {
+    throw new TitanError({
+      code: 'COPY_FAILED',
+      message: `could not read remotes: ${remotes.err}`,
+    })
+  }
+
+  const branches = await Promise.all(remotes.out.split('\n').filter(Boolean)
+    .map(async remote => {
+      const heads = await git({
+        cwd,
+        args: [
+          'ls-remote',
+          '--heads',
+          '--',
+          remote,
+        ],
+      })
+
+      if (!heads.ok) {
+        throw new TitanError({
+          code: 'COPY_FAILED',
+          message: `could not read branches on remote ${remote}: ${heads.err}`,
+        })
+      }
+
+      const prefix = '\trefs/heads/'
+
+      return heads.out.split('\n').flatMap(line => {
+        const separator = line.indexOf(prefix)
+
+        return separator < 0 ? [] : [line.slice(separator + prefix.length)]
+      })
+    }))
+
+  return branches.flat()
+}
+
 async function taskBranch({
   cwd,
   titanName,
   task,
   title,
   reserved = [],
+  remoteBranches = readRemoteBranches({ cwd }),
 }: {
   cwd: string
   titanName: string
   task: string
   title: string
   reserved?: string[]
+  remoteBranches?: string[] | Promise<string[]>
 }): Promise<string> {
   // Remote-tracking refs can block a later fetch, including origin/HEAD on macOS.
-  const refs = await git({
-    cwd,
-    args: [
-      'for-each-ref',
-      '--format=%(refname)',
-      'refs/heads',
-      'refs/remotes',
-    ],
-  })
+  const [
+    refs,
+    remote,
+  ] = await Promise.all([
+    git({
+      cwd,
+      args: [
+        'for-each-ref',
+        '--format=%(refname)',
+        'refs/heads',
+        'refs/remotes',
+      ],
+    }),
+    remoteBranches,
+  ])
 
   if (!refs.ok) {
     throw new TitanError({
@@ -115,46 +167,8 @@ async function taskBranch({
     existing.add(branch.toLowerCase())
   }
 
-  const remotes = await git({
-    cwd,
-    args: ['remote'],
-  })
-
-  if (!remotes.ok) {
-    throw new TitanError({
-      code: 'COPY_FAILED',
-      message: `could not read remotes: ${remotes.err}`,
-    })
-  }
-
-  const remoteNames = remotes.out.split('\n').filter(Boolean)
-
-  for (const remote of remoteNames) {
-    const heads = await git({
-      cwd,
-      args: [
-        'ls-remote',
-        '--heads',
-        '--',
-        remote,
-      ],
-    })
-
-    if (!heads.ok) {
-      throw new TitanError({
-        code: 'COPY_FAILED',
-        message: `could not read branches on remote ${remote}: ${heads.err}`,
-      })
-    }
-
-    for (const line of heads.out.split('\n').filter(Boolean)) {
-      const prefix = '\trefs/heads/'
-      const separator = line.indexOf(prefix)
-
-      if (separator >= 0) {
-        existing.add(line.slice(separator + prefix.length).toLowerCase())
-      }
-    }
+  for (const branch of remote) {
+    existing.add(branch.toLowerCase())
   }
 
   const shortId = task.replace(
@@ -439,19 +453,7 @@ export async function branchStart({
   }
 
   if (origin.ok) {
-    for (const args of [
-      [
-        'fetch',
-        '--quiet',
-        'origin',
-      ],
-      [
-        'remote',
-        'set-head',
-        'origin',
-        '--auto',
-      ],
-    ]) {
+    const ask = async ({ args }: { args: string[] }) => {
       const result = await git({
         cwd: project.path,
         args,
@@ -464,20 +466,48 @@ export async function branchStart({
           help: ['Fix origin and try again; the existing copies were kept'],
         })
       }
+
+      return result.out
     }
 
-    const remote = await originHead({ cwd: project.path })
+    const [advertised] = await Promise.all([
+      ask({
+        args: [
+          'ls-remote',
+          '--symref',
+          'origin',
+          'HEAD',
+        ],
+      }),
+      ask({
+        args: [
+          'fetch',
+          '--quiet',
+          'origin',
+        ],
+      }),
+    ])
+    const defaultBranch = /^ref: refs\/heads\/(.+)\s+HEAD$/m.exec(advertised)?.[1]
 
-    if (!remote) {
+    if (!defaultBranch) {
       throw new TitanError({
         message: 'origin has no default branch',
         code: 'COPY_FAILED',
       })
     }
 
+    await ask({
+      args: [
+        'remote',
+        'set-head',
+        'origin',
+        defaultBranch,
+      ],
+    })
+
     return {
-      base: remote.slice(ORIGIN_REFS.length),
-      start: remote,
+      base: defaultBranch,
+      start: `${ORIGIN_REFS}${defaultBranch}`,
     }
   }
 

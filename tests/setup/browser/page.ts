@@ -93,6 +93,44 @@ export async function openTitan({
   return page
 }
 
+export const placeWindow = ({
+  page,
+  front = true,
+  visible = true,
+}: {
+  page: Page
+  front?: boolean
+  visible?: boolean
+}) => page.evaluate(
+  place => {
+    Object.defineProperties(
+      document,
+      {
+        hasFocus: {
+          configurable: true,
+          value: () => place.front,
+        },
+        hidden: {
+          configurable: true,
+          value: !place.visible,
+        },
+      },
+    )
+    window.dispatchEvent(new Event(place.front ? 'focus' : 'blur'))
+    document.dispatchEvent(new Event('visibilitychange'))
+  },
+  {
+    front,
+    visible,
+  },
+)
+
+export const endlessMotion = ({ page }: { page: Page }) => page.evaluate(() => [
+  ...new Set(document.getAnimations()
+    .filter(animation => animation.effect?.getTiming().iterations === Infinity)
+    .map(animation => animation.playState)),
+])
+
 export async function outdatePage({ page }: { page: Page }) {
   const reconnected = Promise.withResolvers<void>()
   let greeted = false

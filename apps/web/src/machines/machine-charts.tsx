@@ -175,6 +175,7 @@ export function MachineCharts({
   return (
     <Timeline
       span={view.span}
+      steps={view.points}
       marks={marks}
       range={range}
       pale={pale}
