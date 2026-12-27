@@ -42,7 +42,6 @@ beforeAll(async () => {
   })
 })
 
-// Restarts the server the way a login service starts it: a short PATH, and a shell whose files run these lines first.
 const startAtLogin = async ({ shellFile = '' }: { shellFile?: string } = {}) => {
   vi.stubEnv(
     'OTHRYS_SERVICE_ROLE',

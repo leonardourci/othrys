@@ -74,7 +74,6 @@ async function askShell(): Promise<string> {
   }
 }
 
-// An app and a login service start with a short PATH, while people install agents where only their own shell looks, such as nvm's folder.
 export async function addShellPath(): Promise<void> {
   try {
     const shellPath = await askShell()
