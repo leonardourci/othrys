@@ -356,7 +356,7 @@ async function prepareRefreshFiles({ titanId }: { titanId: string }) {
   )
   writeFileSync(
     memory,
-    'Private memory that stays on disk.\n',
+    'Saved Titan preference.\n',
   )
 
   return {
@@ -382,7 +382,7 @@ function expectRefresh({
   expect(refresh).toContain('othrys-orchestrate')
   expect(refresh).toContain(chatLog)
   expect(context).not.toContain('Older chat text that stays on disk.')
-  expect(context).not.toContain('Private memory that stays on disk.')
+  expect(context).toContain('Saved Titan preference.')
 }
 
 test(

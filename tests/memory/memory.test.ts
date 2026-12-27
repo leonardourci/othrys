@@ -1,6 +1,7 @@
-// Runs for: apps/server/chat, apps/server/memory, apps/server/messages, apps/server/titan, apps/web/src/memory
-// Holds: the memory files a Titan turn carries, the one-line note that names a changed file instead of re-sending it, and a worker's start prompt carrying its project memory file and naming `workers.md` without its text, with or without that file.
+// Runs for: apps/server/accounts, apps/server/agents, apps/server/chat, apps/server/memory, apps/server/messages, apps/server/oracle, apps/server/projects, apps/server/titan, apps/server/workers, apps/web/src/memory
+// Holds: scoped memory text at startup, changed lines on later inputs, and worker memory delivery.
 import { loadTitan } from '#store/store.ts'
+import { memoryContextParts } from '#memory/context.ts'
 import { memoryFilePath } from '../setup/memory-path.ts'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -50,7 +51,7 @@ const digestOf = ({
 }
 
 test(
-  'a Titan turn names the owner, polis, Titan and attached project memory files without quoting them, and the next turn names only the file that changed',
+  'a Titan receives scoped memory text and later inputs carry only the changed lines',
   async () => {
     const titan = await othrys.titan()
     await titan.owner({
@@ -75,7 +76,7 @@ test(
     })
     writeMemory({
       file: 'poleis/digest-polis.md',
-      text: 'Polis ships on Fridays',
+      text: 'Polis ships on Fridays\nPolis signing policy stays the same',
     })
     writeMemory({
       file: `titans/${titan.id}.md`,
@@ -101,10 +102,11 @@ test(
     expect(first).toContain(memoryFile({ file: 'projects/digest-app.md' }))
     expect(first).toContain('whatever memory your harness keeps')
     expect(first).not.toContain(memoryFile({ file: 'poleis/other-polis.md' }))
-    expect(first).not.toContain('Owner prefers short replies')
-    expect(first).not.toContain('Polis ships on Fridays')
-    expect(first).not.toContain('Titan left off at the release notes')
-    expect(first).not.toContain('Project tests run with pnpm test')
+    expect(first).toContain('Owner prefers short replies')
+    expect(first).toContain('Polis ships on Fridays')
+    expect(first).toContain('Titan left off at the release notes')
+    expect(first).toContain('Project tests run with pnpm test')
+    expect(first).not.toContain('Another polis memory')
     await until({
       what: 'the first turn to finish',
       check: () => !othrys.home().scopes[titan.id]?.queue?.chat?.working,
@@ -112,7 +114,7 @@ test(
 
     writeMemory({
       file: 'poleis/digest-polis.md',
-      text: 'Polis ships on Mondays',
+      text: 'Polis ships on Mondays\nPolis signing policy stays the same',
     })
     await titan.chat({ text: 'Read your changed memory' })
     const second = digestOf({
@@ -120,7 +122,9 @@ test(
       text: 'Read your changed memory',
     })
     expect(second).toContain(`${memoryFile({ file: 'poleis/digest-polis.md' })} changed`)
-    expect(second).not.toContain('Polis ships on Mondays')
+    expect(second).toContain('Removed: Polis ships on Fridays')
+    expect(second).toContain('Added: Polis ships on Mondays')
+    expect(second).not.toContain('Polis signing policy stays the same')
     expect(second).not.toContain(memoryFile({ file: 'owner.md' }))
     expect(second).not.toContain(memoryFile({ file: `titans/${titan.id}.md` }))
     expect(second).not.toContain(memoryFile({ file: 'projects/digest-app.md' }))
@@ -164,10 +168,10 @@ test(
       check: () => session.received.slice(heard).find(text => text.includes('Need the deploy key')),
     })
     expect(wake).toContain(`${memoryFile({ file: 'projects/digest-app.md' })} changed`)
-    expect(wake).not.toContain('Project tests run with pnpm test:all')
+    expect(wake).toContain('Added: Project tests run with pnpm test:all')
     expect(wake).toContain(`Memory file ${memoryFile({ file: 'poleis/digest-polis.md' })} is no longer in your context.`)
-    expect(wake).toContain(`${memoryFile({ file: 'poleis/other-polis.md' })} changed`)
-    expect(wake).not.toContain('Another polis memory')
+    expect(wake).toContain(memoryFile({ file: 'poleis/other-polis.md' }))
+    expect(wake).toContain('Another polis memory')
     await until({
       what: 'the wake to finish',
       check: () => !othrys.home().scopes[titan.id]?.queue?.chat?.working,
@@ -186,6 +190,40 @@ test(
       what:'the acknowledgement to finish before changing checkpoint storage',
       check:()=>session.answered===session.received.length
       && !othrys.home().scopes[titan.id]?.queue?.chat?.working,
+    })
+
+    writeMemory({
+      file: 'projects/digest-app.md',
+      text: '# Client\n- Use npm\n# Server\n- Use npm\n',
+    })
+    await titan.chat({ text: 'Use both saved package rules' })
+    writeMemory({
+      file: 'projects/digest-app.md',
+      text: '# Client\n- Use npm\n# Server\n- Use pnpm\n',
+    })
+    await titan.chat({ text: 'Use the changed server package rule' })
+    const scopedChange = digestOf({
+      received: session.received,
+      text: 'Use the changed server package rule',
+    })
+    expect(scopedChange).toContain('Removed from # Server: - Use npm')
+    expect(scopedChange).toContain('Added under # Server: - Use pnpm')
+    expect(scopedChange).not.toContain('Removed from # Client')
+    writeMemory({
+      file: 'projects/digest-app.md',
+      text: '# Server\n- Use pnpm\n# Client\n- Use npm\n',
+    })
+    await titan.chat({ text: 'The same memory rules moved within the file' })
+    const reordered = digestOf({
+      received: session.received,
+      text: 'The same memory rules moved within the file',
+    })
+    expect(reordered).not.toContain('Use npm')
+    expect(reordered).not.toContain('Use pnpm')
+    await until({
+      what: 'the reordered-memory turn finishes before checkpoint storage changes',
+      check: () => session.answered === session.received.length
+        && !othrys.home().scopes[titan.id]?.queue?.chat?.working,
     })
 
     const checkpoints = join(
@@ -300,5 +338,87 @@ test.each([
     if (sharedRules) {
       expect(prompt).not.toContain(sharedRules)
     }
+  },
+)
+
+test(
+  'startup memory keeps complete entries within its budget and names files with omitted entries',
+  async () => {
+    const titan = await othrys.titan()
+    const project = titan.folder({ name: 'budget-app' })
+    await titan.owner({
+      args: [
+        'titan',
+        'set',
+        '--polis',
+        'budget-polis',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'project',
+        'add',
+        project,
+      ],
+    })
+    const oversized = `- An oversized entry ${'🌲'.repeat(8000)}\n`
+    const memory = [
+      {
+        file: 'owner.md',
+        text: `# Owner\n\n${oversized}- Keep queries terse.\n`,
+      },
+      {
+        file: 'poleis/budget-polis.md',
+        text: `# Polis\n\n- Polis entry ${'p'.repeat(8000)}\n`,
+      },
+      {
+        file: `titans/${titan.id}.md`,
+        text: `# Titan\n\n- Titan entry ${'t'.repeat(8000)}\n`,
+      },
+      {
+        file: 'projects/budget-app.md',
+        text: `# Project\n\n- Project entry ${'r'.repeat(8000)}\n`,
+      },
+    ]
+
+    for (const entry of memory) {
+      writeMemory(entry)
+    }
+
+    const session = await titan.chat({ text: 'Use the saved preference' })
+    const context = digestOf({
+      received: session.received,
+      text: 'Use the saved preference',
+    })
+    expect(context).toContain('- Keep queries terse.')
+    expect(context).not.toContain('An oversized entry')
+    expect(context).toContain(`Additional memory is in ${memoryFile({ file: 'owner.md' })}`)
+    const selected = memoryContextParts({ memory })
+    expect([...selected.values()].reduce(
+      (
+        bytes,
+        text,
+      ) => bytes + Buffer.byteLength(text),
+      0,
+    ))
+      .toBeLessThanOrEqual(22500)
+
+    for (const part of selected.values()) {
+      expect(context).toContain(part)
+    }
+
+    expect(context).not.toContain('- Project entry')
+    expect(context).toContain(`Additional memory is in ${memoryFile({ file: 'projects/budget-app.md' })}`)
+    writeMemory({
+      file: 'projects/budget-app.md',
+      text: `# Project\n\n- Updated project entry ${'r'.repeat(8000)}\n`,
+    })
+    await titan.chat({ text: 'The omitted project entry changed' })
+    const changed = digestOf({
+      received: session.received,
+      text: 'The omitted project entry changed',
+    })
+    expect(changed).toContain(`Memory file ${memoryFile({ file: 'projects/budget-app.md' })} changed outside the supplied excerpt`)
+    expect(changed).not.toContain('Updated project entry')
   },
 )

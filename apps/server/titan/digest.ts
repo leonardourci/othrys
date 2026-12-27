@@ -6,6 +6,7 @@ import { titanDir } from '#store/home-migration.ts'
 import { replaceFile } from '#store/storage.ts'
 import { log } from '#diagnostics/diagnostics.ts'
 import { memoryPath } from '#memory/files.ts'
+import { changedMemoryText, memoryContextParts, memorySourceHashes, MEMORY_SOURCE } from '#memory/context.ts'
 import type { TitanState } from '#store/model.ts'
 import type { Card } from '#tasks/model.ts'
 import type { Link, Outcome } from '#tasks/delivery/model.ts'
@@ -29,26 +30,6 @@ const SHARED_CHECKPOINT_LIMIT = 20
 const DIGEST_CHECKPOINTS = 'digest-checkpoints.json'
 const MEMORY_PART = 'memory:'
 const PENDING_CARD = '-'.repeat(DIGEST_HASH_CHARS)
-
-function memoryFileNotice({
-  file,
-  text,
-  seen,
-}: {
-  file: string
-  text: string
-  seen: boolean
-}): string {
-  const path = memoryPath({ file })
-
-  if (!text.trim()) {
-    return `Memory file ${path} is empty; create it to save memory there.`
-  }
-
-  return seen
-    ? `Memory file ${path} changed; reread it before relying on memory.`
-    : `Memory file ${path} holds saved memory; read it before relying on memory.`
-}
 
 const latestOwnerMessage = ({ card }: { card: Card }) =>
   card.replies?.findLast(reply => reply.worker && reply.text?.trim())
@@ -473,7 +454,11 @@ const checkpointsPath = ({ titanId }: { titanId: string }) => join(
 )
 
 type DigestHashes = Record<string, string>
-type DigestCheckpoints = Map<string, DigestHashes>
+type DigestCheckpoint = {
+  hashes: DigestHashes
+  memory: Record<string, string>
+}
+type DigestCheckpoints = Map<string, DigestCheckpoint>
 
 const digestHashPattern = new RegExp(`^[A-Za-z0-9_-]{${DIGEST_HASH_CHARS}}$`)
 
@@ -527,9 +512,27 @@ function readCheckpointFile({ titanId }: { titanId: string }): DigestCheckpoints
     const valid = parseDigestHashes({ value: hashes })
 
     if (valid && id === digestHash({ text: JSON.stringify(valid) })) {
+      const memory: Record<string, string> = {}
+      const savedMemory = 'memory' in value && value.memory && typeof value.memory === 'object'
+        ? (value.memory as Record<string, unknown>)[id] : undefined
+
+      if (savedMemory && typeof savedMemory === 'object' && !Array.isArray(savedMemory)) {
+        for (const [
+          key,
+          text,
+        ] of Object.entries(savedMemory)) {
+          if (key.startsWith(MEMORY_PART) && typeof text === 'string' && digestHash({ text }) === valid[key]) {
+            memory[key] = text
+          }
+        }
+      }
+
       checkpoints.set(
         id,
-        valid,
+        {
+          hashes: valid,
+          memory,
+        },
       )
     }
   }
@@ -573,7 +576,20 @@ function writeCheckpoints({
       path,
       text: JSON.stringify({
         v: DIGEST_CHECKPOINT_VERSION,
-        digests: Object.fromEntries(checkpoints),
+        digests: Object.fromEntries([...checkpoints].map(([
+          id,
+          checkpoint,
+        ]) => [
+          id,
+          checkpoint.hashes,
+        ])),
+        memory: Object.fromEntries([...checkpoints].map(([
+          id,
+          checkpoint,
+        ]) => [
+          id,
+          checkpoint.memory,
+        ])),
       }),
     })
   } catch (error) {
@@ -592,17 +608,22 @@ function saveCheckpoint({
   titanId,
   id,
   parts,
+  memory,
   checkpoints,
 }: {
   titanId: string
   id: string
   parts: DigestHashes
+  memory: Record<string, string>
   checkpoints: DigestCheckpoints
 }): void {
   checkpoints.delete(id)
   checkpoints.set(
     id,
-    parts,
+    {
+      hashes: parts,
+      memory,
+    },
   )
   const beyondLimit = [...checkpoints.keys()].slice(
     0,
@@ -652,11 +673,39 @@ export function titanDigest({
     memory,
     setup,
   })
+  const memoryFiles = [...parts].filter(([key]) => key.startsWith(MEMORY_PART))
+    .map(([
+      key,
+      text,
+    ]) => ({
+      file: key.slice(MEMORY_PART.length),
+      text,
+    }))
+  const selectedMemory = memoryContextParts({ memory: memoryFiles })
+  const sources = memorySourceHashes({ memory: memoryFiles })
+
+  for (const [
+    key,
+    text,
+  ] of selectedMemory) {
+    parts.set(
+      key,
+      text,
+    )
+  }
+
   const previousId = previousDigest?.match(/^<othrys-digest\b[^>]* id="([A-Za-z0-9_-]+)"/)?.[1]
   const checkpoints = checkpointed || previousId ? readCheckpointsOrEmpty({ titanId }) : new Map()
-  const before = previousId ? checkpoints.get(previousId) : undefined
+  const previous = previousId ? checkpoints.get(previousId) : undefined
+  const before = previous?.hashes
   const omitUnstartedCards = !before && !onlyTasks
-  const hashes: DigestHashes = {}
+  const hashes: DigestHashes = Object.fromEntries([...sources].map(([
+    key,
+    text,
+  ]) => [
+    key,
+    digestHash({ text }),
+  ]))
   const changed: string[] = []
   const cards: string[] = []
   let omitted = 0
@@ -732,12 +781,21 @@ export function titanDigest({
         })] = settledStateHash({ link })
       }
     } else if (key.startsWith(MEMORY_PART)) {
-      if (hash !== previousHash) {
-        changed.push(memoryFileNotice({
-          file: key.slice(MEMORY_PART.length),
+      const file = key.slice(MEMORY_PART.length)
+      const source = `${MEMORY_SOURCE}${file}`
+      const changedSource = before?.[source] !== undefined && before[source] !== hashes[source]
+
+      if (hash !== previousHash || changedSource) {
+        const change = changedMemoryText({
+          file,
           text,
-          seen: Boolean(before),
-        }))
+          before: previous?.memory[key],
+          changedSource,
+        })
+
+        if (change) {
+          changed.push(change)
+        }
       }
     } else if (text && hash !== previousHash && key !== 'totals') {
       changed.push(text)
@@ -780,6 +838,7 @@ export function titanDigest({
       titanId,
       id,
       parts: hashes,
+      memory: Object.fromEntries([...parts].filter(([key]) => key.startsWith(MEMORY_PART))),
       checkpoints,
     })
     checkpoint = ` id="${id}"`
@@ -790,7 +849,7 @@ export function titanDigest({
     id: titanId,
   })
   const lines = [
-    `<othrys-digest titan="${titanId}"${checkpoint}>`,
+    `<othrys-digest titan="${titanId}"${checkpoint}${before ? '' : ' full="true"'}>`,
     before ? 'Changes since your previous digest; unlisted context still applies.'
       : `Titan ${titanId} ("${config.name}"). ${records}`,
   ]
