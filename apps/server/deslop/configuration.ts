@@ -172,12 +172,18 @@ export async function readConfiguration({ name }: { name: string }): Promise<Des
     return { state: 'too-old' }
   }
 
+  const configuration = value as ReadConfiguration
+  const inRepository = configuration.files.some(({
+    scope,
+    active,
+  }) => active && scope === 'project')
+
   return {
-    ...value as ReadConfiguration,
-    waiting: await waitingConfiguration({
+    ...configuration,
+    waiting: inRepository ? await waitingConfiguration({
       name,
       repo,
-    }),
+    }) : undefined,
   }
 }
 
