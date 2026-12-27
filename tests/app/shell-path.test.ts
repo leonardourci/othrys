@@ -1,13 +1,20 @@
 // Runs for: apps/server/app
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
+import { localToken } from '#app/server-state.ts'
 import { othrys as runOthrys, parsed, startOthrys, until, type Othrys } from '../setup/othrys.ts'
 
 const agents = join(
   homedir(),
   'agents',
+)
+
+const everyAgent = join(
+  homedir(),
+  'every-agent',
 )
 
 const script = ({
@@ -40,16 +47,42 @@ beforeAll(async () => {
     ),
     body: 'echo \'{"loggedIn":true}\'',
   })
+
+  for (const name of [
+    'claude',
+    'codex',
+    'pi',
+  ]) {
+    script({
+      path: join(
+        everyAgent,
+        name,
+      ),
+      body: 'exit 0',
+    })
+  }
 })
 
-const startAtLogin = async ({ shellFile = '' }: { shellFile?: string } = {}) => {
+const startAtLogin = async ({
+  shellFile = '',
+  folders = [],
+}: {
+  shellFile?: string
+  // Folders the service already has in its PATH.
+  folders?: string[]
+} = {}) => {
   vi.stubEnv(
     'OTHRYS_SERVICE_ROLE',
     'application',
   )
   vi.stubEnv(
     'PATH',
-    `${dirname(process.execPath)}:/usr/bin:/bin`,
+    [
+      ...folders,
+      dirname(process.execPath),
+      '/usr/bin',
+      '/bin',
+    ].join(':'),
   )
   vi.stubEnv(
     'SHELL',
@@ -131,36 +164,63 @@ test(
   },
 )
 
-test(
-  'the server is not ready until the login shell has answered, so a first message waits for its agent',
-  async () => {
-    const asked = join(
-      homedir(),
-      'asked',
-    )
-    const go = join(
-      homedir(),
-      'go',
-    )
-    const port = othrys.port()
-    const starting = startAtLogin({ shellFile: `touch "${asked}"\nwhile [ ! -f "${go}" ]; do sleep 0.05; done` })
-    await until({
-      what: 'the starting server to ask the shell and answer pages',
-      check: async () => {
-        const health = await fetch(`http://127.0.0.1:${port}/health`).then(
-          response => response.json(),
-          () => undefined,
-        ) as { ready?: boolean } | undefined
+// A shell that answers only once the test lets it.
+const heldShell = () => {
+  const go = join(
+    homedir(),
+    `go-${randomUUID()}`,
+  )
 
-        return existsSync(asked) && health?.ready === false
-      },
-    })
-    writeFileSync(
+  return {
+    shellFile: `while [ ! -f "${go}" ]; do sleep 0.05; done`,
+    answer: () => writeFileSync(
       go,
       '',
-    )
+    ),
+  }
+}
+
+test(
+  'a server that misses an agent waits for the login shell, says so on the page, and is ready with the agent',
+  async () => {
+    const titan = await othrys.titan()
+    const port = othrys.port()
+    const shell = heldShell()
+    const starting = startAtLogin(shell)
+    await until({
+      what: 'the starting page to say what the server waits for',
+      check: async () => {
+        const page = await fetch(
+          `http://127.0.0.1:${port}/api/startup?scope=${titan.id}`,
+          { headers: { authorization: `Bearer ${localToken()}` } },
+        ).then(
+          response => response.json(),
+          () => undefined,
+        ) as { waitsFor?: string } | undefined
+
+        return page?.waitsFor === 'your shell to say where your agents are'
+      },
+    })
+    shell.answer()
     await starting
 
     expect(await missing()).not.toContain('agent-cli')
+  },
+)
+
+test(
+  'a server that finds the agents of its home starts without waiting for the login shell',
+  async () => {
+    const shell = heldShell()
+    await startAtLogin({
+      ...shell,
+      folders: [everyAgent],
+    })
+    expect(process.env.PATH).not.toContain(`:${agents}`)
+    shell.answer()
+    await until({
+      what: 'the folders of the shell to be added beside the running server',
+      check: () => process.env.PATH?.endsWith(`:${agents}`) === true,
+    })
   },
 )

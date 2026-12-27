@@ -1,8 +1,12 @@
 import { spawn } from 'node:child_process'
 import { userInfo } from 'node:os'
 import { delimiter } from 'node:path'
+import { existsSync } from 'node:fs'
+import { effectiveDispatch, loginFolder } from '#accounts/dispatch-config.ts'
 import { signalTree } from '#agents/stop-child.ts'
 import { log } from '#diagnostics/diagnostics.ts'
+import { readSettingsFile } from '#settings/file.ts'
+import { findProgram } from './find-program.ts'
 
 const MARK = 'othrys-shell-path:'
 const ANSWER = new RegExp(`${MARK}(.*)\n`)
@@ -91,4 +95,22 @@ export async function addShellPath(): Promise<void> {
       error,
     })
   }
+}
+
+// Whether an agent this home works with is missing from the PATH: one with a login folder, or a command from settings.json.
+// A home without either needs the first agent there is.
+export function missesAgent(): boolean {
+  const accounts = Object.values(effectiveDispatch().accounts)
+    .filter(({ provider }) => provider !== 'agent')
+  const used = accounts.filter(account => existsSync(loginFolder({ account })))
+    .map(({ provider }) => provider)
+  const commands = Object.values(readSettingsFile().document.global.agents ?? {})
+    .map(({ command }) => command[0]!)
+  const needed = [
+    ...used,
+    ...commands,
+  ]
+
+  return needed.length ? !needed.every(command => findProgram({ command }))
+    : !accounts.some(({ provider }) => findProgram({ command: provider }))
 }
