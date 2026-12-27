@@ -25,3 +25,10 @@ done
 sudo killall tccd 2>/dev/null; sleep 1
 echo "--- after granting:" | tee -a "$OUT/permissions.txt"
 sudo sqlite3 "$DB" "select service, client, auth_value from access where client like '%cua%'" | tee -a "$OUT/permissions.txt"
+
+# macOS 15 and later ask a third question of their own before an app may take pictures of the screen.
+PLIST="$HOME/Library/Group Containers/group.com.apple.replayd/ScreenCaptureApprovals.plist"
+mkdir -p "$(dirname "$PLIST")"
+defaults write "$PLIST" com.trycua.driver -dict kScreenCaptureApprovalLastAlerted -date "3024-01-01 00:00:00 +0000" kScreenCaptureApprovalLastUsed -date "3024-01-01 00:00:00 +0000"
+killall -HUP replayd 2>/dev/null
+echo "--- the third question answered: $(defaults read "$PLIST" com.trycua.driver | tr -d '\n')" | tee -a "$OUT/permissions.txt"

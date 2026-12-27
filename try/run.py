@@ -8,7 +8,9 @@ HERE = pathlib.Path(__file__).parent
 results, seen = {}, {'form': None, 'long': 0, 'long_at': 0}
 start = time.monotonic()
 
-def note(*words): print(f'[{time.monotonic() - start:6.1f}]', *words)
+def note(*words):
+    line = ' '.join(map(str, [f'[{time.monotonic() - start:6.1f}]', *words])); print(line)
+    with open(OUT / 'log.txt', 'a') as f: f.write(line + '\n')
 
 class Page(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
@@ -172,10 +174,11 @@ def _():
     first = len(mcp.steps)
     ways, fields = {}, (('Full name', 'Ada Example'), ('City', 'Lisbon'), ('Password', 'not-a-real-one'))
     for word, value in fields:
-        for way, tool, args in (('typed behind', 'type_text', {'text': value}), ('set behind', 'set_value', {'value': value}), ('typed in front', 'type_text', {'text': value, 'delivery_mode': 'foreground'})):
+        for way, tool, args in (('typed behind', 'type_text', {'text': value}), ('clicked, then typed behind', 'type_text', {'text': value}), ('set behind', 'set_value', {'value': value}), ('typed in front', 'type_text', {'text': value, 'delivery_mode': 'foreground'})):
             elements, _t = read(target)
+            if way.startswith('clicked'): mcp.call('click', {**target, 'element_token': find(elements, word, FIELD + '|password'), 'session': 'try'}, f'{word}: click behind', keep=True); time.sleep(.3); elements, _t = read(target)
             s, text, _i = mcp.call(tool, {**target, 'element_token': find(elements, word, FIELD + '|password'), **args, 'session': 'try'}, f'{word}: {way}', keep=True)
-            ok = not mcp.steps[-1]['error']; ways[f'{word}: {way}'] = 'accepted' if ok else text[:160]
+            ok = not mcp.steps[-1]['error']; ways[f'{word}: {way}'] = ('said yes: ' if ok else 'said no: ') + text[:170]
             if ok: break
     middle = front()
     elements, _t = read(target)
@@ -218,9 +221,9 @@ def _():
     elements, _t = read(target)
     token = find(elements, 'Long text', FIELD)
     mcp.call('click', {**target, 'element_token': token, 'delivery_mode': 'foreground', 'session': 'try'}, 'click in front', keep=True)
-    mcp.call('type_text', {**target, 'text': 'hello', 'delivery_mode': 'foreground', 'session': 'try'}, 'type in front', keep=True)
+    said = mcp.call('type_text', {**target, 'text': 'hello', 'delivery_mode': 'foreground', 'session': 'try'}, 'type in front', keep=True)[1]
     time.sleep(1)
-    return {'letters': seen['long'], 'front before': before, 'front after': front()}
+    return {'letters': seen['long'], 'said': said[:300], 'front before': before, 'front after': front()}
 
 def stop_test(begin, stop):
     seen['long'] = 0
@@ -247,6 +250,7 @@ def _():
 @attempt('cua: memory')
 def _(): return [l.strip()[:120] for l in sh(['ps', '-axo', 'rss,pcpu,args'])[1].splitlines() if 'cua-driver' in l and 'ps -axo' not in l]
 
+MODE = 'foreground' if LINUX else 'background'
 def stop_with(name, stop, delay=100):
     @attempt(f'cua: stop in the middle, {name}')
     def _():
@@ -254,14 +258,14 @@ def stop_with(name, stop, delay=100):
         def begin():
             try:
                 s = other.ask('tools/call', {'name': 'get_window_state', 'arguments': {**target, 'tree_format': 'elements', 'include_screenshot': False, 'session': 'long'}}).get('structuredContent', {})
-                other.ask('tools/call', {'name': 'click', 'arguments': {**target, 'element_token': find(s['elements'], 'Long text', FIELD), 'delivery_mode': 'foreground', 'session': 'long'}})
-                steps = [{'tool': 'type_text', 'args': {**target, 'text': 'abcde', 'delivery_mode': 'foreground'}} for _ in range(40)]
+                other.ask('tools/call', {'name': 'click', 'arguments': {**target, 'element_token': find(s['elements'], 'Long text', FIELD), 'delivery_mode': MODE, 'session': 'long'}})
+                steps = [{'tool': 'type_text', 'args': {**target, 'text': 'abcde', 'delivery_mode': MODE}} for _ in range(40)]
                 done = other.ask('tools/call', {'name': 'run_steps', 'arguments': {**target, 'steps': steps, 'delay_ms': delay, 'session': 'long'}}, 12)
                 text = '\n'.join(c.get('text', '') for c in done.get('content', [])); said['batch said'] = [l for l in text.splitlines() if ' ok' not in l][:4]
             except Exception as e: said['batch said'] = f'{type(e).__name__} {e}'
         r = stop_test(begin, lambda: said.update({'stop said': stop(other)}))
         time.sleep(1); r['letters at the end'] = seen['long']; r['seconds of each fifth letter'] = [round(at, 1) for at, _n in seen['times'][::5]][:24]
-        try: r['next action'] = json.dumps(other.ask('tools/call', {'name': 'type_text', 'arguments': {**target, 'text': 'x', 'delivery_mode': 'foreground', 'session': 'long'}}, 8))[:260]
+        try: r['next action'] = json.dumps(other.ask('tools/call', {'name': 'type_text', 'arguments': {**target, 'text': 'x', 'delivery_mode': MODE, 'session': 'long'}}, 8))[:260]
         except Exception as e: r['next action'] = f'{type(e).__name__} {e}'
         other.p.kill(); return {**r, **said}
 
