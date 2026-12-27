@@ -379,7 +379,7 @@ test(
     editSettings({
       change: ({ document }) => {
         document.global.agentsInRunner = true
-        document.poleis.personal!.accounts.push('agent:opencode-2')
+        document.poleis!.personal!.accounts.push('agent:opencode-2')
       },
     })
     await othrys.restart({ restored: { id: titan.id } })
