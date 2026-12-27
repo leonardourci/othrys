@@ -148,7 +148,7 @@ export function AccountsAndLevels({
 
   return (
     <ChipDragArea drop={drop}>
-      <AccountsSection {...accounts} />
+      <AccountsSection {...accounts} connected={connected} />
       <section className={`flex flex-col gap-2.5 ${sectionClass}`} aria-label="Dispatch levels">
         <span className="flex flex-col">
           <h3 className="eyebrow">Dispatch levels</h3>

@@ -1,6 +1,7 @@
 import type { PageAccount } from '#accounts/usage.service.ts'
 import { useSharedSettings } from '#web-settings/shared-settings.ts'
 import { bindingWindow, when } from './plan-windows.tsx'
+import { PROVIDERS } from '#agents/providers.ts'
 
 export type QuotaTone = 'out' | 'low' | 'normal'
 
@@ -75,7 +76,8 @@ export const PALE = 'opacity-60'
 export const showsLastNumbers = ({ account }: { account: PageAccount }) => account.state === 'unreadable'
   && (account.left !== undefined || account.windows.length > 0)
 
-const readyWithoutPlan = ({ account }: { account: PageAccount }) => account.provider === 'pi' && (account.state === 'usable' || account.state === 'not read')
+const readyWithoutPlan = ({ account }: { account: PageAccount }) => account.state === 'usable'
+  && 'planWindows' in PROVIDERS[account.provider]
 
 export function AccountStatus({ account }: { account: PageAccount }) {
   const warnAt = useQuotaWarning()
