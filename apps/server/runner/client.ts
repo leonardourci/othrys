@@ -61,7 +61,13 @@ export function runnerClient({ send }: { send({ frame }: { frame: ToRunner }): v
     lost({ error }: { error: Error }): void
   }>()
 
+  let stopped: Error | undefined
+
   const call = async <Value>({ frame }: { frame: Call }): Promise<Value> => {
+    if (stopped) {
+      throw stopped
+    }
+
     const answer = Promise.withResolvers<unknown>()
     calls.set(
       frame.call,
@@ -372,6 +378,7 @@ export function runnerClient({ send }: { send({ frame }: { frame: ToRunner }): v
 
   const lost = () => {
     const error = new Error('The runner stopped')
+    stopped = error
 
     for (const answer of calls.values()) {
       answer.reject(error)
@@ -383,12 +390,12 @@ export function runnerClient({ send }: { send({ frame }: { frame: ToRunner }): v
       if (child.pid !== undefined) {
         try {
           killLeaderOnly({ pid: child.pid })
-        } catch (error) {
+        } catch (killError) {
           log({
             level: 'warn',
             operation: 'runner.agent.kill',
             name: String(child.pid),
-            error,
+            error: killError,
           })
         }
       }
