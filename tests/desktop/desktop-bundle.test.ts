@@ -465,6 +465,62 @@ test(
 )
 
 test(
+  'the check of a packed server passes when it starts and runs an agent, and fails when one of its packages is missing',
+  () => {
+    const root = mkdtempSync(join(
+      process.env.TMPDIR!,
+      'desktop-server-',
+    ))
+    onTestFinished(() => rmSync(
+      root,
+      {
+        recursive: true,
+        force: true,
+      },
+    ))
+    const output = join(
+      root,
+      'server',
+    )
+    bundleInto({
+      output,
+      cwd: root,
+      env: { OTHRYS_BUILD_DIRECTORY: repository },
+    })
+    const check = () => spawnSync(
+      process.execPath,
+      [
+        join(
+          repository,
+          'scripts/desktop/check-server.ts',
+        ),
+        process.execPath,
+        output,
+      ],
+      { encoding: 'utf8' },
+    )
+    const passed = check()
+    expect(
+      passed.status,
+      passed.stderr,
+    ).toBe(0)
+    expect(passed.stdout).toContain('Verified an agent in the runner')
+
+    rmSync(
+      join(
+        output,
+        'node_modules',
+        'yaml',
+      ),
+      { recursive: true },
+    )
+    const failed = check()
+    expect(failed.stderr).toContain('The packed server ended before it answered')
+    expect(failed.status).toBe(1)
+  },
+)
+
+test(
   'an installation brings the Claude SDK without its copy of Claude Code',
   () => {
     const sdk = createRequire(bundler).resolve(SDK)
