@@ -1,11 +1,18 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
-import { chmodSync, closeSync, fchmodSync, lstatSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, statSync, writeSync } from 'node:fs'
+import { chmodSync, closeSync, existsSync, fchmodSync, lstatSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, statSync, writeSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { flushFile } from './flush.ts'
 import { othrysHome } from './paths.ts'
 
 export { othrysHome } from './paths.ts'
+
+function makeMissingFoldersAboveHomeWithUsualMode(): string | undefined {
+  return mkdirSync(
+    dirname(othrysHome()),
+    { recursive: true },
+  )
+}
 
 // A Titan's folder holds its spool, caches and agent files, which can quote transcripts and are as private.
 export function privateDir({
@@ -15,17 +22,21 @@ export function privateDir({
   dir: string
   durable?: boolean
 }): void {
-  const firstCreated = mkdirSync(
+  const createdAbove = existsSync(dir) ? undefined : makeMissingFoldersAboveHomeWithUsualMode()
+  const created = mkdirSync(
     dir,
     {
       recursive: true,
       mode: 0o700,
     },
   )
+  const firstCreated = createdAbove ?? created
+  const entry = lstatSync(dir)
+  const isFolderNotLink = entry.isDirectory()
 
   // On Linux, chmod notifies watchers of the parent folder even when the mode is unchanged.
   // The server's Titans-folder watcher retries Titans that failed to load, which calls this again.
-  if ((statSync(dir).mode & 0o777) !== 0o700) {
+  if (isFolderNotLink && (entry.mode & 0o777) !== 0o700) {
     chmodSync(
       dir,
       0o700,
