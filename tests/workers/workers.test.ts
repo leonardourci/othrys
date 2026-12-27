@@ -23,7 +23,8 @@ import { beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { base } from '#cli/command-meta.ts'
 import { appendActivity, readActivity } from '#store/activity-log.ts'
 import type { TitanEvent, TitanState } from '#store/model.ts'
-import { emptyTitan, reduce, replayOwned } from '#store/reducer.ts'
+import { emptyTitan } from '#store/empty-titan.ts'
+import { reduce, replayOwned } from '#store/reducer.ts'
 import { EVENT_VERSION } from '#store/events.ts'
 import { applySessionMove } from '#workers/reduce.ts'
 import { spendFor, spendInputs } from '#accounts/task-spend.ts'
@@ -568,7 +569,7 @@ test(
     const next = await until({
       what: 'the retry to start a fresh worker',
       check: () => othrys.codex.sessions.find(session =>
-        session.cwd === folder && !session.closed && session.answered > 0),
+        session.cwd === folder && !session.closed && session.answered === 1),
     })
     expect(next.id).not.toBe(worker.id)
     expect((await titan.task({ key: task })).worker).toBe(`codex:${next.id}`)
@@ -4057,10 +4058,7 @@ test(
       'utf8',
     )))
     expect(done.task.doneAt).toBeUndefined()
-    await until({
-      what: 'the worker to show as finished once its turn is over',
-      check: async () => (await titan.task({ key: 'facts' })).status === 'finished',
-    })
+    expect((await titan.task({ key: 'facts' })).status).toBe('finished')
     await titan.owner({
       args: [
         'task',

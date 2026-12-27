@@ -1254,9 +1254,8 @@ export function createLiveSessions({
           await recordTurnOutcome({ outcome: received.outcome })
         }
 
-        // KEEP: A closed session still tells which inputs its agent took and how its turn ended, but nothing else counts.
         if (entry.replaced || !closing() && currentOwner().live.get(key) !== entry) {
-          continue
+          break
         }
 
         if (typeof activity !== 'string' && activity.type === 'compaction') {

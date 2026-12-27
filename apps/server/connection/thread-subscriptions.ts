@@ -94,6 +94,22 @@ const readReplaced = () => new TitanError({
   message: 'A newer conversation read replaced this one',
 })
 
+const savedOnAnOlderPage = ({
+  reply,
+  page,
+}: {
+  reply: ThreadPage['entries'][number]
+  page: ThreadPage
+}) => {
+  if (page.older === undefined || reply.at === undefined) {
+    return false
+  }
+
+  const pageStart = page.entries.find(({ at }) => at !== undefined)?.at
+
+  return pageStart !== undefined && reply.at < pageStart
+}
+
 export function createThreadSubscriptions({
   titanId,
   state,
@@ -231,8 +247,17 @@ export function createThreadSubscriptions({
       page,
     })
 
-    if (card.id !== TITAN_CARD || !page.logged
-      || !live.entries.some(entry => entry.streaming === false)) {
+    if (card.id !== TITAN_CARD) {
+      return {
+        ...live,
+        entries: live.entries.filter(entry => entry.streaming === undefined || !savedOnAnOlderPage({
+          reply: entry,
+          page,
+        })),
+      }
+    }
+
+    if (!page.logged || !live.entries.some(entry => entry.streaming === false)) {
       return live
     }
 

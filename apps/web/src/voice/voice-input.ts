@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useCovered } from '#web-shared/covered.tsx'
-import { TranscriptionError, download, failure, release as releaseLease, renew, transcribe, voiceStatus, warm } from './transcribe.ts'
+import { log } from '#web-app/log.ts'
+import { connectionKind } from '#web-app/page-timing.ts'
+import { TranscriptionError, download, failure, holdModel, transcribe, voiceStatus, type ModelHold } from './transcribe.ts'
 import { downloadProgress, isUsable, type VoiceStatus } from './voice-api.ts'
 import { markUnfinished } from '#web-shared/unfinished.ts'
 
 export type VoicePhase =
-  | 'idle' | 'opening' | 'recording' | 'paused' | 'stopping' | 'transcribing' | 'starting'
+  | 'idle' | 'opening' | 'recording' | 'paused' | 'transcribing'
   | 'downloading' | 'denied' | 'no-microphone' | 'unavailable' | 'model-missing' | 'failed'
 
 const VOICE_ERRORS = [
@@ -17,15 +19,13 @@ const VOICE_ERRORS = [
 const VOICE_BUSY = [
   'opening',
   'downloading',
-  'stopping',
   'transcribing',
-  'starting',
 ] as const
-const VOICE_RECORDING: readonly VoicePhase[] = [
+const VOICE_UNFINISHED: readonly VoicePhase[] = [
   'opening',
   'recording',
   'paused',
-  'stopping',
+  'transcribing',
 ]
 
 export const isVoiceError = ({ phase }: { phase: VoicePhase }) =>
@@ -36,8 +36,7 @@ export const isVoiceBusy = ({ phase }: { phase: VoicePhase }) =>
 
 export const isCapturing = ({ phase }: { phase: VoicePhase }) => phase === 'recording' || phase === 'paused'
 
-const isFinishing = ({ phase }: { phase: VoicePhase }) =>
-  phase === 'stopping' || phase === 'transcribing' || phase === 'starting'
+export const showsRecorder = ({ phase }: { phase: VoicePhase }) => phase === 'opening' || isCapturing({ phase })
 
 export const canRetry = ({ phase }: { phase: VoicePhase }) => phase === 'unavailable' || phase === 'failed'
 
@@ -47,14 +46,55 @@ const microphoneFailure = ({ error }: { error: unknown }): VoicePhase =>
     : 'no-microphone'
 
 const activeVoiceInputs = new Set<object>()
-const LEASE_RENEWAL_MS = 20_000
 const DOWNLOAD_POLL_MS = 1000
 const DOWNLOAD_STALL_MS = 60_000
 
-type Recording = {
-  recorder: MediaRecorder
-  stream: MediaStream
+const closeMicrophone = ({ stream }: { stream: MediaStream }) =>
+  stream.getTracks().forEach(track => track.stop())
+
+const MICROPHONE_WITHOUT_ECHO_CANCELLATION = { audio: { echoCancellation: false } }
+
+let devicesListed = false
+
+const listDevicesToStartAudio = () => {
+  if (devicesListed || !navigator.mediaDevices) {
+    return
+  }
+
+  devicesListed = true
+  navigator.mediaDevices.enumerateDevices().catch(() => undefined)
 }
+
+async function startRecording(): Promise<MediaRecorder> {
+  const stream = await navigator.mediaDevices.getUserMedia(MICROPHONE_WITHOUT_ECHO_CANCELLATION)
+
+  try {
+    const recorder = new MediaRecorder(stream)
+    recorder.start()
+
+    return recorder
+  } catch (error) {
+    closeMicrophone({ stream })
+
+    throw error
+  }
+}
+
+const logDictation = ({
+  name,
+  since,
+  status,
+}: {
+  name: 'open' | 'text'
+  since: number
+  status?: VoicePhase
+}) => log({
+  operation: 'page.dictation',
+  name,
+  status,
+  connection: connectionKind(),
+  ms: performance.now() - since,
+})
 
 export function useVoiceInput<Saved>({
   save,
@@ -79,13 +119,12 @@ export function useVoiceInput<Saved>({
   const [owner] = useState(() => ({}))
   const attempt = useRef(0)
   const closed = useRef(false)
-  const resumeAttempt = useRef(0)
-  const recording = useRef<Recording | null>(null)
-  const lease = useRef<{
-    id: string
-    renewer?: ReturnType<typeof setInterval>
-  } | null>(null)
-  const warming = useRef(false)
+  const recording = useRef<MediaRecorder | null>(null)
+  const model = useRef<ModelHold | null>(null)
+  const [
+    unanswered,
+    setUnanswered,
+  ] = useState(false)
   const [
     offer,
     setOffer,
@@ -127,7 +166,7 @@ export function useVoiceInput<Saved>({
 
       markUnfinished({
         owner,
-        finished: kept.current === null && !VOICE_RECORDING.includes(to),
+        finished: kept.current === null && !VOICE_UNFINISHED.includes(to),
       })
     },
     [owner],
@@ -135,37 +174,19 @@ export function useVoiceInput<Saved>({
 
   const letGo = useCallback(
     ({ discard }: { discard: boolean }) => {
-      const held = lease.current
-      lease.current = null
-
-      if (held) {
-        clearInterval(held.renewer)
-        void releaseLease({
-          lease: held.id,
-          discard,
-        }).catch(() => undefined)
-      }
+      model.current?.release({ discard })
+      model.current = null
+      setUnanswered(false)
     },
     [],
   )
 
-  const keepLease = useCallback(
-    ({ id }: { id: string }) => {
-      letGo({ discard: false })
-      lease.current = {
-        id,
-        renewer: setInterval(
-          () => void renew({ lease: id }).catch(() => undefined),
-          LEASE_RENEWAL_MS,
-        ),
-      }
-    },
-    [letGo],
-  )
-
   const release = useCallback(
     () => {
-      recording.current?.stream.getTracks().forEach(track => track.stop())
+      if (recording.current) {
+        closeMicrophone(recording.current)
+      }
+
       recording.current = null
     },
     [],
@@ -185,7 +206,8 @@ export function useVoiceInput<Saved>({
         audio,
         saved,
       }
-      move({ to: warming.current ? 'starting' : 'transcribing' })
+      move({ to: 'transcribing' })
+      const since = performance.now()
 
       try {
         const text = await transcribe({ audio })
@@ -194,6 +216,10 @@ export function useVoiceInput<Saved>({
           return
         }
 
+        logDictation({
+          name: 'text',
+          since,
+        })
         kept.current = null
         move({ to: 'idle' })
 
@@ -221,7 +247,7 @@ export function useVoiceInput<Saved>({
         if (reason === 'model-missing') {
           const status = await voiceStatus().catch(() => null)
 
-          if (id === attempt.current) {
+          if (status && id === attempt.current) {
             setOffer(status)
           }
         }
@@ -234,6 +260,72 @@ export function useVoiceInput<Saved>({
     [move],
   )
 
+  const stop = useCallback(
+    () => {
+      if (isCapturing({ phase: phaseRef.current })) {
+        letGo({ discard: false })
+        move({ to: 'transcribing' })
+        recording.current?.stop()
+      }
+    },
+    [
+      letGo,
+      move,
+    ],
+  )
+
+  const discard = useCallback(
+    () => {
+      attempt.current += 1
+      kept.current = null
+      letGo({ discard: true })
+      setOffer(null)
+      setProgress(null)
+
+      if (recording.current && recording.current.state !== 'inactive') {
+        recording.current.stop()
+      }
+
+      release()
+      move({ to: 'idle' })
+    },
+    [
+      letGo,
+      move,
+      release,
+    ],
+  )
+
+  const keepModel = useCallback(
+    () => {
+      setUnanswered(false)
+      model.current = holdModel({
+        answered: ({ warm }) => {
+          setUnanswered(false)
+
+          if (warm.phase !== 'missing') {
+            return
+          }
+
+          if (phaseRef.current === 'opening') {
+            discard()
+            move({ to: warm.status.server?.available === false ? 'unavailable' : 'model-missing' })
+          } else {
+            stop()
+          }
+
+          setOffer(warm.status)
+        },
+        unanswered: () => setUnanswered(true),
+      })
+    },
+    [
+      discard,
+      move,
+      stop,
+    ],
+  )
+
   const start = useCallback(
     async () => {
       if (phaseRef.current !== 'idle' || activeVoiceInputs.size > 0) {
@@ -242,90 +334,39 @@ export function useVoiceInput<Saved>({
 
       attempt.current += 1
       const id = attempt.current
+      const since = performance.now()
+      const starting = startRecording()
       const saved = latest.current.save()
       move({ to: 'opening' })
-      let stream: MediaStream
+      keepModel()
+      let recorder: MediaRecorder
 
       try {
-        const warmed = await warm()
-
-        if (id !== attempt.current) {
-          void releaseLease({
-            lease: warmed.lease,
-            discard: true,
-          }).catch(() => undefined)
-
-          return
-        }
-
-        warming.current = warmed.phase === 'loading'
-
-        if (warmed.phase === 'missing') {
-          void releaseLease({
-            lease: warmed.lease,
-            discard: true,
-          }).catch(() => undefined)
-          setOffer(warmed.status)
-          move({ to: warmed.status.server?.available === false ? 'unavailable' : 'model-missing' })
-
-          return
-        }
-
-        keepLease({ id: warmed.lease })
+        recorder = await starting
       } catch (error) {
         if (id === attempt.current) {
-          move({ to: failure({ error }) })
-        }
-
-        return
-      }
-
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-      } catch (error) {
-        if (id === attempt.current) {
+          const problem = microphoneFailure({ error })
+          logDictation({
+            name: 'open',
+            since,
+            status: problem,
+          })
           letGo({ discard: true })
-          move({ to: microphoneFailure({ error }) })
+          move({ to: problem })
         }
 
         return
       }
 
       if (id !== attempt.current) {
-        stream.getTracks().forEach(track => track.stop())
-
-        return
-      }
-
-      let recorder: MediaRecorder
-
-      try {
-        recorder = new MediaRecorder(stream)
-      } catch (error) {
-        stream.getTracks().forEach(track => track.stop())
-        letGo({ discard: true })
-        move({ to: microphoneFailure({ error }) })
+        closeMicrophone(recorder)
 
         return
       }
 
       const chunks: Blob[] = []
-      recording.current = {
-        recorder,
-        stream,
-      }
+      recording.current = recorder
       recorder.ondataavailable = ({ data }) => chunks.push(data)
-
-      recorder.onerror = () => {
-        if (id !== attempt.current) {
-          return
-        }
-
-        attempt.current += 1
-        release()
-        letGo({ discard: true })
-        move({ to: 'failed' })
-      }
 
       recorder.onstop = () => {
         if (id === attempt.current) {
@@ -342,20 +383,14 @@ export function useVoiceInput<Saved>({
         }
       }
 
-      try {
-        recorder.start()
-      } catch (error) {
-        release()
-        letGo({ discard: true })
-        move({ to: microphoneFailure({ error }) })
-
-        return
-      }
-
+      logDictation({
+        name: 'open',
+        since,
+      })
       move({ to: 'recording' })
     },
     [
-      keepLease,
+      keepModel,
       letGo,
       move,
       release,
@@ -365,11 +400,8 @@ export function useVoiceInput<Saved>({
 
   const pause = useCallback(
     () => {
-      const recorder = recording.current?.recorder
-
-      if (phaseRef.current === 'recording' && recorder?.state === 'recording') {
-        recorder.pause()
-        resumeAttempt.current += 1
+      if (phaseRef.current === 'recording' && recording.current?.state === 'recording') {
+        recording.current.pause()
         letGo({ discard: false })
         move({ to: 'paused' })
       }
@@ -381,76 +413,16 @@ export function useVoiceInput<Saved>({
   )
 
   const resume = useCallback(
-    async () => {
-      const recorder = recording.current?.recorder
-
-      if (phaseRef.current !== 'paused' || recorder?.state !== 'paused') {
-        return
-      }
-
-      recorder.resume()
-      move({ to: 'recording' })
-      const id = attempt.current
-      const resumeId = ++resumeAttempt.current
-      const isRecording = () => phaseRef.current === 'recording'
-      const warmed = await warm().catch(() => undefined)
-
-      if (!warmed) {
-        return
-      }
-
-      if (id === attempt.current && resumeId === resumeAttempt.current && isRecording()) {
-        warming.current = warmed.phase === 'loading'
-        keepLease({ id: warmed.lease })
-      } else {
-        void releaseLease({
-          lease: warmed.lease,
-          discard: false,
-        }).catch(() => undefined)
-      }
-    },
-    [
-      keepLease,
-      move,
-    ],
-  )
-
-  const stop = useCallback(
     () => {
-      const active = recording.current
-
-      if (isCapturing({ phase: phaseRef.current }) && active) {
-        letGo({ discard: false })
-        move({ to: 'stopping' })
-        active.recorder.stop()
+      if (phaseRef.current === 'paused' && recording.current?.state === 'paused') {
+        recording.current.resume()
+        move({ to: 'recording' })
+        keepModel()
       }
     },
     [
-      letGo,
+      keepModel,
       move,
-    ],
-  )
-
-  const discard = useCallback(
-    () => {
-      attempt.current += 1
-      kept.current = null
-      letGo({ discard: true })
-      setOffer(null)
-      setProgress(null)
-      const active = recording.current
-
-      if (active && active.recorder.state !== 'inactive') {
-        active.recorder.stop()
-      }
-
-      release()
-      move({ to: 'idle' })
-    },
-    [
-      letGo,
-      move,
-      release,
     ],
   )
 
@@ -565,6 +537,11 @@ export function useVoiceInput<Saved>({
     ],
   )
 
+  useEffect(
+    listDevicesToStartAudio,
+    [],
+  )
+
   const covered = useCovered()
   useEffect(
     () => {
@@ -574,7 +551,7 @@ export function useVoiceInput<Saved>({
 
       if (isCapturing({ phase: phaseRef.current })) {
         stop()
-      } else if (!kept.current && phaseRef.current !== 'stopping') {
+      } else if (!kept.current && phaseRef.current !== 'transcribing') {
         discard()
       }
     },
@@ -594,7 +571,7 @@ export function useVoiceInput<Saved>({
 
         if (isCapturing({ phase: phaseRef.current })) {
           stop()
-        } else if (!isFinishing({ phase: phaseRef.current })) {
+        } else if (phaseRef.current !== 'transcribing') {
           discard()
         }
       }
@@ -608,6 +585,7 @@ export function useVoiceInput<Saved>({
 
   return {
     phase,
+    unanswered,
     stream: recording.current?.stream,
     start,
     pause,

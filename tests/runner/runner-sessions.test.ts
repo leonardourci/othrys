@@ -59,6 +59,7 @@ async function openSession({ send }: { send: AgentDriver['send'] }) {
       codex: codexProvider({}),
       pi: piProvider(),
     },
+    deliver: setImmediate,
   }).open({
     provider: 'agent',
     options: {

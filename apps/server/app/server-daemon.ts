@@ -1,6 +1,6 @@
 import { listenWhileStarting } from '#connection/startup/http.ts'
 import { pageDocument } from '#accounts/page-dispatch.ts'
-import { forgetReadings, onAccountsChanged, pageAccounts, USAGE_MS } from '#accounts/usage.service.ts'
+import { forgetReadings, onAccountsChanged, pageAccounts } from '#accounts/usage.service.ts'
 import { checkAccountsAtWork, tellAccountsRunningOut } from '#accounts/running-out.ts'
 import type { VoiceProgramOptions } from '#voice/program.ts'
 import { connectRunner } from '#runner/connection.ts'
@@ -77,6 +77,7 @@ const COMMAND_RESTORE_TIMEOUT_MS = 60_000
 const SOCKET_DEFLATE_MIN_BYTES = 1024
 const MESSAGE_TOO_BIG = 1009
 const HEAT_CHECK_MS = 30_000
+const ACCOUNT_CHECK_MS = 60_000
 const CALM_AFTER_START_MS = 60_000
 
 // A page's open cards as page command arguments, from its subscribe message or its socket URL.
@@ -1586,7 +1587,7 @@ export async function startServer({
       name: 'accounts at work',
       run: checkAccountsAtWork,
     }),
-    options.accountCheckMs ?? USAGE_MS,
+    options.accountCheckMs ?? ACCOUNT_CHECK_MS,
   ).unref()
   const retry = setInterval(
     () => {

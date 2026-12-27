@@ -1,7 +1,10 @@
-// Runs for: apps/server/programs, apps/server/voice, apps/voice-server, apps/web/src/voice, scripts/voice-server
+// Runs for: apps/server/programs, apps/server/voice, apps/voice-server, apps/web/src/app, apps/web/src/voice, scripts/voice-server
 /* eslint-disable othrys/object-params -- Playwright owns the signature of route handlers. */
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
 import type { Locator, Page, Route } from 'playwright-core'
+import { logsDir } from '#diagnostics/diagnostics.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { openTitan, outdatePage } from '../setup/browser/page.ts'
 import { nameInPolis } from '../setup/browser/titans.ts'
@@ -11,6 +14,8 @@ type MicrophoneTestWindow = Window & {
   voiceGain?: GainNode
   voiceCloses?: number
   resumeWaveform?: () => void
+  microphoneAsked?: MediaStreamConstraints[]
+  devicesListed?: number
   waveformReads?: number
 }
 
@@ -78,7 +83,20 @@ const stubMicrophone = ({
         return close.call(this)
       }
 
-      navigator.mediaDevices.getUserMedia = async () => {
+      state.devicesListed = 0
+      const listDevices = navigator.mediaDevices.enumerateDevices.bind(navigator.mediaDevices)
+
+      navigator.mediaDevices.enumerateDevices = () => {
+        state.devicesListed = (state.devicesListed ?? 0) + 1
+
+        return listDevices()
+      }
+
+      state.microphoneAsked = []
+
+      navigator.mediaDevices.getUserMedia = async constraints => {
+        state.microphoneAsked?.push(constraints ?? {})
+
         if (blocked) {
           throw new DOMException(
             'Permission denied',
@@ -705,11 +723,10 @@ test(
 )
 
 test(
-  'a recorder error keeps the draft and discards the partial recording',
+  'a recorder that breaks off with an error keeps what was said until then',
   async () => {
     const {
       page,
-      workspace,
       composer,
       stop,
     } = await openChat({})
@@ -722,7 +739,7 @@ test(
           'test-recorder-error',
           () => {
             this.dispatchEvent(new Event('error'))
-            this.dispatchEvent(new Event('stop'))
+            this.stop()
           },
           { once: true },
         )
@@ -734,9 +751,7 @@ test(
     await page.evaluate(() => {
       window.dispatchEvent(new Event('test-recorder-error'))
     })
-    const alert = workspace.getByRole('alert').filter({ hasText: 'Couldn’t transcribe this recording.' })
-    await alert.waitFor()
-    expect(await composer.textContent()).toBe('keep this')
+    await expect.poll(() => composer.textContent()).toBe(`keep this ${MOCKED}`)
   },
 )
 
@@ -916,11 +931,50 @@ const status = ({
   totalBytes: MODEL.bytes,
 })
 
+type LeaseCall = {
+  lease?: string
+  release?: boolean
+  discard?: boolean
+}
+
+const takenAndReleased = ({
+  calls,
+  discard,
+}: {
+  calls: LeaseCall[]
+  discard?: boolean
+}) => {
+  const lease = calls[0]?.lease ?? 'no lease'
+
+  return [
+    { lease },
+    {
+      lease,
+      release: true,
+      discard,
+    },
+  ]
+}
+
+const dictationsLogged = ({ titanId }: { titanId: string }) => readdirSync(logsDir())
+  .filter(file => file.endsWith('.jsonl'))
+  .flatMap(file => readFileSync(
+    join(
+      logsDir(),
+      file,
+    ),
+    'utf8',
+  ).split('\n'))
+  .filter(line => line.includes('"operation":"page.dictation"'))
+  .map(line => JSON.parse(line))
+  .filter(line => line.titanId === titanId)
+
 test(
   'with the audio service, a mic press takes a lease, stop releases it and the transcript comes from the server, and Retry sends a recording again whose transcription failed',
   async () => {
     const sentence = 'Select this passage after a failed dictation.'
     const {
+      titan,
       page,
       workspace,
       composer,
@@ -929,7 +983,7 @@ test(
       mock: false,
       reply: sentence,
     })
-    const warms: unknown[] = []
+    const warms: LeaseCall[] = []
     const recordings: Buffer[] = []
     let transcript: { text?: string } = { text: 'hello from the service' }
     await page.route(
@@ -938,7 +992,6 @@ test(
         warms.push(route.request().postDataJSON())
         await route.fulfill({
           json: {
-            lease: 'lease-1',
             phase: 'ready',
             status: status({ phase: 'ready' }),
           },
@@ -965,11 +1018,17 @@ test(
     ).click()
     await stop.click()
     await expect.poll(() => composer.textContent()).toBe('hello from the service')
-    expect(warms).toEqual([
-      {},
+    expect(warms).toEqual(takenAndReleased({ calls: warms }))
+    await expect.poll(() => dictationsLogged({ titanId: titan.id })).toMatchObject([
       {
-        lease: 'lease-1',
-        release: true,
+        name: 'open',
+        connection: 'local',
+        ms: expect.any(Number),
+      },
+      {
+        name: 'text',
+        connection: 'local',
+        ms: expect.any(Number),
       },
     ])
 
@@ -1020,6 +1079,157 @@ test(
   },
 )
 
+test(
+  'the page starts the browser’s audio before the first press without asking for the microphone, and a press asks for it without a phone’s call audio',
+  async () => {
+    const {
+      page,
+      composer,
+      stop,
+    } = await openChat({})
+    const asked = () => page.evaluate(() => (window as MicrophoneTestWindow).microphoneAsked)
+    await composer.waitFor()
+    const listed = () => page.evaluate(() => (window as MicrophoneTestWindow).devicesListed)
+    await expect.poll(listed).toBe(1)
+    expect(await asked()).toEqual([])
+    await composer.press('Alt+KeyT')
+    await stop.waitFor()
+    expect(await asked()).toEqual([{ audio: { echoCancellation: false } }])
+  },
+)
+
+const loudness = ({
+  page,
+  clip,
+}: {
+  page: Page
+  clip: Buffer
+}) => page.evaluate(
+  async bytes => {
+    const context = new AudioContext()
+    const audio = await context.decodeAudioData(new Uint8Array(bytes).buffer)
+    await context.close()
+    const samples = audio.getChannelData(0)
+    const part = Math.floor(samples.length / 4)
+    const loudest = (quarter: Float32Array) => quarter.reduce(
+      (
+        most,
+        sample,
+      ) => Math.max(
+        most,
+        Math.abs(sample),
+      ),
+      0,
+    )
+
+    return {
+      beginning: loudest(samples.subarray(
+        0,
+        part,
+      )),
+      end: loudest(samples.subarray(-part)),
+    }
+  },
+  [...clip],
+)
+
+test(
+  'a press records at once while the audio service is still starting, and the beginning reaches it',
+  async () => {
+    const {
+      page,
+      workspace,
+      composer,
+      stop,
+    } = await openChat({ mock: false })
+    const ready = Promise.withResolvers<void>()
+    const clips: Buffer[] = []
+    let answered = false
+    await page.route(
+      '**/api/voice/warm',
+      async route => {
+        await ready.promise
+        answered = true
+        await route.fulfill({
+          json: {
+            phase: 'loading',
+            status: status({ phase: 'loading' }),
+          },
+        })
+      },
+    )
+    await page.route(
+      '**/api/voice/transcribe',
+      async route => {
+        const form = await new Response(
+          new Uint8Array(route.request().postDataBuffer() ?? []),
+          { headers: { 'content-type': route.request().headers()['content-type']! } },
+        ).formData()
+        clips.push(Buffer.from(await (form.get('audio') as File).arrayBuffer()))
+        await route.fulfill({ json: { text: 'from the first word on' } })
+      },
+    )
+    await workspace.getByRole(
+      'button',
+      {
+        name: 'Dictate reply',
+        exact: true,
+      },
+    ).click()
+    await stop.waitFor()
+    await workspace.locator('.voice-time').getByText('00:01')
+      .waitFor()
+    expect(answered).toBe(false)
+    await page.evaluate(() => {
+      (window as MicrophoneTestWindow).voiceGain!.gain.value = 0
+    })
+    ready.resolve()
+    await workspace.locator('.voice-time').getByText('00:03')
+      .waitFor()
+    await stop.click()
+    await expect.poll(() => composer.textContent()).toBe('from the first word on')
+    const {
+      beginning,
+      end,
+    } = await loudness({
+      page,
+      clip: clips[0]!,
+    })
+    expect(beginning).toBeGreaterThan(0.5)
+    expect(end).toBeLessThan(0.1)
+  },
+)
+
+test(
+  'a press while the audio service is away records, says so at the microphone, and Retry sends the same recording once it is back',
+  async () => {
+    const {
+      page,
+      workspace,
+      composer,
+      stop,
+    } = await openChat({ mock: false })
+    let away = true
+    await page.route(
+      '**/api/voice/*',
+      route => away ? route.abort() : route.fulfill({ json: { text: 'kept while it was away' } }),
+    )
+    await composer.fill('Draft.')
+    await composer.press('Alt+KeyT')
+    await workspace.getByRole('alert').filter({ hasText: 'Audio service unavailable. Your recording is kept.' })
+      .waitFor()
+    await stop.click()
+    const failure = workspace.getByRole('alert').filter({ hasText: /^Audio service unavailable\.Retry/ })
+    await failure.waitFor()
+    away = false
+    await failure.getByRole(
+      'button',
+      { name: 'Retry' },
+    ).click()
+    await expect.poll(() => composer.textContent()).toBe('Draft. kept while it was away')
+  },
+)
+
 const microphoneOn = ({ page }: { page: Page }) => page.evaluate(() => {
   const { microphone } = window as MicrophoneTestWindow
 
@@ -1028,7 +1238,7 @@ const microphoneOn = ({ page }: { page: Page }) => page.evaluate(() => {
 
 async function holdClips({ page }: { page: Page }) {
   const clips: Route[] = []
-  const warms: unknown[] = []
+  const warms: LeaseCall[] = []
   await page.route(
     '**/api/voice/warm',
     route => {
@@ -1036,7 +1246,6 @@ async function holdClips({ page }: { page: Page }) {
 
       return route.fulfill({
         json: {
-          lease: 'lease-1',
           phase: 'ready',
           status: status({ phase: 'ready' }),
         },
@@ -1062,15 +1271,29 @@ async function holdClips({ page }: { page: Page }) {
   }
 }
 
-test(
-  'opening Settings turns the microphone off and what was said still reaches the draft, also after a failed clip is retried',
-  async () => {
+test.each([
+  {
+    computer: 'quick',
+    slowdown: 1,
+  },
+  {
+    computer: 'slow',
+    slowdown: 6,
+  },
+])(
+  'on a $computer computer, opening Settings turns the microphone off and what was said still reaches the draft, also after a failed clip is retried',
+  async ({ slowdown }) => {
     const {
       page,
       workspace,
       composer,
       stop,
     } = await openChat({ mock: false })
+    const devTools = await page.context().newCDPSession(page)
+    await devTools.send(
+      'Emulation.setCPUThrottlingRate',
+      { rate: slowdown },
+    )
     const { answer } = await holdClips({ page })
     const sections = page.getByRole(
       'navigation',
@@ -1205,13 +1428,8 @@ test(
 
       await openOther()
       await expect.poll(() => microphoneOn({ page })).toBe(false)
-      await expect.poll(() => warms).toEqual([
-        {},
-        {
-          lease: 'lease-1',
-          release: true,
-        },
-      ])
+      await expect.poll(() => warms).toHaveLength(2)
+      expect(warms).toEqual(takenAndReleased({ calls: warms }))
       warms.length = 0
       await answer({ transcript: { text: state } })
       kept = `${state} ${kept}`
@@ -1315,16 +1533,14 @@ test(
       viewport: PHONE,
     })
     await page.emulateMedia({ reducedMotion: 'no-preference' })
-    const warms: unknown[] = []
+    const warms: LeaseCall[] = []
     let clips = 0
     await page.route(
       '**/api/voice/warm',
       async route => {
-        const body = route.request().postDataJSON() as { lease?: string }
-        warms.push(body)
+        warms.push(route.request().postDataJSON())
         await route.fulfill({
           json: {
-            lease: body.lease ?? `lease-${warms.length}`,
             phase: 'ready',
             status: status({ phase: 'ready' }),
           },
@@ -1366,13 +1582,8 @@ test(
       0.1,
       3,
     )
-    expect(warms).toEqual([
-      {},
-      {
-        lease: 'lease-1',
-        release: true,
-      },
-    ])
+    await expect.poll(() => warms).toHaveLength(2)
+    expect(warms).toEqual(takenAndReleased({ calls: warms }))
 
     await button({ name: 'Continue recording' }).click()
     await button({ name: 'Pause recording' }).waitFor()
@@ -1381,13 +1592,9 @@ test(
     await stop.click()
     await composer.getByText('before and after the pause').waitFor()
     expect(clips).toBe(1)
-    expect(warms.slice(2)).toEqual([
-      {},
-      {
-        lease: 'lease-3',
-        release: true,
-      },
-    ])
+    const continued = warms.slice(2)
+    expect(continued).toEqual(takenAndReleased({ calls: continued }))
+    expect(continued[0]!.lease).not.toBe(warms[0]!.lease)
 
     await button({ name: 'Dictate reply' }).click()
     await button({ name: 'Pause recording' }).click()
@@ -1400,26 +1607,44 @@ test(
 )
 
 test(
-  'a missing model is offered with its size, and consent downloads it until it is ready',
+  'a missing model ends the recording and is offered with its size, and after consent and the download what was said becomes text',
   async () => {
     const {
       page,
       workspace,
+      composer,
+      stop,
     } = await openChat({ mock: false })
     let downloaded = false
     let ready = false
     await page.route(
       '**/api/voice/warm',
-      route => route.fulfill({
-        json: {
-          lease: 'lease-2',
-          phase: 'missing',
-          status: status({
+      async route => {
+        const { release } = route.request().postDataJSON() as LeaseCall
+
+        if (!release) {
+          await stop.waitFor()
+        }
+
+        await route.fulfill({
+          json: {
             phase: 'missing',
-            installed: false,
-          }),
-        },
-      }),
+            status: status({
+              phase: 'missing',
+              installed: false,
+            }),
+          },
+        })
+      },
+    )
+    await page.route(
+      '**/api/voice/transcribe',
+      route => ready
+        ? route.fulfill({ json: { text: 'said before the download' } })
+        : route.fulfill({
+          status: 409,
+          json: { code: 'MODEL_MISSING' },
+        }),
     )
     await page.route(
       '**/api/voice/download',
@@ -1444,6 +1669,7 @@ test(
             phase: downloaded && ready ? 'ready' : 'downloading',
             bytes: 30_000_000,
             downloadedBytes: 15_000_000,
+            license: 'Apache-2.0',
           },
         },
       }),
@@ -1479,6 +1705,7 @@ test(
     expect(await mic.isDisabled()).toBe(true)
     ready = true
     await ring.waitFor({ state: 'detached' })
+    await expect.poll(() => composer.textContent()).toBe('said before the download')
     expect(await mic.isEnabled()).toBe(true)
   },
 )
@@ -1492,14 +1719,13 @@ test(
       composer,
       stop,
     } = await openChat({ mock: false })
-    const warms: unknown[] = []
+    const warms: LeaseCall[] = []
     await page.route(
       '**/api/voice/warm',
       async route => {
         warms.push(route.request().postDataJSON())
         await route.fulfill({
           json: {
-            lease: 'lease-3',
             phase: 'ready',
             status: status({ phase: 'ready' }),
           },
@@ -1517,14 +1743,11 @@ test(
         exact: true,
       },
     ).waitFor()
-    await expect.poll(() => warms).toEqual([
-      {},
-      {
-        lease: 'lease-3',
-        release: true,
-        discard: true,
-      },
-    ])
+    await expect.poll(() => warms).toHaveLength(2)
+    expect(warms).toEqual(takenAndReleased({
+      calls: warms,
+      discard: true,
+    }))
     expect(await composer.textContent()).toBe('keep this')
   },
 )
@@ -1606,7 +1829,6 @@ test(
       '**/api/voice/warm',
       route => route.fulfill({
         json: {
-          lease: 'lease-4',
           phase: 'missing',
           status: {
             ...status({
@@ -1625,6 +1847,9 @@ test(
         },
       }),
     )
+    await page.evaluate(() => {
+      navigator.mediaDevices.getUserMedia = () => new Promise(() => undefined)
+    })
     await workspace.getByRole(
       'button',
       {

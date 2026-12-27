@@ -46,6 +46,7 @@
   "nothing": [
     "apps/vitals",
     "docs",
+    "scripts/site",
     "tests/durations.json"
   ]
 }

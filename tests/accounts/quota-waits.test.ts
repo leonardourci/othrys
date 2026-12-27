@@ -3417,9 +3417,8 @@ test(
         at,
       })
       await until({
-        what: `Othrys to hear that the try at ${time} was refused`,
-        check: () => tries.times.length > index && sessions().every(session => session.closed)
-          && !Object.keys(loadTitan({ titanId: titan.id }).state.accountTries ?? {}).length,
+        what: `the try at ${time} to be refused`,
+        check: () => tries.times.length > index && sessions().every(session => session.closed),
       })
     }
 

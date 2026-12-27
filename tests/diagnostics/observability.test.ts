@@ -1,7 +1,7 @@
 // Runs for: apps/server/diagnostics
 import { recoveryCandidates } from '#diagnostics/recovery-state.ts'
 import type { NativeHealth } from '#diagnostics/health.ts'
-import { emptyTitan } from '#store/reducer.ts'
+import { emptyTitan } from '#store/empty-titan.ts'
 import type { TitanState } from '#store/model.ts'
 import { logPageLines } from '#diagnostics/page-lines.ts'
 import { titanDir } from '#store/home-migration.ts'

@@ -8,7 +8,7 @@ Nothing.
 
 ## Fixed
 
-- **A pause right after a message sends it once.** When you resume, the agent goes on with its work instead of hearing the same message again.
+- **A restart keeps delivered messages delivered.** A message its agent answered just before Othrys stopped no longer shows as "delivery unknown" afterwards.
 
 ## Upgrade notes
 

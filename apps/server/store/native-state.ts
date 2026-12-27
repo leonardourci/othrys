@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { TitanEvent, TitanState } from './model.ts'
-import { emptyTitan } from './reducer.ts'
+import { emptyTitan } from './empty-titan.ts'
 import { recordEventId } from '#cli/command-meta.ts'
 import { applyHistory } from '#chat/history.ts'
 import { applyTitan } from '#titan/reduce.ts'

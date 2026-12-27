@@ -1792,18 +1792,6 @@ export function createHost({
         }
       }
 
-      // KEEP: Until a closed session is read to its end, a message its agent took still looks undelivered.
-      await Promise.race([
-        Promise.all(entries.map(([
-          , entry,
-        ]) => entry.consumed)),
-        delay(
-          CLOSED_SESSION_READ_MS,
-          undefined,
-          { ref: false },
-        ),
-      ])
-
       return { released: entries.length }
     },
 
@@ -1971,7 +1959,7 @@ export function createHost({
       await stopTaskTools()
     },
 
-    close: () => {
+    close: async () => {
       closed = true
       unwatchQuota()
       usageTracker.close()
@@ -1992,8 +1980,17 @@ export function createHost({
 
       compaction.close()
 
+      const entries = [...live.values()]
       closeSessions()
       withdrawTaskHost()
+      await Promise.race([
+        Promise.all(entries.map(entry => entry.consumed)),
+        delay(
+          CLOSED_SESSION_READ_MS,
+          undefined,
+          { ref: false },
+        ),
+      ])
     },
   }
 

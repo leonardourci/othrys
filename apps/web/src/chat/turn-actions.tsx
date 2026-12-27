@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { MessageFooter } from './message-surface.tsx'
 import { CopyButton } from '#web-shared/ui/copy-button.tsx'
@@ -12,43 +13,47 @@ import { Disclosure } from '#web-shared/ui/disclosure.tsx'
 import { RichText } from '#web-shared/ui/rich-text.tsx'
 import { UpdateEntry } from '#web-tasks/update-rows.tsx'
 import type { OthrysLookup } from './othrys-action.ts'
+import { KEPT_ROWS } from './old-messages.ts'
 import { progressRows } from './progress-rows.ts'
 import { ProgressTrace } from './trace-row.tsx'
 
-// A running turn's progress moves from after Titan's latest message to before its reply; an open fold stays open.
 const OPENED_PROGRESS = new Set<string>()
 
 const rememberOpen = ({
-  id,
+  notes,
   open,
 }: {
-  id?: string
+  notes: ThreadEntry[]
   open: boolean
 }) => {
-  if (id === undefined) {
-    return
-  }
-
-  if (open) {
-    OPENED_PROGRESS.add(id)
-  } else {
-    OPENED_PROGRESS.delete(id)
+  for (const { id } of notes) {
+    if (open) {
+      OPENED_PROGRESS.add(id)
+    } else {
+      OPENED_PROGRESS.delete(id)
+    }
   }
 }
 
 export function TurnActionsFold({
   fold,
+  agent,
   lookup,
   toolDetails = false,
   thinkingDetails = false,
 }: {
   fold: TurnActions
+  agent: string
   lookup: OthrysLookup
   toolDetails?: boolean
   thinkingDetails?: boolean
 }) {
   const rows = progressRows({ notes: fold.notes })
-  const opened = fold.notes[0]?.id
+  const [
+    open,
+    setOpen,
+  ] = useState(() => fold.notes.some(({ id }) => OPENED_PROGRESS.has(id)))
+  const stepsOnPage = open || rows.length <= KEPT_ROWS
 
   if (!rows.length && !fold.tasks.length) {
     return null
@@ -61,7 +66,7 @@ export function TurnActionsFold({
     ) => count + task.updates.length,
     0,
   )
-  let label = <>Titan’s progress · {rows.length} {rows.length === 1 ? 'update' : 'updates'}</>
+  let label = <>{agent}’s progress · {rows.length} {rows.length === 1 ? 'update' : 'updates'}</>
 
   if (fold.tasks.length) {
     const tasks = fold.tasks.length === 1
@@ -74,13 +79,16 @@ export function TurnActionsFold({
     <div className="turn-actions mx-0 mt-0.5 mb-3 text-meta text-muted [&>.disclosure:focus-within>summary>.disclosure-chevron]:opacity-100 [&>.disclosure>.disclosure-body]:px-0 [&>.disclosure>.disclosure-body]:pt-2.5 [&>.disclosure>.disclosure-body]:pb-0 [&>.disclosure>summary]:justify-start [&>.disclosure>summary]:gap-1.25 [&>.disclosure>summary]:p-0 [&>.disclosure>summary]:text-inherit-size [&>.disclosure>summary>.disclosure-chevron]:ml-0 [&>.disclosure>summary>.disclosure-chevron]:transition-opacity [&>.disclosure>summary>.disclosure-chevron]:duration-base [&>.disclosure>summary>.disclosure-chevron]:ease-ui [&>.disclosure[open]>summary>.disclosure-chevron]:opacity-100 [@media(hover:hover)]:[&>.disclosure:hover>summary>.disclosure-chevron]:opacity-100 [@media(hover:hover)]:[&>.disclosure>summary>.disclosure-chevron]:opacity-0">
       <Disclosure
         title={label}
-        open={opened !== undefined && OPENED_PROGRESS.has(opened)}
-        onToggle={({ open }) => rememberOpen({
-          id: opened,
-          open,
-        })}
+        open={open}
+        onToggle={({ open: opened }) => {
+          setOpen(opened)
+          rememberOpen({
+            notes: fold.notes,
+            open: opened,
+          })
+        }}
       >
-        {rows.length > 0 && (
+        {rows.length > 0 && stepsOnPage && (
           <section className="turn-progress mb-3">
             <span className="eyebrow">Progress</span>
             {rows.map(row => (

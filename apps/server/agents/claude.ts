@@ -1279,6 +1279,11 @@ const PRIOR_BLOCK_COUNTS_CAP = 100_000
 const appendOnlyBlockCounts = new Map<string, {
   stat: NonNullable<TranscriptSource['openFile']>['stat']
   counts: Map<string, number>
+  lastMessageLine?: {
+    nextLineStart: number
+    id?: string
+    blocks: number
+  }
 }>()
 let cachedBlockCount = 0
 
@@ -1326,7 +1331,10 @@ function priorBlocks({
     return known
   }
 
-  const blocks = countPriorBlocks({
+  const lastMessageLine = cached?.lastMessageLine
+  const blocksOfLastLine = lastMessageLine?.id === id ? lastMessageLine.blocks : 0
+  const followsLastMessageLine = lastMessageLine?.nextLineStart === source.offset
+  const blocks = followsLastMessageLine ? blocksOfLastLine : countPriorBlocks({
     source,
     id,
   })
@@ -1355,6 +1363,41 @@ function priorBlocks({
   cachedBlockCount++
 
   return blocks
+}
+
+const blocksOf = ({ message }: { message: Record<string, unknown> }) =>
+  Array.isArray(message.content) ? message.content.length : 1
+
+function blocksBefore({
+  entry,
+  source,
+}: {
+  entry: Record<string, unknown>
+  source: TranscriptSource
+}): number {
+  const message = object({ value: entry.message })
+  const id = entry.type === 'assistant' && typeof message.id === 'string' ? message.id : undefined
+  const before = id === undefined ? 0 : priorBlocks({
+    source,
+    id,
+  })
+  const cached = appendOnlyBlockCounts.get(source.path)
+
+  if (!cached || source.nextLineStart === undefined) {
+    return before
+  }
+
+  if (entry.isSidechain !== true && (entry.type === 'user' || entry.type === 'assistant')) {
+    cached.lastMessageLine = {
+      nextLineStart: source.nextLineStart,
+      id,
+      blocks: before + blocksOf({ message }),
+    }
+  } else if (cached.lastMessageLine?.nextLineStart === source.offset) {
+    cached.lastMessageLine.nextLineStart = source.nextLineStart
+  }
+
+  return before
 }
 
 function countPriorBlocks({
@@ -1433,7 +1476,7 @@ function countPriorBlocks({
           return blocks
         }
 
-        blocks += Array.isArray(message.content) ? message.content.length : 1
+        blocks += blocksOf({ message })
       }
 
       remainder = bytes.subarray(
@@ -1477,6 +1520,10 @@ export const readClaudeTranscript: TranscriptReader = ({
   }
 
   const entry = object({ value: record })
+  const blockOffset = source ? blocksBefore({
+    entry,
+    source,
+  }) : 0
   const at = typeof entry.timestamp === 'string' ? entry.timestamp : undefined
   const parsed: TranscriptRecord = {
     role: String(entry.type),
@@ -1535,11 +1582,6 @@ export const readClaudeTranscript: TranscriptReader = ({
 
   const content = message.content
   const blocks = Array.isArray(content) ? content : []
-  const blockOffset = entry.type === 'assistant' && typeof message.id === 'string' && source
-    ? priorBlocks({
-      source,
-      id: message.id,
-    }) : 0
 
   if (entry.type === 'system' && entry.subtype === 'compact_boundary') {
     parsed.contextReset = true

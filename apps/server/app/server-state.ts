@@ -1,5 +1,4 @@
-import { homedir } from 'node:os'
-import { canonical } from '#store/paths.ts'
+import { canonical, homeNames } from '#store/paths.ts'
 import { sqlite } from '#store/sqlite.ts'
 import { ensureHomeFormat } from '#store/home-format.ts'
 import { processStart } from '#store/process-identity.ts'
@@ -236,16 +235,8 @@ export async function askHost({
   return ask({ body })
 }
 
-export function writtenHomeNames(): string {
-  const home = othrysHome()
-  const owner = homedir()
-  const names = home.startsWith(`${owner}/`) ? [
-    home,
-    `~${home.slice(owner.length)}`,
-  ] : [home]
-
-  return names.map(encodeURIComponent).join(' ')
-}
+export const writtenHomeNames = (): string => homeNames().map(encodeURIComponent)
+  .join(' ')
 
 export function titanIdentity({ titanId }: { titanId: string }): string {
   return createHash('sha256').update(localToken())

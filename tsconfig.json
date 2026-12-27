@@ -23,6 +23,7 @@
   },
   "include": [
     "apps/server",
+    "apps/site",
     "scripts",
     "tests",
     "vitest.config.ts"
