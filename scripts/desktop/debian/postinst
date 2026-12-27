@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+if [ "$1" = configure ]; then
+  profile=/opt/othrys/apparmor-profile
+  if command -v apparmor_parser >/dev/null 2>&1 && apparmor_parser --skip-kernel-load --skip-cache "$profile" >/dev/null 2>&1; then
+    install -m 644 "$profile" /etc/apparmor.d/othrys-desktop
+    if [ -d /sys/module/apparmor ] && [ "$(cat /sys/module/apparmor/parameters/enabled)" = Y ]; then
+      apparmor_parser --replace --write-cache --skip-read-cache /etc/apparmor.d/othrys-desktop
+    fi
+  elif [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ] && [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns)" = 1 ]; then
+    echo 'Cannot load the Othrys AppArmor profile. Install a compatible apparmor package and configure othrys-desktop again.' >&2
+    exit 1
+  fi
+  if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database /usr/share/applications
+  fi
+fi

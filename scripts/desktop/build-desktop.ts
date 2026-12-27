@@ -7,6 +7,7 @@ import ts from 'typescript'
 import { bundleServer } from './bundle-server.ts'
 import { archiveDesktop } from './archive-desktop.ts'
 import { makeDmg } from './make-dmg.ts'
+import { packageDeb } from './package-deb.ts'
 import { archiveLinux } from './archive-linux.ts'
 import { releaseLine } from '#cli/version.ts'
 import { canaryBuildNumber } from '#cli/version-name.ts'
@@ -111,6 +112,10 @@ const paths = await packager({
 
 for (const path of paths) {
   if (process.platform === 'linux') {
+    await packageDeb({
+      directory: path,
+      architecture,
+    })
     await archiveLinux({
       directory: path,
       architecture,
