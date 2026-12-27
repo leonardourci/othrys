@@ -3,18 +3,45 @@ import { TitanError } from '#store/errors.ts'
 import { githubApi, githubErrorCode } from './api.ts'
 
 const BRANCH_ID_LENGTH = 10
-const ALREADY_THERE = 'HTTP_422'
+const ALREADY_THERE = 'VALIDATION_ERROR'
 
-export interface ProposedChange {
+interface PullRequest {
   url: string
   number: number
   branch: string
+}
+
+interface FileText {
+  text: string
+  sha256: string
+}
+
+export type WaitingChange = PullRequest & FileText
+
+export type ProposedChange = WaitingChange & {
+  // The file on the default branch, and the lines GitHub shows as changed from it.
+  original: string
+  lines: string
 }
 
 const fieldsOf = ({ value }: { value: unknown }) => (value ?? {}) as Record<string, unknown>
 
 const hashOf = ({ text }: { text: string }) => createHash('sha256').update(text)
   .digest('hex')
+
+const pullRequestOf = ({ value }: { value: unknown }): PullRequest => {
+  const {
+    html_url: url,
+    number,
+    head,
+  } = fieldsOf({ value })
+
+  return {
+    url: String(url),
+    number: Number(number),
+    branch: String(fieldsOf({ value: head }).ref),
+  }
+}
 
 const contentsRoute = ({
   repo,
@@ -32,10 +59,7 @@ async function fileAt({
   repo: string
   path: string
   branch: string
-}): Promise<{
-  sha: string
-  text: string
-}> {
+}): Promise<FileText & { sha: string }> {
   const route = contentsRoute({
     repo,
     path,
@@ -50,58 +74,97 @@ async function fileAt({
     }),
   })
 
+  const text = Buffer.from(
+    String(content),
+    'base64',
+  ).toString('utf8')
+
   return {
     sha: String(sha),
-    text: Buffer.from(
-      String(content),
-      'base64',
-    ).toString('utf8'),
+    text,
+    sha256: hashOf({ text }),
   }
 }
 
 const branchPrefix = ({ topic }: { topic: string }) => `othrys/${topic}-`
 
-export async function openFileChanges({
+async function openPullRequest({
   repo,
   topic,
 }: {
   repo: string
   topic: string
-}): Promise<ProposedChange[]> {
+}): Promise<PullRequest | undefined> {
   const prefix = branchPrefix({ topic })
   const pulls = await githubApi({
     args: [`/repos/${repo}/pulls?state=open&per_page=100`],
     fresh: true,
   })
+  // KEEP: anybody may open a pull request from a fork with a branch of the same name.
+  const own = (Array.isArray(pulls) ? pulls : []).find(({ head }) =>
+    String(head?.ref).startsWith(prefix)
+    && String(head.repo?.full_name).toLowerCase() === repo.toLowerCase())
 
-  return (Array.isArray(pulls) ? pulls : [])
-    .filter(({ head }) => String(head?.ref).startsWith(prefix))
-    .map(({
-      html_url: url,
-      number,
-      head,
-    }) => ({
-      url: String(url),
-      number: Number(number),
-      branch: String(head.ref),
-    }))
+  return own && pullRequestOf({ value: own })
+}
+
+export async function waitingFileChange({
+  repo,
+  path,
+  topic,
+}: {
+  repo: string
+  path: string
+  topic: string
+}): Promise<WaitingChange | undefined> {
+  const pull = await openPullRequest({
+    repo,
+    topic,
+  })
+
+  if (!pull) {
+    return undefined
+  }
+
+  const {
+    text,
+    sha256,
+  } = await fileAt({
+    repo,
+    path,
+    branch: pull.branch,
+  })
+
+  return {
+    ...pull,
+    text,
+    sha256,
+  }
 }
 
 async function createBranch({
   repo,
   base,
-  branch,
+  topic,
+  text,
 }: {
   repo: string
   base: string
-  branch: string
-}): Promise<void> {
+  topic: string
+  text: string
+}): Promise<string> {
   const { object } = fieldsOf({
     value: await githubApi({
       args: [`/repos/${repo}/git/ref/heads/${base}`],
       fresh: true,
     }),
   })
+  const { sha } = fieldsOf({ value: object })
+  const id = hashOf({ text: `${sha}\n${text}` }).slice(
+    0,
+    BRANCH_ID_LENGTH,
+  )
+  const branch = `${branchPrefix({ topic })}${id}`
 
   try {
     await githubApi({
@@ -111,7 +174,7 @@ async function createBranch({
       ],
       body: {
         ref: `refs/heads/${branch}`,
-        sha: fieldsOf({ value: object }).sha,
+        sha,
       },
     })
   } catch (error) {
@@ -119,9 +182,33 @@ async function createBranch({
       throw error
     }
   }
+
+  return branch
 }
 
-// Changes one file on a branch of its own at GitHub, so no folder on this computer is touched.
+async function changedLines({
+  repo,
+  path,
+  base,
+  branch,
+}: {
+  repo: string
+  path: string
+  base: string
+  branch: string
+}): Promise<string> {
+  const { files } = fieldsOf({
+    value: await githubApi({
+      args: [`/repos/${repo}/compare/${encodeURIComponent(base)}...${encodeURIComponent(branch)}`],
+      fresh: true,
+    }),
+  })
+  const file = (Array.isArray(files) ? files : []).find(({ filename }) => filename === path)
+
+  return String(file?.patch ?? '')
+}
+
+// Changes one file on a branch of its own at GitHub, so no folder on this computer is touched. While its pull request is open, the next change goes into the same one.
 export async function proposeFileChange({
   repo,
   path,
@@ -139,41 +226,43 @@ export async function proposeFileChange({
   title: string
   body: string
 }): Promise<ProposedChange> {
-  const id = hashOf({ text }).slice(
-    0,
-    BRANCH_ID_LENGTH,
-  )
-  const branch = `${branchPrefix({ topic })}${id}`
-  const open = await openFileChanges({
-    repo,
-    topic,
-  })
-  const proposed = open.find(change => change.branch === branch)
-
-  if (proposed) {
-    return proposed
-  }
-
   const base = String(fieldsOf({ value: await githubApi({ args: [`/repos/${repo}`] }) }).default_branch)
-  const current = await fileAt({
+  const [
+    onBase,
+    open,
+  ] = await Promise.all([
+    fileAt({
+      repo,
+      path,
+      branch: base,
+    }),
+    openPullRequest({
+      repo,
+      topic,
+    }),
+  ])
+  const current = open ? await fileAt({
     repo,
     path,
-    branch: base,
-  })
+    branch: open.branch,
+  }) : onBase
 
-  if (hashOf({ text: current.text }) !== before) {
+  if (current.text !== text && current.sha256 !== before) {
     throw new TitanError({
-      message: `${path} on GitHub is not the one in this project’s folder. Bring the folder up to date, then change it again.`,
+      message: open
+        ? `${path} changed in pull request #${open.number} since you opened it. Open the project again, then change it.`
+        : `${path} on GitHub is not the one in this project’s folder. Bring the folder up to date, then change it again.`,
       code: 'CONFLICT',
     })
   }
 
-  await createBranch({
+  const branch = open?.branch ?? await createBranch({
     repo,
     base,
-    branch,
+    topic,
+    text,
   })
-  const onBranch = await fileAt({
+  const onBranch = open ? current : await fileAt({
     repo,
     path,
     branch,
@@ -197,7 +286,7 @@ export async function proposeFileChange({
     })
   }
 
-  const pull = fieldsOf({
+  const pull = open ?? pullRequestOf({
     value: await githubApi({
       args: [
         'POST',
@@ -213,8 +302,15 @@ export async function proposeFileChange({
   })
 
   return {
-    url: String(pull.html_url),
-    number: Number(pull.number),
-    branch,
+    ...pull,
+    text,
+    sha256: hashOf({ text }),
+    original: onBase.text,
+    lines: await changedLines({
+      repo,
+      path,
+      base,
+      branch,
+    }),
   }
 }

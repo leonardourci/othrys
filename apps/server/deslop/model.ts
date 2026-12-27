@@ -1,4 +1,4 @@
-import type { ProposedChange } from '#github/file-change.ts'
+import type { WaitingChange } from '#github/file-change.ts'
 import type { RecordedCheck } from './review-record.ts'
 import type { ReviewQuestion } from './open-questions.ts'
 
@@ -97,6 +97,8 @@ export interface ConfigurationField {
   'x-deslop-allow-other'?: boolean
 }
 
+export type WaitingConfiguration = Pick<WaitingChange, 'url' | 'number' | 'text' | 'sha256'> & Pick<ConfigurationFile, 'errors'>
+
 export type DeslopConfiguration = {
   state: 'too-old'
 } | {
@@ -109,7 +111,7 @@ export type DeslopConfiguration = {
     path?: string
   }>
   schemas: Record<'project' | 'person', ConfigurationField>
-  proposed: ProposedChange[]
+  waiting?: WaitingConfiguration
 }
 
 export interface ConfigurationCheck {

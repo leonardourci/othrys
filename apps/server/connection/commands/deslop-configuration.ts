@@ -9,7 +9,13 @@ import type { CommandRequest } from './dispatch.ts'
 
 const USE = 'deslop-configuration expects read <project>, check <project> <project|person> <text>, propose <project> <text> <hash>, or write <project> <machine|person> <text> <hash>'
 
-async function answerTo({ args }: { args: string[] }) {
+async function answerTo({
+  id,
+  args,
+}: {
+  id: string
+  args: string[]
+}) {
   const [
     action,
     name = '',
@@ -37,10 +43,15 @@ async function answerTo({ args }: { args: string[] }) {
 
   if (action === 'propose' && values.length === 2) {
     return {
-      proposed: await proposeConfiguration({
+      waiting: await proposeConfiguration({
         name,
         text: first,
         before: second,
+        meta: {
+          actor: 'owner',
+          at: new Date().toISOString(),
+          id,
+        },
       }),
     }
   }
@@ -73,7 +84,10 @@ export async function deslopConfigurationCommand({
     message: {
       type: 'receipt',
       id,
-      ...await answerTo({ args }),
+      ...await answerTo({
+        id,
+        args,
+      }),
     },
   })
 }

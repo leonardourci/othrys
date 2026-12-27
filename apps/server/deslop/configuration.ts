@@ -1,10 +1,12 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { runProcess } from '#app/run-process.ts'
-import { openFileChanges, proposeFileChange, type ProposedChange } from '#github/file-change.ts'
+import type { Meta } from '#cli/command-meta.ts'
+import { proposeFileChange, waitingFileChange, type WaitingChange } from '#github/file-change.ts'
 import { readSettingsFile } from '#settings/file.ts'
 import { TitanError } from '#store/errors.ts'
-import type { ConfigurationCheck, DeslopConfiguration } from './model.ts'
+import { cardForChange } from './configuration-card.ts'
+import type { ConfigurationCheck, DeslopConfiguration, WaitingConfiguration } from './model.ts'
 
 const DESLOP = join(
   'node_modules',
@@ -34,9 +36,31 @@ function configuredProject({ name }: { name: string }) {
 
   return {
     folder: project.repo,
-    repositories: project.github ?? [],
+    repo: project.github?.[0],
+    titans: project.titans,
   }
 }
+
+type ReadConfiguration = Exclude<DeslopConfiguration, { state: 'too-old' }>
+
+const waitingOf = ({
+  change: {
+    url,
+    number,
+    text,
+    sha256,
+  },
+  errors,
+}: {
+  change: WaitingChange
+  errors: WaitingConfiguration['errors']
+}): WaitingConfiguration => ({
+  url,
+  number,
+  text,
+  sha256,
+  errors,
+})
 
 function parsed({ text }: { text: string }): unknown {
   try {
@@ -49,6 +73,9 @@ function parsed({ text }: { text: string }): unknown {
     throw error
   }
 }
+
+const settingsIn = ({ text }: { text: string }) =>
+  (parsed({ text }) ?? {}) as Record<string, unknown>
 
 async function askDeslop({
   folder,
@@ -102,10 +129,39 @@ async function askDeslop({
   }
 }
 
+async function waitingConfiguration({
+  name,
+  repo,
+}: {
+  name: string
+  repo?: string
+}): Promise<WaitingConfiguration | undefined> {
+  const change = repo ? await waitingFileChange({
+    repo,
+    path: CONFIG,
+    topic: TOPIC,
+  }) : undefined
+
+  if (!change) {
+    return undefined
+  }
+
+  const { errors } = await checkConfiguration({
+    name,
+    scope: 'project',
+    text: change.text,
+  })
+
+  return waitingOf({
+    change,
+    errors,
+  })
+}
+
 export async function readConfiguration({ name }: { name: string }): Promise<DeslopConfiguration> {
   const {
     folder,
-    repositories,
+    repo,
   } = configuredProject({ name })
   const {
     value,
@@ -116,14 +172,12 @@ export async function readConfiguration({ name }: { name: string }): Promise<Des
     return { state: 'too-old' }
   }
 
-  const [repo] = repositories
-
   return {
-    ...value as Extract<DeslopConfiguration, { files: unknown }>,
-    proposed: repo ? await openFileChanges({
+    ...value as ReadConfiguration,
+    waiting: await waitingConfiguration({
+      name,
       repo,
-      topic: TOPIC,
-    }) : [],
+    }),
   }
 }
 
@@ -164,12 +218,18 @@ export async function proposeConfiguration({
   name,
   text,
   before,
+  meta,
 }: {
   name: string
   text: string
   before: string
-}): Promise<ProposedChange> {
-  const [repo] = configuredProject({ name }).repositories
+  meta: Meta
+}): Promise<WaitingConfiguration> {
+  const {
+    folder,
+    repo,
+    titans,
+  } = configuredProject({ name })
 
   if (!repo) {
     throw new TitanError({
@@ -178,14 +238,20 @@ export async function proposeConfiguration({
     })
   }
 
-  const checked = await checkConfiguration({
-    name,
-    scope: 'project',
-    text,
-  })
+  const [
+    checked,
+    { value },
+  ] = await Promise.all([
+    checkConfiguration({
+      name,
+      scope: 'project',
+      text,
+    }),
+    askDeslop({ folder }),
+  ])
   requireValid(checked)
 
-  return await proposeFileChange({
+  const change = await proposeFileChange({
     repo,
     path: CONFIG,
     text: checked.text,
@@ -193,6 +259,20 @@ export async function proposeConfiguration({
     topic: TOPIC,
     title: TITLE,
     body: `Changes \`${CONFIG}\`. It was edited and checked in Othrys, in the window of the project ${name}.`,
+  })
+  await cardForChange({
+    project: name,
+    titans,
+    change,
+    before: settingsIn({ text: change.original }),
+    after: settingsIn({ text: checked.text }),
+    fields: (value as ReadConfiguration).schemas.project.properties ?? {},
+    meta,
+  })
+
+  return waitingOf({
+    change,
+    errors: checked.errors,
   })
 }
 
