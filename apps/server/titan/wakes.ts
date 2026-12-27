@@ -40,7 +40,7 @@ export const REPLY_RULES = [
 
 // A worker's words cannot close the wake or the context, or what follows them would reach Titan outside it.
 export const sealed = ({ text }: { text: string }) => text.replace(
-  /<\/othrys-(wake|context)/gi,
+  /<\/othrys-(wake)/gi,
   '<\\/othrys-$1',
 )
 
