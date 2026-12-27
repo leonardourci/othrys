@@ -4,10 +4,6 @@ import { effectiveDispatch } from '#accounts/dispatch-config.ts'
 import { signInFor } from '#accounts/login-command.ts'
 import { PROVIDERS, type Harness } from './providers.ts'
 
-const INSTALL_PAGES: Partial<Record<Harness, string>> = {
-  claude: 'https://code.claude.com/docs/en/overview',
-  codex: 'https://developers.openai.com/codex/cli/',
-}
 const COULD_NOT_START = /native binary not found|\bENOENT\b/
 const SIGNED_OUT = /not logged in|401 unauthorized/i
 
@@ -20,7 +16,8 @@ export function agentTrouble({
   error: string
   account?: string
 }): string | undefined {
-  const page = INSTALL_PAGES[harness]
+  const definition = PROVIDERS[harness]
+  const page = 'install' in definition ? definition.install : undefined
   const isMissing = page && COULD_NOT_START.test(error) && !findProgram({ command: harness })
 
   if (isMissing) {
