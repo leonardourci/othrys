@@ -8,6 +8,7 @@ import { commandSessions } from '#agents/agent-command.ts'
 import { claudeProvider } from '#agents/claude.ts'
 import { codexProvider } from '#agents/codex.ts'
 import { piProvider } from '#agents/pi.ts'
+import type { RunnerStatus } from '#runner/connection.ts'
 import { PROTOCOL } from '#runner/frames.ts'
 import { openLink } from '#runner/link.ts'
 import { serveRunner } from '#runner/server.ts'
@@ -62,15 +63,12 @@ beforeAll(async () => {
   })
 })
 
-const runnerPid = () => (JSON.parse(readFileSync(
-  join(
-    othrysHome(),
-    'runner',
-    'server',
-    'running.json',
-  ),
-  'utf8',
-)) as { pid: number }).pid
+const runnerPid = async () => {
+  const health = await fetch(`http://127.0.0.1:${othrys.port()}/health`)
+  const { runners } = await health.json() as { runners: RunnerStatus[] }
+
+  return runners[0]!.pid
+}
 
 const heard = () => existsSync(heardPath()) ? readFileSync(
   heardPath(),
@@ -118,7 +116,7 @@ test(
       titan,
       text: 'Work until Othrys stops',
     })
-    const runner = runnerPid()
+    const runner = await runnerPid()
     expect(agent.parent).toBe(runner)
     expect(runner).not.toBe(process.pid)
 
@@ -137,7 +135,7 @@ test(
       titan,
       text: 'Work until the runner dies',
     })
-    const runner = runnerPid()
+    const runner = await runnerPid()
     process.kill(
       runner,
       'SIGKILL',
@@ -148,13 +146,13 @@ test(
       titan,
       text: 'Go on in a new runner',
     })
-    expect(next.parent).toBe(runnerPid())
+    expect(next.parent).toBe(await runnerPid())
     expect(next.parent).not.toBe(runner)
   },
 )
 
 test(
-  'the runner answers the first connection with the home\'s token and closes every other one',
+  'only the home\'s token opens the runner, and a newer Othrys replaces the one before',
   async () => {
     const runner = await serveRunner({
       providers: {
@@ -170,15 +168,19 @@ test(
       left: () => {},
     })
 
-    const answerTo = async ({ token }: { token: string }) => {
+    const connectWith = ({ token }: { token: string }) => {
       const answer = Promise.withResolvers<unknown>()
+      const closed = Promise.withResolvers<void>()
       const link = openLink({
         socket: connect({
           host: '127.0.0.1',
           port: runner.port,
         }),
         onFrame: ({ frame }) => answer.resolve(frame.type),
-        onClose: () => answer.resolve('closed'),
+        onClose: () => {
+          answer.resolve('closed')
+          closed.resolve()
+        },
       })
       onTestFinished(() => link.close())
       link.send({
@@ -189,11 +191,17 @@ test(
         },
       })
 
-      return await answer.promise
+      return {
+        answer: answer.promise,
+        closed: closed.promise,
+      }
     }
 
-    expect(await answerTo({ token: 'another-token1' })).toBe('closed')
-    expect(await answerTo({ token: 'the-home-token' })).toBe('welcome')
-    expect(await answerTo({ token: 'the-home-token' })).toBe('closed')
+    expect(await connectWith({ token: 'another-token1' }).answer).toBe('closed')
+    const first = connectWith({ token: 'the-home-token' })
+    expect(await first.answer).toBe('welcome')
+    expect(await connectWith({ token: 'another-token1' }).answer).toBe('closed')
+    expect(await connectWith({ token: 'the-home-token' }).answer).toBe('welcome')
+    await first.closed
   },
 )

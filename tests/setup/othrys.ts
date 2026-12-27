@@ -403,12 +403,15 @@ export async function startOthrys({
     queueDelay: resumedQueueDelay = queueDelay,
     followDelay = 100,
     calmAfterStartMs = 0,
+    runnerVersion,
   }: {
     queueDelay?: number
     followDelay?: number
     calmAfterStartMs?: number
+    runnerVersion?: string
   } = {}) => {
     server = await startServer({
+      runnerVersion,
       voice,
       port,
       query: claude.query,
@@ -511,12 +514,15 @@ export async function startOthrys({
       queueDelay,
       followDelay,
       calmAfterStartMs,
+      runnerVersion,
       restored,
     }: {
       whileStopped?(): void | Promise<void>
       queueDelay?: number
       followDelay?: number
       calmAfterStartMs?: number
+      // Starts Othrys as another version for its runner.
+      runnerVersion?: string
       restored?: { id: string }
     } = {}) => {
       await close({ restarting: true })
@@ -527,6 +533,7 @@ export async function startOthrys({
         queueDelay,
         followDelay,
         calmAfterStartMs,
+        runnerVersion,
       })
 
       if (restored) {
