@@ -928,6 +928,10 @@ export function createHost({
     controller,
     children,
     streamed,
+    titanSessionChanged: () => background({
+      name: 'automatic inscribe session change',
+      run: automaticInscribe.reconcile,
+    }),
     beginTools: ({ task }) => {
       const revision = loadTitan({ titanId }).state.cards[task]?.toolsRevision
 
