@@ -1143,6 +1143,11 @@
                 "rechecks"
               ]
             }
+          },
+          "deslop": {
+            "type": "boolean",
+            "description": "Reviews with deslop for this Titan’s tasks, in projects that use it. Off, workers are told not to run it, and cards and merges say nothing about it. A task’s own choice wins.",
+            "default": true
           }
         }
       }
@@ -1468,6 +1473,11 @@
             "requires": [
               "repo"
             ]
+          },
+          "deslop": {
+            "type": "boolean",
+            "description": "Reviews with deslop, when the repository uses it. Off, workers are told not to run it, and cards and merges say nothing about it. A task’s own choice wins. GitHub may still ask for the deslop check before a merge.",
+            "default": true
           },
           "startCommand": {
             "type": "object",

@@ -598,6 +598,10 @@ const RAW_TITAN_SCHEMA = {
     default: DEFAULT_SETTINGS.reviewMinutes,
     affects: ['periodic review of this Titan’s tasks'],
   },
+  deslop: bool({
+    description: 'Reviews with deslop for this Titan’s tasks, in projects that use it. Off, workers are told not to run it, and cards and merges say nothing about it. A task’s own choice wins.',
+    default: true,
+  }),
 } satisfies Record<string, DescribedSetting>
 
 export const TITAN_SCHEMA = noted({ schema: RAW_TITAN_SCHEMA })
@@ -663,6 +667,10 @@ const PROJECT_SCHEMA: Record<string, SettingSchema> = {
     }),
     requires: ['repo'],
   },
+  deslop: bool({
+    description: 'Reviews with deslop, when the repository uses it. Off, workers are told not to run it, and cards and merges say nothing about it. A task’s own choice wins. GitHub may still ask for the deslop check before a merge.',
+    default: true,
+  }),
   startCommand: {
     type: 'object',
     description: 'A named command that starts this project’s workers.',
