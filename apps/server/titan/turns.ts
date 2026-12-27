@@ -357,6 +357,7 @@ export function createTitanTurns({
   }
 
   let stopGeneration = 0
+  let opening: AbortController | undefined
 
   // A turn that a Stop overtook never reaches the agent, so the owner's messages it carried read as stopped.
   const stoppedBefore = ({
@@ -910,6 +911,8 @@ export function createTitanTurns({
         }
 
         if (!agent || !live.has(sessionId({ agent }))) {
+          const attempt = new AbortController()
+          opening = attempt
           prepared = await providerOf({
             provider,
             taskId: TITAN_CARD,
@@ -934,9 +937,13 @@ export function createTitanTurns({
               },
               env: environment({ titan: true }),
             }) : environment({ titan: true }),
-            signal: controller.signal,
+            signal: AbortSignal.any([
+              controller.signal,
+              attempt.signal,
+            ]),
             spawned: children.spawned,
           })
+          opening = undefined
         }
 
         if (generation !== stopGeneration) {
@@ -1299,6 +1306,13 @@ export function createTitanTurns({
           task: TITAN_CARD,
         })
 
+        if (generation !== stopGeneration) {
+          return stoppedBefore({
+            id,
+            carried,
+          })
+        }
+
         return await startFailed({
           error,
           previous,
@@ -1555,6 +1569,8 @@ export function createTitanTurns({
   return {
     cancel: () => {
       stopGeneration += 1
+      opening?.abort()
+      opening = undefined
     },
     digest,
     titanSession,
