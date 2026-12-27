@@ -857,7 +857,15 @@ export function fakePi() {
     compactions,
     spawnPi,
     release({ session }: { session: string }) {
-      releases.get(session)?.()
+      const release = releases.get(session)
+
+      if (!release) {
+        return false
+      }
+
+      release()
+
+      return true
     },
   }
 }
