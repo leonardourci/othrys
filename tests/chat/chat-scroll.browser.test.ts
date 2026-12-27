@@ -1058,7 +1058,8 @@ test.each([
           )
 
           const sample = () => {
-            const box = document.querySelector('[aria-label="Reply to Titan"]')?.getBoundingClientRect()
+            const box = document.querySelector('[data-titan-workspace][data-active=true] [aria-label="Reply to Titan"]')
+              ?.getBoundingClientRect()
 
             if (box?.width) {
               boxes.add(JSON.stringify(box))
