@@ -486,7 +486,7 @@ export function createHostRecovery({
       cards,
     } = loadTitan({ titanId }).state
     const compacting = activeCompaction({ card: cards[TITAN_CARD] })
-    // An automatic compaction that never reached the runner's agent is cut too; nothing else would end it.
+    // KEEP: An automatic compaction that never reached the runner's agent is cut too; nothing else would end it.
     const compactionCut = ({ operation }: { operation: Compaction }) => !live.has(operation.session)
       || (automaticCompactionPass({ id: operation.id }) !== undefined
         && takenOver.neverStarted({ session: operation.session }))

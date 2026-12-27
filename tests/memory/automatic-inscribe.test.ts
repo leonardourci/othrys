@@ -312,43 +312,99 @@ test(
   },
 )
 
+const restartWithFilling = async ({
+  titan,
+  id,
+  phase,
+}: {
+  titan: Titan
+  id: string
+  phase: 'inscribe' | 'compact'
+}) => {
+  const path = join(
+    titanDir({ titanId: titan.id }),
+    'automatic-inscribe.json',
+  )
+  await until({
+    what: 'the checkpoint of the native session',
+    check: () => existsSync(path),
+  })
+  await othrys.restart({
+    restored: titan,
+    whileStopped: () => {
+      const checkpoint = JSON.parse(readFileSync(
+        path,
+        'utf8',
+      ))
+      writeFileSync(
+        path,
+        JSON.stringify({
+          ...checkpoint,
+          armed: false,
+          filling: {
+            id,
+            phase,
+            ask: `${id}:ask`,
+            compact: `${id}:compact`,
+          },
+        }),
+      )
+    },
+  })
+}
+
+test(
+  'a compaction request already delivered twice without starting is still requested after a restart',
+  async () => {
+    const titan = await othrys.titan()
+    const id = 'inscribe:auto:delivered-twice'
+
+    for (const key of [
+      `${id}:compact`,
+      `${id}:compact:compact`,
+    ]) {
+      await titan.owner({
+        args: [
+          'send',
+          '--text',
+          `A message that uses the delivery of ${key}`,
+          '--idempotency-key',
+          key,
+        ],
+      })
+      await until({
+        what: 'the message to be delivered',
+        check: () => stateOf({ titan }).titanMessages?.find(message => message.id === key)?.received,
+      })
+      await idle({ titan })
+    }
+
+    compactNext({ titan })
+    await restartWithFilling({
+      titan,
+      id,
+      phase: 'compact',
+    })
+    await until({
+      what: 'the compaction to finish',
+      check: () => compactions({ titan }).some(operation => operation.state === 'done'),
+    })
+    expect(compactions({ titan })).toHaveLength(1)
+  },
+)
+
 test(
   'a stop between saving the checkpoint and recording its pass still compacts after the restart',
   async () => {
     const titan = await othrys.titan()
     await titan.chat({ text: 'Before the stop' })
     await idle({ titan })
-    const path = join(
-      titanDir({ titanId: titan.id }),
-      'automatic-inscribe.json',
-    )
-    await until({
-      what: 'the checkpoint of the native session',
-      check: () => existsSync(path),
-    })
     const id = 'inscribe:auto:unrecorded'
     compactNext({ titan })
-    await othrys.restart({
-      restored: titan,
-      whileStopped: () => {
-        const checkpoint = JSON.parse(readFileSync(
-          path,
-          'utf8',
-        ))
-        writeFileSync(
-          path,
-          JSON.stringify({
-            ...checkpoint,
-            armed: false,
-            filling: {
-              id,
-              phase: 'inscribe',
-              ask: `${id}:ask`,
-              compact: `${id}:compact`,
-            },
-          }),
-        )
-      },
+    await restartWithFilling({
+      titan,
+      id,
+      phase: 'inscribe',
     })
     await done({ titan })
     expect(passes({ titan })).toMatchObject([

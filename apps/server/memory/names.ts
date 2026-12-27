@@ -8,6 +8,6 @@ export const automaticInscribeInput = ({ id }: { id: string }) =>
 
 const AUTOMATIC_COMPACTION = new RegExp(`^manual:(${AUTOMATIC_INSCRIBE_PREFIX}.+):compact(?::\\d+)?$`)
 
-// The pass a compaction operation belongs to. A compaction that a restart cut is requested again under a numbered ID.
+// KEEP: A compaction that has to be requested again gets a numbered ID, which still names its pass.
 export const automaticCompactionPass = ({ id }: { id: string }): string | undefined =>
   AUTOMATIC_COMPACTION.exec(id)?.[1]

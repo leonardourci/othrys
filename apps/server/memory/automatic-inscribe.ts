@@ -280,23 +280,32 @@ export function createAutomaticInscribe({
     }
   }
 
-  const requestCompact = async ({ filling }: { filling: Filling }) => {
-    const state = loadTitan({ titanId }).state
-    const delivered = titanDeliveryId({ message: { id: filling.compact } }) in state.eventIds
-    await titan({
-      id: filling.compact,
-      actor: 'othrys',
-      text: COMPACT_COMMAND,
-      release: delivered,
-    })
-  }
-
-  // An ended operation never reopens, so the next request needs an ID of its own.
+  // KEEP: An ended operation never reopens and a delivery ID is used once, so the next request needs an ID of its own.
   const renewCompact = ({ filling }: { filling: Filling }) => {
     const attempt = (filling.compactAttempt ?? 1) + 1
     filling.compactAttempt = attempt
     filling.compact = `${filling.id}:compact:${attempt}`
     save()
+  }
+
+  const requestCompact = async ({ filling }: { filling: Filling }) => {
+    const { eventIds } = loadTitan({ titanId }).state
+
+    const delivered = ({ release }: { release: boolean }) => titanDeliveryId({
+      message: { id: filling.compact },
+      release,
+    }) in eventIds
+
+    if (delivered({ release: true })) {
+      renewCompact({ filling })
+    }
+
+    await titan({
+      id: filling.compact,
+      actor: 'othrys',
+      text: COMPACT_COMMAND,
+      release: delivered({ release: false }),
+    })
   }
 
   const completeFilling = ({
