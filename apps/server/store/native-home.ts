@@ -94,6 +94,8 @@ type NativeView = NonNullable<ReturnType<NativeFiles['read']>>
 
 const homes = new Map<string, NativeHome>()
 const keptClosed = new Set<string>()
+// KEEP: What still runs after a stop reads the last state here; without it every read rebuilds the Titan from all its logs.
+const closedHomes = new Map<string, NativeHome>()
 
 function errorCard({
   id,
@@ -1153,6 +1155,10 @@ export class NativeHome {
         fn: () => this.files.close(),
       }).finally(() => {
         homes.delete(this.path)
+        closedHomes.set(
+          this.path,
+          this,
+        )
         clearPauseFiles()
       })
     }
@@ -1161,8 +1167,16 @@ export class NativeHome {
   }
 }
 
-export const closeNativeHomes = (): Promise<void[]> =>
-  Promise.all([...homes.values()].map(home => home.close()))
+export async function closeNativeHomes(): Promise<void> {
+  await Promise.all([...homes.values()].map(home => home.close()))
+  closedHomes.clear()
+}
+
+export function closedRecord({ titan }: { titan: string }): NativeHeld | undefined {
+  const path = canonical({ path: resolve(othrysHome()) })
+
+  return path ? closedHomes.get(path)?.records.get(titan) : undefined
+}
 
 export function keepNativeHomeClosed(): void {
   const home = openedNativeHome()
@@ -1207,6 +1221,7 @@ export function nativeHome(): NativeHome {
     path,
     home,
   )
+  closedHomes.delete(path)
   home.restoreMoves()
 
   for (const titan of home.files.titans()) {
@@ -1284,6 +1299,7 @@ export async function openNativeHome({
       home,
     )
     keptClosed.delete(path)
+    closedHomes.delete(path)
 
     return home
   } catch (error) {
