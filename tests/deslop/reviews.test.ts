@@ -368,11 +368,11 @@ test(
     }
 
     const reviewsOf = ({ task }: { task: string }) =>
-      othrys.home().scopes[titan.id]?.state.cards[task]?.reviews
+      othrys.home().scopes[titan.id]?.state.cards[task]?.reviews ?? []
 
     await until({
       what: 'the started card to say that its pull request has no review',
-      check: () => reviewsOf({ task: started.id })?.length,
+      check: () => reviewsOf({ task: started.id }).length > 0,
     })
     expect(reviewsOf({ task: started.id })).toEqual([
       {
@@ -380,7 +380,7 @@ test(
         state: 'none',
       },
     ])
-    expect(reviewsOf({ task: waiting.id }) ?? []).toEqual([])
+    expect(reviewsOf({ task: waiting.id })).toEqual([])
   },
 )
 
