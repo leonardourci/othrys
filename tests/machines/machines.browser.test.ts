@@ -805,7 +805,9 @@ test.each([
       'OTHRYS_PROOF_SCHEME',
       scheme,
     )
-    onTestFinished(() => vi.unstubAllEnvs())
+    onTestFinished(() => {
+      vi.unstubAllEnvs()
+    })
     const here = await fakeVitals({ history: 'filled' })
     const release = here.holdHistory({
       longerThanMs: 60 * MINUTE_MS,
