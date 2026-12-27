@@ -2,6 +2,8 @@ import { EventEmitter } from 'node:events'
 import { randomUUID } from 'node:crypto'
 import type { AgentProcess, HostedSession, NativeWork, ProcessEnd, Provider, TurnOutcome } from '#agents/provider.ts'
 import type { ProviderId } from '#agents/providers.ts'
+import { killLeaderOnly } from '#agents/stop-child.ts'
+import { log } from '#diagnostics/diagnostics.ts'
 import type { MainAnswers } from '#workers/session-seam.ts'
 import { eventStream } from './event-stream.ts'
 import { errorOf, frameError, type FromRunner, type OpenedSession, type ToRunner } from './frames.ts'
@@ -56,9 +58,16 @@ export function runnerClient({ send }: { send({ frame }: { frame: ToRunner }): v
   const processes = new Map<string, RunnerProcess>()
   const sessions = new Map<string, {
     receive({ frame }: { frame: SessionFrame }): void
+    lost({ error }: { error: Error }): void
   }>()
 
+  let stopped: Error | undefined
+
   const call = async <Value>({ frame }: { frame: Call }): Promise<Value> => {
+    if (stopped) {
+      throw stopped
+    }
+
     const answer = Promise.withResolvers<unknown>()
     calls.set(
       frame.call,
@@ -118,6 +127,7 @@ export function runnerClient({ send }: { send({ frame }: { frame: ToRunner }): v
     let work = IDLE
     let outcome: TurnOutcome | undefined
     let processEnd: Promise<ProcessEnd> | undefined
+    let latestProcess: RunnerProcess | undefined
     let running = false
     const inputs = sessionInputs({
       main,
@@ -171,6 +181,12 @@ export function runnerClient({ send }: { send({ frame }: { frame: ToRunner }): v
       events.push({ event })
     }
 
+    const ended = ({ error }: { error?: Error }) => {
+      sessions.delete(session)
+      inputs.end()
+      events.end({ error })
+    }
+
     const receive = ({ frame }: { frame: SessionFrame }) => {
       switch (frame.type) {
         case 'next':
@@ -187,6 +203,7 @@ export function runnerClient({ send }: { send({ frame }: { frame: ToRunner }): v
           break
         case 'spawned': {
           const child = new RunnerProcess({ pid: frame.pid })
+          latestProcess = child
           processes.set(
             frame.process,
             child,
@@ -198,15 +215,19 @@ export function runnerClient({ send }: { send({ frame }: { frame: ToRunner }): v
           processEnd = processes.get(frame.process)?.ended.promise
           break
         case 'ended':
-          sessions.delete(session)
-          inputs.end()
-          events.end({ error: frame.error && errorOf({ error: frame.error }) })
+          ended({ error: frame.error && errorOf({ error: frame.error }) })
       }
     }
 
     sessions.set(
       session,
-      { receive },
+      {
+        receive,
+        lost: ({ error }) => {
+          processEnd = latestProcess?.ended.promise
+          ended({ error })
+        },
+      },
     )
 
     const close = () => {
@@ -355,8 +376,46 @@ export function runnerClient({ send }: { send({ frame }: { frame: ToRunner }): v
     }
   }
 
+  const lost = () => {
+    const error = new Error('The runner stopped')
+    stopped = error
+
+    for (const answer of calls.values()) {
+      answer.reject(error)
+    }
+
+    calls.clear()
+
+    for (const child of processes.values()) {
+      if (child.pid !== undefined) {
+        try {
+          killLeaderOnly({ pid: child.pid })
+        } catch (killError) {
+          log({
+            level: 'warn',
+            operation: 'runner.agent.kill',
+            name: String(child.pid),
+            error: killError,
+          })
+        }
+      }
+
+      child.exit({
+        code: null,
+        signal: 'SIGKILL',
+      })
+    }
+
+    processes.clear()
+
+    for (const session of [...sessions.values()]) {
+      session.lost({ error })
+    }
+  }
+
   return {
     open,
     receive,
+    lost,
   }
 }

@@ -408,6 +408,10 @@ const RAW_GLOBAL_SCHEMA = {
     maximum: 65535,
     default: DEFAULT_SETTINGS.runnerPort,
   }),
+  agentsInRunner: bool({
+    description: 'Run Titan\'s agent in the runner, a process of its own that Othrys starts and stops. Workers and the routine helper still run in the server. Read at start.',
+    default: DEFAULT_SETTINGS.agentsInRunner,
+  }),
   androidRefreshOnUpgrade: bool({
     description: 'After a source upgrade, build and retain the signed Android APK on this computer for in-app updates. Requires JDK 21, Android SDK and the original signing key. Independent of Mac desktopUpdates.',
     default: DEFAULT_SETTINGS.androidRefreshOnUpgrade,

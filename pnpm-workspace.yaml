@@ -6,6 +6,6 @@ minimumReleaseAgeExclude:
   - '@capacitor/cli@8.3.8'
   - '@capacitor/core@8.3.8'
 
-supportedArchitectures:
-  os: [current]
-  cpu: [current, arm64, x64]
+# Othrys starts the Claude Code the person installed, never the copy the SDK brings.
+ignoredOptionalDependencies:
+  - '@anthropic-ai/claude-agent-sdk-*'

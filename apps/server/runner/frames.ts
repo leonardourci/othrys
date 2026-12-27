@@ -1,6 +1,27 @@
 import type { ProviderId } from '#agents/providers.ts'
+import type { HandedOverLine } from '#diagnostics/diagnostics.ts'
 import type { HostedEvent, HostedInput, HostedSession, NativeWork, ProcessEnd, Provider } from '#agents/provider.ts'
 import type { SessionRequest } from '#workers/session-seam.ts'
+
+// KEEP: Both sides name it in their first frame; a frame that means something else takes a new number.
+export const PROTOCOL = 1
+
+export type Hello = {
+  type: 'hello'
+  protocol: number
+  token: string
+}
+
+export type Greeting = {
+  type: 'welcome'
+  protocol: number
+  version: string
+}
+
+export type LogFrame = {
+  type: 'log'
+  line: HandedOverLine
+}
 
 type SessionOptions = Omit<Parameters<Provider['open']>[0], 'main' | 'signal' | 'spawned'>
 
@@ -79,10 +100,12 @@ export type FromRunner = {
   type: 'process-ending'
   session: string
   process: string
-} | ({
+} | {
   type: 'process-exited'
   process: string
-} & ProcessEnd)
+  code: ProcessEnd['code']
+  signal: ProcessEnd['signal']
+}
 
 export function frameError({ error }: { error: unknown }): FrameError {
   const message = error instanceof Error ? error.message : String(error)
