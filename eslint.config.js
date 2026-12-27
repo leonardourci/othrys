@@ -64,6 +64,12 @@ const RAW_GH_RESTRICTIONS = [
   },
 ]
 
+const FLUSH = 'apps/server/store/flush.ts'
+const RAW_FLUSH_RESTRICTION = {
+  selector: 'ImportSpecifier[imported.name=/^(?:fsyncSync|fdatasyncSync)$/]',
+  message: `Confirm a write through flushFile in ${FLUSH}, so a stop can say how long it waited for the disk.`,
+}
+
 const HOT_PATH_MESSAGE = 'Keep whole-state work off the message, live-chat and connection paths: read what this one message needs.'
 const HOT_PATH_RESTRICTIONS = [
   {
@@ -583,6 +589,17 @@ export default tseslint.config(
         'error',
         ...IMPORT_RESTRICTIONS,
         ...RAW_GH_RESTRICTIONS,
+        RAW_FLUSH_RESTRICTION,
+      ],
+    },
+  },
+  {
+    files: [FLUSH],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...IMPORT_RESTRICTIONS,
+        ...RAW_GH_RESTRICTIONS,
       ],
     },
   },
@@ -594,6 +611,7 @@ export default tseslint.config(
         ...IMPORT_RESTRICTIONS,
         ...HOT_PATH_RESTRICTIONS,
         ...RAW_GH_RESTRICTIONS,
+        RAW_FLUSH_RESTRICTION,
       ],
     },
   },
