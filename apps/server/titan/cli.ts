@@ -2,6 +2,7 @@ import { POLIS_NAME, ownerPolis } from '#memory/owner-polis.ts'
 import { projectsFor } from '#projects/read.ts'
 import { inform } from '#cli/command-notices.ts'
 import { removeTitanCommand } from './remove.ts'
+import { titanAgentAction } from './agent-cli.ts'
 import { projectRows } from '#projects/read.ts'
 import { MESSAGE_LOOKUP_OPTIONS, messageLookup } from '#chat/message-lookup-cli.ts'
 import { titanChat } from '#chat/log-cli.ts'
@@ -478,6 +479,10 @@ async function titanCommand({ args }: { args: string[] }): Promise<Output> {
     return removeTitanCommand({ args })
   }
 
+  if (args[0] === 'agent') {
+    return titanAgentAction({ args })
+  }
+
   if (args[0] === 'processed') {
     return await titanProcessed({ args: args.slice(1) })
   }
@@ -638,7 +643,7 @@ async function titanCommand({ args }: { args: string[] }): Promise<Output> {
 
   if (positionals[0] !== 'send') {
     throw new TitanError({
-      message: 'Use titan send --text <message>, titan send --task <id> [--action send|worker], titan queue, titan stop, titan upgrade, titan usage, titan messages or titan message',
+      message: 'Use titan send --text <message>, titan send --task <id> [--action send|worker], titan agent, titan queue, titan stop, titan upgrade, titan usage, titan messages or titan message',
       code: 'VALIDATION_ERROR',
     })
   }
