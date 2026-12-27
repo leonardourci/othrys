@@ -38,8 +38,7 @@ export const REPLY_RULES = [
   'Respond to worker messages already settled by standing preferences. On the second or plainly recurring snag, add it to the project’s memory file and tell the owner in one sentence.',
 ].join('\n')
 
-// A worker's words cannot close the wake or the context, or what follows them would reach Titan outside it.
-export const sealed = ({ text }: { text: string }) => text.replace(
+export const withoutClosingTags = ({ text }: { text: string }) => text.replace(
   /<\/othrys-(wake|context)/gi,
   '<\\/othrys-$1',
 )
@@ -51,7 +50,7 @@ export function ownerWaitingText({ state }: { state: TitanState }): string {
   return waiting.length ? `Waiting on the owner (${waiting.length}):\n${waiting.slice(
     0,
     20,
-  ).map(card => `- ${card.id}: ${sealed({
+  ).map(card => `- ${card.id}: ${withoutClosingTags({
     text: (card.needsYou?.text ?? card.workerLog?.latest?.text ?? '').slice(
       0,
       180,
@@ -113,7 +112,7 @@ export function recapText({
       title: card.title,
     })}` : ''
 
-    return `- ${message.at}${task}:\n${sealed({ text: message.text })}`
+    return `- ${message.at}${task}:\n${withoutClosingTags({ text: message.text })}`
   })
 
   const reports = sent.filter(message => reportActor({ actor: message.actor })).length
@@ -319,7 +318,7 @@ export function findTitanTurnToResume({
   const interruptedWork = unfinishedWork.join(' and ') || 'a turn'
   const ownerReads = [
     ...toRead.map(id => `Read owner message ${JSON.stringify(id)} in titan.log in full.`),
-    ...toHandOver.map(message => `Owner message:\n${sealed({ text: titanDelivery({ message }) })}`),
+    ...toHandOver.map(message => `Owner message:\n${withoutClosingTags({ text: titanDelivery({ message }) })}`),
   ]
 
   const {
@@ -348,7 +347,7 @@ export function currentWakeText({
   notes?: ContextNote[]
 }): string {
   const items = notes ?? []
-  const details = items.map(note => `record ${JSON.stringify(note.id)}: ${sealed({text:note.text})}`)
+  const details = items.map(note => `record ${JSON.stringify(note.id)}: ${withoutClosingTags({text:note.text})}`)
   const clocks = [...new Set(items.flatMap(note => note.task ?? []))].map(task =>
     `${task}: ${waitClockText({
       line:state.cards[task]?.workerLog?.latest,
