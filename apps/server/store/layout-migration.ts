@@ -10,7 +10,7 @@ import { withoutTornLine } from './log.ts'
 import { COMPONENT, legacyIdeasDir, projectTasksDir, requireLayoutDirectories } from './task-index.ts'
 import { privateDir, replaceFile, syncDirectory } from './storage.ts'
 
-const NEW_LAYOUT_FORMAT = 2
+export const NEW_LAYOUT_FORMAT = 2
 const SAVE_EVERY = 25
 const COPY_PLACE = /^(?:projects\/[^/]+\/tasks\/[^/]+|titans\/[^/]+\/ideas\/[^/]+|(?:projects|titans)\/[^/]+\/memory\.md)$/
 const DERIVED_FILES = new Set([
@@ -19,7 +19,7 @@ const DERIVED_FILES = new Set([
   'runtime.json',
 ])
 
-function homeVersion({ home }: { home: string }): number | undefined {
+export function homeVersion({ home }: { home: string }): number | undefined {
   const marker = join(
     home,
     'home-format.json',
@@ -414,7 +414,7 @@ function checkedManifest({ home }: { home: string }): Manifest {
   return manifest
 }
 
-function syncTree({ dir }: { dir: string }): void {
+export function syncTree({ dir }: { dir: string }): void {
   for (const entry of readdirSync(
     dir,
     { withFileTypes: true },

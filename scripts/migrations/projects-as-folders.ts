@@ -1,5 +1,6 @@
 import { claimServer } from '#app/server-state.ts'
 import { othrysHome } from '#store/paths.ts'
+import { backUpOldFormat } from '#store/format-backup.ts'
 import { copyIntoNewLayout, removeOldLayout, switchHomeFormat, verifyNewLayout } from '#store/layout-migration.ts'
 
 const home = othrysHome()
@@ -9,6 +10,7 @@ try {
   if (process.argv[2] === 'cleanup') {
     console.log(`removed the old folders of ${removeOldLayout({ home })} tasks`)
   } else {
+    backUpOldFormat({ home })
     const manifest = copyIntoNewLayout({ home })
     const problems = verifyNewLayout({ home })
 
