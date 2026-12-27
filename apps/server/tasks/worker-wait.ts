@@ -42,7 +42,11 @@ export function waitingOnOwner({
   card: Pick<Card, 'needsYou' | 'workerLog'>
   line?: WorkerLine
 }): boolean {
-  return card.needsYou?.audience === 'owner' || line?.code === 'needs-you'
+  const timedWorkerWait = line?.code === 'waiting' && waitingUntil({ line }) !== undefined
+
+  return card.needsYou?.audience === 'owner'
+    || card.needsYou?.audience === 'titan' && !timedWorkerWait
+    || line?.code === 'needs-you'
     || line?.code === 'waiting' && line.text.startsWith('owner:')
 }
 
