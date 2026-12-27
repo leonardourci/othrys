@@ -226,8 +226,8 @@ test(
     await titan.owner({
       args: [
         'setup',
-        '--titan',
-        titan.id,
+        '--reason',
+        'Connect regression',
         'agent',
         'opencode',
         'connect',
