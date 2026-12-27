@@ -1030,7 +1030,7 @@ test.each([
         ],
       })
       expect(refused.status).toBe(2)
-      expect(parsed(refused).code).toBe('NO_ACCOUNTS')
+      expect(JSON.parse(refused.stderr).code).toBe('NO_ACCOUNTS')
       expect(worker.closed).toBe(false)
     }
 
