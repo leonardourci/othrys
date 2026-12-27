@@ -3,8 +3,8 @@ import {
   closeSync, existsSync, openSync, readFileSync, readdirSync,
   renameSync, rmSync, writeFileSync,
 } from 'node:fs'
-import { flushFile } from '#store/flush.ts'
 import { join } from 'node:path'
+import { flushFile } from '#store/flush.ts'
 import { titanDir } from '#store/home-migration.ts'
 import { withWriter } from '#store/writer.ts'
 import { privateDir } from '#store/storage.ts'
