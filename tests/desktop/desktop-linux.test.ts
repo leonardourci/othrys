@@ -323,7 +323,7 @@ test(
 )
 
 test(
-  'a Debian installation stays at its package-owned path even when an AppImage runtime already exists',
+  'a Debian installation stays at its package-owned path',
   async () => {
     const bundle = join(
       homedir(),
