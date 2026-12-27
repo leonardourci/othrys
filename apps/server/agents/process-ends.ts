@@ -1,7 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises'
 
-// An agent asked to stop is killed long before this.
-const LONGEST_END_MS = 30_000
+const GIVE_UP_WAITING_MS = 30_000
 
 const ends = new Map<string, Promise<void>>()
 
@@ -27,7 +26,7 @@ export async function earlierProcessEnded({ session }: { session: string }): Pro
   await Promise.race([
     ends.get(session),
     delay(
-      LONGEST_END_MS,
+      GIVE_UP_WAITING_MS,
       undefined,
       { ref: false },
     ),

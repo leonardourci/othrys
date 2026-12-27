@@ -58,7 +58,6 @@ export function runnerClient({
   released = () => {},
 }: {
   send({ frame }: { frame: ToRunner }): void
-  // A session or an agent's process ended.
   released?(): void
 }) {
   let left = false

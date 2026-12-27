@@ -954,7 +954,6 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
     }
   }
 
-  // As the real Codex, a conversation belongs to one process until that process ended, which takes it a moment.
   const writers = new Map<string, object>()
 
   const spawnCodex: SpawnCodex = ({

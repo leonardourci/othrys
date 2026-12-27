@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// KEEP: As the real Codex, it takes a moment to end and refuses a conversation another process still has open.
 // KEEP: A message with [hold:<name>] keeps its turn open until the test writes the file <home>/<name>; the tests rely on it.
 import { randomUUID } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
