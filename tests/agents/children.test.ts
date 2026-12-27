@@ -55,6 +55,26 @@ async function processWithHeldExit() {
   }
 }
 
+function titanFolder({ titanId }: { titanId: string }) {
+  const folder = join(
+    othrysHome(),
+    'titans',
+    titanId,
+  )
+  mkdirSync(
+    folder,
+    { recursive: true },
+  )
+
+  return {
+    folder,
+    path: join(
+      folder,
+      'children.json',
+    ),
+  }
+}
+
 test.each([
   { closed: false },
   { closed: true },
@@ -62,19 +82,10 @@ test.each([
   'an exit after tracker close=$closed keeps the correct process record',
   async ({ closed }) => {
     const titanId = closed ? 'closed-tracker' : 'open-tracker'
-    const folder = join(
-      othrysHome(),
-      'titans',
-      titanId,
-    )
-    mkdirSync(
+    const {
       folder,
-      { recursive: true },
-    )
-    const path = join(
-      folder,
-      'children.json',
-    )
+      path,
+    } = titanFolder({ titanId })
     const tracker = trackChildren({ titanId })
     const agent = await processWithHeldExit()
     await tracker.spawned({ child: agent.reported })
@@ -111,19 +122,7 @@ test(
   'an explicit stop still forgets the process after the tracker closes while its home remains open',
   async () => {
     const titanId = 'closed-stop'
-    const folder = join(
-      othrysHome(),
-      'titans',
-      titanId,
-    )
-    mkdirSync(
-      folder,
-      { recursive: true },
-    )
-    const path = join(
-      folder,
-      'children.json',
-    )
+    const { path } = titanFolder({ titanId })
     const tracker = trackChildren({ titanId })
     const agent = await processWithHeldExit()
     await tracker.spawned({ child: agent.reported })
@@ -142,15 +141,7 @@ test(
   'a process registration pending at close cannot write after the home is removed',
   async () => {
     const titanId = 'pending-registration'
-    const folder = join(
-      othrysHome(),
-      'titans',
-      titanId,
-    )
-    mkdirSync(
-      folder,
-      { recursive: true },
-    )
+    const { folder } = titanFolder({ titanId })
     const tracker = trackChildren({ titanId })
     const agent = await processWithHeldExit()
     const registration = tracker.spawned({ child: agent.reported })
@@ -165,19 +156,7 @@ test(
   'an explicit stop owns a registration that was still pending when the tracker closed',
   async () => {
     const titanId = 'pending-stop'
-    const folder = join(
-      othrysHome(),
-      'titans',
-      titanId,
-    )
-    mkdirSync(
-      folder,
-      { recursive: true },
-    )
-    const path = join(
-      folder,
-      'children.json',
-    )
+    const { path } = titanFolder({ titanId })
     const tracker = trackChildren({ titanId })
     const agent = await processWithHeldExit()
     const registration = tracker.spawned({ child: agent.reported })
