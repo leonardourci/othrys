@@ -12,10 +12,14 @@ function makeMissingFoldersAboveHomeWithUsualMode({ dir }: { dir: string }): str
   const requested = resolve(dir)
   const inHome = requested === home || requested.startsWith(`${home}${sep}`)
 
-  return inHome ? mkdirSync(
+  if (!inHome) {
+    return undefined
+  }
+
+  return mkdirSync(
     dirname(home),
     { recursive: true },
-  ) : undefined
+  )
 }
 
 // A Titan's folder holds its spool, caches and agent files, which can quote transcripts and are as private.
