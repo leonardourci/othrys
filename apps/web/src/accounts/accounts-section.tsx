@@ -19,7 +19,7 @@ import { AgentActions, AgentList, AgentStatus } from '#web-setup/agent-line.tsx'
 import { AgentLimitations } from '#web-agents/agent-limitations.tsx'
 import { agentRowKey, useAgentDiscovery } from '#web-setup/agent-discovery.ts'
 import { Disclosure } from '#web-shared/ui/disclosure-control.tsx'
-import { useDispatchDocument } from './heads-dispatch.ts'
+import { useDispatchDocument, useTitanDispatch } from './heads-dispatch.ts'
 
 export interface AccountsSectionProps {
   command: Command
@@ -59,7 +59,7 @@ function DiscoveredAccount({
       name,
       account,
     }),
-    folder: account.folder,
+    folder: reading?.folder ?? account.folder,
   } : {
     provider: 'agent' as const,
     label: agent!.label,
@@ -127,6 +127,7 @@ export function AccountsSection({
 }: AccountsSectionProps) {
   const readings = useAccountReadings()
   const configured = useDispatchDocument().snapshot.view?.document.accounts
+  const { effective } = useTitanDispatch({ command })
   const discovery = useAgentDiscovery({
     command,
     connected,
@@ -137,7 +138,8 @@ export function AccountsSection({
     setNewId,
   ] = useState(() => addProvider === undefined ? undefined : crypto.randomUUID())
   const error = failure || readings?.error || discovery.error
-  const accounts = configured ?? Object.fromEntries((readings?.list ?? []).map(account => [
+  const registered = effective?.accounts ?? configured
+  const accounts = registered ?? Object.fromEntries((readings?.list ?? []).map(account => [
     account.name,
     {
       provider: account.provider,
@@ -153,7 +155,9 @@ export function AccountsSection({
   const rows = present.map(agent => {
     const account = agent.account ? accounts[agent.account] : undefined
     const foundAccount = agent.account ? foundAccounts?.[agent.account] : undefined
-    const sameFolder = !account || foundAccount?.folder === account.folder
+    const explicitlyConfigured = agent.account !== undefined
+      && configured?.[agent.account] !== undefined
+    const sameFolder = !account || !explicitlyConfigured || foundAccount?.folder === account.folder
 
     return {
       key: agentRowKey({ agent }),
