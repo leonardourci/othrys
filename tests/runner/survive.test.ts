@@ -203,6 +203,7 @@ test(
     })
     expect(next.pid).toBe(agent.pid)
     await finished({ titan })
+    expect(heardWith({ text: 'server restart cut your last turn' })).toEqual([])
     expect(heard().filter(({ thread }) => thread === agent.thread)).toHaveLength(2)
     expect(endsSaved({ titan })).toHaveLength(2)
   },
