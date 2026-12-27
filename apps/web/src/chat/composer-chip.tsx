@@ -65,10 +65,9 @@ export function ComposerChip({
     icons: string[]
     tone: string
   }
-  open(): void
+  open({ pointer }: { pointer?: boolean }): void
   remove(): void
 }) {
-  const opensTask = chip.kind === 'task'
   const skill = chip.kind === 'skill' ? readSkillReference({ value: chip.value }) : undefined
   let token
 
@@ -79,7 +78,7 @@ export function ComposerChip({
       <DraftCard
         chip={chip}
         progress={progress}
-        open={open}
+        open={() => open({})}
         remove={remove}
       />
     )
@@ -92,17 +91,7 @@ export function ComposerChip({
           icons={look?.icons ?? []}
           className={look?.tone ?? ''}
           data-kind={chip.kind}
-          tabIndex={opensTask ? -1 : undefined}
-          onClick={event => {
-            if (opensTask) {
-              event.currentTarget.focus({
-                preventScroll: true,
-                focusVisible: event.detail === 0,
-              })
-            }
-
-            open()
-          }}
+          onClick={event => open({ pointer: event.detail > 0 })}
         >
           {chipText({ chip })}
         </ReferenceBadge>
