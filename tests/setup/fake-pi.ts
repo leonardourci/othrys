@@ -102,8 +102,7 @@ export function fakePi() {
     let projected = false
     let contextAnswer: {
       id: string
-      // eslint-disable-next-line othrys/object-params -- Promise owns its resolve callback signature.
-      resolve(value: string | undefined): void
+      answer: PromiseWithResolvers<string | undefined>
     } | undefined
     const session: AgentSession = {
       id,
@@ -195,7 +194,7 @@ export function fakePi() {
             exited = true
             session.closed = true
             held?.()
-            contextAnswer?.resolve(undefined)
+            contextAnswer?.answer.resolve(undefined)
             contextAnswer = undefined
             stdout.end()
             setImmediate(() => child.emit(
@@ -647,11 +646,12 @@ export function fakePi() {
               title,
               placeholder,
               options,
-            ) => await new Promise<string | undefined>(resolve => {
+            ) => {
               const request = randomUUID()
+              const answer = Promise.withResolvers<string | undefined>()
               contextAnswer = {
                 id: request,
-                resolve,
+                answer,
               }
               send({
                 record: {
@@ -663,7 +663,9 @@ export function fakePi() {
                   timeout: options.timeout,
                 },
               })
-            }),
+
+              return answer.promise
+            },
           },
         },
       )
@@ -705,7 +707,7 @@ export function fakePi() {
           const type = String(command.type)
 
           if (type === 'extension_ui_response' && contextAnswer && command.id === contextAnswer.id) {
-            contextAnswer.resolve(typeof command.value === 'string' ? command.value : undefined)
+            contextAnswer.answer.resolve(typeof command.value === 'string' ? command.value : undefined)
             contextAnswer = undefined
           } else if (type === 'get_state') {
             answer({
