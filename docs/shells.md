@@ -16,7 +16,7 @@ The server loads native state and mounts the named and default Titans before pub
 
 On a fresh installation, the app installs a per-home launchd service pointing at its bundled server and Electron’s Node runtime, then opens Othrys directly. No server address or separate Node installation is needed; installed reporting hooks use the bundled runtime too. It also installs `~/.local/bin/othrys`; add `~/.local/bin` to your terminal’s PATH. Keep the installed app in place while its service is installed. Use `othrys setup --remove` to uninstall the background service.
 
-The first page is the same in the app and in a browser: the empty chat shows the agents found on this computer, with the command that installs or signs in what is missing, and the repositories the owner works in, with one button that adds the ticked ones. It looks again by itself until an agent is ready, and nothing on it blocks the message box. `othrys setup check` lists everything else that is missing. Tailscale is optional; Settings › Access sets it up for phone or remote access.
+The first page is the same in the app and in a browser: the empty chat shows the agents found on this computer, with Install, Sign in or Connect and the command each action runs, and the repositories the owner works in, with one button that adds the ticked ones. It looks again until an agent can be used. Unknown sign-in has no status label and never disables the message box. Settings › Accounts uses the same discovery facts and actions. `othrys setup check` lists everything else that is missing. Tailscale is optional; Settings › Access sets it up for phone or remote access.
 
 Closing the window or quitting the app leaves Othrys running by default. Settings → About → Stop Othrys when quitting the app stops the service on Quit. Opening the app starts it again. This setting applies only to the unchanged service installed by the app. See [Mac distribution and updates](#mac-distribution-and-updates) for app updates and source refresh.
 
@@ -77,6 +77,8 @@ On the saved server, long-press a message box and choose Paste to attach an imag
 `apps/web/src/shell/` and `apps/web/shell.html` contain the shared connection page. The existing `apps/web/` interface stays on the server. `apps/desktop/` contains Electron hosting and `apps/mobile/` contains Capacitor configuration and the generated Android project, with host navigation in `MainActivity.java`. App-owned dialogs, hints and validation messages use Othrys components. Browser and OS file access, installation permissions and standard editing menus remain native. No native notification, sharing or clipboard plugins are installed. iOS is not generated.
 
 `pnpm run lint` includes shell TypeScript checks and lint. The connection page tests run with the normal test suite. To try the native apps, use an isolated Othrys home. Log in, type in chat, scroll and open the `/` picker. Stop the server to see the recovery page, restart it and reconnect, then relaunch Android to confirm it remembers the address and login. On Mac, verify both a fresh installation and attachment to a running dev service, plus the default background lifetime and opt-in stop-on-quit setting.
+
+The server inside a desktop app gets the packages that `package.json` lists under `dependencies`, with everything those depend on, but not their peer dependencies. When a new library requires a peer, list the peer under `dependencies` too. `tests/desktop/desktop-bundle.test.ts` packs the real packages and names what one of them would miss.
 
 ## Mac distribution and updates
 

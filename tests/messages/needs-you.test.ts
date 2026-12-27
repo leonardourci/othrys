@@ -5,6 +5,7 @@ import { beforeAll, expect, test } from 'vitest'
 import { loadTitan } from '#store/store.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { createTaskFiles } from '#store/file-home.ts'
+import { reduce } from '#store/reducer.ts'
 import { appendLog, type LogFact } from '#store/log.ts'
 import { agentCli, othrys, parsed, startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { workerLine } from '../setup/worker-log.ts'
@@ -16,7 +17,7 @@ beforeAll(async () => {
 })
 
 test(
-  'worker needs-you clears on the next worker update or instruction, across restart',
+  'worker needs-you stays through a note of the same turn and clears on the next instruction, across restart',
   async () => {
     const titan = await app.titan()
     const { worker } = await titan.startTask({ key: 'worker-status' })
@@ -44,16 +45,7 @@ test(
       what: 'independent note',
       check: () => loadTitan({ titanId: titan.id }).state.cards[task.id]?.workerLog?.latest.text === 'Independent work finished',
     })
-    expect(loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou).toBeFalsy()
-    appendFileSync(
-      path,
-      'needs-you: Which input should I use?\n',
-    )
-    await until({
-      what: 'the worker to need another instruction',
-      check: () => loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou?.text === 'Which input should I use?',
-    })
-
+    expect(loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou?.text).toBe('Which input should I use?')
     await app.restart({ restored: titan })
     expect(loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou?.text).toBe('Which input should I use?')
     await titan.owner({
@@ -68,6 +60,87 @@ test(
     expect(loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou).toBeFalsy()
     await app.restart({ restored: titan })
     expect(loadTitan({ titanId: titan.id }).state.cards[task.id]?.needsYou).toBeFalsy()
+  },
+)
+
+test.each([
+  { line: 'waiting: The sign-in' },
+  { line: 'note: The export is ready for it' },
+  { line: 'link: https://example.com/export The export' },
+])(
+  'a worker that asks the owner and writes "$line" with it still needs the owner, until its next other line',
+  async ({ line }) => {
+    const titan = await app.titan()
+    const { worker } = await titan.startTask({ key: 'asks' })
+    const { id } = await titan.task({ key: 'asks' })
+    const card = () => loadTitan({ titanId: titan.id }).state.cards[id]!
+    appendFileSync(
+      join(
+        worker.env.OTHRYS_TASK_DIR!,
+        'worker.log',
+      ),
+      `needs-you: Sign in to the synthetic store\n${line}\n`,
+    )
+    await until({
+      what: 'the line after the question',
+      check: () => line.startsWith(`${card().workerLog?.latest.code}:`),
+    })
+    expect(card().needsYou?.text).toBe('Sign in to the synthetic store')
+    const { received } = await titan.chat({ text: 'What is open?' })
+    expect(received.at(-1)).toContain('Waiting on the owner (1)')
+    expect(received.at(-1)).toContain('Sign in to the synthetic store')
+
+    await workerLine({
+      titan,
+      key: id,
+      line: 'reply: Signed in, going on',
+    })
+    expect(card().needsYou).toBeFalsy()
+  },
+)
+
+test(
+  'a note of a later turn clears the question of an earlier one',
+  async () => {
+    const titan = await app.titan()
+    await titan.startTask({ key: 'asked-before' })
+    const { id } = await titan.task({ key: 'asked-before' })
+    await workerLine({
+      titan,
+      key: id,
+      line: 'needs-you: Sign in to the synthetic store',
+    })
+    const { state } = loadTitan({ titanId: titan.id })
+    const card = state.cards[id]!
+    const laterTurn = '2099-01-01T00:00:00.000Z'
+    const after = reduce({
+      state: {
+        ...state,
+        cards: {
+          ...state.cards,
+          [id]: {
+            ...card,
+            turnStartedAt: laterTurn,
+          },
+        },
+      },
+      event: {
+        v: 1,
+        seq: state.seq + 1,
+        id: 'note-of-a-later-turn',
+        at: laterTurn,
+        cardId: id,
+        actor: `worker:${id}`,
+        type: 'task.worker-line',
+        data: {
+          ...card.workerLog!.latest,
+          code: 'note',
+          text: 'Signed in, going on',
+        },
+      },
+    })
+    expect(card.needsYou?.text).toBe('Sign in to the synthetic store')
+    expect(after.cards[id]?.needsYou).toBeFalsy()
   },
 )
 

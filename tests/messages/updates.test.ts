@@ -1,5 +1,5 @@
 // Runs for: apps/server/chat, apps/server/messages, apps/server/routine-helper, apps/server/titan
-import { readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { appendFileSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { flushLogs } from '#diagnostics/diagnostics.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
@@ -774,6 +774,61 @@ test.each([
     expect(first.heard.includes('Reran the flaky check.')).toBe(!silent)
     expect(second.heard).not.toContain('Reran the flaky check.')
     expect(session.received.join('\n').split('Reran the flaky check.')).toHaveLength(shown)
+  },
+)
+
+test(
+  'the helper takes a blocked report that the worker followed at once with a wait, and its outcome closes the report',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.owner({
+      args: [
+        'titan',
+        'set',
+        '--helper',
+        'auto',
+      ],
+    })
+    await turn({
+      titan,
+      text: 'Keep the uploads going.',
+    })
+    await titan.startTask({ key: 'uploads' })
+    const { id: task } = await titan.task({ key: 'uploads' })
+    let batch = ''
+    othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => {
+        const granted = text.includes('Granted tasks:')
+
+        if (granted) {
+          batch = text
+        }
+
+        return granted
+      },
+      reply: JSON.stringify({
+        outcomes: [
+          {
+            task,
+            audience: 'routine',
+            silent: true,
+            summary: 'Tried the upload again.',
+          },
+        ],
+      }),
+    })
+    appendFileSync(
+      prepareWorkerLogFile({ taskId: task }),
+      'blocked: The upload is refused\nwaiting: The next try\n',
+    )
+    await until({
+      what: 'the helper to record its outcome',
+      check: () => loadTitan({ titanId: titan.id }).state.helper?.outcomes.length === 1,
+    })
+    expect(batch).toContain('blocked: The upload is refused (newer line: waiting: The next try)')
+    const { contextNotes } = loadTitan({ titanId: titan.id }).state
+    expect(contextNotes?.filter(note => note.report)).toEqual([])
   },
 )
 

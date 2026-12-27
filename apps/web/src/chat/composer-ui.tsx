@@ -12,7 +12,7 @@ export function ComposerBar({
   className = '',
   ...props
 }: ComponentProps<'div'>) {
-  return <div {...props} className={`composer-bar flex min-h-(--spacing-composer-control) shrink-0 items-center gap-(--composer-control-gap) [&_.account-model-label]:leading-account-label [&_.account-model-label>small]:text-composer-account [&_.account-model-label>span]:text-meta [&_.account-model-picker>.button>svg:first-child]:text-muted [&_.agent-settings-menu>.button]:max-w-full [&_.agent-settings-menu>.button]:text-meta [&_.agent-settings-menu>.button]:whitespace-nowrap [&_.agent-settings-menu>.button]:text-ink [&_.fast-toggle]:w-(--spacing-composer-control) [&_.fast-toggle]:p-0 [&_.titan-agent-pickers]:gap-(--composer-control-gap) [&_:is(.titan-agent-pickers_.select>.button,.account-model-picker>.button)]:gap-(--composer-control-gap) [&_:is(.titan-agent-pickers_.select>.button,.account-model-picker>.button)]:px-1.25 [&_:is(.titan-agent-pickers_.select>.button,.account-model-picker>.button)]:py-0 [&_:is(.titan-agent-pickers_.select>.button,.fast-toggle)]:h-(--spacing-composer-control) [&_:is(.titan-agent-pickers_.select>.button,.fast-toggle)]:min-h-(--spacing-composer-control) ${className}`} />
+  return <div {...props} className={`composer-bar flex min-h-(--spacing-composer-control) shrink-0 items-center gap-(--composer-control-gap) [&_.account-model-label]:leading-account-label [&_.account-model-label>small]:text-composer-account [&_.account-model-label>span]:text-meta [&_.account-model-picker>.button>svg:first-child]:text-muted [&_.agent-settings-menu>.button]:max-w-full [&_.agent-settings-menu>.button]:text-meta [&_.agent-settings-menu>.button]:whitespace-nowrap [&_.agent-settings-menu>.button]:text-ink [&_.fast-toggle]:w-(--spacing-composer-control) [&_.fast-toggle]:p-0 [&_.titan-agent-pickers]:gap-(--composer-control-gap) [&_:is(.titan-agent-pickers_.select>.button,.account-model-picker>.button)]:gap-(--composer-control-gap) [&_:is(.titan-agent-pickers_.select>.button,.account-model-picker>.button)]:px-1.25 [&_:is(.titan-agent-pickers_.select>.button,.account-model-picker>.button)]:py-0 [&_:is(.titan-agent-pickers_.select>.button,.account-model-picker>.button,.fast-toggle)]:h-(--spacing-composer-control) [&_:is(.titan-agent-pickers_.select>.button,.account-model-picker>.button,.fast-toggle)]:min-h-(--spacing-composer-control) ${className}`} />
 }
 
 export function ComposerAction({
@@ -22,7 +22,7 @@ export function ComposerAction({
 }: ComponentProps<typeof Button> & { kind: 'send' | 'stop' }) {
   const action = kind === 'send' ? 'composer-send ml-auto' : 'composer-stop border border-line text-ink [&~.composer-send]:ml-0'
 
-  return <Button {...props} className={`size-(--spacing-composer-control) min-h-(--spacing-composer-control) justify-center rounded-full p-0 ${action} ${className}`} />
+  return <Button {...props} className={`size-(--spacing-composer-control) min-h-(--spacing-composer-control) shrink-0 justify-center rounded-full p-0 ${action} ${className}`} />
 }
 
 export function ComposerSettings({

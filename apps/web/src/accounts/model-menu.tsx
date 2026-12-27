@@ -1,7 +1,7 @@
 import type { ComponentProps, KeyboardEvent } from 'react'
 import { Popover } from '#web-shared/ui/popover.tsx'
 
-const TRIGGER_CLASSES = '[&>.button]:min-h-9 [&>.button]:gap-1.75 [&>.button]:px-1.25 [&>.button]:py-0.5 [&>.button]:text-left in-[.settings-page]:[&>.button]:max-w-full'
+const TRIGGER_CLASSES = '[&>.button]:min-h-9 [&>.button]:max-w-full [&>.button]:min-w-0 [&>.button]:gap-1.75 [&>.button]:px-1.25 [&>.button]:py-0.5 [&>.button]:text-left'
 
 export function ModelPicker({
   className = '',

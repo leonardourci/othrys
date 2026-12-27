@@ -13,29 +13,14 @@ import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { MenuOption } from '#web-shared/ui/menu-option.tsx'
 import { useModels } from '#web-agents/agent-picker.tsx'
 import { modelOptions } from './model-options.ts'
+import { HARNESSES, PROVIDERS as AGENT_PROVIDERS } from '#agents/providers.ts'
+import { useAgentDiscovery } from '#web-setup/agent-discovery.ts'
 
-export const PROVIDERS = [
-  {
-    harness: 'agent',
-    label: 'Command agent',
-    icon: 'terminal',
-  },
-  {
-    harness: 'claude',
-    label: 'Claude Code',
-    icon: 'claude-code',
-  },
-  {
-    harness: 'codex',
-    label: 'Codex',
-    icon: 'codex',
-  },
-  {
-    harness: 'pi',
-    label: 'Pi',
-    icon: 'pi',
-  },
-] as const
+export const PROVIDERS = HARNESSES.map(harness => ({
+  harness,
+  label: AGENT_PROVIDERS[harness].name,
+  icon: AGENT_PROVIDERS[harness].icon,
+}))
 
 export const ACCOUNT_SETTINGS = 'othrys-account-settings'
 const HOLD_MS = 500
@@ -160,18 +145,60 @@ export function SelectionMenu({
     connected: connected && step === 'model',
   })
   const provider = providerFor({ harness })
+  const discovery = useAgentDiscovery({
+    command,
+    connected,
+  })
+  const discovered = discovery.value?.agents ?? []
+  const selected = selectedAccount
+    ? discovered.find(agent => agent.account === selectedAccount)
+    : undefined
+  const polisNotice = selected?.limitations.find(item => item.feature === 'polis')?.text
+  const orderedAccounts = Object.entries(effective.accounts).toSorted((
+    [left],
+    [right],
+  ) => {
+    const leftMain = left === effective.dispatch.main
+    const rightMain = right === effective.dispatch.main
+    const main = Number(rightMain) - Number(leftMain)
+    const leftIndex = discovered.findIndex(agent => agent.account === left)
+    const rightIndex = discovered.findIndex(agent => agent.account === right)
+    const rank = ({ index }: { index: number }) => index < 0 ? Number.MAX_SAFE_INTEGER : index
+
+    const order = rank({ index: leftIndex }) - rank({ index: rightIndex })
+
+    return order || main || left.localeCompare(right)
+  })
   let choices: Choice[]
 
   if (step === 'provider') {
-    choices = PROVIDERS.filter(item => Object.values(effective.accounts)
-      .some(login => login.provider === item.harness))
-      .map(item => ({
-        value: item.harness,
-        label: item.label,
-        icon: item.icon,
-      }))
+    const providers = new Map<string, Choice>()
+
+    for (const [
+      name,
+      login,
+    ] of orderedAccounts) {
+      const metadata = providerFor({ harness: login.provider })
+      const value = login.provider === 'agent' ? name : login.provider
+
+      if (!providers.has(value)) {
+        providers.set(
+          value,
+          {
+            value,
+            label: login.provider === 'agent' ? accountLabel({
+              name,
+              account: login,
+            }) : metadata.label,
+            icon: discovered.find(agent => agent.account === name)?.icon ?? metadata.icon,
+          },
+        )
+      }
+    }
+
+    choices = [...providers.values()]
   } else if (step === 'account') {
-    choices = Object.entries(effective.accounts).filter(([
+    choices = orderedAccounts.filter(([
       , login,
     ]) => login.provider === harness)
       .map(([
@@ -269,9 +296,10 @@ export function SelectionMenu({
     }
 
     if (step === 'provider') {
-      setHarness(choice.value as Harness)
-      setAccount(undefined)
-      navigate({ next: 'account' })
+      const custom = effective.accounts[choice.value]
+      setHarness(custom?.provider ?? choice.value as Harness)
+      setAccount(custom ? choice.value : undefined)
+      navigate({ next: custom ? 'model' : 'account' })
 
       return
     }
@@ -388,6 +416,7 @@ export function SelectionMenu({
           activeDescendant: filtered[active] ? `${id}-${active}` : undefined,
         }}
       />
+      {onModels && polisNotice && <p className="text-meta text-muted">{polisNotice}</p>}
       <ModelResults
 
         role="listbox"
