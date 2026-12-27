@@ -92,6 +92,7 @@ export interface ConfigurationField {
   choices?: string[]
   properties?: Record<string, ConfigurationField>
   items?: ConfigurationField
+  required?: string[]
   additionalProperties?: ConfigurationField | boolean
   'x-deslop-group'?: string
   'x-deslop-allow-other'?: boolean
@@ -112,6 +113,7 @@ export type DeslopConfiguration = {
   }>
   schemas: Record<'project' | 'person', ConfigurationField>
   waiting?: WaitingConfiguration
+  waitingUnknown?: boolean
 }
 
 export type ReadConfiguration = Exclude<DeslopConfiguration, { state: 'too-old' }>

@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto'
 import { TitanError } from '#store/errors.ts'
+import { log } from '#diagnostics/diagnostics.ts'
 import { githubApi, githubErrorCode } from './api.ts'
 
 const BRANCH_ID_LENGTH = 10
 const ALREADY_THERE = 'VALIDATION_ERROR'
+const MISSING = 'NOT_FOUND'
 
 interface PullRequest {
   url: string
@@ -86,6 +88,31 @@ async function fileAt({
 }
 
 const branchPrefix = ({ topic }: { topic: string }) => `othrys/${topic}-`
+
+async function fileOnBase({
+  base,
+  ...file
+}: {
+  repo: string
+  path: string
+  base: string
+}) {
+  try {
+    return await fileAt({
+      ...file,
+      branch: base,
+    })
+  } catch (error) {
+    if (githubErrorCode({ error }) === MISSING) {
+      throw new TitanError({
+        message: `${file.path} is not on the branch ${base} of ${file.repo} yet. Push it there first, then change it.`,
+        code: 'CONFLICT',
+      })
+    }
+
+    throw error
+  }
+}
 
 async function openPullRequest({
   repo,
@@ -196,15 +223,26 @@ async function changedLines({
   base: string
   branch: string
 }): Promise<string> {
-  const { files } = fieldsOf({
-    value: await githubApi({
-      args: [`/repos/${repo}/compare/${encodeURIComponent(base)}...${encodeURIComponent(branch)}`],
-      fresh: true,
-    }),
-  })
-  const file = (Array.isArray(files) ? files : []).find(({ filename }) => filename === path)
+  try {
+    const { files } = fieldsOf({
+      value: await githubApi({
+        args: [`/repos/${repo}/compare/${encodeURIComponent(base)}...${encodeURIComponent(branch)}`],
+        fresh: true,
+      }),
+    })
+    const file = (Array.isArray(files) ? files : []).find(({ filename }) => filename === path)
 
-  return String(file?.patch ?? '')
+    return String(file?.patch ?? '')
+  } catch (error) {
+    // KEEP: the pull request is open by now, and it says the same.
+    log({
+      level: 'warn',
+      operation: 'github.compare',
+      error,
+    })
+
+    return ''
+  }
 }
 
 export async function proposeFileChange({
@@ -229,10 +267,10 @@ export async function proposeFileChange({
     onBase,
     open,
   ] = await Promise.all([
-    fileAt({
+    fileOnBase({
       repo,
       path,
-      branch: base,
+      base,
     }),
     openPullRequest({
       repo,
@@ -250,6 +288,13 @@ export async function proposeFileChange({
       message: open
         ? `${path} changed in pull request #${open.number} since you opened it. Open the project again, then change it.`
         : `${path} on GitHub is not the one in this project’s folder. Bring the folder up to date, then change it again.`,
+      code: 'CONFLICT',
+    })
+  }
+
+  if (!open && current.text === text) {
+    throw new TitanError({
+      message: `GitHub already has ${path} like this. Bring the project’s folder up to date to see it here.`,
       code: 'CONFLICT',
     })
   }

@@ -49,7 +49,7 @@ export async function setUpOnThisComputer({
   name: string
   text: string
 }): Promise<void> {
-  if (!configuredProject({ name }).repo) {
+  if (!configuredProject({ name }).repositories.length) {
     throw new TitanError({
       message: `${name} has no GitHub repository in Settings, and a configuration on this computer is found again by its name`,
       code: 'NOT_FOUND',

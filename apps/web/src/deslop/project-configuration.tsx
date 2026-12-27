@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { ConfigurationFile, DeslopConfiguration, ReadConfiguration } from '#deslop/model.ts'
 import type { Command } from '#web-connection/connection.ts'
-import { receiveValue, useCachedList } from '#web-shared/cached-list.ts'
+import { receiveValue, updateValue, useCachedList } from '#web-shared/cached-list.ts'
 import { ChipLink } from '#web-shared/ui/chip.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { ConfigurationEditor, useConfigurationText } from './configuration-editor.tsx'
@@ -26,6 +26,7 @@ function Editor({
 }) {
   const edited = useConfigurationText({
     project,
+    owner: configurationKey({ project }),
     file,
     command,
     notify,
@@ -35,6 +36,7 @@ function Editor({
     discard,
     errors,
     dirty,
+    changedMeanwhile,
     view,
     setView,
     notes,
@@ -64,13 +66,15 @@ function Editor({
           file.sha256 ?? 'none',
         ],
       })
-      receiveValue({
+      updateValue<DeslopConfiguration>({
         key: configurationKey({ project }),
-        value: inRepository ? {
-          ...configuration,
+        update: ({ value = configuration }) => inRepository ? {
+          ...value as ReadConfiguration,
           waiting: answer.waiting as ReadConfiguration['waiting'],
+          waitingUnknown: false,
         } : answer.configuration as DeslopConfiguration,
       })
+      discard()
     } catch (error) {
       notify({ text: (error as Error).message })
     } finally {
@@ -83,9 +87,13 @@ function Editor({
   const saveTo = waiting ? `Add to #${waiting.number}` : 'Open a pull request'
   const ready = inRepository ? saveTo : 'Save'
   const saveLabel = saving ? 'Saving…' : ready
+  const changes = `${count} ${count === 1 ? 'change' : 'changes'}, not saved yet`
+  const unsavedStatus = changedMeanwhile
+    ? `The file changed meanwhile. Yours stays: ${changes}`
+    : changes
   const status = errors.length
     ? `${errors.length} ${errors.length === 1 ? 'mistake' : 'mistakes'}, so nothing is saved`
-    : `${count} ${count === 1 ? 'change' : 'changes'}, not saved yet`
+    : unsavedStatus
 
   return (
     <>
@@ -95,7 +103,7 @@ function Editor({
         edited={edited}
         title={inRepository ? 'In the repository' : 'Only on this computer'}
         detail={inRepository ? 'The same for everyone. A change becomes a pull request.' : 'A change is saved at once.'}
-        connected={connected}
+        disabled={!connected || saving}
       >
         {inRepository && waiting && (
           <p className="mx-0 mt-0 mb-2.5 flex flex-wrap items-center gap-2 bg-gold-wash px-5 py-2.5">
@@ -108,6 +116,11 @@ function Editor({
             >{`#${waiting.number}`}
             </ChipLink>
             <span className="text-muted">Shown below as it will be then.</span>
+          </p>
+        )}
+        {inRepository && configuration.waitingUnknown && (
+          <p role="status" className="mx-0 mt-0 mb-2.5 bg-gold-wash px-5 py-2.5">
+            GitHub did not answer, so a change that waits to be merged is not shown.
           </p>
         )}
       </ConfigurationEditor>
@@ -176,7 +189,7 @@ export function ProjectConfiguration({
     <>
       {file && (
         <Editor
-          key={file.sha256}
+          key={file.scope}
           project={project}
           configuration={configuration}
           file={file}

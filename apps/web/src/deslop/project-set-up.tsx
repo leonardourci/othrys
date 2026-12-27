@@ -7,6 +7,8 @@ import { Segmented } from '#web-shared/ui/segmented.tsx'
 import { kindsOf, recordOf } from './configuration-commands.tsx'
 import { ConfigurationEditor, useConfigurationText } from './configuration-editor.tsx'
 
+const setUpKey = ({ project }: { project: string }) => `deslop-set-up:${project}`
+
 const PLACES = [
   {
     value: 'repository',
@@ -97,7 +99,7 @@ function Proposal({
   }: {
     text: string
     here: boolean
-  }): Promise<void>
+  }): Promise<boolean>
   connected: boolean
   notify({ text }: { text: string }): void
 }) {
@@ -115,6 +117,7 @@ function Proposal({
   ] = useState(false)
   const edited = useConfigurationText({
     project,
+    owner: setUpKey({ project }),
     file: {
       text: proposal.text,
       errors: [],
@@ -125,8 +128,12 @@ function Proposal({
   const {
     text,
     errors,
+    dirty,
+    discard,
     setView,
   } = edited
+  const changing = editing || dirty
+  const mistakes = `${errors.length} ${errors.length === 1 ? 'mistake' : 'mistakes'}, so nothing is saved`
   const {
     detail,
     button,
@@ -135,14 +142,14 @@ function Proposal({
 
   return (
     <div className="flex min-h-full flex-col">
-      {editing ? (
+      {changing ? (
         <ConfigurationEditor
           project={project}
           configuration={proposal.configuration}
           edited={edited}
           title="What deslop would use"
           detail="Nothing is changed yet."
-          connected={connected}
+          disabled={!connected || saving}
         />
       ) : (
         <Found
@@ -161,20 +168,25 @@ function Proposal({
           onChange={({ value }) => setPlace(value as keyof typeof RESULTS)}
         />
         <span role="status" className={`min-w-0 basis-full ${errors.length ? 'text-red' : 'text-muted'}`}>
-          {errors.length ? `${errors.length} ${errors.length === 1 ? 'mistake' : 'mistakes'}, so nothing is saved` : detail}
+          {errors.length ? mistakes : detail}
         </span>
         <span className="ml-auto flex gap-2">
-          {!editing && <Button onClick={() => setEditing(true)}>Change something first</Button>}
+          {dirty && <Button disabled={saving} onClick={discard}>Discard</Button>}
+          {!changing && <Button onClick={() => setEditing(true)}>Change something first</Button>}
           <Button
             variant="primary"
             disabled={!connected || saving || errors.length > 0}
             onClick={async () => {
               setSaving(true)
-              await accept({
+              const accepted = await accept({
                 text,
                 here: place === 'computer',
               })
               setSaving(false)
+
+              if (accepted) {
+                discard()
+              }
             }}
           >{saving ? working : button}
           </Button>
@@ -195,7 +207,7 @@ export function ProjectSetUp({
     value: proposal,
     error,
   } = useCachedList<SetUpProposal>({
-    key: `deslop-set-up:${project}`,
+    key: setUpKey({ project }),
     connected,
     open: true,
     fetch: async () => (await command({

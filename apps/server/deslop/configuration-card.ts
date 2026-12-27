@@ -14,15 +14,25 @@ import type { ConfigurationField } from './model.ts'
 import { openCard } from './overview.ts'
 import { settingUnit } from './setting-unit.ts'
 
+const LONGEST_LINES = 20_000
+
 type Settings = Record<string, unknown>
 type Fields = Record<string, ConfigurationField>
 
-function shortValue({ value }: { value: unknown }): string | undefined {
+function shortValue({
+  value,
+  field,
+}: {
+  value: unknown
+  field?: ConfigurationField
+}): string | undefined {
   if (typeof value === 'boolean') {
     return value ? 'on' : 'off'
   }
 
-  return typeof value === 'number' || typeof value === 'string' ? String(value) : undefined
+  const chosen = typeof value === 'string' && field?.enum?.includes(value)
+
+  return typeof value === 'number' || chosen ? String(value) : undefined
 }
 
 function changeTitle({
@@ -61,14 +71,21 @@ function changeTitle({
     return `${project}: ${changes.length} deslop settings changed`
   }
 
-  const from = shortValue({ value: only.from })
-  const to = shortValue({ value: only.to })
+  const field = fields[only.name]
+  const from = shortValue({
+    value: only.from,
+    field,
+  })
+  const to = shortValue({
+    value: only.to,
+    field,
+  })
   const unit = settingUnit({ name: only.name })
   const what = from !== undefined && to !== undefined
     ? `${from} → ${to}${unit ? ` ${unit}` : ''}`
     : 'changed'
 
-  return `${project}: deslop “${fields[only.name]?.title ?? only.name}” ${what}`
+  return `${project}: deslop “${field?.title ?? only.name}” ${what}`
 }
 
 const changeBrief = ({
@@ -80,10 +97,32 @@ const changeBrief = ({
 }) => `The deslop configuration of ${project} was changed in Othrys. Pull request #${change.number} holds the change and has no worker.
 
 \`\`\`diff
-${change.lines}
+${change.lines.slice(
+  0,
+  LONGEST_LINES,
+)}
 \`\`\`
 
 Read it and merge it. When something is wrong with it, start a worker here: the branch is \`${change.branch}\`. If the repository needs deslop's mark, that worker runs deslop on the branch.`
+
+export function titanOf({
+  project,
+  titans,
+}: {
+  project: string
+  titans: string[]
+}): string {
+  const titanId = titans.find(titan => titanExists({ titanId: titan }))
+
+  if (!titanId) {
+    throw new TitanError({
+      message: `${project} has no Titan that could merge the change`,
+      code: 'NOT_FOUND',
+    })
+  }
+
+  return titanId
+}
 
 export async function cardForChange({
   project,
@@ -107,15 +146,10 @@ export async function cardForChange({
     prefix,
     titans,
   })
-  const titanId = open?.titan ?? titans.find(titan => titanExists({ titanId: titan }))
-
-  if (!titanId) {
-    throw new TitanError({
-      message: `Pull request #${change.number} is open, but ${project} has no Titan to merge it`,
-      code: 'NOT_FOUND',
-    })
-  }
-
+  const titanId = open?.titan ?? titanOf({
+    project,
+    titans,
+  })
   const title = changeTitle({
     project,
     before,

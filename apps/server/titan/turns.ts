@@ -14,7 +14,7 @@ import type { MessageQueue } from '#messages/queue/message-queue.service.ts'
 import { titanDeliveryId } from '#messages/received.ts'
 import { heldForOwner, pendingWakeItems, wakeItemDue } from './wake-items.ts'
 import { contextNoteBlock, turnNotes, contextReportStatus, isUpdate, type ContextNote } from './context-notes.ts'
-import { agentLastUsed, agentSettings, choosesFirstAgent, titanCandidate, runsDifferently, startsFromSummary, withAccount } from './agent-choice.ts'
+import { agentLastUsed, agentSettings, choosesFirstAgent, sameAgent, titanCandidate, runsDifferently, startsFromSummary, withAccount } from './agent-choice.ts'
 import { compactionContext } from '#chat/history.ts'
 import { heldInscribeCompact, INSCRIBE_ASK, inscribeAskId, inscribeCompactCommand, inscribeOutcome } from '#memory/inscribe-compact.ts'
 import { failTitanInput, untakenByTitan } from '#messages/received.ts'
@@ -1058,18 +1058,25 @@ export function createTitanTurns({
               decision: delivery,
             })
 
-            applyDecision({
-              writer,
-              decision: titanEvent({
-                state: writer.state,
-                cardId: TITAN_CARD,
-                meta,
-                change: {
-                  type: 'titan.agent-used',
-                  data: requestedAgent,
-                },
-              }),
-            })
+            const lastSaved = writer.state.titanAgent
+
+            if (!lastSaved || !sameAgent({
+              left: lastSaved,
+              right: requestedAgent,
+            })) {
+              applyDecision({
+                writer,
+                decision: titanEvent({
+                  state: writer.state,
+                  cardId: TITAN_CARD,
+                  meta,
+                  change: {
+                    type: 'titan.agent-used',
+                    data: requestedAgent,
+                  },
+                }),
+              })
+            }
 
             return writer.state.cards[TITAN_CARD] as Card & { agent: AgentRef }
           },

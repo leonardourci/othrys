@@ -1,8 +1,10 @@
 import type { Meta } from '#cli/command-meta.ts'
 import { proposeFileChange, waitingFileChange, type WaitingChange } from '#github/file-change.ts'
+import { log } from '#diagnostics/diagnostics.ts'
+import { githubLinks } from '#projects/settings.ts'
 import { readSettingsFile } from '#settings/file.ts'
 import { TitanError } from '#store/errors.ts'
-import { cardForChange } from './configuration-card.ts'
+import { cardForChange, titanOf } from './configuration-card.ts'
 import type { ConfigurationCheck, DeslopConfiguration, ReadConfiguration, WaitingConfiguration } from './model.ts'
 import { askDeslop, installedProgram, newestProgram, parsed } from './program.ts'
 import { configFile } from './uses-deslop.ts'
@@ -23,9 +25,22 @@ export function configuredProject({ name }: { name: string }) {
 
   return {
     folder: project.repo,
-    repo: project.github?.[0],
+    repositories: project.github ?? [],
     titans: project.titans,
   }
+}
+
+async function repositoryOf({
+  folder,
+  repositories,
+}: {
+  folder: string
+  repositories: string[]
+}): Promise<string | undefined> {
+  const [origin] = await githubLinks({ path: folder })
+  const own = repositories.find(repo => repo.toLowerCase() === origin?.toLowerCase())
+
+  return own ?? repositories[0]
 }
 
 const waitingOf = ({
@@ -62,12 +77,12 @@ async function askAboutProject({
 }) {
   const {
     folder,
-    repo,
+    repositories,
   } = configuredProject({ name })
   const configured = configFile({
     project: {
       path: folder,
-      github: repo ? [repo] : [],
+      github: repositories,
     },
   })
 
@@ -82,21 +97,42 @@ async function askAboutProject({
   })
 }
 
-async function waitingConfiguration({
-  name,
-  repo,
-}: {
+async function waitingChange({ repo }: { repo: string }) {
+  try {
+    return {
+      change: await waitingFileChange({
+        repo,
+        path: CONFIG,
+        topic: TOPIC,
+      }),
+    }
+  } catch (error) {
+    log({
+      level: 'warn',
+      operation: 'deslop.waiting',
+      error,
+    })
+
+    return { unknown: true }
+  }
+}
+
+async function waitingConfiguration({ name }: {
   name: string
-  repo?: string
-}): Promise<WaitingConfiguration | undefined> {
-  const change = repo ? await waitingFileChange({
-    repo,
-    path: CONFIG,
-    topic: TOPIC,
-  }) : undefined
+}): Promise<Pick<ReadConfiguration, 'waiting' | 'waitingUnknown'>> {
+  const repo = await repositoryOf(configuredProject({ name }))
+
+  if (!repo) {
+    return {}
+  }
+
+  const {
+    change,
+    unknown,
+  } = await waitingChange({ repo })
 
   if (!change) {
-    return undefined
+    return { waitingUnknown: unknown }
   }
 
   const { errors } = await checkConfiguration({
@@ -105,10 +141,12 @@ async function waitingConfiguration({
     text: change.text,
   })
 
-  return waitingOf({
-    change,
-    errors,
-  })
+  return {
+    waiting: waitingOf({
+      change,
+      errors,
+    }),
+  }
 }
 
 export async function readConfiguration({ name }: { name: string }): Promise<DeslopConfiguration> {
@@ -129,10 +167,7 @@ export async function readConfiguration({ name }: { name: string }): Promise<Des
 
   return {
     ...configuration,
-    waiting: inRepository ? await waitingConfiguration({
-      name,
-      repo: configuredProject({ name }).repo,
-    }) : undefined,
+    ...inRepository ? await waitingConfiguration({ name }) : {},
   }
 }
 
@@ -181,9 +216,18 @@ export async function proposeConfiguration({
   meta: Meta
 }): Promise<WaitingConfiguration> {
   const {
-    repo,
+    folder,
+    repositories,
     titans,
   } = configuredProject({ name })
+  const repo = await repositoryOf({
+    folder,
+    repositories,
+  })
+  titanOf({
+    project: name,
+    titans,
+  })
 
   if (!repo) {
     throw new TitanError({

@@ -28,7 +28,7 @@ export interface ChangeDeslop {
   }: {
     from?: Command
     args: string[]
-  }): Promise<void>
+  }): Promise<boolean>
 }
 
 const fileName = ({ path }: { path: string }) => path.slice(path.lastIndexOf('/') + 1)
@@ -138,7 +138,7 @@ function ProjectChange({
   connected,
 }: {
   project: DeslopProject
-  start(): Promise<void>
+  start(): Promise<boolean>
   openCard: OpenCard
   connected: boolean
 }) {

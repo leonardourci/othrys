@@ -4,6 +4,7 @@ import type { ConfigurationCheck, ConfigurationError, ConfigurationField, Config
 import type { Command } from '#web-connection/connection.ts'
 import { changedLines } from '#web-settings/json-changes.ts'
 import { JsonField } from '#web-settings/json-field.tsx'
+import { markUnfinished } from '#web-shared/unfinished.ts'
 import { Disclosure } from '#web-shared/ui/disclosure-control.tsx'
 import { Segmented } from '#web-shared/ui/segmented.tsx'
 import { SettingRow } from '#web-shared/ui/setting-row.tsx'
@@ -57,24 +58,99 @@ const textOf = ({ document }: { document: ConfigurationDocument }) => `${JSON.st
   2,
 )}\n`
 
+interface Typed {
+  text: string
+  over: string
+}
+
+const unsaved = new Map<string, Typed>()
+
+function useTyped({
+  owner,
+  saved,
+}: {
+  owner: string
+  saved: string
+}) {
+  const [
+    typed,
+    setTyped,
+  ] = useState(unsaved.get(owner))
+  const [
+    round,
+    setRound,
+  ] = useState(0)
+
+  const keep = ({ next }: { next?: Typed }) => {
+    if (next) {
+      unsaved.set(
+        owner,
+        next,
+      )
+    } else {
+      unsaved.delete(owner)
+    }
+
+    markUnfinished({
+      owner,
+      finished: next === undefined,
+    })
+    setTyped(next)
+  }
+
+  const startAgain = () => setRound(current => current + 1)
+  useEffect(
+    () => {
+      if (!unsaved.has(owner)) {
+        startAgain()
+      }
+    },
+    [saved],
+  )
+
+  return {
+    text: typed?.text ?? saved,
+    changedMeanwhile: typed !== undefined && typed.over !== saved,
+    round,
+    setText: ({ text }: { text: string }) => keep({
+      next: text === saved ? undefined : {
+        text,
+        over: typed?.over ?? saved,
+      },
+    }),
+    discard: () => {
+      keep({})
+      startAgain()
+    },
+  }
+}
+
 export function useConfigurationText({
   project,
+  owner,
   file,
   startView = 'visual',
   command,
   notify,
 }: {
   project: string
+  owner: string
   file: Pick<ConfigurationFile, 'text' | 'errors'>
   startView?: View
   command: Command
   notify({ text }: { text: string }): void
 }) {
   const saved = file.text ?? ''
-  const [
+  const {
     text,
+    changedMeanwhile,
+    round,
     setText,
-  ] = useState(saved)
+    discard,
+  } = useTyped({
+    owner,
+    saved,
+  })
   const [
     errors,
     setErrors,
@@ -116,7 +192,10 @@ export function useConfigurationText({
         clearTimeout(timer)
       }
     },
-    [text],
+    [
+      text,
+      file.errors,
+    ],
   )
 
   const document = documentOf({ text })
@@ -142,7 +221,9 @@ export function useConfigurationText({
   return {
     text,
     setText,
-    discard: () => setText(saved),
+    discard,
+    changedMeanwhile,
+    round,
     errors,
     dirty,
     document,
@@ -303,7 +384,7 @@ export function ConfigurationEditor({
   edited,
   title,
   detail,
-  connected,
+  disabled,
   children,
 }: {
   project: string
@@ -311,7 +392,7 @@ export function ConfigurationEditor({
   edited: ReturnType<typeof useConfigurationText>
   title: string
   detail: string
-  connected: boolean
+  disabled: boolean
   children?: ReactNode
 }) {
   const {
@@ -323,6 +404,7 @@ export function ConfigurationEditor({
     view,
     setView,
     notes,
+    round,
   } = edited
   const mistakes = new Map(errors.flatMap(({
     line,
@@ -356,14 +438,14 @@ export function ConfigurationEditor({
           document={document}
           before={before}
           errors={errors}
-          disabled={!connected}
-          change={({ document: next }) => setText(textOf({ document: next }))}
+          disabled={disabled}
+          change={({ document: next }) => setText({ text: textOf({ document: next }) })}
           openJson={() => setView('json')}
         />
       ) : (
         <div className="px-5 pb-4">
           <JsonField
-            key={view}
+            key={round}
             label={`${project} configuration text`}
             lines={text.replace(
               /\n$/,
@@ -373,8 +455,8 @@ export function ConfigurationEditor({
             mistakes={mistakes}
             first={text}
             startAt={firstChange}
-            disabled={!connected}
-            onChange={({ text: typed }) => setText(typed)}
+            disabled={disabled}
+            onChange={setText}
           />
           <Mistakes errors={errors.filter(({ line }) => line === undefined)} />
         </div>
