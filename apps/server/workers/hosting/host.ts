@@ -1110,6 +1110,7 @@ export function createHost({
     stallDelay,
     live,
     closing,
+    changed,
   })
   const catalogs = createCatalogs({
     titanId,

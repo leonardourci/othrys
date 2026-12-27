@@ -167,6 +167,8 @@ export interface Card {
   usage?: import('#agents/provider.ts').AgentUsage
   // Facts that read other cards, which the server derives for the page; never used as Titan state.
   facts?: CardFacts
+  // What deslop's files say about the reviews, for the page only; never used as Titan state.
+  reviews?: import('#deslop/model.ts').PageReview[]
   brief?: string
   // The card's Intent: what the owner wants from the task, newest version.
   intent?: string

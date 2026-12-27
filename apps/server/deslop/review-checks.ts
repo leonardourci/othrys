@@ -1,49 +1,65 @@
 import { background } from '#app/background.ts'
 import { log } from '#diagnostics/diagnostics.ts'
 import { tellWorker } from '#messages/tell-worker.ts'
+import { projectsFor } from '#projects/read.ts'
 import { nativeHome } from '#store/native-home.ts'
 import { loadTitan } from '#store/store.ts'
 import type { Card } from '#tasks/model.ts'
-import { liveTask, taskDone } from '#tasks/select.ts'
+import { liveTask } from '#tasks/select.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { freeWorker } from '#workers/free-worker.ts'
 import type { Live } from '#workers/hosting/host-types.ts'
-import { observedReviews, observeReviews } from './observed.ts'
+import { observedTask, observeReviews, type ObservedReviews } from './observed.ts'
 import type { Review } from './review.ts'
 import { reviewNews } from './review-news.ts'
 import { createReviewReader, taskReviews } from './task-reviews.ts'
+import { usesDeslop } from './uses-deslop.ts'
 
 const CHECK_MS = 10_000
 const MOST_TRIES = 5
 
 const followsReviews = ({ card }: { card: Card }) =>
-  card.id !== TITAN_CARD && Boolean(card.agent) && liveTask({ card }) && !taskDone({ card })
+  card.id !== TITAN_CARD && Boolean(card.agent) && liveTask({ card })
 
 export function createReviewChecks({
   titanId,
   stallDelay,
   live,
   closing,
+  changed,
 }: {
   titanId: string
   stallDelay: number
   live: Map<string, Live>
   closing(): boolean
+  changed(): void
 }) {
   const reader = createReviewReader()
   const tries = new Map<string, number>()
   let checking = false
 
-  const readReviews = async ({ card }: { card: Card }): Promise<Review[]> => {
+  const readReviews = async ({
+    card,
+    inUse,
+  }: {
+    card: Card
+    inUse: boolean
+  }): Promise<ObservedReviews> => {
     if (!followsReviews({ card })) {
-      return []
+      return {
+        reviews: [],
+        inUse: false,
+      }
     }
 
     try {
-      return await taskReviews({
-        card,
-        reader,
-      })
+      return {
+        reviews: await taskReviews({
+          card,
+          reader,
+        }),
+        inUse,
+      }
     } catch (error) {
       log({
         level: 'warn',
@@ -53,7 +69,7 @@ export function createReviewChecks({
         error,
       })
 
-      return observedReviews({ task: card.id })
+      return observedTask({ task: card.id })
     }
   }
 
@@ -96,10 +112,16 @@ export function createReviewChecks({
   }
 
   const observe = async () => {
-    let changed = false
+    const { state } = loadTitan({ titanId })
+    const projects = new Set(projectsFor({ state }).filter(project => usesDeslop({ project }))
+      .map(({ name }) => name))
+    let news = false
 
-    for (const card of Object.values(loadTitan({ titanId }).state.cards)) {
-      const reviews = await readReviews({ card })
+    for (const card of Object.values(state.cards)) {
+      const observed = await readReviews({
+        card,
+        inUse: card.project !== undefined && projects.has(card.project),
+      })
 
       if (closing()) {
         return
@@ -107,23 +129,24 @@ export function createReviewChecks({
 
       const reviewsChanged = observeReviews({
         task: card.id,
-        reviews,
+        observed,
       })
 
       if (reviewsChanged) {
-        changed = true
+        news = true
       }
 
-      if (reviews.length) {
+      if (observed.reviews.length) {
         await tell({
           task: card.id,
-          reviews,
+          reviews: observed.reviews,
         })
       }
     }
 
-    if (changed) {
+    if (news) {
       nativeHome().scheduleTaskStates({ titan: titanId })
+      changed()
     }
   }
 
