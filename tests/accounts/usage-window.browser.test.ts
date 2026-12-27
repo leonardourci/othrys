@@ -3,6 +3,7 @@ import { mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Locator } from 'playwright-core'
+import type { ServerMessage } from '#connection/server-transport.ts'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { useFakeClock } from '../setup/clock.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
@@ -382,14 +383,10 @@ test(
               }
             })
             server.onMessage(message => {
-              const answer = JSON.parse(String(message)) as {
-                id?: string
-                type: string
-                message?: string
-              }
+              const answer = JSON.parse(String(message)) as ServerMessage
 
               if (answer.type === 'error' && answer.id && saveIds.has(answer.id)) {
-                refusalReasons.push(answer.message ?? '')
+                refusalReasons.push(answer.error)
               }
 
               socket.send(message)
