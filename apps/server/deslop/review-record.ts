@@ -1,4 +1,5 @@
 import { readdirSync, statSync } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { fieldsOf, listOf, readFields, textOf } from './json-fields.ts'
@@ -200,22 +201,41 @@ export function finishedRecords({
     ) => b.startedAt.localeCompare(a.startedAt))
 }
 
-export function newestRecord({ repository }: { repository: string }): FinishedRecord | undefined {
-  const root = repositoryReviews({ repository })
-  const newestFirst = branchFolders({ root }).flatMap(folder => recordFiles({ folder }))
-    .map(path => ({
-      path,
-      changed: changedAt({ path }),
-    }))
-    .toSorted((
-      a,
-      b,
-    ) => b.changed - a.changed)
+const NEWEST_BRANCHES = 5
+
+async function newestFirst({ paths }: { paths: string[] }) {
+  const changes = await Promise.all(paths.map(async path => ({
+    path,
+    changed: await stat(path).then(
+      ({ mtimeMs }) => mtimeMs,
+      () => 0,
+    ),
+  })))
+
+  return changes.toSorted((
+    a,
+    b,
+  ) => b.changed - a.changed)
+}
+
+export async function newestRecord({
+  repository,
+}: { repository: string }): Promise<FinishedRecord | undefined> {
+  const folders = await newestFirst({
+    paths: branchFolders({ root: repositoryReviews({ repository }) }),
+  })
+  const newestFolders = folders.slice(
+    0,
+    NEWEST_BRANCHES,
+  )
+  const files = await newestFirst({
+    paths: newestFolders.flatMap(({ path }) => recordFiles({ folder: path })),
+  })
 
   for (const {
     path,
     changed,
-  } of newestFirst) {
+  } of files) {
     const finished = finishedRecord({
       record: readReviewRecord({ path }),
       changed,
