@@ -21,7 +21,7 @@ import { readSettingsFile, settingsPath, type SettingsDocument } from '#settings
 import { memoryFiles, projectFile } from '#memory/files.ts'
 import { recordExitCode } from '#cli/request-context.ts'
 import { readHomeServer } from '#app/server-state.ts'
-import { remoteAccess, remoteIssues } from './tailscale.ts'
+import { remoteIssues, remoteState } from './tailscale.ts'
 
 export interface SetupItem {
   name: string
@@ -447,7 +447,7 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
   const remoteCheck = async () => {
     const server = await readHomeServer()
 
-    return server ? remoteIssues({ remote: await remoteAccess({ port: server.port }) }) : []
+    return server ? remoteIssues(await remoteState({ port: server.port })) : []
   }
 
   const [
