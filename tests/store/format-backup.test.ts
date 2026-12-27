@@ -435,7 +435,19 @@ test(
       )
     }
 
-    expect(backUpOldFormat({ home })).toEqual({ skipped: [] })
+    write({
+      home,
+      path: 'memory/secret.md',
+      text: 'cannot be read',
+    })
+    chmodSync(
+      join(
+        elsewhere,
+        'memory/secret.md',
+      ),
+      0,
+    )
+    expect(backUpOldFormat({ home })).toEqual({ skipped: ['memory/secret.md'] })
 
     for (const name of [
       'titans',
