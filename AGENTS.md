@@ -79,7 +79,7 @@ When a path from an older document, task or branch is gone, look it up in [Moved
 | `apps/server/changelog/` | changelog notes: the template's sections, reading, checking and formatting a note, joining notes into a release, and the `changelog.json` the page's What's new window reads |
 | `apps/server/github/` | GitHub: the one door to its API, pull requests, merge evidence and repository state |
 | `apps/server/hooks/` | what the hooks report: taking it in, reading terminal sessions and usage from it, and their reply delivery |
-| `apps/server/agents/` | driving Claude Code, Codex and Pi: their processes, turns, tools and transcripts, the command runner, and compaction in `apps/server/agents/compaction/` |
+| `apps/server/agents/` | driving coding agents through native providers, ACP v1 or a configured command: their catalog, processes, turns, tools and transcripts, and compaction in `apps/server/agents/compaction/` |
 | `apps/web/` | the React + Vite + Tailwind Titan: its page shell in `apps/web/src/app/`, shared UI primitives in `apps/web/src/shared/ui/`, and one folder per feature beside them |
 | `apps/desktop/`, `apps/mobile/` | Electron desktop and Capacitor Android hosts; UI stays in `apps/web/` |
 | `apps/hook/` | the hook Othrys installs in Claude Code and Codex, one small Rust program |
