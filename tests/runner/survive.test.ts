@@ -79,7 +79,8 @@ const heard = () => existsSync(inHome({ name: 'heard.jsonl' })) ? readFileSync(
     pid: number
   }) : []
 
-const heardWith = ({ text }: { text: string }) => heard().filter(({ input }) => input.includes(text))
+const heardWith = ({ text }: { text: string }) => heard()
+  .filter(({ input }) => input.includes(text))
 
 const released = new Set<string>()
 
@@ -131,7 +132,8 @@ async function tell({
   })
 }
 
-const activity = ({ titan }: { titan: Titan }) => loadTitan({ titanId: titan.id }).state.cards[TITAN_CARD]?.sessionActivity
+const activity = ({ titan }: { titan: Titan }) => loadTitan({ titanId: titan.id })
+  .state.cards[TITAN_CARD]?.sessionActivity
 
 const finished = ({ titan }: { titan: Titan }) => until({
   what: 'Titan\'s turn to be recorded as finished',
@@ -173,7 +175,8 @@ const received = ({
 }: {
   titan: Titan
   text: string
-}) => loadTitan({ titanId: titan.id }).state.titanMessages?.find(message => message.text === text)?.received
+}) => loadTitan({ titanId: titan.id }).state.titanMessages
+  ?.find(message => message.text === text)?.received
 
 test(
   'a turn goes on while Othrys restarts, ends once in the records, and the same agent hears the next message',
