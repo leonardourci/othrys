@@ -1,5 +1,5 @@
 // Runs for: apps/server/chat, apps/web/src/chat
-// Holds: samples Titan's chat after animation frames. Replies, status updates and image chips preserve the end or the rows the reader is viewing. Jump to latest and sending from history take the reader to the end. Multiline drafts and attachments preserve the reader's position on desktop, a touch-emulated phone and WebKit at phone width. The two phone-width cases also resize the viewport to simulate opening and closing the keyboard. The composer stays at the bottom and keeps the same editor. Wheel and touch scrolling through older pages check for row movement, skipped rendering and removed messages, with WebKit running the wheel case at phone width. A slow scroll up from the end that wobbles back a pixel now and then leaves the end on its first move, and the chat sets no scroll position of its own until the reader returns. Desktop and touch cover idle and changing Titan status, and WebKit covers changing status. In WebKit the composer keeps its width while the chat fills. As hundreds of messages arrive, the number of elements stays level, older messages come back in order by scrolling up, a reader who leaves the end meanwhile keeps their place, and a commented message or an open tool call stays.
+// Holds: samples Titan's chat after animation frames. Replies, status updates and image chips preserve the end or the rows the reader is viewing. Jump to latest and sending from history take the reader to the end. Multiline drafts and attachments preserve the reader's position on desktop, a touch-emulated phone and WebKit at phone width. The two phone-width cases also resize the viewport to simulate opening and closing the keyboard. The composer stays at the bottom and keeps the same editor. Wheel and touch scrolling through older pages check for row movement, skipped rendering and removed messages, with WebKit running the wheel case at phone width. A slow scroll up from the end that wobbles back a pixel now and then leaves the end on its first move, and the chat sets no scroll position of its own until the reader returns. Desktop and touch cover idle and changing Titan status, and WebKit covers changing status. The composer does not move while the chat opens and fills, in Chrome and WebKit, on desktop and at phone width. As hundreds of messages arrive, the number of elements stays level, older messages come back in order by scrolling up, a reader who leaves the end meanwhile keeps their place, and a commented message or an open tool call stays.
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import type { Locator, Page } from 'playwright-core'
 import { startOthrys, until, type AgentSession, type Titan, type Othrys } from '../setup/othrys.ts'
@@ -1026,20 +1026,29 @@ test.each([
   },
 )
 
-test(
-  'in WebKit at phone width, the composer keeps its width while Titan\'s chat fills with messages, and the browser reports no size that changed while it was measured',
-  async () => {
+test.each([
+  DESKTOP,
+  PHONE_TOUCH,
+  SAFARI_WIDTH,
+  {
+    ...SAFARI_WIDTH,
+    device: 'WebKit on desktop',
+    viewport: undefined,
+  },
+])(
+  'on $device, the composer does not move by a pixel while Titan\'s chat opens and fills, and the browser reports no size that changed while it was measured',
+  async ({ ...device }) => {
     const { page } = await openWorkday({
       turns: LIVE_CHAT_HISTORY_TURNS,
-      device: SAFARI_WIDTH,
+      device,
       beforeLoad: async ({ page }) => {
         await page.addInitScript(() => {
-          const widths = new Set<number>()
+          const boxes = new Set<string>()
           const notices: string[] = []
           Object.assign(
             window,
             {
-              composerWidths: widths,
+              composerBoxes: boxes,
               sizeNotices: notices,
             },
           )
@@ -1049,10 +1058,10 @@ test(
           )
 
           const sample = () => {
-            const width = document.querySelector('[aria-label="Reply to Titan"]')?.getBoundingClientRect().width
+            const box = document.querySelector('[aria-label="Reply to Titan"]')?.getBoundingClientRect()
 
-            if (width) {
-              widths.add(width)
+            if (box?.width) {
+              boxes.add(JSON.stringify(box))
             }
 
             requestAnimationFrame(sample)
@@ -1064,19 +1073,19 @@ test(
     })
     const seen = await page.evaluate(() => {
       const {
-        composerWidths,
+        composerBoxes,
         sizeNotices,
       } = window as unknown as {
-        composerWidths: Set<number>
+        composerBoxes: Set<string>
         sizeNotices: string[]
       }
 
       return {
-        widths: [...composerWidths],
+        boxes: [...composerBoxes],
         notices: sizeNotices,
       }
     })
-    expect(seen.widths).toHaveLength(1)
+    expect(seen.boxes).toHaveLength(1)
     expect(seen.notices).toEqual([])
   },
 )
