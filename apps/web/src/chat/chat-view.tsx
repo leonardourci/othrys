@@ -160,7 +160,7 @@ export function Chat({
     <div className="chat-body relative flex min-h-0 flex-1 flex-col">
       <div className="chat-viewport relative flex min-h-0 flex-1 flex-col">
         <div
-          className="chat-messages thread block min-h-0 min-w-0 flex-1 scrollbar-gutter-both overflow-auto px-(--chat-pad) pt-2.5 pb-(--chat-end) overflow-anchor-none focus-visible:-outline-offset-3"
+          className="chat-messages thread relative block min-h-0 min-w-0 flex-1 scrollbar-gutter-both overflow-x-auto overflow-y-scroll px-(--chat-pad) pt-2.5 pb-(--chat-end) overflow-anchor-none focus-visible:-outline-offset-3"
           ref={scroll.scroller}
           role="region"
           aria-label={`${title} conversation`}

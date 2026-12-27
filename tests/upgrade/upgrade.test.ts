@@ -2406,6 +2406,117 @@ test(
 )
 
 test(
+  'a canary before the patch merge gets instructions and can return to stable after upgrading canary',
+  async () => {
+    const canary = folder.publish({
+      files: { 'build.sh': building({ version: 'canary' }) },
+      message: 'canary feature',
+    })
+    expect((await runUpgrade({
+      root: folder.install,
+      channel: 'canary',
+    })).state).toBe('upgraded')
+    folder.activate({ commit: canary })
+    git({
+      cwd: folder.authorCheckout,
+      args: [
+        'checkout',
+        '-q',
+        '-b',
+        'stable-patch',
+        folder.first,
+      ],
+    })
+    onTestFinished(() => {
+      git({
+        cwd: folder.authorCheckout,
+        args: [
+          'checkout',
+          '-q',
+          'main',
+        ],
+      })
+      git({
+        cwd: folder.authorCheckout,
+        args: [
+          'branch',
+          '-D',
+          'stable-patch',
+        ],
+      })
+    })
+    const patch = folder.publish({
+      files: { 'patch.txt': 'fix' },
+      message: 'stable patch',
+    })
+    folder.release({
+      tag: 'v0.6.1',
+      commit: patch,
+    })
+    git({
+      cwd: folder.authorCheckout,
+      args: [
+        'checkout',
+        '-q',
+        'main',
+      ],
+    })
+    git({
+      cwd: folder.authorCheckout,
+      args: [
+        'merge',
+        '-q',
+        '--no-ff',
+        'stable-patch',
+        '-m',
+        'Merge patch',
+      ],
+    })
+    git({
+      cwd: folder.authorCheckout,
+      args: [
+        'push',
+        '-q',
+        'origin',
+        'main',
+      ],
+    })
+    const merged = git({
+      cwd: folder.authorCheckout,
+      args: [
+        'rev-parse',
+        'HEAD',
+      ],
+    })
+
+    const refused = await runUpgrade({
+      root: folder.install,
+      channel: 'stable',
+    })
+    expect(refused).toMatchObject({
+      state: 'failed',
+      failed: 'pull',
+      rolledBack: true,
+    })
+    expect(refused.error).toContain('Switch Upgrade channel to canary, upgrade there first, then switch back to stable')
+    expect(folder.head()).toBe(canary)
+    expect(folder.built()).toBe('canary')
+
+    expect((await runUpgrade({
+      root: folder.install,
+      channel: 'canary',
+    })).state).toBe('upgraded')
+    folder.activate({ commit: merged })
+    expect((await runUpgrade({
+      root: folder.install,
+      channel: 'stable',
+    })).state).toBe('upgraded')
+    expect(folder.head()).toBe(patch)
+    expect(folder.built()).toBe('one')
+  },
+)
+
+test(
   'a release tag that moved on origin after it was fetched does not stop the upgrade to it',
   async () => {
     const tag = 'v0.4.0'
