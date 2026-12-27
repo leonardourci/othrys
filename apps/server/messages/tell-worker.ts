@@ -3,8 +3,6 @@ import type { Card } from '#tasks/model.ts'
 import { OTHRYS_ACTOR } from '#titan/actors.ts'
 import { sendReply } from './reply.ts'
 
-// News from Othrys itself for the worker of a task. The same id is delivered once, also after a restart.
-// Answers whether the message was taken.
 export async function tellWorker({
   titanId,
   card,
@@ -38,7 +36,6 @@ export async function tellWorker({
 
     return true
   } catch (error) {
-    // A worker that cannot take it leaves the change on the card, where Titan reads it.
     log({
       level: 'warn',
       operation,

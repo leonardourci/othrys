@@ -467,7 +467,6 @@ const hears = ({
   check: () => heard({ task }).some(message => message.includes(text)),
 })
 
-// Another old review reaches state.md only after the messages of that look were sent.
 const oneMoreLook = async ({
   task,
   name,

@@ -6,7 +6,6 @@ import { repositoryFolder } from './review.ts'
 
 const CONFIG = 'deslop.config.json'
 
-// deslop is set up in the repository, or only on this computer.
 export function usesDeslop({
   project,
   repositories = project?.github ?? [],

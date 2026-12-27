@@ -4,7 +4,6 @@ import type { Live } from '#workers/hosting/host-types.ts'
 import { waitingCardInput } from './model.ts'
 import { sessionId } from './session-attachments.ts'
 
-// A hosted worker of an open task that is between two turns and has no message on its way.
 export function freeWorker({
   card,
   live,

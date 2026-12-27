@@ -65,17 +65,21 @@ export function createReviewChecks({
     reviews: Review[]
   }) => {
     const card = loadTitan({ titanId }).state.cards[task]
-    const news = card && freeWorker({
+
+    if (!card || !freeWorker({
       card,
       live,
-    }) ? reviewNews({
-        card,
-        reviews,
-      }) : undefined
+    })) {
+      return
+    }
 
+    const news = reviewNews({
+      card,
+      reviews,
+    })
     const tried = news ? tries.get(news.id) ?? 0 : 0
 
-    if (!card || !news || tried >= MOST_TRIES) {
+    if (!news || tried >= MOST_TRIES) {
       return
     }
 
