@@ -132,8 +132,12 @@ function NumberInput({
 
 export function FieldValue({
   openJson,
+  unit,
   ...control
-}: FieldControl & { openJson(): void }) {
+}: FieldControl & {
+  openJson(): void
+  unit?: string
+}) {
   const {
     label,
     field,
@@ -146,6 +150,7 @@ export function FieldValue({
     return (
       <Switch
         label={label}
+        quiet
         checked={value === true}
         disabled={disabled}
         onChange={({ value: on }) => change({ value: on })}
@@ -168,7 +173,12 @@ export function FieldValue({
   }
 
   if (isNumber(field)) {
-    return <NumberInput {...control} />
+    return (
+      <span className="flex items-center gap-2">
+        <NumberInput {...control} />
+        {unit}
+      </span>
+    )
   }
 
   if (field.type === 'string') {

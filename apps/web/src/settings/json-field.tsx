@@ -1,4 +1,4 @@
-import { memo, type KeyboardEvent, type Ref } from 'react'
+import { memo, useEffect, useRef, type KeyboardEvent, type Ref } from 'react'
 
 const TOKENS = /("(?:[^"\\]|\\.)*")(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d+)?/g
 const LINE = 'block min-h-5 px-3 data-changed:bg-gold-wash data-wrong:bg-red/8'
@@ -63,6 +63,7 @@ export function JsonField({
   notes,
   mistakes,
   first,
+  startAt,
   disabled,
   onChange,
   onKeyDown,
@@ -73,12 +74,23 @@ export function JsonField({
   notes: Map<number, string>
   mistakes: Map<number, string>
   first: string
+  startAt?: number
   disabled: boolean
   onChange({ text }: { text: string }): void
   onKeyDown?({ event }: { event: KeyboardEvent }): void
 }) {
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(
+    () => {
+      if (startAt !== undefined) {
+        box.current?.querySelectorAll('pre > span')[startAt]?.scrollIntoView({ block: 'center' })
+      }
+    },
+    [],
+  )
+
   return (
-    <div className="flex rounded-card border border-line bg-surface py-2 font-mono text-code leading-5">
+    <div ref={box} className="flex rounded-card border border-line bg-surface py-2 font-mono text-code leading-5">
       <div aria-hidden="true" className="shrink-0 border-r border-subtle text-muted select-none">
         {lines.map((
           _,
