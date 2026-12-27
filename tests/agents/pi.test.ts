@@ -498,14 +498,27 @@ test.each([
     expect(worker.received.filter(received => received.includes('Continue after the second compaction'))).toHaveLength(1)
     expect(card().agent?.sessionId).toBe(worker.id)
     const page = await titan.page()
-    const sendAutomatic = ({ text }: { text: string }) => role === 'Titan' ? titan.owner({
-      args: [
-        'send',
-        '--queue',
-        '--text',
-        text,
-      ],
-    }) : send({ text })
+
+    const sendAutomatic = async ({ text }: { text: string }) => {
+      if (role === 'Titan') {
+        await titan.owner({
+          args: [
+            'send',
+            '--queue',
+            '--text',
+            text,
+          ],
+        })
+
+        return
+      }
+
+      await until({
+        what: 'the worker finishes its turn, so the next message starts a new one',
+        check: () => card().sessionActivity === 'finished',
+      })
+      await send({ text })
+    }
 
     const replied = async ({ text }: { text: string }) => {
       const { thread } = await page.send({
