@@ -9,7 +9,6 @@ import { titanConfig } from './config.ts'
 import { TITAN_CARD } from './identity.ts'
 import { titanEvent } from './titan.ts'
 
-// The first rules a home saves are for new work: a Titan that has worked keeps the agent and account it runs on.
 export function keepAgentsAtWork({
   before,
   after,
@@ -17,8 +16,9 @@ export function keepAgentsAtWork({
   at,
 }: SettingsChange): void {
   const savesFirstRules = !before.dispatch && after.dispatch !== undefined
+  const rulesChooseForTitans = after.dispatch?.rules?.titan !== undefined
 
-  if (!savesFirstRules || after.dispatch?.rules?.titan) {
+  if (!savesFirstRules || rulesChooseForTitans) {
     return
   }
 
