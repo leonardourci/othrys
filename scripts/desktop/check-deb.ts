@@ -71,7 +71,11 @@ try {
     browser,
     'Othrys did not expose its window',
   )
-  const page = browser.contexts()[0].pages()[0]
+  const context = browser.contexts()[0]
+  const page = context.pages()[0] ?? await context.waitForEvent(
+    'page',
+    { timeout: START_TIMEOUT_MS },
+  )
   await page.waitForURL(
     'http://127.0.0.1:47891/**',
     { timeout: START_TIMEOUT_MS },
@@ -123,7 +127,17 @@ try {
         status,
         /Seccomp:\s+2/,
       )
-      const namespace = await readlink(`/proc/${pid}/ns/user`)
+      const namespace = execFileSync(
+        'sudo',
+        [
+          'readlink',
+          `/proc/${pid}/ns/user`,
+        ],
+        {
+          encoding: 'utf8',
+          timeout: 5000,
+        },
+      ).trim()
       assert.notEqual(
         namespace,
         parentNamespace,
