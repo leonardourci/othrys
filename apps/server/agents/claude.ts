@@ -303,6 +303,14 @@ export function claudeProvider({
         session: id,
         folder: env.CLAUDE_CONFIG_DIR,
       })
+
+      if (main?.answers({ kind: 'context' })) {
+        await main.ask({
+          kind: 'context',
+          snapshot: true,
+        })
+      }
+
       let spawnProcess: Options['spawnClaudeCodeProcess']
 
       if (spawned) {
@@ -380,6 +388,13 @@ export function claudeProvider({
                 transcriptUuids = await recordedUuids({ path })
               }
 
+              if (!compact && main?.answers({ kind: 'context' })) {
+                await main.ask({
+                  kind: 'context',
+                  snapshot: true,
+                })
+              }
+
               if (generation !== inputGeneration) {
                 emit({
                   event: {
@@ -396,6 +411,7 @@ export function claudeProvider({
               }
 
               const message = item.context ? `${item.context}\n\n${text}` : text
+
               const uuid = unsentUuid({
                 owner,
                 sent: sentUuids,

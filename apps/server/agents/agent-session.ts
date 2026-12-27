@@ -20,7 +20,7 @@ export interface AgentDriver {
     accepted(): void
     emit({ event }: { event: NativeEvent }): void
   }): Promise<AgentEnd>
-  steer?({ input }: { input: HostedInput }): Promise<void>
+  steer?({ input }: { input: HostedInput }): Promise<void | { stopped: true }>
   set: HostedSession['set']
   interrupt: HostedSession['interrupt']
   close: HostedSession['close']
@@ -176,7 +176,8 @@ export function agentSession({ driver }: { driver: AgentDriver }): HostedSession
               receipt({
                 input: message,
                 phase: 'refused',
-                error: end.error ?? 'The command did not accept this input',
+                stopped: end.status === 'interrupted' ? true : undefined,
+                error: end.status === 'interrupted' ? undefined : end.error ?? 'The command did not accept this input',
               })
             }
 
@@ -223,7 +224,17 @@ export function agentSession({ driver }: { driver: AgentDriver }): HostedSession
             })
 
             try {
-              await driver.steer!({ input: message })
+              const disposition = await driver.steer!({ input: message })
+
+              if (disposition?.stopped) {
+                receipt({
+                  input: message,
+                  phase: 'refused',
+                  stopped: true,
+                })
+                continue
+              }
+
               inputIds.push(message.id)
               receipt({
                 input: message,
