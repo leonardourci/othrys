@@ -412,7 +412,7 @@ export function useTaskNavigation({
 
   const open = async ({
     id,
-    pointer = false,
+    pointer,
     focusPanel = true,
   }: {
     id: string
@@ -503,10 +503,13 @@ export function useTaskNavigation({
       const focusStayed = focused === focusAtOpen || focused === document.body
 
       if (focusPanel && focusStayed) {
-        panel?.focus({
-          preventScroll: true,
-          focusVisible: pointer ? false : undefined,
-        })
+        const options: FocusOptions = { preventScroll: true }
+
+        if (pointer !== undefined) {
+          options.focusVisible = !pointer
+        }
+
+        panel?.focus(options)
       }
 
       return !!panel && !signal.aborted
