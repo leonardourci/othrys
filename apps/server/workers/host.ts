@@ -121,7 +121,6 @@ export function resumesInARow({
   return count
 }
 
-// A worker's cut turn is resumed at most once per cut, and only so many times in a row.
 export function findWorkerTurnToResume({
   titanId,
   state,
