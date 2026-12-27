@@ -88,7 +88,6 @@ interface TurnPlan {
   folds?: boolean
   reminded?(): Promise<void>
   beforeStop?(): void
-  // Codex starts a command in this turn and reports its end once this resolves, also after the turn.
   commandEnds?: Promise<void>
   // Codex answers the turn start with an error, so the agent never takes the message.
   refuse?: boolean
@@ -957,7 +956,7 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
     }
   }
 
-  // As the real Codex, a conversation belongs to one process until that process ended, which takes it a moment.
+  // KEEP: As the real Codex, a conversation belongs to one process until that process ended, which takes it a moment.
   const writers = new Map<string, object>()
   const ending = new Set<Promise<void>>()
 
@@ -1657,7 +1656,6 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
     reuseNextSession: ({ id }: { id: string }) => {
       reusedSession = id
     },
-    // A starting Othrys waits like this for the agents the last one left.
     stopped: () => Promise.all(ending),
     plan: turns.plan,
     reply,
