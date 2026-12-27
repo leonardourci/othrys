@@ -320,7 +320,7 @@ test(
 )
 
 test(
-  'a message saved for a worker but never handed over reaches it once, without a word about a restart',
+  'a message saved for a worker but never handed over reaches it once, without a word about a restart, and one for another agent does not',
   async () => {
     const titan = await othrys.titan()
     const key = 'never-handed'
@@ -338,6 +338,7 @@ test(
       }) === 'finished',
     })
     const text = 'Saved, and then Othrys died'
+    const elsewhere = `${titan.id}-elsewhere`
     await othrys.restart({
       // KEEP: What a crash between the save and the hand-over leaves.
       whileStopped: () => withWriter({
@@ -350,24 +351,43 @@ test(
             // KEEP: Othrys ignores an activity older than the session's last one.
             at: session.activityObservedAt!,
           }
-          applyDecision({
-            writer,
-            decision: decideReply({
-              state: writer.state,
-              ref: task,
-              data: {
+
+          for (const {
+            reply,
+            words,
+            to,
+          } of [
+              {
                 reply: `${titan.id}-never-handed`,
-                state: 'queued',
-                route: 'othrys',
-                text,
-                worker: {
-                  agent: { harness: 'codex' },
-                  session: `codex:${agent!.sessionId}`,
-                },
+                words: text,
+                to: session.id,
               },
-              meta,
-            }),
-          })
+              {
+                reply: elsewhere,
+                words: 'Handed to an agent this task no longer has',
+                to: 'codex:another',
+              },
+            ]) {
+            applyDecision({
+              writer,
+              decision: decideReply({
+                state: writer.state,
+                ref: task,
+                data: {
+                  reply,
+                  state: 'queued',
+                  route: 'othrys',
+                  text: words,
+                  worker: {
+                    agent: { harness: 'codex' },
+                    session: to,
+                  },
+                },
+                meta,
+              }),
+            })
+          }
+
           applyDecision({
             writer,
             decision: decideSessionFacts({
@@ -413,6 +433,8 @@ test(
         worker.pid,
       ],
     ])
+    const { replies } = loadTitan({ titanId: titan.id }).state.cards[task]!
+    expect(replies?.find(({ id }) => id === elsewhere)?.state).toBe('delivery_unknown')
   },
 )
 

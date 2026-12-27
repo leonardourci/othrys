@@ -525,6 +525,8 @@ export async function startOthrys({
       await closeNativeHomes()
       forgetFinishedTitans()
       await whileStopped?.()
+      // KEEP: The next server must read from disk, as after a real restart, what the test wrote.
+      await closeNativeHomes()
       const restarted = await start({
         queueDelay,
         followDelay,

@@ -524,6 +524,8 @@ if (args[0] === 'api') {
   } else if (args.includes('graphql') && !query.includes('pullRequests(')) {
     const branchProtectionRule = evidence.classicRule ?? null
     payload({ value: { data: { repository: { ref: { branchProtectionRule } } } } })
+  } else if (/^\/repos\/[^/]+\/[^/]+$/.test(route ?? '')) {
+    payload({ value: { default_branch: 'main' } })
   } else if (route?.includes('/rules/branches/')) {
     if (evidence.rulesError) {
       console.log(evidence.rulesError)

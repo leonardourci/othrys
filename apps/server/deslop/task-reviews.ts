@@ -4,7 +4,7 @@ import { git } from '#projects/git.ts'
 import type { Card } from '#tasks/model.ts'
 import { tempFolderPath } from '#tasks/temp-folder.ts'
 import { repositoryFolder, type Review } from './review.ts'
-import { finishedRecords, readReviewRecord, reviewsFolder, type KnownRecords, type ReviewRecord } from './review-record.ts'
+import { finishedRecords, readReviewRecord, reviewsFolder, type FinishedRecord, type KnownRecords, type ReviewRecord } from './review-record.ts'
 import { readRun, runsIn, type DeslopRun, type KnownRuns } from './run-file.ts'
 import { runProcessGone } from './run-process.ts'
 
@@ -214,6 +214,29 @@ async function reviewOf({
   return review
 }
 
+export const reviewOfRecord = ({
+  record,
+  repository,
+  branch,
+}: {
+  record: FinishedRecord
+  repository: string
+  branch: string
+}): Review => ({
+  run: record.id,
+  repository,
+  branch,
+  number: record.number,
+  state: record.ending,
+  gone: false,
+  startedAt: record.startedAt,
+  updatedAt: record.endedAt,
+  head: record.head,
+  record: record.path,
+  failure: failureOf({ record }),
+  questions: record.questions,
+})
+
 function reviewFromRecordInHome({
   repository,
   branch,
@@ -231,20 +254,11 @@ function reviewFromRecordInHome({
     known,
   })
 
-  return record && {
-    run: record.id,
+  return record && reviewOfRecord({
+    record,
     repository,
     branch,
-    number: record.number,
-    state: record.ending,
-    gone: false,
-    startedAt: record.startedAt,
-    updatedAt: record.endedAt,
-    head: record.head,
-    record: record.path,
-    failure: failureOf({ record }),
-    questions: record.questions,
-  }
+  })
 }
 
 export async function taskReviews({

@@ -1,7 +1,6 @@
 import { readSettingsFile } from '#settings/file.ts'
 import { titanDispatch } from './titan-dispatch.ts'
 import { readInput } from '#cli/request-context.ts'
-import { TEMPLATE_NUDGE } from '#titan/digest.ts'
 import { WRITE, guard, parse, required, meta, type Output } from '#cli/cli-support.ts'
 import { ApplyError } from '#cli/apply/schema.ts'
 import { parseApplyJson } from '#cli/apply/json.ts'
@@ -9,7 +8,7 @@ import { loadTitan, requireTitan } from '#store/store.ts'
 import { withRegistryLock } from '#store/storage.ts'
 import { applyDispatch, DISPATCH_HELP_LINE, dispatchIssues, dispatchRevision, parseEnvelope, proposalStatus, resolveProposal } from './dispatch-apply.ts'
 import { harnessValues, HARNESSES, NAME, NAME_RULE } from './dispatch-check.ts'
-import { candidates, effectiveDispatch, initConfig, invalid, lockedDocument, onTemplate, type Account, type Candidate, type Harness } from './dispatch-config.ts'
+import { candidates, effectiveDispatch, initConfig, invalid, lockedDocument, type Account, type Candidate, type Harness } from './dispatch-config.ts'
 import { accountRegistration } from './account-choice.ts'
 import { signInFor } from './login-command.ts'
 
@@ -224,10 +223,6 @@ async function ruleCommand({ args }: { args: string[] }): Promise<Output> {
       'Titan names a level; task start --level <name> selects a usable model from dispatch.levels without downgrading',
       'Run `othrys rule show` for the editable document and its revision',
     ]
-
-    if (onTemplate()) {
-      help.push(TEMPLATE_NUDGE)
-    }
 
     return {
       titanId,

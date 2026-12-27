@@ -6,8 +6,9 @@ import { join } from 'node:path'
 import { afterEach, beforeAll, expect, onTestFinished, test } from 'vitest'
 import { startProcess } from '#programs/process.ts'
 import { applyDecision } from '#store/decision.ts'
+import { closeNativeHomes } from '#store/native-home.ts'
 import { loadTitan } from '#store/store.ts'
-import { withWriter } from '#store/writer.ts'
+import { withWriter, type Writer } from '#store/writer.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { titanEvent } from '#titan/titan.ts'
 import { decideSessionFacts } from '#workers/session-facts.ts'
@@ -160,77 +161,113 @@ test(
   },
 )
 
+// KEEP: The first line the agent wrote is younger than its session.
+const wroteAt = ({ agent }: { agent: { transcript: string } }) => until({
+  what: 'the agent to write its first line',
+  check: () => {
+    const [
+      line,
+      ...others
+    ] = existsSync(agent.transcript) ? readFileSync(
+      agent.transcript,
+      'utf8',
+    ).split('\n') : []
+
+    return others.length ? (JSON.parse(line!) as { timestamp: string }).timestamp : undefined
+  },
+})
+
+const save = ({
+  writer,
+  id,
+  text,
+  at,
+}: {
+  writer: Writer
+  id: string
+  text: string
+  at: string
+}) => applyDecision({
+  writer,
+  decision: titanEvent({
+    state: writer.state,
+    cardId: TITAN_CARD,
+    meta: {
+      actor: 'cli',
+      at,
+      id,
+    },
+    change: {
+      type: 'titan.message',
+      data: {
+        text,
+        titan: writer.state.config!.titan.id,
+        action: 'send',
+      },
+    },
+  }),
+})
+
 test(
-  'a message Othrys saved as sent but never handed over reaches the running agent once',
+  'a message that came after a stop of Titan began arrives once, and a command of Othrys is not run again',
   async () => {
     const titan = await othrys.titan()
     const agent = await tell({
       titan,
-      text: 'Stay busy [hold:busy]',
+      text: 'Start this conversation',
     })
-    const lost = {
-      id: `${titan.id}-lost`,
-      text: 'This one was only saved',
-    }
+    const at = await wroteAt({ agent })
+    const late = 'This one came after the stop began'
     await othrys.restart({
-      // KEEP: What a crash between the save and the hand-over leaves.
-      whileStopped: async () => {
-        await withWriter({
-          titanId: titan.id,
-          fn: ({ writer }) => {
-            const meta = {
-              actor: 'cli',
-              at: '2026-01-01T00:00:00.000Z',
-            }
-            const { config } = writer.state
-            applyDecision({
-              writer,
-              decision: titanEvent({
-                state: writer.state,
-                cardId: TITAN_CARD,
-                meta: {
-                  ...meta,
-                  id: lost.id,
+      whileStopped: () => withWriter({
+        titanId: titan.id,
+        fn: ({ writer }) => {
+          save({
+            writer,
+            id: `${titan.id}-upgrade`,
+            text: '/upgrade',
+            at,
+          })
+          applyDecision({
+            writer,
+            decision: titanEvent({
+              state: writer.state,
+              cardId: TITAN_CARD,
+              meta: {
+                actor: 'othrys',
+                at,
+              },
+              change: {
+                type: 'titan.operation',
+                data: {
+                  id: `${titan.id}-restart`,
+                  kind: 'restart',
+                  state: 'started',
                 },
-                change: {
-                  type: 'titan.message',
-                  data: {
-                    text: lost.text,
-                    titan: config!.titan.id,
-                    action: 'send',
-                  },
-                },
-              }),
-            })
-            applyDecision({
-              writer,
-              decision: titanEvent({
-                state: writer.state,
-                cardId: TITAN_CARD,
-                meta: {
-                  ...meta,
-                  id: `${lost.id}:hosted`,
-                },
-                change: {
-                  type: 'titan.delivered',
-                  data: { session: config!.titan.session! },
-                },
-              }),
-            })
-          },
-        })
-      },
+              },
+            }),
+          })
+          save({
+            writer,
+            id: `${titan.id}-late`,
+            text: late,
+            at,
+          })
+        },
+      }),
       restored: { id: titan.id },
     })
     await until({
-      what: 'the message to reach the agent',
-      check: () => heardWith({ text: lost.text })[0],
+      what: 'the late message to reach the agent',
+      check: () => heardWith({ text: late })[0],
     })
-    letGo({ hold: 'busy' })
-    await finished({ titan })
-    await othrys.restart({ restored: { id: titan.id } })
-    expect(heardWith({ text: lost.text })).toHaveLength(1)
-    expect(heardWith({ text: lost.text })[0]!.pid).toBe(agent.pid)
+    const next = await tell({
+      titan,
+      text: 'After the late one',
+    })
+    expect(next.pid).toBe(agent.pid)
+    expect(heardWith({ text: late })).toHaveLength(1)
+    expect(loadTitan({ titanId: titan.id }).state.upgrades ?? []).toEqual([])
   },
 )
 
@@ -366,57 +403,60 @@ test(
   },
 )
 
+function realProcesses({ titan }: { titan: Titan }) {
+  const servers: ChildProcess[] = []
+  onTestFinished(async () => {
+    for (const server of servers) {
+      server.kill('SIGKILL')
+    }
+
+    await Promise.all(servers.map(server => gone({ pid: server.pid! })))
+    await othrys.restart()
+  })
+
+  return async () => {
+    const server = spawn(
+      process.execPath,
+      [
+        CLI,
+        'serve',
+        '--port',
+        '0',
+      ],
+      { stdio: 'ignore' },
+    )
+    servers.push(server)
+    await until({
+      what: 'the Othrys process to serve the Titan',
+      check: async () => {
+        const info = existsSync(inHome({ name: 'server.json' })) ? JSON.parse(readFileSync(
+          inHome({ name: 'server.json' }),
+          'utf8',
+        )) as {
+          pid: number
+          port: number
+        } : undefined
+
+        if (info?.pid !== server.pid) {
+          return false
+        }
+
+        const health = await fetch(`http://127.0.0.1:${info!.port}/health`).catch(() => undefined)
+        const { titans } = await health?.json() as { titans?: string[] }
+
+        return titans?.includes(titan.id)
+      },
+    })
+
+    return server
+  }
+}
+
 test(
   'agents outlive a crash of Othrys, and a full quit of the next one ends them',
   async () => {
     const titan = await othrys.titan()
-    const servers: ChildProcess[] = []
-    onTestFinished(async () => {
-      for (const server of servers) {
-        server.kill('SIGKILL')
-      }
-
-      await Promise.all(servers.map(server => gone({ pid: server.pid! })))
-      await othrys.restart()
-    })
-
-    const serve = async () => {
-      const server = spawn(
-        process.execPath,
-        [
-          CLI,
-          'serve',
-          '--port',
-          '0',
-        ],
-        { stdio: 'ignore' },
-      )
-      servers.push(server)
-      await until({
-        what: 'the Othrys process to serve the Titan',
-        check: async () => {
-          const info = existsSync(inHome({ name: 'server.json' })) ? JSON.parse(readFileSync(
-            inHome({ name: 'server.json' }),
-            'utf8',
-          )) as {
-            pid: number
-            port: number
-          } : undefined
-
-          if (info?.pid !== server.pid) {
-            return false
-          }
-
-          const health = await fetch(`http://127.0.0.1:${info!.port}/health`).catch(() => undefined)
-          const { titans } = await health?.json() as { titans?: string[] }
-
-          return titans?.includes(titan.id)
-        },
-      })
-
-      return server
-    }
-
+    const serve = realProcesses({ titan })
     await othrys.stop()
     const first = await serve()
     const agent = await tell({
@@ -440,6 +480,84 @@ test(
     second.kill('SIGTERM')
     await gone({ pid: agent.pid })
     expect(heard().filter(({ thread }) => thread === agent.thread)).toHaveLength(2)
+  },
+)
+
+test(
+  'after a crash a new Othrys process hands over the message that was lost just before, once, and never an old one without a receipt',
+  async () => {
+    const titan = await othrys.titan()
+    const serve = realProcesses({ titan })
+    await othrys.stop()
+    const first = await serve()
+    const agent = await tell({
+      titan,
+      text: 'Stay busy [hold:busy]',
+    })
+    const at = await wroteAt({ agent })
+    first.kill('SIGKILL')
+    await gone({ pid: first.pid! })
+    const lost = 'Saved, and then Othrys died'
+    const old = 'Sent before Othrys kept receipts'
+    const longAgo = '2025-12-16T12:17:31.497Z'
+    // KEEP: What this process read before the other one wrote is out of date.
+    await closeNativeHomes()
+    await withWriter({
+      titanId: titan.id,
+      fn: ({ writer }) => {
+        save({
+          writer,
+          id: `${titan.id}-old`,
+          text: old,
+          at: longAgo,
+        })
+        // KEEP: The first message of each Titan session is the only one whose hand-over the log holds.
+        applyDecision({
+          writer,
+          decision: titanEvent({
+            state: writer.state,
+            cardId: TITAN_CARD,
+            meta: {
+              actor: 'cli',
+              at: longAgo,
+              id: `${titan.id}-old:hosted`,
+            },
+            change: {
+              type: 'titan.configured',
+              data: writer.state.config!,
+            },
+          }),
+        })
+        save({
+          writer,
+          id: `${titan.id}-lost`,
+          text: lost,
+          at,
+        })
+      },
+    })
+    await closeNativeHomes()
+    const second = await serve()
+    const again = await until({
+      what: 'the lost message to reach the agent',
+      check: () => heardWith({ text: lost })[0],
+    })
+    expect(again.pid).toBe(agent.pid)
+    letGo({ hold: 'busy' })
+    await until({
+      what: 'the turn to end in the records',
+      check: () => endsSaved({ titan }).length > 0,
+    })
+
+    second.kill('SIGKILL')
+    await gone({ pid: second.pid! })
+    await serve()
+    await tell({
+      titan,
+      text: 'Still the same agent',
+    })
+    expect(heardWith({ text: lost })).toHaveLength(1)
+    expect(heardWith({ text: old })).toEqual([])
   },
 )
 

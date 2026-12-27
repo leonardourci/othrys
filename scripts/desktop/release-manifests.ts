@@ -1,7 +1,27 @@
 import { createHash } from 'node:crypto'
 import { createReadStream, lstatSync } from 'node:fs'
-import { lstat, rename, writeFile } from 'node:fs/promises'
+import { lstat, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+
+async function releaseInstaller({ version }: { version: string }): Promise<string> {
+  const script = await readFile(
+    join(
+      import.meta.dirname,
+      '../../install.sh',
+    ),
+    'utf8',
+  )
+  const unreleased = '\nRELEASE=\n'
+
+  if (!script.includes(unreleased)) {
+    throw new Error('install.sh has no empty RELEASE line to put the version in')
+  }
+
+  return script.replace(
+    unreleased,
+    `\nRELEASE=v${version}\n`,
+  )
+}
 
 export async function prepareRelease({
   directory,
@@ -53,6 +73,13 @@ export async function prepareRelease({
     }
   }
 
+  await writeFile(
+    join(
+      directory,
+      'install.sh',
+    ),
+    await releaseInstaller({ version }),
+  )
   const manifests = await releaseManifests({
     directory,
     version,
