@@ -627,8 +627,7 @@ export function createHost({
     }
   }
 
-  // KEEP: Until a closed session is read to its end, a message its agent took still looks undelivered.
-  const readToEnd = ({ entries }: { entries: Live[] }) => Promise.race([
+  const readClosedSessionsToEnd = ({ entries }: { entries: Live[] }) => Promise.race([
     Promise.all(entries.map(entry => entry.consumed)),
     delay(
       CLOSED_SESSION_READ_MS,
@@ -1796,7 +1795,7 @@ export function createHost({
         }
       }
 
-      await readToEnd({ entries: entries.map(([
+      await readClosedSessionsToEnd({ entries: entries.map(([
         , entry,
       ]) => entry) })
 
@@ -1991,7 +1990,7 @@ export function createHost({
       const entries = [...live.values()]
       closeSessions()
       withdrawTaskHost()
-      await readToEnd({ entries })
+      await readClosedSessionsToEnd({ entries })
     },
   }
 
