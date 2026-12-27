@@ -225,7 +225,7 @@ export interface Host {
     page: ThreadPage
   }): ThreadPage
   stopTools(): Promise<void>
-  close(): void
+  close(): Promise<void>
 }
 
 export interface Live {
