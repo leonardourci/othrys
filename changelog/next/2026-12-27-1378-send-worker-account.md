@@ -16,7 +16,7 @@ Nothing.
 
 ## For agents
 
-`othrys send --task <task> --account <account> --text <message>` moves a working or idle worker to that account; `--harness`, `--model` and `--effort` are optional. Waiting messages go with it.
+- `othrys send --task <task> --account <account> --text <message>` moves a working or idle worker to that account; `--harness`, `--model` and `--effort` are optional. Waiting messages go with it.
 
 ## Internal
 
