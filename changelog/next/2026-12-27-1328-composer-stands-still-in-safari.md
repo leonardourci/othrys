@@ -8,7 +8,7 @@ Nothing.
 
 ## Fixed
 
-- **The composer stands still in Safari.** It no longer gets a little narrower when a chat's messages appear.
+- **The composer stands still when you open a chat.** It no longer gets a little narrower in the first moment.
 
 ## Upgrade notes
 
