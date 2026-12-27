@@ -3,45 +3,167 @@ on:
   workflow_dispatch:
     inputs:
       files:
-        description: 'Merge-back commit SHA, original main SHA and version, separated by spaces'
+        description: 'Full candidate SHA, Release run ID and version, separated by spaces'
         required: true
 permissions:
   contents: read
+  actions: read
 concurrency:
-  group: quick-tests-${{ github.ref }}
+  group: release-download-inspection-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  notes:
-    name: Verify the actual merge-back notes
+  linux:
+    name: Inspect versions, notes and digests
     environment: ci
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
+    outputs:
+      candidate: ${{ steps.target.outputs.candidate }}
+      build: ${{ steps.target.outputs.build }}
+      version: ${{ steps.target.outputs.version }}
+      dmg-digests: ${{ steps.inspect.outputs.dmgDigests }}
     steps:
-      - name: Pin the commits and version
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Pin the candidate and build
         id: target
         env:
           TARGET: ${{ inputs.files }}
         run: |
           node --input-type=module <<'CHECK'
           import { appendFileSync } from 'node:fs'
-          const [commit, base, version, ...extra] = process.env.TARGET.trim().split(/\s+/)
-          if (!/^[0-9a-f]{40}$/.test(commit) || !/^[0-9a-f]{40}$/.test(base) || !/^\d+\.\d+\.\d+$/.test(version) || extra.length) {
-            throw new Error('Give the full merge-back SHA, original main SHA and release version.')
-          }
-          appendFileSync(process.env.GITHUB_OUTPUT, 'commit=' + commit + '\nbase=' + base + '\nversion=' + version + '\n')
+          const [candidate, build, version, ...extra] = process.env.TARGET.trim().split(/\s+/)
+          if (!/^[0-9a-f]{40}$/.test(candidate) || !/^\d+$/.test(build) || !/^\d+\.\d+\.\d+$/.test(version) || extra.length) throw new Error('Give the full candidate SHA, Release run ID and version.')
+          appendFileSync(process.env.GITHUB_OUTPUT, `candidate=${candidate}\nbuild=${build}\nversion=${version}\n`)
           CHECK
       - uses: actions/checkout@v4
         with:
-          ref: ${{ steps.target.outputs.commit }}
-          fetch-depth: 0
+          path: helper
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          ref: ${{ steps.target.outputs.candidate }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-downloads
+          path: downloads
+          run-id: ${{ steps.target.outputs.build }}
+          github-token: ${{ github.token }}
+      - run: sudo apt-get update && sudo apt-get install -y squashfs-tools unzip
+        timeout-minutes: 5
+      - name: Inspect the actual prepared downloads
+        id: inspect
+        env:
+          CANDIDATE: ${{ steps.target.outputs.candidate }}
+          VERSION: ${{ steps.target.outputs.version }}
+        run: node helper/scripts/release-trials/inspect-downloads.ts downloads candidate "$CANDIDATE" "$VERSION"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: release-inspection
+          path: ${{ runner.temp }}/release-inspection/*
+          retention-days: 5
+          if-no-files-found: ignore
+  mac:
+    name: Inspect both actual DMGs
+    needs: linux
+    environment: ci
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15-intel
+            arch: x64
+          - runner: macos-15
+            arch: arm64
+    timeout-minutes: 20
+    steps:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: corepack enable
-      - run: pnpm install --frozen-lockfile --ignore-scripts
-      - name: Check the real release and untouched main notes
+      - uses: actions/checkout@v4
+        with:
+          path: helper
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-downloads
+          path: downloads
+          run-id: ${{ needs.linux.outputs.build }}
+          github-token: ${{ github.token }}
+      - name: Check the DMG payloads without running the apps
         env:
-          BASE: ${{ steps.target.outputs.base }}
-          VERSION: ${{ steps.target.outputs.version }}
-        run: pnpm changelog:check-merge-back "$BASE" "$VERSION"
+          CANDIDATE: ${{ needs.linux.outputs.candidate }}
+          VERSION: ${{ needs.linux.outputs.version }}
+          EXPECTED_DMG_DIGESTS: ${{ needs.linux.outputs.dmg-digests }}
+        run: node helper/scripts/release-trials/inspect-mac.ts downloads "$CANDIDATE" "$VERSION"
+      - name: Start the actual packed Mac download
+        env:
+          ARCH: ${{ matrix.arch }}
+          VERSION: ${{ needs.linux.outputs.version }}
+        run: |
+          ditto -x -k "downloads/Othrys-mac-$ARCH.zip" "$RUNNER_TEMP/packed-mac"
+          app="$RUNNER_TEMP/packed-mac/Othrys.app/Contents"
+          node helper/scripts/release-trials/check-packed.ts "$app/MacOS/Othrys" "$app/Resources/app/server" "$VERSION" "$RUNNER_TEMP/packed-mac-$ARCH.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-dmg-inspection-${{ matrix.arch }}
+          path: |
+            ${{ runner.temp }}/mac-dmg-inspection.json
+            ${{ runner.temp }}/packed-mac-*.json
+          retention-days: 5
+          if-no-files-found: ignore
+
+  packed-linux:
+    name: Start packed Linux ${{ matrix.arch }} downloads
+    needs: linux
+    environment: ci
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: x64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/checkout@v4
+        with:
+          path: helper
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-downloads
+          path: downloads
+          run-id: ${{ needs.linux.outputs.build }}
+          github-token: ${{ github.token }}
+      - name: Install and start the actual deb, then the AppImage payload
+        env:
+          VERSION: ${{ needs.linux.outputs.version }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y "./downloads/Othrys-$VERSION-linux-$ARCH.deb"
+          node helper/scripts/release-trials/check-packed.ts /opt/othrys/Othrys /opt/othrys/resources/app/server "$VERSION" "$RUNNER_TEMP/packed-deb-$ARCH.json"
+          image="$GITHUB_WORKSPACE/downloads/Othrys-$VERSION-linux-$ARCH.AppImage"
+          chmod +x "$image"
+          cd "$RUNNER_TEMP"
+          "$image" --appimage-extract > appimage-extract.log
+          node "$GITHUB_WORKSPACE/helper/scripts/release-trials/check-packed.ts" "$RUNNER_TEMP/squashfs-root/Othrys" "$RUNNER_TEMP/squashfs-root/resources/app/server" "$VERSION" "$RUNNER_TEMP/packed-appimage-$ARCH.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: packed-linux-${{ matrix.arch }}
+          path: ${{ runner.temp }}/packed-*.json
+          retention-days: 5
+          if-no-files-found: ignore
