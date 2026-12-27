@@ -3,6 +3,7 @@ import { filterRows, prepareRow } from '#chat/suggestion-matches.ts'
 import { AddChip } from '#web-shared/ui/chip.tsx'
 import { Popover } from '#web-shared/ui/popover.tsx'
 import { SearchBar } from '#web-shared/ui/search-bar.tsx'
+import { useTouch } from '#web-shared/screen.ts'
 import { SuggestionPicker, type PickerItem } from '#web-shared/ui/suggestion-picker.tsx'
 
 const STEPS: Record<string, number> = {
@@ -25,7 +26,7 @@ interface AddMenuProps {
   into?({ key }: { key: string }): string
 }
 
-function Choices({
+export function Choices({
   field: fieldLabel,
   icon,
   placeholder = fieldLabel,
@@ -42,6 +43,7 @@ function Choices({
   const id = useId()
   const field = useRef<HTMLTextAreaElement>(null)
   const entered = useRef(false)
+  const touch = useTouch()
   const [
     active,
     setActive,
@@ -53,18 +55,34 @@ function Choices({
   const marked = matches[active]?.row.item
   useEffect(
     () => {
-      field.current?.focus()
+      if (!touch) {
+        field.current?.focus()
+      }
 
       return () => change({ query: '' })
     },
     [],
   )
 
+  const type = ({ text }: { text: string }) => {
+    entered.current = false
+    change({ query: text })
+    setActive(0)
+  }
+
   const choose = ({ item }: { item: PickerItem }) => {
-    if (!item.disabled) {
-      add({ key: item.key })
-      close()
+    if (item.disabled) {
+      return
     }
+
+    if (item.opens && into) {
+      type({ text: into({ key: item.key }) })
+
+      return
+    }
+
+    add({ key: item.key })
+    close()
   }
 
   useEffect(
@@ -81,12 +99,6 @@ function Choices({
     },
     [loading],
   )
-
-  const type = ({ text }: { text: string }) => {
-    entered.current = false
-    change({ query: text })
-    setActive(0)
-  }
 
   const keys = ({ event }: { event: KeyboardEvent }) => {
     const step = STEPS[event.key]

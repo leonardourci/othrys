@@ -39,7 +39,7 @@ Set `OTHRYS_ACTOR=agent:claude-cli` when running `othrys send` to identify the s
 
 For a scripted upgrade, pass `--event-id <id>` and reuse it if the receipt is lost.
 
-`setup check` also names a newer quota-axi, the tool that reads the accounts. **Update** under the accounts in the usage window, or `othrys setup quota-axi`, runs the tool's own `quota-axi update`; Othrys never updates it by itself. Othrys looks for a newer one once a day, when somebody opens the accounts, and while one is offered at each read of the accounts, so that an update made in a terminal takes the offer away.
+`setup check` also says when quota-axi, the tool that reads the accounts, is missing or behind. **Install** or **Update** under the accounts in the usage window, or `othrys setup quota-axi`, runs `npm install -g quota-axi` or the tool's own `quota-axi update` and then reads the accounts again; Othrys never installs or updates it by itself. Othrys looks once a day, when somebody opens the accounts, and while something is offered at each read of the accounts, so that a change made in a terminal takes the offer away.
 
 `setup check` reports project memory files with no matching project, tasks whose projects are missing from `settings.json`, and GitHub repositories listed by more than one project. The running server answers it, so it checks the tools and sign-ins Othrys itself uses; without a running server the command reads the home itself.
 

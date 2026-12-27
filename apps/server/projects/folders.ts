@@ -4,6 +4,7 @@ import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { titanIds, titansDir } from '#store/home-migration.ts'
 import { loadTitan } from '#store/store.ts'
 import { expandHome } from '#store/paths.ts'
+import { copiesDir } from './copy-pool.ts'
 import { CONTENTS_LIMIT, RECENT_LIMIT } from './folder-limit.ts'
 import { hiddenUntilDotTyped, startsWithTyped } from './folder-names.ts'
 
@@ -12,6 +13,7 @@ const FOLDER_LIMIT = 50
 export interface FolderEntry {
   name: string
   path: string
+  repository?: boolean
 }
 export interface FolderListing {
   folders: FolderEntry[]
@@ -25,6 +27,14 @@ const folderEntry = ({ path }: { path: string }): FolderEntry => ({
   name: basename(path) || path,
   path,
 })
+
+const isRepository = ({ path }: { path: string }) => stat(join(
+  path,
+  '.git',
+)).then(
+  () => true,
+  () => false,
+)
 
 async function emptyFolder({ path }: { path: string }): Promise<boolean> {
   const entries = await opendir(path)
@@ -112,6 +122,12 @@ export async function listFolders({
     }
   }
 
+  if (!withFiles) {
+    await Promise.all(folders.map(async folder => {
+      folder.repository = await isRepository(folder)
+    }))
+  }
+
   const seen = new Set<string>()
   const candidates: string[] = []
 
@@ -135,14 +151,22 @@ export async function listFolders({
   }
 
   const recent: FolderEntry[] = []
-  // Titan's own agent folders live under Othrys's home; they are never a project to add.
-  const othrysFolders = await realpath(titansDir()).catch(() => titansDir())
+  const neverAProject = [titansDir()]
+
+  if (!withFiles) {
+    neverAProject.push(copiesDir())
+  }
+
+  const neverAProjectFolders = await Promise.all(neverAProject.map(
+    path => realpath(path).catch(() => path),
+  ))
 
   for (const cwd of candidates) {
     try {
       const path = await realpath(cwd)
+      const inNeverAProject = neverAProjectFolders.some(folder => path.startsWith(`${folder}${sep}`))
 
-      if ((await stat(path)).isDirectory() && !path.startsWith(`${othrysFolders}${sep}`)) {
+      if (!inNeverAProject && (await stat(path)).isDirectory()) {
         recent.push(folderEntry({ path }))
       }
     } catch { /* Old working folders can have disappeared. */ }

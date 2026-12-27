@@ -3,6 +3,8 @@ import type { ComponentProps, ReactNode } from 'react'
 import { motion } from 'motion/react'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 
+const CLOSED_CARD_IS_PRESSED = 'cursor-pointer select-none [&_:is(form,[popover])]:cursor-auto [&_:is(form,[popover])]:select-text'
+
 export function CardShell({
   selected = false,
   lifted = false,
@@ -17,8 +19,8 @@ export function CardShell({
   nesting?: boolean
   tint?: string
 }) {
-  const border = selected || lifted ? 'border-gold-line' : 'border-line select-none hover:border-control has-[.card-open:focus-visible]:border-gold'
-  const selection = selected ? 'selected min-h-0' : 'min-h-card-closed-height'
+  const border = selected || lifted ? 'border-gold-line' : 'border-line hover:border-control has-[.card-open:focus-visible]:border-gold'
+  const selection = selected ? 'selected min-h-0' : `min-h-card-closed-height ${CLOSED_CARD_IS_PRESSED}`
 
   return (
     <article
@@ -27,7 +29,7 @@ export function CardShell({
       style={style}
       data-nest-armed={nesting}
       data-label-color={tint}
-      className={`card group/card relative m-0 flex w-full min-w-0 shrink-0 cursor-pointer touch-pan-y flex-col gap-1.75 overflow-clip rounded-card border bg-card-fill px-2.75 pt-2.25 pb-2.5 transition-colors duration-base backdrop:bg-shadow data-[nest-armed=true]:border-gold-line data-[nest-armed=true]:ring-2 data-[nest-armed=true]:ring-gold data-[nest-armed=true]:ring-inset motion-reduce:transition-none ${border} ${selection} ${className}`}
+      className={`card group/card relative m-0 flex w-full min-w-0 shrink-0 touch-pan-y flex-col gap-1.75 overflow-clip rounded-card border bg-card-fill px-2.75 pt-2.25 pb-2.5 transition-colors duration-base backdrop:bg-shadow data-[nest-armed=true]:border-gold-line data-[nest-armed=true]:ring-2 data-[nest-armed=true]:ring-gold data-[nest-armed=true]:ring-inset motion-reduce:transition-none ${border} ${selection} ${className}`}
     />
   )
 }
