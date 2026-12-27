@@ -1091,7 +1091,8 @@ test.each([
       what: 'one new session on the chosen account to take the message',
       check: () => othrys[harness].sessions.find(session => session.cwd === folder
         && session.id !== worker.id
-        && session.received.some(text => text.includes('Continue on the chosen account'))),
+        && session.received.some(text => text.includes('Continue on the chosen account'))
+        && card().agent?.account === account),
     })
     expect(worker.closed).toBe(true)
     const loginVariable = harness === 'claude' ? 'CLAUDE_CONFIG_DIR' : 'CODEX_HOME'
