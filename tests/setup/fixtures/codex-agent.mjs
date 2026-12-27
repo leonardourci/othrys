@@ -483,7 +483,7 @@ const answers = {
       },
     })
     setImmediate(async () => {
-      await compactContext({ turnId: id })
+      const restored = compactContext({ turnId: id })
       context.used = 100
       reportUsage()
       send({
@@ -499,6 +499,7 @@ const answers = {
           },
         },
       })
+      await restored
       running = undefined
     })
 
