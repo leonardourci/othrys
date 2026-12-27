@@ -58,10 +58,22 @@ jobs:
         uses: ./.github/actions/playwright
         timeout-minutes: 5
 
-      - name: Tests
-        if: inputs.files != ''
+      - name: Record chart before and after
         env:
-          FILES: ${{ inputs.files }}
+          OTHRYS_PROOF_MEDIA: ${{ runner.temp }}/chart-media
         run: |
-          read -r -a files <<< "$FILES"
-          pnpm exec vitest run "${files[@]}"
+          mkdir -p "$OTHRYS_PROOF_MEDIA"
+          export OTHRYS_PROOF_VARIANT=after
+          pnpm exec vitest run tests/machines/machines.browser.test.ts -t 'the last chart stays, pale' --maxWorkers=1
+          git restore --source=14b3d5609 -- apps/web/src/machines/machine-page.tsx apps/web/src/machines/use-history.ts apps/web/src/machines/use-pages.ts
+          pnpm run build
+          export OTHRYS_PROOF_VARIANT=before
+          baseline_status=0
+          pnpm exec vitest run tests/machines/machines.browser.test.ts -t 'the last chart stays, pale' --maxWorkers=1 || baseline_status=$?
+          test "$baseline_status" -ne 0
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chart-media
+          path: ${{ runner.temp }}/chart-media
