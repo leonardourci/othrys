@@ -17,9 +17,7 @@ const USUAL_FOLDERS = [
   'work',
   'workspace',
 ]
-// macOS asks the person the first time a program looks into each of these, so a first page leaves them alone.
-// ponytail: a repository in ~/Documents is found only by its path; list it unread if people miss it.
-const ASKS_FIRST = [
+const MACOS_PERMISSION_FOLDERS = [
   'Desktop',
   'Documents',
   'Downloads',
@@ -66,7 +64,7 @@ async function claudeFolders({ home }: { home: string }): Promise<string[]> {
   try {
     return Object.keys((JSON.parse(text) as { projects?: object }).projects ?? {})
   } catch {
-    // Claude Code may be writing its file at this moment.
+    // KEEP: Claude Code may be writing its file at this moment.
     return []
   }
 }
@@ -104,7 +102,6 @@ async function foldersIn({ folder }: { folder: string }): Promise<string[]> {
     ))
 }
 
-// The repositories a person works in: those Claude Code and Codex know, and those in the folders people keep them in, the last used first.
 export async function knownProjects({
   home = homedir(),
 }: { home?: string } = {}): Promise<FolderEntry[]> {
@@ -121,7 +118,7 @@ export async function knownProjects({
   ])
   const leftAlone = [
     othrysHome(),
-    ...ASKS_FIRST.map(name => join(
+    ...MACOS_PERMISSION_FOLDERS.map(name => join(
       home,
       name,
     )),

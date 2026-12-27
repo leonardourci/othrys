@@ -123,7 +123,6 @@ export const TitanChat = memo(function TitanChat({
   }: TitanIdentity): void
   projectRequest?: boolean
   projectRequested?(): void
-  // Some Titan of this home has a project.
   hasProject: boolean
   action?: CurrentAction
   pendingTurn?: PendingTurn

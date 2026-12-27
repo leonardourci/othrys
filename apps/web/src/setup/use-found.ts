@@ -8,8 +8,6 @@ const LOOK_AGAIN_MS = 4000
 
 export const hasReadyAgent = ({ found }: { found: Found }) => found.agents.some(isReady)
 
-// What this computer has, read again until an agent is ready, so that an install or a sign-in in a terminal shows by itself.
-// The server says whether the home is new. In one with projects nothing shows, not even while the page still loads its Titans.
 export function useFound({
   command,
   connected,

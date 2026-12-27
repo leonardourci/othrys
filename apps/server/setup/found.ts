@@ -9,16 +9,14 @@ import { readSettingsFile } from '#settings/file.ts'
 import { shortHome } from '#store/paths.ts'
 
 export interface Found {
-  // This home has no project, also none that is on no Titan.
+  // KEEP: also true when the only projects are on no Titan.
   isNew: boolean
   computer: string
   agents: DiscoveredAgent[]
   projects: (FolderEntry & { shown: string })[]
 }
 
-// What this computer already has for a first day: its agents and the projects the person works in.
 export async function foundHere(): Promise<Found> {
-  // Somebody may have installed one in a terminal, in a folder that only the shell knows.
   if (!installedAgents().length) {
     await addShellPath()
   }

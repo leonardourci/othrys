@@ -19,6 +19,17 @@ interface ActionRequest {
   account?: string
 }
 
+async function findInstalledProgram(): Promise<void> {
+  process.env.PATH = [
+    process.env.PATH,
+    join(
+      homedir(),
+      '.local/bin',
+    ),
+  ].filter(Boolean).join(delimiter)
+  await addShellPath()
+}
+
 async function run({
   id,
   type,
@@ -56,21 +67,11 @@ async function run({
     })
   }
 
-  // Installers put their program where the next terminal finds it.
-  process.env.PATH = [
-    process.env.PATH,
-    join(
-      homedir(),
-      '.local/bin',
-    ),
-  ].filter(Boolean).join(delimiter)
-  await addShellPath()
+  await findInstalledProgram()
 }
 
 const running = new Map<string, Promise<void>>()
 
-// The caller names only the agent, its account and the type; what runs is the command that discovery lists for them.
-// Two presses, or two open pages, share one run.
 export function runAgentAction({
   id,
   type,

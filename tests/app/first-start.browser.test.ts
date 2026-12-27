@@ -71,7 +71,6 @@ beforeAll(async () => {
   }
 })
 
-// A computer whose only agent programs are the ones in its own folder, with a home that has no project, or one that no Titan shows.
 const openFirstPage = async ({ unlisted }: { unlisted?: string } = {}) => {
   editSettings({
     change: ({ document }) => {
@@ -82,7 +81,7 @@ const openFirstPage = async ({ unlisted }: { unlisted?: string } = {}) => {
     'PATH',
     `${agents}:${dirname(process.execPath)}:/usr/bin:/bin`,
   )
-  // A login shell that knows nothing more.
+  // KEEP: a login shell that knows nothing more.
   vi.stubEnv(
     'SHELL',
     '/usr/bin/true',

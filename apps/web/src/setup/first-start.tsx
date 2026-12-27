@@ -106,7 +106,6 @@ function Agents({
   )
 }
 
-// The first page of a new home: what this computer already has, one press to take it, and the message box below.
 export function FirstStart({
   hasProject,
   command,
