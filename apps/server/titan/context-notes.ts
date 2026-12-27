@@ -42,7 +42,6 @@ export interface ContextNote {
   mainOnly?: boolean
   presented?: boolean
   shown?: boolean
-  // The worker's waiting or done line that came after this blocked report.
   newerLine?: string
 }
 
@@ -536,7 +535,7 @@ export function contextNoteBlock({
   }
 
   const onOneLine = updates.filter(note => !inFull.has(note.id))
-  const cutToOneLine = onOneLine.some(note => note.text.length > BRIEF_UPDATE_CHARS)
+  const cutToOneLine = onOneLine.some(note => reportText({ note }).length > BRIEF_UPDATE_CHARS)
   const savedCut = updates.some(note => note.text.split('\n').some(part => part.endsWith('…')))
 
   if (cutToOneLine || savedCut) {
