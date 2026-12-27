@@ -47,7 +47,6 @@ export interface AgentSession {
   arrivedPrompts?: string[]
   refused?: number[]
   contexts?: string[]
-  // Claude Code runs its start hook, which asks Othrys for the context.
   askContext?(): Promise<void>
   stopReminders?: string[]
   uuids: (string | undefined)[]
