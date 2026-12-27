@@ -6905,3 +6905,67 @@ test(
     expect(await titan.owner({ args: start })).toMatchObject({ launch: 'started' })
   },
 )
+
+test(
+  'a task in a project whose origin is empty says so',
+  async () => {
+    const titan = await othrys.titan()
+    const origin = titan.folder({ name: 'empty-origin' })
+    const path = titan.folder({ name: 'pushed-later' })
+    git({
+      cwd: origin,
+      args: [
+        'init',
+        '--quiet',
+        '--bare',
+      ],
+    })
+    git({
+      cwd: path,
+      args: [
+        'init',
+        '--quiet',
+      ],
+    })
+    git({
+      cwd: path,
+      args: [
+        'remote',
+        'add',
+        'origin',
+        origin,
+      ],
+    })
+    await titan.owner({
+      args: [
+        'project',
+        'add',
+        path,
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'First task',
+        '--key',
+        'first-task',
+        '--project',
+        'pushed-later',
+      ],
+    })
+
+    expect(await titan.ownerRefused({
+      args: [
+        'task',
+        'start',
+        'first-task',
+      ],
+    })).toMatchObject({
+      code: 'COPY_FAILED',
+      error: expect.stringContaining('pushed-later has no commit on its origin yet'),
+    })
+  },
+)
