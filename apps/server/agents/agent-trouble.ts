@@ -35,7 +35,10 @@ export function agentTrouble({
   }
 
   const account = name && SIGNED_OUT.test(error) ? effectiveDispatch().accounts[name] : undefined
-  const command = account && signInFor({ account })
+  const command = account && signInFor({
+    account,
+    modelProvider: PI_LOGIN.exec(error)?.[1],
+  })
 
   if (!name || !account || !command) {
     return undefined
@@ -45,13 +48,9 @@ export function agentTrouble({
     name,
     account,
   })
-  const signIn = command.replace(
-    '<provider>',
-    PI_LOGIN.exec(error)?.[1] ?? '<provider>',
-  )
 
   return {
     code: 'AUTH_REQUIRED',
-    advice: `${label} is signed out. Run \`${signIn}\` in a terminal`,
+    advice: `${label} is signed out. Run \`${command}\` in a terminal`,
   }
 }
