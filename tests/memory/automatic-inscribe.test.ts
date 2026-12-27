@@ -1,8 +1,10 @@
-// Runs for: apps/server/agents, apps/server/chat, apps/server/memory, apps/server/messages, apps/server/titan, apps/server/workers
+// Runs for: apps/server/agents, apps/server/chat, apps/server/diagnostics, apps/server/memory, apps/server/messages, apps/server/titan, apps/server/workers
 // Holds: automatic Titan passes, owner priority, failure, timeout, native compaction and restart recovery.
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { beforeAll, expect, test } from 'vitest'
+import { beforeAll, expect, onTestFinished, test } from 'vitest'
+import { flushLogs } from '#diagnostics/diagnostics.ts'
+import { logFiles } from '#diagnostics/log-files.ts'
 import { titanDir } from '#store/home-migration.ts'
 import { loadTitan } from '#store/store.ts'
 import { useFakeClock } from '../setup/clock.ts'
@@ -131,6 +133,113 @@ test(
       ...session.received,
       ...worker.received,
     ].some(text => text.includes(AUTOMATIC_ASK))).toBe(false)
+  },
+)
+
+test(
+  'an automatic checkpoint write failure cannot prevent a finished worker from closing',
+  async () => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({
+      key: 'cleanup-after-save-error',
+      harness: 'codex',
+    })
+    const workerTurn = othrys.codex.plan({
+      titan: titan.id,
+      text: 'Keep this worker turn open',
+      hold: true,
+    })
+    onTestFinished(() => workerTurn.release())
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        'cleanup-after-save-error',
+        '--text',
+        'Keep this worker turn open',
+      ],
+    })
+    await until({
+      what: 'the worker to take its held turn',
+      check: () => worker.received.some(text => text.endsWith('Keep this worker turn open')),
+    })
+    const automatic = holdPass({ titan })
+    onTestFinished(() => automatic.release())
+    compactNext({ titan })
+    othrys.claude.plan({
+      titan: titan.id,
+      text: 'Fill before the checkpoint write fails',
+      window: Math.floor(othrys.claude.context.used / 0.86),
+    })
+    const session = await titan.chat({ text: 'Fill before the checkpoint write fails' })
+    await awaitPass({
+      titan,
+      session,
+    })
+    const path = join(
+      titanDir({ titanId: titan.id }),
+      'automatic-inscribe.json',
+    )
+    await until({
+      what: 'the delivered pass to be checkpointed',
+      check: () => JSON.parse(readFileSync(
+        path,
+        'utf8',
+      )).filling.runningSince,
+    })
+    await flushLogs()
+    const errors = () => logFiles().flatMap(file => readFileSync(
+      file.path,
+      'utf8',
+    )
+      .split('\n')
+      .filter(Boolean)
+      .map(line => JSON.parse(line)))
+      .filter(line => line.error?.code === 'EISDIR')
+    const previous = new Set(errors().map(line => line.operationId))
+    rmSync(path)
+    mkdirSync(path)
+
+    const restore = () => {
+      if (existsSync(path) && statSync(path).isDirectory()) {
+        rmSync(
+          path,
+          { recursive: true },
+        )
+      }
+    }
+
+    onTestFinished(restore)
+    await session.die!({ code: 1 })
+    await until({
+      what: 'the stopped session to leave a failed pass and a checkpoint write error',
+      check: async () => {
+        await flushLogs()
+
+        return session.closed && passes({ titan }).at(-1)?.state === 'failed'
+          && errors().some(line => !previous.has(line.operationId))
+      },
+    })
+    expect(worker.closed).toBe(false)
+    await titan.owner({
+      args: [
+        'outcome',
+        'cleanup-after-save-error',
+        'done',
+        '--note',
+        'The owner closed this task',
+      ],
+    })
+    await until({
+      what: 'the finished worker to close despite the automatic error',
+      check: () => worker.closed,
+    })
+    expect(statSync(path).isDirectory()).toBe(true)
+    expect(compactions({ titan })).toHaveLength(0)
+    restore()
+    await done({ titan })
+    expect(compactions({ titan }).map(operation => operation.state)).toEqual(['done'])
+    expect(passes({ titan })).toHaveLength(1)
   },
 )
 
