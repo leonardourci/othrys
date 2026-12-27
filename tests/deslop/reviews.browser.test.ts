@@ -266,12 +266,12 @@ test(
       'button',
       { name: 'Open shop' },
     ).click()
-    const project = page.getByRole(
+    const shopWindow = page.getByRole(
       'dialog',
       { name: 'shop' },
     )
-    await project.getByText('in the repository').waitFor()
-    const inShop = project.getByRole(
+    await shopWindow.getByText('in the repository').waitFor()
+    const inShop = shopWindow.getByRole(
       'switch',
       { name: 'deslop in shop' },
     )
@@ -281,11 +281,11 @@ test(
       check: async () => await inShop.getAttribute('aria-checked') === 'false',
     })
     expect(savedSettings().projects.shop!.deslop).toBe(false)
-    await project.getByRole(
+    await shopWindow.getByRole(
       'button',
       { name: 'Update to 0.10.0' },
     ).click()
-    await project.getByRole(
+    await shopWindow.getByRole(
       'button',
       { name: 'Update deslop to 0.10.0' },
     ).click()
