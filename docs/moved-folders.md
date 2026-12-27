@@ -34,7 +34,7 @@ Here the files of one folder went to several, and the imports with them: `#web-t
 | `apps/web/src/app/` | the `connection*` files and `pending-state.ts` to `apps/web/src/connection/`, the `polis-*` files to `apps/web/src/poleis/`, the `titan-*` files to `apps/web/src/titan/`; the rest stays |
 | `apps/web/src/core/`, `apps/web/src/whats-new/` | `platform.ts` to `apps/web/src/shared/`, `whats-new.tsx` to `apps/web/src/changelog/` |
 | `apps/server/titan/` | what reads a conversation (history, transcripts, threads, drafts, mentions, images) to `apps/server/chat/`; `chat-queue.ts`, `processed-cli.ts`, `received.ts`, `send-cli.ts`, `task-messages.ts` and `update-queue.ts` to `apps/server/messages/`; the `inscribe-*` files to `apps/server/memory/`; the rest stays |
-| `apps/server/chat/` | stays; `backfill.ts`, `capture.ts`, `cli.ts`, `read.ts` and `rows.ts`, which save the chat, now start with `log-`: `rows.ts` is `log-rows.ts` |
+| `apps/server/chat/` | stays; `capture.ts`, `cli.ts`, `read.ts` and `rows.ts`, which save the chat, now start with `log-`: `rows.ts` is `log-rows.ts`; `backfill.ts` is gone |
 | `apps/server/workers/` | what drives Claude, Codex and Pi, `compaction/` included, to `apps/server/agents/`; accounts, limits, levels, dispatch and spend to `apps/server/accounts/`; replies, inboxes, steering and worker logs to `apps/server/messages/`; what starts, stops and queues a worker stays |
 | `apps/server/usage/` | `apps/server/accounts/` |
 | `apps/server/message-queue/` | `apps/server/messages/queue/` |

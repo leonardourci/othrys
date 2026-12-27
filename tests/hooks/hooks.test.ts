@@ -20,7 +20,7 @@ import fs, { chmodSync, cpSync, existsSync, lstatSync, symlinkSync, mkdirSync, m
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { parsed, operation, othrys as runOthrys, startOthrys, until, type Othrys } from '../setup/othrys.ts'
-import { oldQuotaTool } from '../setup/quota.ts'
+import { missingQuotaTool, oldQuotaTool } from '../setup/quota.ts'
 import { git } from '../setup/upgrade.ts'
 import { removeScratch } from '../setup/scratch.ts'
 
@@ -1564,39 +1564,59 @@ test(
   },
 )
 
+const quotaRow = async ({ titanId }: { titanId: string }) => {
+  const { missing = [] } = parsed(await operation({
+    env: process.env,
+    args: [
+      'setup',
+      'check',
+      '--titan',
+      titanId,
+    ],
+  }))
+
+  return missing.find((item: { name: string }) => item.name === 'quota-axi')
+}
+
 test(
   'setup check names a newer quota-axi until it is updated, and an update that fails says why',
   async () => {
     const titan = await othrys.titan()
 
-    const quotaRow = async () => {
-      const { missing = [] } = parsed(await operation({
-        env: process.env,
-        args: [
-          'setup',
-          'check',
-          '--titan',
-          titan.id,
-        ],
-      }))
-
-      return missing.find((item: { name: string }) => item.name === 'quota-axi')
-    }
-
     const update = [
       'setup',
       'quota-axi',
     ]
-    expect(await quotaRow()).toBeUndefined()
+    expect(await quotaRow({ titanId: titan.id })).toBeUndefined()
 
     oldQuotaTool({ stuck: true })
-    expect((await quotaRow()).missing).toBe('quota-axi 0.1.75 is out and 0.1.74 is installed')
+    expect((await quotaRow({ titanId: titan.id })).missing).toBe('quota-axi 0.1.75 is out and 0.1.74 is installed')
     const refused = await titan.ownerRefused({ args: update })
     expect(refused.error).toContain('Failed to upgrade quota-axi')
 
     oldQuotaTool()
     await titan.owner({ args: update })
-    expect(await quotaRow()).toBeUndefined()
+    expect(await quotaRow({ titanId: titan.id })).toBeUndefined()
+  },
+)
+
+test(
+  'setup check names a missing quota-axi until it is installed, and an install that fails says why',
+  async () => {
+    const titan = await othrys.titan()
+    const install = [
+      'setup',
+      'quota-axi',
+    ]
+
+    missingQuotaTool({ stuck: true })
+    expect((await quotaRow({ titanId: titan.id })).missing).toContain('quota-axi is not installed')
+    const refused = await titan.ownerRefused({ args: install })
+    expect(refused.error).toContain('npm could not install quota-axi (EACCES)')
+
+    missingQuotaTool()
+    await titan.owner({ args: install })
+    expect(await quotaRow({ titanId: titan.id })).toBeUndefined()
   },
 )
 

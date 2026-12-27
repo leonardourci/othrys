@@ -17,6 +17,18 @@ beforeAll(async () => {
   othrys = await startOthrys()
 })
 
+const delivered = ({
+  titan,
+  message,
+}: {
+  titan: string
+  message: string
+}) => until({
+  what: `Othrys to hear that ${message} was taken`,
+  check: () => Object.values(loadTitan({ titanId: titan }).state.cards).some(card =>
+    card.replies?.some(reply => reply.id === message && reply.state === 'delivered')),
+})
+
 test(
   'a running Claude worker accepts sonnet without reading an unavailable model catalog',
   async () => {
@@ -136,6 +148,10 @@ test(
     })
     expect(worker.received[0]).toContain('Fix the missing export')
     expect(othrys.claude.sessions.filter(session => session.cwd === folder)).toHaveLength(1)
+    await delivered({
+      titan: titan.id,
+      message: 'direct-start',
+    })
     expect(await titan.owner({ args })).toMatchObject({ state: 'delivered' })
     expect(worker.received).toHaveLength(1)
     const page = await titan.page()
@@ -285,6 +301,10 @@ test(
         task.id,
       ],
     })).pending).toBe(0)
+    await delivered({
+      titan: titan.id,
+      message: 'switch-next',
+    })
     expect(await titan.owner({ args })).toMatchObject({ state: 'delivered' })
     expect(othrys.codex.sessions.filter(session => session.cwd === folder)).toHaveLength(1)
     othrys.codex.plan({
@@ -591,6 +611,10 @@ test(
       check: () => worker.answered === 1,
     })
     expect(worker.received[0]).toContain('Start when this login is configured')
+    await delivered({
+      titan: titan.id,
+      message: 'retry-start',
+    })
     expect(await titan.owner({ args })).toMatchObject({ state: 'delivered' })
     expect(othrys.claude.sessions.filter(session => session.cwd === folder)).toHaveLength(1)
   },
@@ -650,6 +674,10 @@ test(
       what: 'the switch to finish before restart',
       check: () => othrys.codex.sessions.some(session =>
         session.cwd === folder && session.answered === 1),
+    })
+    await delivered({
+      titan: titan.id,
+      message: 'restart-switch',
     })
     await othrys.restart({
       restored: titan,

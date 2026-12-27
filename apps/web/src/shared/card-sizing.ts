@@ -30,15 +30,21 @@ export const CARD_SIZING = {
   },
 } as const
 
-const FLOATING_CARDS = {
+export const FLOATING_CARDS = {
   width: Number.isFinite(floatingWidth) ? floatingWidth : 380,
+  minWidth: 340,
   gap: unit * 3,
   padding: unit * 2,
 } as const
 
-export const floatingCardsFitting = ({ width }: { width: number }) => {
+export const floatingCardsFitting = ({
+  width,
+  card = FLOATING_CARDS.width,
+}: {
+  width: number
+  card?: number
+}) => {
   const {
-    width: card,
     gap,
     padding,
   } = FLOATING_CARDS
@@ -48,6 +54,22 @@ export const floatingCardsFitting = ({ width }: { width: number }) => {
     1,
     Math.floor((room + gap) / (card + gap)),
   )
+}
+
+export const widestFloatingCard = ({
+  width,
+  cards,
+}: {
+  width: number
+  cards: number
+}) => {
+  const {
+    gap,
+    padding,
+  } = FLOATING_CARDS
+  const room = width - padding * 2
+
+  return Math.floor((room + gap) / cards - gap)
 }
 
 function cardGrid({
