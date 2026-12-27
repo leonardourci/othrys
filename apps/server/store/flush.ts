@@ -5,7 +5,7 @@ const TIME_US = 0
 const COUNT = 1
 const TOTALS_BYTES = 2 * BigInt64Array.BYTES_PER_ELEMENT
 
-// KEEP: shared, so that the thread that watches for stops can read it while a flush holds this one.
+// KEEP: shared memory, so the thread that watches for stops can read the totals while the main thread is blocked in a flush.
 export const flushTotals = new BigInt64Array(new SharedArrayBuffer(TOTALS_BYTES))
 
 export function flushFile({
