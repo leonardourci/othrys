@@ -543,6 +543,7 @@ test(
       })
       const state = stateOf({ titan })
       const chat = othrys.home().scopes[titan.id]?.queue?.chat
+      const hasCheckpoint = existsSync(checkpointPath({ titan }))
 
       throw new Error(
         JSON.stringify({
@@ -567,7 +568,7 @@ test(
             held: chat.held,
             compactInputs: chat.compactInputs,
           },
-          checkpoint: existsSync(checkpointPath({ titan })) ? savedCheckpoint({ titan }) : undefined,
+          checkpoint: hasCheckpoint ? savedCheckpoint({ titan }) : undefined,
         }),
         { cause: error },
       )
