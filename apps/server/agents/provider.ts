@@ -205,7 +205,6 @@ export interface ToolHook {
   }[]
 }
 
-// A command line tool the owner set up as an agent.
 export interface CommandAgent {
   label: string
   command: string[]

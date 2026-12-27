@@ -172,7 +172,6 @@ export function createHost({
   query?: QueryFn
   spawnCodex?: SpawnCodex
   spawnPi?: SpawnPi
-  // Titan's agent runs there instead of in the server.
   runner?: Pick<RunnerConnection, 'open'>
   presence?({ session }: { session: AgentSession }): Presence | Promise<Presence>
   changed(): void

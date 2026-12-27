@@ -18,7 +18,6 @@ export type Greeting = {
   version: string
 }
 
-// A line of the runner's own, which Othrys writes into its logs.
 export type LogFrame = {
   type: 'log'
   line: HandedOverLine

@@ -26,7 +26,6 @@ function greets({
   )
 }
 
-// The runner's door: it serves the one Othrys that knows the home's token, and nobody else.
 export async function serveRunner({
   providers,
   port,

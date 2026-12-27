@@ -351,7 +351,6 @@ export function runnerSessions({
 
   return {
     receive,
-    // Resolves once every agent's process is gone.
     async closeAll() {
       for (const session of held.keys()) {
         close({ session })

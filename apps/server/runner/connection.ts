@@ -25,7 +25,6 @@ const command = () => [
   installedVersion(),
 ]
 
-// Resolves once the runner answered; from then on its agents are reached through the client.
 async function greet({
   url,
   lost,
@@ -93,7 +92,6 @@ async function greet({
   }
 }
 
-// Othrys's connection to the program that holds its agents, started with the first agent it opens.
 export function connectRunner() {
   const closing = new AbortController()
   let connection: ReturnType<typeof greet> | undefined
