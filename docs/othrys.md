@@ -6,6 +6,7 @@ The `othrys` command handles immediate actions. Output is plain text by default.
 othrys serve --titan work
 othrys setup --preview
 othrys setup check
+othrys agents
 othrys export --out othrys-export.json
 othrys restore othrys-export.json
 othrys debug health --titan work --json
@@ -41,6 +42,8 @@ othrys task unhide <task> --titan work
 Set `OTHRYS_ACTOR=agent:claude-cli` when running `othrys send` to identify the sender. Titan and worker chats show `via claude-cli`, and the native log records `agent:claude-cli`. Use 1–64 ASCII letters, digits, dots, underscores or hyphens, beginning with a letter or digit.
 
 For a scripted upgrade, pass `--event-id <id>` and reuse it if the receipt is lost.
+
+`othrys agents` lists the coding agents found by this server, their configured accounts, and their sign-in state. It reports Ready only when the CLI confirms sign-in; an unsupported or failed status check stays unknown. Found agents precede missing installations, with ready accounts first; equally ready configured accounts keep their main account and saved order, and other ties sort by name. Each available action includes its command so a page or terminal can show what Install, Sign in or Connect would run. Listing agents never installs one or starts a conversation. OpenCode is listed as an ACP connection option; this discovery command does not yet connect it.
 
 `setup check` also says when quota-axi, the tool that reads the accounts, is missing or behind. **Install** or **Update** under the accounts in the usage window, or `othrys setup quota-axi`, runs `npm install -g quota-axi` or the tool's own `quota-axi update` and then reads the accounts again; Othrys never installs or updates it by itself. Othrys looks once a day, when somebody opens the accounts, and while something is offered at each read of the accounts, so that a change made in a terminal takes the offer away.
 

@@ -220,6 +220,10 @@ const COMMAND_REGISTRY = {
     page: true,
     scope: { reads: [''] },
   },
+  agents: {
+    page: true,
+    scope: { reads: [''] },
+  },
   integrations: {
     page: true,
     scope: { reads: [''] },
