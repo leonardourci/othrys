@@ -20,6 +20,7 @@ type MicrophoneTestWindow = Window & {
 }
 
 const MOCKED = 'This is a mocked transcription of what you said.'
+const UNAMPLIFIED_VOICE_GAIN = 0.008
 const WIDE = {
   width: 1440,
   height: 900,
@@ -2058,7 +2059,7 @@ test(
 )
 
 test(
-  'the recording bars follow audible input, respect reduced motion and release audio on stop or discard',
+  'the recording bars rise and fall with a quiet voice, respect reduced motion and release audio on stop or discard',
   async () => {
     const {
       page,
@@ -2100,7 +2101,14 @@ test(
       },
       gain,
     )
-    await setMicrophoneGain({ gain: 0.2 })
+    await setMicrophoneGain({ gain: UNAMPLIFIED_VOICE_GAIN })
+    await expect.poll(loudest).toBeGreaterThan(audible)
+    await setMicrophoneGain({ gain: 0 })
+    await expect.poll(loudest).toBeCloseTo(
+      quiet,
+      3,
+    )
+    await setMicrophoneGain({ gain: UNAMPLIFIED_VOICE_GAIN })
     await expect.poll(loudest).toBeGreaterThan(audible)
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await expect.poll(loudest).toBeCloseTo(
@@ -2117,7 +2125,7 @@ test(
 
     await mic.click()
     await stop.waitFor()
-    await setMicrophoneGain({ gain: 0.2 })
+    await setMicrophoneGain({ gain: UNAMPLIFIED_VOICE_GAIN })
     await expect.poll(loudest).toBeGreaterThan(audible)
     await page.keyboard.press('Escape')
     await mic.waitFor()
