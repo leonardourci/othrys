@@ -6,9 +6,11 @@ import { SET_UP_SKILL } from './skill-names.ts'
 import { existsSync } from 'node:fs'
 import { findProgram } from '#app/find-program.ts'
 import { gh } from '#github/api.ts'
-import { TEMPLATE_NUDGE } from '#titan/digest.ts'
 import type { TitanProject } from '#projects/model.ts'
-import { effectiveDispatch, loginFolder, namedCandidates, onTemplate, type Account, type Harness } from '#accounts/dispatch-config.ts'
+import { AGENT_PROGRAMS, installedAgents } from '#accounts/agents-here.ts'
+import { effectiveDispatch, loginFolder, namedCandidates, nativeAccounts, type Account, type Harness } from '#accounts/dispatch-config.ts'
+import { loginStatus } from '#accounts/login-status.ts'
+import { PROVIDERS } from '#agents/providers.ts'
 import { accountEnvironment } from '#accounts/dispatch.ts'
 import { checkQuotaTool } from '#accounts/usage.service.ts'
 import { buildHasHookProgram, hookStatus } from './hook-program.ts'
@@ -17,7 +19,7 @@ import { skillStatus } from './skills.ts'
 import { sharingTitans } from '#projects/read.ts'
 import { serviceFile } from './service.ts'
 import { loadTitan } from '#store/store.ts'
-import { readSettingsFile, settingsPath, type SettingsDocument } from '#settings/file.ts'
+import { agentAccounts, readSettingsFile, settingsPath, type SettingsDocument } from '#settings/file.ts'
 import { memoryFiles, projectFile } from '#memory/files.ts'
 import { recordExitCode } from '#cli/request-context.ts'
 import { readHomeServer } from '#app/server-state.ts'
@@ -76,15 +78,6 @@ export function setupCheck({
       missing: problem,
       by: 'titan',
       fix: `correct poleis.${polis}, or the polis of the Titan or project, in settings.json`,
-    })
-  }
-
-  if (onTemplate()) {
-    items.push({
-      name: 'config',
-      missing: TEMPLATE_NUDGE,
-      by: 'titan',
-      fix: 'configure dispatch rules in the UI',
     })
   }
 
@@ -394,17 +387,18 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
     } : undefined
   }
 
-  const availableHarnesses = ([
-    'claude',
-    'codex',
-  ] as const).filter(command => findProgram({ command }))
+  const { document } = readSettingsFile()
+  const hasCommands = Object.keys(agentAccounts({ document })).length > 0
+  const installedPrograms = installedAgents()
+  const installed = Object.values(nativeAccounts())
+    .filter(({ provider }) => installedPrograms.includes(provider))
 
   const authenticated = ({
     name,
     account,
   }: {
     name: Harness
-    account?: Account
+    account: Account
   }) => probeTool({
     name,
     args: name === 'claude' ? [
@@ -414,10 +408,10 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
       'login',
       'status',
     ],
-    env: account ? accountEnvironment({ account }) : { ...process.env },
+    env: accountEnvironment({ account }),
   })
 
-  const accounts = Object.entries(readSettingsFile().document.accounts ?? {})
+  const accounts = Object.entries(document.accounts ?? {})
   const accountChecks = accounts.map(async ([
     name,
     account,
@@ -440,9 +434,9 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
       }
     }
   })
-  const defaultChecks = accounts.length
+  const defaultChecks = accounts.length || hasCommands
     ? []
-    : availableHarnesses.map(name => authenticated({ name }))
+    : installed.map(async account => await loginStatus({ account }) !== 'signed-out')
 
   const remoteCheck = async () => {
     const server = await readHomeServer()
@@ -473,18 +467,18 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
   if (defaultLogins.length && !defaultLogins.includes(true)) {
     items.unshift({
       name: 'agent-login',
-      missing: 'No signed-in Claude Code or Codex CLI',
+      missing: `${installed.map(({ provider }) => PROVIDERS[provider].name).join(' and ')} needs a sign-in`,
       by: 'owner',
-      fix: 'sign in with `claude` or `codex login`',
+      fix: installed.map(({ provider }) => SIGN_IN[provider]).join(', or '),
     })
   }
 
-  if (!availableHarnesses.length) {
+  if (!installed.length && !hasCommands) {
     items.unshift({
       name: 'agent-cli',
-      missing: 'Claude Code or Codex CLI is required',
+      missing: 'No agent is installed',
       by: 'owner',
-      fix: 'install Claude Code or Codex, then sign in with `claude` or `codex login`',
+      fix: `install one, such as ${AGENT_PROGRAMS.map(harness => PROVIDERS[harness].name).join(', ')}, and sign in to it`,
     })
   }
 

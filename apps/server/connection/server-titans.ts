@@ -1,3 +1,4 @@
+import { startsWithMissingAgent } from '#titan/agent-choice.ts'
 import { commands } from '#cli/cli.ts'
 import { titanConfig } from '#titan/config.ts'
 import { titanIds } from '#store/home-migration.ts'
@@ -198,25 +199,33 @@ export async function editTitan({
   await commands.titan(args)
 }
 
-export async function nameUnnamedTitans(): Promise<void> {
+export async function settleNewTitans(): Promise<void> {
   await withAsyncRegistryLock({
     fn: async () => {
       for (const id of titanIds()) {
         const config = readableConfig({ id })
 
-        if (!config || (config.name.trim() && config.name !== id)) {
+        if (!config) {
           continue
         }
 
-        const picked = pickName({ taken: otherTitanNames({ id }) })
+        const isNamed = Boolean(config.name.trim()) && config.name !== id
+
+        if (isNamed && !startsWithMissingAgent({ state: loadTitan({ titanId: id }).state })) {
+          continue
+        }
+
+        const picked = isNamed ? undefined : pickName({ taken: otherTitanNames({ id }) })
         await commands.titan([
           'set',
           '--titan',
           id,
-          '--name',
-          picked.name,
-          '--icon',
-          picked.icon,
+          ...picked ? [
+            '--name',
+            picked.name,
+            '--icon',
+            picked.icon,
+          ] : [],
           '--actor',
           'othrys',
         ])
