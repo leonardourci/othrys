@@ -84,6 +84,10 @@ test.each([
     if (closed) {
       tracker.close()
       removeScratch({ path: folder })
+      expect(() => tracker.associate({
+        pid: agent.reported.pid!,
+        task: 'late-association',
+      })).not.toThrow()
     }
 
     await agent.end()
@@ -128,5 +132,28 @@ test(
       'utf8',
     ))).toEqual([])
     expect(() => agent.deliverExit()).not.toThrow()
+  },
+)
+
+test(
+  'a process registration pending at close cannot write after the home is removed',
+  async () => {
+    const titanId = 'pending-registration'
+    const folder = join(
+      othrysHome(),
+      'titans',
+      titanId,
+    )
+    mkdirSync(
+      folder,
+      { recursive: true },
+    )
+    const tracker = trackChildren({ titanId })
+    const agent = await processWithHeldExit()
+    const registration = tracker.spawned({ child: agent.reported })
+    tracker.close()
+    removeScratch({ path: folder })
+    await expect(registration).resolves.toBeUndefined()
+    expect(existsSync(folder)).toBe(false)
   },
 )
