@@ -1945,7 +1945,7 @@ export async function startServer({
   })
 
   background({
-    name: 'name Titans',
+    name: 'settle new Titans',
     run: settleNewTitans,
   })
 
