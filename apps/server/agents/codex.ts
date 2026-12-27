@@ -109,6 +109,31 @@ function connection({
     type: string
   }>()
   const unknownItems = new Map<string, string>()
+  const openCommands = new Set<string>()
+
+  const reportBackground = () => {
+    if (unknownItems.size) {
+      emit({
+        event: {
+          type: 'background',
+          background: {
+            knowledge: 'unknown',
+            reason: [...unknownItems.values()].join('; '),
+          },
+        },
+      })
+    } else {
+      emit({
+        event: {
+          type: 'background',
+          background: {
+            knowledge: 'known',
+            tasks: [...background.values()],
+          },
+        },
+      })
+    }
+  }
 
   const observeWork = ({
     params,
@@ -127,6 +152,9 @@ function connection({
 
     if (completed) {
       unknownItems.delete(unknownId)
+      openCommands.delete(unknownId)
+    } else if (item.type === 'commandExecution') {
+      openCommands.add(unknownId)
     }
 
     if (item.type === 'collabAgentToolCall') {
@@ -201,27 +229,26 @@ function connection({
       )
     }
 
-    if (unknownItems.size) {
-      emit({
-        event: {
-          type: 'background',
-          background: {
-            knowledge: 'unknown',
-            reason: [...unknownItems.values()].join('; '),
-          },
-        },
-      })
-    } else {
-      emit({
-        event: {
-          type: 'background',
-          background: {
-            knowledge: 'known',
-            tasks: [...background.values()],
-          },
-        },
-      })
+    reportBackground()
+  }
+
+  const continueOpenCommandsInBackground = () => {
+    if (!openCommands.size) {
+      return
     }
+
+    for (const id of openCommands) {
+      background.set(
+        `command:${id}`,
+        {
+          id: `command:${id}`,
+          type: 'command',
+        },
+      )
+    }
+
+    openCommands.clear()
+    reportBackground()
   }
 
   let next = 0, stopped = false, compacted = false, failure: Error | undefined, stderr = ''
@@ -309,6 +336,11 @@ function connection({
             }
 
             const params = object({ value: message.params })
+
+            if (params.threadId === activeThread) {
+              continueOpenCommandsInBackground()
+            }
+
             events.push(params)
             wake?.()
           } else if (message.method === 'thread/tokenUsage/updated' || message.method === 'account/rateLimits/updated' || message.method === 'turn/started') {

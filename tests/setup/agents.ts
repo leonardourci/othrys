@@ -86,6 +86,8 @@ interface TurnPlan {
   folds?: boolean
   reminded?(): Promise<void>
   beforeStop?(): void
+  // Codex starts a command in this turn and reports its end once this resolves, also after the turn.
+  commandEnds?: Promise<void>
   // Codex answers the turn start with an error, so the agent never takes the message.
   refuse?: boolean
   withoutReceipt?: boolean
@@ -1384,6 +1386,46 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
           },
           turn: replay?.id,
         })
+
+        if (replay && plan?.commandEnds) {
+          const report = ({
+            method,
+            result,
+          }: {
+            method: string
+            result: Message
+          }) => send({
+            message: {
+              method,
+              params: {
+                threadId: session.id,
+                turnId: replay.id,
+                item: {
+                  id: `${replay.id}:command`,
+                  type: 'commandExecution',
+                  command: 'pnpm dev',
+                  commandActions: [],
+                  processId: '4242',
+                  ...result,
+                },
+              },
+            },
+          })
+          report({
+            method: 'item/started',
+            result: {
+              status: 'inProgress',
+              exitCode: null,
+            },
+          })
+          void plan.commandEnds.then(() => report({
+            method: 'item/completed',
+            result: {
+              status: 'failed',
+              exitCode: 137,
+            },
+          }))
+        }
 
         const answer = plan?.reply ?? reply
         let sentText = false
