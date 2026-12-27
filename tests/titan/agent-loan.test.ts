@@ -112,7 +112,6 @@ test(
       session,
       quote,
     } = await allowed()
-    const other = await allowed()
     const agentText = `An agent says ${WORDS}`
     await titan.owner({
       args: [
@@ -141,7 +140,14 @@ test(
         ...quote.slice(2),
       ],
     })).toBe('ASK_SOURCE_MISMATCH')
-    expect(await refusal({ words: other.quote })).toBe('ASK_SOURCE_MISMATCH')
+    expect(await refusal({
+      words: [
+        '--ask',
+        WORDS,
+        '--message',
+        'evt_none',
+      ],
+    })).toBe('ASK_SOURCE_MISMATCH')
     expect(await refusal({
       words: [
         '--ask',
