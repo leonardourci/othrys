@@ -96,6 +96,7 @@ export function createTitanTurns({
   live,
   queuedTitan,
   messageQueue,
+  queueEmptied,
   closing,
   restartGivenUp,
   changed,
@@ -129,6 +130,8 @@ export function createTitanTurns({
   live: Map<string, Live>
   queuedTitan: Set<string>
   messageQueue: MessageQueue
+  // Called when the last queued Titan input leaves, so the automatic inscribe controller can check again.
+  queueEmptied(): void
   closing(): boolean
   restartGivenUp(): Promise<void> | undefined
   changed(): void
@@ -1379,6 +1382,7 @@ export function createTitanTurns({
 
           if (!queuedTitan.size) {
             messageQueue.releaseSoon()
+            queueEmptied()
           }
         }
       })()

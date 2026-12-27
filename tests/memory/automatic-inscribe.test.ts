@@ -981,6 +981,85 @@ test(
 )
 
 test(
+  'an automatic compaction cut by a restart and then failed by its session ending is not requested a third time',
+  async () => {
+    const titan = await othrys.titan()
+    const heard = () => titanHeard({ titan })
+    const held = holdPass({ titan })
+    othrys.claude.plan({
+      titan: titan.id,
+      text: '/compact',
+      compacting: true,
+      hold: true,
+    })
+    othrys.claude.plan({
+      titan: titan.id,
+      text: 'Fill before the failing retry',
+      window: Math.floor(othrys.claude.context.used / 0.86),
+    })
+    const session = await titan.chat({ text: 'Fill before the failing retry' })
+    await awaitPass({
+      titan,
+      session,
+    })
+    await finish({ titan })
+    held.release()
+    await until({
+      what: 'the first automatic compaction to run in the native session',
+      check: () => session.received.includes('/compact')
+        && compactions({ titan }).some(operation => operation.state === 'running'),
+    })
+    const waiting = 'Sent while the first compaction runs'
+    await titan.owner({
+      args: [
+        'send',
+        '--text',
+        waiting,
+      ],
+    })
+    othrys.claude.plan({
+      titan: titan.id,
+      text: '/compact',
+      compacting: true,
+      hold: true,
+    })
+    await othrys.restart({ restored: titan })
+    await until({
+      what: 'the retried compaction to run in a native session',
+      check: () => heard().filter(text => text === '/compact').length === 2
+        && compactions({ titan }).at(-1)?.state === 'running',
+    })
+    const retried = othrys.claude.sessions.filter(({ env }) => env.OTHRYS_TITAN === titan.id
+      && env.OTHRYS_ACTOR === 'titan').at(-1)!
+    await retried.die!()
+    await until({
+      what: 'both compactions to fail',
+      check: () => compactions({ titan }).length === 2
+        && compactions({ titan }).every(operation => operation.state === 'failed'),
+    })
+    othrys.claude.plan({
+      titan: titan.id,
+      text: 'Continue after the failed retry',
+      window: othrys.claude.context.window,
+    })
+    await titan.chat({ text: 'Continue after the failed retry' })
+    await idle({ titan })
+
+    const inputs = heard()
+    const ownerIndex = inputs.findIndex(text => text.includes(waiting))
+    expect(ownerIndex).toBeGreaterThan(inputs.indexOf('/compact'))
+    expect(ownerIndex).toBeLessThan(inputs.lastIndexOf('/compact'))
+    expect(inputs.filter(text => text.includes(AUTOMATIC_ASK))).toHaveLength(1)
+    expect(inputs.filter(text => text === '/compact')).toHaveLength(2)
+    expect(compactions({ titan }).map(operation => operation.state)).toEqual([
+      'failed',
+      'failed',
+    ])
+    expect(passes({ titan }).map(pass => pass.state)).toEqual(['finished'])
+  },
+)
+
+test(
   'the same native session fills twice and a compaction that leaves it full does not loop',
   async () => {
     const titan = await othrys.titan()
