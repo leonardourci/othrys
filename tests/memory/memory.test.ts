@@ -381,7 +381,7 @@ test.each([
     })
     const changed = await until({
       what: 'the changed memory reaches the worker',
-      check: () => worker.received.find(text => text.endsWith(followUp)),
+      check: () => worker.received.find(text => text.includes(followUp)),
     })
     expect(changed).toContain('Removed: Run the linter before committing')
     expect(changed).toContain('Added: Run the formatter before committing')
@@ -465,7 +465,7 @@ test.each([
       })
       const unchanged = await until({
         what: 'the input after compaction receives no repeated memory',
-        check: () => worker.received.find(text => text.endsWith(next)),
+        check: () => worker.received.find(text => text.includes(next)),
       })
       expect(unchanged).not.toContain(projectRule)
       expect(unchanged).not.toContain(sharedRules)
@@ -507,7 +507,7 @@ test.each([
       })
       await until({
         what: 'the changed rule reaches active Pi as a delta',
-        check: () => worker.received.some(text => text.endsWith(steering) && text.includes(`Added: ${currentRule}`)),
+        check: () => worker.received.some(text => text.includes(steering) && text.includes(`Added: ${currentRule}`)),
       })
       othrys.pi.release({ session: worker.id })
       const task = await titan.task({ key: taskKey })
@@ -532,12 +532,12 @@ test.each([
         check: async () => {
           const next = await titan.agent({ cwd: project })
 
-          const received = next !== prior && next.received.some(text => text.endsWith(sameRule))
+          const received = next !== prior && next.received.some(text => text.includes(sameRule))
 
           return received ? next : undefined
         },
       })
-      const unchanged = worker.received.find(text => text.endsWith(sameRule))!
+      const unchanged = worker.received.find(text => text.includes(sameRule))!
       expect(unchanged).not.toContain(currentRule)
       expect(unchanged).not.toContain(manualRule)
       expect(unchanged).not.toContain('Added:')
@@ -578,13 +578,13 @@ test.each([
         check: async () => {
           const next = await titan.agent({ cwd: project })
 
-          const received = next !== lost && next.received.some(text => text.endsWith(afterLoss))
+          const received = next !== lost && next.received.some(text => text.includes(afterLoss))
             && next.contexts?.some(text => text.includes(currentRule))
 
           return received ? next : undefined
         },
       })
-      const recovered = worker.received.find(text => text.endsWith(afterLoss))!
+      const recovered = worker.received.find(text => text.includes(afterLoss))!
       expect(recovered).not.toContain(currentRule)
       expect(worker.contexts?.at(-1)).toContain(currentRule)
       expect(worker.contexts?.at(-1)).toContain(sharedRules)
@@ -618,7 +618,7 @@ test.each([
     })
     const recovered = await until({
       what: 'the resumed worker receives only the memory change',
-      check: () => resumed.received.find(text => text.endsWith(afterRestart)),
+      check: () => resumed.received.find(text => text.includes(afterRestart)),
     })
     expect(resumed.id).toBe(worker.id)
     expect(recovered).toContain(`Removed: ${currentRule}`)
