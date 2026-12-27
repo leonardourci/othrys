@@ -69,7 +69,9 @@ function cardReviews({ card }: { card: Card }): PageReview[] {
   ]
 }
 
-export function createCardsKeepingIdentity(): ({ state }: { state: TitanState }) => TitanState {
+type LayReviews = ({ state }: { state: TitanState }) => TitanState
+
+export function createReviewedCardsKeepingIdentity(): LayReviews {
   const shownCards = new Map<string, {
     card: Card
     text: string
