@@ -161,6 +161,7 @@ def read(target, label=None, picture=False, **more):
 
 def find(elements, words, roles=''):
     for e in elements:
+        if 'statictext' in str(e.get('role', '')).lower(): continue  # the label beside a field, not the field
         if words.lower() in str(e.get('label', '')).lower() and re.search(roles, str(e.get('role', '')), re.I): return e['element_token']
     raise RuntimeError(f'no {words}/{roles} in ' + json.dumps([(e.get('role'), e.get('label')) for e in elements])[:1500])
 
@@ -317,7 +318,7 @@ def _(): return {'status': ad('status').get('data'), 'apps': json.dumps(ad('list
 def _():
     before = front(); snap = lambda: ad('snapshot', '--app', CHROME, '-i', '--compact')
     s = snap(); (OUT / 'ad-tree.json').write_text(json.dumps(s, indent=1)[:200000])
-    for w, t in (('Full name', 'Ada Example'), ('City', 'Lisbon'), ('Password', 'not-a-real-one')): ad('type', ref(s, w, 'text|field|entry'), t, keep=True); s = snap()
+    for w, t in (('Full name', 'Ada Example'), ('City', 'Lisbon'), ('Password', 'not-a-real-one')): ad('type', ref(s, w, 'text|field|entry'), t, keep=True); s = snap(); ad('set-value', ref(s, w, 'text|field|entry'), t, keep=True) if ad_steps[-2]['error'] else None; s = snap()
     ad('check', ref(s, 'Accept', 'check'), keep=True); s = snap(); ad('click', ref(s, 'Create account', 'button'), keep=True)
     time.sleep(1); ad('screenshot', str(OUT / 'ad-form-after.png'), '--app', CHROME)
     behind = {'page received': seen['form'], 'front before': before, 'front after': front()}; seen['form'] = None; s = snap()
