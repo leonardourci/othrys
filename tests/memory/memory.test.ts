@@ -5,7 +5,7 @@ import { memoryContextParts } from '#memory/context.ts'
 import { memoryFilePath } from '../setup/memory-path.ts'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { beforeAll, expect, test } from 'vitest'
+import { beforeAll, expect, onTestFailed, test } from 'vitest'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { workerLine } from '../setup/worker-log.ts'
 
@@ -377,6 +377,23 @@ test.each([
       ],
     })
     let worker = await titan.agent({ cwd: project })
+    onTestFailed(() => {
+      const state = loadTitan({ titanId: titan.id }).state
+      const task = Object.values(state.cards).find(card => card.key === taskKey)
+      console.error(
+        'Memory worker state at failure',
+        {
+          harness,
+          answered: worker.answered,
+          activity: task?.sessionActivity,
+          compaction: task?.compaction,
+          inputs: worker.received.map(text => ({
+            text: text.slice(-1600),
+            hold: text.includes('[hold]'),
+          })),
+        },
+      )
+    })
     await until({
       what: 'the worker prompt',
       check: () => worker.received.length > 0,
@@ -521,6 +538,7 @@ test.each([
     let currentRule = manualRule
 
     if (harness === 'pi') {
+      const answeredBeforeHold = worker.answered
       const beforeSteering = worker.contexts?.length ?? 0
       await titan.owner({
         args: [
@@ -554,10 +572,14 @@ test.each([
         what: 'the changed rule reaches active Pi as a delta',
         check: () => worker.received.some(text => text.includes(steering) && text.includes(`Added: ${currentRule}`)),
       })
-      othrys.pi.release({ session: worker.id })
+      await until({
+        what: 'the held Pi tool to be ready for release',
+        check: () => othrys.pi.release({ session: worker.id }),
+      })
       await until({
         what: 'the held turn finishes before restarting Othrys',
-        check: () => loadTitan({ titanId: titan.id }).state.cards[task.id]?.sessionActivity === 'finished',
+        check: () => worker.answered > answeredBeforeHold
+          && loadTitan({ titanId: titan.id }).state.cards[task.id]?.sessionActivity === 'finished',
       })
       await othrys.restart({ restored: titan })
       const sameRule = 'Continue after restart without changing the analyzer rule'
