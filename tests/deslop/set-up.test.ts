@@ -106,7 +106,7 @@ test(
     })
     expect(proposal.configuration.schemas.project.properties?.ciTimeoutMinutes?.title).toBe('GitHub checks time limit')
     expect(readdirSync(path)).toEqual(before)
-    const asked = npm.calls().filter(call => call.includes('deslop'))
+    const asked = npm.calls().filter(call => call.startsWith('exec'))
     expect(asked.length).toBeGreaterThan(0)
     expect(asked.filter(call => !call.includes(`--package=${NEWEST}`))).toEqual([])
   },

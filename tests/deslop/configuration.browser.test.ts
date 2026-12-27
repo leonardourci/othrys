@@ -327,7 +327,8 @@ test(
     ).click()
     npm.goOffline()
     await button({ name: 'Save' }).click()
-    await page.getByText('npm could not install deslop (ENOTFOUND)').first()
+    await page.getByText('npm could not install deslop (ENOTFOUND)').filter({ visible: true })
+      .first()
       .waitFor()
     expect(await limit.inputValue()).toBe('90')
 
