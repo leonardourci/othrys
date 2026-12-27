@@ -33,9 +33,18 @@ jobs:
       - name: Prepare the disposable Ubuntu desktop
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb x11-apps imagemagick libfuse2t64 apparmor-utils libgtk-3-0t64 libnss3 libasound2t64 libgbm1
+          sudo apt-get install -y -qq xvfb x11-apps x11-utils imagemagick libfuse2t64 apparmor-utils libgtk-3-0t64 libnss3 libasound2t64 libgbm1
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
           mkdir -p "$RUNNER_TEMP/evidence"
+          runner_uid=$(id -u)
+          sudo loginctl enable-linger "$USER"
+          sudo systemctl start "user@$runner_uid.service"
+          export XDG_RUNTIME_DIR="/run/user/$runner_uid"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          echo "XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR" >> "$GITHUB_ENV"
+          echo "DBUS_SESSION_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS" >> "$GITHUB_ENV"
+          systemctl --user status --no-pager > "$RUNNER_TEMP/evidence/user-manager-status.log" || true
+          systemctl --user is-active default.target
           python3 - <<'PY'
           from pathlib import Path
           import os
@@ -48,10 +57,20 @@ jobs:
           (root/'evidence/documented-commands.sh').write_text(commands)
           PY
       - name: Refuse without the profile, then open with it
+        id: profile
+        continue-on-error: true
         run: |
           cat > "$RUNNER_TEMP/app-proof.sh" <<'SH'
           set -euo pipefail
-          trap 'xwininfo -root -tree > "$RUNNER_TEMP/evidence/windows.txt"; import -window root "$RUNNER_TEMP/evidence/app-page.png"; find "$RUNNER_TEMP/app-home" "$HOME/.local/share/othrys" -maxdepth 4 -type f > "$RUNNER_TEMP/evidence/installed-files.txt" 2>&1; cat "$RUNNER_TEMP/app-home/service.log" > "$RUNNER_TEMP/evidence/service.log" 2>/dev/null || true; ps -eo pid,ppid,stat,wchan:30,args | grep -E "[O]thrys|[d]esktop-entry" > "$RUNNER_TEMP/evidence/processes.txt"' EXIT
+          capture_diagnostics() {
+            set +e
+            ps -eo pid,ppid,stat,wchan:30,args | grep -E '[O]thrys|[d]esktop-entry' > "$RUNNER_TEMP/evidence/processes.txt"
+            find "$RUNNER_TEMP/app-home" "$HOME/.local/share/othrys" -maxdepth 4 -type f > "$RUNNER_TEMP/evidence/installed-files.txt" 2>&1
+            cat "$RUNNER_TEMP/app-home/service.log" > "$RUNNER_TEMP/evidence/service.log" 2>/dev/null
+            xwininfo -root -tree > "$RUNNER_TEMP/evidence/windows.txt"
+            import -window root "$RUNNER_TEMP/evidence/app-page.png"
+          }
+          trap capture_diagnostics EXIT
           cd "$RUNNER_TEMP/download"
           cp Othrys-linux-x64.AppImage Othrys-0.6.0-linux-x64.AppImage
           export OTHRYS_HOME="$RUNNER_TEMP/app-home"
@@ -69,15 +88,16 @@ jobs:
           bash "$RUNNER_TEMP/profile-setup.sh"
           sudo cat /etc/apparmor.d/othrys-appimage > "$RUNNER_TEMP/evidence/loaded-profile.txt"
           "$HOME/Applications/Othrys.AppImage" --remote-debugging-port=0 > "$RUNNER_TEMP/evidence/after.log" 2>&1 &
-          python3 - <<'PYTHON'
+          cat > "$RUNNER_TEMP/probe-app.py" <<'PYTHON'
           from pathlib import Path
           import os,json,time,urllib.request
           root=Path(os.environ['RUNNER_TEMP'])
+          home=Path(os.environ['OTHRYS_HOME'])
           installed=str(Path.home()/'.local/share/othrys/app/Othrys')
           last=''
           for attempt in range(360):
             try:
-              info=json.loads((root/'app-home/server.json').read_text())
+              info=json.loads((home/'server.json').read_text())
               health=json.loads(urllib.request.urlopen('http://127.0.0.1:'+str(info['port'])+'/health',timeout=2).read())
               renderers=[]
               for proc in Path('/proc').iterdir():
@@ -101,12 +121,32 @@ jobs:
           (root/'evidence/result.json').write_text(json.dumps(result,indent=2))
           print(json.dumps({'result':'passed','installed_runtime':installed,'sandboxed_renderers':len(renderers)}))
           PYTHON
+          python3 "$RUNNER_TEMP/probe-app.py"
           xwininfo -root -tree > "$RUNNER_TEMP/evidence/windows.txt"
           grep Othrys "$RUNNER_TEMP/evidence/windows.txt"
           import -window root "$RUNNER_TEMP/evidence/app-page.png"
 
           SH
           xvfb-run -a bash "$RUNNER_TEMP/app-proof.sh"
+      - name: Control with the restriction off on this disposable runner only
+        if: steps.profile.outcome == 'failure'
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          export OTHRYS_HOME="$RUNNER_TEMP/control-home"
+          export CLAUDE_CONFIG_DIR="$RUNNER_TEMP/no-claude"
+          export CODEX_HOME="$RUNNER_TEMP/no-codex"
+          export OTHRYS_DESKTOP_PORT=49184
+          mkdir -p "$RUNNER_TEMP/evidence/profile-attempt"
+          cp "$RUNNER_TEMP/evidence/result.json" "$RUNNER_TEMP/evidence/profile-attempt/" 2>/dev/null || true
+          xvfb-run -a bash -c '
+            "$HOME/Applications/Othrys.AppImage" --remote-debugging-port=0 > "$RUNNER_TEMP/evidence/control.log" 2>&1 &
+            python3 "$RUNNER_TEMP/probe-app.py"
+            xwininfo -root -tree > "$RUNNER_TEMP/evidence/control-windows.txt"
+            import -window root "$RUNNER_TEMP/evidence/control-page.png"
+          '
+      - name: Require the documented profile to work
+        if: steps.profile.outcome == 'failure'
+        run: exit 1
       - name: Keep installation evidence
         if: always()
         uses: actions/upload-artifact@v4
