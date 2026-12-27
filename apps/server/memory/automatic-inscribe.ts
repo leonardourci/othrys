@@ -11,6 +11,7 @@ import { queuedTitanMessages } from '#messages/queue/state.ts'
 import { titanDeliveryId } from '#messages/received.ts'
 import { mayRun } from '#pauses/gate.ts'
 import { applyDecision } from '#store/decision.ts'
+import { readChanges } from '#store/event-log.ts'
 import { titanHidden } from '#settings/store.ts'
 import { titanDir } from '#store/home-migration.ts'
 import type { TitanState } from '#store/model.ts'
@@ -436,10 +437,15 @@ export function createAutomaticInscribe({
       })
       state = loadTitan({ titanId }).state
       let pass = state.historyMilestones?.find(item => item.id === filling.id)
-      const asked = state.eventIds[titanDeliveryId({ message: { id: filling.ask } })]
+      const deliveryId = titanDeliveryId({ message: { id: filling.ask } })
+      const asked = state.eventIds[deliveryId]
 
       if (asked !== undefined && filling.runningSince === undefined) {
-        filling.runningSince = at()
+        const delivery = readChanges({
+          titanId,
+          ids: [deliveryId],
+        })[0]
+        filling.runningSince = delivery?.at ?? at()
         save()
       }
 
