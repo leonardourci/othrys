@@ -30,7 +30,7 @@ const AUTOMATIC_INSCRIBE_DEADLINE_MS = COMPACTION_DEADLINE_MS
 
 interface Filling {
   id: string
-  since: string
+  runningSince?: string
   phase: 'inscribe' | 'compact' | 'done'
   ask: string
   compact: string
@@ -208,11 +208,12 @@ export function createAutomaticInscribe({
   const armDeadline = ({ filling }: { filling?: Filling }) => {
     clearTimeout(deadline)
 
-    if (filling?.phase !== 'inscribe') {
+    if (filling?.phase !== 'inscribe' || filling.runningSince === undefined) {
       return
     }
 
-    const remaining = Date.parse(filling.since) + AUTOMATIC_INSCRIBE_DEADLINE_MS - Date.parse(at())
+    const ends = Date.parse(filling.runningSince) + AUTOMATIC_INSCRIBE_DEADLINE_MS
+    const remaining = ends - Date.parse(at())
 
     if (remaining > 0) {
       deadline = setTimeout(
@@ -410,7 +411,6 @@ export function createAutomaticInscribe({
         const id = `${AUTOMATIC_INSCRIBE_PREFIX}${randomUUID()}`
         filling = {
           id,
-          since: at(),
           phase: 'inscribe',
           ask: `${id}:ask`,
           compact: `${id}:compact`,
@@ -437,7 +437,14 @@ export function createAutomaticInscribe({
       state = loadTitan({ titanId }).state
       let pass = state.historyMilestones?.find(item => item.id === filling.id)
       const asked = state.eventIds[titanDeliveryId({ message: { id: filling.ask } })]
-      const expired = Date.parse(at()) - Date.parse(filling.since) >= AUTOMATIC_INSCRIBE_DEADLINE_MS
+
+      if (asked !== undefined && filling.runningSince === undefined) {
+        filling.runningSince = at()
+        save()
+      }
+
+      const expired = filling.runningSince !== undefined
+        && Date.parse(at()) - Date.parse(filling.runningSince) >= AUTOMATIC_INSCRIBE_DEADLINE_MS
 
       if (filling.phase === 'inscribe' && pass?.state === 'started' && expired) {
         await recordPass({
@@ -446,13 +453,18 @@ export function createAutomaticInscribe({
           error: 'The automatic inscribe pass exceeded its deadline',
         })
         const through = pass.through
-        const ownerJoined = state.titanMessages?.some(message => {
+        const latestState = loadTitan({ titanId }).state
+        const ownerJoined = latestState.titanMessages?.some(message => {
           const owner = ownerActor({ actor: message.actor })
 
-          return owner && message.received && (state.eventIds[message.id] ?? 0) > through
+          return owner && message.received && (latestState.eventIds[message.id] ?? 0) > through
         })
+        const protectsOwner = ownerJoined || entry.turnHasOwnerInput === true
+          || ownerInputWaiting({ state: latestState })
+        const finished = latestState.historyMilestones?.some(item => item.id === filling.id
+          && item.state === 'finished')
 
-        if (!ownerJoined && entry.activity === 'working') {
+        if (!finished && !protectsOwner && entry.activity === 'working') {
           await entry.session.interrupt({ cancelQueued: false })
         }
       } else if (filling.phase === 'inscribe' && pass?.state === 'started' && asked !== undefined
