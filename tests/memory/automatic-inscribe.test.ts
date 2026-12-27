@@ -462,6 +462,24 @@ test.each([
       titan,
       session,
     })
+    const request = session.received.find(text => text.includes(AUTOMATIC_ASK))
+    const requestedKey = request?.match(/titan inscribe start .*--key (\S+)/)?.[1]
+    const pass = passes({ titan })[0]
+    const bounds = await titan.owner({
+      args: [
+        'titan',
+        'inscribe',
+        'start',
+        '--key',
+        String(requestedKey),
+      ],
+    })
+    expect(bounds).toMatchObject({
+      milestone: pass.id,
+      after: previous.through,
+      through: pass.through,
+    })
+    expect(passes({ titan })).toHaveLength(1)
 
     if (ending === 'fail') {
       await titan.owner({
