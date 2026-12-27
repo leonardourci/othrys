@@ -1,6 +1,6 @@
 // Runs for: apps/server/agents, apps/server/messages, apps/server/workers
 // Holds: a worker stopped before its program wrote a message down gets that message again after the restart, the brief as well as a later one, and never one its transcript holds.
-import { readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { appendFileSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { flushLogs } from '#diagnostics/diagnostics.ts'
@@ -240,6 +240,34 @@ test.each(CASES)(
       harness,
       via,
       transcript: () => {},
+    })
+    await until({
+      what: 'the resumed worker to be told of the restart',
+      check: () => heard({ text: RESTARTED }) === 1,
+    })
+    expect(heard({ text: words })).toBe(1)
+  },
+)
+
+test(
+  'a worker\'s message is found behind a line longer than one read of its transcript',
+  async () => {
+    const {
+      words,
+      heard,
+    } = await cutTurn({
+      harness: 'codex',
+      via: 'inbox',
+      transcript: ({ path }) => appendFileSync(
+        path,
+        `${JSON.stringify({
+          type: 'event_msg',
+          payload: {
+            type: 'hook_output',
+            text: 'x'.repeat(200_000),
+          },
+        })}\n`,
+      ),
     })
     await until({
       what: 'the resumed worker to be told of the restart',
