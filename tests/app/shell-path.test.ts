@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { expect, test, vi } from 'vitest'
-import { startOthrys, until } from '../setup/othrys.ts'
+import { othrys as runOthrys, parsed, startOthrys, until } from '../setup/othrys.ts'
 
 const script = ({
   path,
@@ -61,12 +61,16 @@ test(
     const titan = await othrys.titan()
 
     const missing = async () => {
-      const checked = await titan.owner({
+      const checked = parsed(await runOthrys({
         args: [
           'setup',
           'check',
+          '--titan',
+          titan.id,
+          '--json',
         ],
-      })
+        env: process.env,
+      }))
 
       return (checked.missing as { name: string }[]).map(({ name }) => name)
     }
