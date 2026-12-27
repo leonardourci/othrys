@@ -69,9 +69,9 @@ export function About({
       <Version upgrade={upgrade} startUpgrade={startUpgrade} />
       {platform() === 'desktop' && (
         <p>
-          To update a Debian package, run <code>othrys setup --remove</code>, quit the app,
-          install the new .deb, then reopen Othrys. The next launch recreates the service
-          with the installed version and keeps your Othrys home.
+          To update a Debian package, first run <code>othrys setup --remove</code> if the app
+          installed your server. Quit the app, install the new .deb, then reopen Othrys.
+          The next launch recreates the app-installed service and keeps your Othrys home.
         </p>
       )}
       <Disclosure title="License notices">
