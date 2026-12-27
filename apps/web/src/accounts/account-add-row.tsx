@@ -21,12 +21,14 @@ export function AccountAddRow({
   command,
   initialProvider = 'claude',
   initialFields,
+  initialProblem,
   save,
   close,
 }: {
   command: Command
   initialProvider?: Harness
   initialFields?: AccountFields
+  initialProblem?: string
   save({ account }: { account: AccountFields }): Promise<void>
   close(): void
 }) {
@@ -41,7 +43,7 @@ export function AccountAddRow({
   const [
     problem,
     setProblem,
-  ] = useState<string>()
+  ] = useState(initialProblem)
   const [
     signIn,
     setSignIn,

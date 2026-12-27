@@ -19,6 +19,7 @@ import { AgentActions, AgentList, AgentStatus } from '#web-setup/agent-line.tsx'
 import { AgentLimitations } from '#web-agents/agent-limitations.tsx'
 import { agentRowKey, useAgentDiscovery } from '#web-setup/agent-discovery.ts'
 import { CommandFailure } from '#web-shared/pending-intents.ts'
+import { useStableActions } from '#web-shared/stable.ts'
 import { Disclosure } from '#web-shared/ui/disclosure-control.tsx'
 import { useDispatchDocument, useTitanDispatch } from './heads-dispatch.ts'
 
@@ -26,6 +27,7 @@ interface AccountDraft {
   id: string
   open: boolean
   fields?: AccountFields
+  problem?: string
 }
 
 export interface AccountsSectionProps {
@@ -148,6 +150,32 @@ export function AccountsSection({
     id: crypto.randomUUID(),
     open: true,
   })
+  const { refuseDraft } = useStableActions({
+    actions: {
+      refuseDraft: ({
+        id,
+        fields,
+        cause,
+      }: {
+        id: string
+        fields: AccountFields
+        cause: CommandFailure
+      }) => {
+        const text = `Could not add ${fields.label}: ${failureText({ error: cause })}`
+
+        if (draft?.id === id) {
+          setDraft({
+            ...draft,
+            open: true,
+            fields,
+            problem: text,
+          })
+        } else {
+          notify({ text })
+        }
+      },
+    },
+  })
   const error = failure || readings?.error || discovery.error
   const registered = effective?.accounts ?? configured
   const accounts = registered ?? Object.fromEntries((readings?.list ?? []).map(account => [
@@ -261,6 +289,7 @@ export function AccountsSection({
           command={command}
           initialProvider={addProvider}
           initialFields={draft.fields}
+          initialProblem={draft.problem}
           save={async ({ account }) => {
             try {
               await writes.save({
@@ -269,12 +298,11 @@ export function AccountsSection({
               })
             } catch (cause) {
               if (cause instanceof CommandFailure && cause.outcome === 'refused') {
-                setDraft(current => current?.id === draft.id ? {
-                  ...current,
-                  open: true,
+                refuseDraft({
+                  id: draft.id,
                   fields: account,
-                } : current)
-                notify({ text: `Could not add ${account.label}: ${failureText({ error: cause })}` })
+                  cause,
+                })
               }
 
               throw cause
