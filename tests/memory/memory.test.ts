@@ -6,7 +6,7 @@ import { memoryFilePath } from '../setup/memory-path.ts'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
-import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
+import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { workerLine } from '../setup/worker-log.ts'
 
 let othrys: Othrys
@@ -35,6 +35,35 @@ const writeMemory = ({
   )
 }
 
+async function selectPolis({
+  titan,
+  name,
+  accounts = 'claude:test,codex:test',
+}: {
+  titan: Titan
+  name: string
+  accounts?: string
+}) {
+  await titan.owner({
+    args: [
+      'polis',
+      '--new',
+      '--name',
+      name,
+      '--accounts',
+      accounts,
+    ],
+  })
+  await titan.owner({
+    args: [
+      'titan',
+      'set',
+      '--polis',
+      name,
+    ],
+  })
+}
+
 const digestOf = ({
   received,
   text,
@@ -54,13 +83,9 @@ test(
   'a Titan receives scoped memory text and later inputs carry only the changed lines',
   async () => {
     const titan = await othrys.titan()
-    await titan.owner({
-      args: [
-        'titan',
-        'set',
-        '--polis',
-        'digest-polis',
-      ],
+    await selectPolis({
+      titan,
+      name: 'digest-polis',
     })
     const project = titan.folder({ name: 'digest-app' })
     await titan.owner({
@@ -149,13 +174,9 @@ test(
       file: 'projects/digest-app.md',
       text: 'Project tests run with pnpm test:all',
     })
-    await titan.owner({
-      args: [
-        'titan',
-        'set',
-        '--polis',
-        'other-polis',
-      ],
+    await selectPolis({
+      titan,
+      name: 'other-polis',
     })
     const heard = session.received.length
     await workerLine({
@@ -273,13 +294,27 @@ test.each([
     const taskKey = 'memory-worker'
     const polis = `worker-${harness}`
     const polisMemory = `poleis/${polis}.md`
-    await titan.owner({
-      args: [
-        'titan',
-        'set',
-        '--polis',
-        polis,
-      ],
+    let accounts = 'claude:test,codex:test'
+
+    if (harness === 'pi') {
+      await titan.owner({
+        args: [
+          'account',
+          'set',
+          'pi:test',
+          '--provider',
+          'pi',
+          '--folder',
+          titan.folder({ name: 'pi-login' }),
+        ],
+      })
+      accounts += ',pi:test'
+    }
+
+    await selectPolis({
+      titan,
+      name: polis,
+      accounts,
     })
     writeMemory({
       file: polisMemory,
@@ -387,6 +422,12 @@ test.each([
     expect(changed).toContain('Added: Run the formatter before committing')
     expect(changed).not.toContain('Polis artifact name is silver-crane-62')
 
+    const task = await titan.task({ key: taskKey })
+    await until({
+      what: 'the worker turn before compaction to finish',
+      check: () => loadTitan({ titanId: titan.id }).state.cards[task.id]?.sessionActivity === 'finished',
+    })
+
     const page = await titan.page()
 
     try {
@@ -471,6 +512,10 @@ test.each([
       expect(unchanged).not.toContain(sharedRules)
       expect(unchanged).not.toContain('Added:')
       expect(unchanged).not.toContain('Removed:')
+      await until({
+        what: 'the input after compaction to finish before the next turn',
+        check: () => loadTitan({ titanId: titan.id }).state.cards[task.id]?.sessionActivity === 'finished',
+      })
     }
 
     let currentRule = manualRule
@@ -510,7 +555,6 @@ test.each([
         check: () => worker.received.some(text => text.includes(steering) && text.includes(`Added: ${currentRule}`)),
       })
       othrys.pi.release({ session: worker.id })
-      const task = await titan.task({ key: taskKey })
       await until({
         what: 'the held turn finishes before restarting Othrys',
         check: () => loadTitan({ titanId: titan.id }).state.cards[task.id]?.sessionActivity === 'finished',
@@ -541,6 +585,10 @@ test.each([
       expect(unchanged).not.toContain(currentRule)
       expect(unchanged).not.toContain(manualRule)
       expect(unchanged).not.toContain('Added:')
+      await until({
+        what: 'the resumed turn to finish before the next compaction',
+        check: () => loadTitan({ titanId: titan.id }).state.cards[task.id]?.sessionActivity === 'finished',
+      })
 
       const beforeCrash = worker.contexts?.length ?? 0
       await titan.owner({
@@ -639,6 +687,15 @@ test.each([
         titan.folder({ name: 'memory-alternate-login' }),
       ],
     })
+    await titan.owner({
+      args: [
+        'polis',
+        '--name',
+        polis,
+        '--add',
+        account,
+      ],
+    })
     const afterAccount = 'Continue with the other account and its current memory'
     await titan.owner({
       args: [
@@ -680,13 +737,9 @@ test(
   async () => {
     const titan = await othrys.titan()
     const project = titan.folder({ name: 'budget-app' })
-    await titan.owner({
-      args: [
-        'titan',
-        'set',
-        '--polis',
-        'budget-polis',
-      ],
+    await selectPolis({
+      titan,
+      name: 'budget-polis',
     })
     await titan.owner({
       args: [
@@ -762,13 +815,9 @@ test(
   async () => {
     const titan = await othrys.titan()
     const project = titan.folder({ name: 'worker-budget' })
-    await titan.owner({
-      args: [
-        'titan',
-        'set',
-        '--polis',
-        'worker-budget',
-      ],
+    await selectPolis({
+      titan,
+      name: 'worker-budget',
     })
     await titan.owner({
       args: [
@@ -878,13 +927,9 @@ test(
   'Titan memory keeps owner, polis and Titan first and prefers projects with open tasks within 7500 tokens',
   async () => {
     const titan = await othrys.titan()
-    await titan.owner({
-      args: [
-        'titan',
-        'set',
-        '--polis',
-        'active-memory',
-      ],
+    await selectPolis({
+      titan,
+      name: 'active-memory',
     })
     const personal = [
       {
@@ -968,13 +1013,9 @@ test(
   'an entry that only leaves the supplied excerpt is named by its file and never reported as removed',
   async () => {
     const titan = await othrys.titan()
-    await titan.owner({
-      args: [
-        'titan',
-        'set',
-        '--polis',
-        'displaced-memory',
-      ],
+    await selectPolis({
+      titan,
+      name: 'displaced-memory',
     })
     writeMemory({
       file: 'owner.md',
