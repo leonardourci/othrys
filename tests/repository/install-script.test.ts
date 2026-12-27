@@ -16,7 +16,6 @@ const SCRIPT = readFileSync(
 const REPOSITORY = 'https://github.com/leonardourci/othrys.git'
 const OLDER = 'v1.2.2'
 const NEWER = 'v1.2.3'
-// Every program the script needs, as stand-ins that write down how they were called; git is the real one.
 const NODE = 'if [ "$2" = --version ]; then echo "$INSTALLED"; fi'
 const SERVER = 'mkdir -p "$HOME/server/dist/cli" && echo "server of ${4##*/}" > "$HOME/server/dist/cli/othrys.js" && tar -czf "$3" -C "$HOME/server" dist'
 const PROGRAMS = {
@@ -147,7 +146,6 @@ const computer = ({
   return {
     folder,
     inFolder,
-    // Pipes the script into sh, as the line in the README does.
     paste: ({
       release = '',
       script = SCRIPT,

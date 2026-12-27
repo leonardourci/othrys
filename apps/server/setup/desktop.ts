@@ -122,7 +122,6 @@ export function installShim({
         )
       }
 
-      // The same installation may run on another Node than before.
       renameSync(
         staged,
         shim,

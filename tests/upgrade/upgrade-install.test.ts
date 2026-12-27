@@ -173,7 +173,6 @@ afterAll(async () => {
   )
 })
 
-// Runs an installed folder's own server and upgrader against made-up releases.
 async function serveInstalled({
   folder,
   home,
@@ -183,7 +182,6 @@ async function serveInstalled({
   folder: string
   home: string
   releases: string
-  // What differs on the computer it runs on, such as its PATH.
   computer?: NodeJS.ProcessEnv
 }) {
   const cli = join(
@@ -438,7 +436,6 @@ const latestRelease = () => {
   return release
 }
 
-// Packs the tested build as the server of a made-up release, the way CI packs it.
 const packRelease = ({
   version,
   commit,
@@ -663,7 +660,7 @@ test(
       })
     }
 
-    // The other test may have published a newer made-up release in the shared origin.
+    // KEEP: the other test may have published a newer made-up release in the shared origin.
     for (const tag of git({
       cwd: repository,
       args: [
@@ -733,7 +730,6 @@ test(
       name,
       body,
     ] of Object.entries({
-      // The one way to pnpm on this computer: npx --yes pnpm@11 <args>.
         npx: `echo "$*" >> "${npxCalls}"\nshift 2\nexec "${process.env.OTHRYS_TEST_PNPM}" "$@"`,
         curl: `cp "${releases}/\${4##*/}" "$3"`,
         systemctl: 'exit 1',
@@ -804,7 +800,7 @@ test(
         ),
       },
     )
-    // This computer has no working login service, so the script ends with the command that starts Othrys.
+    // KEEP: this computer has no working login service, so the script ends with the command that starts Othrys.
     expect(pasted.stderr).toContain(`node ${folder}/dist/cli/othrys.js serve`)
 
     const checkout = () => git({

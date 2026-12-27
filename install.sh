@@ -45,7 +45,6 @@ build() {
     stop "Othrys could not be built. $FOLDER/dist/build.log says why."
 }
 
-# An installation that stopped halfway may hold the source of an older release.
 move_source_to_release() {
   if [ -n "$(git status --porcelain --untracked-files=no)" ] || ! git describe --tags --exact-match HEAD >/dev/null 2>&1; then
     stop "The source in $FOLDER was changed, so it stays as it is. Move that folder away, then run this again."
@@ -56,7 +55,7 @@ move_source_to_release() {
   git -c advice.detachedHead=false checkout --quiet "$RELEASE"
 }
 
-# Unpacks beside its place first, so a cut download never looks like a finished one.
+# KEEP: unpacks beside its place first, so a cut download never looks like a finished one.
 download_server() {
   rm -rf .server
   mkdir .server
@@ -84,7 +83,6 @@ install_release() {
     stop 'The server of Othrys could not be downloaded. Check your connection, then run this again.'
 }
 
-# Without a release, the script builds the clone it lies in, or what is on main.
 install_source() {
   here=$(dirname "$0")
 
