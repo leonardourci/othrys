@@ -51,7 +51,7 @@ export function configuredSessions({ stopGrace }: { stopGrace?: number } = {}): 
   const acp = acpSessions({ stopGrace })
 
   return {
-    open(options) {
+    open({ ...options }) {
       return (options.commandAgent?.transport === 'acp' ? acp : command).open(options)
     },
   }
