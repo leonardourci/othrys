@@ -55,6 +55,91 @@ const heard = (): {
 }
 
 test(
+  'found ACP programs connect through the catalog with their own launch arguments and unknown sign-in',
+  async () => {
+    await restartUnsavedHomeWithOnly({
+      othrys,
+      agents: {},
+    })
+    const programs = [
+      {
+        command: 'gemini',
+        args: ['--acp'],
+      },
+      {
+        command: 'qwen',
+        args: ['--acp'],
+      },
+      {
+        command: 'copilot',
+        args: [
+          '--acp',
+          '--stdio',
+        ],
+      },
+      {
+        command: 'kimi',
+        args: ['acp'],
+      },
+      {
+        command: 'droid',
+        args: [
+          'exec',
+          '--output-format',
+          'acp',
+        ],
+      },
+      {
+        command: 'goose',
+        args: ['acp'],
+      },
+      {
+        command: 'crush',
+        args: ['acp'],
+      },
+    ]
+
+    for (const program of programs) {
+      writeAcpProgram({
+        command: program.command,
+        expectedArgs: program.args,
+      })
+    }
+
+    const titan = await othrys.titan()
+    const count = heard().length
+
+    for (const {
+      command,
+      args,
+    } of programs) {
+      const answer = await titan.owner({
+        args: [
+          'setup',
+          'agent',
+          command,
+          'connect',
+        ],
+      }) as unknown as Found
+      expect(answer.agents.find(agent => agent.id === command)).toMatchObject({
+        installation: 'found',
+        connection: 'connected',
+        account: `agent:${command}`,
+        auth: 'unknown',
+        signInCommand: expect.any(String),
+      })
+      expect(savedSettings().global.agents[command]?.command).toEqual([
+        command,
+        ...args,
+      ])
+    }
+
+    expect(heard().slice(count)
+      .map(row => row.kind)).toEqual(programs.map(() => 'initialize'))
+  },
+)
+
+test(
   'one press connects ACP once without a model turn, and unknown sign-in can answer the first message',
   async () => {
     await restartUnsavedHomeWithOnly({
