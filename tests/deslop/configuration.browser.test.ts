@@ -1,0 +1,255 @@
+// Runs for: apps/server/connection/commands/deslop-configuration.ts, apps/server/deslop, apps/server/github/file-change.ts, apps/web/src/deslop, apps/web/src/poleis, apps/web/src/settings/json-changes.ts, apps/web/src/settings/json-field.tsx
+import { mkdirSync, readFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import type { Locator, Page } from 'playwright-core'
+import { beforeAll, expect, onTestFinished, test } from 'vitest'
+import { openTitan } from '../setup/browser/page.ts'
+import { configuredProject, installDeslop } from '../setup/deslop-project.ts'
+import { fakeGithubTools } from '../setup/github.ts'
+import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
+
+const github = join(
+  process.env.TMPDIR!,
+  'github',
+)
+const PHONE = {
+  touch: true,
+  viewport: {
+    width: 390,
+    height: 844,
+  },
+}
+let othrys: Othrys
+
+beforeAll(async () => {
+  mkdirSync(
+    github,
+    { recursive: true },
+  )
+  process.env.OTHRYS_FAKE_GITHUB = github
+  Object.assign(
+    process.env,
+    fakeGithubTools({ answers: 'gh-answers.mjs' }),
+  )
+  othrys = await startOthrys()
+})
+
+const openProject = async ({
+  page,
+  name,
+}: {
+  page: Page
+  name: string
+}) => {
+  await page.goto(`http://127.0.0.1:${othrys.port()}/settings/poleis/`)
+  await page.getByRole(
+    'button',
+    { name: `Open ${name}` },
+  ).click()
+
+  return page.getByRole(
+    'dialog',
+    { name },
+  )
+}
+
+const fill = async ({
+  field,
+  value,
+}: {
+  field: Locator
+  value: string
+}) => {
+  await field.fill(value)
+  await field.blur()
+}
+
+test(
+  'a configuration is changed as fields and as JSON, a mistake cannot be saved, and the change is shown as waiting to be merged',
+  async () => {
+    const titan = await othrys.titan()
+    const { folder } = await configuredProject({
+      titan,
+      github,
+      name: 'fields',
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    onTestFinished(() => page.close())
+    let project = await openProject({
+      page,
+      name: 'fields',
+    })
+    const button = ({ name }: { name: string | RegExp }) => project.getByRole(
+      'button',
+      { name },
+    )
+    const limit = () => project.getByRole(
+      'textbox',
+      { name: 'GitHub checks time limit' },
+    )
+    await fill({
+      field: limit(),
+      value: '-5',
+    })
+    await project.getByText('1 mistake, so nothing is saved').waitFor()
+    expect(await button({ name: 'Open a pull request' }).isEnabled()).toBe(false)
+
+    await fill({
+      field: limit(),
+      value: '90',
+    })
+    await project.getByText('1 change, not saved yet').waitFor()
+    const kinds = project.getByRole(
+      'list',
+      { name: 'Kinds of change' },
+    )
+    const nameOfFirst = () => kinds.getByRole('listitem').first()
+      .locator('b')
+      .innerText()
+    expect(await nameOfFirst()).toBe('docs')
+    await button({ name: /^Move code$/ }).focus()
+    await page.keyboard.press('Space')
+    await page.keyboard.press('ArrowUp')
+    await page.keyboard.press('Space')
+    await until({
+      what: 'code to be the first kind',
+      check: async () => await nameOfFirst() === 'code',
+    })
+
+    await project.getByRole(
+      'radio',
+      { name: 'JSON' },
+    ).click()
+    const json = project.getByRole(
+      'textbox',
+      { name: 'fields configuration text' },
+    )
+    const typed = await json.inputValue()
+    const document = JSON.parse(typed) as {
+      ciTimeoutMinutes: number
+      kinds: { name: string }[]
+    }
+    expect(document.ciTimeoutMinutes).toBe(90)
+    expect(document.kinds.map(({ name }) => name)).toEqual([
+      'code',
+      'docs',
+    ])
+    await json.fill(typed.replace(
+      '"ciTimeoutMinutes": 90',
+      '"ciTimeoutMinutes": 75',
+    ))
+    await project.getByRole(
+      'radio',
+      { name: 'Visual' },
+    ).click()
+    expect(await limit().inputValue()).toBe('75')
+    await button({ name: 'Open a pull request' }).click()
+    await project.getByText('Waiting to be merged').waitFor()
+    const link = project.getByRole(
+      'link',
+      { name: '#901' },
+    )
+    expect(await link.getAttribute('href')).toBe('https://github.com/o/fields/pull/901')
+
+    project = await openProject({
+      page,
+      name: 'fields',
+    })
+    await project.getByText('Waiting to be merged').waitFor()
+    expect(await limit().inputValue()).toBe('75')
+    expect(await nameOfFirst()).toBe('code')
+    await fill({
+      field: limit(),
+      value: '80',
+    })
+    await button({ name: 'Add to #901' }).click()
+    await button({ name: 'Add to #901' }).waitFor({ state: 'hidden' })
+    expect(await limit().inputValue()).toBe('80')
+    const branches = JSON.parse(readFileSync(
+      join(
+        folder,
+        'files.json',
+      ),
+      'utf8',
+    )) as Record<string, Record<string, string>>
+    const waiting = Object.entries(branches).filter(([name]) => name !== 'main')
+    expect(waiting).toHaveLength(1)
+    expect(JSON.parse(waiting[0]![1]['deslop.config.json']!)).toMatchObject({ ciTimeoutMinutes: 80 })
+  },
+)
+
+test(
+  'on a phone a person adds a reviewer and its model, and an old deslop is said to be too old to change its configuration',
+  async () => {
+    const titan = await othrys.titan()
+    await configuredProject({
+      titan,
+      github,
+      name: 'reviewer',
+    })
+    const { path } = await configuredProject({
+      titan,
+      github,
+      name: 'older',
+    })
+    installDeslop({
+      path,
+      script: 'printf \'Unknown or incomplete option: --json\\ncode: USAGE\\n\'; exit 1',
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      ...PHONE,
+    })
+    onTestFinished(() => page.close())
+    const project = await openProject({
+      page,
+      name: 'reviewer',
+    })
+    const own = project.getByRole(
+      'region',
+      { name: 'Yours' },
+    )
+    await own.getByRole(
+      'button',
+      { name: 'Add a reviewer' },
+    ).click()
+    await page.getByRole(
+      'option',
+      { name: 'codex' },
+    ).click()
+    await fill({
+      field: own.getByRole(
+        'textbox',
+        { name: 'Model of codex' },
+      ),
+      value: 'gpt-6.1-terra',
+    })
+    const saved = () => readFileSync(
+      join(
+        homedir(),
+        '.deslop',
+        'settings.json',
+      ),
+      'utf8',
+    )
+    await until({
+      what: 'the reviewer and its model on disk',
+      check: () => saved().includes('gpt-6.1-terra'),
+    })
+    expect(JSON.parse(saved())).toEqual({
+      reviewer: 'codex',
+      reviewerModels: { codex: { model: 'gpt-6.1-terra' } },
+    })
+
+    const older = await openProject({
+      page,
+      name: 'older',
+    })
+    await older.getByText('once the project has a newer deslop').waitFor()
+  },
+)

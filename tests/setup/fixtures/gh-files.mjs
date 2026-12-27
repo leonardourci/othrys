@@ -198,9 +198,14 @@ export function fileAnswer({
     return { value: head ? open.filter(pull => pull.head.ref === head) : open }
   }
 
+  const taken = readdirSync(folder).map(file => Number.parseInt(
+    file,
+    10,
+  ))
+    .filter(Number.isInteger)
   const number = 1 + Math.max(
     900,
-    ...open.map(pull => pull.number),
+    ...taken,
   )
   writeRecord({
     file: join(
