@@ -24,6 +24,7 @@ export async function foundHere(): Promise<Found> {
   }
 
   const isNew = Object.keys(readSettingsFile().document.projects).length === 0
+  const dispatchDocument = pageDocument()
   const [
     agents,
     projects,
@@ -41,7 +42,7 @@ export async function foundHere(): Promise<Found> {
       '',
     ),
     agents,
-    dispatchDocument: pageDocument(),
+    dispatchDocument,
     projects: projects.map(project => ({
       ...project,
       shown: shortHome({ path: project.path }),
