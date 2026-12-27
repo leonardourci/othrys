@@ -1,5 +1,5 @@
 // Runs for: apps/server/deslop, apps/web/src/deslop, apps/web/src/tasks
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { tempFolderPath } from '#tasks/temp-folder.ts'
@@ -7,7 +7,9 @@ import { openTitan } from '../setup/browser/page.ts'
 import { deslopRun } from '../setup/deslop.ts'
 import { writeRecord } from '../setup/fixtures/write-record.ts'
 import { fakeGithubTools } from '../setup/github.ts'
-import { startOthrys, type Othrys } from '../setup/othrys.ts'
+import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
+import { createProject } from '../setup/projects.ts'
+import { savedSettings } from '../setup/settings-file.ts'
 
 const REVIEWED = 'a'.repeat(40)
 const github = join(
@@ -32,6 +34,23 @@ beforeAll(async () => {
       'shop',
     ),
     { recursive: true },
+  )
+  mkdirSync(
+    join(
+      github,
+      'leonardourci',
+      'deslop',
+    ),
+    { recursive: true },
+  )
+  writeFileSync(
+    join(
+      github,
+      'leonardourci',
+      'deslop',
+      'releases.json',
+    ),
+    JSON.stringify([{ tag_name: 'v0.10.0' }]),
   )
   process.env.OTHRYS_FAKE_GITHUB = github
   Object.assign(
@@ -165,6 +184,109 @@ test.each([
     await review.getByRole(
       'button',
       { name: 'An earlier version was reviewed' },
+    ).waitFor()
+  },
+)
+
+test(
+  'the card switches its own reviews off and on, and Settings switches a project and starts its update',
+  async () => {
+    const titan = await othrys.titan()
+    const project = await createProject({
+      titan,
+      landing: 'pr',
+      name: 'shop',
+    })
+    writeFileSync(
+      join(
+        project,
+        'deslop.config.json',
+      ),
+      '{}',
+    )
+    writeFileSync(
+      join(
+        project,
+        'package.json',
+      ),
+      JSON.stringify({ devDependencies: { deslop: 'https://github.com/leonardourci/deslop/releases/download/v0.2.1/deslop.tgz' } }),
+    )
+    const { card: created } = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--title',
+        'Add the cart',
+        '--project',
+        'shop',
+      ],
+    })
+    deslopRun({
+      checkout: join(
+        tempFolderPath({ task: created.id }),
+        'cart',
+      ),
+      branch: 'the-switched-cart',
+      kind: 'passed',
+      head: REVIEWED,
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    onTestFinished(() => page.close())
+    await page.locator(`[data-task="${created.id}"] .card-open`).click()
+    const card = page.locator('[data-floating-card]')
+    const line = card.getByRole(
+      'button',
+      { name: 'Reviewed' },
+    )
+    await line.waitFor()
+    await card.hover()
+    const toggle = page.getByRole(
+      'button',
+      {
+        name: 'Review with deslop',
+        pressed: true,
+      },
+    )
+    await toggle.click()
+    await line.waitFor({ state: 'detached' })
+    await page.getByRole(
+      'button',
+      {
+        name: 'Review with deslop',
+        pressed: false,
+      },
+    ).click()
+    await line.waitFor()
+
+    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/code-review/`)
+    const section = page.getByRole(
+      'region',
+      { name: 'deslop in your projects' },
+    )
+    const inShop = section.getByRole(
+      'switch',
+      { name: 'deslop in shop' },
+    )
+    await inShop.click()
+    await until({
+      what: 'the project to be switched off',
+      check: async () => await inShop.getAttribute('aria-checked') === 'false',
+    })
+    expect(savedSettings().projects.shop!.deslop).toBe(false)
+    await section.getByRole(
+      'button',
+      { name: 'Update to 0.10.0 in shop' },
+    ).click()
+    await section.getByRole(
+      'button',
+      { name: 'Update deslop to 0.10.0' },
+    ).click()
+    await page.getByRole(
+      'dialog',
+      { name: 'Update deslop to 0.10.0' },
     ).waitFor()
   },
 )

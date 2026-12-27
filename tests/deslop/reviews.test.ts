@@ -5,9 +5,7 @@ import { once } from 'node:events'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
-import { withWriter } from '#store/writer.ts'
 import { tempFolderPath } from '#tasks/temp-folder.ts'
-import { titanEvent } from '#titan/titan.ts'
 import { deslopRun, endedProcess } from '../setup/deslop.ts'
 import { writeRecord } from '../setup/fixtures/write-record.ts'
 import { fakeGithubTools } from '../setup/github.ts'
@@ -823,29 +821,13 @@ const chooseForTask = ({
   titan: Titan
   task: string
   after: 'on' | 'off'
-}) => withWriter({
-  titanId: titan.id,
-  fn: ({ writer }) => {
-    const decision = titanEvent({
-      state: writer.state,
-      cardId: task,
-      meta: {
-        actor: 'web',
-        at: '2026-12-27T10:00:00.000Z',
-      },
-      change: {
-        type: 'task.deslop',
-        data: {
-          before: null,
-          after,
-        },
-      },
-    })
-
-    if ('event' in decision) {
-      writer.append({ event: decision.event })
-    }
-  },
+}) => titan.owner({
+  args: [
+    'deslop',
+    `--${after}`,
+    '--task',
+    task,
+  ],
 })
 
 const briefOf = ({ task }: { task: string }) => othrys.claude.sessions

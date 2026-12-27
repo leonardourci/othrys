@@ -1,0 +1,308 @@
+// Runs for: apps/server/cli/commands/deslop.ts, apps/server/deslop
+// Holds: the deslop command: which version each project has, switching a project, a Titan or a task, and the one task that brings a newer deslop in.
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { beforeAll, expect, test } from 'vitest'
+import { fakeGithubTools } from '../setup/github.ts'
+import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
+import { createProject } from '../setup/projects.ts'
+import { columnOf, editSettings, savedSettings } from '../setup/settings-file.ts'
+
+const github = join(
+  process.env.TMPDIR!,
+  'github',
+)
+let othrys: Othrys
+
+const githubFile = ({
+  repo,
+  name,
+  content,
+}: {
+  repo: string
+  name: string
+  content: unknown
+}) => {
+  const folder = join(
+    github,
+    repo,
+  )
+  mkdirSync(
+    folder,
+    { recursive: true },
+  )
+  writeFileSync(
+    join(
+      folder,
+      name,
+    ),
+    JSON.stringify(content),
+  )
+}
+
+beforeAll(async () => {
+  githubFile({
+    repo: 'leonardourci/deslop',
+    name: 'releases.json',
+    content: [{ tag_name: 'v0.10.0' }],
+  })
+  githubFile({
+    repo: 'o/guarded',
+    name: 'evidence.json',
+    content: {
+      rules: [
+        {
+          type: 'required_status_checks',
+          parameters: { required_status_checks: [{ context: 'deslop' }] },
+        },
+      ],
+    },
+  })
+  process.env.OTHRYS_FAKE_GITHUB = github
+  Object.assign(
+    process.env,
+    fakeGithubTools({ answers: 'gh-answers.mjs' }),
+  )
+  othrys = await startOthrys()
+})
+
+const projectWith = async ({
+  titan,
+  name,
+  version,
+  repo,
+}: {
+  titan: Titan
+  name: string
+  version?: string
+  repo?: string
+}) => {
+  const path = await createProject({
+    titan,
+    landing: 'pr',
+    name,
+  })
+
+  if (version) {
+    writeFileSync(
+      join(
+        path,
+        'deslop.config.json',
+      ),
+      '{}',
+    )
+    writeFileSync(
+      join(
+        path,
+        'package.json',
+      ),
+      JSON.stringify({
+        name,
+        devDependencies: { deslop: `https://github.com/leonardourci/deslop/releases/download/v${version}/deslop.tgz` },
+      }),
+    )
+  }
+
+  if (repo) {
+    editSettings({
+      change: ({ document }) => {
+        document.projects[columnOf({ path })!]!.github = [repo]
+      },
+    })
+  }
+}
+
+const deslop = ({
+  titan,
+  args = [],
+}: {
+  titan: Titan
+  args?: string[]
+}) => titan.owner({
+  args: [
+    'deslop',
+    ...args,
+  ],
+})
+
+const rowOf = ({
+  answer,
+  name,
+}: {
+  answer: Awaited<ReturnType<typeof deslop>>
+  name: string
+}) => (answer.projects as { name: string }[]).find(project => project.name === name)
+
+test(
+  'the list names the version of each project, offers an update to an older one, and says where GitHub still asks for the check once it is off',
+  async () => {
+    const titan = await othrys.titan()
+    await projectWith({
+      titan,
+      name: 'old',
+      version: '0.9.1',
+      repo: 'o/guarded',
+    })
+    await projectWith({
+      titan,
+      name: 'new',
+      version: '0.10.0',
+    })
+    await projectWith({
+      titan,
+      name: 'without',
+    })
+    const listed = await deslop({ titan })
+    expect(rowOf({
+      answer: listed,
+      name: 'old',
+    })).toMatchObject({
+      uses: true,
+      on: true,
+      version: '0.9.1',
+      update: '0.10.0',
+      required: false,
+    })
+    const current = rowOf({
+      answer: listed,
+      name: 'new',
+    })
+    expect(current).toMatchObject({ version: '0.10.0' })
+    expect(current).not.toHaveProperty('update')
+    expect(rowOf({
+      answer: listed,
+      name: 'without',
+    })).toMatchObject({ uses: false })
+
+    const off = await deslop({
+      titan,
+      args: [
+        '--off',
+        '--project',
+        'old',
+      ],
+    })
+    expect(rowOf({
+      answer: off,
+      name: 'old',
+    })).toMatchObject({
+      on: false,
+      required: true,
+    })
+    expect(savedSettings().projects.old!.deslop).toBe(false)
+
+    await deslop({
+      titan,
+      args: [
+        '--on',
+        '--project',
+        'old',
+      ],
+    })
+    expect(savedSettings().projects.old).not.toHaveProperty('deslop')
+  },
+)
+
+test(
+  'a whole Titan is switched off and on again, and a command without one clear place is refused',
+  async () => {
+    const titan = await othrys.titan()
+    const other = await othrys.titan()
+    const off = await deslop({
+      titan,
+      args: [
+        '--off',
+        '--whole-titan',
+      ],
+    })
+    expect(off.titans).toEqual(expect.arrayContaining([
+      {
+        id: titan.id,
+        on: false,
+      },
+      {
+        id: other.id,
+        on: true,
+      },
+    ]))
+    await deslop({
+      titan,
+      args: [
+        '--on',
+        '--whole-titan',
+      ],
+    })
+    expect(savedSettings().titans[titan.id]).not.toHaveProperty('deslop')
+
+    for (const args of [
+      ['--off'],
+      [
+        '--off',
+        '--whole-titan',
+        '--project',
+        'old',
+      ],
+      [
+        '--update',
+        '--whole-titan',
+      ],
+      [
+        '--off',
+        '--project',
+        'nowhere',
+      ],
+    ]) {
+      expect((await titan.ownerRefused({
+        args: [
+          'deslop',
+          ...args,
+        ],
+      })).error).toBeTruthy()
+    }
+  },
+)
+
+test(
+  'an update starts one task whose worker gets the old and the new version, and a second press finds that task',
+  async () => {
+    const titan = await othrys.titan()
+    await projectWith({
+      titan,
+      name: 'behind',
+      version: '0.2.1',
+    })
+    const update = [
+      '--update',
+      '--project',
+      'behind',
+    ]
+    const first = await deslop({
+      titan,
+      args: update,
+    })
+    const second = await deslop({
+      titan,
+      args: update,
+    })
+    expect(second.task).toBe(first.task)
+    expect(rowOf({
+      answer: second,
+      name: 'behind',
+    })).toMatchObject({
+      task: {
+        titan: titan.id,
+        id: first.task,
+        title: 'Update deslop to 0.10.0',
+      },
+    })
+    await until({
+      what: 'the worker to read what to do',
+      check: () => othrys.claude.sessions.some(({
+        env,
+        received,
+      }) => env.OTHRYS_TASK === first.task
+        && received.some(text => text.includes('Update deslop in this repository from 0.2.1 to 0.10.0.')
+          && text.includes('releases/download/v0.10.0/deslop.tgz'))),
+    })
+  },
+)
