@@ -177,6 +177,9 @@ export async function startServer({
   const releaseClaim = await claimServer()
   await forgetReadings()
   const startup = startStartup()
+  const isService = process.env.OTHRYS_SERVICE_ROLE === 'application'
+    || process.env.XPC_SERVICE_NAME === serviceFile().label
+  const shellPathAdded = isService ? addShellPath() : undefined
   const settingsLoaded = startup.phase({ name: 'settings.load' })
   let early: Awaited<ReturnType<typeof listenWhileStarting>> | undefined
   let epoch: string
@@ -1822,6 +1825,8 @@ export async function startServer({
       titanId = activeId
     }
 
+    // KEEP: before the first Titan opens, so that no agent starts with a PATH that misses it.
+    await shellPathAdded
     named = await mount({ id: titanId })
 
     if (!removedOrPending({ id: 'default' })) {
@@ -1834,16 +1839,6 @@ export async function startServer({
       checkUpgrade,
       UPGRADE_CHECK_MS,
     ).unref()
-
-    const isService = process.env.OTHRYS_SERVICE_ROLE === 'application'
-      || process.env.XPC_SERVICE_NAME === serviceFile().label
-
-    if (isService) {
-      background({
-        name: 'shell path',
-        run: addShellPath,
-      })
-    }
 
     replaceFile({
       path: infoPath(),
