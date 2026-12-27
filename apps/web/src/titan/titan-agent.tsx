@@ -24,11 +24,13 @@ export function TitanAgent({
     connected,
   })
   const rule = effective?.dispatch.rules?.titan?.candidates[0] ?? effective?.dispatch.default?.[0]
-  const agent = state.config?.titan.agent ?? rule
+  const agent = state.config?.titan.agent ?? rule ?? state.titanAgent
 
   const hasAgent = discovery.value?.agents.some(found => found.installation === 'found' && found.connection === 'connected')
 
-  if (!agent || !hasAgent) {
+  const noAgent = discovery.value !== undefined && !hasAgent && !state.titanAgent
+
+  if (!agent || noAgent) {
     return null
   }
 
