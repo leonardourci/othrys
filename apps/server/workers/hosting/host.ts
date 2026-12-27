@@ -30,9 +30,10 @@ import { delimiter } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { claudeProvider, type QueryFn } from '#agents/claude.ts'
 import { codexProvider, type SpawnCodex } from '#agents/codex.ts'
-import { commandProvider } from '#agents/agent-command.ts'
+import { commandAgentOf, commandProvider } from '#agents/command-provider.ts'
 import { piProvider, type SpawnPi } from '#agents/pi.ts'
 import type { AgentProcess, Provider } from '#agents/provider.ts'
+import type { RunnerConnection } from '#runner/connection.ts'
 import { localRunner } from '#runner/local.ts'
 import { createUsageTracker } from '#accounts/usage-tracker.ts'
 import { terminalPresence, type Presence } from '#workers/presence.ts'
@@ -54,7 +55,7 @@ import { liveTask } from '#tasks/select.ts'
 import { taskTempEnvironment } from '#tasks/temp-folder.ts'
 import { INTERRUPTED, sessionId, sessionTask } from '#workers/session-attachments.ts'
 import { sessionFolder } from '#workers/session-folder.ts'
-import { polisFor, taskPolis } from '#poleis/poleis.service.ts'
+import { polisFor, polisHook, taskPolis } from '#poleis/poleis.service.ts'
 import { loadTitan } from '#store/store.ts'
 import { withWriter, type Writer } from '#store/writer.ts'
 import { othrysHome } from '#store/storage.ts'
@@ -146,6 +147,7 @@ export function createHost({
   query,
   spawnCodex,
   spawnPi,
+  runner,
   changed,
   streamed = () => {},
   usageChanged = () => {},
@@ -171,6 +173,7 @@ export function createHost({
   query?: QueryFn
   spawnCodex?: SpawnCodex
   spawnPi?: SpawnPi
+  runner?: Pick<RunnerConnection, 'open'>
   presence?({ session }: { session: AgentSession }): Presence | Promise<Presence>
   changed(): void
   streamed?({
@@ -198,14 +201,13 @@ export function createHost({
   upgradeRoot?: string
   restart?(): void | Promise<void>
 }): Host {
-  const commandAgents = commandProvider({ stopGrace })
   const providers = {
     [PROVIDERS.claude.provider]: claudeProvider({ query }),
     [PROVIDERS.codex.provider]: codexProvider({ spawnCodex }),
-    [PROVIDERS.agent.provider]: commandAgents,
+    [PROVIDERS.agent.provider]: commandProvider({ stopGrace }),
     [PROVIDERS.pi.provider]: piProvider({ spawnPi }),
   }
-  const runner = localRunner({ providers })
+  const inServer = localRunner({ providers })
   const children = trackChildren({ titanId })
   const controller = new AbortController()
   const live = new Map<string, Live>()
@@ -766,7 +768,8 @@ export function createHost({
         const inheritsTools = options.capabilities === undefined
         const toolsRevision = inheritsTools ? toolOwner?.toolsRevision : undefined
         const capabilities = options.capabilities ?? toolOwner?.tools ?? []
-        const session = await runner.open({
+        const { open } = runner && taskId === TITAN_CARD ? runner : inServer
+        const session = await open({
           provider: known,
           options: {
             ...options,
@@ -783,6 +786,10 @@ export function createHost({
                 tools: capabilities,
               }),
             ].filter(Boolean).join('\n\n'),
+            toolHooks: polisHook({ polis: options.env.OTHRYS_POLIS }),
+            commandAgent: known === PROVIDERS.agent.provider
+              ? commandAgentOf({ env: options.env })
+              : undefined,
             main: chosen.asksOthrys ? options.main : undefined,
             signal: AbortSignal.any([
               options.signal,
@@ -823,7 +830,7 @@ export function createHost({
   const helperProviders = {
     [PROVIDERS.claude.provider]: providerOf({ provider: PROVIDERS.claude.provider }),
     [PROVIDERS.codex.provider]: providerOf({ provider: PROVIDERS.codex.provider }),
-    [PROVIDERS.agent.provider]: commandAgents,
+    [PROVIDERS.agent.provider]: providerOf({ provider: PROVIDERS.agent.provider }),
     [PROVIDERS.pi.provider]: providerOf({ provider: PROVIDERS.pi.provider }),
   }
 

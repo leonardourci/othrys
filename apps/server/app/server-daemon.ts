@@ -2,6 +2,7 @@ import { listenWhileStarting } from '#connection/startup/http.ts'
 import { pageDocument } from '#accounts/page-dispatch.ts'
 import { forgetReadings, onAccountsChanged, pageAccounts } from '#accounts/usage.service.ts'
 import { checkAccountsAtWork, tellAccountsRunningOut } from '#accounts/running-out.ts'
+import { connectRunner } from '#runner/connection.ts'
 import { runningVoice } from '#voice/cli.ts'
 import { checkHeat, hotMachines, onHeatChange, readChartsAhead, tellRunsOfBefore, updateProgram } from '#machines/machines.service.ts'
 import { isInstallPath, serveInstall } from '#machines/serve-install.ts'
@@ -448,6 +449,7 @@ export async function startServer({
     })
   }
 
+  const runner = readSettings().settings.agentsInRunner ? connectRunner() : undefined
   const voice = createVoiceService()
   runningVoice.service = voice
   const releaseRestarts = holdRestarts({ busy: voice.dictations.active })
@@ -1244,7 +1246,10 @@ export async function startServer({
         url: `http://127.0.0.1:${bound}/titan/${id}/`,
         open,
         titansChanged,
-        options,
+        options: {
+          ...options,
+          runner,
+        },
       }).finally(() => opened())
     }
 
@@ -1712,6 +1717,8 @@ export async function startServer({
         }
       }))
     } finally {
+      await runner?.close()
+
       for (const ws of wss.clients) {
         ws.terminate()
       }
