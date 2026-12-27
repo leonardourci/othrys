@@ -46,8 +46,6 @@ othrys outcome <task> done|cancelled [--note <why>]
 othrys outcome <task> --clear
 othrys titan
 othrys titan inscribe start
-  Titans also inscribe and compact between turns at 85% of their reported context window.
-  Waiting owner messages go first; an automatic pass failure still compacts.
 othrys titan inscribe finish --key <milestone> --through <n>
 othrys titan inscribe fail --key <milestone> --error <why>
 othrys titan messages [--after <n>]
