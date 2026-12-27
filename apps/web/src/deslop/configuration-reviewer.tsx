@@ -181,6 +181,12 @@ export function ReviewerSetting({
 
   return (
     <SettingRow icon="model" label={field.title ?? 'Reviewer'} description={field.description ?? ''}>
+      {file?.exists && (
+        <p className="mx-0 mt-0 mb-2 text-meta text-muted">
+          {'from '}
+          <code className="font-mono text-code">~/.deslop/settings.json</code>
+        </p>
+      )}
       <Mistakes errors={file?.errors ?? []} />
       <ol aria-label="Reviewers" className="m-0 flex list-none flex-col gap-1.5 p-0 max-phone:gap-3.5">
         {names.map(name => (
