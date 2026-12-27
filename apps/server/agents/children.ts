@@ -58,7 +58,7 @@ export function stopChild({
 }
 
 // Agents run in a process group of their own, so the tools they start go with them.
-const signalTree = ({
+export const signalTree = ({
   pid,
   signal,
   groupOnly = false,
