@@ -21,6 +21,7 @@ env:
 
 jobs:
   linux:
+    if: github.ref_name == 'poseidon/computer-use-try-linux'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -51,7 +52,11 @@ jobs:
 
   mac:
     if: github.ref_name == 'poseidon/computer-use-try'
-    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15-intel, macos-15]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -59,8 +64,8 @@ jobs:
       - name: Helpers at pinned versions
         run: |
           mkdir -p "$RUNNER_TEMP/cua" && cd "$RUNNER_TEMP/cua"
-          curl -fsSL -o cua.tgz "https://github.com/trycua/cua/releases/download/cua-driver-rs-v$CUA_VERSION/cua-driver-rs-$CUA_VERSION-darwin-arm64.tar.gz"
-          echo "41ecbd3418a905c92624c11514ace06728181fbd5d5fde3b46d3e68d311a435a  cua.tgz" | shasum -a 256 -c
+          curl -fsSL -o cua.tgz "https://github.com/trycua/cua/releases/download/cua-driver-rs-v$CUA_VERSION/cua-driver-rs-$CUA_VERSION-darwin-universal.tar.gz"
+          echo "ab9ba93f21673532bdcd206fffc2626d48056e2499ef7c3c8ec3508e7272a300  cua.tgz" | shasum -a 256 -c
           tar xzf cua.tgz && find . -maxdepth 3 | head -30
           sudo cp -R "$(find . -name CuaDriver.app -maxdepth 3 | head -1)" /Applications/
           codesign -dv /Applications/CuaDriver.app 2>&1 | grep -E 'Identifier|TeamIdentifier'
@@ -73,4 +78,4 @@ jobs:
         run: python3 -u try/run.py mac
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: mac, path: "${{ runner.temp }}/out", retention-days: 5 }
+        with: { name: "${{ matrix.runner }}", path: "${{ runner.temp }}/out", retention-days: 5 }
