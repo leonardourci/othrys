@@ -13,7 +13,7 @@ import type { MessageQueue } from '#messages/queue/message-queue.service.ts'
 import { titanDeliveryId } from '#messages/received.ts'
 import { heldForOwner, pendingWakeItems, wakeItemDue } from './wake-items.ts'
 import { contextNoteBlock, turnNotes, contextReportStatus, isUpdate, type ContextNote } from './context-notes.ts'
-import { agentSettings, titanCandidate, runsDifferently, startsFromSummary, withAccount } from './agent-choice.ts'
+import { agentLastUsed, agentSettings, choosesFirstAgent, titanCandidate, runsDifferently, startsFromSummary, withAccount } from './agent-choice.ts'
 import { compactionContext } from '#chat/history.ts'
 import { heldInscribeCompact, INSCRIBE_ASK, inscribeAskId, inscribeCompactCommand, inscribeOutcome } from '#memory/inscribe-compact.ts'
 import { failTitanInput, untakenByTitan } from '#messages/received.ts'
@@ -48,11 +48,11 @@ import type { Card } from '#tasks/model.ts'
 import { decidePush } from '#tasks/push.ts'
 import { restartCommand, upgradeCommand } from '#upgrade/model.ts'
 import type { upgradeQueue } from '#upgrade/queue.ts'
-import { harnessAccount } from '#accounts/account-choice.ts'
 import { moveNativeSession } from '#workers/session-move.ts'
 import type { trackChildren } from '#agents/children.ts'
 import { COMPACT_COMMAND, compactCommand } from '#agents/compaction/state.ts'
 import type { CompactInput } from '#agents/compaction/model.ts'
+import { firstSignInsRead } from '#accounts/first-agents.ts'
 import { requireAccount, titanDispatch } from '#accounts/titan-dispatch.ts'
 import { markQuotaWaiting } from '#accounts/quota-observation.ts'
 import { accountEnvironment } from '#accounts/dispatch.ts'
@@ -62,7 +62,7 @@ import { decideSessionFacts } from '#workers/session-facts.ts'
 import { decidePolisWarning } from './polis-warning.ts'
 import type { AgentRef, SessionObservation } from '#workers/model.ts'
 import type { HostedSession, Provider } from '#agents/provider.ts'
-import { harnessOf, providerIdOf } from '#agents/providers.ts'
+import { providerIdOf } from '#agents/providers.ts'
 import { sessionId, withoutInterrupted } from '#workers/session-attachments.ts'
 import { copyTagged } from '#messages/tagged-updates.ts'
 
@@ -587,13 +587,15 @@ export function createTitanTurns({
       model: lastAgent.model,
     })
     const keptAgent = lastAgentIsOut ? undefined : lastAgent
-    const chosenAgent = withAccount({
+    const chooseAgent = () => withAccount({
       state: queuedState,
       agent: selected ?? keptAgent ?? titanCandidate({
         state: queuedState,
         dispatch: effectiveDispatch().dispatch,
       }),
     })
+    const waitsForSignIns = !selected && choosesFirstAgent({ state: queuedState })
+    const agentAtOnce = waitsForSignIns ? undefined : chooseAgent()
     const message = queuedState.titanMessages?.find(message => message.id === id) ?? { id }
     const deliveryId = titanDeliveryId({
       message,
@@ -608,6 +610,8 @@ export function createTitanTurns({
     queuedTitan.add(id)
 
     const run = async () => {
+      const chosenAgent = agentAtOnce ?? await firstSignInsRead().then(chooseAgent)
+
       if (closing()) {
         return { state: 'queued' }
       }
@@ -707,18 +711,7 @@ export function createTitanTurns({
       ]
 
       const previous = state.cards[TITAN_CARD]
-      const ranWith = state.titanAgent ?? (previous?.agent ? {
-        harness: harnessOf({ provider: previous.agent.provider }),
-        account: previous.agent.account ?? harnessAccount({
-          effective: effectiveDispatch(),
-          harness: harnessOf({ provider: previous.agent.provider }),
-        }),
-        model: previous.settings?.model,
-        effort: previous.settings?.effort,
-        mode: previous.settings?.mode,
-        fast: previous.settings?.fast === 'true',
-      } : undefined)
-      const used = startsFromSummary({ state }) ? undefined : ranWith
+      const used = startsFromSummary({ state }) ? undefined : agentLastUsed({ state })
       const settingsChanged = used && await runsDifferently({
         previous: used,
         next: chosenAgent,
