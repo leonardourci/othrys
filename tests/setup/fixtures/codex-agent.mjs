@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-// A Codex app-server that notes in <home>/heard.jsonl what it hears. A message with [hold:<name>] keeps its turn open
-// until the test writes the file <home>/<name>.
+// KEEP: A message with [hold:<name>] keeps its turn open until the test writes the file <home>/<name>; the tests rely on it.
 import { randomUUID } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
