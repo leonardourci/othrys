@@ -1,7 +1,7 @@
 {
   "license": "Apache-2.0",
   "name": "othrys",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "description": "Every agent and its work in Othrys",
   "type": "module",
@@ -20,11 +20,8 @@
       "source": "./apps/server/*.ts",
       "default": "./dist/*.js"
     },
-    "#voice-scripts/*": "./scripts/voice-server/*",
     "#hook-program-scripts/*": "./scripts/hook/*",
-    "#vitals-scripts/*": "./scripts/vitals/*",
-    "#test-setup/*": "./tests/setup/*",
-    "#site/*": "./apps/site/*"
+    "#build-scripts/*": "./scripts/build/*"
   },
   "scripts": {
     "build": "node --conditions=source scripts/build/build.ts",
@@ -54,9 +51,6 @@
     "shell:android": "node --conditions=source scripts/mobile/build-android.ts",
     "shell:refresh": "node scripts/desktop/refresh-desktop.ts",
     "shell:refresh-android": "node --conditions=source scripts/mobile/build-android.ts --publish",
-    "site:build": "node apps/site/build.ts",
-    "site:deploy": "pnpm run site:build && wrangler deploy --config apps/site/wrangler.jsonc",
-    "site:pictures": "vitest run --config scripts/site/pictures/vitest.config.ts && node scripts/site/pictures/encode.ts && node scripts/site/pictures/share.ts",
     "voice:build": "node scripts/voice-server/build.ts",
     "voice:test": "cargo test --locked --manifest-path apps/voice-server/Cargo.toml"
   },

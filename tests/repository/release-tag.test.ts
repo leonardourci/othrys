@@ -1,9 +1,9 @@
 // Runs for: .github
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, test } from 'vitest'
+import { expect, onTestFinished, test } from 'vitest'
 import { parse } from 'yaml'
 import { git } from '../setup/upgrade.ts'
 
@@ -18,7 +18,7 @@ interface Workflow {
   }
 }
 
-const CHECK = (parse(readFileSync(
+const workflow = parse(readFileSync(
   join(
     import.meta.dirname,
     '..',
@@ -28,7 +28,9 @@ const CHECK = (parse(readFileSync(
     'release.yml',
   ),
   'utf8',
-)) as Workflow).jobs.check.steps.find(step => step.name === 'Check the tag, main and the release notes')?.run ?? ''
+)) as Workflow
+const CHECK = workflow.jobs.check.steps.find(step => step.name === 'Check the tag, main and the release notes')?.run ?? ''
+const CANDIDATE_CHECK = workflow.jobs.check.steps.find(step => step.name === 'Check the candidate commit')?.run ?? ''
 
 const commit = ({
   checkout,
@@ -117,39 +119,53 @@ const check = ({ checkout }: { checkout: string }) => spawnSync(
   },
 )
 
+function releaseCheckout() {
+  const root = mkdtempSync(join(
+    tmpdir(),
+    'othrys-release-tag-',
+  ))
+  const origin = join(
+    root,
+    'origin.git',
+  )
+  const checkout = join(
+    root,
+    'checkout',
+  )
+  git({
+    cwd: root,
+    args: [
+      'init',
+      '--quiet',
+      '--bare',
+      origin,
+    ],
+  })
+  git({
+    cwd: root,
+    args: [
+      'clone',
+      '--quiet',
+      origin,
+      checkout,
+    ],
+  })
+
+  onTestFinished(() => rmSync(
+    root,
+    {
+      recursive: true,
+      force: true,
+    },
+  ))
+
+  return checkout
+}
+
 test(
   'the release check refuses a tag until main\'s Tests passed for its commit',
   () => {
-    const root = mkdtempSync(join(
-      tmpdir(),
-      'othrys-release-tag-',
-    ))
-    const origin = join(
-      root,
-      'origin.git',
-    )
-    const checkout = join(
-      root,
-      'checkout',
-    )
-    git({
-      cwd: root,
-      args: [
-        'init',
-        '--quiet',
-        '--bare',
-        origin,
-      ],
-    })
-    git({
-      cwd: root,
-      args: [
-        'clone',
-        '--quiet',
-        origin,
-        checkout,
-      ],
-    })
+    const checkout = releaseCheckout()
     const before = commit({
       checkout,
       version: '1.2.2',
@@ -194,5 +210,75 @@ test(
       tested.status,
       tested.stdout + tested.stderr,
     ).toBe(0)
+  },
+)
+
+test(
+  'candidate builds accept only the selected main commit and a plain release version',
+  () => {
+    const checkout = releaseCheckout()
+    const main = commit({
+      checkout,
+      version: '1.2.2',
+      message: 'on main',
+    })
+    const candidate = ({
+      sha = main,
+      version = '1.3.0',
+    } = {}) => spawnSync(
+      'bash',
+      [
+        '-eo',
+        'pipefail',
+        '-c',
+        CANDIDATE_CHECK,
+      ],
+      {
+        cwd: checkout,
+        env: {
+          ...process.env,
+          COMMIT: sha,
+          VERSION: version,
+        },
+        encoding: 'utf8',
+      },
+    )
+
+    expect(CANDIDATE_CHECK).not.toBe('')
+    expect(candidate().status).toBe(0)
+    expect(candidate({ sha: 'main' }).status).not.toBe(0)
+    expect(candidate({ sha: '0'.repeat(40) }).status).not.toBe(0)
+    expect(candidate({ version: '1.3.0\ninjected=value' }).status).not.toBe(0)
+    expect(candidate({ version: '1.3' }).status).not.toBe(0)
+    expect(candidate({ version: '1.3.0\n' }).status).not.toBe(0)
+
+    git({
+      cwd: checkout,
+      args: [
+        'checkout',
+        '-b',
+        'unmerged',
+      ],
+    })
+    git({
+      cwd: checkout,
+      args: [
+        'commit',
+        '--allow-empty',
+        '-m',
+        'not on main',
+      ],
+    })
+    const unmerged = git({
+      cwd: checkout,
+      args: [
+        'rev-parse',
+        'HEAD',
+      ],
+    }).toString()
+      .trim()
+    const refused = candidate({ sha: unmerged })
+    expect(refused.status).not.toBe(0)
+    expect(refused.stdout).toContain('The candidate commit must be on main.')
   },
 )

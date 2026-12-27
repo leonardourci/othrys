@@ -2,7 +2,6 @@ import { listenWhileStarting } from '#connection/startup/http.ts'
 import { pageDocument } from '#accounts/page-dispatch.ts'
 import { forgetReadings, onAccountsChanged, pageAccounts } from '#accounts/usage.service.ts'
 import { checkAccountsAtWork, tellAccountsRunningOut } from '#accounts/running-out.ts'
-import type { VoiceProgramOptions } from '#voice/program.ts'
 import { connectRunner } from '#runner/connection.ts'
 import { runningVoice } from '#voice/cli.ts'
 import { checkHeat, hotMachines, onHeatChange, readChartsAhead, tellRunsOfBefore, updateProgram } from '#machines/machines.service.ts'
@@ -15,7 +14,8 @@ import { ensureHomeFormat } from '#store/home-format.ts'
 import { ensureDocumentsFolder } from '#documents/folder.ts'
 import { clearOldPages } from '#documents/kept-pages.ts'
 import { othrysHome } from '#store/paths.ts'
-import { migrateOldLayout } from '#store/layout-migration.ts'
+import { upgradeOldFormat } from '#store/format-backup.ts'
+import { titanNotice } from '#titan/settings-notice.ts'
 import { serveAndroidUpdate } from '#upgrade/android.ts'
 import { fillRanDays } from '#tasks/times.ts'
 import { jsonCopyReusing } from '#store/json-copy.ts'
@@ -112,6 +112,33 @@ function builtChangelog({ folder }: { folder: string }) {
   }
 }
 
+async function sayNoBackup({ error }: { error: Error }): Promise<void> {
+  log({
+    level: 'warn',
+    operation: 'home.backup',
+    error,
+  })
+
+  for (const titanId of titanIds()) {
+    try {
+      await titanNotice({
+        titanId,
+        id: 'home-backup-failed',
+        at: new Date().toISOString(),
+        text: `Othrys could not save a copy of its data before this version changed the home to format 2: ${error.message}\n\nThe start went on and nothing was deleted, but there is no complete way back to the version before. If you may want one, restore a backup of your own.`,
+        multiline: true,
+      })
+    } catch (noticeError) {
+      log({
+        level: 'warn',
+        operation: 'home.backup-notice',
+        titanId,
+        error: noticeError,
+      })
+    }
+  }
+}
+
 export async function startServer({
   titanId = 'default',
   port = 0,
@@ -133,7 +160,6 @@ export async function startServer({
   }
   probeTimeout?: number
   taskFilesRecheckMs?: number
-  voice?: VoiceProgramOptions
   build?: string
   runnerVersion?: string
 } & TitanMountOptions): Promise<RunningServer> {
@@ -157,7 +183,10 @@ export async function startServer({
   let logs: ReturnType<typeof startServerLogs> | undefined
 
   try {
-    migrateOldLayout({ home: othrysHome() })
+    const {
+      backupError,
+      skipped: notCopied,
+    } = upgradeOldFormat({ home: othrysHome() })
     ensureHomeFormat({ initialize: true })
     ensureDocumentsFolder()
 
@@ -238,6 +267,18 @@ export async function startServer({
     }
 
     const finished = await finishSettingsMove()
+
+    for (const name of notCopied) {
+      log({
+        level: 'warn',
+        operation: 'home.backup-skipped',
+        name,
+      })
+    }
+
+    if (backupError) {
+      await sayNoBackup({ error: backupError })
+    }
 
     for (const name of [
       renamed,
@@ -418,7 +459,7 @@ export async function startServer({
     await runner.close()
   }
 
-  const voice = createVoiceService(options.voice)
+  const voice = createVoiceService()
   runningVoice.service = voice
   const releaseRestarts = holdRestarts({ busy: voice.dictations.active })
   let runnerHub: RunnerHub | undefined

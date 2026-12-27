@@ -5,7 +5,7 @@ import { useAnchoredPanel } from '#web-shared/ui/use-anchored-panel.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { ProgressRing } from '#web-shared/ui/progress-ring.tsx'
 import { Button, ReadOnlyFields } from '#web-shared/ui/controls.tsx'
-import type { VoiceStatus } from './voice-api.ts'
+import type { VoiceStatus } from '#voice/model.ts'
 import { canRetry, isVoiceBusy, isVoiceError, showsRecorder, type Voice, type VoicePhase } from './voice-input.ts'
 import { VOICE_SHORTCUT_LABEL } from './voice-shortcut.ts'
 import { VoiceWaveform } from './voice-waveform.tsx'
@@ -40,8 +40,8 @@ function failureMessage({ voice }: { voice: Voice }) {
     return microphoneBlocked()
   }
 
-  if (voice.phase === 'unavailable' && voice.offer?.server?.error) {
-    return voice.offer.server.error
+  if (voice.phase === 'unavailable' && voice.offer?.error) {
+    return voice.offer.error
   }
 
   return FAILURES[voice.phase]
@@ -69,14 +69,11 @@ const byteSize = ({ bytes }: { bytes: number }) =>
   bytes >= 1_000_000_000 ? `${(bytes / 1_000_000_000).toFixed(2)} GB` : `${(bytes / 1_000_000).toFixed(1)} MB`
 
 function offerText({ offer }: { offer: VoiceStatus | null }) {
-  const program = offer?.server && !offer.server.installed
-    ? `the voice program (${byteSize({ bytes: offer.server.bytes })}${offer.server.license ? `, ${offer.server.license}` : ''}) and `
-    : ''
   const model = offer
     ? `up to ${byteSize({ bytes: offer.model.bytes })} for the model, ${offer.model.name}${offer.model.license ? ` (${offer.model.license})` : ''}, reused when already present`
     : 'a speech model'
 
-  return `Voice input needs a one-time download: ${program}${model}. It runs on your server.`
+  return `Voice input needs a one-time download: ${model}. It runs on your server.`
 }
 
 function ModelOffer({
@@ -163,6 +160,36 @@ function FailureNote({
   )
 }
 
+function discardWhenReleasedOutside({
+  button,
+  discard,
+}: {
+  button: Element
+  discard(): void
+}) {
+  const {
+    left,
+    right,
+    top,
+    bottom,
+  } = button.getBoundingClientRect()
+
+  window.addEventListener(
+    'pointerup',
+    ({
+      clientX,
+      clientY,
+    }) => {
+      const inside = clientX >= left && clientX <= right && clientY >= top && clientY <= bottom
+
+      if (!inside) {
+        discard()
+      }
+    },
+    { once: true },
+  )
+}
+
 export function VoiceControl({
   voice,
   label = 'Dictate',
@@ -179,6 +206,7 @@ export function VoiceControl({
   const readOnly = useContext(ReadOnlyFields)
   const anchor = useRef<HTMLSpanElement>(null)
   const panel = useRef<HTMLDivElement>(null)
+  const startedOnPress = useRef(false)
   const { phase } = voice
   const progress = voice.progress
   const percentage = progress?.total ? progress.downloaded / progress.total * 100 : 0
@@ -271,6 +299,15 @@ export function VoiceControl({
   }
 
   const failed = isVoiceError({ phase })
+
+  const start = () => {
+    if (failed) {
+      voice.discard()
+    }
+
+    voice.toggle()
+  }
+
   const title = noticeOpen ? undefined : `${label} · ${VOICE_SHORTCUT_LABEL}`
 
   return (
@@ -286,13 +323,24 @@ export function VoiceControl({
         disabled={readOnly}
         aria-label={label}
         title={title}
-        onPointerDown={event => event.preventDefault()}
-        onClick={() => {
-          if (failed) {
-            voice.discard()
-          }
+        onPointerDown={event => {
+          event.preventDefault()
+          startedOnPress.current = event.pointerType === 'mouse' && event.button === 0 && !readOnly
 
-          voice.toggle()
+          if (startedOnPress.current) {
+            discardWhenReleasedOutside({
+              button: event.currentTarget,
+              discard: voice.discard,
+            })
+            start()
+          }
+        }}
+        onClick={event => {
+          const fromKeyboard = event.detail === 0
+
+          if (fromKeyboard || !startedOnPress.current) {
+            start()
+          }
         }}
       >
         {microphone}

@@ -1,5 +1,18 @@
 import type { ThreadEntry } from './transcripts-read.ts'
 
+interface Sent {
+  at: string
+  sentSeq?: number
+}
+
+export const sendOrder = ({
+  first,
+  second,
+}: {
+  first: Sent
+  second: Sent
+}) => first.at.localeCompare(second.at) || (first.sentSeq ?? 0) - (second.sentSeq ?? 0)
+
 export function threadEntryOrder({
   first,
   second,

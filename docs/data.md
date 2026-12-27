@@ -74,13 +74,27 @@ Each Titan keeps the 20 most recent digest checkpoints across its own session an
 
 Moving from a Postgres build needs a fresh empty `OTHRYS_HOME`: this release does not import old Postgres databases or legacy event files, and it does not delete existing data. A native `~/.othrys` home is reused as is; copy the folder when you want a backup before changing versions. `othrys export` and `othrys restore` carry only `settings.json` and `memory/` to another home; see [the command line](othrys.md). Older builds cannot read native task logs.
 
+Before Othrys 0.6.0 first changes a format 1 home, it saves one copy of its data to `backups/before-format-2/` in that home: everything except repository copies, worktrees, logs, `runtime/`, downloaded models and programs, the search index, older backups and the files of a running server. The copy takes no extra space on a file system that can clone files, such as APFS. It is written under another name and renamed when it is complete, and a copy that is there is never overwritten. An entry that cannot be read, such as a file without read permission, or that is no file, folder or link, such as a pipe, is left out and named in the log (`home.backup-skipped`); it never costs the rest of the copy. If a migration fails and leaves the home at format 1, that start's copy goes away again, because the next start saves a newer one. When no copy can be saved, for example on a full disk, the start goes on, because the migration deletes nothing and a stopped server could not show why; the log (`home.backup`) and each Titan's chat say so.
+
 A server starting on a home from before `settings.json` moves its settings in once: it builds the file from `settings/events.jsonl`, `config/dispatch-changes.jsonl` (or the two `config/` files before it), each Titan's saved name, icon and projects, with each repository's GitHub origin as its `github` link, and the old shared helper and recheck interval, which every Titan keeps. It checks the result and writes it. Once the home is open, it gives each task that saved a repository folder as its project the name of that project, then deletes `settings/`, `config/` and, once memory lives under `memory/`, the old `projects/<hash>/` memory logs. If the old files cannot become a valid `settings.json`, the server refuses to start, names the problem and leaves them unchanged.
 
-To move memory from a native home that used memory logs, stop the Othrys server and run `pnpm migrate-memory-files` from the Othrys checkout with the same `OTHRYS_HOME`. The migration backs up the old logs, leaves them on disk and skips Markdown files that already exist. Run it before editing the migrated files in Memory.
+To move memory from a native home that used memory logs, stop the Othrys server and run `pnpm migrate-memory-files` from the Othrys checkout with the same `OTHRYS_HOME`. The migration backs up the old logs, leaves them on disk and skips Markdown files that already exist. Run it before editing the migrated files in Settings › Poleis & projects.
 
 If a harness deletes its native transcripts, replies missing from the Titan's chat log can be lost. Othrys keeps the owner’s saved messages, decisions and worker reports.
 
 Remove a Titan through the UI so its task copies and running work are settled before removal. Othrys deletes the copies it made itself; a folder made by a project’s own copy command stays where it is.
+
+### Going back to Othrys 0.5.0
+
+Othrys 0.5.0 refuses a home that 0.6.0 has changed. Stop Othrys, then put the saved copy in the home's place and take your repository copies along:
+
+```sh
+mv ~/.othrys ~/.othrys-0.6
+cp -Rp ~/.othrys-0.6/backups/before-format-2 ~/.othrys
+[ ! -d ~/.othrys-0.6/copies ] || mv ~/.othrys-0.6/copies ~/.othrys/copies
+```
+
+Then start Othrys 0.5.0 from its [release](https://github.com/leonardourci/othrys/releases/tag/v0.5.0). With a custom `OTHRYS_HOME`, use its path instead of `~/.othrys`; the home has to stand at the same path as before, because tasks save full paths. You are back at the moment before the upgrade. What you did in 0.6.0 is not in 0.5.0, but stays in `~/.othrys-0.6`, together with logs, downloads and files that agents kept in `runtime/`. A later upgrade saves a new copy.
 
 ## How a start picks its account
 

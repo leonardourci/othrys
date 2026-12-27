@@ -55,6 +55,7 @@ export interface TitanMessage {
   failure?: string
   attempt?: number
   queued?: boolean
+  sentSeq?: number
   removed?: boolean
 }
 

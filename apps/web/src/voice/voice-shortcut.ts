@@ -73,7 +73,7 @@ function onKeyDown(event: KeyboardEvent) {
 
   event.preventDefault()
 
-  if (!event.repeat && !isVoiceBusy({ phase: target.voice.phase })) {
+  if (!event.repeat) {
     if (isVoiceError({ phase: target.voice.phase })) {
       target.voice.discard()
     }

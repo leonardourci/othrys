@@ -3,7 +3,6 @@ import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { serverOperation } from './operations.ts'
 import { afterAll, TestRunner } from 'vitest'
-import type { VoiceProgramOptions } from '#voice/program.ts'
 import { startServer } from '#app/server-daemon.ts'
 import { closeNativeHomes } from '#store/native-home.ts'
 import { othrysHome } from '#store/paths.ts'
@@ -339,7 +338,6 @@ else console.log(JSON.stringify({ schemaVersion: 5, providers: [{ provider, stat
 }
 
 export interface OthrysOptions {
-  voice?: VoiceProgramOptions
   compactionDelay?: number
   queueDelay?: number
   codexConfig?: Record<string, unknown>
@@ -362,7 +360,6 @@ export type Othrys = Awaited<ReturnType<typeof startOthrys>>
 
 // Starts the server once for a test file; it stops when the file ends.
 export async function startOthrys({
-  voice,
   compactionDelay,
   queueDelay,
   codexConfig,
@@ -412,7 +409,6 @@ export async function startOthrys({
   } = {}) => {
     server = await startServer({
       runnerVersion,
-      voice,
       port,
       query: claude.query,
       spawnCodex: codex.spawnCodex,

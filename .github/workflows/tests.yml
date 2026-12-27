@@ -98,12 +98,8 @@ jobs:
             if (!paths.length) throw new Error('Empty change list')
             const selected = select({ config, paths })
             const voice = paths.some(path =>
-              ((path.startsWith('apps/voice-server/') || path.startsWith('scripts/voice-server/')) && !path.endsWith('.md')) ||
-              ['apps/server/store/storage.ts', 'apps/server/cli/version.ts', 'apps/server/cli/voice-inputs.ts', 'apps/server/app/run-process.ts', 'apps/server/voice/protocol.ts'].includes(path) ||
-              path === 'package.json' ||
-              path === 'pnpm-lock.yaml' ||
-              path === '.github/workflows/voice-build.yml' ||
-              path === '.github/workflows/voice-programs.yml' ||
+              (path.startsWith('apps/voice-server/') && !path.endsWith('.md')) ||
+              path === '.github/workflows/rust-program.yml' ||
               path === '.github/workflows/tests.yml' ||
               path === '.github/workflows/release.yml')
             const hooks = paths.some(path => path.startsWith('apps/hook/') || path === '.github/workflows/hook-program.yml')
@@ -436,7 +432,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y cmake ninja-build
         timeout-minutes: 5
       - name: Set portable voice build options
-        run: cat scripts/voice-server/portable.env >> "$GITHUB_ENV"
+        run: cat apps/voice-server/build.env >> "$GITHUB_ENV"
       - name: Format
         run: cargo fmt --manifest-path apps/voice-server/Cargo.toml --all --check
       - name: Native checks
@@ -449,38 +445,20 @@ jobs:
     needs: scope
     if: ${{ !cancelled() && github.event_name == 'pull_request' && !github.event.repository.private && (needs.scope.result != 'success' || needs.scope.outputs.voice == 'true') }}
     environment: ci
-    permissions:
-      contents: read
-      actions: read
     runs-on: windows-2025
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         timeout-minutes: 4
         with:
-          fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@v4
-        timeout-minutes: 2
-        with:
-          node-version: 24
-      - run: corepack enable
-        timeout-minutes: 2
-      - run: pnpm install --frozen-lockfile
-        timeout-minutes: 3
-      - name: Record voice build inputs
-        run: node --conditions=source scripts/voice-server/prepare.ts prepare
-      - name: Look up the voice programs
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node --conditions=source scripts/voice-server/prepare.ts missing
       - uses: dtolnay/rust-toolchain@stable
         timeout-minutes: 3
         with:
           components: clippy
       - name: Set portable voice build options
         shell: bash
-        run: cat scripts/voice-server/portable.env scripts/voice-server/windows.env >> "$GITHUB_ENV"
+        run: cat apps/voice-server/build.env apps/voice-server/build.windows.env >> "$GITHUB_ENV"
       - name: Native checks
         run: cargo clippy --locked --manifest-path apps/voice-server/Cargo.toml --all-targets -- -D warnings
       - name: Shared model cache

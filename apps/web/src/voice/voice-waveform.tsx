@@ -2,8 +2,8 @@ import { useEffect, useRef } from 'react'
 import { useMotionDuration } from '#web-shared/motion.ts'
 import { applyRuntimeStyle, runtimeStyle } from '#web-shared/ui/runtime-style.ts'
 
-const NOISE_FLOOR = 0.01
-const GAIN = 8
+const SILENCE_DB = -60
+const LOUD_VOICE_DB = -20
 const ATTACK = 0.3
 const RELEASE = 0.18
 const UPDATE_INTERVAL_MS = 50
@@ -77,10 +77,14 @@ export function VoiceWaveform({ stream }: { stream?: MediaStream }) {
           }
 
           const rootMeanSquare = Math.sqrt(energy / samples.length)
-          const target = rootMeanSquare > NOISE_FLOOR ? Math.min(
+          const decibels = 20 * Math.log10(rootMeanSquare)
+          const target = Math.min(
             1,
-            rootMeanSquare * GAIN,
-          ) : 0
+            Math.max(
+              0,
+              (decibels - SILENCE_DB) / (LOUD_VOICE_DB - SILENCE_DB),
+            ),
+          )
           const smoothing = target > level ? ATTACK : RELEASE
           level += (target - level) * smoothing
 

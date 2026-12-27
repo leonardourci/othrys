@@ -1,6 +1,6 @@
 # App shells
 
-The Mac and Linux apps include Othrys and run it in the background. The Android app connects to an Othrys computer over your network or Tailscale.
+The Mac and Linux apps include Othrys and run it in the background. They carry no agent program: Othrys starts the Claude Code or Codex installed on the computer. The Android app connects to an Othrys computer over your network or Tailscale.
 
 ## Mac
 
@@ -34,6 +34,25 @@ Closing the window quits the Linux app and leaves the service running. The share
 
 For isolated testing, use a disposable Linux user or machine and set `OTHRYS_HOME` to a temporary folder and `OTHRYS_DESKTOP_PORT` to an unused port. The user service uses that Linux user's systemd configuration; never point a Linux trial at a shared Mac home.
 
+### Ubuntu 23.10 and later
+
+For 0.6.0 on Ubuntu 23.10 and later, use the server archive and open Othrys in a browser. The AppImage needs an AppArmor exception on these systems, and its installed runtime has not passed the full sandbox verification. A desktop `.deb` that installs the required profile is follow-up work.
+
+With the Node and pnpm requirements from [Get started](../README.md#get-started), install the matching source and GitHub-built server archive:
+
+```sh
+git clone --branch v0.6.0 https://github.com/leonardourci/othrys.git
+cd othrys
+pnpm install --frozen-lockfile --ignore-scripts
+curl --fail --location --output othrys-server-v0.6.0.tar.gz \
+  https://github.com/leonardourci/othrys/releases/download/v0.6.0/othrys-server-v0.6.0.tar.gz
+tar -xzf othrys-server-v0.6.0.tar.gz
+pnpm add -g "$PWD"
+othrys serve
+```
+
+Open the printed URL and keep the server running. This uses the published server build in place of `pnpm run build`; no AppArmor changes are needed. If pnpm needs its global bin directory set up, follow the command in Get started.
+
 ## Desktop window
 
 The Mac and Linux apps have no native title bar: Othrys’s top bar is the top of the window. Drag its empty space to move the window and double-click it to zoom. The Mac window buttons sit at the left of the bar, and Linux’s at the right. An app attached to an Othrys older than this window style draws its buttons over the page, so upgrade that installation.
@@ -56,7 +75,7 @@ To move from an APK that predates in-app updates, install the new APK over the e
 
 On Android 8 and later, the adaptive icon places a gold mark inside the 66dp safe circle on an opaque black background. On Android 13 and later, launchers that support themed icons can tint the same silhouette using the system palette. Earlier Android versions without adaptive icons use the original PNG.
 
-The composer mic asks for Android microphone permission on first use. Allow it to record; if access is blocked, enable Microphone in Android Settings → Apps → Othrys → Permissions. Native audio capture requires the APK with the microphone permissions, in addition to the server’s voice program and speech model.
+The composer mic asks for Android microphone permission on first use. Allow it to record; if access is blocked, enable Microphone in Android Settings → Apps → Othrys → Permissions. Native audio capture requires the APK with the microphone permissions, in addition to the server’s speech model.
 
 On the saved server, long-press a message box and choose Paste to attach an image from Android’s clipboard. Android 7.1 and later also accept images directly from the keyboard, including Gboard clipboard images. Each paste can contain up to 3.75 MiB of image data. WebView handles text paste. Remote pages have no Capacitor bridge.
 

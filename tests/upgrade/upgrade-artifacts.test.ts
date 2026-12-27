@@ -3,7 +3,7 @@
 import { fakeGithubTools } from '../setup/github.ts'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { parse } from 'yaml'
@@ -65,6 +65,8 @@ const configure = ({ changes = {} }: { changes?: Record<string, unknown> } = {})
   }),
 )
 
+const OWN_SYSTEM = `${process.platform}-${process.arch}`
+
 const archive = ({
   manifestCommit = commit,
   embeddedCommit = commit,
@@ -102,6 +104,30 @@ const archive = ({
       commit: embeddedCommit,
     }),
   )
+
+  for (const system of [
+    OWN_SYSTEM,
+    'win32-x64',
+  ]) {
+    mkdirSync(
+      join(
+        contents,
+        'dist/voice-server',
+        system,
+      ),
+      { recursive: true },
+    )
+    writeFileSync(
+      join(
+        contents,
+        'dist/voice-server',
+        system,
+        'othrys-voice-server',
+      ),
+      `voice server for ${system}`,
+    )
+  }
+
   const path = join(
     assets,
     'othrys-server.tar.gz',
@@ -217,7 +243,7 @@ test.each([
   { label: 'canary-2026-12-22-2109' },
   { label: 'canary-2026-12-22-2109-abc1234' },
 ])(
-  'a verified canary build labelled $label replaces the CLI and UI without running the local build',
+  'a verified canary build labelled $label replaces the CLI and UI without running the local build, and keeps only this system’s voice server',
   async ({ label }) => {
     archive({ label })
     const successfulPush = {
@@ -254,6 +280,10 @@ test.each([
     )).toContain('Old UI')
     activatePendingBuild({ root: folder.install })
     expect(activeUi()).toContain('Prebuilt UI')
+    expect(readdirSync(join(
+      activeBuildDirectory({ root: folder.install })!,
+      'voice-server',
+    ))).toEqual([OWN_SYSTEM])
 
     expect(operation.reasons?.join('\n')).toContain('verified CI build')
   },
@@ -670,23 +700,7 @@ test.each([
       JSON.stringify({
         label: 'v0.3.1-canary.1',
         commit,
-        voiceProgram: 'f'.repeat(64),
       }),
-    )
-    const native = join(
-      author,
-      'dist/voice-server',
-    )
-    mkdirSync(
-      native,
-      { recursive: true },
-    )
-    writeFileSync(
-      join(
-        native,
-        'othrys-voice-server',
-      ),
-      'foreign platform executable',
     )
     git({
       cwd: author,
@@ -757,8 +771,8 @@ test.each([
     )).toContain('Prebuilt UI')
     expect(existsSync(join(
       unpacked,
-      'dist/voice-server',
-    ))).toBe(false)
+      'dist/voice-server/win32-x64/othrys-voice-server',
+    ))).toBe(true)
     const version = JSON.parse(readFileSync(
       join(
         unpacked,
@@ -766,7 +780,6 @@ test.each([
       ),
       'utf8',
     ))
-    expect(version.voiceProgram).toBe('f'.repeat(64))
     expect(version.commit).toBe(commit)
     expect(version.label).toBe(stable ? 'v0.3.1' : 'v0.3.1-canary.1')
   },

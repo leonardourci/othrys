@@ -748,6 +748,7 @@ const SEQUENCE_FIELDS = new Set([
   'seq',
   'createdSeq',
   'updatedSeq',
+  'sentSeq',
   'turnEndedSeq',
   'turnFinishedSeq',
   'throughSeq',

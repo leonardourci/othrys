@@ -117,18 +117,18 @@ export function holdCardQueue({
 function applyCardQueue({
   card,
   change,
-  at,
+  event,
 }: {
   card: Card
   change: MessageQueueChange
-  at: string
+  event: TitanEvent
 }) {
   card.messageQueue ??= {}
 
   if (change.change === 'hold') {
     card.messageQueue.held ??= {
       reason: change.reason,
-      at,
+      at: event.at,
     }
 
     return
@@ -148,7 +148,8 @@ function applyCardQueue({
     reply.text = change.text
   } else if (change.change === 'now') {
     delete reply.worker.afterTurn
-    reply.sentAt = at
+    reply.sentAt = event.at
+    reply.sentSeq = event.seq
     delete card.messageQueue.held
   } else {
     const ids = queuedCardReplies({ card }).map(item => item.id)
@@ -284,16 +285,17 @@ export function holdMessageQueue({
 function sentFromQueue({
   state,
   message,
-  at,
+  event,
 }: {
   state: TitanState
   message: string
-  at: string
+  event: TitanEvent
 }) {
   const sent = state.titanMessages?.find(item => item.id === message)
 
   if (sent) {
-    sent.at = at
+    sent.at = event.at
+    sent.sentSeq = event.seq
     delete sent.failure
   }
 }
@@ -419,7 +421,7 @@ export function applyMessageQueue({
         sentFromQueue({
           state,
           message,
-          at: event.at,
+          event,
         })
       }
     } else if (event.data.state === 'failed') {
@@ -472,7 +474,7 @@ export function applyMessageQueue({
       applyCardQueue({
         card,
         change: event.data,
-        at: event.at,
+        event,
       })
     }
 
@@ -517,7 +519,7 @@ export function applyMessageQueue({
     sentFromQueue({
       state,
       message: message.id,
-      at: event.at,
+      event,
     })
     release({ state })
   } else {
