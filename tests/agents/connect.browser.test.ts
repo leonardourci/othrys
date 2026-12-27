@@ -4,15 +4,67 @@ import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:
 import { join } from 'node:path'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
-import { restartUnsavedHomeWithOnly, writeAcpProgram, SIGNED_OUT } from '../setup/agent-programs.ts'
+import { restartUnsavedHomeWithOnly, writeAcpProgram, SIGNED_IN, SIGNED_OUT } from '../setup/agent-programs.ts'
 import { openTitan } from '../setup/browser/page.ts'
 import { loginClis } from '../setup/login-clis.ts'
 import { WAIT_MS } from '../setup/until.ts'
 import { shortHome } from '#store/paths.ts'
+import { loadTitan } from '#store/store.ts'
 import type { Found } from '#setup/found.ts'
 import type { Locator, Page } from 'playwright-core'
 
 let othrys: Othrys
+
+function holdCodexLogin({
+  bin,
+  folder,
+}: {
+  bin: string
+  folder: string
+}) {
+  const hold = join(
+    folder,
+    'hold',
+  )
+  const held = join(
+    folder,
+    'held',
+  )
+  writeFileSync(
+    hold,
+    '',
+  )
+  onTestFinished(() => rmSync(
+    hold,
+    { force: true },
+  ))
+  writeFileSync(
+    join(
+      bin,
+      'codex',
+    ),
+    `#!${process.execPath}
+const { existsSync, writeFileSync } = require('node:fs')
+const { join } = require('node:path')
+const folder = process.env.CODEX_HOME
+const hold = join(folder, 'hold')
+const pause = new Int32Array(new SharedArrayBuffer(4))
+const deadline = Date.now() + ${WAIT_MS}
+const POLL_MS = 50
+if (existsSync(hold)) writeFileSync(join(folder, 'held'), '')
+while (existsSync(hold) && Date.now() < deadline) Atomics.wait(pause, 0, 0, POLL_MS)
+if (existsSync(hold)) process.exit(2)
+console.log('Not logged in')
+process.exit(1)
+`,
+    { mode: 0o755 },
+  )
+
+  return {
+    hold,
+    held,
+  }
+}
 
 async function openModelPicker({
   page,
@@ -286,43 +338,13 @@ test(
       ),
       '',
     )
-    const hold = join(
-      nextFolder,
-      'hold',
-    )
-    const held = join(
-      nextFolder,
-      'held',
-    )
-    writeFileSync(
+    const {
       hold,
-      '',
-    )
-    onTestFinished(() => rmSync(
-      hold,
-      { force: true },
-    ))
-    writeFileSync(
-      join(
-        loginBin,
-        'codex',
-      ),
-      `#!${process.execPath}
-const { existsSync, writeFileSync } = require('node:fs')
-const { join } = require('node:path')
-const folder = process.env.CODEX_HOME
-const hold = join(folder, 'hold')
-const pause = new Int32Array(new SharedArrayBuffer(4))
-const deadline = Date.now() + ${WAIT_MS}
-const POLL_MS = 50
-if (existsSync(hold)) writeFileSync(join(folder, 'held'), '')
-while (existsSync(hold) && Date.now() < deadline) Atomics.wait(pause, 0, 0, POLL_MS)
-if (existsSync(hold)) process.exit(2)
-console.log('Not logged in')
-process.exit(1)
-`,
-      { mode: 0o755 },
-    )
+      held,
+    } = holdCodexLogin({
+      bin: loginBin,
+      folder: nextFolder,
+    })
     await titan.owner({
       args: [
         'account',
@@ -698,5 +720,280 @@ test(
     await workspace.getByRole('alert').filter({ hasText: /Authentication required:.*opencode auth login/ })
       .waitFor()
     expect(await workspace.getByText(/OTHRYS_AGENT_HOME=.*opencode auth login/).count()).toBe(0)
+  },
+)
+
+async function workedCodexTitan() {
+  await restartUnsavedHomeWithOnly({
+    othrys,
+    agents: { codex: SIGNED_IN.codex },
+  })
+  const titan = await othrys.titan()
+  const folder = join(
+    process.env.HOME!,
+    `paint-login-${titan.id}`,
+  )
+  mkdirSync(folder)
+  await titan.owner({
+    args: [
+      'account',
+      'set',
+      'codex:paint',
+      '--provider',
+      'codex',
+      '--folder',
+      folder,
+    ],
+  })
+  const client = await titan.page()
+  onTestFinished(() => client.close())
+  await client.send({
+    name: 'titan-agent',
+    args: [
+      JSON.stringify({
+        harness: 'codex',
+        account: 'codex:paint',
+        model: 'gpt-6.1-sol',
+        effort: 'medium',
+      }),
+    ],
+  })
+  const session = await titan.chat({ text: 'Keep this agent' })
+  await until({
+    what: 'the saved Titan agent to finish a turn',
+    check: () => session.answered > 0,
+  })
+  expect(loadTitan({ titanId: titan.id }).state.titanAgent).toMatchObject({
+    harness: 'codex',
+    model: 'gpt-6.1-sol',
+  })
+
+  return {
+    titan,
+    folder,
+  }
+}
+
+test(
+  'a Titan that has worked keeps its picker from the first paint while discovery waits, fails or finds no connected installation',
+  async () => {
+    const {
+      titan,
+      folder,
+    } = await workedCodexTitan()
+    const bin = join(
+      process.env.HOME!,
+      'agents',
+    )
+    const {
+      hold,
+      held,
+    } = holdCodexLogin({
+      bin,
+      folder,
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: {
+        width: 390,
+        height: 844,
+      },
+      beforeLoad: async ({ page }) => page.addInitScript(() => {
+        const observer = new MutationObserver(() => {
+          const composer = document.querySelector('[data-titan-workspace][data-active=true] .composer')
+
+          if (!composer) {
+            return
+          }
+
+          observer.disconnect()
+          requestAnimationFrame(() => sessionStorage.setItem(
+            'first-picker',
+            String(composer.querySelectorAll('.titan-agent-pickers').length),
+          ))
+        })
+        observer.observe(
+          document,
+          {
+            childList: true,
+            subtree: true,
+          },
+        )
+      }),
+    })
+    onTestFinished(() => page.close())
+    await until({
+      what: 'discovery to wait for the outside sign-in command',
+      check: () => existsSync(held),
+    })
+    await until({
+      what: 'the composer first paint to be observed',
+      check: async () => await page.evaluate(() => sessionStorage.getItem('first-picker')) !== null,
+    })
+    expect(await page.evaluate(() => sessionStorage.getItem('first-picker'))).toBe('1')
+    const workspace = page.locator(`[data-titan-workspace="${titan.id}"]`)
+    const picker = workspace.getByRole(
+      'button',
+      { name: /^(Model|Titan agent settings):.*Codex.*(GPT-6.1-Sol|gpt-6.1-sol)/ },
+    )
+    await picker.waitFor()
+
+    const brokenFile = join(
+      process.env.CLAUDE_CONFIG_DIR!,
+      '.claude.json',
+    )
+    mkdirSync(
+      process.env.CLAUDE_CONFIG_DIR!,
+      { recursive: true },
+    )
+    symlinkSync(
+      brokenFile,
+      brokenFile,
+    )
+    onTestFinished(() => rmSync(
+      brokenFile,
+      { force: true },
+    ))
+    rmSync(
+      hold,
+      { force: true },
+    )
+    let failed = false
+    page.on(
+      'websocket',
+      socket => socket.on(
+        'framereceived',
+        ({ payload }) => {
+          if (String(payload).includes('ELOOP')) {
+            failed = true
+          }
+        },
+      ),
+    )
+    await page.reload()
+    await until({
+      what: 'discovery to fail at the broken login file',
+      check: () => failed,
+    })
+    await picker.waitFor()
+    rmSync(
+      brokenFile,
+      { force: true },
+    )
+    rmSync(
+      join(
+        bin,
+        'codex',
+      ),
+      { force: true },
+    )
+    let noConnectedAgent = false
+    page.on(
+      'websocket',
+      socket => socket.on(
+        'framereceived',
+        ({ payload }) => {
+          const message = JSON.parse(String(payload)) as Partial<Found> & { type?: string }
+
+          if (message.type === 'receipt' && message.agents) {
+            noConnectedAgent = !message.agents.some(agent => agent.installation === 'found' && agent.connection === 'connected')
+          }
+        },
+      ),
+    )
+    await page.reload()
+    await until({
+      what: 'discovery to report no connected installation',
+      check: () => noConnectedAgent,
+    })
+    await picker.waitFor()
+  },
+)
+
+test(
+  'a usual model keeps the effort word and every busy composer control at 390 and 360 pixels',
+  async () => {
+    const { titan } = await workedCodexTitan()
+    const busy = othrys.codex.plan({
+      titan: titan.id,
+      hold: true,
+    })
+    onTestFinished(busy.release)
+    await titan.chat({ text: 'Keep the composer controls visible' })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: {
+        width: 390,
+        height: 844,
+      },
+    })
+    onTestFinished(() => page.close())
+    const workspace = page.locator(`[data-titan-workspace="${titan.id}"]`)
+    await workspace.locator('.composer-stop').waitFor()
+    const picker = workspace.locator('.titan-agent-pickers[data-folded]').getByRole(
+      'button',
+      { name: /^Titan agent settings:.*Codex.*(GPT-6.1-Sol|gpt-6.1-sol)/ },
+    )
+    await picker.waitFor()
+
+    for (const width of [
+      390,
+      360,
+      320,
+    ]) {
+      await page.setViewportSize({
+        width,
+        height: 844,
+      })
+      const folded = await workspace.locator('.titan-agent-pickers').getAttribute('data-folded')
+      const effort = folded ? picker.locator('.agent-settings-effort') : workspace.getByRole(
+        'combobox',
+        {
+          name: 'Effort',
+          exact: true,
+        },
+      )
+
+      if (width >= 360) {
+        expect(await effort.isVisible()).toBe(true)
+        expect(await effort.innerText()).toMatch(/medium/i)
+      }
+
+      const model = picker.locator('.agent-settings-model').or(picker.locator('.account-model-label > span'))
+      expect(await model.evaluate(element => getComputedStyle(element).textOverflow)).toBe('ellipsis')
+      const attachment = workspace.getByRole(
+        'button',
+        {
+          name: 'Add to message',
+          exact: true,
+        },
+      )
+      const send = workspace.locator('.composer-send')
+      const boxes = await Promise.all([
+        attachment,
+        picker,
+        workspace.locator('.composer-stop'),
+        workspace.getByRole(
+          'button',
+          {
+            name: 'Dictate reply',
+            exact: true,
+          },
+        ),
+        send,
+      ].map(button => button.boundingBox()))
+
+      for (const box of boxes) {
+        expect(box).not.toBeNull()
+        expect(box!.x).toBeGreaterThanOrEqual(0)
+        expect(box!.x + box!.width).toBeLessThanOrEqual(width)
+      }
+
+      for (let index = 1; index < boxes.length; index++) {
+        expect(boxes[index - 1]!.x + boxes[index - 1]!.width).toBeLessThanOrEqual(boxes[index]!.x)
+      }
+    }
   },
 )
