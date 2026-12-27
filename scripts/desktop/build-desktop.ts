@@ -28,11 +28,7 @@ await rm(
   },
 )
 await buildShellUi()
-await bundleServer({
-  output: `${output}/server`,
-  architecture,
-  platform: process.platform,
-})
+await bundleServer({ output: `${output}/server` })
 await mkdir(
   output,
   { recursive: true },

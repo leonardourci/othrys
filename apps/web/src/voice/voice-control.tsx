@@ -5,18 +5,18 @@ import { useAnchoredPanel } from '#web-shared/ui/use-anchored-panel.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { ProgressRing } from '#web-shared/ui/progress-ring.tsx'
 import { Button, ReadOnlyFields } from '#web-shared/ui/controls.tsx'
-import type { VoiceStatus } from './voice-api.ts'
-import { canRetry, isCapturing, isVoiceBusy, isVoiceError, type Voice, type VoicePhase } from './voice-input.ts'
+import type { VoiceStatus } from '#voice/model.ts'
+import { canRetry, isVoiceBusy, isVoiceError, showsRecorder, type Voice, type VoicePhase } from './voice-input.ts'
 import { VOICE_SHORTCUT_LABEL } from './voice-shortcut.ts'
 import { VoiceWaveform } from './voice-waveform.tsx'
 
 const WORKING: Partial<Record<VoicePhase, string>> = {
   opening: 'Waiting for microphone…',
   downloading: 'Downloading speech model…',
-  stopping: 'Stopping…',
   transcribing: 'Transcribing…',
-  starting: 'Starting audio service…',
 }
+
+const RECORDING_ALONE = 'Audio service unavailable. Your recording is kept.'
 
 const FAILURES: Partial<Record<VoicePhase, string>> = {
   'no-microphone': 'No microphone is available here.',
@@ -40,8 +40,8 @@ function failureMessage({ voice }: { voice: Voice }) {
     return microphoneBlocked()
   }
 
-  if (voice.phase === 'unavailable' && voice.offer?.server?.error) {
-    return voice.offer.server.error
+  if (voice.phase === 'unavailable' && voice.offer?.error) {
+    return voice.offer.error
   }
 
   return FAILURES[voice.phase]
@@ -69,14 +69,11 @@ const byteSize = ({ bytes }: { bytes: number }) =>
   bytes >= 1_000_000_000 ? `${(bytes / 1_000_000_000).toFixed(2)} GB` : `${(bytes / 1_000_000).toFixed(1)} MB`
 
 function offerText({ offer }: { offer: VoiceStatus | null }) {
-  const program = offer?.server && !offer.server.installed
-    ? `the voice program (${byteSize({ bytes: offer.server.bytes })}${offer.server.license ? `, ${offer.server.license}` : ''}) and `
-    : ''
   const model = offer
     ? `up to ${byteSize({ bytes: offer.model.bytes })} for the model, ${offer.model.name}${offer.model.license ? ` (${offer.model.license})` : ''}, reused when already present`
     : 'a speech model'
 
-  return `Voice input needs a one-time download: ${program}${model}. It runs on your server.`
+  return `Voice input needs a one-time download: ${model}. It runs on your server.`
 }
 
 function ModelOffer({
@@ -108,7 +105,7 @@ const clock = ({ seconds }: { seconds: number }) =>
     '0',
   )}`
 
-function RecordingTimer({ paused }: { paused: boolean }) {
+function RecordingTimer({ running }: { running: boolean }) {
   const elapsed = useRef(0)
   const [
     seconds,
@@ -117,7 +114,7 @@ function RecordingTimer({ paused }: { paused: boolean }) {
 
   useEffect(
     () => {
-      if (paused) {
+      if (!running) {
         return
       }
 
@@ -133,10 +130,10 @@ function RecordingTimer({ paused }: { paused: boolean }) {
         setSeconds(Math.floor(elapsed.current / 1000))
       }
     },
-    [paused],
+    [running],
   )
 
-  return <span className={`voice-time text-meta tabular-nums ${paused ? 'text-muted' : 'text-red'}`}>{clock({ seconds })}</span>
+  return <span className={`voice-time text-meta tabular-nums ${running ? 'text-red' : 'text-muted'}`}>{clock({ seconds })}</span>
 }
 
 const HIDDEN_ON_TOUCH_ONLY_PHONE = 'max-phone:not-any-pointer-fine:hidden'
@@ -163,6 +160,36 @@ function FailureNote({
   )
 }
 
+function discardWhenReleasedOutside({
+  button,
+  discard,
+}: {
+  button: Element
+  discard(): void
+}) {
+  const {
+    left,
+    right,
+    top,
+    bottom,
+  } = button.getBoundingClientRect()
+
+  window.addEventListener(
+    'pointerup',
+    ({
+      clientX,
+      clientY,
+    }) => {
+      const inside = clientX >= left && clientX <= right && clientY >= top && clientY <= bottom
+
+      if (!inside) {
+        discard()
+      }
+    },
+    { once: true },
+  )
+}
+
 export function VoiceControl({
   voice,
   label = 'Dictate',
@@ -179,6 +206,7 @@ export function VoiceControl({
   const readOnly = useContext(ReadOnlyFields)
   const anchor = useRef<HTMLSpanElement>(null)
   const panel = useRef<HTMLDivElement>(null)
+  const startedOnPress = useRef(false)
   const { phase } = voice
   const progress = voice.progress
   const percentage = progress?.total ? progress.downloaded / progress.total * 100 : 0
@@ -189,7 +217,9 @@ export function VoiceControl({
   const microphone = <Icon name="mic" size={ICON_SIZE.toolbar} />
   const working = phase === 'downloading' ? `${WORKING.downloading}${downloaded}` : WORKING[phase]
   const failure = failureMessage({ voice })
-  const noticeOpen = Boolean(failure) || phase === 'model-missing'
+  const recorder = showsRecorder({ phase })
+  const recordingAlone = recorder && voice.unanswered
+  const noticeOpen = Boolean(failure) || phase === 'model-missing' || recordingAlone
 
   useAnchoredPanel({
     anchor,
@@ -197,37 +227,40 @@ export function VoiceControl({
     open: noticeOpen,
   })
 
-  if (isCapturing({ phase })) {
+  if (recorder) {
     const paused = phase === 'paused'
     const pauseLabel = paused ? 'Continue recording' : 'Pause recording'
+    const untilRecording = phase === 'opening' ? 'invisible' : ''
 
     return (
-      <span className={`voice-control ${PILL} ${height} pl-1 ${className}`} data-voice={phase}>
+      <span ref={anchor} className={`voice-control ${PILL} ${height} pl-1 ${className}`} data-voice={phase}>
+        {recordingAlone && <VoiceNotice panel={panel}>{RECORDING_ALONE}</VoiceNotice>}
+        {phase === 'opening' && <span role="status" className="sr-only">{WORKING.opening}</span>}
         <Button
           className={`${height} min-h-6.5 justify-center gap-1 rounded-full px-1.5 py-0 text-muted`}
           aria-label="Cancel"
-          title="Cancel and discard · Esc"
+          title={noticeOpen ? undefined : 'Cancel and discard · Esc'}
           onPointerDown={event => event.preventDefault()}
           onClick={voice.discard}
         >
           <Icon name="close" size={ICON_SIZE.control} />
           <kbd className={HIDDEN_ON_TOUCH_ONLY_PHONE}>Esc</kbd>
         </Button>
-        <VoiceWaveform stream={paused ? undefined : voice.stream} />
-        <RecordingTimer paused={paused} />
+        <VoiceWaveform stream={phase === 'recording' ? voice.stream : undefined} />
+        <RecordingTimer running={phase === 'recording'} />
         <Button
-          className={`${height} min-h-6.5 justify-center rounded-full px-1.5 py-0 ${paused ? 'text-red' : 'text-muted'}`}
+          className={`${height} min-h-6.5 justify-center rounded-full px-1.5 py-0 ${paused ? 'text-red' : 'text-muted'} ${untilRecording}`}
           aria-label={pauseLabel}
-          title={pauseLabel}
+          title={noticeOpen ? undefined : pauseLabel}
           onPointerDown={event => event.preventDefault()}
-          onClick={() => paused ? void voice.resume() : voice.pause()}
+          onClick={paused ? voice.resume : voice.pause}
         >
           <Icon name={paused ? 'mic' : 'pause'} size={ICON_SIZE.control} />
         </Button>
         <Button
-          className={`${height} min-h-6.5 justify-center gap-1 rounded-full px-1.5 py-0 text-red`}
+          className={`${height} min-h-6.5 justify-center gap-1 rounded-full px-1.5 py-0 text-red ${untilRecording}`}
           aria-label="Stop and keep"
-          title={`Stop and keep text · ${VOICE_SHORTCUT_LABEL}`}
+          title={noticeOpen ? undefined : `Stop and keep text · ${VOICE_SHORTCUT_LABEL}`}
           onPointerDown={event => event.preventDefault()}
           onClick={voice.stop}
         >
@@ -266,6 +299,15 @@ export function VoiceControl({
   }
 
   const failed = isVoiceError({ phase })
+
+  const start = () => {
+    if (failed) {
+      voice.discard()
+    }
+
+    voice.toggle()
+  }
+
   const title = noticeOpen ? undefined : `${label} · ${VOICE_SHORTCUT_LABEL}`
 
   return (
@@ -281,13 +323,24 @@ export function VoiceControl({
         disabled={readOnly}
         aria-label={label}
         title={title}
-        onPointerDown={event => event.preventDefault()}
-        onClick={() => {
-          if (failed) {
-            voice.discard()
-          }
+        onPointerDown={event => {
+          event.preventDefault()
+          startedOnPress.current = event.pointerType === 'mouse' && event.button === 0 && !readOnly
 
-          voice.toggle()
+          if (startedOnPress.current) {
+            discardWhenReleasedOutside({
+              button: event.currentTarget,
+              discard: voice.discard,
+            })
+            start()
+          }
+        }}
+        onClick={event => {
+          const fromKeyboard = event.detail === 0
+
+          if (fromKeyboard || !startedOnPress.current) {
+            start()
+          }
         }}
       >
         {microphone}

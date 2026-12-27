@@ -6,7 +6,7 @@ import { readSettingsFile } from '#settings/file.ts'
 import { TitanError } from '#store/errors.ts'
 import { effectiveDispatch, loginFolder, namedCandidates, type Account, type Harness } from './dispatch-config.ts'
 import { readQuotaAxi, readQuotaAxiModels } from './quota-axi.ts'
-import { readToolUpdate, runToolUpdate, type ToolUpdate } from './quota-tool.ts'
+import { installOrUpdateTool, readToolOffer, type ToolOffer } from './quota-tool.ts'
 import { background } from '#app/background.ts'
 import { loginStatus, piReady } from './login-status.ts'
 import { storedLoginModels } from './model-catalog.ts'
@@ -73,30 +73,35 @@ export function onAccountsChanged({ changed }: { changed(): void }): () => void 
   }
 }
 
-let toolUpdate: ToolUpdate | undefined
+let toolOffer: ToolOffer | undefined
 let toolCheckedAt = -Infinity
 
-export async function checkQuotaTool(): Promise<ToolUpdate | undefined> {
+export async function checkQuotaTool(): Promise<ToolOffer | undefined> {
   toolCheckedAt = Date.now()
-  toolUpdate = await readToolUpdate()
+  toolOffer = await readToolOffer()
   accountsChanged()
 
-  return toolUpdate
+  return toolOffer
 }
 
 const quotaToolCheckDue = () => {
-  const offerStillOpen = toolUpdate !== undefined
+  const offerStillOpen = toolOffer !== undefined
   const dayPassed = Date.now() - toolCheckedAt > TOOL_CHECK_MS
 
   return offerStillOpen || dayPassed
 }
 
-export async function updateQuotaTool(): Promise<void> {
+export async function installOrUpdateQuotaTool(): Promise<void> {
   try {
-    await runToolUpdate()
+    await installOrUpdateTool()
   } finally {
     await checkQuotaTool()
   }
+
+  background({
+    name: 'accounts read with the new quota tool',
+    run: () => accountsUsage({ refresh: true }),
+  })
 }
 
 const LOGIN_FILES: Partial<Record<Harness, string>> = {
@@ -378,7 +383,7 @@ async function read({
   entry.reading = reading
 
   if (!reading.failed && reading.auth !== 'signed-out') {
-    entry.readAt = now
+    entry.readAt = reading.readAt
     entry.failures = 0
     entry.retryAt = undefined
 
@@ -646,7 +651,7 @@ export interface PageAccount extends Omit<AccountView, 'state'> {
 
 export interface PageAccounts {
   list: PageAccount[]
-  toolUpdate?: ToolUpdate
+  toolOffer?: ToolOffer
   error?: string
 }
 
@@ -698,8 +703,8 @@ export function pageAccounts(): PageAccounts {
   try {
     accounts = { list: keptUsages().map(usage => pageAccount({ usage })) }
 
-    if (toolUpdate) {
-      accounts.toolUpdate = toolUpdate
+    if (toolOffer) {
+      accounts.toolOffer = toolOffer
     }
   } catch (error) {
     if (!(error instanceof TitanError)) {

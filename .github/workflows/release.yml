@@ -3,9 +3,19 @@ name: Release
 on:
   push:
     tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Full commit SHA on main to try without publishing
+        type: string
+        required: true
+      version:
+        description: Candidate version for the downloads
+        type: string
+        required: true
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
@@ -13,18 +23,23 @@ concurrency:
 
 jobs:
   check:
-    name: Check the release tag
+    name: Check the release target
     if: ${{ !github.event.deleted }}
     permissions:
       contents: read
+    outputs:
+      commit: ${{ steps.target.outputs.commit }}
+      version: ${{ steps.target.outputs.version }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.commit || github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Check the tag, main and the release notes
+        if: github.event_name == 'push'
         shell: bash
         env:
           TAG: ${{ github.ref_name }}
@@ -69,12 +84,42 @@ jobs:
             exit 1
           fi
 
+      - name: Check the candidate commit
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          COMMIT: ${{ inputs.commit }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [[ ! "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || [ "$(git rev-parse HEAD)" != "$COMMIT" ]; then
+            echo "::error::Choose a full commit SHA on main."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$COMMIT" origin/main; then
+            echo "::error::The candidate commit must be on main."
+            exit 1
+          fi
+          if [[ ! "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::Choose a plain release version, such as 0.6.0."
+            exit 1
+          fi
+      - name: Name the target
+        id: target
+        env:
+          CANDIDATE_VERSION: ${{ inputs.version }}
+        run: |
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          version=${CANDIDATE_VERSION:-$(jq -r .version package.json)}
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
   server:
     name: Server distribution
     needs: check
     uses: ./.github/workflows/build.yml
     with:
       stable: true
+      ref: ${{ needs.check.outputs.commit }}
+      release-version: ${{ needs.check.outputs.version }}
+      retention-days: 5
     permissions:
       contents: read
 
@@ -97,22 +142,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          ref: ${{ needs.check.outputs.commit }}
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Build voice server
-        run: pnpm voice:build
-      - name: Package native voice asset
-        run: node --conditions=source scripts/voice-server/assets.ts package voice-assets "$(node -p 'require("./package.json").version')" apps/voice-server/target/release/othrys-voice-server
-      - uses: actions/upload-artifact@v4
-        with:
-          name: voice-${{ runner.os }}-${{ matrix.architecture }}
-          path: voice-assets/*
-          if-no-files-found: error
       - uses: actions/download-artifact@v4
         with:
           name: hook-program
@@ -121,16 +157,20 @@ jobs:
         with:
           name: othrys-vitals
           path: apps/vitals/built
+      - uses: actions/download-artifact@v4
+        with:
+          name: othrys-voice-server
+          path: apps/voice-server/built
+      - name: Keep the voice server of this system
+        run: find apps/voice-server/built -mindepth 1 -maxdepth 1 ! -name 'darwin-${{ matrix.architecture }}' -exec rm -r {} +
       - name: Build release app
         env:
           OTHRYS_REQUIRE_HOOKS: '1'
           OTHRYS_REQUIRE_VITALS: '1'
           OTHRYS_REQUIRE_VOICE: '1'
           ARCHITECTURE: ${{ matrix.architecture }}
-        run: |
-          OTHRYS_DESKTOP_VERSION="$(node -p 'JSON.parse(require("node:fs").readFileSync("package.json", "utf8")).version')"
-          export OTHRYS_DESKTOP_VERSION
-          pnpm shell:desktop "$ARCHITECTURE"
+          OTHRYS_DESKTOP_VERSION: ${{ needs.check.outputs.version }}
+        run: pnpm shell:desktop "$ARCHITECTURE"
       - name: Check the app inside the download
         env:
           ARCHITECTURE: ${{ matrix.architecture }}
@@ -146,6 +186,7 @@ jobs:
             apps/desktop/build/Othrys-darwin-${{ matrix.architecture }}/Othrys-mac-${{ matrix.architecture }}.dmg
             apps/desktop/build/Othrys-darwin-${{ matrix.architecture }}/Othrys-mac-${{ matrix.architecture }}.zip
           if-no-files-found: error
+          retention-days: 5
 
   linux:
     name: Linux ${{ matrix.architecture }} distribution
@@ -166,25 +207,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          ref: ${{ needs.check.outputs.commit }}
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
       - run: corepack enable
-      - run: sudo apt-get update && sudo apt-get install -y file desktop-file-utils squashfs-tools cmake ninja-build
+      - run: sudo apt-get update && sudo apt-get install -y file desktop-file-utils squashfs-tools
       - run: pnpm install --frozen-lockfile
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Set portable voice build options
-        run: cat scripts/voice-server/portable.env >> "$GITHUB_ENV"
-      - name: Build voice server
-        run: pnpm voice:build
-      - name: Package native voice asset
-        run: node --conditions=source scripts/voice-server/assets.ts package voice-assets "$(node -p 'require("./package.json").version')" apps/voice-server/target/release/othrys-voice-server
-      - uses: actions/upload-artifact@v4
-        with:
-          name: voice-${{ runner.os }}-${{ matrix.architecture }}
-          path: voice-assets/*
-          if-no-files-found: error
       - uses: actions/download-artifact@v4
         with:
           name: hook-program
@@ -193,61 +223,36 @@ jobs:
         with:
           name: othrys-vitals
           path: apps/vitals/built
+      - uses: actions/download-artifact@v4
+        with:
+          name: othrys-voice-server
+          path: apps/voice-server/built
+      - name: Keep the voice server of this system
+        run: find apps/voice-server/built -mindepth 1 -maxdepth 1 ! -name 'linux-${{ matrix.architecture }}' -exec rm -r {} +
       - name: Build release app
         env:
           OTHRYS_REQUIRE_HOOKS: '1'
           OTHRYS_REQUIRE_VITALS: '1'
           OTHRYS_REQUIRE_VOICE: '1'
           ARCHITECTURE: ${{ matrix.architecture }}
-        run: |
-          OTHRYS_DESKTOP_VERSION="$(node -p 'JSON.parse(require("node:fs").readFileSync("package.json", "utf8")).version')"
-          export OTHRYS_DESKTOP_VERSION
-          pnpm shell:desktop "$ARCHITECTURE"
+          OTHRYS_DESKTOP_VERSION: ${{ needs.check.outputs.version }}
+        run: pnpm shell:desktop "$ARCHITECTURE"
       - uses: actions/upload-artifact@v4
         with:
           name: linux-${{ matrix.architecture }}
           path: apps/desktop/build/Othrys-linux-${{ matrix.architecture }}.AppImage
           if-no-files-found: error
+          retention-days: 5
 
-  voice-windows:
-    name: Windows x64 voice server
-    needs: check
-    permissions:
-      contents: read
-    runs-on: windows-2025
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Set portable voice build options
-        shell: bash
-        run: cat scripts/voice-server/portable.env scripts/voice-server/windows.env >> "$GITHUB_ENV"
-      - name: Build voice server
-        run: node scripts/voice-server/build.ts
-      - name: Check native HTTP API
-        run: cargo test --locked --manifest-path apps/voice-server/Cargo.toml --test http
-      - name: Package native voice asset
-        shell: bash
-        run: node --conditions=source scripts/voice-server/assets.ts package voice-assets "$(node -p 'require("./package.json").version')" apps/voice-server/target/release/othrys-voice-server.exe
-      - uses: actions/upload-artifact@v4
-        with:
-          name: voice-Windows-x64
-          path: voice-assets/*
-          if-no-files-found: error
-
-  release:
-    name: Publish the release
-    needs: [mac, linux, server, voice-windows]
+  downloads:
+    name: Prepare downloads
+    needs: [check, mac, linux, server]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ needs.check.outputs.commit }}
           persist-credentials: false
 
       - uses: actions/setup-node@v4
@@ -258,21 +263,33 @@ jobs:
           path: release-assets
           merge-multiple: true
       - run: find release-assets -mindepth 1 -maxdepth 1 -type d -exec rm -r {} +
+      - uses: actions/download-artifact@v4
+        with:
+          name: othrys-voice-server
+          path: voice-servers
+      - name: Add the voice server for people who use it without Othrys
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          name="release-assets/othrys-voice-server-$VERSION"
+          for system in arm64 x64; do
+            cp "voice-servers/darwin-$system/othrys-voice-server" "$name-macos-$system"
+            cp "voice-servers/linux-$system/othrys-voice-server" "$name-linux-$system"
+          done
+          cp voice-servers/win32-x64/othrys-voice-server.exe "$name-windows-x64.exe"
 
-      - name: Publish
+      - name: Prepare release notes and download names
         shell: bash
         env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.check.outputs.version }}
         run: |
-          version=${TAG#v}
+          version=$VERSION
+          TAG="v$version"
           notes="changelog/$version.md"
           downloads="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
-          title=$(head -n 1 "$notes")
-          title=${title#\# }
 
           {
-            tail -n +2 "$notes"
+            if [ -f "$notes" ]; then tail -n +2 "$notes"; fi
             cat <<EOF
 
           ### Downloads
@@ -282,10 +299,42 @@ jobs:
           - Linux AppImage: [x64]($downloads/Othrys-$version-linux-x64.AppImage), [arm64]($downloads/Othrys-$version-linux-arm64.AppImage)
           - [Android APK]($downloads/Othrys-$version-android.apk)
 
-          On Mac, drag Othrys into Applications and open it once. If macOS blocks it, go to System Settings → Privacy & Security → Open Anyway, then confirm Open. On Linux, make the AppImage executable before opening it. On Android, allow installs from the browser when opening the downloaded APK. Keep the existing app installed to preserve its data.
+          On Mac, drag Othrys into Applications and open it once. If macOS blocks it, go to System Settings → Privacy & Security → Open Anyway, then confirm Open. On Linux, make the AppImage executable before opening it. The AppImage aborts on Ubuntu 23.10 and later, so there [use the server archive in a browser](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/docs/shells.md#ubuntu-2310-and-later). On Android, allow installs from the browser when opening the downloaded APK. Keep the existing app installed to preserve its data.
           EOF
           } > "$RUNNER_TEMP/notes.md"
 
           node scripts/desktop/prepare-release.ts release-assets "$version" "$downloads"
-          node --conditions=source scripts/voice-server/assets.ts manifest release-assets "$version"
+          cp "$RUNNER_TEMP/notes.md" release-assets/release-notes.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-downloads
+          path: release-assets/*
+          if-no-files-found: error
+          retention-days: 5
+
+  release:
+    name: Publish the release
+    if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !github.event.deleted }}
+    needs: [check, downloads]
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.check.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-downloads
+          path: release-assets
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          title=$(head -n 1 "changelog/${TAG#v}.md")
+          title=${title#\# }
+          mv release-assets/release-notes.md "$RUNNER_TEMP/notes.md"
           gh release create "$TAG" release-assets/* --verify-tag --latest --title "$title" --notes-file "$RUNNER_TEMP/notes.md"

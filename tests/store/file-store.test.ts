@@ -27,6 +27,7 @@ vi.mock(
 
 const AT = '2026-11-21T05:00:00.000Z'
 const LARGE_BATCH_SIZE = 150_000
+const SLOW_ENTRY_MS = 10
 interface Conversation {
   title: string
   latest?: string
@@ -2090,6 +2091,11 @@ test.each([
     await previous.close()
     let replayed = 0
     let observed: number | undefined
+    const now = performance.now.bind(performance)
+    const clock = vi.spyOn(
+      performance,
+      'now',
+    ).mockImplementation(() => now() + replayed * SLOW_ENTRY_MS)
 
     const reduce = ({ ...options }: Parameters<typeof conversation>[0]) => {
       replayed += 1
@@ -2123,6 +2129,7 @@ test.each([
       ])
       expect(opened.read({ titan: 'a' })?.tasks.get('task')?.state?.title).toBe('Task')
     } finally {
+      clock.mockRestore()
       await opened.close()
       rmSync(
         path,

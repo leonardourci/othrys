@@ -197,11 +197,9 @@ export function TitanView({
     setAddsProject,
   ] = useState(false)
 
-  const openPage = ({ page: nextPage }: { page: string }) => {
+  const openPage = ({ page: nextPage }: { page: 'titan' | 'settings' }) => {
     if (nextPage === 'settings') {
       settings.open()
-    } else if (nextPage === 'memory') {
-      settings.openSection({ id: POLEIS_SECTION })
     } else if (page === 'settings' && nextPage === 'titan') {
       settings.close()
     } else {
@@ -960,12 +958,6 @@ export function TitanView({
             <span>Add project</span>
           </Button>
         </section>
-        <div className="flex flex-none gap-2 border-t border-line pt-2">
-          <Button variant="surface" onClick={() => choose({ action: () => openPage({ page: 'memory' }) })}>
-            <Icon name="inscribe" size={ICON_SIZE.inline} />
-            Memory
-          </Button>
-        </div>
         {phone && canStop && (
           <div className="flex flex-none border-t border-line pt-2">
             <StopEverythingRow
@@ -1074,8 +1066,17 @@ export function TitanView({
     tasks: Object.keys(state.cards),
   })
 
+  const [
+    drawn,
+    setDrawn,
+  ] = useState(false)
   // A click elsewhere saves an open form, so the form has to stand there before the first click.
-  const workspaceReady = ready && (inView || preparedWhenQuiet || holdsOpenForm())
+  const workspaceReady = ready && (drawn || inView || preparedWhenQuiet || holdsOpenForm())
+
+  if (workspaceReady && !drawn) {
+    setDrawn(true)
+  }
+
   const paused = Boolean(state.pause)
   const canStop = inView && ready
   const {

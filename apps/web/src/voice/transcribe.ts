@@ -1,12 +1,13 @@
+import type { VoiceStatus } from '#voice/model.ts'
 import { TranscriptionError } from './transcription-error.ts'
-import { postAudio, readStatus, releaseLease, renewLease, startDownload, warmService, type VoiceModel, type VoiceStatus, type Warm } from './voice-api.ts'
+import { postAudio, readStatus, releaseLease, startDownload, warmService, type Warm } from './voice-api.ts'
 
 export { TranscriptionError } from './transcription-error.ts'
-export type { VoiceStatus, Warm } from './voice-api.ts'
 
+const LEASE_RENEWAL_MS = 20_000
 const MOCK_DELAY_MS = 800
 const MOCK_TEXT = 'This is a mocked transcription of what you said.'
-const MOCK_MODEL: VoiceModel = {
+const MOCK_MODEL: VoiceStatus['model'] = {
   id: 'mock',
   name: 'Mock model',
   filename: 'mock.bin',
@@ -23,27 +24,59 @@ const MOCK_STATUS: VoiceStatus = {
 
 const mocked = () => localStorage.getItem('othrys-voice') === 'mock'
 
-export const warm = (): Promise<Warm> => mocked()
+const warm = ({ lease }: { lease: string }): Promise<Warm> => mocked()
   ? Promise.resolve({
-    lease: 'mock',
     status: MOCK_STATUS,
     phase: 'ready',
   })
-  : warmService()
+  : warmService({ lease })
 
-export const renew = ({ lease }: { lease: string }) =>
-  mocked() ? Promise.resolve() : renewLease({ lease })
+export type ModelHold = { release({ discard }: { discard: boolean }): void }
 
-export const release = ({
-  lease,
-  discard,
+export function holdModel({
+  answered,
+  unanswered,
 }: {
-  lease: string
-  discard: boolean
-}) => mocked() ? Promise.resolve() : releaseLease({
-  lease,
-  discard,
-})
+  answered({ warm }: { warm: Warm }): void
+  unanswered(): void
+}): ModelHold {
+  const lease = crypto.randomUUID()
+  let held = true
+
+  const ask = async () => {
+    try {
+      const answer = await warm({ lease })
+
+      if (held) {
+        answered({ warm: answer })
+      }
+    } catch {
+      if (held) {
+        unanswered()
+      }
+    }
+  }
+
+  const asked = ask()
+  const renewer = setInterval(
+    ask,
+    LEASE_RENEWAL_MS,
+  )
+
+  return {
+    release({ discard }) {
+      held = false
+      clearInterval(renewer)
+
+      if (!mocked()) {
+        void asked.then(() => releaseLease({
+          lease,
+          discard,
+        })).catch(() => undefined)
+      }
+    },
+  }
+}
 
 export const voiceStatus = (): Promise<VoiceStatus> =>
   mocked() ? Promise.resolve(MOCK_STATUS) : readStatus()

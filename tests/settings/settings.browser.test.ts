@@ -1,4 +1,4 @@
-// Runs for: apps/server/cli/version-name.ts, apps/server/settings, apps/web/src/accounts, apps/web/src/agents, apps/web/src/memory, apps/web/src/poleis, apps/web/src/preferences, apps/web/src/settings, apps/web/src/tasks, apps/web/src/upgrade
+// Runs for: apps/web/src/app, apps/server/cli/version-name.ts, apps/server/settings, apps/web/src/accounts, apps/web/src/agents, apps/web/src/memory, apps/web/src/poleis, apps/web/src/preferences, apps/web/src/settings, apps/web/src/tasks, apps/web/src/upgrade
 // Holds: a search finds settings by section and by word, counts the matches and marks the word. The channels of the Mac app and of the source save apart from each other. The Settings shortcut opens Settings from the focused composer and closes it back to the chat with the typed draft, and the gear's tooltip names it. After Settings closes, the workspace keeps its cards, scroll position and unsaved new-task form, and every opening and closing is logged. Settings opened over a floating card can be used, and the card comes back with its unsent text.
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { readdirSync, readFileSync } from 'node:fs'
@@ -10,6 +10,7 @@ import { UI_METRICS_INTERVAL_MS } from '#web-app/ui-metrics.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
 import { nextFrames, openTitan } from '../setup/browser/page.ts'
+import { fakeTailscale } from '../setup/tailscale.ts'
 
 let othrys: Othrys
 
@@ -703,6 +704,63 @@ test(
 )
 
 test(
+  'Access shows that remote access is not set up, one press sets it up and shows the address, and taking the name away takes the address away',
+  async () => {
+    const name = 'studio.tail1234.ts.net'
+    const port = othrys.port()
+    editSettings({
+      change: ({ document }) => {
+        document.global.allowedHosts = []
+      },
+    })
+    fakeTailscale({
+      status: {
+        BackendState: 'Running',
+        Self: { DNSName: `${name}.` },
+      },
+      serve: {},
+      serveBg: {
+        answer: 'started',
+        then: {
+          TCP: { 443: { HTTPS: true } },
+          Web: { [`${name}:443`]: { Handlers: { '/': { Proxy: `http://127.0.0.1:${port}` } } } },
+        },
+      },
+    })
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port,
+      titanId: titan.id,
+    })
+    onTestFinished(() => page.close())
+    await page.goto(`http://127.0.0.1:${port}/settings/access/`)
+    const row = page.locator('.remote-access')
+    await row.getByText('Not set up').waitFor()
+    await row.getByRole(
+      'button',
+      { name: 'Set up' },
+    ).click()
+    await row.getByRole(
+      'link',
+      { name: `https://${name}/` },
+    ).waitFor()
+    expect(await row.getByRole(
+      'button',
+      { name: 'Set up' },
+    ).count()).toBe(0)
+
+    await page.getByRole(
+      'button',
+      {
+        name: `Remove ${name}`,
+        exact: true,
+      },
+    ).click()
+    await row.getByText('Not set up').waitFor()
+  },
+)
+
+test(
   'Settings Models edits accounts and levels in place, moves models by menu and by mouse, and sends old links to Models',
   async () => {
     const titan = await othrys.titan()
@@ -1392,7 +1450,14 @@ test(
     await page.getByRole(
       'button',
       {
-        name: 'Memory',
+        name: 'Settings',
+        exact: true,
+      },
+    ).click()
+    await sections.getByRole(
+      'button',
+      {
+        name: 'Poleis and projects',
         exact: true,
       },
     ).click()
@@ -1596,7 +1661,7 @@ const pageFlows = ({ titanId }: { titanId: string }) => readdirSync(logsDir())
   .map(line => line.action)
 
 test(
-  'the workspace is as the owner left it after Settings closes, also when Memory opened it, and each opening and closing is logged',
+  'the workspace is as the owner left it after Settings closes, and each opening and closing is logged',
   async () => {
     const titan = await othrys.titan()
 
@@ -1644,7 +1709,7 @@ test(
       expect(await workspace.locator('[data-task]').count()).toBe(12)
     }
 
-    await button({ name: 'Memory' }).click()
+    await button({ name: 'Settings' }).click()
     await button({ name: 'Close Settings' }).waitFor()
     await page.goBack()
     await expectWorkspaceKept()

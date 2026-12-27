@@ -20,7 +20,6 @@ import { doneDeadline } from '#tasks/retention-rules.ts'
 import { advanceQueues } from '#workers/advance-queue.ts'
 import { steeringToFollow } from '#messages/inbox-follow-up.ts'
 import { followUpReplies, repliesToFollow } from '#messages/reply-retry.ts'
-import { backfillChat } from '#chat/log-backfill.ts'
 import { catchUpChat } from '#chat/log-capture.ts'
 import { background } from './background.ts'
 import { log } from '#diagnostics/diagnostics.ts'
@@ -76,30 +75,13 @@ export function createServerTick({
   const active = () => !closed()
   const initialSpool = Promise.withResolvers<void>()
   background({
-    name: 'chat log backfill',
-    run: async () => {
-      await initialSpool.promise
-
-      if (closed()) {
-        return
-      }
-
-      await backfillChat({
-        titanId,
-        state,
-      })
-
-      if (closed()) {
-        return
-      }
-
-      await catchUpChat({
-        titanId,
-        closed,
-        initialSpool: initialSpool.promise,
-        state,
-      })
-    },
+    name: 'chat log catch-up',
+    run: () => catchUpChat({
+      titanId,
+      closed,
+      initialSpool: initialSpool.promise,
+      state,
+    }),
     context: { titanId },
   })
   const discoveredAt = new Map<string, number>()

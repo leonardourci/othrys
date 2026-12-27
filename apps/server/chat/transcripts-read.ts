@@ -29,7 +29,7 @@ import { effectiveView } from '#settings/store.ts'
 import { isManagedTask } from '#tasks/select.ts'
 import type { TurnActions } from './conversation.ts'
 import type { TurnTiming } from './chat-messages.ts'
-import { threadEntryOrder } from './thread-order.ts'
+import { sendOrder, threadEntryOrder } from './thread-order.ts'
 import { messageEntry, messageText, ownMessage, titanMessages, withoutQueuedCopies } from './chat-messages.ts'
 import { MESSAGE_WINDOW, messageIndex, windowMessages } from './message-index.ts'
 import { deliveredInputs, replyEchoes } from '#messages/task-messages.ts'
@@ -303,6 +303,7 @@ export const splitEntry = ({ entry }: { entry: ThreadEntry }): ThreadEntry[] => 
 interface EntryOptions {
   path?: string
   offset: number
+  end?: number
   tools?: boolean
   thinking?: boolean
   boundaries?: boolean
@@ -319,6 +320,7 @@ export function recordEntries({
       source: options.path ? {
         path: options.path,
         offset: options.offset,
+        nextLineStart: options.end,
       } : undefined,
     }),
     ...options,
@@ -663,6 +665,11 @@ function threadEvents({
       reply,
     ]))
 
+  const sentAs = ({ event }: { event: TitanEvent }) => ({
+    at: event.at,
+    sentSeq: event.type === 'card.replied' ? leftQueue.get(event.data.reply)?.sentSeq : undefined,
+  })
+
   return history.reverse().map((
     { event },
     index,
@@ -691,6 +698,13 @@ function threadEvents({
       },
     }
   })
+    .sort((
+      first,
+      second,
+    ) => sendOrder({
+      first: sentAs({ event: first }),
+      second: sentAs({ event: second }),
+    }))
 }
 
 export function threadAction({
@@ -902,6 +916,7 @@ function readNative({
             source: {
               path,
               offset,
+              nextLineStart: start + newline + 1,
               openFile: {
                 descriptor: fd,
                 stat,
@@ -1094,6 +1109,7 @@ export function transcriptRowsFrom({
           source: {
             path,
             offset: line.pos,
+            nextLineStart: line.end,
           },
         }),
         offset: line.pos,
@@ -1225,7 +1241,7 @@ function readThreadPage(
       before: logCursor,
     })
     const index = messageIndex({ state })
-    const messages: TitanMessage[] = []
+    const loggedMessages = new Set<string>()
     result.logged = true
 
     const current = new Map((state.titanMessages ?? []).map(message => [
@@ -1246,7 +1262,7 @@ function readThreadPage(
           return row
         }
 
-        messages.push(message)
+        loggedMessages.add(message.id)
 
         return {
           ...row,
@@ -1293,7 +1309,8 @@ function readThreadPage(
       result.entries.push(...thoughts)
     }
 
-    result.messages = messages
+    result.messages = index.oldestFirst.filter(message => loggedMessages.has(message.id))
+      .map(message => current.get(message.id) ?? message)
 
     if (logged.older !== undefined) {
       result.older = `nL${logged.older};r`
@@ -1519,26 +1536,28 @@ function readThreadPage(
     Infinity,
   ]
   const seenReplies = new Set<string>()
-  const replyBoundary = logged.find(event => event.seq === replySeq)
+  const replyBoundary = logged.findIndex(event => event.seq === replySeq)
 
   const beforeReply = ({
     event,
+    position,
     index,
   }: {
     event: TitanEvent
+    position: number
     index: number
   }) => {
-    if (!replyBoundary) {
+    if (replyBoundary < 0) {
       return event.seq < replySeq!
     }
 
-    const time = event.at.localeCompare(replyBoundary.at)
-
-    return time < 0 || time === 0 && (event.seq < replySeq!
-      || event.seq === replySeq && index < replyPart!)
+    return position < replyBoundary || position === replyBoundary && index < replyPart!
   }
 
-  for (const e of logged) {
+  for (const [
+    position,
+    e,
+  ] of logged.entries()) {
     if (e.seq === replySeq) {
       excludedAt.push(e.at)
     }
@@ -1585,6 +1604,7 @@ function readThreadPage(
     ) => {
       if (beforeReply({
         event: e,
+        position,
         index,
       })) {
         candidates.push({

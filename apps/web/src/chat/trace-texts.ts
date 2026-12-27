@@ -3,6 +3,8 @@ import type { Command } from '#web-connection/connection.ts'
 
 export type ReadTraceTexts = ({ ids }: { ids: string[] }) => Promise<Record<string, string>>
 
+const TEXTS_OF_OPEN_TRACES = new Map<string, Record<string, string>>()
+
 export const TraceTexts = createContext<ReadTraceTexts | undefined>(undefined)
 
 export function useTraceReader({
@@ -39,20 +41,28 @@ export function useTraceTexts({
   error?: string
 } {
   const read = useContext(TraceTexts)
+  const key = ids === undefined ? undefined : JSON.stringify(ids)
   const [
     loaded,
     setLoaded,
   ] = useState<{
-    key: string
-    read: ReadTraceTexts
+    key?: string
+    read?: ReadTraceTexts
     texts?: Record<string, string>
     error?: string
-  }>()
-  const key = ids === undefined ? undefined : JSON.stringify(ids)
-  const result = loaded?.key === key && loaded?.read === read ? loaded : undefined
+  }>(() => ({
+    key,
+    read,
+    texts: key === undefined ? undefined : TEXTS_OF_OPEN_TRACES.get(key),
+  }))
+  const result = loaded.key === key && loaded.read === read ? loaded : undefined
 
   useEffect(
     () => {
+      if (!open && key !== undefined) {
+        TEXTS_OF_OPEN_TRACES.delete(key)
+      }
+
       if (!open || key === undefined || !read || result?.texts) {
         return
       }
@@ -64,6 +74,10 @@ export function useTraceTexts({
           const texts = await read({ ids: JSON.parse(key) as string[] })
 
           if (current) {
+            TEXTS_OF_OPEN_TRACES.set(
+              key,
+              texts,
+            )
             setLoaded({
               key,
               read,

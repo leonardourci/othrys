@@ -308,7 +308,6 @@ export function optimisticState({
           at: when,
         }
         const repeat = reminderRepeat({
-          card,
           when,
           every: option({ flag: '--every' }),
           until: option({ flag: '--until' }),

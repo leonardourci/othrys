@@ -76,7 +76,7 @@ export function Panel({
   shown: boolean
   news: ReactNode
   page: string
-  navigate({ page }: { page: string }): void
+  navigate({ page }: { page: 'titan' | 'settings' }): void
   oracle: ReactNode
   phone: boolean
   hidden: boolean
@@ -150,9 +150,6 @@ export function Panel({
       {news}
       <UsageButton />
       {oracle}
-      {!(compact && phone) && (
-        <IconButton label="Memory" onClick={() => navigate({ page: 'memory' })} icon="inscribe" />
-      )}
       <IconButton
         label={settingsLabel}
         title={`${settingsLabel} ${SETTINGS_SHORTCUT_LABEL}`}

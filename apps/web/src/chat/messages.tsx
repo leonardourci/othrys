@@ -20,7 +20,6 @@ import {
   type ComponentProps,type RefObject,type ReactNode,
   type KeyboardEvent as KeyEvent,
 } from 'react'
-import { useTouch } from '#web-shared/screen.ts'
 import { clock } from '#web-shared/time.ts'
 import { ChatTokensContext } from './chat-token-text.tsx'
 import { commentReplySummary,copiedText,orderedComments,type ChatComment,type SentPart } from './chat.ts'
@@ -31,10 +30,7 @@ import { copyMessageChips } from './clipboard.ts'
 import { CommentAnnotations } from './comment-annotations.tsx'
 import { TouchSelectionLayer } from './touch-selection-layer.tsx'
 import { clearSelections, setOwnRange, useOwnSelectionEnabled } from './touch-selection.ts'
-import { CommentDock } from './comment-dock.tsx'
-import { CommentPill } from './comment-pill.tsx'
-import { useVoiceInput } from '#web-voice/voice-input.ts'
-import { useVoiceShortcut } from '#web-voice/voice-shortcut.ts'
+import { SelectionToolbar } from './selection-toolbar.tsx'
 import { useCommentDrafts } from './comment-drafts.ts'
 import { focusChatComposer } from './composer-shortcut.ts'
 import { HIGHLIGHT_SUPPORTED,clearHighlights,commentRanges,paintCommentRanges } from './comment-highlight.ts'
@@ -222,7 +218,7 @@ const MessageRow = memo(function MessageRow({
   hasTaskReferences: boolean
   catalog?: Catalog | null
   labelColors?: SavedLabelColor[]
-  assistantLabel?: string
+  assistantLabel: string
   lookup: OthrysLookup
   toolDetails: boolean
   thinkingDetails: boolean
@@ -264,6 +260,7 @@ const MessageRow = memo(function MessageRow({
     <>
       {fold?.notes.length ? (
         <TurnActionsFold
+          agent={assistantLabel}
           fold={{
             tasks: [],
             notes: fold.notes,
@@ -388,6 +385,7 @@ const MessageRow = memo(function MessageRow({
       )}
       {trailing?.length ? (
         <TurnActionsFold
+          agent={assistantLabel}
           fold={{
             tasks: [],
             notes: trailing,
@@ -399,6 +397,7 @@ const MessageRow = memo(function MessageRow({
       ) : null}
       {fold?.tasks.length ? (
         <TurnActionsFold
+          agent={assistantLabel}
           fold={{
             tasks: fold.tasks,
             notes: [],
@@ -452,7 +451,7 @@ export function Messages({
   taskReferences?: Record<string, TaskReferenceData>
   toolDetails?: boolean
   thinkingDetails?: boolean
-  assistantLabel?: string
+  assistantLabel: string
   entries: ChatEntry[]
   lookup: OthrysLookup
   comments: ChatComment[]
@@ -543,35 +542,6 @@ export function Messages({
     notify,
     clearSelection: () => setSelection(null),
   })
-
-  const dictated = useRef<CommentPassage | null>(null)
-  const livePassage = () => selectedPassage({ messages: root.current })
-  const selectionVoice = useVoiceInput<CommentPassage | null>({
-    notify,
-    save: () => {
-      const passage = livePassage() ?? selection
-      dictated.current = passage
-
-      return passage
-    },
-    deliver: ({
-      text,
-      saved,
-    }) => {
-      if (saved) {
-        addComment({
-          quote: saved,
-          text,
-        })
-      }
-    },
-  })
-  useVoiceShortcut({
-    voice: selectionVoice,
-    scope: root,
-    hasPassage: () => Boolean(livePassage()),
-  })
-  const toolbarPassage = selection ?? (selectionVoice.phase === 'idle' ? null : dictated.current)
 
   const removeAndKeepFocus = ({ id }: { id: string }) => {
     remove({ id })
@@ -776,7 +746,6 @@ export function Messages({
   }
 
   const pill = useRef<HTMLDivElement>(null)
-  const touch = useTouch()
   const ownSelection = useOwnSelectionEnabled()
   const [highlight] = useState(() => `othrys-comments-${++highlights}`)
   useLayoutEffect(
@@ -858,8 +827,7 @@ export function Messages({
     }
   }
 
-  const copySelected = ownSelection && toolbarPassage ? {
-    passage: toolbarPassage.quote,
+  const copySelected = ownSelection ? {
     afterCopied: () => {
       clearSelections()
       setSelection(null)
@@ -995,15 +963,17 @@ export function Messages({
           )
         })}
         <CommentAnnotations host={root} comments={ordered} highlight={highlight} />
-        {toolbarPassage && !touch && (
-          <CommentPill
-            ref={pill}
-            comment={commentSelected}
-            quote={quoteSelected}
-            copy={copySelected}
-            voice={selectionVoice}
-          />
-        )}
+        <SelectionToolbar
+          root={root}
+          pill={pill}
+          viewport={chatViewport}
+          selection={selection}
+          comment={commentSelected}
+          quote={quoteSelected}
+          copy={copySelected}
+          addComment={addComment}
+          notify={notify}
+        />
         {ownSelection && (
           <TouchSelectionLayer
             host={root}
@@ -1011,16 +981,6 @@ export function Messages({
             within="[data-message-block]"
             skip={`${MESSAGE_CONTROLS}, button`}
             keep={SELECTION_ACTIONS_SELECTOR}
-          />
-        )}
-        {toolbarPassage && touch && chatViewport && (
-          <CommentDock
-            host={chatViewport}
-            passage={toolbarPassage.quote}
-            comment={commentSelected}
-            quote={quoteSelected}
-            copy={copySelected}
-            voice={selectionVoice}
           />
         )}
       </div>

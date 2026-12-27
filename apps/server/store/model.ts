@@ -85,11 +85,16 @@ export type TitanChange = EventBase & (
   }
   | {
     type: 'task.worker-line'
-    data: Omit<import('#tasks/model.ts').WorkerLine, 'at'> & { checkCopy?: boolean }
+    data: Omit<import('#tasks/model.ts').WorkerLine, 'at'> & {
+      checkCopy?: boolean
+      refusedLink?: boolean
+    }
   }
   | {
     type: 'task.worker-log'
-    data: Pick<import('#tasks/model.ts').WorkerLine, 'identity' | 'off' | 'gen' | 'tail'>
+    data: Pick<import('#tasks/model.ts').WorkerLine, 'identity' | 'off' | 'gen' | 'tail'> & {
+      lastLineAgain?: Pick<import('#tasks/model.ts').WorkerLine, 'code' | 'text'>
+    }
   }
   | {
     type: 'task.worker-alarm'

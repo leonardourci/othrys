@@ -51,9 +51,24 @@ const devToken: Plugin = {
   ],
 }
 
+const noNodeCode: Plugin = {
+  name: 'othrys-no-node-code',
+  enforce: 'pre',
+  // eslint-disable-next-line othrys/object-params -- Vite owns these positional arguments.
+  resolveId(
+    id,
+    importer,
+  ) {
+    if (id.startsWith('node:')) {
+      this.error(`${importer} brings ${id} into the page. Move what the page needs into a file without it.`)
+    }
+  },
+}
+
 export default defineConfig({
   root: import.meta.dirname,
   plugins: [
+    noNodeCode,
     react(),
     tailwindcss(),
     devToken,

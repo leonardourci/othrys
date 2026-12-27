@@ -1,9 +1,10 @@
 import type { TitanEvent } from '#store/model.ts'
 import type { TitanMessage } from '#titan/model.ts'
 import type { ThreadEntry, ThreadPage } from './transcripts-read.ts'
-import { titanMessages, leadingTask, ownMessage, withoutQuietLine, type TurnTiming } from './chat-messages.ts'
+import { titanMessages, ownMessage, withoutQuietLine } from './chat-messages.ts'
+import { foldTurns, type Turn } from './turn-folds.ts'
 import { relevantUpdate, type TaskUpdate } from '#tasks/updates.ts'
-import { threadEntryOrder } from './thread-order.ts'
+import { sendOrder, threadEntryOrder } from './thread-order.ts'
 
 interface TaskActions {
   task: string
@@ -25,9 +26,12 @@ function ownerMessagesInSendOrder({
   entries: ThreadEntry[]
 }) {
   const inSendOrder = messages.toSorted((
-    a,
-    b,
-  ) => a.at.localeCompare(b.at))
+    first,
+    second,
+  ) => sendOrder({
+    first,
+    second,
+  }))
   const sent = new Map(inSendOrder.map((
     message,
     index,
@@ -215,10 +219,7 @@ export function titanConversation({
     first,
     second,
   }))
-  const turns: {
-    input?: ThreadEntry
-    entries: ThreadEntry[]
-  }[] = [{ entries: [] }]
+  const turns: Turn[] = [{ entries: [] }]
 
   const heldEntries: ThreadEntry[] = []
 
@@ -247,116 +248,42 @@ export function titanConversation({
     a,
     b,
   ) => a.seq - b.seq)
-  const entries: ThreadEntry[] = []
-  const folds = new Map<string, TurnActions>()
-
-  const foldBefore = ({
-    entry,
-    progress,
-  }: {
-    entry: ThreadEntry
-    progress: ThreadEntry[]
-  }) => {
-    if (progress.length) {
-      folds.set(
-        entry.id,
-        {
-          tasks: [],
-          notes: progress,
-        },
-      )
-    }
-  }
-
-  // Progress after a turn's last shown entry: the running turn's calls so far, or a turn that ended without a reply.
-  const trailing = new Map<string, ThreadEntry[]>()
-  const timings = new Map<string, TurnTiming>()
+  const {
+    entries,
+    steps,
+    trailing,
+    timings,
+    lastReplies,
+  } = foldTurns({
+    turns,
+    running: working ? turns.at(-1) : undefined,
+    tools,
+    thinking,
+    shownAt,
+  })
+  const folds = new Map<string, TurnActions>([...steps].map(([
+    id,
+    notes,
+  ]) => [
+    id,
+    {
+      tasks: [],
+      notes,
+    },
+  ]))
 
   for (const [
     index,
     turn,
   ] of turns.entries()) {
     const ownerStarted = turn.input !== undefined && !turn.input.hidden
-    const current = index === turns.length - 1 && working
-    const texts = turn.entries.filter(entry => entry.kind === 'message'
-      && entry.role.startsWith('assistant') && !entry.hidden)
-    const replies = texts.filter(entry => entry.text.trim() !== '')
-    const last = replies.at(-1)
-    const completed = replies.filter(entry => entry.final === true)
-    const visible = new Set(completed)
-
-    if (last) {
-      visible.add(last)
-    }
-
-    if (ownerStarted) {
-      entries.push(turn.input!)
-    }
-
-    let progress: ThreadEntry[] = []
-
-    for (const entry of turn.entries) {
-      if (entry.role === 'Othrys') {
-        foldBefore({
-          entry,
-          progress,
-        })
-        entries.push({
-          ...entry,
-          hidden: false,
-        })
-        progress = []
-        continue
-      }
-
-      const trace = tools && entry.kind === 'tool' || thinking && entry.kind === 'thinking'
-
-      if (entry.hidden || !trace && !replies.includes(entry)) {
-        continue
-      }
-
-      if (!visible.has(entry)) {
-        progress.push(entry)
-        continue
-      }
-
-      foldBefore({
-        entry,
-        progress,
-      })
-      progress = []
-      entries.push(entry)
-    }
-
-    const anchor = entries.at(-1)
-
-    if (progress.length && anchor) {
-      trailing.set(
-        anchor.id,
-        [
-          ...trailing.get(anchor.id) ?? [],
-          ...progress,
-        ],
-      )
-    }
-
-    const start = turn.input && shownAt({ entry: turn.input })
-
-    if (ownerStarted && !current && start && last?.at) {
-      timings.set(
-        last.id,
-        {
-          start,
-          end: last.at,
-          task: leadingTask({ entry: last }),
-        },
-      )
-    }
 
     if (!ownerStarted) {
       continue
     }
 
+    const last = lastReplies.get(turn)
+    const start = shownAt({ entry: turn.input! })
     const next = turns[index + 1]?.input
     const nextAt = next && shownAt({ entry: next })
     const tasks = new Map<string, TaskUpdate[]>()

@@ -6,12 +6,32 @@ import { Button, NativeInput } from '#web-shared/ui/controls.tsx'
 import '#web-index.css'
 
 import { connectionRequest } from './connection.ts'
+import { connectionFailure } from './failure.ts'
 import { Disclosure } from '#web-shared/ui/disclosure-control.tsx'
 
 const parameters = new URLSearchParams(location.search)
 const savedServer = parameters.get('server')
 const offline = parameters.has('offline')
 const local = parameters.has('local')
+const explanation = offline && !local ? connectionFailure({
+  problem: parameters.get('problem'),
+  server: savedServer,
+  online: navigator.onLine,
+}) : undefined
+
+function introduction() {
+  if (local) {
+    return 'Try again to start or reconnect to Othrys on this computer.'
+  }
+
+  if (explanation) {
+    return explanation
+  }
+
+  return offline
+    ? 'Can\'t reach Othrys. Open Settings › Access in Othrys on your computer, or ask any Titan: "Why can\'t my app reach Othrys?"'
+    : 'Don\'t have it? Open Settings › Access in Othrys on your computer, or ask any Titan: "What\'s my Othrys link?"'
+}
 
 function Connection() {
   const [
@@ -48,11 +68,9 @@ function Connection() {
         <img className="size-16" src="./icon-192.png" alt="" />
         <h1 className="text-workspace">{local ? 'Othrys is offline' : 'Connect to your Othrys'}</h1>
         <p className="text-ui text-muted">
-          {local ? 'Try again to start or reconnect to Othrys on this computer.' : offline
-            ? 'Can\'t reach Othrys. Ask any Titan: "Why can\'t my app reach Othrys?" Your Titan checks Tailscale (/othrys-set-up-remote-access) and sends you a working link.'
-            : 'Don\'t have it? Ask any Titan: "What\'s my Othrys link?" Your Titan sets up Tailscale (/othrys-set-up-remote-access) and sends you the link.'}
+          {introduction()}
         </p>
-        {!local && (
+        {!local && !explanation && (
           <Disclosure title="More details" className="text-ui text-muted">
             <p>{offline
               ? 'Check that Tailscale is connected on this device, that the address is the Othrys computer\'s MagicDNS name, and that tailscale serve is running there.'

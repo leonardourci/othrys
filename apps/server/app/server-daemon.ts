@@ -1,8 +1,7 @@
 import { listenWhileStarting } from '#connection/startup/http.ts'
 import { pageDocument } from '#accounts/page-dispatch.ts'
-import { forgetReadings, onAccountsChanged, pageAccounts, USAGE_MS } from '#accounts/usage.service.ts'
+import { forgetReadings, onAccountsChanged, pageAccounts } from '#accounts/usage.service.ts'
 import { checkAccountsAtWork, tellAccountsRunningOut } from '#accounts/running-out.ts'
-import type { VoiceProgramOptions } from '#voice/program.ts'
 import { runningVoice } from '#voice/cli.ts'
 import { checkHeat, hotMachines, onHeatChange, readChartsAhead, tellRunsOfBefore, updateProgram } from '#machines/machines.service.ts'
 import { isInstallPath, serveInstall } from '#machines/serve-install.ts'
@@ -14,7 +13,8 @@ import { ensureHomeFormat } from '#store/home-format.ts'
 import { ensureDocumentsFolder } from '#documents/folder.ts'
 import { clearOldPages } from '#documents/kept-pages.ts'
 import { othrysHome } from '#store/paths.ts'
-import { migrateOldLayout } from '#store/layout-migration.ts'
+import { upgradeOldFormat } from '#store/format-backup.ts'
+import { titanNotice } from '#titan/settings-notice.ts'
 import { serveAndroidUpdate } from '#upgrade/android.ts'
 import { fillRanDays } from '#tasks/times.ts'
 import { jsonCopyReusing } from '#store/json-copy.ts'
@@ -76,6 +76,7 @@ const COMMAND_RESTORE_TIMEOUT_MS = 60_000
 const SOCKET_DEFLATE_MIN_BYTES = 1024
 const MESSAGE_TOO_BIG = 1009
 const HEAT_CHECK_MS = 30_000
+const ACCOUNT_CHECK_MS = 60_000
 const CALM_AFTER_START_MS = 60_000
 
 // A page's open cards as page command arguments, from its subscribe message or its socket URL.
@@ -110,6 +111,33 @@ function builtChangelog({ folder }: { folder: string }) {
   }
 }
 
+async function sayNoBackup({ error }: { error: Error }): Promise<void> {
+  log({
+    level: 'warn',
+    operation: 'home.backup',
+    error,
+  })
+
+  for (const titanId of titanIds()) {
+    try {
+      await titanNotice({
+        titanId,
+        id: 'home-backup-failed',
+        at: new Date().toISOString(),
+        text: `Othrys could not save a copy of its data before this version changed the home to format 2: ${error.message}\n\nThe start went on and nothing was deleted, but there is no complete way back to the version before. If you may want one, restore a backup of your own.`,
+        multiline: true,
+      })
+    } catch (noticeError) {
+      log({
+        level: 'warn',
+        operation: 'home.backup-notice',
+        titanId,
+        error: noticeError,
+      })
+    }
+  }
+}
+
 export async function startServer({
   titanId = 'default',
   port = 0,
@@ -131,7 +159,6 @@ export async function startServer({
   }
   probeTimeout?: number
   taskFilesRecheckMs?: number
-  voice?: VoiceProgramOptions
   build?: string
 } & TitanMountOptions): Promise<RunningServer> {
   const starting = performance.now()
@@ -154,7 +181,10 @@ export async function startServer({
   let logs: ReturnType<typeof startServerLogs> | undefined
 
   try {
-    migrateOldLayout({ home: othrysHome() })
+    const {
+      backupError,
+      skipped: notCopied,
+    } = upgradeOldFormat({ home: othrysHome() })
     ensureHomeFormat({ initialize: true })
     ensureDocumentsFolder()
 
@@ -235,6 +265,18 @@ export async function startServer({
     }
 
     const finished = await finishSettingsMove()
+
+    for (const name of notCopied) {
+      log({
+        level: 'warn',
+        operation: 'home.backup-skipped',
+        name,
+      })
+    }
+
+    if (backupError) {
+      await sayNoBackup({ error: backupError })
+    }
 
     for (const name of [
       renamed,
@@ -406,7 +448,7 @@ export async function startServer({
     })
   }
 
-  const voice = createVoiceService(options.voice)
+  const voice = createVoiceService()
   runningVoice.service = voice
   const releaseRestarts = holdRestarts({ busy: voice.dictations.active })
   let runnerHub: RunnerHub | undefined
@@ -1581,7 +1623,7 @@ export async function startServer({
       name: 'accounts at work',
       run: checkAccountsAtWork,
     }),
-    options.accountCheckMs ?? USAGE_MS,
+    options.accountCheckMs ?? ACCOUNT_CHECK_MS,
   ).unref()
   const retry = setInterval(
     () => {

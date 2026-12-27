@@ -1,6 +1,6 @@
 # App shells
 
-The Mac and Linux apps include Othrys and run it in the background. The Android app connects to an Othrys computer over your network or Tailscale.
+The Mac and Linux apps include Othrys and run it in the background. They carry no agent program: Othrys starts the Claude Code or Codex installed on the computer. The Android app connects to an Othrys computer over your network or Tailscale.
 
 ## Mac
 
@@ -16,7 +16,7 @@ The server loads native state and mounts the named and default Titans before pub
 
 On a fresh installation, the app installs a per-home launchd service pointing at its bundled server and Electron’s Node runtime, then opens Othrys directly. No server address or separate Node installation is needed; installed reporting hooks use the bundled runtime too. It also installs `~/.local/bin/othrys`; add `~/.local/bin` to your terminal’s PATH. Keep the installed app in place while its service is installed. Use `othrys setup --remove` to uninstall the background service.
 
-The setup screen uses `othrys setup check` to show missing tools and logins. Install Git, GitHub CLI and either Claude Code or Codex, then sign in as directed and choose Check again. Open it again with Othrys → Set up Othrys. Tailscale is optional; ask Titan to run `/othrys-set-up-remote-access` for phone or remote access.
+The setup screen uses `othrys setup check` to show missing tools and logins. Install Git, GitHub CLI and either Claude Code or Codex, then sign in as directed and choose Check again. Open it again with Othrys → Set up Othrys. Tailscale is optional; Settings › Access sets it up for phone or remote access.
 
 Closing the window or quitting the app leaves Othrys running by default. Settings → About → Stop Othrys when quitting the app stops the service on Quit. Opening the app starts it again. This setting applies only to the unchanged service installed by the app. See [Mac distribution and updates](#mac-distribution-and-updates) for app updates and source refresh.
 
@@ -34,6 +34,25 @@ Closing the window quits the Linux app and leaves the service running. The share
 
 For isolated testing, use a disposable Linux user or machine and set `OTHRYS_HOME` to a temporary folder and `OTHRYS_DESKTOP_PORT` to an unused port. The user service uses that Linux user's systemd configuration; never point a Linux trial at a shared Mac home.
 
+### Ubuntu 23.10 and later
+
+For 0.6.0 on Ubuntu 23.10 and later, use the server archive and open Othrys in a browser. The AppImage needs an AppArmor exception on these systems, and its installed runtime has not passed the full sandbox verification. A desktop `.deb` that installs the required profile is follow-up work.
+
+With the Node and pnpm requirements from [Get started](../README.md#get-started), install the matching source and GitHub-built server archive:
+
+```sh
+git clone --branch v0.6.0 https://github.com/leonardourci/othrys.git
+cd othrys
+pnpm install --frozen-lockfile --ignore-scripts
+curl --fail --location --output othrys-server-v0.6.0.tar.gz \
+  https://github.com/leonardourci/othrys/releases/download/v0.6.0/othrys-server-v0.6.0.tar.gz
+tar -xzf othrys-server-v0.6.0.tar.gz
+pnpm add -g "$PWD"
+othrys serve
+```
+
+Open the printed URL and keep the server running. This uses the published server build in place of `pnpm run build`; no AppArmor changes are needed. If pnpm needs its global bin directory set up, follow the command in Get started.
+
 ## Desktop window
 
 The Mac and Linux apps have no native title bar: Othrys’s top bar is the top of the window. Drag its empty space to move the window and double-click it to zoom. The Mac window buttons sit at the left of the bar, and Linux’s at the right. An app attached to an Othrys older than this window style draws its buttons over the page, so upgrade that installation.
@@ -46,6 +65,8 @@ Install JDK 21 and Android SDK 36 with its build tools. Set `JAVA_HOME` and `AND
 
 Releases include `Othrys-<version>-android.apk`, built and certificate-verified on the Mac holding the original signing key after CI publishes the release. Open the downloaded APK and allow installs from the browser when Android asks. Keep the existing app installed when updating.
 
+When the app cannot open Othrys, its connection page says what is wrong: this device has no connection, it does not know the computer's name because Tailscale is off here, the computer does not answer, Othrys is not running there, Othrys does not allow the name, or the certificate is not valid. For anything else it points to Settings › Access.
+
 The UI loads from the connected server, so server upgrades deliver UI changes directly. Native shell changes need an APK. The build derives `versionCode` from the release line: major × 100000000 + minor × 1000000 + patch × 10000 + the first-parent merges since the last release tag, read from git (9999 for a stable release), where patch is the next patch for a canary. The `versionName` is the canary's dated label or the release version. Minor and patch must stay below 100 and the merge count below 9999; builds fail outside that allocation. Rebuilding the same commit keeps its code; each newer canary or release increases it. A Mac app built from a canary keeps the next patch as its version, so it never looks newer than that release, and carries the merge minute in UTC as its build number (YYMMDDHHMM).
 
 On the computer that builds Android, enable `global.androidRefreshOnUpgrade` in `settings.json`. It defaults to false and is independent of the Mac-only `global.desktopUpdates`. Source upgrades then build the signed APK and retain it under `<OTHRYS_HOME>/android-update/`, publishing `latest.json` only after the APK is complete. The build environment needs JDK 21, the SDK and the same signing key on every upgrade. Run `pnpm shell:refresh-android` to publish one without upgrading the server. The app checks its connected server when it opens and offers Update for a higher versionCode. The offer and installation guidance appear as Othrys dialogs, and download status and failures as Othrys notices that leave the interface usable. The app verifies the downloaded checksum and opens Android's package installer. Android may first ask to allow installs from Othrys; return to the app after granting it. Confirm Update in the installer. The server address, login and app data stay in place. Outside a managed device or store, Othrys cannot install silently.
@@ -54,7 +75,7 @@ To move from an APK that predates in-app updates, install the new APK over the e
 
 On Android 8 and later, the adaptive icon places a gold mark inside the 66dp safe circle on an opaque black background. On Android 13 and later, launchers that support themed icons can tint the same silhouette using the system palette. Earlier Android versions without adaptive icons use the original PNG.
 
-The composer mic asks for Android microphone permission on first use. Allow it to record; if access is blocked, enable Microphone in Android Settings → Apps → Othrys → Permissions. Native audio capture requires the APK with the microphone permissions, in addition to the server’s voice program and speech model.
+The composer mic asks for Android microphone permission on first use. Allow it to record; if access is blocked, enable Microphone in Android Settings → Apps → Othrys → Permissions. Native audio capture requires the APK with the microphone permissions, in addition to the server’s speech model.
 
 On the saved server, long-press a message box and choose Paste to attach an image from Android’s clipboard. Android 7.1 and later also accept images directly from the keyboard, including Gboard clipboard images. Each paste can contain up to 3.75 MiB of image data. WebView handles text paste. Remote pages have no Capacitor bridge.
 

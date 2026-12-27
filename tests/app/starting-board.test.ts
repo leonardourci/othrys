@@ -41,6 +41,23 @@ vi.mock(
   },
 )
 
+const CLOCK_JUMP_PAST_LOADER_SLICE_MS = 10
+const now = performance.now.bind(performance)
+let ahead = 0
+
+beforeAll(() => {
+  vi.spyOn(
+    performance,
+    'now',
+  ).mockImplementation(() => {
+    if (gate.armed) {
+      ahead += CLOCK_JUMP_PAST_LOADER_SLICE_MS
+    }
+
+    return now() + ahead
+  })
+})
+
 let app: Awaited<ReturnType<typeof startOthrys>>
 beforeAll(async () => {
   app = await startOthrys()

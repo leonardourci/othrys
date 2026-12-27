@@ -6,10 +6,12 @@ import { join } from 'node:path'
 import { loadTitan } from '#store/store.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { createThreadReceiver } from '#chat/thread-receive.ts'
+import { joinMessageParts } from '#chat/message-parts.ts'
 import { joinLatest, mergeThreadPages } from '#chat/thread-history.ts'
 import { createTitanThreadView } from '#chat/thread-view.ts'
 import { readThread, recordEntries, threadPath, type ThreadPage } from '#chat/transcripts-read.ts'
 import { liveReplies } from '#agents/streaming.ts'
+import { readTranscript } from '#agents/transcript-read.ts'
 import { compactionRuns, noticesInTimeline } from '../../apps/web/src/chat/chat.ts'
 import { loadEarlierMessages } from '../../apps/web/src/chat/conversation-history.ts'
 import { openPage, startOthrys, until, type Titan, type Othrys } from '../setup/othrys.ts'
@@ -479,6 +481,7 @@ test(
       const firstNotes = first.thread.entries.flatMap(entry => noteName({ text: entry.text }) ?? [])
       expect(Buffer.byteLength(JSON.stringify(first.thread))).toBeLessThan(512 * 1024)
       expect(firstNotes.at(-1)).toBe(`note ${TURN_NOTES}`)
+      expect(noteName(joinMessageParts({ entries: first.thread.entries }).at(-1)!)).toBe(`note ${TURN_NOTES}`)
       expect(firstNotes).not.toContain('note 1')
       expect(noteName({ text: first.thread.entries[0]!.text })).toBe(firstNotes[0])
       let older = first.thread.older
@@ -1469,6 +1472,128 @@ test(
 )
 
 test(
+  'Claude blocks keep their number across a side chain and an attachment and start again after a tool result, read in one go or after a jump',
+  () => {
+    const said = ({
+      id,
+      texts,
+      isSidechain,
+    }: {
+      id: string
+      texts: string[]
+      isSidechain?: boolean
+    }) => ({
+      type: 'assistant',
+      isSidechain,
+      message: {
+        id,
+        content: texts.map(text => ({
+          type: 'text',
+          text,
+        })),
+      },
+    })
+    const records = [
+      said({
+        id: 'first',
+        texts: [
+          'first 0',
+          'first 1',
+        ],
+      }),
+      {
+        type: 'attachment',
+        attachment: {},
+      },
+      said({
+        id: 'side',
+        texts: ['side'],
+        isSidechain: true,
+      }),
+      said({
+        id: 'first',
+        texts: ['first 2'],
+      }),
+      said({
+        id: 'second',
+        texts: ['second 0'],
+      }),
+      said({
+        id: 'second',
+        texts: ['second 1'],
+      }),
+      {
+        type: 'user',
+        message: { content: [] },
+      },
+      said({
+        id: 'second',
+        texts: ['second again 0'],
+      }),
+    ]
+
+    const numbered = ({
+      name,
+      skip,
+    }: {
+      name: string
+      skip?: number[]
+    }) => {
+      const path = join(
+        process.env.TMPDIR!,
+        name,
+      )
+      writeFileSync(
+        path,
+        records.map(record => JSON.stringify(record) + '\n').join(''),
+      )
+      const read = readTranscript({
+        cursor: {
+          source: path,
+          identity: '',
+          pos: 0,
+        },
+      })!
+
+      return read.lines.filter((
+        _,
+        index,
+      ) => !skip?.includes(index)).flatMap(line => recordEntries({
+        path,
+        record: line.record,
+        offset: line.pos,
+        end: line.end,
+      }))
+        .map(entry => `${entry.text} = ${entry.block}`)
+    }
+
+    expect(numbered({ name: 'blocks-in-one-go.jsonl' })).toEqual([
+      'first 0 = 0',
+      'first 1 = 1',
+      'side = 0',
+      'first 2 = 2',
+      'second 0 = 0',
+      'second 1 = 1',
+      'second again 0 = 0',
+    ])
+    expect(numbered({
+      name: 'blocks-after-a-jump.jsonl',
+      skip: [
+        1,
+        2,
+        3,
+        4,
+      ],
+    })).toEqual([
+      'first 0 = 0',
+      'first 1 = 1',
+      'second 1 = 1',
+      'second again 0 = 0',
+    ])
+  },
+)
+
+test(
   'a Titan chat with more saved messages than a page is first built from still pages through every one of them, once and in order',
   async () => {
     const titan = await othrys.titan()
@@ -1528,5 +1653,50 @@ test(
       page.close()
       turn.release()
     }
+  },
+)
+
+test(
+  'messages stored at one moment without their place in the queue keep the order they were written in, also when they stand on two pages',
+  () => {
+    const pageWith = ({ id }: { id: string }): ThreadPage => ({
+      card: TITAN_CARD,
+      entries: [],
+      route: true,
+      watching: 'unknown',
+      messages: [
+        {
+          id,
+          action: 'send',
+          text: id,
+          at: '2026-12-26T10:00:00.000Z',
+          actor: 'web',
+          titan: 'default',
+        },
+      ],
+    })
+    const older = pageWith({ id: 'written-first' })
+    const newer = pageWith({ id: 'a-written-second' })
+    const order = ({ page }: { page: ThreadPage }) => page.messages?.map(message => message.id)
+
+    expect(order({
+      page: mergeThreadPages({
+        before: newer,
+        latest: older,
+        olderPage: true,
+      }),
+    })).toEqual([
+      'written-first',
+      'a-written-second',
+    ])
+    expect(order({
+      page: mergeThreadPages({
+        before: older,
+        latest: newer,
+      }),
+    })).toEqual([
+      'written-first',
+      'a-written-second',
+    ])
   },
 )

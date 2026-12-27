@@ -1,4 +1,3 @@
-import { inform } from '#cli/command-notices.ts'
 import { TitanError } from '#store/errors.ts'
 
 // RegExp captures are strings, though both parsers only accept these unit keys.
@@ -86,11 +85,6 @@ export function reminderTime({
   }
 
   if (time <= Date.parse(now)) {
-    inform({
-      reason: 'Reminder time has passed; the reminder is due now',
-      clear: 'Review the task reminder in the UI.',
-    })
-
     return now
   }
 

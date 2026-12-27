@@ -2,6 +2,7 @@ import type { TitanState } from '#store/model.ts'
 import type { Meta } from '#cli/command-meta.ts'
 import { TitanError } from '#store/errors.ts'
 import { OUTCOME_STATES, type Outcome } from './model.ts'
+import { findCard } from '#tasks/push-rules.ts'
 import { parseLink, decideLink } from './links.ts'
 import { decideOutcome } from './outcome.ts'
 
@@ -60,6 +61,10 @@ export function planDeliveryChange({
         state: operation.state,
         checkedAt: operation.state ? meta.at : undefined,
       },
+      task: findCard({
+        state,
+        ref: operation.task,
+      }).id,
     })
 
     return decideLink({

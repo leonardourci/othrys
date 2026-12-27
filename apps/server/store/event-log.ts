@@ -4,7 +4,7 @@ import { log } from '#diagnostics/diagnostics.ts'
 import { oneDecimal } from '#diagnostics/log-line.ts'
 import { EventIndex, matches, selectSortedEvents, type EventSelection, type IndexedEvent } from './event-index.ts'
 import { nativeHome, openedNativeHome } from './native-home.ts'
-import { finishLoading, finishLoadingAsync, LOADING_YIELD_MS } from './loading.ts'
+import { finishLoading, finishLoadingAsync } from './loading.ts'
 import { nativeEvent, nativeId, type NativeFact } from './native-state.ts'
 import { durableEvent } from './event-policy.ts'
 import type { TitanEvent } from './model.ts'
@@ -41,6 +41,11 @@ const PRECEDENCE = {
 
 const homes = new WeakMap<ReturnType<typeof nativeHome>, IndexedHome>()
 
+const withoutReplayChange = ({ entry }: { entry: LogEntry }): LogEntry => ({
+  ...entry,
+  change: undefined,
+})
+
 function* cachedLogEntries({
   logs,
   path,
@@ -74,7 +79,7 @@ function* cachedLogEntries({
       after: cached.position,
       through,
       readOnly: true,
-      accept: ({ entry }) => appended.push(entry),
+      accept: ({ entry }) => appended.push(withoutReplayChange({ entry })),
     })
 
     if (position.bytes > cached.position.bytes) {
@@ -423,7 +428,6 @@ export async function prepareEvents({ titanId }: { titanId: string }): Promise<v
 
   await finishLoadingAsync({
     steps: refreshEventIndexSteps({ titanId }),
-    yieldAfterMs: LOADING_YIELD_MS,
   })
 }
 
