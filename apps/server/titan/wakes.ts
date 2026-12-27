@@ -38,10 +38,10 @@ export const REPLY_RULES = [
   'Respond to worker messages already settled by standing preferences. On the second or plainly recurring snag, add it to the project’s memory file and tell the owner in one sentence.',
 ].join('\n')
 
-// A worker's words cannot close the wake, or what follows them would reach Titan outside it.
+// A worker's words cannot close the wake or the context, or what follows them would reach Titan outside it.
 export const sealed = ({ text }: { text: string }) => text.replace(
-  /<\/othrys-wake/gi,
-  '<\\/othrys-wake',
+  /<\/othrys-(wake|context)/gi,
+  '<\\/othrys-$1',
 )
 
 export function ownerWaitingText({ state }: { state: TitanState }): string {

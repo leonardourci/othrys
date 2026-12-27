@@ -1243,6 +1243,8 @@ export function createTitanTurns({
         const replyRules = updates.some(note => note.helper) && !inputText.includes(REPLY_RULES)
           ? `<othrys-wake>${REPLY_RULES}</othrys-wake>` : ''
 
+        const waitingOnOwner = ownerActor({ actor }) ? ownerWaitingText({ state: contextState }) : ''
+
         if (closing()) {
           throw new Error('Othrys is stopping')
         }
@@ -1279,7 +1281,7 @@ export function createTitanTurns({
             input: {
               text: compacting ? text : [
                 context,
-                ownerActor({actor}) ? ownerWaitingText({state:contextState}) : undefined,
+                waitingOnOwner && `<othrys-context>${waitingOnOwner}</othrys-context>`,
                 replyRules,
                 resumeSummary ? `<othrys-wake>${resumeSummary}</othrys-wake>` : undefined,
                 inputText + helperText,
