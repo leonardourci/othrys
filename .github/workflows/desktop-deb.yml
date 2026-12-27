@@ -37,6 +37,41 @@ jobs:
         run: pnpm run typecheck
       - name: Build the Linux installers for this runner
         run: pnpm shell:desktop
+      - name: Failed packaging preserves the previous download
+        if: matrix.runner == 'ubuntu-24.04'
+        run: |
+          node --input-type=module <<'JS'
+          import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
+          import { pathToFileURL } from 'node:url'
+          import { execFileSync } from 'node:child_process'
+          import { createHash } from 'node:crypto'
+          import assert from 'node:assert/strict'
+          import { packageDeb } from './scripts/desktop/package-deb.ts'
+          const artifact = 'apps/desktop/build/Othrys-linux-x64.deb'
+          const checksum = async () => createHash('sha256').update(await readFile(artifact)).digest('hex')
+          const before = await checksum()
+          const tools = process.env.RUNNER_TEMP + '/failing-package-tool'
+          await mkdir(tools)
+          await writeFile(tools + '/dpkg-deb', '#!/bin/sh\nfor archive do :; done\nprintf partial > "$archive"\nexit 42\n', { mode: 0o755 })
+          process.env.PATH = tools + ':' + process.env.PATH
+          async function preservesDownload({ build }) {
+            await assert.rejects(build({ directory: 'apps/desktop/build/Othrys-linux-x64', architecture: 'x64' }), error => error.status === 42)
+            assert.equal(await checksum(), before)
+          }
+          await preservesDownload({ build: packageDeb })
+          const saved = process.env.RUNNER_TEMP + '/completed.deb'
+          const mutant = process.env.RUNNER_TEMP + '/unsafe-package-deb.ts'
+          await copyFile(artifact, saved)
+          try {
+            const source = execFileSync('git', ['show', 'd8a45661e92b651a8d8fd235fab9f05d7589ca99:scripts/desktop/package-deb.ts'], { encoding: 'utf8', timeout: 5000 })
+            await writeFile(mutant, source)
+            const { packageDeb: unsafeBuild } = await import(pathToFileURL(mutant).href)
+            await assert.rejects(preservesDownload({ build: unsafeBuild }), { code: 'ERR_ASSERTION' })
+          } finally {
+            await copyFile(saved, artifact)
+          }
+          console.log('Failed-build preservation passes, and fails against the previous package builder')
+          JS
       - name: Desktop behavior tests
         run: pnpm exec vitest run tests/desktop/desktop-linux.test.ts tests/desktop/desktop-distribution.test.ts
       - name: Prove the regression tests fail without the changes
