@@ -4,7 +4,7 @@ Nothing.
 
 ## Improved
 
-- **Lighter installs from source.** On a Mac, Othrys's packages take 480 MB instead of 1,040 MB, without two copies of Claude Code it never used.
+- **Lighter installs from source.** Othrys's packages take about 480 MB instead of 1,050 MB, without copies of Claude Code and other parts it never used.
 
 ## Fixed
 
