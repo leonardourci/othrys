@@ -17,6 +17,7 @@ import { contextNoteBlock, turnNotes, contextReportStatus, isUpdate, type Contex
 import { agentLastUsed, agentSettings, choosesFirstAgent, sameAgent, titanCandidate, runsDifferently, startsFromSummary, withAccount } from './agent-choice.ts'
 import { compactionContext } from '#chat/history.ts'
 import { heldInscribeCompact, INSCRIBE_ASK, inscribeAskId, inscribeCompactCommand, inscribeOutcome } from '#memory/inscribe-compact.ts'
+import { automaticInscribeInput, ownerInputWaiting } from '#memory/automatic-inscribe.ts'
 import { failTitanInput, untakenByTitan } from '#messages/received.ts'
 import { titanConfig } from './config.ts'
 import { titanDigest } from './digest.ts'
@@ -510,6 +511,13 @@ export function createTitanTurns({
       return { state: 'cancelled' }
     }
 
+    if (automaticInscribeInput({ id }) && (titanBusy() || queuedTitan.size > 0
+      || ownerInputWaiting({ state: loadTitan({ titanId }).state }))) {
+      messageQueue.releaseSoon()
+
+      return { state: 'queued' }
+    }
+
     if (ownerActor({ actor }) && !release && waitsForInscribe({
       id,
       text,
@@ -701,6 +709,12 @@ export function createTitanTurns({
         id: titanId,
       })
 
+      if (automaticInscribeInput({ id }) && ownerInputWaiting({ state })) {
+        messageQueue.releaseSoon()
+
+        return { state: 'queued' }
+      }
+
       if (deliveryId in state.eventIds) {
         return { state: 'queued' }
       }
@@ -746,6 +760,16 @@ export function createTitanTurns({
       } else if (used?.harness === chosenAgent.harness && used.account !== chosenAgent.account) {
         requestedAgent.model = chosenAgent.model ?? used.model
         requestedAgent.effort = chosenAgent.effort ?? used.effort
+      }
+
+      const automaticYields = automaticInscribeInput({ id }) && ownerInputWaiting({
+        state: loadTitan({ titanId }).state,
+      })
+
+      if (automaticYields) {
+        messageQueue.releaseSoon()
+
+        return { state: 'queued' }
       }
 
       await write({
