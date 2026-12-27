@@ -27,7 +27,8 @@ export async function newestVersion(): Promise<string | undefined> {
 
   try {
     const release = await githubApi({ args: [`/repos/${REPOSITORY}/releases/latest`] })
-    version = versionIn({ text: textOf({ value: fieldsOf({ value: release }).tag_name }) }) ?? version
+    const tag = textOf({ value: fieldsOf({ value: release }).tag_name })
+    version = versionIn({ text: tag }) ?? version
   } catch (error) {
     log({
       level: 'warn',
