@@ -2,7 +2,6 @@ import { listenWhileStarting } from '#connection/startup/http.ts'
 import { pageDocument } from '#accounts/page-dispatch.ts'
 import { forgetReadings, onAccountsChanged, pageAccounts } from '#accounts/usage.service.ts'
 import { checkAccountsAtWork, tellAccountsRunningOut } from '#accounts/running-out.ts'
-import { onTemplate } from '#accounts/dispatch-config.ts'
 import { readFirstSignIns } from '#accounts/first-agents.ts'
 import { connectRunner } from '#runner/connection.ts'
 import { runningVoice } from '#voice/cli.ts'
@@ -1909,12 +1908,10 @@ export async function startServer({
     ms: performance.now() - starting,
   })
 
-  if (onTemplate()) {
-    background({
-      name: 'first sign-ins',
-      run: readFirstSignIns,
-    })
-  }
+  background({
+    name: 'first sign-ins',
+    run: readFirstSignIns,
+  })
 
   const startOver = Promise.withResolvers<void>()
   fillRanDays({

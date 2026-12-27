@@ -83,6 +83,10 @@ function Action({
           'agent',
           agent.id,
           action.type,
+          ...agent.account ? [
+            '--account',
+            agent.account,
+          ] : [],
         ],
       })
       done()

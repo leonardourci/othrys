@@ -1,6 +1,5 @@
 import { homedir } from 'node:os'
 import { delimiter, join } from 'node:path'
-import { readFirstSignIns } from '#accounts/first-agents.ts'
 import { discoverAgents } from '#agents/discovery.ts'
 import { runProcess } from '#app/run-process.ts'
 import { addShellPath } from '#app/shell-path.ts'
@@ -14,14 +13,19 @@ const DONE: Record<string, string> = {
   'sign-in': 'signed in',
 }
 
+interface ActionRequest {
+  id: string
+  type: string
+  account?: string
+}
+
 async function run({
   id,
   type,
-}: {
-  id: string
-  type: string
-}): Promise<void> {
-  const agents = (await discoverAgents()).filter(agent => agent.id === id)
+  account,
+}: ActionRequest): Promise<void> {
+  const agents = (await discoverAgents())
+    .filter(agent => agent.id === id && (account === undefined || agent.account === account))
   const [action] = agents.flatMap(({ actions }) => actions)
     .filter(action => action.type === type && canRun(action))
   const label = agents[0]?.label ?? id
@@ -61,24 +65,26 @@ async function run({
     ),
   ].filter(Boolean).join(delimiter)
   await addShellPath()
-  await readFirstSignIns()
 }
 
 const running = new Map<string, Promise<void>>()
 
-// The caller names only the agent and the type; what runs is the command that discovery lists for them.
+// The caller names only the agent, its account and the type; what runs is the command that discovery lists for them.
 // Two presses, or two open pages, share one run.
 export function runAgentAction({
   id,
   type,
-}: {
-  id: string
-  type: string
-}): Promise<void> {
-  const key = `${id} ${type}`
+  account,
+}: ActionRequest): Promise<void> {
+  const key = [
+    id,
+    type,
+    account,
+  ].join(' ')
   const started = running.get(key) ?? run({
     id,
     type,
+    account,
   }).finally(() => running.delete(key))
   running.set(
     key,

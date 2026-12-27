@@ -59,6 +59,7 @@ export const setup = guard({
     const options: Options = {
       ...WRITE,
       harness: { type: 'string' },
+      account: { type: 'string' },
       remove: { type: 'boolean' },
       preview: { type: 'boolean' },
       fix: { type: 'boolean' },
@@ -114,6 +115,7 @@ export const setup = guard({
       await runAgentAction({
         id: positionals[1] ?? '',
         type: positionals[2] ?? '',
+        account: values.account as string | undefined,
       })
 
       return { ...await foundHere() }
