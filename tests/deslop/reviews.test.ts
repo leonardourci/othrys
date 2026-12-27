@@ -1,8 +1,10 @@
-// Runs for: apps/server/deslop, apps/server/github, apps/server/tasks/delivery, apps/server/tasks/state-file.ts
-// Holds: what Othrys reads from deslop's run and review files: the lines in a task's state.md, and the notice when a merged version was not reviewed. The files have the shape that deslop wrote in real runs.
+// Runs for: apps/server/deslop, apps/server/github, apps/server/messages, apps/server/tasks/delivery, apps/server/tasks/state-file.ts, apps/server/workers
+// Holds: what Othrys reads from deslop's run and review files: the lines in a task's state.md, the notice when a merged version was not reviewed, and the message that wakes the worker when a review ends, also when its process died while Othrys was down. The files have the shape that deslop wrote in real runs.
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { beforeAll, expect, test } from 'vitest'
+import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { tempFolderPath } from '#tasks/temp-folder.ts'
 import { deslopRun, endedProcess } from '../setup/deslop.ts'
 import { writeRecord } from '../setup/fixtures/write-record.ts'
@@ -12,6 +14,7 @@ import { createProject } from '../setup/projects.ts'
 import { columnOf, editSettings } from '../setup/settings-file.ts'
 import { taskStateText } from '../setup/task-folder.ts'
 import { git } from '../setup/upgrade.ts'
+import { workerLine } from '../setup/worker-log.ts'
 
 const REVIEWED = 'a'.repeat(40)
 const ELSEWHERE = 'b'.repeat(40)
@@ -434,5 +437,333 @@ test(
         head: NEWER,
       }),
     })).toEqual(['deslop reviewed aaaaaaa, this is ccccccc'])
+  },
+)
+
+const tempCheckout = ({
+  task,
+  name,
+}: {
+  task: string
+  name: string
+}) => join(
+  tempFolderPath({ task }),
+  name,
+)
+
+const heard = ({ task }: { task: string }) => othrys.claude.sessions
+  .filter(({ env }) => env.OTHRYS_TASK === task)
+  .flatMap(({ received }) => received)
+  .filter(message => /deslop (?:passed|failed|stopped|finished)/.test(message))
+
+const hears = ({
+  task,
+  text,
+}: {
+  task: string
+  text: string
+}) => until({
+  what: `the worker to hear "${text}"`,
+  check: () => heard({ task }).some(message => message.includes(text)),
+})
+
+// Another old review reaches state.md only after the messages of that look were sent.
+const oneMoreLook = async ({
+  task,
+  name,
+}: {
+  task: string
+  name: string
+}) => {
+  deslopRun({
+    checkout: tempCheckout({
+      task,
+      name,
+    }),
+    branch: name,
+    kind: 'passed',
+    startedAt: '2020-01-01T10:00:00.000Z',
+  })
+  await until({
+    what: `a look that found ${name}`,
+    check: () => reviewLines({ task }).some(line => line.includes(name)),
+  })
+}
+
+const waitingWorker = async ({
+  titan,
+  key,
+  line,
+}: {
+  titan: Titan
+  key: string
+  line: string
+}) => {
+  await titan.startTask({ key })
+  const { id } = await workerLine({
+    titan,
+    key,
+    line,
+  })
+
+  return id as string
+}
+
+test(
+  'a waiting worker hears once how its review ended, also when it ended while Othrys was down',
+  async () => {
+    const titan = await othrys.titan()
+    const task = await waitingWorker({
+      titan,
+      key: 'waits',
+      line: 'waiting: the review of the cart',
+    })
+    const run = {
+      checkout: tempCheckout({
+        task,
+        name: 'cart',
+      }),
+      branch: 'the-cart',
+    }
+    const asking = deslopRun({
+      ...run,
+      kind: 'running',
+    })
+    await stateSays({
+      task,
+      lines: ['deslop on the-cart: running since 2099-01-01T10:00:00.000Z, step checks'],
+    })
+    expect(heard({ task })).toEqual([])
+
+    await othrys.restart({
+      restored: titan,
+      whileStopped: () => {
+        deslopRun({
+          ...run,
+          kind: 'asking',
+          id: asking.id,
+          head: REVIEWED,
+          updatedAt: '2099-01-01T11:00:00.000Z',
+        })
+      },
+    })
+    await hears({
+      task,
+      text: `deslop passed the-cart at aaaaaaa and asks 5 questions, 2 blocking. Answer under each \`Answer:\` in ${asking.questions}`,
+    })
+    await othrys.restart({ restored: titan })
+    await oneMoreLook({
+      task,
+      name: 'look-after-restart',
+    })
+    expect(heard({ task })).toHaveLength(1)
+  },
+)
+
+test(
+  'a waiting worker hears that its review stopped when the process died while Othrys was down',
+  async () => {
+    const titan = await othrys.titan()
+    const deslop = spawn(
+      'sleep',
+      ['600'],
+    )
+    onTestFinished(() => {
+      deslop.kill('SIGKILL')
+    })
+    const task = await waitingWorker({
+      titan,
+      key: 'dies',
+      line: 'waiting: CI on the cart',
+    })
+    deslopRun({
+      checkout: tempCheckout({
+        task,
+        name: 'cart',
+      }),
+      branch: 'the-cart',
+      kind: 'running',
+      pid: deslop.pid,
+      updatedAt: '2020-01-01T10:00:00.000Z',
+    })
+    await stateSays({
+      task,
+      lines: ['deslop on the-cart: running since 2099-01-01T10:00:00.000Z, step checks'],
+    })
+    expect(heard({ task })).toEqual([])
+
+    await othrys.restart({
+      restored: titan,
+      whileStopped: async () => {
+        const died = once(
+          deslop,
+          'exit',
+        )
+        deslop.kill('SIGKILL')
+        await died
+      },
+    })
+    await hears({
+      task,
+      text: 'deslop stopped on the-cart at step checks, before it was done: its process is gone.',
+    })
+    await oneMoreLook({
+      task,
+      name: 'look-after-news',
+    })
+    expect(heard({ task })).toHaveLength(1)
+  },
+)
+
+const reviewEndedInTurn = async ({
+  titan,
+  key,
+  line,
+}: {
+  titan: Titan
+  key: string
+  line: string
+}) => {
+  const task = await waitingWorker({
+    titan,
+    key,
+    line,
+  })
+  const { turnStartedAt } = (await titan.owner({
+    args: [
+      'task',
+      'show',
+      key,
+      '--full',
+    ],
+  })).task
+  deslopRun({
+    checkout: tempCheckout({
+      task,
+      name: 'cart',
+    }),
+    branch: 'the-cart',
+    kind: 'failed',
+    updatedAt: turnStartedAt,
+  })
+
+  return task
+}
+
+test(
+  'a worker hears of a review that ended while it was writing that it waits for it',
+  async () => {
+    const titan = await othrys.titan()
+    const task = await reviewEndedInTurn({
+      titan,
+      key: 'writes-late',
+      line: 'waiting: deslop on the cart',
+    })
+    await hears({
+      task,
+      text: 'deslop failed on the-cart, step check-fix 1: tests.',
+    })
+  },
+)
+
+test(
+  'a worker that waits for Titan hears nothing of a review that ended before it asked',
+  async () => {
+    const titan = await othrys.titan()
+    const task = await reviewEndedInTurn({
+      titan,
+      key: 'knows',
+      line: 'waiting: Titan: may I skip deslop?',
+    })
+    await oneMoreLook({
+      task,
+      name: 'another-look',
+    })
+    expect(heard({ task })).toEqual([])
+  },
+)
+
+test(
+  'a worker that reported done hears of a later review only when it did not simply pass',
+  async () => {
+    const titan = await othrys.titan()
+    const task = await waitingWorker({
+      titan,
+      key: 'reported-done',
+      line: 'done: the cart is ready',
+    })
+    deslopRun({
+      checkout: tempCheckout({
+        task,
+        name: 'cart',
+      }),
+      branch: 'the-cart',
+      kind: 'passed',
+    })
+    await oneMoreLook({
+      task,
+      name: 'another-look',
+    })
+    expect(heard({ task })).toEqual([])
+
+    deslopRun({
+      checkout: tempCheckout({
+        task,
+        name: 'second',
+      }),
+      branch: 'the-second',
+      kind: 'failed',
+    })
+    await hears({
+      task,
+      text: 'deslop failed on the-second',
+    })
+  },
+)
+
+test(
+  'only a worker of a project that uses deslop is told to run it, without a watcher of its own',
+  async () => {
+    const titan = await othrys.titan()
+    const without = await startedTask({
+      titan,
+      project: 'plain',
+    })
+    const brief = ({ task }: { task: string }) => othrys.claude.sessions
+      .filter(({ env }) => env.OTHRYS_TASK === task)
+      .flatMap(({ received }) => received)
+      .join('\n')
+    expect(brief({ task: without.id })).toContain('<othrys-worker')
+    expect(brief({ task: without.id })).not.toContain('deslop')
+
+    writeFileSync(
+      join(
+        without.project,
+        'deslop.config.json',
+      ),
+      '{}',
+    )
+    const { card } = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Add the checkout',
+        '--project',
+        'plain',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        card.id,
+      ],
+    })
+    await until({
+      what: 'the second worker to be told about deslop',
+      check: () => brief({ task: card.id }).includes('Othrys wakes you when it passes, asks something, fails or stops'),
+    })
   },
 )
