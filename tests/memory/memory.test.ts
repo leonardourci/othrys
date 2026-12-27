@@ -1,4 +1,4 @@
-// Runs for: apps/server/accounts, apps/server/agents, apps/server/chat, apps/server/memory, apps/server/messages, apps/server/oracle, apps/server/poleis, apps/server/projects, apps/server/titan, apps/server/workers, apps/web/src/memory
+// Runs for: apps/server/accounts, apps/server/agents, apps/server/chat, apps/server/connection, apps/server/memory, apps/server/messages, apps/server/oracle, apps/server/poleis, apps/server/projects, apps/server/titan, apps/server/workers, apps/web/src/memory
 // Holds: scoped memory text at startup, changed lines on later inputs, and worker memory delivery.
 import { loadTitan } from '#store/store.ts'
 import { memoryContextParts } from '#memory/context.ts'
