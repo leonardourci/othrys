@@ -434,6 +434,15 @@ test(
           activity: state.cards.$titan?.sessionActivity,
           native: health.native,
           recovery: health.recovery,
+          gates: {
+            ownerQueue: state.messageQueue,
+            status: state.titanStatus,
+            operation: state.titanOperation,
+            pause: state.pause,
+            cardPause: state.cards.$titan?.pause,
+            accountWaits: state.accountWaits,
+            accountTries: state.accountTries,
+          },
           queue: chat && {
             working: chat.working,
             holding: chat.holding,
