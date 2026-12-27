@@ -20,7 +20,7 @@ export interface AgentDriver {
     accepted(): void
     emit({ event }: { event: NativeEvent }): void
   }): Promise<AgentEnd>
-  // `stopped` refuses the input; `carry` keeps it for the next turn, after an interrupt that kept queued inputs.
+  // KEEP: `stopped` refuses the input; `carry` keeps it for the next turn, after an interrupt that kept queued inputs.
   steer?({ input }: { input: HostedInput }): Promise<void | { stopped: true } | { carry: true }>
   set: HostedSession['set']
   interrupt: HostedSession['interrupt']
@@ -31,7 +31,6 @@ export interface AgentDriver {
 export function agentSession({ driver }: { driver: AgentDriver }): HostedSession {
   const prefetched = new Map<string, HostedInput>()
   const cancelled = new Set<string>()
-  // Steering inputs an interrupt left queued; each starts the next turn, already taken.
   const carried: HostedInput[] = []
   let stopGeneration = 0
   let closeLoop = () => {}
@@ -193,8 +192,9 @@ export function agentSession({ driver }: { driver: AgentDriver }): HostedSession
               receipt({
                 input: message,
                 phase: 'refused',
-                stopped: end.status === 'interrupted' ? true : undefined,
-                error: end.status === 'interrupted' ? undefined : end.error ?? 'The command did not accept this input',
+                ...(end.status === 'interrupted'
+                  ? { stopped: true as const }
+                  : { error: end.error ?? 'The command did not accept this input' }),
               })
             }
 

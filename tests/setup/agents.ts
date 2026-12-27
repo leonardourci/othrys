@@ -925,6 +925,7 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
     wait: Promise<void>
     release(): void
     entered: boolean
+    ended(): boolean
   }>()
   const sessions: AgentSession[] = []
   const turns = plans()
@@ -1212,6 +1213,7 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
           if (held) {
             starts.delete(env.OTHRYS_ACTOR)
             held.entered = true
+            held.ended = () => exited
             await held.wait
 
             if (exited) {
@@ -1693,6 +1695,7 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
         wait,
         release,
         entered: false,
+        ended: () => false,
       }
       starts.set(
         titan ? 'titan' : `worker:${task}`,
@@ -1702,6 +1705,7 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
       return {
         release,
         entered: () => held.entered,
+        ended: () => held.ended(),
       }
     },
     reuseNextSession: ({ id }: { id: string }) => {

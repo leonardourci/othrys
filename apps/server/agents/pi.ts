@@ -475,7 +475,7 @@ export function piProvider({ spawnPi = spawnPiDefault }: { spawnPi?: SpawnPi } =
         let compactAccepted: (() => void) | undefined
         let compactCancelled = false
         let inputGeneration = 0
-        // Only an interrupt that cancels queued inputs refuses a steering input waiting for its snapshot.
+        // KEEP: Only an interrupt that cancels queued inputs refuses a steering input waiting for its snapshot.
         let cancelGeneration = 0
         const thinking = new Set<string>()
 

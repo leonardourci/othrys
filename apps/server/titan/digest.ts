@@ -14,6 +14,7 @@ import { unwatchedPullRequests } from '#tasks/delivery/following.ts'
 import { taskReadiness } from '#tasks/dependencies.ts'
 import { queuePosition, workerQueue } from '#workers/queue.ts'
 import { ownerWords } from '#chat/owner-words.ts'
+import { pendingSteering } from '#messages/steering.ts'
 import { titanConfig } from './config.ts'
 import { TITAN_CARD } from './identity.ts'
 import { taskProjectGroup } from '#tasks/order.ts'
@@ -102,6 +103,9 @@ function settledCount({ links }: { links: Link[] }): string[] {
   })
 }
 
+const unheardMessages = ({ card }: { card: Card }) => pendingSteering({ card })
+  .filter(message => card.replies?.some(reply => reply.id === message.reply && reply.state === 'queued'))
+
 export function taskStateLines({
   state,
   card,
@@ -162,6 +166,11 @@ export function taskStateLines({
     ...(card.pause ? [`paused: ${card.pause.reason}`] : []),
     ...(card.queueNote ? [`handoff: ${card.queueNote}`] : []),
     ...(waiting.length ? [`waiting: ${waiting.join('; ')}`] : []),
+    ...unheardMessages({ card }).map(({
+      id,
+      source,
+      text,
+    }) => `not heard by the worker yet: ${id} from ${source}, "${clip({ text })}"`),
   ]
 
   const record = card.launch?.record

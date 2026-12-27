@@ -132,6 +132,17 @@ const RUNS = {
     run: FAILED_CHECK,
     checks: FAILED_CHECKS,
   },
+  unchecked: {
+    run: {
+      status: 'failed',
+      step: 'ci',
+      error: {
+        code: 'CI_REQUIRED',
+        message: 'Required CI has not run on 170b03bec9130017db6570800c9ca1545a2d4b92: refs/heads/the-cart on origin is at a7b4dec3594496cb1f8ecb030fa41380a223566c. The review did not fail; push this commit to that ref and rerun deslop',
+      },
+    },
+    checks: [],
+  },
 }
 
 const STARTED_AFTER_EVERY_PROCESS = '2099-01-01T10:00:00.000Z'
@@ -199,6 +210,7 @@ export function deslopRun({
       pr: number,
       mode: 'run',
       verdict: run.status,
+      error: 'error' in run ? run.error : undefined,
       initialHead: head,
       head,
       checks,

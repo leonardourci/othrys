@@ -473,6 +473,8 @@ export function createCardInputs({
     card: Card
     reply: Reply
   }) => {
+    let failed = false
+
     try {
       if (!mayRun({
         state: loadTitan({ titanId }).state,
@@ -600,6 +602,7 @@ export function createCardInputs({
         }
       }
     } catch (error) {
+      failed = true
       const state = loadTitan({ titanId }).state
       const paused = !mayRun({
         state,
@@ -619,6 +622,18 @@ export function createCardInputs({
       })
     } finally {
       sending.delete(card.id)
+
+      // KEEP: A message that came while this one failed was passed over.
+      if (failed) {
+        background({
+          name: 'card.next',
+          context: {
+            titanId,
+            taskId: card.id,
+          },
+          run: () => host().reconcile({ state: loadTitan({ titanId }).state }),
+        })
+      }
     }
   }
 

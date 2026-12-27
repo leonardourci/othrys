@@ -4,6 +4,7 @@
 // [job:<name>] leaves a command running after its turn, with its process in <home>/<name>.pid, until <home>/<name> exists.
 // [unwritten] is taken by a worker but never written down, and its turn never ends. Titan may quote it.
 // While the file <home>/hold-turns exists, every turn stays open.
+// While the file <home>/hold-openings exists, an agent that starts does not open; <home>/openings has the process of the last one.
 // A turn that asks for the helper's outcomes ends with one for each task.
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -416,10 +417,35 @@ process.on(
   ),
 )
 
+const waitToOpen = async () => {
+  const held = () => existsSync(join(
+    home,
+    'hold-openings',
+  ))
+
+  if (held()) {
+    writeFileSync(
+      join(
+        home,
+        'openings',
+      ),
+      String(process.pid),
+    )
+  }
+
+  while (held()) {
+    await delay(POLL_MS)
+  }
+}
+
 createInterface({ input: process.stdin }).on(
   'line',
-  line => {
+  async line => {
     const request = JSON.parse(line)
+
+    if (request.method === 'initialize') {
+      await waitToOpen()
+    }
 
     if (request.id !== undefined) {
       send({

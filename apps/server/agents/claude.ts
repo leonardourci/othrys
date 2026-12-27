@@ -348,7 +348,6 @@ export function claudeProvider({
       let closed = false, interrupted = false, active = false
       let inputGeneration = 0
       const nativeInputs = new Map<string, string>()
-      // The memory lines each native input carried, kept until the input is consumed or refused.
       const nativeContexts = new Map<string, string>()
       const sentUuids = new Set<string>()
       let transcriptUuids: Set<string> | undefined

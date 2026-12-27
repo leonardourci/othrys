@@ -20,6 +20,7 @@ import { mainAnswers, sessionCommand } from './session-seam.ts'
 import { DEFAULT_PROVIDER, PROVIDERS, harnessOf, knownProvider } from '#agents/providers.ts'
 import { sessionId, withoutInterrupted, replacedSessionEventId } from './session-attachments.ts'
 import { decideSession } from './sessions.ts'
+import { startAttached, startSignal } from './running-starts.ts'
 import { freeTask } from './start.ts'
 import { titanEvent } from '#titan/titan.ts'
 import type { Card } from '#tasks/model.ts'
@@ -336,6 +337,7 @@ export function createWorkerStarts({
     }
 
     const firstInput = inputId ?? `${id}:launch-input`
+    const stopped = startSignal({ task: target.id })
     starting.add(target.id)
     const finishStart = trackStart()
     tryAccount({
@@ -389,10 +391,13 @@ export function createWorkerStarts({
           folder: cwd,
           steeringWorker: `${id}:attach`,
         }),
-        signal: taskController({
-          titanId,
-          task: target.id,
-        }).signal,
+        signal: AbortSignal.any([
+          taskController({
+            titanId,
+            task: target.id,
+          }).signal,
+          stopped,
+        ]),
         spawned: taskChildren({
           titanId,
           task: target.id,
@@ -414,6 +419,7 @@ export function createWorkerStarts({
       } : undefined
 
       const claim = ({ writer }: { writer: Writer }) => {
+        stopped.throwIfAborted()
         requireNotPaused({
           state: writer.state,
           card: writer.state.cards[target.id],
@@ -486,6 +492,8 @@ export function createWorkerStarts({
             existing: sessionKey,
           }
         }
+
+        startAttached({ task: card.id })
 
         if (replacement) {
           applyDecision({
@@ -609,7 +617,8 @@ export function createWorkerStarts({
         }
 
         if (inputId) {
-          const queued = card.replies?.find(reply => reply.id === inputId && reply.worker)
+          const queued = card.replies?.find(reply => reply.id === inputId && reply.worker
+            && reply.state === 'queued')
 
           if (!queued?.worker) {
             throw new TitanError({

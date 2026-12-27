@@ -220,6 +220,10 @@ const COMMAND_REGISTRY = {
     page: true,
     scope: { reads: [''] },
   },
+  agents: {
+    page: true,
+    scope: { reads: [''] },
+  },
   integrations: {
     page: true,
     scope: { reads: [''] },
@@ -267,7 +271,12 @@ const COMMAND_REGISTRY = {
   setup: {
     page: true,
     repeatable: true,
-    scope: { reads: ['check'] },
+    scope: {
+      reads: [
+        'check',
+        'found',
+      ],
+    },
     agentNotices: ({ args }) => args[0] !== 'check',
   },
 } as const satisfies Record<string, Entry>

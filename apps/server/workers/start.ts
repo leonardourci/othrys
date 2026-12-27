@@ -27,6 +27,7 @@ import { withWriter } from '#store/writer.ts'
 import type { Output } from '#cli/cli-support.ts'
 import { applyDecision } from '#store/decision.ts'
 import { CONTINUE_STOPPED_WORK, previousSessionNote, taskPrompt } from './worker-brief.ts'
+import { beginStart } from './running-starts.ts'
 import { namedProjectCommand, startCommand } from './start-command.ts'
 import { decideQueue } from './queue-decisions.ts'
 import { sendReply } from '#messages/reply.ts'
@@ -549,6 +550,7 @@ export async function startTask({
   }
 
   const release = leased.release
+  const start = beginStart({ task: card.id })
 
   try {
     const guided = async ({
@@ -655,6 +657,7 @@ export async function startTask({
     const ownsFolder = commandName
       ? selectedCommand?.bringsOwnFolder : Boolean(state.config?.commandOwnsFolder)
     const ownFolder = command && ownsFolder
+    start.signal.throwIfAborted()
     const unqueued = await leaveQueue({
       titanId,
       card,
@@ -671,7 +674,12 @@ export async function startTask({
         meta,
       })
 
+    start.signal.throwIfAborted()
+
     if (command) {
+      // KEEP: What a command of the project starts is not Othrys's to stop.
+      start.end()
+
       return await guided({
         started: await startCommand({
           titanId,
@@ -721,6 +729,8 @@ export async function startTask({
       unqueued,
     })
   } catch (error) {
+    start.signal.throwIfAborted()
+
     if (error instanceof TitanError && error.code === 'TASK_STARTING') {
       return {
         task: card.id,
@@ -734,5 +744,6 @@ export async function startTask({
   } finally {
     startSettled({ task: card.id })
     release()
+    start.end()
   }
 }

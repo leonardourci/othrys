@@ -57,6 +57,7 @@
     "voice:test": "cargo test --locked --manifest-path apps/voice-server/Cargo.toml"
   },
   "dependencies": {
+    "@agentclientprotocol/sdk": "2.16.1",
     "@anthropic-ai/claude-agent-sdk": "0.3.285",
     "ws": "^8.22.0",
     "yaml": "^2.9.1"
@@ -78,7 +79,7 @@
     "@types/react-dom": "^19.3.0",
     "@types/ws": "^8.18.2",
     "@vitejs/plugin-react": "^6.1.2",
-    "deslop": "https://github.com/leonardourci/deslop/releases/download/v0.7.3/deslop.tgz",
+    "deslop": "https://github.com/leonardourci/deslop/releases/download/v0.7.4/deslop.tgz",
     "electron": "45.6.1",
     "eslint": "^10.12.0",
     "eslint-plugin-better-tailwindcss": "4.11.0",
