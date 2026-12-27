@@ -144,7 +144,6 @@ export function pendingWakeItems({state}: {state: TitanState}): ContextNote[] {
 export const reportText = ({ note }: { note: ContextNote }) => note.newerLine
   ? `${note.text} (newer line: ${note.newerLine})` : note.text
 
-// KEEP: Titan or the helper has to hear of a blocked worker once; only then a newer waiting or done line closes the report.
 export const heardAndPassed = ({ note }: { note: ContextNote }) =>
   note.newerLine !== undefined && (note.shown === true || note.helperAttempted === true)
 

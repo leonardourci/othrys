@@ -37,15 +37,14 @@ function takeWorkerLine({
     delete card.workerAlarm
   }
 
-  // KEEP: Workers often ask the owner and write their wait, a note or a link with it, so these take nothing back.
-  const goesWithQuestion = [
+  const keepsQuestionOfSameTurn = [
     'waiting',
     'note',
     'link',
   ].includes(latest.code) && card.needsYou && card.turnStartedAt
     && Date.parse(card.needsYou.at) >= Date.parse(card.turnStartedAt)
 
-  if (card.needsYou?.audience === 'titan' && !goesWithQuestion) {
+  if (card.needsYou?.audience === 'titan' && !keepsQuestionOfSameTurn) {
     card.needsYou = null
   }
 

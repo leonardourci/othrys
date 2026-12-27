@@ -1,16 +1,19 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
 import { chmodSync, closeSync, existsSync, fchmodSync, fdatasyncSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, statSync, writeSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join, resolve, sep } from 'node:path'
 import { othrysHome } from './paths.ts'
 
 export { othrysHome } from './paths.ts'
 
-function makeMissingFoldersAboveHomeWithUsualMode(): string | undefined {
-  return mkdirSync(
-    dirname(othrysHome()),
+function makeMissingFoldersAboveHomeWithUsualMode({ dir }: { dir: string }): string | undefined {
+  const home = resolve(othrysHome())
+  const inHome = resolve(dir) === home || resolve(dir).startsWith(`${home}${sep}`)
+
+  return inHome ? mkdirSync(
+    dirname(home),
     { recursive: true },
-  )
+  ) : undefined
 }
 
 // A Titan's folder holds its spool, caches and agent files, which can quote transcripts and are as private.
@@ -21,7 +24,7 @@ export function privateDir({
   dir: string
   durable?: boolean
 }): void {
-  const createdAbove = existsSync(dir) ? undefined : makeMissingFoldersAboveHomeWithUsualMode()
+  const createdAbove = existsSync(dir) ? undefined : makeMissingFoldersAboveHomeWithUsualMode({ dir })
   const created = mkdirSync(
     dir,
     {
