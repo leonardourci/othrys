@@ -1,6 +1,6 @@
 import { readdirSync, statSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
-import { fieldsOf, readFields, textOf } from './json-fields.ts'
+import { fieldsOf, onlyLacksChecks, readFields, textOf } from './json-fields.ts'
 import { questionsOf, type OpenQuestions } from './open-questions.ts'
 
 const RUN_STATUSES = [
@@ -61,7 +61,7 @@ export function readRun({
     checkout,
     id,
     pid: fields.pid,
-    status,
+    status: onlyLacksChecks(fields) ? 'pending' : status,
     step,
     startedAt,
     updatedAt,
