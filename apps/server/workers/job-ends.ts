@@ -3,11 +3,9 @@ import { runProcess } from '#app/run-process.ts'
 import { currentWorkerLine } from '#messages/final-report.ts'
 import { loadTitan } from '#store/store.ts'
 import type { Card } from '#tasks/model.ts'
-import { taskDone } from '#tasks/select.ts'
 import type { Host, Live } from '#workers/hosting/host-types.ts'
-import { waitingCardInput } from './model.ts'
 import { agentMark } from '#workers/own-stops/folder.ts'
-import { sessionId } from './session-attachments.ts'
+import { freeWorker } from './free-worker.ts'
 
 const CHECK_MS = 30_000
 const TMUX_TIMEOUT_MS = 5000
@@ -78,16 +76,10 @@ export function createJobEndChecks({
   const waitsSince = ({ card }: { card: Card }): string | undefined => {
     const line = currentWorkerLine({ card })
 
-    if (line?.code !== 'waiting' || card.agent?.host !== 'othrys'
-      || card.hidden || taskDone({ card })) {
-      return undefined
-    }
-
-    const entry = live.get(sessionId({ agent: card.agent }))
-    const messageOnItsWay = !!entry?.untaken.size
-      || card.replies?.some(reply => waitingCardInput({ reply }))
-
-    if (entry?.activity === 'working' || messageOnItsWay) {
+    if (line?.code !== 'waiting' || !freeWorker({
+      card,
+      live,
+    })) {
       return undefined
     }
 

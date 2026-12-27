@@ -1,39 +1,14 @@
-import { existsSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { join } from 'node:path'
 import { pullRequestRef } from '#github/pull-request.ts'
 import { git } from '#projects/git.ts'
-import type { TitanProject } from '#projects/model.ts'
 import { projectsFor } from '#projects/read.ts'
 import type { TitanState } from '#store/model.ts'
 import type { Link } from '#tasks/delivery/model.ts'
 import type { Card } from '#tasks/model.ts'
 import { observedReviews } from './observed.ts'
-import { repositoryFolder, reviewedLink, shortCommit } from './review.ts'
+import { reviewedLink, shortCommit } from './review.ts'
+import { usesDeslop } from './uses-deslop.ts'
 
 const STATUS = 'deslop'
-
-function usesDeslop({
-  project,
-  repo,
-}: {
-  project?: TitanProject
-  repo: string
-}): boolean {
-  const onThisComputer = existsSync(join(
-    homedir(),
-    '.deslop',
-    'repos',
-    repositoryFolder({ repo }),
-    'config.json',
-  ))
-  const ownsRepository = project?.github?.some(own => own.toLowerCase() === repo.toLowerCase())
-
-  return onThisComputer || Boolean(ownsRepository && project?.path && existsSync(join(
-    project.path,
-    'deslop.config.json',
-  )))
-}
 
 async function markedInCopy({
   card,
@@ -78,10 +53,18 @@ export async function unreviewedVersion({
     links: [link],
   }))
 
-  if (!repo || greenStatuses.includes(STATUS) || !review && !usesDeslop({
-    project: projectsFor({ state }).find(({ name }) => name === card.project),
-    repo,
-  })) {
+  if (!repo || greenStatuses.includes(STATUS)) {
+    return undefined
+  }
+
+  const project = projectsFor({ state }).find(({ name }) => name === card.project)
+  const ownsRepository = project?.github?.some(own => own.toLowerCase() === repo.toLowerCase())
+  const inUse = usesDeslop({
+    project: ownsRepository ? project : undefined,
+    repositories: [repo],
+  })
+
+  if (!review && !inUse) {
     return undefined
   }
 

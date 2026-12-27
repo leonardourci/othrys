@@ -1099,6 +1099,7 @@ export function createHost({
   const reviewChecks = createReviewChecks({
     titanId,
     stallDelay,
+    live,
     closing,
   })
   const catalogs = createCatalogs({
