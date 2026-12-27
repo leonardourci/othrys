@@ -92,6 +92,7 @@ export function createReviewChecks({
     const news = reviewNews({
       card,
       reviews,
+      now: Date.now(),
     })
     const tried = news ? tries.get(news.id) ?? 0 : 0
 

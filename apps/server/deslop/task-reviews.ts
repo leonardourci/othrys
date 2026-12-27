@@ -179,6 +179,7 @@ async function reviewOf({
     run,
     confirmed: reader.confirmed,
   })
+  const seenAlive = reader.confirmed.has(run.id)
   const record = readReviewRecord({ path: run.record })
   const review: Review = {
     run: run.id,
@@ -187,6 +188,7 @@ async function reviewOf({
     number: record.number,
     state: gone ? 'stopped' : run.status,
     gone,
+    goneAt: gone && seenAlive ? new Date().toISOString() : undefined,
     step: run.step,
     startedAt: run.startedAt,
     updatedAt: run.updatedAt,
