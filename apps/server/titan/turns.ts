@@ -96,7 +96,6 @@ export function createTitanTurns({
   live,
   queuedTitan,
   messageQueue,
-  queueEmptied,
   closing,
   restartGivenUp,
   changed,
@@ -130,7 +129,6 @@ export function createTitanTurns({
   live: Map<string, Live>
   queuedTitan: Set<string>
   messageQueue: MessageQueue
-  queueEmptied(): void
   closing(): boolean
   restartGivenUp(): Promise<void> | undefined
   changed(): void
@@ -1381,7 +1379,6 @@ export function createTitanTurns({
 
           if (!queuedTitan.size) {
             messageQueue.releaseSoon()
-            queueEmptied()
           }
         }
       })()
