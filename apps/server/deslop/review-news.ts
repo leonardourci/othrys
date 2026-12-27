@@ -137,7 +137,7 @@ export function switchedOffNews({ card }: { card: Card }): ReviewNews | undefine
   }
 }
 
-// One message for everything the worker has not heard, since a second one would find it at work on the first.
+// KEEP: one message for everything the worker has not heard, since a second one would find it at work on the first.
 export function reviewNews({
   card,
   reviews,
