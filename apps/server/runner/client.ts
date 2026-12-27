@@ -28,6 +28,12 @@ const IDLE: NativeWork = {
   },
 }
 
+export class RunnerStopped extends Error {
+  constructor() {
+    super('The runner stopped')
+  }
+}
+
 class RunnerProcess extends EventEmitter implements AgentProcess {
   pid?: number
   exitCode: number | null = null
@@ -481,7 +487,7 @@ export function runnerClient({
   }
 
   const lost = () => {
-    const error = new Error('The runner stopped')
+    const error = new RunnerStopped()
     stopped = error
 
     for (const answer of calls.values()) {

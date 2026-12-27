@@ -1,6 +1,6 @@
 import { nativeTitanIds, readNativeTitan } from './native-read.ts'
 import type { TitanState } from './model.ts'
-import { nativeHome, openedNativeHome, type NativeHeld } from './native-home.ts'
+import { closedRecord, nativeHome, openedNativeHome, type NativeHeld } from './native-home.ts'
 import { DEFAULT_TITAN } from './home-migration.ts'
 import { TitanError } from './errors.ts'
 import { log } from '#diagnostics/diagnostics.ts'
@@ -84,9 +84,9 @@ export function loadTitan({
   titanId: string
   migrate?: boolean
 }): TitanSnapshot {
-  const home = openedNativeHome()
+  const record = openedNativeHome()?.read({ titan: titanId }) ?? closedRecord({ titan: titanId })
 
-  if (!home) {
+  if (!record) {
     const read = readNativeTitan({ titanId })
 
     return {
@@ -105,7 +105,7 @@ export function loadTitan({
   const {
     dir,
     state,
-  } = home.read({ titan: titanId })
+  } = record
 
   return {
     dir,

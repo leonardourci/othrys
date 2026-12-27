@@ -3,11 +3,13 @@ import type { Review } from './review.ts'
 export interface ObservedReviews {
   reviews: Review[]
   projectUsesDeslop: boolean
+  on: boolean
 }
 
 const NOTHING: ObservedReviews = {
   reviews: [],
   projectUsesDeslop: false,
+  on: true,
 }
 const observedByTask = new Map<string, ObservedReviews>()
 let changes = 0
@@ -19,7 +21,12 @@ export function observedTask({ task }: { task: string }): ObservedReviews {
 }
 
 export function observedReviews({ task }: { task: string }): Review[] {
-  return observedTask({ task }).reviews
+  const {
+    reviews,
+    on,
+  } = observedTask({ task })
+
+  return on ? reviews : []
 }
 
 export function observeReviews({

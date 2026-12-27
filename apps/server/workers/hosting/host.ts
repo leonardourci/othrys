@@ -9,8 +9,8 @@ import { createJobEndChecks } from '#workers/job-ends.ts'
 import { stopWorkerInputs, unreadOwnerSteering } from '#workers/stop-inputs.ts'
 import { markMessagesStopped, stopTitanInputs } from '#titan/stop-inputs.ts'
 import { titanChatQueue } from '#messages/chat-queue.ts'
-import { compactCommand } from '#agents/compact-command.ts'
-import { serverCommandText, upgradeCommand } from '#upgrade/model.ts'
+import { othrysCommand } from '#messages/queue/state.ts'
+import { upgradeCommand } from '#upgrade/model.ts'
 import { background } from '#app/background.ts'
 import { nativeIdle } from '#agents/native-session.ts'
 import { toolInstructions, toolEnvironment } from '#agents/tools.ts'
@@ -141,9 +141,6 @@ const workersWithBackground = () => Object.fromEntries([...backgroundChecks].map
   .filter(([
     , tasks,
   ]) => tasks.length))
-
-const othrysCommand = ({ text }: { text: string }) => compactCommand({ text })
-  || serverCommandText({ text })
 
 export function createHost({
   titanId,
@@ -800,7 +797,7 @@ export function createHost({
             })
           }
 
-          const { open } = runner && taskId === TITAN_CARD ? runner : inServer
+          const { open } = runner ?? inServer
 
           return await open({
             provider: known,

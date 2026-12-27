@@ -927,7 +927,7 @@ export async function mountOwnedTitan({
     kick()
     touchLatest({ ids: Object.keys(state.cards) })
 
-    const reviewedCards = createReviewedCardsKeepingIdentity()
+    const reviewedCards = createReviewedCardsKeepingIdentity({ titanId })
     const pageCopy = pageStateCopies({ state: () => reviewedCards({ state }) })
 
     return {
