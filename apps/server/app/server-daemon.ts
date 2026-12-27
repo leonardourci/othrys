@@ -13,7 +13,8 @@ import { ensureHomeFormat } from '#store/home-format.ts'
 import { ensureDocumentsFolder } from '#documents/folder.ts'
 import { clearOldPages } from '#documents/kept-pages.ts'
 import { othrysHome } from '#store/paths.ts'
-import { migrateOldLayout } from '#store/layout-migration.ts'
+import { upgradeOldFormat } from '#store/format-backup.ts'
+import { titanNotice } from '#titan/settings-notice.ts'
 import { serveAndroidUpdate } from '#upgrade/android.ts'
 import { fillRanDays } from '#tasks/times.ts'
 import { jsonCopyReusing } from '#store/json-copy.ts'
@@ -110,6 +111,33 @@ function builtChangelog({ folder }: { folder: string }) {
   }
 }
 
+async function sayNoBackup({ error }: { error: Error }): Promise<void> {
+  log({
+    level: 'warn',
+    operation: 'home.backup',
+    error,
+  })
+
+  for (const titanId of titanIds()) {
+    try {
+      await titanNotice({
+        titanId,
+        id: 'home-backup-failed',
+        at: new Date().toISOString(),
+        text: `Othrys could not save a copy of its data before this version changed the home to format 2: ${error.message}\n\nThe start went on and nothing was deleted, but there is no complete way back to the version before. If you may want one, restore a backup of your own.`,
+        multiline: true,
+      })
+    } catch (noticeError) {
+      log({
+        level: 'warn',
+        operation: 'home.backup-notice',
+        titanId,
+        error: noticeError,
+      })
+    }
+  }
+}
+
 export async function startServer({
   titanId = 'default',
   port = 0,
@@ -153,7 +181,7 @@ export async function startServer({
   let logs: ReturnType<typeof startServerLogs> | undefined
 
   try {
-    migrateOldLayout({ home: othrysHome() })
+    const { backupError } = upgradeOldFormat({ home: othrysHome() })
     ensureHomeFormat({ initialize: true })
     ensureDocumentsFolder()
 
@@ -234,6 +262,10 @@ export async function startServer({
     }
 
     const finished = await finishSettingsMove()
+
+    if (backupError) {
+      await sayNoBackup({ error: backupError })
+    }
 
     for (const name of [
       renamed,
