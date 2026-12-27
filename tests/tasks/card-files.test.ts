@@ -5,7 +5,7 @@ import { appendFileSync, cpSync, mkdtempSync, readFileSync, rmSync, statSync, wr
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
-import { readSavedStateWithHistory, readSavedMemory } from '#tasks/card-files.ts'
+import { readSavedStateWithHistory, readSavedMemory, writeCardFiles } from '#tasks/card-files.ts'
 import { nativeHome } from '#store/native-home.ts'
 import { reduceNative, type NativeState } from '#store/native-state.ts'
 import { loadFileMemory } from '#store/file-memory.ts'
@@ -329,6 +329,132 @@ test(
     const fromLogs = load({ readSavedMemory })
     expect(fromLogs.get(trusted)?.issue).toBeDefined()
     expect(fromLogs.get(broken)?.value?.card?.title).toBe('From log')
+  },
+)
+
+test(
+  'a card starts from its state files also when its log ends in a state line or a chat line',
+  async () => {
+    const titan = await app.titan()
+    const task = (await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Ends in a state line',
+      ],
+    })).card.id as string
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        task,
+        '--to-owner',
+        '--actor',
+        'titan',
+        '--text',
+        'Choose a result',
+      ],
+    })
+    const { dir } = nativeHome().files.locateTask({ task })!
+    const lastLine = () => JSON.parse(read({
+      dir,
+      name: 'task.log',
+    }).trimEnd()
+      .split('\n')
+      .at(-1)!) as {
+      t: string
+      n: number
+    }
+    await until({
+      what: 'the owner wait to be saved as a state line',
+      check: () => lastLine().t === 'state',
+    })
+
+    const startsFromFiles = () => {
+      writeCardFiles({
+        home: nativeHome(),
+        task,
+        written: new Map(),
+      })
+      expect(JSON.parse(read({
+        dir,
+        name: 'runtime.json',
+      })).positions.task.n).toBe(lastLine().n)
+
+      const copy = mkdtempSync(join(
+        tmpdir(),
+        'card-files-',
+      ))
+      onTestFinished(() => rmSync(
+        copy,
+        {
+          recursive: true,
+          force: true,
+        },
+      ))
+      cpSync(
+        process.env.OTHRYS_HOME!,
+        copy,
+        { recursive: true },
+      )
+      const logPath = join(
+        taskFolder({
+          home: copy,
+          task,
+        }),
+        'task.log',
+      )
+      const [
+        created,
+        ...rest
+      ] = readFileSync(
+        logPath,
+        'utf8',
+      ).split('\n')
+      writeFileSync(
+        logPath,
+        [
+          '!'.repeat(Buffer.byteLength(created!)),
+          ...rest,
+        ].join('\n'),
+      )
+      const loaded = loadFileMemory({
+        home: copy,
+        reducers: {
+          reduceTitan: reduceNative,
+          reduceTask: reduceNative,
+        },
+        readSavedMemory,
+      }).get(titan.id)!.tasks.get(task)
+
+      expect(loaded?.issue).toBeUndefined()
+      expect(loaded?.value?.card?.title).toBe('Ends in a state line')
+    }
+
+    startsFromFiles()
+
+    await nativeHome().files.change({
+      decide: () => [
+        {
+          titan: titan.id,
+          task,
+          facts: [
+            {
+              t: 'chat',
+              id: 'chat-at-the-end',
+              at: '2026-01-05T10:00:00.000Z',
+              by: 'daemon',
+              kind: 'agent',
+              text: 'I am done.',
+            },
+          ],
+        },
+      ],
+    })
+    expect(lastLine().t).toBe('chat')
+    startsFromFiles()
   },
 )
 

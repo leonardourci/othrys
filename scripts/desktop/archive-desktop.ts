@@ -1,5 +1,21 @@
 import { execFileSync } from 'node:child_process'
 
+export const APP_ID = 'app.othrys.desktop'
+
+function signWithStableRequirement({ app }: { app: string }) {
+  execFileSync(
+    'codesign',
+    [
+      '--force',
+      '--sign',
+      '-',
+      `-r=designated => identifier "${APP_ID}"`,
+      app,
+    ],
+    { stdio: 'inherit' },
+  )
+}
+
 export function archiveDesktop({
   app,
   archive,
@@ -18,6 +34,7 @@ export function archiveDesktop({
     ],
     { stdio: 'inherit' },
   )
+  signWithStableRequirement({ app })
   execFileSync(
     'codesign',
     [
