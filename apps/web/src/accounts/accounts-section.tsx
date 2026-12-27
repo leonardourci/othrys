@@ -7,19 +7,26 @@ import { ICON_SIZE } from '#web-shared/icons.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { SignInCommand } from './sign-in.tsx'
 import { AccountAddRow } from './account-add-row.tsx'
-import { AccountRow } from './account-row.tsx'
+import { AccountRow, failureText } from './account-row.tsx'
 import type { PageAccount } from '#accounts/usage.service.ts'
 import { AccountStatus } from './account-status.tsx'
 import { showsWindows } from './account-windows.tsx'
-import { useAccountWrites, type AccountWrites } from './account-writes.ts'
+import { useAccountWrites, type AccountFields, type AccountWrites } from './account-writes.ts'
 import { QuotaToolLine } from './quota-tool-line.tsx'
 import { DraggableChip } from './chip-drag.tsx'
 import { useAccountReadings } from './use-account-readings.ts'
 import { AgentActions, AgentList, AgentStatus } from '#web-setup/agent-line.tsx'
 import { AgentLimitations } from '#web-agents/agent-limitations.tsx'
 import { agentRowKey, useAgentDiscovery } from '#web-setup/agent-discovery.ts'
+import { CommandFailure } from '#web-shared/pending-intents.ts'
 import { Disclosure } from '#web-shared/ui/disclosure-control.tsx'
-import { useDispatchDocument } from './heads-dispatch.ts'
+import { useDispatchDocument, useTitanDispatch } from './heads-dispatch.ts'
+
+interface AccountDraft {
+  id: string
+  open: boolean
+  fields?: AccountFields
+}
 
 export interface AccountsSectionProps {
   command: Command
@@ -91,6 +98,7 @@ function DiscoveredAccount({
     <AccountRow
       name={name}
       fields={fields}
+      displayFolder={reading?.folder}
       writes={writes}
       detail={detail}
       icon={agent?.icon}
@@ -127,17 +135,22 @@ export function AccountsSection({
 }: AccountsSectionProps) {
   const readings = useAccountReadings()
   const configured = useDispatchDocument().snapshot.view?.document.accounts
+  const { effective } = useTitanDispatch({ command })
   const discovery = useAgentDiscovery({
     command,
     connected,
   })
   const writes = useAccountWrites({ command })
   const [
-    newId,
-    setNewId,
-  ] = useState(() => addProvider === undefined ? undefined : crypto.randomUUID())
+    draft,
+    setDraft,
+  ] = useState<AccountDraft | undefined>(() => addProvider === undefined ? undefined : {
+    id: crypto.randomUUID(),
+    open: true,
+  })
   const error = failure || readings?.error || discovery.error
-  const accounts = configured ?? Object.fromEntries((readings?.list ?? []).map(account => [
+  const registered = effective?.accounts ?? configured
+  const accounts = registered ?? Object.fromEntries((readings?.list ?? []).map(account => [
     account.name,
     {
       provider: account.provider,
@@ -153,7 +166,9 @@ export function AccountsSection({
   const rows = present.map(agent => {
     const account = agent.account ? accounts[agent.account] : undefined
     const foundAccount = agent.account ? foundAccounts?.[agent.account] : undefined
-    const sameFolder = !account || foundAccount?.folder === account.folder
+    const explicitlyConfigured = agent.account !== undefined
+      && configured?.[agent.account] !== undefined
+    const sameFolder = !account || !explicitlyConfigured || foundAccount?.folder === account.folder
 
     return {
       key: agentRowKey({ agent }),
@@ -185,11 +200,14 @@ export function AccountsSection({
     })),
   ]
   const empty = !listed.length && discovery.value !== undefined
-  const adding = newId !== undefined
-  const arrived = adding && Object.keys(accounts).some(name => name.endsWith(`:${newId}`))
+  const adding = draft?.open === true
+  const arrived = adding && Object.keys(accounts).some(name => name.endsWith(`:${draft.id}`))
 
   if (arrived) {
-    setNewId(undefined)
+    setDraft(current => current && {
+      ...current,
+      open: false,
+    })
   }
 
   return (
@@ -203,7 +221,10 @@ export function AccountsSection({
           iconSize={ICON_SIZE.inline}
           label="Add account"
           disabled={adding || !writes.ready}
-          onClick={() => setNewId(crypto.randomUUID())}
+          onClick={() => setDraft({
+            id: crypto.randomUUID(),
+            open: true,
+          })}
         />
       </span>
       {error && <p className="text-ui text-red" role="alert">{error}</p>}
@@ -234,16 +255,32 @@ export function AccountsSection({
       )}
       {missing.length > 0 && <Disclosure title="More agents" className="text-ui text-muted"><AgentList agents={missing} computer={discovery.value!.computer} command={command} /></Disclosure>}
       <QuotaToolLine command={command} />
-      {adding && (
+      {adding && draft && (
         <AccountAddRow
-          key={newId}
+          key={draft.id}
           command={command}
           initialProvider={addProvider}
-          save={({ account }) => writes.save({
-            key: `${account.provider}:${newId}`,
-            account,
-          })}
-          close={() => setNewId(current => current === newId ? undefined : current)}
+          initialFields={draft.fields}
+          save={async ({ account }) => {
+            try {
+              await writes.save({
+                key: `${account.provider}:${draft.id}`,
+                account,
+              })
+            } catch (cause) {
+              if (cause instanceof CommandFailure && cause.outcome === 'refused') {
+                setDraft(current => current?.id === draft.id ? {
+                  ...current,
+                  open: true,
+                  fields: account,
+                } : current)
+                notify({ text: `Could not add ${account.label}: ${failureText({ error: cause })}` })
+              }
+
+              throw cause
+            }
+          }}
+          close={() => setDraft(current => current?.id === draft.id ? undefined : current)}
         />
       )}
     </section>

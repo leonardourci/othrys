@@ -1,13 +1,14 @@
-// Runs for: apps/server/agents, apps/server/setup, apps/web/src/setup, apps/web/src/accounts, apps/web/src/agents, apps/server/titan, apps/server/connection/commands
+// Runs for: apps/server/agents, apps/server/setup, apps/web/src/setup, apps/web/src/accounts, apps/web/src/agents, apps/web/src/chat, apps/server/titan, apps/server/connection/commands
 import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
-import { restartUnsavedHomeWithOnly, writeAcpProgram } from '../setup/agent-programs.ts'
+import { restartUnsavedHomeWithOnly, writeAcpProgram, SIGNED_OUT } from '../setup/agent-programs.ts'
 import { openTitan } from '../setup/browser/page.ts'
 import { loginClis } from '../setup/login-clis.ts'
 import { WAIT_MS } from '../setup/until.ts'
+import { shortHome } from '#store/paths.ts'
 
 let othrys: Othrys
 beforeAll(async () => {
@@ -108,7 +109,7 @@ async function open({
 }
 
 test(
-  'the first page connects a found agent in place, labels sign-in unknown, and sends it the first message',
+  'the first page connects a found agent in place without guessing sign-in or a model, and sends it the first message',
   async () => {
     const {
       page,
@@ -123,10 +124,13 @@ test(
       'button',
       { name: 'Connect: OpenCode' },
     ).waitFor()
-    await row.getByText(
+    expect(await row.getByText(
       'Sign-in unknown',
       { exact: true },
-    ).waitFor()
+    ).count()).toBe(0)
+    expect(await row.locator('code').count()).toBe(0)
+    expect(await workspace.locator('.titan-agent-pickers').count()).toBe(0)
+    expect(await firstPage.getByText(/Messages wait for the turn to finish/).count()).toBe(0)
     expect(await workspace.getByRole('alert').count()).toBe(0)
     const original = await row.elementHandle()
     await row.getByRole(
@@ -309,6 +313,14 @@ process.exit(1)
       what: 'discovery to wait on the changed login folder',
       check: () => existsSync(held),
     })
+    await row.getByText(
+      nextFolder,
+      { exact: true },
+    ).or(row.getByText(
+      shortHome({ path: nextFolder }),
+      { exact: true },
+    ))
+      .waitFor()
     expect(await row.locator('code').filter({ hasText: oldCommand! })
       .count()).toBe(0)
     expect(await original!.evaluate(element => element.isConnected)).toBe(true)
@@ -360,7 +372,10 @@ test(
     await candidate.getByRole('alert').filter({ hasText: 'ACP protocol 2 is unsupported' })
       .waitFor()
     expect(savedSettings().global.agents.opencode).toBeUndefined()
-    writeAcpProgram({ command: 'opencode' })
+    writeAcpProgram({
+      command: 'opencode',
+      flags: ['--long-model'],
+    })
     await candidate.getByRole(
       'button',
       { name: 'Connect: OpenCode' },
@@ -371,10 +386,12 @@ test(
       { exact: true },
     ).waitFor()
     expect(await original!.evaluate(element => element.matches('[data-account="agent:opencode"]'))).toBe(true)
-    await connected.getByText(
+    expect(await connected.getByText(
       'Sign-in unknown',
       { exact: true },
-    ).waitFor()
+    ).count()).toBe(0)
+    expect(await accounts.getByText(/Messages wait for the turn to finish/).count()).toBe(0)
+    expect(await accounts.getByText(/Protecting other poleis/).count()).toBe(0)
     expect(await connected.getByText(
       'Ready',
       { exact: true },
@@ -409,34 +426,228 @@ test(
     await models.getByRole(
       'option',
       {
-        name: 'Local Free',
+        name: 'DeepSeek V4.1 Flash 1214 Free',
         exact: true,
       },
     ).waitFor()
-    await page.locator('.account-model-menu').getByText(
+    expect(await page.locator('.account-model-menu').getByText(
       'Messages wait for the turn to finish; resume and usage depend on the agent.',
       { exact: true },
     )
-      .waitFor()
+      .count()).toBe(0)
     expect(await page.locator('.account-model-menu').getByText('Protecting other poleis’ files relies on the agent following its instructions.')
       .count()).toBe(0)
     await models.getByRole(
       'option',
       {
-        name: 'Local Free',
+        name: 'DeepSeek V4.1 Flash 1214 Free',
         exact: true,
       },
     ).getByRole(
       'button',
       {
-        name: 'Local Free',
+        name: 'DeepSeek V4.1 Flash 1214 Free',
         exact: true,
       },
     )
       .click()
     await workspace.getByRole(
       'button',
-      { name: /^Model: .*OpenCode.*Local Free/ },
+      { name: /^Model: .*OpenCode.*DeepSeek V4.1 Flash 1214 Free/ },
     ).waitFor()
+
+    const message = workspace.getByRole(
+      'textbox',
+      {
+        name: 'Reply to Titan',
+        exact: true,
+      },
+    )
+    await message.fill('[hold:phone-controls]')
+    await message.press('Enter')
+    await workspace.locator('.composer-stop').waitFor()
+
+    for (const width of [
+      390,
+      320,
+    ]) {
+      await page.setViewportSize({
+        width,
+        height: 844,
+      })
+      const controls = workspace.locator('.composer .titan-agent-pickers[data-folded]')
+      await controls.waitFor()
+      const picker = controls.getByRole(
+        'button',
+        { name: /^Titan agent settings:.*OpenCode.*DeepSeek V4.1 Flash 1214 Free/ },
+      )
+      const attachment = workspace.getByRole(
+        'button',
+        {
+          name: 'Add to message',
+          exact: true,
+        },
+      )
+      const send = workspace.locator('.composer-send')
+      const stop = workspace.locator('.composer-stop')
+      const dictate = workspace.getByRole(
+        'button',
+        {
+          name: 'Dictate reply',
+          exact: true,
+        },
+      )
+      const boxes = await Promise.all([
+        attachment,
+        picker,
+        stop,
+        dictate,
+        send,
+      ].map(button => button.boundingBox()))
+
+      for (const box of boxes) {
+        expect(box).not.toBeNull()
+        expect(box!.x).toBeGreaterThanOrEqual(0)
+        expect(box!.x + box!.width).toBeLessThanOrEqual(width)
+      }
+
+      for (let index = 1; index < boxes.length; index++) {
+        expect(boxes[index - 1]!.x + boxes[index - 1]!.width).toBeLessThanOrEqual(boxes[index]!.x)
+      }
+
+      expect(await picker.locator('.agent-settings-model').evaluate(element => ({
+        overflow: getComputedStyle(element).textOverflow,
+        nowrap: getComputedStyle(element).whiteSpace,
+        clipped: element.scrollWidth > element.clientWidth,
+      }))).toEqual({
+        overflow: 'ellipsis',
+        nowrap: 'nowrap',
+        clipped: true,
+      })
+      await attachment.click()
+      await page.getByRole(
+        'button',
+        {
+          name: 'Insert files or images',
+          exact: true,
+        },
+      ).waitFor()
+      await page.keyboard.press('Escape')
+      await picker.click()
+      await page.getByRole(
+        'option',
+        {
+          name: 'Model: DeepSeek V4.1 Flash 1214 Free · OpenCode',
+          exact: true,
+        },
+      ).getByText(
+        'DeepSeek V4.1 Flash 1214 Free · OpenCode',
+        { exact: true },
+      )
+        .waitFor()
+      await page.keyboard.press('Escape')
+    }
+
+    await workspace.locator('.composer-stop').click()
+    await workspace.locator('.composer-stop').waitFor({ state: 'detached' })
+
+    editSettings({
+      change: ({ document }) => {
+        document.poleis = {
+          personal: {
+            folders: [],
+            accounts: ['agent:opencode'],
+          },
+          other: {
+            folders: [],
+            accounts: ['agent:opencode'],
+          },
+        }
+      },
+    })
+    await page.setViewportSize({
+      width: 1280,
+      height: 900,
+    })
+    await page.reload()
+    await workspace.getByRole(
+      'button',
+      { name: /^Model: / },
+    ).click()
+    await page.getByRole(
+      'listbox',
+      { name: 'Providers' },
+    ).getByRole(
+      'button',
+      {
+        name: 'OpenCode',
+        exact: true,
+      },
+    )
+      .click()
+    await page.locator('.account-model-menu').getByText(
+      'Protecting other poleis’ files relies on the agent following its instructions.',
+      { exact: true },
+    )
+      .waitFor()
+  },
+)
+
+test(
+  'an installed native agent keeps its model choice when sign-in is needed',
+  async () => {
+    await restartUnsavedHomeWithOnly({
+      othrys,
+      agents: { codex: SIGNED_OUT.codex },
+    })
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    onTestFinished(() => page.close())
+    const workspace = page.locator(`[data-titan-workspace="${titan.id}"]`)
+    await workspace.getByRole(
+      'region',
+      { name: 'This computer' },
+    ).getByRole('listitem')
+      .filter({ hasText: 'Codex' })
+      .getByText(
+        'Sign-in needed',
+        { exact: true },
+      )
+      .waitFor()
+    await workspace.getByRole(
+      'button',
+      { name: /^Model: .*Codex/ },
+    ).waitFor()
+  },
+)
+
+test(
+  'a connected agent’s first authentication refusal names its actual sign-in command',
+  async () => {
+    const { workspace } = await open()
+    await workspace.getByRole(
+      'button',
+      { name: 'Connect: OpenCode' },
+    ).click()
+    await until({
+      what: 'the account to be connected',
+      check: () => savedSettings().global.agents.opencode?.transport === 'acp',
+    })
+    const composer = workspace.getByRole(
+      'textbox',
+      {
+        name: 'Reply to Titan',
+        exact: true,
+      },
+    )
+    await composer.fill('[auth-error]')
+    await composer.press('Enter')
+    await workspace.getByText(
+      /OpenCode is signed out\. Run.*opencode auth login.*in a terminal/,
+    ).waitFor()
+    expect(await workspace.getByText(/OTHRYS_AGENT_HOME=.*opencode auth login/).count()).toBe(0)
   },
 )
