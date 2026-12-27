@@ -1,6 +1,7 @@
 // Runs for: apps/server/machines, apps/vitals/tests/recorded/answers, apps/web/src/accounts, apps/web/src/machines
 // Holds: the Machines tab over a stand-in for `othrys-vitals`: one window size and one chosen time everywhere, moving over 30 days without measuring or drawing again, the pale chart while another time loads, All time asking only for what is in view, what ran below the charts with its count, the long commands of a clicked moment and the way to the task, the heat line in a chat that opens the machine at its moment, the charts of a machine in its first minute and the time a new one opens with, the same without the program, naming in place, adding a machine that later goes away, the line about a nearly full disk, the install click, its failure and the removal, and Install on another computer with its steps, the user name and the line to paste. Words search what ran, and Enter opens the first hit.
 import type { Locator, Page } from 'playwright-core'
+import { CHART_POINTS } from '#machines/model.ts'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { remoteComputer } from '../setup/remote-computer.ts'
@@ -781,7 +782,10 @@ test(
   'the last chart stays, pale, until the readings of a time never read before are there',
   async () => {
     const here = await fakeVitals({ history: 'filled' })
-    const release = here.holdHistory({ longerThanMs: 60 * MINUTE_MS })
+    const release = here.holdHistory({
+      longerThanMs: 60 * MINUTE_MS,
+      points: CHART_POINTS.page,
+    })
     const { usage } = await openMachines({ here })
     await openMachine({ usage })
     const charts = usage.locator('.machine-charts')
@@ -847,6 +851,33 @@ test(
       await ownCharts.first().waitFor()
     }
 
+    await chooseTime({
+      usage,
+      name: 'Day',
+    })
+    const detailedLine = usage.locator('.machine-line').first()
+    await until({
+      what: 'the detailed chart of the day',
+      check: async () => (await detailedLine.getAttribute('d'))!.split(' L').length > CHART_POINTS.list,
+    })
+    const sendHeld = await holdSends({ page })
+    await page.keyboard.press('Escape')
+    await usage.waitFor({ state: 'detached' })
+    await page.getByRole(
+      'button',
+      { name: 'Usage' },
+    ).click()
+    await usage.getByRole(
+      'tab',
+      { name: 'Machines' },
+    ).click()
+    await openMachine({ usage })
+    await chooseTime({
+      usage,
+      name: 'Day',
+    })
+    expect((await detailedLine.getAttribute('d'))!.split(' L').length).toBeGreaterThan(CHART_POINTS.list)
+    await sendHeld()
     here.holdHistory()
     const soon = { timeout: OTHRYS_GIVES_UP_MS / 2 }
     await page.reload()
@@ -867,6 +898,14 @@ test(
         name,
       })
       await ownCharts.first().waitFor(soon)
+
+      if (name === 'Day') {
+        await until({
+          what: 'the retained detailed chart after reopening',
+          check: async () => (await detailedLine.getAttribute('d'))!.split(' L').length > CHART_POINTS.list,
+        })
+      }
+
       await usage.getByText('Android build').waitFor(soon)
       expect(await usage.getByText('Reading its history…').count()).toBe(0)
     }
