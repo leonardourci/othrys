@@ -7,7 +7,6 @@ import { TITAN_CARD } from '#titan/identity.ts'
 import { inscribeOperation } from '#chat/history.ts'
 import { operationEvent } from '#titan/operations.ts'
 import { startupMemory } from './growth.ts'
-import { automaticInscribeParent } from './automatic-inscribe.ts'
 
 export async function titanInscribe({
   values,
@@ -52,26 +51,18 @@ export async function titanInscribe({
       type: 'titan.operation',
       card: TITAN_CARD,
     },
-    decide: ({ state }) => {
-      const operation = inscribeOperation({
+    decide: ({ state }) => operationEvent({
+      state,
+      meta: eventMeta,
+      eventId: eventMeta.id,
+      operation: inscribeOperation({
         state,
         id: operationId,
         action,
         through,
         error,
-      })
-      operation.parent = automaticInscribeParent({
-        state,
-        id: operationId,
-      }) ?? operation.parent
-
-      return operationEvent({
-        state,
-        meta: eventMeta,
-        eventId: eventMeta.id,
-        operation,
-      })
-    },
+      }),
+    }),
   })
   const updated = loadTitan({ titanId }).state
   const operation = updated.historyMilestones?.find(item => item.id === operationId)
