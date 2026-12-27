@@ -514,6 +514,7 @@ const restartWithFilling = async ({
         path,
         JSON.stringify({
           ...checkpoint,
+          compaction: undefined,
           armed: false,
           filling: {
             id,
@@ -592,6 +593,50 @@ test(
       },
     ])
     expect(compactions({ titan }).map(operation => operation.state)).toEqual(['done'])
+  },
+)
+
+test(
+  'a native compaction the checkpoint missed before a restart gets no second pass once the session reopens',
+  async () => {
+    const titan = await othrys.titan()
+    const held = holdPass({ titan })
+    othrys.claude.plan({
+      titan: titan.id,
+      text: 'Native compaction before the restart',
+      compacting: true,
+      compactTo: 100,
+    })
+    const session = await titan.chat({ text: 'Native compaction before the restart' })
+    await awaitPass({
+      titan,
+      session,
+    })
+    await finish({ titan })
+    held.release()
+    await done({ titan })
+    const { id } = passes({ titan })[0]
+    await restartWithFilling({
+      titan,
+      id,
+      phase: 'compact',
+    })
+    await until({
+      what: 'the filling to end without its native session',
+      check: () => JSON.parse(readFileSync(
+        join(
+          titanDir({ titanId: titan.id }),
+          'automatic-inscribe.json',
+        ),
+        'utf8',
+      )).filling.phase === 'done',
+    })
+    await titan.chat({ text: 'Reopen the session' })
+    await idle({ titan })
+    await titan.chat({ text: 'Continue in the reopened session' })
+    await idle({ titan })
+    expect(passes({ titan }).map(pass => pass.id)).toEqual([id])
+    expect(compactions({ titan })).toHaveLength(1)
   },
 )
 

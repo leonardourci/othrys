@@ -1974,13 +1974,7 @@ export function createHost({
         releaseCompact({ card: TITAN_CARD })
       }
 
-      await automaticInscribe.reconcile()
-
-      if (closing()) {
-        return
-      }
-
-      state = loadTitan({ titanId }).state
+      titanSessionChanged()
 
       for (const card of Object.values(state.cards)) {
         const application = toolApplications.get(card.id)

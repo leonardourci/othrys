@@ -396,17 +396,23 @@ export function createAutomaticInscribe({
           filling,
           error: 'The native session ended before the automatic pass completed',
         })
-        filling.phase = 'compact'
-        save()
         state = loadTitan({ titanId }).state
         const elsewhere = compactionFromElsewhere({
           state,
           filling,
         })
+
+        if (elsewhere) {
+          filling.observedCompaction = elsewhere
+          record.compaction = elsewhere
+        }
+
+        filling.phase = 'compact'
+        save()
         await compactOrComplete({
           record,
           filling,
-          compacted: filling.observedCompaction ?? elsewhere ?? `manual:${filling.compact}`,
+          compacted: filling.observedCompaction ?? `manual:${filling.compact}`,
         })
 
         return
