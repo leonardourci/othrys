@@ -7,6 +7,9 @@ import { TITAN_CARD } from '#titan/identity.ts'
 import { inscribeOperation } from '#chat/history.ts'
 import { operationEvent } from '#titan/operations.ts'
 import { startupMemory } from './growth.ts'
+import { automaticInscribeParent } from './automatic-inscribe.ts'
+import { heldInscribeCompact } from './inscribe-compact.ts'
+import { automaticInscribeInput } from './names.ts'
 
 export async function titanInscribe({
   values,
@@ -26,7 +29,10 @@ export async function titanInscribe({
     ids: [m.id],
   })[0]
   const savedOperation = saved?.type === 'titan.operation' && saved.data.kind === 'inscribe' ? saved.data.id : undefined
-  const running = state.historyMilestones?.findLast(item => item.kind === 'inscribe' && item.state === 'started')
+  // KEEP: /inscribe-compact compacts only after a pass that started after its request, so its start never adopts an older automatic pass.
+  const startsForOwner = action === 'start' && heldInscribeCompact({ state }) !== undefined
+  const running = state.historyMilestones?.findLast(item => item.kind === 'inscribe' && item.state === 'started'
+    && !(startsForOwner && automaticInscribeInput({ id: item.id })))
   const requestedId = values.key === undefined ? running?.id ?? randomUUID() : String(values.key)
   const operationId = savedOperation ?? requestedId
   const through = integer({
@@ -51,18 +57,26 @@ export async function titanInscribe({
       type: 'titan.operation',
       card: TITAN_CARD,
     },
-    decide: ({ state }) => operationEvent({
-      state,
-      meta: eventMeta,
-      eventId: eventMeta.id,
-      operation: inscribeOperation({
+    decide: ({ state }) => {
+      const operation = inscribeOperation({
         state,
         id: operationId,
         action,
         through,
         error,
-      }),
-    }),
+      })
+      operation.parent = automaticInscribeParent({
+        state,
+        id: operationId,
+      }) ?? operation.parent
+
+      return operationEvent({
+        state,
+        meta: eventMeta,
+        eventId: eventMeta.id,
+        operation,
+      })
+    },
   })
   const updated = loadTitan({ titanId }).state
   const operation = updated.historyMilestones?.find(item => item.id === operationId)
