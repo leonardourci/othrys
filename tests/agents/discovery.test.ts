@@ -144,11 +144,13 @@ test(
       account: 'codex:test',
       auth: 'ready',
     })
-    const receipt = await page.send({
+    expect(await page.send({
       name: 'agents',
       args: [],
-    }) as { agents: FoundAgent[] }
-    expect(receipt.agents).toEqual(agents)
+    })).toMatchObject({
+      type: 'receipt',
+      agents,
+    })
     const other = join(
       process.env.TMPDIR!,
       'another account home',
@@ -242,9 +244,17 @@ test(
     const answer = await page.send({
       name: 'setup',
       args: ['check'],
-    }) as { missing: { name: string }[] }
-    expect(answer.missing.map(item => item.name)).not.toContain('agent-cli')
-    expect(answer.missing.map(item => item.name)).not.toContain('agent-login')
+    })
+
+    for (const name of [
+      'agent-cli',
+      'agent-login',
+    ]) {
+      expect(answer).toMatchObject({
+        type: 'receipt',
+        missing: expect.not.arrayContaining([expect.objectContaining({ name })]),
+      })
+    }
   },
 )
 
