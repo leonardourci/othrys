@@ -17,6 +17,10 @@ on:
         description: Repeat the runner takeover and automatic save case fifteen fresh times
         type: boolean
         default: false
+      repeat_automatic_inscribe:
+        description: Repeat all automatic save cases fifteen fresh times
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -133,4 +137,21 @@ jobs:
             echo '::endgroup::'
           done
           printf 'Runner takeover: %s failed of 15 fresh executions\n' "$failed"
+          test "$failed" -eq 0
+
+      - name: Repeat automatic save cases fifteen times
+        if: ${{ always() && !cancelled() && inputs.repeat_automatic_inscribe && steps.selected.outcome != 'skipped' }}
+        run: |
+          failed=0
+          for iteration in {1..15}; do
+            echo "::group::Automatic save execution $iteration of 15"
+            if pnpm exec vitest run tests/memory/automatic-inscribe.test.ts --retry=0; then
+              printf -- '- Automatic save execution %s: passed\n' "$iteration" >> "$GITHUB_STEP_SUMMARY"
+            else
+              failed=$((failed + 1))
+              printf -- '- Automatic save execution %s: failed\n' "$iteration" >> "$GITHUB_STEP_SUMMARY"
+            fi
+            echo '::endgroup::'
+          done
+          printf 'Automatic save: %s failed of 15 fresh executions\n' "$failed"
           test "$failed" -eq 0
