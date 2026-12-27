@@ -130,7 +130,11 @@ export function connectRunner() {
   }
 
   const connected = () => {
-    connection ??= start().catch(error => {
+    if (closing.signal.aborted) {
+      throw new Error('Othrys is stopping')
+    }
+
+    connection ??=start().catch(error => {
       connection = undefined
       throw error
     })
