@@ -1,7 +1,7 @@
 // Runs for: apps/server/agents, apps/server/runner, apps/server/accounts, apps/server/workers, apps/server/settings
 import { randomUUID } from 'node:crypto'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { memoryPath } from '#memory/files.ts'
 import { commandProvider } from '#agents/command-provider.ts'
@@ -418,7 +418,8 @@ test(
     })
     expect(worker.text).toContain('worker.log')
     expect(worker.text).toContain('<othrys-worker task=')
-    expect(worker.instructions).toContain('othrys')
+    expect(worker.instructions).toBeTruthy()
+    expect(worker.text).toContain(worker.instructions)
     expect(worker.actor).toMatch(/^worker:/)
     const { id: task } = await titan.task({ key })
     await othrys.restart({ restored: { id: titan.id } })
@@ -468,6 +469,9 @@ test(
       args: [key],
     })
     expect(JSON.stringify(chat)).toContain('ACP reply: Finish after Stop')
+    const messages = (chat as { thread: { entries: { text?: string }[] } }).thread.entries.map(entry => entry.text).join('\n')
+    expect(messages).not.toContain('<othrys-worker')
+    expect(messages).toContain('Keep working')
     expect(heard().filter(row => row.kind === 'prompt' && row.sessionId === worker.sessionId)
       .every(row => row.pid === worker.pid)).toBe(true)
     const { runners: [runner] } = await health({ othrys })
@@ -549,8 +553,13 @@ test(
         document.global.agentsInRunner = true
       },
     })
+    const ownerMemory = memoryPath({ file: 'owner.md' })
+    mkdirSync(
+      dirname(ownerMemory),
+      { recursive: true },
+    )
     writeFileSync(
-      memoryPath({ file: 'owner.md' }),
+      ownerMemory,
       '# Owner\n\n- A synthetic memory: blue birds.\n',
     )
     await othrys.restart()
@@ -678,5 +687,63 @@ test(
       outcome: TurnOutcome
     } => typeof event === 'object' && event.type === 'turn-ended')!
     expect(JSON.parse(end.outcome.assistant.map(message => message.text).join(''))).toBe(text)
+  },
+)
+
+test(
+  'an opening ACP process follows its session abort signal',
+  async () => {
+    const controller = new AbortController()
+    let pid: number | undefined
+    let settled = false
+    const opening = factory.open({
+      cwd: process.env.OTHRYS_HOME!,
+      env: {
+        ...process.env,
+        OTHRYS_AGENT_HOME: join(
+          process.env.OTHRYS_HOME!,
+          'startup-stop',
+        ),
+      },
+      settings: { model: 'default' },
+      commandAgent: definition({ flags: ['--hang-init'] }),
+      signal: controller.signal,
+      spawned({ child }) {
+        pid = child.pid
+      },
+    })
+    const result = opening.then(
+      session => ({ session }),
+      error => ({ error }),
+    ).finally(() => {
+      settled = true
+    })
+    onTestFinished(async () => {
+      controller.abort()
+
+      if (pid && await alive({ pid })) {
+        process.kill(
+          pid,
+          'SIGKILL',
+        )
+      }
+
+      const finished = await result
+
+      if ('session' in finished) {
+        await finished.session.close()
+      }
+    })
+    await until({
+      what: 'ACP initialization to begin',
+      check: () => pid && heard().some(row => row.kind === 'initialize' && row.pid === pid),
+    })
+    controller.abort()
+    await until({
+      what: 'the opening ACP session to stop',
+      check: () => settled,
+    })
+    expect(await result).toHaveProperty('error')
+    await gone({ pid: pid! })
   },
 )

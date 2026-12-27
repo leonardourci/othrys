@@ -303,6 +303,11 @@ async function receive({ message }) {
       kind: 'initialize',
       clientCapabilities: params.clientCapabilities,
     })
+
+    if (process.argv.includes('--hang-init')) {
+      return
+    }
+
     reply({
       id,
       result: {
