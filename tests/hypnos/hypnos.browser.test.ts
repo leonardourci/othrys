@@ -192,6 +192,7 @@ test(
       reducedMotion: true,
       timezone: 'Asia/Tokyo',
       locale: 'en-GB',
+      recordVideo: { dir: SCREENSHOTS },
     })
     await waitForHypnosEntry({ page })
     await page.getByRole(
