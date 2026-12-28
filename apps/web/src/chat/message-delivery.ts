@@ -98,6 +98,10 @@ function createDelivery({
   })
 
   const restore = ({ message }: { message: SavedMessage }) => {
+    if (resource.snapshot().intents.some(intent => intent.id === message.id)) {
+      return
+    }
+
     resource.enqueue({
       id: message.id,
       targets: [card],
@@ -246,6 +250,13 @@ export function useMessageDelivery({
         if (event.detail.refusal === undefined) {
           resource.accept({ id: event.detail.id })
         } else {
+          resource.refuse({
+            id: event.detail.id,
+            error: new CommandFailure({
+              message: event.detail.refusal,
+              code: 'REFUSED',
+            }),
+          })
           refresh()
         }
       }
