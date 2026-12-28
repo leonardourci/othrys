@@ -186,6 +186,7 @@ export function Tonight({
         {error && <ErrorBanner role="alert">{error}</ErrorBanner>}
         {unknown && (
           <Button
+            disabled={!connected}
             onClick={() => void refreshNight(actions)}
           >Check again
           </Button>
