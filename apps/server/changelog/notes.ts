@@ -561,7 +561,7 @@ function releaseItems({
   const release: ChangelogRelease = {
     version,
     title: RELEASE_TITLE.exec(heading)?.[1] ?? '',
-    intro: poster ? introduction.replace(
+    intro: poster && picture ? introduction.replace(
       poster[0],
       '',
     ).trim() : introduction,

@@ -445,6 +445,27 @@ test(
 )
 
 test(
+  'a release film link stays in the notes when its poster is not shipped',
+  () => {
+    const link = '[![Film](https://example.com/poster.jpg)](https://youtu.be/G5OY2t8crwQ)'
+    const root = repository()
+    writeFileSync(
+      join(
+        root,
+        'changelog',
+        '0.4.0.md',
+      ),
+      `# Othrys 0.4.0: voice input\n\nSpeak now.\n\n${link}\n\n## New\n\n- **Speak your messages.** Use the microphone. (2026-12-12, #688)\n`,
+    )
+
+    const [release] = changelogData({ root }).releases
+
+    expect(release.film).toBeUndefined()
+    expect(release.intro).toContain(link)
+  },
+)
+
+test(
   'a released item that names several pull requests belongs to the first',
   () => {
     const root = repository()

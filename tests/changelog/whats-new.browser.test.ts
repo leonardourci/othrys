@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from 'playwright-core'
 import { beforeAll, expect, test } from 'vitest'
-import { changelogData, dayUtc, type Changelog } from '#changelog/notes.ts'
+import { changelogData, changelogOf, dayUtc, type Changelog } from '#changelog/notes.ts'
 import { NOTHING_SEEN, seenAfter, type SeenChanges } from '#changelog/seen.ts'
 import { changelog, note, repository, write } from '../setup/changelog.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
@@ -605,7 +605,7 @@ test(
 )
 
 test(
-  'release films use a local poster, open YouTube only on a press and keep notes readable without a poster',
+  'release films use a local poster, open YouTube only on a press and keep notes readable when the picture fails',
   async () => {
     await noUpgradeOut()
 
@@ -655,6 +655,40 @@ test(
       await page.getByText('Boards open at once.').waitFor()
       await page.getByText('Boards open faster.').waitFor()
     }
+  },
+)
+
+test(
+  'a release shows a film only when its poster ships, and reads a watch address too',
+  () => {
+    const release = ({ film }: { film: string }) => `# Othrys 0.5.0: Plain\n\n[![Film](https://example.com/poster.jpg)](${film})\n\n## Fixed\n\n- **Fix.** Done. (2026-12-01, #800)\n`
+    const read = ({
+      film,
+      posters,
+    }: {
+      film: string
+      posters: Record<string, string>
+    }) => changelogOf({
+      files: {
+        'changelog/template.md': noteTemplate(),
+        'changelog/0.5.0.md': release({ film }),
+        ...posters,
+      },
+      merged: new Map(),
+    })
+
+    const without = read({
+      film: 'https://youtu.be/G5OY2t8crwQ',
+      posters: {},
+    })
+    expect(without.releases[0].film).toBeUndefined()
+    expect(without.items).toHaveLength(1)
+
+    const watched = read({
+      film: 'https://www.youtube.com/watch?v=G5OY2t8crwQ',
+      posters: { 'changelog/posters/G5OY2t8crwQ.svg': '<svg xmlns="http://www.w3.org/2000/svg"/>' },
+    })
+    expect(watched.releases[0].film?.youtube).toBe('G5OY2t8crwQ')
   },
 )
 
