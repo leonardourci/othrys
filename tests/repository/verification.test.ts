@@ -466,6 +466,7 @@ test(
     const jobNames = [
       ...Object.values<{ name: string }>(workflow.jobs).map(job => job.name),
       readWorkflow({ file: 'android.yml' }).jobs.debug.name,
+      readWorkflow({ file: 'guarded-runner.yml' }).jobs.check.name,
       ...vitals.strategy.matrix.runner.map((runner: string) => vitals.name.replace(
         '${{ matrix.runner }}',
         runner,
@@ -477,6 +478,56 @@ test(
         expect(jobNames).toContain(check)
       }
     }
+  },
+)
+
+test(
+  'guarded runner changes require the native check while a real docs-only change skips code checks',
+  () => {
+    const examples = JSON.parse(readFileSync(
+      new URL(
+        '../setup/fixtures/guarded-trial-pr-paths.json',
+        import.meta.url,
+      ),
+      'utf8',
+    )) as {
+      docs: {
+        pr: number
+        paths: string[]
+      }
+      code: {
+        pr: number
+        paths: string[]
+      }
+    }
+    const native = readWorkflow({ file: 'guarded-runner.yml' })
+    const matched = config.kinds.filter((kind: { name: string }) => kind.name.startsWith('guarded runner'))
+      .flatMap((kind: { match: string[] }) => kind.match)
+    expect(native.on.pull_request.paths.toSorted()).toEqual(matched.toSorted())
+    expect(native.on.push.paths).toEqual(native.on.pull_request.paths)
+    expect(native.permissions).toEqual({ contents: 'read' })
+    expect(native.jobs.check.environment).toContain("'ci'")
+    expect(native.jobs.check['runs-on']).toBe('macos-15-intel')
+    expect(native.jobs.check['timeout-minutes']).toBeGreaterThan(0)
+    expect(native.jobs.check.steps[0].with['persist-credentials']).toBe(false)
+    const docs = select({
+      config,
+      paths: examples.docs.paths,
+    })
+    const code = select({
+      config,
+      paths: examples.code.paths,
+    })
+    expect(
+      docs.checks,
+      `docs PR ${examples.docs.pr}`,
+    ).not.toContain('Lint, build and tests')
+    expect(docs.checks).not.toContain('Guarded runner trial on macOS')
+    expect(
+      code.checks,
+      `source PR ${examples.code.pr}`,
+    ).toContain('Lint, build and tests')
+    expect(code.checks).toContain('Guarded runner trial on macOS')
   },
 )
 
