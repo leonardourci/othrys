@@ -44,7 +44,7 @@ export function useNightQuote({
   )
   useEffect(
     () => {
-      if (!pending || pending.task !== task || pending.titanId !== titanId) {
+      if (!pending || quote !== pending || pending.task !== task || pending.titanId !== titanId) {
         return
       }
 

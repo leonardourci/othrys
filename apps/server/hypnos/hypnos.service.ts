@@ -425,10 +425,12 @@ export async function createHypnos({
 
       const night = latest({ workspaceId: workspace.id })?.night
 
-      const projected = nightPage({
+      const opened = night ? readOpened({ night }) : null
+      const page = nightPage({
         polis,
         workspace,
         night,
+        unopenedNight: night?.endedAt && !opened?.openedAt ? night.id : null,
         epoch,
         revision,
         facts: runtime.view({
@@ -436,11 +438,6 @@ export async function createHypnos({
           workspaceId: workspace.id,
         }),
       })
-      const opened = night ? readOpened({ night }) : null
-      const page = {
-        ...projected,
-        unopenedNight: night?.endedAt && !opened?.openedAt ? night.id : null,
-      }
       const provisional = `polis:${polis}`
       const key = workspace.id ?? provisional
       const previousRules = readRules.get(key) ?? readRules.get(provisional)

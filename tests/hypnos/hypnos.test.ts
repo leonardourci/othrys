@@ -4157,7 +4157,6 @@ test(
         _,
         index,
       ) => ({
-        n: index + 1,
         id: `history-${index}`,
         kind: 'owner',
         at: new Date(Date.parse('2030-12-27T21:00:00Z') + index * 30_000).toISOString(),
@@ -4167,12 +4166,10 @@ test(
     const backdated = {
       ...milestones[2],
       kind: 'milestone',
-      n: count + 1,
     }
     const boundary = {
       ...milestones[3],
       kind: 'milestone',
-      n: 0,
     }
     history.splice(
       550,

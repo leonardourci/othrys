@@ -28,10 +28,12 @@ export function nightPage({
   facts,
   epoch,
   revision,
+  unopenedNight,
 }: {
   polis: string
   workspace: ReturnType<typeof nightWorkspace>
   night?: Night
+  unopenedNight: string | null
   facts: ReturnType<ReturnType<typeof createNightRuntime>['view']>
   epoch: string
   revision: number
@@ -78,7 +80,7 @@ export function nightPage({
       .digest('hex'),
     night: night && !night.endedAt ? night : null,
     lastNight: night ?? null,
-    unopenedNight: null as string | null,
+    unopenedNight,
     ...facts,
     suggestedWakeTime: suggestedWakeTime || null,
     timeZone,

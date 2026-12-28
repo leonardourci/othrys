@@ -1165,13 +1165,6 @@ test(
       },
     )
 
-    if (await moon.getAttribute('data-state') !== 'unread') {
-      await captureTonight({
-        page,
-        scene: 'morning-before',
-      })
-    }
-
     expect(await moon.getAttribute('data-state')).toBe('unread')
     await moon.click()
     const morning = page.getByRole(
@@ -1675,10 +1668,10 @@ test(
         ],
       })).openedAt,
     })
-    expect(await morning.getByText(
+    await morning.getByText(
       'Waking…',
       { exact: true },
-    ).count()).toBe(0)
-    expect(await morning.getByRole('alert').count()).toBe(0)
+    ).waitFor({ state: 'hidden' })
+    await morning.getByRole('alert').waitFor({ state: 'hidden' })
   },
 )
