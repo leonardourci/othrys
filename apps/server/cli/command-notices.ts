@@ -104,8 +104,8 @@ export function withCommandNotices<T>({ run }: { run(): T }): T {
       const notices: CommandNotice[] = []
 
       for (const notice of [
-        ...(Array.isArray(prior) ? prior : []),
         ...scope.notices.map(entry => entry.notice),
+        ...(Array.isArray(prior) ? prior : []),
       ]) {
         if (!notices.some(saved => sameNotice({
           left: saved,

@@ -388,6 +388,10 @@ export async function commit(
       ) ? writer.state.eventIds[meta.id] : undefined
       let out: Output
 
+      if (EXPLAINED.includes(intent.type)) {
+        explained({ meta })
+      }
+
       if (seq !== undefined) {
         // Observations have receipts only while they remain in the daemon's recent changes.
         const original = readChanges({
@@ -410,10 +414,6 @@ export async function commit(
           intent,
         })
       } else {
-        if (EXPLAINED.includes(intent.type)) {
-          explained({ meta })
-        }
-
         let decision = decide({
           state: writer.state,
           meta,
