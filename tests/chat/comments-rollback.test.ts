@@ -78,42 +78,43 @@ test(
         id: 'old-task',
       }),
     }
-    const send = ({
-      run,
+
+    // The page's own commands: a message to Titan and a reply on the task.
+    const send = async ({
+      port,
       titanText,
       taskText,
-      titanFlag = [],
     }: {
-      titanFlag?: string[]
-      run({ args }: { args: string[] }): Promise<unknown>
+      port: number
       titanText: string
       taskText: string
-    }) => Promise.all([
-      run({
+    }) => {
+      const page = await openPage({
+        port,
+        titanId: titan.id,
+      })
+      await page.send({
+        name: 'titan',
         args: [
           'send',
-          '--text',
-          titanText,
-          ...titanFlag,
+          `--text=${titanText}`,
         ],
-      }),
-      run({
+      })
+      await page.send({
+        name: 'task',
         args: [
-          'task',
           'send',
           id,
           '--harness',
           'claude',
-          '--text',
-          taskText,
+          `--text=${taskText}`,
         ],
-      }),
-    ])
-    // `titan.owner` names the Titan itself.
-    const owner = ({ args }: { args: string[] }) => titan.owner({ args })
+      })
+      await page.close()
+    }
 
     await send({
-      run: owner,
+      port: othrys.port(),
       titanText: saved.titan,
       taskText: saved.task,
     })
@@ -121,6 +122,7 @@ test(
       what: 'the worker to read the task comment',
       check: () => worker.received.some(input => input.includes('Written now to the task.')),
     })
+    expect(worker.received.join('\n')).not.toContain('new-task')
     await titan.owner({ args: ['pause'] })
 
     const shown = async ({ port }: { port: number }) => {
@@ -152,20 +154,13 @@ test(
     await othrys.restart({
       whileStopped: () => withBaselineServer({
         cli,
-        work: async ({
-          run,
-          port,
-        }) => {
+        work: async ({ port }) => {
           expect(await shown({ port })).toEqual(expect.arrayContaining([
             saved.titan,
             saved.task,
           ]))
           await send({
-            run,
-            titanFlag: [
-              '--titan',
-              titan.id,
-            ],
+            port,
             titanText: saved.olderTitan,
             taskText: saved.olderTask,
           })
