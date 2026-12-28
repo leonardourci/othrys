@@ -76,6 +76,7 @@ jobs:
           fi
           if [[ "$test_file" == *chat-scroll* ]]; then
             variants=(diagnostic)
+            rounds=3
           fi
           after_failed=0
           for variant in "${variants[@]}"; do
