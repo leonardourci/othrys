@@ -249,7 +249,9 @@ export function createWakeQueue({
         note,
       }) || mainOnly.has(note.task ?? '')))
 
-    if (!due.length && !helperPending()) {
+    const actionable = due.some(note => note.wake?.kind !== 'started') || helperPending()
+
+    if ((!due.length || failedTurns && !actionable) && !helperPending()) {
       return
     }
 
