@@ -1,8 +1,9 @@
 import { z } from 'zod'
 import { HARNESSES } from '#agents/providers.ts'
 
+const MINUTE_PRECISION = -1
 const moment = z.iso.datetime({ offset: true })
-const localTime = z.string().regex(/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/)
+const localTime = z.iso.time({ precision: MINUTE_PRECISION })
 const agent = z.object({
   harness: z.enum(HARNESSES),
   account: z.string().min(1)
