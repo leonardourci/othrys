@@ -485,6 +485,7 @@ export function createTitanConnection() {
       }),
       navigation: {
         titanId: scope.id,
+        search: scope.id === selected ? location.search : '',
         page: scope.id === selected ? routePage() : 'titan',
         section: scope.id === selected ? sectionOf({ pathname: location.pathname }) : '',
         titans: titans.snapshot().view.map(titan => {
