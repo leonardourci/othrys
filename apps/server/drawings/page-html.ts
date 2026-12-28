@@ -35,7 +35,9 @@ export const attribute = ({
   name: string
 }) => element.attrs.find(item => item.name === name)
 
-export function importMapOf({ text }: { text: string }): { imports?: Record<string, unknown> } & Record<string, unknown> {
+type ImportMap = { imports?: Record<string, unknown> } & Record<string, unknown>
+
+export function importMapOf({ text }: { text: string }): ImportMap {
   try {
     const map = JSON.parse(text)
 
@@ -49,7 +51,7 @@ export function importMapOf({ text }: { text: string }): { imports?: Record<stri
   }
 }
 
-export const pageText =({ element }: { element: PageElement }) => element.childNodes.flatMap(node => 'value' in node ? [node.value] : []).join('')
+export const pageText = ({ element }: { element: PageElement }) => element.childNodes.flatMap(node => 'value' in node ? [node.value] : []).join('')
 
 export function setPageText({
   element,
