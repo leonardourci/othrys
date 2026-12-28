@@ -163,6 +163,10 @@ public class MainActivity extends BridgeActivity {
         });
         if (!validServer(server)) {
             server = null;
+            if (BuildConfig.NOTIFICATION_TRIAL) {
+                String trialServer = getString(R.string.notification_trial_server);
+                if (validServer(trialServer)) server = trialServer;
+            }
             showConnection(null);
         } else {
             connect(webView);

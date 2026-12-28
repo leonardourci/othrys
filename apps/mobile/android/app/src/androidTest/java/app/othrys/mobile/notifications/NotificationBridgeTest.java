@@ -22,6 +22,8 @@ import androidx.test.filters.SdkSuppress;
 import androidx.test.platform.app.InstrumentationRegistry;
 import androidx.webkit.WebViewCompat;
 import app.othrys.mobile.MainActivity;
+import app.othrys.mobile.BuildConfig;
+import app.othrys.mobile.R;
 import org.junit.Test;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
@@ -37,6 +39,34 @@ public class NotificationBridgeTest {
     private static final long CALLBACK_SECONDS = 10;
     private final Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
     private WebView view;
+
+    @Test public void freshTrialPrefillsTheAddressWithoutConnectingOrSavingIt() throws Exception {
+        org.junit.Assume.assumeTrue(BuildConfig.NOTIFICATION_TRIAL);
+        Context context = instrumentation.getTargetContext();
+        var preferences = context.getSharedPreferences("connection", Context.MODE_PRIVATE);
+        String previous = preferences.getString("server", null);
+        preferences.edit().remove("server").commit();
+        MainActivity activity = null;
+        try {
+            activity = (MainActivity) instrumentation.startActivitySync(new Intent(context, MainActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            MainActivity running = activity;
+            instrumentation.runOnMainSync(() -> view = running.getBridge().getWebView());
+            awaitPage("location.origin==='https://localhost' && document.querySelector('input')!==null");
+            String expected = context.getString(R.string.notification_trial_server);
+            assertEquals("The fixture must exercise a nonempty trial address", "https://notifications.example/titan/default/settings/access/", expected);
+            assertEquals(org.json.JSONObject.quote(expected), evaluate("document.querySelector('input').value"));
+            assertEquals("false", evaluate("new URL(location.href).searchParams.has('offline') || new URL(location.href).searchParams.has('problem')"));
+            assertFalse("Only pressing Connect may save the trial address", preferences.contains("server"));
+        } finally {
+            if (activity != null) {
+                MainActivity running = activity;
+                instrumentation.runOnMainSync(running::finish);
+            }
+            if (previous == null) preferences.edit().remove("server").commit();
+            else preferences.edit().putString("server", previous).commit();
+        }
+    }
 
     @Test public void inlineTrustedRequestGetsAReplyBeforeThePageFinishedCallback() throws Exception {
         String script = "othrysNotifications.onmessage=e=>{if(JSON.parse(e.data).id==='11111111-1111-4111-8111-111111111111')notificationTestReceipt.postMessage('received')};"
