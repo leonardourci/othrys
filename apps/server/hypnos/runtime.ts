@@ -9,12 +9,17 @@ export function createNightRuntime({
   restored,
   host,
   observationIntervalMs,
+  changed,
 }: {
   restored: Night[]
   host?: KeepAwakeHost
   observationIntervalMs: number
+  changed?(): void
 }) {
-  const protection = createKeepAwake(host)
+  const protection = createKeepAwake({
+    ...host,
+    changed,
+  })
   const observations = createNightObservations({ intervalMs: observationIntervalMs })
   const observing = new Map(restored.map(night => [
     night.id,

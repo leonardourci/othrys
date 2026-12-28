@@ -1,0 +1,99 @@
+import { createHash } from 'node:crypto'
+import { dayAfter, localDate, wallTime } from '#schedules/timing.ts'
+import type { createNightRuntime } from './runtime.ts'
+import type { Night } from './model.ts'
+import type { nightWorkspace } from './workspace.ts'
+import { nightRulesFile } from './paths.ts'
+
+const clockTime = ({
+  at,
+  timeZone,
+}: {
+  at: string
+  timeZone: string
+}) => new Intl.DateTimeFormat(
+  'en-GB',
+  {
+    timeZone,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  },
+).format(new Date(at))
+
+export function nightPage({
+  polis,
+  workspace,
+  night,
+  facts,
+  epoch,
+  revision,
+}: {
+  polis: string
+  workspace: ReturnType<typeof nightWorkspace>
+  night?: Night
+  facts: ReturnType<ReturnType<typeof createNightRuntime>['view']>
+  epoch: string
+  revision: number
+}) {
+  const now = Date.now()
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  const suggestedWakeTime = night ? clockTime({
+    at: night.wakeAt,
+    timeZone: night.timeZone,
+  }) : ''
+  let wakeAt = night && !night.endedAt ? night.wakeAt : ''
+
+  if (!wakeAt && suggestedWakeTime) {
+    let date = localDate({ at: now })
+    let at = wallTime({
+      date,
+      time: suggestedWakeTime,
+    })
+
+    if (at <= now) {
+      date = dayAfter({
+        date,
+        days: 1,
+      })
+      at = wallTime({
+        date,
+        time: suggestedWakeTime,
+      })
+    }
+
+    wakeAt = new Date(at).toISOString()
+  }
+
+  return {
+    available: true as const,
+    epoch,
+    revision,
+    polis,
+    workspaceId: workspace.id,
+    rulesFile: workspace.rulesFile,
+    rulesMemoryFile: nightRulesFile({ polis }),
+    rules: workspace.rules,
+    rulesRevision: createHash('sha256').update(workspace.rules)
+      .digest('hex'),
+    night: night && !night.endedAt ? night : null,
+    lastNight: night ?? null,
+    ...facts,
+    suggestedWakeTime: suggestedWakeTime || null,
+    timeZone,
+    now: new Date(now).toISOString(),
+    suggestedWakeAt: wakeAt || null,
+    wakeDate: wakeAt ? localDate({ at: Date.parse(wakeAt) }) : localDate({ at: now }),
+    wakeTime: wakeAt ? clockTime({
+      at: wakeAt,
+      timeZone,
+    }) : '',
+  }
+}
+
+export type HypnosPage = ReturnType<typeof nightPage>
+export type HypnosPageState = HypnosPage | {
+  available: false
+  polis: string
+  error: string
+}
