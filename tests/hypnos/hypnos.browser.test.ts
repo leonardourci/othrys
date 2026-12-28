@@ -59,6 +59,39 @@ async function waitForHypnosEntry({ page }: { page: Awaited<ReturnType<typeof op
   expect(await entry.count()).toBe(1)
 }
 
+async function captureTonight({
+  page,
+  scene,
+}: {
+  page: Awaited<ReturnType<typeof openTitan>>
+  scene: string
+}) {
+  for (const width of [
+    1440,
+    390,
+  ]) {
+    await page.setViewportSize({
+      width,
+      height: width === 390 ? 844 : 900,
+    })
+
+    for (const colorScheme of [
+      'light',
+      'dark',
+    ] as const) {
+      await page.emulateMedia({ colorScheme })
+      await page.screenshot({
+        path: join(
+          SCREENSHOTS,
+          `${scene}-${width}-${colorScheme}.png`,
+        ),
+      })
+      const fits = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
+      expect(fits).toBe(true)
+    }
+  }
+}
+
 async function workspace({ name }: { name: string }) {
   const titan = await app.titan()
   await titan.owner({
@@ -158,6 +191,7 @@ test(
       engine: 'chromium',
       reducedMotion: true,
       timezone: 'Asia/Tokyo',
+      locale: 'en-GB',
     })
     await waitForHypnosEntry({ page })
     await page.getByRole(
@@ -187,40 +221,20 @@ test(
       { exact: true },
     ).waitFor()
     await window.getByText(
-      'Idle sleep prevented',
+      'Stays awake',
       { exact: true },
     ).waitFor()
     await window.getByText(
-      'Held until 07:30',
+      'Held',
       { exact: true },
     ).waitFor()
     const originalSize = await window.boundingBox()
     expect(originalSize).not.toBeNull()
 
-    for (const width of [
-      1440,
-      390,
-    ]) {
-      await page.setViewportSize({
-        width,
-        height: width === 390 ? 844 : 900,
-      })
-
-      for (const colorScheme of [
-        'light',
-        'dark',
-      ] as const) {
-        await page.emulateMedia({ colorScheme })
-        await page.screenshot({
-          path: join(
-            SCREENSHOTS,
-            `tonight-${width}-${colorScheme}.png`,
-          ),
-        })
-        const fits = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
-        expect(fits).toBe(true)
-      }
-    }
+    await captureTonight({
+      page,
+      scene: 'tonight',
+    })
 
     await page.setViewportSize({
       width: 1440,
@@ -299,36 +313,19 @@ test(
     expect(changed.notificationHold.until).toBe('2030-12-28T08:45:00.000Z')
     expect(changed.night.note).toBe('Keep the existing navigation.')
     expect((await window.boundingBox())?.height).toBe(originalSize!.height)
-    await window.getByRole(
+    const wakeTime = window.getByRole(
       'textbox',
       {
-        name: 'Wake date',
+        name: 'Wake time',
         exact: true,
       },
-    ).fill('2030-12-26')
-    await window.getByRole(
-      'textbox',
-      {
-        name: 'Wake date',
-        exact: true,
-      },
-    ).press('Enter')
+    )
+    await wakeTime.fill('25:90')
+    await wakeTime.press('Enter')
     await window.getByRole('alert').waitFor()
     expect((await hypnos({ titan })).night.wakeAt).toBe('2030-12-28T08:45:00.000Z')
-    await window.getByRole(
-      'textbox',
-      {
-        name: 'Wake date',
-        exact: true,
-      },
-    ).fill('2030-12-28')
-    await window.getByRole(
-      'textbox',
-      {
-        name: 'Wake date',
-        exact: true,
-      },
-    ).press('Enter')
+    await wakeTime.fill('8:45')
+    await wakeTime.press('Enter')
     await window.getByRole(
       'button',
       {
@@ -467,6 +464,7 @@ test(
         height: 844,
       },
       touch: true,
+      locale: 'en-US',
     })
     await waitForHypnosEntry({ page })
     await page.getByRole(
@@ -487,10 +485,14 @@ test(
     expect(await window.getByRole(
       'button',
       {
-        name: 'Start Hypnos',
+        name: 'Good night',
         exact: true,
       },
     ).isEnabled()).toBe(false)
+    await captureTonight({
+      page,
+      scene: 'tonight-first-night',
+    })
     await window.getByRole(
       'textbox',
       {
@@ -505,24 +507,44 @@ test(
         exact: true,
       },
     ).press('Tab')
-    await window.getByRole(
-      'textbox',
-      {
-        name: 'Wake date',
-        exact: true,
-      },
-    ).fill('2030-12-28')
-    await window.getByRole(
+    const clock = window.getByRole(
       'textbox',
       {
         name: 'Wake time',
         exact: true,
       },
-    ).fill('07:30')
+    )
+
+    await clock.fill('23:30')
+    await clock.press('Enter')
+    expect(await clock.inputValue()).toBe('11:30 PM')
+    await window.getByText(
+      'today · UTC',
+      { exact: true },
+    ).waitFor()
+
+    for (const typed of [
+      '730',
+      '7:30',
+      '07:30',
+    ]) {
+      await clock.fill(typed)
+      await clock.press('Enter')
+      expect(await clock.inputValue()).toBe('7:30 AM')
+    }
+
+    await window.getByText(
+      'tomorrow · UTC',
+      { exact: true },
+    ).waitFor()
+    await captureTonight({
+      page,
+      scene: 'tonight-good-night',
+    })
     await window.getByRole(
       'button',
       {
-        name: 'Start Hypnos',
+        name: 'Good night',
         exact: true,
       },
     ).click()
@@ -564,6 +586,8 @@ test(
     })
     let loseWake = false
     let holdEnd = false
+    let holdWake = false
+    const wakeRetries: (() => void)[] = []
     let holdRule = true
     const wakeIds: string[] = []
     const ruleSaves: (() => void)[] = []
@@ -573,6 +597,7 @@ test(
       titanId: titan.id,
       engine: 'chromium',
       reducedMotion: true,
+      locale: 'en-GB',
       beforeLoad: ({ page }) => page.routeWebSocket(
         /\/ws(\?|$)/,
         socket => {
@@ -584,11 +609,19 @@ test(
             }
             const args = sent.args ?? []
 
-            if (sent.name === 'hypnos' && args.includes('--wake-local')) {
+            if (sent.name === 'hypnos' && args.includes('--wake-time')) {
               wakeIds.push(args[args.indexOf('--event-id') + 1]!)
 
               if (loseWake) {
-                loseWake = false; void socket.close()
+                loseWake = false
+                holdWake = true
+                void socket.close()
+
+                return
+              }
+
+              if (holdWake) {
+                wakeRetries.push(() => server.send(message))
 
                 return
               }
@@ -729,13 +762,6 @@ test(
         '2030-12-28T09:00:00.000Z',
       ],
     })
-    await until({
-      what: 'the replacement night to reach the open window',
-      check: async () => (await window.getByText(
-        'Until 09:00',
-        { exact: true },
-      ).count()) === 1,
-    })
     await window.getByRole(
       'button',
       {
@@ -743,9 +769,17 @@ test(
         exact: true,
       },
     ).click()
+    const resumeWake = await until({
+      what: 'the durable wake retry to wait at its network boundary',
+      check: () => wakeRetries.shift(),
+    })
+    holdWake = false
+    resumeWake()
     await window.getByText(/This workspace has a different night now/).waitFor()
-    expect(wakeIds).toHaveLength(2)
-    expect(wakeIds[1]).toBe(wakeIds[0])
+    expect(await page.getByRole('alert').filter({ hasText: 'This workspace has a different night now' })
+      .count()).toBe(1)
+    expect(wakeIds.length).toBeGreaterThanOrEqual(2)
+    expect(new Set(wakeIds).size).toBe(1)
     const replacement = (await hypnos({ titan })).night
     expect(replacement.id).not.toBe(originalNight)
     expect(replacement.wakeAt).toBe('2030-12-28T09:00:00.000Z')
@@ -767,7 +801,7 @@ test(
     await window.getByRole(
       'button',
       {
-        name: 'Start Hypnos',
+        name: 'Good night',
         exact: true,
       },
     ).click()
