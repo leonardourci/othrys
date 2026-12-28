@@ -2,10 +2,12 @@ import { notify } from '#notifications/notifications.service.ts'
 import { loadTitan, titanExists } from '#store/store.ts'
 import { findProject } from '#projects/read.ts'
 import { TitanError } from '#store/errors.ts'
-import { readSchedules, RECENT_RUNS, type SavedSchedule } from './read.ts'
+import { readSchedules, type SavedSchedule } from './read.ts'
 import { computerTimezone, scheduleTiming } from './timing.ts'
 import { TITAN_REMOVED } from './names.ts'
-import type { Schedule } from './model.ts'
+import { summarizeScheduleRun, type Schedule } from './model.ts'
+
+const PAGE_RECENT_RUNS = 5
 
 export function scheduleUnavailable({ schedule }: { schedule: Schedule }): string | undefined {
   if (!titanExists({ titanId: schedule.titanId })) {
@@ -64,7 +66,7 @@ export function scheduleView({
     runs: saved.runs,
     now,
   }) : {}
-  const runs = saved.runs.slice(-RECENT_RUNS).reverse()
+  const runs = saved.runs.slice(-1).map(run => summarizeScheduleRun({ run }))
 
   return {
     id: saved.id,
@@ -73,25 +75,15 @@ export function scheduleView({
     runs,
     nextRun: timing.due?.at ?? timing.next?.at,
     timezone: computerTimezone(),
-    before: runs.length === RECENT_RUNS ? runs.at(-1)?.id : undefined,
+    before: saved.runs.length > 1 ? runs[0]?.id : undefined,
   }
 }
 
-function scheduleList({
-  titanId,
-  now,
-}: {
-  titanId: string
-  now: number
-}) {
+function visibleSchedules({ titanId }: { titanId: string }) {
   return readSchedules().filter(saved => scheduleVisible({
     saved,
     titanId,
   }))
-    .map(saved => scheduleView({
-      saved,
-      now,
-    }))
 }
 
 export function scheduleVisible({
@@ -142,11 +134,24 @@ export function schedulePage({
   titanId: string
   now: number
 }) {
+  const saved = visibleSchedules({ titanId })
+  const recent = saved.flatMap(entry => entry.runs.slice(-PAGE_RECENT_RUNS))
+    .sort((
+      left,
+      right,
+    ) => right.recordedAt.localeCompare(left.recordedAt))
+    .slice(
+      0,
+      PAGE_RECENT_RUNS,
+    )
+    .map(run => summarizeScheduleRun({ run }))
+
   return {
-    schedules: scheduleList({
-      titanId,
+    schedules: saved.map(entry => scheduleView({
+      saved: entry,
       now,
-    }),
+    })),
+    recent,
     timezone: computerTimezone(),
   }
 }
