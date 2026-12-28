@@ -5,6 +5,12 @@ import { androidNotifications } from '#web-shared/platform.ts'
 import type { Command } from '#web-connection/connection.ts'
 import { clearNotificationTest, onNotificationDeviceChange, onTestNotificationShown, rememberTestArrival, savedNotificationTest, sendTestNotification, testNotificationShown } from './browser.ts'
 
+const sendingProblems = {
+  failed: 'Othrys could not send the test notice. Try again.',
+  expired: 'The test notice expired before it was sent.',
+  unavailable: 'The test notice is no longer available. Send another test.',
+}
+
 const deliverySchema = z.object({
   status: z.enum([
     'queued',
@@ -125,7 +131,7 @@ export function useTestNotification({
           const waited = Date.now() - test.started >= NOTIFICATION_TEST_WAIT_MS
 
           if (delivery.status === 'failed' || delivery.status === 'expired' || delivery.status === 'unavailable') {
-            setMessage(delivery.status === 'expired' ? 'The test notice expired before it was sent.' : 'Othrys could not send the test notice. Try again.')
+            setMessage(sendingProblems[delivery.status])
             again = false
           } else if (waited && delivery.status === 'accepted') {
             setMessage(`${delivery.provider ?? 'The push service'} has it, but ${receiver} has not confirmed arrival. ${restart}`)

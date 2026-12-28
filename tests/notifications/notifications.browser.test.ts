@@ -10,7 +10,7 @@ import { flushLogs } from '#diagnostics/diagnostics.ts'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { othrysHome } from '#store/storage.ts'
-import { readNotifications } from '#notifications/files.ts'
+import { changeNotifications, readNotifications } from '#notifications/files.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { editSettings } from '../setup/settings-file.ts'
 import { openTitan } from '../setup/browser/page.ts'
@@ -592,6 +592,10 @@ test.each([
     native: false,
   },
   {
+    outcome: 'unavailable',
+    native: false,
+  },
+  {
     outcome: 'arrived',
     native: true,
   },
@@ -712,6 +716,15 @@ test.each([
         return Object.values(deliveries)[0]?.status === expected
       },
     })
+
+    if (outcome === 'unavailable') {
+      changeNotifications({
+        change: ({ state }) => {
+          delete state.notices[notice.id]
+        },
+      })
+    }
+
     const status = page.getByRole('status')
 
     if (outcome === 'arrived') {
@@ -755,7 +768,7 @@ test.each([
 
       await page.clock.setSystemTime(new Date(testClock.getTime() + NOTIFICATION_TEST_WAIT_MS))
       await page.evaluate(() => dispatchEvent(new Event('focus')))
-      const message = outcome === 'silent' || outcome === 'unconfirmed' || outcome === 'accepted' ? `Google has it, but ${receiver} has not confirmed arrival.` : outcome === 'offline' ? 'Othrys is still trying to send the test notice.' : 'Othrys could not send the test notice.'
+      const message = outcome === 'unavailable' ? 'The test notice is no longer available.' : outcome === 'silent' || outcome === 'unconfirmed' || outcome === 'accepted' ? `Google has it, but ${receiver} has not confirmed arrival.` : outcome === 'offline' ? 'Othrys is still trying to send the test notice.' : 'Othrys could not send the test notice.'
       await status.filter({ hasText: message }).waitFor()
       expect(await page.getByText(systemHelp).count()).toBe(0)
     }
