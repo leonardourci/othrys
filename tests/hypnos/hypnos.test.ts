@@ -3773,7 +3773,7 @@ test(
 )
 
 test(
-  'a plain read keeps the page revision, while actions and an overdue wake publish a new one',
+  'after restart, plain reads stay quiet while actions and an overdue wake update the page',
   async () => {
     const clock = useFakeClock({
       now: NOW,
@@ -3795,6 +3795,13 @@ test(
         WAKE,
       ],
     })
+    onTestFinished(async () => {
+      await hypnos({
+        titan,
+        args: ['--end'],
+      })
+    })
+    await app.restart()
     const first = await hypnos({ titan })
     clock.set({ at: '2030-12-27T22:10:00.000Z' })
     const second = await hypnos({ titan })
