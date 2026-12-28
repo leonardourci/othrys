@@ -17,7 +17,7 @@ export const scheduleCommand = defineCommand({
     },
     save: {
       type: 'string',
-      description: 'A JSON definition with title, enabled, when and action. Supply --id.',
+      description: 'A JSON definition with title, enabled, when and action. Supply --id. New one-time entries need a future moment; creation, retiming and switching on exclude earlier occurrences.',
     },
     enabled: {
       type: 'choice',
