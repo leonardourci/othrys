@@ -23,6 +23,9 @@ const REFUSED_IN_PLACE = new Set([
   'hypnos',
 ])
 
+const showsErrorInNotice = ({ request }: { request: Request }) => request.failureAt !== 'message'
+  && !REFUSED_IN_PLACE.has(request.name)
+
 export function createConnectionRequests({
   connection,
   requests,
@@ -137,7 +140,7 @@ export function createConnectionRequests({
           requests.delete(request.id)
           request.reject({ error })
 
-          if (request.failureAt !== 'message' && !REFUSED_IN_PLACE.has(request.name)) {
+          if (showsErrorInNotice({ request })) {
             request.scope.error = error.message
           }
 
@@ -481,7 +484,7 @@ export function createConnectionRequests({
 
       const cancelledSearch = request.name === 'oracle' && message.code === 'CANCELLED'
 
-      if (!cancelledSearch && request.failureAt !== 'message' && !REFUSED_IN_PLACE.has(request.name)) {
+      if (!cancelledSearch && showsErrorInNotice({ request })) {
         scope.error = message.error
       }
 
