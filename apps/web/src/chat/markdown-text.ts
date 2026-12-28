@@ -1,6 +1,10 @@
+import { noteBlocks } from './note-blocks.ts'
 import { Marked, type Token } from 'marked'
 
-export const markdown = new Marked({ gfm: true })
+export const markdown = new Marked({
+  gfm: true,
+  extensions: [noteBlocks],
+})
 export const decodeEntities = ({ text }: { text: string }) => text.replace(
   /&(?:#x[\da-f]+|#\d+|[a-z][a-z\d]+);/gi,
   entity => {

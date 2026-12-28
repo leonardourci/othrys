@@ -1,4 +1,5 @@
 import { TitanError } from '#store/errors.ts'
+import { localRequest } from '#connection/local-request.ts'
 import { INHERITED } from '#workers/host.ts'
 import { AUTH_ENV } from '#accounts/dispatch.ts'
 import { IDENTITY } from '#cli/request-context.ts'
@@ -353,11 +354,13 @@ export async function restartInstall({ root }: { root: string }) {
     }
 
     try {
-      const response = await fetch(
-        `http://127.0.0.1:${candidate.info.port}/health`,
-        { signal: AbortSignal.timeout(1000) },
-      )
-      const health = await response.json() as { pid?: number }
+      const response = await localRequest({
+        port: candidate.info.port,
+        socket: candidate.info.httpSocket,
+        path: '/health',
+        timeoutMs: 1000,
+      })
+      const health = JSON.parse(response.text) as { pid?: number }
 
       return response.ok && health.pid === candidate.info.pid
     } catch {

@@ -1,3 +1,4 @@
+import type { SavedNote } from './note-reference.ts'
 import { nativeHome } from '#store/native-home.ts'
 import { knownProvider } from '#agents/providers.ts'
 import { taskSessions } from '#workers/session-history.ts'
@@ -94,6 +95,7 @@ export interface ThreadEntry {
   results?: string[]
 }
 export interface ThreadPage {
+  notes?: Record<string, SavedNote>
   card: string
   logged?: boolean
   session?: string

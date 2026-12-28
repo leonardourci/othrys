@@ -1,3 +1,5 @@
+import type { SavedNote } from '#chat/note-reference.ts'
+import { FollowingNotes } from './following-notes.tsx'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { Drawing } from '#drawings/model.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
@@ -127,6 +129,8 @@ export function DrawingView({
   showVersion,
   showChat,
   seen,
+  readFollowing,
+  showNote,
   close,
 }: {
   titanId: string
@@ -142,6 +146,8 @@ export function DrawingView({
   showVersion({ version }: { version?: number }): void
   showChat(): void
   seen({ version }: { version: number }): void
+  readFollowing({ version }: { version: number }): Promise<SavedNote[]>
+  showNote({ note }: { note: SavedNote }): void
   close(): void
 }) {
   const [
@@ -372,6 +378,7 @@ export function DrawingView({
           onClick={close}
         />
       </header>
+      <FollowingNotes version={shown.number} read={readFollowing} show={showNote} />
       {shown !== newest && (
         <p className="m-0 flex items-center gap-2 border-b border-line bg-gold-wash px-4 py-1.5" role="status">
           {waits ? `Version ${newest.number} is here.` : `You are looking at version ${shown.number}.`}

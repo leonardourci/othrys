@@ -26,7 +26,7 @@ export function stallClock({ now }: { now(): number }) {
           const { state } = loadTitan({ titanId: titan.id })
 
           return (state.contextNotes ?? []).every(note =>
-            !note.wake || note.deliveries || note.helperAttempted || heldForOwner({
+            !note.report || !note.wake || note.deliveries || note.helperAttempted || heldForOwner({
               state,
               note,
             }))

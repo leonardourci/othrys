@@ -1,4 +1,4 @@
-// Runs for: apps/server/diagnostics
+// Runs for: apps/server/diagnostics, apps/server/schedules/notices.ts
 import { recoveryCandidates } from '#diagnostics/recovery-state.ts'
 import type { NativeHealth } from '#diagnostics/health.ts'
 import { emptyTitan } from '#store/empty-titan.ts'
@@ -28,6 +28,9 @@ import { titanSend } from '#messages/send-cli.ts'
 import { withWriter } from '#store/writer.ts'
 import { performanceReport } from '#diagnostics/performance.ts'
 import { startProcessLines } from '#diagnostics/process-line.ts'
+import { saveSchedule, recordSchedule, deleteSchedule } from '#schedules/files.ts'
+import { readSchedules } from '#schedules/read.ts'
+import { queueScheduleNotices } from '#schedules/notices.ts'
 import { othrys as othrysCommand, startOthrys, until, type Othrys } from '../setup/othrys.ts'
 
 let othrys: Othrys
@@ -44,6 +47,79 @@ function lines() {
     .filter(Boolean)
     .map(line => JSON.parse(line)))
 }
+
+test(
+  'an unavailable schedule notice recipient is logged once while other schedules can continue',
+  async () => {
+    const titan = await othrys.titan()
+    const id = randomUUID()
+    const run = randomUUID()
+    const now = Date.parse('2027-01-01T00:00:00.000Z')
+    const schedule = saveSchedule({
+      actor: 'cli',
+      now,
+      input: {
+        id,
+        title: 'Private schedule title',
+        titanId: titan.id,
+        enabled: false,
+        when: {
+          kind: 'interval',
+          firstAt: new Date(now).toISOString(),
+          hours: 1,
+        },
+        action: {
+          kind: 'worker',
+          instructions: 'Private worker instructions',
+        },
+      },
+    })
+    onTestFinished(() => deleteSchedule({
+      id,
+      actor: 'cli',
+      now,
+    }))
+    recordSchedule({
+      saved: readSchedules().find(saved => saved.id === id)!,
+      actor: 'cli',
+      now,
+      change: {
+        t: 'schedule.run',
+        run: {
+          id: run,
+          scheduleId: id,
+          dueAt: new Date(now).toISOString(),
+          recordedAt: new Date(now).toISOString(),
+          late: false,
+          status: 'failed',
+          detail: 'Synthetic dispatch failure',
+          request: {
+            ...schedule,
+            titanId: 'removed-schedule-recipient',
+          },
+        },
+      },
+    })
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await queueScheduleNotices({
+        titanId: titan.id,
+        closed: () => false,
+      })
+    }
+
+    await flushLogs()
+    const failures = lines().filter(line => line.operation === 'schedules.notice' && line.correlationId === run)
+    expect(failures).toHaveLength(1)
+    expect(failures[0]).toMatchObject({
+      level: 'error',
+      titanId: 'removed-schedule-recipient',
+      ms: expect.any(Number),
+    })
+    expect(JSON.stringify(failures)).not.toContain('Private schedule title')
+    expect(JSON.stringify(failures)).not.toContain('Private worker instructions')
+  },
+)
 
 test(
   'commands, HTTP, history and resource samples leave bounded measurements without message text',

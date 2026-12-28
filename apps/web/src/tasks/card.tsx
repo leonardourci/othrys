@@ -1,3 +1,4 @@
+import type { SavedNote } from '#chat/note-reference.ts'
 import { log } from '#web-app/log.ts'
 import { useRememberedScroll } from '#web-app/remembered-scroll.ts'
 import { forgetSessionView, useSessionView } from '#web-app/session-view.ts'
@@ -298,10 +299,14 @@ export const TitanCard = memo(function TitanCard({
   )
   const showPlace = useCallback(
     ({ place }: { place: SentPlace }) => {
-      const marked = card.drawings?.find(({
+      const matches = card.drawings?.filter(({
+        name,
         title,
         versions,
-      }) => title === place.title && versions.some(({ number }) => number === place.version))
+      }) =>
+        (place.name === undefined ? title === place.title : name === place.name)
+        && versions.some(({ number }) => number === place.version)) ?? []
+      const marked = matches.length === 1 ? matches[0] : undefined
 
       if (!marked || !place.selector) {
         notify({ text: 'This place is no longer on the card’s drawings' })
@@ -1062,6 +1067,24 @@ export const TitanCard = memo(function TitanCard({
                 version,
               })}
               showChat={() => setChatOverDrawing(true)}
+              readFollowing={async ({ version }) => {
+                const receipt = await command({
+                  name: 'drawings',
+                  args: [
+                    'context',
+                    card.id,
+                    drawing.name,
+                    String(version),
+                  ],
+                })
+
+                return receipt.notes as SavedNote[]
+              }}
+              showNote={({ note }) => {
+                if (note.drawing) {
+                  showPlace({ place: note.drawing })
+                }
+              }}
               seen={({ version }) => {
                 command({
                   name: 'drawings',

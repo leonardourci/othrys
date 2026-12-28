@@ -1,0 +1,103 @@
+name: Guarded runner trial
+
+on:
+  pull_request:
+    paths:
+      - "scripts/trial/**/*.ts"
+      - "apps/server/runner/**/*.ts"
+      - "apps/server/store/local-socket.ts"
+      - "apps/server/programs/process.ts"
+      - "apps/server/app/server.ts"
+      - "apps/server/app/server-cli.ts"
+      - "apps/server/app/server-daemon.ts"
+      - "apps/server/app/server-state.ts"
+      - "apps/server/connection/local-request.ts"
+      - "apps/server/connection/startup/http.ts"
+      - "apps/server/cli/client.ts"
+      - "apps/server/cli/run.ts"
+      - "tests/repository/guarded-runners.test.ts"
+      - "tests/setup/fixtures/codex-agent.mjs"
+      - "tests/setup/fixtures/agents/codex.json"
+      - "tests/setup/fixtures/ineffective-runner-guard.mjs"
+      - "apps/server/setup/check.ts"
+      - "apps/server/setup/desktop.ts"
+      - "apps/server/upgrade/restart.ts"
+      - "tests/connection/http-socket.test.ts"
+      - "tests/runner/runner-sockets.test.ts"
+      - "tests/repository/guarded-copy.test.ts"
+      - ".github/workflows/guarded-runner.yml"
+      - "deslop.config.json"
+  push:
+    branches: [main]
+    paths:
+      - "scripts/trial/**/*.ts"
+      - "apps/server/runner/**/*.ts"
+      - "apps/server/store/local-socket.ts"
+      - "apps/server/programs/process.ts"
+      - "apps/server/app/server.ts"
+      - "apps/server/app/server-cli.ts"
+      - "apps/server/app/server-daemon.ts"
+      - "apps/server/app/server-state.ts"
+      - "apps/server/connection/local-request.ts"
+      - "apps/server/connection/startup/http.ts"
+      - "apps/server/cli/client.ts"
+      - "apps/server/cli/run.ts"
+      - "tests/repository/guarded-runners.test.ts"
+      - "tests/setup/fixtures/codex-agent.mjs"
+      - "tests/setup/fixtures/agents/codex.json"
+      - "tests/setup/fixtures/ineffective-runner-guard.mjs"
+      - "apps/server/setup/check.ts"
+      - "apps/server/setup/desktop.ts"
+      - "apps/server/upgrade/restart.ts"
+      - "tests/connection/http-socket.test.ts"
+      - "tests/runner/runner-sockets.test.ts"
+      - "tests/repository/guarded-copy.test.ts"
+      - ".github/workflows/guarded-runner.yml"
+      - "deslop.config.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: guarded-runner-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: Guarded runner trial on macOS
+    if: ${{ !github.event.repository.private }}
+    environment: ${{ github.event_name == 'pull_request' && 'ci' || '' }}
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        timeout-minutes: 4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - name: Take the hook program from the cache
+        uses: actions/cache/restore@v4
+        with:
+          path: apps/hook/built
+          key: hook-program-${{ hashFiles('apps/hook/src/**', 'apps/hook/Cargo.toml', 'apps/hook/Cargo.lock', 'apps/hook/rust-toolchain.toml', '.github/workflows/hook-program.yml') }}
+      - name: Build
+        env:
+          OTHRYS_REQUIRE_HOOKS: '1'
+        run: pnpm run build
+      - name: Guarded runner and transport acceptance
+        env:
+          OTHRYS_KEEP_TEST_FILES: ${{ runner.temp }}/guarded-trial-files
+        run: pnpm exec vitest run tests/repository/guarded-runners.test.ts tests/repository/guarded-copy.test.ts tests/runner/runner-sockets.test.ts tests/connection/http-socket.test.ts
+      - name: Keep failed trial files
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: guarded-trial-files
+          path: ${{ runner.temp }}/guarded-trial-files
+          if-no-files-found: ignore
+          retention-days: 3

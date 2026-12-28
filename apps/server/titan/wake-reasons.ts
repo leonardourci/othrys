@@ -26,7 +26,7 @@ export type WakeKind = 'declared' | 'report' | 'turn ended' | 'checks' | 'commen
   | 'changes requested' | 'merged' | 'closed'
   | 'quiet' | 'stopped' | 'wait recheck' | 'not confirmed' | 'reminder due' | 'queue released'
   | 'instruction unread' | 'prerequisite' | 'queued' | 'kind' | 'slot free'
-  | 'project refresh' | 'no outcome' | 'uncovered' | 'reply' | 'owner wait'
+  | 'project refresh' | 'no outcome' | 'uncovered' | 'reply' | 'owner wait' | 'started' | 'schedule'
 
 export interface WakeReason {
   kind: WakeKind
@@ -315,6 +315,22 @@ function ordinaryReasons({
   }
 
   switch (event.type) {
+    case 'task.session':
+      return event.data.started && !event.data.replaces && event.data.after === card.id ? [
+        {
+          kind: 'started',
+          card: card.id,
+          detail: `${event.data.started.agent.account ?? event.data.started.agent.provider} · worker session ${event.data.session} · ${event.at}`,
+        },
+      ] : []
+    case 'task.launched':
+      return event.data.via === 'command' ? [
+        {
+          kind: 'started',
+          card: card.id,
+          detail: `worker launched through its command · ${event.at}`,
+        },
+      ] : []
     case 'project.refreshed': {
       const needsAttention = event.data.state === 'needs-attention' || event.data.state === 'unknown'
 

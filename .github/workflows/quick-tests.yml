@@ -5,6 +5,13 @@ on:
     inputs:
       files:
         description: Test files, separated by spaces; none checks only the types
+      runner:
+        description: Operating system for the focused tests
+        type: choice
+        default: ubuntu-24.04
+        options:
+          - ubuntu-24.04
+          - macos-15-intel
 
 permissions:
   contents: read
@@ -17,7 +24,7 @@ jobs:
   quick:
     name: Quick tests
     if: ${{ !github.event.repository.private }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ inputs.runner == 'macos-15-intel' && 'macos-15-intel' || 'ubuntu-24.04' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -54,8 +61,13 @@ jobs:
           wait "$build" || { cat "$RUNNER_TEMP/build.log"; exit 1; }
 
       - name: Install Playwright browsers
-        if: inputs.files != ''
+        if: inputs.files != '' && inputs.runner != 'macos-15-intel'
         uses: ./.github/actions/playwright
+        timeout-minutes: 5
+
+      - name: Install macOS Playwright browsers
+        if: inputs.files != '' && inputs.runner == 'macos-15-intel'
+        run: pnpm exec playwright-core install chromium webkit
         timeout-minutes: 5
 
       - name: Tests

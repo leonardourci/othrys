@@ -1,3 +1,4 @@
+import { isNotice, staleNotice } from './notices.ts'
 import { clip } from '#oracle/text.ts'
 import type { TitanEvent, TitanState } from '#store/model.ts'
 import { taskDone } from '#tasks/select.ts'
@@ -14,6 +15,12 @@ export function observeWakeEvent({
   state: TitanState
   event: TitanEvent
 }): void {
+  state.contextNotes = state.contextNotes?.filter(note => !staleNotice({
+    state,
+    note,
+    event,
+  }))
+
   if (event.type === 'card.linked') {
     state.contextNotes = state.contextNotes?.filter(note => !settledCheckItem({
       state,
@@ -42,7 +49,7 @@ export function observeWakeEvent({
             ...item.reason,
           }),
           task: item.card === TITAN_CARD ? undefined : item.card,
-          report: true,
+          report: !isNotice({ note: { wake: item.reason } }),
           wake: item.reason,
           episode: item.episode,
           checkOnce: item.checkOnce,
@@ -99,7 +106,7 @@ export function observeWakeEvent({
       const sameReason=!note.wake || note.wake.kind===reason.kind
         && note.wake.pullRequestUrl===reason.pullRequestUrl
 
-      return note.report && sameSource && sameReason
+      return (note.report || isNotice({ note })) && sameSource && sameReason
     })
 
     if (existing) {
@@ -126,7 +133,7 @@ export function observeWakeEvent({
           state,
           ...reason,
         }),
-        report: true,
+        report: !isNotice({ note: { wake: reason } }),
         ...(event.type === 'task.done-checked' ? {topic:'report:done'} : {}),
         wake: reason,
         from: event.actor,
