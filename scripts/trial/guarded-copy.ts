@@ -7,6 +7,7 @@ import { TITAN_ID } from '#titan/identity.ts'
 import { HARNESSES } from '#agents/providers.ts'
 import { NOT_DATA_NAMES, NOT_DATA_PREFIXES } from '#store/format-backup.ts'
 import { GUARD_FOLDER, lockGuardedCopy, serveGuardedCopy } from './guarded-serve.ts'
+import { controlRunnerTrial, serveRunnerTrial } from './runner-trial.ts'
 
 const BLOCKED_COMMANDS = [
   ...HARNESSES,
@@ -180,6 +181,13 @@ export function guardedCopy({
   )
   mkdirSync(bin)
   writeFileSync(
+    join(
+      bin,
+      'source.json',
+    ),
+    JSON.stringify({ home: source }),
+  )
+  writeFileSync(
     blocked,
     '',
   )
@@ -239,6 +247,9 @@ if (process.argv[1]?.endsWith('guarded-copy.ts')) {
       out: { type: 'string' },
       serve: { type: 'string' },
       build: { type: 'string' },
+      runners: { type: 'boolean' },
+      restart: { type: 'string' },
+      stop: { type: 'string' },
     },
   })
   const {
@@ -246,9 +257,23 @@ if (process.argv[1]?.endsWith('guarded-copy.ts')) {
     out,
     serve,
     build,
+    runners,
+    restart,
+    stop,
   } = values
 
-  if (serve && build) {
+  if (restart || stop) {
+    await controlRunnerTrial({
+      copy: (restart ?? stop)!,
+      action: restart ? 'restart' : 'stop',
+      build,
+    })
+  } else if (serve && build && runners) {
+    process.exitCode = await serveRunnerTrial({
+      copy: serve,
+      build,
+    })
+  } else if (serve && build) {
     process.exitCode = await serveGuardedCopy({
       copy: serve,
       build,
