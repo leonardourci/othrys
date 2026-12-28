@@ -4,8 +4,9 @@ import { isDeepStrictEqual } from 'node:util'
 import { defaultLogin, loginFolder, type Account, type Harness } from '#accounts/dispatch-config.ts'
 import { fallbackAccount, HARNESSES } from '#agents/providers.ts'
 import { installedVersion } from '#cli/version.ts'
-import { memoryFiles, readMemory, saveMemory, titanArchiveFile, titanFile } from '#memory/files.ts'
+import { memoryFiles, nightRulesFile, readMemory, saveMemory, titanArchiveFile, titanFile } from '#memory/files.ts'
 import { BEFORE_TITANS_FILE } from '#memory/names.ts'
+import { headingsInsideSection, WORKER_HEADING } from '#memory/worker-section.ts'
 import { sameProjectPath } from '#projects/identity.ts'
 import { appendJournal } from '#store/journal.ts'
 import { othrysHome, within } from '#store/paths.ts'
@@ -397,25 +398,37 @@ export function newTitansOfMove(): [string, TitanSettings][] {
   ]) => !settings.titans?.[id] && poleis.has((titan as OldTitan).polis ?? ''))
 }
 
+type Blocks = ({
+  source,
+  added,
+}: {
+  source: string
+  added: string
+}) => string[]
+
 function joined({
   text,
   added,
   from,
+  blocks,
 }: {
   text: string
   added: string
   from: string
+  blocks: Blocks
 }): string {
-  const heading = `## From memory/${from}`
+  const source = `From memory/${from}`
 
-  if (!added.trim() || text.includes(heading)) {
+  if (!added.trim() || text.includes(source)) {
     return text
   }
 
   return `${[
     text.trimEnd(),
-    heading,
-    added.trimEnd(),
+    ...blocks({
+      source,
+      added: added.trimEnd(),
+    }),
   ].filter(Boolean).join('\n\n')}\n`
 }
 
@@ -433,24 +446,56 @@ export function movedMemories({
   ]) => {
     const polis = polisOf({ titan })
 
-    return [
+    const moves: {
+      from: string
+      to: string
+      blocks: Blocks
+    }[] = [
       {
         from: memoryOf({ polis }),
         to: titanFile({ titanId: id }),
+        blocks: ({
+          source,
+          added,
+        }) => [
+          WORKER_HEADING,
+          source,
+          headingsInsideSection({ text: added }),
+        ],
       },
       {
         from: `archive/${polis}.md`,
         to: titanArchiveFile({ titanId: id }),
+        blocks: ({
+          source,
+          added,
+        }) => [
+          `## ${source}`,
+          added,
+        ],
       },
-    ].flatMap(({
+    ]
+
+    const rulesFile = nightRulesFile({ titanId: id })
+    const oldRules = read({ file: `poleis/${polis}.hypnos.md` })
+    const rules = oldRules && !read({ file: rulesFile }) ? [
+      [
+        rulesFile,
+        oldRules,
+      ] as const,
+    ] : []
+
+    const memories = moves.flatMap(({
       from,
       to,
+      blocks,
     }) => {
       const before = read({ file: to })
       const text = joined({
         text: before,
         added: read({ file: from }),
         from,
+        blocks,
       })
 
       return text === before ? [] : [
@@ -460,6 +505,11 @@ export function movedMemories({
         ] as const,
       ]
     })
+
+    return [
+      ...rules,
+      ...memories,
+    ]
   }))
 }
 

@@ -286,7 +286,7 @@ test.each([
 
     writeMemory({
       file: titanMemory,
-      text: 'Titan artifact name is silver-crane-62',
+      text: '# Titan\n\nTitan habit is closed-heron-37\n\n## For my workers\n\nTitan artifact name is silver-crane-62\n\n## Later\n\nTitan plan is closed-heron-37\n',
     })
     writeMemory({
       file: 'owner.md',
@@ -370,6 +370,7 @@ test.each([
     expect(prompt).toContain(`Memory file ${memoryFile({ file: projectMemory })}:\nRun the linter before committing`)
     expect(prompt).toContain(memoryFile({ file: 'workers.md' }))
     expect(prompt).toContain('Titan artifact name is silver-crane-62')
+    expect(prompt).not.toContain('closed-heron-37')
     expect(prompt).not.toContain('closed-violet-11')
     expect(prompt).not.toContain('closed-alder-94')
     expect(prompt).not.toContain('titan.log')
@@ -789,7 +790,7 @@ test(
 )
 
 test(
-  'worker memory keeps the whole project before complete shared entries, then names its Titan’s memory, within 12000 tokens',
+  'worker memory keeps the whole project and its Titan’s section for workers before complete shared entries, within 12000 tokens',
   async () => {
     const titan = await othrys.titan()
     const project = titan.folder({ name: 'worker-budget' })
@@ -802,6 +803,7 @@ test(
     })
     const projectText = `# Project\n\n- Project contract ${'p'.repeat(11000)}\n`
     const titanMemory = `titans/${titan.id}.md`
+    const section = `## For my workers\n\n- Workers’ rule ${'t'.repeat(6000)}`
     const entries = Array.from(
       { length: 90 },
       (
@@ -816,18 +818,23 @@ test(
         text: projectText,
       },
       {
-        file: 'workers.md',
-        text: workersText,
+        file: titanMemory,
+        text: section,
       },
       {
-        file: titanMemory,
-        text: `# Titan\n\n- A preference that no longer fits. ${'t'.repeat(2000)}\n`,
+        file: 'workers.md',
+        text: workersText,
       },
     ]
 
     for (const entry of memory) {
       writeMemory(entry)
     }
+
+    writeMemory({
+      file: titanMemory,
+      text: `# Titan\n\n- Only for the Titan\n\n${section}\n\n## Later\n\n- Only for the Titan\n`,
+    })
 
     await titan.owner({
       args: [
@@ -859,8 +866,8 @@ test(
       check: () => worker.received[0],
     })
     expect(prompt).toContain(projectText)
-    expect(prompt).not.toContain('A preference that no longer fits.')
-    expect(prompt).toContain(`Additional memory is in ${memoryFile({ file: titanMemory })}`)
+    expect(prompt).toContain(section)
+    expect(prompt).not.toContain('Only for the Titan')
     const selected = memoryContextParts({
       memory,
       tokens: 12000,
@@ -893,7 +900,24 @@ test(
       }
     }
 
-    expect(prompt.indexOf(projectText)).toBeLessThan(prompt.indexOf(entries[0]))
+    expect(prompt.indexOf(projectText)).toBeLessThan(prompt.indexOf(section))
+    expect(prompt.indexOf(section)).toBeLessThan(prompt.indexOf(entries[0]))
+  },
+)
+
+test(
+  'a worker hears nothing of its Titan’s memory, not even where it is, when no section is for workers',
+  async () => {
+    const titan = await othrys.titan()
+    const titanMemory = `titans/${titan.id}.md`
+    writeMemory({
+      file: titanMemory,
+      text: '# Titan\n\n- Titan badge is closed-otter-52.\n',
+    })
+    const { worker } = await titan.startTask({ key: 'no-section' })
+    expect(worker.received[0]).toContain(memoryFile({ file: 'workers.md' }))
+    expect(worker.received[0]).not.toContain('closed-otter-52')
+    expect(worker.received[0]).not.toContain(memoryFile({ file: titanMemory }))
   },
 )
 

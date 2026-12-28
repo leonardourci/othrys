@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path'
 import { beforeEach, expect, test } from 'vitest'
 import { memoryFiles, readMemory } from '#memory/files.ts'
 import { BEFORE_TITANS_FILE } from '#memory/names.ts'
+import { workerSection } from '#memory/worker-section.ts'
 import { readSettingsFile, resetSettingsReadCache } from '#settings/file.ts'
 import type { OldSettings } from '#settings/poleis-move.ts'
 import { titanLimit } from '#titan/limit.ts'
@@ -103,7 +104,7 @@ test(
         two: { polis: 'work' },
       },
     }
-    const officeText = '# Office\n\n- Made up: the *client* wants tea,  two spaces kept\n'
+    const officeText = '# Office\n\n- Made up: the *client* wants tea,  two spaces kept\n\n## Habits\n\n```sh\n# a comment, no heading\n```\n'
     saveOld(old)
     write({
       path: 'memory/poleis/work.md',
@@ -122,7 +123,8 @@ test(
 
     expect(document.titans.one).toMatchObject(poleis.personal)
     expect(document.titans.two).toMatchObject(poleis.work)
-    expect(readMemory({ file: 'titans/two.md' })).toBe(`# Two\n\n- Its own line\n\n## From memory/poleis/work.md\n\n${officeText}`)
+    expect(readMemory({ file: 'titans/two.md' })).toBe('# Two\n\n- Its own line\n\n## For my workers\n\nFrom memory/poleis/work.md\n\n### Office\n\n- Made up: the *client* wants tea,  two spaces kept\n\n#### Habits\n\n```sh\n# a comment, no heading\n```\n')
+    expect(workerSection({ text: readMemory({ file: 'titans/two.md' }) })).toBe('## For my workers\n\nFrom memory/poleis/work.md\n\n### Office\n\n- Made up: the *client* wants tea,  two spaces kept\n\n#### Habits\n\n```sh\n# a comment, no heading\n```')
     expect(readMemory({ file: 'archive/titans/two.md' })).toContain('An old made-up line')
     expect(existsSync(inHome({ path: 'titans/one/memory.md' }))).toBe(false)
 
@@ -175,6 +177,10 @@ test(
       path: 'memory/poleis/personal.md',
       text: 'Made-up line\n',
     })
+    write({
+      path: 'memory/poleis/personal.hypnos.md',
+      text: 'Made-up night rule\n',
+    })
 
     const { titans } = start().document
 
@@ -190,6 +196,7 @@ test(
         accounts: ['claude:home'],
       })
       expect(readMemory({ file: `titans/${id}.md` })).toContain('Made-up line')
+      expect(readMemory({ file: `titans/${id}/hypnos.md` })).toBe('Made-up night rule\n')
     }
 
     expect(titans.three!.folders).toEqual(poleis.work.folders)
