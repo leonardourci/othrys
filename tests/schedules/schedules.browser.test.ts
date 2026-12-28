@@ -1599,6 +1599,13 @@ test(
     )
     expect(await entry.getByRole('combobox').count()).toBe(1)
     expect(await entry.getByRole(
+      'button',
+      {
+        name: 'Back to Schedules',
+        exact: true,
+      },
+    ).count()).toBe(1)
+    expect(await entry.getByRole(
       'textbox',
       { name: 'Remind me to…' },
     ).count()).toBe(0)
