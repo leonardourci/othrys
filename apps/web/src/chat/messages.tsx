@@ -1,4 +1,5 @@
 import type { SavedNote } from '#chat/note-reference.ts'
+import { NoteReference } from './note-reference.tsx'
 import { NoteReferencesProvider } from './note-references.tsx'
 import { removableMessage } from './message-queue.ts'
 import { MessageBubble, MessageFooter } from './message-surface.tsx'
@@ -25,7 +26,7 @@ import {
 } from 'react'
 import { clock } from '#web-shared/time.ts'
 import { ChatTokensContext } from './chat-token-text.tsx'
-import { commentReplySummary,copiedText,orderedComments,type ChatComment,type SentPart } from './chat.ts'
+import { answeredNotes,commentReplySummary,copiedText,orderedComments,type ChatComment,type SentPart } from './chat.ts'
 import type { SentPlace } from '#chat/comment-message.ts'
 import { ShowPlaceContext } from '#web-drawings/show-place.ts'
 import { leadingTask, ownMessage, type TurnTiming } from '#chat/chat-messages.ts'
@@ -505,6 +506,10 @@ export function Messages({
     [comments],
   )
   const previousCommentRows = useRef(new Map<string, RowComment[]>())
+  const answered = useMemo(
+    () => answeredNotes({ entries }),
+    [entries],
+  )
   const rowComments = useMemo(
     () => {
       const grouped = new Map<string, RowComment[]>()
@@ -922,7 +927,13 @@ export function Messages({
   return (
     <TaskReferencesProvider references={taskReferences} openTask={openTask}>
       <NoteReferencesProvider
-        notes={notes}
+        notes={{
+          ...notes,
+          ...Object.fromEntries([...answered.values()].map(note => [
+            note.id,
+            note,
+          ])),
+        }}
         open={({ note }) => {
           const place = note.drawing
 
@@ -965,9 +976,11 @@ export function Messages({
             const task = leadingTask({ entry })
             const timedTask = timings.get(entry.id)?.task
             const rowKey = entry.renderKey ?? entry.id
+            const note = answered.get(entry.id)
 
             return (
               <div key={rowKey} className="message-row isolate flex flex-col gap-(--message-gap)">
+                {note && <NoteReference id={note.id} fallback={note.quote} standalone />}
                 <MessageRow
                   entry={entry}
                   fold={folds?.get(entry.id)}
