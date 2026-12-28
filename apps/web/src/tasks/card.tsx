@@ -299,14 +299,10 @@ export const TitanCard = memo(function TitanCard({
   )
   const showPlace = useCallback(
     ({ place }: { place: SentPlace }) => {
-      const matches = card.drawings?.filter(({
-        name,
+      const marked = card.drawings?.find(({
         title,
         versions,
-      }) =>
-        (place.name === undefined ? title === place.title : name === place.name)
-        && versions.some(({ number }) => number === place.version)) ?? []
-      const marked = matches.length === 1 ? matches[0] : undefined
+      }) => title === place.title && versions.some(({ number }) => number === place.version))
 
       if (!marked || !place.selector) {
         notify({ text: 'This place is no longer on the card’s drawings' })
