@@ -295,3 +295,22 @@ export const Probe = () => <Conversation><Rows /></Conversation>
     expect(shared).not.toContain('Render conversations with ChatConversation')
   },
 )
+
+test(
+  'conversation screens share message delivery',
+  async () => {
+    const source = `import { sendChatMessage as send } from '#web-chat/chat-send.ts'
+
+export const deliver = send
+`
+    expect(await messagesFor({ source })).toContain('Send messages with useMessageDelivery')
+    expect(await messagesFor({
+      source,
+      filePath: join(
+        ROOT,
+        'apps/web/src/chat/message-delivery.ts',
+      ),
+    }))
+      .not.toContain('Send messages with useMessageDelivery')
+  },
+)
