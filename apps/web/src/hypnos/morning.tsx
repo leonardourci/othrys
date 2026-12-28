@@ -75,7 +75,7 @@ export function Morning({
   })
   const value = morning.value
   const unopened = !!value?.details.endedAt && !value.openedAt
-  const acknowledgementError = unopened ? resource.snapshot().error : ''
+  const acknowledgementError = resource.snapshot().error
   const error = morning.error || acknowledgementError
 
   const tryAcknowledgement = () => {
@@ -250,7 +250,7 @@ export function Morning({
   }))
   const tabs = counts.map(tab => ({
     id: tab.id,
-    label: <span className="inline-flex items-center gap-1">{tab.name}<span className="text-count font-normal text-muted">{tab.count}</span></span>,
+    label: <span>{tab.name} <span className="ml-1 text-count font-normal text-muted">{tab.count}</span></span>,
   }))
   const empty = selected === 'decisions' ? decisions.length === 0 : shownTasks.length === 0
   const emptyText: Record<string, string> = {
