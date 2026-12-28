@@ -342,12 +342,17 @@ export function commentReplySummary({ text }: { text: string }) {
 
 function loneComment({ text }: { text: string }): SavedNote | undefined {
   const sent = sentComments({ text })
+
+  if (!sent) {
+    return
+  }
+
   const [
     comment,
     ...others
-  ] = sent?.comments ?? []
+  ] = sent.comments
 
-  if (comment?.id && !others.length && !sent!.message) {
+  if (comment.id && !others.length && !sent.message) {
     return {
       ...comment,
       id: comment.id,
@@ -355,7 +360,6 @@ function loneComment({ text }: { text: string }): SavedNote | undefined {
   }
 }
 
-// A reply to one comment alone shows that comment above it, with no mark from the agent.
 export function answeredNotes({ entries }: { entries: ThreadEntry[] }): Map<string, SavedNote> {
   const answered = new Map<string, SavedNote>()
   const asked = new Map<string, string>()
@@ -374,8 +378,9 @@ export function answeredNotes({ entries }: { entries: ThreadEntry[] }): Map<stri
       ] = asked.values()
       const note = text !== undefined && !others.length ? loneComment({ text }) : undefined
 
-      // An older reply that links its note already shows it.
-      if (note && !entry.text.includes('othrys-note:')) {
+      const linksItsNote = entry.text.includes('othrys-note:')
+
+      if (note && !linksItsNote) {
         answered.set(
           entry.id,
           note,

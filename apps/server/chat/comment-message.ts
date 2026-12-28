@@ -43,7 +43,6 @@ export const drawingSection = ({
   ) => `- ${index + 1}: ${JSON.stringify(selector)}`).join('\n')}`,
 ].join('\n\n')
 
-// The saved message keeps ids and positions for the page; an agent reads the comments without them.
 export const agentText = ({ text }: { text: string }) =>
   text.startsWith(COMMENTS_HEADING) || text.startsWith(DRAWING_HEADING)
     ? text

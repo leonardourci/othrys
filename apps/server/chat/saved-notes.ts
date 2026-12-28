@@ -159,15 +159,13 @@ export function savedNotes({
   card,
   state,
   ids,
-  delivered = false,
+  onlyDelivered = false,
 }: {
   titanId: string
   card: string
   state: TitanState
-  // Every note of the chat when left out.
   ids?: string[]
-  // Leave out what still waits in a queue: no agent has read it.
-  delivered?: boolean
+  onlyDelivered?: boolean
 }): SavedNote[] {
   if (ids && !ids.length) {
     return []
@@ -175,7 +173,7 @@ export function savedNotes({
 
   const notes = catalogFor({ titanId }).chats.get(card)
   const parsed = new Map<string, SentComment[]>()
-  const waiting = new Set(delivered ? [
+  const waiting = new Set(onlyDelivered ? [
     ...waitingTitanMessages({ state }).map(message => message.id),
     ...(state.cards[card]?.replies ?? []).filter(reply => waitingCardInput({ reply }))
       .map(reply => reply.id),

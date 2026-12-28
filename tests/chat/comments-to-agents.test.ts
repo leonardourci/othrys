@@ -1,5 +1,4 @@
 // Runs for: apps/server/chat, apps/server/messages, apps/web/src/chat
-// Holds: an agent reads a comment as the quote and the owner's words, with no ids, command or link, while the saved message keeps them for the page.
 import { beforeAll, expect, test } from 'vitest'
 import { commentReply } from '#web-chat/chat.ts'
 import type { ThreadPage } from '#chat/transcripts-read.ts'

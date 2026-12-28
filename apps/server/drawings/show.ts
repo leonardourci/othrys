@@ -41,7 +41,6 @@ const newestVersion = ({
   name: string
 }) => card.drawings?.find(drawing => drawing.name === name)?.versions.at(-1)
 
-// A new version answers the notes an agent has read and no earlier version follows.
 function withAnsweredNotes({
   titanId,
   task,
@@ -73,8 +72,9 @@ function withAnsweredNotes({
     return page
   }
 
-  // The same page shown again is no new version, whatever was noted on it meanwhile.
-  if (withoutNoteReferences({ html: newest }) === page) {
+  const samePageAgain = withoutNoteReferences({ html: newest }) === page
+
+  if (samePageAgain) {
     return newest
   }
 
@@ -84,7 +84,7 @@ function withAnsweredNotes({
     task,
     name,
     state,
-    delivered: true,
+    onlyDelivered: true,
   }).map(note => note.id)
     .filter(id => !followed.has(id))
 

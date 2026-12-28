@@ -1,5 +1,4 @@
 // Runs for: apps/web/src/chat, apps/server/chat
-// Holds: a reply to one comment alone shows that comment above it without any mark from the agent, and a reply to several shows as plain text.
 import { beforeAll, expect, test } from 'vitest'
 import { commentReply } from '#web-chat/chat.ts'
 import { startOthrys, type Othrys } from '../setup/othrys.ts'
