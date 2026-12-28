@@ -111,11 +111,16 @@ export async function createHypnos({
     nights.findLast(saved => saved.night.workspaceId === workspaceId)
   const reconcile = ({
     freshNightId,
-  }: { freshNightId?: string } = {}) => runtime.reconcile({
+    retryProtection,
+  }: {
+    freshNightId?: string
+    retryProtection?: boolean
+  } = {}) => runtime.reconcile({
     nights: nights.filter(saved => latest({ workspaceId: saved.night.workspaceId }) === saved
       && !workspaceIssues({ workspaceId: saved.night.workspaceId }).length)
       .map(saved => saved.night),
     freshNightId,
+    retryProtection,
     recoveredWorkspaces: recovery.endedWorkspaces().filter(workspaceId =>
       !latest({ workspaceId }) && !workspaceIssues({ workspaceId }).length),
   })
@@ -268,7 +273,7 @@ export async function createHypnos({
 
       const next = changes.then(async () => {
         expire()
-        await reconcile()
+        await reconcile({ retryProtection: true })
         arm()
         flushNotices()
       })
