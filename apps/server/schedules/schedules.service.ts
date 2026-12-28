@@ -3,12 +3,13 @@ import { loadTitan, titanExists } from '#store/store.ts'
 import { findProject } from '#projects/read.ts'
 import { TitanError } from '#store/errors.ts'
 import { readSchedules, RECENT_RUNS, type SavedSchedule } from './read.ts'
-import { scheduleTiming } from './timing.ts'
+import { computerTimezone, scheduleTiming } from './timing.ts'
+import { TITAN_REMOVED } from './names.ts'
 import type { Schedule } from './model.ts'
 
 export function scheduleUnavailable({ schedule }: { schedule: Schedule }): string | undefined {
   if (!titanExists({ titanId: schedule.titanId })) {
-    return 'Titan was removed'
+    return TITAN_REMOVED
   }
 
   if (schedule.action.kind !== 'worker' || !schedule.action.project) {
@@ -71,12 +72,12 @@ export function scheduleView({
     issue,
     runs,
     nextRun: timing.due?.at ?? timing.next?.at,
-    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    timezone: computerTimezone(),
     before: runs.length === RECENT_RUNS ? runs.at(-1)?.id : undefined,
   }
 }
 
-export function scheduleList({
+function scheduleList({
   titanId,
   now,
 }: {
@@ -133,3 +134,22 @@ export function notifyScheduledReminder({
     },
   })
 }
+
+export function schedulePage({
+  titanId,
+  now,
+}: {
+  titanId: string
+  now: number
+}) {
+  return {
+    schedules: scheduleList({
+      titanId,
+      now,
+    }),
+    timezone: computerTimezone(),
+  }
+}
+
+export type SchedulePage = ReturnType<typeof schedulePage>
+export type ScheduleView = ReturnType<typeof scheduleView>

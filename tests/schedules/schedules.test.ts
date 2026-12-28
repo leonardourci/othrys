@@ -1802,3 +1802,141 @@ test(
     })
   },
 )
+
+test(
+  'a preview resolves the computer wall clock, clock gaps and travel without saving, and rejects invalid dates or fractional hours',
+  async () => {
+    const titan = await app.titan()
+    const preview = async ({
+      kind = 'once',
+      date,
+      time,
+      hours,
+      days,
+      refused = false,
+    }: {
+      kind?: string
+      date: string
+      time: string
+      hours?: number
+      days?: number[]
+      refused?: boolean
+    }) => titan[refused ? 'ownerRefused' : 'owner']({
+      args: [
+        'schedule',
+        '--preview',
+        JSON.stringify({
+          kind,
+          date,
+          time,
+          hours,
+          days,
+        }),
+      ],
+    })
+    vi.stubEnv(
+      'TZ',
+      'America/New_York',
+    )
+    expect(await preview({
+      date: '2027-03-14',
+      time: '02:30',
+    })).toMatchObject({
+      when: {
+        kind: 'once',
+        at: '2027-03-14T07:00:00.000Z',
+      },
+      timezone: 'America/New_York',
+    })
+    expect(await preview({
+      date: '2027-11-07',
+      time: '01:30',
+    })).toMatchObject({ when: { at: '2027-11-07T05:30:00.000Z' } })
+    expect(await preview({
+      kind: 'daily',
+      date: '2027-01-01',
+      time: '09:00',
+    })).toMatchObject({
+      when: {
+        kind: 'daily',
+        firstDate: '2027-01-01',
+        time: '09:00',
+      },
+      nextRun: '2027-01-01T14:00:00.000Z',
+    })
+    expect(await preview({
+      kind: 'weekdays',
+      date: '2027-01-01',
+      time: '09:00',
+      days: [6],
+    })).toMatchObject({ nextRun: '2027-01-02T14:00:00.000Z' })
+    expect(await preview({
+      kind: 'interval',
+      date: '2027-01-01',
+      time: '09:00',
+      hours: 4,
+    })).toMatchObject({
+      when: {
+        kind: 'interval',
+        firstAt: '2027-01-01T14:00:00.000Z',
+        hours: 4,
+      },
+      nextRun: '2027-01-01T14:00:00.000Z',
+    })
+    vi.stubEnv(
+      'TZ',
+      'Asia/Tokyo',
+    )
+    expect(await preview({
+      date: '2027-03-14',
+      time: '02:30',
+    })).toMatchObject({
+      when: { at: '2027-03-13T17:30:00.000Z' },
+      timezone: 'Asia/Tokyo',
+    })
+    expect(await preview({
+      refused: true,
+      date: '2027-02-30',
+      time: '09:00',
+    })).toMatchObject({ code: 'VALIDATION_ERROR' })
+    expect(await preview({
+      kind: 'interval',
+      date: '2027-03-14',
+      time: '09:00',
+      hours: 1.5,
+      refused: true,
+    })).toMatchObject({ code: 'VALIDATION_ERROR' })
+    expect(await preview({
+      kind: 'weekdays',
+      refused: true,
+      date: '2027-03-14',
+      time: '09:00',
+    })).toMatchObject({ code: 'VALIDATION_ERROR' })
+    expect(await preview({
+      refused: true,
+      date: '2020-01-01',
+      time: '09:00',
+    })).toMatchObject({ code: 'VALIDATION_ERROR' })
+    expect(await titan.ownerRefused({
+      args: [
+        'schedule',
+        '--preview',
+        '{',
+      ],
+    })).toMatchObject({ code: 'VALIDATION_ERROR' })
+    expect(await titan.ownerRefused({
+      args: [
+        'schedule',
+        '--id',
+        randomUUID(),
+        '--preview',
+        JSON.stringify({
+          kind: 'daily',
+          date: '2027-01-01',
+          time: '09:00',
+        }),
+      ],
+    })).toMatchObject({ code: 'VALIDATION_ERROR' })
+    expect(readSchedules().some(saved => saved.schedule?.titanId === titan.id)).toBe(false)
+  },
+)

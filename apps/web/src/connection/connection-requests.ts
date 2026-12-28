@@ -21,6 +21,7 @@ const REFUSED_IN_PLACE = new Set([
   'usage',
   'notifications',
   'hypnos',
+  'schedule',
 ])
 
 const showsErrorInNotice = ({ request }: { request: Request }) => !request.ownedByMessage

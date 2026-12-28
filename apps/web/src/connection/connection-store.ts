@@ -1,3 +1,4 @@
+import { receiveSchedules } from '#web-schedules/resource.ts'
 import { receiveNotifications } from '#web-notifications/resource.ts'
 import { notificationPagePath } from '#notifications/browser-contract.ts'
 import { receiveDrafts } from '#web-chat/chat-drafts.ts'
@@ -926,6 +927,14 @@ export function createTitanConnection() {
           page,
         ] of Object.entries(home.scopes)) {
           const scope = scopeFor({ id })
+
+          if (page.schedules && page.schedules !== previous?.scopes[id]?.schedules) {
+            receiveSchedules({
+              titanId: id,
+              page: page.schedules,
+            })
+          }
+
           receiveDrafts({
             titanId: id,
             drafts: page.drafts,

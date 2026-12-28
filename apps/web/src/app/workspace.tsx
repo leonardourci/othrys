@@ -1,3 +1,4 @@
+import { Schedules, SchedulesButton } from '#web-schedules/window.tsx'
 import { openDrawing } from '#web-drawings/open-drawing.ts'
 import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
 import { showTitan } from '#web-titan/titan-in-view.ts'
@@ -197,6 +198,10 @@ export function TitanView({
   const [
     addsProject,
     setAddsProject,
+  ] = useState(false)
+  const [
+    schedulesShown,
+    setSchedulesShown,
   ] = useState(false)
 
   const openPage = ({ page: nextPage }: { page: 'titan' | 'settings' }) => {
@@ -1161,6 +1166,7 @@ export function TitanView({
           titan={shownTitan}
           waiting={titanNeedsYou}
           sheet={navSheet}
+          schedules={<SchedulesButton open={() => setSchedulesShown(true)} />}
           news={(
             <WhatsNew
               status={upgrade}
@@ -1269,6 +1275,18 @@ export function TitanView({
               )}
             />
           )}
+        />
+        <Schedules
+          titanId={navigation.titanId}
+          command={command}
+          connected={connected}
+          active={active && !covered}
+          shown={schedulesShown}
+          show={() => setSchedulesShown(true)}
+          hide={() => setSchedulesShown(false)}
+          projects={state.projects}
+          titans={navigation.titans}
+          openTask={revealTask}
         />
         {stopQuestion}
         {addsProject && (

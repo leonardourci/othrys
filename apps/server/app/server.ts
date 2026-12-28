@@ -1,3 +1,4 @@
+import { schedulePage } from '#schedules/schedules.service.ts'
 import { migrateTaskOrder } from '#tasks/order-migration.ts'
 import type { TitanState } from '#store/model.ts'
 import { startupPhase } from '#diagnostics/startup.ts'
@@ -936,6 +937,10 @@ export async function mountOwnedTitan({
       url,
       socket: ingest && socketPath({ titanId }),
       view: () => ({
+        schedules: schedulePage({
+          titanId,
+          now: Date.now(),
+        }),
         drafts: readDrafts({ titanId }),
         ...dispatchView({ state }),
         state: pageCopy(),

@@ -1,3 +1,4 @@
+import { watchSchedules } from '#schedules/changes.ts'
 import { notificationPage, onNotificationPageChange } from '#notifications/notifications.service.ts'
 import { TITAN_ID } from '#titan/identity.ts'
 import { listenWhileStarting } from '#connection/startup/http.ts'
@@ -1687,6 +1688,11 @@ export async function startServer({
       }
     },
   })
+  const scheduleChanges = new AbortController()
+  watchSchedules({
+    changed: titansChanged,
+    closing: scheduleChanges.signal,
+  })
   const stopHeat = onHeatChange({
     changed: () => {
       if (!closed) {
@@ -1773,6 +1779,7 @@ export async function startServer({
     stopAccounts()
     stopRunningOut()
     stopHeat()
+    scheduleChanges.abort()
     clearInterval(heat)
     clearInterval(accountCheck)
     clearInterval(retry)

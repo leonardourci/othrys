@@ -25,6 +25,10 @@ const SHORTCUTS = {
     key: 's',
     modifier: 'command-or-control',
   },
+  'schedules': {
+    key: 'k',
+    modifier: 'option',
+  },
   'voice': {
     key: 't',
     modifier: 'option',

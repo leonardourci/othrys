@@ -4,7 +4,8 @@ import { useMachines, useReadingMachines } from '#web-machines/use-machines.ts'
 import { ErrorBanner } from '#web-shared/ui/status-message.tsx'
 import { Input } from '#web-shared/ui/controls.tsx'
 import { Icon, ICON_SIZE } from '#web-shared/icons.tsx'
-import { formatWakeTime, parseWakeTime, nextWakeDay } from './time.ts'
+import { formatClockTime, parseClockTime } from '#web-shared/time.ts'
+import { nextWakeDay } from './time.ts'
 import { changeNight, type HypnosPage, type useHypnos } from './resource.ts'
 
 interface NightActions {
@@ -89,7 +90,7 @@ export function WakeFields({
   const [
     draft,
     setDraft,
-  ] = useState(() => formatWakeTime({ time }))
+  ] = useState(() => formatClockTime({ time }))
   const [
     error,
     setError,
@@ -98,7 +99,7 @@ export function WakeFields({
   useEffect(
     () => {
       if (!focused.current && !error) {
-        setDraft(formatWakeTime({ time: page.wakeTime }))
+        setDraft(formatClockTime({ time: page.wakeTime }))
         update({ time: page.wakeTime })
       }
     },
@@ -117,7 +118,7 @@ export function WakeFields({
 
   const commit = () => {
     focused.current = false
-    const clock = parseWakeTime({ text: draft })
+    const clock = parseClockTime({ text: draft })
 
     if (!clock) {
       setError('Enter a time such as 7:30.')
@@ -126,7 +127,7 @@ export function WakeFields({
     }
 
     setError('')
-    setDraft(formatWakeTime({ time: clock }))
+    setDraft(formatClockTime({ time: clock }))
     update({ time: clock })
 
     if (!page.night || clock === page.wakeTime) {
@@ -158,7 +159,7 @@ export function WakeFields({
   }
 
   const name = `Wake · ${page.timeZone}`
-  const placeholder = formatWakeTime({ time: '07:30' })
+  const placeholder = formatClockTime({ time: '07:30' })
 
   return (
     <div role="group" aria-label={name} className="flex flex-col gap-2">
@@ -176,7 +177,7 @@ export function WakeFields({
           onChange={({ target }) => {
             setError('')
             setDraft(target.value)
-            update({ time: parseWakeTime({ text: target.value }) ?? '' })
+            update({ time: parseClockTime({ text: target.value }) ?? '' })
           }}
           onBlur={commit}
           onKeyDown={event => {

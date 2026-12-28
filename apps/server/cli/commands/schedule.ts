@@ -1,8 +1,9 @@
+import { previewSchedule } from '#schedules/preview.ts'
 import { defineCommand, UsageError } from '#cli/define-command.ts'
 import { requestEnv } from '#cli/request-context.ts'
 import { TitanError } from '#store/errors.ts'
 import { deleteSchedule, saveSchedule, scheduleById } from '#schedules/files.ts'
-import { scheduleList, scheduleView, scheduleVisible } from '#schedules/schedules.service.ts'
+import { schedulePage, scheduleView, scheduleVisible } from '#schedules/schedules.service.ts'
 import { readSchedules, scheduleRunPage } from '#schedules/read.ts'
 import { SCHEDULE_NAME } from '#schedules/names.ts'
 
@@ -11,6 +12,10 @@ export const scheduleCommand = defineCommand({
   summary: 'Lists schedules, saves their full definition, switches them on or off, deletes them and pages through run history. Intervals use whole hours from 1.',
   example: 'othrys schedule --id <uuid> --enabled off',
   flags: {
+    preview: {
+      type: 'string',
+      description: 'Preview a local date and time in the computer timezone: JSON kind, date, time, hours or days. Saves nothing.',
+    },
     id: {
       type: 'string',
       description: 'The stable schedule UUID; reuse it when retrying a save.',
@@ -53,6 +58,13 @@ export const scheduleCommand = defineCommand({
       input.before !== undefined,
     ].filter(Boolean)
 
+    if (input.preview !== undefined && (actions.length || input.id)) {
+      throw new UsageError({
+        message: 'preview saves nothing',
+        fix: 'use --preview without an ID or another action',
+      })
+    }
+
     if (actions.length > 1 || actions.length && !input.id) {
       throw new UsageError({
         message: 'choose one schedule action and its ID',
@@ -67,13 +79,29 @@ export const scheduleCommand = defineCommand({
     const now = Date.now()
     const actor = input.actor ?? requestEnv().OTHRYS_ACTOR ?? 'cli'
 
-    if (input.id === undefined) {
-      return {
-        schedules: scheduleList({
-          titanId,
-          now,
-        }),
+    if (input.preview !== undefined) {
+      let definition: unknown
+
+      try {
+        definition = JSON.parse(input.preview)
+      } catch {
+        throw new UsageError({
+          message: 'invalid preview JSON',
+          fix: 'supply kind, date and time as JSON',
+        })
       }
+
+      return previewSchedule({
+        input: definition,
+        now,
+      })
+    }
+
+    if (input.id === undefined) {
+      return schedulePage({
+        titanId,
+        now,
+      })
     }
 
     const prior = readSchedules({ deleted: true }).find(saved => saved.id === input.id)
@@ -98,6 +126,10 @@ export const scheduleCommand = defineCommand({
       return {
         id: input.id,
         deleted: true,
+        ...schedulePage({
+          titanId,
+          now,
+        }),
       }
     }
 
@@ -161,9 +193,15 @@ export const scheduleCommand = defineCommand({
       })
     }
 
-    return scheduleView({
-      saved,
-      now,
-    })
+    return {
+      ...scheduleView({
+        saved,
+        now,
+      }),
+      ...schedulePage({
+        titanId,
+        now,
+      }),
+    }
   },
 })
