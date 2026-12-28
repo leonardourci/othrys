@@ -15,11 +15,16 @@ export function observeWakeEvent({
   state: TitanState
   event: TitanEvent
 }): void {
-  state.contextNotes = state.contextNotes?.filter(note => !staleNotice({
+  const notes = state.contextNotes
+  const current = notes?.filter(note => !staleNotice({
     state,
     note,
     event,
   }))
+
+  if (current && current.length !== notes?.length) {
+    state.contextNotes = current
+  }
 
   if (event.type === 'card.linked') {
     state.contextNotes = state.contextNotes?.filter(note => !settledCheckItem({
