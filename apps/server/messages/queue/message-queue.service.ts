@@ -25,7 +25,7 @@ import { activeCompaction } from '#agents/compaction/state.ts'
 import { effectiveDispatch } from '#accounts/dispatch-config.ts'
 import { decideReply } from '#messages/reply-rules.ts'
 import { findCard } from '#tasks/push-rules.ts'
-import type { Card } from '#tasks/model.ts'
+import type { Card, RepliedEvent } from '#tasks/model.ts'
 import {
   handOver,
   isCommand,
@@ -36,7 +36,6 @@ import {
   type MessageQueueChange,
 } from './state.ts'
 import { markMessagesStopped } from '#titan/stop-inputs.ts'
-import type { RepliedEvent } from '#tasks/model.ts'
 import { QUEUE_REMOVED, queuedCardReplies, removedFromQueue } from './order.ts'
 
 export { holdCardQueue, holdMessageQueue, leftTitanQueue, nextCardBatch, queuedTitanMessages } from './state.ts'
