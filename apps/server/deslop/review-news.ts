@@ -19,6 +19,10 @@ function newsId({ reviews }: { reviews: Review[] }): string {
   return `${NEWS_ID}${runs.join('+')}`
 }
 
+function waitsForPerson({ line }: { line: WorkerLine }): boolean {
+  return line.code === 'waiting' && WAITS_FOR_PERSON.test(line.text)
+}
+
 export function waitsForDeslop({
   card,
   reviews,
@@ -29,7 +33,7 @@ export function waitsForDeslop({
   const line = currentWorkerLine({ card })
 
   return line?.code === 'waiting'
-    && !WAITS_FOR_PERSON.test(line.text)
+    && !waitsForPerson({ line })
     && (WAITS_FOR_DESLOP.test(line.text) || reviews.some(review => line.text.includes(review.run)))
 }
 
@@ -83,7 +87,7 @@ function isNews({
 }): boolean {
   const line = currentWorkerLine({ card })
 
-  if (review.state === 'running' || !line || WAITS_FOR_PERSON.test(line.text) || wasTold({
+  if (review.state === 'running' || !line || waitsForPerson({ line }) || wasTold({
     card,
     review,
   })) {
