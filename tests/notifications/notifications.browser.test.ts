@@ -73,7 +73,7 @@ test(
     ) as { replaceSubscriptionDuringRefresh(): string }).replaceSubscriptionDuringRefresh())
     await until({
       what: 'a native subscription changed during refresh is enrolled without another focus',
-      check: () => readNotifications().devices[native.id]?.subscription.endpoint === replacement,
+      check: () => readNotifications()?.devices[native.id]?.subscription.endpoint === replacement,
     })
     await page.evaluate(() => (Reflect.get(
       window,

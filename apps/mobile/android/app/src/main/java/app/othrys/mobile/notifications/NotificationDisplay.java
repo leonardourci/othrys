@@ -77,13 +77,8 @@ public final class NotificationDisplay {
     public static boolean sameOrigin(String first, String second) {
         String left = origin(first);
         String right = origin(second);
-        if (left == null || right == null) return false;
-        Uri a = Uri.parse(left);
-        Uri b = Uri.parse(right);
-        return a.getHost().equalsIgnoreCase(b.getHost()) && port(a) == port(b);
+        return left != null && left.equals(right);
     }
-
-    private static int port(Uri uri) { return uri.getPort() == -1 ? 443 : uri.getPort(); }
 
     public static boolean allowedUrl(String origin, String url) {
         if (!sameOrigin(origin, url)) return false;
