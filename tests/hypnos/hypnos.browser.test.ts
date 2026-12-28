@@ -555,6 +555,45 @@ test(
     expect((await hypnos({ titan })).night.rules).toBe(RULES)
     expect((await hypnos({ titan })).night.wakeAt).toBe(WAKE)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    const midnightPage = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      engine: 'chromium',
+      reducedMotion: true,
+      locale: 'en-US-u-hc-h24',
+    })
+    await waitForHypnosEntry({ page: midnightPage })
+    await midnightPage.getByRole(
+      'button',
+      {
+        name: 'Hypnos',
+        exact: true,
+      },
+    ).click()
+    const midnightWindow = midnightPage.getByRole(
+      'dialog',
+      {
+        name: 'Tonight',
+        exact: true,
+      },
+    )
+    const midnight = midnightWindow.getByRole(
+      'textbox',
+      {
+        name: 'Wake time',
+        exact: true,
+      },
+    )
+    await midnight.fill('24:00')
+    await midnight.press('Enter')
+    await until({
+      what: 'the h24 midnight to mean the next computer midnight',
+      check: async () => (await hypnos({ titan })).night.wakeAt === '2030-12-28T00:00:00.000Z',
+    })
+    expect(await midnight.inputValue()).toBe('24:00')
+    await midnight.focus()
+    await midnight.press('Tab')
+    expect(await midnightWindow.getByRole('alert').count()).toBe(0)
   },
 )
 
@@ -710,8 +749,6 @@ test(
       what: 'the saved rules to apply explicitly',
       check: async () => (await hypnos({ titan })).night.rules === 'Keep my draft rules.',
     })
-    const originalNight = (await hypnos({ titan })).night.id
-    loseWake = true
     const time = window.getByRole(
       'textbox',
       {
@@ -719,6 +756,27 @@ test(
         exact: true,
       },
     )
+    holdWake = true
+    await time.fill('23:30')
+    await time.press('Enter')
+    const releaseClock = await until({
+      what: 'the clock edit to wait before its durable save',
+      check: () => wakeRetries.shift(),
+    })
+    await window.getByText(
+      'today · UTC',
+      { exact: true },
+    ).waitFor()
+    expect((await hypnos({ titan })).night.wakeAt).toBe(WAKE)
+    holdWake = false
+    releaseClock()
+    await until({
+      what: 'the same-day wake to be saved',
+      check: async () => (await hypnos({ titan })).night.wakeAt === '2030-12-27T23:30:00.000Z',
+    })
+    wakeIds.length = 0
+    const originalNight = (await hypnos({ titan })).night.id
+    loseWake = true
     await time.fill('08:15')
     await time.press('Enter')
     await window.getByRole(
