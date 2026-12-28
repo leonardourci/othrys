@@ -1518,13 +1518,23 @@ describe(
         expect(folderTask.notices).toHaveLength(2)
         expect(folderTaskRetry.notices).toEqual(folderTask.notices)
         expect(folderTaskRetry.task).toBe(folderTask.task)
-        const shown = await page.send({
+        const secondPage = await openPage({
+          port: Number(new URL(startup.url).port),
+          titanId: 'second',
+          token: readFileSync(
+            join(
+              serverEnv.OTHRYS_HOME,
+              'token',
+            ),
+            'utf8',
+          ).trim(),
+        })
+        onTestFinished(() => secondPage.close())
+        const shown = await secondPage.send({
           name: 'task',
           args: [
             'show',
             folderTask.task,
-            '--titan',
-            'second',
             '--full',
           ],
         })
