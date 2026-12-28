@@ -138,7 +138,7 @@ export function Tonight({
       <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-5 py-4 max-phone:px-4">
         <div className="flex items-center gap-3">
           <span className="rounded-lg bg-gold-wash p-3 text-gold"><Icon name="hypnos" size={ICON_SIZE.brand} /></span>
-          <div className="min-w-0 flex-1"><p className="text-pane font-medium">{title}</p><p className="text-ui text-muted">{page.polis}</p></div>
+          <div className="min-w-0 flex-1"><p className="text-pane font-medium">{title}</p><p className="text-ui text-muted">{page.titanName}</p></div>
         </div>
         <WakeFields
           page={page}

@@ -2,7 +2,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
-import { nightWorkspace } from '#hypnos/workspace.ts'
+import { memoryPath, nightRulesFile } from '#memory/files.ts'
 import { fakeInhibitor } from '../setup/fake-inhibitor.ts'
 import { useFakeClock } from '../setup/clock.ts'
 import { fakeVitals } from '../setup/vitals.ts'
@@ -92,35 +92,6 @@ async function captureTonight({
   }
 }
 
-async function workspace({ name }: { name: string }) {
-  const titan = await app.titan()
-  await titan.owner({
-    args: [
-      'polis',
-      '--new',
-      '--name',
-      name,
-      '--accounts',
-      'claude:test,codex:test',
-    ],
-  })
-  await titan.owner({
-    args: [
-      'titan',
-      'set',
-      '--polis',
-      name,
-      '--name',
-      'Poseidon',
-      '--icon',
-      'poseidon',
-    ],
-  })
-  await titan.owner({ args: ['pause'] })
-
-  return titan
-}
-
 function computerClock() {
   const previousZone = process.env.TZ
   process.env.TZ = 'UTC'
@@ -142,7 +113,7 @@ test(
   'Tonight edits the saved night and shows actual protection in the computer timezone on desktop and phone',
   async () => {
     computerClock()
-    const titan = await workspace({ name: 'workshop-tonight' })
+    const titan = await app.titan()
     const vitals = await fakeVitals({
       battery: {
         percent: 63,
@@ -276,7 +247,7 @@ test(
     await until({
       what: 'the same Markdown rules file to be edited',
       check: () => readFileSync(
-        nightWorkspace({ polis: 'workshop-tonight' }).rulesFile,
+        memoryPath({ file: nightRulesFile({ titanId: titan.id }) }),
         'utf8',
       ) === 'Continue approved work. Keep the guide concise.',
     })
@@ -346,7 +317,7 @@ test(
   'complete remembered rules start immediately and a second Titan sees the same mode without a refresh',
   async () => {
     computerClock()
-    const titan = await workspace({ name: 'workshop-start' })
+    const titan = await app.titan()
     await hypnos({
       titan,
       args: [
@@ -375,15 +346,6 @@ test(
       })
     })
     const second = await app.titan()
-    await second.owner({
-      args: [
-        'titan',
-        'set',
-        '--polis',
-        'workshop-start',
-      ],
-    })
-    await second.owner({ args: ['pause'] })
     const page = await openTitan({
       port: app.port(),
       titanId: titan.id,
@@ -414,14 +376,14 @@ test(
     expect(started.night.wakeAt).toBe(WAKE)
     expect(await page.getByRole('dialog').count()).toBe(0)
     await until({
-      what: 'the other Titan to see the active workspace night',
+      what: 'the page of the other Titan to know that no night is active there',
       check: async () => (await other.getByRole(
         'button',
         {
           name: 'Hypnos',
           exact: true,
         },
-      ).getAttribute('aria-pressed')) === 'true',
+      ).getAttribute('aria-pressed')) === 'false',
     })
     await second.owner({
       args: [
@@ -446,7 +408,7 @@ test(
   'a first night asks for missing rules and wake time through the ordinary Tonight window',
   async () => {
     computerClock()
-    const titan = await workspace({ name: 'workshop-first-night' })
+    const titan = await app.titan()
     onTestFinished(async () => {
       if ((await hypnos({ titan })).night) {
         await hypnos({
@@ -612,7 +574,7 @@ test(
   'Tonight preserves file conflicts and uncertain edits across remote changes',
   async () => {
     computerClock()
-    const titan = await workspace({ name: 'workshop-concurrent' })
+    const titan = await app.titan()
     await hypnos({
       titan,
       args: [
@@ -710,7 +672,7 @@ test(
       },
     )
     await window.waitFor()
-    const rulesFile = nightWorkspace({ polis: 'workshop-concurrent' }).rulesFile
+    const rulesFile = memoryPath({ file: nightRulesFile({ titanId: titan.id }) })
     const rules = window.getByRole(
       'textbox',
       {
@@ -844,8 +806,8 @@ test(
     })
     holdWake = false
     resumeWake()
-    await window.getByText(/This workspace has a different night now/).waitFor()
-    expect(await page.getByRole('alert').filter({ hasText: 'This workspace has a different night now' })
+    await window.getByText(/This Titan has a different night now/).waitFor()
+    expect(await page.getByRole('alert').filter({ hasText: 'This Titan has a different night now' })
       .count()).toBe(1)
     expect(wakeIds.length).toBeGreaterThanOrEqual(2)
     expect(new Set(wakeIds).size).toBe(1)

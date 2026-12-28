@@ -13,7 +13,7 @@ const projectionFailures = new Set<string>()
 
 export interface NightReadIssue {
   path: string
-  workspaceId?: string
+  titanId?: string
   folder?: string
   order?: number
 }
@@ -62,7 +62,7 @@ export function readNights(): {
       continue
     }
 
-    let workspaceId: string | undefined
+    let titanId: string | undefined
     let order: number | undefined
 
     try {
@@ -84,7 +84,7 @@ export function readNights(): {
         if (!events.length) {
           const identity = z.object({
             night: z.object({
-              workspaceId: z.uuid(),
+              titanId: z.string(),
               order: z.number().int()
                 .positive()
                 .optional(),
@@ -92,7 +92,7 @@ export function readNights(): {
           }).safeParse(value)
 
           if (identity.success) {
-            workspaceId = identity.data.night.workspaceId
+            titanId = identity.data.night.titanId
             order = identity.data.night.order
           }
         }
@@ -123,7 +123,7 @@ export function readNights(): {
     } catch {
       issues.push({
         path,
-        workspaceId,
+        titanId,
         folder: entry.name,
         order,
       })

@@ -19,7 +19,6 @@ interface NightPatch {
 
 const routeKey = ({ titanId }: { titanId: string }) => `hypnos-titan:${titanId}`
 const resources = new Map<string, ReturnType<typeof createResource>>()
-const provisional = new Map<string, string>()
 const routed = new Set<string>()
 const ruleRevisions = new Map<string, string>()
 
@@ -93,7 +92,7 @@ function createResource({ scope }: { scope: string }) {
 
       return state.wakeTime === patch.wakeTime
     },
-    read: ({ receipt }) => typeof receipt.available === 'boolean' && typeof receipt.polis === 'string'
+    read: ({ receipt }) => typeof receipt.available === 'boolean' && typeof receipt.titanId === 'string'
       ? receipt as unknown as HypnosPageState : undefined,
     newer: ({
       current,
@@ -129,33 +128,12 @@ export function receiveHypnos({ home }: { home: Pick<HomePage, 'hypnos'> }) {
     titanId,
     state,
   ] of Object.entries(home.hypnos ?? {})) {
-    const workspace = installationScope({ resource: `hypnos:${state.polis}` })
-    let key = workspace
-
-    if (state.available && state.workspaceId) {
-      key = installationScope({ resource: `hypnos-id:${state.workspaceId}` })
-      const oldKey = provisional.get(workspace)
-
-      if (oldKey && !resources.has(key)) {
-        resources.set(
-          key,
-          resourceFor({ key: oldKey }),
-        )
-      }
-
-      provisional.delete(workspace)
-    } else {
-      provisional.set(
-        workspace,
-        workspace,
-      )
-    }
-
+    const key = installationScope({ resource: `hypnos:${titanId}` })
     resourceFor({ key }).receive({ state })
 
-    if (state.available && ruleRevisions.get(workspace) !== state.rulesRevision) {
+    if (state.available && ruleRevisions.get(key) !== state.rulesRevision) {
       ruleRevisions.set(
-        workspace,
+        key,
         state.rulesRevision,
       )
       receiveMemoryText({

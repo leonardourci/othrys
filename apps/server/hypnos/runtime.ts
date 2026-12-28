@@ -1,6 +1,3 @@
-import { log } from '#diagnostics/diagnostics.ts'
-import { holdAgentNotifications } from '#notifications/notifications.service.ts'
-import { readNotifications } from '#notifications/files.ts'
 import { createKeepAwake, type KeepAwakeHost } from './keep-awake.ts'
 import { createNightObservations } from './gaps.ts'
 import type { Night } from './model.ts'
@@ -26,77 +23,17 @@ export function createNightRuntime({
     night,
   ]))
   const leased = new Set<string>()
-  const holds = new Map<string, string | null>()
-  const holdFailures = new Set<string>()
-
-  const syncHold = ({
-    workspaceId,
-    until,
-  }: {
-    workspaceId: string
-    until: string | null
-  }) => {
-    const failedBefore = holdFailures.has(workspaceId)
-    const heldBefore = holds.get(workspaceId)
-
-    try {
-      const previous = readNotifications()?.holds[workspaceId]
-      const unchanged = until === null ? previous === undefined : previous === until
-
-      if (!unchanged) {
-        holdAgentNotifications({
-          workspaceId,
-          until,
-        })
-      }
-
-      holds.set(
-        workspaceId,
-        until,
-      )
-      holdFailures.delete(workspaceId)
-
-      return failedBefore || heldBefore !== until
-    } catch (error) {
-      if (!holdFailures.has(workspaceId)) {
-        holdFailures.add(workspaceId)
-        log({
-          level: 'warn',
-          operation: 'hypnos.notifications',
-          name: workspaceId,
-          error,
-        })
-      }
-
-      return !failedBefore
-    }
-  }
 
   return {
-    hasFailedHolds: () => holdFailures.size > 0,
     reconcile: async ({
       nights,
       freshNightId,
-      recoveredWorkspaces,
       retryProtection = false,
     }: {
       nights: Night[]
       freshNightId?: string
-      recoveredWorkspaces: string[]
       retryProtection?: boolean
     }) => {
-      let holdChanged = false
-
-      for (const workspaceId of recoveredWorkspaces) {
-        if (!nights.some(night => night.workspaceId === workspaceId)) {
-          const changed = syncHold({
-            workspaceId,
-            until: null,
-          })
-          holdChanged = changed || holdChanged
-        }
-      }
-
       const known = new Set(nights.map(night => night.id))
 
       for (const nightId of observing.keys()) {
@@ -115,12 +52,6 @@ export function createNightRuntime({
       }
 
       for (const night of nights) {
-        const changed = syncHold({
-          workspaceId: night.workspaceId,
-          until: night.endedAt ? null : night.wakeAt,
-        })
-        holdChanged = changed || holdChanged
-
         if (!night.endedAt || observing.has(night.id)) {
           observations.observe({
             night,
@@ -149,36 +80,12 @@ export function createNightRuntime({
       if (retryProtection) {
         await protection.retry()
       }
-
-      return holdChanged
     },
-    view: ({
-      night,
-      workspaceId,
-    }: {
-      night?: Night
-      workspaceId?: string
-    }) => {
+    view: ({ night }: { night?: Night }) => {
       const active = night !== undefined && !night.endedAt
-      const failed = workspaceId !== undefined && holdFailures.has(workspaceId)
-      const held = active && holds.get(night.workspaceId) === night.wakeAt
-      let notificationHold: {
-        state: 'held' | 'inactive' | 'unavailable'
-        until?: string
-      } = { state: 'inactive' }
-
-      if (failed || active && !held) {
-        notificationHold = { state: 'unavailable' }
-      } else if (active) {
-        notificationHold = {
-          state: 'held',
-          until: night.wakeAt,
-        }
-      }
 
       return {
         keepAwake: active ? protection.state() : { state: 'inactive' as const },
-        notificationHold,
         ...(night ? observations.view({ night }) : {
           gaps: [],
           observationCoverage: 'unknown',

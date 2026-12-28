@@ -1,20 +1,18 @@
 import { z } from 'zod'
 import { defineCommand, UsageError } from '#cli/define-command.ts'
 import { meta } from '#cli/cli-support.ts'
-import { loadTitan } from '#store/store.ts'
-import { ownerPolis } from '#memory/owner-polis.ts'
 import { localWake, nextWake } from '#hypnos/wake.ts'
 import { workerIdentity } from '#workers/worker-identity.ts'
 import { hypnos } from '#hypnos/hypnos.service.ts'
 
 export const hypnosCommand = defineCommand({
   name: 'hypnos',
-  summary: 'Record decisions/results, read catch-up, night rules, wake time, current idle-sleep protection, notification hold and observation gaps; start or end Hypnos. Wake moments include a timezone.',
+  summary: 'Record decisions/results, read catch-up, night rules, wake time, current idle-sleep protection and observation gaps; start or end Hypnos. Wake moments include a timezone.',
   example: 'othrys hypnos --start --wake-at 2030-12-28T07:30:00-03:00 --note "Finish the guide first"',
   flags: {
     night: {
       type: 'string',
-      description: 'The saved night ID for a report or catch-up; otherwise use the task workspace’s active or latest night.',
+      description: 'The saved night ID for a report or catch-up; otherwise use the active or latest night of the task’s Titan.',
     },
     task: {
       type: 'string',
@@ -58,11 +56,11 @@ export const hypnosCommand = defineCommand({
     },
     start: {
       type: 'boolean',
-      description: 'Start immediately with the saved night rules, unless this workspace already has an active night.',
+      description: 'Start immediately with the saved night rules, unless this Titan already has an active night.',
     },
     end: {
       type: 'boolean',
-      description: 'Wake this workspace. Running workers keep going.',
+      description: 'Wake this Titan. Running workers keep going.',
     },
     'expected-night': {
       type: 'string',
@@ -86,7 +84,7 @@ export const hypnosCommand = defineCommand({
     },
     rules: {
       type: 'string',
-      description: 'Replace the workspace’s plain Markdown night-rules file. An active night keeps its snapshot until --apply-rules.',
+      description: 'Replace the Titan’s plain Markdown night-rules file. An active night keeps its snapshot until --apply-rules.',
     },
     'apply-rules': {
       type: 'boolean',
@@ -221,7 +219,6 @@ export const hypnosCommand = defineCommand({
 
     return hypnos().change({
       titanId,
-      polis: ownerPolis({ state: loadTitan({ titanId }).state }),
       meta: action,
       start: input.start,
       end: input.end,

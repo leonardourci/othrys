@@ -3,7 +3,6 @@ import { z } from 'zod'
 const nightSchema = z.object({
   id: z.uuid(),
   folder: z.string().regex(/^\d{4}-\d{2}-\d{2}-\d{4}--[0-9a-f-]+$/),
-  workspaceId: z.uuid(),
   order: z.number().int()
     .positive(),
   startedAt: z.iso.datetime(),
