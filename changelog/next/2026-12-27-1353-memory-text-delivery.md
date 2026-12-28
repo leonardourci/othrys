@@ -17,7 +17,7 @@ Nothing.
 
 ## For agents
 
-- Use the memory text Othrys supplies; later inputs carry changed lines. Workers receive project, shared, then Titan memory within 12000 estimated tokens, with paths for omitted entries. Read a file when its omitted details are needed.
+- Use the memory text Othrys supplies; later inputs carry changed lines. Workers receive project, Titan's worker section, then shared rules within 12000 estimated tokens, with paths for omitted entries. Read a file for omitted details.
 
 ## Internal
 

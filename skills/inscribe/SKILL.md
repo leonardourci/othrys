@@ -18,7 +18,7 @@ Edit the Markdown memory files in the Othrys home (`$OTHRYS_HOME`, default `~/.o
 |---|---|---|
 | `owner.md` | the owner's preferences and know-how for every Titan | Preferences, Know-how |
 | `workers.md` | rules every worker needs in every project: permissions already given, limits and how to run long or heavy jobs | one section per topic |
-| `titans/<titan>/memory.md` | what applies only to this Titan: its scope and its own way of working | Scope, Preferences, Know-how |
+| `titans/<titan>/memory.md` | what applies only to this Titan: its scope and its own way of working; the section `## For my workers` reaches its workers whole, and nothing else of the file does | Scope, Preferences, Know-how, For my workers |
 | `projects/<name>/memory.md` | private notes for Titan and workers about one project: what it is, how its build, tests, CI, releases and deploys work, and standing worker notes | Profile, Preferences, Know-how, Workers |
 | `archive/titans/<titan>.md` | stale entries from the Titan's file and its projects' files, excluded from Titan's ordinary context | one `## <source file>` section per source |
 | `archive.md` | stale entries from `owner.md` and `workers.md`, which every Titan shares | one `## <source file>` section per source |
@@ -38,7 +38,7 @@ Use this layout for active memory files:
 
 - The title line names the file; the comment line points here. Keep only the sections in the table, in that order, and leave out empty ones.
 - One fact per bullet, one line each, in plain words a fresh agent can act on. No nested bullets, tables or prose paragraphs.
-- Put a fact in the narrowest file it applies to: one project's fact goes to that project's file, what applies to one Titan to its file, a rule for every Titan to `owner.md`, a rule for every project's workers to `workers.md`.
+- Put a fact in the narrowest file it applies to: one project's fact goes to that project's file, what applies to one Titan to its file, a rule for every Titan to `owner.md`, a rule for this Titan's workers to its section `## For my workers`, with headings of level three or deeper inside it, a rule for every worker to `workers.md`.
 - When the fact already lives in a project's code, `AGENTS.md`, `README.md` or docs, write a one-line pointer to that source instead of a copy.
 
 ## Tiers
