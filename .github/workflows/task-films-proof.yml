@@ -44,12 +44,62 @@ jobs:
           mkdir -p "$PROOF_MEDIA"
           node -e 'require("node:fs").writeFileSync(".films-proof.json", JSON.stringify({phase:process.env.PHASE,path:process.env.PROOF_MEDIA}))'
           status=0
-          pnpm exec vitest run tests/changelog/whats-new.browser.test.ts --reporter=json --outputFile="$PROOF_MEDIA/results.json" > "$PROOF_MEDIA/tests.log" 2>&1 || status=$?
+          pnpm exec vitest run tests/changelog/whats-new.browser.test.ts tests/changelog/changelog-notes.test.ts --reporter=json --outputFile="$PROOF_MEDIA/results.json" > "$PROOF_MEDIA/tests.log" 2>&1 || status=$?
           cat "$PROOF_MEDIA/tests.log"
           if [ "$PHASE" = after ]; then test "$status" = 0; else test "$status" != 0; fi
+      - name: Missing-poster link regression sensitivity
+        if: matrix.phase == 'after'
+        run: |
+          node -e 'const fs=require("node:fs"),p="apps/server/changelog/notes.ts"; fs.writeFileSync(p,fs.readFileSync(p,"utf8").replace("intro: poster && picture ?", "intro: poster ?"))'
+          status=0
+          pnpm exec vitest run tests/changelog/changelog-notes.test.ts -t 'a release film link stays in the notes' --reporter=json --outputFile="$RUNNER_TEMP/films-media/missing-poster-negative.json" > "$RUNNER_TEMP/films-media/missing-poster-negative.log" 2>&1 || status=$?
+          test "$status" != 0
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: films-${{ matrix.phase }}
           path: ${{ runner.temp }}/films-media
+          retention-days: 7
+  android-proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - name: Make one disposable signing key for all proof APKs
+        run: keytool -genkeypair -keystore "$RUNNER_TEMP/debug.keystore" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 30 -dname 'CN=Android Debug'
+      - name: Add screenshot capture to the proof test only
+        run: |
+          node <<'JS'
+          const fs=require('node:fs'), p='apps/mobile/android/app/src/androidTest/java/app/othrys/mobile/WebViewCompatibilityTest.java';
+          let s=fs.readFileSync(p,'utf8').replace('MainActivity running = activity;\n                instrumentation.runOnMainSync(running::finish);', 'try (java.io.FileOutputStream image = new java.io.FileOutputStream(new java.io.File(context.getExternalFilesDir(null), "compatibility.png"))) { instrumentation.getUiAutomation().takeScreenshot().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, image); }\n                MainActivity running = activity;\n                instrumentation.runOnMainSync(running::finish);');
+          fs.writeFileSync(p,s);
+          JS
+      - name: Build positive APK and instrumentation APK
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export OTHRYS_ANDROID_KEYSTORE="$RUNNER_TEMP/debug.keystore"
+          pnpm shell:android --tests
+          mkdir -p "$RUNNER_TEMP/android-proof"
+          cp apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/android-proof/after.apk"
+          cp apps/mobile/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$RUNNER_TEMP/android-proof/test.apk"
+      - name: Build negative APK with only the native gate disabled
+        run: |
+          node -e 'const fs=require("node:fs"),p="apps/mobile/android/app/src/main/java/app/othrys/mobile/MainActivity.java";fs.writeFileSync(p,fs.readFileSync(p,"utf8").replace("if (needsWebViewUpdate(view", "if (false && needsWebViewUpdate(view"))'
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export OTHRYS_ANDROID_KEYSTORE="$RUNNER_TEMP/debug.keystore"
+          apps/mobile/android/gradlew -p apps/mobile/android :app:assembleDebug -PothrysVersionCode=1 -PothrysVersionName=negative-proof
+          cp apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/android-proof/before.apk"
+          sha256sum "$RUNNER_TEMP"/android-proof/*.apk > "$RUNNER_TEMP/android-proof/sha256.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-compatibility-apks
+          path: ${{ runner.temp }}/android-proof
           retention-days: 7
