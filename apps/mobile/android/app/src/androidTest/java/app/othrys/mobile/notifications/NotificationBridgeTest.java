@@ -109,6 +109,8 @@ public class NotificationBridgeTest {
             store.display(NotificationStore.instance(device), displayed, now, ttl, () -> {});
             evaluate("window.testArrival=null;othrysNotifications.postMessage(JSON.stringify({id:'33333333-3333-4333-8333-333333333333',installation:'made-up-native-test',action:'shown',notice:'" + displayed + "'}));");
             awaitPage("window.testArrival===true");
+            evaluate("window.testArrival=null;othrysNotifications.postMessage(JSON.stringify({id:'77777777-7777-4777-8777-777777777777',installation:'another-made-up-installation',action:'shown',notice:'" + displayed + "'}));");
+            awaitPage("window.testArrival===false");
         });
     }
 
