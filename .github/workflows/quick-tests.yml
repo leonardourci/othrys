@@ -64,4 +64,28 @@ jobs:
           FILES: ${{ inputs.files }}
         run: |
           read -r -a files <<< "$FILES"
-          pnpm exec vitest run "${files[@]}"
+          mkdir -p "$RUNNER_TEMP/proof"
+          yes > /dev/null & load_one=$!
+          yes > /dev/null & load_two=$!
+          trap 'kill "$load_one" "$load_two" 2>/dev/null || true' EXIT
+          for variant in before after; do
+            rounds=5
+            source=d60b30a23
+            if [[ "$variant" == after ]]; then
+              rounds=10
+              source=313d00eecfbd085c22c3c0a81d1a77c6a8b23b36
+            fi
+            git restore --source="$source" -- scripts/eslint/changed-lines.js
+            failed=0
+            for round in $(seq 1 "$rounds"); do
+              pnpm exec vitest run "${files[@]}" --sequence.seed=1798435625210 --maxWorkers=1 --reporter=default --reporter=json --outputFile="$RUNNER_TEMP/proof/$variant-$round.json" > "$RUNNER_TEMP/proof/$variant-$round.log" 2>&1 || failed=$((failed + 1))
+            done
+            echo "$variant: $failed / $rounds failed" >> "$GITHUB_STEP_SUMMARY"
+            if [[ "$variant" == after ]]; then test "$failed" -eq 0; fi
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lint-rename-proof
+          path: ${{ runner.temp }}/proof
