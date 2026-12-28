@@ -17,6 +17,8 @@ import { openLink } from './link.ts'
 
 const RUNNERS = 'runner'
 const GREETING_TIMEOUT_MS = 5000
+// A short id keeps the socket path under the 100-byte limit for the HTTP socket's folder.
+const SOCKET_ID_CHARS = 8
 
 export type RunnerConnection = ReturnType<typeof connectRunner>
 
@@ -251,7 +253,7 @@ export function connectRunner({
         version,
         socket: socketDirectory ? join(
           socketDirectory,
-          `${randomUUID()}.sock`,
+          `${randomUUID().slice(0, SOCKET_ID_CHARS)}.sock`,
         ) : undefined,
       }),
       checksum: version,
