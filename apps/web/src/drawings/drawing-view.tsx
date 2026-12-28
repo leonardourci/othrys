@@ -291,6 +291,8 @@ export function DrawingView({
 
       if (found >= 0) {
         claimed.add(found)
+      } else {
+        choices.current.delete(savedKey)
       }
 
       if (savedKey === identity) {

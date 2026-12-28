@@ -759,5 +759,29 @@ test(
       },
     ).click()
     await expect.poll(() => field.textContent()).toBe(`Limits of an account · version 1 · task ${id}: Blue`)
+    await field.press('ControlOrMeta+Enter')
+    await expect.poll(() => field.textContent()).toBe('')
+    await inside.getByRole(
+      'button',
+      {
+        name: 'Blue',
+        exact: true,
+      },
+    ).click()
+    await inside.getByRole(
+      'button',
+      {
+        name: 'Other blue',
+        exact: true,
+      },
+    ).click()
+    await inside.getByRole(
+      'button',
+      {
+        name: 'Other green',
+        exact: true,
+      },
+    ).click()
+    await expect.poll(() => field.textContent()).toBe(`Limits of an account · version 1 · task ${id}: Blue\nLimits of an account · version 1 · task ${id}: Green`)
   },
 )
