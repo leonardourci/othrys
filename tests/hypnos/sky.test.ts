@@ -148,6 +148,34 @@ test(
 )
 
 test(
+  'a sunset after local midnight keeps the sun up across the date change',
+  () => {
+    const coordinates = zoneCoordinates({
+      text: 'US\t+643004-1652423\tAmerica/Nome\n',
+      timeZone: 'America/Nome',
+    })!
+    const minute = 60_000
+    const midnight = Date.parse('2026-06-21T08:00:00Z')
+    const skyAt = ({ time }: { time: number }) => skyTime({
+      at: time,
+      timeZone: 'America/Nome',
+      coordinates,
+    })
+    const before = skyAt({ time: midnight - 2 * minute })
+    const after = skyAt({ time: midnight + minute })
+
+    expect(before.body).toBe('sun')
+    expect(after.body).toBe('sun')
+    expect(after.phase).toBe('day')
+    expect(after.sunset).toBe(before.sunset)
+    expect(after.sunset!).toBeGreaterThan(midnight)
+    expect(Math.abs(after.progress - before.progress)).toBeLessThan(0.01)
+    expect(skyAt({ time: after.sunset! }).phase).toBe('sunset')
+    expect(skyAt({ time: after.sunset! + 31 * minute }).body).toBe('moon')
+  },
+)
+
+test(
   'polar daylight and darkness remain finite, without inventing a sunrise',
   () => {
     const coordinates = {

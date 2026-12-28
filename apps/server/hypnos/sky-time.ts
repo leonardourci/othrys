@@ -267,6 +267,22 @@ export function skyTime({
       timeZone,
       coordinates,
     })
+
+    if (previous.kind === 'cycle' && at <= previous.sunset + TWILIGHT_MS) {
+      return {
+        sunrise: previous.sunrise,
+        sunset: previous.sunset,
+        source,
+        phase: Math.abs(at - previous.sunset) <= TWILIGHT_MS ? 'sunset' : 'day',
+        body: 'sun',
+        progress: progress({
+          at,
+          start: previous.sunrise,
+          end: previous.sunset,
+        }),
+      }
+    }
+
     const start = previous.kind === 'cycle' ? previous.sunset : sunset - DAY_MS
 
     return {
