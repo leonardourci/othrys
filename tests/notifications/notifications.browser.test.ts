@@ -1,0 +1,755 @@
+// Runs for: apps/web/src/notifications, apps/server/notifications, apps/web/src/settings, apps/server/settings, apps/web/src/app, apps/web/src/connection, apps/server/connection, apps/web/vite.config.ts, apps/web/src/shared/platform.ts, apps/web/src/chat/chat-drafts.ts, apps/web/src/chat/composer-queue.tsx, apps/server/app
+import { randomUUID } from 'node:crypto'
+import { NOTIFICATION_WORKER_PATH } from '#notifications/browser-contract.ts'
+import { notify, testNotification } from '#notifications/notifications.service.ts'
+import { clickWorkerNotification, dispatchNotificationPush, workerNotifications } from '../setup/browser/notification-worker.ts'
+import { mkdirSync, readFileSync } from 'node:fs'
+import { logFiles } from '#diagnostics/log-files.ts'
+import { flushLogs } from '#diagnostics/diagnostics.ts'
+import { join } from 'node:path'
+import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
+import { othrysHome } from '#store/storage.ts'
+import { notificationInbox, notificationPage, readNotification } from '#notifications/notifications.service.ts'
+import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
+import { editSettings } from '../setup/settings-file.ts'
+import { openTitan } from '../setup/browser/page.ts'
+import { browserNotifications } from '../setup/browser/notifications.ts'
+
+const push = vi.hoisted(() => ({
+  send: vi.fn(async () => ({
+    statusCode: 201,
+    headers: {},
+    body: '',
+  })),
+}))
+vi.mock(
+  'web-push',
+  async () => ({
+    ...await vi.importActual<typeof import('web-push')>('web-push'),
+    sendNotification: push.send,
+  }),
+)
+let othrys: Othrys
+beforeAll(async () => {
+  othrys = await startOthrys()
+  editSettings({
+    change: ({ document }) => {
+      document.global.allowedHosts = ['othrys.example']
+    },
+  })
+  await until({
+    what: 'HTTPS browser origin allowed',
+    check: async () => (await fetch(
+      `http://127.0.0.1:${othrys.port()}/`,
+      { headers: { origin: 'https://othrys.example' } },
+    )).ok,
+  })
+})
+
+test(
+  'this device asks permission on a press, sends one test, restores a missing worker, and keeps Off after reopening',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      beforeLoad: ({ page }) => browserNotifications({
+        page,
+        port: othrys.port(),
+      }),
+    })
+    await page.goto('https://othrys.example/settings/access/')
+    const toggle = page.getByRole(
+      'switch',
+      { name: 'Notifications on this device' },
+    )
+    await toggle.waitFor({ state: 'visible' })
+    expect(await toggle.getAttribute('aria-checked')).toBe('false')
+    const pictures = join(
+      othrysHome(),
+      'screenshots',
+    )
+    mkdirSync(
+      pictures,
+      { recursive: true },
+    )
+
+    const capture = async ({ state }: { state: 'disabled' | 'enabled' }) => {
+      for (const theme of [
+        'light',
+        'dark',
+      ]) {
+        editSettings({
+          change: ({ document }) => {
+            document.global.theme = theme
+          },
+        })
+
+        for (const width of [
+          390,
+          1440,
+        ]) {
+          await page.setViewportSize({
+            width,
+            height: 900,
+          })
+          await page.reload()
+          await toggle.waitFor({ state: 'visible' })
+          await until({
+            what: `notification switch ${state}`,
+            check: async () => await toggle.getAttribute('aria-checked') === String(state === 'enabled'),
+          })
+          const fits = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
+          expect(fits).toBe(true)
+          await page.screenshot({
+            path: join(
+              pictures,
+              `notifications-${state}-${width}-${theme}.png`,
+            ),
+          })
+        }
+      }
+    }
+
+    await capture({ state: 'disabled' })
+    await toggle.click()
+    await until({
+      what: 'this browser enrolled' ,
+      check: async () => await toggle.getAttribute('aria-checked') === 'true' && (notificationPage()?.devices.length ?? 0) > 0,
+    })
+    expect(await page.evaluate(() => (Reflect.get(
+      window,
+      'notificationTest',
+    ) as { permissionInGesture(): boolean }).permissionInGesture())).toBe(true)
+    await capture({ state: 'enabled' })
+
+    for (const corrupt of [
+      'json',
+      'id',
+    ]) {
+      await page.evaluate(
+        ({ corrupt }) => {
+          const key = Object.keys(localStorage).find(key => key.startsWith('othrys:notifications:'))!
+          const value = JSON.parse(localStorage.getItem(key)!)
+          localStorage.setItem(
+            key,
+            corrupt === 'json' ? '{broken' : JSON.stringify({
+              ...value,
+              id: 'broken',
+            }),
+          )
+        },
+        { corrupt },
+      )
+      await page.reload()
+      await until({
+        what: 'invalid browser preferences recover',
+        check: async () => await toggle.getAttribute('aria-checked') === 'true',
+      })
+    }
+
+    await page.getByRole(
+      'button',
+      { name: 'Send a test notice' },
+    ).click()
+    await page.getByRole('status').filter({ hasText: 'Test notice queued.' })
+      .waitFor({ state: 'visible' })
+    const notices = notificationInbox({ titanId: titan.id })
+    expect(notices).toHaveLength(1)
+    expect(Object.keys(notices[0]!.deliveries)).toHaveLength(1)
+    await page.reload()
+    await until({
+      what: 'worker and subscription restored without another prompt',
+      check: async () => await toggle.getAttribute('aria-checked') === 'true',
+    })
+    expect(await page.evaluate(() => (Reflect.get(
+      window,
+      'notificationTest',
+    ) as { permissionRequests(): number }).permissionRequests())).toBe(0)
+    await toggle.click()
+    await until({
+      what: 'notifications disabled',
+      check: async () => await toggle.getAttribute('aria-checked') === 'false',
+    })
+    await page.evaluate(() => {
+      const key = Object.keys(localStorage).find(key => key.startsWith('othrys:notifications:'))!
+      const saved = JSON.parse(localStorage.getItem(key)!)
+      localStorage.setItem(
+        key,
+        JSON.stringify({
+          ...saved,
+          id: 'broken',
+        }),
+      )
+    })
+    await page.reload()
+    await toggle.waitFor({ state: 'visible' })
+    expect(await toggle.getAttribute('aria-checked')).toBe('false')
+    await page.getByRole('alert').waitFor({ state: 'hidden' })
+    expect(await page.evaluate(() => (Reflect.get(
+      window,
+      'notificationTest',
+    ) as { subscribed(): boolean }).subscribed())).toBe(false)
+  },
+)
+
+test(
+  'a denied permission stays off and a plain HTTP address explains how to enable notifications',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      beforeLoad: ({ page }) => browserNotifications({
+        page,
+        port: othrys.port(),
+        denied: true,
+      }),
+    })
+    await page.goto('https://othrys.example/settings/access/')
+    const toggle = page.getByRole(
+      'switch',
+      { name: 'Notifications on this device' },
+    )
+    await toggle.click()
+    await page.getByRole('alert').filter({ hasText: 'not allowed' })
+      .waitFor({ state: 'visible' })
+    expect(await toggle.getAttribute('aria-checked')).toBe('false')
+    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/access/`)
+    await page.getByText(
+      'Open your HTTPS Othrys address to enable notifications.',
+      { exact: true },
+    ).waitFor({ state: 'visible' })
+    expect(await toggle.isDisabled()).toBe(true)
+  },
+)
+
+test(
+  'the real notification worker uses device time, replaces redeliveries silently, shows unreadable pushes and never intercepts page requests',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      timezone: 'UTC',
+    })
+    await page.context().grantPermissions(['notifications'])
+    const script = await fetch(`http://127.0.0.1:${othrys.port()}${NOTIFICATION_WORKER_PATH}`)
+    expect(script.headers.get('cache-control')).toBe('no-store')
+    await page.evaluate(
+      async workerPath => {
+        await navigator.serviceWorker.register(
+          workerPath,
+          {
+            type: 'module',
+            scope: '/',
+          },
+        )
+        await navigator.serviceWorker.ready
+      },
+      NOTIFICATION_WORKER_PATH,
+    )
+    const worker = page.context().serviceWorkers()[0]!
+    await worker.evaluate(() => {
+      Reflect.set(
+        Promise,
+        'withResolvers',
+        undefined,
+      )
+    })
+    const id = randomUUID()
+    await notify({
+      titanId: titan.id,
+      id,
+      title: 'Example reminder',
+      body: 'Made-up text',
+      source: 'reminder',
+      target: {
+        kind: 'schedule',
+        id: randomUUID(),
+      },
+    })
+    const url = `http://127.0.0.1:${othrys.port()}/titan/${titan.id}/?notification=${id}`
+    const text = JSON.stringify({
+      notification: {
+        title: 'Example reminder',
+        body: 'Made-up text',
+        navigate: url,
+        data: {
+          id,
+          dueAt: '2026-12-28T09:00:00Z',
+        },
+      },
+    })
+    const now = Date.parse('2026-12-28T09:05:00Z')
+    await dispatchNotificationPush({
+      worker,
+      text,
+      now,
+    })
+    let shown = (await workerNotifications({ worker })).filter(item => item.tag === id)
+    expect(shown).toHaveLength(1)
+    expect(shown[0]).toMatchObject({
+      body: 'Late, due 09:00\nMade-up text',
+      silent: false,
+    })
+    await dispatchNotificationPush({
+      worker,
+      text,
+      now,
+    })
+    shown = (await workerNotifications({ worker })).filter(item => item.tag === id)
+    expect(shown).toHaveLength(1)
+    expect(shown[0]?.silent).toBe(true)
+    readNotification({
+      titanId: titan.id,
+      id,
+    })
+    await until({
+      what: 'a read on another device closes the open notification',
+      check: async () => (await workerNotifications({ worker })).every(item => item.tag !== id),
+    })
+    await dispatchNotificationPush({
+      worker,
+      text: 'not JSON',
+      now,
+    })
+    expect(await workerNotifications({ worker })).toContainEqual(expect.objectContaining({
+      body: 'Open Othrys to see the update.',
+      data: {
+        id: 'othrys-update',
+        url: `http://127.0.0.1:${othrys.port()}/`,
+      },
+    }))
+    expect(await worker.evaluate(() => caches.keys())).toEqual([])
+    // eslint-disable-next-line othrys/object-params -- Playwright owns the response predicate signature.
+    const reloaded = page.waitForResponse(response => response.request().isNavigationRequest())
+    await page.reload()
+    expect((await reloaded).fromServiceWorker()).toBe(false)
+  },
+)
+
+test(
+  'notification presses reuse a safe tab, retain schedule addresses, and preserve an unsent message by opening another tab',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      timezone: 'UTC',
+    })
+    await page.context().grantPermissions(['notifications'])
+    await page.evaluate(
+      async workerPath => {
+        await navigator.serviceWorker.register(
+          workerPath,
+          {
+            type: 'module',
+            scope: '/',
+          },
+        )
+        await navigator.serviceWorker.ready
+      },
+      NOTIFICATION_WORKER_PATH,
+    )
+    const worker = page.context().serviceWorkers()[0]!
+    const schedule = randomUUID()
+    const id = randomUUID()
+    await notify({
+      titanId: titan.id,
+      id,
+      title: 'Example schedule',
+      body: 'Made-up text',
+      source: 'reminder',
+      target: {
+        kind: 'schedule',
+        id: schedule,
+      },
+    })
+    const url = `http://127.0.0.1:${othrys.port()}/titan/${titan.id}/?notification=${id}`
+    const text = JSON.stringify({
+      notification: {
+        title: 'Example schedule',
+        body: 'Made-up text',
+        navigate: url,
+        data: { id },
+      },
+    })
+    await dispatchNotificationPush({
+      worker,
+      text,
+      now: Date.parse('2026-12-28T09:00:00Z'),
+    })
+    expect(await clickWorkerNotification({
+      worker,
+      tag: id,
+    })).toEqual([])
+    await page.waitForURL(`**/?schedule=${schedule}`)
+    const opened = notificationInbox({ titanId: titan.id }).find(notice => notice.id === id)
+    expect(opened?.readAt).toBeTruthy()
+    await page.reload()
+    expect(new URL(page.url()).searchParams.get('schedule')).toBe(schedule)
+    const composer = page.getByRole(
+      'textbox',
+      {
+        name: 'Message Titan',
+        exact: true,
+      },
+    )
+    await composer.fill('Keep this unsent message')
+    const second = randomUUID()
+    const secondUrl = `http://127.0.0.1:${othrys.port()}/titan/${titan.id}/?notification=${second}`
+    await dispatchNotificationPush({
+      worker: page.context().serviceWorkers()[0]!,
+      text: JSON.stringify({
+        notification: {
+          title: 'Another notice',
+          body: 'Made-up text',
+          navigate: secondUrl,
+          data: { id: second },
+        },
+      }),
+      now: Date.parse('2026-12-28T09:00:00Z'),
+    })
+    expect(await clickWorkerNotification({
+      worker: page.context().serviceWorkers()[0]!,
+      tag: second,
+    })).toEqual([secondUrl])
+    expect(await composer.innerText()).toBe('Keep this unsent message')
+    expect(new URL(page.url()).searchParams.get('schedule')).toBe(schedule)
+  },
+)
+
+test(
+  'a later On in another tab wins over a delayed unsubscribe',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      beforeLoad: ({ page }) => browserNotifications({
+        page,
+        port: othrys.port(),
+        shared: true,
+      }),
+    })
+    await page.goto('https://othrys.example/settings/access/')
+    const toggle = page.getByRole(
+      'switch',
+      { name: 'Notifications on this device' },
+    )
+    await toggle.click()
+    await until({
+      what: 'first tab enabled',
+      check: async () => await toggle.getAttribute('aria-checked') === 'true' && await page.getByRole(
+        'button',
+        { name: 'Send a test notice' },
+      ).isEnabled(),
+    })
+    const second = await page.context().newPage()
+    await browserNotifications({
+      page: second,
+      port: othrys.port(),
+      shared: true,
+    })
+    await second.goto('https://othrys.example/settings/access/')
+    const other = second.getByRole(
+      'switch',
+      { name: 'Notifications on this device' },
+    )
+    await until({
+      what: 'second tab sees enabled device',
+      check: async () => await other.getAttribute('aria-checked') === 'true',
+    })
+    await page.evaluate(() => (Reflect.get(
+      window,
+      'notificationTest',
+    ) as { holdUnsubscribe(): void }).holdUnsubscribe())
+    await toggle.click()
+    await until({
+      what: 'unsubscribe held at the browser boundary',
+      check: () => page.evaluate(() => (Reflect.get(
+        window,
+        'notificationTest',
+      ) as { unsubscribePending(): boolean }).unsubscribePending()),
+    })
+    await until({
+      what: 'other tab receives Off intent',
+      check: async () => await other.getAttribute('aria-checked') === 'false',
+    })
+    await other.click()
+    await page.evaluate(() => (Reflect.get(
+      window,
+      'notificationTest',
+    ) as { releaseUnsubscribe(): void }).releaseUnsubscribe())
+    await until({
+      what: 'later On is confirmed in both tabs',
+      check: async () => await other.getAttribute('aria-checked') === 'true' && await toggle.getAttribute('aria-checked') === 'true' && await second.getByRole(
+        'button',
+        { name: 'Send a test notice' },
+      ).isEnabled(),
+    })
+    const id = await second.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find(key => key.startsWith('othrys:notifications:'))!)!).id as string)
+    expect(notificationPage()?.devices.filter(device => device === id)).toHaveLength(1)
+    await other.click()
+    await until({
+      what: 'final Off removes the one device',
+      check: () => !notificationPage()?.devices.includes(id),
+    })
+  },
+)
+
+test(
+  'an unsaved queued-message edit prevents reuse for a notice from another Titan',
+  async () => {
+    const titan = await othrys.titan()
+    const other = await othrys.titan()
+    await titan.chat({ text: 'Begin' })
+    await until({
+      what: 'initial fake turn finished',
+      check: () => othrys.home().scopes[titan.id]?.queue.chat?.working === false,
+    })
+    const busy = othrys.claude.plan({
+      titan: titan.id,
+      text: 'Example held work',
+      hold: true,
+    })
+    onTestFinished(() => {
+      busy.release()
+    })
+    await titan.chat({ text: 'Example held work' })
+    await titan.owner({
+      args: [
+        'send',
+        '--queue',
+        '--text',
+        'Original queued message',
+      ],
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      timezone: 'UTC',
+    })
+    const chat = page.locator('[data-titan-workspace][data-active=true] .titan-chat')
+    await chat.locator('[data-queue-message]').click()
+    const editor = page.getByRole(
+      'textbox',
+      {
+        name: 'Edit queued message',
+        exact: true,
+      },
+    )
+    await editor.fill('Keep this unsaved queue edit')
+    await page.context().grantPermissions(['notifications'])
+    await page.evaluate(
+      async path => {
+        await navigator.serviceWorker.register(
+          path,
+          {
+            type: 'module',
+            scope: '/',
+          },
+        ); await navigator.serviceWorker.ready
+      },
+      NOTIFICATION_WORKER_PATH,
+    )
+    const worker = page.context().serviceWorkers()[0]!
+    const id = randomUUID()
+    const url = `http://127.0.0.1:${othrys.port()}/titan/${other.id}/?notification=${id}`
+    await dispatchNotificationPush({
+      worker,
+      text: JSON.stringify({
+        notification: {
+          title: 'Other Titan',
+          body: 'Made-up text',
+          navigate: url,
+          data: { id },
+        },
+      }),
+      now: Date.parse('2026-12-28T09:00:00Z'),
+    })
+    expect(await clickWorkerNotification({
+      worker,
+      tag: id,
+    })).toEqual([url])
+    expect(await editor.innerText()).toBe('Keep this unsaved queue edit')
+    expect(new URL(page.url()).pathname).toBe(`/titan/${titan.id}/`)
+  },
+)
+
+test(
+  'automatic repair and read clearing failures are logged without subscription details',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      beforeLoad: ({ page }) => browserNotifications({
+        page,
+        port: othrys.port(),
+        failRegistration: true,
+      }),
+    })
+    await page.goto('https://othrys.example/settings/access/')
+    const lines = () => logFiles().flatMap(file => readFileSync(
+      file.path,
+      'utf8',
+    ).trim()
+      .split('\n')
+      .filter(Boolean)
+      .map(line => JSON.parse(line)))
+    await until({
+      what: 'repair failure recorded',
+      check: async () => {
+        await flushLogs()
+
+        return lines().some(line => line.operation === 'page.notification-restore' && line.titanId === titan.id)
+      },
+    })
+    await page.evaluate(() => {
+      (Reflect.get(
+        window,
+        'notificationTest',
+      ) as { allowRegistration(): void }).allowRegistration(); dispatchEvent(new Event('focus'))
+    })
+    await until({
+      what: 'repair retries on return',
+      check: async () => await page.getByRole(
+        'switch',
+        { name: 'Notifications on this device' },
+      ).getAttribute('aria-checked') === 'true',
+    })
+    const id = randomUUID()
+    const deviceId = await page.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find(key => key.startsWith('othrys:notifications:'))!)!).id as string)
+    testNotification({
+      titanId: titan.id,
+      id,
+      deviceId,
+    })
+    await page.evaluate(
+      ({ id }) => (Reflect.get(
+        window,
+        'notificationTest',
+      ) as { failRead({ id }: { id: string }): void }).failRead({ id }),
+      { id },
+    )
+    readNotification({
+      titanId: titan.id,
+      id,
+    })
+    await until({
+      what: 'read clearing failure recorded',
+      check: async () => {
+        await flushLogs()
+
+        return lines().some(line => line.operation === 'page.notification-read' && line.titanId === titan.id)
+      },
+    })
+    const failures = lines().filter(line => line.titanId === titan.id && [
+      'page.notification-restore',
+      'page.notification-read',
+    ].includes(line.operation))
+    expect(failures.map(line => line.name)).toContain('AbortError')
+    expect(JSON.stringify(failures)).not.toContain('Private subscription error')
+  },
+)
+
+test(
+  'Off survives an unconfirmed server removal and cleanup retries without enrolling again',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      beforeLoad: ({ page }) => browserNotifications({
+        page,
+        port: othrys.port(),
+        loseRemove: true,
+      }),
+    })
+    await page.goto('https://othrys.example/settings/access/')
+    const toggle = page.getByRole(
+      'switch',
+      { name: 'Notifications on this device' },
+    )
+    await toggle.click()
+    await until({
+      what: 'device enabled',
+      check: async () => await page.getByRole(
+        'button',
+        { name: 'Send a test notice' },
+      ).isEnabled(),
+    })
+    const id = await page.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find(key => key.startsWith('othrys:notifications:'))!)!).id as string)
+    await toggle.click()
+    await page.getByRole('alert').filter({ hasText: 'could not be confirmed' })
+      .waitFor()
+    expect(await toggle.getAttribute('aria-checked')).toBe('false')
+    expect(notificationPage()?.devices).toContain(id)
+    await page.evaluate(() => dispatchEvent(new Event('focus')))
+    await until({
+      what: 'unconfirmed removal cleaned on return',
+      check: () => !notificationPage()?.devices.includes(id),
+    })
+    expect(await toggle.getAttribute('aria-checked')).toBe('false')
+    await page.getByRole('alert').waitFor({ state: 'hidden' })
+    expect(await page.evaluate(() => (Reflect.get(
+      window,
+      'notificationTest',
+    ) as { subscribed(): boolean }).subscribed())).toBe(false)
+    await page.reload()
+    expect(await toggle.getAttribute('aria-checked')).toBe('false')
+  },
+)
+
+test(
+  'a cold notification link follows a task moved to another Titan and consumes its entry',
+  async () => {
+    const titan = await othrys.titan()
+    const other = await othrys.titan()
+    const created = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Example moved task',
+        '--key',
+        'browser-notice-move',
+      ],
+    })
+    const task = created.card.id as string
+    const id = randomUUID()
+    await notify({
+      titanId: titan.id,
+      id,
+      title: 'Example',
+      body: 'Made-up text',
+      source: 'reminder',
+      target: {
+        kind: 'task',
+        id: task,
+      },
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'move',
+        task,
+        '--to-titan',
+        other.id,
+      ],
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    await page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titan.id}/?notification=${id}`)
+    await page.waitForURL(`**/titan/${other.id}/`)
+    await page.locator(`[data-floating-card="${task}"]`).waitFor({ state: 'visible' })
+    expect(new URL(page.url()).searchParams.has('notification')).toBe(false)
+    const opened = notificationInbox({ titanId: titan.id }).find(notice => notice.id === id)
+    expect(opened?.readAt).toBeTruthy()
+  },
+)
