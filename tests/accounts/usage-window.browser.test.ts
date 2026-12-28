@@ -719,7 +719,7 @@ test(
     await chip.click()
     await page.getByRole(
       'button',
-      { name: 'First free in the polis' },
+      { name: 'First free of this Titan' },
     ).click()
     await until({
       what: 'the model without a fixed account',
@@ -1385,7 +1385,6 @@ test(
       change: ({ document }) => {
         document.accounts = previous.accounts
         document.dispatch = previous.dispatch
-        document.poleis = previous.poleis
         document.titans = previous.titans
       },
     }))
@@ -1406,17 +1405,11 @@ test(
           provider: 'claude',
           folder: workLogin,
         }
-        document.poleis = {
-          personal: {
-            folders: [titan.folder({ name: 'personal' })],
-            accounts: [
-              'claude:work',
-              'claude:test',
-              'codex:test',
-            ],
-          },
-        }
-        document.titans[titan.id]!.polis = 'personal'
+        document.titans[titan.id]!.accounts = [
+          'claude:work',
+          'claude:test',
+          'codex:test',
+        ]
         document.dispatch.levels = {
           ...document.dispatch.levels,
           hard: {
@@ -1436,9 +1429,9 @@ test(
         provider: string
         folder: string
       }>
-      polis?: { accounts?: string[] }
+      limit?: { accounts?: string[] }
     }
-    const claudes = (listed.polis?.accounts ?? []).filter(name => listed.accounts[name]?.provider === 'claude')
+    const claudes = (listed.limit?.accounts ?? []).filter(name => listed.accounts[name]?.provider === 'claude')
     expect(claudes).toEqual([
       'claude:test',
       'claude:work',

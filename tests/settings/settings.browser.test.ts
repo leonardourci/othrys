@@ -1,4 +1,4 @@
-// Runs for: apps/web/src/app, apps/server/cli/version-name.ts, apps/server/settings, apps/web/src/accounts, apps/web/src/agents, apps/web/src/memory, apps/web/src/poleis, apps/web/src/preferences, apps/web/src/settings, apps/web/src/tasks, apps/web/src/upgrade
+// Runs for: apps/web/src/app, apps/server/cli/version-name.ts, apps/server/settings, apps/web/src/accounts, apps/web/src/agents, apps/web/src/memory, apps/web/src/titan, apps/web/src/preferences, apps/web/src/settings, apps/web/src/tasks, apps/web/src/upgrade
 // Holds: a search finds settings by section and by word, counts the matches and marks the word. The channels of the Mac app and of the source save apart from each other. The Settings shortcut opens Settings from the focused composer and closes it back to the chat with the typed draft, and the gear's tooltip names it. After Settings closes, the workspace keeps its cards, scroll position and unsaved new-task form, and every opening and closing is logged. Settings opened over a floating card can be used, and the card comes back with its unsent text.
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { readdirSync, readFileSync } from 'node:fs'
@@ -181,7 +181,7 @@ test(
     await page.getByRole(
       'region',
       {
-        name: 'Poleis and projects',
+        name: 'Titans and projects',
         exact: true,
       },
     ).getByRole(
@@ -382,7 +382,7 @@ test(
         homedir(),
         '~',
       ),
-      poleis: 'Attached projects',
+      titans: 'Memories and documents',
       cards: 'Focus mode',
       about: 'Version and upgrade',
     }
@@ -1457,16 +1457,16 @@ test(
     await sections.getByRole(
       'button',
       {
-        name: 'Poleis and projects',
+        name: 'Titans and projects',
         exact: true,
       },
     ).click()
     await sections.waitFor()
-    expect(new URL(page.url()).pathname).toBe('/settings/poleis/')
+    expect(new URL(page.url()).pathname).toBe('/settings/titans/')
     await page.keyboard.press('ControlOrMeta+Comma')
     await sections.waitFor({ state: 'detached' })
     await page.goto(`${new URL(page.url()).href}memory/`)
-    await page.waitForURL('**/settings/poleis/')
+    await page.waitForURL('**/settings/titans/')
   },
 )
 

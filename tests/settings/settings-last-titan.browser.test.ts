@@ -1,5 +1,5 @@
-// Runs for: apps/server/settings, apps/web/src/poleis, apps/web/src/settings
-// Holds: removing the last Titan, from the page over its own connection or from the CLI, leaves a fresh one with its polis and agent that answers after a restart and keeps the polis and its memory file, and removing every Titan at once still leaves one.
+// Runs for: apps/server/settings, apps/web/src/titan, apps/web/src/settings
+// Holds: removing the last Titan, from the page over its own connection or from the CLI, leaves a fresh one with its folders, accounts and agent that answers after a restart and keeps the polis and its memory file, and removing every Titan at once still leaves one.
 import { beforeAll, expect, test } from 'vitest'
 import { titanIds } from '#store/home-migration.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
@@ -27,11 +27,11 @@ test(
       titanId: last.id,
     })
     await page.locator('[data-titan-workspace][data-connected=true]').waitFor()
-    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/poleis/`)
+    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/titans/`)
     await page.getByRole(
       'region',
       {
-        name: 'Poleis and projects',
+        name: 'Titans and projects',
         exact: true,
       },
     ).getByRole(

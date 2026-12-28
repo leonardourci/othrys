@@ -66,7 +66,7 @@ const reads = ({ folder }: { folder: string }) => readFileSync(
 ).trimEnd()
   .split('\n')
 
-const usePolis = ({
+const useAccounts = ({
   titan,
   accounts,
 }: {
@@ -74,13 +74,7 @@ const usePolis = ({
   accounts: string[]
 }) => editSettings({
   change: ({ document }) => {
-    document.poleis = {
-      personal: {
-        folders: [titan.folder({ name: 'personal' })],
-        accounts,
-      },
-    }
-    document.titans[titan.id]!.polis = 'personal'
+    document.titans[titan.id]!.accounts = accounts
   },
 })
 
@@ -136,7 +130,7 @@ test(
       name: 'roomy',
       answer: 'week-only',
     })
-    usePolis({
+    useAccounts({
       titan,
       accounts: [
         'claude:roomy',
@@ -207,7 +201,7 @@ test(
       name: 'titans-own',
       answer: 'week-only',
     })
-    usePolis({
+    useAccounts({
       titan,
       accounts: [
         'claude:titans-own',
@@ -270,7 +264,7 @@ test(
       name: 'titans-own',
       answer: 'week-only',
     })
-    usePolis({
+    useAccounts({
       titan,
       accounts: [
         'claude:titans-own',
@@ -384,7 +378,7 @@ test(
       name: 'slow',
       answer: 'week-only',
     })
-    usePolis({
+    useAccounts({
       titan,
       accounts: ['claude:slow'],
     })
@@ -453,7 +447,7 @@ test(
       name: 'crowded',
       answer: 'one-hour-in',
     })
-    usePolis({
+    useAccounts({
       titan,
       accounts: ['claude:crowded'],
     })

@@ -1,5 +1,5 @@
 // Runs for: apps/server/chat, apps/server/messages, apps/server/titan, apps/web/src/titan
-// Holds: removing the last Titan, from the page over its own connection or from the CLI, leaves a fresh one with its polis and agent that answers after a restart and keeps the polis and its memory file, and removing every Titan at once still leaves one.
+// Holds: removing the last Titan, from the page over its own connection or from the CLI, leaves a fresh one with its folders, accounts and agent that answers after a restart and keeps the polis and its memory file, and removing every Titan at once still leaves one.
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { rmSync } from 'node:fs'
@@ -7,11 +7,9 @@ import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
 import { titanIds } from '#store/home-migration.ts'
 import { loadTitan } from '#store/store.ts'
-import { readMemory, saveMemory } from '#memory/files.ts'
-import { ownerPolis } from '#memory/owner-polis.ts'
 import { trackChildren } from '#agents/children.ts'
 import { createProject } from '../setup/projects.ts'
-import { editSettings, savedSettings } from '../setup/settings-file.ts'
+import { editSettings, limitAccounts, savedSettings } from '../setup/settings-file.ts'
 import { startOthrys, type Othrys, type Titan } from '../setup/othrys.ts'
 
 let othrys: Othrys
@@ -45,34 +43,23 @@ async function onlyTitan() {
 }
 
 test(
-  'removing the last Titan leaves a fresh one with its polis and agent, keeps the polis and its memory file, and the fresh one answers after a restart',
+  'removing the last Titan leaves a fresh one with its folders, accounts and agent, and the fresh one answers after a restart',
   async () => {
     const last = await onlyTitan()
+    const limits = {
+      folders: [last.folder({ name: 'side' })],
+      accounts: [
+        'claude:test',
+        'codex:test',
+      ],
+    }
     editSettings({
       change: ({ document }) => {
-        document.poleis = {
-          side: {
-            folders: [last.folder({ name: 'side' })],
-            accounts: [
-              'claude:test',
-              'codex:test',
-            ],
-          },
-        }
+        Object.assign(
+          document.titans[last.id]!,
+          limits,
+        )
       },
-    })
-    saveMemory({
-      file: 'poleis/side.md',
-      text: 'The side comes second.',
-    })
-    const { poleis } = savedSettings()
-    await last.owner({
-      args: [
-        'titan',
-        'set',
-        '--polis',
-        'side',
-      ],
     })
     await last.owner({
       args: [
@@ -110,14 +97,10 @@ test(
     expect(others).toEqual([])
     expect(freshId).not.toBe(last.id)
 
-    const afterRemoval = savedSettings()
-    expect(afterRemoval.poleis).toEqual(poleis)
-    expect(afterRemoval.titans[freshId!]?.polis).toBe('side')
-    expect(readMemory({ file: 'poleis/side.md' })).toBe('The side comes second.')
+    expect(savedSettings().titans[freshId!]).toMatchObject(limits)
 
     const freshState = loadTitan({ titanId: freshId! }).state
     expect(freshState.config?.name).toBeTruthy()
-    expect(freshState.config?.polis).toBe('side')
     expect(freshState.config?.titan.agent).toEqual(agent)
     expect(Object.values(freshState.cards).map(card => card.title)).not.toContain('Gone with its Titan')
 
@@ -134,17 +117,7 @@ test(
   'the last Titan can be removed after its first removal was refused and the fresh Titan of that try was removed',
   async ({ onTestFinished }) => {
     const last = await onlyTitan()
-    const polis = ownerPolis({ state: loadTitan({ titanId: last.id }).state })
-    editSettings({
-      change: ({ document }) => {
-        document.poleis = {
-          [polis]: {
-            folders: [],
-            accounts: ['claude:test'],
-          },
-        }
-      },
-    })
+    limitAccounts({ accounts: ['claude:test'] })
     const project = await createProject({
       titan: last,
       landing: 'branch',

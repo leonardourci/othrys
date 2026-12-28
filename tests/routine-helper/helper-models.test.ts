@@ -1,4 +1,4 @@
-// Runs for: apps/server/agents, apps/server/poleis, apps/server/routine-helper, apps/server/settings
+// Runs for: apps/server/agents, apps/server/titan, apps/server/routine-helper, apps/server/settings
 // Holds: a server that reads the helper setting as Othrys does: `off` hands routine updates to the automatic helper, and a helper's models list runs its first model that can start, skipping one whose login folder is missing.
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -268,7 +268,7 @@ test(
 )
 
 test(
-  'a helper model with no named account runs only on an account of its Titan\'s polis, never on another registered login',
+  'a helper model with no named account runs only on an account of its Titan, never on another registered login',
   async () => {
     const titan = await othrys.titan()
     const listed = mkdtempSync(join(
@@ -289,21 +289,16 @@ test(
           provider: 'claude',
           folder: listed,
         }
-        document.poleis = {
-          shared: {
-            folders: [],
-            accounts: [
-              'claude:listed',
-              'codex:test',
-            ],
-          },
-        }
+        document.titans[titan.id]!.accounts = [
+          'claude:listed',
+          'codex:test',
+        ]
       },
     })
     onTestFinished(() => {
       editSettings({
         change: ({ document }) => {
-          delete document.poleis
+          delete document.titans[titan.id]!.accounts
           delete document.accounts['claude:work']
           delete document.accounts['claude:listed']
         },
@@ -558,21 +553,20 @@ test(
 )
 
 test(
-  'the global helper takes its account from the Titan\'s polis, like any other start',
+  'the global helper takes its account from the Titan\'s accounts, like any other start',
   async () => {
     const titan = await othrys.titan()
     const login = mkdtempSync(join(
       tmpdir(),
-      'helper-polis-',
+      'helper-login-',
     ))
     const saved = savedSettings()
     onTestFinished(() => {
       editSettings({
         change: ({ document }) => {
-          document.poleis = saved.poleis
           document.accounts = saved.accounts
           delete document.dispatch.helper
-          delete document.titans[titan.id]!.polis
+          delete document.titans[titan.id]!.accounts
         },
       })
       rmSync(
@@ -585,21 +579,14 @@ test(
     })
     editSettings({
       change: ({ document }) => {
-        document.accounts['claude:polis'] = {
+        document.accounts['claude:helper'] = {
           provider: 'claude',
           folder: login,
         }
-        document.poleis = {
-          ...document.poleis,
-          helper: {
-            folders: [titan.folder({ name: 'helper-polis' })],
-            accounts: [
-              'claude:polis',
-              'codex:test',
-            ],
-          },
-        }
-        document.titans[titan.id]!.polis = 'helper'
+        document.titans[titan.id]!.accounts = [
+          'claude:helper',
+          'codex:test',
+        ]
         document.dispatch.helper = {
           effort: 'low',
           models: [

@@ -255,7 +255,7 @@ test(
     })
     expect(after.accounts).toEqual(before.accounts)
     expect(after.dispatch).toEqual(before.dispatch)
-    expect(after.poleis).toEqual(before.poleis)
+    expect(after.titans).toEqual(before.titans)
     expect(existsSync(join(
       process.env.OTHRYS_HOME!,
       'agents',
@@ -305,26 +305,10 @@ test(
             },
           ],
         }
-        document.poleis = {
-          personal: {
-            folders: [],
-            accounts: ['agent:opencode'],
-          },
-          other: {
-            folders: [],
-            accounts: ['agent:opencode'],
-          },
-        }
+        Object.values(document.titans).forEach(titan => titan.accounts = ['agent:opencode'])
       },
     })
-    await titan.owner({
-      args: [
-        'titan',
-        'set',
-        '--polis',
-        'personal',
-      ],
-    })
+    await othrys.titan()
     const before = savedSettings()
     const probesBefore = heard().length
     await titan.owner({
@@ -370,7 +354,7 @@ test(
     })).toBeUndefined()
     expect(first.dispatch).toEqual(before.dispatch)
     expect(first.accounts).toEqual(before.accounts)
-    expect(first.poleis).toEqual(before.poleis)
+    expect(first.titans).toEqual(before.titans)
     const count = heard().length
     const result = await titan.owner({
       args: [
@@ -384,11 +368,11 @@ test(
     expect(heard()).toHaveLength(count)
     expect(result.agents.filter(agent => agent.id === 'opencode')).toHaveLength(1)
     expect(result.agents.find(agent => agent.id === 'opencode')).toMatchObject({ account: 'agent:opencode-2' })
-    expect(result.agents.find(agent => agent.id === 'opencode')?.limitations).toEqual(expect.arrayContaining([expect.objectContaining({ feature: 'polis' })]))
+    expect(result.agents.find(agent => agent.id === 'opencode')?.limitations).toEqual(expect.arrayContaining([expect.objectContaining({ feature: 'titans' })]))
     editSettings({
       change: ({ document }) => {
         document.global.agentsInRunner = true
-        document.poleis!.personal!.accounts.push('agent:opencode-2')
+        document.titans[titan.id]!.accounts!.push('agent:opencode-2')
       },
     })
     await othrys.restart({ restored: { id: titan.id } })

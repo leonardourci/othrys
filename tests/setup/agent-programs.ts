@@ -128,10 +128,13 @@ export async function restartUnsavedHomeWithOnly({
           {
             dispatch: undefined,
             accounts: undefined,
-            poleis: undefined,
           },
         )
         document.global.agents = commands ?? {}
+
+        for (const titan of Object.values(document.titans)) {
+          delete titan.accounts
+        }
       },
     }),
   })

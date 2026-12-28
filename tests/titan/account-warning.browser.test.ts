@@ -1,4 +1,4 @@
-// Runs for: apps/server/poleis, apps/web/src/chat
+// Runs for: apps/server/titan, apps/web/src/chat
 import { beforeAll, test } from 'vitest'
 import { startOthrys, type Othrys } from '../setup/othrys.ts'
 import { editSettings } from '../setup/settings-file.ts'
@@ -11,7 +11,7 @@ beforeAll(async () => {
 })
 
 test(
-  'the chat says that Titan moved to an account of its polis',
+  'the chat says that Titan moved to an account it has',
   async () => {
     const titan = await othrys.titan()
     editSettings({
@@ -35,12 +35,13 @@ test(
     settingsPage.close()
     editSettings({
       change: ({ document }) => {
-        document.poleis = {
-          shared: {
-            folders: [],
+        Object.assign(
+          document.titans[titan.id]!,
+          {
+            name: 'Hades',
             accounts: ['claude:other'],
           },
-        }
+        )
       },
     })
     await titan.chat({ text: 'Plan the release' })
@@ -51,7 +52,7 @@ test(
     })
     await page.locator(
       '[data-othrys]',
-      { hasText: 'Titan runs on claude:other, because claude:test is outside polis shared' },
+      { hasText: 'Titan runs on claude:other, because claude:test is not one of Hades’s accounts' },
     ).waitFor()
   },
 )

@@ -36,9 +36,6 @@
     "apps/web/src/connection",
     "apps/web/src/index.css",
     "apps/web/src/main.tsx",
-    "apps/web/src/poleis/polis-bar.tsx",
-    "apps/web/src/poleis/polis-last-titan.ts",
-    "apps/web/src/poleis/polis-looks.tsx",
     "apps/web/src/shared",
     "apps/web/src/titan",
     "tests/setup/browser"

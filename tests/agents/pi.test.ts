@@ -316,7 +316,7 @@ test.each([
     const titan = await othrys.titan()
     let worker: AgentSession
     const titanFact = 'Pi Titan color is amber-cormorant-44.'
-    const polisFact = 'Pi polis badge is silver-fir-18.'
+    const ownerFact = 'Pi owner badge is silver-fir-18.'
 
     if (role === 'worker') {
       ({ worker } = await titan.startTask({
@@ -324,16 +324,6 @@ test.each([
         harness: 'pi',
       }))
     } else {
-      const polis = `pi-compact-${titan.id}`
-      await titan.owner({
-        args: [
-          'titan',
-          'set',
-          '--polis',
-          polis,
-        ],
-      })
-
       for (const {
         file,
         text,
@@ -343,8 +333,8 @@ test.each([
             text: titanFact,
           },
           {
-            file: `poleis/${polis}.md`,
-            text: polisFact,
+            file: 'owner.md',
+            text: ownerFact,
           },
         ]) {
         const path = memoryFilePath({ file })
@@ -426,7 +416,7 @@ test.each([
 
     if (role === 'Titan') {
       expect(worker.contexts?.at(-1)).toContain(titanFact)
-      expect(worker.contexts?.at(-1)).toContain(polisFact)
+      expect(worker.contexts?.at(-1)).toContain(ownerFact)
       const page = await titan.page()
 
       try {
@@ -437,7 +427,7 @@ test.each([
           thread: { entries: unknown[] }
         }
         expect(JSON.stringify(visible.thread.entries)).not.toContain(titanFact)
-        expect(JSON.stringify(visible.thread.entries)).not.toContain(polisFact)
+        expect(JSON.stringify(visible.thread.entries)).not.toContain(ownerFact)
       } finally {
         page.close()
       }
@@ -1287,7 +1277,7 @@ test(
 )
 
 test(
-  'a Pi worker started by harness runs on the only Pi account, and a polis without a Pi account starts none until one is named with --once',
+  'a Pi worker started by harness runs on the only Pi account, and a Titan without a Pi account starts none until one is named with --once',
   async () => {
     const titan = await othrys.titan()
     const saved = savedSettings()

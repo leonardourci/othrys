@@ -206,11 +206,9 @@ beforeAll(async () => {
 
 async function titanWithProjects({
   name,
-  polis,
   projects,
 }: {
   name: string
-  polis?: string
   projects: string[]
 }) {
   const titan = await othrys.titan()
@@ -222,17 +220,6 @@ async function titanWithProjects({
       name,
     ],
   })
-
-  if (polis) {
-    await titan.owner({
-      args: [
-        'titan',
-        'set',
-        '--polis',
-        polis,
-      ],
-    })
-  }
 
   const folders: string[] = []
 
