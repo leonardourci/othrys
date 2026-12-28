@@ -3771,3 +3771,49 @@ test(
     )).toBe(broken.text)
   },
 )
+
+test(
+  'a plain read keeps the page revision, while actions and an overdue wake publish a new one',
+  async () => {
+    const clock = useFakeClock({
+      now: NOW,
+      dateOnly: true,
+    })
+    const titan = await workspace({ name: 'night-quiet-read' })
+    await hypnos({
+      titan,
+      args: [
+        '--rules',
+        RULES,
+      ],
+    })
+    await hypnos({
+      titan,
+      args: [
+        '--start',
+        '--wake-at',
+        WAKE,
+      ],
+    })
+    const first = await hypnos({ titan })
+    clock.set({ at: '2030-12-27T22:10:00.000Z' })
+    const second = await hypnos({ titan })
+    expect(second.night.id).toBe(first.night.id)
+    expect(second.revision).toBe(first.revision)
+    const noted = await hypnos({
+      titan,
+      args: [
+        '--note',
+        'Quiet reads change nothing.',
+      ],
+    })
+    expect(noted.revision).toBeGreaterThan(second.revision)
+    expect((await hypnos({ titan })).revision).toBe(noted.revision)
+    clock.set({ at: '2030-12-28T08:00:00.000Z' })
+    const woke = await hypnos({ titan })
+    expect(woke.night).toBeNull()
+    expect(woke.lastNight.endedAt).toBeTruthy()
+    expect(woke.revision).toBeGreaterThan(noted.revision)
+    expect((await hypnos({ titan })).revision).toBe(woke.revision)
+  },
+)

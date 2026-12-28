@@ -232,6 +232,7 @@ export async function createHypnos({
 
   const expire = () => {
     const now = new Date().toISOString()
+    let ended = false
 
     for (const saved of nights) {
       const errors = workspaceIssues({ workspaceId: saved.night.workspaceId })
@@ -255,7 +256,10 @@ export async function createHypnos({
           reason: 'wake time',
         },
       })
+      ended = true
     }
+
+    return ended
   }
 
   const arm = () => {
@@ -583,7 +587,12 @@ export async function createHypnos({
           throw unreadable({ issues: errors })
         }
 
-        expire()
+        const expired = expire()
+        const acts = start || end || applyRules || wakeAt !== undefined || note !== undefined || rules !== undefined
+
+        if (!acts && !expired) {
+          return service.page({ polis })
+        }
 
         if (rules !== undefined) {
           saveNightRules({
