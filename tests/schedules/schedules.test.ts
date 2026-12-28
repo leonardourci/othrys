@@ -53,7 +53,8 @@ const advance = ({ at }: { at: string }) => {
 
   for (const timer of [...timers]) {
     if (timer.at <= now) {
-      timers.delete(timer); timer.fire()
+      timers.delete(timer)
+      timer.fire()
     }
   }
 }
@@ -867,6 +868,44 @@ test(
       dueAt: '2027-11-10T14:00:00.000Z',
       localDate: '2027-11-10',
     })
+  },
+)
+
+test(
+  'a schedule of one Titan cannot be read, switched or deleted from another',
+  async () => {
+    const titan = await app.titan()
+    const other = await app.titan()
+    const id = randomUUID()
+    await save({
+      titan,
+      id,
+      enabled: false,
+      when: {
+        kind: 'once',
+        at: CLOCK_AT,
+      },
+    })
+
+    for (const extra of [
+      [],
+      ['--delete'],
+      [
+        '--enabled',
+        'on',
+      ],
+    ]) {
+      expect(await other.ownerRefused({
+        args: [
+          'schedule',
+          '--id',
+          id,
+          ...extra,
+        ],
+      })).toMatchObject({ code: 'NOT_FOUND' })
+    }
+
+    expect(saved({ id }).schedule?.enabled).toBe(false)
   },
 )
 

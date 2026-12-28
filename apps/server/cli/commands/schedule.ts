@@ -120,15 +120,11 @@ export const scheduleCommand = defineCommand({
         })
       }
 
-      const existing = scheduleList({
-        titanId,
-        now,
-      }).find(item => item.id === input.id)
       saveSchedule({
         input: {
           ...definition,
           id: input.id,
-          titanId: existing?.schedule?.titanId ?? titanId,
+          titanId: prior?.schedule?.titanId ?? titanId,
         },
         actor,
         now,

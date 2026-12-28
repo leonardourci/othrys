@@ -139,10 +139,11 @@ export function createServerTick({
         return
       }
 
-      scheduleClock.check()
       let repliesPending = false
 
       try {
+        scheduleClock.check()
+
         if (spoolDirty && !spoolDrainRunning && Date.now() >= spoolDrainDueAt) {
           clearTimeout(spoolTimer)
           spoolTimer = undefined
