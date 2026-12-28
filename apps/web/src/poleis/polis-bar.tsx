@@ -634,7 +634,7 @@ export function PolisBar({
       ref={ref}
       data-fit={level}
       data-sort-surface={`polis-bar:${surface}`}
-      className="polis-bar flex min-w-0 flex-1 items-center gap-1.5 self-stretch overflow-hidden"
+      className="polis-bar flex min-w-0 flex-1 items-center gap-1.5 self-stretch overflow-hidden max-phone:gap-0.5"
       aria-label="Titan navigation"
     >
       {shown.map(group => (
