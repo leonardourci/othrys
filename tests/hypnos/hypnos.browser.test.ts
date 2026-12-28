@@ -371,6 +371,20 @@ test(
       titan,
       args: ['--end'],
     })
+    const previous = await hypnos({ titan })
+
+    if (previous.unopenedNight) {
+      await hypnos({
+        titan,
+        args: [
+          '--catch-up',
+          '--night',
+          previous.unopenedNight,
+          '--opened',
+        ],
+      })
+    }
+
     onTestFinished(async () => {
       await hypnos({
         titan,
@@ -400,6 +414,13 @@ test(
       reducedMotion: true,
     })
     await waitForHypnosEntry({ page })
+    expect(await page.getByRole(
+      'button',
+      {
+        name: 'Hypnos',
+        exact: true,
+      },
+    ).getAttribute('data-state')).not.toBe('unread')
     await page.getByRole(
       'button',
       {
@@ -493,6 +514,10 @@ test(
         exact: true,
       },
     ).isEnabled()).toBe(false)
+    expect(await window.getByText(
+      'workshop-first-night',
+      { exact: true },
+    ).count()).toBe(1)
     await captureTonight({
       page,
       scene: 'tonight-first-night',
@@ -998,7 +1023,7 @@ test(
         '--state',
         'done',
         '--proof',
-        'https://example.invalid/field-guide',
+        'https://example.invalid/field-guide **Evidence** `guide`',
         '--event-id',
         'morning-guide',
       ],
@@ -1136,6 +1161,12 @@ test(
       titan,
       args: ['--end'],
     })
+    const readGate = {
+      held: false,
+      failOnce: false,
+    }
+    const heldReads: (() => void)[] = []
+    const readIds = new Set<string>()
     const page = await openTitan({
       port: app.port(),
       titanId: titan.id,
@@ -1143,6 +1174,47 @@ test(
       reducedMotion: true,
       timezone: 'Asia/Tokyo',
       locale: 'en-GB',
+      beforeLoad: async ({ page }) => {
+        await page.clock.install({ time: new Date(WAKE) })
+        await page.routeWebSocket(
+          /\/ws(\?|$)/,
+          socket => {
+            const server = socket.connectToServer()
+            socket.onMessage(message => {
+              const request = JSON.parse(String(message))
+              const read = request.name === 'hypnos' && request.args?.includes('--catch-up') && !request.args.includes('--opened')
+
+              if (read) {
+                readIds.add(request.id)
+              }
+
+              if (read && readGate.failOnce) {
+                readGate.failOnce = false
+                const args = [...request.args]
+                args[args.indexOf('--night') + 1] = '00000000-0000-4000-8000-000000000000'
+                server.send(JSON.stringify({
+                  ...request,
+                  args,
+                }))
+              } else {
+                server.send(message)
+              }
+            })
+            server.onMessage(message => {
+              const received = JSON.parse(String(message))
+
+              if (readGate.held && readIds.has(received.id) && [
+                'receipt',
+                'error',
+              ].includes(received.type)) {
+                heldReads.push(() => socket.send(message))
+              } else {
+                socket.send(message)
+              }
+            })
+          },
+        )
+      },
     })
     const other = await openTitan({
       port: app.port(),
@@ -1165,13 +1237,6 @@ test(
       },
     )
 
-    if (await moon.getAttribute('data-state') !== 'unread') {
-      await captureTonight({
-        page,
-        scene: 'morning-before',
-      })
-    }
-
     expect(await moon.getAttribute('data-state')).toBe('unread')
     await moon.click()
     const morning = page.getByRole(
@@ -1183,9 +1248,48 @@ test(
     )
     await morning.waitFor()
     await morning.getByText(
-      'The field guide is ready to read.',
+      'Which retention period do you want?',
       { exact: true },
     ).waitFor()
+    expect(await morning.getByRole(
+      'tab',
+      {
+        name: 'Needs you 1',
+        exact: true,
+      },
+    ).getAttribute('aria-selected')).toBe('true')
+    expect(await morning.getByRole(
+      'button',
+      {
+        name: 'Refresh',
+        exact: true,
+      },
+    ).count()).toBe(0)
+    expect(await morning.getByText(/No record from .* to .*, the computer may have slept/).count()).toBe(1)
+    expect(await morning.getByText(/27 Dec|28 Dec/).count()).toBe(0)
+    expect(await morning.getByText(/UTC/).count()).toBe(1)
+    await captureTonight({
+      page,
+      scene: 'morning-needs-you',
+    })
+    await morning.getByRole(
+      'tab',
+      {
+        name: 'Done 1',
+        exact: true,
+      },
+    ).click()
+    await morning.getByRole(
+      'heading',
+      {
+        name: 'The field guide is ready to read.',
+        exact: true,
+      },
+    ).waitFor()
+    await captureTonight({
+      page,
+      scene: 'morning-done',
+    })
     await until({
       what: 'the phone to see that the catch-up was opened',
       check: async () => (await other.getByRole(
@@ -1196,6 +1300,35 @@ test(
         },
       ).getAttribute('data-state')) === 'night',
     })
+    await other.getByRole(
+      'button',
+      {
+        name: 'Good morning',
+        exact: true,
+      },
+    ).first()
+      .click()
+    const touchMorning = other.getByRole(
+      'dialog',
+      {
+        name: 'Morning catch-up',
+        exact: true,
+      },
+    )
+    await touchMorning.getByRole(
+      'button',
+      {
+        name: 'Comment',
+        exact: true,
+      },
+    ).waitFor({ state: 'visible' })
+    await touchMorning.getByRole(
+      'button',
+      {
+        name: 'Close',
+        exact: true,
+      },
+    ).click()
     await morning.getByRole(
       'tab',
       {
@@ -1213,24 +1346,65 @@ test(
     ).waitFor()
     const policy = morning.locator('article').filter({ hasText: 'Keep the current archive policy.' })
     await policy.getByText(
-      'Decision · 22:00',
+      '22:00 ·',
       { exact: true },
     ).waitFor()
+    await policy.getByRole(
+      'heading',
+      {
+        name: 'Keep the current archive policy.',
+        exact: true,
+      },
+    ).waitFor()
     expect(await morning.getByText(/Decided alone/).count()).toBe(0)
+
+    for (const width of [
+      390,
+      360,
+    ]) {
+      await page.setViewportSize({
+        width,
+        height: 844,
+      })
+      const tabFits = await morning.getByRole(
+        'tab',
+        {
+          name: 'Open 2',
+          exact: true,
+        },
+      ).evaluate(tab => {
+        const windowBounds = tab.closest('dialog')!.getBoundingClientRect()
+        const bounds = tab.getBoundingClientRect()
+
+        return bounds.left >= windowBounds.left && bounds.right <= windowBounds.right
+      })
+      expect(tabFits).toBe(true)
+    }
+
+    await policy.getByText(/Remove after thirty days/).waitFor()
+    expect(await morning.getByText(
+      '@Titan',
+      { exact: true },
+    ).count()).toBe(0)
+    const titanSource = morning.locator('article').filter({ hasText: 'Keep the search order.' })
+      .getByRole(
+        'button',
+        {
+          name: 'Artemis',
+          exact: true,
+        },
+      )
+    await titanSource.waitFor()
+    expect(await titanSource.locator('svg').count()).toBe(1)
     await captureTonight({
       page,
       scene: 'morning-decisions',
     })
     await policy.getByText(
-      'Other options',
+      'Rule',
       { exact: true },
     ).click()
-    await morning.getByText(/Remove after thirty days/).waitFor()
     await policy.getByText(
-      'Instructions in use',
-      { exact: true },
-    ).click()
-    await morning.getByText(
       RULES,
       { exact: true },
     ).waitFor()
@@ -1242,7 +1416,7 @@ test(
       },
     ).fill('no matching decision')
     await morning.getByText(
-      'No matching items.',
+      'No matching items',
       { exact: true },
     ).waitFor()
     await morning.getByRole(
@@ -1278,6 +1452,9 @@ test(
       },
     ).click()
     await morning.getByText(/morning-decision/).waitFor()
+    const savedJson = morning.locator('pre').filter({ hasText: 'morning-guide' })
+    expect(await savedJson.innerText()).toContain('**Evidence** `guide`')
+
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await morning.getByRole(
       'button',
@@ -1405,6 +1582,7 @@ test(
         return saved?.text.includes(started.night.id)
       },
     })
+    const workerTextBeforeFailure = await workerComposer.innerText()
     await destination.owner({
       args: [
         'view',
@@ -1460,11 +1638,193 @@ test(
     expect(page.url()).toContain(`/titan/${destination.id}/`)
     expect(await titanComposer.innerText()).toContain('Keep this Titan draft B.')
     expect(readDrafts({ titanId: titan.id })['$titan']?.text).toBe('Keep this Titan draft A.')
+    const taskDraftBeforeFailure = readDrafts({ titanId: destination.id })[guide.id]?.text
+    await page.goto(`http://127.0.0.1:${app.port()}/titan/${titan.id}/`)
+    await page.getByRole(
+      'button',
+      {
+        name: 'Good morning',
+        exact: true,
+      },
+    ).first()
+      .click()
+    await reopened.getByRole(
+      'tab',
+      {
+        name: 'Done 1',
+        exact: true,
+      },
+    ).click()
+    readGate.held = true
+    await destination.owner({
+      args: [
+        'task',
+        'move',
+        guide.id,
+        '--to-titan',
+        titan.id,
+      ],
+    })
+    await page.locator(`[data-titan-workspace="${titan.id}"] .card[data-task="${guide.id}"]`).waitFor()
+    await page.locator(`[data-titan-workspace="${destination.id}"] .card[data-task="${guide.id}"]`).waitFor({ state: 'detached' })
+    await until({
+      what: 'a held catch-up read reply',
+      check: () => heldReads.length > 0,
+    })
+    await reopened.getByRole(
+      'button',
+      {
+        name: 'Comment',
+        exact: true,
+      },
+    ).click()
+    await page.getByText(
+      'Task unavailable in this Titan',
+      { exact: true },
+    ).waitFor()
+    readGate.held = false
+
+    for (const release of heldReads.splice(0)) {
+      release()
+    }
+
+    await titan.owner({
+      args: [
+        'task',
+        'move',
+        guide.id,
+        '--to-titan',
+        destination.id,
+      ],
+    })
+    await page.locator(`[data-task="${guide.id}"] .card-open`).click()
+    await page.getByRole(
+      'tab',
+      {
+        name: 'Chat',
+        exact: true,
+      },
+    ).click()
+    await workerComposer.waitFor({ state: 'visible' })
+    expect(await workerComposer.innerText()).toBe(workerTextBeforeFailure)
+    expect(readDrafts({ titanId: destination.id })[guide.id]?.text).toBe(taskDraftBeforeFailure)
+    await page.goto(`http://127.0.0.1:${app.port()}/titan/${titan.id}/`)
+    await page.getByRole(
+      'button',
+      {
+        name: 'Good morning',
+        exact: true,
+      },
+    ).first()
+      .click()
+    await reopened.getByRole(
+      'tab',
+      {
+        name: 'Done 1',
+        exact: true,
+      },
+    ).click()
+    await hypnos({
+      titan,
+      args: [
+        '--night',
+        started.night.id,
+        '--task',
+        guide.id,
+        '--result',
+        'The appendix is ready too.',
+        '--state',
+        'done',
+        '--proof',
+        'https://example.invalid/appendix',
+        '--event-id',
+        'morning-live-result',
+      ],
+    })
+    await reopened.getByRole(
+      'heading',
+      {
+        name: 'The appendix is ready too.',
+        exact: true,
+      },
+    ).waitFor()
+    expect(await reopened.getByRole(
+      'tab',
+      {
+        name: 'Done 1',
+        exact: true,
+      },
+    ).getAttribute('aria-selected')).toBe('true')
+    readGate.failOnce = true
+    await hypnos({
+      titan,
+      args: [
+        '--night',
+        started.night.id,
+        '--task',
+        guide.id,
+        '--result',
+        'The index is ready too.',
+        '--state',
+        'done',
+        '--proof',
+        'https://example.invalid/index',
+        '--event-id',
+        'morning-read-retry',
+      ],
+    })
+    await reopened.getByRole('alert').waitFor()
+    await reopened.getByRole(
+      'button',
+      {
+        name: 'Try again',
+        exact: true,
+      },
+    ).click()
+    await reopened.getByRole(
+      'heading',
+      {
+        name: 'The index is ready too.',
+        exact: true,
+      },
+    ).waitFor()
+    await reopened.getByRole('alert').waitFor({ state: 'hidden' })
+    await reopened.getByRole(
+      'tab',
+      {
+        name: 'Decisions 3',
+        exact: true,
+      },
+    ).click()
+    const settingsFile = join(
+      othrysHome(),
+      'settings.json',
+    )
+    const settings = JSON.parse(readFileSync(
+      settingsFile,
+      'utf8',
+    ))
+    settings.titans[destination.id].name = 'Athena'
+    settings.titans[destination.id].icon = 'athena'
+    writeFileSync(
+      settingsFile,
+      `${JSON.stringify(settings)}\n`,
+    )
+    const renamed = reopened.locator('article').filter({ hasText: 'Keep the search order.' })
+      .getByRole(
+        'button',
+        {
+          name: 'Athena',
+          exact: true,
+        },
+      )
+    await renamed.waitFor()
+    expect(await renamed.locator('svg').getAttribute('data-icon')).toBe('athena')
   },
 )
 
 test(
-  'an open Tonight clock crosses midnight without a native heartbeat publication',
+  'an open Tonight advances its own clock across midnight',
   async () => {
     const clock = computerClock()
     const titan = await workspace({ name: 'workshop-midnight' })
@@ -1516,14 +1876,12 @@ test(
       'tomorrow · UTC',
       { exact: true },
     ).waitFor()
-    const revision = (await hypnos({ titan })).revision
     clock.set({ at: '2030-12-28T00:00:01.000Z' })
     await page.clock.fastForward(61_000)
     await tonight.getByText(
       'today · UTC',
       { exact: true },
     ).waitFor()
-    expect((await hypnos({ titan })).revision).toBe(revision)
   },
 )
 
@@ -1559,6 +1917,8 @@ test(
       titanId: titan.id,
       engine: 'chromium',
       reducedMotion: true,
+      timezone: 'UTC',
+      locale: 'en-GB',
       beforeLoad: ({ page }) => page.routeWebSocket(
         /\/ws(\?|$)/,
         socket => {
@@ -1675,10 +2035,19 @@ test(
         ],
       })).openedAt,
     })
-    expect(await morning.getByText(
+    await morning.getByText(
       'Waking…',
       { exact: true },
-    ).count()).toBe(0)
-    expect(await morning.getByRole('alert').count()).toBe(0)
+    ).waitFor({ state: 'hidden' })
+    await morning.getByRole('alert').waitFor({ state: 'hidden' })
+    await morning.getByText(
+      'Nothing needs you',
+      { exact: true },
+    ).waitFor()
+    expect(await morning.getByText(/UTC/).count()).toBe(0)
+    await captureTonight({
+      page,
+      scene: 'morning-empty',
+    })
   },
 )

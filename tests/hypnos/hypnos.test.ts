@@ -3926,6 +3926,15 @@ test(
       journalPath,
       'utf8',
     )
+    writeFileSync(
+      join(
+        othrysHome(),
+        'hypnos',
+        started.night.folder,
+        'catch-up.json',
+      ),
+      '{torn',
+    )
     const readOnly = await hypnos({
       titan,
       args: [
@@ -3936,6 +3945,7 @@ test(
     })
     expect(readOnly.details.id).toBe(started.night.id)
     expect(readOnly.openedAt).toBeNull()
+    expect(readOnly.warnings).toContain('Catch-up opened status could not be read; this night remains unread.')
     expect((await hypnos({ titan })).unopenedNight).toBe(started.night.id)
     const opened = await hypnos({
       titan: other,
@@ -3949,6 +3959,7 @@ test(
       ],
     })
     expect(opened.openedAt).toBe('2030-12-27T23:00:00.000Z')
+    expect(opened.warnings).not.toContain('Catch-up opened status could not be read; this night remains unread.')
     expect((await hypnos({ titan })).unopenedNight).toBeNull()
     expect(readFileSync(
       journalPath,
@@ -4049,6 +4060,21 @@ test(
         later.night.id,
       ],
     })).openedAt).toBe(noId.openedAt)
+    const laterIds = [
+      `hypnos-night:${later.night.id}:start:${titan.id}`,
+      `hypnos-night:${later.night.id}:end:${titan.id}`,
+    ]
+    await until({
+      what: 'the later night milestones, saved after the restart recovery',
+      check: () => {
+        const saved = loadTitan({ titanId: titan.id }).state.titanMessages ?? []
+
+        return laterIds.every(id => saved.some(message => message.id === id))
+      },
+    })
+    const recovered = loadTitan({ titanId: titan.id }).state.titanMessages!
+    const firstNightIds = milestoneIds({ id: titan.id })
+    expect(recovered.filter(message => firstNightIds.includes(message.id))).toHaveLength(2)
   },
 )
 
@@ -4089,6 +4115,34 @@ test(
     const quiet = await hypnos({ titan })
     expect(quiet.revision).toBe(before.revision)
     expect(quiet.clockNow).not.toBe(before.clockNow)
+    let publications = 0
+    const unsubscribe = nightService().subscribe({
+      changed: () => {
+        publications++
+      },
+    })
+    onTestFinished(unsubscribe)
+    const report = [
+      '--result',
+      'The nightly guide is ready.',
+      '--state',
+      'done',
+      '--proof',
+      'https://example.invalid/guide',
+      '--event-id',
+      'quiet-live-report',
+    ]
+    await hypnos({
+      titan,
+      args: report,
+    })
+    expect(publications).toBe(1)
+    await hypnos({
+      titan,
+      args: report,
+    })
+    expect(publications).toBe(1)
+    unsubscribe()
     clock.set({ at: '2030-12-27T22:20:00.000Z' })
     await nightService().checkDue()
     const gap = await hypnos({ titan })
@@ -4109,9 +4163,11 @@ test(
   async () => {
     const titan = await workspace({ name: 'night-milestone-history' })
     await titan.owner({ args: ['pause'] })
+    const native = loadTitan({ titanId: titan.id }).state
     const firstNight = randomUUID()
     const otherNight = randomUUID()
-    const milestones = [
+    const lateNight = randomUUID()
+    const markers = [
       {
         id: `hypnos-night:${firstNight}:start:${titan.id}`,
         at: '2030-12-27T20:59:00.000Z',
@@ -4127,22 +4183,19 @@ test(
         at: '2030-12-27T23:15:00.000Z',
         text: 'Good morning',
       },
-    ].map(message => ({
-      ...message,
+      {
+        id: `hypnos-night:${lateNight}:end:${titan.id}`,
+        at: '2030-12-27T23:30:00.000Z',
+        text: 'Good morning',
+      },
+    ]
+    const milestones = markers.map(marker => ({
+      ...marker,
       kind: 'divider' as const,
       action: 'worker' as const,
       actor: 'othrys',
-      titan: titan.id,
+      titan: native.config!.titan.id,
     }))
-    milestones.push({
-      id: `hypnos-night:${randomUUID()}:end:${titan.id}`,
-      at: '2030-12-27T23:30:00.000Z',
-      text: 'Good morning',
-      kind: 'divider',
-      action: 'worker',
-      actor: 'othrys',
-      titan: titan.id,
-    })
     const dir = chatDir({ titanId: titan.id })
     mkdirSync(
       dir,
@@ -4164,17 +4217,17 @@ test(
       }),
     )
     const backdated = {
-      ...milestones[2],
+      ...markers[2]!,
       kind: 'milestone',
     }
     const boundary = {
-      ...milestones[3],
+      ...markers[3]!,
       kind: 'milestone',
     }
     history.splice(
       550,
       0,
-      boundary as typeof history[number],
+      boundary,
     )
     const text = [
       ...history,
@@ -4191,7 +4244,6 @@ test(
       path,
       text,
     )
-    const native = loadTitan({ titanId: titan.id }).state
     const state = {
       ...native,
       titanMessages: [
