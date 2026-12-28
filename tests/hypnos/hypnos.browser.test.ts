@@ -147,6 +147,30 @@ test(
         exact: true,
       },
     ).waitFor()
+
+    for (const width of [
+      1440,
+      390,
+    ]) {
+      await page.setViewportSize({
+        width,
+        height: width === 390 ? 844 : 900,
+      })
+
+      for (const colorScheme of [
+        'light',
+        'dark',
+      ] as const) {
+        await page.emulateMedia({ colorScheme })
+        await page.screenshot({
+          path: join(
+            SCREENSHOTS,
+            `tonight-before-${width}-${colorScheme}.png`,
+          ),
+        })
+      }
+    }
+
     expect(await page.getByRole(
       'button',
       {
