@@ -34,6 +34,11 @@ const LAZY_ICON_IMPORT = {
   message: ICON_MESSAGE,
 }
 
+const PUSH_IMPORT = {
+  regex: '^web-push$',
+  message: 'Send push and generate its keys through apps/server/notifications/send.ts.',
+}
+
 const IMPORT_RESTRICTIONS = [
   LAZY_ICON_IMPORT,
   {
@@ -322,7 +327,12 @@ export default tseslint.config(
       ],
       'no-restricted-imports': [
         'error',
-        { patterns: [ICON_IMPORT] },
+        {
+          patterns: [
+            ICON_IMPORT,
+            PUSH_IMPORT,
+          ],
+        },
       ],
       'othrys/object-params': 'error',
       'curly': [
@@ -555,6 +565,7 @@ export default tseslint.config(
               message: USE_ALIASES,
             },
             ICON_IMPORT,
+            PUSH_IMPORT,
           ],
         },
       ],
@@ -576,6 +587,24 @@ export default tseslint.config(
               message: USE_ALIASES,
             },
             OTHRYS_STATE_IMPORT,
+            PUSH_IMPORT,
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['apps/server/notifications/send.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: OTHER_FOLDER.source,
+              message: USE_ALIASES,
+            },
+            ICON_IMPORT,
           ],
         },
       ],
@@ -637,6 +666,42 @@ export default tseslint.config(
         ...IMPORT_RESTRICTIONS,
         ...STYLE_RESTRICTIONS,
         HOVER_RESTRICTION,
+      ],
+    },
+  },
+  {
+    files: ['apps/web/src/**'],
+    ignores: [
+      'apps/web/src/chat/conversation-view.tsx',
+      'apps/web/src/chat/message-delivery.ts',
+    ],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: OTHER_FOLDER.source,
+              message: USE_ALIASES,
+            },
+            ICON_IMPORT,
+            {
+              regex: '(?:^|/)chat-view\\.tsx$',
+              importNames: ['Chat'],
+              message: 'Render conversations with ChatConversation from #web-chat/conversation-view.tsx.',
+            },
+            {
+              regex: '(?:^|/)messages\\.tsx$',
+              importNames: ['Messages'],
+              message: 'Render conversations with ChatConversation from #web-chat/conversation-view.tsx.',
+            },
+            {
+              regex: '(?:^|/)chat-send\\.ts$',
+              importNames: ['sendChatMessage'],
+              message: 'Send messages with useMessageDelivery from #web-chat/message-delivery.ts.',
+            },
+          ],
+        },
       ],
     },
   },
