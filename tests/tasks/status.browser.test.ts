@@ -139,26 +139,16 @@ async function showsStatus({
     await expect.poll(() => workerStatus({ card }).textContent()).toBe(label)
     const pill = card.locator('.agent-activity')
     const tone = label === 'Thinking' || label === 'Working' ? 'blue' : 'red'
-    const expectedColor = await pill.evaluate(
-      (
-        element,
-        tone,
-      ) => {
-        const probe = document.createElement('i')
-        probe.className = `text-${tone}`
-        element.append(probe)
-        const color = getComputedStyle(probe).color
-        probe.remove()
-
-        return color
-      },
+    const pillColor = await colorOf({
+      shown: pill,
       tone,
-    )
-    expect(await pill.evaluate(element => getComputedStyle(element).color)).toBe(expectedColor)
-    const workerColor = await workerStatus({ card }).evaluate(
-      element => getComputedStyle(element).color,
-    )
-    expect(workerColor).toBe(expectedColor)
+    })
+    expect(pillColor.actual).toBe(pillColor.expected)
+    const workerColor = await colorOf({
+      shown: workerStatus({ card }),
+      tone,
+    })
+    expect(workerColor.actual).toBe(workerColor.expected)
   }
 }
 
