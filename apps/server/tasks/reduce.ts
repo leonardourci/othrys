@@ -78,12 +78,12 @@ export function applyTask({
       rank,
     ] of Object.entries(event.data.ranks)) {
       const card = state.cards[id]
+      const isDrag = event.actor !== 'migration'
 
       if (card) {
         card.rank = rank
 
-        // The upgrade's own ranks came from card states, not from a drag.
-        if (event.actor !== 'migration') {
+        if (isDrag) {
           card.arranged = true
         }
       }
