@@ -923,9 +923,11 @@ test(
     expect(downloads).toHaveLength(1)
     expect(downloads[0]).toContain(`othrys-build-${canary}`)
 
-    expect(readFileSync(
+    const invocations = readFileSync(
       npxCalls,
       'utf8',
-    )).toMatch(/^--yes pnpm@11 install --frozen-lockfile$/m)
+    )
+    expect(invocations).toMatch(/^--yes pnpm@11 install --frozen-lockfile$/m)
+    expect(invocations).not.toContain('run build')
   },
 )
