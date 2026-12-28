@@ -24,7 +24,11 @@ export function runLabel({ run }: { run: ScheduleRun }) {
     return run.notification === 'held' ? 'Notification held' : 'Notification queued'
   }
 
-  return run.late ? `Started late · ${run.detail ?? 'Computer was off'}` : 'Started'
+  if (run.late) {
+    return run.detail ? `Started late · ${run.detail}` : 'Started late'
+  }
+
+  return 'Started'
 }
 
 export function RunRow({
