@@ -4,7 +4,7 @@ Hypnos saves one night for a workspace. Its rules apply to Titan and worker inpu
 
 ## Save rules and start
 
-`othrys hypnos` shows the current Titan's workspace, its rules file, active night, previous night and the previous night's wake time in its recorded computer timezone. `--json` returns the same fields for a script.
+`othrys hypnos` shows the current Titan's workspace, its rules file, active night, previous night and the previous night's wake time in its recorded computer timezone. `--json` returns the same fields for a script, including current `keepAwake`, `notificationHold`, `gaps`, `observationCoverage` and `lastObservedAt` facts.
 
 ```sh
 othrys hypnos --rules 'Continue approved work. Leave archive decisions for morning.'
@@ -32,4 +32,18 @@ An explicit valid `--start` or `--end` sets aside those possible-current damaged
 
 A restart ends any night whose wake moment has passed. The previous server ignores these feature-owned files and can still serve ordinary commands; returning to this version reads the saved night again. No new event type is written to Titan or task logs: notices use their existing `titan.wakes-observed` queue.
 
-This first server part supplies the saved mode and CLI. Keeping the computer awake, observed sleep gaps, notification holding, decision records and the Tonight, morning and sky windows follow separately. Starting this version of Hypnos does not yet keep the computer awake or hold notifications.
+## Keeping awake and observation gaps
+
+On a Mac, confirmed active nights share one owned `caffeinate -i -w <server-pid>` child. It prevents idle system sleep, lets the display sleep, and exits when the server process exits. Ending the last active night or stopping the server releases that exact child. No other process is signaled. Battery power does not stop a night; the battery can still run out, and a closed lid or forced sleep can interrupt observations.
+
+`keepAwake.state` reports the current observed result: `active` with the owned PID, `failed` if the child could not start or exited unexpectedly, or `unavailable` on other operating systems. An inactive workspace says `inactive` even if another workspace has a lease. Failed or unavailable protection leaves the saved night and its work running. Linux protection is not implemented.
+
+The existing server tick observes each confirmed active night. A gap is recorded only after three expected observation intervals have passed without a record; an ordinary minute tick is not a gap. Each night may contain an optional `observations.log` and a replaceable `runtime.json` checkpoint. They add no lifecycle events that the foundation reader would reject. Checkpoints are throttled and a backwards wall-clock change never creates a negative gap. A recorded gap says **No observations**, not that the computer was asleep or no work happened. A missing or damaged checkpoint leaves earlier coverage `unknown`; no gap is invented to fill it.
+
+## Held agent notifications
+
+Starting a night holds explicit agent notices in its whole workspace through the existing notification service. Notices queued before the night are held too. Owner reminders continue during the night. Wake edits update the hold to the saved new moment. End, expiry and restart reconcile the same saved hold without creating another notice or delivery queue. A recovery end with no readable night uses its durable recovery receipt to finish releasing a hold after a restart; retrying it cannot release a newer active night's hold.
+
+The notification service uses the same lasting workspace UUID for holds and stored notices, including notices created before the first night. A workspace rename moves its identity file, so existing and new notices remain under the same hold. Its JSON format is unchanged. If a workspace identity is damaged, a notice or reminder falls back to its current name and logs the damage rather than refusing delivery. `held` or `queued` means saved, never proof that a phone displayed or read it.
+
+Decision records and the Tonight, morning and sky windows follow separately. This server part has no product UI changes.
