@@ -2259,13 +2259,15 @@ test(
         exact: true,
       },
     ).click()
-    await page.getByRole(
+    await page.locator(`[data-titan-workspace="${titan.id}"]`).getByRole(
       'button',
       {
         name: 'Good morning',
         exact: true,
       },
-    ).click()
+    )
+      .first()
+      .click()
     await morning.getByText(
       'Nothing needs you',
       { exact: true },
