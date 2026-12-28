@@ -1,3 +1,4 @@
+import { withNightMilestones, nightMilestoneMessages } from '#hypnos/chat-milestones.ts'
 import type { SavedNote } from './note-reference.ts'
 import { nativeHome } from '#store/native-home.ts'
 import { knownProvider } from '#agents/providers.ts'
@@ -1279,12 +1280,17 @@ function readThreadPage(
       }),
     })
 
-    const firstAt = logged.lines[0]?.at
+    const nightMarkers = nightMilestoneMessages({
+      messages: index.oldestFirst,
+      titanId,
+    })
+    const nightMarkerIds = new Set(nightMarkers.map(message => message.id))
+    const firstAt = logged.lines.find(line => !nightMarkerIds.has(line.id))?.at
     const nextAt = logCursor === undefined ? undefined : readChat({
       titanId,
       after: logCursor - 1,
       limit: 1,
-    }).lines[0]?.at
+    }).lines.find(line => !nightMarkerIds.has(line.id))?.at
 
     if (thinking) {
       let from: number | undefined
@@ -1312,6 +1318,17 @@ function readThreadPage(
       })
       result.entries.push(...thoughts)
     }
+
+    result.entries = withNightMilestones({
+      entries: result.entries,
+      messages: nightMarkers,
+      titanId,
+      from: firstAt,
+      to: nextAt,
+      oldest: logged.older === undefined,
+      latest: logCursor === undefined,
+    })
+    result.entries.forEach(entry => loggedMessages.add(entry.id))
 
     result.messages = index.oldestFirst.filter(message => loggedMessages.has(message.id))
       .map(message => current.get(message.id) ?? message)
