@@ -266,6 +266,12 @@ test.runIf(process.platform === 'darwin')(
         stdout,
         stderr,
         logs,
+        heard: completedRows({
+          path: join(
+            copy,
+            'heard.jsonl',
+          ),
+        }),
       }))
     })
     const exited = new Promise<void>(resolve => child.once(

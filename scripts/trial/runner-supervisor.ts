@@ -9,7 +9,7 @@ import { localRequest } from '#connection/local-request.ts'
 import { formatOf, keptFormat, lock } from './guarded-serve.ts'
 import { CONTROL_SOCKET, TRIAL_TIMEOUT_MS, trialState } from './runner-trial.ts'
 import { runnerProbes, type Probe } from './runner-probes.ts'
-import { prepareStandIns } from './runner-stand-ins.ts'
+import { chooseStandIn, prepareStandIns } from './runner-stand-ins.ts'
 import { trialProcesses } from './runner-processes.ts'
 
 const POLL_MS = 25
@@ -336,6 +336,12 @@ async function run(): Promise<void> {
     build: state.build,
     cli,
     titan,
+  })
+  await chooseStandIn({
+    copy,
+    titan,
+    port: state.port,
+    socket: httpSocket,
   })
   let operations = Promise.resolve()
 

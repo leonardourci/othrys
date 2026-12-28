@@ -1,6 +1,97 @@
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { connect } from 'node:net'
+import { randomUUID } from 'node:crypto'
+import { WebSocket } from 'ws'
 import { GUARD_FOLDER } from './guarded-serve.ts'
+import { TRIAL_TIMEOUT_MS } from './runner-trial.ts'
+
+const TRIAL_ACCOUNT = 'codex:guarded-trial'
+
+export async function chooseStandIn({
+  copy,
+  titan,
+  port,
+  socket,
+}: {
+  copy: string
+  titan: string
+  port: number
+  socket: string
+}): Promise<void> {
+  const token = readFileSync(
+    join(
+      copy,
+      'token',
+    ),
+    'utf8',
+  ).trim()
+  const page = new WebSocket(
+    `ws://127.0.0.1:${port}/titan/${titan}/ws?token=${encodeURIComponent(token)}`,
+    {
+      createConnection: () => connect(socket),
+    },
+  )
+  const id = randomUUID()
+  let timer: NodeJS.Timeout | undefined
+
+  try {
+    await new Promise<void>((
+      resolve,
+      reject,
+    ) => {
+      timer = setTimeout(
+        () => reject(new Error('stand-in agent choice timed out')),
+        TRIAL_TIMEOUT_MS,
+      )
+      page.on(
+        'error',
+        reject,
+      )
+      page.on(
+        'close',
+        () => reject(new Error('stand-in page closed before its receipt')),
+      )
+      page.on(
+        'message',
+        message => {
+          const answer = JSON.parse(String(message)) as {
+            id?: string
+            type: string
+            error?: string
+          }
+
+          if (answer.id !== id) {
+            return
+          }
+
+          if (answer.type === 'receipt') {
+            resolve()
+          } else {
+            reject(new Error(`stand-in agent choice failed: ${answer.error ?? answer.type}`))
+          }
+        },
+      )
+      page.on(
+        'open',
+        () => page.send(JSON.stringify({
+          type: 'command',
+          id,
+          name: 'titan',
+          args: [
+            'agent',
+            '--harness',
+            'codex',
+            '--account',
+            TRIAL_ACCOUNT,
+          ],
+        })),
+      )
+    })
+  } finally {
+    clearTimeout(timer); page.terminate()
+  }
+}
 
 export function prepareStandIns({ copy }: { copy: string }): {
   titan: string
@@ -27,7 +118,7 @@ export function prepareStandIns({ copy }: { copy: string }): {
 
   const titan = 'guarded-trial'
   const polis = 'guarded-trial'
-  const account = 'codex:guarded-trial'
+  const account = TRIAL_ACCOUNT
   const accountFolder = join(
     copy,
     'trial-account',
