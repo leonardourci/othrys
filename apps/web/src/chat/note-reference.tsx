@@ -51,7 +51,6 @@ export function NoteReference({
   const open = context.open?.({ note })
   const link = open ? (
     <NoteAnchor
-      className="p-0 text-left text-gold underline"
       aria-label={accessible}
       onClick={open}
     >{label}
