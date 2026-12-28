@@ -53,9 +53,10 @@ function safeUrl({ value }: { value: unknown }): string | undefined {
     return undefined
   }
 
-  const samePage = url.origin === worker.location.origin && notificationPagePath({ pathname: url.pathname })
+  const sameOrigin = url.origin === worker.location.origin
+  const openable = sameOrigin && notificationPagePath({ pathname: url.pathname })
 
-  return samePage ? url.href : undefined
+  return openable ? url.href : undefined
 }
 
 async function pushNotice({ value }: { value: unknown }) {
