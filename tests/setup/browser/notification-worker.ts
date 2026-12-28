@@ -82,12 +82,20 @@ export async function workerNotifications({ worker }: { worker: Worker }) {
 export async function clickWorkerNotification({
   worker,
   tag,
+  silent = false,
+  holdFocus = false,
 }: {
   worker: Worker
   tag: string
+  silent?: boolean
+  holdFocus?: boolean
 }) {
   return worker.evaluate(
-    async ({ tag }) => {
+    async ({
+      tag,
+      silent,
+      holdFocus,
+    }) => {
       const scope = self as unknown as ServiceWorkerGlobalScope
       const windows = await scope.clients.matchAll({
         type: 'window',
@@ -128,8 +136,19 @@ export async function clickWorkerNotification({
       }
 
       const opened: string[] = []
+      const held: (() => void)[] = []
+      const progress = {
+        focusStarted: 0,
+        posted: 0,
+      }
 
       try {
+        patch({
+          target: self,
+          key: 'notificationClickProbe',
+          value: progress,
+        })
+
         if (windows[0]) {
           const focused = new Set<string>()
           const deliver = windows[0].postMessage
@@ -140,7 +159,9 @@ export async function clickWorkerNotification({
             message: unknown,
             transfer?: Transferable[] | StructuredSerializeOptions,
           ) {
-            if (focused.has(this.id)) {
+            progress.posted += 1
+
+            if (!silent && focused.has(this.id)) {
               Reflect.apply(
                 deliver,
                 this,
@@ -154,6 +175,12 @@ export async function clickWorkerNotification({
 
           // eslint-disable-next-line othrys/object-params -- WindowClient owns the focus method receiver.
           const focus: WindowClient['focus'] = async function (this: WindowClient) {
+            progress.focusStarted += 1
+
+            if (holdFocus) {
+              await new Promise<void>(resolve => held.push(resolve))
+            }
+
             focused.add(this.id)
 
             return this
@@ -204,7 +231,17 @@ export async function clickWorkerNotification({
         self.dispatchEvent(event)
         await Promise.all(pending)
 
-        return opened
+        for (const release of held) {
+          release()
+        }
+
+        await Promise.resolve()
+        await Promise.resolve()
+
+        return {
+          opened,
+          posted: progress.posted,
+        }
       } finally {
         for (const {
           target,
@@ -226,6 +263,10 @@ export async function clickWorkerNotification({
         }
       }
     },
-    { tag },
+    {
+      tag,
+      silent,
+      holdFocus,
+    },
   )
 }
