@@ -1038,8 +1038,7 @@ test(
       second,
     ]) {
       const saved = await tab.evaluate(() => {
-        const key = Object.keys(localStorage).find(key => key.startsWith('othrys:notifications:') && key.endsWith(':test'))!
-
+        const key = Object.keys(localStorage).find(key => key.startsWith('othrys:notifications:') && key.endsWith(':test'))
         const text = key ? localStorage.getItem(key) : null
 
         return text ? JSON.parse(text).id as string : null
