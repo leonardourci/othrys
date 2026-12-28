@@ -2,7 +2,7 @@
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'vitest'
-import { startOthrys } from '../setup/othrys.ts'
+import { startOthrys, until } from '../setup/othrys.ts'
 import { workerLine } from '../setup/worker-log.ts'
 import { openTitan } from '../setup/browser/page.ts'
 
@@ -136,6 +136,27 @@ test(
           touch:width===390,
           reducedMotion:true,
         })
+
+        if (width === 390) {
+          await page.getByRole(
+            'button',
+            { name: /open navigation/ },
+          ).first()
+            .click()
+          await page.getByRole(
+            'dialog',
+            { name: 'Navigation' },
+          ).getByRole(
+            'button',
+            { name: /^Ideas/ },
+          )
+            .click()
+          await until({
+            what: 'phone task list to be in view',
+            check: async () => (await page.locator('.project-rows').boundingBox())?.x === 0,
+          })
+        }
+
         const card = page.locator(`[data-task="${active.id}"]`).first()
         await card.locator('.activity-working').waitFor()
         await page.locator('.activity-failed').waitFor()
@@ -169,6 +190,17 @@ test(
         }
 
         await card.locator('.card-open').click()
+
+        if (width === 390) {
+          await page.getByRole(
+            'tab',
+            {
+              name: 'Chat',
+              exact: true,
+            },
+          ).click()
+        }
+
         await page.getByRole(
           'textbox',
           {name:'Message worker'},
