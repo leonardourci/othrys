@@ -116,8 +116,6 @@ export function legacyTaskRanks({ state }: { state: TitanState }): Record<string
 
 type Listed = Pick<Card, 'id' | 'parentId' | 'project' | 'rank' | 'createdSeq'>
 
-// The cards whose place in their current list someone chose, read from the logs. Where an older event
-// cannot say whether a move out of a parent was dragged, it counts as chosen.
 function chosenCards({
   titanId,
   state,
@@ -127,7 +125,7 @@ function chosenCards({
 }): Set<string> {
   const chosen = new Set<string>()
   const listed: Record<string, Listed> = {}
-  // Only these types: the whole history of a long-used home is gigabytes.
+  // KEEP: Only these types: the whole history of a long-used home is gigabytes.
   const events = readEvents({
     titanId,
     types: [
@@ -199,8 +197,6 @@ function chosenCards({
   return chosen
 }
 
-// Cards the version before this one placed after a rollback: its rank differs from the one seen
-// here, or it created the card out of newest-first order.
 function placedSince({ state }: { state: TitanState }): string[] {
   return Object.values(state.cards).filter(card => !card.arranged && card.rank !== undefined
     && (card.rankSeen === undefined ? placedByChoice({

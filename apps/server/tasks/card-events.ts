@@ -202,7 +202,6 @@ export function applyCardEvent({
       delete card.arranged
     }
 
-    // A drag, or a sub-task moved out to a place in the list.
     if (typeof rank === 'number' && (parentId === undefined || parentId === null)) {
       card.arranged = true
     }

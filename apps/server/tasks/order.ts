@@ -228,8 +228,6 @@ export function firstArrangement({
   ]))
 }
 
-// A new card goes above the older ones of its list, so a rank below one of them was chosen: by a
-// drag or by --before.
 export function placedByChoice({
   state,
   card,
@@ -257,7 +255,6 @@ export function placedByChoice({
     }) === group)
 }
 
-// Whether the list a card is about to join already has a hand order, so the card needs a place in it.
 export function joinsHandOrder({
   state,
   card,

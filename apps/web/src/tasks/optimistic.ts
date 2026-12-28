@@ -291,6 +291,7 @@ export function optimisticState({
               card: detached,
               before,
             }) : card.rank,
+            arranged: placed ? true : undefined,
           },
         })
       }

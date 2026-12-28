@@ -932,7 +932,6 @@ test(
     }
 
     const id = (await titan.task({ key: 'idle' })).id
-    // The version before saves a new rank and leaves every field it does not know.
     await nativeHome().files.changeTask({
       titan: titan.id,
       task: id,
