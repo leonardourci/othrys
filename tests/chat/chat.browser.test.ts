@@ -2631,3 +2631,107 @@ test(
     await expect.poll(() => page.evaluate(() => document.body.dataset.pasted)).toBe(text)
   },
 )
+
+test.for([
+  {
+    device: 'desktop',
+    viewport: {
+      width: 1440,
+      height: 900,
+    },
+    touch: false,
+  },
+  {
+    device: 'phone',
+    viewport: PHONE,
+    touch: true,
+  },
+])(
+  '$device: an empty task chat explains its first send and becomes the worker conversation',
+  async ({
+    viewport,
+    touch,
+  }) => {
+    const titan = await othrys.titan()
+    const key = 'first-conversation'
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        key,
+        '--title',
+        'Plan the price card',
+      ],
+    })
+    const task = await titan.task({ key })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport,
+      touch,
+      reducedMotion: true,
+    })
+    const titanChat = page.getByRole(
+      'complementary',
+      { name: 'Titan’s chat' },
+    )
+    await titanChat.getByText(
+      'What are we working on?',
+      { exact: true },
+    ).waitFor()
+    await page.locator(`[data-task="${task.id}"] .card-open`).click()
+    const card = page.locator(`[data-floating-card="${task.id}"]`)
+
+    if (touch) {
+      await card.getByRole(
+        'tab',
+        {
+          name: 'Chat',
+          exact: true,
+        },
+      ).click()
+    }
+
+    const workerChat = card.getByRole(
+      'region',
+      { name: 'Worker chat for Plan the price card' },
+    )
+    const prompt = workerChat.getByText(
+      'What should the agent do first?',
+      { exact: true },
+    )
+    await prompt.waitFor()
+    const instructions = 'Keep the monthly price beside the plan name.'
+    const reply = 'I will keep the monthly price beside the plan name.'
+    othrys.claude.plan({
+      titan: titan.id,
+      text: instructions,
+      reply,
+    })
+    await workerChat.getByRole(
+      'textbox',
+      {
+        name: 'Message worker',
+        exact: true,
+      },
+    ).fill(instructions)
+    await workerChat.getByRole(
+      'button',
+      {
+        name: 'Send to worker',
+        exact: true,
+      },
+    ).click()
+    await workerChat.getByText(
+      reply,
+      { exact: true },
+    ).waitFor()
+    await prompt.waitFor({ state: 'detached' })
+    expect(await workerChat.getByText(
+      instructions,
+      { exact: true },
+    ).count()).toBe(1)
+  },
+)
