@@ -1,3 +1,4 @@
+import groovy.json.JsonSlurper
 apply plugin: 'com.android.application'
 
 android {
@@ -9,6 +10,9 @@ android {
     defaultConfig {
         applicationId "app.othrys.mobile"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        def browserTargets = new JsonSlurper().parse(rootProject.file('../../web/browser-targets.json'))
+        def chromiumTarget = browserTargets.find { it.startsWith('chrome') }
+        resValue 'integer', 'minimum_webview_major', chromiumTarget.substring('chrome'.length())
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode providers.gradleProperty("othrysVersionCode").get().toInteger()

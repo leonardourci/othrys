@@ -158,3 +158,7 @@ On an isolated Android emulator, run `pnpm shell:android`, then `JAVA_HOME=<jdk2
 ## Android launcher icon
 
 Set up [the Android build environment](shells.md#android) and start an isolated emulator running Android 13 or later. From the repository root, run `pnpm shell:android` followed by `apps/mobile/android/gradlew -p apps/mobile/android :app:connectedDebugAndroidTest`. `LauncherIconTest` checks the installed launcher icon for an opaque black background, a visible gold mark within the 66dp safe circle and a matching monochrome silhouette.
+
+## Android WebView compatibility
+
+`WebViewCompatibilityTest` launches the actual app with the installed WebView provider. On WebView 83 it checks the readable update screen and intercepts the Play Store intent so no store or network opens; on supported providers such as 133 it checks the ordinary connection page and absence of the update message. Both paths check that no native bridge reaches the page. Build both APKs on GitHub (`pnpm shell:android --tests`), then run only this test on an isolated homelab laptop emulator with the downloaded APKs. Never run the emulator on the Mac. The same test against an APK without the guard must fail on the old provider.

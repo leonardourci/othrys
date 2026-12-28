@@ -72,6 +72,8 @@ The composer mic asks for Android microphone permission on first use. Allow it t
 
 On the saved server, long-press a message box and choose Paste to attach an image from Android’s clipboard. Android 7.1 and later also accept images directly from the keyboard, including Gboard clipboard images. Each paste can contain up to 3.75 MiB of image data. WebView handles text paste. Remote pages have no Capacitor bridge.
 
+The bundled connection page and server page target Chromium 111 and newer, as declared in `apps/web/browser-targets.json`. Android reads that same target at build time and checks the Chromium engine in the native WebView user agent before constructing the Capacitor bridge or loading the page. An older provider sees “Update Android System WebView to use Othrys.” and an Open Play Store button instead of a blank page. This fallback is a local HTML page with no JavaScript, so WebView 83 can show it; its link is opened by Android outside the app. After updating WebView, reopen Othrys.
+
 ## Development
 
 `apps/web/src/shell/` and `apps/web/shell.html` contain the shared connection page. The existing `apps/web/` interface stays on the server. `apps/desktop/` contains Electron hosting and `apps/mobile/` contains Capacitor configuration and the generated Android project, with host navigation in `MainActivity.java`. App-owned dialogs, hints and validation messages use Othrys components. Browser and OS file access, installation permissions and standard editing menus remain native. No native notification, sharing or clipboard plugins are installed. iOS is not generated.
