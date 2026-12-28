@@ -225,6 +225,34 @@ export function useMessageDelivery({
     ],
   )
 
+  useLayoutEffect(
+    () => {
+      for (const entry of entries) {
+        if (entry.receipt !== 'failed' || entry.received) {
+          continue
+        }
+
+        const id = entry.replyId ?? entry.reference ?? entry.id
+        const intent = snapshot.intents.find(intent => intent.id === id)
+
+        if (intent?.stage === 'accepted') {
+          resource.refuse({
+            id,
+            error: new CommandFailure({
+              message: entry.waiting ?? 'The message could not be sent',
+              code: 'REFUSED',
+            }),
+          })
+        }
+      }
+    },
+    [
+      entries,
+      snapshot.intents,
+      resource,
+    ],
+  )
+
   useEffect(
     () => {
       const refresh = () => {
