@@ -32,6 +32,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import static org.junit.Assert.*;
+import static org.junit.Assume.assumeTrue;
 
 @SdkSuppress(minSdkVersion = 26)
 public class NotificationBridgeTest {
@@ -41,7 +42,7 @@ public class NotificationBridgeTest {
     private WebView view;
 
     @Test public void freshTrialPrefillsTheAddressWithoutConnectingOrSavingIt() throws Exception {
-        org.junit.Assume.assumeTrue(BuildConfig.NOTIFICATION_TRIAL);
+        assumeTrue(BuildConfig.NOTIFICATION_TRIAL);
         Context context = instrumentation.getTargetContext();
         var preferences = context.getSharedPreferences("connection", Context.MODE_PRIVATE);
         String previous = preferences.getString("server", null);
@@ -55,7 +56,7 @@ public class NotificationBridgeTest {
             awaitPage("location.origin==='https://localhost' && document.querySelector('input')!==null");
             String expected = context.getString(R.string.notification_trial_server);
             assertEquals("The fixture must exercise a nonempty trial address", "https://notifications.example/titan/default/settings/access/", expected);
-            assertEquals(org.json.JSONObject.quote(expected), evaluate("document.querySelector('input').value"));
+            assertEquals("\"" + expected + "\"", evaluate("document.querySelector('input').value"));
             assertEquals("false", evaluate("new URL(location.href).searchParams.has('offline') || new URL(location.href).searchParams.has('problem')"));
             assertFalse("Only pressing Connect may save the trial address", preferences.contains("server"));
         } finally {
