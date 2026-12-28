@@ -4135,6 +4135,7 @@ test(
   async () => {
     const titan = await workspace({ name: 'night-milestone-history' })
     await titan.owner({ args: ['pause'] })
+    const native = loadTitan({ titanId: titan.id }).state
     const firstNight = randomUUID()
     const otherNight = randomUUID()
     const lateNight = randomUUID()
@@ -4165,7 +4166,7 @@ test(
       kind: 'divider' as const,
       action: 'worker' as const,
       actor: 'othrys',
-      titan: titan.id,
+      titan: native.config!.titan.id,
     }))
     const dir = chatDir({ titanId: titan.id })
     mkdirSync(
@@ -4215,7 +4216,6 @@ test(
       path,
       text,
     )
-    const native = loadTitan({ titanId: titan.id }).state
     const state = {
       ...native,
       titanMessages: [
