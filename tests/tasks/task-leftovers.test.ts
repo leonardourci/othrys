@@ -1465,8 +1465,8 @@ test(
       ),
     })).toBe(0o600)
     expect(readdirSync(folder).sort()).toEqual([
-      '.env',
       '.drawings',
+      '.env',
       'notes',
       'src',
     ])
