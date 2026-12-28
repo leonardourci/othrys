@@ -2,6 +2,7 @@ import { readSkillReference } from '#chat/transcripts-skill-reference.ts'
 import { IMAGE, imageNames, imagePaths } from '#chat/images.ts'
 import { FILE_BLOCK } from '#chat/attachments.ts'
 import { CHIP_CHARACTER, decodeValue, REFERENCE, referenceLabel, type ReferenceKind } from '#chat/mentions.ts'
+import { CHOICE_REFERENCE, readChoice } from '#drawings/choice-reference.ts'
 
 export type ChipKind = ReferenceKind
 
@@ -25,6 +26,7 @@ const NAMED_WITHOUT_AT = new Set<ChipKind>([
   'column',
   'task',
   'slot',
+  'choice',
 ])
 const LETTERS = new Intl.Segmenter(
   undefined,
@@ -118,6 +120,22 @@ function draftChips({ text }: { text: string }): DraftChip[] {
         attached: false,
         value,
         name,
+        start: match.index,
+        end: match.index + match[0].length,
+      })
+    }
+  }
+
+  for (const match of text.matchAll(new RegExp(
+    CHOICE_REFERENCE.source,
+    'g',
+  ))) {
+    if (!inside({ at: match.index }) && readChoice({ href: `othrys-choice:${match[3]!}` })) {
+      chips.push({
+        kind: 'choice',
+        attached: false,
+        value: match[3]!,
+        name: referenceLabel({ label: match[1]! }),
         start: match.index,
         end: match.index + match[0].length,
       })
