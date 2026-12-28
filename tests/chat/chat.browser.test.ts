@@ -3172,6 +3172,13 @@ test.each([
     await row.getByRole('status').filter({ hasText: 'Checking…' })
       .waitFor()
     expect(await row.getByRole('alert').count()).toBe(0)
+    expect(await row.getByRole(
+      'button',
+      {
+        name: 'Remove message',
+        exact: true,
+      },
+    ).count()).toBe(0)
     const bubble = await row.locator('[data-entry-id]').elementHandle()
     expect.assert(bubble)
     expect.assert(release)
@@ -3189,5 +3196,170 @@ test.each([
       .waitFor({ state: 'detached' })
     expect(await bubble.evaluate(element => element.isConnected)).toBe(true)
     expect(await row.count()).toBe(1)
+  },
+)
+
+test.each([
+  {
+    target: 'Titan',
+    failure: 'before recording',
+  },
+  {
+    target: 'worker',
+    failure: 'before recording',
+  },
+  {
+    target: 'Titan',
+    failure: 'provider refusal',
+  },
+  {
+    target: 'worker',
+    failure: 'provider refusal',
+  },
+])(
+  '$target: Remove recovers an empty composer, keeps a newer draft and survives reload after $failure',
+  async ({
+    target,
+    failure,
+  }) => {
+    const titan = await othrys.titan()
+    await titan.startTask({
+      key: 'removed-input',
+      harness: 'codex',
+    })
+    const socket = await titan.page()
+    await socket.send({
+      name: 'titan-agent',
+      args: [JSON.stringify({ harness: 'codex' })],
+    })
+    socket.close()
+    const prefix = `Undeliverable ${target} message`
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+      beforeLoad: async ({ page }) => {
+        if (failure !== 'before recording') {
+          return
+        }
+
+        await page.routeWebSocket(
+          /\/ws(\?|$)/,
+          socket => {
+            const server = socket.connectToServer()
+            socket.onMessage(message => {
+              const {
+                id,
+                scope,
+                name,
+                args,
+              } = JSON.parse(String(message)) as {
+                id?: string
+                scope?: string
+                name?: string
+                args?: string[]
+              }
+
+              if (name !== 'draft' && args?.some(arg => arg.includes(prefix))) {
+                socket.send(JSON.stringify({
+                  type: 'error',
+                  scope,
+                  id,
+                  code: 'CONFLICT',
+                  error: 'This message cannot be delivered',
+                  saved: false,
+                }))
+
+                return
+              }
+
+              server.send(message)
+            })
+          },
+        )
+      },
+    })
+    const workspace = page.locator('[data-titan-workspace][data-active=true]')
+
+    if (target === 'worker') {
+      await workspace.locator('[data-task]').getByText(
+        'Task removed-input',
+        { exact: true },
+      )
+        .click()
+    }
+
+    const chat = target === 'Titan' ? workspace.locator('.titan-chat') : workspace.locator('.task-chat')
+    const field = chat.getByRole(
+      'textbox',
+      {
+        name: target === 'Titan' ? 'Reply to Titan' : 'Message worker',
+        exact: true,
+      },
+    )
+    const newer = 'Keep these newer notes'
+
+    for (const suffix of [
+      'recover',
+      'discard',
+    ]) {
+      const text = `${prefix}: ${suffix}`
+
+      if (failure === 'provider refusal') {
+        othrys.codex.plan({
+          titan: titan.id,
+          match: ({ text: input }) => input.includes(text),
+          refuse: true,
+        })
+      }
+
+      await field.fill(text)
+      await page.keyboard.press('Enter')
+      const row = chat.locator('.message-row').filter({
+        has: page.getByText(
+          text,
+          { exact: true },
+        ),
+      })
+      await row.getByRole(
+        'button',
+        {
+          name: 'Retry',
+          exact: true,
+        },
+      ).waitFor()
+      await page.reload()
+      await row.getByRole(
+        'button',
+        {
+          name: 'Retry',
+          exact: true,
+        },
+      ).waitFor()
+
+      if (suffix === 'discard') {
+        await field.fill(newer)
+      }
+
+      await row.getByRole(
+        'button',
+        {
+          name: 'Remove message',
+          exact: true,
+        },
+      ).click()
+      await row.waitFor({ state: 'detached' })
+      await expect.poll(() => field.textContent()).toBe(suffix === 'recover' ? text : newer)
+      await page.reload()
+      await field.waitFor()
+      expect(await row.count()).toBe(0)
+      expect(await field.textContent()).toBe(suffix === 'recover' ? text : newer)
+    }
+
+    if (failure === 'before recording') {
+      const received = othrys.codex.sessions.flatMap(session => session.received)
+        .filter(text => text.includes(prefix))
+      expect(received).toHaveLength(0)
+    }
   },
 )
