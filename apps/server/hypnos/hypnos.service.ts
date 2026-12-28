@@ -281,20 +281,23 @@ export function createHypnos(): HypnosService {
           ? nights.find(candidate =>
             candidate.events.some(event => event.id === meta.id))
           : undefined
+        const currentNight = latest({ workspaceId: workspace.id })?.night
+        const alreadyRunning = currentNight !== undefined && !currentNight.endedAt && currentNight.wakeAt > new Date().toISOString()
         const actionSeen = repeatedRecovery || repeatedNight
         const changesWake = wakeAt !== undefined && !start
         const wake = wakeAt ? Date.parse(wakeAt) : NaN
 
         const invalidWake = !Number.isFinite(wake) || wake <= Date.now()
+        const startsNight = start && !alreadyRunning
 
-        if (!actionSeen && (start || changesWake) && invalidWake) {
+        if (!actionSeen && (startsNight || changesWake) && invalidWake) {
           throw new UsageError({
             message: 'A night needs a future wake moment',
             fix: 'give --wake-at as a date and time with an explicit timezone',
           })
         }
 
-        if (!actionSeen && start && !workspace.rules.trim()) {
+        if (!actionSeen && startsNight && !workspace.rules.trim()) {
           throw new UsageError({
             message: 'No saved night rules for this workspace',
             fix: 'write its Markdown night rules before starting Hypnos',
