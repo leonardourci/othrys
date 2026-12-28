@@ -3,6 +3,7 @@ import type { ChangelogItem, ChangelogRelease } from './notes.ts'
 export interface ChangelogGroup {
   id: string
   label: string
+  film?: ChangelogRelease['film']
   intro?: string
   items: ChangelogItem[]
 }
@@ -40,6 +41,7 @@ export function changelogGroups({
       id,
       label: release ? `Othrys ${release.version}: ${release.title}` : dayLabel({ date: item.date }),
       intro: release?.intro,
+      film: release?.film,
       items: [item],
     })
   }

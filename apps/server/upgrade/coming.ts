@@ -3,7 +3,7 @@ import { git } from './runner.ts'
 
 const CHANGELOG_FOLDER = 'changelog'
 
-const TREE_LINE = /^\d+ blob ([0-9a-f]+)\t(.+\.md)$/
+const TREE_LINE = /^\d+ blob ([0-9a-f]+)\t(.+\.(?:md|svg))$/
 const BATCH_HEADER = /^([0-9a-f]+) blob (\d+)$/
 
 async function changelogFiles({
