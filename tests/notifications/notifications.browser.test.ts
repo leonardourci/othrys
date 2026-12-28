@@ -12,6 +12,7 @@ import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { editSettings } from '../setup/settings-file.ts'
 import { openTitan } from '../setup/browser/page.ts'
 import { browserNotifications } from '../setup/browser/notifications.ts'
+import { workerTimers } from '../setup/clock.ts'
 
 const push = vi.hoisted(() => ({
   send: vi.fn(async () => ({
@@ -362,7 +363,7 @@ test(
       expect(await clickWorkerNotification({
         worker,
         tag: id,
-      })).toEqual([])
+      })).toMatchObject({ opened: [] })
       await page.waitForURL(`**/titan/${target.id}/?schedule=${schedule}`)
       const opened = notificationInbox({ titanId: target.id }).find(notice => notice.id === id)
       expect(opened?.readAt).toBeTruthy()
@@ -530,7 +531,7 @@ test(
       expect(await clickWorkerNotification({
         worker,
         tag: id,
-      })).toEqual([])
+      })).toMatchObject({ opened: [] })
       await page.waitForURL(`**/titan/${target.id}/?schedule=${schedule}`)
       await page.goBack()
       await page.waitForURL(`**/titan/${titan.id}/`)
@@ -856,11 +857,137 @@ test(
     expect(await clickWorkerNotification({
       worker,
       tag: id,
-    })).toEqual([])
+    })).toMatchObject({ opened: [] })
     await page.waitForURL(url)
     expect(new URL(page.url()).searchParams.get('notification')).toBe(id)
     online = true
     await page.waitForURL(`**/titan/${other.id}/?schedule=${schedule}`)
     expect(new URL(page.url()).searchParams.has('notification')).toBe(false)
+  },
+)
+
+test(
+  'notification clicks share one deadline and survive silent windows or read failures',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const worker = await registerNotificationWorker({ page })
+    const second = await page.context().newPage()
+    await second.goto(page.url())
+    const count = await worker.evaluate(async () => {
+      const scope = self as unknown as ServiceWorkerGlobalScope
+
+      return (await scope.clients.matchAll({
+        type: 'window',
+        includeUncontrolled: true,
+      })).length
+    })
+    expect(count).toBe(2)
+
+    for (const scenario of [
+      'silent',
+      'held',
+      'read-failure',
+    ]) {
+      const holdFocus = scenario === 'held'
+      const id = randomUUID()
+      const url = page.url()
+      await dispatchNotificationPush({
+        worker,
+        text: JSON.stringify({
+          notification: {
+            title: 'Example reminder',
+            body: 'Made-up text',
+            navigate: url,
+            data: { id },
+          },
+        }),
+        now: Date.parse('2026-12-28T09:00:00Z'),
+      })
+      const clock = await workerTimers({ worker })
+      let finished = false
+      const opening = clickWorkerNotification({
+        worker,
+        tag: id,
+        silent: !holdFocus,
+        holdFocus,
+        failReadClearing: scenario === 'read-failure',
+      })
+
+      const done = () => {
+        finished = true
+      }
+
+      void opening.then(
+        done,
+        done,
+      )
+
+      try {
+        await until({
+          what: 'notification deadline armed after marker writes',
+          check: async () => {
+            const pending = await clock.pending()
+            const focused = await worker.evaluate(() => (Reflect.get(
+              self,
+              'notificationClickProbe',
+            ) as { focusStarted: number } | undefined)?.focusStarted ?? 0)
+
+            return focused > 0 && pending.length === 1 && pending[0] === 5000
+          },
+        })
+        await clock.advance({ ms: 5000 })
+        await until({
+          what: 'fallback after one shared deadline',
+          check: () => finished,
+        })
+        const result = await opening
+        expect(result.opened).toEqual([url])
+
+        if (holdFocus) {
+          expect(result.posted).toBe(0)
+        }
+
+        expect(await clock.pending()).toEqual([])
+      } finally {
+        await clock.restore()
+      }
+    }
+  },
+)
+
+test(
+  'a notification still opens Othrys when the browser cannot list existing windows',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const worker = await registerNotificationWorker({ page })
+    const id = randomUUID()
+    const url = page.url()
+    await dispatchNotificationPush({
+      worker,
+      text: JSON.stringify({
+        notification: {
+          title: 'Example reminder',
+          body: 'Made-up text',
+          navigate: url,
+          data: { id },
+        },
+      }),
+      now: Date.parse('2026-12-28T09:00:00Z'),
+    })
+    const result = await clickWorkerNotification({
+      worker,
+      tag: id,
+      failWindowList: true,
+    })
+    expect(result.opened).toEqual([url])
+    expect(result.posted).toBe(0)
   },
 )

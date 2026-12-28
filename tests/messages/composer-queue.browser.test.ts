@@ -343,6 +343,7 @@ test(
       }),
       name: 'Remove queued message',
     }).click()
+    await expect.poll(() => field.textContent()).toBe('Drop the old styles')
     await field.fill('Check the header first')
     await page.keyboard.press('Enter')
     await conversation.locator('.message-row')
@@ -775,6 +776,10 @@ test(
       name: 'Remove queued message',
     }).click()
     await expect.poll(() => queuedTexts({ scope: openedTask })).toEqual(['Label the rivers'])
+    await expect.poll(() => fieldOf({
+      scope: openedTask,
+      name: 'Message worker',
+    }).textContent()).toBe('Add a compass rose')
     await opened.close()
 
     const reply = () => loadTitan({ titanId: titan.id }).state.cards[card.id]?.replies

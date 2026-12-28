@@ -1,3 +1,4 @@
+import { receiptFailure } from './receipt.ts'
 import { settleSavedCommand } from '#web-chat/outbox.ts'
 import type { ServerMessage } from '#connection/server-transport.ts'
 import type { TitanSummary } from '#connection/server-titans.ts'
@@ -481,22 +482,15 @@ export function createConnectionRequests({
 
       request.reject({ error })
     } else {
-      const reply = message.reply && typeof message.reply === 'object' ? message.reply : undefined
-      const replyFailed = reply && 'state' in reply && reply.state === 'failed'
+      const failure = receiptFailure({ receipt: message })
 
       sendTimings.received({ id: request.id })
 
-      if (message.state === 'failed' || replyFailed) {
+      if (failure) {
         sendTimings.turnFailed({ id: request.id })
-        const replyDetail = replyFailed && 'detail' in reply ? reply.detail : undefined
-        const reason = typeof replyDetail === 'string' ? replyDetail : message.detail
-        const detail = typeof reason === 'string' ? reason : 'Turn could not start'
         scope.turns.refuse({
           id: request.id,
-          error: new CommandFailure({
-            message: detail,
-            code: 'START_FAILED',
-          }),
+          error: failure,
         })
       } else {
         scope.turns.accept({ id: request.id })

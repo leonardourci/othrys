@@ -3,10 +3,12 @@ import { EventEmitter } from 'node:events'
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import { polisFor } from '#poleis/poleis.service.ts'
+import { nightWorkspace } from '#hypnos/workspace.ts'
+import { log } from '#diagnostics/diagnostics.ts'
 import { TitanError } from '#store/errors.ts'
 import { indexedTaskOwner } from '#store/task-index.ts'
 import { othrysHome } from '#store/storage.ts'
-import { titanExists } from '#store/store.ts'
+import { loadTitan, titanExists } from '#store/store.ts'
 import { changeNotifications, readNotifications } from './files.ts'
 import { deviceSchema, noticeInput, NOTICE_TTL_MS, NOTICE_RETENTION_MS, type NotifyInput, type Notification, type NotificationDevice, type NotificationPage } from './model.ts'
 
@@ -19,7 +21,11 @@ const PUSH_HOSTS = new Set([
   'web.push.apple.com',
 ])
 
+const EDGE_PUSH_DOMAIN = 'notify.windows.com'
+
 const supportedPushHost = ({ hostname }: { hostname: string }) => PUSH_HOSTS.has(hostname)
+  || hostname === EDGE_PUSH_DOMAIN
+  || hostname.endsWith(`.${EDGE_PUSH_DOMAIN}`)
 
 export function watchNotifications({
   titanId,
@@ -131,6 +137,26 @@ export function removeNotificationDevice({
   wake({ titanId })
 }
 
+function notificationWorkspace({ titanId }: { titanId: string }): string {
+  const { polis } = polisFor({ titanId })
+
+  try {
+    return nightWorkspace({
+      polis,
+      create: true,
+    }).id!
+  } catch (error) {
+    log({
+      level: 'warn',
+      operation: 'hypnos.workspace',
+      titanId,
+      error,
+    })
+
+    return polis
+  }
+}
+
 export async function notify({ ...input }: NotifyInput): Promise<{
   id: string
   status: 'queued' | 'held'
@@ -172,7 +198,7 @@ function saveNotice({
   status: 'queued' | 'held'
 } {
   const now = new Date()
-  const polis = polisFor({ titanId: request.titanId }).polis
+  const polis = notificationWorkspace({ titanId: request.titanId })
   const receipt = changeNotifications({
     change: ({ state }) => {
       if (deviceId && !state.devices[deviceId]) {
@@ -275,17 +301,26 @@ export function held({
 
 export function holdAgentNotifications({
   titanId,
+  workspaceId,
   until,
-}: {
+}: ({
   titanId: string
+  workspaceId?: never
+} | {
+  workspaceId: string
+  titanId?: never
+}) & {
   until: string | null
 }): void {
-  const polis = polisFor({ titanId }).polis
+  if (workspaceId !== undefined && !z.uuid().safeParse(workspaceId).success) {
+    return invalid({ message: 'The notification hold needs a lasting workspace ID' })
+  }
 
   if (until !== null && !z.iso.datetime({ offset: true }).safeParse(until).success) {
     return invalid({ message: 'The notification hold needs an ISO time' })
   }
 
+  const polis = workspaceId ?? notificationWorkspace({ titanId: titanId! })
   const titans = changeNotifications({
     change: ({ state }) => {
       if (until === null) {
@@ -341,11 +376,27 @@ export function readNotification({
 
       notice.readAt ??= new Date().toISOString()
 
+      let owner = titanId
+      let missing = false
+
+      if (notice.target.kind === 'task' && notice.target.id !== TITAN_CARD) {
+        const current = indexedTaskOwner({
+          home: othrysHome(),
+          task: notice.target.id,
+        })
+
+        if (!current || !loadTitan({ titanId: current }).state.cards[notice.target.id]) {
+          missing = true
+        } else {
+          owner = current
+        }
+      }
+
       return {
         id,
         target: notice.target,
-        titanId,
-        missing: false,
+        titanId: owner,
+        missing,
       }
     },
   })

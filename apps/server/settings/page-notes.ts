@@ -154,7 +154,7 @@ const PAGE_TEXT: Record<string, PageText> = {
     section: 'access',
     icon: 'bell',
     widget: 'notifications',
-    widgetDescription: 'Allow explicit agent notices and your reminders on this device, even when Othrys is closed.',
+    widgetDescription: 'Your reminders and what agents send you, also when Othrys is closed.',
     keywords: 'push notification notify reminder phone browser permission alert test device lock screen',
   },
   remoteAccess: {

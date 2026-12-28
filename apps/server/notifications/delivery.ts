@@ -3,7 +3,7 @@ import { TitanError } from '#store/errors.ts'
 import { othrysHome } from '#store/storage.ts'
 import { isDeepStrictEqual } from 'node:util'
 import { changeNotifications, readNotifications } from './files.ts'
-import { held } from './notifications.service.ts'
+import { held, notificationPageChanged } from './notifications.service.ts'
 import { MAX_ATTEMPTS, MAX_RETRY_MS, RETRY_MS, SEND_BATCH, type NotificationState } from './model.ts'
 import { sendWebPush } from './send.ts'
 
@@ -245,5 +245,9 @@ export async function deliverNotifications({
         }
       },
     })
+
+    if (result.status === 'gone') {
+      notificationPageChanged()
+    }
   }
 }

@@ -54,7 +54,7 @@ export function notificationsCommand({
       })
     }
 
-    if (action === 'enroll' && args.length === 3) {
+    if (action === 'enroll' && args.length === 2) {
       let input: unknown
 
       try {
