@@ -413,21 +413,42 @@ test.each([
       check: () => button.isEnabled(),
     })
 
-    if (outcome === 'offline') {
-      push.send.mockRejectedValueOnce(Object.assign(
-        new Error('Example offline'),
-        { code: 'ENETUNREACH' },
-      ))
-    } else if (outcome === 'failed') {
-      const upstream = await vi.importActual<typeof import('web-push')>('web-push')
-      push.send.mockRejectedValueOnce(new upstream.WebPushError(
-        'Example refusal',
-        400,
-        {},
-        '',
-        'https://fcm.googleapis.com/wp/example',
-      ))
-    }
+    const upstream = await vi.importActual<typeof import('web-push')>('web-push')
+    // eslint-disable-next-line othrys/object-params -- Web Push owns the positional subscription and payload.
+    push.send.mockImplementation(async (...args: unknown[]) => {
+      const payload = JSON.parse(String(args[1]))
+      const thisTest = payload.notification.navigate.includes(`/titan/${titan.id}/`)
+
+      if (thisTest && outcome === 'offline') {
+        throw Object.assign(
+          new Error('Example offline'),
+          { code: 'ENETUNREACH' },
+        )
+      }
+
+      if (thisTest && outcome === 'failed') {
+        throw new upstream.WebPushError(
+          'Example refusal',
+          400,
+          {},
+          '',
+          'https://fcm.googleapis.com/wp/example',
+        )
+      }
+
+      return {
+        statusCode: 201,
+        headers: {},
+        body: '',
+      }
+    })
+    onTestFinished(() => {
+      push.send.mockResolvedValue({
+        statusCode: 201,
+        headers: {},
+        body: '',
+      })
+    })
 
     await button.click()
     const notice = notificationInbox({ titanId: titan.id })[0]!
@@ -481,7 +502,7 @@ test.each([
 
       await page.clock.setSystemTime(new Date(testClock.getTime() + NOTIFICATION_TEST_WAIT_MS))
       await page.evaluate(() => dispatchEvent(new Event('focus')))
-      const message = outcome === 'unconfirmed' ? 'Google has it, but this browser has not confirmed arrival.' : outcome === 'accepted' ? 'Google has it, but this browser did not show it.' : outcome === 'offline' ? 'Othrys is still trying to send the test notice.' : 'Othrys could not send the test notice.'
+      const message = outcome === 'unconfirmed' || outcome === 'accepted' ? 'Google has it, but this browser has not confirmed arrival.' : outcome === 'offline' ? 'Othrys is still trying to send the test notice.' : 'Othrys could not send the test notice.'
       await status.filter({ hasText: message }).waitFor()
       expect(await page.getByText('If nothing appeared, allow this browser’s notifications in your system settings.').count()).toBe(0)
     }
@@ -517,7 +538,8 @@ test.each([
           await page.reload()
           const label = outcome === 'arrived' ? 'Test notice arrived' : 'Google has it'
           await status.filter({ hasText: label }).waitFor()
-          expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+          const fits = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
+          expect(fits).toBe(true)
           await page.screenshot({
             path: join(
               pictures,

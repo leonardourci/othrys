@@ -61,9 +61,15 @@ export function useTestNotification({
       setMessage('Sent, waiting for this browser')
 
       let stopped = false
+      let checking = false
       let timer: ReturnType<typeof setTimeout> | undefined
 
       const check = async () => {
+        if (stopped || checking) {
+          return
+        }
+
+        checking = true
         let again = true
 
         try {
@@ -103,8 +109,7 @@ export function useTestNotification({
             setMessage(delivery.status === 'expired' ? 'The test notice expired before it was sent.' : 'Othrys could not send the test notice. Try again.')
             again = false
           } else if (waited && delivery.status === 'accepted') {
-            const arrival = shown === undefined ? 'this browser has not confirmed arrival' : 'this browser did not show it'
-            setMessage(`${delivery.provider ?? 'The push service'} has it, but ${arrival}. Quit the browser, open it again and look once more.`)
+            setMessage(`${delivery.provider ?? 'The push service'} has it, but this browser has not confirmed arrival. Quit the browser, open it again and look once more.`)
             again = false
           } else if (waited) {
             setMessage('Othrys is still trying to send the test notice.')
@@ -113,6 +118,8 @@ export function useTestNotification({
           if (!stopped) {
             setMessage('The test notice status could not be checked. Reconnect to Othrys and look once more.')
           }
+        } finally {
+          checking = false
         }
 
         if (!stopped && again) {
