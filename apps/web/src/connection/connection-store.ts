@@ -483,6 +483,7 @@ export function createTitanConnection() {
       actions: scope.actions,
       pendingTurns: pendingTurns({
         resource: scope.turns,
+        readThread: scope.threads.read,
         titanStatus: resource.confirmed.titanStatus,
         offline: unreachable(),
       }),
@@ -848,6 +849,7 @@ export function createTitanConnection() {
       intents: scope.turns.snapshot().intents,
       pending: pendingTurns({
         resource: scope.turns,
+        readThread: scope.threads.read,
         titanStatus: state.titanStatus,
       }),
     })
