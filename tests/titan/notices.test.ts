@@ -371,7 +371,18 @@ test(
     release()
     await until({
       what: 'the known worker to become idle before replacement',
-      check: async () => (await titan.task({ key: task })).activity === 'finished',
+      check: async () => {
+        const current = await titan.owner({
+          args: [
+            'task',
+            'show',
+            task,
+            '--full',
+          ],
+        })
+
+        return current.task.sessionActivity === 'finished'
+      },
     })
     const replacement = app.claude.plan({
       titan: titan.id,
