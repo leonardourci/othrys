@@ -6,18 +6,7 @@ import { REST_DELAY, Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { momentText } from '#web-shared/time.ts'
 import { relativeTime } from './brief.ts'
 import type { ObservedStatus } from './observed-status.ts'
-
-const STATE_COLORS: Record<string, string> = {
-  'needs-you': 'text-gold',
-  working: 'text-green',
-  done: 'text-green',
-  failed: 'text-red',
-  blocked: 'text-red',
-  paused: 'text-slate',
-  finished: 'text-green',
-  error: 'text-red',
-  waiting: 'text-slate',
-}
+import { statusColor } from './status-color.ts'
 
 // The card and the Oracle's preview share it so their status never drifts apart.
 function StatePill({
@@ -38,7 +27,10 @@ function StatePill({
   focusable?: boolean
 }) {
   const late = status.until !== undefined && status.until <= now
-  const color = cancelled ? 'text-muted' : STATE_COLORS[status.kind] ?? 'text-muted'
+  const color = statusColor({
+    status,
+    cancelled,
+  })
 
   return (
     <span className={`agent-activity activity-${status.kind} flex max-w-full min-w-0 items-center overflow-hidden rounded-full bg-activity-fill py-0.5 text-meta font-bold whitespace-nowrap ${color} ${compact ? 'gap-1 px-1.25' : 'gap-1.5 px-1.75'}`} aria-label={status.reason ? `${text} · ${status.reason}` : text} tabIndex={focusable ? 0 : undefined}>
@@ -47,7 +39,7 @@ function StatePill({
         <span className="shrink-0">{text}</span>
         {status.reason && <span className="min-w-0 truncate font-normal whitespace-pre">{` · ${status.reason}`}</span>}
         {status.until !== undefined && (
-          <span className={`shrink-0 font-normal tabular-nums ${late ? 'text-gold' : ''}`}>
+          <span className="shrink-0 font-normal tabular-nums">
             {`, ${late ? 'late ' : ''}${momentText({
               at: status.until,
               now,
