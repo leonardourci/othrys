@@ -2,6 +2,7 @@ import { timingSafeEqual } from 'node:crypto'
 import { createServer, type AddressInfo } from 'node:net'
 import type { Provider } from '#agents/provider.ts'
 import type { ProviderId } from '#agents/providers.ts'
+import { localSocket, socketUrl } from '#store/local-socket.ts'
 import { PROTOCOL, type FromRunner, type Greeting, type Hello, type LogFrame, type ToRunner } from './frames.ts'
 import { openLink, type Frame, type Link } from './link.ts'
 import { runnerSessions } from './sessions.ts'
@@ -29,6 +30,7 @@ function greets({
 export async function serveRunner({
   providers,
   port,
+  socket,
   token,
   version,
   aloneMs,
@@ -36,6 +38,7 @@ export async function serveRunner({
 }: {
   providers: Record<ProviderId, Pick<Provider, 'open'>>
   port: number
+  socket?: string
   token: string
   version: string
   aloneMs: number
@@ -48,8 +51,14 @@ export async function serveRunner({
     send,
   })
   let alone: NodeJS.Timeout | undefined
+  let stopping = false
+  const links = new Set<Link>()
 
   const waitForOthrys = () => {
+    if (stopping) {
+      return
+    }
+
     alone = setTimeout(
       withoutOthrys,
       aloneMs,
@@ -92,6 +101,8 @@ export async function serveRunner({
         })
       },
       onClose: () => {
+        links.delete(link)
+
         if (link === othrys) {
           othrys = undefined
           sessions.detach()
@@ -99,6 +110,7 @@ export async function serveRunner({
         }
       },
     })
+    links.add(link)
   })
   await new Promise<void>((
     resolve,
@@ -108,21 +120,48 @@ export async function serveRunner({
       'error',
       reject,
     )
-    server.listen(
-      port,
-      '127.0.0.1',
-      resolve,
-    )
+
+    if (socket) {
+      server.listen(
+        localSocket({ path: socket }),
+        resolve,
+      )
+    } else {
+      server.listen(
+        port,
+        '127.0.0.1',
+        resolve,
+      )
+    }
   })
+  const address = server.address()
+  const boundPort = typeof address === 'string' ? 0 : (address as AddressInfo).port
 
   return {
-    port: (server.address() as AddressInfo).port,
+    port: boundPort,
+    url: socket ? socketUrl({ path: socket }) : `http://127.0.0.1:${boundPort}`,
     log: ({ line }: { line: LogFrame['line'] }) => send({
       frame: {
         type: 'log',
         line,
       },
     }),
-    close: sessions.closeAll,
+    async close() {
+      stopping = true
+      clearTimeout(alone)
+      await sessions.closeAll()
+
+      for (const link of links) {
+        link.close()
+      }
+
+      await new Promise<void>((
+        resolve,
+        reject,
+      ) => server.close(
+        // eslint-disable-next-line othrys/object-params -- Node owns the server-close callback signature.
+        error => error ? reject(error) : resolve(),
+      ))
+    },
   }
 }

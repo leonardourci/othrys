@@ -8,6 +8,7 @@ import { SOURCE_CONDITIONS } from '#app/source-conditions.ts'
 import { installedVersion } from '#cli/version.ts'
 import { log, writeHandedOver } from '#diagnostics/diagnostics.ts'
 import { findProcess, startProcess, stopProcess } from '#programs/process.ts'
+import { programAddress } from '#store/local-socket.ts'
 import { othrysHome } from '#store/paths.ts'
 import { runnerClient } from './client.ts'
 import { PROTOCOL, type FromRunner, type Greeting, type HeldSummary, type LogFrame } from './frames.ts'
@@ -42,15 +43,8 @@ async function greet({
   lost(): void
   released(): void
 }) {
-  const {
-    hostname,
-    port,
-  } = new URL(url)
   const greeted = Promise.withResolvers<Greeting>()
-  const socket = connect({
-    host: hostname,
-    port: Number(port),
-  })
+  const socket = connect(programAddress({ value: url }).connection)
   let connected = false
   const client = runnerClient({
     send: ({ frame }) => link.send({ frame }),

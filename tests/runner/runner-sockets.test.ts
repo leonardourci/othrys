@@ -1,4 +1,4 @@
-// Runs for: apps/server/runner, apps/server/programs
+// Runs for: apps/server/runner, apps/server/programs, apps/server/store
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync } from 'node:fs'
 import { connect } from 'node:net'
@@ -8,7 +8,18 @@ import { localToken } from '#app/server-state.ts'
 import { PROTOCOL } from '#runner/frames.ts'
 import { openLink } from '#runner/link.ts'
 import { othrysHome } from '#store/paths.ts'
+import { programAddress } from '#store/local-socket.ts'
 import { until } from '../setup/othrys.ts'
+
+test(
+  'a loopback program address keeps HTTP default-port normalization',
+  () => {
+    expect(programAddress({ value: 'http://127.0.0.1:80' }).connection).toEqual({
+      host: '127.0.0.1',
+      port: 80,
+    })
+  },
+)
 
 test(
   'a standalone runner uses a Unix socket in its home, authenticates clients and removes the socket on shutdown',
