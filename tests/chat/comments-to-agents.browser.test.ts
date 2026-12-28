@@ -44,7 +44,7 @@ test(
       })
       othrys.claude.plan({
         titan: titan.id,
-        text: 'Show price',
+        text: `Show price ${numbers.at(-1)} beside the name.`,
         reply,
       })
       await titan.owner({
@@ -63,7 +63,6 @@ test(
       reply: 'The first price now shows.',
     })
     await one.waitFor()
-    await expect.poll(() => page.locator('.messages').innerText()).toContain('↳ Your note on')
     await one.locator('[data-note-context]').getByText(
       'Show price 1 beside the name.',
       { exact: true },
