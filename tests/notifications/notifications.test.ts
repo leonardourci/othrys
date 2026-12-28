@@ -1,10 +1,11 @@
-// Runs for: apps/server/notifications, apps/server/cli, apps/server/app, apps/server/connection, apps/server/workers, apps/server/hypnos, apps/server/poleis
+// Runs for: apps/server/notifications, apps/server/cli, apps/server/app, apps/server/connection, apps/server/workers, apps/server/hypnos, apps/server/poleis, apps/web/src/notifications/browser.android.ts
 import { createECDH, createHash, randomUUID } from 'node:crypto'
 import { readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { notificationTiming } from '#notifications/display.ts'
+import { clearReadNotifications as clearAndroidNotifications } from '#web-notifications/browser.android.ts'
 import { deliverNotifications, notificationDeadline } from '#notifications/delivery.ts'
 import { MAX_ATTEMPTS, NOTICE_TTL_MS } from '#notifications/model.ts'
 import { loadTitan } from '#store/store.ts'
@@ -17,6 +18,62 @@ import { openPage } from '../setup/page-socket.ts'
 import { editSettings } from '../setup/settings-file.ts'
 import { useFakeClock } from '../setup/clock.ts'
 import { startOthrys, until, othrys as rawOthrys, type Othrys } from '../setup/othrys.ts'
+
+test(
+  'native read reconciliation batches a retained history within the host message limit',
+  async () => {
+    const ids = Array.from(
+      { length: 2000 },
+      () => randomUUID(),
+    )
+    const received: string[] = []
+    let requests = 0
+    const state = {
+      id: randomUUID(),
+      enabled: false,
+      permission: true,
+      permissionAsked: true,
+      available: true,
+      key: '',
+      failure: '',
+    }
+    const host = {
+    // eslint-disable-next-line othrys/object-params -- MessageEvent owns this callback signature.
+      onmessage: null as ((event: MessageEvent<string>) => void) | null,
+      // eslint-disable-next-line othrys/object-params -- WebMessageListener owns the postMessage argument.
+      postMessage(text: string) {
+        if (text.length > 65536) {
+          throw new Error('Native request exceeds the host message limit')
+        }
+
+        const request = JSON.parse(text)
+        requests += 1
+        received.push(...request.ids)
+        host.onmessage?.(new MessageEvent(
+          'message',
+          {
+            data: JSON.stringify({
+              id: request.id,
+              result: state,
+            }),
+          },
+        ))
+      },
+    }
+    vi.stubGlobal(
+      'window',
+      { othrysNotifications: host },
+    )
+    vi.stubGlobal(
+      'document',
+      { querySelector: () => ({ content: 'made-up-installation' }) },
+    )
+    onTestFinished(() => vi.unstubAllGlobals())
+    await clearAndroidNotifications({ ids })
+    expect(received).toEqual(ids)
+    expect(requests).toBeGreaterThan(1)
+  },
+)
 
 const push = vi.hoisted(() => ({
   send: vi.fn(async () => ({

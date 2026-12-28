@@ -13,6 +13,10 @@ export function platform() {
 }
 
 export function notificationPlatformHelp(): string | undefined {
+  if (androidNotifications()) {
+    return undefined
+  }
+
   if (platform() !== 'browser') {
     return 'Open your HTTPS Othrys address in a browser to enable notifications.'
   }
@@ -25,4 +29,10 @@ export function notificationPlatformHelp(): string | undefined {
   }
 
   return undefined
+}
+
+export function androidNotifications() {
+  const host = window as Window & { othrysNotifications?: { postMessage?: unknown } }
+
+  return platform() === 'android' && typeof host.othrysNotifications?.postMessage === 'function'
 }
