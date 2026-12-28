@@ -36,7 +36,7 @@ A restart ends any night whose wake moment has passed. The previous server ignor
 
 On a Mac, confirmed active nights share one owned `caffeinate -i -w <server-pid>` child. It prevents idle system sleep, lets the display sleep, and exits when the server process exits. Ending the last active night or stopping the server releases that exact child. No other process is signaled. Battery power does not stop a night; the battery can still run out, and a closed lid or forced sleep can interrupt observations.
 
-`keepAwake.state` reports the current observed result: `starting` while the child is being launched, `active` with the owned PID, `failed` if the child could not start or exited unexpectedly, or `unavailable` on other operating systems. A failed inhibitor is not automatically retried during the remaining active leases; a restart, or releasing all leases and starting a new night, retries it. An inactive workspace says `inactive` even if another workspace has a lease. Failed or unavailable protection leaves the saved night and its work running. Linux protection is not implemented.
+`keepAwake.state` reports the current observed result: `starting` while the child is being launched, `active` with the owned PID, `failed` if the child could not start or exited unexpectedly, or `unavailable` on other operating systems. After failure, a later regular server tick retries protection while a night remains active, at most once a minute. Queries do not trigger a retry, and ending the last night cancels it. An inactive workspace says `inactive` even if another workspace has a lease. Failed or unavailable protection leaves the saved night and its work running. Linux protection is not implemented.
 
 The existing server tick observes each confirmed active night. A gap is recorded only after three expected observation intervals have passed without a record; an ordinary minute tick is not a gap. Each night may contain an optional `observations.log` and a replaceable `runtime.json` checkpoint. They add no lifecycle events that the foundation reader would reject. Checkpoints are throttled and a backwards wall-clock change never creates a negative gap. A recorded gap says **No observations**, not that the computer was asleep or no work happened. A missing or damaged checkpoint leaves earlier coverage `unknown`; no gap is invented to fill it.
 
@@ -46,4 +46,22 @@ Starting a night holds explicit agent notices in its whole workspace through the
 
 The notification service uses the same lasting workspace UUID for holds and stored notices, including notices created before the first night. A workspace rename moves its identity file, so existing and new notices remain under the same hold. Its JSON format is unchanged. If a workspace identity is damaged, a notice or reminder falls back to its current name and logs the damage rather than refusing delivery. `held` or `queued` means saved, never proof that a phone displayed or read it.
 
-Decision records and the Tonight, morning and sky windows follow separately. This server part has no product UI changes.
+## Decisions, results and catch-up
+
+Active night instructions include the saved night ID. Use it on a late report, including after a task moves to another Titan or workspace. `--task` accepts any existing task ID or a key in the selected Titan; it defaults to the worker’s task, or the Titan conversation. Without `--night`, reports use the task’s current workspace’s active night, otherwise its latest saved night.
+
+```sh
+othrys hypnos --night <night-id> --decision 'Kept the existing API' --why 'It covers the requested behavior' --effect 'No configuration change' --alternatives 'Separate service: another process to manage' --event-id api-decision
+othrys hypnos --night <night-id> --result 'Guide updated' --state done --proof 'https://example.invalid/guide' --event-id guide-result
+othrys hypnos --catch-up --night <night-id>
+```
+
+A decision records what was decided, why and its effect for the owner. Include alternatives and their trade-offs when available. A result records what is done or its state, with a link or other proof. `--state` is the agent’s reported state, not a change to the native task outcome. Missing content is saved; the receipt lists gaps instead of discarding the report. Keep summaries concise and public; do not copy private reasoning or transcripts.
+
+The server fills the task, current Titan, time and the saved night instruction version at report time; this is not proof that an agent read that version during its work. Reuse the same `--night` and `--event-id` with identical content for a retry: the original record and provenance are returned. Changed content under that report ID is refused. To correct a report, write a new record with a new ID.
+
+Explicit reports live in the night’s separate `records.log`, serialized with night changes. They add no lifecycle or task event types. An unreadable report file leaves the night running, returns valid records with an unreadable marker and warnings in catch-up, and refuses additional writes without changing the damaged file.
+
+Catch-up reads existing task-times spans and native outcome, link and owner-wait events in the night’s range. It is limited to the night’s workspace Titans and retains the Titan recorded with historical work after a task moves. It shows done, decisions, needs you, still running, and tasks that worked without a result report. An unreported task has no invented summary; its native history and shared task-chat link remain available. Current task status is distinguished from the outcome saved during the night. A saved agent report is a claim, not independent proof that a result succeeded. Automatic work discovery is scoped to the night’s workspace Titans; a task dispatched by another workspace’s Titan enters this catch-up through an explicit report naming the night.
+
+The Tonight, morning and sky windows follow separately. This server part has no product UI changes.

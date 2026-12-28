@@ -1,0 +1,315 @@
+import { ranBetween, stretchesBetween } from '#tasks/times.ts'
+import { loadTitan } from '#store/store.ts'
+import { scanEvents } from '#store/event-log.ts'
+import { indexedTaskOwner } from '#store/task-index.ts'
+import { othrysHome } from '#store/paths.ts'
+import { TITAN_CARD } from '#titan/identity.ts'
+import { taskMention, reference } from '#chat/mentions.ts'
+import { waitingOnOwner } from '#tasks/worker-wait.ts'
+import { cardStatus } from '#tasks/card-status.ts'
+import type { TitanEvent } from '#store/model.ts'
+import type { NightRecord } from './records.ts'
+import { readRecords, recordGaps } from './records.ts'
+import { nightRecipients } from './steering.ts'
+import type { SavedNight } from './model.ts'
+
+interface WorkedTask {
+  taskId: string
+  titanId: string
+  spans: {
+    from: string
+    to: string
+  }[]
+  activity?: Awaited<ReturnType<typeof ranBetween>>['tasks'][number]['spans']
+}
+
+const pointer = ({
+  taskId,
+  titanId,
+}: {
+  taskId: string
+  titanId: string
+}) => taskId === TITAN_CARD ? `${titanId}:${taskId}` : taskId
+
+export async function nightCatchUp({
+  saved,
+  now,
+}: {
+  saved: SavedNight
+  now: string
+}) {
+  const { night } = saved
+  const range = {
+    from: night.startedAt,
+    to: night.endedAt ?? (night.wakeAt < now ? night.wakeAt : now),
+  }
+  const history = readRecords({ night })
+  const warnings = [...history.warnings]
+  const titans = new Set([
+    ...saved.events.flatMap(event => event.recipients),
+    ...nightRecipients({ workspaceId: night.workspaceId }),
+    night.titanId,
+  ])
+  const worked = new Map<string, WorkedTask>()
+  const factsById = new Map<string, TitanEvent>()
+
+  for (const titanId of titans) {
+    try {
+      for (const event of scanEvents({
+        titanId,
+        atOrAfter: range.from,
+        atOrBefore: range.to,
+        types: [
+          'card.outcome',
+          'card.linked',
+          'task.worker-line',
+          'titan.message',
+        ],
+      })) {
+        if (titans.has(event.titanId ?? titanId)) {
+          factsById.set(
+            `${event.titanId ?? titanId}:${event.id}`,
+            event,
+          )
+        }
+      }
+    } catch {
+      warnings.push(`Task history for Titan ${titanId} could not be read`)
+    }
+  }
+
+  const facts = [...factsById.values()].sort((
+    a,
+    b,
+  ) => a.at.localeCompare(b.at))
+
+  if (range.from < range.to) {
+    const period = {
+      from: Date.parse(range.from),
+      to: Date.parse(range.to),
+    }
+    const ran = await ranBetween({
+      period: range,
+      now,
+    })
+    const stretches = await stretchesBetween({ period })
+
+    for (const titanId of ran.unreadable ?? []) {
+      if (titans.has(titanId)) {
+        warnings.push(`Activity for Titan ${titanId} could not be read`)
+      }
+    }
+
+    for (const stretch of stretches) {
+      if (!titans.has(stretch.titan) || stretch.from >= period.to || stretch.to <= period.from) {
+        continue
+      }
+
+      const key = pointer({
+        taskId: stretch.task,
+        titanId: stretch.titan,
+      })
+      const item = worked.get(key) ?? {
+        taskId: stretch.task,
+        titanId: stretch.titan,
+        spans: [],
+      }
+      item.spans.push({
+        from: new Date(Math.max(
+          period.from,
+          stretch.from,
+        )).toISOString(),
+        to: new Date(Math.min(
+          period.to,
+          stretch.to,
+        )).toISOString(),
+      })
+      worked.set(
+        key,
+        item,
+      )
+    }
+
+    for (const item of worked.values()) {
+      const row = ran.tasks.find(task => task.task === item.taskId
+        && (item.taskId !== TITAN_CARD || task.titan === item.titanId))
+
+      if (row) {
+        item.activity = row.spans
+      }
+    }
+  }
+
+  const subjects = new Map(worked)
+
+  for (const record of history.records) {
+    const key = pointer(record)
+    subjects.set(
+      key,
+      subjects.get(key) ?? {
+        taskId: record.taskId,
+        titanId: record.titanId,
+        spans: [],
+      },
+    )
+  }
+
+  for (const event of facts) {
+    const ownerWait = event.type === 'task.worker-line' && waitingOnOwner({
+      card: {},
+      line: {
+        ...event.data,
+        at: event.at,
+      },
+    })
+      || event.type === 'titan.message' && event.data.toOwner
+    const delivery = event.type === 'card.outcome' || event.type === 'card.linked'
+
+    if (!ownerWait && !delivery) {
+      continue
+    }
+
+    const taskId = event.type === 'titan.message' ? event.data.task ?? event.cardId : event.cardId
+    const titanId = event.titanId ?? night.titanId
+    const key = pointer({
+      taskId,
+      titanId,
+    })
+    subjects.set(
+      key,
+      subjects.get(key) ?? {
+        taskId,
+        titanId,
+        spans: [],
+      },
+    )
+  }
+
+  const rows = [...subjects.values()].map(subject => {
+    const {
+      taskId,
+      titanId,
+    } = subject
+    const owner = taskId === TITAN_CARD ? titanId : indexedTaskOwner({
+      home: othrysHome(),
+      task: taskId,
+    })
+    let current: ReturnType<typeof loadTitan> | undefined
+
+    try {
+      current = owner ? loadTitan({ titanId: owner }) : undefined
+    } catch {
+      warnings.push(`Task ${taskId} is unavailable; its recorded history is retained`)
+    }
+
+    const card = current?.state.cards[taskId]
+    const reports = history.records.filter(record => pointer(record) === pointer(subject))
+    const result = reports.findLast(record => record.kind === 'result')
+    const events = facts.filter(event => {
+      const target = event.type === 'titan.message' ? event.data.task ?? event.cardId : event.cardId
+
+      return target === taskId && (taskId !== TITAN_CARD || event.titanId === titanId)
+    })
+    const outcome = events.findLast(event => event.type === 'card.outcome')
+    const title = card?.title ?? taskId
+    const status = card && current ? cardStatus({
+      card,
+      cards: current.state.cards,
+      sessions: current.state.sessions,
+    }) : null
+    const waitingForOwner = card && waitingOnOwner({ card })
+    const ownerQuestion = card?.needsYou ?? card?.workerLog?.latest ?? null
+    const attention = waitingForOwner ? ownerQuestion : null
+    const done = result?.state === 'done' || outcome?.type === 'card.outcome' && outcome.data.after?.state === 'done'
+
+    return {
+      ...subject,
+      title,
+      link: taskId === TITAN_CARD ? reference({
+        kind: 'titan',
+        value: titanId,
+        label: title,
+      }) : taskMention({
+        id: taskId,
+        title,
+      }),
+      summary: result?.summary ?? null,
+      result: result ?? null,
+      reports,
+      status,
+      attention,
+      outcome: outcome?.type === 'card.outcome' ? outcome.data.after : null,
+      links: events.filter(event => event.type === 'card.linked').map(event => event.data.after)
+        .filter(link => link !== null),
+      done,
+      worked: worked.has(pointer(subject)),
+    }
+  })
+
+  const decisions = history.records.filter(record => record.kind === 'decision').map(record => ({
+    ...record,
+    gaps: recordGaps({ record }),
+    link: rows.find(row => pointer(row) === pointer(record))!.link,
+    instructions: instructionAt({
+      saved,
+      record,
+    }),
+  }))
+
+  return {
+    night: night.id,
+    range,
+    recordState: history.recordState,
+    warnings: [...new Set(warnings)],
+    decisions,
+    done: rows.filter(row => row.done),
+    needsYou: rows.filter(row => row.attention),
+    stillRunning: rows.filter(row => row.status?.kind === 'working'),
+    withoutWrapUp: rows.filter(row => row.worked && !row.reports.some(record => record.kind === 'result')),
+    tasks: rows,
+  }
+}
+
+function instructionAt({
+  saved,
+  record,
+}: {
+  saved: SavedNight
+  record: NightRecord
+}) {
+  let version = 0
+  let rules = ''
+  let note = ''
+  let wakeAt = ''
+
+  for (const event of saved.events) {
+    if (event.type === 'started') {
+      version = 1
+      ;({
+        rules,
+        note,
+        wakeAt,
+      } = event.night)
+    } else if (event.type === 'instructions') {
+      version++
+      ;({
+        rules,
+        note,
+      } = event)
+    } else if (event.type === 'wake-changed') {
+      version++
+      wakeAt = event.wakeAt
+    }
+
+    if (version === record.instructionVersion) {
+      return {
+        version,
+        rules,
+        note,
+        wakeAt,
+      }
+    }
+  }
+
+  return null
+}
