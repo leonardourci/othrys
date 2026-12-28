@@ -1022,7 +1022,7 @@ export const TitanCard = memo(function TitanCard({
       )}
       {floating === selected && !drawing && (
         <>
-          <span className={`card-actions-trigger absolute top-1.5 right-1.5 z-2 hidden bg-inherit touch:flex ${floating ? 'max-phone:top-screen-card-actions' : ''}`}>
+          <span className={`card-actions-trigger absolute top-1.5 right-1.5 z-2 hidden bg-card-fill touch:flex ${floating ? 'max-phone:top-screen-card-actions' : ''}`}>
             <IconButton
               label="Card actions"
               icon="more"
