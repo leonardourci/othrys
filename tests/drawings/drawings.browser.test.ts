@@ -856,7 +856,18 @@ test.for([
       ).click()
     }
 
-    await field.press('ControlOrMeta+Enter')
+    if (touch) {
+      await card.getByRole(
+        'button',
+        {
+          name: 'Send to worker',
+          exact: true,
+        },
+      ).click()
+    } else {
+      await field.press('ControlOrMeta+Enter')
+    }
+
     await until({
       what: 'owner-sent choices to reach worker',
       check: () => worker.received.some(text => text.includes(`othrys-choice:${id}/limits/3/`) && text.includes('Legacy choice · Limits of an account · v3')),
