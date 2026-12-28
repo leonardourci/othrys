@@ -1635,3 +1635,182 @@ test(
     })
   },
 )
+
+test(
+  'history loads only for an open entry and optimistic deletion removes its Recent rows',
+  async () => {
+    const titan = await app.titan()
+    const id = await seed({ titan })
+    onTestFinished(() => deleteSchedule({
+      id,
+      actor: 'test',
+      now: Date.parse(AT),
+    }))
+
+    const addRun = ({ index }: { index: number }) => {
+      const runId = randomUUID()
+      recordSchedule({
+        saved: readSchedules().find(row => row.id === id)!,
+        actor: 'test',
+        now: Date.parse(AT) + index,
+        change: {
+          t: 'schedule.run',
+          run: {
+            id: runId,
+            scheduleId: id,
+            dueAt: AT,
+            recordedAt: new Date(Date.parse(AT) + index).toISOString(),
+            late: false,
+            status: 'due',
+            notification: 'queued',
+          },
+        },
+      })
+
+      return runId
+    }
+
+    for (let index = 0; index < 51; index++) {
+      addRun({ index })
+    }
+
+    let historyReads = 0
+    let releaseDelete: (() => void) | undefined
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+      beforeLoad: async ({ page }) => {
+        await page.routeWebSocket(
+          /\/ws(\?|$)/,
+          socket => {
+            const server = socket.connectToServer()
+            socket.onMessage(message => {
+              const sent = JSON.parse(String(message))
+
+              if (sent.name === 'schedule' && sent.args?.includes('--before')) {
+                historyReads++
+              }
+
+              if (sent.name === 'schedule' && sent.args?.includes('--delete')) {
+                releaseDelete = () => server.send(message)
+
+                return
+              }
+
+              server.send(message)
+            })
+            server.onMessage(message => socket.send(message))
+          },
+        )
+      },
+    })
+    await page.getByRole(
+      'button',
+      {
+        name: 'Schedules',
+        exact: true,
+      },
+    ).click()
+    const list = page.getByRole(
+      'dialog',
+      {
+        name: 'Schedules',
+        exact: true,
+      },
+    )
+    await until({
+      what: 'five global Recent rows',
+      check: async () => await list.locator('[data-run-id]').count() === 5,
+    })
+    await nextFrames({
+      page,
+      count: 2,
+    })
+    expect(historyReads).toBe(0)
+    await list.getByRole(
+      'button',
+      {
+        name: 'Review the guide',
+        exact: true,
+      },
+    ).click()
+    const entry = page.getByRole(
+      'dialog',
+      {
+        name: 'Review the guide',
+        exact: true,
+      },
+    )
+    await until({
+      what: 'the selected history loaded without scrolling',
+      check: async () => await entry.locator('[data-run-id]').count() === 51,
+    })
+    expect(historyReads).toBeGreaterThan(0)
+    await entry.getByRole(
+      'button',
+      {
+        name: 'Back to Schedules',
+        exact: true,
+      },
+    ).click()
+    const reads = historyReads
+    const next = addRun({ index: 51 })
+    await until({
+      what: 'a new Recent run while the entry is closed',
+      check: async () => await list.locator(`[data-run-id="${next}"]`).count() === 1,
+    })
+    await nextFrames({
+      page,
+      count: 2,
+    })
+    expect(historyReads).toBe(reads)
+
+    try {
+      await list.getByRole(
+        'button',
+        {
+          name: 'Actions for Review the guide',
+          exact: true,
+        },
+      ).click()
+      await page.getByRole(
+        'menuitem',
+        {
+          name: 'Delete',
+          exact: true,
+        },
+      ).click()
+      await page.getByRole(
+        'dialog',
+        {
+          name: 'Delete Review the guide?',
+          exact: true,
+        },
+      ).getByRole(
+        'button',
+        {
+          name: 'Delete',
+          exact: true,
+        },
+      )
+        .click()
+      await until({
+        what: 'optimistic removal of list and Recent rows',
+        check: async () => await list.locator('[data-run-id]').count() === 0 && await list.locator('[data-schedule-id]').count() === 0,
+      })
+      await until({
+        what: 'the delete command held without blocking heartbeats',
+        check: () => !!releaseDelete,
+      })
+      expect(readSchedules().some(row => row.id === id)).toBe(true)
+    } finally {
+      releaseDelete?.()
+    }
+
+    await until({
+      what: 'the deletion saved',
+      check: () => !readSchedules().some(row => row.id === id),
+    })
+  },
+)

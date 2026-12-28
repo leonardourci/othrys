@@ -5,7 +5,7 @@ import { readLog, type LogPosition } from '#store/log.ts'
 import { othrysHome, replaceFile } from '#store/storage.ts'
 import { TitanError } from '#store/errors.ts'
 import { log } from '#diagnostics/diagnostics.ts'
-import { reduceSchedule, scheduleChange, scheduleSchema, scheduleRunSchema, type ScheduleChange, type ScheduleState } from './model.ts'
+import { reduceSchedule, summarizeScheduleRun, scheduleChange, scheduleSchema, scheduleRunSchema, type ScheduleChange, type ScheduleState } from './model.ts'
 
 const SCHEDULE_FOLDER = /^\d{4}-\d{2}-\d{2}-\d{4}--([0-9a-f-]{36})$/
 export const RECENT_RUNS = 50
@@ -342,7 +342,7 @@ export function scheduleRunPage({
   )
 
   return {
-    runs: page,
+    runs: page.map(run => summarizeScheduleRun({ run })),
     before: ordered.length > start + limit ? page.at(-1)?.id : undefined,
   }
 }

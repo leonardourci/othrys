@@ -129,6 +129,14 @@ export const scheduleChange = z.discriminatedUnion(
 export type Schedule = z.infer<typeof scheduleSchema>
 export type ScheduleRun = z.infer<typeof scheduleRunSchema>
 export type ScheduleChange = z.infer<typeof scheduleChange>
+export type ScheduleRunSummary = Omit<ScheduleRun, 'request'>
+
+export function summarizeScheduleRun({ run }: { run: ScheduleRun }): ScheduleRunSummary {
+  const summary = { ...run }
+  delete summary.request
+
+  return summary
+}
 
 export interface ScheduleState {
   schedule?: Schedule

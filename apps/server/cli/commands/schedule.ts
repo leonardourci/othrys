@@ -9,7 +9,7 @@ import { SCHEDULE_NAME } from '#schedules/names.ts'
 
 export const scheduleCommand = defineCommand({
   name: SCHEDULE_NAME,
-  summary: 'Lists schedules, saves their full definition, switches them on or off, deletes them and pages through run history. Intervals use whole hours from 1.',
+  summary: 'Lists schedule summaries and the five newest runs, saves definitions, switches them on or off and deletes them. --id loads 50 runs; --before pages older history. Run summaries omit saved requests. Intervals use whole hours from 1.',
   example: 'othrys schedule --id <uuid> --enabled off',
   flags: {
     preview: {
@@ -191,6 +191,18 @@ export const scheduleCommand = defineCommand({
         saved,
         before: input.before,
       })
+    }
+
+    const wrote = input.save !== undefined || input.enabled !== undefined || input['move-to'] !== undefined
+
+    if (!wrote && !saved.issue) {
+      return {
+        ...scheduleView({
+          saved,
+          now,
+        }),
+        ...scheduleRunPage({ saved }),
+      }
     }
 
     return {

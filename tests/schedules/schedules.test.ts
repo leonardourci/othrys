@@ -13,6 +13,7 @@ import { TitanError } from '#store/errors.ts'
 import { loadTitan } from '#store/store.ts'
 import { readNotifications } from '#notifications/files.ts'
 import { workerLine } from '../setup/worker-log.ts'
+import type { SchedulePage } from '#schedules/schedules.service.ts'
 import { useFakeClock } from '../setup/clock.ts'
 
 const SCHEDULE = '11111111-1111-4111-8111-111111111111'
@@ -1938,5 +1939,186 @@ test(
       ],
     })).toMatchObject({ code: 'VALIDATION_ERROR' })
     expect(readSchedules().some(saved => saved.schedule?.titanId === titan.id)).toBe(false)
+  },
+)
+
+test(
+  'twenty schedules with fifty long-request runs keep page summaries below 128 KB and load history on demand',
+  async () => {
+    const titan = await app.titan()
+    const instructions = 'Review the guide and report findings. '.repeat(128)
+    const allRuns = []
+
+    for (let index = 0; index < 20; index++) {
+      const id = randomUUID()
+      await save({
+        titan,
+        id,
+        title: `Schedule ${index}`,
+        enabled: false,
+        when: {
+          kind: 'interval',
+          firstAt: CLOCK_AT,
+          hours: 1,
+        },
+        action: {
+          kind: 'worker',
+          instructions,
+        },
+      })
+      const item = saved({ id })
+      const runs = Array.from(
+        { length: 50 },
+        (
+          _,
+          runIndex,
+        ) => ({
+          id: randomUUID(),
+          scheduleId: id,
+          dueAt: new Date(now + (index * 50 + runIndex) * HOUR).toISOString(),
+          recordedAt: new Date(now + index * 50 + runIndex).toISOString(),
+          late: false,
+          status: 'skipped' as const,
+          detail: 'Previous run is still working',
+          request: item.schedule,
+        }),
+      )
+      allRuns.push(...runs)
+      appendLog({
+        path: join(
+          item.folder,
+          'schedule.log',
+        ),
+        after: item.position,
+        entries: runs.map(run => ({
+          t: 'schedule.run',
+          run,
+          by: 'daemon',
+          at: CLOCK_AT,
+          id: randomUUID(),
+        })),
+      })
+    }
+
+    let snapshot: SchedulePage | undefined
+    const page = await openPage({
+      port: app.port(),
+      titanId: titan.id,
+      home: true,
+      receive: ({ message }) => {
+        if (message.type === 'home.snapshot') {
+          snapshot = message.home.scopes[titan.id]?.schedules
+        }
+      },
+    })
+    onTestFinished(page.close)
+    await until({
+      what: 'schedule summaries in the initial page state',
+      check: () => snapshot,
+    })
+    const state = snapshot!
+    expect(Buffer.byteLength(JSON.stringify(state))).toBeLessThan(128_000)
+    expect(state.schedules).toHaveLength(20)
+    expect(state.schedules.every(entry => entry.runs.length === 1)).toBe(true)
+    expect(state.schedules.every(entry => entry.schedule?.action.kind === 'worker'
+      && entry.schedule.action.instructions === instructions)).toBe(true)
+    expect(state.recent.map(run => run.id)).toEqual(allRuns.slice(-5).reverse()
+      .map(run => run.id))
+    const summaries = [
+      ...state.recent,
+      ...state.schedules.flatMap(entry => entry.runs),
+    ]
+    expect(summaries.every(run => !Object.hasOwn(
+      run,
+      'request',
+    ))).toBe(true)
+    const first = state.schedules[0]!
+    expect(first.before).toBe(first.runs[0]!.id)
+    const older = await page.send({
+      name: 'schedule',
+      args: [
+        '--id',
+        first.id,
+        '--before',
+        first.before!,
+      ],
+    })
+    expect(older.type).toBe('receipt')
+
+    if (older.type !== 'receipt') {
+      throw new Error('The history request was refused')
+    }
+
+    const history = older.runs as typeof summaries
+    expect(history).toHaveLength(49)
+    expect(history.every(run => !Object.hasOwn(
+      run,
+      'request',
+    ))).toBe(true)
+    expect(history[0]!.id).toBe(allRuns.filter(run => run.scheduleId === first.id).at(-2)!.id)
+    expect(saved({ id: first.id }).runs[0]!.request?.action).toEqual({
+      kind: 'worker',
+      instructions,
+    })
+  },
+)
+
+test(
+  'Recent picks the five latest recordedAt among all cached runs when the clock moved back',
+  async () => {
+    const titan = await app.titan()
+    const id = randomUUID()
+    await save({
+      titan,
+      id,
+      enabled: false,
+      when: {
+        kind: 'interval',
+        firstAt: CLOCK_AT,
+        hours: 1,
+      },
+    })
+    const item = saved({ id })
+    const offsets = [
+      10,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+    ]
+    const runs = offsets.map(offset => ({
+      id: randomUUID(),
+      scheduleId: id,
+      dueAt: CLOCK_AT,
+      recordedAt: new Date(now + offset * 1000).toISOString(),
+      late: false,
+      status: 'due' as const,
+      notification: 'queued' as const,
+    }))
+    appendLog({
+      path: join(
+        item.folder,
+        'schedule.log',
+      ),
+      after: item.position,
+      entries: runs.map(run => ({
+        t: 'schedule.run',
+        run,
+        by: 'daemon',
+        at: CLOCK_AT,
+        id: randomUUID(),
+      })),
+    })
+    const receipt = await titan.owner({ args: ['schedule'] })
+    expect(receipt.recent.map((run: { id: string }) => run.id)).toEqual([
+      runs[0]!,
+      runs[6]!,
+      runs[5]!,
+      runs[4]!,
+      runs[3]!,
+    ].map(run => run.id))
+    expect(receipt.schedules[0].runs.map((run: { id: string }) => run.id)).toEqual([runs[6]!.id])
   },
 )

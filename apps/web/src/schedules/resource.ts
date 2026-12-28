@@ -33,6 +33,7 @@ function createSchedules({ titanId }: { titanId: string }) {
         return {
           schedules: receipt.schedules as SchedulePage['schedules'],
           timezone: receipt.timezone as string,
+          recent: receipt.recent as SchedulePage['recent'],
         }
       }
     },
@@ -50,6 +51,7 @@ function createSchedules({ titanId }: { titanId: string }) {
         return {
           ...state,
           schedules: state.schedules.filter(row => row.id !== patch.id),
+          recent: state.recent.filter(run => run.scheduleId !== patch.id),
         }
       }
 

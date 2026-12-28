@@ -22,8 +22,6 @@ import { calendarDay } from '#web-shared/time.ts'
 import { TaskReference } from '#web-tasks/task-reference.tsx'
 import { repeatText } from './format.ts'
 
-const RECENT = 5
-
 function refusalShown() {}
 
 function ScheduleMenu({
@@ -350,18 +348,11 @@ export function Schedules({
     })),
     query: search.query,
   })
-  const recent = rows.flatMap(entry => entry.runs.map(run => ({
+  const recent = page ? page.recent.map(run => ({
     run,
-    title: entry.schedule?.title,
-    timezone: entry.timezone,
-  }))).sort((
-    left,
-    right,
-  ) => right.run.recordedAt.localeCompare(left.run.recordedAt))
-    .slice(
-      0,
-      RECENT,
-    )
+    title: rows.find(row => row.id === run.scheduleId)?.schedule?.title,
+    timezone: page.timezone,
+  })) : []
   const draftSelected = selected === draftId
   let editorId: string | undefined
 

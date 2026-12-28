@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ScheduleRun } from '#schedules/model.ts'
+import type { ScheduleRunSummary } from '#schedules/model.ts'
 import { PREVIOUS_RUN_NEEDS_OWNER } from '#schedules/names.ts'
 import type { ScheduleView } from '#schedules/schedules.service.ts'
 import type { Command } from '#web-connection/connection.ts'
@@ -8,7 +8,7 @@ import { Button } from '#web-shared/ui/controls.tsx'
 import { ErrorBanner } from '#web-shared/ui/status-message.tsx'
 import { scheduleMoment } from './format.ts'
 
-export function runLabel({ run }: { run: ScheduleRun }) {
+export function runLabel({ run }: { run: ScheduleRunSummary }) {
   if (run.status === 'failed' || run.status === 'skipped') {
     const outcome = run.status === 'failed' ? 'Failed' : 'Skipped'
 
@@ -30,7 +30,7 @@ export function runLabel({ run }: { run: ScheduleRun }) {
   return run.late ? 'Started late' : 'Started'
 }
 
-export function runTone({ run }: { run?: ScheduleRun }) {
+export function runTone({ run }: { run?: ScheduleRunSummary }) {
   if (run?.status === 'failed') {
     return 'text-red'
   }
@@ -48,7 +48,7 @@ export function RunRow({
   timezone,
   openTask,
 }: {
-  run: ScheduleRun
+  run: ScheduleRunSummary
   title?: string
   timezone: string
   openTask({ id }: { id: string }): void
@@ -123,6 +123,7 @@ export function RunHistory({
       head: entry.runs,
       runs,
       before,
+      paged: history.paged && overlaps,
     })
   }
 
@@ -138,8 +139,8 @@ export function RunHistory({
         return
       }
 
-      const observer = new IntersectionObserver(async ([entryVisible]) => {
-        if (!entryVisible?.isIntersecting || loading.current) {
+      const load = async () => {
+        if (loading.current) {
           return
         }
 
@@ -162,7 +163,7 @@ export function RunHistory({
                 0,
                 boundary,
               ),
-              ...receipt.runs as ScheduleRun[],
+              ...receipt.runs as ScheduleRunSummary[],
               ...prior.runs.slice(boundary),
             ]
             const known = new Set<string>()
@@ -185,7 +186,7 @@ export function RunHistory({
               ...prior,
               runs,
               before: cursor,
-              paged: true,
+              paged: prior.before === before || prior.paged,
             }
           })
         } catch (failure) {
@@ -193,8 +194,18 @@ export function RunHistory({
         } finally {
           loading.current = false
         }
+      }
+
+      const observer = new IntersectionObserver(([entryVisible]) => {
+        if (entryVisible?.isIntersecting) {
+          void load()
+        }
       })
       observer.observe(sentinel)
+
+      if (!history.paged) {
+        void load()
+      }
 
       return () => observer.disconnect()
     },
@@ -203,6 +214,7 @@ export function RunHistory({
       command,
       entry.id,
       history.runs,
+      history.paged,
       error,
     ],
   )
