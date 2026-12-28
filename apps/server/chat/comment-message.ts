@@ -1,3 +1,5 @@
+import { noteId, noteMetadata, type NoteSource } from './note-reference.ts'
+
 export const COMMENTS_HEADING = '## Comments on your reply from '
 export const COMMENT_HEADING = '### Comment '
 const DRAWING_HEADING = '## Comments on your drawing '
@@ -9,12 +11,15 @@ const COMMENT_LINE = new RegExp(`^${COMMENT_HEADING}\\d+$`)
 const ESCAPED_LINE = /^(\s*)\\([>#])/
 
 export interface SentPlace {
+  name?: string
   title: string
   version: number
   selector?: string
 }
 
-interface SentComment {
+export interface SentComment {
+  id?: string
+  source?: NoteSource
   text: string
   quote: string
   words: string
@@ -75,14 +80,19 @@ const wordsOf = ({ lines }: { lines: string[] }) => oneLine({
 function sentSections({ text }: { text: string }): {
   lines: string[]
   drawing?: SentPlace
+  id?: string
+  source?: NoteSource
 }[] {
   const comments: {
     lines: string[]
     drawing?: SentPlace
+    id?: string
+    source?: NoteSource
   }[] = []
-  let comment: string[] | undefined
+  let comment: typeof comments[number] | undefined
   let drawing: SentPlace | undefined
   let places = new Map<string, string>()
+  let readyLink = false
 
   for (const line of text.split('\n')) {
     const [
@@ -98,16 +108,40 @@ function sentSections({ text }: { text: string }): {
         version: Number(version),
       }
     } else if (COMMENT_LINE.test(line)) {
-      comment = []
-      comments.push({
-        lines: comment,
+      comment = {
+        lines: [],
         drawing: drawing && {
           ...drawing,
           selector: places.get(line.slice(COMMENT_HEADING.length)),
         },
-      })
+      }
+      comments.push(comment)
+      readyLink = false
     } else if (comment) {
-      comment.push(line)
+      const metadata = comment.lines.length === 0 ? noteMetadata({ line }) : undefined
+
+      if (metadata) {
+        comment.id = metadata.id
+        comment.source = metadata.source
+
+        if (comment.drawing && metadata.name !== undefined) {
+          comment.drawing.name = metadata.name
+        }
+
+        readyLink = true
+        continue
+      }
+
+      if (readyLink) {
+        readyLink = false
+        const ready = /^\[[^\n]+\]\((othrys-note:[^)]*)\)$/.exec(line)
+
+        if (ready && noteId({ href: ready[1]! }) === comment.id) {
+          continue
+        }
+      }
+
+      comment.lines.push(line)
     } else {
       const [
         , number,
@@ -146,8 +180,12 @@ export function sentComments({ text }: { text: string }): {
   }).map(({
     lines,
     drawing,
+    id,
+    source,
   }) => ({
     drawing,
+    id,
+    source,
     text: lines.join('\n').trim(),
     quote: quoteWithoutParagraph({ lines }),
     words: wordsOf({ lines }),
