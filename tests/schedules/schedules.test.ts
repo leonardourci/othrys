@@ -1126,6 +1126,7 @@ test(
   'pending worker runs use the task pause and make no start attempts until Resume',
   async () => {
     const titan = await app.titan()
+    const runId = randomUUID()
     await titan.owner({
       args: [
         'task',
@@ -1133,6 +1134,8 @@ test(
         '--no-start',
         '--key',
         'clock-paused',
+        '--event-id',
+        `schedule:${runId}:create`,
         '--title',
         'Paused scheduled work',
         '--folder',
@@ -1174,7 +1177,7 @@ test(
           change: {
             t: 'schedule.run',
             run: {
-              id: randomUUID(),
+              id: runId,
               scheduleId: id,
               dueAt: CLOCK_AT,
               recordedAt: CLOCK_AT,
@@ -1206,6 +1209,7 @@ test(
         for (let i = 0; i < 5; i++) {
           pendingClock.check()
           await pendingClock.running()
+          expect(attempts).toBe(0)
           expect(pendingClock.deadline()).toBeUndefined()
         }
 
