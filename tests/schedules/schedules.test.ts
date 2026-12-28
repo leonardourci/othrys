@@ -11,6 +11,7 @@ import { deleteSchedule } from '#schedules/files.ts'
 import { loadTitan } from '#store/store.ts'
 import { readNotifications } from '#notifications/files.ts'
 import { workerLine } from '../setup/worker-log.ts'
+import { useFakeClock } from '../setup/clock.ts'
 
 const SCHEDULE = '11111111-1111-4111-8111-111111111111'
 const RUN = '22222222-2222-4222-8222-222222222222'
@@ -944,6 +945,10 @@ test(
 test(
   'saving a deleted schedule again revives its one folder and keeps its history',
   async () => {
+    const date = useFakeClock({
+      now: CLOCK_AT,
+      dateOnly: true,
+    })
     const titan = await app.titan()
     const other = await app.titan()
     const id = randomUUID()
@@ -1009,6 +1014,7 @@ test(
         }),
       ],
     })).toMatchObject({ code: 'NOT_FOUND' })
+    date.set({ at: '2027-01-02T00:00:00.000Z' })
     await save({
       titan,
       id,
