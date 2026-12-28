@@ -2043,6 +2043,17 @@ test.each([
       connection: number
       release(): void
     }[] = []
+
+    const releaseThreads = () => {
+      holdThreads = false
+
+      for (const held of heldThreads.splice(0)) {
+        if (held.connection === connection) {
+          held.release()
+        }
+      }
+    }
+
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
@@ -2120,8 +2131,31 @@ test.each([
       },
     )
       .fill(text)
+    acceptedRetry = false
+    holdThreads = true
     await page.keyboard.press('Enter')
     const row = conversation.locator('.message-row').filter({ hasText: text })
+    await until({
+      what: 'the initial refusal receipt to arrive before its thread entry',
+      check: () => acceptedRetry,
+    })
+    await row.getByRole('status').filter({ hasText: 'Checking…' })
+      .waitFor()
+    expect(await row.getByRole(
+      'button',
+      {
+        name: 'Remove message',
+        exact: true,
+      },
+    ).count()).toBe(0)
+    expect(await row.getByRole(
+      'button',
+      {
+        name: 'Retry',
+        exact: true,
+      },
+    ).count()).toBe(0)
+    releaseThreads()
     await row.getByRole(
       'button',
       {
@@ -2166,6 +2200,7 @@ test.each([
       refuse: true,
       refusalReason: 'the app-server refused the retry',
     })
+    acceptedRetry = false
     holdThreads = true
     await row.getByRole(
       'button',
@@ -2199,13 +2234,7 @@ test.each([
         exact: true,
       },
     ).count()).toBe(0)
-    holdThreads = false
-
-    for (const held of heldThreads.splice(0)) {
-      if (held.connection === connection) {
-        held.release()
-      }
-    }
+    releaseThreads()
 
     await row.getByRole('alert').filter({ hasText: 'refused the retry' })
       .waitFor()
@@ -2272,13 +2301,7 @@ test.each([
     ).count()).toBe(0)
     bubble = await row.locator('[data-entry-id]').elementHandle()
     expect.assert(bubble)
-    holdThreads = false
-
-    for (const held of heldThreads.splice(0)) {
-      if (held.connection === connection) {
-        held.release()
-      }
-    }
+    releaseThreads()
 
     const expectedAttempts = 3
     await until({
