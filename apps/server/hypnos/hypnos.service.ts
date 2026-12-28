@@ -338,10 +338,18 @@ export async function createHypnos({
         })
       },
     }),
-    catchUp: async selection => {
+    catchUp: async ({
+      titanId,
+      task,
+      nightId,
+    }) => {
       const snapshot = await serialize({
         run: () => {
-          const { saved } = selectNight(selection)
+          const { saved } = selectNight({
+            titanId,
+            task,
+            nightId,
+          })
 
           return structuredClone(saved)
         },
