@@ -1,4 +1,7 @@
-// Runs for: apps/server/hypnos, apps/server/tasks, apps/server/memory, apps/server/poleis, apps/server/workers, apps/server/titan, apps/server/app, apps/server/cli
+// Runs for: apps/server/hypnos, apps/server/tasks, apps/server/memory, apps/server/poleis, apps/server/workers, apps/server/titan, apps/server/app, apps/server/cli, apps/server/chat, apps/web/src/chat, apps/web/src/tasks
+import { readThread } from '#chat/transcripts-read.ts'
+import { chatDir, chatLogPath } from '#chat/log.ts'
+import { TITAN_CARD } from '#titan/identity.ts'
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
@@ -3890,6 +3893,21 @@ test(
         args: ['--end'],
       })
     })
+    await titan.ownerRefused({
+      args: [
+        'hypnos',
+        '--catch-up',
+        '--night',
+        started.night.id,
+        '--opened',
+      ],
+    })
+    expect(existsSync(join(
+      othrysHome(),
+      'hypnos',
+      started.night.folder,
+      'catch-up.json',
+    ))).toBe(false)
     clock.set({ at: '2030-12-27T23:00:00.000Z' })
     await hypnos({
       titan,
@@ -4012,6 +4030,25 @@ test(
     })
     expect(old.details.id).toBe(started.night.id)
     expect((await hypnos({ titan })).unopenedNight).toBe(later.night.id)
+    const noId = await hypnos({
+      titan,
+      args: [
+        '--catch-up',
+        '--night',
+        later.night.id,
+        '--opened',
+      ],
+    })
+    expect(noId.openedAt).toBeTruthy()
+    expect((await hypnos({ titan })).unopenedNight).toBeNull()
+    expect((await hypnos({
+      titan,
+      args: [
+        '--catch-up',
+        '--night',
+        later.night.id,
+      ],
+    })).openedAt).toBe(noId.openedAt)
   },
 )
 
@@ -4064,5 +4101,143 @@ test(
     const woke = await hypnos({ titan })
     expect(woke.night).toBeNull()
     expect(woke.revision).toBeGreaterThan(gap.revision)
+  },
+)
+
+test(
+  'historical night milestones occur once on their conversation pages beyond the capture tail',
+  async () => {
+    const titan = await workspace({ name: 'night-milestone-history' })
+    await titan.owner({ args: ['pause'] })
+    const firstNight = randomUUID()
+    const otherNight = randomUUID()
+    const milestones = [
+      {
+        id: `hypnos-night:${firstNight}:start:${titan.id}`,
+        at: '2030-12-27T20:59:00.000Z',
+        text: 'Good night',
+      },
+      {
+        id: `hypnos-night:${firstNight}:end:${titan.id}`,
+        at: '2030-12-27T23:00:00.000Z',
+        text: 'Good morning',
+      },
+      {
+        id: `hypnos-night:${otherNight}:end:${titan.id}`,
+        at: '2030-12-27T23:15:00.000Z',
+        text: 'Good morning',
+      },
+    ].map(message => ({
+      ...message,
+      kind: 'divider' as const,
+      action: 'worker' as const,
+      actor: 'othrys',
+      titan: titan.id,
+    }))
+    milestones.push({
+      id: `hypnos-night:${randomUUID()}:end:${titan.id}`,
+      at: '2030-12-27T23:30:00.000Z',
+      text: 'Good morning',
+      kind: 'divider',
+      action: 'worker',
+      actor: 'othrys',
+      titan: titan.id,
+    })
+    const dir = chatDir({ titanId: titan.id })
+    mkdirSync(
+      dir,
+      { recursive: true },
+    )
+    const path = chatLogPath({ dir })
+    const count = 600
+    const words = 'Synthetic saved conversation. '.repeat(400)
+    const history = Array.from(
+      { length: count },
+      (
+        _,
+        index,
+      ) => ({
+        n: index + 1,
+        id: `history-${index}`,
+        kind: 'owner',
+        at: new Date(Date.parse('2030-12-27T21:00:00Z') + index * 30_000).toISOString(),
+        text: words,
+      }),
+    )
+    const backdated = {
+      ...milestones[2],
+      kind: 'milestone',
+      n: count + 1,
+    }
+    const boundary = {
+      ...milestones[3],
+      kind: 'milestone',
+      n: 0,
+    }
+    history.splice(
+      550,
+      0,
+      boundary as typeof history[number],
+    )
+    const text = [
+      ...history,
+      backdated,
+    ].map((
+      line,
+      index,
+    ) => JSON.stringify({
+      ...line,
+      n: index + 1,
+    })).join('\n') + '\n'
+    expect(Buffer.byteLength(text)).toBeGreaterThan(4 * 1024 * 1024)
+    writeFileSync(
+      path,
+      text,
+    )
+    const native = loadTitan({ titanId: titan.id }).state
+    const state = {
+      ...native,
+      titanMessages: [
+        ...(native.titanMessages ?? []),
+        ...milestones,
+      ],
+    }
+    const ids: string[] = []
+    const expectedMarkers = new Set(milestones.map(marker => marker.id))
+    let before: string | undefined
+
+    for (let pageIndex = 0; pageIndex < 20; pageIndex++) {
+      const page = readThread({
+        titanId: titan.id,
+        state,
+        card: state.cards[TITAN_CARD]!,
+        before,
+      })
+
+      if (pageIndex === 0) {
+        expect(page.entries.some(entry => expectedMarkers.has(entry.id))).toBe(false)
+      }
+
+      const times = page.entries.map(entry => entry.at ?? '')
+      expect(times).toEqual([...times].sort())
+      ids.push(...page.entries.map(entry => entry.id))
+      before = page.older
+
+      if (!before) {
+        break
+      }
+    }
+
+    expect(before).toBeUndefined()
+
+    for (const marker of milestones) {
+      expect(ids.filter(id => id === marker.id)).toHaveLength(1)
+    }
+
+    expect(new Set(ids.filter(id => id.startsWith('history-'))).size).toBe(count)
+    expect(readFileSync(
+      path,
+      'utf8',
+    )).toBe(text)
   },
 )
