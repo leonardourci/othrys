@@ -1,3 +1,4 @@
+import { TITAN_CARD } from '#titan/identity.ts'
 import { EventEmitter } from 'node:events'
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
@@ -5,11 +6,12 @@ import { polisFor } from '#poleis/poleis.service.ts'
 import { TitanError } from '#store/errors.ts'
 import { indexedTaskOwner } from '#store/task-index.ts'
 import { othrysHome } from '#store/storage.ts'
-import { titanExists } from '#store/store.ts'
+import { loadTitan, titanExists } from '#store/store.ts'
 import { changeNotifications, readNotifications } from './files.ts'
-import { deviceSchema, noticeInput, NOTICE_TTL_MS, NOTICE_RETENTION_MS, type NotifyInput, type Notification, type NotificationDevice } from './model.ts'
+import { deviceSchema, noticeInput, NOTICE_TTL_MS, NOTICE_RETENTION_MS, type NotifyInput, type Notification, type NotificationDevice, type NotificationPage } from './model.ts'
 
 const changes = new EventEmitter()
+const PAGE_CHANGED = Symbol('notification-page')
 const MAX_NOTICE_BYTES = 2500
 const PUSH_HOSTS = new Set([
   'fcm.googleapis.com',
@@ -77,7 +79,7 @@ export function saveNotificationDevice({
   const endpoint = new URL(device.subscription.endpoint)
   const origin = new URL(device.origin)
 
-  if (endpoint.protocol !== 'https:' || !PUSH_HOSTS.has(endpoint.hostname) || endpoint.port || endpoint.username || endpoint.password) {
+  if (endpoint.protocol !== 'https:' || !(PUSH_HOSTS.has(endpoint.hostname) || endpoint.hostname === 'notify.windows.com' || endpoint.hostname.endsWith('.notify.windows.com')) || endpoint.port || endpoint.username || endpoint.password) {
     return invalid({ message: 'This push subscription does not use a supported browser push service' })
   }
 
@@ -90,6 +92,8 @@ export function saveNotificationDevice({
       state.devices[device.id] = device
     },
   })
+
+  notificationPageChanged()
 
   return { id: device.id }
 }
@@ -114,6 +118,7 @@ export function removeNotificationDevice({
       }
     },
   })
+  notificationPageChanged()
   wake({ titanId })
 }
 
@@ -144,14 +149,31 @@ export async function notify({ ...input }: NotifyInput): Promise<{
     return invalid({ message: 'The notification task does not belong to this Titan' })
   }
 
+  return saveNotice({ request })
+}
+
+function saveNotice({
+  request,
+  deviceId,
+}: {
+  request: NotifyInput
+  deviceId?: string
+}): {
+  id: string
+  status: 'queued' | 'held'
+} {
   const now = new Date()
   const polis = polisFor({ titanId: request.titanId }).polis
   const receipt = changeNotifications({
     change: ({ state }) => {
+      if (deviceId && !state.devices[deviceId]) {
+        return invalid({ message: 'Enable notifications on this device before sending a test' })
+      }
+
       const existing = state.notices[request.id]
 
       if (existing) {
-        const previous = noticeInput.parse({
+        const previous = {
           titanId: existing.titanId,
           id: existing.id,
           title: existing.title,
@@ -159,9 +181,13 @@ export async function notify({ ...input }: NotifyInput): Promise<{
           source: existing.source,
           target: existing.target,
           dueAt: existing.dueAt,
-        })
+        }
 
-        if (!isDeepStrictEqual(
+        const recipients = Object.keys(existing.deliveries)
+        const selectedDevice = recipients.length === 1 && recipients[0] === deviceId
+        const sameDevice = deviceId === undefined || selectedDevice
+
+        if (!sameDevice || !isDeepStrictEqual(
           {
             ...request,
             dueAt: request.dueAt,
@@ -201,6 +227,10 @@ export async function notify({ ...input }: NotifyInput): Promise<{
       }
 
       for (const device of Object.values(state.devices)) {
+        if (deviceId && device.id !== deviceId) {
+          continue
+        }
+
         notice.deliveries[device.id] = {
           status: 'queued',
           attempts: 0,
@@ -286,6 +316,8 @@ export function readNotification({
 }): {
   id: string
   target: Notification['target']
+  titanId: string
+  missing: boolean
 } {
   const result = changeNotifications({
     change: ({ state }) => {
@@ -300,13 +332,103 @@ export function readNotification({
 
       notice.readAt ??= new Date().toISOString()
 
+      let owner = titanId
+      let missing = false
+
+      if (notice.target.kind === 'task' && notice.target.id !== TITAN_CARD) {
+        const current = indexedTaskOwner({
+          home: othrysHome(),
+          task: notice.target.id,
+        })
+
+        if (!current || !loadTitan({ titanId: current }).state.cards[notice.target.id]) {
+          missing = true
+        } else {
+          owner = current
+        }
+      }
+
       return {
         id,
         target: notice.target,
+        titanId: owner,
+        missing,
       }
     },
   })
+  notificationPageChanged()
   wake({ titanId })
 
   return result
+}
+
+export function notificationDeviceEnabled({
+  id,
+  origin,
+}: {
+  id: string
+  origin: string
+}): boolean {
+  return readNotifications()?.devices[id]?.origin === origin
+}
+
+export function testNotification({
+  titanId,
+  id,
+  deviceId,
+}: {
+  titanId: string
+  id: string
+  deviceId: string
+}) {
+  if (!z.uuid().safeParse(id).success || !titanExists({ titanId })) {
+    return invalid({ message: 'The test notification needs a valid ID and Titan' })
+  }
+
+  return saveNotice({
+    deviceId,
+    request: {
+      titanId,
+      id,
+      title: 'Othrys test notification',
+      body: 'Notifications work on this device.',
+      source: 'reminder',
+      target: {
+        kind: 'task',
+        id: TITAN_CARD,
+      },
+    },
+  })
+}
+
+export function notificationPage(): NotificationPage | undefined {
+  try {
+    const state = readNotifications()
+
+    return {
+      devices: Object.keys(state?.devices ?? {}),
+      read: Object.values(state?.notices ?? {}).filter(notice => notice.readAt)
+        .map(notice => notice.id),
+    }
+  } catch {
+    return undefined
+  }
+}
+
+export function onNotificationPageChange({ changed }: { changed(): void }): () => void {
+  changes.on(
+    PAGE_CHANGED,
+    changed,
+  )
+
+  return () => {
+    changes.off(
+      PAGE_CHANGED,
+      changed,
+    )
+  }
+}
+
+export function notificationPageChanged(): void {
+  changes.emit(PAGE_CHANGED)
 }
