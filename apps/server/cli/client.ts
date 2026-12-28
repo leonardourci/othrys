@@ -256,7 +256,6 @@ export async function forward({ argv }: { argv: string[] }): Promise<void> {
       } catch (error) {
         const code = (error as NodeJS.ErrnoException).code
         const neverConnected = code === 'ECONNREFUSED'
-          || (server.httpSocket !== undefined && code === 'ENOENT')
 
         if (!neverConnected) {
           failure({
