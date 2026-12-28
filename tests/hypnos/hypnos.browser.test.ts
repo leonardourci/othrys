@@ -1,7 +1,7 @@
 // Runs for: apps/server/hypnos, apps/server/memory, apps/server/machines, apps/server/connection, apps/server/app, apps/web/src/hypnos, apps/web/src/app, apps/web/src/connection, apps/web/src/machines
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
+import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { nightWorkspace } from '#hypnos/workspace.ts'
 import { fakeInhibitor } from '../setup/fake-inhibitor.ts'
 import { useFakeClock } from '../setup/clock.ts'
@@ -70,11 +70,15 @@ async function workspace({ name }: { name: string }) {
 }
 
 function computerClock() {
-  vi.stubEnv(
-    'TZ',
-    'UTC',
-  )
-  onTestFinished(() => vi.unstubAllEnvs())
+  const previousZone = process.env.TZ
+  process.env.TZ = 'UTC'
+  onTestFinished(() => {
+    if (previousZone === undefined) {
+      delete process.env.TZ
+    } else {
+      process.env.TZ = previousZone
+    }
+  })
 
   return useFakeClock({
     now: NOW,
