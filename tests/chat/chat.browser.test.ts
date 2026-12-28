@@ -1937,6 +1937,11 @@ test.each([
         .waitFor()
     }
 
+    await expect.poll(() => page.getByText(
+      reason,
+      { exact: false },
+    ).count()).toBe(retained)
+
     expect(await chat.locator('.message-row').filter({ hasText: prefix })
       .count()).toBe(retained)
 
@@ -3277,6 +3282,11 @@ test.each([
   {
     target: 'Titan',
     priorRefusal: false,
+    refuseRestored: true,
+  },
+  {
+    target: 'Titan',
+    priorRefusal: false,
   },
   {
     target: 'worker',
@@ -3291,10 +3301,11 @@ test.each([
     priorRefusal: true,
   },
 ])(
-  '$target keeps an uncertain message protected until its receipt arrives (prior refusal: $priorRefusal)',
+  '$target keeps an uncertain message protected until its receipt arrives (prior refusal: $priorRefusal, restored refusal: $refuseRestored)',
   async ({
     target,
     priorRefusal,
+    refuseRestored = false,
   }) => {
     const titan = await othrys.titan()
     await titan.startTask({
@@ -3309,6 +3320,7 @@ test.each([
     socket.close()
     const text = `Uncertain delivery to ${target}`
     let checking = !priorRefusal
+    let heldSends = 0
     let release: (() => void) | undefined
 
     if (priorRefusal) {
@@ -3342,9 +3354,23 @@ test.each([
               }
 
               if (checking && name !== 'draft' && args?.some(arg => arg.includes(text))) {
+                heldSends++
+
                 release = () => {
                   checking = false
-                  server.send(message)
+
+                  if (refuseRestored) {
+                    socket.send(JSON.stringify({
+                      type: 'error',
+                      scope,
+                      id,
+                      code: 'CONFLICT',
+                      error: 'The restored message cannot be delivered',
+                      saved: false,
+                    }))
+                  } else {
+                    server.send(message)
+                  }
                 }
 
                 socket.send(JSON.stringify({
@@ -3407,6 +3433,16 @@ test.each([
       await page.reload()
     }
 
+    if (refuseRestored) {
+      await row.getByRole('status').filter({ hasText: 'Checking…' })
+        .waitFor()
+      await page.reload()
+      await until({
+        what: 'the restored send to reach the connection',
+        check: () => heldSends >= 2,
+      })
+    }
+
     await row.getByRole('status').filter({ hasText: 'Checking…' })
       .waitFor()
     expect(await row.getByRole('alert').count()).toBe(0)
@@ -3421,6 +3457,31 @@ test.each([
     expect.assert(bubble)
     expect.assert(release)
     release()
+
+    if (refuseRestored) {
+      await row.getByRole(
+        'button',
+        {
+          name: 'Retry',
+          exact: true,
+        },
+      ).waitFor()
+      await row.getByRole(
+        'button',
+        {
+          name: 'Remove message',
+          exact: true,
+        },
+      ).waitFor()
+      await expect.poll(() => page.getByText(
+        'The restored message cannot be delivered',
+        { exact: false },
+      ).count()).toBe(1)
+      expect(await bubble.evaluate(element => element.isConnected)).toBe(true)
+
+      return
+    }
+
     const received = () => othrys.codex.sessions.filter(session =>
       session.env.OTHRYS_TITAN === titan.id
       && (target === 'Titan' ? session.env.OTHRYS_ACTOR === 'titan' : session.env.OTHRYS_ACTOR?.startsWith('worker:')))
@@ -3498,7 +3559,7 @@ test.each([
                 args?: string[]
               }
 
-              if (name !== 'draft' && args?.some(arg => arg.includes(prefix))) {
+              if ((name === 'task' && args?.[0] === 'rename') || (name !== 'draft' && args?.some(arg => arg.includes(prefix)))) {
                 socket.send(JSON.stringify({
                   type: 'error',
                   scope,
@@ -3548,6 +3609,7 @@ test.each([
           titan: titan.id,
           match: ({ text: input }) => input.includes(text),
           refuse: true,
+          refusalReason: 'This message cannot be delivered',
         })
       }
 
@@ -3566,6 +3628,10 @@ test.each([
           exact: true,
         },
       ).waitFor()
+      await expect.poll(() => page.getByText(
+        'This message cannot be delivered',
+        { exact: false },
+      ).count()).toBe(1)
       await page.reload()
       await row.getByRole(
         'button',
@@ -3591,6 +3657,10 @@ test.each([
         ).click()
         await row.getByRole('alert').filter({ hasText: 'the retry also cannot be delivered' })
           .waitFor()
+        await expect.poll(() => page.getByText(
+          'the retry also cannot be delivered',
+          { exact: false },
+        ).count()).toBe(1)
       }
 
       if (suffix === 'discard') {
@@ -3615,6 +3685,29 @@ test.each([
       await field.waitFor()
       expect(await row.count()).toBe(0)
       await expect.poll(() => field.textContent()).toBe(suffix === 'recover' ? text : newer)
+    }
+
+    if (failure === 'before recording' && target === 'worker') {
+      await workspace.locator('[data-floating-card] .card-open').getByText(
+        'Task removed-input',
+        { exact: true },
+      )
+        .click()
+      const title = workspace.getByRole(
+        'textbox',
+        {
+          name: 'Task title',
+          exact: true,
+        },
+      )
+      await title.fill('Title refused separately')
+      await title.press('Enter')
+      await workspace.locator('.error-banner').getByText(
+        'This message cannot be delivered',
+        { exact: false },
+      )
+        .waitFor()
+      expect(await chat.locator('.message-row [role=alert]').count()).toBe(0)
     }
 
     if (failure === 'before recording') {

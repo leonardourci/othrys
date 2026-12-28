@@ -23,6 +23,9 @@ const REFUSED_IN_PLACE = new Set([
   'hypnos',
 ])
 
+const showsErrorInNotice = ({ request }: { request: Request }) => !request.ownedByMessage
+  && !REFUSED_IN_PLACE.has(request.name)
+
 export function createConnectionRequests({
   connection,
   requests,
@@ -137,7 +140,7 @@ export function createConnectionRequests({
           requests.delete(request.id)
           request.reject({ error })
 
-          if (!REFUSED_IN_PLACE.has(request.name)) {
+          if (showsErrorInNotice({ request })) {
             request.scope.error = error.message
           }
 
@@ -163,6 +166,7 @@ export function createConnectionRequests({
     args,
     creation,
     onChecking,
+    ownedByMessage,
     savedId,
   }: {
     scope: Scope
@@ -170,6 +174,7 @@ export function createConnectionRequests({
     args: string[]
     creation?: string
     onChecking?(): void
+    ownedByMessage?: boolean
     savedId?: string
   }): Promise<Receipt> {
     const startupRead = name === 'models'
@@ -357,6 +362,7 @@ export function createConnectionRequests({
             patch: {
               card: target,
               message,
+              ownedByMessage,
               afterSeq: state.seq,
               wasWorking,
               turnStartedAt: card?.turnStartedAt,
@@ -379,6 +385,7 @@ export function createConnectionRequests({
           sent: false,
           creation,
           saveId,
+          ownedByMessage,
           unconfirmed: () => onChecking?.(),
           resolve: ({ receipt }) => resolve(receipt),
           reject: ({ error }) => reject(error),
@@ -477,7 +484,7 @@ export function createConnectionRequests({
 
       const cancelledSearch = request.name === 'oracle' && message.code === 'CANCELLED'
 
-      if (!cancelledSearch && !REFUSED_IN_PLACE.has(request.name)) {
+      if (!cancelledSearch && showsErrorInNotice({ request })) {
         scope.error = message.error
       }
 

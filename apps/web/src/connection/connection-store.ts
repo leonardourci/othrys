@@ -241,6 +241,7 @@ export function createTitanConnection() {
         name,
         args,
         onChecking,
+        ownedByMessage,
       }) => {
         if (name === 'page') {
           scope.page = args
@@ -282,6 +283,7 @@ export function createTitanConnection() {
           name,
           args,
           onChecking,
+          ownedByMessage,
         })
       },
     }
@@ -481,6 +483,7 @@ export function createTitanConnection() {
       actions: scope.actions,
       pendingTurns: pendingTurns({
         resource: scope.turns,
+        readThread: scope.threads.read,
         titanStatus: resource.confirmed.titanStatus,
         offline: unreachable(),
       }),
@@ -846,6 +849,7 @@ export function createTitanConnection() {
       intents: scope.turns.snapshot().intents,
       pending: pendingTurns({
         resource: scope.turns,
+        readThread: scope.threads.read,
         titanStatus: state.titanStatus,
       }),
     })
@@ -1035,14 +1039,18 @@ export function createTitanConnection() {
       if (!scope.restoredSaves) {
         for (const saved of readSavedCommands({ titanId: scope.identity })) {
           if (!requests.has(saved.id)) {
+            const isMessage = saved.name === 'titan'
             void command({
               scope,
               name: saved.name,
               args: saved.args,
               savedId: saved.id,
+              ownedByMessage: isMessage,
             }).catch((error: Error) => {
-              scope.error = error.message
-              publish()
+              if (!isMessage) {
+                scope.error = error.message
+                publish()
+              }
             })
           }
         }
