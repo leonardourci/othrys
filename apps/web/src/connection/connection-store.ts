@@ -1037,14 +1037,15 @@ export function createTitanConnection() {
       if (!scope.restoredSaves) {
         for (const saved of readSavedCommands({ titanId: scope.identity })) {
           if (!requests.has(saved.id)) {
+            const isMessage = saved.name === 'titan'
             void command({
               scope,
               name: saved.name,
               args: saved.args,
               savedId: saved.id,
-              failureAt: saved.name === 'titan' ? 'message' : undefined,
+              failureAt: isMessage ? 'message' : undefined,
             }).catch((error: Error) => {
-              if (saved.name !== 'titan') {
+              if (!isMessage) {
                 scope.error = error.message
                 publish()
               }

@@ -3559,7 +3559,7 @@ test.each([
                 args?: string[]
               }
 
-              if (name === 'task' && args?.[0] === 'rename' || name !== 'draft' && args?.some(arg => arg.includes(prefix))) {
+              if ((name === 'task' && args?.[0] === 'rename') || (name !== 'draft' && args?.some(arg => arg.includes(prefix)))) {
                 socket.send(JSON.stringify({
                   type: 'error',
                   scope,
