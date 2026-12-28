@@ -1,15 +1,15 @@
 import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { readLog, type LogPosition } from '#store/log.ts'
+import { readLog } from '#store/log.ts'
 import { othrysHome } from '#store/paths.ts'
 import { TitanError } from '#store/errors.ts'
 import { reduceSchedule, scheduleChange, type ScheduleChange, type ScheduleState } from './model.ts'
 
 const SCHEDULE_FOLDER = /^\d{4}-\d{2}-\d{2}-\d{4}--([0-9a-f-]{36})$/
 
-interface SavedSchedule extends ScheduleState {
-  folder: string
-  position: LogPosition
+interface SavedSchedule {
+  schedule: NonNullable<ScheduleState['schedule']>
+  runs: ScheduleState['runs']
 }
 
 function changedScheduleId({ change }: { change: ScheduleChange }): string {
@@ -53,7 +53,7 @@ export function readSchedules(): SavedSchedule[] {
       deleted: false,
       runs: [],
     }
-    const position = readLog({
+    readLog({
       path: join(
         folder,
         'schedule.log',
@@ -88,9 +88,8 @@ export function readSchedules(): SavedSchedule[] {
 
     if (state.schedule && !state.deleted) {
       schedules.push({
-        ...state,
-        folder,
-        position,
+        schedule: state.schedule,
+        runs: state.runs,
       })
     }
   }

@@ -17,11 +17,7 @@ export const scheduleCommand = defineCommand({
     input,
     titanId,
   }) => {
-    const saved = readSchedules().filter(item => item.schedule?.titanId === titanId)
-    const schedules = saved.map(item => ({
-      schedule: item.schedule!,
-      runs: item.runs,
-    }))
+    const schedules = readSchedules().filter(item => item.schedule.titanId === titanId)
 
     if (input.id === undefined) {
       return { schedules }
