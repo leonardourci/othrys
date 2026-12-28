@@ -6,7 +6,6 @@ const DRAWING_HEADING = '## Comments on your drawing '
 // KEEP: The title and the places come from a page an agent wrote, so both stand as JSON strings and cannot end their line.
 const DRAWING_LINE = /^## Comments on your drawing ("(?:[^"\\]|\\.)*"), version (\d+)$/
 const PLACE_LINE = /^- (\d+): ("(?:[^"\\]|\\.)*")$/
-export const MESSAGE_REFERENCE = 'Message reference: '
 export const MESSAGE_SECTION = '## Message\n'
 const COMMENT_LINE = new RegExp(`^${COMMENT_HEADING}\\d+$`)
 const ESCAPED_LINE = /^(\s*)\\([>#])/
@@ -94,7 +93,6 @@ function sentSections({ text }: { text: string }): {
   let drawing: SentPlace | undefined
   let places = new Map<string, string>()
   let readyLink = false
-  let source: Omit<NoteSource, 'block' | 'offset'> | undefined
 
   for (const line of text.split('\n')) {
     const [
@@ -104,17 +102,6 @@ function sentSections({ text }: { text: string }): {
 
     if (title !== undefined || line.startsWith(COMMENTS_HEADING)) {
       comment = undefined
-      source = undefined
-
-      if (title === undefined) {
-        const message = line.slice(COMMENTS_HEADING.length)
-        source = { messageId: message }
-
-        if (/^\d{4}-\d{2}-\d{2}T/.test(message)) {
-          source.at = message
-        }
-      }
-
       places = new Map()
       drawing = title === undefined ? undefined : {
         title: JSON.parse(title) as string,
@@ -137,15 +124,6 @@ function sentSections({ text }: { text: string }): {
         comment.id = metadata.id
         comment.source = metadata.source
 
-        if (!comment.source && source && metadata.block !== undefined
-          && metadata.offset !== undefined) {
-          comment.source = {
-            ...source,
-            block: metadata.block,
-            offset: metadata.offset,
-          }
-        }
-
         if (comment.drawing && metadata.name !== undefined) {
           comment.drawing.name = metadata.name
         }
@@ -165,10 +143,6 @@ function sentSections({ text }: { text: string }): {
 
       comment.lines.push(line)
     } else {
-      if (source && line.startsWith(MESSAGE_REFERENCE)) {
-        source.reference = line.slice(MESSAGE_REFERENCE.length)
-      }
-
       const [
         , number,
         selector,

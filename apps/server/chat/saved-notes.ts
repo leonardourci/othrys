@@ -1,24 +1,12 @@
 import type { TitanState } from '#store/model.ts'
-import { followEventFacts } from '#store/event-log.ts'
-import { nativeHome } from '#store/native-home.ts'
+import { readEvents } from '#store/event-log.ts'
 import { localAgentName, ownerActor } from '#titan/actors.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { removedFromQueue } from '#messages/queue/order.ts'
 import { sentComments, type SentComment } from './comment-message.ts'
 import type { SavedNote } from './note-reference.ts'
 
-interface NoteOrigin {
-  kind: 'message' | 'reply'
-  id: string
-  text: string
-}
-
-interface NoteCatalog {
-  follow: ReturnType<typeof followEventFacts>
-  chats: Map<string, Map<string, NoteOrigin[]>>
-}
-
-const catalogs = new WeakMap<ReturnType<typeof nativeHome>, Map<string, NoteCatalog>>()
+const catalogs = new WeakMap<TitanState, Map<string, Map<string, SavedNote>>>()
 
 function commentsIn({ text }: { text: string }): SentComment[] {
   try {
@@ -32,126 +20,6 @@ function commentsIn({ text }: { text: string }): SentComment[] {
   }
 }
 
-function catalogFor({ titanId }: { titanId: string }): NoteCatalog {
-  const home = nativeHome()
-  let titans = catalogs.get(home)
-
-  if (!titans) {
-    titans = new Map()
-    catalogs.set(
-      home,
-      titans,
-    )
-  }
-
-  let catalog = titans.get(titanId)
-
-  if (!catalog) {
-    catalog = {
-      follow: followEventFacts({
-        titanId,
-        types: [
-          'card.replied',
-          'titan.message',
-        ],
-      }),
-      chats: new Map(),
-    }
-    titans.set(
-      titanId,
-      catalog,
-    )
-  }
-
-  const {
-    events,
-    restarted,
-  } = catalog.follow()
-
-  if (restarted) {
-    catalog.chats.clear()
-  }
-
-  for (const event of events) {
-    if (!ownerActor({ actor: event.actor }) || localAgentName({ actor: event.actor })) {
-      continue
-    }
-
-    if (event.type !== 'titan.message' && event.type !== 'card.replied') {
-      continue
-    }
-
-    if (!event.data.text || event.type === 'titan.message' && event.data.toOwner) {
-      continue
-    }
-
-    const chat = event.type === 'titan.message' ? event.data.task ?? TITAN_CARD : event.cardId
-    let notes = catalog.chats.get(chat)
-
-    if (!notes) {
-      notes = new Map()
-      catalog.chats.set(
-        chat,
-        notes,
-      )
-    }
-
-    const origin: NoteOrigin = event.type === 'titan.message'
-      ? {
-        kind: 'message',
-        id: event.id,
-        text: event.data.enteredText ?? event.data.text,
-      }
-      : {
-        kind: 'reply',
-        id: event.data.reply,
-        text: event.data.text,
-      }
-
-    for (const comment of commentsIn({ text: origin.text })) {
-      if (!comment.id) {
-        continue
-      }
-
-      const sources = notes.get(comment.id) ?? []
-
-      if (!sources.some(source => source.kind === origin.kind && source.id === origin.id)) {
-        sources.push(origin)
-        notes.set(
-          comment.id,
-          sources,
-        )
-      }
-    }
-  }
-
-  return catalog
-}
-
-function currentText({
-  source,
-  state,
-  card,
-}: {
-  source: NoteOrigin
-  state: TitanState
-  card: string
-}): string | undefined {
-  if (source.kind === 'message') {
-    const message = state.titanMessages?.find(message => message.id === source.id)
-
-    if (message?.removed) {
-      return
-    }
-
-    return message?.enteredText ?? message?.text ?? source.text
-  }
-
-  const reply = state.cards[card]?.replies?.find(reply => reply.id === source.id)
-
-  return removedFromQueue({ reply }) ? undefined : reply?.text ?? source.text
-}
-
 export function savedNotes({
   titanId,
   card,
@@ -161,52 +29,111 @@ export function savedNotes({
   titanId: string
   card: string
   state: TitanState
-  ids: string[]
+  ids?: string[]
 }): SavedNote[] {
-  if (!ids.length) {
+  if (ids?.length === 0) {
     return []
   }
 
-  const notes = catalogFor({ titanId }).chats.get(card)
-  const parsed = new Map<string, SentComment[]>()
+  let byChat = catalogs.get(state)
 
-  return [...new Set(ids)].flatMap(id => {
-    for (const source of notes?.get(id) ?? []) {
-      const text = currentText({
-        source,
-        state,
-        card,
-      })
+  if (!byChat) {
+    byChat = new Map()
+    catalogs.set(
+      state,
+      byChat,
+    )
+  }
+
+  const key = JSON.stringify([
+    titanId,
+    card,
+  ])
+  let notes = byChat.get(key)
+
+  if (!notes) {
+    notes = new Map()
+    const messages = new Map((state.titanMessages ?? []).map(message => [
+      message.id,
+      message,
+    ]))
+    const replies = new Map((state.cards[card]?.replies ?? []).map(reply => [
+      reply.id,
+      reply,
+    ]))
+
+    for (const event of readEvents({
+      titanId,
+      cardId: card === TITAN_CARD ? undefined : card,
+      types: [
+        'card.replied',
+        'titan.message',
+      ],
+    })) {
+      if (!ownerActor({ actor: event.actor }) || localAgentName({ actor: event.actor })) {
+        continue
+      }
+
+      if (event.type !== 'titan.message' && event.type !== 'card.replied') {
+        continue
+      }
+
+      const chat = event.type === 'titan.message' ? event.data.task ?? TITAN_CARD : event.cardId
+
+      if (chat !== card || event.type === 'titan.message' && event.data.toOwner) {
+        continue
+      }
+
+      let text = event.data.text
+
+      if (event.type === 'titan.message') {
+        const message = messages.get(event.id)
+
+        if (message?.removed) {
+          continue
+        }
+
+        const current = message ?? event.data
+        text = current.enteredText ?? current.text
+      } else {
+        const reply = replies.get(event.data.reply)
+
+        if (removedFromQueue({ reply })) {
+          continue
+        }
+
+        text = reply?.text ?? text
+      }
 
       if (!text) {
         continue
       }
 
-      let comments = parsed.get(text)
-
-      if (!comments) {
-        comments = commentsIn({ text })
-        parsed.set(
-          text,
-          comments,
-        )
-      }
-
-      const note = comments.find(comment => comment.id === id)
-
-      if (note) {
-        return [
-          {
-            id,
-            quote: note.quote,
-            words: note.words,
-            drawing: note.drawing,
-            source: note.source,
-          },
-        ]
+      for (const comment of commentsIn({ text })) {
+        if (comment.id && !notes.has(comment.id)) {
+          notes.set(
+            comment.id,
+            {
+              id: comment.id,
+              quote: comment.quote,
+              words: comment.words,
+              drawing: comment.drawing,
+              source: comment.source,
+            },
+          )
+        }
       }
     }
 
-    return []
+    byChat.set(
+      key,
+      notes,
+    )
+  }
+
+  return ids === undefined ? [...notes.values()] : [...new Set(ids)].flatMap(id => {
+    const note = notes.get(id)
+
+    return note ? [note] : []
   })
 }

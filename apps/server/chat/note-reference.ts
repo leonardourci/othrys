@@ -12,8 +12,6 @@ export interface NoteSource {
 export interface NoteMetadata {
   id: string
   name?: string
-  block?: number
-  offset?: number
   source?: NoteSource
 }
 
@@ -112,18 +110,11 @@ export function noteMetadata({ line }: { line: string }): NoteMetadata | undefin
       source.at,
     ].every(text => text === undefined || typeof text === 'string')
 
-  const validPosition = [
-    value.block,
-    value.offset,
-  ].every(position => position === undefined || Number.isSafeInteger(position) && position >= 0)
-
-  if (typeof value.id === 'string' && value.id && validSource && validPosition
+  if (typeof value.id === 'string' && value.id && validSource
     && (value.name === undefined || typeof value.name === 'string')) {
     return {
       id: value.id,
       name: value.name,
-      block: value.block,
-      offset: value.offset,
       source,
     }
   }
