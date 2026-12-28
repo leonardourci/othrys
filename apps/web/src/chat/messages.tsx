@@ -362,31 +362,33 @@ const MessageRow = memo(function MessageRow({
               <Icon name="error" size={ICON_SIZE.inline} />Not sent · {entry.unsent}
             </span>
           )}
-          {retryMessage && (
-            <InlineButton className="shrink-0 whitespace-nowrap" onClick={() => actions.current.retry?.(entry)}>
-              Retry
-            </InlineButton>
-          )}
-          {removeMessage && <InlineButton className="shrink-0 whitespace-nowrap" aria-label="Remove message" onClick={() => actions.current.removeMessage?.({ entry })}>Remove</InlineButton>}
-          {sentAt && (
-            <Tooltip
-              asChild
-              content={`Sent ${new Date(sentAt).toLocaleDateString()}, ${clock({
-                at: sentAt,
-                seconds: true,
-              })}`}
-            >
-              <time dateTime={sentAt}>{clock({ at: sentAt })}</time>
-            </Tooltip>
-          )}
-          <CopyButton
-            label="Copy message"
-            text={() => copiedText({
-              text: entry.text,
-              task: leadingTask({ entry }),
-              title: leadingTitle,
-            })}
-          />
+          <span className="inline-flex shrink-0 items-center gap-2">
+            {retryMessage && (
+              <InlineButton className="shrink-0 whitespace-nowrap" onClick={() => actions.current.retry?.(entry)}>
+                Retry
+              </InlineButton>
+            )}
+            {removeMessage && <InlineButton className="shrink-0 whitespace-nowrap" aria-label="Remove message" onClick={() => actions.current.removeMessage?.({ entry })}>Remove</InlineButton>}
+            {sentAt && (
+              <Tooltip
+                asChild
+                content={`Sent ${new Date(sentAt).toLocaleDateString()}, ${clock({
+                  at: sentAt,
+                  seconds: true,
+                })}`}
+              >
+                <time dateTime={sentAt}>{clock({ at: sentAt })}</time>
+              </Tooltip>
+            )}
+            <CopyButton
+              label="Copy message"
+              text={() => copiedText({
+                text: entry.text,
+                task: leadingTask({ entry }),
+                title: leadingTitle,
+              })}
+            />
+          </span>
         </MessageFooter>
       )}
       {trailing?.length ? (
