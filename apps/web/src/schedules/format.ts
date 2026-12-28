@@ -1,4 +1,5 @@
 import type { Schedule } from '#schedules/model.ts'
+import { calendarDay, clock, formatClockTime } from '#web-shared/time.ts'
 
 export function scheduleMoment({
   at,
@@ -11,43 +12,13 @@ export function scheduleMoment({
     return 'No next run'
   }
 
-  return new Intl.DateTimeFormat(
-    undefined,
-    {
-      timeZone: timezone,
-      day: 'numeric',
-      month: 'short',
-      hour: '2-digit',
-      minute: '2-digit',
-    },
-  ).format(new Date(at))
-}
-
-export function localFields({
-  at,
-  timezone,
-}: {
-  at: string
-  timezone: string
-}) {
-  const parts = new Intl.DateTimeFormat(
-    'en-CA',
-    {
-      timeZone: timezone,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      hourCycle: 'h23',
-    },
-  ).formatToParts(new Date(at))
-  const part = ({ type }: { type: string }) => parts.find(part => part.type === type)!.value
-
-  return {
-    date: `${part({ type: 'year' })}-${part({ type: 'month' })}-${part({ type: 'day' })}`,
-    time: `${part({ type: 'hour' })}:${part({ type: 'minute' })}`,
-  }
+  return `${calendarDay({
+    at,
+    timezone,
+  })} at ${clock({
+    at,
+    timezone,
+  })}`
 }
 
 export const WEEKDAYS = [
@@ -60,14 +31,23 @@ export const WEEKDAYS = [
   'Saturday',
 ]
 
-export function repeatText({ when }: { when: Schedule['when'] }) {
+export function repeatText({
+  when,
+  timezone,
+}: {
+  when: Schedule['when']
+  timezone: string
+}) {
   switch (when.kind) {
-    case 'once': return 'Once'
+    case 'once': return `Once at ${clock({
+      at: when.at,
+      timezone,
+    })}`
     case 'interval': return when.hours === 1 ? 'Every hour' : `Every ${when.hours} hours`
-    case 'daily': return `Daily · ${when.time}`
+    case 'daily': return `Daily at ${formatClockTime({ time: when.time })}`
     case 'weekdays': return `${when.days.map(day => WEEKDAYS[day]!.slice(
       0,
       3,
-    )).join(', ')} · ${when.time}`
+    )).join(', ')} at ${formatClockTime({ time: when.time })}`
   }
 }

@@ -7,9 +7,9 @@ import { Button } from '#web-shared/ui/controls.tsx'
 import { ErrorBanner } from '#web-shared/ui/status-message.tsx'
 import { scheduleMoment } from './format.ts'
 
-function runLabel({ run }: { run: ScheduleRun }) {
+export function runLabel({ run }: { run: ScheduleRun }) {
   if (run.status === 'failed' || run.status === 'skipped') {
-    return run.detail ?? run.status
+    return run.detail ? `${run.status === 'failed' ? 'Failed' : 'Skipped'} · ${run.detail}` : run.status === 'failed' ? 'Failed' : 'Skipped'
   }
 
   if (run.status === 'pending') {
@@ -17,10 +17,14 @@ function runLabel({ run }: { run: ScheduleRun }) {
   }
 
   if (run.status === 'due') {
+    if (run.late) {
+      return 'Reminder due late'
+    }
+
     return run.notification === 'held' ? 'Notification held' : 'Notification queued'
   }
 
-  return run.late ? 'Started late' : 'Started'
+  return run.late ? `Started late · ${run.detail ?? 'Computer was off'}` : 'Started'
 }
 
 export function RunRow({
@@ -58,7 +62,7 @@ export function RunRow({
           })}
           </div>
         )}
-        {run.detail && run.detail !== runLabel({ run }) && <p className="text-meta text-muted">{run.detail}</p>}
+        {run.detail && !run.late && run.status !== 'failed' && run.status !== 'skipped' && <p className="text-meta text-muted">{run.detail}</p>}
         {run.taskId && (
           <TaskReference id={run.taskId} openTask={openTask}>Open task</TaskReference>
         )}

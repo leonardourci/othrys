@@ -1,4 +1,4 @@
-// Runs for: apps/web/src/schedules, apps/web/src/shared/ui/date-time.tsx, apps/web/src/shared/shortcuts.ts, apps/web/src/app, apps/server/schedules, apps/server/cli/commands/schedule.ts, apps/server/connection, apps/server/app/server.ts, apps/server/app/server-daemon.ts
+// Runs for: apps/web/src/schedules, apps/web/src/shared/ui/date-time.tsx, apps/web/src/shared/time.ts, apps/web/src/hypnos, apps/web/src/shared/shortcuts.ts, apps/web/src/app, apps/server/schedules, apps/server/cli/commands/schedule.ts, apps/server/connection, apps/server/app/server.ts, apps/server/app/server-daemon.ts
 import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -8,6 +8,7 @@ import { holdSends, openTitan } from '../setup/browser/page.ts'
 import { useFakeClock } from '../setup/clock.ts'
 import { recordSchedule } from '#schedules/files.ts'
 import { readSchedules } from '#schedules/read.ts'
+import type { Schedule } from '#schedules/model.ts'
 import type { ScheduleView } from '#schedules/schedules.service.ts'
 
 const AT = '2027-01-01T12:00:00.000Z'
@@ -21,9 +22,17 @@ beforeAll(async () => {
 async function seed({
   titan,
   title = 'Review the guide',
+  when = {
+    kind: 'daily',
+    firstDate: '2050-01-01',
+    time: '09:00',
+  },
+  worker = false,
 }: {
   titan: Titan
   title?: string
+  when?: Schedule['when']
+  worker?: boolean
 }) {
   const id = randomUUID()
   await titan.owner({
@@ -35,15 +44,14 @@ async function seed({
       JSON.stringify({
         title,
         enabled: true,
-        action: {
+        action: worker ? {
+          kind: 'worker',
+          instructions: 'Review the guide.',
+        } : {
           kind: 'reminder',
-          text: 'Read the updated guide.',
+          text: title,
         },
-        when: {
-          kind: 'daily',
-          firstDate: '2050-01-01',
-          time: '09:00',
-        },
+        when,
       }),
     ],
   })
@@ -143,7 +151,7 @@ test(
       ).isVisible(),
     })
     expect(await window.getByText(
-      ZONE,
+      `Times in ${ZONE}`,
       { exact: true },
     ).count()).toBeGreaterThan(0)
     const listFrame = await window.boundingBox()
@@ -163,19 +171,19 @@ test(
     )
     expect((await form.boundingBox())?.height).toBe(listFrame?.height)
     await form.getByRole(
-      'textbox',
-      {
-        name: 'Schedule title',
-        exact: true,
-      },
-    ).fill('Check links')
-    await form.getByRole(
       'radio',
       {
         name: 'Start a worker',
         exact: true,
       },
     ).click()
+    await form.getByRole(
+      'textbox',
+      {
+        name: 'Schedule title',
+        exact: true,
+      },
+    ).fill('Check links')
     await form.getByRole(
       'combobox',
       {
@@ -283,7 +291,7 @@ test(
     await editor.getByRole(
       'combobox',
       {
-        name: 'Level',
+        name: 'Agent',
         exact: true,
       },
     ).click()
@@ -353,7 +361,7 @@ test(
     ).getByRole(
       'button',
       {
-        name: 'All schedules',
+        name: 'Back to Schedules',
         exact: true,
       },
     )
@@ -454,17 +462,11 @@ test(
     await reminder.getByRole(
       'textbox',
       {
-        name: 'Schedule title',
+        name: 'Remind me to…',
         exact: true,
       },
     ).fill('Review the result')
-    await reminder.getByRole(
-      'textbox',
-      {
-        name: 'Message',
-        exact: true,
-      },
-    ).fill('Read the result before the next check.')
+    expect(await reminder.getByRole('textbox').count()).toBe(2)
     await until({
       what: 'the reminder preview',
       check: async () => await reminder.getByRole(
@@ -497,10 +499,10 @@ test(
     expect(await reminder.getByRole(
       'textbox',
       {
-        name: 'Message',
+        name: 'Remind me to…',
         exact: true,
       },
-    ).textContent()).toBe('Read the result before the next check.')
+    ).textContent()).toBe('Review the result')
     expect(readSchedules().some(row => row.schedule?.title === 'Review the result')).toBe(false)
     await reminder.getByRole(
       'combobox',
@@ -646,7 +648,7 @@ test(
     await page.getByRole(
       'button',
       {
-        name: 'All schedules',
+        name: 'Back to Schedules',
         exact: true,
       },
     ).click()
@@ -685,7 +687,7 @@ test(
     await until({
       what: 'a run arriving without refreshing the page',
       check: async () => await window.getByText(
-        'Previous run needs you',
+        'Skipped · Previous run needs you',
         { exact: true },
       ).count() > 0,
     })
@@ -843,7 +845,7 @@ test(
     const title = form.getByRole(
       'textbox',
       {
-        name: 'Schedule title',
+        name: 'Remind me to…',
         exact: true,
       },
     )
@@ -857,15 +859,97 @@ test(
       500,
     )
     expect(await form.isVisible()).toBe(true)
-    expect(await title.inputValue()).toBe('Draft survives')
+    expect(await title.textContent()).toBe('Draft survives')
   },
 )
 
 test(
   'list and New fit the same frame on a phone and desktop in both themes',
   async () => {
+    onTestFinished(() => {
+      vi.unstubAllEnvs()
+    })
+    vi.stubEnv(
+      'TZ',
+      'America/Sao_Paulo',
+    )
+    const at = '2027-01-01T16:00:00.000Z'
+    useFakeClock({
+      now: at,
+      dateOnly: true,
+    })
     const titan = await app.titan()
-    await seed({ titan })
+    await app.titan()
+    const when: Schedule['when'] = {
+      kind: 'daily',
+      firstDate: '2027-01-01',
+      time: '09:00',
+    }
+    await seed({
+      titan,
+      when,
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'picture-task',
+        '--title',
+        'Review the guide',
+        '--brief',
+        'Synthetic task for schedule pictures.',
+      ],
+    })
+    const made = await titan.task({ key: 'picture-task' })
+
+    for (const outcome of [
+      {
+        title: 'Late run',
+        status: 'started',
+        late: true,
+        detail: 'Computer was off',
+      },
+      {
+        title: 'Skipped run',
+        status: 'skipped',
+        late: false,
+        detail: 'Previous run needs you',
+      },
+      {
+        title: 'Failed run',
+        status: 'failed',
+        late: false,
+        detail: 'Worker could not start',
+      },
+    ] as const) {
+      const id = await seed({
+        titan,
+        when,
+        title: outcome.title,
+        worker: true,
+      })
+      recordSchedule({
+        saved: readSchedules().find(row => row.id === id)!,
+        now: Date.parse(at),
+        actor: 'test',
+        change: {
+          t: 'schedule.run',
+          run: {
+            id: randomUUID(),
+            scheduleId: id,
+            dueAt: '2027-01-01T12:00:00.000Z',
+            recordedAt: at,
+            status: outcome.status,
+            late: outcome.late,
+            taskId: made.id,
+            detail: outcome.detail,
+          },
+        },
+      })
+    }
+
     const output = process.env.OTHRYS_SCHEDULE_PICTURES
 
     if (output) {
@@ -876,6 +960,7 @@ test(
     }
 
     for (const width of [
+      360,
       390,
       1440,
     ]) {
@@ -890,10 +975,41 @@ test(
             width,
             height: 900,
           },
-          touch: width === 390,
+          touch: width < 1440,
+          locale: 'en-US',
+          beforeLoad: async ({ page }) => {
+            await page.clock.setFixedTime(new Date(at))
+          },
           reducedMotion: true,
         })
         await page.emulateMedia({ colorScheme: theme })
+        const bar = page.getByRole(
+          'banner',
+          { name: 'Othrys navigation' },
+        )
+        await until({
+          what: 'the navigation fitting its width',
+          check: () => bar.evaluate(element => {
+            const bounds = element.getBoundingClientRect()
+            const groups = [...element.querySelectorAll('nav')].map(nav => nav.getBoundingClientRect())
+
+            const inside = groups.every(rect => {
+              return rect.left >= bounds.left && rect.right <= bounds.right
+            })
+
+            return element.scrollWidth <= element.clientWidth && inside && groups.every((
+              rect,
+              index,
+            ) => index === 0 || rect.left >= groups[index - 1]!.right)
+          }),
+        })
+        expect(await page.getByRole(
+          'button',
+          {
+            name: 'Hypnos',
+            exact: true,
+          },
+        ).isVisible()).toBe(true)
 
         if (output) {
           await page.screenshot({
@@ -925,6 +1041,40 @@ test(
             { exact: true },
           ).isVisible(),
         })
+        expect(await list.getByText(
+          'Daily at 9:00 AM',
+          { exact: true },
+        ).count()).toBe(4)
+        expect(await list.getByText(
+          'Next tomorrow',
+          { exact: true },
+        ).count()).toBe(1)
+
+        for (const title of [
+          'Late run',
+          'Skipped run',
+          'Failed run',
+        ]) {
+          const row = list.locator('article').filter({
+            has: page.getByRole(
+              'button',
+              {
+                name: title,
+                exact: true,
+              },
+            ),
+          })
+          expect(await row.getByText(/^Next /).count()).toBe(0)
+          expect(await row.getByRole(
+            'button',
+            { name: /Open task/ },
+          ).getAttribute('data-task-ref')).toBe(made.id)
+        }
+
+        expect(await list.getByText(
+          'Times in America/Sao_Paulo',
+          { exact: true },
+        ).isVisible()).toBe(true)
         const frame = await list.boundingBox()
         expect(frame!.width).toBeLessThanOrEqual(width)
         expect(frame!.x).toBeGreaterThanOrEqual(0)
@@ -953,11 +1103,39 @@ test(
             exact: true,
           },
         )
+        const dateField = form.getByRole(
+          'button',
+          {
+            name: 'Date in America/Sao_Paulo',
+            exact: true,
+          },
+        )
+        const timeField = form.getByRole(
+          'textbox',
+          {
+            name: 'Time in America/Sao_Paulo',
+            exact: true,
+          },
+        )
+        const dateBounds = await dateField.boundingBox()
+        const timeBounds = await timeField.boundingBox()
+        expect(dateBounds?.height).toBe(timeBounds?.height)
+        expect(await timeField.inputValue()).toMatch(/AM|PM/)
         const nextFrame = await form.boundingBox()
         expect(nextFrame?.height).toBe(frame?.height)
         expect(nextFrame?.width).toBe(frame?.width)
         const fits = await form.evaluate(element => element.scrollWidth <= element.clientWidth)
         expect(fits).toBe(true)
+
+        if (output) {
+          await page.screenshot({
+            path: join(
+              output,
+              `reminder-${width}-${theme}.png`,
+            ),
+          })
+        }
+
         await form.getByRole(
           'radio',
           {
@@ -970,7 +1148,7 @@ test(
           await page.screenshot({
             path: join(
               output,
-              `new-${width}-${theme}.png`,
+              `worker-${width}-${theme}.png`,
             ),
           })
         }

@@ -10,7 +10,9 @@ import { Button, Input, Select } from '#web-shared/ui/controls.tsx'
 import { DateField, TimeField } from '#web-shared/ui/date-time.tsx'
 import { Segmented } from '#web-shared/ui/segmented.tsx'
 import { ErrorBanner } from '#web-shared/ui/status-message.tsx'
-import { localFields, scheduleMoment, WEEKDAYS } from './format.ts'
+import { localFields } from '#web-shared/time.ts'
+import { Icon, ICON_SIZE } from '#web-shared/icons.tsx'
+import { scheduleMoment, WEEKDAYS } from './format.ts'
 
 const REPEAT = [
   {
@@ -38,7 +40,7 @@ const KINDS = [
   {
     value: 'reminder',
     label: 'Remind me',
-    icon: 'remind',
+    icon: 'bell',
   },
   {
     value: 'worker',
@@ -218,7 +220,7 @@ export function ScheduleEditor({
   const definition = (): Schedule | undefined => {
     const timing = retimed ? preview?.when : original?.when
 
-    if (!ready || !timing || !title.trim() || !text.trim()) {
+    if (!ready || !timing || !text.trim() || kind === 'worker' && !title.trim()) {
       return
     }
 
@@ -227,7 +229,7 @@ export function ScheduleEditor({
       id,
       titanId: original?.titanId ?? titanId,
       enabled: original?.enabled ?? true,
-      title: title.trim(),
+      title: kind === 'worker' ? title.trim() : original?.action.kind === 'reminder' && text === original.action.text ? original.title : text.trim(),
       when: timing,
       action: kind === 'worker' ? {
         kind,
@@ -246,7 +248,7 @@ export function ScheduleEditor({
     const schedule = definition()
 
     if (!schedule) {
-      setError(previewError ?? 'Enter a title, message and valid time')
+      setError(previewError ?? (kind === 'worker' ? 'Enter a title, instructions and valid time' : 'Enter a reminder and valid time'))
 
       return
     }
@@ -331,26 +333,13 @@ export function ScheduleEditor({
       ).toUpperCase()}${value.slice(1)}`,
     })),
   ]
-  const messageLabel = kind === 'worker' ? 'Instructions' : 'Message'
+  const messageLabel = kind === 'worker' ? 'Instructions' : 'Remind me to…'
 
   return (
     <>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
         <div className="flex flex-col gap-4">
-          <Button className="self-start text-gold" onClick={back}>All {SCHEDULES_LABEL.toLowerCase()}</Button>
-          <Input
-            aria-label="Schedule title"
-            placeholder="Title"
-            value={title}
-            onChange={event => setTitle(event.target.value)}
-            onBlur={commitEdit}
-            onKeyDown={event => {
-              if (event.key === 'Enter') {
-                event.preventDefault()
-                event.currentTarget.blur()
-              }
-            }}
-          />
+          <Button aria-label={`Back to ${SCHEDULES_LABEL}`} className="self-start p-0 text-muted" onClick={back}><Icon name="arrow_left" size={ICON_SIZE.control} />{SCHEDULES_LABEL}</Button>
           <Segmented
             label="Schedule kind"
             value={kind}
@@ -360,6 +349,31 @@ export function ScheduleEditor({
               commitEdit()
             }}
           />
+          <div className="flex flex-col gap-2">
+            {kind === 'worker' && (
+              <Input
+                aria-label="Schedule title"
+                placeholder="Title"
+                value={title}
+                onChange={event => setTitle(event.target.value)}
+                onBlur={commitEdit}
+                onKeyDown={event => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault()
+                    event.currentTarget.blur()
+                  }
+                }}
+              />
+            )}
+            {kind === 'worker' && <span className="text-muted">Instructions</span>}
+            <ComposerField
+              label={messageLabel}
+              placeholder={kind === 'reminder' ? messageLabel : undefined}
+              value={text}
+              change={({ text }) => setText(text)}
+              onBlur={commitEdit}
+            />
+          </div>
           <div className="flex flex-wrap items-start gap-3">
             <span className="w-20 shrink-0 pt-1.5 text-muted">Repeat</span>
             <div className="flex min-w-0 flex-1 flex-col gap-2">
@@ -413,7 +427,6 @@ export function ScheduleEditor({
           <div className="flex flex-wrap items-start gap-3">
             <span className="w-20 shrink-0 pt-1.5 text-muted">{repeat === 'once' ? 'When' : 'First run'}</span>
             <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-              <span className="text-meta text-muted">{timezone}</span>
               <div className="flex flex-wrap items-center gap-2">
                 <DateField
                   value={date}
@@ -429,12 +442,13 @@ export function ScheduleEditor({
                   }}
                   commit={commitEdit}
                 />
+                <span className="min-w-0 text-meta wrap-anywhere text-muted">{timezone}</span>
               </div>
             </div>
           </div>
           {kind === 'worker' && (
             <div className="flex flex-wrap items-start gap-3">
-              <span className="w-20 shrink-0 pt-1.5 text-muted">New task</span>
+              <span className="w-20 shrink-0 pt-1.5 text-muted">Project</span>
               <div className="flex min-w-0 flex-1 flex-col gap-2">
                 <Select
                   label="Project"
@@ -445,8 +459,15 @@ export function ScheduleEditor({
                     commitEdit()
                   }}
                 />
+              </div>
+            </div>
+          )}
+          {kind === 'worker' && (
+            <div className="flex flex-wrap items-start gap-3">
+              <span className="w-20 shrink-0 pt-1.5 text-muted">Agent</span>
+              <div className="min-w-0 flex-1">
                 <Select
-                  label="Level"
+                  label="Agent"
                   value={level}
                   options={levelOptions}
                   onChange={({ value }) => {
@@ -457,20 +478,13 @@ export function ScheduleEditor({
               </div>
             </div>
           )}
-          <div className="flex flex-col gap-2"><span className="text-muted">{messageLabel}</span><ComposerField
-            label={messageLabel}
-            value={text}
-            change={({ text }) => setText(text)}
-            onBlur={commitEdit}
-          />
-          </div>
           {(error || previewError) && <ErrorBanner role="alert">{error || previewError}</ErrorBanner>}
           {children}
         </div>
       </div>
       <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-line px-4 py-3">
         <div className="min-w-0">
-          <div className="text-meta text-muted">Next occurrence</div>
+          <div className="text-meta text-muted">Next</div>
           <div>{ready ? scheduleMoment({
             at: next,
             timezone,
@@ -480,7 +494,7 @@ export function ScheduleEditor({
         {!original && (
           <Button
             variant="primary"
-            disabled={!ready || !title.trim() || !text.trim()}
+            disabled={!ready || !text.trim() || kind === 'worker' && !title.trim()}
             onClick={() => {
               const schedule = definition()
 

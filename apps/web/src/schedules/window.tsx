@@ -17,8 +17,10 @@ import { PendingStatus } from '#web-shared/ui/pending-status.tsx'
 import { SearchedList, useListSearch } from '#web-shared/ui/searched-list.tsx'
 import { ScheduleEditor } from './editor.tsx'
 import { useSchedules } from './resource.ts'
-import { RunHistory, RunRow } from './runs.tsx'
-import { repeatText, scheduleMoment } from './format.ts'
+import { runLabel, RunHistory, RunRow } from './runs.tsx'
+import { calendarDay } from '#web-shared/time.ts'
+import { TaskReference } from '#web-tasks/task-reference.tsx'
+import { repeatText } from './format.ts'
 
 const NAME = SCHEDULES_LABEL
 const RECENT = 5
@@ -67,37 +69,55 @@ function ScheduleRow({
   select,
   toggle,
   remove,
+  openTask,
 }: {
   entry: ScheduleView
+  openTask({ id }: { id: string }): void
   select(): void
   toggle(): void
   remove(): void
 }) {
   const schedule = entry.schedule
   const last = entry.runs[0]
-  const kind = schedule?.action.kind === 'worker' ? 'Start a worker' : 'Remind me'
-  const icon = schedule?.action.kind === 'worker' ? 'agent' : 'remind'
+  const icon = schedule?.action.kind === 'worker' ? 'agent' : 'bell'
+
+  const outcome = last && (last.late || last.status === 'skipped' || last.status === 'failed')
+  let next = 'No next run'
+
+  if (entry.nextRun) {
+    next = `Next ${calendarDay({
+      at: entry.nextRun,
+      timezone: entry.timezone,
+    })}`
+  }
+
+  if (!schedule?.enabled) {
+    next = 'Off'
+  }
+
+  const tone = last?.status === 'failed' ? 'text-meta text-red' : 'text-meta text-muted'
 
   return (
     <article className="flex items-start gap-3 border-b border-line py-4 last:border-0" data-schedule-id={entry.id}>
       <span className="pt-2 text-muted"><Icon name={icon} size={ICON_SIZE.toolbar} /></span>
       <div className="min-w-0 flex-1 wrap-anywhere">
         <Button className="max-w-full justify-start px-0 py-0 text-left font-medium" onClick={select}>{schedule?.title ?? 'Unreadable schedule'}</Button>
-        {schedule && <p className="text-meta text-muted">{kind} · {repeatText({ when: schedule.when })}</p>}
-        {schedule?.action.kind === 'worker' && (
-          <p className="text-meta text-muted">{[
-            schedule.action.project,
-            schedule.action.level,
-          ].filter(Boolean).join(' · ')}
+        {schedule && (
+          <p className="text-meta text-muted">{repeatText({
+            when: schedule.when,
+            timezone: entry.timezone,
+          })}
           </p>
         )}
-        <p className="pt-1 text-ui">{schedule?.enabled ? scheduleMoment({
-          at: entry.nextRun,
-          timezone: entry.timezone,
-        }) : 'Off'} <span className="text-meta text-muted">{entry.timezone}</span>
-        </p>
-        {entry.issue && <p className="text-meta text-red">{entry.issue}</p>}
-        {last && <p className={last.status === 'failed' ? 'text-meta text-red' : 'text-meta text-muted'}>{last.detail ?? (last.late ? 'Started late' : last.status)}</p>}
+        {entry.issue ? <p className="text-meta text-red">{entry.issue}</p> : outcome ? (
+          <div className={tone}>
+            <p>{runLabel({ run: last })}</p>
+            {last.taskId && (
+              <TaskReference id={last.taskId} openTask={openTask}>Open task</TaskReference>
+            )}
+          </div>
+        ) : <p className="text-meta text-muted">{next}</p>}
+
       </div>
       <ScheduleMenu
         entry={entry}
@@ -420,6 +440,7 @@ export function Schedules({
                   ) => (
                     <div key={match.row.item.id} {...search.row({ index })}><ScheduleRow
                       entry={match.row.item}
+                      openTask={task}
                       select={() => select({ id: match.row.item.id })}
                       toggle={() => toggle({ entry: match.row.item })}
                       remove={() => setDeleting(match.row.item)}
@@ -443,7 +464,7 @@ export function Schedules({
                   )}
                 </div>
               </SearchedList>
-              <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-line px-4 py-3"><span className="text-meta text-muted">{rows.length} {NAME.toLowerCase()}</span><Button variant="primary" disabled={!page || !connected} onClick={newEntry}><Icon name="plus" size={ICON_SIZE.inline} />New</Button></footer>
+              <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-line px-4 py-3"><span className="text-meta text-muted">Times in {timezone}</span><Button variant="primary" disabled={!page || !connected} onClick={newEntry}><Icon name="plus" size={ICON_SIZE.inline} />New</Button></footer>
             </>
           )}
           {deleting && (
