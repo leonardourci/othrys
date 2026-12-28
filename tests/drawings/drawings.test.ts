@@ -437,8 +437,8 @@ test(
     ])
     const html = await (await fetch(shown.address)).text()
     expect(html).not.toContain('PRIVATE_FILE_MUST_NOT_BE_READ')
-    expect(html).toContain('data:font/ttf;base64,')
-    expect(html).toContain('data:audio/wav;base64,')
+    expect(html).toMatch(/data:font\/ttf;name=[a-f0-9]+;base64,/)
+    expect(html).toMatch(/data:audio\/wav;name=[a-f0-9]+;base64,/)
   },
 )
 
