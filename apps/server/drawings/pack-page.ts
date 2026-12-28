@@ -25,7 +25,7 @@ export async function packPageContent({ page }: { page: string }): Promise<strin
       root,
       basename(page),
     ),
-    address: basename(page),
+    address: encodeURIComponent(basename(page)),
   })
 
   if (!path) {

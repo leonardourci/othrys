@@ -85,7 +85,10 @@ function saidByPage({ data }: { data: unknown }): {
     } : undefined,
     choice: typeof choice?.key === 'string' && typeof choice.text === 'string' ? {
       key: words({ value: choice.key }),
-      text: words({ value: choice.text }),
+      text: words({ value: choice.text }).replace(
+        /\s+/g,
+        ' ',
+      ),
     } : undefined,
     escape: escape === true,
     toggle: toggle === true,

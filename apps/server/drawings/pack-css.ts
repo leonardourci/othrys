@@ -3,6 +3,20 @@ import postcss from 'postcss'
 import valueParser from 'postcss-value-parser'
 import { embeddedResource, pageResource } from './resources.ts'
 
+function nodesIn({ container }: { container: postcss.Container }): postcss.ChildNode[] {
+  return (container.nodes ?? []).flatMap(node => node.type === 'decl' || node.type === 'comment' ? [node] : [
+    node,
+    ...nodesIn({ container: node }),
+  ])
+}
+
+function valueNodes({ nodes }: { nodes: valueParser.Node[] }): valueParser.Node[] {
+  return nodes.flatMap(node => node.type === 'function' ? [
+    node,
+    ...valueNodes({ nodes: node.nodes }),
+  ] : [node])
+}
+
 export function packCss({
   css,
   from,
@@ -18,19 +32,24 @@ export function packCss({
     css,
     { from },
   )
-  // eslint-disable-next-line othrys/object-params -- PostCSS owns its visitor signature.
-  sheet.walkDecls(declaration => {
+  const rules = nodesIn({ container: sheet })
+
+  for (const declaration of rules) {
+    if (declaration.type !== 'decl') {
+      continue
+    }
+
     const parsed = valueParser(declaration.value)
-    // eslint-disable-next-line othrys/object-params -- The CSS value parser owns its visitor signature.
-    parsed.walk(node => {
+
+    for (const node of valueNodes({ nodes: parsed.nodes })) {
       if (node.type !== 'function' || node.value.toLowerCase() !== 'url') {
-        return
+        continue
       }
 
       const address = node.nodes[0]?.value
 
       if (!address) {
-        return
+        continue
       }
 
       const packed = embeddedResource({
@@ -50,20 +69,13 @@ export function packCss({
           },
         ]
       }
-    })
+    }
+
     declaration.value = parsed.toString()
-  })
+  }
 
-  const imports: postcss.AtRule[] = []
-  sheet.walkAtRules(
-    'import',
-    // eslint-disable-next-line othrys/object-params -- PostCSS owns its visitor signature.
-    rule => {
-      imports.push(rule)
-    },
-  )
+  const imports = rules.filter((rule): rule is postcss.AtRule => rule.type === 'atrule' && rule.name.toLowerCase() === 'import')
   imports.forEach(
-
     rule => {
       const parsed = valueParser(rule.params)
       const first = parsed.nodes.find(node => node.type !== 'space' && node.type !== 'comment')

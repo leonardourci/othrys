@@ -46,8 +46,9 @@ export async function modulePacker({ root }: { root: string }) {
         continue
       }
 
-      // Bare specifiers belong to the page's import map, never to node_modules.
-      if (!address.startsWith('.') && !address.startsWith('/')) {
+      const isPathSpecifier = address.startsWith('.') || address.startsWith('/')
+
+      if (!isPathSpecifier) {
         continue
       }
 
@@ -77,7 +78,6 @@ export async function modulePacker({ root }: { root: string }) {
   }
 
   const finish = () => {
-    // New dependencies join the same traversal; assigning names first preserves cycles.
     for (const [
       key,
       path,

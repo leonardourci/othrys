@@ -1,5 +1,5 @@
 import { realpathSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { parse } from 'parse5'
 import { parseSrcset } from 'srcset'
 import { init, parse as moduleReferences } from 'es-module-lexer/minimal'
@@ -48,7 +48,10 @@ export async function missingFrom({
     ] of text.matchAll(NAMED_FILE)) {
       if (pageResource({
         root,
-        from: page,
+        from: join(
+          root,
+          basename(page),
+        ),
         address: file!,
       })) {
         add({ address: file! })
