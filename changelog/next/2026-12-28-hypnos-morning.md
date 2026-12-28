@@ -8,7 +8,7 @@ Nothing.
 
 ## Fixed
 
-- **Tonight.** The clock keeps the right day across midnight without sending closed windows a heartbeat.
+- **Tonight.** The clock keeps the right day across midnight while the window stays open.
 
 ## Upgrade notes
 

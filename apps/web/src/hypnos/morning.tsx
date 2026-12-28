@@ -74,41 +74,25 @@ export function Morning({
     sent: false,
   })
   const value = morning.value
-  const native = resource.snapshot().confirmed
-  const lastNight = native?.available ? native.lastNight : null
-  const ended = lastNight?.id === nightId ? lastNight.endedAt : undefined
-  const refreshedEnd = useRef('')
-  useEffect(
-    () => {
-      if (ended && !value?.details.endedAt && refreshedEnd.current !== ended) {
-        refreshedEnd.current = ended
-        morning.reload()
-      }
-    },
-    [
-      ended,
-      value?.details.endedAt,
-    ],
-  )
-  const error = morning.error || resource.snapshot().error
+  const unopened = !!value?.details.endedAt && !value.openedAt
+  const acknowledgementError = unopened ? resource.snapshot().error : ''
+  const error = morning.error || acknowledgementError
 
-  const acknowledge = async () => {
+  const tryAcknowledgement = () => {
     acknowledgement.current.sent = true
-    await acknowledgeMorning({
+    void acknowledgeMorning({
       resource,
       command,
       nightId,
       id: acknowledgement.current.id,
-    })
-    morning.reload()
+    }).catch(() => undefined)
   }
 
-  const tryAcknowledgement = () => void acknowledge().catch(() => undefined)
   const retry = morning.error ? morning.reload : tryAcknowledgement
 
   useEffect(
     () => {
-      if (value?.details.endedAt && connected && !value.openedAt && !acknowledgement.current.sent) {
+      if (unopened && connected && !acknowledgement.current.sent) {
         tryAcknowledgement()
       }
     },
@@ -172,9 +156,8 @@ export function Morning({
     decision?: MorningDecision
   } = {}) => {
     const task = decision?.taskId ?? row?.taskId ?? TITAN_CARD
-    const historical = decision ?? row
-    const matching = historical ? subjectRow(historical) : undefined
-    const owner = row?.ownerTitanId ?? matching?.ownerTitanId ?? titanId
+    const subject = decision?.subject ?? row
+    const owner = subject?.ownerTitanId ?? titanId
     const nightTitle = `Night starting ${value?.range.from ?? nightId}`
     const fallback = row ? row.title : nightTitle
     const text = decision?.summary ?? row?.summary ?? fallback
@@ -367,7 +350,6 @@ export function Morning({
                     taskId: id,
                     titanId: decision.titanId,
                   })}
-                  commentAvailable={!!subjectRow(decision)?.ownerTitanId}
                   comment={() => comment({ decision })}
                 />
               )) : shownTasks.map(row => (
@@ -389,7 +371,7 @@ export function Morning({
         <div className="flex shrink-0 justify-end border-t border-line px-5 py-3"><Button disabled={!value} onClick={() => comment()}>Write to {titanName}</Button></div>
       </div>
       <PendingStatus intents={resource.snapshot().intents} />
-      {(morning.error || resource.snapshot().error) && (
+      {error && (
         <Button disabled={!connected} onClick={retry}>Try again</Button>
       )}
     </Dialog>

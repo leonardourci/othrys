@@ -53,12 +53,10 @@ export function MorningDecisionItem({
   comment,
   timeZone,
   openTask,
-  commentAvailable,
 }: {
   decision: MorningDecision
   timeZone?: string
   openTask({ id }: { id: string }): void
-  commentAvailable: boolean
   comment(): void
 }) {
   return (
@@ -73,7 +71,7 @@ export function MorningDecisionItem({
         <IconButton
           icon="comment"
           label="Comment"
-          disabled={!commentAvailable}
+          disabled={!decision.subject.ownerTitanId}
           onClick={comment}
         />
       </div>

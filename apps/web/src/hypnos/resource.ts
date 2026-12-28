@@ -77,7 +77,7 @@ function createResource({ scope }: { scope: string }) {
         ...state,
         night,
         wakeTime: patch.wakeTime ?? state.wakeTime,
-        wakePreview: patch.action === 'wake',
+        wakePreview: patch.action === 'wake' || state.wakePreview,
         wakeDay,
       }
     },
@@ -121,7 +121,11 @@ function createResource({ scope }: { scope: string }) {
         return true
       }
 
-      return current.epoch !== next.epoch || next.revision >= current.revision
+      if (current.epoch !== next.epoch || next.revision > current.revision) {
+        return true
+      }
+
+      return next.revision === current.revision && next.now >= current.now
     },
   })
 }

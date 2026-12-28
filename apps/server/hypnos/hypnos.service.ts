@@ -63,7 +63,7 @@ interface HypnosService {
     meta,
   }: NightSelection & {
     opened?: boolean
-    meta?: Meta
+    meta: Meta
   }): Promise<Record<string, unknown>>
   checkDue(): Promise<void>
   close(): Promise<void>
@@ -407,7 +407,6 @@ export async function createHypnos({
   let cachedPages: Record<string, HypnosPageState> = {}
   let cachedWork = ''
   let cachedRevision = -1
-  let cachedSettings = -1
   const service: HypnosService = {
     invalidate: changed,
     subscribe: ({ changed }) => {
@@ -465,7 +464,6 @@ export async function createHypnos({
       return page
     },
     pages: () => {
-      const settingsRevision = readSettings().revision
       const sources = Object.keys(readSettingsFile().document.titans).map(titanId => {
         try {
           return [
@@ -480,12 +478,11 @@ export async function createHypnos({
         }
       })
       const workRevision = JSON.stringify([
-        settingsRevision,
+        readSettings().revision,
         sources,
       ])
-      const sameWork = cachedWork === workRevision
 
-      if (cachedRevision === revision && cachedSettings === settingsRevision && sameWork) {
+      if (cachedRevision === revision && cachedWork === workRevision) {
         return cachedPages
       }
 
@@ -524,7 +521,6 @@ export async function createHypnos({
 
       cachedPages = pages
       cachedRevision = revision
-      cachedSettings = settingsRevision
       cachedWork = workRevision
 
       return cachedPages
@@ -593,7 +589,7 @@ export async function createHypnos({
         }),
       }
 
-      if (!opened || !meta) {
+      if (!opened) {
         return caught
       }
 

@@ -250,33 +250,31 @@ export async function nightCatchUp({
       links: events.filter(event => event.type === 'card.linked').map(event => event.data.after)
         .filter(link => link !== null),
       done,
-      worked: worked.has(nightSubjectKey(subject)),
+      worked: worked.has(subjectKey),
     }
   })
 
-  const sourceFor = ({ record }: { record: NightRecord }) => {
+  const decisions = history.records.filter(record => record.kind === 'decision').map(record => {
     const row = rows.find(row => nightSubjectKey(row) === nightSubjectKey(record))!
 
     return {
-      taskId: row.taskId,
-      titanId: row.titanId,
-      title: row.title,
-      titanName: row.titanName,
-      titanIcon: row.titanIcon,
-      ownerTitanId: row.ownerTitanId,
+      ...record,
+      gaps: recordGaps({ record }),
+      subject: {
+        taskId: row.taskId,
+        titanId: row.titanId,
+        title: row.title,
+        titanName: row.titanName,
+        titanIcon: row.titanIcon,
+        ownerTitanId: row.ownerTitanId,
+      },
+      link: row.link,
+      instructions: instructionAt({
+        saved,
+        record,
+      }),
     }
-  }
-
-  const decisions = history.records.filter(record => record.kind === 'decision').map(record => ({
-    ...record,
-    gaps: recordGaps({ record }),
-    subject: sourceFor({ record }),
-    link: rows.find(row => nightSubjectKey(row) === nightSubjectKey(record))!.link,
-    instructions: instructionAt({
-      saved,
-      record,
-    }),
-  }))
+  })
 
   const opened = readOpened({ night })
 
