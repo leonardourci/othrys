@@ -11,7 +11,6 @@ import { Icon, ICON_SIZE } from '#web-shared/icons.tsx'
 import { RichText } from '#web-shared/ui/rich-text.tsx'
 import { closeHypnos, showTonight, useHypnosOpen } from './open.ts'
 import { changeNight, refreshNight, type HypnosPage, type useHypnos } from './resource.ts'
-import { nightClock } from './time.ts'
 import { Protection, WakeFields } from './tonight-fields.tsx'
 
 type NightResource = ReturnType<typeof useHypnos>['resource']
@@ -43,10 +42,7 @@ export function Tonight({
   const [
     wake,
     setWake,
-  ] = useState({
-    date: page.wakeDate,
-    time: page.wakeTime,
-  })
+  ] = useState(page.wakeTime)
   const rules = useMemoryText({
     file: page.rulesMemoryFile,
     entry: { revision: page.rulesRevision },
@@ -66,15 +62,20 @@ export function Tonight({
   )
   useEffect(
     () => {
-      if (rules.saved === undefined || rules.saved === lastRead.current) {
+      if (!connected || rules.saved === undefined || rules.saved === lastRead.current) {
         return
       }
 
       lastRead.current = rules.saved
-      void refreshNight(actions)
+
+      if (rules.saved !== page.rules) {
+        void refreshNight(actions)
+      }
     },
     [
       rules.saved,
+      page.rules,
+      connected,
       resource,
       command,
     ],
@@ -104,13 +105,13 @@ export function Tonight({
   const ruleText = rules.text ?? page.rules
   const saved = ruleText === rules.saved
   const changesRules = active && page.night!.rules !== page.rules
-  const canStart = connected && saved && !!ruleText.trim() && !!wake.date && !!wake.time
+  const canStart = connected && saved && !!ruleText.trim() && !!wake
   const start = () => changeNight({
     ...actions,
     args: [
       '--start',
-      '--wake-local',
-      `${wake.date}T${wake.time}`,
+      '--wake-time',
+      wake,
       '--wake-zone',
       page.timeZone,
       '--note',
@@ -129,10 +130,6 @@ export function Tonight({
     void running.catch(() => showTonight({ request }))
   }
 
-  const until = page.night ? nightClock({
-    at: page.night.wakeAt,
-    timeZone: page.timeZone,
-  }) : ''
   const title = active ? 'Hypnos active' : 'Tonight'
   const error = rules.error || snapshot.error
 
@@ -142,18 +139,17 @@ export function Tonight({
         <div className="flex items-center gap-3">
           <span className="rounded-lg bg-gold-wash p-3 text-gold"><Icon name="hypnos" size={ICON_SIZE.brand} /></span>
           <div className="min-w-0 flex-1"><p className="text-pane font-medium">{title}</p><p className="text-ui text-muted">{page.polis}</p></div>
-          {active && <span className="text-ui text-gold tabular-nums">Until {until}</span>}
         </div>
         <WakeFields
           page={page}
           actions={actions}
           disabled={!connected || unknown}
-          wake={wake}
-          update={setWake}
+          time={wake}
+          update={({ time }) => setWake(time)}
         />
         <ReadOnlyFields.Provider value={!connected || unknown}>
-          <section className="flex flex-col gap-2" aria-label="Remembered night rules">
-            <div className="flex items-center justify-between gap-2"><h2 className="text-ui font-medium">Remembered</h2>{changesRules && (
+          <section className="flex flex-col gap-2" aria-label="Every night">
+            <div className="flex items-center justify-between gap-2"><h2 className="text-ui font-medium">Every night</h2>{changesRules && (
               <Button
                 disabled={!connected || unknown || !saved}
                 onClick={() => void changeNight({
@@ -190,19 +186,14 @@ export function Tonight({
         {error && <ErrorBanner role="alert">{error}</ErrorBanner>}
         {unknown && (
           <Button
-            onClick={() => void changeNight({
-              ...actions,
-              args: [],
-              patch: { action: 'start' },
-              retry: true,
-            }).catch(() => undefined)}
+            onClick={() => void refreshNight(actions)}
           >Check again
           </Button>
         )}
         {page.night?.rules !== page.rules && active && <Disclosure title="Rules in use"><RichText text={page.night!.rules} /></Disclosure>}
       </div>
       <div className="flex shrink-0 items-center justify-end border-t border-line px-5 py-3">
-        <Button variant="primary" disabled={active ? !connected || unknown : !canStart || unknown} onClick={startOrEnd}>{active ? 'Good morning' : 'Start Hypnos'}</Button>
+        <Button variant="primary" disabled={active ? !connected || unknown : !canStart || unknown} onClick={startOrEnd}>{active ? 'Good morning' : 'Good night'}</Button>
       </div>
 
       <PendingStatus intents={snapshot.intents} />

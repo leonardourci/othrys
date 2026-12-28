@@ -86,7 +86,9 @@ function createResource({ scope }: { scope: string }) {
         return state.night?.rules === patch.rules
       }
 
-      return state.wakeDate === patch.wakeDate && state.wakeTime === patch.wakeTime
+      const sameDate = patch.wakeDate === undefined || state.wakeDate === patch.wakeDate
+
+      return sameDate && state.wakeTime === patch.wakeTime
     },
     read: ({ receipt }) => typeof receipt.available === 'boolean' && typeof receipt.polis === 'string'
       ? receipt as unknown as HypnosPageState : undefined,
@@ -195,69 +197,33 @@ export function useHypnos({ titanId }: { titanId: string }) {
 }
 
 type Resource = ReturnType<typeof createResource>
-interface Attempt {
-  id: string
-  args: string[]
-  patch: NightPatch
-}
-const attempts = new Map<Resource, Attempt[]>()
 
 export async function changeNight({
   resource,
   command,
   args,
   patch,
-  retry = false,
 }: {
   resource: Resource
   command: Command
   args: string[]
   patch: NightPatch
-  retry?: boolean
 }) {
-  const snapshot = resource.snapshot()
-  const current = snapshot.confirmed
+  const current = resource.snapshot().confirmed
   const expectedNight = current?.available ? current.lastNight?.id ?? 'none' : 'none'
-  const pending = (attempts.get(resource) ?? []).filter(attempt => snapshot.intents.some(intent =>
-    intent.id === attempt.id && [
-      'pending',
-      'sending',
-      'unknown',
-    ].includes(intent.stage)))
-  let attempt = retry ? pending.find(attempt => snapshot.intents.some(intent => intent.id === attempt.id && intent.stage === 'unknown')) : undefined
-
-  if (!retry) {
-    const id = crypto.randomUUID()
-    attempt = {
-      id,
-      args: [
-        ...args,
-        '--expected-night',
-        expectedNight,
-        '--event-id',
-        id,
-      ],
-      patch,
-    }
-    pending.push(attempt)
-  }
-
-  attempts.set(
-    resource,
-    pending,
-  )
-
-  if (!attempt) {
-    return
-  }
-
+  const id = crypto.randomUUID()
   await resource.write({
-    id: attempt.id,
     command,
     name: 'hypnos',
-    args: attempt.args,
-    patch: attempt.patch,
-    targets: [attempt.patch.action],
+    args: [
+      ...args,
+      '--expected-night',
+      expectedNight,
+      '--event-id',
+      id,
+    ],
+    patch,
+    targets: [patch.action],
     serial: 'hypnos',
   })
 }
@@ -276,4 +242,4 @@ export function refreshNight({
   })
 }
 
-export type { HypnosPage, NightPatch }
+export type { HypnosPage }

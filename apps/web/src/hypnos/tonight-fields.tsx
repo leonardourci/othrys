@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Command } from '#web-connection/connection.ts'
 import { useMachines, useReadingMachines } from '#web-machines/use-machines.ts'
+import { ErrorBanner } from '#web-shared/ui/status-message.tsx'
 import { Input } from '#web-shared/ui/controls.tsx'
 import { Icon, ICON_SIZE } from '#web-shared/icons.tsx'
-import { nightClock } from './time.ts'
+import { formatWakeTime, parseWakeTime } from './time.ts'
 import { changeNight, type HypnosPage, type useHypnos } from './resource.ts'
 
-export interface NightActions {
+interface NightActions {
   command: Command
   resource: ReturnType<typeof useHypnos>['resource']
 }
@@ -49,9 +50,9 @@ export function Protection({
   const keepAwake = {
     inactive: 'Not active',
     starting: 'Starting sleep protection…',
-    active: 'Idle sleep prevented',
-    unavailable: 'Not available on this computer',
-    failed: 'Sleep protection unavailable',
+    active: 'Stays awake',
+    unavailable: 'May fall asleep',
+    failed: 'May fall asleep',
   }[page.keepAwake.state]
   let held = 'Not held'
 
@@ -60,18 +61,14 @@ export function Protection({
   }
 
   if (page.notificationHold.state === 'held') {
-    const until = nightClock({
-      at: page.notificationHold.until!,
-      timeZone: page.timeZone,
-    })
-    held = `Held until ${until}`
+    held = 'Held'
   }
 
   return (
     <div className="divide-y divide-line border-y border-line">
       <DetailsRow icon="plug" label="Computer"><p>{keepAwake}</p>{batteryLabel && <p className="text-gold">{batteryLabel}</p>}</DetailsRow>
       <DetailsRow icon="bell" label="Agent notifications"><p>{held}</p></DetailsRow>
-      <DetailsRow icon="reminder" label="Your reminders"><p>Not held</p></DetailsRow>
+      <DetailsRow icon="reminder" label="Your reminders"><p>Still ring</p></DetailsRow>
     </div>
   )
 }
@@ -80,28 +77,19 @@ export function WakeFields({
   page,
   actions,
   disabled,
-  wake,
+  time,
   update,
 }: {
-  wake: {
-    date: string
-    time: string
-  }
   page: HypnosPage
   actions: NightActions
   disabled: boolean
-  update({
-    date,
-    time,
-  }: {
-    date: string
-    time: string
-  }): void
+  time: string
+  update({ time }: { time: string }): void
 }) {
-  const {
-    date,
-    time,
-  } = wake
+  const [
+    draft,
+    setDraft,
+  ] = useState(() => formatWakeTime({ time }))
   const [
     error,
     setError,
@@ -110,107 +98,80 @@ export function WakeFields({
   useEffect(
     () => {
       if (!focused.current && !error) {
-        update({
-          date: page.wakeDate,
-          time: page.wakeTime,
-        })
+        setDraft(formatWakeTime({ time: page.wakeTime }))
+        update({ time: page.wakeTime })
       }
     },
     [
-      page.wakeDate,
       page.wakeTime,
       error,
     ],
   )
-
   useEffect(
     () => {
-      setError('')
-      focused.current = false
-      update({
-        date: page.wakeDate,
-        time: page.wakeTime,
-      })
+      focused.current = false; setError('')
     },
     [page.night?.id],
   )
 
   const commit = () => {
     focused.current = false
+    const clock = parseWakeTime({ text: draft })
 
-    if (!page.night || (date === page.wakeDate && time === page.wakeTime)) {
+    if (!clock) {
+      setError('Enter a time such as 7:30.')
+
       return
     }
 
     setError('')
+    setDraft(formatWakeTime({ time: clock }))
+    update({ time: clock })
+
+    if (!page.night || clock === page.wakeTime) {
+      return
+    }
+
     void changeNight({
       ...actions,
       args: [
-        '--wake-local',
-        `${date}T${time}`,
+        '--wake-time',
+        clock,
         '--wake-zone',
         page.timeZone,
       ],
       patch: {
         action: 'wake',
-        wakeDate: date,
-        wakeTime: time,
+        wakeTime: clock,
       },
-    })
-      .catch((failure: Error) => setError(failure.message))
+    }).catch(() => undefined)
   }
 
-  const changed = ({
-    date: nextDate,
-    time: nextTime,
-  }: {
-    date: string
-    time: string
-  }) => {
-    setError('')
-    update({
-      date: nextDate,
-      time: nextTime,
-    })
+  let day = ''
+
+  if (time) {
+    day = time === page.wakeTime ? page.wakeDay : time > page.clockNow ? 'today' : 'tomorrow'
   }
 
   const name = `Wake · ${page.timeZone}`
+  const placeholder = formatWakeTime({ time: '07:30' })
 
   return (
     <div role="group" aria-label={name} className="flex flex-col gap-2">
-      <p className="text-ui font-medium">Wake <span className="text-meta font-normal text-muted">· {page.timeZone}</span></p>
-      <div className="grid grid-cols-2 gap-2">
+      <p className="text-ui font-medium">Wake</p>
+      <div className="flex items-center gap-3">
         <Input
-          aria-label="Wake date"
-          value={date}
-          disabled={disabled}
-          onFocus={() => {
-            focused.current = true
-          }}
-          onChange={({ target }) => changed({
-            date: target.value,
-            time,
-          })}
-          onBlur={commit}
-          onKeyDown={event => {
-            if (event.key === 'Enter') {
-              event.currentTarget.blur()
-            }
-          }}
-        />
-        <Input
+          className="w-32 shrink-0 tabular-nums"
           aria-label="Wake time"
-          value={time}
+          value={draft}
           disabled={disabled}
-          placeholder="HH:mm"
-          inputMode="numeric"
+          placeholder={placeholder}
           onFocus={() => {
             focused.current = true
           }}
-          onChange={({ target }) => changed({
-            date,
-            time: target.value,
-          })}
+          onChange={({ target }) => {
+            setError(''); setDraft(target.value); update({ time: parseWakeTime({ text: target.value }) ?? '' })
+          }}
           onBlur={commit}
           onKeyDown={event => {
             if (event.key === 'Enter') {
@@ -218,7 +179,9 @@ export function WakeFields({
             }
           }}
         />
+        <span className="text-ui text-muted">{day && `${day} · `}{page.timeZone}</span>
       </div>
+      {error && <ErrorBanner role="alert">{error}</ErrorBanner>}
     </div>
   )
 }
