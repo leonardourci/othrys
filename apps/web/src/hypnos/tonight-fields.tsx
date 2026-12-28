@@ -109,7 +109,8 @@ export function WakeFields({
   )
   useEffect(
     () => {
-      focused.current = false; setError('')
+      focused.current = false
+      setError('')
     },
     [page.night?.id],
   )
@@ -173,7 +174,9 @@ export function WakeFields({
             focused.current = true
           }}
           onChange={({ target }) => {
-            setError(''); setDraft(target.value); update({ time: parseWakeTime({ text: target.value }) ?? '' })
+            setError('')
+            setDraft(target.value)
+            update({ time: parseWakeTime({ text: target.value }) ?? '' })
           }}
           onBlur={commit}
           onKeyDown={event => {
