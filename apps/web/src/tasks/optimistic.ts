@@ -1,4 +1,4 @@
-import { newTaskRank, taskRank, firstArrangement } from '#tasks/order.ts'
+import { newTaskRank, taskRank, firstArrangement, joinsHandOrder } from '#tasks/order.ts'
 import { TitanError } from '#store/errors.ts'
 import type { TitanState } from '#store/model.ts'
 import type { Card, TaskReminder } from '#tasks/model.ts'
@@ -273,17 +273,24 @@ export function optimisticState({
       const parentRef = args[2]
 
       if (parentRef === 'none') {
+        const detached = {
+          ...card,
+          parentId: undefined,
+        }
+        const before = option({ flag: '--before' })
+        const placed = before !== undefined || joinsHandOrder({
+          state,
+          card: detached,
+        })
+
         return update({
           patch: {
             parentId: undefined,
-            rank: taskRank({
+            rank: placed ? taskRank({
               state,
-              card: {
-                ...card,
-                parentId: undefined,
-              },
-              before: option({ flag: '--before' }),
-            }),
+              card: detached,
+              before,
+            }) : card.rank,
           },
         })
       }

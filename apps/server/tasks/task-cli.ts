@@ -5,7 +5,7 @@ import type { AgentConfig } from '#workers/model.ts'
 import { queueCardInput, validateCardInput } from '#workers/card-input.ts'
 import { HARNESSES, knownHarness } from '#agents/providers.ts'
 import { reorderTask } from './reorder.ts'
-import { taskRank } from './order.ts'
+import { taskRank, joinsHandOrder } from './order.ts'
 import { toolsCommand } from '#agents/tools-cli.ts'
 import { MESSAGE_LOOKUP_OPTIONS, messageLookup } from '#chat/message-lookup-cli.ts'
 import { localTaskCommand, validateLocalTaskFlags } from './plans-cli.ts'
@@ -86,6 +86,7 @@ export const TASK_OPTIONS: Options = {
   note: { type: 'string' },
   limit: { type: 'string' },
   before: { type: 'string' },
+  saved: { type: 'boolean' },
   from: { type: 'string' },
   to: { type: 'string' },
   behind: { type: 'string' },
@@ -972,6 +973,7 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
         state,
         ref,
         before: values.before as string | undefined,
+        saved: values.saved as boolean | undefined,
         meta: m,
       }),
     })
@@ -1019,12 +1021,17 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
           })
         }
 
-        const rank = parent === 'none' ? taskRank({
+        const detached = {
+          ...task,
+          parentId: undefined,
+        }
+        const placed = parent === 'none' && (values.before !== undefined || joinsHandOrder({
           state,
-          card: {
-            ...task,
-            parentId: undefined,
-          },
+          card: detached,
+        }))
+        const rank = placed ? taskRank({
+          state,
+          card: detached,
           before: values.before as string | undefined,
         }) : undefined
 

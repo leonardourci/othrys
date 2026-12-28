@@ -16,7 +16,7 @@ Nothing.
 
 ## For agents
 
-- The first `task arrange` in a list sorted by state saves the whole list's order; `othrys undo` on that event puts the list back to sorting by state.
+- The first `task arrange` in a list sorted by state saves the whole list's order; `othrys undo` on that event puts the list back to sorting by state. `task arrange <id> --saved` shows a list in its saved order.
 
 ## Internal
 

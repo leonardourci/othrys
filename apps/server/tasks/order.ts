@@ -156,10 +156,12 @@ export function firstArrangement({
   state,
   card,
   before,
+  saved = false,
 }: {
   state: TitanState
   card: Card
   before?: string
+  saved?: boolean
 }): Record<string, number> | undefined {
   const group = taskProjectGroup({
     state,
@@ -180,6 +182,13 @@ export function firstArrangement({
 
   if (handOrdered({ cards: siblings })) {
     return undefined
+  }
+
+  if (saved) {
+    return Object.fromEntries(siblings.map(item => [
+      item.id,
+      rankOf({ card: item }),
+    ]))
   }
 
   const shown = shownTasks({
@@ -217,6 +226,57 @@ export function firstArrangement({
     item.id,
     index,
   ]))
+}
+
+// A new card goes above the older ones of its list, so a rank below one of them was chosen: by a
+// drag or by --before.
+export function placedByChoice({
+  state,
+  card,
+}: {
+  state: TitanState
+  card: Pick<Card, 'id' | 'parentId' | 'project' | 'rank' | 'createdSeq'>
+}): boolean {
+  const { rank } = card
+
+  if (rank === undefined) {
+    return false
+  }
+
+  const group = taskProjectGroup({
+    state,
+    card,
+  })
+
+  return Object.values(state.cards).some(older => older.id !== card.id
+    && !isManagedTask({ card: older }) && older.parentId === card.parentId
+    && older.createdSeq < card.createdSeq && older.rank !== undefined && older.rank < rank
+    && taskProjectGroup({
+      state,
+      card: older,
+    }) === group)
+}
+
+// Whether the list a card is about to join already has a hand order, so the card needs a place in it.
+export function joinsHandOrder({
+  state,
+  card,
+}: {
+  state: TitanState
+  card: Pick<Card, 'id' | 'parentId' | 'project'>
+}): boolean {
+  const group = taskProjectGroup({
+    state,
+    card,
+  })
+
+  return handOrdered({
+    cards: Object.values(state.cards).filter(item => item.id !== card.id
+      && item.parentId === card.parentId && taskProjectGroup({
+      state,
+      card: item,
+    }) === group),
+  })
 }
 
 export function compareTasks({

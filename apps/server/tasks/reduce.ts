@@ -2,6 +2,7 @@ import { REFUSED_ALARM_PREFIX, type Card, type WorkerLine } from './model.ts'
 import type { TitanEvent, TitanState } from '#store/model.ts'
 import { refreshTasks } from './refresh.ts'
 import { touch } from './touch.ts'
+import { placedByChoice } from './order.ts'
 import { applySteering } from '#messages/steering.ts'
 import { doneSince } from '#tasks/delivery/model.ts'
 
@@ -85,8 +86,10 @@ export function applyTask({
 
       if (rank === null) {
         delete card.rank
+        delete card.rankSeen
       } else {
         card.rank = rank
+        card.rankSeen = rank
       }
 
       // The upgrade's own ranks came from card states, and an undo takes a drag back.
@@ -101,6 +104,10 @@ export function applyTask({
 
     if (event.actor === 'drag-history') {
       state.dragsRecorded = true
+
+      for (const card of Object.values(state.cards)) {
+        card.rankSeen = card.rank
+      }
     }
 
     if (event.undoes) {
@@ -428,7 +435,16 @@ export function applyTask({
     }
 
     if (event.data.rank !== undefined) {
-      state.cards[event.cardId]!.rank = event.data.rank
+      const created = state.cards[event.cardId]!
+      created.rank = event.data.rank
+      created.rankSeen = event.data.rank
+
+      if (placedByChoice({
+        state,
+        card: created,
+      })) {
+        created.arranged = true
+      }
     }
 
     if (event.data.unstarted) {

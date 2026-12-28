@@ -10,11 +10,13 @@ export function reorderTask({
   state,
   ref,
   before,
+  saved,
   meta,
 }: {
   state: TitanState
   ref: string
   before?: string
+  saved?: boolean
   meta: Meta
 }): Decision {
   const card = findCard({
@@ -25,7 +27,12 @@ export function reorderTask({
     state,
     card,
     before,
+    saved,
   })
+
+  if (saved && !ranks) {
+    return { skipped: 'unchanged' }
+  }
 
   if (ranks) {
     checkRevision({

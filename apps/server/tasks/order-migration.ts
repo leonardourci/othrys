@@ -5,7 +5,7 @@ import type { Card } from './model.ts'
 import type { TitanState } from '#store/model.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { cardStatus } from './card-status.ts'
-import { compareTasks, taskProjectGroup } from './order.ts'
+import { compareTasks, taskProjectGroup, placedByChoice } from './order.ts'
 import { isManagedTask, rankOf } from './select.ts'
 
 function legacyPriority({
@@ -114,38 +114,100 @@ export function legacyTaskRanks({ state }: { state: TitanState }): Record<string
   return ranks
 }
 
-// The cards whose place in their current list the owner or Titan chose by a drag, read from the logs.
-function draggedCards({
+type Listed = Pick<Card, 'id' | 'parentId' | 'project' | 'rank' | 'createdSeq'>
+
+// The cards whose place in their current list someone chose, read from the logs. Where an older event
+// cannot say whether a move out of a parent was dragged, it counts as chosen.
+function chosenCards({
   titanId,
   state,
 }: {
   titanId: string
   state: TitanState
 }): Set<string> {
-  const dragged = new Set<string>()
+  const chosen = new Set<string>()
+  const listed: Record<string, Listed> = {}
+  // Only these types: the whole history of a long-used home is gigabytes.
+  const events = readEvents({
+    titanId,
+    types: [
+      'task.created',
+      'task.edited',
+      'task.moved-in',
+      'titan.task-order-migrated',
+    ],
+  })
 
-  for (const event of readEvents({ titanId })) {
-    if (event.type === 'task.moved-in') {
-      dragged.delete(event.cardId)
-    }
+  for (const event of events) {
+    if (event.type === 'titan.task-order-migrated') {
+      for (const [
+        id,
+        rank,
+      ] of Object.entries(event.data.ranks)) {
+        if (listed[id]) {
+          listed[id].rank = rank ?? undefined
+        }
+      }
+    } else if (event.type === 'task.moved-in') {
+      chosen.delete(event.cardId)
+    } else if (event.type === 'task.created') {
+      const card: Listed = {
+        id: event.cardId,
+        parentId: event.data.parentId,
+        project: event.data.project,
+        rank: event.data.rank,
+        createdSeq: event.seq,
+      }
+      listed[card.id] = card
 
-    if (event.type !== 'task.edited' || state.undone[event.id] || event.undoes) {
-      continue
-    }
+      if (placedByChoice({
+        state: {
+          ...state,
+          cards: listed as TitanState['cards'],
+        },
+        card,
+      })) {
+        chosen.add(card.id)
+      }
+    } else if (event.type === 'task.edited') {
+      const {
+        rank,
+        parentId,
+        project,
+        before = {},
+      } = event.data
+      const card = listed[event.cardId] ??= {
+        id: event.cardId,
+        createdSeq: event.seq,
+      }
+      card.rank = rank === undefined ? card.rank : rank ?? undefined
+      card.parentId = parentId === undefined ? card.parentId : parentId ?? undefined
+      card.project = project === undefined ? card.project : project ?? undefined
+      const movedList = 'parentId' in before || 'project' in before
+      const ranked = typeof rank === 'number' && (parentId === null || 'rank' in before)
 
-    const {
-      rank,
-      before = {},
-    } = event.data
+      if (movedList) {
+        chosen.delete(event.cardId)
+      }
 
-    if ('parentId' in before || 'project' in before) {
-      dragged.delete(event.cardId)
-    } else if (typeof rank === 'number' && 'rank' in before) {
-      dragged.add(event.cardId)
+      if (ranked && !state.undone[event.id] && !event.undoes) {
+        chosen.add(event.cardId)
+      }
     }
   }
 
-  return dragged
+  return chosen
+}
+
+// Cards the version before this one placed after a rollback: its rank differs from the one seen
+// here, or it created the card out of newest-first order.
+function placedSince({ state }: { state: TitanState }): string[] {
+  return Object.values(state.cards).filter(card => !card.arranged && card.rank !== undefined
+    && (card.rankSeen === undefined ? placedByChoice({
+      state,
+      card,
+    }) : card.rank !== card.rankSeen))
+    .map(card => card.id)
 }
 
 function recordRanks({
@@ -185,19 +247,22 @@ export async function migrateTaskOrder({ titanId }: { titanId: string }): Promis
         })
       }
 
-      if (writer.state.dragsRecorded) {
+      const state = writer.state
+      const chosen = state.dragsRecorded ? placedSince({ state }) : [
+        ...chosenCards({
+          titanId,
+          state,
+        }),
+      ]
+
+      if (state.dragsRecorded && !chosen.length) {
         return
       }
 
-      const state = writer.state
-      const dragged = draggedCards({
-        titanId,
-        state,
-      })
       recordRanks({
         writer,
         actor: 'drag-history',
-        ranks: Object.fromEntries([...dragged].flatMap(id => {
+        ranks: Object.fromEntries(chosen.flatMap(id => {
           const rank = state.cards[id]?.rank
 
           return rank === undefined ? [] : [

@@ -200,14 +200,19 @@ export function applyCardEvent({
 
     if (changesList || rank === null) {
       delete card.arranged
-    } else if (rank !== undefined && parentId === undefined) {
+    }
+
+    // A drag, or a sub-task moved out to a place in the list.
+    if (typeof rank === 'number' && (parentId === undefined || parentId === null)) {
       card.arranged = true
     }
 
     if (rank === null) {
       delete card.rank
+      delete card.rankSeen
     } else if (rank !== undefined) {
       card.rank = rank
+      card.rankSeen = rank
     }
 
     if (parentId === null) {
