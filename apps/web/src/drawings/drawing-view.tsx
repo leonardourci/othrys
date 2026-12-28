@@ -275,10 +275,29 @@ export function DrawingView({
       shown.number,
       key,
     ])
-    const previous = choices.current.get(identity)
     const current = drafts.read().text
     const lines = current ? current.split('\n') : []
-    const index = previous === undefined ? -1 : lines.indexOf(previous)
+    const claimed = new Set<number>()
+    let index = -1
+
+    for (const [
+      savedKey,
+      savedLine,
+    ] of choices.current) {
+      const found = lines.findIndex((
+        line,
+        position,
+      ) => line === savedLine && !claimed.has(position))
+
+      if (found >= 0) {
+        claimed.add(found)
+      }
+
+      if (savedKey === identity) {
+        index = found
+      }
+    }
+
     const title = drawing.title.replace(
       /\s+/g,
       ' ',

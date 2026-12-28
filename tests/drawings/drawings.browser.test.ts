@@ -632,6 +632,9 @@ test(
     } = await taskWithDrawing({
       body: `<h1>Choices</h1><button onclick="window.othrys.queueChoice({key:'unknown',text:''})">Unknown clear</button>
   <button onclick="window.othrys.queueChoice({key:'paint',text:'Blue',task:'forged',drawing:'forged',version:99})">Blue</button>
+  <button onclick="window.othrys.queueChoice({key:'other',text:'Blue'})">Other blue</button>
+  <button onclick="window.othrys.queueChoice({key:'other',text:'Green'})">Other green</button>
+  <button onclick="window.othrys.queueChoice({key:'other',text:''})">Other clear</button>
   <button onclick="window.othrys.queueChoice({key:'paint',text:'Green'})">Green</button>
   <button onclick="window.othrys.queueChoice({key:'paint',text:''})">Clear</button>
   <button onclick="window.lavish.queuePrompt('Legacy choice')">Old choice</button><button onclick="window.lavish.queuePrompt('Another legacy choice')">Old other</button>
@@ -666,6 +669,30 @@ test(
       'button',
       {
         name: 'Blue',
+        exact: true,
+      },
+    ).click()
+    await expect.poll(() => field.textContent()).toBe(`\nMy words\nLimits of an account · version 1 · task ${id}: Blue`)
+    await inside.getByRole(
+      'button',
+      {
+        name: 'Other blue',
+        exact: true,
+      },
+    ).click()
+    await expect.poll(() => field.textContent()).toBe(`\nMy words\nLimits of an account · version 1 · task ${id}: Blue\nLimits of an account · version 1 · task ${id}: Blue`)
+    await inside.getByRole(
+      'button',
+      {
+        name: 'Other green',
+        exact: true,
+      },
+    ).click()
+    await expect.poll(() => field.textContent()).toBe(`\nMy words\nLimits of an account · version 1 · task ${id}: Blue\nLimits of an account · version 1 · task ${id}: Green`)
+    await inside.getByRole(
+      'button',
+      {
+        name: 'Other clear',
         exact: true,
       },
     ).click()
