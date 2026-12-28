@@ -838,11 +838,11 @@ test.each([
 )
 
 test.each([
-  'refused',
-  'unknown',
+  { failure: 'refused' },
+  { failure: 'unknown' },
 ] as const)(
-  'a %s test command keeps only an uncertain saved test for retry',
-  async failure => {
+  'a $failure test command keeps only an uncertain saved test for retry',
+  async ({ failure }) => {
     const titan = await othrys.titan()
     const page = await openTitan({
       port: othrys.port(),
