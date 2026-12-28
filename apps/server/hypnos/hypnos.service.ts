@@ -282,7 +282,9 @@ export function createHypnos(): HypnosService {
             candidate.events.some(event => event.id === meta.id))
           : undefined
         const currentNight = latest({ workspaceId: workspace.id })?.night
-        const alreadyRunning = currentNight !== undefined && !currentNight.endedAt && currentNight.wakeAt > new Date().toISOString()
+        const alreadyRunning = currentNight !== undefined
+          && !currentNight.endedAt
+          && currentNight.wakeAt > new Date().toISOString()
         const actionSeen = repeatedRecovery || repeatedNight
         const changesWake = wakeAt !== undefined && !start
         const wake = wakeAt ? Date.parse(wakeAt) : NaN
