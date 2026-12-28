@@ -657,3 +657,20 @@ test(
     }
   },
 )
+
+test('capture the changelog for review at phone and desktop widths in both themes', async () => {
+  const destination = process.env.PROOF_MEDIA
+  if (!destination) return
+  await noUpgradeOut()
+  for (const width of [390, 1440]) {
+    for (const theme of ['light', 'dark'] as const) {
+      await setSettings({ patch: { theme } })
+      const page = await open({ titanId: owner.id, viewport: { width, height: 900 } })
+      await gift({ page }).click()
+      const dialog = page.locator('.whats-new-window')
+      await dialog.getByText('Boards open faster.').waitFor()
+      await page.evaluate(async () => { await document.fonts.ready })
+      await page.screenshot({ path: `${destination}/${process.env.PHASE}-${width}-${theme}.png` })
+    }
+  }
+})
