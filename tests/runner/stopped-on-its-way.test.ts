@@ -355,6 +355,21 @@ test.each(MODES.filter(({
       runnerVersion: next,
       restored: { id: titan.id },
     })
+    console.log(
+      'OPENING_BEFORE_GATES',
+      JSON.stringify({
+        runner,
+        titan: titan.id,
+        worker,
+        sessions: othrys.codex.sessions.map(session => ({
+          id: session.id,
+          actor: session.env.OTHRYS_ACTOR,
+          titan: session.env.OTHRYS_TITAN,
+          closed: session.closed,
+          received: session.received,
+        })),
+      }),
+    )
     const opening = runner ? holdOpenings() : undefined
     const starts = runner ? [] : [
       othrys.codex.holdStart({ titan: true }),
@@ -377,6 +392,25 @@ test.each(MODES.filter(({
       titan,
       text: forWorker,
     })
+    onTestFinished(() => console.log(
+      'OPENING_FINAL_GATES',
+      JSON.stringify({
+        runner,
+        titan: titan.id,
+        worker,
+        gates: starts.map(start => ({
+          entered: start.entered(),
+          ended: start.ended(),
+        })),
+        sessions: othrys.codex.sessions.map(session => ({
+          id: session.id,
+          actor: session.env.OTHRYS_ACTOR,
+          titan: session.env.OTHRYS_TITAN,
+          closed: session.closed,
+          received: session.received,
+        })),
+      }),
+    ))
     await until({
       what: 'both agents to be opening',
       check: () => runner ? opening!.opening() !== undefined && card({
