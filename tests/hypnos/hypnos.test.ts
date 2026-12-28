@@ -3773,7 +3773,7 @@ test(
 )
 
 test(
-  'after restart, plain reads stay quiet while actions and an overdue wake update the page',
+  'after restart, plain reads stay quiet while actions, an overdue wake and a rules file edit update the page once',
   async () => {
     const clock = useFakeClock({
       now: NOW,
