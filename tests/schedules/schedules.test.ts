@@ -1994,7 +1994,7 @@ test(
         entries: runs.map(run => ({
           t: 'schedule.run',
           run,
-          by: 'test',
+          by: 'daemon',
           at: CLOCK_AT,
           id: randomUUID(),
         })),
