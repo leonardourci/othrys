@@ -3,13 +3,18 @@ import { join } from 'node:path'
 import { appendJournal } from '#store/journal.ts'
 import { privateDir, replaceFile } from '#store/storage.ts'
 import { z } from 'zod'
+import { log } from '#diagnostics/diagnostics.ts'
 import { nightEventSchema, type NightEvent, type SavedNight } from './model.ts'
 import { hypnosDir } from './paths.ts'
 import { foldNight } from './reduce.ts'
 
+const projectionFailures = new Set<string>()
+
 export interface NightReadIssue {
   path: string
   workspaceId?: string
+  folder?: string
+  order?: number
 }
 
 export function readNights(): {
@@ -42,7 +47,7 @@ export function readNights(): {
   }
 
   for (const entry of entries) {
-    if (!entry.isDirectory()) {
+    if (!entry.isDirectory() || entry.name === 'set-aside') {
       continue
     }
 
@@ -57,6 +62,7 @@ export function readNights(): {
     }
 
     let workspaceId: string | undefined
+    let order: number | undefined
 
     try {
       const text = readFileSync(
@@ -75,10 +81,18 @@ export function readNights(): {
         const value: unknown = JSON.parse(line)
 
         if (!events.length) {
-          const identity = z.object({ night: z.object({ workspaceId: z.uuid() }) }).safeParse(value)
+          const identity = z.object({
+            night: z.object({
+              workspaceId: z.uuid(),
+              order: z.number().int()
+                .positive()
+                .optional(),
+            }),
+          }).safeParse(value)
 
           if (identity.success) {
             workspaceId = identity.data.night.workspaceId
+            order = identity.data.night.order
           }
         }
 
@@ -109,6 +123,8 @@ export function readNights(): {
       issues.push({
         path,
         workspaceId,
+        folder: entry.name,
+        order,
       })
     }
   }
@@ -125,18 +141,41 @@ export function readNights(): {
 }
 
 function projectNight({ saved }: { saved: SavedNight }): void {
-  replaceFile({
-    path: join(
-      hypnosDir(),
-      saved.night.folder,
-      'night.json',
-    ),
-    text: `${JSON.stringify(
-      saved.night,
-      null,
-      2,
-    )}\n`,
-  })
+  const path = join(
+    hypnosDir(),
+    saved.night.folder,
+    'night.json',
+  )
+  const text = `${JSON.stringify(
+    saved.night,
+    null,
+    2,
+  )}\n`
+
+  try {
+    if (existsSync(path) && readFileSync(
+      path,
+      'utf8',
+    ) === text) {
+      return
+    }
+
+    replaceFile({
+      path,
+      text,
+    })
+    projectionFailures.delete(path)
+  } catch (error) {
+    if (!projectionFailures.has(path)) {
+      projectionFailures.add(path)
+      log({
+        level: 'warn',
+        operation: 'hypnos.projection',
+        file: path,
+        error,
+      })
+    }
+  }
 }
 
 export function appendNight({

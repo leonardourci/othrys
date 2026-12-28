@@ -20,6 +20,12 @@ export function foldNight({ events }: { events: NightEvent[] }): Night | undefin
           endedAt: event.at,
           endReason: event.reason,
         }
+      } else if (event.type === 'wake-changed') {
+        night = {
+          ...night,
+          wakeAt: event.wakeAt,
+          instructionVersion: night.instructionVersion + 1,
+        }
       } else if (event.type === 'instructions') {
         night = {
           ...night,
