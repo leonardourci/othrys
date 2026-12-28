@@ -1,0 +1,129 @@
+import { generateRequestDetails, generateVAPIDKeys, sendNotification, WebPushError, type RequestOptions, type VapidKeys } from 'web-push'
+import type { Notification, NotificationDevice } from './model.ts'
+import { SEND_TIMEOUT_MS } from './model.ts'
+
+const VAPID_CONTACT = 'https://github.com/leonardourci/othrys'
+const MAX_PAYLOAD_BYTES = 3500
+
+export const createNotificationKeys = () => generateVAPIDKeys()
+
+type PushResult = {
+  status: 'accepted' | 'gone' | 'retry' | 'offline' | 'failed'
+  failure?: 'invalid-request'
+  code?: number
+  retryAt?: string
+}
+
+export async function sendWebPush({
+  notice,
+  device,
+  vapid,
+}: {
+  notice: Notification
+  device: NotificationDevice
+  vapid: VapidKeys
+}): Promise<PushResult> {
+  const now = Date.now()
+  const navigate = new URL(
+    `/titan/${encodeURIComponent(notice.titanId)}/?notification=${notice.id}`,
+    device.origin,
+  ).href
+  const payload = JSON.stringify({
+    web_push: 8030,
+    notification: {
+      title: notice.title,
+      body: notice.body,
+      tag: notice.id,
+      navigate,
+      data: {
+        id: notice.id,
+        target: notice.target,
+        dueAt: notice.source === 'reminder' ? notice.dueAt : undefined,
+        sentAt: new Date(now).toISOString(),
+        heldUntil: notice.heldUntil,
+      },
+    },
+  })
+
+  if (Buffer.byteLength(payload) > MAX_PAYLOAD_BYTES) {
+    return {
+      status: 'failed',
+      code: 413,
+    }
+  }
+
+  const options: RequestOptions = {
+    contentEncoding: 'aes128gcm',
+    vapidDetails: {
+      subject: VAPID_CONTACT,
+      ...vapid,
+    },
+    TTL: Math.max(
+      0,
+      Math.floor((Date.parse(notice.expiresAt) - now) / 1000),
+    ),
+    urgency: 'high',
+    timeout: SEND_TIMEOUT_MS,
+  }
+
+  try {
+    generateRequestDetails(
+      device.subscription,
+      payload,
+      options,
+    )
+  } catch {
+    return {
+      status: 'failed',
+      failure: 'invalid-request',
+    }
+  }
+
+  try {
+    await sendNotification(
+      device.subscription,
+      payload,
+      options,
+    )
+
+    return { status: 'accepted' }
+  } catch (error) {
+    if (!(error instanceof WebPushError)) {
+      return { status: 'offline' }
+    }
+
+    const code = error.statusCode
+
+    if (code === 404 || code === 410) {
+      return {
+        status: 'gone',
+        code,
+      }
+    }
+
+    if (code === 429 || code >= 500) {
+      const header = error.headers['retry-after']
+      const raw = typeof header === 'string' ? header : ''
+      const seconds = Number(raw)
+      const retryMs = raw && Number.isFinite(seconds) ? now + seconds * 1000 : Date.parse(raw)
+
+      if (Number.isFinite(retryMs)) {
+        return {
+          status: 'retry',
+          code,
+          retryAt: new Date(retryMs).toISOString(),
+        }
+      }
+
+      return {
+        status: 'retry',
+        code,
+      }
+    }
+
+    return {
+      status: 'failed',
+      code,
+    }
+  }
+}

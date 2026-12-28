@@ -1,4 +1,4 @@
-// Runs for: apps/web/src/shared
+// Runs for: apps/web/src/shared, apps/server/notifications
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -497,6 +497,39 @@ test(
         repo,
         { recursive: true },
       )
+    }
+  },
+)
+
+test(
+  'Web Push sending and key generation stay in the notification adapter',
+  async () => {
+    const eslint = new ESLint()
+    const source = "import { sendNotification } from 'web-push'; sendNotification(subscription, payload)"
+
+    for (const {
+      file,
+      errors,
+    } of [
+        {
+          file: 'apps/server/notifications/send.ts',
+          errors: 0,
+        },
+        {
+          file: 'apps/server/tasks/notification-policy.ts',
+          errors: 1,
+        },
+        {
+          file: 'tests/notifications/provider-policy.test.ts',
+          errors: 1,
+        },
+      ]) {
+      const results = await eslint.lintText(
+        source,
+        { filePath: file },
+      )
+      const rejected = results.flatMap(result => result.messages).filter(message => message.ruleId === 'no-restricted-imports')
+      expect(rejected).toHaveLength(errors)
     }
   },
 )
