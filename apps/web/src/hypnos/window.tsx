@@ -53,10 +53,9 @@ export function HypnosWindow({
         }
 
         const page = snapshot.confirmed
-        const canStart = page?.available && !page.night
-          && page.rules.trim() && page.suggestedWakeTime
+        const wakeTime = page?.available && !page.night && page.rules.trim() ? page.suggestedWakeTime : null
 
-        if (!canStart) {
+        if (!page?.available || !wakeTime) {
           showTonight({ request: opened.request })
 
           return
@@ -68,7 +67,7 @@ export function HypnosWindow({
           args: [
             '--start',
             '--wake-time',
-            page.suggestedWakeTime!,
+            wakeTime,
             '--wake-zone',
             page.timeZone,
           ],

@@ -104,7 +104,7 @@ export function Tonight({
   const active = !!page.night
   const ruleText = rules.text ?? page.rules
   const saved = ruleText === rules.saved
-  const changesRules = active && page.night!.rules !== page.rules
+  const changesRules = !!page.night && page.night.rules !== page.rules
   const canStart = connected && saved && !!ruleText.trim() && !!wake
   const start = () => changeNight({
     ...actions,
@@ -191,7 +191,7 @@ export function Tonight({
           >Check again
           </Button>
         )}
-        {page.night?.rules !== page.rules && active && <Disclosure title="Rules in use"><RichText text={page.night!.rules} /></Disclosure>}
+        {page.night && changesRules && <Disclosure title="Rules in use"><RichText text={page.night.rules} /></Disclosure>}
       </div>
       <div className="flex shrink-0 items-center justify-end border-t border-line px-5 py-3">
         <Button variant="primary" disabled={active ? !connected || unknown : !canStart || unknown} onClick={startOrEnd}>{active ? 'Good morning' : 'Good night'}</Button>

@@ -82,7 +82,6 @@ export function nightPage({
     suggestedWakeTime: suggestedWakeTime || null,
     timeZone,
     now: new Date(now).toISOString(),
-    suggestedWakeAt: wakeAt || null,
     clockNow: clockTime({
       at: new Date(now).toISOString(),
       timeZone,
@@ -91,7 +90,6 @@ export function nightPage({
       at: wakeAt,
       now,
     }) : '',
-    wakeDate: wakeAt ? localDate({ at: Date.parse(wakeAt) }) : localDate({ at: now }),
     wakeTime: wakeAt ? clockTime({
       at: wakeAt,
       timeZone,
