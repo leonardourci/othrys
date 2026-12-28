@@ -1,0 +1,54 @@
+name: Task films proof
+on:
+  push:
+    branches: [poseidon/films-proof-8b6a]
+permissions:
+  contents: read
+concurrency:
+  group: films-proof-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        phase: [after, before]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/playwright
+      - uses: actions/cache/restore@v4
+        with:
+          path: apps/hook/built
+          key: hook-program-${{ hashFiles('apps/hook/src/**', 'apps/hook/Cargo.toml', 'apps/hook/Cargo.lock', 'apps/hook/rust-toolchain.toml', '.github/workflows/hook-program.yml') }}
+      - name: Restore production code only for the negative control
+        if: matrix.phase == 'before'
+        run: git restore --source=511cb07ef55530f22257f873e400c99afd458e8f -- apps/server/changelog/notes.ts apps/server/changelog/groups.ts apps/server/upgrade/coming.ts apps/web/src/changelog/whats-new.tsx
+      - run: pnpm run build
+        env:
+          OTHRYS_REQUIRE_HOOKS: '1'
+      - name: Behavior proof and screenshots
+        env:
+          PHASE: ${{ matrix.phase }}
+          PROOF_MEDIA: ${{ runner.temp }}/films-media
+        run: |
+          mkdir -p "$PROOF_MEDIA"
+          status=0
+          pnpm exec vitest run tests/changelog/whats-new.browser.test.ts --reporter=json --outputFile="$PROOF_MEDIA/results.json" > "$PROOF_MEDIA/tests.log" 2>&1 || status=$?
+          cat "$PROOF_MEDIA/tests.log"
+          if [ "$PHASE" = after ]; then test "$status" = 0; else test "$status" != 0; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: films-${{ matrix.phase }}
+          path: ${{ runner.temp }}/films-media
+          retention-days: 7
