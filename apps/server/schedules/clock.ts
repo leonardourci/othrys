@@ -345,6 +345,26 @@ export function createScheduleClock({
     }
   }
 
+  const timingOrLog = ({ saved }: { saved: SavedSchedule }) => {
+    try {
+      return scheduleTiming({
+        schedule: saved.schedule!,
+        runs: saved.runs,
+        now: now(),
+      })
+    } catch (error) {
+      log({
+        level: 'error',
+        operation: 'schedules.candidates',
+        titanId,
+        correlationId: saved.id,
+        error,
+      })
+
+      return undefined
+    }
+  }
+
   const candidates = (): SavedSchedule[] => {
     try {
       return readSchedules().filter(saved => {
@@ -382,26 +402,13 @@ export function createScheduleClock({
         }
 
         const pending = saved.runs.find(run => run.status === 'pending')
-        let due: unknown
+        const timing = timingOrLog({ saved })
 
-        try {
-          due = scheduleTiming({
-            schedule: saved.schedule!,
-            runs: saved.runs,
-            now: now(),
-          }).due
-        } catch (error) {
-          log({
-            level: 'error',
-            operation: 'schedules.candidates',
-            titanId,
-            correlationId: saved.id,
-            error,
-          })
-
+        if (!timing) {
           continue
         }
 
+        const due = timing.due
         const held = pending && (attempted.has(pending.id)
           || (deferred.get(pending.id) ?? 0) > now())
 
@@ -443,26 +450,10 @@ export function createScheduleClock({
           ]
         }
 
-        try {
-          const timing = scheduleTiming({
-            schedule: saved.schedule!,
-            runs: saved.runs,
-            now: now(),
-          })
-          const at = timing.due?.at ?? timing.next?.at
+        const timing = timingOrLog({ saved })
+        const at = timing?.due?.at ?? timing?.next?.at
 
-          return at ? [Date.parse(at)] : []
-        } catch (error) {
-          log({
-            level: 'error',
-            operation: 'schedules.candidates',
-            titanId,
-            correlationId: saved.id,
-            error,
-          })
-
-          return []
-        }
+        return at ? [Date.parse(at)] : []
       })
 
       return deadlines.length ? Math.min(...deadlines) : undefined
