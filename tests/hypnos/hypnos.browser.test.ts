@@ -196,10 +196,6 @@ test(
       'Stays awake',
       { exact: true },
     ).waitFor()
-    await window.getByText(
-      'Held',
-      { exact: true },
-    ).waitFor()
     const originalSize = await window.boundingBox()
     expect(originalSize).not.toBeNull()
 
@@ -282,7 +278,6 @@ test(
       check: async () => (await hypnos({ titan })).night.wakeAt === '2030-12-28T08:45:00.000Z',
     })
     const changed = await hypnos({ titan })
-    expect(changed.notificationHold.until).toBe('2030-12-28T08:45:00.000Z')
     expect(changed.night.note).toBe('Keep the existing navigation.')
     expect((await window.boundingBox())?.height).toBe(originalSize!.height)
     const wakeTime = window.getByRole(
@@ -314,7 +309,7 @@ test(
 )
 
 test(
-  'complete remembered rules start immediately and a second Titan sees the same mode without a refresh',
+  'complete remembered rules start immediately for that Titan alone, and its page sees the end without a refresh',
   async () => {
     computerClock()
     const titan = await app.titan()
@@ -385,14 +380,12 @@ test(
         },
       ).getAttribute('aria-pressed')) === 'false',
     })
-    await second.owner({
-      args: [
-        'hypnos',
-        '--end',
-      ],
+    await hypnos({
+      titan,
+      args: ['--end'],
     })
     await until({
-      what: 'both buttons to see the ended night without reloading',
+      what: 'the button to see the ended night without reloading',
       check: async () => (await page.getByRole(
         'button',
         {

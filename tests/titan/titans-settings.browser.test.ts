@@ -143,6 +143,7 @@ test(
     const { accounts } = savedSettings()
     onTestFinished(() => editSettings({
       change: ({ document }) => {
+        Object.values(document.titans).forEach(titan => delete titan.accounts)
         document.accounts = accounts
       },
     }))

@@ -1,7 +1,7 @@
 // Runs for: apps/server/memory, apps/server/titan, apps/server/settings, apps/web/src/pauses, apps/web/src/titan
 // Holds: the top bar shows every Titan with its waiting count and marks the open one; where they do not fit, the others become one badge that opens the navigation sheet, as the open Titan does; the stop in the open Titan's segment asks first and its play resumes; the + makes a Titan with folders and accounts; a Titan's menu renames it and changes its icon in place, and a long press opens it on a phone; and Titans drag with the mouse and the keyboard.
 import type { Locator, Page } from 'playwright-core'
-import { beforeAll, expect, test } from 'vitest'
+import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { loadTitan } from '#store/store.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { savedSettings } from '../setup/settings-file.ts'
@@ -16,7 +16,7 @@ const SMALL_PHONE = {
   height: 640,
 }
 const NARROW_DESKTOP = {
-  width: 760,
+  width: 900,
   height: 800,
 }
 const NAME_OUTSIDE_RANDOM_TITAN_NAMES = 'Agrotera'
@@ -192,32 +192,55 @@ test.each([
     screen: 'a narrow desktop window',
     viewport: NARROW_DESKTOP,
     touch: false,
+    extra: 12,
+    label: /^\d+ more Titans$/,
   },
   {
     screen: 'a phone',
     viewport: PHONE,
     touch: true,
+    extra: 0,
+    label: /^\d+ more Titans, 1 waiting for you$/,
   },
   {
     screen: 'a small phone',
     viewport: SMALL_PHONE,
     touch: true,
+    extra: 0,
+    label: /^\d+ more Titans, 1 waiting for you$/,
   },
 ])(
   'on $screen the Titans that do not fit become one badge with their count and what waits in them, and it and the open Titan reach them',
   async ({
     viewport,
     touch,
+    extra,
+    label,
   }) => {
+    const more = await Promise.all(Array.from(
+      { length: extra },
+      () => othrys.titan(),
+    ))
+    onTestFinished(async () => {
+      for (const titan of more) {
+        await titan.owner({
+          args: [
+            'titan',
+            'remove',
+            titan.id,
+          ],
+        })
+      }
+    })
     const page = await openTitan({
       port: othrys.port(),
       titanId: poseidon.id,
       viewport,
       touch,
     })
-    const more = button({
+    const badge = button({
       within: titanBar({ page }),
-      name: /^\d+ more Titans, 1 waiting for you$/,
+      name: label,
     })
     const opener = button({
       within: titanBar({ page }),
@@ -227,7 +250,7 @@ test.each([
       'dialog',
       { name: 'Navigation' },
     )
-    await more.waitFor()
+    await badge.waitFor()
     await fitsWithoutScrolling({ page })
     await button({
       within: page,
@@ -240,7 +263,7 @@ test.each([
     await page.keyboard.press('Escape')
     await sheet.waitFor({ state: 'detached' })
 
-    await more.click()
+    await badge.click()
     await button({
       within: sheet,
       name: 'Artemis',

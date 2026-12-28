@@ -315,7 +315,7 @@ test(
     ).click()
     const list = page.getByRole(
       'dialog',
-      { name: `Documents of ${name}` },
+      { name: `Documents of ${nameOf({ titan: mine })}` },
     )
     const rows = list.getByRole('listitem')
     await rows.first().getByText('The newest')

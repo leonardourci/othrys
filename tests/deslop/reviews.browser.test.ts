@@ -263,7 +263,10 @@ test(
 
     const titanName = savedSettings().titans[titan.id]!.name!
     await page.goto(`http://127.0.0.1:${othrys.port()}/settings/titans/`)
-    await page.getByRole('listitem').getByRole(
+    await page.getByRole(
+      'region',
+      { name: titanName },
+    ).getByRole(
       'button',
       {
         name: titanName,

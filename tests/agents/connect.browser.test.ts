@@ -600,7 +600,13 @@ test(
 
     editSettings({
       change: ({ document }) => {
-        Object.values(document.titans).forEach(titan => titan.accounts = ['agent:opencode'])
+        Object.values(document.titans).forEach(titan => Object.assign(
+          titan,
+          {
+            folders: ['~/projects'],
+            accounts: ['agent:opencode'],
+          },
+        ))
       },
     })
     await page.setViewportSize({
