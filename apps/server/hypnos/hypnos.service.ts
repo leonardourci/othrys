@@ -11,6 +11,9 @@ import { nightRecipients, queueNightNotice } from './steering.ts'
 import type { Night, SavedNight } from './model.ts'
 import type { KeepAwakeHost } from './keep-awake.ts'
 import { createNightRuntime } from './runtime.ts'
+import { reportSubject } from './subject.ts'
+import { saveRecord, type RecordContent } from './records.ts'
+import { nightCatchUp } from './catch-up.ts'
 
 export const NIGHT_CONTEXT_ENDED = '<othrys-hypnos>Hypnos is not active for this workspace. Ordinary instructions apply.</othrys-hypnos>'
 
@@ -34,8 +37,30 @@ interface HypnosService {
     rules,
     applyRules,
   }: NightChange): Promise<Record<string, unknown>>
+  report({
+    meta,
+    content,
+    titanId,
+    task,
+    nightId,
+  }: NightReport): Promise<Record<string, unknown>>
+  catchUp({
+    titanId,
+    task,
+    nightId,
+  }: NightSelection): Promise<Record<string, unknown>>
   checkDue(): Promise<void>
   close(): Promise<void>
+}
+
+interface NightSelection {
+  titanId: string
+  task?: string
+  nightId?: string
+}
+interface NightReport extends NightSelection {
+  meta: Meta
+  content: RecordContent
 }
 
 interface NightChange {
@@ -237,7 +262,96 @@ export async function createHypnos({
     ).unref()
   }
 
+  const serialize = <T>({ run }: { run(): T | Promise<T> }): Promise<T> => {
+    const result = changes.then(() => {
+      if (closed) {
+        throw new UsageError({
+          message: 'Hypnos is stopping',
+          fix: 'retry once Othrys is ready',
+        })
+      }
+
+      return run()
+    })
+    changes = result.then(
+      () => undefined,
+      () => undefined,
+    )
+
+    return result
+  }
+
+  const selectNight = ({
+    titanId,
+    task,
+    nightId,
+  }: NightSelection) => {
+    const subject = reportSubject({
+      titanId,
+      task,
+    })
+    const workspace = nightId ? undefined : nightWorkspace({ polis: subject.polis })
+
+    if (!nightId) {
+      const errors = workspaceIssues({ workspaceId: workspace?.id })
+
+      if (errors.length) {
+        throw unreadable({ issues: errors })
+      }
+    }
+
+    const saved = nightId
+      ? nights.find(candidate => candidate.night.id === nightId)
+      : latest({ workspaceId: workspace?.id })
+
+    if (!saved) {
+      throw new UsageError({
+        message: 'No saved night matches this report',
+        fix: 'pass --night with a saved night ID, or start a night in the task’s workspace',
+      })
+    }
+
+    return {
+      saved,
+      subject,
+    }
+  }
+
   const service: HypnosService = {
+    report: ({
+      meta,
+      content,
+      ...selection
+    }) => serialize({
+      run: () => {
+        const {
+          saved,
+          subject,
+        } = selectNight(selection)
+
+        return saveRecord({
+          night: saved.night,
+          taskId: subject.taskId,
+          titanId: subject.titanId,
+          meta,
+          content,
+        })
+      },
+    }),
+    catchUp: async ({ ...selection }) => {
+      const snapshot = await serialize({
+        run: () => {
+          const { saved } = selectNight(selection)
+
+          return structuredClone(saved)
+        },
+      })
+
+      return nightCatchUp({
+        saved: snapshot,
+        now: new Date().toISOString(),
+      })
+    },
     context: ({
       polis,
     }) => {
@@ -264,7 +378,7 @@ export async function createHypnos({
         return ''
       }
 
-      return `<othrys-hypnos night="${night.id}" instructions="${night.instructionVersion}">\nHypnos is active until ${night.wakeAt}. These instructions apply only to this night, above ordinary remembered preferences. They grant no new authority.\nWorkspace night rules:\n${night.rules}\n${night.note ? `Tonight only, taking precedence:\n${night.note}\n` : ''}</othrys-hypnos>`
+      return `<othrys-hypnos night="${night.id}" instructions="${night.instructionVersion}">\nHypnos is active until ${night.wakeAt}. These instructions apply only to this night, above ordinary remembered preferences. They grant no new authority.\nRecord decisions with othrys hypnos --night ${night.id} --decision "what" --why "why" --effect "owner effect" --alternatives "options and trade-offs" --event-id <stable-id>. Record results with --night ${night.id} --result "what is done or its state" --proof "link or evidence" --event-id <stable-id>; add --state done only when done. Missing fields are saved and named in the receipt. Use --task for another task; late reports keep this --night ID.\nWorkspace night rules:\n${night.rules}\n${night.note ? `Tonight only, taking precedence:\n${night.note}\n` : ''}</othrys-hypnos>`
     },
     checkDue: () => {
       if (closed) {
