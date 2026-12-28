@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { afterEach, beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { appendLog } from '#store/log.ts'
 import { othrysHome, privateDir } from '#store/storage.ts'
-import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
+import { startOthrys, openPage, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { readSchedules } from '#schedules/read.ts'
 import { deleteSchedule } from '#schedules/files.ts'
 import { loadTitan } from '#store/store.ts'
@@ -236,6 +236,26 @@ test(
         SCHEDULE,
       ],
     })).toMatchObject(expected)
+    const page = await openPage({
+      port: app.port(),
+      titanId: titan.id,
+    })
+
+    try {
+      expect(await page.send({
+        name: 'schedule',
+        args: [
+          '--id',
+          SCHEDULE,
+        ],
+      })).toMatchObject({
+        type: 'receipt',
+        ...expected,
+      })
+    } finally {
+      page.close()
+    }
+
     await app.restart({ restored: titan })
     expect(await titan.owner({
       args: [
@@ -706,7 +726,19 @@ test(
       taskId: expect.any(String),
     })
     const task = loadTitan({ titanId: titan.id }).state.cards[first.taskId!]!
-    expect(task.notes.some(note => note.text.includes(`schedule=${id}`) && note.text.includes(first.id))).toBe(true)
+    const details = await titan.owner({
+      args: [
+        'card',
+        task.id,
+        '--full',
+      ],
+    })
+    expect(details.notes.context).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        source: `schedule:${id}:${first.id}`,
+        text: expect.stringContaining(`schedule=${id}`),
+      }),
+    ]))
     held.release()
     await until({
       what: 'the scheduled worker to finish its turn',
