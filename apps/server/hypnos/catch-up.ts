@@ -1,3 +1,4 @@
+import { nightSubjectKey as pointer } from './subject-key.ts'
 import { ranBetween, stretchesBetween } from '#tasks/times.ts'
 import { loadTitan } from '#store/store.ts'
 import { scanEvents } from '#store/event-log.ts'
@@ -23,14 +24,6 @@ interface WorkedTask {
   }[]
   activity?: Awaited<ReturnType<typeof ranBetween>>['tasks'][number]['spans']
 }
-
-const pointer = ({
-  taskId,
-  titanId,
-}: {
-  taskId: string
-  titanId: string
-}) => taskId === TITAN_CARD ? `${titanId}:${taskId}` : taskId
 
 export async function nightCatchUp({
   saved,
@@ -229,7 +222,7 @@ export async function nightCatchUp({
     return {
       ...subject,
       title,
-      ownerTitanId: owner ?? null,
+      ownerTitanId: card && current ? owner ?? null : null,
       taskKey: card?.key ?? taskId,
       link: taskId === TITAN_CARD ? reference({
         kind: 'titan',

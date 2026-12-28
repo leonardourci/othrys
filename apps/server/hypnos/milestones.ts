@@ -12,7 +12,7 @@ export async function saveNightMilestones({
   titanId: string
 }) {
   if (!titanExists({ titanId })) {
-    return
+    return false
   }
 
   await withWriter({
@@ -56,4 +56,6 @@ export async function saveNightMilestones({
       }
     },
   })
+
+  return true
 }

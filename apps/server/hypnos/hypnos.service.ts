@@ -212,11 +212,14 @@ export async function createHypnos({
           run: async () => {
             try {
               if (!closed) {
-                await saveNightMilestones({
+                const savedMarkers = await saveNightMilestones({
                   saved,
                   titanId,
                 })
-                publishedMilestones.add(key)
+
+                if (savedMarkers) {
+                  publishedMilestones.add(key)
+                }
               }
             } finally {
               milestoneDeliveries.delete(key)
@@ -540,14 +543,28 @@ export async function createHypnos({
             nightId,
           })
 
+          if (opened && !saved.night.endedAt) {
+            throw new UsageError({
+              message: 'This night is still active',
+              fix: 'end the night before marking its catch-up opened',
+            })
+          }
+
           return structuredClone(saved)
         },
       })
 
-      const caught = await nightCatchUp({
+      const projected = await nightCatchUp({
         saved: snapshot,
         now: new Date().toISOString(),
       })
+      const caught = {
+        ...projected,
+        coverage: runtime.view({
+          night: snapshot.night,
+          workspaceId: snapshot.night.workspaceId,
+        }),
+      }
 
       if (!opened || !meta) {
         return caught
