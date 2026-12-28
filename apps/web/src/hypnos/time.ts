@@ -63,6 +63,10 @@ export function parseWakeTime({ text }: { text: string }): string | null {
   let hour = Number(match[1])
   const minute = Number(match[2] ?? 0)
 
+  if (hour === 24 && minute === 0 && !morning && !evening) {
+    hour = 0
+  }
+
   if (minute > 59 || hour > 23) {
     return null
   }
@@ -82,4 +86,14 @@ export function parseWakeTime({ text }: { text: string }): string | null {
     2,
     '0',
   )}`
+}
+
+export function nextWakeDay({
+  time,
+  current,
+}: {
+  time: string
+  current: string
+}) {
+  return time > current ? 'today' : 'tomorrow'
 }

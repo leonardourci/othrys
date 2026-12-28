@@ -5,6 +5,7 @@ import type { Command } from '#web-connection/connection.ts'
 import { receiveMemoryText } from '#web-memory/use-memory-text.ts'
 import { receiveValue, useReceivedValue } from '#web-shared/cached-list.ts'
 import { createSettingsResource } from '#web-shared/settings-resource.ts'
+import { nextWakeDay } from './time.ts'
 import { installationScope } from '#web-shared/installation.ts'
 
 type ShownPage = (HypnosPage & { preview?: 'active' | 'inactive' }) | Exclude<HypnosPageState, HypnosPage>
@@ -12,7 +13,6 @@ type ShownPage = (HypnosPage & { preview?: 'active' | 'inactive' }) | Exclude<Hy
 interface NightPatch {
   action: 'start' | 'end' | 'note' | 'wake' | 'rules'
   note?: string
-  wakeDate?: string
   wakeTime?: string
   rules?: string
 }
@@ -55,11 +55,16 @@ function createResource({ scope }: { scope: string }) {
         night.rules = patch.rules ?? ''
       }
 
+      const wakeDay = patch.wakeTime === undefined ? state.wakeDay : nextWakeDay({
+        time: patch.wakeTime,
+        current: state.clockNow,
+      })
+
       return {
         ...state,
         night,
-        wakeDate: patch.wakeDate ?? state.wakeDate,
         wakeTime: patch.wakeTime ?? state.wakeTime,
+        wakeDay,
       }
     },
     represented: ({
@@ -86,9 +91,7 @@ function createResource({ scope }: { scope: string }) {
         return state.night?.rules === patch.rules
       }
 
-      const sameDate = patch.wakeDate === undefined || state.wakeDate === patch.wakeDate
-
-      return sameDate && state.wakeTime === patch.wakeTime
+      return state.wakeTime === patch.wakeTime
     },
     read: ({ receipt }) => typeof receipt.available === 'boolean' && typeof receipt.polis === 'string'
       ? receipt as unknown as HypnosPageState : undefined,

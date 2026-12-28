@@ -4,7 +4,7 @@ import { useMachines, useReadingMachines } from '#web-machines/use-machines.ts'
 import { ErrorBanner } from '#web-shared/ui/status-message.tsx'
 import { Input } from '#web-shared/ui/controls.tsx'
 import { Icon, ICON_SIZE } from '#web-shared/icons.tsx'
-import { formatWakeTime, parseWakeTime } from './time.ts'
+import { formatWakeTime, parseWakeTime, nextWakeDay } from './time.ts'
 import { changeNight, type HypnosPage, type useHypnos } from './resource.ts'
 
 interface NightActions {
@@ -150,7 +150,10 @@ export function WakeFields({
   let day = ''
 
   if (time) {
-    day = time === page.wakeTime ? page.wakeDay : time > page.clockNow ? 'today' : 'tomorrow'
+    day = time === page.wakeTime ? page.wakeDay : nextWakeDay({
+      time,
+      current: page.clockNow,
+    })
   }
 
   const name = `Wake · ${page.timeZone}`
