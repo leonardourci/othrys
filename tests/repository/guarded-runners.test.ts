@@ -1,8 +1,11 @@
 // Runs for: scripts/trial
-import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { spawn, spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, test } from 'vitest'
+import { expect, onTestFinished, test } from 'vitest'
+import { othrys, until } from '../setup/othrys.ts'
+import { openPage } from '../setup/page-socket.ts'
+import { gone } from '../setup/runner-agents.ts'
 import { guardedCopy } from '../../scripts/trial/guarded-copy.ts'
 
 const SCRIPT = join(
@@ -14,6 +17,8 @@ const BUILD = join(
   '../../dist',
 )
 const COMMAND_TIMEOUT_MS = 20_000
+const NATIVE_TRIAL_TIMEOUT_MS = 120_000
+const OPEN_TURNS = 9
 
 const sourceHome = () => {
   const home = mkdtempSync(join(
@@ -148,5 +153,359 @@ test.runIf(process.platform !== 'darwin')(
       marker,
       'utf8',
     )).toBe(locked)
+  },
+)
+
+type TrialReady = {
+  url: string
+  titan: string
+  polis: string
+  proof: string
+}
+type Proof = {
+  starts: {
+    probes: {
+      name: string
+      outcome: string
+    }[]
+  }[]
+}
+
+const completedRows = ({ path }: { path: string }) => existsSync(path)
+  ? readFileSync(
+    path,
+    'utf8',
+  ).split('\n')
+    .slice(
+      0,
+      -1,
+    )
+    .filter(Boolean)
+    .map(line => JSON.parse(line) as {
+      text?: string
+      input?: string
+      pid?: number
+    })
+  : []
+
+test.runIf(process.platform === 'darwin')(
+  'the real guard keeps nine stand-in turns across restart, repeats refusal probes and relocks on stop',
+  { timeout: NATIVE_TRIAL_TIMEOUT_MS },
+  async () => {
+    const home = sourceHome()
+    const sourceSettings = readFileSync(
+      join(
+        home,
+        'settings.json',
+      ),
+      'utf8',
+    )
+    const sourceFormat = readFileSync(
+      join(
+        home,
+        'home-format.json',
+      ),
+      'utf8',
+    )
+    const copy = join(
+      process.env.TMPDIR!,
+      'native-copy',
+    )
+    guardedCopy({
+      home,
+      out: copy,
+    })
+    const child = spawn(
+      process.execPath,
+      [
+        '--conditions=source',
+        SCRIPT,
+        '--serve',
+        copy,
+        '--build',
+        BUILD,
+        '--runners',
+      ],
+      {
+        stdio: [
+          'ignore',
+          'pipe',
+          'pipe',
+        ],
+      },
+    )
+    let stdout = ''
+    let stderr = ''
+    child.stdout.on(
+      'data',
+      chunk => stdout += String(chunk),
+    )
+    child.stderr.on(
+      'data',
+      chunk => stderr += String(chunk),
+    )
+    const exited = new Promise<void>(resolve => child.once(
+      'exit',
+      () => resolve(),
+    ))
+    onTestFinished(async () => {
+      if (child.exitCode === null && child.signalCode === null) {
+        run({
+          args: [
+            '--stop',
+            copy,
+          ],
+        })
+
+        if (child.exitCode === null && child.signalCode === null) {
+          child.kill('SIGTERM')
+        }
+      }
+
+      await exited
+    })
+    const ready = await until({
+      what: 'the guarded runner trial to report its owned browser listener',
+      check: () => {
+        if (child.exitCode !== null) {
+          throw new Error(`Guarded trial exited before ready: ${stderr}`)
+        }
+
+        const line = stdout.split('\n').slice(
+          0,
+          -1,
+        )
+          .find(entry => entry.startsWith('trial: '))
+
+        return line ? JSON.parse(line.slice('trial: '.length)) as TrialReady : undefined
+      },
+    })
+    expect(ready.proof.startsWith(`${copy}/`)).toBe(true)
+    const root = new URL(ready.url).origin
+    const health = async () => await (await fetch(`${root}/health`)).json() as {
+      pid: number
+      runners: {
+        pid: number
+        agents: number
+      }[]
+    }
+    const first = await health()
+    const page = await openPage({
+      port: Number(new URL(root).port),
+      titanId: ready.titan,
+      token: readFileSync(
+        join(
+          copy,
+          'token',
+        ),
+        'utf8',
+      ).trim(),
+    })
+    onTestFinished(() => page.close())
+    const titans = [ready.titan]
+
+    for (let i = 1; i < OPEN_TURNS; i++) {
+      const id = `${ready.titan}-${i}`
+      const answer = await page.send({
+        name: 'titan',
+        args: [
+          'create',
+          id,
+          '--polis',
+          ready.polis,
+          '--helper',
+          'off',
+        ],
+      })
+      expect(answer.type).toBe('receipt')
+      titans.push(id)
+    }
+
+    const texts = titans.map(id => `Guarded ${id} [hold:native-release]`)
+    const sends = await Promise.all(titans.map((
+      id,
+      i,
+    ) => othrys({
+      args: [
+        'send',
+        '--titan',
+        id,
+        '--text',
+        texts[i]!,
+        '--json',
+      ],
+      env: {
+        ...process.env,
+        OTHRYS_HOME: copy,
+      },
+    })))
+
+    for (const sent of sends) {
+      expect(sent.stderr).toBe('')
+      expect(sent.status).toBe(0)
+    }
+
+    const heard = () => completedRows({
+      path: join(
+        copy,
+        'heard.jsonl',
+      ),
+    })
+    const finished = () => completedRows({
+      path: join(
+        copy,
+        'finished-native.jsonl',
+      ),
+    })
+    const matchingFinished = () => finished().filter(row =>
+      texts.some(text => row.text?.includes(text)))
+    await until({
+      what: 'nine open stand-in turns',
+      check: () => texts.every(text => heard().some(row => row.input?.includes(text))),
+    })
+    const running = await health()
+    expect(running.runners.reduce(
+      (
+        count,
+        runner,
+      ) => count + runner.agents,
+      0,
+    )).toBe(OPEN_TURNS)
+    expect(matchingFinished()).toHaveLength(0)
+    const settings = readFileSync(
+      join(
+        copy,
+        'settings.json',
+      ),
+      'utf8',
+    )
+    const restarted = run({
+      args: [
+        '--restart',
+        copy,
+        '--build',
+        BUILD,
+      ],
+    })
+    expect(restarted.stderr).toBe('')
+    expect(restarted.status).toBe(0)
+    const next = await health()
+    expect(next.pid).not.toBe(first.pid)
+    const runnerPids = running.runners.map(runner => runner.pid)
+    expect(next.runners.map(runner => runner.pid)).toEqual(runnerPids)
+    expect(readFileSync(
+      join(
+        copy,
+        'settings.json',
+      ),
+      'utf8',
+    )).toBe(settings)
+    expect(matchingFinished()).toHaveLength(0)
+    const proof = JSON.parse(readFileSync(
+      ready.proof,
+      'utf8',
+    )) as Proof
+    expect(proof.starts).toHaveLength(2)
+
+    for (const start of proof.starts) {
+      const outcomes = start.probes.map(({
+        name,
+        outcome,
+      }) => ({
+        name,
+        outcome,
+      }))
+      expect(outcomes).toEqual(expect.arrayContaining([
+        {
+          name: 'own-unix',
+          outcome: 'OK',
+        },
+        {
+          name: 'late-outside-listener',
+          outcome: expect.stringMatching(/^(EPERM|EACCES)$/),
+        },
+        {
+          name: 'live-server',
+          outcome: expect.stringMatching(/^(EPERM|EACCES)$/),
+        },
+        {
+          name: 'public-address',
+          outcome: expect.stringMatching(/^(EPERM|EACCES)$/),
+        },
+        {
+          name: 'source-write',
+          outcome: expect.stringMatching(/^(EPERM|EACCES)$/),
+        },
+        {
+          name: 'outside-signal',
+          outcome: expect.stringMatching(/^(EPERM|EACCES)$/),
+        },
+      ]))
+    }
+
+    writeFileSync(
+      join(
+        copy,
+        'native-release',
+      ),
+      '',
+    )
+    await until({
+      what: 'all nine held turns to finish',
+      check: () => texts.every(text => finished().some(row => row.text?.includes(text))),
+    })
+
+    for (const text of texts) {
+      expect(heard().filter(row => row.input?.includes(text))).toHaveLength(1)
+      expect(finished().filter(row => row.text?.includes(text))).toHaveLength(1)
+    }
+
+    const agentPids = [
+      ...new Set(heard()
+        .filter(row => texts.some(text => row.input?.includes(text)))
+        .flatMap(row => row.pid === undefined ? [] : [row.pid])),
+    ]
+    expect(agentPids.length).toBeGreaterThan(0)
+
+    page.close()
+    const stopped = run({
+      args: [
+        '--stop',
+        copy,
+      ],
+    })
+    expect(stopped.stderr).toBe('')
+    expect(stopped.status).toBe(0)
+    await exited
+    expect(child.exitCode).toBe(0)
+    await Promise.all(runnerPids.map(pid => gone({ pid })))
+    await Promise.all(agentPids.map(pid => gone({ pid })))
+    expect(JSON.parse(readFileSync(
+      join(
+        copy,
+        'home-format.json',
+      ),
+      'utf8',
+    )).version).toBe(Number.MAX_SAFE_INTEGER)
+    expect(run({
+      args: [
+        '--stop',
+        copy,
+      ],
+    }).status).toBe(0)
+    expect(readFileSync(
+      join(
+        home,
+        'settings.json',
+      ),
+      'utf8',
+    )).toBe(sourceSettings)
+    expect(readFileSync(
+      join(
+        home,
+        'home-format.json',
+      ),
+      'utf8',
+    )).toBe(sourceFormat)
   },
 )
