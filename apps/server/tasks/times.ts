@@ -412,7 +412,7 @@ export async function stretchesBetween({ period }: { period: MsPeriod }): Promis
   return stretchesSaved({ period })
 }
 
-async function ranBetween({
+export async function ranBetween({
   period,
   now,
 }: {
