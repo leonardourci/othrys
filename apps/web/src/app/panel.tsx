@@ -149,7 +149,7 @@ export function Panel({
     <TitanLabel name={titan.name} icon={titan.icon} size={ICON_SIZE.control} />
   )
   const mainPages = (
-    <nav className="ml-auto flex flex-none items-center gap-1.5" aria-label="Main pages">
+    <nav className="ml-auto flex flex-none items-center gap-1.5 max-phone:gap-0.5" aria-label="Main pages">
       {news}
       {schedules}
       <UsageButton />
