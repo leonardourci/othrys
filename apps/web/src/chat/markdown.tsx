@@ -158,7 +158,9 @@ function paragraphPictures({
 
   const read = ({ tokens }: { tokens: Token[] }) => {
     for (const token of tokens) {
-      if (token.type === 'image') {
+      if (token.type === 'link' && token.href.startsWith('othrys-note:')) {
+        alone = false
+      } else if (token.type === 'image') {
         add({
           found: writtenPicture({
             token: token as Tokens.Image,
@@ -223,6 +225,16 @@ const inline = ({
     token,
     i,
   ) => {
+    if (token.type === 'link' && token.href.startsWith('othrys-note:')) {
+      return (
+        <NoteReference
+          key={i}
+          id={noteId({ href: token.href })}
+          fallback={inlineText({ tokens: token.tokens ?? [] })}
+        />
+      )
+    }
+
     const children = 'tokens' in token && token.tokens ? inline({
       tokens: token.tokens,
       openTask,
@@ -279,10 +291,6 @@ const inline = ({
         )
       }
       case 'link': {
-        if (token.href.startsWith('othrys-note:')) {
-          return <NoteReference key={i} id={noteId({ href: token.href })} fallback={children} />
-        }
-
         const task = mentionId({ href: token.href })
         const skillPointer = /^othrys-skill:([\w%~.-]+)$/.exec(token.href)
         const skillValue = skillPointer ? decodeValue({ value: skillPointer[1]! }) : undefined
@@ -552,12 +560,8 @@ const renderBlocks = ({
         case 'note-reference': node = (
           <NoteReference
             id={noteId({ href: String(token.href) })}
-            fallback={inline({
+            fallback={inlineText({
               tokens: token.tokens ?? [],
-              openTask,
-              columnLook,
-              images,
-              place,
             })}
             standalone
           />
