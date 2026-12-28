@@ -31,7 +31,6 @@ const COMMAND_REGISTRY = {
   schedule: {
     page: true,
     repeatable: true,
-    agent: true,
   },
   notify: {
     repeatable: true,
