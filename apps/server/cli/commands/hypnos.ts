@@ -59,7 +59,8 @@ export const hypnosCommand = defineCommand({
     ].filter(Boolean)
 
     const wakeWithoutStart = Boolean(input['wake-at']) && !input.start
-    const noteWithoutNightAction = Boolean(input.end || input.rules !== undefined) && input.note !== undefined
+    const changesNothingTonight = Boolean(input.end || input.rules !== undefined)
+    const noteWithoutNightAction = changesNothingTonight && input.note !== undefined
 
     if (actions.length > 1 || wakeWithoutStart || noteWithoutNightAction) {
       throw new UsageError({
