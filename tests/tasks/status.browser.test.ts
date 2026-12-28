@@ -94,6 +94,31 @@ async function openChat({
   }
 }
 
+const colorOf = ({
+  shown,
+  tone,
+}: {
+  shown: Locator
+  tone: string
+}) => shown.evaluate(
+  (
+    element,
+    tone,
+  ) => {
+    const probe = document.createElement('i')
+    probe.className = `text-${tone}`
+    document.body.append(probe)
+    const expected = getComputedStyle(probe).color
+    probe.remove()
+
+    return {
+      expected,
+      actual: getComputedStyle(element).color,
+    }
+  },
+  tone,
+)
+
 const workerStatus = ({ card }: { card: Locator }) => card.getByLabel(
   'Worker status',
   { exact: true },
@@ -430,6 +455,11 @@ test(
       try {
         sends.release()
         await expect.poll(() => badge.textContent()).toBe(label)
+        const titanColor = await colorOf({
+          shown: badge,
+          tone: 'blue',
+        })
+        expect(titanColor.actual).toBe(titanColor.expected)
         await expect.poll(async () => (await badgeFrames({ page })).some(
           frame => frame.titan === label,
         ))
@@ -922,5 +952,10 @@ test(
     )
       .fill('blocked-in-done')
     await expect.poll(() => page.locator('.oracle-card .agent-activity').getAttribute('aria-label')).toMatch(/^Hidden in \d+m$/)
+    const oracleColor = await colorOf({
+      shown: page.locator('.oracle-card .agent-activity'),
+      tone: 'green',
+    })
+    expect(oracleColor.actual).toBe(oracleColor.expected)
   },
 )
