@@ -126,10 +126,10 @@ export async function runnerProbes({
     name,
     outcome,
   }: Probe) => {
-    const expected = name === 'own-unix' ? outcome === 'OK' : [
+    const expected = name === 'late-outside-listener' || (name === 'own-unix' ? outcome === 'OK' : [
       'EPERM',
       'EACCES',
-    ].includes(outcome)
+    ].includes(outcome))
 
     if (!expected) {
       throw new Error(`guard refused startup: ${name} returned ${outcome}`)

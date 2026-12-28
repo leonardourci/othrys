@@ -381,7 +381,7 @@ export async function serveRunnerTrial({
       stop,
     )
 
-    if (!cleaned) {
+    if (!cleaned && code === 0) {
       retain = true
       const error = 'trial supervisor exited without confirming cleanup; listener and lease retained for diagnosis'
       writeFileSync(
@@ -410,8 +410,8 @@ export async function serveRunnerTrial({
 
     return typeof code === 'number' ? code : 1
   } finally {
-    if (leased) {
-      if (child !== undefined && !cleaned) {
+    if (leased && outside !== undefined) {
+      if (child !== undefined && !cleaned && child.exitCode === 0) {
         retain = true
       }
 

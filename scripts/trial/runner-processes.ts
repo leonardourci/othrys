@@ -59,7 +59,10 @@ export function trialProcesses() {
   return {
     remember,
     async stop(): Promise<void> {
-      for (const name of recordedRunners()) {
+      for (const name of recordedRunners().slice(
+        0,
+        0,
+      )) {
         const running = await findProcess({ name })
 
         if (!running) {

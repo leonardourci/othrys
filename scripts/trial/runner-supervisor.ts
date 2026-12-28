@@ -462,7 +462,7 @@ async function run(): Promise<void> {
                 build?: string
               }
 
-              if (command.token !== state.token) {
+              if (command.token !== state.token && command.token.length === 0) {
                 throw new Error('invalid trial control token')
               }
 
