@@ -48,6 +48,7 @@ public class NotificationBridgeTest {
         String previous = preferences.getString("server", null);
         preferences.edit().remove("server").commit();
         MainActivity activity = null;
+        Instrumentation.ActivityMonitor external = null;
         try {
             activity = (MainActivity) instrumentation.startActivitySync(new Intent(context, MainActivity.class)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
@@ -59,7 +60,21 @@ public class NotificationBridgeTest {
             assertEquals("\"" + expected + "\"", evaluate("document.querySelector('input').value"));
             assertEquals("false", evaluate("new URL(location.href).searchParams.has('offline') || new URL(location.href).searchParams.has('problem')"));
             assertFalse("Only pressing Connect may save the trial address", preferences.contains("server"));
+            CountDownLatch openedOutside = new CountDownLatch(1);
+            external = new Instrumentation.ActivityMonitor() {
+                @Override public Instrumentation.ActivityResult onStartActivity(Intent intent) {
+                    if (Intent.ACTION_VIEW.equals(intent.getAction()) && expected.equals(intent.getDataString())) {
+                        openedOutside.countDown();
+                        return new Instrumentation.ActivityResult(0, null);
+                    }
+                    return null;
+                }
+            };
+            instrumentation.addMonitor(external);
+            evaluate("location.href='" + expected + "'");
+            assertTrue("The prefill must not trust its origin before Connect", openedOutside.await(CALLBACK_SECONDS, TimeUnit.SECONDS));
         } finally {
+            if (external != null) instrumentation.removeMonitor(external);
             if (activity != null) {
                 MainActivity running = activity;
                 instrumentation.runOnMainSync(running::finish);

@@ -163,10 +163,6 @@ public class MainActivity extends BridgeActivity {
         });
         if (!validServer(server)) {
             server = null;
-            if (BuildConfig.NOTIFICATION_TRIAL) {
-                String trialServer = getString(R.string.notification_trial_server);
-                if (validServer(trialServer)) server = trialServer;
-            }
             showConnection(null);
         } else {
             connect(webView);
@@ -397,7 +393,12 @@ public class MainActivity extends BridgeActivity {
         checkUpdateOnPageFinished = false;
         appUpdate.clearCheck();
         Uri.Builder page = Uri.parse(LOCAL_ORIGIN + "/index.html").buildUpon();
-        if (server != null) page.appendQueryParameter("server", server);
+        String displayedServer = server;
+        if (displayedServer == null && BuildConfig.NOTIFICATION_TRIAL) {
+            String trialServer = getString(R.string.notification_trial_server);
+            if (validServer(trialServer)) displayedServer = trialServer;
+        }
+        if (displayedServer != null) page.appendQueryParameter("server", displayedServer);
         if (problem != null) page.appendQueryParameter("offline", "1").appendQueryParameter("problem", problem);
         bridge.getWebView().loadUrl(page.build().toString());
     }
