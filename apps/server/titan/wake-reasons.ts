@@ -470,6 +470,10 @@ function allReasons({
   state: TitanState
   event: TitanEvent
 }): WakeReason[] {
+  if (event.type === 'titan.wakes-observed') {
+    return event.data.items.map(item => item.reason)
+  }
+
   if (event.type === 'session.observed') {
     if (!('fields' in event.data)) {
       return []

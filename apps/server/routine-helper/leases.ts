@@ -212,6 +212,7 @@ export function taskLease({
     task,
   })) {
     inform({
+      audience: 'agent',
       task,
       reason: 'Helper has no current task grant',
       clear: `Read ${taskLogPath({
