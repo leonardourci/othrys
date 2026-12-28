@@ -43,6 +43,7 @@ const recordsPath = ({ night }: { night: Night }) => join(
 export function readRecords({ night }: { night: Night }): {
   records: NightRecord[]
   recordState: 'readable' | 'unreadable'
+  fileReadable: boolean
   warnings: string[]
 } {
   const path = recordsPath({ night })
@@ -53,6 +54,7 @@ export function readRecords({ night }: { night: Night }): {
     return {
       records,
       recordState: 'readable',
+      fileReadable: true,
       warnings,
     }
   }
@@ -68,6 +70,7 @@ export function readRecords({ night }: { night: Night }): {
     return {
       records,
       recordState: 'unreadable',
+      fileReadable: false,
       warnings: [`Cannot read ${path}`],
     }
   }
@@ -92,13 +95,14 @@ export function readRecords({ night }: { night: Night }): {
       ids.add(record.id)
       records.push(record)
     } catch {
-      warnings.push(`Unreadable record in ${path} at line ${index + 1}; the file was left unchanged`)
+      warnings.push(`Unreadable record in ${path} at line ${index + 1}; the original line is retained`)
     }
   }
 
   return {
     records,
     recordState: warnings.length ? 'unreadable' : 'readable',
+    fileReadable: true,
     warnings,
   }
 }
@@ -120,8 +124,14 @@ export function recordGaps({ record }: { record: RecordContent }): string[] {
         gaps.push(field)
       }
     }
-  } else if (!record.proof?.trim()) {
-    gaps.push('proof')
+  } else {
+    if (!record.proof?.trim()) {
+      gaps.push('proof')
+    }
+
+    if (!record.state?.trim()) {
+      gaps.push('state')
+    }
   }
 
   return gaps
@@ -152,7 +162,7 @@ export function saveRecord({
 }) {
   const history = readRecords({ night })
 
-  if (history.recordState === 'unreadable') {
+  if (!history.fileReadable) {
     throw new TitanError({
       code: 'VALIDATION_ERROR',
       message: history.warnings.join('\n'),
@@ -196,5 +206,6 @@ export function saveRecord({
     night: night.id,
     record,
     gaps: recordGaps({ record }),
+    warnings: history.warnings,
   }
 }
