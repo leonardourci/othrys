@@ -66,7 +66,7 @@ public final class NotificationBridge {
             if (text == null || text.length() > MAX_REQUEST_CHARS) return;
             ready = true;
             try { request(new JSONObject(text), reply); }
-            catch (JSONException invalid) { /* Malformed page messages do not reach native actions. */ }
+            catch (JSONException invalid) { /* Without a readable request ID there is nothing to answer. */ }
         });
         attached = true;
     }
@@ -110,12 +110,32 @@ public final class NotificationBridge {
                 .put("subscription", device.subscription).put("key", device.key).put("failure", device.failure).put("pending", store.pending(origin));
     }
 
-    private void request(JSONObject request, JavaScriptReplyProxy reply) throws JSONException {
-        String id = request.getString("id");
-        String installation = request.getString("installation");
-        String action = request.getString("action");
-        if (!REQUEST_ID.matcher(id).matches() || installation.isEmpty() || installation.length() > 256) return;
-        if (!Set.of("status", "enable", "disable", "register", "read", "opened").contains(action)) return;
+    private void request(JSONObject request, JavaScriptReplyProxy reply) {
+        String id = request.optString("id", "");
+        if (!REQUEST_ID.matcher(id).matches()) return;
+        String installation;
+        String action;
+        String key = null;
+        String token = null;
+        JSONArray ids = null;
+        try {
+            installation = request.getString("installation");
+            action = request.getString("action");
+            if ("register".equals(action)) key = request.getString("key");
+            else if ("read".equals(action)) ids = request.getJSONArray("ids");
+            else if ("opened".equals(action)) token = request.getString("token");
+        } catch (JSONException incomplete) {
+            fail(reply, id, "This app received an incomplete notification request.");
+            return;
+        }
+        if (installation.isEmpty() || installation.length() > 256) {
+            fail(reply, id, "This app received an invalid notification request.");
+            return;
+        }
+        if (!Set.of("status", "enable", "disable", "register", "read", "opened").contains(action)) {
+            fail(reply, id, "This app received an unknown notification request.");
+            return;
+        }
         page = reply;
         NotificationStore.Device device = store.device(origin, installation);
         if ("enable".equals(action)) {
@@ -136,27 +156,32 @@ public final class NotificationBridge {
             device = store.change(device.id, current -> { current.enabled = false; current.subscription = null; current.failure = ""; });
             UnifiedPush.unregister(activity, previous);
         } else if ("register".equals(action)) {
-            String key = request.getString("key");
             if (!VAPID.matcher(key).matches()) { respond(reply, id, device, "Othrys did not provide a valid notification key."); return; }
             if (!device.enabled || !NotificationDisplay.allowed(activity)) { respond(reply, id, device, null); return; }
             if (!available()) { respond(reply, id, device, "Notifications in this app need Google Play Services."); return; }
             boolean changedKey = !device.key.equals(key);
+            String newKey = key;
             if (changedKey) UnifiedPush.unregister(activity, NotificationStore.instance(device));
             device = store.change(device.id, current -> {
-                current.key = key;
+                current.key = newKey;
                 current.failure = "";
                 if (changedKey) current.subscription = null;
             });
             register(device);
         } else if ("read".equals(action)) {
-            JSONArray ids = request.getJSONArray("ids");
             ArrayList<String> read = new ArrayList<>();
             for (int index = 0; index < ids.length(); index++) read.add(ids.optString(index));
             NotificationDisplay.read(activity, device.id, read, System.currentTimeMillis());
         } else if ("opened".equals(action)) {
-            store.opened(request.getString("token"));
+            store.opened(token);
         }
         respond(reply, id, device, null);
+    }
+
+    private void fail(JavaScriptReplyProxy reply, String id, String error) {
+        if (!ready) return;
+        try { reply.postMessage(new JSONObject().put("id", id).put("error", error).toString()); }
+        catch (JSONException invalid) { throw new IllegalStateException(invalid); }
     }
 
     private void register(NotificationStore.Device device) {

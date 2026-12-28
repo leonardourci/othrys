@@ -32,6 +32,22 @@ public class NotificationBridgeTest {
     private WebView view;
 
     @Test public void inlineTrustedRequestGetsAReplyBeforeThePageFinishedCallback() throws Exception {
+        String script = "othrysNotifications.onmessage=e=>{if(JSON.parse(e.data).id==='11111111-1111-4111-8111-111111111111')notificationTestReceipt.postMessage('received')};"
+                + "othrysNotifications.postMessage(JSON.stringify({id:'11111111-1111-4111-8111-111111111111',installation:'made-up-native-test',action:'status'}));";
+        trustedPage(script, "A trusted inline request must be answered before onPageFinished");
+    }
+
+    @Test public void malformedRequestGetsAPromptErrorBeforeALaterValidRequest() throws Exception {
+        String script = "let failed=false;"
+                + "othrysNotifications.onmessage=e=>{const m=JSON.parse(e.data);"
+                + "if(m.id==='22222222-2222-4222-8222-222222222222'&&typeof m.error==='string')failed=true;"
+                + "if(m.id==='33333333-3333-4333-8333-333333333333'&&failed)notificationTestReceipt.postMessage('received')};"
+                + "othrysNotifications.postMessage(JSON.stringify({id:'22222222-2222-4222-8222-222222222222',installation:'made-up-malformed',action:'opened'}));"
+                + "othrysNotifications.postMessage(JSON.stringify({id:'33333333-3333-4333-8333-333333333333',installation:'made-up-native-test',action:'status'}));";
+        trustedPage(script, "A malformed request must get an error reply without waiting for the page timeout");
+    }
+
+    private void trustedPage(String script, String failure) throws Exception {
         Context context = instrumentation.getTargetContext();
         var preferences = context.getSharedPreferences("connection", Context.MODE_PRIVATE);
         String previous = preferences.getString("server", null);
@@ -48,7 +64,7 @@ public class NotificationBridgeTest {
                 view = running.getBridge().getWebView();
                 navigation.set(view.getWebViewClient());
                 WebViewCompat.addWebMessageListener(view, "notificationTestReceipt", Set.of(ORIGIN), (source, message, origin, mainFrame, reply) -> {
-                    if (mainFrame && "before-finish".equals(message.getData())) received.countDown();
+                    if (mainFrame && "received".equals(message.getData())) received.countDown();
                 });
                 view.setWebViewClient(new WebViewClient() {
                     @Override public void onPageStarted(WebView source, String url, Bitmap icon) { navigation.get().onPageStarted(source, url, icon); }
@@ -60,9 +76,7 @@ public class NotificationBridgeTest {
                     }
                     @Override public WebResourceResponse shouldInterceptRequest(WebView source, WebResourceRequest request) {
                         if (!ORIGIN.equals(NotificationDisplay.origin(request.getUrl().toString()))) return navigation.get().shouldInterceptRequest(source, request);
-                        String html = "<!doctype html><p>Made-up native bridge page</p><script>"
-                                + "othrysNotifications.onmessage=e=>{if(JSON.parse(e.data).id==='11111111-1111-4111-8111-111111111111')notificationTestReceipt.postMessage('before-finish')};"
-                                + "othrysNotifications.postMessage(JSON.stringify({id:'11111111-1111-4111-8111-111111111111',installation:'made-up-native-test',action:'status'}));</script>";
+                        String html = "<!doctype html><p>Made-up native bridge page</p><script>" + script + "</script>";
                         return new WebResourceResponse("text/html", "UTF-8", new ByteArrayInputStream(html.getBytes(StandardCharsets.UTF_8)));
                     }
                 });
@@ -70,7 +84,7 @@ public class NotificationBridgeTest {
             awaitPage("location.origin==='https://localhost' && document.readyState==='complete'");
             String destination = "othrys://connect?server=" + Uri.encode(ORIGIN + "/");
             evaluate("location.href='" + destination + "'");
-            assertTrue("A trusted inline request must be answered before onPageFinished", received.await(CALLBACK_SECONDS, TimeUnit.SECONDS));
+            assertTrue(failure, received.await(CALLBACK_SECONDS, TimeUnit.SECONDS));
             assertEquals(1, new NotificationStore(context).devices().size());
             instrumentation.runOnMainSync(() -> navigation.get().onPageFinished(view, ORIGIN + "/"));
         } finally {
