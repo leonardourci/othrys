@@ -3614,7 +3614,7 @@ test.each([
       await page.reload()
       await field.waitFor()
       expect(await row.count()).toBe(0)
-      expect(await field.textContent()).toBe(suffix === 'recover' ? text : newer)
+      await expect.poll(() => field.textContent()).toBe(suffix === 'recover' ? text : newer)
     }
 
     if (failure === 'before recording') {
