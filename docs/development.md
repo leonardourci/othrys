@@ -458,3 +458,5 @@ Linux release builds disable host-specific GGML instruction tuning and the optio
 ### Debian desktop proof
 
 The Debian desktop proof workflow builds both Linux installers and checks package installation, a real Othrys window under Xvfb, renderer seccomp, no-new-privileges and a separate user namespace, then package removal and preservation of the Othrys home. Its Ubuntu 24.04 x64 and arm64 jobs enable the namespace restriction and verify the app's AppArmor label; Ubuntu 22.04 checks compatibility with the older parser. Jobs run one at a time. It runs only when dispatched manually, for example before a release. Evidence and the window screenshot are retained as workflow artifacts.
+
+The Android app check also builds its instrumentation APK with `pnpm shell:android --tests`, publishing it as `othrys-debug-test-apk` beside `othrys-debug-apk`. It compiles native behavior tests on GitHub; executing them uses the isolated homelab laptop emulator. Changes to the shared browser target list trigger this build too.
