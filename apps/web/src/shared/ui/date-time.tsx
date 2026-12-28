@@ -128,7 +128,8 @@ export function DateField({
         <Calendar
           value={value}
           change={({ value }) => {
-            change({ value }); close()
+            change({ value })
+            close()
           }}
         />
       )}

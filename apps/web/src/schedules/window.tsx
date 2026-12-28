@@ -204,9 +204,11 @@ export function Schedules({
       setCreating(false)
 
       if (page.schedules.some(row => row.id === id)) {
-        setSelected(id); setMissing('')
+        setSelected(id)
+        setMissing('')
       } else {
-        setSelected(undefined); setMissing('This schedule is no longer available.')
+        setSelected(undefined)
+        setMissing('This schedule is no longer available.')
       }
 
       url.searchParams.delete('schedule')
@@ -225,11 +227,16 @@ export function Schedules({
   )
 
   const select = ({ id }: { id: string }) => {
-    setSelected(id); setCreating(false); setMissing(''); setError('')
+    setSelected(id)
+    setCreating(false)
+    setMissing('')
+    setError('')
   }
 
   const back = () => {
-    setSelected(undefined); setCreating(false); setError('')
+    setSelected(undefined)
+    setCreating(false)
+    setError('')
   }
 
   const mutate = async ({
@@ -252,7 +259,8 @@ export function Schedules({
         },
       })
     } catch (failure) {
-      setError((failure as Error).message); throw failure
+      setError((failure as Error).message)
+      throw failure
     }
   }
 
@@ -285,7 +293,8 @@ export function Schedules({
     })
 
     if (creating) {
-      setCreating(false); setSelected(schedule.id)
+      setCreating(false)
+      setSelected(schedule.id)
     }
 
     const receipt = await saved
@@ -324,7 +333,10 @@ export function Schedules({
   const selectedTitle = creating || draftSelected && !entry ? `New ${SCHEDULE_NAME}` : entry?.schedule?.title ?? NAME
 
   const newEntry = () => {
-    setCreating(true); setSelected(undefined); setDraftId(crypto.randomUUID()); setError('')
+    setCreating(true)
+    setSelected(undefined)
+    setDraftId(crypto.randomUUID())
+    setError('')
   }
 
   return (
@@ -440,7 +452,8 @@ export function Schedules({
               confirm="Delete"
               close={() => setDeleting(undefined)}
               onConfirm={() => {
-                const id = deleting.id; void mutate({
+                const id = deleting.id
+                void mutate({
                   id,
                   args: ['--delete'],
                   patch: {

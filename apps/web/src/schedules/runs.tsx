@@ -34,7 +34,13 @@ export function RunRow({
   timezone: string
   openTask({ id }: { id: string }): void
 }) {
-  const tone = run.status === 'failed' ? 'text-red' : run.status === 'skipped' ? 'text-gold' : 'text-muted'
+  let tone = 'text-muted'
+
+  if (run.status === 'failed') {
+    tone = 'text-red'
+  } else if (run.status === 'skipped') {
+    tone = 'text-gold'
+  }
 
   return (
     <div className="flex items-start gap-3 border-b border-line py-2.5 last:border-0" data-run-id={run.id}>
