@@ -1,9 +1,9 @@
 // Runs for: apps/server/app, apps/server/connection, apps/server/cli, apps/server/store, apps/server/runner, apps/server/programs, apps/server/setup, apps/server/upgrade
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { request } from 'node:http'
 import { dirname, join } from 'node:path'
 import { expect, onTestFinished, test } from 'vitest'
+import { localRequest } from '#connection/local-request.ts'
 import { readHomeServer } from '#app/server-state.ts'
 import { othrysHome } from '#store/paths.ts'
 import { updateDesktopService } from '#setup/desktop.ts'
@@ -81,51 +81,15 @@ test(
           .some(line => line.startsWith('{"server":"running"'))
       },
     })
-    const health = await new Promise<{
+    const healthResponse = await localRequest({
+      port: 0,
+      socket,
+      path: '/health',
+    })
+    const health = JSON.parse(healthResponse.text) as {
       pid: number
       titans: string[]
-    }>((
-      resolve,
-      reject,
-    ) => {
-      const probe = request(
-        {
-          socketPath: socket,
-          path: '/health',
-          headers: { host: '127.0.0.1:0' },
-        },
-        response => {
-          let body = ''
-          response.setEncoding('utf8')
-          response.on(
-            'data',
-            chunk => body += String(chunk),
-          )
-          response.on(
-            'error',
-            reject,
-          )
-          response.on(
-            'end',
-            () => {
-              try {
-                resolve(JSON.parse(body) as {
-                  pid: number
-                  titans: string[]
-                })
-              } catch (error) {
-                reject(error)
-              }
-            },
-          )
-        },
-      )
-      probe.on(
-        'error',
-        reject,
-      )
-      probe.end()
-    })
+    }
     expect(health).toMatchObject({
       pid: child.pid,
       titans: expect.arrayContaining([titanId]),

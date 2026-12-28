@@ -303,10 +303,6 @@ export async function serveRunnerTrial({
         type: string
         id?: string
       }) => {
-        if (message.type === 'listener-ready') {
-          return
-        }
-
         if (message.type === 'cleaned') {
           cleaned = true
           sandbox.send({ type: 'cleanup-accepted' })

@@ -406,7 +406,6 @@ async function run(): Promise<void> {
       }
     },
   )
-  process.send!({ type: 'listener-ready' })
   mkdirSync(
     join(
       copy,
