@@ -9,7 +9,6 @@ import type { DocumentEntry } from '#documents/list.ts'
 import { memoryPath, saveMemory } from '#memory/files.ts'
 import { othrysHome } from '#store/paths.ts'
 import { localToken } from '#app/server-state.ts'
-import { fakeLavish } from '../setup/lavish.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { removeScratch } from '../setup/scratch.ts'
 import { taskFolder } from '../setup/task-folder.ts'
@@ -467,7 +466,7 @@ test(
 )
 
 test(
-  'without the packer a page with a picture beside it is refused its packed form and still shows as it is',
+  'a page takes in its sibling picture even when PATH has no external tools',
   async () => {
     const { mine } = await inPoleis()
     vi.stubEnv(
@@ -502,12 +501,60 @@ test(
       whole: boolean
     }
     expect(plain.whole).toBe(false)
-    expect(await ask({ args: ['packed'] })).toMatchObject({ type: 'error' })
+    expect(await ask({ args: ['packed'] })).toMatchObject({ whole: true })
     const opened = await fetch(new URL(
       plain.address,
       `http://127.0.0.1:${othrys.port()}`,
     ))
-    expect(await opened.text()).toContain('Plain words')
+    const html = await opened.text()
+    expect(html).toContain('Plain words')
+    expect(html).toMatch(/data:image\/png;name=[a-f0-9]+;base64,/)
+    page.close()
+  },
+)
+
+test(
+  'a page with a module beside it gets a new packed address when a module that one imports changes',
+  async () => {
+    const { mine } = await inPoleis()
+    write({
+      file: 'modules/main.mjs',
+      content: 'import { word } from "./dep.mjs"; document.body.append(word)',
+    })
+    const dependency = write({
+      file: 'modules/dep.mjs',
+      content: 'export const word = "first"',
+    })
+    write({
+      file: 'modules/page.html',
+      content: '<p>Modules</p><script type="module" src="main.mjs"></script>',
+    })
+    const page = await mine.page()
+
+    const packed = async () => {
+      const answer = await page.send({
+        name: 'documents',
+        args: [
+          'page',
+          'documents/modules/page.html',
+          'packed',
+        ],
+      }) as unknown as {
+        address: string
+        whole: boolean
+      }
+      expect(answer.whole).toBe(true)
+
+      return answer.address
+    }
+
+    const before = await packed()
+    expect(await packed()).toBe(before)
+    writeFileSync(
+      dependency,
+      'export const word = "second, and longer"',
+    )
+    expect(await packed()).not.toBe(before)
     page.close()
   },
 )
@@ -1117,7 +1164,6 @@ test.for([
     touch,
   }) => {
     const { mine } = await inPoleis()
-    fakeLavish()
     const source = `<!--\n${headed({
       title: 'A page',
       titan: mine.id,
@@ -1198,10 +1244,17 @@ test(
   'a page with a picture beside it can be read before the picture is packed, stays where it was read when the picture comes, also when that page gets its size late, and is packed again only after a change',
   async () => {
     const { mine } = await inPoleis()
-    const packer = fakeLavish()
     const picture = write({
       file: 'long/dot.png',
       content: PIXEL,
+    })
+    const importedStyle = write({
+      file: 'long/imported.css',
+      content: 'p { color: rgb(12, 34, 56); }',
+    })
+    write({
+      file: 'long/main.css',
+      content: '@import "imported.css";',
     })
     const lines = Array.from(
       { length: 80 },
@@ -1216,7 +1269,7 @@ test(
         title: 'A long page',
         titan: mine.id,
         date: '2027-01-03',
-      })}--><!doctype html><nav style="position: fixed; top: 0; width: 100%; height: 20px"></nav><img src="dot.png" alt="A dot" style="display: block; width: 300px">${lines.join('')}`,
+      })}--><!doctype html><link rel="stylesheet" href="main.css"><nav style="position: fixed; top: 0; width: 100%; height: 20px"></nav><img src="dot.png" alt="A dot" style="display: block; width: 300px">${lines.join('')}`,
     })
     const { page } = await openDocuments({ titanId: mine.id })
     const frames = page.locator('iframe')
@@ -1245,15 +1298,46 @@ test(
       .getByText('Line 40.')
       .evaluate(line => Math.round(line.getBoundingClientRect().top))
 
-    packer.hold()
+    await page.evaluate(() => {
+      const send = WebSocket.prototype.send
+      const held: (() => void)[] = []
+
+      // eslint-disable-next-line othrys/object-params -- WebSocket owns its send signature.
+      WebSocket.prototype.send = function (message) {
+        const request = typeof message === 'string' ? JSON.parse(message) : undefined
+
+        if (request?.name === 'documents' && request.args?.includes('packed')) {
+          held.push(() => send.call(
+            this,
+            message,
+          ))
+
+          return
+        }
+
+        send.call(
+          this,
+          message,
+        )
+      }
+
+      Object.assign(
+        window,
+        {
+          releasePacking: () => {
+            WebSocket.prototype.send = send
+            held.forEach(release => release())
+          },
+        },
+      )
+    })
     const plain = await open()
     await plain.getByText('Line 40.').evaluate(line => line.scrollIntoView())
     await expect.poll(place).toBeLessThan(5)
     const readAt = await place()
     expect(await pictureHeight()).toBeLessThan(300)
-    await expect.poll(packer.packings).toBe(1)
     const lateSize = await page.addStyleTag({ content: 'iframe[tabindex="-1"] { width: 0 !important; height: 0 !important }' })
-    packer.letGo()
+    await page.evaluate(() => (window as unknown as { releasePacking(): void }).releasePacking())
     await frames.last().contentFrame()
       .locator('img[src^="data:"]')
       .waitFor({ state: 'attached' })
@@ -1281,7 +1365,7 @@ test(
 
     await open()
     expect(await pictureHeight()).toBe(300)
-    expect(packer.packings()).toBe(1)
+    const cachedAddress = await frames.last().getAttribute('src')
     await close()
 
     const changed = new Date('2026-01-05T10:00:00Z')
@@ -1291,8 +1375,19 @@ test(
       changed,
     )
     await open()
-    await expect.poll(packer.packings).toBe(2)
+    await expect.poll(() => frames.last().getAttribute('src')).not.toBe(cachedAddress)
     await expect.poll(pictureHeight).toBe(300)
+    const beforeStyleChange = await frames.last().getAttribute('src')
+    await close()
+    writeFileSync(
+      importedStyle,
+      'p { color: rgb(98, 76, 54); padding-left: 1px; }',
+    )
+    await open()
+    await expect.poll(() => frames.last().getAttribute('src')).not.toBe(beforeStyleChange)
+    await expect.poll(() => frames.last().contentFrame()
+      .getByText('Line 40.')
+      .evaluate(element => getComputedStyle(element).color)).toBe('rgb(98, 76, 54)')
   },
 )
 
@@ -1337,7 +1432,6 @@ test(
 
 async function polisWithDrawing({ title }: { title: string }) {
   const { mine } = await inPoleis()
-  fakeLavish()
   await mine.owner({
     args: [
       'task',

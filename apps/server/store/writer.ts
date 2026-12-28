@@ -940,6 +940,7 @@ export function eventWriter({
           actor: event.actor,
         }))) {
           inform({
+            audience: 'agent',
             task,
             reason: 'Helper changed a task outside its default scope',
             clear: 'Read the task’s task.log to inspect the change',
@@ -947,7 +948,10 @@ export function eventWriter({
         }
       }
 
-      const notices = commandNotices({ task: event.cardId })
+      const notices = commandNotices({
+        task: event.cardId,
+        audience: 'owner',
+      })
 
       if (collectingNotices() && !harvested && !event.actor.startsWith('hook:')) {
         event = {
