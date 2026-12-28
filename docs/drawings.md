@@ -2,16 +2,9 @@
 
 `othrys drawing --page <file.html>` publishes an HTML page on a task. Othrys packs it without another executable. HTML documents use the same packer. Saved versions keep their original files and addresses.
 
-## Replies to notes
+## Notes
 
-A sent note includes its UUID, drawing name and version, the marked words, the owner's comment, and a ready Markdown link. Copy that link on its own line and put the answer below it:
-
-```md
-[Your note on “$12”](othrys-note:6fe3e726-56cc-4617-a601-120bff9cefed)
-The monthly price is beside the plan name now.
-```
-
-Othrys shows the saved note and its original version above that part of the answer. Several links can introduce separate parts of one answer; a link inside a sentence opens the note. The bracketed words are a fallback for a copied message or an older Othrys: the current app takes the quote and version from the owner's saved note. Unknown IDs and IDs from another conversation show only those fallback words. An answer without a reference stays an ordinary answer. Notes on chat messages use the same reference. A per-note metadata line adds only the UUID, optional drawing name, block and offset; message identity, reference and time stay once in the section context. Earlier full metadata remains readable.
+A sent note gives the agent its UUID, drawing name and version, the marked words and the owner's comment. A metadata line holds only the UUID, optional drawing name, block and offset; message identity, reference and time stay once in the section context. Earlier full metadata remains readable. Replies that already hold an `othrys-note:` link keep showing their note.
 
 Publish a version that follows notes with `othrys drawing --page <file.html> --after-notes <UUID>,<UUID>`. Its viewer shows which notes it follows and lets the owner return to their original versions. Only the IDs enter the packed page, never the owner's comment text. A wrong ID, an ID from another task or an ID from another drawing is left out and named under `ignoredNotes` in the receipt; publication still succeeds. Valid IDs are named under `afterNotes`. Old note envelopes and drawing versions remain readable.
 

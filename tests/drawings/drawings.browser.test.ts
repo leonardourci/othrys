@@ -1247,7 +1247,8 @@ test(
         && text.includes('Keep the yearly total below it.')),
     })
     const request = worker.received.find(text => text.includes('Show the monthly price beside the plan.'))!
-    const refs = [...request.matchAll(/\[[^\n]+\]\(othrys-note:([^)]*)\)/g)]
+    expect(request).not.toContain('othrys-note:')
+    const refs = [...request.matchAll(/^Note reference: \{"id":"([^"]+)"/gm)]
     expect(refs).toHaveLength(2)
     await show({
       body: '<h1>Version three</h1>',
