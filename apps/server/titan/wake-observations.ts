@@ -41,7 +41,7 @@ export function observeWakeEvent({
             state,
             ...item.reason,
           }),
-          task: item.card,
+          task: item.card === TITAN_CARD ? undefined : item.card,
           report: true,
           wake: item.reason,
           episode: item.episode,
