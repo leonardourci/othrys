@@ -10,6 +10,8 @@ const HELD_FOR_OWNER = new Set<WakeKind>([
   'no outcome',
 ])
 
+export const wakeItemReservesTask = ({ note }: { note: ContextNote }) => note.wake?.kind !== 'started'
+
 export function wakeItemTopic({ note }: { note: ContextNote }): string {
   if (note.topic) {
     return note.topic

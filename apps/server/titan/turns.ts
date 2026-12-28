@@ -12,7 +12,7 @@ import { stopTitanInputs } from './stop-inputs.ts'
 import type { ShownWithInput } from '#messages/update-queue.ts'
 import type { MessageQueue } from '#messages/queue/message-queue.service.ts'
 import { titanDeliveryId } from '#messages/received.ts'
-import { heldForOwner, pendingWakeItems, wakeItemDue } from './wake-items.ts'
+import { wakeItemReservesTask, heldForOwner, pendingWakeItems, wakeItemDue } from './wake-items.ts'
 import { contextNoteBlock, turnNotes, contextReportStatus, isUpdate, type ContextNote } from './context-notes.ts'
 import { agentLastUsed, agentSettings, choosesFirstAgent, sameAgent, titanCandidate, runsDifferently, startsFromSummary, withAccount } from './agent-choice.ts'
 import { compactionContext } from '#chat/history.ts'
@@ -229,7 +229,7 @@ export function createTitanTurns({
         return
       }
 
-      if (note.task && status !== 'handled') {
+      if (note.task && status !== 'handled' && wakeItemReservesTask({ note })) {
         mainTasks.add(note.task)
       }
     }

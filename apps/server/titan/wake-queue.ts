@@ -15,7 +15,7 @@ import type { ContextNote } from './context-notes.ts'
 import { titanCandidate, withAccount } from './agent-choice.ts'
 import { effectiveDispatch } from '#accounts/dispatch-config.ts'
 import { accountOut, quietlyTryAccount } from '#accounts/account-waits.ts'
-import { pendingWakeItems, wakeItemDue } from './wake-items.ts'
+import { pendingWakeItems, wakeItemDue, wakeItemReservesTask } from './wake-items.ts'
 import { currentWakeText, type QueuedUpdate, type TitanQueue } from './wakes.ts'
 
 const FAILED_WAKE_MAX_MS = 10 * 60_000
@@ -126,7 +126,7 @@ export function createWakeQueue({
   }: {
     state: TitanState
     items: ContextNote[]
-  }) => new Set(items.filter(note => note.wake?.kind !== 'started' && !routable({
+  }) => new Set(items.filter(note => wakeItemReservesTask({ note }) && !routable({
     state,
     note,
   })).flatMap(note => note.task ?? []))
@@ -278,7 +278,7 @@ export function createWakeQueue({
 
     wakeTasks.set(
       id,
-      due.flatMap(note => note.task ?? []),
+      due.filter(note => wakeItemReservesTask({ note })).flatMap(note => note.task ?? []),
     )
 
     try {
