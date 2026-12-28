@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { nightContext } from '#hypnos/hypnos.service.ts'
+import { nightContext, NIGHT_CONTEXT_ENDED } from '#hypnos/hypnos.service.ts'
 import type { AgentRef } from '#workers/model.ts'
 import { nativeHome } from '#store/native-home.ts'
 import { loadTitan } from '#store/store.ts'
@@ -223,7 +223,7 @@ export function workerMemoryContext({
       ...changed,
     ] : [],
     '</othrys-memory>',
-    ...night !== (previous?.hypnos ?? '') ? [night || '<othrys-hypnos>Hypnos has ended. Ordinary instructions apply again.</othrys-hypnos>'] : [],
+    ...night !== (previous?.hypnos ?? '') ? [night || NIGHT_CONTEXT_ENDED] : [],
   ].join('\n\n')
 }
 

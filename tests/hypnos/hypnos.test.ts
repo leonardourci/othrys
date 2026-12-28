@@ -601,7 +601,7 @@ test(
     })
     await until({
       what: 'the worker to leave its night instructions',
-      check: () => worker.received.some(text => text.includes('Hypnos has ended')),
+      check: () => worker.received.some(text => text.includes('Hypnos is not active for this workspace')),
     })
     const fresh = await app.titan()
     await fresh.owner({
