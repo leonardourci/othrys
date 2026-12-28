@@ -1518,9 +1518,9 @@ describe(
         expect(folderTask.notices).toHaveLength(2)
         expect(folderTaskRetry.notices).toEqual(folderTask.notices)
         expect(folderTaskRetry.task).toBe(folderTask.task)
-        const shown = await command({
+        const shown = await page.send({
+          name: 'task',
           args: [
-            'task',
             'show',
             folderTask.task,
             '--titan',
@@ -1528,8 +1528,10 @@ describe(
             '--full',
           ],
         })
-        expect(shown.task.notices).toHaveLength(1)
-        expect(shown.task.notices).not.toContainEqual(expect.objectContaining({ reason: 'No reason was supplied for this change' }))
+        expect(shown).toMatchObject({
+          type: 'receipt',
+          task: { notices: [expect.objectContaining({ reason: expect.stringContaining('No column') })] },
+        })
         expect(explainedTask.notices ?? []).toEqual([])
         expect(explainedTaskRetry.notices ?? []).toEqual([])
         expect(explainedTaskRetry.task).toBe(explainedTask.task)
