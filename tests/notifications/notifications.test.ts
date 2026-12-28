@@ -1142,11 +1142,14 @@ test(
       ...notice({ titanId: titan.id }),
       source: 'agent' as const,
     }
-    push.send.mockResolvedValueOnce({
-      statusCode: 503,
-      headers: {},
-      body: '',
-    })
+    const upstream = await vi.importActual<typeof import('web-push')>('web-push')
+    push.send.mockRejectedValueOnce(new upstream.WebPushError(
+      'Unavailable',
+      503,
+      {},
+      '',
+      device.subscription.endpoint,
+    ))
     await notify(before)
     await until({
       what: 'a failed pre-night send remains queued for its retry',
