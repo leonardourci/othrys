@@ -1518,30 +1518,6 @@ describe(
         expect(folderTask.notices).toHaveLength(2)
         expect(folderTaskRetry.notices).toEqual(folderTask.notices)
         expect(folderTaskRetry.task).toBe(folderTask.task)
-        const secondPage = await openPage({
-          port: Number(new URL(startup.url).port),
-          titanId: 'second',
-          token: readFileSync(
-            join(
-              serverEnv.OTHRYS_HOME,
-              'token',
-            ),
-            'utf8',
-          ).trim(),
-        })
-        onTestFinished(() => secondPage.close())
-        const shown = await secondPage.send({
-          name: 'task',
-          args: [
-            'show',
-            folderTask.task,
-            '--full',
-          ],
-        })
-        expect(shown).toMatchObject({
-          type: 'receipt',
-          task: { notices: [expect.objectContaining({ reason: expect.stringContaining('No column') })] },
-        })
         expect(explainedTask.notices ?? []).toEqual([])
         expect(explainedTaskRetry.notices ?? []).toEqual([])
         expect(explainedTaskRetry.task).toBe(explainedTask.task)

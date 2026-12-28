@@ -178,6 +178,19 @@ test(
     })
       .filter(event => event.cardId === target.id)
       .flatMap(event => event.notices ?? [])).toEqual([])
+    const reasonHint = await titan.owner({
+      args: [
+        'task',
+        'brief',
+        'target',
+        '--actor',
+        'titan',
+        '--brief',
+        'Guidance stays with the caller',
+      ],
+    })
+    expect(reasonHint.notices).toContainEqual(expect.objectContaining({ reason: 'No reason was supplied for this change' }))
+    expect((await titan.task({ key: 'target' })).notices ?? []).toEqual([])
     expect((await settingsOf()).fontSize).toBe(19)
     expect((await titan.task({ key: 'follow-up' })).title).toBe('Follow up')
     const history = await titan.owner({
