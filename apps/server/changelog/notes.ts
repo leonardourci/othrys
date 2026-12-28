@@ -52,6 +52,8 @@ export const MERGE_LOG = [
   '--format=%ct %s',
 ]
 const RELEASE_TITLE = /^# Othrys [^:]+:\s*(.*)$/
+const POSTERS_FOLDER = 'changelog/posters'
+const RELEASE_FILM_LINE = /^\[!\[[^\]]*\]\([^\s)]+\)\]\((https:\/\/(?:youtu\.be\/|(?:www\.)?youtube\.com\/watch\?v=)([\w-]{11}))\)\s*$/m
 
 export const dayUtc = ({ date }: { date: Date }) => date.toISOString().slice(
   0,
@@ -554,8 +556,8 @@ function releaseItems({
   })
 
   const introduction = intro.join('\n')
-  const poster = /^\[!\[[^\]]*\]\([^\s)]+\)\]\((https:\/\/(?:youtu\.be\/|(?:www\.)?youtube\.com\/watch\?v=)([\w-]{11}))\)\s*$/m.exec(introduction)
-  const picture = poster && files[`changelog/posters/${poster[2]}.svg`]
+  const poster = RELEASE_FILM_LINE.exec(introduction)
+  const picture = poster ? files[`${POSTERS_FOLDER}/${poster[2]}.svg`] : undefined
   const release: ChangelogRelease = {
     version,
     title: RELEASE_TITLE.exec(heading)?.[1] ?? '',
@@ -673,7 +675,7 @@ export function changelogData({ root }: { root: string }): Changelog {
   const files = [
     CHANGELOG_FOLDER,
     NOTES_FOLDER,
-    'changelog/posters',
+    POSTERS_FOLDER,
   ].flatMap(folder => {
     const path = join(
       root,
