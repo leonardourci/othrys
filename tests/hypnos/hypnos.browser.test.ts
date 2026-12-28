@@ -1,5 +1,5 @@
 // Runs for: apps/server/hypnos, apps/server/memory, apps/server/machines, apps/server/connection, apps/server/app, apps/web/src/hypnos, apps/web/src/app, apps/web/src/connection, apps/web/src/machines
-import { mkdirSync, readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { nightWorkspace } from '#hypnos/workspace.ts'
@@ -553,5 +553,295 @@ test(
     expect((await hypnos({ titan })).night.rules).toBe(RULES)
     expect((await hypnos({ titan })).night.wakeAt).toBe(WAKE)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  },
+)
+
+test(
+  'Tonight preserves file conflicts and uncertain edits across remote changes',
+  async () => {
+    computerClock()
+    const titan = await workspace({ name: 'workshop-concurrent' })
+    await hypnos({
+      titan,
+      args: [
+        '--rules',
+        RULES,
+      ],
+    })
+    await hypnos({
+      titan,
+      args: [
+        '--start',
+        '--wake-at',
+        WAKE,
+      ],
+    })
+    onTestFinished(async () => {
+      await hypnos({
+        titan,
+        args: ['--end'],
+      })
+    })
+    let loseWake = false
+    let holdEnd = false
+    let holdRule = true
+    const wakeIds: string[] = []
+    const ruleSaves: (() => void)[] = []
+    const ends: (() => void)[] = []
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      engine: 'chromium',
+      reducedMotion: true,
+      beforeLoad: ({ page }) => page.routeWebSocket(
+        /\/ws(\?|$)/,
+        socket => {
+          const server = socket.connectToServer()
+          socket.onMessage(message => {
+            const sent = JSON.parse(String(message)) as {
+              name?: string
+              args?: string[]
+            }
+            const args = sent.args ?? []
+
+            if (sent.name === 'hypnos' && args.includes('--wake-local')) {
+              wakeIds.push(args[args.indexOf('--event-id') + 1]!)
+
+              if (loseWake) {
+                loseWake = false; void socket.close()
+
+                return
+              }
+            }
+
+            if (holdEnd && sent.name === 'hypnos' && args.includes('--end')) {
+              ends.push(() => server.send(message))
+
+              return
+            }
+
+            if (holdRule && sent.name === 'memory' && args[0] === 'save' && args[2] === 'Keep my draft rules.') {
+              ruleSaves.push(() => server.send(message))
+
+              return
+            }
+
+            server.send(message)
+          })
+        },
+      ),
+    })
+    await page.getByRole(
+      'button',
+      {
+        name: 'Settings',
+        exact: true,
+      },
+    ).waitFor()
+    expect(await page.getByRole(
+      'button',
+      {
+        name: 'Hypnos',
+        exact: true,
+      },
+    ).count()).toBe(1)
+    await page.getByRole(
+      'button',
+      {
+        name: 'Hypnos',
+        exact: true,
+      },
+    ).click()
+    const window = page.getByRole(
+      'dialog',
+      {
+        name: 'Tonight',
+        exact: true,
+      },
+    )
+    await window.waitFor()
+    const rulesFile = nightWorkspace({ polis: 'workshop-concurrent' }).rulesFile
+    const rules = window.getByRole(
+      'textbox',
+      {
+        name: 'Night rules',
+        exact: true,
+      },
+    )
+    await rules.fill('Keep my draft rules.')
+    await rules.press('Tab')
+    const releaseRules = await until({
+      what: 'the draft rule save to wait at its network boundary',
+      check: () => ruleSaves.shift(),
+    })
+    writeFileSync(
+      rulesFile,
+      'A concurrent rule edit.',
+    )
+    await window.getByText(
+      'The rules changed elsewhere.',
+      { exact: true },
+    ).waitFor()
+    expect(await rules.innerText()).toBe('Keep my draft rules.')
+    holdRule = false
+    releaseRules()
+    await window.getByRole(
+      'button',
+      {
+        name: 'Keep mine',
+        exact: true,
+      },
+    ).click()
+    await until({
+      what: 'the explicit conflict choice to preserve the draft',
+      check: () => readFileSync(
+        rulesFile,
+        'utf8',
+      ) === 'Keep my draft rules.',
+    })
+    await window.getByRole(
+      'button',
+      {
+        name: 'Use tonight',
+        exact: true,
+      },
+    ).click()
+    await until({
+      what: 'the saved rules to apply explicitly',
+      check: async () => (await hypnos({ titan })).night.rules === 'Keep my draft rules.',
+    })
+    const originalNight = (await hypnos({ titan })).night.id
+    loseWake = true
+    const time = window.getByRole(
+      'textbox',
+      {
+        name: 'Wake time',
+        exact: true,
+      },
+    )
+    await time.fill('08:15')
+    await time.press('Enter')
+    await window.getByRole(
+      'button',
+      {
+        name: 'Check again',
+        exact: true,
+      },
+    ).waitFor()
+    expect(await window.getByRole(
+      'textbox',
+      {
+        name: 'Tonight only',
+        exact: true,
+      },
+    ).isEditable()).toBe(false)
+    writeFileSync(
+      rulesFile,
+      'A new saved rule while checking.',
+    )
+    await until({
+      what: 'the separate rules update to be visible during uncertainty',
+      check: async () => (await rules.innerText()) === 'A new saved rule while checking.',
+    })
+    expect(await window.getByRole(
+      'button',
+      {
+        name: 'Use tonight',
+        exact: true,
+      },
+    ).isDisabled()).toBe(true)
+    await hypnos({
+      titan,
+      args: ['--end'],
+    })
+    await hypnos({
+      titan,
+      args: [
+        '--start',
+        '--wake-at',
+        '2030-12-28T09:00:00.000Z',
+      ],
+    })
+    await until({
+      what: 'the replacement night to reach the open window',
+      check: async () => (await window.getByText(
+        'Until 09:00',
+        { exact: true },
+      ).count()) === 1,
+    })
+    await window.getByRole(
+      'button',
+      {
+        name: 'Check again',
+        exact: true,
+      },
+    ).click()
+    await window.getByText(/This workspace has a different night now/).waitFor()
+    expect(wakeIds).toHaveLength(2)
+    expect(wakeIds[1]).toBe(wakeIds[0])
+    const replacement = (await hypnos({ titan })).night
+    expect(replacement.id).not.toBe(originalNight)
+    expect(replacement.wakeAt).toBe('2030-12-28T09:00:00.000Z')
+    await hypnos({
+      titan,
+      args: [
+        '--wake-at',
+        '2030-12-28T10:00:00.000Z',
+      ],
+    })
+    await until({
+      what: 'the remote wake edit to reach the field',
+      check: async () => (await time.inputValue()) === '10:00',
+    })
+    await hypnos({
+      titan,
+      args: ['--end'],
+    })
+    await window.getByRole(
+      'button',
+      {
+        name: 'Start Hypnos',
+        exact: true,
+      },
+    ).click()
+    await until({
+      what: 'the displayed wake suggestion to start the new night',
+      check: async () => (await hypnos({ titan })).night?.wakeAt === '2030-12-28T10:00:00.000Z',
+    })
+    await page.getByRole(
+      'button',
+      {
+        name: 'Hypnos',
+        exact: true,
+      },
+    ).click()
+    await window.waitFor()
+    holdEnd = true
+    await window.getByRole(
+      'button',
+      {
+        name: 'Good morning',
+        exact: true,
+      },
+    ).click()
+    const releaseEnd = await until({
+      what: 'the end command to wait at the network boundary',
+      check: () => ends.shift(),
+    })
+    expect(await window.count()).toBe(0)
+    expect(await page.getByRole(
+      'button',
+      {
+        name: 'Hypnos',
+        exact: true,
+      },
+    ).getAttribute('aria-pressed')).toBe('false')
+    expect((await hypnos({ titan })).night).not.toBeNull()
+    holdEnd = false
+    releaseEnd()
+    await until({
+      what: 'the confirmed end to release the saved night',
+      check: async () => (await hypnos({ titan })).night === null,
+    })
   },
 )
