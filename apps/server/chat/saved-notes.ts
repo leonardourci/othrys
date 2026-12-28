@@ -55,7 +55,7 @@ export function savedNotes({
 
     for (const event of readEvents({
       titanId,
-      cardId: card,
+      cardId: card === TITAN_CARD ? undefined : card,
       types: [
         'card.replied',
         'titan.message',
@@ -70,12 +70,13 @@ export function savedNotes({
       }
 
       const chat = event.type === 'titan.message' ? event.data.task ?? TITAN_CARD : event.cardId
+      const text = event.data.text
 
-      if (chat !== card || event.type === 'titan.message' && event.data.toOwner) {
+      if (chat !== card || !text || event.type === 'titan.message' && event.data.toOwner) {
         continue
       }
 
-      for (const comment of commentsIn({ text: event.data.text })) {
+      for (const comment of commentsIn({ text })) {
         if (comment.id && !notes.has(comment.id)) {
           notes.set(
             comment.id,
