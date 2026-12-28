@@ -12,6 +12,8 @@ test(
   'HTTP health and local commands use the recorded Unix socket, which is removed on stop',
   async () => {
     const initial = await startOthrys()
+    const titanId = 'socket-test'
+    await initial.titan({ id: titanId })
     await initial.stop()
     const socket = join(
       othrysHome(),
@@ -22,6 +24,8 @@ test(
       [
         CLI,
         'serve',
+        '--titan',
+        titanId,
         '--http-socket',
         socket,
         '--port',
@@ -119,7 +123,7 @@ test(
     })
     expect(health).toMatchObject({
       pid: child.pid,
-      titans: expect.any(Array),
+      titans: expect.arrayContaining([titanId]),
     })
     expect(await readHomeServer()).toMatchObject({
       pid: child.pid,
@@ -127,8 +131,8 @@ test(
     })
     const command = await othrys({
       args: [
-        'settings',
-        'show',
+        'usage',
+        '--kept',
         '--json',
       ],
       env: process.env,
@@ -140,6 +144,8 @@ test(
       args: [
         'setup',
         'check',
+        '--titan',
+        titanId,
         '--json',
       ],
       env: process.env,
@@ -164,8 +170,8 @@ test(
           '../setup/fixtures/note-socket-miss.mjs',
         ),
         CLI,
-        'settings',
-        'show',
+        'usage',
+        '--kept',
         '--json',
       ],
       {
