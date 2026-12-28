@@ -1,0 +1,12 @@
+{
+  "before": {
+    "commit": "1b1fab3269ee488fa089459ffbe68bf8d1f1b5fa",
+    "run": 52289568412
+  },
+  "after": {
+    "commit": "058cd5af0bbceaa206cbf9c02eb2ab6dfd81c7a6",
+    "run": 52295056340
+  },
+  "fixture": "Scratch home with fake providers, default Titan plus two created Titans; no real home or provider data.",
+  "note": "After application code is identical to 4b1d797ba; that commit removes only a cosmetic test assertion."
+}
