@@ -49,11 +49,13 @@ function safeUrl({ value }: { value: unknown }): string | undefined {
 
   const url = parseUrlOrUndefined({ value })
 
-  if (url && url.origin === worker.location.origin && notificationPagePath({ pathname: url.pathname })) {
-    return url.href
+  if (!url) {
+    return undefined
   }
 
-  return undefined
+  const samePage = url.origin === worker.location.origin && notificationPagePath({ pathname: url.pathname })
+
+  return samePage ? url.href : undefined
 }
 
 async function pushNotice({ value }: { value: unknown }) {
