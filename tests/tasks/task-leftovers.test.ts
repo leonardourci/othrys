@@ -937,7 +937,7 @@ const closeWithWork = async ({
   write({
     root: copy,
     files: {
-      '.gitignore': 'node_modules\n.env*\n.lavish\n',
+      '.gitignore': 'node_modules\n.env*\n.drawings\n',
       'node_modules/pkg/index.js': 'code',
       'src/done.ts': 'committed',
     },
@@ -1417,8 +1417,8 @@ test(
       files: {
         '.env': 'KEY=only-here',
         '.env.shared': 'KEY=shared',
-        '.lavish/page.html': '<link href="page.css">',
-        '.lavish/page.css': 'body {}',
+        '.drawings/page.html': '<link href="page.css">',
+        '.drawings/page.css': 'body {}',
         'notes/plan.md': 'plan',
         'notes/picture.svg': '<svg/>',
       },
@@ -1435,7 +1435,7 @@ test(
       0o600,
     )
     const linked = [
-      '.lavish/page.html',
+      '.drawings/page.html',
       'notes/plan.md',
       'src/done.ts',
     ]
@@ -1456,7 +1456,7 @@ test(
     const folder = fromCopy({ id })
     const mode = ({ path }: { path: string }) => statSync(path).mode & 0o777
     expect(reason).toContain(`files kept outside Git are in \`${folder}\`: \`.env\`, `)
-    expect(reason).toContain('`.lavish`')
+    expect(reason).toContain('`.drawings`')
     expect(mode({ path: folder })).toBe(0o700)
     expect(mode({
       path: join(
@@ -1466,14 +1466,14 @@ test(
     })).toBe(0o600)
     expect(readdirSync(folder).sort()).toEqual([
       '.env',
-      '.lavish',
+      '.drawings',
       'notes',
       'src',
     ])
 
     for (const file of [
       ...linked,
-      '.lavish/page.css',
+      '.drawings/page.css',
       'notes/picture.svg',
     ]) {
       expect(existsSync(join(
@@ -1484,7 +1484,7 @@ test(
 
     write({
       root: folder,
-      files: { '.lavish/node_modules/pkg/index.js': 'code' },
+      files: { '.drawings/node_modules/pkg/index.js': 'code' },
     })
     const {
       goes,
