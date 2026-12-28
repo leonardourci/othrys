@@ -759,7 +759,7 @@ test.each([
       await page.reload()
       await status.filter({ hasText: 'Test notice arrived' }).waitFor()
     } else {
-      await expect.poll(() => status.innerText()).not.toContain('Test notice arrived')
+      expect(await status.filter({ hasText: 'Test notice arrived' }).count()).toBe(0)
 
       if (outcome === 'accepted') {
         const other = await othrys.titan()
@@ -834,6 +834,66 @@ test.each([
       )
       await status.filter({ hasText: 'Test notice arrived' }).waitFor()
     }
+  },
+)
+
+test.each([
+  'refused',
+  'unknown',
+] as const)(
+  'a %s test command keeps only an uncertain saved test for retry',
+  async failure => {
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      beforeLoad: ({ page }) => browserNotifications({
+        page,
+        port: othrys.port(),
+        failTest: failure,
+      }),
+    })
+    await page.goto(`https://othrys.example/titan/${titan.id}/settings/access/`)
+    await page.clock.install({ time: new Date('2026-12-28T15:00:00Z') })
+    await page.getByRole(
+      'switch',
+      { name: 'Notifications on this device' },
+    ).click()
+    const button = page.getByRole(
+      'button',
+      { name: 'Send a test notice' },
+    )
+    await until({
+      what: 'test device enabled',
+      check: () => button.isEnabled(),
+    })
+    const saved = () => page.evaluate(() => {
+      const key = Object.keys(localStorage).find(key => key.startsWith('othrys:notifications:') && key.endsWith(':test'))
+
+      return key ? JSON.parse(localStorage.getItem(key)!).id as string : null
+    })
+    const waiting = page.getByRole('status').filter({ hasText: 'Sent, waiting for this browser' })
+
+    if (failure === 'refused') {
+      await button.click()
+      await page.getByRole('alert').filter({ hasText: 'Example refused test' })
+        .waitFor()
+      expect(await saved()).toBeNull()
+      expect(await waiting.count()).toBe(0)
+
+      return
+    }
+
+    await button.click()
+    await page.clock.fastForward(3_600_000)
+    const alert = page.getByRole('alert').filter({ hasText: 'could not be confirmed' })
+    await alert.waitFor()
+    const first = await saved()
+    expect(first).not.toBeNull()
+    await button.click()
+    await page.clock.fastForward(3_600_000)
+    await alert.waitFor()
+    expect(await saved()).toBe(first)
   },
 )
 

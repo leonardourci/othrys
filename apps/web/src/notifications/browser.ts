@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { NOTIFICATION_RECEIPT_TIMEOUT_MS, NOTIFICATION_CHECK_MESSAGE, NOTIFICATION_SHOWN_MESSAGE, NOTIFICATION_OPEN_MESSAGE, NOTIFICATION_READ_MESSAGE, NOTIFICATION_WORKER_PATH, notificationPagePath } from '#notifications/browser-contract.ts'
 import type { Command } from '#web-connection/connection.ts'
 import { androidNotifications, notificationPlatformHelp } from '#web-shared/platform.ts'
+import { CommandFailure } from '#web-shared/pending-intents.ts'
 import * as android from './browser.android.ts'
 
 const ACTIVATION_TIMEOUT_MS = 10_000
@@ -435,14 +436,23 @@ export async function sendTestNotification({
     testKey(),
     JSON.stringify(test),
   )
-  await command({
-    name: 'notifications',
-    args: [
-      'test',
-      id,
-      deviceId,
-    ],
-  })
+
+  try {
+    await command({
+      name: 'notifications',
+      args: [
+        'test',
+        id,
+        deviceId,
+      ],
+    })
+  } catch (error) {
+    if (error instanceof CommandFailure && error.outcome === 'refused' && savedNotificationTest()?.id === id) {
+      clearNotificationTest()
+    }
+
+    throw error
+  }
 
   return test
 }

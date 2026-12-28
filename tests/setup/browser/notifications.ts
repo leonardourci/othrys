@@ -13,6 +13,7 @@ export async function browserNotifications({
   uncertainOpen = false,
   failArrival = false,
   failStatus = false,
+  failTest,
 }: {
   page: Page
   port: number
@@ -23,6 +24,7 @@ export async function browserNotifications({
   uncertainOpen?: boolean
   failArrival?: boolean
   failStatus?: boolean
+  failTest?: 'refused' | 'unknown'
 }) {
   const sockets = new Set<WebSocket>()
   onTestFinished(() => {
@@ -48,6 +50,20 @@ export async function browserNotifications({
       sockets.add(socket)
       route.onMessage(message => {
         const request = JSON.parse(String(message))
+
+        if (failTest && request.name === 'notifications' && request.args?.[0] === 'test') {
+          if (failTest === 'refused') {
+            route.send(JSON.stringify({
+              type: 'error',
+              id: request.id,
+              scope: request.scope,
+              code: 'VALIDATION_ERROR',
+              error: 'Example refused test',
+            }))
+          }
+
+          return
+        }
 
         if (failStatus && request.name === 'notifications' && request.args?.[0] === 'test-status') {
           route.send(JSON.stringify({
