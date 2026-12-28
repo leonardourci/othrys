@@ -2,7 +2,7 @@ import { NoteReference } from './note-reference.tsx'
 import { noteId } from '#chat/note-reference.ts'
 import { Prose, ProseCode } from './prose.tsx'
 import { TaskReference } from '#web-tasks/task-reference.tsx'
-import { decodeValue, mentionId, pointerReference } from '#chat/mentions.ts'
+import { decodeValue, mentionId, pointerReference, referenceLabel } from '#chat/mentions.ts'
 import { Fragment, memo, useContext, useMemo, type ReactNode } from 'react'
 import type { Token, Tokens } from 'marked'
 import { decodeEntities, inlineText, markdown } from './markdown-text.ts'
@@ -19,7 +19,7 @@ import { pictureAt, pictureInCode, picturesInText, type Picture } from './chat-p
 import { ChatPlaceContext, type ChatPlace } from './home-route.ts'
 import { isDocument } from '#documents/route.ts'
 import { DocumentPlaceContext, documentFile } from './document-place.ts'
-import { readChoice } from '#drawings/choice-reference.ts'
+import { CHOICE_REFERENCE, readChoice } from '#drawings/choice-reference.ts'
 import { ChoiceChip } from '#web-drawings/choice-chip.tsx'
 
 // Tokens become React elements; raw HTML remains visible text.
@@ -309,8 +309,12 @@ const inline = ({
           '',
         )
 
-        if (readChoice({ href: token.href })) {
-          return <Sourced key={i} markdown={token.raw}><ChoiceChip label={label} /></Sourced>
+        const choice = CHOICE_REFERENCE.exec(token.raw)
+
+        if (choice && readChoice({ href: token.href })) {
+          const words = referenceLabel({ label: choice[1]! })
+
+          return <Sourced key={i} markdown={token.raw}><ChoiceChip label={words} /></Sourced>
         }
 
         if (pointer?.kind === 'image' && value !== undefined) {
