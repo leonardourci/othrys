@@ -8,6 +8,7 @@ import { argument } from '#web-tasks/optimistic.ts'
 interface TurnSend {
   card: string
   message?: string
+  failureAt?: 'message'
   afterSeq: number
   wasWorking: boolean
   turnStartedAt?: string
@@ -116,22 +117,27 @@ export function pendingTurns({
       && titanStatus.seq > intent.patch.afterSeq && activity !== 'working'
       && (card?.turnEndedSeq ?? 0) <= titanStatus.seq
 
+    const interrupted = card?.attention.find(item => item.key === INTERRUPTED)
+    const turnInterrupted = interrupted && activity === 'interrupted' && (card?.turnEndedSeq ?? 0) > intent.patch.afterSeq
+    const reply = card?.replies?.find(reply => reply.id === intent.patch.message)
+    const currentFailure = reply?.state === 'failed' && (reply.updatedSeq ?? 0) > intent.patch.afterSeq
+      && reply.turnStartedAt === card?.turnStartedAt
+    const messageFailed = intent.patch.failureAt === 'message'
+      && (titanFailed || turnInterrupted || currentFailure || intent.stage === 'refused')
+
+    if (messageFailed) {
+      continue
+    }
+
     if (titanFailed) {
       pending[intent.patch.card] = { error: titanStatus.detail ?? 'Titan could not start a turn' }
       continue
     }
 
-    const interrupted = card?.attention.find(item => item.key === INTERRUPTED)
-
-    if (interrupted && activity === 'interrupted' && (card?.turnEndedSeq ?? 0) > intent.patch.afterSeq) {
+    if (turnInterrupted) {
       pending[intent.patch.card] = { error: interrupted.text ?? 'The agent stopped before starting this turn' }
       continue
     }
-
-    const reply = card?.replies?.find(reply => reply.id === intent.patch.message)
-
-    const currentFailure = reply?.state === 'failed' && (reply.updatedSeq ?? 0) > intent.patch.afterSeq
-      && reply.turnStartedAt === card?.turnStartedAt
 
     if (currentFailure) {
       pending[intent.patch.card] = { error: reply.detail ?? 'Message could not start a turn' }
