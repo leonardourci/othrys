@@ -2,7 +2,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import { beforeAll, expect, onTestFinished, test } from 'vitest'
+import { afterEach, beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 import { flushLogs } from '#diagnostics/diagnostics.ts'
 import { memoryFiles } from '#memory/files.ts'
 import { othrysHome } from '#store/paths.ts'
@@ -18,6 +18,27 @@ let app: Othrys
 beforeAll(async () => {
   app = await startOthrys()
 })
+
+beforeEach(({ task }) => console.log(
+  'HYPNOS_BEFORE',
+  JSON.stringify({
+    test: task.name,
+    serverInfo: existsSync(join(
+      othrysHome(),
+      'server.json',
+    )),
+  }),
+))
+afterEach(({ task }) => console.log(
+  'HYPNOS_AFTER',
+  JSON.stringify({
+    test: task.name,
+    serverInfo: existsSync(join(
+      othrysHome(),
+      'server.json',
+    )),
+  }),
+))
 
 async function workspace({ name }: { name: string }) {
   const titan = await app.titan()
