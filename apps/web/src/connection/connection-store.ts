@@ -241,6 +241,7 @@ export function createTitanConnection() {
         name,
         args,
         onChecking,
+        failureAt,
       }) => {
         if (name === 'page') {
           scope.page = args
@@ -282,6 +283,7 @@ export function createTitanConnection() {
           name,
           args,
           onChecking,
+          failureAt,
         })
       },
     }
@@ -1040,9 +1042,12 @@ export function createTitanConnection() {
               name: saved.name,
               args: saved.args,
               savedId: saved.id,
+              failureAt: saved.name === 'titan' ? 'message' : undefined,
             }).catch((error: Error) => {
-              scope.error = error.message
-              publish()
+              if (saved.name !== 'titan') {
+                scope.error = error.message
+                publish()
+              }
             })
           }
         }
