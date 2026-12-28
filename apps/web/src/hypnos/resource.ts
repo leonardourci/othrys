@@ -8,7 +8,10 @@ import { createSettingsResource } from '#web-shared/settings-resource.ts'
 import { nextWakeDay } from './time.ts'
 import { installationScope } from '#web-shared/installation.ts'
 
-type ShownPage = (HypnosPage & { preview?: 'active' | 'inactive' }) | Exclude<HypnosPageState, HypnosPage>
+type ShownPage = (HypnosPage & {
+  preview?: 'active' | 'inactive'
+  wakePreview?: boolean
+}) | Exclude<HypnosPageState, HypnosPage>
 
 interface NightPatch {
   action: 'start' | 'end' | 'note' | 'wake' | 'rules' | 'opened'
@@ -73,6 +76,7 @@ function createResource({ scope }: { scope: string }) {
         ...state,
         night,
         wakeTime: patch.wakeTime ?? state.wakeTime,
+        wakePreview: patch.action === 'wake',
         wakeDay,
       }
     },

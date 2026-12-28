@@ -32,7 +32,9 @@ function calendarDate({
   return `${values.year}-${values.month}-${values.day}`
 }
 
-export function useNightClock({ page }: { page: HypnosPage }): HypnosPage {
+export function useNightClock({ page }: {
+  page: HypnosPage & { wakePreview?: boolean }
+}): HypnosPage {
   const anchor = useMemo(
     () => ({
       server: Date.parse(page.now),
@@ -66,7 +68,12 @@ export function useNightClock({ page }: { page: HypnosPage }): HypnosPage {
   ).format(new Date(now))
   let wakeDay = page.wakeDay
 
-  if (page.night) {
+  if (page.wakePreview) {
+    wakeDay = nextWakeDay({
+      time: page.wakeTime,
+      current: clockNow,
+    })
+  } else if (page.night) {
     const today = calendarDate({
       at: now,
       timeZone: page.timeZone,
