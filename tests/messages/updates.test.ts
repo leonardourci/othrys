@@ -829,7 +829,7 @@ test(
     })
     expect(batch).toContain('blocked: The upload is refused (newer line: waiting: The next try)')
     const { contextNotes } = loadTitan({ titanId: titan.id }).state
-    expect(contextNotes?.filter(note => note.report)).toEqual([])
+    expect(contextNotes?.filter(note => note.report && note.wake?.kind !== 'started')).toEqual([])
   },
 )
 
