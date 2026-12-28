@@ -13,8 +13,10 @@ export async function openPage({
   home = false,
   cursor,
   receive,
+  origin,
 }: {
   port: number
+  origin?: string
   titanId?: string
   cards?: string[]
   token?: string
@@ -46,7 +48,10 @@ export async function openPage({
   }
 
   const path = titanId ? `/titan/${titanId}/ws` : '/ws'
-  const socket = new WebSocket(`ws://127.0.0.1:${port}${path}?${params}`)
+  const socket = new WebSocket(
+    `ws://127.0.0.1:${port}${path}?${params}`,
+    { origin },
+  )
   const answers = new Map<string, ServerMessage>()
   const threads = createThreadReceiver()
   socket.on(

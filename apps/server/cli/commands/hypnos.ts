@@ -40,8 +40,12 @@ export const hypnosCommand = defineCommand({
       description: 'What is done or its current state.',
     },
     state: {
-      type: 'string',
-      description: 'The reported result state; done only when complete.',
+      type: 'choice',
+      values: [
+        'done',
+        'open',
+      ],
+      description: 'The result state; omitted state is saved as a gap and counted as open unless the native task is done.',
     },
     proof: {
       type: 'string',

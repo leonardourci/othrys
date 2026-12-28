@@ -97,3 +97,8 @@ export type NotifyInput = z.infer<typeof noticeInput>
 export type NotificationDevice = z.infer<typeof deviceSchema>
 export type Notification = z.infer<typeof noticeSchema>
 export type NotificationState = z.infer<typeof notificationState>
+
+export interface NotificationPage {
+  devices: string[]
+  read: string[]
+}

@@ -1,3 +1,4 @@
+import { useStore } from 'zustand'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as KeyEvent } from 'react'
 import {
   DndContext,
@@ -479,14 +480,45 @@ export function ComposerQueue({
     open,
     setOpen,
   ] = useState(false)
-  const [
-    editing,
-    setEditing,
-  ] = useState<QueuedMessage | null>(null)
-  const [
-    draft,
-    setDraft,
-  ] = useState('')
+  const editing = useStore(drafts.queueEdit)
+  const draft = editing?.text ?? ''
+  const saving = Boolean(editing?.pending)
+  const clearEdit = () => drafts.queueEdit.setState(
+    null,
+    true,
+  )
+
+  const startEdit = ({ message }: { message: QueuedMessage }) => {
+    if (!drafts.queueEdit.getState()) {
+      drafts.queueEdit.setState(
+        {
+          id: message.id,
+          session: crypto.randomUUID(),
+          original: message.text,
+          text: message.text,
+          nextSave: 0,
+          acknowledged: 0,
+          pending: 0,
+        },
+        true,
+      )
+    }
+  }
+
+  const changeEdit = ({ text }: { text: string }) => {
+    const current = drafts.queueEdit.getState()
+
+    if (current) {
+      drafts.queueEdit.setState(
+        {
+          ...current,
+          text,
+        },
+        true,
+      )
+    }
+  }
+
   const [
     dragging,
     setDragging,
@@ -509,9 +541,11 @@ export function ComposerQueue({
         return
       }
 
-      setEditing(null)
+      clearEdit()
 
-      if (draft.trim() && draft !== editing.text) {
+      const unconfirmed = editing.pending > 0
+
+      if (draft.trim() && (draft !== editing.original || unconfirmed)) {
         drafts.setDraft({
           text: [
             drafts.read().text.trimEnd(),
@@ -645,11 +679,48 @@ export function ComposerQueue({
     id: string
     text: string
   }) => {
-    if (await run({
+    const initial = drafts.queueEdit.getState()
+
+    if (!initial || initial.id !== id) {
+      return
+    }
+
+    const sequence = initial.nextSave + 1
+    drafts.queueEdit.setState(
+      {
+        ...initial,
+        nextSave: sequence,
+        pending: initial.pending + 1,
+      },
+      true,
+    )
+    const accepted = await run({
       id,
       change: { text },
-    })) {
-      setEditing(null)
+    })
+    const current = drafts.queueEdit.getState()
+
+    if (!current || current.session !== initial.session) {
+      return
+    }
+
+    const pending = current.pending - 1
+    const newer = accepted && sequence > current.acknowledged
+    const original = newer ? text : current.original
+    const acknowledged = newer ? sequence : current.acknowledged
+
+    if (pending === 0 && acknowledged > 0 && current.text === original) {
+      clearEdit()
+    } else {
+      drafts.queueEdit.setState(
+        {
+          ...current,
+          original,
+          acknowledged,
+          pending,
+        },
+        true,
+      )
     }
   }
 
@@ -736,18 +807,15 @@ export function ComposerQueue({
               rows={ids}
               editing={editing?.id === message.id}
               draft={draft}
-              setDraft={({ text }) => setDraft(text)}
+              setDraft={changeEdit}
               edit={() => {
-                if (!editing) {
-                  setDraft(message.text)
-                  setEditing(message)
-                }
+                startEdit({ message })
               }}
               save={({ text }) => void save({
                 id: message.id,
                 text,
               })}
-              cancel={() => setEditing(null)}
+              cancel={() => clearEdit()}
               run={({ change }) => run({
                 id: message.id,
                 change,
@@ -764,6 +832,7 @@ export function ComposerQueue({
       ref={line}
       className="composer-queue flex min-w-0 items-center border-b border-line pb-1"
       aria-label="Message queue"
+      aria-busy={saving || undefined}
 
       onKeyDown={event => keys({ event })}
     >
@@ -776,12 +845,12 @@ export function ComposerQueue({
           {listShown ? rows : edited && (
             <QueueEdit
               draft={draft}
-              setDraft={({ text }) => setDraft(text)}
+              setDraft={changeEdit}
               save={({ text }) => void save({
                 id: edited.id,
                 text,
               })}
-              cancel={() => setEditing(null)}
+              cancel={() => clearEdit()}
             />
           )}
         </FloatingPanel>
@@ -816,14 +885,11 @@ export function ComposerQueue({
               message={first}
               held={!!held}
               edit={() => {
-                if (!editing) {
-                  setDraft(first.text)
-                  setEditing(first)
-                }
+                startEdit({ message: first })
               }}
               run={({ change }) => {
                 if (change === 'remove') {
-                  setEditing(null)
+                  clearEdit()
                 }
 
                 return run({

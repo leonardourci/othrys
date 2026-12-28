@@ -220,7 +220,10 @@ export async function nightCatchUp({
     const waitingForOwner = card && waitingOnOwner({ card })
     const ownerQuestion = card?.needsYou ?? card?.workerLog?.latest ?? null
     const attention = waitingForOwner ? ownerQuestion : null
-    const done = result?.state === 'done' || outcome?.type === 'card.outcome' && outcome.data.after?.state === 'done'
+    const recordedOutcome = outcome?.type === 'card.outcome' ? outcome.data.after : null
+    const ownOutcome = card ? card.outcome : recordedOutcome
+    const nativeDone = ownOutcome?.state === 'done'
+    const done = result?.state === 'done' || nativeDone
 
     return {
       ...subject,
@@ -238,7 +241,8 @@ export async function nightCatchUp({
       reports,
       status,
       attention,
-      outcome: outcome?.type === 'card.outcome' ? outcome.data.after : null,
+      outcome: recordedOutcome,
+      currentOutcome: card?.outcome ?? null,
       links: events.filter(event => event.type === 'card.linked').map(event => event.data.after)
         .filter(link => link !== null),
       done,
@@ -263,6 +267,7 @@ export async function nightCatchUp({
     warnings: [...new Set(warnings)],
     decisions,
     done: rows.filter(row => row.done),
+    open: rows.filter(row => row.result !== null && !row.done),
     needsYou: rows.filter(row => row.attention),
     stillRunning: rows.filter(row => row.status?.kind === 'working'),
     withoutWrapUp: rows.filter(row => row.worked && !row.reports.some(record => record.kind === 'result')),
