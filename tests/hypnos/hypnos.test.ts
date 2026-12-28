@@ -3849,3 +3849,220 @@ test(
     expect(nightService().page({ polis: 'night-first-identity-read' }).revision).toBe(identifiedPage.revision)
   },
 )
+
+test(
+  'opening a catch-up is shared and durable without changing the night journal, and milestones recover once',
+  async () => {
+    const clock = useFakeClock({
+      now: NOW,
+      dateOnly: true,
+    })
+    const titan = await workspace({ name: 'night-morning-read' })
+    await titan.owner({ args: ['pause'] })
+    const other = await app.titan()
+    await other.owner({
+      args: [
+        'titan',
+        'set',
+        '--polis',
+        'night-morning-read',
+      ],
+    })
+    await other.owner({ args: ['pause'] })
+    await hypnos({
+      titan,
+      args: [
+        '--rules',
+        RULES,
+      ],
+    })
+    const started = await hypnos({
+      titan,
+      args: [
+        '--start',
+        '--wake-at',
+        WAKE,
+      ],
+    })
+    onTestFinished(async () => {
+      await hypnos({
+        titan,
+        args: ['--end'],
+      })
+    })
+    clock.set({ at: '2030-12-27T23:00:00.000Z' })
+    await hypnos({
+      titan,
+      args: ['--end'],
+    })
+    const unread = await hypnos({ titan })
+    expect(unread.unopenedNight).toBe(started.night.id)
+    expect((await hypnos({ titan: other })).unopenedNight).toBe(started.night.id)
+    const journalPath = join(
+      othrysHome(),
+      'hypnos',
+      started.night.folder,
+      'night.log',
+    )
+    const journal = readFileSync(
+      journalPath,
+      'utf8',
+    )
+    const readOnly = await hypnos({
+      titan,
+      args: [
+        '--catch-up',
+        '--night',
+        started.night.id,
+      ],
+    })
+    expect(readOnly.details.id).toBe(started.night.id)
+    expect(readOnly.openedAt).toBeNull()
+    expect((await hypnos({ titan })).unopenedNight).toBe(started.night.id)
+    const opened = await hypnos({
+      titan: other,
+      args: [
+        '--catch-up',
+        '--night',
+        started.night.id,
+        '--opened',
+        '--event-id',
+        'open-catch-up',
+      ],
+    })
+    expect(opened.openedAt).toBe('2030-12-27T23:00:00.000Z')
+    expect((await hypnos({ titan })).unopenedNight).toBeNull()
+    expect(readFileSync(
+      journalPath,
+      'utf8',
+    )).toBe(journal)
+    clock.set({ at: '2030-12-27T23:10:00.000Z' })
+    const retry = await hypnos({
+      titan: other,
+      args: [
+        '--catch-up',
+        '--night',
+        started.night.id,
+        '--opened',
+        '--event-id',
+        'open-catch-up',
+      ],
+    })
+    expect(retry.openedAt).toBe(opened.openedAt)
+    const milestoneIds = ({ id }: { id: string }) => [
+      `hypnos-night:${started.night.id}:start:${id}`,
+      `hypnos-night:${started.night.id}:end:${id}`,
+    ]
+
+    for (const recipient of [
+      titan,
+      other,
+    ]) {
+      const ids = milestoneIds({ id: recipient.id })
+      await until({
+        what: 'both saved night milestones',
+        check: async () => {
+          const messages = loadTitan({ titanId: recipient.id }).state.titanMessages ?? []
+
+          return ids.every(id => messages.some(message => message.id === id))
+        },
+      })
+      const messages = loadTitan({ titanId: recipient.id }).state.titanMessages!
+      const milestones = messages.filter(message => ids.includes(message.id))
+      expect(milestones.map(message => message.text)).toEqual([
+        'Good night',
+        'Good morning',
+      ])
+      expect(milestones.map(message => message.at)).toEqual([
+        NOW,
+        '2030-12-27T23:00:00.000Z',
+      ])
+      expect(milestones.every(message => message.kind === 'divider' && message.actor === 'othrys')).toBe(true)
+    }
+
+    await app.restart({ restored: titan })
+    expect((await hypnos({ titan })).unopenedNight).toBeNull()
+    await nightService().checkDue()
+    const messages = loadTitan({ titanId: titan.id }).state.titanMessages!
+    const markers = messages.filter(message => milestoneIds({ id: titan.id }).includes(message.id))
+    expect(markers).toHaveLength(2)
+    const later = await hypnos({
+      titan,
+      args: [
+        '--start',
+        '--wake-at',
+        WAKE,
+      ],
+    })
+    await hypnos({
+      titan,
+      args: ['--end'],
+    })
+    expect((await hypnos({ titan })).unopenedNight).toBe(later.night.id)
+    const old = await hypnos({
+      titan,
+      args: [
+        '--catch-up',
+        '--night',
+        started.night.id,
+        '--opened',
+        '--event-id',
+        'open-old-catch-up',
+      ],
+    })
+    expect(old.details.id).toBe(started.night.id)
+    expect((await hypnos({ titan })).unopenedNight).toBe(later.night.id)
+  },
+)
+
+test(
+  'ordinary observation ticks stay quiet, while a new gap and wake still publish',
+  async () => {
+    const clock = useFakeClock({
+      now: NOW,
+      dateOnly: true,
+    })
+    const titan = await workspace({ name: 'night-quiet-tick' })
+    await titan.owner({ args: ['pause'] })
+    await hypnos({
+      titan,
+      args: [
+        '--rules',
+        RULES,
+      ],
+    })
+    await hypnos({
+      titan,
+      args: [
+        '--start',
+        '--wake-at',
+        WAKE,
+      ],
+    })
+    onTestFinished(async () => {
+      await hypnos({
+        titan,
+        args: ['--end'],
+      })
+    })
+    await app.restart({ restored: titan })
+    const before = await hypnos({ titan })
+    clock.set({ at: '2030-12-27T22:01:00.000Z' })
+    await nightService().checkDue()
+    const quiet = await hypnos({ titan })
+    expect(quiet.revision).toBe(before.revision)
+    expect(quiet.clockNow).not.toBe(before.clockNow)
+    clock.set({ at: '2030-12-27T22:20:00.000Z' })
+    await nightService().checkDue()
+    const gap = await hypnos({ titan })
+    expect(gap.gaps.length).toBeGreaterThan(quiet.gaps.length)
+    expect(gap.revision).toBeGreaterThan(quiet.revision)
+    await nightService().checkDue()
+    expect((await hypnos({ titan })).revision).toBe(gap.revision)
+    clock.set({ at: '2030-12-28T08:00:00.000Z' })
+    await nightService().checkDue()
+    const woke = await hypnos({ titan })
+    expect(woke.night).toBeNull()
+    expect(woke.revision).toBeGreaterThan(gap.revision)
+  },
+)
