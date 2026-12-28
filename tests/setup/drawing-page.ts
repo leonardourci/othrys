@@ -33,6 +33,13 @@ export function drawingPageFiles() {
     name: 'pixel.png',
     text: pixel,
   })
+  file({
+    name: 'pixel-2x.png',
+    text: Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEElEQVR4nGNg+M9QD8YwBgA0zgX5nvvb8wAAAABJRU5ErkJggg==',
+      'base64',
+    ),
+  })
   copyFileSync(
     join(
       import.meta.dirname,
@@ -148,7 +155,7 @@ export function drawingPageFiles() {
 <script defer src="classic.js"></script><script type="module" src="entry.mjs"></script>
 <script type="module" src="diagnostics.mjs"></script><script type="module" src="instances.mjs"></script><link rel="stylesheet" href="origins.css"><p id="instances">instances pending</p><p id="origin">Origin</p><p id="classic">classic pending</p><p id="module">module pending</p><p id="paint">Painted</p>
 <p id="inline" style="background-image:url(pixel.png)">Inline</p>
-<img alt="Packed image" src="inside.png" srcset="pixel.png 1x, inside.png 2x"><img alt="Responsive only" srcset="pixel.png 1x, inside.png 2x"><img alt="Missing image" src="missing.png">
+<img alt="Packed image" src="inside.png" srcset="pixel.png 1x, pixel-2x.png 2x"><img alt="Responsive only" srcset="pixel.png 1x, pixel-2x.png 2x"><img alt="Missing image" src="missing.png">
 <audio controls src="sound.wav"></audio><video poster="pixel.png"><source src="sound.wav"></video>`,
   })
 
