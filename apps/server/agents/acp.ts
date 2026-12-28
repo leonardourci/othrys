@@ -3,7 +3,8 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { agentSession, type AgentEnd } from './agent-session.ts'
-import { openAcp, acpRequestOptions } from './acp-connection.ts'
+import { openAcp, acpRequestOptions, acpError } from './acp-connection.ts'
+import { agentTrouble } from './agent-trouble.ts'
 import { acpTranscript } from './acp-transcript.ts'
 import { injectedDigest } from './transcript-content.ts'
 import { imageBytes } from './input.ts'
@@ -96,6 +97,8 @@ export async function acpModels({
       value,
       label: value,
     }))
+  } catch (error) {
+    throw acpError({ error })
   } finally {
     await rpc.close()
   }
@@ -110,6 +113,7 @@ export function acpSessions({ stopGrace }: { stopGrace?: number } = {}): Pick<Pr
       env,
       settings,
       agent,
+      account,
       instructions,
       signal,
       commandAgent,
@@ -554,7 +558,14 @@ export function acpSessions({ stopGrace }: { stopGrace?: number } = {}): Pick<Pr
                     return { status: 'interrupted' }
                   }
 
-                  const message = (error as Error).message
+                  const failure = acpError({ error }).message
+                  const trouble = agentTrouble({
+                    harness: 'agent',
+                    account: account ?? agent?.account,
+                    commandAgent,
+                    error: failure,
+                  })
+                  const message = trouble?.advice ?? failure
                   active.assistant = [
                     active.assistant,
                     message,
@@ -569,7 +580,7 @@ export function acpSessions({ stopGrace }: { stopGrace?: number } = {}): Pick<Pr
 
                   return {
                     status: 'failed',
-                    error: message,
+                    error: trouble ? `Authentication required: ${message}` : failure,
                     errorShown: true,
                   }
                 } finally {
@@ -668,7 +679,7 @@ export function acpSessions({ stopGrace }: { stopGrace?: number } = {}): Pick<Pr
           close,
         )
         await close()
-        throw error
+        throw acpError({ error })
       }
     },
   }

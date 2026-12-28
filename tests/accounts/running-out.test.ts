@@ -166,7 +166,7 @@ test(
     const saved = loadTitan({ titanId: titan.id }).state.titanMessages ?? []
     expect(saved.filter(({ text }) => text.includes('claude:going runs out of'))).toHaveLength(1)
 
-    const command = /`othrys (task send [^`]+) --text "([^`"]+)"`/.exec(told()[0]!)!
+    const command = /`othrys (send --task [^`]+) --text "([^`"]+)"`/.exec(told()[0]!)!
     const folder = titan.folder({ name: 'personal/long-job' })
     const before = othrys.claude.sessions.filter(({ cwd }) => cwd === folder)
     expect(before).toHaveLength(1)

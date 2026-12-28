@@ -1,4 +1,7 @@
 import { PROVIDERS } from '#agents/providers.ts'
+import { catalogDefinition } from '#agents/catalog.ts'
+import { basename } from 'node:path'
+import { readSettings } from '#settings/store.ts'
 import { isDefaultLogin, loginVariable, type Account } from './dispatch-config.ts'
 
 const SHELL_SAFE = /^[\w@%+=:,./-]+$/
@@ -15,6 +18,12 @@ export function signInFor({
   account: Account
   modelProvider?: string
 }): string | undefined {
+  if (account.provider === 'agent') {
+    const agent = readSettings().settings.agents[basename(account.folder)]
+
+    return agent && catalogDefinition({ agent })?.signInCommand
+  }
+
   const login = PROVIDERS[account.provider].login
 
   if (!('command' in login)) {
@@ -32,7 +41,7 @@ export function signInFor({
   })
 }
 
-export function commandForAccount({
+function commandForAccount({
   account,
   command,
 }: {

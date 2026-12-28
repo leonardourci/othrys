@@ -1,6 +1,6 @@
 ---
 name: inscribe
-description: Save durable preferences and project know-how when the owner asks Titan to inscribe, directly or through /inscribe-compact. Sweep from the last successful pass, curate the memory files, and report whether Titan can safely reset.
+description: Save durable preferences and project know-how when the owner asks or Othrys requests a pass before automatic compaction. Sweep from the last successful pass, curate the memory files, and report whether Titan can safely reset.
 user-invocable: true
 metadata:
   internal: true
@@ -8,7 +8,7 @@ metadata:
 
 # Inscribe
 
-Save durable preferences and project know-how directly to memory. Running inscribe authorizes the edits. Keep task state on the board and in task logs. Othrys never starts a pass on its own. When the owner sends `/inscribe-compact`, Othrys asks for a pass and compacts this session only after the finish command succeeds; a failed pass, or a turn that ends without finishing one, skips the compaction.
+Save durable preferences and project know-how directly to memory. Running inscribe authorizes the edits. Keep task state on the board and in task logs. Othrys also requests a pass between turns when this Titan reaches 85% of its agent-reported context window, with waiting owner messages first. Workers keep ordinary compaction. An automatic request names one existing pass: add `--key <that key>` to the start command in step 1 to read that pass's saved bounds, finish or fail it with the same key, and let Othrys compact afterwards even on failure. If a long turn already compacted itself, Othrys runs the pass afterwards without compacting again. When the owner sends `/inscribe-compact`, Othrys asks for a pass and compacts this session only after the finish command succeeds; a failed pass, or a turn that ends without finishing one, skips the compaction.
 
 ## The memory files
 
@@ -55,7 +55,7 @@ Refresh a date only on evidence from the swept conversation that you can name in
 ## Pass
 
 1. Run `othrys titan inscribe start --titan <titan> --json`. Save the `milestone`, `after`, `through` and `memory` fields. `memory` is the startup memory every session loads: its estimated `tokens` (bytes / 3), the `budget`, `overBudget` and each file's tokens. Read positions greater than `after` and at most `through`. The range starts at the last successful pass's saved position, or at the start of the log.
-2. Read `owner.md`, the assigned polis file, this Titan's file and each attached project's file in full using the paths in the digest. Also read `workers.md`, `archive.md` and your polis's `archive/<polis>.md` under the home's `memory/` directory. Start with an empty file for any path that does not exist.
+2. For an automatic request, first check the bounded new messages. When they contain nothing lasting to save, finish the existing pass immediately without editing memory. Otherwise read `owner.md`, the assigned polis file, this Titan's file and each attached project's file in full using the paths in the digest. Also read `workers.md`, `archive.md` and your polis's `archive/<polis>.md` under the home's `memory/` directory. Start with an empty file for any path that does not exist.
 3. Sweep only what happened since that milestone; never read whole transcripts.
    - Owner messages: `othrys titan messages --after <after> --titan <titan> --json`. Use each page's `through` as the next cursor. Stop when you reach the pass's `through` or the cursor stops advancing. Include only messages within the pass's bounds.
    - Read your replies with `othrys titan chat --titan <titan> --after <chat-position> --kinds owner,agent`. Page through `titans/<titan>/chat/chat.log` using chat positions. Match the owner messages and turn records to the pass bounds before including replies. For replies missing from chat, follow the transcript paths in this Titan's `activity.log`. For context around a message, use `othrys titan message --titan <titan> --id <id> --before <n> --after <n>`.
@@ -78,7 +78,7 @@ Refresh a date only on evidence from the swept conversation that you can name in
 
 ## Report
 
-End with a short report the owner can read on a phone:
+For an automatic request, send no report to the owner; Othrys shows one plain milestone in the chat. If the owner has not joined the turn, end with `NO_REPLY` alone; answer any owner message normally. For an owner-requested pass, end with a short report the owner can read on a phone:
 
 - One line per file you read: `unchanged`, `added`, `rewritten`, `archived` or `moved`, with what changed.
 - Startup memory before and after the pass, from the start and finish `memory` fields, against the budget. If either measurement is unavailable, say which one and why. If the final total is over budget, say so and explain what kept it over.

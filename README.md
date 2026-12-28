@@ -11,11 +11,26 @@ Talk to a **Titan**, your orchestrator for Claude Code, Codex and Pi. It keeps t
 
 Your tasks, conversations and memory stay in local files on the computer running Othrys. The CLI is `othrys`.
 
+## See it in under two minutes
+
+One person builds one small thing with Othrys: a page where the neighbors order bread. You see the chat, a comment on two words of the plan, the agents at work, a drawing that gets a note, a message that starts on the computer and ends on the phone, and what Othrys keeps for the next time.
+
+[![▶ Play the Othrys introduction](docs/media/othrys-intro.jpg)](https://youtu.be/zUBr_4uY48o)
+
+Every screen of Othrys is the real app. The bakery, the tasks and the agents' answers are made up.
+
+[▶ Play the film](https://youtu.be/zUBr_4uY48o) · [Em português](https://youtu.be/GHsEN0XDZ7U)
+
+<details>
+<summary>What the video shows, as text</summary>
+
+Five windows, five agents, and you, running between them. Say what you want once, in one chat. Titan answers with a plan. Talk it through first: mark a few words and leave a comment. Then the agents start, side by side. See who's working, who's done, and who needs you. In a drawing of the page, press the button that is too small and write "Bigger, please": the next version has a big one. What you type on the computer is already on your phone. Out of the house, you finish the message by voice: "Put it online, please." It is merged, and online. Explain something once, and next time every agent knows: the next page gets a big button too. Othrys keeps what matters in a file that you can read and change. Othrys is free and open source, and runs on your own computer.
+
+</details>
+
 ## The idea
 
 **You decide, agents build.** Settle the idea and the design with Titan: talk it through, look at a Lavish page, agree on the trade-offs. Once a decision is settled, Titan starts the workers and the implementation runs on its own. Meanwhile you're already designing the next thing. You review outcomes, not keystrokes.
-
-![Workers run in parallel on the Othrys board. A worker receives instructions through Titan's chat, and Titan reports that a pull request has merged.](docs/media/othrys-demo.gif)
 
 ## Key features
 

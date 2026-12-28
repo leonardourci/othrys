@@ -20,18 +20,22 @@ const PROVIDER_OPTIONS = PROVIDERS.filter(item => item.harness !== 'agent').map(
 export function AccountAddRow({
   command,
   initialProvider = 'claude',
+  initialFields,
+  initialProblem,
   save,
   close,
 }: {
   command: Command
   initialProvider?: Harness
+  initialFields?: AccountFields
+  initialProblem?: string
   save({ account }: { account: AccountFields }): Promise<void>
   close(): void
 }) {
   const [
     fields,
     setFields,
-  ] = useState<AccountFields>({
+  ] = useState<AccountFields>(initialFields ?? {
     provider: initialProvider,
     label: '',
     folder: '',
@@ -39,7 +43,7 @@ export function AccountAddRow({
   const [
     problem,
     setProblem,
-  ] = useState<string>()
+  ] = useState(initialProblem)
   const [
     signIn,
     setSignIn,

@@ -141,13 +141,6 @@ function MachineTimeline({
     place,
     range,
   })
-  const read = useHistory({
-    command,
-    address: machine.address,
-    range,
-    points: CHART_POINTS.page,
-    back,
-  })
   const listed = chartIn({
     machine,
     range,
@@ -156,16 +149,18 @@ function MachineTimeline({
     () => listed && recentView({ history: listed }),
     [listed],
   )
-  const waitsWithCoarse = coarse !== undefined && back === 0 && (read.pale || !read.view)
   const {
     view,
     pale,
     error,
-  } = waitsWithCoarse ? {
-    view: coarse,
-    pale: false,
-    error: undefined,
-  } : read
+  } = useHistory({
+    command,
+    address: machine.address,
+    range,
+    points: CHART_POINTS.page,
+    back,
+    coarse,
+  })
   const {
     ran,
     pale: ranPale,

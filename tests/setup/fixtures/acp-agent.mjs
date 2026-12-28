@@ -53,6 +53,7 @@ const record = ({ ...fields }) => appendFileSync(
     ...fields,
     sessionId,
     pid: process.pid,
+    parentPid: process.ppid,
   })}\n`,
 )
 const configOptions = () => bare ? [] : [
@@ -65,7 +66,7 @@ const configOptions = () => bare ? [] : [
     options: [
       {
         value: 'local/free',
-        name: 'Local Free',
+        name: process.argv.includes('--long-model') ? 'DeepSeek V4.1 Flash 1214 Free' : 'Local Free',
       },
       {
         value: 'local/other',
@@ -306,6 +307,17 @@ async function receive({ message }) {
 
     if (process.argv.includes('--hang-init')) {
       return
+    }
+
+    if (process.argv.includes('--hold-init')) {
+      const deadline = Date.now() + WAIT_MS
+
+      while (!existsSync(join(
+        root,
+        'initialize-ready',
+      )) && Date.now() < deadline) {
+        await delay(POLL_MS)
+      }
     }
 
     reply({

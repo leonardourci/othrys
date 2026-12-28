@@ -147,12 +147,14 @@ export function useHistory({
   range,
   points,
   back = 0,
+  coarse,
 }: {
   command: Command
   address: string
   range: RangeId
   points: number
   back?: number
+  coarse?: HistoryView
 }): {
   view?: HistoryView
   pale: boolean
@@ -184,6 +186,7 @@ export function useHistory({
   )
   const shown = useLastShown({
     value: view,
+    fallback: back === 0 ? coarse : undefined,
     address,
     range,
     back,

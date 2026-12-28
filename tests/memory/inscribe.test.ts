@@ -1,5 +1,5 @@
 // Runs for: apps/server/chat, apps/server/memory, apps/server/messages, apps/server/titan, skills
-// Holds: where an inscribe pass's sweep starts, that plain `/compact`, high context usage and agent changes leave inscribe alone, that `/inscribe-compact` holds later messages and compacts only after its pass succeeds, and that a request the agent refused, or one a Stop or a restart cut, lets them through.
+// Holds: inscribe sweep bounds, explicit compact commands, and manual pass failure and recovery.
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
@@ -33,8 +33,8 @@ const finishedCompactions = ({ titan }: { titan: Titan }) => (loadTitan({
 }).state.historyMilestones ?? [])
   .filter(item => item.kind === 'compaction' && item.state === 'finished').length
 
-const autoCompact = async ({ titan }: { titan: Titan }) => {
-  const text = `Compact ${randomUUID()}`
+const compact = async ({ titan }: { titan: Titan }) => {
+  const text = '/compact'
   const before = finishedCompactions({ titan })
   othrys.claude.plan({
     titan: titan.id,
@@ -79,7 +79,7 @@ test(
     const titan = await othrys.titan()
     await titan.chat({ text: 'Before any inscribe' })
     await idle({ titan })
-    await autoCompact({ titan })
+    await compact({ titan })
 
     const first = await titan.owner({
       args: [
@@ -103,7 +103,7 @@ test(
         String(first.through),
       ],
     })
-    await autoCompact({ titan })
+    await compact({ titan })
 
     expect(await titan.ownerRefused({
       args: [
@@ -147,7 +147,7 @@ test(
 )
 
 test(
-  'nothing asks Titan to inscribe on its own: not a plain /compact, a full context window or a new session after an agent change',
+  'a short session, a plain /compact and a new session after an agent change do not ask Titan to inscribe',
   async () => {
     const titan = await othrys.titan()
     const first = await titan.chat({ text: 'Before anything inscribes' })
@@ -169,14 +169,9 @@ test(
     })
     await idle({ titan })
 
-    othrys.claude.plan({
-      titan: titan.id,
-      text: 'Fill the context',
-      window: Math.ceil(othrys.claude.context.used / 0.85),
-    })
-    await titan.chat({ text: 'Fill the context' })
+    await titan.chat({ text: 'Continue the short conversation' })
     await idle({ titan })
-    await titan.chat({ text: 'Still full' })
+    await titan.chat({ text: 'Another short input' })
     await idle({ titan })
 
     const page = await titan.page()

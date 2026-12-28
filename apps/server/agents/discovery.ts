@@ -1,11 +1,14 @@
+import { existsSync } from 'node:fs'
 import { findProgram } from '#app/find-program.ts'
 import { installedAgents } from '#accounts/agents-here.ts'
-import { commandForAccount, shellWord, signInFor } from '#accounts/login-command.ts'
+import { shellWord, signInFor } from '#accounts/login-command.ts'
 import { loginStatus } from '#accounts/login-status.ts'
-import { defaultLogin, effectiveDispatch, type Account } from '#accounts/dispatch-config.ts'
+import { lastReading } from '#accounts/usage.service.ts'
+import type { AccountReading } from '#accounts/reading.ts'
+import { defaultLogin, effectiveDispatch, loginFolder, type Account } from '#accounts/dispatch-config.ts'
 import { readSettings } from '#settings/store.ts'
 import { readSettingsFile } from '#settings/file.ts'
-import { AGENT_CATALOG, type AgentDefinition } from './catalog.ts'
+import { AGENT_CATALOG, catalogAccount, type AgentDefinition } from './catalog.ts'
 import { PROVIDERS } from './providers.ts'
 
 export interface DiscoveredAgent {
@@ -18,6 +21,7 @@ export interface DiscoveredAgent {
   connection: 'connected' | 'available'
   auth: 'ready' | 'needs-sign-in' | 'unknown'
   account?: string
+  signInCommand?: string
   actions: {
     type: 'connect' | 'sign-in' | 'install'
     command: string
@@ -35,12 +39,30 @@ interface DiscoveryRequest {
   account?: Account
 }
 
-function authentication({ status }: { status?: 'signed-in' | 'signed-out' }): DiscoveredAgent['auth'] {
+function authentication({
+  status,
+  reading,
+}: {
+  status?: 'signed-in' | 'signed-out'
+  reading?: AccountReading
+}): DiscoveredAgent['auth'] {
   if (status === 'signed-in') {
     return 'ready'
   }
 
-  return status === 'signed-out' ? 'needs-sign-in' : 'unknown'
+  if (status === 'signed-out') {
+    return 'needs-sign-in'
+  }
+
+  if (!reading || reading.failed) {
+    return 'unknown'
+  }
+
+  if (reading.auth === 'usable') {
+    return 'ready'
+  }
+
+  return reading.auth === 'signed-out' ? 'needs-sign-in' : 'unknown'
 }
 
 async function discover({
@@ -51,11 +73,15 @@ async function discover({
 }: DiscoveryRequest): Promise<DiscoveredAgent> {
   const hasStatusCommand = definition.harness && 'status' in PROVIDERS[definition.harness].login
   const status = found && account && hasStatusCommand ? await loginStatus({ account }) : undefined
-  const auth = authentication({ status })
+  const profileExists = found && account && existsSync(loginFolder({ account }))
+  const auth = authentication({
+    status,
+    reading: profileExists ? lastReading({ account }) : undefined,
+  })
   const actions: DiscoveredAgent['actions'] = []
+  const connection = definition.harness || name ? 'connected' : 'available'
 
   const signIn = account && signInFor({ account })
-  const launch = definition.launch.map(text => shellWord({ text })).join(' ')
 
   if (!found && definition.installCommand) {
     actions.push({
@@ -67,13 +93,10 @@ async function discover({
       type: 'sign-in',
       command: signIn,
     })
-  } else if (found && auth === 'unknown') {
+  } else if (found && connection === 'available' && definition.transport === 'acp') {
     actions.push({
       type: 'connect',
-      command: account ? commandForAccount({
-        account,
-        command: launch,
-      }) : launch,
+      command: `othrys setup agent ${shellWord({ text: definition.id })} connect`,
     })
   }
 
@@ -84,15 +107,22 @@ async function discover({
     transport: definition.transport,
     integration: definition.integration,
     installation: found ? 'found' : 'missing',
-    connection: definition.harness ? 'connected' : 'available',
+    connection,
     auth,
     account: name,
+    signInCommand: signIn ?? definition.signInCommand,
     actions,
     limitations: definition.transport === 'acp' ? [
       {
         feature: 'acp',
         text: 'Messages wait for the turn to finish; resume and usage depend on the agent.',
       },
+      ...Object.keys(readSettingsFile().document.poleis ?? {}).length > 1 ? [
+        {
+          feature: 'polis',
+          text: 'Protecting other poleis’ files relies on the agent following its instructions.',
+        },
+      ] : [],
     ] : [],
   }
 }
@@ -119,6 +149,24 @@ export async function discoverAgents(): Promise<DiscoveredAgent[]> {
     const found = definition.harness
       ? installed.has(definition.harness)
       : findProgram({ command: definition.command }) !== undefined
+    const connected = catalogAccount({
+      definition,
+      agents: commandAgents,
+    })
+
+    if (connected) {
+      const name = `agent:${connected}`
+
+      return [
+        {
+          definition,
+          found,
+          name,
+          account: accounts[name],
+        },
+      ]
+    }
+
     const matching = configured.filter(([
       , account,
     ]) => account.provider === definition.harness)
@@ -148,24 +196,25 @@ export async function discoverAgents(): Promise<DiscoveredAgent[]> {
       },
     ]
   })
-  const commands = Object.entries(commandAgents).map(([
-    name,
-    command,
-  ]) => ({
-    definition: {
-      id: `agent:${name}`,
-      label: command.label,
-      icon: 'terminal',
-      command: command.command[0]!,
-      launch: command.command,
-      transport: command.transport ?? 'command',
-      integration: 'command' as const,
-      harness: 'agent' as const,
-    },
-    found: findProgram({ command: command.command[0]! }) !== undefined,
-    name: `agent:${name}`,
-    account: accounts[`agent:${name}`],
-  }))
+  const commands = Object.entries(commandAgents).filter(([name]) => !definitions.some(row => row.name === `agent:${name}`))
+    .map(([
+      name,
+      command,
+    ]) => ({
+      definition: {
+        id: `agent:${name}`,
+        label: command.label,
+        icon: 'terminal',
+        command: command.command[0]!,
+        launch: command.command,
+        transport: command.transport ?? 'command',
+        integration: 'command' as const,
+        harness: 'agent' as const,
+      },
+      found: findProgram({ command: command.command[0]! }) !== undefined,
+      name: `agent:${name}`,
+      account: accounts[`agent:${name}`],
+    }))
   const rows = await Promise.all([
     ...definitions,
     ...commands,

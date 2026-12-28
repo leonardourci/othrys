@@ -6,6 +6,7 @@ import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { askHost } from '#app/server-state.ts'
 import { loadTitan } from '#store/store.ts'
 import { transcriptPath } from '#agents/claude.ts'
+import type { ThreadPage } from '#chat/transcripts-read.ts'
 import { editSettings, limitAccounts, savedSettings } from '../setup/settings-file.ts'
 import { startOthrys, until, type AgentSession, type Othrys, type Titan } from '../setup/othrys.ts'
 import { memoryFilePath } from '../setup/memory-path.ts'
@@ -497,18 +498,72 @@ test.each([
     expect(worker.received.filter(received => received.includes('Continue after the first compaction'))).toHaveLength(1)
     expect(worker.received.filter(received => received.includes('Continue after the second compaction'))).toHaveLength(1)
     expect(card().agent?.sessionId).toBe(worker.id)
-    await send({ text: '[auto-compact] Continue automatically once' })
-    await until({
-      what: 'the first automatic Pi compaction ends',
-      check: () => card().compaction?.operations.some(operation => operation.trigger === 'auto'
-        && operation.state === 'done') && worker.answered === 4,
-    })
-    await send({ text: '[auto-compact] Continue automatically again' })
-    await until({
-      what: 'the second automatic Pi compaction has its own result',
-      check: () => card().compaction?.operations.filter(operation => operation.trigger === 'auto'
-        && operation.state === 'done').length === 2 && worker.answered === 5,
-    })
+    const page = await titan.page()
+
+    const sendAutomatic = async ({ text }: { text: string }) => {
+      if (role === 'Titan') {
+        await titan.owner({
+          args: [
+            'send',
+            '--queue',
+            '--text',
+            text,
+          ],
+        })
+
+        return
+      }
+
+      await until({
+        what: 'the worker finishes its turn, so the next message starts a new one',
+        check: () => card().sessionActivity === 'finished',
+      })
+      await send({ text })
+    }
+
+    const automaticResult = async () => {
+      const { thread } = await page.send({
+        name: 'thread',
+        args: [role === 'Titan' ? '$titan' : 'pi-compact'],
+      }) as { thread: ThreadPage }
+      const entries = thread.conversation ? thread.conversation.entries : thread.entries
+
+      return {
+        compactions: card().compaction?.operations.filter(operation => operation.trigger === 'auto')
+          .map(operation => operation.state),
+        replies: entries.filter(entry => entry.role === 'assistant').map(entry => entry.text),
+      }
+    }
+
+    try {
+      othrys.pi.plan({
+        titan: titan.id,
+        match: ({ text }) => text.includes('[auto-compact] Continue automatically once'),
+        reply: 'First native automatic compaction is complete.',
+      })
+      await sendAutomatic({ text: '[auto-compact] Continue automatically once' })
+      await expect.poll(automaticResult).toMatchObject({
+        compactions: ['done'],
+        replies: expect.arrayContaining(['First native automatic compaction is complete.']),
+      })
+      othrys.pi.plan({
+        titan: titan.id,
+        match: ({ text }) => text.includes('[auto-compact] Continue automatically again'),
+        reply: 'Second native automatic compaction is complete.',
+      })
+
+      await sendAutomatic({ text: '[auto-compact] Continue automatically again' })
+
+      await expect.poll(automaticResult).toMatchObject({
+        compactions: [
+          'done',
+          'done',
+        ],
+        replies: expect.arrayContaining(['Second native automatic compaction is complete.']),
+      })
+    } finally {
+      page.close()
+    }
   },
 )
 

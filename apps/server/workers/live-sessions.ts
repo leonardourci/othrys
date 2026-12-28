@@ -125,6 +125,7 @@ export interface LiveSessionScope {
     session: string
     text?: boolean
   }): void
+  titanSessionChanged(): void
   usageTracker: {
     mergeUsage({
       key,
@@ -338,6 +339,13 @@ export function createLiveSessions({
     entry: Live
   }) => {
     const currentOwner = () => entry.owner ?? getOwner()
+
+    const sessionChanged = () => {
+      if (card.id === TITAN_CARD) {
+        currentOwner().titanSessionChanged()
+      }
+    }
+
     const closing: LiveSessionScope['closing'] = () => currentOwner().closing()
     const streamed: LiveSessionScope['streamed'] = ({ ...input }) => currentOwner().streamed(input)
     const note: LiveSessionScope['note'] = ({ ...input }) => currentOwner().note(input)
@@ -1013,7 +1021,9 @@ export function createLiveSessions({
         if (typeof received === 'object' && received.type === 'caught-up') {
           catchingUp = false
           entry.caughtUp?.resolve()
+          delete entry.caughtUp
           armIdle()
+          sessionChanged()
           continue
         }
 
@@ -1557,6 +1567,7 @@ export function createLiveSessions({
         if (typeof activity !== 'string' && activity.type === 'work') {
           streamed({ session: key })
           armIdle()
+          sessionChanged()
           continue
         }
 
@@ -1695,6 +1706,7 @@ export function createLiveSessions({
             },
           })
           entry.activity = recordedActivity
+          sessionChanged()
 
           if (card.id === TITAN_CARD && activity !== 'working') {
             turns().activityChanged()
@@ -1717,6 +1729,7 @@ export function createLiveSessions({
     }
 
     entry.caughtUp?.resolve()
+    delete entry.caughtUp
 
     if (opensToTry || triedInputs.size) {
       endAccountTry({
@@ -1774,6 +1787,8 @@ export function createLiveSessions({
     }
 
     if (entry.replaced || !closing() && released) {
+      sessionChanged()
+
       return
     }
 
@@ -1789,6 +1804,8 @@ export function createLiveSessions({
       if (card.id === TITAN_CARD) {
         turns().sessionEnded()
       }
+
+      sessionChanged()
     }
 
     const fail = async () => {

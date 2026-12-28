@@ -7,11 +7,12 @@ import { TitanError } from '#store/errors.ts'
 import { createCommand } from '#workers/create.ts'
 import { sendReply } from '#messages/reply.ts'
 import { ownerActor, TITAN_ACTOR } from '#titan/actors.ts'
-import { titanSend } from '#messages/send-cli.ts'
+import { sendWorker, titanSend } from '#messages/send-cli.ts'
 import { titanCommandHandler } from '#titan/cli.ts'
 import { taskCommand } from '#tasks/task-cli.ts'
 import { REPORT_VERBS } from '#messages/report-verbs.ts'
 import { setup } from '#setup/cli.ts'
+import { connectsAgent } from '#setup/agent-action.ts'
 import { exportSettings, restoreSettings } from '#settings/backup.ts'
 import { serve } from '#app/server-cli.ts'
 import { runner } from '#runner/cli.ts'
@@ -42,10 +43,13 @@ othrys task times --from <time> [--to <time>]
   Shows how long a task ran, waited and needed you, why each change came, and its longest
   commands. Without a task it lists what ran in that span on every Titan.
 othrys send --text <message> [--task <id> [--to-owner]] [--queue] [--idempotency-key <key>]
+othrys send --task <task> --account <account> [--harness <harness>] [--model <model>] [--effort <effort>] --text <message>
 othrys outcome <task> done|cancelled [--note <why>]
 othrys outcome <task> --clear
 othrys titan
 othrys titan inscribe start
+  Titans also inscribe and compact between turns at 85% of their reported context window.
+  Waiting owner messages go first; an automatic pass failure still compacts.
 othrys titan inscribe finish --key <milestone> --through <n>
 othrys titan inscribe fail --key <milestone> --error <why>
 othrys titan messages [--after <n>]
@@ -59,7 +63,14 @@ othrys titan processed <record-id>...
 othrys titan queue <message> --text <message>|--before <message>|--last|--now
   Edits, moves or sends now a message queued with send --queue; titan cancel <message> removes it.
 othrys task queued <task> <message> --text <message>|--before <message>|--last|--now|--remove
-  Same for a task's messages sent with task send --queue; --remove takes one out.
+  Same for a task's messages sent with send --task <task> --queue; --remove takes one out.
+othrys titan agent
+othrys titan agent [--harness <harness>] [--account <name>] [--model <model>] [--effort <effort>]
+  [--until <ISO time|minutes>] --ask <owner words> --message <owner message>
+othrys titan agent --back
+  Shows the agent Titan runs on, or changes it from its next turn on. An agent needs the owner's
+  exact words and the message that holds them, an older one too. At --until Titan goes back to
+  its earlier agent by itself, and with --back at once.
 othrys titan upgrade [--event-id <id>]
 othrys titan upgrade --event-id <upgrade id> --now
   upgradeChannel selects stable or canary; stable can return an ahead checkout
@@ -69,6 +80,9 @@ othrys runner start --hub <host:port> [--name <runner>]
 othrys export --out <file>
 othrys restore <file> [--apply]
 othrys setup [check|remote|hooks|skills|quota-axi] [--preview]
+othrys setup agent <id> <install|sign-in> [--account <name>]
+othrys setup agent <id> connect
+  Connect checks ACP v1 and adds its account. It does not start a model turn or verify sign-in.
 othrys debug health|performance|timeline
 othrys debug cpu-profile --out <file> [--seconds <n>]
 othrys logs [clean]
@@ -155,6 +169,7 @@ const ROUTES: Record<string, {
   titan: {
     run: ({ args }) => titanCommandHandler(args),
     actions: [
+      'agent',
       'inscribe',
       'messages',
       'message',
@@ -294,6 +309,10 @@ async function execute({ argv }: { argv: string[] }): Promise<unknown> {
         actor: { type: 'string' },
         reason: { type: 'string' },
         task: { type: 'string' },
+        harness: { type: 'string' },
+        account: { type: 'string' },
+        model: { type: 'string' },
+        effort: { type: 'string' },
         text: { type: 'string' },
         file: { type: 'string' },
         'idempotency-key': { type: 'string' },
@@ -316,9 +335,16 @@ async function execute({ argv }: { argv: string[] }): Promise<unknown> {
     const task = values.task as string | undefined
     const asksAsTitan = m.actor === TITAN_ACTOR || ownerActor({ actor: m.actor })
 
-    if (values.queue && task !== undefined) {
+    const choosesAgent = [
+      'harness',
+      'account',
+      'model',
+      'effort',
+    ].some(name => values[name] !== undefined)
+
+    if (choosesAgent && (task === undefined || values['to-owner'])) {
       throw new TitanError({
-        message: '--queue is for messages to Titan',
+        message: 'worker agent flags need --task and a message to the worker',
         code: 'VALIDATION_ERROR',
       })
     }
@@ -358,7 +384,13 @@ async function execute({ argv }: { argv: string[] }): Promise<unknown> {
             '--',
             task,
           ],
-          run: () => sendReply({
+          run: () => choosesAgent || values.queue ? sendWorker({
+            titanId,
+            task,
+            text,
+            values,
+            replaceWaitingAgent: choosesAgent,
+          }) : sendReply({
             titanId,
             request: {
               card: required({
@@ -530,7 +562,8 @@ export async function runCli({
     json = parsed.json
     requestInvocation().plain = !json
     const args = parsed.argv
-    requestInvocation().name = invocationOf({ argv: parsed.tokens.flatMap(token => token.kind === 'positional' ? [token.value] : []) }).name
+    const words = parsed.tokens.flatMap(token => token.kind === 'positional' ? [token.value] : [])
+    requestInvocation().name = invocationOf({ argv: words }).name
 
     if (parsed.version) {
       stdout.write(json ? `${JSON.stringify({ version: installedVersion() })}\n` : `${shownVersion()}\n`)
@@ -556,7 +589,7 @@ export async function runCli({
 
     const localCommand = localCommandOf({ command })
 
-    const changesSetup = command === 'setup' && args[1] !== 'check'
+    const changesSetup = command === 'setup' && words[1] !== 'check' && !connectsAgent({ words })
 
     if (remote && (changesSetup || localCommand)) {
       throw new TitanError({

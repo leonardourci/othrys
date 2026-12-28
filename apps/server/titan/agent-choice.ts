@@ -84,6 +84,11 @@ export function choosesFirstAgent({ state }: { state: TitanState }): boolean {
   return onTemplate() && !hasWorked && !hasOwnAgent
 }
 
+export function hasChosenAgent({ state }: { state: TitanState }): boolean {
+  return !onTemplate() || state.config?.titan.agent !== undefined
+    || state.cards[TITAN_CARD]?.agent !== undefined
+}
+
 export function newTitanAgent({ polis }: { polis?: string }): Candidate {
   const effective = polisDispatch({ limit: polisFor({ polis }) })
   const {
