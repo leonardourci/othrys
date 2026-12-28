@@ -182,7 +182,7 @@ export function WakeFields({
             }
           }}
         />
-        <span className="text-ui text-muted">{day && `${day} · `}{page.timeZone}</span>
+        <span className="min-w-0 flex-1 text-ui wrap-anywhere text-muted">{day && `${day} · `}{page.timeZone}</span>
       </div>
       {error && <ErrorBanner role="alert">{error}</ErrorBanner>}
     </div>
