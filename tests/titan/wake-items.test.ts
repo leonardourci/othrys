@@ -1,4 +1,4 @@
-// Runs for: apps/server/chat, apps/server/messages, apps/server/titan
+// Runs for: apps/server/chat, apps/server/messages, apps/server/titan, apps/server/workers
 import { appendFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
