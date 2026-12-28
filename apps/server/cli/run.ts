@@ -77,6 +77,7 @@ othrys titan upgrade --event-id <upgrade id> --now
   when its commits are published and the release supports the home format.
 othrys serve [--port <n>] [--http-socket <absolute path inside the home>]
   With --http-socket, HTTP binds only that Unix socket; --port names the browser proxy's port.
+  New private runners bind Unix sockets beside it; existing runner connections keep their address.
 othrys runner start --hub <host:port> [--name <runner>]
 othrys export --out <file>
 othrys restore <file> [--apply]
