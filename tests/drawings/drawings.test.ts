@@ -460,6 +460,7 @@ test(
         id: `ad8e18f6-4210-4f78-b472-ff62a401a00${index}`,
         messageId: `source-${index}`,
         reference: `session:source-${index}`,
+        at: index === 4 ? '2026-12-28T00:00:00Z' : undefined,
         block: 0,
         offset: 0,
         quote: `Price ${index}`,
@@ -493,9 +494,45 @@ test(
         id: note.id,
         quote: note.quote,
         words: note.text,
-        ...(note.drawing ? { drawing: expect.objectContaining({ name: note.drawing.name }) } : {}),
+        ...(note.drawing ? { drawing: expect.objectContaining({ name: note.drawing.name }) } : {
+          source: {
+            messageId: note.at ?? note.messageId,
+            reference: note.reference,
+            at: note.at,
+            block: note.block,
+            offset: note.offset,
+          },
+        }),
       }))
     }
+
+    const first = notes[0]!
+    const legacy = text.replace(
+      JSON.stringify({
+        id: first.id,
+        name: first.drawing?.name,
+        block: first.block,
+        offset: first.offset,
+      }),
+      JSON.stringify({
+        id: first.id,
+        name: first.drawing?.name,
+        source: {
+          messageId: first.messageId,
+          reference: first.reference,
+          block: first.block,
+          offset: first.offset,
+        },
+      }),
+    )
+    const legacyComments = sentComments({ text: legacy })?.comments ?? []
+    const legacyNote = legacyComments.find(comment => comment.id === first.id)
+    expect(legacyNote?.source).toEqual({
+      messageId: first.messageId,
+      reference: first.reference,
+      block: first.block,
+      offset: first.offset,
+    })
 
     expect(text.match(/Put each answer below its note link\./g)).toHaveLength(1)
   },
@@ -1017,12 +1054,34 @@ test(
         }
       },
     )
+    const messages = facts.map(fact => {
+      if (fact.event?.type !== 'titan.message') {
+        throw new Error('The note history needs owner messages')
+      }
+
+      return {
+        ...fact.event.data,
+        id: fact.id,
+        at: fact.at,
+        actor: fact.event.actor,
+      }
+    })
+    facts.at(-1)!.change = [
+      {
+        path: [
+          'fields',
+          'titanMessages',
+        ],
+        value: messages,
+      },
+    ]
     await home.files.changeTitan({
       titan: titan.id,
       decide: () => facts,
     })
     home.reload({ titan: titan.id })
     const state = loadTitan({ titanId: titan.id }).state
+    expect(state.titanMessages).toHaveLength(count)
     const note = idAt({ index: count - 1 })
     const read = ({
       current = state,
@@ -1117,6 +1176,28 @@ test(
         },
       },
     } as NativeFact
+
+    if (next.event?.type !== 'titan.message') {
+      throw new Error('The next note needs an owner message')
+    }
+
+    next.change = [
+      {
+        path: [
+          'fields',
+          'titanMessages',
+        ],
+        value: [
+          ...messages,
+          {
+            ...next.event.data,
+            id: next.id,
+            at: next.at,
+            actor: next.event.actor,
+          },
+        ],
+      },
+    ]
     home.position({
       titan: titan.id,
       scope: TITAN_CARD,
@@ -1134,5 +1215,4 @@ test(
     })[0]?.words).toBe('New owner note.')
     expect(rowsRead()).toBe(1)
   },
-  120_000,
 )
