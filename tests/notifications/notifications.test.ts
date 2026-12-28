@@ -1,8 +1,9 @@
 // Runs for: apps/server/notifications, apps/server/cli, apps/server/app, apps/server/connection, apps/server/workers
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
+import { notificationTiming } from '#notifications/display.ts'
 import { deliverNotifications, notificationDeadline } from '#notifications/delivery.ts'
 import { MAX_ATTEMPTS, NOTICE_TTL_MS } from '#notifications/model.ts'
 import { loadTitan } from '#store/store.ts'
@@ -328,6 +329,9 @@ test(
       dueAt: agent.dueAt,
       heldUntil: untilAt,
     })
+    const delivered = sent().find(item => item.notice.notification.data.id === agent.id)
+    expect(delivered?.notice.notification.data).toMatchObject({ heldUntil: untilAt })
+    expect(delivered?.notice.notification.data).not.toHaveProperty('dueAt')
   },
 )
 
@@ -676,20 +680,16 @@ test(
       'notifications',
       'state.json',
     )
-    const before = readFileSync(
-      path,
-      'utf8',
-    )
+    const digest = () => createHash('sha256').update(readFileSync(path))
+      .digest('hex')
+    const before = digest()
     completion.resolve({
       statusCode: 201,
       headers: {},
       body: '',
     })
     await new Promise(resolve => setImmediate(resolve))
-    expect(readFileSync(
-      path,
-      'utf8',
-    )).toBe(before)
+    expect(digest()).toBe(before)
     expect(record({
       titanId: titan.id,
       id: request.id,
@@ -777,5 +777,95 @@ test(
         id: task.id,
       },
     })
+  },
+)
+
+test.each([
+  {
+    name: 'one minute',
+    now: '2026-12-28T09:01:00Z',
+    expected: undefined,
+  },
+  {
+    name: 'just before five minutes',
+    now: '2026-12-28T09:04:59.999Z',
+    expected: undefined,
+  },
+  {
+    name: 'five minutes',
+    now: '2026-12-28T09:05:00Z',
+    expected: 'Late, due 09:00',
+  },
+  {
+    name: 'the next day',
+    now: '2026-12-29T09:00:00Z',
+    expected: 'Late, due 28 Dec 2026 09:00',
+  },
+  {
+    name: 'device clock slightly behind',
+    now: '2026-12-28T08:59:00Z',
+    expected: undefined,
+  },
+])(
+  'display timing at $name',
+  ({
+    now,
+    expected,
+  }) => {
+    expect(notificationTiming({
+      dueAt: '2026-12-28T09:00:00Z',
+      now: Date.parse(now),
+      locale: 'en-GB',
+      timeZone: 'UTC',
+    })).toBe(expected)
+  },
+)
+
+test(
+  'Hypnos notices retain a morning mark without being treated as late reminders',
+  () => {
+    expect(notificationTiming({
+      heldUntil: '2026-12-28T09:00:00Z',
+      now: Date.parse('2026-12-28T12:00:00Z'),
+      locale: 'en-GB',
+      timeZone: 'UTC',
+    })).toBe('Waited for the morning')
+  },
+)
+
+test(
+  'the sender preserves an overdue reminder text and leaves its due time for the device to interpret',
+  async () => {
+    const titan = await othrys.titan()
+    const device = enroll({ titanId: titan.id })
+    const request = notice({ titanId: titan.id })
+    clock.set({ at: '2026-12-28T10:10:00Z' })
+    await notify(request)
+    await until({
+      what: 'overdue reminder accepted',
+      check: () => accepted({
+        titanId: titan.id,
+        id: request.id,
+        device: device.id,
+      }),
+    })
+    const delivered = sent().find(item => item.notice.notification.data.id === request.id)
+    expect(delivered?.notice.notification).toMatchObject({
+      title: request.title,
+      body: request.body,
+      data: { dueAt: request.dueAt },
+    })
+  },
+)
+
+test(
+  'the due date is included only when it was another day in the receiving device timezone',
+  () => {
+    expect(notificationTiming({
+      dueAt: '2026-12-28T23:59:00Z',
+      now: Date.parse('2026-12-29T00:05:00Z'),
+      locale: 'en-GB',
+      timeZone: 'America/Sao_Paulo',
+    })).toBe('Late, due 20:59')
   },
 )
