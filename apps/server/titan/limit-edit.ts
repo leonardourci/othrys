@@ -3,7 +3,7 @@ import { accountsHere, defaultLogin, type Account } from '#accounts/dispatch-con
 import { fallbackAccount, HARNESSES } from '#agents/providers.ts'
 import type { Meta } from '#cli/command-meta.ts'
 import { agentAccounts, defaultTitanSettings, readSettingsFile, updateSettingsFile, type SettingsDocument } from '#settings/file.ts'
-import { HOME_OR_ABSOLUTE } from './folders.ts'
+import { HOME_OR_ABSOLUTE } from './identity.ts'
 
 export interface LimitChange {
   folders?: string[]
