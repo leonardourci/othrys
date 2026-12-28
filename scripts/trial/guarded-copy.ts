@@ -54,7 +54,7 @@ const neverCopied = ({
   const listedName = NOT_DATA_NAMES.has(pathInHome)
   const listedPrefix = NOT_DATA_PREFIXES.some(prefix => name.startsWith(prefix))
 
-  return pathInHome === 'notifications' || listedName || listedPrefix
+  return pathInHome === 'notifications' || listedName || listedPrefix || name === 'children.json'
 }
 
 const titanFolders = ({ home }: { home: string }) => readdirSync(
@@ -240,7 +240,9 @@ exec '${git}' "$@"
   }
 }
 
-if (process.argv[1]?.endsWith('guarded-copy.ts')) {
+const USAGE = 'usage: trial-guarded-copy --home <home> --out <empty folder> | --serve <copy> --build <GitHub build> [--runners] | --restart <copy> --build <GitHub build> | --stop <copy>'
+
+async function main(): Promise<number> {
   const { values } = parseArgs({
     options: {
       home: { type: 'string' },
@@ -250,6 +252,7 @@ if (process.argv[1]?.endsWith('guarded-copy.ts')) {
       runners: { type: 'boolean' },
       restart: { type: 'string' },
       stop: { type: 'string' },
+      help: { type: 'boolean' },
     },
   })
   const {
@@ -260,7 +263,32 @@ if (process.argv[1]?.endsWith('guarded-copy.ts')) {
     runners,
     restart,
     stop,
+    help,
   } = values
+
+  if (help) {
+    console.log(USAGE)
+
+    return 0
+  }
+
+  const copyCall = home !== undefined || out !== undefined
+  const actions = [
+    copyCall,
+    serve !== undefined,
+    restart !== undefined,
+    stop !== undefined,
+  ].filter(Boolean).length
+  const copyReady = copyCall && home && out && !build && !runners
+  const serveReady = serve && build
+  const restartReady = restart && build && !runners
+  const stopReady = stop && !build && !runners
+
+  if (actions !== 1 || !(copyReady || serveReady || restartReady || stopReady)) {
+    console.error(USAGE)
+
+    return 2
+  }
 
   if (restart || stop) {
     await controlRunnerTrial({
@@ -268,27 +296,44 @@ if (process.argv[1]?.endsWith('guarded-copy.ts')) {
       action: restart ? 'restart' : 'stop',
       build,
     })
-  } else if (serve && build && runners) {
-    process.exitCode = await serveRunnerTrial({
+
+    return 0
+  }
+
+  if (serve && build) {
+    const status = runners ? await serveRunnerTrial({
+      copy: serve,
+      build,
+    }) : await serveGuardedCopy({
       copy: serve,
       build,
     })
-  } else if (serve && build) {
-    process.exitCode = await serveGuardedCopy({
-      copy: serve,
-      build,
-    })
-    console.log(`the server ended with ${process.exitCode}; ${serve} is locked again.`)
-  } else if (home && out) {
-    const { blocked } = guardedCopy({
-      home,
-      out,
-    })
-    console.log(`copied to ${out}; nothing was started.`)
-    console.log(`serve it on a Mac with: pnpm trial-guarded-copy --serve ${out} --build <build folder>`)
-    console.log(`every blocked call is listed in ${blocked}; any line there is a finding.`)
-  } else {
-    console.error('usage: guarded-copy.ts --home <home to copy> --out <empty folder> | --serve <that folder> --build <build folder, such as dist>')
-    process.exit(2)
+    console.log(`the server ended with ${status}; ${serve} is locked again.`)
+
+    return status
+  }
+
+  const { blocked } = guardedCopy({
+    home: home!,
+    out: out!,
+  })
+  console.log(`copied to ${out}; nothing was started.`)
+  console.log(`serve it on a Mac with: pnpm trial-guarded-copy --serve ${out} --build <GitHub build folder> [--runners]`)
+  console.log(`every blocked call is listed in ${blocked}; any line there is a finding.`)
+
+  return 0
+}
+
+if (process.argv[1]?.endsWith('guarded-copy.ts')) {
+  try {
+    process.exitCode = await main()
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code?.startsWith('ERR_PARSE_ARGS')) {
+      console.error(USAGE)
+      process.exitCode = 2
+    } else {
+      console.error(String(error))
+      process.exitCode = 1
+    }
   }
 }

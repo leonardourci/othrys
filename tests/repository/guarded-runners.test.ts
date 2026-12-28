@@ -549,3 +549,130 @@ test.runIf(process.platform === 'darwin')(
     )).toBe(sourceFormat)
   },
 )
+
+test.runIf(process.platform === 'darwin')(
+  'a guard that allows a later outside listener refuses the server and relocks the copy',
+  () => {
+    const home = sourceHome()
+    const copy = join(
+      process.env.TMPDIR!,
+      'ineffective-copy',
+    )
+    guardedCopy({
+      home,
+      out: copy,
+    })
+    const build = mkdtempSync(join(
+      process.env.TMPDIR!,
+      'probe-build-',
+    ))
+    mkdirSync(join(
+      build,
+      'cli',
+    ))
+    writeFileSync(
+      join(
+        build,
+        'cli',
+        'othrys.js',
+      ),
+      `
+const { writeFileSync } = require('node:fs')
+if (process.argv.includes('--help')) console.log('serve --http-socket <path>')
+else writeFileSync(process.env.OTHRYS_HOME + '/server-ran', 'unsafe')
+`,
+    )
+    const result = spawnSync(
+      process.execPath,
+      [
+        '--conditions=source',
+        join(
+          import.meta.dirname,
+          '../setup/fixtures/ineffective-runner-guard.mjs',
+        ),
+        copy,
+        build,
+      ],
+      {
+        encoding: 'utf8',
+        timeout: COMMAND_TIMEOUT_MS,
+      },
+    )
+    expect(result.status).not.toBe(0)
+    expect(result.stderr).toContain('guard refused startup: late-outside-listener returned OK')
+    expect(existsSync(join(
+      copy,
+      'server-ran',
+    ))).toBe(false)
+    expect(JSON.parse(readFileSync(
+      join(
+        copy,
+        'home-format.json',
+      ),
+      'utf8',
+    )).version)
+      .toBe(Number.MAX_SAFE_INTEGER)
+    expect(existsSync(join(
+      copy,
+      'guard-bin',
+      'runner-trial.lock',
+    ))).toBe(false)
+  },
+)
+
+test(
+  'ambiguous trial actions and incomplete runner calls print usage before touching a home',
+  () => {
+    const home = sourceHome()
+    const before = readFileSync(
+      join(
+        home,
+        'home-format.json',
+      ),
+      'utf8',
+    )
+
+    for (const args of [
+      [
+        '--serve',
+        home,
+        '--stop',
+        home,
+        '--build',
+        BUILD,
+      ],
+      [
+        '--restart',
+        home,
+        '--stop',
+        home,
+        '--build',
+        BUILD,
+      ],
+      ['--runners'],
+      [
+        '--stop',
+        home,
+        '--build',
+        BUILD,
+      ],
+    ]) {
+      const result = run({ args })
+      expect(result.status).toBe(2)
+      expect(result.stderr).toContain('usage: trial-guarded-copy')
+      expect(readFileSync(
+        join(
+          home,
+          'home-format.json',
+        ),
+        'utf8',
+      )).toBe(before)
+      expect(existsSync(join(
+        home,
+        'guard-bin',
+      ))).toBe(false)
+    }
+
+    expect(run({ args: ['--help'] }).status).toBe(0)
+  },
+)

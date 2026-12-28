@@ -118,12 +118,20 @@ export async function controlRunnerTrial({
 export async function serveRunnerTrial({
   copy: folder,
   build,
+  box = macBox,
 }: {
   copy: string
   build: string
+  box?({
+    copy,
+    runners,
+  }: {
+    copy: string
+    runners: boolean
+  }): string[]
 }): Promise<number> {
   const copy = trialCopy({ copy: folder })
-  const box = macBox({
+  const sandboxCommand = box({
     copy,
     runners: true,
   })
@@ -198,9 +206,9 @@ export async function serveRunnerTrial({
       ),
       [],
       {
-        execPath: box[0],
+        execPath: sandboxCommand[0],
         execArgv: [
-          ...box.slice(1),
+          ...sandboxCommand.slice(1),
           process.execPath,
           '--conditions=source',
         ],
