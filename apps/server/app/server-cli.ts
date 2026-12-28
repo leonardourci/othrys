@@ -56,9 +56,11 @@ export async function serve({
       throw new TitanError({
         message: httpSocket ? `the HTTP socket ${httpSocket} is in use` : `port ${port} is in use`,
         code: 'PORT_IN_USE',
-        help: [httpSocket
-          ? `Stop what holds ${httpSocket}, remove it if it is left over, or pick another --http-socket`
-          : `Stop what holds port ${port}, or pick another --port`],
+        help: [
+          httpSocket
+            ? `Stop what holds ${httpSocket}, remove it if it is left over, or pick another --http-socket`
+            : `Stop what holds port ${port}, or pick another --port`,
+        ],
       })
     }
 
