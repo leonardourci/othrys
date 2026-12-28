@@ -1,3 +1,4 @@
+import { watchSchedules } from '#schedules/changes.ts'
 import { listenWhileStarting } from '#connection/startup/http.ts'
 import { pageDocument } from '#accounts/page-dispatch.ts'
 import { forgetReadings, onAccountsChanged, pageAccounts } from '#accounts/usage.service.ts'
@@ -1666,6 +1667,11 @@ export async function startServer({
       }
     },
   })
+  const scheduleChanges = new AbortController()
+  watchSchedules({
+    changed: titansChanged,
+    closing: scheduleChanges.signal,
+  })
   const stopHeat = onHeatChange({
     changed: () => {
       if (!closed) {
@@ -1750,6 +1756,7 @@ export async function startServer({
     stopAccounts()
     stopRunningOut()
     stopHeat()
+    scheduleChanges.abort()
     clearInterval(heat)
     clearInterval(accountCheck)
     clearInterval(retry)

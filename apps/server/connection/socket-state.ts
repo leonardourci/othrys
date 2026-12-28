@@ -12,6 +12,7 @@ import type { SocketCursor } from './socket-history.ts'
 import type { ComposerDraft } from '#chat/drafts/model.ts'
 
 export interface TitanPage extends TitanDispatchPage {
+  schedules?: import('#schedules/schedules.service.ts').SchedulePage
   drafts: Record<string, ComposerDraft>
   state: PageState
   queue: TitanQueue

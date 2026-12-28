@@ -133,3 +133,22 @@ export function notifyScheduledReminder({
     },
   })
 }
+
+export function schedulePage({
+  titanId,
+  now,
+}: {
+  titanId: string
+  now: number
+}) {
+  return {
+    schedules: scheduleList({
+      titanId,
+      now,
+    }),
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  }
+}
+
+export type SchedulePage = ReturnType<typeof schedulePage>
+export type ScheduleView = ReturnType<typeof scheduleView>

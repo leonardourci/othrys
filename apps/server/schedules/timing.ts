@@ -32,7 +32,7 @@ function dayAfter({
   )
 }
 
-function wallTime({
+export function wallTime({
   date,
   time,
 }: {
