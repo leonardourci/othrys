@@ -10,6 +10,18 @@ Tonight edits the same Markdown rules file as agents and the owner. External edi
 
 Before starting, the button says Good night; during a night it says Good morning. Every night edits the saved rules, while Tonight only applies once. Protection and notification rows show the current recorded facts. On-battery information comes from the computer’s existing vitals reading; an unavailable reading supplies no battery claim. Battery power never prevents a start. An unconfirmed change remains visible as Checking while the shared connection retries the original action ID. Check again reads the saved state; it creates no second resend queue. Each edit targets the saved night it began against, so an interrupted request cannot change a replacement night.
 
+## Morning catch-up
+
+After a night ends, the moon becomes a sun with an unread dot until its catch-up has been opened. Press it to read Done, Decisions, Needs you and Open. Opening is saved with the night and shared across devices; afterwards the moon starts the next night as usual. Good morning opens this same window immediately. While an end is still being checked, the window says Waking and waits for the completed range before acknowledging it.
+
+Every workspace Titan has Good night and Good morning chat milestones. Press a Good morning milestone to reopen that exact saved night, including older nights. There is no separate night list. Search and Refresh stay in the catch-up window. Other options and Instructions in use show only recorded material. A missing wrap-up stays explicitly missing. Full log shows the saved lifecycle and reports, with native task facts and links to their conversations; observation gaps remain gaps.
+
+Comment on an item opens its existing task or Titan conversation with the night and item quoted into the shared draft. The previous draft is retained. Comment on night uses the selected Titan’s conversation. Sending, queueing, refusal and retry remain the ordinary chat behavior.
+
+`othrys hypnos --catch-up --night <id>` reads without marking opened. Add `--opened` only after showing an ended night to the owner, with a stable `--event-id` for a retry. The receipt is stored as `catch-up.json` beside that night. It does not change `night.log`, `records.log`, settings or Titan event formats, and older servers ignore it. A read does not imply that the owner opened the window.
+
+Ordinary observation ticks keep the closed page quiet. Lifecycle, protection, notification hold and new gap changes still publish. Tonight reads the current computer clock when it opens and advances that clock locally while the window stays open.
+
 ## Save rules and start
 
 `othrys hypnos` shows the current Titan's workspace, its rules file, active night, previous night and the previous night's wake time in its recorded computer timezone. `--json` returns the same fields for a script, including current `keepAwake`, `notificationHold`, `gaps`, `observationCoverage` and `lastObservedAt` facts.
