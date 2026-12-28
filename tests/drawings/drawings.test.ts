@@ -1054,12 +1054,34 @@ test(
         }
       },
     )
+    const messages = facts.map(fact => {
+      if (fact.event?.type !== 'titan.message') {
+        throw new Error('The note history needs owner messages')
+      }
+
+      return {
+        ...fact.event.data,
+        id: fact.id,
+        at: fact.at,
+        actor: fact.event.actor,
+      }
+    })
+    facts.at(-1)!.change = [
+      {
+        path: [
+          'fields',
+          'titanMessages',
+        ],
+        value: messages,
+      },
+    ]
     await home.files.changeTitan({
       titan: titan.id,
       decide: () => facts,
     })
     home.reload({ titan: titan.id })
     const state = loadTitan({ titanId: titan.id }).state
+    expect(state.titanMessages).toHaveLength(count)
     const note = idAt({ index: count - 1 })
     const read = ({
       current = state,
@@ -1154,6 +1176,28 @@ test(
         },
       },
     } as NativeFact
+
+    if (next.event?.type !== 'titan.message') {
+      throw new Error('The next note needs an owner message')
+    }
+
+    next.change = [
+      {
+        path: [
+          'fields',
+          'titanMessages',
+        ],
+        value: [
+          ...messages,
+          {
+            ...next.event.data,
+            id: next.id,
+            at: next.at,
+            actor: next.event.actor,
+          },
+        ],
+      },
+    ]
     home.position({
       titan: titan.id,
       scope: TITAN_CARD,
