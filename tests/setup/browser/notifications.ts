@@ -247,7 +247,6 @@ export async function browserNotifications({
       const registration = {
         active: {
           state: 'activated',
-
           scriptURL: 'https://othrys.example/notifications-worker.js',
           // eslint-disable-next-line othrys/object-params -- ServiceWorker owns the positional transfer list.
           postMessage: (

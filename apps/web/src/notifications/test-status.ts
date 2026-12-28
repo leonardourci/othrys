@@ -138,6 +138,8 @@ export function useTestNotification({
             again = false
           } else if (waited) {
             setMessage('Othrys is still trying to send the test notice.')
+          } else {
+            setMessage(`Sent, waiting for ${receiver}`)
           }
         } catch {
           if (!stopped) {
