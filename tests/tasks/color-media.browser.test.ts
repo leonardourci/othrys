@@ -37,7 +37,34 @@ test(
       'finished',
       'failed',
     ]) {
-      await titan.startTask({ key })
+      if (key === 'failed') {
+        const folder = titan.folder({ name: key })
+        await titan.owner({
+          args: [
+            'task',
+            'create',
+            '--no-start',
+            '--key',
+            key,
+            '--title',
+            'Unavailable preview',
+            '--folder',
+            folder,
+            '--brief',
+            'Brief for failed',
+          ],
+        })
+        await titan.owner({
+          args: [
+            'task',
+            'start',
+            key,
+          ],
+        })
+      } else {
+        await titan.startTask({ key })
+      }
+
       await titan.owner({
         args: [
           'push',
@@ -111,6 +138,7 @@ test(
         })
         const card = page.locator(`[data-task="${active.id}"]`).first()
         await card.locator('.activity-working').waitFor()
+        await page.locator('.activity-failed').waitFor()
         await page.locator('.card:has(.activity-needs-you)').evaluate(element => element.setAttribute(
           'data-label-color',
           'gold',
