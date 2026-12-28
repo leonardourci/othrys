@@ -642,10 +642,7 @@ export default tseslint.config(
   },
   {
     files: ['apps/web/src/**'],
-    ignores: [
-      'apps/web/src/chat/conversation-view.tsx',
-      'apps/web/src/chat/message-delivery.ts',
-    ],
+    ignores: ['apps/web/src/chat/conversation-view.tsx'],
     rules: {
       'no-restricted-imports': [
         'error',
@@ -665,11 +662,6 @@ export default tseslint.config(
               regex: '(?:^|/)messages\\.tsx$',
               importNames: ['Messages'],
               message: 'Render conversations with ChatConversation from #web-chat/conversation-view.tsx.',
-            },
-            {
-              regex: '(?:^|/)chat-send\\.ts$',
-              importNames: ['sendChatMessage'],
-              message: 'Send messages with useMessageDelivery from #web-chat/message-delivery.ts.',
             },
           ],
         },

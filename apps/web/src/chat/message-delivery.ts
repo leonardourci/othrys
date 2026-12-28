@@ -78,7 +78,7 @@ function createDelivery({
   const resource = createPendingResource<ChatEntry[], OutgoingMessage>({
     scope: key,
     confirmed: [],
-    retainRefused: true,
+    retainRefused: false,
     adapter: {
       project: ({
         state,
@@ -98,10 +98,6 @@ function createDelivery({
   })
 
   const restore = ({ message }: { message: SavedMessage }) => {
-    if (resource.snapshot().intents.some(intent => intent.id === message.id)) {
-      return
-    }
-
     resource.enqueue({
       id: message.id,
       targets: [card],
