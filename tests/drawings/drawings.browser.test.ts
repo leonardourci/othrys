@@ -31,21 +31,24 @@ async function taskWithDrawing({ body }: { body: string }) {
   const titan = await othrys.titan()
   const { worker } = await titan.startTask({ key: 'limits' })
   const { id } = await titan.task({ key: 'limits' })
-  const file = join(
-    mkdtempSync(join(
-      tmpdir(),
-      'pages-',
-    )),
-    'limits.html',
-  )
+  const folder = mkdtempSync(join(
+    tmpdir(),
+    'pages-',
+  ))
 
   const show = async ({
     body,
     afterNotes,
+    page = 'limits.html',
   }: {
     body: string
     afterNotes?: string
+    page?: string
   }) => {
+    const file = join(
+      folder,
+      page,
+    )
     writeFileSync(
       file,
       `<!doctype html><title>Limits of an account</title>${body}`,
@@ -55,7 +58,7 @@ async function taskWithDrawing({ body }: { body: string }) {
       args: [
         'drawing',
         '--task',
-        'limits',
+        id,
         '--page',
         file,
         ...(afterNotes ? [
@@ -810,44 +813,22 @@ test(
     const {
       titan,
       id,
+      show: showLimits,
       worker,
     } = await taskWithDrawing({
       body: '<h1>A different page with the same title</h1>',
     })
-    const file = join(
-      mkdtempSync(join(
-        tmpdir(),
-        'prices-',
-      )),
-      'prices-next.html',
-    )
-
-    const show = async ({
+    const show = ({
       body,
       afterNotes,
     }: {
       body: string
       afterNotes?: string
-    }) => {
-      writeFileSync(
-        file,
-        `<!doctype html><title>Limits of an account</title>${body}`,
-      )
-
-      return titan.owner({
-        args: [
-          'drawing',
-          '--task',
-          id,
-          '--page',
-          file,
-          ...(afterNotes ? [
-            '--after-notes',
-            afterNotes,
-          ] : []),
-        ],
-      })
-    }
+    }) => showLimits({
+      body,
+      afterNotes,
+      page: 'prices-next.html',
+    })
 
     await show({ body: '<h1>First price version</h1>' })
     await show({ body: '<h1>Second price version</h1><button>$12</button><button>Yearly total</button>' })
