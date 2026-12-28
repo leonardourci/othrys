@@ -106,7 +106,7 @@ public final class NotificationDisplay {
     }
 
     public static Content content(Context context, String origin, byte[] bytes, boolean decrypted, Instant now) {
-        Content readable = decrypted && bytes.length <= MAX_PAYLOAD_BYTES ? readable(context, origin, bytes, now) : null;
+        Content readable = !decrypted && bytes.length <= MAX_PAYLOAD_BYTES ? readable(context, origin, bytes, now) : null;
         if (readable != null) return readable;
         String id = UUID.nameUUIDFromBytes(bytes).toString();
         return new Content(id, "Othrys", "Open Othrys to see your notification.", origin + "/");
@@ -158,7 +158,7 @@ public final class NotificationDisplay {
 
     static Notification.Builder builder(Context context) {
         if (Build.VERSION.SDK_INT >= 26) return new Notification.Builder(context, CHANNEL);
-        return new Notification.Builder(context).setDefaults(Notification.DEFAULT_SOUND);
+        return new Notification.Builder(context).setDefaults(0);
     }
 
     public static void read(Context context, String device, List<String> ids, long now) {

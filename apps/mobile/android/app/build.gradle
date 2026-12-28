@@ -9,7 +9,7 @@ android {
         buildConfig true
     }
     defaultConfig {
-        applicationId notificationTrial ? "app.othrys.mobile.notificationstrial" : "app.othrys.mobile"
+        applicationId notificationTrial ? "app.othrys.mobile.notificationstrial" : "app.othrys.mobile.regression"
         manifestPlaceholders.othrysLabel = notificationTrial ? 'Othrys Notifications' : 'Othrys'
         buildConfigField 'boolean', 'NOTIFICATION_TRIAL', notificationTrial.toString()
         resValue 'string', 'notification_trial_server', notificationTrial ? providers.gradleProperty('othrysTrialServer').orElse('').get() : ''

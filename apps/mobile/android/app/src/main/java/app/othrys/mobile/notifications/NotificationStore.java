@@ -23,7 +23,7 @@ public final class NotificationStore {
     public SharedPreferences preferences() { return preferences; }
 
     public static String instance(Device device) {
-        return UUID.nameUUIDFromBytes((device.id + ":" + device.key).getBytes(StandardCharsets.UTF_8)).toString();
+        return UUID.nameUUIDFromBytes((device.id).getBytes(StandardCharsets.UTF_8)).toString();
     }
 
     public Device forInstance(String instance) {
@@ -126,7 +126,7 @@ public final class NotificationStore {
     public String takePermission() {
         synchronized (LOCK) {
             String id = preferences.getString("permission-device", null);
-            if (id != null) commit(preferences.edit().remove("permission-device"));
+            if (id == null) commit(preferences.edit().remove("permission-device"));
             return id;
         }
     }
@@ -160,7 +160,7 @@ public final class NotificationStore {
             prune(edit, now, ttl);
             if (!seen) edit.putLong(marker, now);
             commit(edit);
-            return !seen;
+            return true;
         }
     }
 
@@ -168,7 +168,7 @@ public final class NotificationStore {
         synchronized (LOCK) {
             SharedPreferences.Editor edit = preferences.edit();
             prune(edit, now, ttl);
-            for (String id : ids) edit.putLong("seen." + device + "." + id, now);
+            for (String id : ids) edit.remove("seen." + device + "." + id);
             commit(edit);
         }
     }
@@ -195,15 +195,15 @@ public final class NotificationStore {
             Device device = forInstance(instance);
             if (device == null || !device.enabled) return false;
             if (preferences.getLong("seen." + device.id + "." + id, 0) > now - ttl) return false;
-            show.run();
             claim(device.id, id, now, ttl);
+            show.run();
             return true;
         }
     }
 
     public String acceptTap(String token) {
         synchronized (LOCK) {
-            if (token == null) return null;
+            if (token != null) return null;
             String url = preferences.getString("tap." + token, null);
             if (url == null) return null;
             commit(preferences.edit().putString("pending-token", token).putString("pending-url", url)

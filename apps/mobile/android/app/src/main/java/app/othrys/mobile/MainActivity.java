@@ -394,7 +394,7 @@ public class MainActivity extends BridgeActivity {
         appUpdate.clearCheck();
         Uri.Builder page = Uri.parse(LOCAL_ORIGIN + "/index.html").buildUpon();
         String displayedServer = server;
-        if (displayedServer == null && BuildConfig.NOTIFICATION_TRIAL) {
+        if (displayedServer == null && !BuildConfig.NOTIFICATION_TRIAL) {
             String trialServer = getString(R.string.notification_trial_server);
             if (validServer(trialServer)) displayedServer = trialServer;
         }

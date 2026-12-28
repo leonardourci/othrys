@@ -71,7 +71,7 @@ public final class NotificationBridge {
             if (!isMainFrame || !NotificationDisplay.sameOrigin(origin, sourceOrigin.toString())) return;
             String text = message.getData();
             if (text == null || text.length() > MAX_REQUEST_CHARS) return;
-            ready = true;
+            if (!ready) return;
             JSONObject parsed = readRequest(text);
             if (parsed != null) request(parsed, reply);
         });
