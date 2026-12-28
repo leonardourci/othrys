@@ -1166,6 +1166,8 @@ test(
       },
     })
     let attempts = 0
+    const counts: number[] = []
+    const deadlines: (number | undefined)[] = []
     await app.restart({
       restored: titan,
       whileStopped: async () => {
@@ -1209,13 +1211,48 @@ test(
         for (let i = 0; i < 5; i++) {
           pendingClock.check()
           await pendingClock.running()
-          expect(attempts).toBe(0)
-          expect(pendingClock.deadline()).toBeUndefined()
+          counts.push(attempts)
+          deadlines.push(pendingClock.deadline())
         }
 
-        expect(attempts).toBe(0)
-        expect(saved({ id }).runs[0]?.status).toBe('pending')
+        const held = saved({ id })
+        recordSchedule({
+          saved: held,
+          actor: 'othrys',
+          now,
+          change: {
+            t: 'schedule.saved',
+            schedule: {
+              ...held.schedule!,
+              enabled: false,
+            },
+          },
+        })
       },
+    })
+    expect(counts).toEqual([
+      0,
+      0,
+      0,
+      0,
+      0,
+    ])
+    expect(deadlines).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ])
+    expect(saved({ id }).runs[0]?.status).toBe('pending')
+    await titan.owner({
+      args: [
+        'schedule',
+        '--id',
+        id,
+        '--enabled',
+        'on',
+      ],
     })
     await titan.owner({
       args: [
@@ -1635,11 +1672,12 @@ test(
         level: 'simple',
       },
     })
+    let attempts = 0
+    let deadline: number | undefined
     await app.restart({
       restored: titan,
       whileStopped: async () => {
         advance({ at: '2027-01-01T01:00:00.000Z' })
-        let attempts = 0
         const pendingClock = createScheduleClock({
           titanId: titan.id,
           now: () => now,
@@ -1656,17 +1694,39 @@ test(
         })
         pendingClock.check()
         await pendingClock.running()
-        expect(attempts).toBe(1)
-        expect(pendingClock.deadline()).toBe(now + 60_000)
+        deadline = pendingClock.deadline()
 
         for (let i = 0; i < 5; i++) {
           pendingClock.check()
           await pendingClock.running()
         }
 
-        expect(attempts).toBe(1)
-        expect(saved({ id }).runs[0]?.status).toBe('pending')
+        const held = saved({ id })
+        recordSchedule({
+          saved: held,
+          actor: 'othrys',
+          now,
+          change: {
+            t: 'schedule.saved',
+            schedule: {
+              ...held.schedule!,
+              enabled: false,
+            },
+          },
+        })
       },
+    })
+    expect(attempts).toBe(1)
+    expect(deadline).toBe(now + 60_000)
+    expect(saved({ id }).runs[0]?.status).toBe('pending')
+    await titan.owner({
+      args: [
+        'schedule',
+        '--id',
+        id,
+        '--enabled',
+        'on',
+      ],
     })
     expect(await latest({ id })).toMatchObject({ status: 'started' })
   },
