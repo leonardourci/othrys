@@ -4,6 +4,8 @@ import { nativeHome } from '#store/native-home.ts'
 import { localAgentName, ownerActor } from '#titan/actors.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { removedFromQueue } from '#messages/queue/order.ts'
+import { waitingTitanMessages } from '#messages/queue/state.ts'
+import { waitingCardInput } from '#workers/model.ts'
 import { sentComments, type SentComment } from './comment-message.ts'
 import type { SavedNote } from './note-reference.ts'
 
@@ -105,7 +107,7 @@ function catalogFor({ titanId }: { titanId: string }): NoteCatalog {
       : {
         kind: 'reply',
         id: event.data.reply,
-        text: event.data.text,
+        text: event.data.enteredText ?? event.data.text,
       }
 
     for (const comment of commentsIn({ text: origin.text })) {
@@ -149,7 +151,7 @@ function currentText({
 
   const reply = state.cards[card]?.replies?.find(reply => reply.id === source.id)
 
-  return removedFromQueue({ reply }) ? undefined : reply?.text ?? source.text
+  return removedFromQueue({ reply }) ? undefined : reply?.enteredText ?? reply?.text ?? source.text
 }
 
 export function savedNotes({
@@ -157,21 +159,34 @@ export function savedNotes({
   card,
   state,
   ids,
+  delivered = false,
 }: {
   titanId: string
   card: string
   state: TitanState
-  ids: string[]
+  // Every note of the chat when left out.
+  ids?: string[]
+  // Leave out what still waits in a queue: no agent has read it.
+  delivered?: boolean
 }): SavedNote[] {
-  if (!ids.length) {
+  if (ids && !ids.length) {
     return []
   }
 
   const notes = catalogFor({ titanId }).chats.get(card)
   const parsed = new Map<string, SentComment[]>()
+  const waiting = new Set(delivered ? [
+    ...waitingTitanMessages({ state }).map(message => message.id),
+    ...(state.cards[card]?.replies ?? []).filter(reply => waitingCardInput({ reply }))
+      .map(reply => reply.id),
+  ] : [])
 
-  return [...new Set(ids)].flatMap(id => {
+  return [...new Set(ids ?? notes?.keys())].flatMap(id => {
     for (const source of notes?.get(id) ?? []) {
+      if (waiting.has(source.id)) {
+        continue
+      }
+
       const text = currentText({
         source,
         state,

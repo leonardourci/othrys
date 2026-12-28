@@ -31,7 +31,11 @@ export function packNoteReferences({
   return `${PREFIX}${encoded}${END}${html}`
 }
 
-function packedNoteReferences({ html }: { html: string }): string[] {
+// The page as its agent wrote it, without the notes it follows.
+export const withoutNoteReferences = ({ html }: { html: string }) =>
+  packedNoteReferences({ html }).length ? html.slice(html.indexOf(END) + END.length) : html
+
+export function packedNoteReferences({ html }: { html: string }): string[] {
   if (!html.startsWith(PREFIX)) {
     return []
   }
@@ -67,12 +71,14 @@ export function drawingNotes({
   name,
   state,
   ids,
+  delivered,
 }: {
   titanId: string
   task: string
   name: string
   state: TitanState
-  ids: string[]
+  ids?: string[]
+  delivered?: boolean
 }): SavedNote[] {
   const versions = new Set(state.cards[task]?.drawings?.find(drawing => drawing.name === name)
     ?.versions.map(version => version.number) ?? [])
@@ -82,6 +88,7 @@ export function drawingNotes({
     card: task,
     state,
     ids,
+    delivered,
   })
     .filter(note => note.drawing?.name === name && versions.has(note.drawing.version))
 }

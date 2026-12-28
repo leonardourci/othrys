@@ -16,11 +16,6 @@ export const drawingCommand = defineCommand({
       placeholder: '<file.html>',
       description: 'The page. The pictures, fonts and scripts its markup loads are packed into it, so keep them beside it.',
     },
-    'after-notes': {
-      type: 'string',
-      placeholder: '<UUID>,<UUID>',
-      description: 'Notes this version follows. Unknown or other-drawing IDs are omitted and named in the receipt.',
-    },
     task: {
       type: 'string',
       description: 'The task it belongs to; a worker’s own task when left out.',
@@ -54,7 +49,6 @@ export const drawingCommand = defineCommand({
         requestCwd(),
         input.page,
       ),
-      afterNotes: input['after-notes'],
       meta: meta({
         values: {
           ...input,
