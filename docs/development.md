@@ -188,7 +188,7 @@ The `Android app` workflow builds the debug app on one Ubuntu machine when a pul
 
 The same check also builds the instrumentation APK with `pnpm shell:android --tests` and publishes it as `othrys-debug-test-apk` beside `othrys-debug-apk`. GitHub only compiles the native behavior tests; the isolated homelab laptop emulator runs them. Changes to the shared browser target list start this check too.
 
-The `Quick tests` workflow runs only when someone starts it: `pnpm test:quick <files>` checks the types and runs the named test files, and `pnpm test:quick --types` checks only the types, on one machine; see [Quick run on GitHub](testing.md#quick-run-on-github).
+The `Quick tests` workflow runs only when someone starts it: `pnpm test:quick <files>` checks the types and runs the named test files, and `pnpm test:quick --types` checks only the types, on one machine. It defaults to Linux; `pnpm test:quick --mac <files>` selects macOS for native sandbox checks. It keeps read-only permissions and the same build and hook requirements on both systems; see [Quick run on GitHub](testing.md#quick-run-on-github).
 
 The `Server build` workflow builds the server and UI on every push to `main`, including commits that change only documentation, and uploads `othrys-build-<full-commit>` with a tarball and checksum manifest. The release workflow calls the same build job for the main commit being released, embeds the stable version and includes the version-named server tarball and manifest among its public release assets. If the release target predates the server publisher, the job records the skip and the shell release proceeds. Stable upgrades to those releases use the existing local build fallback. This publication happens only through the existing release flow.
 

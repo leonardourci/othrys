@@ -72,9 +72,12 @@ To see a mistake before the full run ends, push your branch and name the test fi
 ```sh
 pnpm test:quick tests/chat/chat.test.ts tests/tasks/cards.browser.test.ts
 pnpm test:quick --types
+pnpm test:quick --mac tests/repository/guarded-runners.test.ts
 ```
 
 It starts the `Quick tests` workflow for the pushed commit, waits for it and prints the log of a failure. With test files it checks the types beside the build, and a type error ends the run before the tests. With `--types` it installs no browsers and builds nothing. It skips lint and the approval, never retries a failed test, and a new quick run replaces the branch's older one. It never counts as the green check: only `Lint, build and tests` does. Starting it needs write access to the repository and a branch that has `.github/workflows/quick-tests.yml`, so take in `main` once on an older branch.
+
+Linux is the default. Prefix `--mac` to run on GitHub's `macos-15-intel` machine, including the real `sandbox-exec` checks for guarded runner trials. The macOS job installs its browsers directly through Playwright; Ubuntu uses the shared apt-cache action. Both build the pushed commit, require the hook program and use the same test command.
 
 ## Tests that pass only when run again
 
