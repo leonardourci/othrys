@@ -2,7 +2,7 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, onTestFinished, test } from 'vitest'
+import { expect, onTestFailed, onTestFinished, test } from 'vitest'
 import { othrys, until } from '../setup/othrys.ts'
 import { openPage } from '../setup/page-socket.ts'
 import { gone } from '../setup/runner-agents.ts'
@@ -18,6 +18,7 @@ const BUILD = join(
 )
 const COMMAND_TIMEOUT_MS = 20_000
 const OPEN_TURNS = 9
+const DIAGNOSTIC_LINES = 80
 
 const sourceHome = () => {
   const home = mkdtempSync(join(
@@ -242,6 +243,27 @@ test.runIf(process.platform === 'darwin')(
       'data',
       chunk => stderr += String(chunk),
     )
+    onTestFailed(() => {
+      const logFolder = join(
+        copy,
+        'logs',
+      )
+      const logs = existsSync(logFolder) ? readdirSync(logFolder).filter(name => name.endsWith('.jsonl'))
+        .map(name => readFileSync(
+          join(
+            logFolder,
+            name,
+          ),
+          'utf8',
+        ).split('\n')
+          .slice(-DIAGNOSTIC_LINES)
+          .join('\n')) : []
+      console.error(JSON.stringify({
+        stdout,
+        stderr,
+        logs,
+      }))
+    })
     const exited = new Promise<void>(resolve => child.once(
       'exit',
       () => resolve(),
