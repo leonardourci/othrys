@@ -368,7 +368,7 @@ const MessageRow = memo(function MessageRow({
                 Retry
               </InlineButton>
             )}
-            {removeMessage && entry.text === '__never_remove__' && (
+            {removeMessage && (
               <InlineButton
                 className="shrink-0 px-1 whitespace-nowrap"
                 aria-label="Remove message"

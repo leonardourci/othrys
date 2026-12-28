@@ -1,4 +1,4 @@
-// Runs for: apps/server/drawings, apps/web/src/drawings, apps/web/src/tasks
+// Runs for: apps/server/drawings, apps/server/chat, apps/server/connection, apps/web/src/drawings, apps/web/src/chat, apps/web/src/tasks
 // Holds: a page shown again becomes the next version of a drawing and every version keeps its address, an address opens one version and never holds the token, one press on a task in Titan's message opens it with its drawing on a computer and a phone while the drawing is news, notes on a drawing go with one Send and wake its worker, and a drawing cannot reach Othrys.
 import { globSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -8,6 +8,7 @@ import type { Page } from 'playwright-core'
 import { loadTitan } from '#store/store.ts'
 import { drawingPageFiles } from '../setup/drawing-page.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
+import { appendRecords } from '../setup/transcripts.ts'
 import { openTitan } from '../setup/browser/page.ts'
 
 let othrys: Othrys
@@ -789,5 +790,146 @@ test(
       },
     ).click()
     await expect.poll(() => field.textContent()).toBe(`Limits of an account · version 1 · task ${id}: Blue\nLimits of an account · version 1 · task ${id}: Green`)
+  },
+)
+
+test(
+  'one worker answer links each part to the saved drawing note and reopens its original version',
+  async () => {
+    const {
+      titan,
+      id,
+      worker,
+      show,
+    } = await taskWithDrawing({
+      body: '<h1>Prices</h1><button>$12</button><button>Yearly total</button>',
+    })
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        id,
+        '--to-owner',
+        '--text',
+        'Review these prices.',
+      ],
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+    })
+    await pressInChat({
+      page,
+      id,
+    })
+    const {
+      view,
+      inside,
+    } = openDrawing({ page })
+    const card = page.locator(`[data-floating-card="${id}"]`)
+    await inside.getByText(
+      '$12',
+      { exact: true },
+    ).waitFor()
+    await view.getByRole(
+      'radio',
+      { name: 'Comment' },
+    ).click()
+
+    for (const [
+      quote,
+      words,
+    ] of [
+        [
+          '$12',
+          'Show the monthly price beside the plan.',
+        ],
+        [
+          'Yearly total',
+          'Keep the yearly total below it.',
+        ],
+      ]) {
+      await inside.getByText(
+        quote!,
+        { exact: true },
+      ).click()
+      const field = card.locator('.comment-card').filter({ hasText: quote! })
+        .locator('.composer-text')
+      await field.fill(words!)
+      await field.press('ControlOrMeta+Enter')
+    }
+
+    await card.getByRole(
+      'button',
+      { name: 'Send to worker and Titan' },
+    ).click()
+    await until({
+      what: 'the worker to receive both owner notes',
+      check: () => worker.received.some(text => text.includes('Show the monthly price beside the plan.')
+        && text.includes('Keep the yearly total below it.')),
+    })
+    const request = worker.received.find(text => text.includes('Show the monthly price beside the plan.'))!
+    const refs = [...request.matchAll(/\[[^\n]+\]\(othrys-note:([^)]*)\)/g)]
+    expect(refs).toHaveLength(2)
+    await show({ body: '<h1>Version two</h1>' })
+    await inside.getByText(
+      'Version two',
+      { exact: true },
+    ).waitFor()
+    const reply = `[Invented label](othrys-note:${refs[0]![1]})\nMonthly price now sits beside its plan.\n\n[Another invented label](othrys-note:${refs[1]![1]})\nThe yearly total stays below.\n\nAn inline [wrong words](othrys-note:${refs[0]![1]}) stays a link. Unknown [plain fallback](othrys-note:foreign-note) stays text.`
+    await appendRecords({
+      session: worker,
+      records: [
+        {
+          type: 'assistant',
+          content: reply,
+        },
+      ],
+    })
+    const answer = card.locator('.message-row').filter({ hasText: 'Monthly price now sits beside its plan.' })
+    await answer.getByText(
+      'The yearly total stays below.',
+      { exact: true },
+    ).waitFor()
+    expect(await answer.getByText(
+      'Invented label',
+      { exact: true },
+    ).count()).toBe(0)
+    expect(await answer.getByText(
+      'Another invented label',
+      { exact: true },
+    ).count()).toBe(0)
+    await answer.getByText(
+      'Show the monthly price beside the plan.',
+      { exact: true },
+    ).waitFor()
+    await answer.getByText(
+      'Keep the yearly total below it.',
+      { exact: true },
+    ).waitFor()
+    await answer.getByText(
+      'plain fallback',
+      { exact: true },
+    ).waitFor()
+    expect(await answer.getByRole(
+      'link',
+      { name: 'plain fallback' },
+    ).count()).toBe(0)
+    await answer.getByRole(
+      'link',
+      { name: 'Show note on $12, version 1' },
+    ).first()
+      .click()
+    await view.getByText('You are looking at version 1.').waitFor()
+    await inside.getByText(
+      '$12',
+      { exact: true },
+    ).waitFor()
+    await page.reload()
+    await answer.getByText(
+      'Show the monthly price beside the plan.',
+      { exact: true },
+    ).waitFor()
   },
 )

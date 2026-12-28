@@ -1,4 +1,4 @@
-// Runs for: apps/server/drawings, apps/web/src/drawings
+// Runs for: apps/server/drawings, apps/server/chat, apps/web/src/drawings, apps/web/src/chat
 // Holds: a page shown again becomes the next version of a drawing and every version keeps its address, an address opens one version and never holds the token, one press on a task in Titan's message opens it with its drawing on a computer and a phone while the drawing is news, notes on a drawing go with one Send and wake its worker, and a drawing cannot reach Othrys.
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -437,5 +437,140 @@ test(
     expect(html).not.toContain('PRIVATE_FILE_MUST_NOT_BE_READ')
     expect(html).toMatch(/data:font\/ttf;name=[a-f0-9]+;base64,/)
     expect(html).toMatch(/data:audio\/wav;name=[a-f0-9]+;base64,/)
+  },
+)
+
+test(
+  'sent notes keep their IDs and source names and give agents a ready reference for each answer',
+  () => {
+    const notes = Array.from(
+      { length: 5 },
+      (
+        _,
+        index,
+      ) => ({
+        id: `ad8e18f6-4210-4f78-b472-ff62a401a00${index}`,
+        messageId: `source-${index}`,
+        reference: `session:source-${index}`,
+        block: 0,
+        offset: 0,
+        quote: `Price ${index}`,
+        text: `Owner note ${index}`,
+        ...(index < 3 ? {
+          drawing: {
+            name: index === 0 ? 'first-prices' : 'second-prices',
+            title: 'Prices',
+            version: 2,
+            selector: `#price-${index}`,
+          },
+        } : {}),
+      }),
+    )
+    const text = commentReply({
+      draft: '',
+      comments: notes,
+    })
+
+    for (const note of notes) {
+      expect(text).toContain(`](othrys-note:${note.id})`)
+      expect(sentComments({ text })?.comments).toContainEqual(expect.objectContaining({
+        id: note.id,
+        quote: note.quote,
+        words: note.text,
+        ...(note.drawing ? { drawing: expect.objectContaining({ name: note.drawing.name }) } : {}),
+      }))
+    }
+
+    expect(text.match(/Put each answer below its note link\./g)).toHaveLength(1)
+  },
+)
+
+test(
+  'a related version keeps valid note references through restart and still publishes when an ID is wrong',
+  async () => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'note-context' })
+    const { id } = await titan.task({ key: 'note-context' })
+    const {
+      page: file,
+      draw,
+    } = pageIn({ folder: 'note-context' })
+    const show = ({ after }: { after?: string } = {}) => titan.as({ session: worker }).run({
+      args: [
+        'drawing',
+        '--page',
+        file,
+        ...(after ? [
+          '--after-notes',
+          after,
+        ] : []),
+      ],
+    })
+    draw({ body: '<button id="monthly">$12</button>' })
+    await show()
+    const noteId = '6fe3e726-56cc-4617-a601-120bff9cefed'
+    const unknown = '356cd85b-e6ee-4e09-8912-6db9fabab568'
+    const words = 'Private owner note: show the monthly price beside its plan.'
+    const text = commentReply({
+      draft: '',
+      comments: [
+        {
+          id: noteId,
+          messageId: 'drawing:note-context:1',
+          block: 0,
+          offset: 0,
+          quote: '$12',
+          text: words,
+          drawing: {
+            name: 'note-context',
+            title: 'Limits of an account',
+            version: 1,
+            selector: '#monthly',
+          },
+        },
+      ],
+    })
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        id,
+        '--text',
+        text,
+      ],
+    })
+    draw({ body: '<h1>Monthly price beside the plan</h1>' })
+    const shown = await show({ after: `${noteId},${unknown}` })
+    expect(shown.version).toBe(2)
+    expect(shown.ignoredNotes).toEqual([unknown])
+    expect(shown.afterNotes).toEqual([noteId])
+    const html = await (await fetch(shown.address)).text()
+    expect(html).toContain(noteId)
+    expect(html).not.toContain(words)
+    await othrys.restart()
+    const page = await titan.page()
+    onTestFinished(() => page.close())
+    const context = await page.send({
+      name: 'drawings',
+      args: [
+        'context',
+        id,
+        'note-context',
+        '2',
+      ],
+    })
+    expect(context).toMatchObject({
+      notes: [
+        {
+          id: noteId,
+          quote: '$12',
+          words,
+          drawing: {
+            name: 'note-context',
+            version: 1,
+          },
+        },
+      ],
+    })
   },
 )

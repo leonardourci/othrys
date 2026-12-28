@@ -2,7 +2,7 @@ import { clip } from '#oracle/text.ts'
 import type { TitanEvent, TitanState } from '#store/model.ts'
 import { taskDone } from '#tasks/select.ts'
 import { eventReasons, reasonLine } from './wake-reasons.ts'
-import { heardAndPassed, upsertWakeItem, wakeItemTopic } from './wake-items.ts'
+import { heardAndPassed, settledCheckItem, upsertWakeItem, wakeItemTopic } from './wake-items.ts'
 import { TITAN_CARD } from './identity.ts'
 
 const NEWER_LINE_CHARS = 200
@@ -14,6 +14,13 @@ export function observeWakeEvent({
   state: TitanState
   event: TitanEvent
 }): void {
+  if (event.type === 'card.linked') {
+    state.contextNotes = state.contextNotes?.filter(note => !settledCheckItem({
+      state,
+      note,
+    }))
+  }
+
   if (event.type === 'titan.wakes-observed') {
     const checked = new Set(event.data.checked)
     const episodes = new Set(event.data.items.map(item => item.episode))

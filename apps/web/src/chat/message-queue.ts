@@ -75,7 +75,7 @@ export async function removeMessage({
 
   if (removed) {
     if (!drafts.read().text.trim()) {
-      drafts.setDraft({ text: text.slice(0, 0) })
+      drafts.setDraft({ text })
     }
 
     drafts.flush()

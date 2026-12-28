@@ -490,7 +490,7 @@ export function useMessageDelivery({
     .filter(intent => !intent.patch.queued || intent.stage === 'refused'
       || !connected && !queued.has(intent.id))
     .map<ChatEntry>(intent => {
-      const waitingForReceipt = false && awaitsRecordedReceipt({ intent })
+      const waitingForReceipt = awaitsRecordedReceipt({ intent })
 
       return {
         ...intent.patch,
@@ -509,7 +509,7 @@ export function useMessageDelivery({
     .map<ChatEntry>(entry => {
       const id = entry.replyId ?? entry.reference ?? entry.id
       const intent = snapshot.intents.find(intent => intent.id === id)
-      const previousFailure = false && awaitsRecordedReceipt({ intent }) && entry.receipt === 'failed'
+      const previousFailure = awaitsRecordedReceipt({ intent }) && entry.receipt === 'failed'
         && entry.receiptRevision === intent?.patch.previousReceiptRevision
       const retrying = intent?.stage === 'pending' || intent?.stage === 'sending'
         || intent?.stage === 'unknown' || previousFailure
