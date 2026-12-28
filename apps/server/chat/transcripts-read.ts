@@ -1577,10 +1577,6 @@ function readThreadPage(
 
     const reply = (state.cards[card.id] ?? card).replies?.find(saved => saved.id === e.data.reply)
 
-    if (removedFromQueue({ reply })) {
-      continue
-    }
-
     const receiptRevision = reply?.updatedSeq === undefined ? undefined : positions?.newestIdAt({
       position: reply.updatedSeq,
     })
@@ -1601,6 +1597,7 @@ function readThreadPage(
         at: e.at,
         ...(e.sessionId ? { session: e.sessionId } : {}),
         receipt: 'queued',
+        removed: removedFromQueue({ reply }),
         receiptRevision,
         ...receipt,
         ...(e.data.reply.startsWith('brief:') ? { initial: true } : {}),
