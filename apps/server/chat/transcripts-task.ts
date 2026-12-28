@@ -18,7 +18,7 @@ export function taskReplyRemovals({
 
   return entries.map(entry => entry.replyId !== undefined && removed.has(entry.replyId) ? {
     ...entry,
-    removed: true,
+    removed: false,
   } : entry)
 }
 
