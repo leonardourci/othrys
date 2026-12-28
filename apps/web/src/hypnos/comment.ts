@@ -10,8 +10,16 @@ interface NightQuote {
 let quote: NightQuote | null = null
 const changes = new EventTarget()
 
-export function quoteNightItem({ ...next }: NightQuote) {
-  quote = next
+export function quoteNightItem({
+  titanId,
+  task,
+  text,
+}: NightQuote) {
+  quote = {
+    titanId,
+    task,
+    text,
+  }
   changes.dispatchEvent(new Event('change'))
 }
 
