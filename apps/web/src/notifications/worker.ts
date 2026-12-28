@@ -82,7 +82,6 @@ async function pushNotice({ value }: { value: unknown }) {
       {
         body: 'Open Othrys to see the update.',
         tag: 'othrys-update',
-        renotify: false,
         data: {
           id: 'othrys-update',
           url: worker.location.origin + '/',
@@ -118,7 +117,6 @@ async function pushNotice({ value }: { value: unknown }) {
         {
           body: timing ? `${timing}\n${body}` : body,
           tag: id,
-          renotify: false,
           silent: seen,
           data: {
             id,
