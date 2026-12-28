@@ -1,13 +1,17 @@
-// Runs for: apps/server/app, apps/server/connection, apps/server/cli, apps/server/store, apps/server/runner, apps/server/programs
+// Runs for: apps/server/app, apps/server/connection, apps/server/cli, apps/server/store, apps/server/runner, apps/server/programs, apps/server/setup, apps/server/upgrade
 import { spawn } from 'node:child_process'
-import { existsSync, readFileSync, readdirSync, renameSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { expect, onTestFinished, test } from 'vitest'
 import { readHomeServer } from '#app/server-state.ts'
 import { othrysHome } from '#store/paths.ts'
+import { updateDesktopService } from '#setup/desktop.ts'
+import { serviceFile } from '#setup/service.ts'
+import { restartInstall } from '#upgrade/restart.ts'
 import { CLI, othrys, until } from '../setup/othrys.ts'
 import { gone, heardWith, letGo, startWithRunnerAgents } from '../setup/runner-agents.ts'
+import { editSettings } from '../setup/settings-file.ts'
 
 test(
   'HTTP, local commands and a stand-in runner use Unix sockets and clean up on stop',
@@ -130,6 +134,50 @@ test(
       pid: child.pid,
       httpSocket: socket,
     })
+    onTestFinished(async () => {
+      const current = await readHomeServer()
+
+      if (current?.httpSocket === socket && current.pid !== child.pid) {
+        process.kill(
+          current.pid,
+          'SIGTERM',
+        )
+        await gone({ pid: current.pid })
+      }
+    })
+    editSettings({
+      change: ({ document }) => {
+        document.global.desktopUpdates = true
+      },
+    })
+    const service = serviceFile()
+    const definition = 'a scratch desktop-owned service'
+    mkdirSync(
+      dirname(service.path),
+      { recursive: true },
+    )
+    writeFileSync(
+      service.path,
+      definition,
+    )
+    const marker = join(
+      othrysHome(),
+      'desktop-service.json',
+    )
+    writeFileSync(
+      marker,
+      JSON.stringify({
+        [process.platform === 'linux' ? 'unit' : 'plist']: definition,
+        node: process.execPath,
+        cli: CLI,
+      }),
+    )
+    expect(await updateDesktopService({
+      node: process.execPath,
+      cli: CLI,
+    })).toBe('unchanged')
+    rmSync(marker)
+    rmSync(service.path)
     const command = await othrys({
       args: [
         'usage',
@@ -267,6 +315,17 @@ test(
     const descriptor = descriptors.find(entry => entry.pid === agent.parent)
     expect(descriptor).toBeDefined()
     expect(new URL(descriptor!.url).protocol).toBe('unix:')
+    await restartInstall({
+      root: join(
+        import.meta.dirname,
+        '../..',
+      ),
+    })
+    await exited
+    expect(child.exitCode).toBe(0)
+    const restarted = await readHomeServer()
+    expect(restarted?.pid).not.toBe(child.pid)
+    expect(restarted?.httpSocket).toBe(socket)
     letGo({ hold: 'socket-turn' })
     const finished = join(
       othrysHome(),
@@ -288,9 +347,11 @@ test(
     expect(finishedTurns()).toHaveLength(1)
     expect(heardWith({ text })).toHaveLength(1)
 
-    child.kill('SIGTERM')
-    await exited
-    expect(child.exitCode).toBe(0)
+    process.kill(
+      restarted!.pid,
+      'SIGTERM',
+    )
+    await gone({ pid: restarted!.pid })
     expect(existsSync(socket)).toBe(false)
     await gone({ pid: agent.parent })
   },
