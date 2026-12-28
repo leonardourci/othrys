@@ -1,12 +1,18 @@
-// Runs for: apps/server/drawings, apps/web/src/drawings
+// Runs for: apps/server/drawings, apps/server/chat, apps/web/src/drawings, apps/web/src/chat
 // Holds: a page shown again becomes the next version of a drawing and every version keeps its address, an address opens one version and never holds the token, one press on a task in Titan's message opens it with its drawing on a computer and a phone while the drawing is news, notes on a drawing go with one Send and wake its worker, and a drawing cannot reach Othrys.
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { beforeAll, expect, onTestFinished, test } from 'vitest'
+import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { drawingPageFiles } from '../setup/drawing-page.ts'
 import { localToken } from '#app/server-state.ts'
 import { loadTitan } from '#store/store.ts'
+import { nativeHome } from '#store/native-home.ts'
+import type { NativeFact } from '#store/native-state.ts'
+import { EventIndex } from '#store/event-index.ts'
+import type { TitanState } from '#store/model.ts'
+import { savedNotes } from '#chat/saved-notes.ts'
+import { TITAN_CARD } from '#titan/identity.ts'
 import { taskFiles } from '#store/file-home.ts'
 import { othrysHome } from '#store/storage.ts'
 import { sentComments } from '#chat/comment-message.ts'
@@ -14,6 +20,8 @@ import { taskStateLines } from '#titan/digest.ts'
 import { commentReply } from '#web-chat/chat.ts'
 import { useFakeClock } from '../setup/clock.ts'
 import { forgetQuota } from '../setup/quota.ts'
+import { appendRecords, appendToolCalls } from '../setup/transcripts.ts'
+import type { ThreadPage } from '#chat/transcripts-read.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 
 let othrys: Othrys
@@ -366,11 +374,11 @@ test(
     expect(sentComments({ text })?.comments).toEqual([
       expect.objectContaining({
         words: 'This one',
-        drawing: {
+        drawing: expect.objectContaining({
           title: AWKWARD_TITLE,
           version: 1,
           selector: AWKWARD_SELECTOR,
-        },
+        }),
       }),
     ])
     await othrys.restart()
@@ -437,5 +445,773 @@ test(
     expect(html).not.toContain('PRIVATE_FILE_MUST_NOT_BE_READ')
     expect(html).toMatch(/data:font\/ttf;name=[a-f0-9]+;base64,/)
     expect(html).toMatch(/data:audio\/wav;name=[a-f0-9]+;base64,/)
+  },
+)
+
+test(
+  'sent notes keep their IDs and source names and give agents a ready reference for each answer',
+  () => {
+    const notes = Array.from(
+      { length: 5 },
+      (
+        _,
+        index,
+      ) => ({
+        id: `ad8e18f6-4210-4f78-b472-ff62a401a00${index}`,
+        messageId: `source-${index}`,
+        reference: `session:source-${index}`,
+        at: index === 4 ? '2026-12-28T00:00:00Z' : undefined,
+        block: 0,
+        offset: 0,
+        quote: `Price ${index}`,
+        text: `Owner note ${index}`,
+        ...(index < 3 ? {
+          drawing: {
+            name: index === 0 ? 'first-prices' : 'second-prices',
+            title: 'Prices',
+            version: 2,
+            selector: `#price-${index}`,
+          },
+        } : {}),
+      }),
+    )
+    const text = commentReply({
+      draft: '',
+      comments: notes,
+    })
+
+    for (const note of notes) {
+      expect(text).toContain(`](othrys-note:${note.id})`)
+      const metadata = text.split('\n').filter(line => line.startsWith('Note reference: '))
+        .map(line => JSON.parse(line.slice('Note reference: '.length)))
+      expect(metadata).toContainEqual({
+        id: note.id,
+        ...(note.drawing ? { name: note.drawing.name } : {}),
+        block: note.block,
+        offset: note.offset,
+      })
+      expect(sentComments({ text })?.comments).toContainEqual(expect.objectContaining({
+        id: note.id,
+        quote: note.quote,
+        words: note.text,
+        ...(note.drawing ? { drawing: expect.objectContaining({ name: note.drawing.name }) } : {
+          source: {
+            messageId: note.at ?? note.messageId,
+            reference: note.reference,
+            at: note.at,
+            block: note.block,
+            offset: note.offset,
+          },
+        }),
+      }))
+    }
+
+    const first = notes[0]!
+    const legacy = text.replace(
+      JSON.stringify({
+        id: first.id,
+        name: first.drawing?.name,
+        block: first.block,
+        offset: first.offset,
+      }),
+      JSON.stringify({
+        id: first.id,
+        name: first.drawing?.name,
+        source: {
+          messageId: first.messageId,
+          reference: first.reference,
+          block: first.block,
+          offset: first.offset,
+        },
+      }),
+    )
+    const legacyComments = sentComments({ text: legacy })?.comments ?? []
+    const legacyNote = legacyComments.find(comment => comment.id === first.id)
+    expect(legacyNote?.source).toEqual({
+      messageId: first.messageId,
+      reference: first.reference,
+      block: first.block,
+      offset: first.offset,
+    })
+
+    expect(text.match(/Put each answer below its note link\./g)).toHaveLength(1)
+  },
+)
+
+test(
+  'a related version keeps valid note references through restart and still publishes when an ID is wrong',
+  async () => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'note-context' })
+    const { id } = await titan.task({ key: 'note-context' })
+    const {
+      page: file,
+      draw,
+    } = pageIn({ folder: 'note-context' })
+    const show = ({ after }: { after?: string } = {}) => titan.as({ session: worker }).run({
+      args: [
+        'drawing',
+        '--page',
+        file,
+        ...(after ? [
+          '--after-notes',
+          after,
+        ] : []),
+      ],
+    })
+    draw({ body: '<button id="monthly">$12</button>' })
+    await show()
+    const noteId = '6fe3e726-56cc-4617-a601-120bff9cefed'
+    const unknown = '356cd85b-e6ee-4e09-8912-6db9fabab568'
+    const wrongDrawing = '2110c65c-3bf0-4920-98ad-41c98e29af12'
+    const wrongChat = '460ac2b3-e8af-4008-ae92-6e62979a4306'
+    const words = 'Private owner note: show the monthly price beside its plan.'
+    const text = commentReply({
+      draft: '',
+      comments: [
+        {
+          id: noteId,
+          messageId: 'drawing:note-context:1',
+          block: 0,
+          offset: 0,
+          quote: '$12',
+          text: words,
+          drawing: {
+            name: 'note-context',
+            title: 'Limits of an account',
+            version: 1,
+            selector: '#monthly',
+          },
+        },
+      ],
+    })
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        id,
+        '--text',
+        text,
+      ],
+    })
+    const elsewhere = commentReply({
+      draft: '',
+      comments: [
+        {
+          id: wrongDrawing,
+          messageId: 'drawing:elsewhere:1',
+          block: 0,
+          offset: 0,
+          quote: '$12',
+          text: 'A different page with the same title.',
+          drawing: {
+            name: 'elsewhere',
+            title: 'Limits of an account',
+            version: 1,
+            selector: '#other-price',
+          },
+        },
+      ],
+    })
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        id,
+        '--text',
+        elsewhere,
+      ],
+    })
+    await titan.owner({
+      args: [
+        'send',
+        '--text',
+        text.replaceAll(
+          noteId,
+          wrongChat,
+        ),
+      ],
+    })
+    const busy = othrys.claude.plan({
+      titan: titan.id,
+      hold: true,
+    })
+    onTestFinished(() => busy.release())
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        id,
+        '--text',
+        'Keep preparing the price view',
+        '--harness',
+        'claude',
+      ],
+    })
+    await until({
+      what: 'the worker to hold its next turn',
+      check: () => worker.received.some(input => input.includes('Keep preparing the price view')),
+    })
+    const queued = await titan.owner({
+      args: [
+        'task',
+        'send',
+        id,
+        '--queue',
+        '--text',
+        'Discard this draft',
+        '--harness',
+        'claude',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'queued',
+        id,
+        queued.reply,
+        '--remove',
+      ],
+    })
+    busy.release()
+    draw({ body: '<h1>Monthly price beside the plan</h1>' })
+    const shown = await show({ after: `${noteId},${unknown},${wrongDrawing},${wrongChat}` })
+    expect(shown.version).toBe(2)
+    expect(shown.ignoredNotes).toEqual([
+      unknown,
+      wrongDrawing,
+      wrongChat,
+    ])
+    expect(shown.afterNotes).toEqual([noteId])
+    const html = await (await fetch(shown.address)).text()
+    expect(html).toContain(noteId)
+    expect(html).not.toContain(words)
+    await othrys.restart()
+    const page = await titan.page()
+    onTestFinished(() => page.close())
+    const context = await page.send({
+      name: 'drawings',
+      args: [
+        'context',
+        id,
+        'note-context',
+        '2',
+      ],
+    })
+    expect(context).toMatchObject({
+      notes: [
+        {
+          id: noteId,
+          quote: '$12',
+          words,
+          drawing: {
+            name: 'note-context',
+            version: 1,
+          },
+        },
+      ],
+    })
+  },
+)
+
+test(
+  'Titan notes resolve across message chunks and folded progress without borrowing another chat’s notes',
+  async () => {
+    const titan = await othrys.titan()
+    const note = '63db8c5d-c160-4beb-9215-bce1faee8195'
+    const quote = 'The price and renewal conditions for this plan. '.repeat(30).trim()
+    const skill = `[@price-layout](othrys-skill:${encodeURIComponent(JSON.stringify({ name: 'price-layout' }))})`
+    const words = `Keep these conditions visible. ${skill}`
+    const envelope = commentReply({
+      draft: '',
+      comments: [
+        {
+          id: note,
+          messageId: 'saved-chat-answer',
+          block: 0,
+          offset: 0,
+          quote,
+          text: words,
+        },
+      ],
+    })
+    const sourceWithoutNoteLink = envelope.replace(
+      /\[[^\n]+\]\(othrys-note:[^)]*\)\n/,
+      '',
+    )
+    const busy = othrys.claude.plan({
+      titan: titan.id,
+      hold: true,
+    })
+    onTestFinished(() => busy.release())
+    const session = await titan.chat({ text: 'Prepare the plan conditions' })
+    const queued = await titan.owner({
+      args: [
+        'send',
+        '--queue',
+        '--text',
+        sourceWithoutNoteLink.replace(
+          'Keep these conditions visible.',
+          'Superseded condition words.',
+        ),
+      ],
+    })
+    await titan.owner({
+      args: [
+        'titan',
+        'queue',
+        queued.message,
+        '--text',
+        sourceWithoutNoteLink,
+      ],
+    })
+    busy.release()
+    await until({
+      what: 'Titan to receive the revised queued note',
+      check: () => session.received.some(input => input.includes('Keep these conditions visible.')),
+    })
+    const reference = `[Fallback words](othrys-note:${note})`
+    await appendRecords({
+      session,
+      records: [
+        {
+          type: 'assistant',
+          content: `${'A'.repeat(980)}\n\n${reference}\nThe conditions now stay visible.`,
+        },
+      ],
+    })
+    await appendToolCalls({
+      session,
+      tools: 1,
+    })
+    await appendRecords({
+      session,
+      records: [
+        {
+          type: 'assistant',
+          content: 'The change is ready.',
+        },
+      ],
+    })
+    const page = await titan.page()
+    onTestFinished(() => page.close())
+    const read = await page.send({
+      name: 'thread',
+      args: ['$titan'],
+    }) as unknown as { thread: ThreadPage }
+    expect(read.thread.notes).toEqual({
+      [note]: expect.objectContaining({
+        id: note,
+        quote,
+        words,
+      }),
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Other conversation',
+        '--key',
+        'other-conversation',
+        '--brief',
+        'Another conversation',
+      ],
+    })
+    const { id } = await titan.task({ key: 'other-conversation' })
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        id,
+        '--to-owner',
+        '--text',
+        reference,
+      ],
+    })
+    const other = await page.send({
+      name: 'thread',
+      args: [id],
+    }) as unknown as { thread: ThreadPage }
+    expect(other.thread.notes).toEqual({})
+  },
+)
+
+test.for([
+  { change: 'edit' },
+  { change: 'remove and resend' },
+])(
+  '$change: a queued drawing note resolves its current owner words and does not resurrect a removed draft',
+  async ({ change }) => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'queued-notes' })
+    const { id } = await titan.task({ key: 'queued-notes' })
+    const {
+      page: file,
+      draw,
+    } = pageIn({ folder: 'queued-notes' })
+    draw({ body: '<button id="monthly">$12</button>' })
+    const note = '77a685a0-ae9f-4e58-9465-94c4c8ea02b8'
+    const show = () => titan.as({ session: worker }).run({
+      args: [
+        'drawing',
+        '--page',
+        file,
+        '--after-notes',
+        note,
+      ],
+    })
+    await titan.as({ session: worker }).run({
+      args: [
+        'drawing',
+        '--page',
+        file,
+      ],
+    })
+    const envelope = ({ words }: { words: string }) => commentReply({
+      draft: '',
+      comments: [
+        {
+          id: note,
+          messageId: 'drawing:queued-notes:1',
+          block: 0,
+          offset: 0,
+          quote: '$12',
+          text: words,
+          drawing: {
+            name: 'queued-notes',
+            title: 'Limits of an account',
+            version: 1,
+            selector: '#monthly',
+          },
+        },
+      ],
+    })
+    const busy = othrys.claude.plan({
+      titan: titan.id,
+      hold: true,
+    })
+    onTestFinished(() => busy.release())
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        id,
+        '--harness',
+        'claude',
+        '--text',
+        'Prepare the price view',
+      ],
+    })
+    await until({
+      what: 'worker to hold its turn',
+      check: () => worker.received.some(input => input.includes('Prepare the price view')),
+    })
+    const queue = ({ words }: { words: string }) => titan.owner({
+      args: [
+        'task',
+        'send',
+        id,
+        '--harness',
+        'claude',
+        '--queue',
+        '--text',
+        envelope({ words }),
+      ],
+    })
+    const original = await queue({ words: 'Superseded owner draft.' })
+    const revised = 'Put the monthly price beside its plan.'
+
+    if (change === 'edit') {
+      await titan.owner({
+        args: [
+          'task',
+          'queued',
+          id,
+          original.reply,
+          '--text',
+          envelope({ words: revised }),
+        ],
+      })
+    } else {
+      await titan.owner({
+        args: [
+          'task',
+          'queued',
+          id,
+          original.reply,
+          '--remove',
+        ],
+      })
+      const omitted = await show()
+      expect(omitted.ignoredNotes).toEqual([note])
+      expect(omitted.afterNotes).toEqual([])
+      await queue({ words: revised })
+    }
+
+    busy.release()
+    await until({
+      what: 'worker to receive revised note',
+      check: () => worker.received.some(input => input.includes(revised)),
+    })
+    const shown = await show()
+    await appendRecords({
+      session: worker,
+      records: [
+        {
+          type: 'assistant',
+          content: `[Fallback](othrys-note:${note})\nThe price is beside its plan now.`,
+        },
+      ],
+    })
+    await othrys.restart()
+    const page = await titan.page()
+    onTestFinished(() => page.close())
+    const context = await page.send({
+      name: 'drawings',
+      args: [
+        'context',
+        id,
+        'queued-notes',
+        String(shown.version),
+      ],
+    })
+    expect(context).toMatchObject({
+      notes: [
+        expect.objectContaining({
+          id: note,
+          quote: '$12',
+          words: revised,
+        }),
+      ],
+    })
+    const read = await page.send({
+      name: 'thread',
+      args: [id],
+    }) as unknown as { thread: ThreadPage }
+    expect(read.thread.notes?.[note]).toMatchObject({
+      quote: '$12',
+      words: revised,
+    })
+  },
+)
+
+test(
+  'a large note history reads only new events across refreshed states and resolves current source words',
+  async () => {
+    const titan = await othrys.titan()
+    const home = nativeHome()
+    const count = 12_000
+    const idAt = ({ index }: { index: number }) => `00000000-0000-4000-8000-${String(index).padStart(
+      12,
+      '0',
+    )}`
+    const facts = Array.from(
+      { length: count },
+      (
+        _,
+        index,
+      ): NativeFact => {
+        const id = `owner-note-${index}`
+        const text = commentReply({
+          draft: '',
+          comments: [
+            {
+              id: idAt({ index }),
+              messageId: `answer-${index}`,
+              block: 0,
+              offset: 0,
+              quote: `Plan ${index}`,
+              text: `Keep condition ${index} visible.`,
+            },
+          ],
+        })
+        home.position({
+          titan: titan.id,
+          scope: TITAN_CARD,
+          id,
+        })
+
+        return {
+          id,
+          at: new Date(Date.parse('2099-01-01T00:00:00Z') + index * 1000).toISOString(),
+          by: 'owner',
+          t: 'say',
+          event: {
+            v: 1,
+            titanId: titan.id,
+            actor: 'cli',
+            cardId: TITAN_CARD,
+            type: 'titan.message',
+            data: {
+              text,
+              action: 'send',
+              titan: titan.id,
+              received: '2099-01-01T00:00:00Z',
+            },
+          },
+        }
+      },
+    )
+    const messages = facts.map(fact => {
+      if (fact.event?.type !== 'titan.message') {
+        throw new Error('The note history needs owner messages')
+      }
+
+      return {
+        ...fact.event.data,
+        id: fact.id,
+        at: fact.at,
+        actor: fact.event.actor,
+      }
+    })
+    facts.at(-1)!.change = [
+      {
+        path: [
+          'fields',
+          'titanMessages',
+        ],
+        value: messages,
+      },
+    ]
+    await home.files.changeTitan({
+      titan: titan.id,
+      decide: () => facts,
+    })
+    home.reload({ titan: titan.id })
+    const state = loadTitan({ titanId: titan.id }).state
+    expect(state.titanMessages).toHaveLength(count)
+    const note = idAt({ index: count - 1 })
+    const read = ({
+      current = state,
+      ids = [note],
+    }: {
+      current?: TitanState
+      ids?: string[]
+    } = {}) => savedNotes({
+      titanId: titan.id,
+      card: TITAN_CARD,
+      state: current,
+      ids,
+    })
+    const measurementNow = performance.now.bind(performance)
+    const coldStart = measurementNow()
+    expect(read()).toHaveLength(1)
+    const coldMs = measurementNow() - coldStart
+    const selected = vi.spyOn(
+      EventIndex.prototype,
+      'select',
+    )
+    onTestFinished(() => selected.mockRestore())
+    const refreshMs: number[] = []
+
+    for (let refresh = 0; refresh < 20; refresh++) {
+      const started = measurementNow()
+      expect(read({ current: { ...state } })[0]?.words).toBe(`Keep condition ${count - 1} visible.`)
+      refreshMs.push(measurementNow() - started)
+    }
+
+    const rowsRead = () => selected.mock.results.flatMap(result => result.type === 'return' ? result.value : []).length
+    console.log(JSON.stringify({
+      measurement: 'saved-note-history',
+      messages: count,
+      coldMs,
+      refreshMedianMs: [...refreshMs].sort((
+        a,
+        b,
+      ) => a - b)[Math.floor(refreshMs.length / 2)],
+      refreshRows: rowsRead(),
+    }))
+    expect(rowsRead()).toBe(0)
+    selected.mockClear()
+    const edited = {
+      ...state,
+      titanMessages: state.titanMessages!.map(message => message.id === `owner-note-${count - 1}`
+        ? {
+          ...message,
+          text: message.text.replace(
+            `Keep condition ${count - 1} visible.`,
+            'Revised owner words.',
+          ),
+        }
+        : message),
+    }
+    expect(read({ current: edited })[0]?.words).toBe('Revised owner words.')
+    const removed = {
+      ...edited,
+      titanMessages: edited.titanMessages.map(message => message.id === `owner-note-${count - 1}`
+        ? {
+          ...message,
+          removed: true,
+        }
+        : message),
+    }
+    expect(read({ current: removed })).toEqual([])
+    expect(rowsRead()).toBe(0)
+    const next = {
+      ...facts[0]!,
+      id: 'next-owner-note',
+      at: '2099-01-02T00:00:00Z',
+      event: {
+        ...facts[0]!.event!,
+        data: {
+          text: commentReply({
+            draft: '',
+            comments: [
+              {
+                id: idAt({ index: count }),
+                messageId: 'new-answer',
+                block: 0,
+                offset: 0,
+                quote: 'New plan',
+                text: 'New owner note.',
+              },
+            ],
+          }),
+          action: 'send',
+          titan: titan.id,
+          received: '2099-01-02T00:00:00Z',
+        },
+      },
+    } as NativeFact
+
+    if (next.event?.type !== 'titan.message') {
+      throw new Error('The next note needs an owner message')
+    }
+
+    next.change = [
+      {
+        path: [
+          'fields',
+          'titanMessages',
+        ],
+        value: [
+          ...messages,
+          {
+            ...next.event.data,
+            id: next.id,
+            at: next.at,
+            actor: next.event.actor,
+          },
+        ],
+      },
+    ]
+    home.position({
+      titan: titan.id,
+      scope: TITAN_CARD,
+      id: next.id,
+    })
+    await home.files.changeTitan({
+      titan: titan.id,
+      decide: () => [next],
+    })
+    home.reload({ titan: titan.id })
+    selected.mockClear()
+    expect(read({
+      current: loadTitan({ titanId: titan.id }).state,
+      ids: [idAt({ index: count })],
+    })[0]?.words).toBe('New owner note.')
+    expect(rowsRead()).toBe(1)
   },
 )

@@ -1,3 +1,6 @@
+import { noteIds } from '#chat/note-reference.ts'
+import { savedNotes } from '#chat/saved-notes.ts'
+import { joinMessageParts } from '#chat/message-parts.ts'
 import { taskReplyRemovals } from '#chat/transcripts-task.ts'
 import { readLogTool } from '#chat/log-rows.ts'
 import { TitanError } from '#store/errors.ts'
@@ -409,6 +412,14 @@ export function createThreadSubscriptions({
     const current = state()
 
     const transcript = prepared.entries
+    const referenceEntries = [
+      ...prepared.entries,
+      ...prepared.conversation?.entries ?? [],
+      ...Object.values(prepared.conversation?.folds ?? {}).flatMap(fold => fold.notes),
+      ...Object.values(prepared.conversation?.trailing ?? {}).flat(),
+    ]
+    const referenced = joinMessageParts({ entries: referenceEntries })
+      .flatMap(entry => noteIds({ text: entry.text }))
     prepared = wireThread({
       page: prepared,
       ...traces({
@@ -416,6 +427,18 @@ export function createThreadSubscriptions({
         card: prepared.card,
       }),
     })
+    prepared = {
+      ...prepared,
+      notes: Object.fromEntries(savedNotes({
+        titanId,
+        card: prepared.card,
+        state: current,
+        ids: referenced,
+      }).map(note => [
+        note.id,
+        note,
+      ])),
+    }
 
     if (prepared.card === TITAN_CARD && !prepared.logged) {
       const conversation = prepared.conversation?.entries ?? []

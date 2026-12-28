@@ -445,6 +445,7 @@ export const TitanChat = memo(function TitanChat({
         error={thread.error}
         status={statusLine}
         messages={{
+          notes: page?.notes,
           catalog,
           labelColors: state.labelColors,
           folds: chat.folds,

@@ -1,13 +1,15 @@
-// Runs for: apps/server/drawings, apps/web/src/drawings, apps/web/src/tasks
+// Runs for: apps/server/drawings, apps/server/chat, apps/server/connection, apps/web/src/drawings, apps/web/src/chat, apps/web/src/tasks
 // Holds: a page shown again becomes the next version of a drawing and every version keeps its address, an address opens one version and never holds the token, one press on a task in Titan's message opens it with its drawing on a computer and a phone while the drawing is news, notes on a drawing go with one Send and wake its worker, and a drawing cannot reach Othrys.
 import { globSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { beforeAll, expect, test, vi } from 'vitest'
+import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import type { Page } from 'playwright-core'
 import { loadTitan } from '#store/store.ts'
 import { drawingPageFiles } from '../setup/drawing-page.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
+import { commentReply } from '#web-chat/chat.ts'
+import { appendRecords } from '../setup/transcripts.ts'
 import { openTitan } from '../setup/browser/page.ts'
 
 let othrys: Othrys
@@ -30,26 +32,40 @@ async function taskWithDrawing({ body }: { body: string }) {
   const titan = await othrys.titan()
   const { worker } = await titan.startTask({ key: 'limits' })
   const { id } = await titan.task({ key: 'limits' })
-  const file = join(
-    mkdtempSync(join(
-      tmpdir(),
-      'pages-',
-    )),
-    'limits.html',
-  )
+  const folder = mkdtempSync(join(
+    tmpdir(),
+    'pages-',
+  ))
 
-  const show = async ({ body }: { body: string }) => {
+  const show = async ({
+    body,
+    afterNotes,
+    page = 'limits.html',
+  }: {
+    body: string
+    afterNotes?: string
+    page?: string
+  }) => {
+    const file = join(
+      folder,
+      page,
+    )
     writeFileSync(
       file,
       `<!doctype html><title>Limits of an account</title>${body}`,
     )
-    await titan.owner({
+
+    return titan.owner({
       args: [
         'drawing',
         '--task',
-        'limits',
+        id,
         '--page',
         file,
+        ...(afterNotes ? [
+          '--after-notes',
+          afterNotes,
+        ] : []),
       ],
     })
   }
@@ -789,5 +805,302 @@ test(
       },
     ).click()
     await expect.poll(() => field.textContent()).toBe(`Limits of an account · version 1 · task ${id}: Blue\nLimits of an account · version 1 · task ${id}: Green`)
+  },
+)
+
+test(
+  'one worker answer links each part to the saved drawing note and reopens its original version',
+  async () => {
+    const {
+      titan,
+      id,
+      show: showLimits,
+      worker,
+    } = await taskWithDrawing({
+      body: '<h1>A different page with the same title</h1>',
+    })
+    await showLimits({ body: '<h1>A different page with the same title</h1><p>Second revision</p>' })
+    const show = ({
+      body,
+      afterNotes,
+    }: {
+      body: string
+      afterNotes?: string
+    }) => showLimits({
+      body,
+      afterNotes,
+      page: 'prices-next.html',
+    })
+
+    await show({ body: '<h1>First price version</h1>' })
+    await show({ body: '<h1>Second price version</h1><button>$12</button><button>Yearly total</button>' })
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        id,
+        '--to-owner',
+        '--text',
+        'Review these prices.',
+      ],
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+    })
+    await pressInChat({
+      page,
+      id,
+    })
+    const {
+      view,
+      inside,
+    } = openDrawing({ page })
+    const card = page.locator(`[data-floating-card="${id}"]`)
+    await inside.getByText(
+      '$12',
+      { exact: true },
+    ).waitFor()
+    await view.getByRole(
+      'radio',
+      { name: 'Comment' },
+    ).click()
+
+    for (const [
+      quote,
+      words,
+    ] of [
+        [
+          '$12',
+          'Show the monthly price beside the plan.',
+        ],
+        [
+          'Yearly total',
+          'Keep the yearly total below it.',
+        ],
+      ]) {
+      await inside.getByText(
+        quote!,
+        { exact: true },
+      ).click()
+      const field = card.locator('.comment-card').filter({ hasText: quote! })
+        .locator('.composer-text')
+      await field.fill(words!)
+      await field.press('ControlOrMeta+Enter')
+    }
+
+    await card.getByRole(
+      'button',
+      { name: 'Send to worker and Titan' },
+    ).click()
+    await until({
+      what: 'the worker to receive both owner notes',
+      check: () => worker.received.some(text => text.includes('Show the monthly price beside the plan.')
+        && text.includes('Keep the yearly total below it.')),
+    })
+    const request = worker.received.find(text => text.includes('Show the monthly price beside the plan.'))!
+    const refs = [...request.matchAll(/\[[^\n]+\]\(othrys-note:([^)]*)\)/g)]
+    expect(refs).toHaveLength(2)
+    await show({
+      body: '<h1>Version three</h1>',
+      afterNotes: refs.map(ref => ref[1]).join(','),
+    })
+    await inside.getByText(
+      'Version three',
+      { exact: true },
+    ).waitFor()
+    await view.getByRole(
+      'button',
+      { name: 'Notes followed by version 3' },
+    ).click()
+    const followed = view.getByRole(
+      'dialog',
+      { name: 'Notes followed by version 3' },
+    )
+    await followed.getByText(
+      'Show the monthly price beside the plan.',
+      { exact: true },
+    ).waitFor()
+    await followed.getByText(
+      'Keep the yearly total below it.',
+      { exact: true },
+    ).waitFor()
+    await followed.press('Escape')
+    const reply = `[Invented label](othrys-note:${refs[0]![1]})\nMonthly price now sits beside its plan.\n\n[Another invented label](othrys-note:${refs[1]![1]})\nThe yearly total stays below.\n\nAn inline [wrong words](othrys-note:${refs[0]![1]}) stays a link. Unknown [plain fallback](othrys-note:foreign-note) stays text.\n\nUnknown [![diagram](documents/example.png)](othrys-note:foreign-note) and [**plain words**](othrys-note:foreign-note). Known [documents/leak.png](othrys-note:${refs[0]![1]}).\n\n[Unknown standalone](othrys-note:foreign-note)\nStill an ordinary answer.\n\n\`[literal reference](othrys-note:${refs[0]![1]})\``
+    await appendRecords({
+      session: worker,
+      records: [
+        {
+          type: 'assistant',
+          content: reply,
+        },
+      ],
+    })
+    const answer = card.locator('.message-row').filter({ hasText: 'Monthly price now sits beside its plan.' })
+    await answer.getByText(
+      'The yearly total stays below.',
+      { exact: true },
+    ).waitFor()
+    expect(await answer.getByText(
+      'Invented label',
+      { exact: true },
+    ).count()).toBe(0)
+    expect(await answer.getByText(
+      'Another invented label',
+      { exact: true },
+    ).count()).toBe(0)
+    await answer.getByText(
+      'Show the monthly price beside the plan.',
+      { exact: true },
+    ).waitFor()
+    await answer.getByText(
+      'Keep the yearly total below it.',
+      { exact: true },
+    ).waitFor()
+    await expect.poll(() => answer.innerText()).toContain('Unknown plain fallback stays text.')
+    expect(await answer.getByRole(
+      'link',
+      { name: 'plain fallback' },
+    ).count()).toBe(0)
+    await answer.getByText(
+      'Unknown standalone',
+      { exact: true },
+    ).waitFor()
+    expect(await answer.getByRole(
+      'link',
+      { name: 'Unknown standalone' },
+    ).count()).toBe(0)
+    await expect.poll(() => answer.locator('code').allTextContents())
+      .toContain(`[literal reference](othrys-note:${refs[0]![1]})`)
+    expect(await answer.getByRole(
+      'link',
+      { name: 'diagram' },
+    ).count()).toBe(0)
+    expect(await answer.locator('[data-pictures]').count()).toBe(0)
+    expect(await answer.locator('strong').filter({ hasText: 'plain words' })
+      .count()).toBe(0)
+    await answer.locator('p').filter({ hasText: 'An inline' })
+      .getByRole(
+        'link',
+        { name: 'Show note on $12, version 2' },
+      )
+      .click()
+    await view.getByText('You are looking at version 2.').waitFor()
+    await inside.getByText(
+      '$12',
+      { exact: true },
+    ).waitFor()
+    await inside.getByRole(
+      'heading',
+      { name: 'Second price version' },
+    ).waitFor()
+    expect(await inside.getByRole(
+      'heading',
+      { name: 'A different page with the same title' },
+    ).count()).toBe(0)
+    await page.reload()
+    await answer.getByText(
+      'Show the monthly price beside the plan.',
+      { exact: true },
+    ).waitFor()
+  },
+)
+
+test(
+  'Escape dismisses a text-only chat note and keeps its drawing open',
+  async () => {
+    const {
+      titan,
+      id,
+      worker,
+    } = await taskWithDrawing({ body: '<h1>A drawing stays open</h1>' })
+    const note = '4a25314b-c3b1-4e7c-a7b1-6118384abac5'
+    const words = 'Keep the price beside the plan name.'
+    const envelope = commentReply({
+      draft: '',
+      comments: [
+        {
+          id: note,
+          messageId: 'saved-plan-message',
+          block: 0,
+          offset: 0,
+          quote: 'Plan name',
+          text: words,
+        },
+      ],
+    })
+    const held = othrys.claude.plan({
+      titan: titan.id,
+      text: words,
+      hold: true,
+    })
+    onTestFinished(() => held.release())
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        id,
+        '--harness',
+        'claude',
+        '--text',
+        envelope,
+      ],
+    })
+    await until({
+      what: 'the worker to receive the chat note',
+      check: () => worker.received.some(input => input.includes(words)),
+    })
+    await appendRecords({
+      session: worker,
+      records: [
+        {
+          type: 'assistant',
+          content: `[Copy label](othrys-note:${note})\nThe plan is ready.`,
+        },
+      ],
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+    })
+    await pressInChat({
+      page,
+      id,
+    })
+    await page.locator(`[data-floating-card="${id}"]`).getByRole(
+      'button',
+      {
+        name: 'Open drawing Limits of an account',
+      },
+    )
+      .click()
+    const {
+      view,
+      inside,
+    } = openDrawing({ page })
+    await inside.getByRole(
+      'heading',
+      { name: 'A drawing stays open' },
+    ).waitFor()
+    const trigger = page.locator(`[data-floating-card="${id}"]`).getByRole(
+      'link',
+      { name: 'Show note on Plan name' },
+    )
+    await trigger.click()
+    const noteView = page.getByRole(
+      'dialog',
+      { name: 'Show note on Plan name' },
+    )
+    await noteView.getByText(
+      words,
+      { exact: true },
+    ).waitFor()
+    await page.keyboard.press('Escape')
+    await noteView.waitFor({ state: 'detached' })
+    expect(await view.isVisible()).toBe(true)
+    await expect.poll(() => trigger.evaluate(element => element === document.activeElement))
+      .toBe(true)
   },
 )
