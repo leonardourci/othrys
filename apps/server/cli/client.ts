@@ -2,7 +2,7 @@ import { TitanError } from '#store/errors.ts'
 import { createReadStream, existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { MAX_BODY } from '#connection/server-protocol.ts'
-import { request as httpRequest } from 'node:http'
+import { localRequest } from '#connection/local-request.ts'
 import { setTimeout as delay } from 'node:timers/promises'
 import { othrysHome } from '#store/paths.ts'
 import { cliArguments } from './arguments.ts'
@@ -25,6 +25,7 @@ const record = () => {
     )) as {
       pid: number
       port: number
+      httpSocket?: string
     }
   } catch {
     return undefined
@@ -131,10 +132,12 @@ function currentFolderOrHome(): string {
 // Runs one command line in the server and answers with what it printed and its exit code.
 async function send({
   port,
+  httpSocket,
   argv,
   stdin,
 }: {
   port: number
+  httpSocket?: string
   argv: string[]
   stdin?: string
 }): Promise<RunAnswer> {
@@ -150,64 +153,30 @@ async function send({
     stdin,
   })
 
-  return new Promise((
-    resolve,
-    reject,
-  ) => {
-    const request = httpRequest(
-      {
-        host: '127.0.0.1',
-        port,
-        path: '/api/run',
-        method: 'POST',
-        // A connection of its own: the shared agent's idle timeout would cut a command that takes longer than five seconds.
-        agent: false,
-        headers: {
-          'content-type': 'application/json',
-          'content-length': Buffer.byteLength(body),
-          'authorization': `Bearer ${readFileSync(
-            join(
-              othrysHome(),
-              'token',
-            ),
-            'utf8',
-          ).trim()}`,
-        },
-      },
-      // eslint-disable-next-line othrys/object-params -- node:http owns the response callback signature.
-      response => {
-        let text = ''
-        response.setEncoding('utf8')
-        response.on(
-          'data',
-          (chunk: string) => {
-            text += chunk
-          },
-        )
-        response.on(
-          'end',
-          () => {
-            if (response.statusCode !== 200) {
-              reject(new Error(`the Othrys server answered ${response.statusCode}`))
-
-              return
-            }
-
-            try {
-              resolve(JSON.parse(text) as RunAnswer)
-            } catch (error) {
-              reject(error)
-            }
-          },
-        )
-      },
-    )
-    request.on(
-      'error',
-      reject,
-    )
-    request.end(body)
+  const response = await localRequest({
+    port,
+    socket: httpSocket,
+    path: '/api/run',
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'content-length': Buffer.byteLength(body),
+      authorization: `Bearer ${readFileSync(
+        join(
+          othrysHome(),
+          'token',
+        ),
+        'utf8',
+      ).trim()}`,
+    },
+    body,
   })
+
+  if (response.status !== 200) {
+    throw new Error(`the Othrys server answered ${response.status}`)
+  }
+
+  return JSON.parse(response.text) as RunAnswer
 }
 
 const failure = ({
@@ -274,6 +243,7 @@ export async function forward({ argv }: { argv: string[] }): Promise<void> {
       try {
         const answer = await send({
           port: server.port,
+          httpSocket: server.httpSocket,
           argv,
           stdin,
         })
