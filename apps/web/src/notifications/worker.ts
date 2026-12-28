@@ -112,10 +112,11 @@ async function pushNotice({ value }: { value: unknown }) {
         heldUntil,
         now: Date.now(),
       })
+      void timing
       await worker.registration.showNotification(
         title,
         {
-          body: timing ? `${timing}\n${body}` : body,
+          body,
           tag: id,
           silent: seen,
           data: {
@@ -153,11 +154,7 @@ async function readNotices({ ids }: { ids: string[] }) {
   })))
   const read = new Set(ids)
 
-  const shown = await worker.registration.getNotifications().catch(() => {
-    console.warn('Displayed Othrys notifications could not be cleared')
-
-    return []
-  })
+  const shown = await worker.registration.getNotifications()
 
   for (const notice of shown) {
     if (read.has(notice.tag)) {
@@ -169,99 +166,57 @@ async function readNotices({ ids }: { ids: string[] }) {
 async function askPage({
   client,
   url,
-  signal,
 }: {
   client: WindowClient
   url: string
-  signal: AbortSignal
 }): Promise<boolean> {
-  if (signal.aborted) {
-    return false
-  }
-
   return new Promise(resolve => {
     const channel = new MessageChannel()
-    let finished = false
-
-    const abort = () => finish({ accepted: false })
 
     const finish = ({ accepted }: { accepted: boolean }) => {
-      if (finished) {
-        return
-      }
-
-      finished = true
-      signal.removeEventListener(
-        'abort',
-        abort,
-      )
+      clearTimeout(timer)
       channel.port1.close()
-      channel.port2.close()
       resolve(accepted)
     }
 
-    signal.addEventListener(
-      'abort',
-      abort,
-      { once: true },
+    const timer = setTimeout(
+      () => finish({ accepted: false }),
+      NOTIFICATION_OPEN_TIMEOUT_MS,
     )
     channel.port1.onmessage = event => finish({ accepted: event.data?.accepted === true })
-    client.focus().then(() => {
-      if (finished) {
-        return
-      }
-
-      client.postMessage(
-        {
-          type: NOTIFICATION_OPEN_MESSAGE,
-          url,
-        },
-        [channel.port2],
-      )
-    })
-      .catch(() => {
-        console.warn('An existing Othrys window could not open the notification')
-        finish({ accepted: false })
-      })
+    client.postMessage(
+      {
+        type: NOTIFICATION_OPEN_MESSAGE,
+        url,
+      },
+      [channel.port2],
+    )
   })
 }
 
 async function openNotice({ url }: { url: string }) {
-  const deadline = new AbortController()
-  const timer = setTimeout(
-    () => deadline.abort(),
-    NOTIFICATION_OPEN_TIMEOUT_MS,
-  )
+  const windows = await worker.clients.matchAll({
+    type: 'window',
+    includeUncontrolled: true,
+  })
 
-  try {
-    const windows = await worker.clients.matchAll({
-      type: 'window',
-      includeUncontrolled: true,
-    }).catch(() => {
-      console.warn('Existing Othrys windows could not be listed')
+  for (const client of windows) {
+    if (client.frameType !== 'top-level') {
+      continue
+    }
 
-      return []
-    })
-
-    for (const client of windows) {
-      if (deadline.signal.aborted) {
-        break
-      }
-
-      if (client.frameType !== 'top-level') {
-        continue
-      }
+    try {
+      await client.focus()
 
       if (await askPage({
         client,
         url,
-        signal: deadline.signal,
       })) {
         return
       }
+    } catch {
+      console.warn('An existing Othrys window could not open the notification')
     }
-  } finally {
-    clearTimeout(timer)
   }
 
   await worker.clients.openWindow(url)
