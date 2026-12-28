@@ -106,12 +106,11 @@ export function embeddedResource({
   const fragment = address.includes('#') ? `#${address.split('#').slice(1)
     .join('#')}` : ''
 
-  // Distinct source URLs must retain distinct srcset density candidates.
-  const identity = createHash('sha256').update(new URL(
+  const distinctPerSourceUrl = createHash('sha256').update(new URL(
     address,
     pathToFileURL(from),
   ).href)
     .digest('hex')
 
-  return `data:${mediaType};name=${identity};base64,${readFileSync(path).toString('base64')}${fragment}`
+  return `data:${mediaType};name=${distinctPerSourceUrl};base64,${readFileSync(path).toString('base64')}${fragment}`
 }
