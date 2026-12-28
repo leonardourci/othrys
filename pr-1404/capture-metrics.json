@@ -1,0 +1,74 @@
+[
+  {
+    "phase": "before",
+    "width": 1440,
+    "theme": "light",
+    "touch": false,
+    "noteLinks": 0,
+    "overflow": false,
+    "savedTaskLabel": "Gold project"
+  },
+  {
+    "phase": "before",
+    "width": 1440,
+    "theme": "dark",
+    "touch": false,
+    "noteLinks": 0,
+    "overflow": false,
+    "savedTaskLabel": "Gold project"
+  },
+  {
+    "phase": "before",
+    "width": 390,
+    "theme": "light",
+    "touch": true,
+    "noteLinks": 0,
+    "overflow": false,
+    "savedTaskLabel": "Gold project"
+  },
+  {
+    "phase": "before",
+    "width": 390,
+    "theme": "dark",
+    "touch": true,
+    "noteLinks": 0,
+    "overflow": false,
+    "savedTaskLabel": "Gold project"
+  },
+  {
+    "phase": "after",
+    "width": 1440,
+    "theme": "light",
+    "touch": false,
+    "noteLinks": 2,
+    "overflow": false,
+    "savedTaskLabel": "Gold project"
+  },
+  {
+    "phase": "after",
+    "width": 1440,
+    "theme": "dark",
+    "touch": false,
+    "noteLinks": 2,
+    "overflow": false,
+    "savedTaskLabel": "Gold project"
+  },
+  {
+    "phase": "after",
+    "width": 390,
+    "theme": "light",
+    "touch": true,
+    "noteLinks": 2,
+    "overflow": false,
+    "savedTaskLabel": "Gold project"
+  },
+  {
+    "phase": "after",
+    "width": 390,
+    "theme": "dark",
+    "touch": true,
+    "noteLinks": 2,
+    "overflow": false,
+    "savedTaskLabel": "Gold project"
+  }
+]
