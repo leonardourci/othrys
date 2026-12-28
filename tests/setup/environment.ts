@@ -23,7 +23,7 @@ const GUARDED = [
   'brew',
 ]
 const CHILD_HEAP_MB = 1024
-const KEEP = /^(VITEST|__VITEST|CI$|TERM$|FORCE_COLOR$|NO_COLOR$|OTHRYS_KEEP_TEST_FILES$)/
+const KEEP = /^(VITEST|__VITEST|CI$|TERM$|FORCE_COLOR$|NO_COLOR$|OTHRYS_KEEP_TEST_FILES$|OTHRYS_SCHEDULE_PICTURES$)/
 
 // Short paths leave room for the Unix socket names Othrys makes inside its home.
 const root = realpathSync(mkdtempSync('/tmp/pt-'))
