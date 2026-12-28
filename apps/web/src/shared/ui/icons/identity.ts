@@ -31,6 +31,17 @@ export const polisIconId = ({ icon }: { icon: string }) => `polis-${icon}`
 
 const NAMED_ICONS: IdentityIcon[] = [
   {
+    id: 'hypnos-sign',
+    label: 'Hypnos',
+    file: 'hypnos.svg',
+    author: OTHRYS_AUTHOR,
+    license: OTHRYS_LICENSE,
+    source: `${OTHRYS_SOURCE}/hypnos.svg`,
+    kind: 'control',
+    box: OWN_BOX,
+  },
+
+  {
     id: 'cronus',
     label: 'Cronus',
     file: 'cronus.svg',
