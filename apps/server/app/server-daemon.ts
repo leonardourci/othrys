@@ -462,7 +462,10 @@ export async function startServer({
     })
   }
 
-  const runner = connectRunner({ version: options.runnerVersion })
+  const runner = connectRunner({
+    version: options.runnerVersion,
+    socketDirectory: httpSocket ? dirname(httpSocket) : undefined,
+  })
   let runnerChoice = options.agentsInRunner
 
   const usesRunnerOnceSettingsAreRead = () => {
