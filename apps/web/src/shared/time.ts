@@ -1,5 +1,9 @@
 import { HOUR_MS } from '#tasks/retention-rules.ts'
 
+const MINUTE_MS = 60_000
+const DAY_MS = 24 * HOUR_MS
+const SOONEST_HOUR_MS = 10 * MINUTE_MS
+
 export function elapsedTime({
   at,
   now,
@@ -253,7 +257,7 @@ export function calendarDay({
     at: new Date(now).toISOString(),
     timezone,
   }).date
-  const distance = Math.round((Date.parse(date) - Date.parse(current)) / 86_400_000)
+  const distance = Math.round((Date.parse(date) - Date.parse(current)) / DAY_MS)
 
   if (distance === 0) {
     return 'today'
@@ -320,9 +324,6 @@ export function localFields({
     time: `${part({ type: 'hour' })}:${part({ type: 'minute' })}`,
   }
 }
-
-const MINUTE_MS = 60_000
-const SOONEST_HOUR_MS = 10 * MINUTE_MS
 
 export function nextWholeHour({
   now,
