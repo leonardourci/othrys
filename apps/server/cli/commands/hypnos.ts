@@ -3,13 +3,54 @@ import { defineCommand, UsageError } from '#cli/define-command.ts'
 import { meta } from '#cli/cli-support.ts'
 import { loadTitan } from '#store/store.ts'
 import { ownerPolis } from '#memory/owner-polis.ts'
+import { workerIdentity } from '#workers/worker-identity.ts'
 import { hypnos } from '#hypnos/hypnos.service.ts'
 
 export const hypnosCommand = defineCommand({
   name: 'hypnos',
-  summary: 'Read night rules, wake time, current idle-sleep protection, notification hold and observation gaps; start or end Hypnos. Wake moments include a timezone.',
+  summary: 'Record decisions/results, read catch-up, night rules, wake time, current idle-sleep protection, notification hold and observation gaps; start or end Hypnos. Wake moments include a timezone.',
   example: 'othrys hypnos --start --wake-at 2030-12-28T07:30:00-03:00 --note "Finish the guide first"',
   flags: {
+    night: {
+      type: 'string',
+      description: 'The saved night ID for a report or catch-up; otherwise use the task workspace’s active or latest night.',
+    },
+    task: {
+      type: 'string',
+      description: 'Any existing task ID or local key. Defaults to this worker’s task, or Titan.',
+    },
+    decision: {
+      type: 'string',
+      description: 'What was decided. Missing details are saved with named gaps.',
+    },
+    why: {
+      type: 'string',
+      description: 'Why this decision was made.',
+    },
+    effect: {
+      type: 'string',
+      description: 'What the decision changes for the owner.',
+    },
+    alternatives: {
+      type: 'string',
+      description: 'Other options and each trade-off, when available.',
+    },
+    result: {
+      type: 'string',
+      description: 'What is done or its current state.',
+    },
+    state: {
+      type: 'string',
+      description: 'The reported result state; done only when complete.',
+    },
+    proof: {
+      type: 'string',
+      description: 'A link or other evidence for the result.',
+    },
+    'catch-up': {
+      type: 'boolean',
+      description: 'Read decisions, results, owner waits, running tasks and work without wrap-ups from saved history.',
+    },
     start: {
       type: 'boolean',
       description: 'Start immediately with the saved night rules, unless this workspace already has an active night.',
@@ -51,7 +92,10 @@ export const hypnosCommand = defineCommand({
       })
     }
 
+    const report = input.decision !== undefined || input.result !== undefined
     const actions = [
+      report,
+      input['catch-up'],
       input.start,
       input.end,
       input.rules !== undefined,
@@ -69,6 +113,36 @@ export const hypnosCommand = defineCommand({
       })
     }
 
+    if (input.decision !== undefined && input.result !== undefined) {
+      throw new UsageError({
+        message: 'Choose a decision or a result',
+        fix: 'save each report with its own stable event ID',
+      })
+    }
+
+    const reportDetails = [
+      input.why,
+      input.effect,
+      input.alternatives,
+      input.state,
+      input.proof,
+    ].some(value => value !== undefined)
+    const reportSelection = input.night !== undefined || input.task !== undefined
+
+    if ((reportDetails || reportSelection) && !report && !input['catch-up']) {
+      throw new UsageError({
+        message: 'Report fields need a report or catch-up action',
+        fix: 'use --decision, --result or --catch-up',
+      })
+    }
+
+    if (input['catch-up'] && (reportDetails || input['event-id'] || input.note !== undefined) || report && input.note !== undefined) {
+      throw new UsageError({
+        message: 'Choose one Hypnos action',
+        fix: 'save a report separately from instructions or a catch-up read',
+      })
+    }
+
     if (input['wake-at'] && !z.iso.datetime({ offset: true }).safeParse(input['wake-at']).success) {
       throw new UsageError({
         message: 'The wake moment needs an explicit timezone',
@@ -79,15 +153,45 @@ export const hypnosCommand = defineCommand({
   run: async ({
     input,
     titanId,
-  }) => hypnos().change({
-    titanId,
-    polis: ownerPolis({ state: loadTitan({ titanId }).state }),
-    meta: meta({ values: input }),
-    start: input.start,
-    end: input.end,
-    wakeAt: input['wake-at'],
-    rules: input.rules,
-    applyRules: input['apply-rules'],
-    note: input.note,
-  }),
+  }) => {
+    const action = meta({ values: input })
+    const task = input.task ?? workerIdentity({ actor: action.actor })?.task
+    const selection = {
+      titanId,
+      task,
+      nightId: input.night,
+    }
+
+    if (input['catch-up']) {
+      return hypnos().catchUp(selection)
+    }
+
+    if (input.decision !== undefined || input.result !== undefined) {
+      return hypnos().report({
+        ...selection,
+        meta: action,
+        content: {
+          kind: input.decision !== undefined ? 'decision' : 'result',
+          summary: input.decision ?? input.result ?? '',
+          why: input.why,
+          effect: input.effect,
+          alternatives: input.alternatives,
+          state: input.state,
+          proof: input.proof,
+        },
+      })
+    }
+
+    return hypnos().change({
+      titanId,
+      polis: ownerPolis({ state: loadTitan({ titanId }).state }),
+      meta: action,
+      start: input.start,
+      end: input.end,
+      wakeAt: input['wake-at'],
+      rules: input.rules,
+      applyRules: input['apply-rules'],
+      note: input.note,
+    })
+  },
 })
