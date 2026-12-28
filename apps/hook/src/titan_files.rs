@@ -1,7 +1,7 @@
 use crate::rules::Outcome;
 use crate::set;
 use serde::Deserialize;
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
@@ -32,20 +32,18 @@ struct Input {
 
 #[derive(Deserialize)]
 struct Settings {
-    poleis: HashMap<String, Polis>,
     #[serde(default)]
-    titans: HashMap<String, Titan>,
+    titans: BTreeMap<String, Titan>,
     #[serde(default)]
-    projects: HashMap<String, Project>,
+    projects: BTreeMap<String, Project>,
 }
 
-#[derive(Deserialize)]
-struct Polis {
-    folders: Vec<String>,
-}
-
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 struct Titan {
+    name: Option<String>,
+    #[serde(default)]
+    folders: Vec<String>,
+    /// The version before kept its memories by this name, and they stay on disk for a way back.
     polis: Option<String>,
 }
 
@@ -54,15 +52,13 @@ struct Project {
     repo: Option<String>,
     #[serde(default)]
     titans: Vec<String>,
-    #[serde(default)]
-    poleis: Vec<String>,
 }
 
 struct Agent {
-    polis: String,
     titan: String,
     actor: String,
-    is_titan: bool,
+    /// The folder of another Titan that the owner let this worker into.
+    open: Option<PathBuf>,
     user: PathBuf,
     home: PathBuf,
     logins: Vec<PathBuf>,
@@ -73,10 +69,9 @@ struct Agent {
 impl Agent {
     fn from_environment() -> Option<Self> {
         Some(Self {
-            polis: set("OTHRYS_POLIS")?,
             titan: set("OTHRYS_TITAN")?,
             actor: set("OTHRYS_ACTOR")?,
-            is_titan: set("OTHRYS_HOSTED")? == "titan",
+            open: set("OTHRYS_OPEN_FOLDER").map(PathBuf::from),
             user: set("HOME")?.into(),
             home: set("OTHRYS_HOME")?.into(),
             logins: ["CLAUDE_CONFIG_DIR", "CODEX_HOME"]
@@ -95,73 +90,78 @@ pub fn check(payload: &[u8]) -> Outcome {
 }
 
 fn refusal(payload: &[u8], agent: &Agent) -> Option<String> {
-    let Agent {
-        polis: own,
-        user,
-        home,
-        ..
-    } = agent;
+    let user = &agent.user;
     let call: Call = serde_json::from_slice(payload).ok()?;
     let settings: Settings =
-        serde_json::from_slice(&fs::read(home.join("settings.json")).ok()?).ok()?;
-    let own_folders = &settings.poleis.get(own)?.folders;
-    if titan_moved_to_another_polis(&settings, agent) {
-        return None;
-    }
-
-    let mut foreign = folders_of_poleis(&settings, user);
-    foreign.retain(|(name, _)| *name != own);
-    let shared = shared_projects(&settings, agent);
+        serde_json::from_slice(&fs::read(agent.home.join("settings.json")).ok()?).ok()?;
+    let nothing = Titan::default();
+    let own = settings.titans.get(&agent.titan).unwrap_or(&nothing);
+    let mut own_folders = real_folders(own, user);
+    own_folders.extend(agent.open.clone().into_iter().flat_map(with_real_path));
+    let foreign: Vec<(&String, PathBuf)> = settings
+        .titans
+        .iter()
+        .filter(|(id, _)| **id != agent.titan)
+        .flat_map(|(id, titan)| {
+            real_folders(titan, user)
+                .into_iter()
+                .map(move |at| (id, at))
+        })
+        .collect();
 
     let opened = opened(&call, user);
     let refused = opened.iter().find_map(|path| {
-        if shared.iter().any(|repo| path.starts_with(repo)) {
+        if holds(&own_folders, path) {
             return None;
         }
-        let (polis, _) = foreign
+        let owners: Vec<&String> = foreign
             .iter()
-            .find(|(_, folder)| path.starts_with(folder))?;
-        let once = once_file(agent, polis);
-        (!is_recent(&once) && !in_setup(path, agent)).then(|| (path, (*polis).clone()))
+            .filter(|(_, folder)| path.starts_with(folder))
+            .map(|(titan, _)| *titan)
+            .collect();
+        let first = *owners.first()?;
+        let let_in = owners
+            .iter()
+            .any(|titan| is_recent(&once_file(agent, titan)));
+        (!let_in && !in_setup(path, agent)).then_some((path, first))
     });
-    let Some((path, polis)) = refused else {
+    let Some((path, owner)) = refused else {
         return memory_warning_once(&opened, &settings, agent);
     };
 
-    let once = once_file(agent, &polis);
+    let once = once_file(agent, owner);
     fs::create_dir_all(once.parent()?).ok()?;
-    let same = same_file(&named_files(&opened, path), own_folders, user)
+    let same = same_file(&named_files(&opened, path), &own_folders)
         .map(|file| format!("use the same file at {}, or ", file.display()))
         .unwrap_or_default();
     Some(format!(
-        "{} belongs to the polis {polis} and you work in {own} ({}): {same}if the owner asked for it, run `touch '{}'` and repeat this call (it counts for a day), otherwise go on without it.",
+        "{} belongs to the Titan {} and you work for {} ({}): {same}if the owner asked for it, run `touch '{}'` and repeat this call (it counts for a day), otherwise go on without it.",
         path.display(),
-        own_folders.join(", "),
+        name_of(owner, &settings),
+        name_of(&agent.titan, &settings),
+        own.folders.join(", "),
         once.display().to_string().replace('\'', "'\\''")
     ))
 }
 
-fn folders_of_poleis<'a>(settings: &'a Settings, user: &Path) -> Vec<(&'a String, PathBuf)> {
+fn name_of<'a>(id: &'a String, settings: &'a Settings) -> &'a String {
     settings
-        .poleis
+        .titans
+        .get(id)
+        .and_then(|titan| titan.name.as_ref())
+        .unwrap_or(id)
+}
+
+fn real_folders(titan: &Titan, user: &Path) -> Vec<PathBuf> {
+    titan
+        .folders
         .iter()
-        .flat_map(|(name, polis)| polis.folders.iter().map(move |folder| (name, folder)))
-        .flat_map(|(name, folder)| {
-            with_real_path(absolute(folder, user, user))
-                .into_iter()
-                .map(move |folder| (name, folder))
-        })
+        .flat_map(|folder| with_real_path(absolute(folder, user, user)))
         .collect()
 }
 
-fn shared_projects(settings: &Settings, agent: &Agent) -> Vec<PathBuf> {
-    settings
-        .projects
-        .values()
-        .filter(|project| project.poleis.contains(&agent.polis))
-        .filter_map(|project| project.repo.as_ref())
-        .flat_map(|repo| with_real_path(absolute(repo, &agent.user, &agent.user)))
-        .collect()
+fn holds(folders: &[PathBuf], path: &Path) -> bool {
+    folders.iter().any(|folder| path.starts_with(folder))
 }
 
 fn with_real_path(path: PathBuf) -> Vec<PathBuf> {
@@ -182,78 +182,82 @@ fn memory_warning_once(opened: &[PathBuf], settings: &Settings, agent: &Agent) -
         let named = homes.iter().any(|home| opened.contains(&home.join(memory)));
         named && !is_recent(&once_file(agent, memory))
     });
-    let (polis, memory) = untold.first()?;
+    let (titan, memory) = untold.first()?;
     for (_, memory) in &untold {
         let told = once_file(agent, memory);
         fs::create_dir_all(told.parent()?).ok()?;
         fs::write(told, "").ok()?;
     }
-    let own = &agent.polis;
     Some(format!(
-        "{} is a memory of the polis {polis} and you work in {own}: use {}, or repeat this call if you mean this file.",
+        "{} is a memory of the Titan {} and you work for {}: use {}, or repeat this call if you mean this file.",
         agent.home.join(memory).display(),
-        agent.home.join(polis_memory(own)).display()
+        name_of(titan, settings),
+        name_of(&agent.titan, settings),
+        agent.home.join(titan_memory(&agent.titan)).display()
     ))
 }
 
-fn polis_memory(polis: &str) -> String {
-    format!("memory/poleis/{polis}.md")
+fn titan_memory(titan: &str) -> String {
+    format!("titans/{titan}/memory.md")
 }
 
 fn foreign_memories<'a>(settings: &'a Settings, agent: &Agent) -> Vec<(&'a String, String)> {
-    let own = &agent.polis;
-    let folders = folders_of_poleis(settings, &agent.user);
-    let of_poleis = settings
-        .poleis
-        .keys()
-        .map(|polis| (polis, polis_memory(polis)));
-    let archives = settings
-        .poleis
-        .keys()
-        .map(|polis| (polis, format!("memory/archive/{polis}.md")));
-    let of_titans = settings.titans.iter().filter_map(|(id, titan)| {
-        let polis = titan.polis.as_ref()?;
-        Some((polis, format!("titans/{id}/memory.md")))
+    let own = &agent.titan;
+    let polis_of = |titan: &'a Titan| titan.polis.as_deref().unwrap_or("shared");
+    let own_polis = settings.titans.get(own).map(polis_of);
+    let of_titans = settings.titans.keys().flat_map(|id| {
+        [
+            titan_memory(id),
+            format!("titans/{id}/hypnos.md"),
+            format!("memory/archive/titans/{id}.md"),
+        ]
+        .map(|memory| (id, memory))
     });
+    let before_titans = settings
+        .titans
+        .iter()
+        .filter(|(_, titan)| Some(polis_of(titan)) != own_polis)
+        .flat_map(|(id, titan)| {
+            let polis = polis_of(titan);
+            [
+                format!("memory/poleis/{polis}.md"),
+                format!("memory/archive/{polis}.md"),
+                "backups/before-titans.json".to_owned(),
+            ]
+            .map(|memory| (id, memory))
+        });
     let of_projects = settings.projects.iter().filter_map(|(name, project)| {
-        let poleis = poleis_of_project(project, settings, &folders, &agent.user);
-        let shared_with_us = poleis.contains(&own);
-        let polis = poleis.into_iter().next().filter(|_| !shared_with_us)?;
+        let titans = titans_of_project(project, settings, &agent.user);
+        let first = *titans.first().filter(|_| !titans.contains(&own))?;
         let folder = project_folder_name(name);
-        Some((polis, format!("projects/{folder}/memory.md")))
+        Some((first, format!("projects/{folder}/memory.md")))
     });
-    of_poleis
-        .chain(archives)
-        .chain(of_titans)
+    of_titans
+        .chain(before_titans)
         .chain(of_projects)
-        .filter(|(polis, _)| *polis != own)
+        .filter(|(titan, _)| *titan != own)
         .collect()
 }
 
-fn poleis_of_project<'a>(
+fn titans_of_project<'a>(
     project: &'a Project,
     settings: &'a Settings,
-    folders: &[(&'a String, PathBuf)],
     user: &Path,
 ) -> Vec<&'a String> {
-    let attached: Vec<&String> = project
-        .poleis
-        .iter()
-        .filter(|polis| settings.poleis.contains_key(*polis))
-        .collect();
-    if !attached.is_empty() {
-        return attached;
-    }
     let repo = project.repo.as_ref().map(|repo| absolute(repo, user, user));
-    let of_its_folder = folders
-        .iter()
-        .filter(|(_, folder)| repo.as_ref().is_some_and(|repo| repo.starts_with(folder)))
-        .map(|(polis, _)| *polis);
-    let of_its_titans = project
+    let of_its_folder = settings
         .titans
         .iter()
-        .filter_map(|id| settings.titans.get(id)?.polis.as_ref());
-    of_its_folder.chain(of_its_titans).collect()
+        .filter(|(_, titan)| {
+            repo.as_ref()
+                .is_some_and(|repo| holds(&real_folders(titan, user), repo))
+        })
+        .map(|(id, _)| id);
+    let of_its_row = project
+        .titans
+        .iter()
+        .filter(|id| settings.titans.contains_key(*id));
+    of_its_folder.chain(of_its_row).collect()
 }
 
 // KEEP: must give the same name as `projectFolderName` in `apps/server/projects/folder-name.ts`, which names the folder on disk.
@@ -279,14 +283,11 @@ fn named_files(opened: &[PathBuf], refused: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-fn same_file(files: &[PathBuf], own_folders: &[String], user: &Path) -> Option<PathBuf> {
+fn same_file(files: &[PathBuf], own_folders: &[PathBuf]) -> Option<PathBuf> {
     if files.is_empty() {
         return None;
     }
-    let mut level: Vec<PathBuf> = own_folders
-        .iter()
-        .map(|folder| absolute(folder, user, user))
-        .collect();
+    let mut level = own_folders.to_vec();
     let mut folders = level.clone();
     for _ in 0..SAME_FILE_LEVELS {
         level = level
@@ -312,12 +313,6 @@ fn small_content(file: &Path) -> Option<Vec<u8>> {
     (size <= SAME_FILE_MAX_BYTES).then(|| fs::read(file).ok())?
 }
 
-fn titan_moved_to_another_polis(settings: &Settings, agent: &Agent) -> bool {
-    let now = settings.titans.get(&agent.titan);
-    let now = now.and_then(|titan| titan.polis.as_ref());
-    agent.is_titan && now.is_some_and(|polis| *polis != agent.polis)
-}
-
 fn once_file(agent: &Agent, subject: &str) -> PathBuf {
     let name = [&agent.titan, &agent.actor, subject]
         .iter()
@@ -334,7 +329,7 @@ fn once_file(agent: &Agent, subject: &str) -> PathBuf {
         })
         .collect::<Vec<_>>()
         .join("-");
-    agent.home.join("runtime").join("polis").join(name)
+    agent.home.join("runtime").join("titan-files").join(name)
 }
 
 fn opened(call: &Call, user: &Path) -> Vec<PathBuf> {
@@ -540,7 +535,8 @@ mod tests {
 
     fn work_agent() -> Agent {
         let number = HOMES.fetch_add(1, Ordering::Relaxed);
-        let user = std::env::temp_dir().join(format!("polis-{}-{number}", std::process::id()));
+        let user =
+            std::env::temp_dir().join(format!("titan-files-{}-{number}", std::process::id()));
         for folder in [
             "projects/app",
             "projects/dev/skills/commit",
@@ -567,14 +563,13 @@ mod tests {
         let user = link;
         fs::write(
             user.join(".othrys/settings.json"),
-            r#"{"poleis":{"personal":{"folders":["~/projects"]},"work":{"folders":["~/granted"]}},"titans":{"t":{"polis":"work"}}}"#,
+            r#"{"titans":{"home":{"name":"Hestia","folders":["~/projects"]},"work":{"name":"Hades","folders":["~/granted"]}}}"#,
         )
         .unwrap();
         Agent {
-            polis: "work".into(),
-            titan: "t".into(),
+            titan: "work".into(),
             actor: "worker:task-1".into(),
-            is_titan: false,
+            open: None,
             home: user.join(".othrys"),
             logins: Vec::new(),
             app: None,
@@ -600,10 +595,10 @@ mod tests {
     }
 
     #[test]
-    fn refuses_a_file_of_another_polis_and_leaves_every_other_file_alone() {
+    fn refuses_a_file_of_another_titan_and_leaves_every_other_file_alone() {
         let agent = work_agent();
         let refused = file(&agent, "~/projects/app/a.txt").unwrap();
-        assert!(refused.contains("belongs to the polis personal and you work in work"));
+        assert!(refused.contains("belongs to the Titan Hestia and you work for Hades"));
         assert!(refused.contains("if the owner asked for it, run `touch "));
         assert!(file(&agent, "~/projects/app/new.txt").is_some());
         assert!(file(&agent, "~/projects/new/folder/a.txt").is_some());
@@ -725,14 +720,14 @@ mod tests {
     }
 
     #[test]
-    fn a_refusal_names_the_same_file_in_the_agents_own_polis() {
+    fn a_refusal_names_the_same_file_in_the_agents_own_folders() {
         let agent = work_agent();
         let theirs = agent.user.join("projects/app/run.sh");
         let ours = agent.user.join("granted/api/scripts/run.sh");
         let hint = format!("use the same file at {}", ours.display());
         fs::write(&theirs, "echo run").unwrap();
         let refused = file(&agent, "~/projects/app/run.sh").unwrap();
-        assert!(refused.contains("you work in work (~/granted): if the owner"));
+        assert!(refused.contains("you work for Hades (~/granted): if the owner"));
 
         fs::create_dir_all(ours.parent().unwrap()).unwrap();
         fs::write(&ours, "echo run").unwrap();
@@ -762,10 +757,10 @@ mod tests {
     }
 
     #[test]
-    fn the_owners_word_opens_the_other_polis_to_that_agent_for_a_day() {
+    fn the_owners_word_opens_the_other_titans_files_to_that_agent_for_a_day() {
         let mut agent = work_agent();
         assert!(file(&agent, "~/projects/app/a.txt").is_some());
-        let once = once_file(&agent, "personal");
+        let once = once_file(&agent, "home");
         fs::write(&once, "").unwrap();
         assert_eq!(file(&agent, "~/projects/app/a.txt"), None);
         let yesterday = std::time::SystemTime::now() - ONCE_LASTS - Duration::from_secs(1);
@@ -790,36 +785,45 @@ mod tests {
     }
 
     #[test]
-    fn a_memory_of_another_polis_stops_the_first_call_and_the_repeated_one_goes_on() {
+    fn a_memory_of_another_titan_stops_the_first_call_and_the_repeated_one_goes_on() {
         let mut agent = work_agent();
         fs::write(
             agent.home.join("settings.json"),
             r#"{
-                "poleis":{"personal":{"folders":["~/projects"]},"work":{"folders":["~/granted"]}},
-                "titans":{"t":{"polis":"work"},"p":{"polis":"personal"},"free":{}},
+                "titans":{
+                    "work":{"name":"Hades","folders":["~/granted"],"polis":"office"},
+                    "side":{"folders":["~/granted"],"polis":"office"},
+                    "home":{"name":"Hestia","folders":["~/projects"],"polis":"personal"},
+                    "free":{}
+                },
                 "projects":{
-                    "My App":{"repo":"~/projects/app","titans":["p"]},
-                    "api":{"repo":"~/granted/api","titans":["t"]},
-                    "both":{"repo":"~/projects/dev","titans":["t"]},
+                    "My App":{"repo":"~/projects/app","titans":["home"]},
+                    "api":{"repo":"~/granted/api","titans":["side"]},
+                    "both":{"repo":"~/projects/dev","titans":["work"]},
                     "nobody":{"titans":[]}
                 }
             }"#,
         )
         .unwrap();
         let theirs = [
+            "titans/home/memory.md",
+            "titans/home/hypnos.md",
+            "titans/side/memory.md",
+            "titans/free/memory.md",
+            "memory/archive/titans/home.md",
             "memory/poleis/personal.md",
             "memory/archive/personal.md",
-            "titans/p/memory.md",
+            "backups/before-titans.json",
             "projects/my-app/memory.md",
         ];
         let ours = [
             "memory/owner.md",
             "memory/workers.md",
-            "memory/poleis/work.md",
             "memory/archive.md",
-            "memory/archive/work.md",
-            "titans/t/memory.md",
-            "titans/free/memory.md",
+            "memory/archive/titans/work.md",
+            "memory/poleis/office.md",
+            "memory/archive/office.md",
+            "titans/work/memory.md",
             "projects/api/memory.md",
             "projects/both/memory.md",
             "projects/nobody/memory.md",
@@ -833,72 +837,67 @@ mod tests {
         for path in ours {
             assert_eq!(file(&agent, &format!("~/.othrys/{path}")), None, "{path}");
         }
-        let instead = agent.home.join("memory/poleis/work.md");
+        let instead = agent.home.join("titans/work/memory.md");
         let instead = format!("use {}, or repeat this call", instead.display());
         for path in theirs {
             let told = file(&agent, &format!("~/.othrys/{path}")).unwrap();
-            assert!(told.contains("is a memory of the polis personal"), "{told}");
+            assert!(told.contains("is a memory of the Titan "), "{told}");
             assert!(told.contains(&instead), "{told}");
             assert_eq!(file(&agent, &format!("~/.othrys/{path}")), None, "{path}");
         }
 
         agent.actor = "worker:task-2".into();
-        let both = "cat ~/.othrys/titans/p/memory.md ~/.othrys/projects/my-app/memory.md";
+        let both = "cat ~/.othrys/titans/home/memory.md ~/.othrys/projects/my-app/memory.md";
         assert!(command(&agent, both).is_some());
         assert_eq!(command(&agent, both), None);
         fs::remove_file(agent.home.join(theirs[0])).unwrap();
         let by_real_path = agent.home.canonicalize().unwrap().join(theirs[0]);
+        agent.actor = "worker:task-4".into();
         assert!(file(&agent, by_real_path.to_str().unwrap()).is_some());
         assert_eq!(file(&agent, by_real_path.to_str().unwrap()), None);
 
         agent.actor = "worker:task-3".into();
         fs::remove_dir_all(agent.home.join("runtime")).unwrap();
         fs::write(agent.home.join("runtime"), "no folder").unwrap();
-        assert_eq!(file(&agent, "~/.othrys/titans/p/memory.md"), None);
+        assert_eq!(file(&agent, "~/.othrys/titans/home/memory.md"), None);
     }
 
     #[test]
-    fn a_project_attached_to_both_poleis_is_open_to_both_and_the_folder_around_it_is_not() {
+    fn a_folder_two_titans_have_is_open_to_both_and_the_folder_around_it_is_not() {
         let agent = work_agent();
         fs::write(
             agent.home.join("settings.json"),
-            r#"{
-                "poleis":{"personal":{"folders":["~/projects"]},"work":{"folders":["~/granted"]}},
-                "titans":{"p":{"polis":"personal"}},
-                "projects":{
-                    "app":{"repo":"~/projects/app","titans":["p"],"poleis":["personal","work"]},
-                    "dev":{"repo":"~/projects/dev","titans":["p"],"poleis":["personal"]}
-                }
-            }"#,
+            r#"{"titans":{"home":{"folders":["~/projects"]},"work":{"folders":["~/granted","~/projects/app"]}}}"#,
         )
         .unwrap();
-        for path in ["~/projects/app/a.txt", "~/.othrys/projects/app/memory.md"] {
-            assert_eq!(file(&agent, path), None, "{path}");
-        }
+        assert_eq!(file(&agent, "~/projects/app/a.txt"), None);
         assert_eq!(command(&agent, "cat ~/projects/app/a.txt"), None);
-        for path in [
-            "~/projects/dev/other.md",
-            "~/.othrys/projects/dev/memory.md",
-        ] {
-            assert!(file(&agent, path).is_some(), "{path}");
-        }
+        assert!(file(&agent, "~/projects/dev/other.md").is_some());
         assert!(command(&agent, "cat ~/projects/app/a.txt ~/projects/dev/other.md").is_some());
     }
 
     #[test]
-    fn permission_for_one_polis_does_not_allow_another_in_the_same_command() {
+    fn a_worker_let_into_one_folder_of_another_titan_opens_that_folder_only() {
+        let mut agent = work_agent();
+        agent.open = Some(agent.user.join("projects/app"));
+        assert_eq!(file(&agent, "~/projects/app/a.txt"), None);
+        assert!(file(&agent, "~/projects/dev/other.md").is_some());
+    }
+
+    #[test]
+    fn permission_for_one_titan_does_not_allow_another_in_the_same_command() {
         let agent = work_agent();
         fs::create_dir_all(agent.user.join("third")).unwrap();
         fs::write(agent.user.join("third/file"), "third").unwrap();
         fs::write(
             agent.home.join("settings.json"),
-            r#"{"poleis":{"personal":{"folders":["~/projects"]},"work":{"folders":["~/granted"]},"third":{"folders":["~/third"]}}}"#,
+            r#"{"titans":{"home":{"folders":["~/projects"]},"work":{"folders":["~/granted"]},"third":{"folders":["~/third"]}}}"#,
         )
         .unwrap();
-        fs::create_dir_all(agent.home.join("runtime/polis")).unwrap();
-        fs::write(once_file(&agent, "personal"), "").unwrap();
+        fs::create_dir_all(agent.home.join("runtime/titan-files")).unwrap();
+        fs::write(once_file(&agent, "home"), "").unwrap();
         let refused = command(&agent, "cat ~/projects/app/a.txt ~/third/file").unwrap();
-        assert!(refused.contains("belongs to the polis third"));
+        assert!(refused.contains("belongs to the Titan third"));
     }
 
     #[test]
@@ -906,17 +905,9 @@ mod tests {
         let mut agent = work_agent();
         assert_eq!(refusal(b"not json", &agent), None);
         assert_eq!(refusal(br#"{"cwd":"/","tool_input":{}}"#, &agent), None);
-        agent.is_titan = true;
-        agent.polis = "personal".into();
-        assert_eq!(
-            file(&agent, "~/granted/api/a.txt"),
-            None,
-            "its Titan moved to work"
-        );
-        agent.is_titan = false;
-        agent.polis = "elsewhere".into();
+        agent.titan = "home".into();
         assert_eq!(file(&agent, "~/projects/app/a.txt"), None);
-        agent.polis = "work".into();
+        agent.titan = "work".into();
         fs::write(agent.home.join("settings.json"), "{").unwrap();
         assert_eq!(file(&agent, "~/projects/app/a.txt"), None);
     }

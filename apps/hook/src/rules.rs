@@ -1,4 +1,4 @@
-use crate::polis;
+use crate::titan_files;
 use serde::Serialize;
 
 #[derive(Serialize)]
@@ -66,7 +66,7 @@ pub const RULES: &[Rule] = &[
     Rule {
         hosted: true,
         session: true,
-        check: polis::check,
+        check: titan_files::check,
         ..report(CLAUDE, "PreToolUse")
     },
 ];
