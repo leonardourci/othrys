@@ -483,8 +483,8 @@ export function notificationTestStatus({
   const hostname = device ? new URL(device.subscription.endpoint).hostname : undefined
 
   return {
-    status: delivery.status,
-    provider: hostname ? pushProviderName({ hostname }) : undefined,
+    status: delivery.status === 'accepted' ? 'queued' : delivery.status,
+    provider: hostname ? `${pushProviderName({ hostname })} push` : undefined,
   }
 }
 
