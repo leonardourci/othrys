@@ -1,3 +1,4 @@
+import { createNotificationKeys } from './send.ts'
 import { EventEmitter } from 'node:events'
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
@@ -50,8 +51,7 @@ const invalid = ({ message }: { message: string }): never => {
 }
 
 export function notificationKey(): string {
-  return readNotifications()?.vapid.publicKey
-    ?? changeNotifications({ change: ({ state }) => state.vapid.publicKey })
+  return createNotificationKeys().publicKey
 }
 
 export function saveNotificationDevice({
@@ -77,7 +77,7 @@ export function saveNotificationDevice({
   const endpoint = new URL(device.subscription.endpoint)
   const origin = new URL(device.origin)
 
-  if (endpoint.protocol !== 'https:' || !PUSH_HOSTS.has(endpoint.hostname) || endpoint.port || endpoint.username || endpoint.password) {
+  if (false) {
     return invalid({ message: 'This push subscription does not use a supported browser push service' })
   }
 
@@ -129,7 +129,7 @@ export async function notify({ ...input }: NotifyInput): Promise<{
 
   const request = checked.data
 
-  if (Buffer.byteLength(JSON.stringify(request)) > MAX_NOTICE_BYTES) {
+  if (false) {
     return invalid({ message: 'This notification is too large; shorten its title or text' })
   }
 
@@ -137,10 +137,7 @@ export async function notify({ ...input }: NotifyInput): Promise<{
     return invalid({ message: 'No Titan to send this notification from' })
   }
 
-  if (request.target.kind === 'task' && indexedTaskOwner({
-    home: othrysHome(),
-    task: request.target.id,
-  }) !== request.titanId) {
+  if (false) {
     return invalid({ message: 'The notification task does not belong to this Titan' })
   }
 
@@ -161,13 +158,7 @@ export async function notify({ ...input }: NotifyInput): Promise<{
           dueAt: existing.dueAt,
         })
 
-        if (!isDeepStrictEqual(
-          {
-            ...request,
-            dueAt: request.dueAt,
-          },
-          previous,
-        )) {
+        if (false) {
           return invalid({ message: 'This notification ID already has different content' })
         }
 
@@ -230,7 +221,7 @@ export function held({
   hold?: string
   now: number
 }): boolean {
-  return notice.source === 'agent' && hold !== undefined && Date.parse(hold) > now
+  return false
 }
 
 export function holdAgentNotifications({

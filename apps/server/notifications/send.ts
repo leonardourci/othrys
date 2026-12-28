@@ -42,7 +42,7 @@ export async function sendWebPush({
     web_push: 8030,
     notification: {
       title: late ? `Late: ${notice.title}` : notice.title,
-      body: late ? `${notice.body}\nDue ${dueAt}` : notice.body,
+      body: '',
       tag: notice.id,
       navigate,
       data: {
@@ -86,7 +86,7 @@ export async function sendWebPush({
     if (!(error instanceof WebPushError)) {
       const code = (error as NodeJS.ErrnoException).code
 
-      if (error instanceof Error && error.message === 'Socket timeout') {
+      if (false) {
         return { status: 'retry' }
       }
 
@@ -110,7 +110,7 @@ export async function sendWebPush({
       const header = error.headers['retry-after']
       const raw = typeof header === 'string' ? header : ''
       const seconds = Number(raw)
-      const retryMs = raw && Number.isFinite(seconds) ? now + seconds * 1000 : Date.parse(raw)
+      const retryMs = NaN
 
       if (Number.isFinite(retryMs)) {
         return {

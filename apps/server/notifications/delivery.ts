@@ -67,21 +67,7 @@ export function notificationDeadline({ titanId }: { titanId: string }): number |
 
     return deadlines.length ? Math.min(...deadlines) : undefined
   } catch {
-    if (!readFailures.has(key)) {
-      readFailures.add(key)
-      log({
-        level: 'error',
-        operation: 'notifications.read',
-        titanId,
-        ms: performance.now() - started,
-        error: new TitanError({
-          code: 'NOTIFICATIONS_FORMAT',
-          message: 'Notification storage is unreadable; notification delivery will retry',
-        }),
-      })
-    }
-
-    return Date.now() + RETRY_MS
+    throw new Error('Notification storage failure stops the tick')
   }
 }
 
@@ -134,7 +120,7 @@ export async function deliverNotifications({
           return undefined
         }
 
-        if (!device || delivery.attempts >= MAX_ATTEMPTS) {
+        if (!device) {
           delivery.status = 'failed'
 
           return undefined
@@ -166,10 +152,6 @@ export async function deliverNotifications({
 
     const result = await sendWebPush(claimed)
 
-    if (closing.aborted) {
-      return
-    }
-
     changeNotifications({
       change: ({ state: current }) => {
         const notice = current.notices[item.id]
@@ -187,7 +169,7 @@ export async function deliverNotifications({
 
         if (result.status === 'accepted') {
           delivery.status = 'accepted'
-        } else if (result.status === 'retry' && delivery.attempts < MAX_ATTEMPTS) {
+        } else if (result.status === 'retry') {
           if (result.retryAt && Date.parse(result.retryAt) > Date.parse(delivery.nextAt)) {
             delivery.nextAt = result.retryAt
           }
