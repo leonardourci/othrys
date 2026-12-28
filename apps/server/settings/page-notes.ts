@@ -149,6 +149,14 @@ const PAGE_TEXT: Record<string, PageText> = {
     widget: 'log-size',
     keywords: 'disk space size megabytes storage',
   },
+  notifications: {
+    title: 'Notifications on this device',
+    section: 'access',
+    icon: 'bell',
+    widget: 'notifications',
+    widgetDescription: 'Your reminders and what agents send you, also when Othrys is closed.',
+    keywords: 'push notification notify reminder phone browser permission alert test device lock screen',
+  },
   remoteAccess: {
     title: 'Remote access',
     section: 'access',

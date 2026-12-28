@@ -288,6 +288,16 @@ jobs:
           retention-days: 3
           if-no-files-found: ignore
 
+      - &screenshots
+        name: Keep browser screenshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-screenshots-${{ env.PART }}
+          path: ${{ runner.temp }}/test-files/**/screenshots/*.png
+          retention-days: 3
+          if-no-files-found: ignore
+
       - &report
         name: Keep the test report
         if: ${{ !cancelled() }}
@@ -329,6 +339,7 @@ jobs:
       - *tests
       - *passed
       - *test-files
+      - *screenshots
       - *report
 
   result:

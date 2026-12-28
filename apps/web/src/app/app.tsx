@@ -1,3 +1,4 @@
+import { useNotifications } from '#web-notifications/use-notifications.ts'
 import { DocumentWindow } from '#web-memory/document-window.tsx'
 import { UsageWindow } from '#web-accounts/usage-window.tsx'
 import { openTaskFamily } from '#web-tasks/task-view.ts'
@@ -106,6 +107,10 @@ export function App() {
     ({ text }: { text: string }) => setRootError(text),
     [],
   )
+  useNotifications({
+    connection: titan,
+    notify: rootNotify,
+  })
   const settingsPage = useSettingsPage({
     titan,
     notify: rootNotify,

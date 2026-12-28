@@ -11,3 +11,18 @@ export function platform() {
 
   return 'browser'
 }
+
+export function notificationPlatformHelp(): string | undefined {
+  if (platform() !== 'browser') {
+    return 'Open your HTTPS Othrys address in a browser to enable notifications.'
+  }
+
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent)
+    || (navigator.userAgent.includes('Macintosh') && navigator.maxTouchPoints > 1)
+
+  if (ios && !matchMedia('(display-mode: standalone)').matches) {
+    return 'Add Othrys to your Home Screen, open it there, then enable notifications.'
+  }
+
+  return undefined
+}

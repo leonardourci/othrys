@@ -1,0 +1,495 @@
+import { z } from 'zod'
+import { NOTIFICATION_OPEN_MESSAGE, NOTIFICATION_READ_MESSAGE, NOTIFICATION_WORKER_PATH, notificationPagePath } from '#notifications/browser-contract.ts'
+import type { Command } from '#web-connection/connection.ts'
+import { notificationPlatformHelp } from '#web-shared/platform.ts'
+
+const ACTIVATION_TIMEOUT_MS = 10_000
+const DEVICE_LOCK = 'othrys-device-notifications'
+const DEVICE_CHANGED = 'othrys:notification-device'
+const uuid = z.uuid()
+interface DevicePreference {
+  id: string
+  enabled: boolean
+  intent: string
+  revision?: string
+}
+
+const preferenceKey = () => `othrys:notifications:${document.querySelector<HTMLMetaElement>('meta[name=othrys-installation]')?.content ?? ''}`
+
+function preference(): DevicePreference | undefined {
+  const text = localStorage.getItem(preferenceKey())
+
+  if (!text) {
+    return undefined
+  }
+
+  let value: unknown
+
+  try {
+    value = JSON.parse(text)
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      return undefined
+    }
+
+    throw error
+  }
+
+  if (!value || typeof value !== 'object' || !('enabled' in value) || typeof value.enabled !== 'boolean') {
+    return undefined
+  }
+
+  const saved = value as Partial<DevicePreference>
+  const normalized = {
+    id: uuid.safeParse(saved.id).success ? saved.id! : crypto.randomUUID(),
+    enabled: value.enabled,
+    intent: uuid.safeParse(saved.intent).success ? saved.intent! : crypto.randomUUID(),
+    revision: typeof saved.revision === 'string' ? saved.revision : undefined,
+  }
+
+  if (normalized.id !== saved.id || normalized.intent !== saved.intent) {
+    savePreference({ value: normalized })
+  }
+
+  return normalized
+}
+
+const currentIntent = ({ saved }: { saved: DevicePreference }) => {
+  const current = preference()
+
+  const sameDevice = current?.intent === saved.intent && current.id === saved.id
+
+  return sameDevice && current.enabled === saved.enabled
+}
+
+function publishDevice({ saved }: { saved: DevicePreference }) {
+  if (currentIntent({ saved })) {
+    savePreference({
+      value: {
+        ...saved,
+        revision: crypto.randomUUID(),
+      },
+    })
+    dispatchEvent(new Event(DEVICE_CHANGED))
+  }
+}
+
+export function onNotificationDeviceChange({ changed }: { changed(): void }) {
+  addEventListener(
+    DEVICE_CHANGED,
+    changed,
+  )
+
+  return () => removeEventListener(
+    DEVICE_CHANGED,
+    changed,
+  )
+}
+
+function desiredPreference({ enabled }: { enabled: boolean }): DevicePreference {
+  const saved = {
+    id: preference()?.id ?? crypto.randomUUID(),
+    enabled,
+    intent: crypto.randomUUID(),
+  }
+  savePreference({ value: saved })
+
+  return saved
+}
+
+function savePreference({ value }: { value: DevicePreference }) {
+  localStorage.setItem(
+    preferenceKey(),
+    JSON.stringify(value),
+  )
+}
+
+export function notificationHelp(): string | undefined {
+  const platform = notificationPlatformHelp()
+
+  if (platform) {
+    return platform
+  }
+
+  if (!isSecureContext || location.protocol !== 'https:') {
+    return 'Open your HTTPS Othrys address to enable notifications.'
+  }
+
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window) || !('locks' in navigator)) {
+    return 'This browser does not support device notifications.'
+  }
+
+  return undefined
+}
+
+export async function notificationStatus({ devices }: { devices: string[] }) {
+  const help = notificationHelp()
+
+  if (help) {
+    return {
+      checked: false,
+      help,
+    }
+  }
+
+  const saved = preference()
+  const registration = await navigator.serviceWorker.getRegistration(NOTIFICATION_WORKER_PATH)
+  const subscription = await registration?.pushManager.getSubscription()
+  const checked = Boolean(saved?.enabled && subscription && devices.includes(saved.id) && Notification.permission === 'granted')
+
+  return {
+    checked,
+    help: Notification.permission === 'denied' ? 'Notifications are blocked. Allow them in your browser or phone settings, then try again.' : undefined,
+  }
+}
+
+const keyBytes = ({ key }: { key: string }) => {
+  const text = atob(key.replace(
+    /-/g,
+    '+',
+  ).replace(
+    /_/g,
+    '/',
+  ))
+  const bytes = new Uint8Array(text.length)
+
+  for (let index = 0; index < text.length; index++) {
+    bytes[index] = text.charCodeAt(index)
+  }
+
+  return bytes
+}
+
+async function activeRegistration(): Promise<ServiceWorkerRegistration> {
+  const registration = await navigator.serviceWorker.register(
+    NOTIFICATION_WORKER_PATH,
+    {
+      scope: '/',
+      type: 'module',
+      updateViaCache: 'none',
+    },
+  )
+
+  if (registration.active?.state === 'activated') {
+    return registration
+  }
+
+  const worker = registration.installing ?? registration.waiting ?? registration.active
+
+  if (!worker) {
+    throw new Error('Notification setup did not finish. Try again.')
+  }
+
+  await new Promise<void>((
+    resolve,
+    reject,
+  ) => {
+    const finish = () => {
+      if (worker.state !== 'activated' && worker.state !== 'redundant') {
+        return
+      }
+
+      clearTimeout(timer)
+      worker.removeEventListener(
+        'statechange',
+        finish,
+      )
+
+      if (worker.state === 'activated') {
+        resolve()
+      } else {
+        reject(new Error('Notification setup did not finish. Try again.'))
+      }
+    }
+
+    const timer = setTimeout(
+      () => {
+        worker.removeEventListener(
+          'statechange',
+          finish,
+        )
+        reject(new Error('Notification setup did not finish. Try again.'))
+      },
+      ACTIVATION_TIMEOUT_MS,
+    )
+    worker.addEventListener(
+      'statechange',
+      finish,
+    )
+    finish()
+  })
+
+  return registration
+}
+
+async function enrollNotifications({
+  command,
+  saved,
+  permission,
+}: {
+  command: Command
+  saved: DevicePreference
+  permission: Promise<NotificationPermission>
+}) {
+  const granted = await permission
+
+  if (!currentIntent({ saved })) {
+    return
+  }
+
+  if (granted !== 'granted') {
+    savePreference({
+      value: {
+        ...saved,
+        enabled: false,
+      },
+    })
+    throw new Error('Notifications were not allowed. You can change this in your browser or phone settings.')
+  }
+
+  const answer = await command({
+    name: 'notifications',
+    args: ['key'],
+  })
+
+  if (!currentIntent({ saved })) {
+    return
+  }
+
+  if (typeof answer.key !== 'string') {
+    throw new Error('Othrys did not provide a notification key.')
+  }
+
+  const key = keyBytes({ key: answer.key })
+  await navigator.locks.request(
+    DEVICE_LOCK,
+    async () => {
+      if (!currentIntent({ saved })) {
+        return
+      }
+
+      const registration = await activeRegistration()
+
+      if (!currentIntent({ saved })) {
+        return
+      }
+
+      let subscription = await registration.pushManager.getSubscription()
+      const previous = subscription?.options.applicationServerKey
+      const matches = previous && new Uint8Array(previous).length === key.length
+      && new Uint8Array(previous).every((
+        value,
+        index,
+      ) => value === key[index])
+      const registered = Array.isArray(answer.devices) && answer.devices.includes(saved.id)
+
+      if (subscription && (!matches || !registered)) {
+        await subscription.unsubscribe()
+        subscription = null
+      }
+
+      if (!currentIntent({ saved })) {
+        return
+      }
+
+      if (!subscription) {
+        subscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: key,
+        })
+      }
+
+      if (!currentIntent({ saved })) {
+        await subscription.unsubscribe()
+
+        return
+      }
+
+      await command({
+        name: 'notifications',
+        args: [
+          'enroll',
+          JSON.stringify({
+            id: saved.id,
+            subscription: subscription.toJSON(),
+          }),
+        ],
+      })
+      publishDevice({ saved })
+    },
+  )
+}
+
+export async function enableNotifications({ command }: { command: Command }) {
+  const help = notificationHelp()
+
+  if (help) {
+    throw new Error(help)
+  }
+
+  const permission = Notification.permission === 'granted' ? Promise.resolve('granted' as const) : Notification.requestPermission()
+  const saved = desiredPreference({ enabled: true })
+  await enrollNotifications({
+    command,
+    saved,
+    permission,
+  })
+}
+
+async function removeEnrollment({
+  command,
+  saved,
+}: {
+  command: Command
+  saved: DevicePreference
+}) {
+  await navigator.locks.request(
+    DEVICE_LOCK,
+    async () => {
+      if (!currentIntent({ saved })) {
+        return
+      }
+
+      const registration = await navigator.serviceWorker.getRegistration(NOTIFICATION_WORKER_PATH)
+      const subscription = await registration?.pushManager.getSubscription()
+
+      if (!currentIntent({ saved })) {
+        return
+      }
+
+      await subscription?.unsubscribe()
+
+      if (!currentIntent({ saved })) {
+        return
+      }
+
+      await command({
+        name: 'notifications',
+        args: [
+          'remove',
+          saved.id,
+        ],
+      })
+      publishDevice({ saved })
+    },
+  )
+}
+
+export async function disableNotifications({ command }: { command: Command }) {
+  const saved = desiredPreference({ enabled: false })
+  await removeEnrollment({
+    command,
+    saved,
+  })
+}
+
+export async function sendTestNotification({
+  command,
+  id,
+}: {
+  command: Command
+  id: string
+}) {
+  const saved = preference()
+
+  if (!saved?.enabled) {
+    throw new Error('Enable notifications on this device first.')
+  }
+
+  return command({
+    name: 'notifications',
+    args: [
+      'test',
+      id,
+      saved.id,
+    ],
+  })
+}
+
+export async function clearReadNotifications({ ids }: { ids: string[] }) {
+  if (!('serviceWorker' in navigator)) {
+    return
+  }
+
+  const registration = await navigator.serviceWorker.getRegistration(NOTIFICATION_WORKER_PATH)
+  registration?.active?.postMessage({
+    type: NOTIFICATION_READ_MESSAGE,
+    ids,
+  })
+}
+
+export function onNotificationOpen({
+  open,
+}: {
+  open({ url }: { url: string }): void
+}) {
+  if (!('serviceWorker' in navigator)) {
+    return () => {}
+  }
+
+  const receive = (event: MessageEvent) => {
+    const message = event.data as {
+      type?: string
+      url?: string
+    }
+    const source = event.source as ServiceWorker | null
+    const port = event.ports[0]
+
+    if (message?.type !== NOTIFICATION_OPEN_MESSAGE || !port || !source?.scriptURL) {
+      return
+    }
+
+    const script = new URL(source.scriptURL)
+    const target = new URL(
+      message.url ?? '',
+      location.href,
+    )
+    const fromNotificationWorker = script.origin === location.origin
+      && script.pathname === NOTIFICATION_WORKER_PATH
+    const accepted = fromNotificationWorker && target.origin === location.origin
+      && notificationPagePath({ pathname: target.pathname })
+    port.postMessage({ accepted })
+
+    if (accepted) {
+      open({ url: target.href })
+    }
+  }
+
+  navigator.serviceWorker.addEventListener(
+    'message',
+    receive,
+  )
+
+  return () => navigator.serviceWorker.removeEventListener(
+    'message',
+    receive,
+  )
+}
+
+export async function restoreNotifications({ command }: { command: Command }) {
+  if (notificationHelp()) {
+    return
+  }
+
+  const previous = preference()
+
+  if (previous?.enabled === false) {
+    await removeEnrollment({
+      command,
+      saved: previous,
+    })
+
+    return
+  }
+
+  if (Notification.permission !== 'granted') {
+    return
+  }
+
+  const saved = previous ?? desiredPreference({ enabled: true })
+  await enrollNotifications({
+    command,
+    saved,
+    permission: Promise.resolve('granted'),
+  })
+}
