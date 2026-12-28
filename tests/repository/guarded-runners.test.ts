@@ -17,7 +17,6 @@ const BUILD = join(
   '../../dist',
 )
 const COMMAND_TIMEOUT_MS = 20_000
-const NATIVE_TRIAL_TIMEOUT_MS = 120_000
 const OPEN_TURNS = 9
 
 const sourceHome = () => {
@@ -190,7 +189,6 @@ const completedRows = ({ path }: { path: string }) => existsSync(path)
 
 test.runIf(process.platform === 'darwin')(
   'the real guard keeps nine stand-in turns across restart, repeats refusal probes and relocks on stop',
-  { timeout: NATIVE_TRIAL_TIMEOUT_MS },
   async () => {
     const home = sourceHome()
     const sourceSettings = readFileSync(
