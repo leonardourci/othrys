@@ -10,6 +10,7 @@ export interface CardStatus {
   kind: string
   text: string
   reason?: string
+  waitingParty?: 'owner' | 'Titan'
   until?: number
   at?: string
 }
@@ -132,7 +133,8 @@ function workerSaid({ card }: { card: Card }): CardStatus | undefined {
   const line = latest?.code === 'waiting' ? latest : card.workerLog?.status
 
   if (line?.code === 'waiting') {
-    const party = WAIT_PARTY.exec(line.text)?.[1]
+    const matchedParty = WAIT_PARTY.exec(line.text)?.[1]
+    const party = matchedParty === 'owner' || matchedParty === 'Titan' ? matchedParty : undefined
     const until = waitingUntil({ line })
     const awaited = until === undefined ? line.text : line.text.replace(
       WAIT_TIME,
@@ -143,6 +145,7 @@ function workerSaid({ card }: { card: Card }): CardStatus | undefined {
       kind: 'waiting',
       text: 'waiting',
       reason: party === 'owner' ? 'you' : party ?? awaited,
+      waitingParty: party,
       until,
     }
   }

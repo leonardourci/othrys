@@ -617,6 +617,7 @@ export const TitanChat = memo(function TitanChat({
         since={since}
         running={running}
         label={liveStatusLabel({ status })}
+        status={status}
         statusName="Titan status"
         reading={queue.reading}
         waiting={queue.waiting}

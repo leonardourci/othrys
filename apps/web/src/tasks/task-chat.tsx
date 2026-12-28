@@ -482,6 +482,7 @@ export function TaskChat({
       since={since}
       running={working}
       label={status}
+      status={liveStatus}
       statusName="Worker status"
       reading={NO_WAKE_QUEUE}
       waiting={NO_WAKE_QUEUE}
