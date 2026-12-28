@@ -368,7 +368,6 @@ const MessageRow = memo(function MessageRow({
                 Retry
               </InlineButton>
             )}
-            {removeMessage && <InlineButton className="shrink-0 whitespace-nowrap" aria-label="Remove message" onClick={() => actions.current.removeMessage?.({ entry })}>Remove</InlineButton>}
             {sentAt && (
               <Tooltip
                 asChild

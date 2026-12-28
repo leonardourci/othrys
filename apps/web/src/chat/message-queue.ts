@@ -74,7 +74,7 @@ export async function removeMessage({
   const removed = await remove()
 
   if (removed && !drafts.read().text.trim()) {
-    drafts.setDraft({ text })
+    drafts.setDraft({ text: drafts.read().text || text.slice(0, 0) })
   }
 
   return removed

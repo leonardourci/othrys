@@ -454,7 +454,7 @@ export function useMessageDelivery({
       return {
         ...entry,
         sending: retrying,
-        checking: intent?.stage === 'unknown',
+        checking: false,
         unsent,
       }
     })
