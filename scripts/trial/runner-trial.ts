@@ -48,7 +48,14 @@ export async function controlRunnerTrial({
   const state = JSON.parse(readFileSync(
     trialState({ copy }),
     'utf8',
-  )) as { token: string }
+  )) as {
+    token: string
+    error?: string
+  }
+
+  if (state.error) {
+    throw new Error(state.error)
+  }
 
   if (action === 'restart' && !build) {
     throw new Error('--restart requires --build <build folder>')
@@ -160,10 +167,37 @@ export async function serveRunnerTrial({
     dirname(copy),
     'trial-probes-',
   ))
-  const front = createServer()
+  const front = createServer(
+    { pauseOnConnect: true },
+    client => {
+      client.on(
+        'error',
+        () => client.destroy(),
+      )
+
+      if (cleaned || !child?.connected) {
+        client.destroy()
+
+        return
+      }
+
+      child.send(
+        { type: 'connection' },
+        client,
+        // eslint-disable-next-line othrys/object-params -- Node supplies a nullable error after handle transfer.
+        error => {
+          if (error) {
+            client.destroy()
+          }
+        },
+      )
+    },
+  )
   const probes = new Set<Server>()
   let failed: Error | undefined
   let child: ReturnType<typeof fork> | undefined
+  let cleaned = false
+  let retain = false
 
   try {
     front.listen({
@@ -234,6 +268,15 @@ export async function serveRunnerTrial({
       },
     )
     const sandbox = child
+    writeFileSync(
+      trialState({ copy }),
+      JSON.stringify({
+        ...state,
+        supervisorPid: sandbox.pid,
+        launcherPid: process.pid,
+      }),
+      { mode: 0o600 },
+    )
     const stop = () => sandbox.kill('SIGTERM')
     process.once(
       'SIGTERM',
@@ -250,7 +293,12 @@ export async function serveRunnerTrial({
         id?: string
       }) => {
         if (message.type === 'listener-ready') {
-          front.close()
+          return
+        }
+
+        if (message.type === 'cleaned') {
+          cleaned = true
+          sandbox.send({ type: 'cleanup-accepted' })
 
           return
         }
@@ -324,6 +372,25 @@ export async function serveRunnerTrial({
       'SIGTERM',
       stop,
     )
+
+    if (!cleaned) {
+      retain = true
+      const error = 'trial supervisor exited without confirming cleanup; listener and lease retained for diagnosis'
+      writeFileSync(
+        trialState({ copy }),
+        JSON.stringify({
+          ...state,
+          supervisorPid: sandbox.pid,
+          launcherPid: process.pid,
+          error,
+        }),
+        { mode: 0o600 },
+      )
+      console.error(error)
+
+      return 1
+    }
+
     process.off(
       'SIGINT',
       stop,
@@ -335,6 +402,10 @@ export async function serveRunnerTrial({
 
     return typeof code === 'number' ? code : 1
   } finally {
+    if (child !== undefined && !cleaned) {
+      retain = true
+    }
+
     if (child?.exitCode === null && child.signalCode === null) {
       child.kill('SIGTERM')
     }
@@ -343,16 +414,20 @@ export async function serveRunnerTrial({
       server.close()
     }
 
-    front.close()
     lock({ copy })
-    rmSync(
-      trialState({ copy }),
-      { force: true },
-    )
-    rmSync(
-      lease,
-      { force: true },
-    )
+
+    if (!retain) {
+      front.close()
+      rmSync(
+        trialState({ copy }),
+        { force: true },
+      )
+      rmSync(
+        lease,
+        { force: true },
+      )
+    }
+
     rmSync(
       outside,
       {

@@ -1,8 +1,8 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import { promisify } from 'node:util'
-import { once } from 'node:events'
+import { on, once } from 'node:events'
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { connect, createServer, type Server, type Socket } from 'node:net'
+import { connect, createServer, type Server, Socket } from 'node:net'
 import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { localRequest } from '#connection/local-request.ts'
@@ -14,6 +14,7 @@ import { trialProcesses } from './runner-processes.ts'
 
 const POLL_MS = 25
 const REQUEST_TIMEOUT_MS = 1000
+const APP_STOP_GRACE_MS = 5000
 const copy = process.env.OTHRYS_HOME!
 const state = JSON.parse(readFileSync(
   trialState({ copy }),
@@ -82,10 +83,33 @@ async function stopApp({ restart }: { restart: boolean }): Promise<void> {
   const ended = once(
     app,
     'exit',
-    { signal: AbortSignal.timeout(TRIAL_TIMEOUT_MS) },
+    { signal: AbortSignal.timeout(restart ? TRIAL_TIMEOUT_MS : APP_STOP_GRACE_MS) },
   )
   app.kill(restart ? 'SIGUSR2' : 'SIGTERM')
-  await ended
+
+  try {
+    await ended
+  } catch (error) {
+    if (restart || (error as NodeJS.ErrnoException).code !== 'ABORT_ERR') {
+      throw error
+    }
+
+    if (app.exitCode !== null || app.signalCode !== null) {
+      return
+    }
+
+    const killed = once(
+      app,
+      'exit',
+      { signal: AbortSignal.timeout(TRIAL_TIMEOUT_MS) },
+    )
+    app.kill('SIGKILL')
+    await killed
+    throw new Error(
+      'trial app did not stop gracefully; killed its verified process',
+      { cause: error },
+    )
+  }
 }
 
 async function startApp({
@@ -209,41 +233,118 @@ async function startApp({
   throw new Error(`trial server did not become ready: ${last}`)
 }
 
+let shutdownWork: Promise<void> | undefined
+
 async function shutdown(): Promise<void> {
-  if (stopping) {
-    return
+  if (shutdownWork) {
+    return await shutdownWork
   }
 
   stopping = true
 
-  try {
-    await stopApp({ restart: false })
-    await descendants.stop()
-  } finally {
-    if (JSON.parse(readFileSync(
-      formatOf({ folder: copy }),
-      'utf8',
-    )).version !== Number.MAX_SAFE_INTEGER) {
-      copyFileSync(
+  const cleanup = async () => {
+    let appFailure: unknown
+
+    try {
+      try {
+        await stopApp({ restart: false })
+      } catch (error) {
+        appFailure = error
+      }
+
+      await descendants.stop()
+    } finally {
+      if (JSON.parse(readFileSync(
         formatOf({ folder: copy }),
-        keptFormat({ copy }),
-      )
+        'utf8',
+      )).version !== Number.MAX_SAFE_INTEGER) {
+        copyFileSync(
+          formatOf({ folder: copy }),
+          keptFormat({ copy }),
+        )
+      }
+
+      lock({ copy })
     }
 
-    lock({ copy })
-
-    if (control.listening) {
-      control.close()
+    if (app?.exitCode === null && app.signalCode === null) {
+      throw appFailure ?? new Error('trial app is still running')
     }
 
-    if (front?.listening) {
-      front.close()
+    try {
+      if (process.connected) {
+        const accepted = on(
+          process,
+          'message',
+          { signal: AbortSignal.timeout(TRIAL_TIMEOUT_MS) },
+        )
+        process.send!({ type: 'cleaned' })
+
+        for await (const [message] of accepted) {
+          if (message.type === 'cleanup-accepted') {
+            break
+          }
+        }
+      }
+    } finally {
+      if (control.listening) {
+        control.close()
+      }
+
+      if (front?.listening) {
+        front.close()
+      }
+
+      if (process.connected) {
+        process.disconnect?.()
+      }
     }
 
-    if (process.connected) {
-      process.disconnect?.()
+    if (appFailure) {
+      process.exitCode = 1; throw appFailure
     }
   }
+
+  shutdownWork = cleanup()
+
+  try {
+    await shutdownWork
+  } finally {
+    shutdownWork = undefined
+  }
+}
+
+function bridge({ client }: { client: Socket }): void {
+  if (stopping) {
+    client.destroy()
+
+    return
+  }
+
+  const backend = connect(httpSocket)
+  bridges.add(client)
+  bridges.add(backend)
+  client.on(
+    'close',
+    () => {
+      bridges.delete(client); backend.destroy()
+    },
+  )
+  backend.on(
+    'close',
+    () => {
+      bridges.delete(backend); client.destroy()
+    },
+  )
+  client.on(
+    'error',
+    () => backend.destroy(),
+  )
+  backend.on(
+    'error',
+    () => client.destroy(),
+  )
+  client.pipe(backend).pipe(client)
 }
 
 const stopForSignal = () => {
@@ -252,11 +353,11 @@ const stopForSignal = () => {
   })
 }
 
-process.once(
+process.on(
   'SIGTERM',
   stopForSignal,
 )
-process.once(
+process.on(
   'SIGINT',
   stopForSignal,
 )
@@ -292,31 +393,17 @@ async function run(): Promise<void> {
   })
   front.on(
     'connection',
-    client => {
-      const backend = connect(httpSocket)
-      bridges.add(client)
-      bridges.add(backend)
-      client.on(
-        'close',
-        () => {
-          bridges.delete(client); backend.destroy()
-        },
-      )
-      backend.on(
-        'close',
-        () => {
-          bridges.delete(backend); client.destroy()
-        },
-      )
-      client.on(
-        'error',
-        () => backend.destroy(),
-      )
-      backend.on(
-        'error',
-        () => client.destroy(),
-      )
-      client.pipe(backend).pipe(client)
+    client => bridge({ client }),
+  )
+  process.on(
+    'message',
+    (
+      message: { type: string },
+      handle,
+    ) => {
+      if (message.type === 'connection' && handle instanceof Socket) {
+        bridge({ client: handle })
+      }
     },
   )
   process.send!({ type: 'listener-ready' })
@@ -380,7 +467,7 @@ async function run(): Promise<void> {
                 throw new Error('invalid trial control token')
               }
 
-              if (stopping) {
+              if (stopping && command.action !== 'stop') {
                 throw new Error('trial is stopping')
               }
 
@@ -397,6 +484,7 @@ async function run(): Promise<void> {
                     titan,
                   })
                 } catch (error) {
+                  process.exitCode = 1
                   await shutdown(); throw error
                 }
               } else {
