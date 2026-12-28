@@ -142,7 +142,6 @@ export function buildBaselineServer({
   return built
 }
 
-// The older server holds the home while `work` runs, then stops.
 export async function withBaselineServer({
   cli,
   work,

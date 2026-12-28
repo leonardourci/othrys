@@ -6,16 +6,14 @@ import { buildBaselineServer, withBaselineServer } from '../setup/baseline-serve
 import { openPage } from '../setup/page-socket.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 
-// The last release of the page and server before agents stopped reading comment ids.
-const BEFORE = '4c58a0b9b'
+const LAST_COMMIT_THAT_SENT_COMMENT_IDS = '4c58a0b9b'
 let othrys: Othrys
 
 beforeAll(async () => {
   othrys = await startOthrys()
 })
 
-// A comment as that version's page sent it.
-const older = ({
+const olderPageComment = ({
   words,
   id,
 }: {
@@ -56,7 +54,7 @@ const newer = ({
 test(
   'comments keep their places when Othrys goes back one version and forward again',
   async () => {
-    const cli = await buildBaselineServer({ commit: BEFORE })
+    const cli = await buildBaselineServer({ commit: LAST_COMMIT_THAT_SENT_COMMENT_IDS })
     const titan = await othrys.titan()
     const { worker } = await titan.startTask({ key: 'places' })
     const { id } = await titan.task({ key: 'places' })
@@ -69,17 +67,16 @@ test(
         words: 'Written now to the task.',
         id: 'new-task',
       }),
-      olderTitan: older({
+      olderTitan: olderPageComment({
         words: 'Written before to Titan.',
         id: 'old-titan',
       }),
-      olderTask: older({
+      olderTask: olderPageComment({
         words: 'Written before to the task.',
         id: 'old-task',
       }),
     }
 
-    // The page's own commands: a message to Titan and a reply on the task.
     const send = async ({
       port,
       titanText,
