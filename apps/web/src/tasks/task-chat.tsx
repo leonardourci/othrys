@@ -268,7 +268,6 @@ export function TaskChat({
   const receiver = !answeringTitan ? 'worker' : notesOnDrawing ? 'worker and Titan' : 'Titan'
   const firstWords = neverStarted({ card }) ? 'What should the agent do first?' : `Message ${receiver}…`
   const unavailable = card.agent ? live?.unavailable : undefined
-  const emptyText = neverStarted({ card }) ? firstWords : 'Messages with your worker appear here.'
 
   return (
     <section className={`task-chat flex min-h-0 min-w-0 flex-1 flex-col border-line ${CHAT_FRAME}`} aria-label={`Worker chat for ${card.title}`}>
@@ -284,7 +283,6 @@ export function TaskChat({
         error={thread.error}
         status={statusLine}
         notice={unavailable && <Tooltip content={unavailable}><span aria-label="Conversation unavailable"><Icon name="warning" /></span></Tooltip>}
-        empty={unavailable ? undefined : { text: emptyText }}
         messages={{
           catalog,
           labelColors: state.labelColors,
