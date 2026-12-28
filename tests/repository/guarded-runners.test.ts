@@ -248,16 +248,20 @@ test.runIf(process.platform === 'darwin')(
         copy,
         'logs',
       )
-      const logs = existsSync(logFolder) ? readdirSync(logFolder).filter(name => name.endsWith('.jsonl'))
-        .map(name => readFileSync(
+      const logNames = existsSync(logFolder)
+        ? readdirSync(logFolder).filter(name => name.endsWith('.jsonl'))
+        : []
+      const logs = logNames.map((name) => {
+        const lines = readFileSync(
           join(
             logFolder,
             name,
           ),
           'utf8',
         ).split('\n')
-          .slice(-DIAGNOSTIC_LINES)
-          .join('\n')) : []
+
+        return lines.slice(-DIAGNOSTIC_LINES).join('\n')
+      })
       console.error(JSON.stringify({
         stdout,
         stderr,
