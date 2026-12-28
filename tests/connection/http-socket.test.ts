@@ -248,7 +248,10 @@ test(
     )
     const descriptors = readdirSync(
       runners,
-      { recursive: true },
+      {
+        recursive: true,
+        encoding: 'utf8',
+      },
     )
       .filter(file => file.endsWith('running.json'))
       .map(file => JSON.parse(readFileSync(
