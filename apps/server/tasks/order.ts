@@ -105,10 +105,15 @@ export function shownTasks({
   }
 
   const known = knownCards({ state })
-  const childrenOf = Object.groupBy(
-    Object.values(known),
-    child => child.parentId ?? '',
-  )
+  const childrenOf: Record<string, Card[]> = {}
+
+  for (const child of Object.values(known)) {
+    if (child.parentId) {
+      childrenOf[child.parentId] ??= []
+      childrenOf[child.parentId]!.push(child)
+    }
+  }
+
   const places = new Map(ranked.map(card => [
     card.id,
     statePlace({
