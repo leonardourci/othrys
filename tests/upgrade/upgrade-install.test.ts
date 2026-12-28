@@ -8,6 +8,7 @@ import { afterAll, beforeAll, expect, test } from 'vitest'
 import { parse } from 'yaml'
 import { RELEASE_TAG } from '#cli/version.ts'
 import { git } from '../setup/upgrade.ts'
+import { fakeGithubTools } from '../setup/github.ts'
 import { until } from '../setup/until.ts'
 
 const INSTALL_MS = 10 * 60_000
@@ -443,9 +444,11 @@ const latestRelease = () => {
 const packRelease = ({
   version,
   commit,
+  stable = true,
 }: {
   version: string
   commit: string
+  stable?: boolean
 }): string => {
   const folder = join(
     root,
@@ -491,7 +494,7 @@ const packRelease = ({
         source,
         'scripts/build/package-artifact.ts',
       ),
-      '--stable',
+      ...stable ? ['--stable'] : [],
     ],
     {
       cwd: folder,
@@ -765,7 +768,29 @@ test(
       user,
       'othrys-home',
     )
+    const canaryCalls = join(
+      user,
+      'canary-calls.jsonl',
+    )
+    const canaryConfig = join(
+      user,
+      'canary.json',
+    )
+    writeFileSync(
+      canaryConfig,
+      JSON.stringify({
+        calls: canaryCalls,
+        commit: canary,
+        assets: packRelease({
+          version: '98.2.0',
+          commit: canary,
+          stable: false,
+        }),
+      }),
+    )
     const computer = {
+      ...fakeGithubTools({ answers: 'upgrade-gh-answers.mjs' }),
+      OTHRYS_FAKE_UPGRADE_ARTIFACT: canaryConfig,
       HOME: user,
       PATH: `${bin}:/usr/bin:/bin`,
       GIT_CONFIG_GLOBAL: gitConfig,
@@ -887,6 +912,16 @@ test(
         },
       })
     }
+
+    const downloads = readFileSync(
+      canaryCalls,
+      'utf8',
+    ).trim()
+      .split('\n')
+      .map(line => JSON.parse(line) as string[])
+      .filter(args => args[0] === 'run' && args[1] === 'download')
+    expect(downloads).toHaveLength(1)
+    expect(downloads[0]).toContain(`othrys-build-${canary}`)
 
     expect(readFileSync(
       npxCalls,
