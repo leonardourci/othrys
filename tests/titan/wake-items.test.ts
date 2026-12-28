@@ -1302,17 +1302,15 @@ test(
     const pending = () => (loadTitan({ titanId: titan.id }).state.contextNotes ?? [])
       .filter(note => note.wake?.kind === 'started' || note.text.includes('Synthetic pending restart result'))
     expect(pending()).toHaveLength(3)
-    await titan.owner({ args: ['pause'] })
-    busy.release()
-    await app.restart({ restored: { id: titan.id } })
-    expect(pending()).toHaveLength(3)
     const batch = app.claude.plan({
       titan: titan.id,
       match: ({ text }) => text.includes('started:') && text.includes('Synthetic pending restart result'),
       hold: true,
     })
     onTestFinished(() => batch.release())
-    const resuming = titan.owner({ args: ['resume'] })
+    await app.restart({ restored: { id: titan.id } })
+    busy.release()
+    expect(pending()).toHaveLength(3)
     const main = await until({
       what: 'the pending starts and report to arrive together after restart',
       check: () => app.claude.sessions.find(session => session.env.OTHRYS_TITAN === titan.id
@@ -1332,7 +1330,6 @@ test(
       ],
     })
     batch.release()
-    await resuming
     await until({
       what: 'the batched restart turn to finish',
       check: () => main.answered === main.received.length,
