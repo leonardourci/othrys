@@ -20,6 +20,7 @@ import { processAlarms } from '../setup/process-alarms.ts'
 import { createProject } from '../setup/projects.ts'
 import { git } from '../setup/upgrade.ts'
 import { taskFolder } from '../setup/task-folder.ts'
+import { titanFiles } from '#store/file-home.ts'
 
 const MINUTE = 60_000
 const FOUR_HOURS = 4 * 60 * MINUTE
@@ -2023,6 +2024,9 @@ test.each([
       check: () => checksItems().some(note => note.wake?.pullRequestUrl === openUrl),
     })
 
+    const legacyChecks = checksItems()
+    expect(legacyChecks).toHaveLength(2)
+
     if (byTitan) {
       await titan.owner({
         args: [
@@ -2056,17 +2060,66 @@ test.each([
     await until({
       what: 'the settled pull request to be recorded',
       check: async () => {
-        const current = await titan.task({ key })
+        const { task: current } = await titan.owner({
+          args: [
+            'task',
+            'show',
+            key,
+            '--full',
+          ],
+        })
 
         return current.links.some((link: Link) => link.url === url && link.state === state)
       },
     })
     expect(checksItems().some(note => note.wake?.pullRequestUrl === url)).toBe(false)
     expect(checksItems().some(note => note.wake?.pullRequestUrl === openUrl)).toBe(true)
-    await othrys.restart({ restored: titan })
-    expect(checksItems().some(note => note.wake?.pullRequestUrl === url)).toBe(false)
+    await othrys.restart({
+      restored: titan,
+      whileStopped: () => {
+        const path = join(
+          titanFiles({
+            home: process.env.OTHRYS_HOME!,
+            titan: titan.id,
+          }),
+          'titan.log',
+        )
+        const last = JSON.parse(readFileSync(
+          path,
+          'utf8',
+        ).trim()
+          .split('\n')
+          .at(-1)!)
+        appendFileSync(
+          path,
+          `${JSON.stringify({
+            n: last.n + 1,
+            v: 1,
+            at: last.at,
+            by: 'daemon',
+            t: 'legacy-fixture',
+            id: 'legacy-settled-checks',
+            change: [
+              {
+                path: [
+                  'fields',
+                  'contextNotes',
+                ],
+                value: legacyChecks.map(note => ({
+                  ...note,
+                  seq: { native: `${task.id}\0${note.source}` },
+                })),
+              },
+            ],
+          })}\n`,
+        )
+      },
+    })
+    await until({
+      what: 'only the open pull request check to remain in the saved home’s wake queue',
+      check: () => othrys.home().scopes[titan.id]?.queue.waiting.filter(item => item.kind === 'checks').length === 1,
+    })
     await titan.owner({ args: ['resume'] })
-    await titan.chat({ text: 'Read only the remaining open review result.' })
     const heard = () => othrys.claude.sessions
       .filter(session => session.env.OTHRYS_TITAN === titan.id && !session.env.OTHRYS_TASK)
       .flatMap(session => session.received)
@@ -2074,6 +2127,7 @@ test.each([
       what: 'the unmerged green pull request to reach Titan',
       check: () => heard().some(text => text.includes(`checks: ${openUrl} green`)),
     })
+    await titan.chat({ text: 'Read only the remaining open review result.' })
     expect(heard().some(text => text.includes(`checks: ${url} green`))).toBe(false)
   },
 )
