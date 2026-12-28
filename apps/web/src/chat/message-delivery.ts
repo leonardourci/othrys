@@ -5,7 +5,7 @@ import { TITAN_CARD } from '#titan/identity.ts'
 import type { Command } from '#web-connection/connection.ts'
 import { receiptFailure } from '#web-connection/receipt.ts'
 import { stored, save } from '#web-connection/connection-storage.ts'
-import { CommandFailure, createPendingResource } from '#web-shared/pending-intents.ts'
+import { CommandFailure, createPendingResource, type PendingIntent } from '#web-shared/pending-intents.ts'
 import type { ChatEntry } from './messages.tsx'
 import { waitsInQueue } from './composer-queue.tsx'
 import { queueCommand, removeMessage, removableMessage } from './message-queue.ts'
@@ -18,10 +18,18 @@ type OutgoingMessage = ChatEntry & {
   outside?: boolean
   toTitan?: boolean
   queued?: boolean
+  previousReceiptRevision?: string
 }
 
-type SavedMessage = Pick<OutgoingMessage, 'id' | 'text' | 'at' | 'targetAgent' | 'outside' | 'toTitan' | 'queued'> & {
+type SavedMessage = Pick<OutgoingMessage, 'id' | 'text' | 'at' | 'targetAgent' | 'outside' | 'toTitan' | 'queued' | 'previousReceiptRevision'> & {
   error?: string
+  accepted?: boolean
+  failureCode?: string
+}
+
+function awaitsRecordedReceipt({ intent }: { intent?: PendingIntent<OutgoingMessage> }) {
+  return intent?.stage === 'accepted'
+    || intent?.stage === 'refused' && intent.error?.code === 'START_FAILED'
 }
 
 const EMPTY_ENTRIES: ChatEntry[] = []
@@ -119,7 +127,7 @@ function createDelivery({
     })
     const error = new CommandFailure({
       message: message.error ?? 'Checking…',
-      code: 'RESTORED',
+      code: message.failureCode ?? 'RESTORED',
       outcome: message.error ? 'refused' : 'unknown',
     })
 
@@ -128,6 +136,8 @@ function createDelivery({
         id: message.id,
         error,
       })
+    } else if (message.accepted) {
+      resource.accept({ id: message.id })
     } else {
       resource.unknown({
         id: message.id,
@@ -153,7 +163,10 @@ function createDelivery({
       outside: intent.patch.outside,
       toTitan: intent.patch.toTitan,
       queued: intent.patch.queued,
+      previousReceiptRevision: intent.patch.previousReceiptRevision,
+      accepted: intent.stage === 'accepted',
       error: intent.stage === 'refused' ? intent.error?.message : undefined,
+      failureCode: intent.stage === 'refused' ? intent.error?.code : undefined,
     })),
   }))
 
@@ -235,7 +248,10 @@ export function useMessageDelivery({
         const id = entry.replyId ?? entry.reference ?? entry.id
         const intent = snapshot.intents.find(intent => intent.id === id)
 
-        if (intent?.stage === 'accepted') {
+        const fresh = entry.receiptRevision !== undefined
+          && entry.receiptRevision !== intent?.patch.previousReceiptRevision
+
+        if (intent?.stage === 'accepted' && fresh) {
           resource.refuse({
             id,
             error: new CommandFailure({
@@ -275,6 +291,10 @@ export function useMessageDelivery({
       const settled = (event: Event) => {
         if (!(event instanceof CustomEvent) || event.detail.titanId !== titanId
           || (event.detail.card ?? TITAN_CARD) !== card) {
+          return
+        }
+
+        if (delivery.active.has(event.detail.id)) {
           return
         }
 
@@ -338,7 +358,7 @@ export function useMessageDelivery({
     }
 
     const existing = resource.snapshot().intents.find(intent => intent.id === id)
-    const message: OutgoingMessage = existing?.patch ?? {
+    let message: OutgoingMessage = existing?.patch ?? {
       id,
       replyId: id,
       text,
@@ -352,6 +372,18 @@ export function useMessageDelivery({
       queued: queue,
     }
 
+    const previous = entries.find(entry => represents({
+      entry,
+      id,
+    }))
+
+    if (previous?.receipt === 'failed' && existing?.stage !== 'unknown') {
+      message = {
+        ...message,
+        previousReceiptRevision: previous.receiptRevision,
+      }
+    }
+
     if (!existing) {
       resource.enqueue({
         id,
@@ -360,7 +392,10 @@ export function useMessageDelivery({
         patch: message,
       })
     } else if (existing.stage === 'unknown' || existing.stage === 'refused' || existing.stage === 'confirmed') {
-      resource.retry({ id })
+      resource.retry({
+        id,
+        patch: message,
+      })
     }
 
     const checking = () => resource.unknown({
@@ -454,15 +489,20 @@ export function useMessageDelivery({
     })))
     .filter(intent => !intent.patch.queued || intent.stage === 'refused'
       || !connected && !queued.has(intent.id))
-    .map<ChatEntry>(intent => ({
-      ...intent.patch,
-      sending: intent.stage !== 'accepted' && intent.stage !== 'refused',
-      checking: intent.stage === 'unknown',
-      unsent: intent.stage === 'refused' ? intent.error?.message : undefined,
-      waiting: intent.patch.targetAgent ? queuedAgentLabel({
-        agent: intent.patch.targetAgent,
-      }) : undefined,
-    }))
+    .map<ChatEntry>(intent => {
+      const waitingForReceipt = intent.patch.previousReceiptRevision !== undefined
+        && awaitsRecordedReceipt({ intent })
+
+      return {
+        ...intent.patch,
+        sending: waitingForReceipt || intent.stage !== 'accepted' && intent.stage !== 'refused',
+        checking: intent.stage === 'unknown' || waitingForReceipt,
+        unsent: intent.stage === 'refused' && !waitingForReceipt ? intent.error?.message : undefined,
+        waiting: intent.patch.targetAgent ? queuedAgentLabel({
+          agent: intent.patch.targetAgent,
+        }) : undefined,
+      }
+    })
   const shown = entries.filter(entry => !entry.removed && !waitsInQueue({
     entry,
     queued,
@@ -470,7 +510,10 @@ export function useMessageDelivery({
     .map<ChatEntry>(entry => {
       const id = entry.replyId ?? entry.reference ?? entry.id
       const intent = snapshot.intents.find(intent => intent.id === id)
-      const retrying = intent?.stage === 'pending' || intent?.stage === 'sending' || intent?.stage === 'unknown'
+      const previousFailure = awaitsRecordedReceipt({ intent }) && entry.receipt === 'failed'
+        && entry.receiptRevision === intent?.patch.previousReceiptRevision
+      const retrying = intent?.stage === 'pending' || intent?.stage === 'sending'
+        || intent?.stage === 'unknown' || previousFailure
       let unsent = entry.unsent
 
       if (retrying) {
@@ -482,7 +525,7 @@ export function useMessageDelivery({
       return {
         ...entry,
         sending: retrying,
-        checking: intent?.stage === 'unknown',
+        checking: intent?.stage === 'unknown' || previousFailure,
         unsent,
       }
     })
