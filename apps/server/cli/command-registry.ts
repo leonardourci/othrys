@@ -28,6 +28,11 @@ const flag = ({
 }: Args & { name: string }) => args.some(arg => arg === name || arg.startsWith(`${name}=`))
 
 const COMMAND_REGISTRY = {
+  schedule: {
+    page: true,
+    repeatable: true,
+    agent: true,
+  },
   notify: {
     repeatable: true,
     scope: { own: [''] },
