@@ -159,7 +159,10 @@ test.for([
         args: [card],
       }) as unknown as { thread: ThreadPage }
 
-      expect(shown.thread.entries.some(entry => entry.text === text)).toBe(true)
+      expect({
+        card,
+        texts: shown.thread.entries.map(entry => entry.text),
+      }).toMatchObject({ texts: expect.arrayContaining([text]) })
     }
 
     await page.close()
