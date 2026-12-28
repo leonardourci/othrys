@@ -48,6 +48,11 @@ async function watching() {
   })
   const { worker } = await titan.startTask({ key: 'source' })
   const task = await titan.task({ key: 'source' })
+  await until({
+    what: 'the start notice to finish before observing worker reports',
+    check: () => !(loadTitan({ titanId: titan.id }).state.contextNotes ?? [])
+      .some(note => note.wake?.kind === 'started') && main.answered === main.received.length,
+  })
   clock = Date.parse(loadTitan({ titanId: titan.id }).state.cards[task.id]!.createdAt!)
 
   return {
@@ -1199,5 +1204,12 @@ test(
     expect(deliveries).toHaveLength(1)
     expect(deliveries[0]).toContain('first-start')
     expect(deliveries[0]).toContain('second-start')
+    await until({
+      what: 'the informational notices to clear after delivery',
+      check: () => notices().length === 0,
+    })
+    await app.restart({ restored: { id: titan.id } })
+    const resumed = await titan.chat({ text: 'Check the work after restart.' })
+    expect(resumed.received.at(-1)).not.toContain('started:')
   },
 )

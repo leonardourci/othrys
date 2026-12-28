@@ -122,6 +122,10 @@ export function applyContextNotes({
       if (note.presented) {
         if (!event.data.failed) {
           note.shown = true
+
+          if (note.wake?.kind === 'started') {
+            return false
+          }
         }
 
         note.deliveries = Math.max(

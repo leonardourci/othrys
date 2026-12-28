@@ -120,6 +120,17 @@ export function createWakeQueue({
       kind:note.wake?.kind ?? 'report',
     })
 
+  const mainOnlyTasks = ({
+    state,
+    items,
+  }: {
+    state: TitanState
+    items: ContextNote[]
+  }) => new Set(items.filter(note => note.wake?.kind !== 'started' && !routable({
+    state,
+    note,
+  })).flatMap(note => note.task ?? []))
+
   const armWake = () => {
     if (!ready || closing() || wakeTimer) {
       return
@@ -150,10 +161,10 @@ export function createWakeQueue({
     }
 
     const due = dueItems({state})
-    const mainOnly = new Set(due.filter(note => !routable({
+    const mainOnly = mainOnlyTasks({
       state,
-      note,
-    })).flatMap(note => note.task ?? []))
+      items: due,
+    })
     const candidates = due.filter(note => routable({
       state,
       note,
@@ -224,10 +235,10 @@ export function createWakeQueue({
 
     const helperRunning = helperOpen({state}) && helper.busy()
     const pending = dueItems({state})
-    const mainOnly = new Set(pending.filter(note => !routable({
+    const mainOnly = mainOnlyTasks({
       state,
-      note,
-    })).flatMap(note => note.task ?? []))
+      items: pending,
+    })
     const due = pending.filter(note => !leased({
       state,
       note,
