@@ -10,11 +10,13 @@ import { Button, Input, Select } from '#web-shared/ui/controls.tsx'
 import { DateField, TimeField } from '#web-shared/ui/date-time.tsx'
 import { Segmented } from '#web-shared/ui/segmented.tsx'
 import { ErrorBanner } from '#web-shared/ui/status-message.tsx'
-import { localFields } from '#web-shared/time.ts'
+import { localFields, nextWholeHour, wallPassed } from '#web-shared/time.ts'
 import { Icon, ICON_SIZE } from '#web-shared/icons.tsx'
 import { scheduleMoment, WEEKDAYS } from './format.ts'
 import { sameDefinition } from './resource.ts'
 
+const CLOCK_WATCH_MS = 1000
+const PASSED_TIME = 'That time has passed. Choose a later time.'
 const REPEAT = [
   {
     value: 'once',
@@ -73,18 +75,18 @@ export function ScheduleEditor({
 }) {
   const original = entry?.schedule
   const when = original?.when
-  let instant = new Date(Date.now() + 60_000).toISOString()
-
-  if (when?.kind === 'once') {
-    instant = when.at
-  } else if (when?.kind === 'interval') {
-    instant = when.firstAt
-  }
-
-  const local = localFields({
-    at: instant,
+  let local = nextWholeHour({
+    now: Date.now(),
     timezone,
   })
+
+  if (when?.kind === 'once' || when?.kind === 'interval') {
+    local = localFields({
+      at: when.kind === 'once' ? when.at : when.firstAt,
+      timezone,
+    })
+  }
+
   let savedText = ''
 
   if (original?.action.kind === 'worker') {
@@ -157,6 +159,14 @@ export function ScheduleEditor({
     retimed,
     setRetimed,
   ] = useState(!original)
+  const [
+    chosen,
+    setChosen,
+  ] = useState(false)
+  const [
+    passed,
+    setPassed,
+  ] = useState(false)
   let draftHours: number | undefined
 
   if (repeat === 'hourly') {
@@ -222,6 +232,50 @@ export function ScheduleEditor({
       retimed,
     ],
   )
+  // A start nobody chose moves to the next hour when it passes; a chosen one stays and is flagged at its field.
+  useEffect(
+    () => {
+      const watch = () => {
+        const now = Date.now()
+        const over = repeat === 'once' && wallPassed({
+          date,
+          time,
+          now,
+          timezone,
+        })
+
+        if (over && !original && !chosen) {
+          const next = nextWholeHour({
+            now,
+            timezone,
+          })
+          setDate(next.date)
+          setTime(next.time)
+          setPassed(false)
+
+          return
+        }
+
+        setPassed(over && chosen)
+      }
+
+      watch()
+      const timer = setInterval(
+        watch,
+        CLOCK_WATCH_MS,
+      )
+
+      return () => clearInterval(timer)
+    },
+    [
+      repeat,
+      date,
+      time,
+      timezone,
+      original,
+      chosen,
+    ],
+  )
   const ready = !retimed || preview?.draft === draft && !!preview.when
   const previewCurrent = retimed && preview?.draft === draft
   let next = entry?.nextRun
@@ -269,6 +323,10 @@ export function ScheduleEditor({
   }
 
   const persist = async () => {
+    if (passed) {
+      return
+    }
+
     const schedule = definition()
 
     if (!schedule) {
@@ -288,8 +346,9 @@ export function ScheduleEditor({
 
     try {
       await save({ schedule })
-    } catch (failure) {
-      setError((failure as Error).message)
+      setChosen(false)
+    } catch {
+      // The window shows the server's refusal once; the draft stays as entered.
     }
   }
 
@@ -462,19 +521,26 @@ export function ScheduleEditor({
                 <DateField
                   value={date}
                   timezone={timezone}
-                  change={({ value }) => changedTime({ apply: () => setDate(value) })}
+                  change={({ value }) => changedTime({
+                    apply: () => {
+                      setDate(value)
+                      setChosen(true)
+                    },
+                  })}
                 />
                 <TimeField
                   value={time}
                   timezone={timezone}
                   change={({ value }) => {
                     setTime(value)
+                    setChosen(true)
                     setRetimed(true)
                   }}
                   commit={commitEdit}
                 />
                 <span className="min-w-0 text-meta wrap-anywhere text-muted">{timezone}</span>
               </div>
+              {passed && <p className="text-meta text-red" role="alert">{PASSED_TIME}</p>}
             </div>
           </div>
           {kind === 'worker' && (
@@ -509,7 +575,7 @@ export function ScheduleEditor({
               </div>
             </div>
           )}
-          {(error || previewError) && <ErrorBanner role="alert">{error || previewError}</ErrorBanner>}
+          {(error || previewError && !passed) && <ErrorBanner role="alert">{error || previewError}</ErrorBanner>}
           {children}
         </div>
       </div>
@@ -525,7 +591,7 @@ export function ScheduleEditor({
         {!original && (
           <Button
             variant="primary"
-            disabled={!ready || !filled}
+            disabled={!ready || !filled || passed}
             onClick={() => void persist()}
           >Add
           </Button>

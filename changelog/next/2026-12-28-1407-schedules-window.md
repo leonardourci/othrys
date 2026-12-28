@@ -1,6 +1,6 @@
 ## New
 
-- **Schedules window.** Open the clock to set reminders or start workers on a schedule, see recent runs and change what happens next. A reminder needs one field; late, skipped and failed runs show their reason and task.
+- **Schedules window.** Open the clock to set reminders or start workers on a schedule, see recent runs and change what happens next. A reminder needs one field; late, skipped and failed runs show their reason and task. A new entry starts at the next whole hour, and a time you pick stays put and says so when it passes.
 
 ## Improved
 

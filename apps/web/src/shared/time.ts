@@ -320,3 +320,63 @@ export function localFields({
     time: `${part({ type: 'hour' })}:${part({ type: 'minute' })}`,
   }
 }
+
+const MINUTE_MS = 60_000
+const HOUR_MS = 60 * MINUTE_MS
+const SOONEST_HOUR_MS = 10 * MINUTE_MS
+
+// The next whole hour on the computer's wall clock, or the one after it when the next is under ten minutes away.
+// Only the wall date and time are returned; the server's schedule rules turn them into a moment.
+export function nextWholeHour({
+  now,
+  timezone,
+}: {
+  now: number
+  timezone: string
+}) {
+  const here = localFields({
+    at: new Date(now).toISOString(),
+    timezone,
+  })
+  const minute = Number(here.time.slice(3))
+  const remaining = HOUR_MS - minute * MINUTE_MS - now % MINUTE_MS
+  const wall = Date.parse(`${here.date}T${here.time.slice(
+    0,
+    2,
+  )}:00:00Z`) + (remaining < SOONEST_HOUR_MS ? 2 : 1) * HOUR_MS
+  const next = new Date(wall).toISOString()
+
+  return {
+    date: next.slice(
+      0,
+      10,
+    ),
+    time: next.slice(
+      11,
+      16,
+    ),
+  }
+}
+
+export function wallPassed({
+  date,
+  time,
+  now,
+  timezone,
+}: {
+  date: string
+  time: string
+  now: number
+  timezone: string
+}): boolean {
+  if (!time) {
+    return false
+  }
+
+  const here = localFields({
+    at: new Date(now).toISOString(),
+    timezone,
+  })
+
+  return `${date}T${time}` <= `${here.date}T${here.time}`
+}

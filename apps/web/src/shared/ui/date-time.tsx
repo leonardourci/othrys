@@ -177,10 +177,8 @@ export function TimeField({
       className="h-9.5 w-28 tabular-nums"
       aria-label={`Time in ${timezone}`}
       value={draft}
-      onFocus={() => {
-        editing.current = true
-      }}
       onChange={event => {
+        editing.current = true
         setDraft(event.target.value)
         change({ value: parseClockTime({ text: event.target.value }) ?? '' })
       }}

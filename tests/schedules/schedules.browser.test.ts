@@ -467,6 +467,13 @@ test(
       },
     ).fill('Review the result')
     expect(await reminder.getByRole('textbox').count()).toBe(2)
+    await reminder.getByRole(
+      'textbox',
+      {
+        name: `Time in ${ZONE}`,
+        exact: true,
+      },
+    ).fill('07:01')
     await until({
       what: 'the reminder preview',
       check: async () => await reminder.getByRole(
@@ -488,7 +495,7 @@ test(
     await until({
       what: 'a refused creation retaining its draft',
       check: async () => await page.getByRole('alert').filter({ hasText: 'future date and time' })
-        .count() > 0 && await reminder.getByRole(
+        .count() === 1 && await reminder.getByRole(
         'button',
         {
           name: 'Add',
@@ -496,6 +503,8 @@ test(
         },
       ).isVisible(),
     })
+    expect(await page.getByRole('alert').filter({ hasText: 'future date and time' })
+      .count()).toBe(1)
     expect(await reminder.getByRole(
       'textbox',
       {
@@ -764,6 +773,304 @@ test(
       ).isVisible(),
     })
     expect(new URL(page.url()).searchParams.has('schedule')).toBe(false)
+  },
+)
+
+test(
+  'a new one-time entry starts at the next whole hour, skips one under ten minutes away, advances while untouched and keeps a chosen time that passes',
+  async () => {
+    onTestFinished(() => {
+      vi.unstubAllEnvs()
+    })
+    vi.stubEnv(
+      'TZ',
+      ZONE,
+    )
+    const stamp = ({ time }: { time: string }) => `2027-01-01T${time}Z`
+    const clock = useFakeClock({
+      now: stamp({ time: '17:30:00.000' }),
+      dateOnly: true,
+    })
+    const titan = await app.titan()
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      timezone: 'Asia/Tokyo',
+      locale: 'en-US',
+      reducedMotion: true,
+      beforeLoad: async ({ page }) => {
+        await page.clock.setFixedTime(new Date(stamp({ time: '17:30:00.000' })))
+      },
+    })
+
+    const moveClock = async ({ at }: { at: string }) => {
+      clock.set({ at })
+      await page.clock.setFixedTime(new Date(at))
+    }
+
+    await page.getByRole(
+      'button',
+      {
+        name: 'Schedules',
+        exact: true,
+      },
+    ).click()
+    const list = page.getByRole(
+      'dialog',
+      {
+        name: 'Schedules',
+        exact: true,
+      },
+    )
+    const form = page.getByRole(
+      'dialog',
+      {
+        name: 'New schedule',
+        exact: true,
+      },
+    )
+    const timeField = form.getByRole(
+      'textbox',
+      {
+        name: `Time in ${ZONE}`,
+        exact: true,
+      },
+    )
+    const reminderText = form.getByRole(
+      'textbox',
+      {
+        name: 'Remind me to…',
+        exact: true,
+      },
+    )
+    const shownTime = async () => (await timeField.inputValue()).replace(
+      /\s/g,
+      ' ',
+    )
+
+    const openNew = async ({ at }: { at: string }) => {
+      await moveClock({ at })
+      await list.getByRole(
+        'button',
+        {
+          name: 'New',
+          exact: true,
+        },
+      ).click()
+    }
+
+    const closeNew = async () => {
+      await form.getByRole(
+        'button',
+        {
+          name: 'Back to Schedules',
+          exact: true,
+        },
+      ).click()
+    }
+
+    for (const start of [
+      {
+        at: '17:30:00.000',
+        time: '1:00 PM',
+        next: /^today at 1:00\sPM$/,
+      },
+      {
+        at: '17:50:00.000',
+        time: '1:00 PM',
+        next: /^today at 1:00\sPM$/,
+      },
+      {
+        at: '17:50:00.001',
+        time: '2:00 PM',
+        next: /^today at 2:00\sPM$/,
+      },
+      {
+        at: '04:50:30.000',
+        time: '1:00 AM',
+        next: /^tomorrow at 1:00\sAM$/,
+      },
+    ]) {
+      await openNew({ at: stamp({ time: start.at }) })
+      expect(await shownTime()).toBe(start.time)
+      await until({
+        what: `the preview of ${start.time} from ${start.at}`,
+        check: async () => await form.getByText(start.next).isVisible(),
+      })
+      await closeNew()
+    }
+
+    await openNew({ at: stamp({ time: '17:30:00.000' }) })
+    await reminderText.fill('Stretch')
+    expect(await shownTime()).toBe('1:00 PM')
+    await moveClock({ at: stamp({ time: '18:00:00.000' }) })
+    await until({
+      what: 'the untouched start moving to the next hour',
+      check: async () => await shownTime() === '2:00 PM',
+    })
+    expect(await reminderText.textContent()).toBe('Stretch')
+    expect(await form.getByRole('alert').count()).toBe(0)
+    await timeField.fill('3:00 PM')
+    await until({
+      what: 'the chosen time ready',
+      check: async () => await form.getByRole(
+        'button',
+        {
+          name: 'Add',
+          exact: true,
+        },
+      ).isEnabled(),
+    })
+    await moveClock({ at: stamp({ time: '20:00:00.000' }) })
+    await until({
+      what: 'one message at the time field',
+      check: async () => await form.getByRole('alert').count() === 1
+        && await form.getByRole('alert').filter({ hasText: 'That time has passed' })
+          .count() === 1,
+    })
+    expect(await shownTime()).toBe('3:00 PM')
+    expect(await reminderText.textContent()).toBe('Stretch')
+    expect(await form.getByRole(
+      'button',
+      {
+        name: 'Add',
+        exact: true,
+      },
+    ).isDisabled()).toBe(true)
+    expect(readSchedules().some(row => row.schedule?.title === 'Stretch')).toBe(false)
+    await timeField.fill('4:00 PM')
+    await until({
+      what: 'the message gone and the later time ready',
+      check: async () => await form.getByRole('alert').count() === 0
+        && await form.getByRole(
+          'button',
+          {
+            name: 'Add',
+            exact: true,
+          },
+        ).isEnabled(),
+    })
+    await form.getByRole(
+      'button',
+      {
+        name: 'Add',
+        exact: true,
+      },
+    ).click()
+    const stretch = await until({
+      what: 'the kept draft saved at the later time',
+      check: () => readSchedules().find(row => row.schedule?.title === 'Stretch'),
+    })
+    expect(stretch.schedule?.when).toEqual({
+      kind: 'once',
+      at: '2027-01-01T21:00:00.000Z',
+    })
+  },
+)
+
+test(
+  'focusing and leaving the time of an unchanged past one-time entry sends no save and shows no refusal',
+  async () => {
+    onTestFinished(() => {
+      vi.unstubAllEnvs()
+    })
+    vi.stubEnv(
+      'TZ',
+      ZONE,
+    )
+    const clock = useFakeClock({
+      now: '2027-01-01T12:00:00.000Z',
+      dateOnly: true,
+    })
+    const titan = await app.titan()
+    const id = await seed({
+      titan,
+      title: 'Past reminder',
+      when: {
+        kind: 'once',
+        at: '2027-01-01T13:00:00.000Z',
+      },
+    })
+    clock.set({ at: '2027-01-01T14:00:00.000Z' })
+    let saves = 0
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      timezone: 'Asia/Tokyo',
+      locale: 'en-US',
+      reducedMotion: true,
+      beforeLoad: async ({ page }) => {
+        await page.clock.setFixedTime(new Date('2027-01-01T14:00:00.000Z'))
+        await page.routeWebSocket(
+          /\/ws(\?|$)/,
+          socket => {
+            const server = socket.connectToServer()
+            socket.onMessage(message => {
+              const sent = JSON.parse(String(message))
+
+              if (sent.name === 'schedule' && sent.args?.includes('--save')) {
+                saves++
+              }
+
+              server.send(message)
+            })
+            server.onMessage(message => socket.send(message))
+          },
+        )
+      },
+    })
+    await page.getByRole(
+      'button',
+      {
+        name: 'Schedules',
+        exact: true,
+      },
+    ).click()
+    await page.getByRole(
+      'dialog',
+      {
+        name: 'Schedules',
+        exact: true,
+      },
+    ).getByRole(
+      'button',
+      {
+        name: 'Past reminder',
+        exact: true,
+      },
+    )
+      .click()
+    const editor = page.getByRole(
+      'dialog',
+      {
+        name: 'Past reminder',
+        exact: true,
+      },
+    )
+    const timeField = editor.getByRole(
+      'textbox',
+      {
+        name: `Time in ${ZONE}`,
+        exact: true,
+      },
+    )
+    expect((await timeField.inputValue()).replace(
+      /\s/g,
+      ' ',
+    )).toBe('8:00 AM')
+    await timeField.focus()
+    await timeField.press('Tab')
+    await page.evaluate(() => new Promise<void>(done => {
+      requestAnimationFrame(() => requestAnimationFrame(() => done()))
+    }))
+    expect(saves).toBe(0)
+    expect(await editor.getByRole('alert').count()).toBe(0)
+    expect(await page.getByRole('alert').filter({ hasText: 'future date and time' })
+      .count()).toBe(0)
+    expect(readSchedules().find(row => row.id === id)?.schedule?.when).toEqual({
+      kind: 'once',
+      at: '2027-01-01T13:00:00.000Z',
+    })
   },
 )
 
