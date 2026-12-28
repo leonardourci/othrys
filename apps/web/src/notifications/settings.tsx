@@ -142,8 +142,6 @@ export function NotificationSettings({
         onChange={change}
       />
       {status.help && <Help text={status.help} />}
-      <Help text="If you enable both the browser and the app on this phone, both will alert you." />
-      <Help text="Notification text can appear on your lock screen. Your phone settings control previews." />
       <Button variant="surface" disabled={!status.checked || pending || !connected} onClick={test}>Send a test notice</Button>
       {pending && <p role="status" className="text-ui text-muted">Checking…</p>}
       {sent && <p role="status" className="text-ui text-muted">Test notice queued. Check this device’s notifications.</p>}
