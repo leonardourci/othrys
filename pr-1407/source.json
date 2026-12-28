@@ -8,5 +8,5 @@
     "run": 52295056340
   },
   "fixture": "Scratch home with fake providers, default Titan plus two created Titans; no real home or provider data.",
-  "note": "After application code is identical to 4b1d797ba; that commit removes only a cosmetic test assertion."
+  "note": "Subsequent application change removes calendarDay's unused optional now argument; every caller used the same current-time default. The rendered application behavior is unchanged. Other subsequent edits update tests only."
 }
