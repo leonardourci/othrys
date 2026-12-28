@@ -385,7 +385,8 @@ export function createWakeQueue({
       armWake()
     },
     close: () => {
-      clearTimeout(wakeTimer); noticeClock.reset()
+      clearTimeout(wakeTimer)
+      noticeClock.reset()
     },
   }
 }
