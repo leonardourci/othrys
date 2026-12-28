@@ -11,19 +11,24 @@ import { readNotifications } from '#notifications/files.ts'
 import { fakeInhibitor } from '../setup/fake-inhibitor.ts'
 import { memoryFiles } from '#memory/files.ts'
 import { nightWorkspace } from '#hypnos/workspace.ts'
+import { hypnos as nightService } from '#hypnos/hypnos.service.ts'
 import { othrysHome } from '#store/paths.ts'
+import { loadTitan } from '#store/store.ts'
 import { runBaselineServer } from '../setup/baseline-server.ts'
 import { useFakeClock } from '../setup/clock.ts'
+import { workerLine } from '../setup/worker-log.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 
 const NOW = '2030-12-27T22:00:00.000Z'
 const WAKE = '2030-12-28T07:30:00.000Z'
 const RULES = 'Continue approved work. Leave archive decisions for morning.'
 let app: Othrys
+let protectionNow = 0
 const inhibitor = fakeInhibitor()
 const keepAwakeHost = {
   ...inhibitor.options,
   platform: 'darwin' as NodeJS.Platform,
+  now: () => protectionNow,
 }
 
 beforeAll(async () => {
@@ -2547,5 +2552,600 @@ test(
       path,
       'utf8',
     )
+  },
+)
+
+test(
+  'a later tick retries a dead inhibitor at most once a minute while nights remain active',
+  async () => {
+    useFakeClock({
+      now: NOW,
+      dateOnly: true,
+    })
+    protectionNow = 0
+    const titan = await workspace({ name: 'night-inhibitor-retry' })
+    await hypnos({
+      titan,
+      args: [
+        '--rules',
+        RULES,
+      ],
+    })
+    const started = await hypnos({
+      titan,
+      args: [
+        '--start',
+        '--wake-at',
+        WAKE,
+      ],
+    })
+    await until({
+      what: 'the fake inhibitor to record its owned process',
+      check: () => inhibitor.records().some(record => record.pid === started.keepAwake.pid && record.event === 'started'),
+    })
+    const before = inhibitor.records().filter(record => record.event === 'started').length
+    process.kill(
+      started.keepAwake.pid,
+      'SIGTERM',
+    )
+    await until({
+      what: 'failed protection after child exit',
+      check: async () => (await hypnos({ titan })).keepAwake.state === 'failed',
+    })
+    await nightService().checkDue()
+    protectionNow = 59_999
+    await nightService().checkDue()
+    expect((await hypnos({ titan })).keepAwake.state).toBe('failed')
+    expect(inhibitor.records().filter(record => record.event === 'started')).toHaveLength(before)
+    protectionNow = 60_000
+    await nightService().checkDue()
+    const resumed = await hypnos({ titan })
+    expect(resumed.night.id).toBe(started.night.id)
+    expect(resumed.keepAwake.state).toBe('active')
+    expect(resumed.keepAwake.pid).not.toBe(started.keepAwake.pid)
+    await until({
+      what: 'one replacement inhibitor',
+      check: () => inhibitor.records().filter(record => record.event === 'started').length === before + 1,
+    })
+    process.kill(
+      resumed.keepAwake.pid,
+      'SIGTERM',
+    )
+    await until({
+      what: 'replacement exit reported',
+      check: async () => (await hypnos({ titan })).keepAwake.state === 'failed',
+    })
+    await nightService().checkDue()
+    protectionNow = 119_999
+    await nightService().checkDue()
+    expect(inhibitor.records().filter(record => record.event === 'started')).toHaveLength(before + 1)
+    await hypnos({
+      titan,
+      args: ['--end'],
+    })
+    protectionNow = 120_000
+    await nightService().checkDue()
+    expect((await hypnos({ titan })).keepAwake.state).toBe('inactive')
+    expect(inhibitor.records().filter(record => record.event === 'started')).toHaveLength(before + 1)
+  },
+)
+
+test(
+  'explicit decisions and results keep automatic provenance and stable receipts across wake and restart',
+  async () => {
+    const clock = useFakeClock({
+      now: NOW,
+      dateOnly: true,
+    })
+    const titan = await workspace({ name: 'night-records' })
+    await hypnos({
+      titan,
+      args: [
+        '--rules',
+        RULES,
+      ],
+    })
+    const started = await hypnos({
+      titan,
+      args: [
+        '--start',
+        '--wake-at',
+        WAKE,
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'recorded',
+        '--title',
+        'Synthetic recorded task',
+      ],
+    })
+    const task = await titan.task({ key: 'recorded' })
+    const decision = [
+      '--night',
+      started.night.id,
+      '--task',
+      task.id,
+      '--decision',
+      'Kept the current API',
+      '--why',
+      'It meets the requested behavior',
+      '--effect',
+      'No configuration change',
+      '--alternatives',
+      'Separate service: another process to manage',
+      '--event-id',
+      'decision-api',
+    ]
+    const first = await hypnos({
+      titan,
+      args: decision,
+    })
+    expect(first).toMatchObject({
+      saved: true,
+      duplicate: false,
+      night: started.night.id,
+      gaps: [],
+    })
+    expect(first.record).toMatchObject({
+      id: 'decision-api',
+      kind: 'decision',
+      taskId: task.id,
+      titanId: titan.id,
+      instructionVersion: 1,
+      at: NOW,
+    })
+    const completed = await hypnos({
+      titan,
+      args: [
+        '--night',
+        started.night.id,
+        '--task',
+        task.id,
+        '--result',
+        'Guide updated',
+        '--state',
+        'done',
+        '--proof',
+        'https://example.invalid/guide',
+        '--event-id',
+        'result-guide',
+      ],
+    })
+    expect(completed.gaps).toEqual([])
+    const caught = await hypnos({
+      titan,
+      args: [
+        '--catch-up',
+        '--night',
+        started.night.id,
+      ],
+    })
+    const reported = caught.decisions.map((record: { id: string }) => record.id)
+    expect(reported).toContain(first.record.id)
+    expect(caught.done.some((item: { taskId: string }) => item.taskId === task.id)).toBe(true)
+    await hypnos({
+      titan,
+      args: ['--end'],
+    })
+    clock.set({ at: '2030-12-28T08:00:00.000Z' })
+    await app.restart({ restored: titan })
+    const retried = await hypnos({
+      titan,
+      args: decision,
+    })
+    expect(retried.duplicate).toBe(true)
+    expect(retried.record).toEqual(first.record)
+    await titan.ownerRefused({
+      args: [
+        'hypnos',
+        ...decision.map(value => value === 'No configuration change' ? 'A changed claim' : value),
+      ],
+    })
+    const records = readFileSync(
+      join(
+        othrysHome(),
+        'hypnos',
+        started.night.folder,
+        'records.log',
+      ),
+      'utf8',
+    ).trim()
+      .split('\n')
+      .map(line => JSON.parse(line))
+    expect(records).toHaveLength(2)
+    expect(records.every(record => record.kind === 'decision' || record.kind === 'result')).toBe(true)
+    const journal = readFileSync(
+      join(
+        othrysHome(),
+        'hypnos',
+        started.night.folder,
+        'night.log',
+      ),
+      'utf8',
+    ).trim()
+      .split('\n')
+      .map(line => JSON.parse(line))
+    expect(journal.some(record => record.type === 'decision' || record.type === 'result')).toBe(false)
+  },
+)
+
+test(
+  'incomplete reports are saved with named gaps and no invented outcome',
+  async () => {
+    useFakeClock({
+      now: NOW,
+      dateOnly: true,
+    })
+    const titan = await workspace({ name: 'night-record-gaps' })
+    await hypnos({
+      titan,
+      args: [
+        '--rules',
+        RULES,
+      ],
+    })
+    const started = await hypnos({
+      titan,
+      args: [
+        '--start',
+        '--wake-at',
+        WAKE,
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'partial',
+        '--title',
+        'Synthetic partial report',
+      ],
+    })
+    const task = await titan.task({ key: 'partial' })
+    const partial = await hypnos({
+      titan,
+      args: [
+        '--task',
+        task.id,
+        '--decision',
+        'Kept the draft for review',
+        '--event-id',
+        'decision-partial',
+      ],
+    })
+    expect(partial.saved).toBe(true)
+    expect(partial.gaps).toEqual(expect.arrayContaining([
+      'why',
+      'effect',
+      'alternatives',
+    ]))
+    const result = await hypnos({
+      titan,
+      args: [
+        '--task',
+        task.id,
+        '--result',
+        'Still checking the guide',
+        '--event-id',
+        'result-partial',
+      ],
+    })
+    expect(result.saved).toBe(true)
+    expect(result.gaps).toContain('proof')
+    const caught = await hypnos({
+      titan,
+      args: [
+        '--catch-up',
+        '--night',
+        started.night.id,
+      ],
+    })
+    const reported = caught.decisions.map((record: { id: string }) => record.id)
+    expect(reported).toContain(partial.record.id)
+    expect(caught.done.some((item: { taskId: string }) => item.taskId === task.id)).toBe(false)
+    expect(caught.recordState).toBe('readable')
+    await hypnos({
+      titan,
+      args: ['--end'],
+    })
+  },
+)
+
+test(
+  'an explicit night accepts a late report after a task moves and the default follows its current workspace',
+  async () => {
+    useFakeClock({
+      now: NOW,
+      dateOnly: true,
+    })
+    const original = await workspace({ name: 'night-record-source' })
+    const destination = await workspace({ name: 'night-record-destination' })
+    await hypnos({
+      titan: original,
+      args: [
+        '--rules',
+        RULES,
+      ],
+    })
+    const first = await hypnos({
+      titan: original,
+      args: [
+        '--start',
+        '--wake-at',
+        WAKE,
+      ],
+    })
+    await original.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'travelling',
+        '--title',
+        'Synthetic moved report',
+      ],
+    })
+    const task = await original.task({ key: 'travelling' })
+    await hypnos({
+      titan: original,
+      args: ['--end'],
+    })
+    await original.owner({
+      args: [
+        'task',
+        'move',
+        task.id,
+        '--to-titan',
+        destination.id,
+      ],
+    })
+    const late = await hypnos({
+      titan: destination,
+      args: [
+        '--night',
+        first.night.id,
+        '--task',
+        task.id,
+        '--result',
+        'Finished after wake',
+        '--proof',
+        'Synthetic local evidence',
+        '--event-id',
+        'moved-late',
+      ],
+    })
+    expect(late).toMatchObject({
+      saved: true,
+      night: first.night.id,
+    })
+    expect(late.record.taskId).toBe(task.id)
+    await hypnos({
+      titan: destination,
+      args: [
+        '--rules',
+        RULES,
+      ],
+    })
+    const second = await hypnos({
+      titan: destination,
+      args: [
+        '--start',
+        '--wake-at',
+        WAKE,
+      ],
+    })
+    const current = await hypnos({
+      titan: original,
+      args: [
+        '--task',
+        task.id,
+        '--decision',
+        'Review tomorrow',
+        '--why',
+        'Needs the owner',
+        '--effect',
+        'No merge tonight',
+        '--event-id',
+        'moved-current',
+      ],
+    })
+    expect(current.night).toBe(second.night.id)
+    await hypnos({
+      titan: destination,
+      args: ['--end'],
+    })
+    const latest = await hypnos({
+      titan: original,
+      args: [
+        '--task',
+        task.id,
+        '--result',
+        'Waiting for review',
+        '--proof',
+        'The task still has its draft',
+        '--event-id',
+        'moved-latest',
+      ],
+    })
+    expect(latest.night).toBe(second.night.id)
+    await original.ownerRefused({
+      args: [
+        'hypnos',
+        '--night',
+        first.night.id,
+        '--task',
+        'task-does-not-exist',
+        '--result',
+        'Unknown task',
+        '--proof',
+        'None',
+      ],
+    })
+  },
+)
+
+test(
+  'catch-up reuses recorded work and owner state across task moves without inventing wrap-ups',
+  async () => {
+    const clock = useFakeClock({
+      now: NOW,
+      dateOnly: true,
+    })
+    const titan = await workspace({ name: 'night-catch-up-work' })
+    const other = await workspace({ name: 'night-catch-up-outside' })
+    await hypnos({
+      titan,
+      args: [
+        '--rules',
+        RULES,
+      ],
+    })
+    const started = await hypnos({
+      titan,
+      args: [
+        '--start',
+        '--wake-at',
+        WAKE,
+      ],
+    })
+    clock.set({ at: '2030-12-27T22:01:00.000Z' })
+    const { worker } = await titan.startTask({ key: 'night-unreported' })
+    const task = await titan.task({ key: 'night-unreported' })
+    const held = app.claude.plan({
+      titan: titan.id,
+      reply: 'Checked.',
+      hold: true,
+    })
+    onTestFinished(() => held.release())
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        task.id,
+        '--text',
+        'Check the synthetic guide',
+        '--harness',
+        'claude',
+      ],
+    })
+    await until({
+      what: 'the task to have a recorded running turn',
+      check: () => loadTitan({ titanId: titan.id }).state.cards[task.id]?.sessionActivity === 'working',
+    })
+    clock.set({ at: '2030-12-27T22:03:00.000Z' })
+    held.release()
+    await until({
+      what: 'the held turn to finish',
+      check: () => worker.answered >= 2,
+    })
+    await titan.owner({
+      args: [
+        'outcome',
+        task.id,
+        'done',
+      ],
+    })
+    clock.set({ at: '2030-12-27T22:04:00.000Z' })
+    const running = await titan.startTask({ key: 'night-still-working' })
+    const runningTask = await titan.task({ key: 'night-still-working' })
+    const ongoing = app.claude.plan({
+      titan: titan.id,
+      reply: 'Checked later.',
+      hold: true,
+    })
+    onTestFinished(() => ongoing.release())
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        runningTask.id,
+        '--text',
+        'Continue the synthetic guide',
+        '--harness',
+        'claude',
+      ],
+    })
+    await until({
+      what: 'the second worker to stay running',
+      check: () => loadTitan({ titanId: titan.id }).state.cards[runningTask.id]?.sessionActivity === 'working',
+    })
+    await titan.startTask({ key: 'night-owner-choice' })
+    const askedTask = await titan.task({ key: 'night-owner-choice' })
+    await workerLine({
+      titan,
+      key: 'night-owner-choice',
+      line: 'needs-you: Choose a synthetic cover.',
+    })
+    await other.startTask({ key: 'night-outside-work' })
+    const unrelatedTask = await other.task({ key: 'night-outside-work' })
+    clock.set({ at: '2030-12-27T22:06:00.000Z' })
+    const ordinary = await titan.owner({
+      args: [
+        'task',
+        'times',
+        '--from',
+        NOW,
+        '--to',
+        '2030-12-27T22:06:00.000Z',
+      ],
+    })
+    expect(ordinary.tasks.some((item: { task: string }) => item.task === task.id)).toBe(true)
+    await hypnos({
+      titan,
+      args: ['--end'],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'move',
+        task.id,
+        '--to-titan',
+        other.id,
+      ],
+    })
+    const caught = await hypnos({
+      titan,
+      args: [
+        '--catch-up',
+        '--night',
+        started.night.id,
+      ],
+    })
+    const withoutReports = caught.withoutWrapUp as {
+      taskId: string
+      titanId: string
+      summary: null
+      link: string
+    }[]
+    const unreported = withoutReports.find(item => item.taskId === task.id)
+    expect(unreported).toMatchObject({
+      taskId: task.id,
+      titanId: titan.id,
+      summary: null,
+    })
+    expect(unreported?.link).toContain(task.id)
+    expect(caught.done.some((item: { taskId: string }) => item.taskId === task.id)).toBe(true)
+    const activeTasks = caught.stillRunning.map((item: { taskId: string }) => item.taskId)
+    expect(activeTasks).toContain(runningTask.id)
+    const ownerTasks = caught.needsYou.map((item: { taskId: string }) => item.taskId)
+    expect(ownerTasks).toContain(askedTask.id)
+    expect(withoutReports.map(item => item.taskId)).not.toContain(unrelatedTask.id)
+    expect(caught.range).toEqual({
+      from: NOW,
+      to: '2030-12-27T22:06:00.000Z',
+    })
+    ongoing.release()
+    await until({
+      what: 'the ongoing worker to finish after catch-up',
+      check: () => running.worker.answered >= 2,
+    })
   },
 )
