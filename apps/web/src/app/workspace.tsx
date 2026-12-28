@@ -1514,7 +1514,7 @@ export function TitanView({
         )}
       </div>
       <HypnosWindow
-        titanName={state.config?.name ?? navigation.titanId}
+        titanName={oracleTitan.name}
         titanId={navigation.titanId}
         command={command}
         connected={connected}

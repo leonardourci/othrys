@@ -2177,5 +2177,17 @@ test(
       { exact: true },
     ).waitFor()
     await morning.getByText(/The computer timezone is now UTC/).waitFor({ state: 'detached' })
+    await morning.getByRole(
+      'button',
+      {
+        name: 'Write to Poseidon',
+        exact: true,
+      },
+    ).click()
+    await until({
+      what: 'the whole night to be quoted into the selected Titan’s shared draft',
+      check: () => readDrafts({ titanId: titan.id })['$titan']?.text.includes(`Hypnos night ${started.night.id}`),
+    })
+    await morning.waitFor({ state: 'detached' })
   },
 )
