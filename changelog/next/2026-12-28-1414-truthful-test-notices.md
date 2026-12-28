@@ -8,11 +8,11 @@ Nothing.
 
 ## Fixed
 
-- **Test notices.** Settings confirms arrival only after this browser reports display, and shows whether the push service accepted the notice or Othrys is still trying.
+- **Test notices.** Settings confirms arrival only after this device reports display, and shows whether the push service accepted the notice or Othrys is still trying.
 
 ## Upgrade notes
 
-Nothing.
+- On Android, install the app update to confirm that a test notice arrived.
 
 ## For agents
 
