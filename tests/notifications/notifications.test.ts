@@ -1,5 +1,5 @@
 // Runs for: apps/server/notifications, apps/server/cli, apps/server/app, apps/server/connection, apps/server/workers
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
@@ -676,20 +676,16 @@ test(
       'notifications',
       'state.json',
     )
-    const before = readFileSync(
-      path,
-      'utf8',
-    )
+    const digest = () => createHash('sha256').update(readFileSync(path))
+      .digest('hex')
+    const before = digest()
     completion.resolve({
       statusCode: 201,
       headers: {},
       body: '',
     })
     await new Promise(resolve => setImmediate(resolve))
-    expect(readFileSync(
-      path,
-      'utf8',
-    )).toBe(before)
+    expect(digest()).toBe(before)
     expect(record({
       titanId: titan.id,
       id: request.id,
