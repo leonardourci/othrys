@@ -1,6 +1,9 @@
 // Runs for: apps/server/chat, apps/server/messages, apps/server/workers, apps/web/src/chat, apps/web/src/connection, apps/web/src/pauses, apps/web/src/shared, apps/web/src/tasks
 // Holds: Mod+L places the caret in the composer, and a CSSOM check guards against the compound focus selectors that made WebKit walk the full chat before focusing. Both chats interrupt and deliver sends through either provider, retain sent bubbles through held operations and refused deliveries, retry the same message, render task references as live chips, and keep Stop silent. They open on their latest row and retain the visible rows through older-page loading and Retry. Titan's chat stays at the end after tapping a reply on a phone or clicking one on desktop. Focus mode keeps tool names out of the working line, and a card's status never names one. A copy button reports a failed copy when the browser has no clipboard, and a closed tool row copies its command.
 import { loadTitan } from '#store/store.ts'
+import { withWriter } from '#store/writer.ts'
+import type { TitanEvent } from '#store/model.ts'
+import type { SavedLabelColor } from '#tasks/model.ts'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
@@ -3445,6 +3448,162 @@ test.each([
       const received = othrys.codex.sessions.flatMap(session => session.received)
         .filter(text => text.includes(prefix))
       expect(received).toHaveLength(0)
+    }
+  },
+)
+
+test.each([
+  {
+    width: 1440,
+    touch: false,
+  },
+  {
+    width: 390,
+    touch: true,
+  },
+])(
+  'an open labelled card has one ground through its summary, chat and fades at $width pixels',
+  async ({
+    width,
+    touch,
+  }) => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'labelled-chat' })
+    await appendRecords({
+      session: worker,
+      records: [
+        {
+          type: 'assistant',
+          content: 'A readable answer.\n\n'.repeat(80),
+        },
+      ],
+    })
+    const task = await titan.task({ key: 'labelled-chat' })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: {
+        width,
+        height: 900,
+      },
+      touch,
+      reducedMotion: true,
+    })
+    const workspace = page.locator('[data-titan-workspace][data-active=true]')
+    const closed = workspace.locator(`[data-task="${task.id}"]:not([data-floating-card] *)`)
+    const opened = workspace.locator(`[data-floating-card="${task.id}"]`)
+    const colors: (SavedLabelColor['color'] | undefined)[] = [
+      'gold',
+      'blue',
+      'rose',
+      undefined,
+    ]
+
+    for (const color of colors) {
+      const label = color ? `${color} project` : undefined
+      await withWriter({
+        titanId: titan.id,
+        fn: ({ writer }) => {
+          const event: TitanEvent = {
+            v: 1,
+            id: crypto.randomUUID(),
+            seq: writer.state.seq + 1,
+            at: '2026-12-28T04:30:00Z',
+            actor: 'owner',
+            cardId: task.id,
+            type: 'task.edited',
+            data: { tags: label ? [label] : [] },
+          }
+
+          if (label && color) {
+            event.labelColors = [
+              {
+                label,
+                color,
+              },
+            ]
+          }
+
+          writer.append({ event })
+        },
+      })
+      await expect.poll(() => closed.getAttribute('data-label-color')).toBe(color ?? null)
+      await closed.getByRole(
+        'button',
+        {
+          name: 'Task labelled-chat',
+          exact: true,
+        },
+      ).click()
+      const card = opened.locator('.card')
+      const chat = opened.locator('.task-chat')
+
+      if (touch) {
+        await opened.getByRole(
+          'tab',
+          {
+            name: 'Chat',
+            exact: true,
+          },
+        ).click()
+      }
+
+      for (const theme of [
+        'light',
+        'dark',
+      ]) {
+        await page.evaluate(
+          theme => document.documentElement.setAttribute(
+            'data-theme',
+            theme,
+          ),
+          theme,
+        )
+        const layouts = touch ? ['chat'] : [
+          'summary',
+          'chat',
+        ]
+
+        for (const layout of layouts) {
+          if (!touch) {
+            const toggle = opened.getByRole(
+              'button',
+              { name: /^(Focus on chat|Show task summary)$/ },
+            )
+            const showSummary = layout === 'summary'
+
+            if ((await toggle.getAttribute('aria-label') === 'Show task summary') === showSummary) {
+              await toggle.click()
+            }
+          }
+
+          await chat.waitFor()
+          await chat.locator('.chat-messages').evaluate(element => element.scrollTop = 0)
+          await expect.poll(() => opened.locator('.chat-fade').count()).toBe(1)
+          const grounds = await card.evaluate(element => {
+            const chat = element.querySelector<HTMLElement>('.task-chat')!
+            const fade = element.querySelector<HTMLElement>('.chat-fade')!
+            const background = getComputedStyle(chat).backgroundColor
+
+            return {
+              card: getComputedStyle(element).backgroundColor,
+              chat: background,
+              fade: getComputedStyle(fade).backgroundImage,
+            }
+          })
+          expect(grounds.card).toBe(grounds.chat)
+          expect(grounds.fade).toContain(grounds.chat)
+          expect(grounds.chat).not.toBe('rgba(0, 0, 0, 0)')
+        }
+      }
+
+      await opened.getByRole(
+        'button',
+        {
+          name: 'Close',
+          exact: true,
+        },
+      ).click()
     }
   },
 )
