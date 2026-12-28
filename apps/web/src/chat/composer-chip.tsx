@@ -8,7 +8,6 @@ import { cardChip, CHIP_SPACE, chipText, isPendingImage, type PlacedChip } from 
 import { ReferenceBadge } from './reference-badge.tsx'
 import { SkillBadge } from './skill-badge.tsx'
 import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
-import { ChoiceChip } from '#web-drawings/choice-chip.tsx'
 
 function UploadBar({ fraction }: { fraction: number }) {
   return (
@@ -74,8 +73,6 @@ export function ComposerChip({
 
   if (skill) {
     token = <SkillBadge skill={skill} colors={labelColors} remove={remove} />
-  } else if (chip.kind === 'choice') {
-    token = <ChoiceChip label={chip.name} remove={remove} />
   } else if (cardChip({ chip })) {
     token = (
       <DraftCard
