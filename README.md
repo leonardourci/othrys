@@ -30,7 +30,7 @@ Five windows, five agents, and you, running between them. Say what you want once
 
 ## The idea
 
-**You decide, agents build.** Settle the idea and the design with Titan: talk it through, look at a Lavish page, agree on the trade-offs. Once a decision is settled, Titan starts the workers and the implementation runs on its own. Meanwhile you're already designing the next thing. You review outcomes, not keystrokes.
+**You decide, agents build.** Settle the idea and the design with Titan: talk it through, look at a drawing, agree on the trade-offs. Once a decision is settled, Titan starts the workers and the implementation runs on its own. Meanwhile you're already designing the next thing. You review outcomes, not keystrokes.
 
 ## Key features
 
@@ -39,7 +39,7 @@ Five windows, five agents, and you, running between them. Say what you want once
 - **Use all your subscriptions.** Titan runs Claude Code and Codex workers side by side, across several logins of each. Dispatch rules pick the model and account for each kind of work, and [quota-axi](https://github.com/kunchenguid/quota-axi) sends new work to whichever plan still has room.
 - **No more "any updates?".** Titan follows every task to the finish: pull requests, checks and merges. A helper agent checks on quiet workers and nudges stuck ones. Updates come to you; you don't go chasing them.
 - **Comment, don't copy-paste.** Highlight any part of an agent's reply, leave a comment right there, and send a whole batch at once. No more pasting paragraphs back into the chat just to say "this part".
-- **See it instead of reading it.** Titan and any worker can open a [Lavish](https://github.com/kunchenguid/lavish-axi) review page with any agent. Try *"give me a Lavish with the system design for this, more drawings and fewer words"*, then comment right on the page.
+- **See it instead of reading it.** Titan and any worker can open a drawing with any agent. Try *"give me a drawing with the system design for this, more drawings and fewer words"*, then comment right on the page.
 - **Less slop in your PRs.** Workers run [deslop](https://github.com/leonardourci/deslop) before asking you to merge. It's the quality check that trims filler, catches what tests missed, and asks before it decides anything big.
 - **It remembers how you like things.** Preferences and project know-how live in plain Markdown that you can read and edit. Ask Titan to `inscribe` what should last, so you only explain yourself once.
 - **Parallel work, tidy history.** Each worker gets its own copy of the repository, so five agents never fight over one checkout. Every task keeps its own decisions and context, so nothing important lives only in a working copy, and finished copies get cleaned up.
@@ -49,7 +49,7 @@ Five windows, five agents, and you, running between them. Say what you want once
 - **Agents:** Claude Code, Codex and Pi, several logins of each, plus [settings-defined command agents](docs/provider-sessions.md#command-agents)
 - **GitHub:** pull requests, checks and merges, through `gh`
 - **Access:** desktop app (macOS, Linux), Android, any browser, and [Tailscale](https://tailscale.com/) from anywhere
-- **Tools:** [Lavish](https://github.com/kunchenguid/lavish-axi) review pages, [deslop](https://github.com/leonardourci/deslop) quality checks, [quota-axi](https://github.com/kunchenguid/quota-axi) for subscription quotas
+- **Tools:** drawings, [deslop](https://github.com/leonardourci/deslop) quality checks, [quota-axi](https://github.com/kunchenguid/quota-axi) for subscription quotas
 
 ## Built with Othrys
 

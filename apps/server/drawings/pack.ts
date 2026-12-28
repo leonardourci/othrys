@@ -1,121 +1,116 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
-import { runProcess } from '#app/run-process.ts'
+import { Worker } from 'node:worker_threads'
+import { SOURCE_CONDITIONS } from '#app/source-conditions.ts'
 import { TitanError } from '#store/errors.ts'
 
-const LAVISH = 'lavish-axi'
-const LAVISH_ERROR = /^error: "?(.+?)"?$/m
-const SCRIPT_TEXT = /(<script\b[^>]*>)([\s\S]*?)<\/script>/gi
-const NAMED_FILE = /["'`]([^"'`\s]+\.(?:png|jpe?g|gif|webp|avif|svg|woff2?|mp4|webm|mp3|json))["'`]/gi
-const LOADED_BY_TAG = /<(?:script|img|source|video|audio|iframe|embed|link)\b[^>]*?\s(?:src|href|poster)\s*=\s*["']?([^"'\s>]+)/gi
-const LOADED_BY_STYLE = /(?:url\(\s*|@import\s+)["']?([^"')\s;]+)/gi
-const INSIDE_THE_PAGE = /^(?:data:|blob:|about:|#)/i
+const WORKER = new URL(
+  import.meta.url.endsWith('.ts') ? './pack-worker.ts' : './pack-worker.js',
+  import.meta.url,
+)
+const PACK_TIMEOUT_MS = 120_000
 
-function filesNamedOnlyInScripts({
-  html,
-  page,
-}: {
+export type PackAnswer = {
   html: string
-  page: string
-}): string[] {
-  const scripts = [...html.matchAll(SCRIPT_TEXT)].map(([
-    , , text,
-  ]) => text).join('\n')
-
-  return [...scripts.matchAll(NAMED_FILE)]
-    .map(([
-      , file,
-    ]) => file!)
-    .filter(file => existsSync(resolve(
-      dirname(page),
-      file,
-    )))
+  missing: string[]
+} | {
+  error: {
+    message: string
+    code: string
+    field?: string
+  }
 }
 
-export function missingFrom({
-  html,
+async function packedPage({
   page,
+  diagnostics,
 }: {
-  html: string
   page: string
-}): string[] {
-  const markup = html.replace(
-    SCRIPT_TEXT,
-    '$1',
-  )
-  const loaded = [
-    ...markup.matchAll(LOADED_BY_TAG),
-    ...markup.matchAll(LOADED_BY_STYLE),
-  ].map(([
-    , address,
-  ]) => address!)
+  diagnostics: boolean
+}): Promise<{
+  html: string
+  missing: string[]
+}> {
+  return await new Promise((
+    resolve,
+    reject,
+  ) => {
+    const worker = new Worker(
+      WORKER,
+      {
+        execArgv: SOURCE_CONDITIONS,
+        workerData: {
+          page,
+          diagnostics,
+        },
+      },
+    )
+    let answer: PackAnswer | undefined
+    let failure: Error | undefined
+    const timer = setTimeout(
+      () => {
+        failure = new TitanError({
+          message: `Packing the page did not finish: ${page}`,
+          code: 'TIMEOUT',
+          field: 'page',
+        })
+        worker.terminate().catch(reject)
+      },
+      PACK_TIMEOUT_MS,
+    )
+    worker.once(
+      'message',
+      (result: PackAnswer) => {
+        answer = result
+      },
+    )
+    worker.once(
+      'error',
+      (error: Error) => {
+        failure = error
+      },
+    )
+    worker.once(
+      'exit',
+      code => {
+        clearTimeout(timer)
 
-  return [
-    ...new Set([
-      ...loaded.filter(address => !INSIDE_THE_PAGE.test(address)),
-      ...filesNamedOnlyInScripts({
-        html,
-        page,
-      }),
-    ]),
-  ]
+        if (failure) {
+          reject(failure)
+
+          return
+        }
+
+        if (!answer || code !== 0) {
+          reject(new TitanError({
+            message: `Page packer exited without a result (${code})`,
+            code: 'UNKNOWN',
+            field: 'page',
+          }))
+
+          return
+        }
+
+        if ('error' in answer) {
+          reject(new TitanError(answer.error))
+
+          return
+        }
+
+        resolve(answer)
+      },
+    )
+  })
 }
 
 export async function packPage({ page }: { page: string }): Promise<string> {
-  const folder = mkdtempSync(join(
-    tmpdir(),
-    'drawing-',
-  ))
-  const packed = join(
-    folder,
-    'page.html',
-  )
+  return (await packedPage({
+    page,
+    diagnostics: false,
+  })).html
+}
 
-  try {
-    const {
-      status,
-      stdout,
-      error,
-    } = await runProcess({
-      command: LAVISH,
-      args: [
-        'export',
-        page,
-        '--out',
-        packed,
-      ],
-    })
-
-    if (error?.code === 'ENOENT') {
-      throw new TitanError({
-        message: `${LAVISH} is not installed`,
-        code: 'NOT_FOUND',
-        help: [`Run \`npm install -g ${LAVISH}\` and show the drawing again`],
-      })
-    }
-
-    if (status !== 0) {
-      const reason = LAVISH_ERROR.exec(stdout)?.[1] ?? 'it gave no reason'
-
-      throw new TitanError({
-        message: `${LAVISH} could not pack ${page}: ${reason}`,
-        code: 'VALIDATION_ERROR',
-        field: 'page',
-      })
-    }
-
-    return readFileSync(
-      packed,
-      'utf8',
-    )
-  } finally {
-    rmSync(
-      folder,
-      {
-        recursive: true,
-        force: true,
-      },
-    )
-  }
+export async function packDrawingPage({ page }: { page: string }) {
+  return await packedPage({
+    page,
+    diagnostics: true,
+  })
 }

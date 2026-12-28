@@ -377,9 +377,9 @@ function Code({
   const lang = language?.split(/\s/)[0]?.toLowerCase() ?? ''
 
   return (
-    <div className="code-block mx-0 my-(--block-gap) min-w-0 rounded-md border border-line bg-background [.card_&]:my-1">
+    <div className="code-block mx-0 my-(--block-gap) min-w-0 rounded-md border border-line bg-background [.card_&:not(.chat-frame_*)]:my-1">
       {lang && <span className="code-language block px-2.5 pt-1.5 pb-0 font-mono text-meta leading-browser font-normal text-muted not-italic">{lang}</span>}
-      <pre className="m-0 max-w-full overflow-auto p-2.5 font-mono text-code leading-(--chat-line) font-normal whitespace-pre not-italic [.card_&]:p-1.5 [.card_&]:text-inherit-size [.card_&]:leading-compact">
+      <pre className="m-0 max-w-full overflow-auto p-2.5 font-mono text-code leading-(--chat-line) font-normal whitespace-pre not-italic [.card_&:not(.chat-frame_*)]:p-1.5 [.card_&:not(.chat-frame_*)]:text-inherit-size [.card_&:not(.chat-frame_*)]:leading-compact">
         <ProseCode block><ChatTokenText text={text} code /></ProseCode>
       </pre>
     </div>
@@ -402,7 +402,7 @@ function Table({
     cell,
     n,
   ) => (
-    <Cell key={n} data-align={token.align[n] ?? undefined} className="max-w-90 border border-line px-2.25 py-1.25 text-left data-[align=center]:text-center data-[align=right]:text-right [&:is(th)]:bg-raised [&:is(th)]:font-bold [.card_&]:px-1.25 [.card_&]:py-0.75">{inline({
+    <Cell key={n} data-align={token.align[n] ?? undefined} className="max-w-90 border border-line px-2.25 py-1.25 text-left data-[align=center]:text-center data-[align=right]:text-right [&:is(th)]:bg-raised [&:is(th)]:font-bold [.card_&:not(.chat-frame_*)]:px-1.25 [.card_&:not(.chat-frame_*)]:py-0.75">{inline({
       tokens: cell.tokens,
       openTask,
       columnLook,
@@ -412,7 +412,7 @@ function Table({
   ))
 
   return (
-    <div className="markdown-table mx-0 my-(--block-gap) max-w-full overflow-auto [.card_&]:my-1">
+    <div className="markdown-table mx-0 my-(--block-gap) max-w-full overflow-auto [.card_&:not(.chat-frame_*)]:my-1">
       <table className="w-max min-w-full border-collapse">
         <thead>
           <tr>

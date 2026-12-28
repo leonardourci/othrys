@@ -122,6 +122,12 @@ Othrys stores task history, messages, attachments, project paths, saved memory a
 
 Agents use the harness and provider you configure, so their prompts and tool results follow that provider's data policy. The GitHub integration contacts GitHub through `gh`. Account configuration stores login folder paths rather than provider tokens.
 
+### Device notifications
+
+Device notifications are optional. When you enable them, your Othrys installation stores that device's push subscription and sends encrypted notification content directly through the push service used by your browser or phone, such as Google, Apple or Mozilla. Othrys does not operate a notification relay. Those services receive routing and connection metadata, including network addresses, message timing and size. Notification text is decrypted on your device and may appear on its lock screen or connected devices according to your settings. Disable notifications on a device to stop future sends to that subscription. Removing a subscription does not recall notifications already delivered or waiting at a push provider.
+
+Notification signing keys, subscriptions, messages and delivery results live in `notifications/state.json` inside the private Othrys home. Notifications are retained for 30 days and older records are removed on the next notification request. Push requests expire after seven days. Transport failures retry until that expiry with pauses capped at five minutes; only 429 and server-error responses consume the eight service-refusal attempts. Invalid local requests stop with a saved failure reason. Guarded trial copies exclude `notifications/` so they cannot notify the original devices. Accepted requests can remain at that service until their shorter remaining expiry. The installation's signing keys and enabled subscriptions remain until removed or the home is deleted. Normal page and command receipts contain no private signing keys or subscription secrets. See [Notifications](notifications.md) for delivery limits and the service interface.
+
 ## Uninstall
 
 Select the installation's home before removing its login service or hooks. For a custom home, export its `OTHRYS_HOME` and add `--allow-custom-home` to the setup commands. Stop the server and settle any task copies before deleting the selected home. The default home is `~/.othrys` and may hold your previous installation. When `~/.othrys` links to `~/.othrys`, delete `~/.othrys` as well; removing the link alone keeps the data.
@@ -133,3 +139,9 @@ othrys setup hooks --remove
 othrys setup skills --remove
 pnpm remove -g othrys
 ```
+
+## Hypnos nights
+
+[Hypnos](hypnos.md) keeps authoritative night journals under the home’s flat `hypnos/<YYYY-MM-DD>-<HHMM>--<uuid>/` folders and rebuilds `night.json` from each log. The rules and stable workspace identity are sibling Markdown files at `memory/poleis/<workspace>.hypnos.md` and `<workspace>.hypnos-id.md`, excluded from ordinary memory and moved together on a workspace rename. The recorded workspace UUID keeps old nights attached without moving their folders. Older servers ignore these files; returning to the feature version ends overdue nights from the journal. Titan notices enter the existing durable wake queue, with a journal receipt after that queue write.
+
+Hypnos rebuilds a night projection only when absent or different; a projection failure never invalidates its journal. Obsolete damaged journals are ignored with a once-only recovery record. An explicit start/end sets aside possible-current damaged night folders unchanged under `hypnos/set-aside/`; `hypnos/recovery.log` records reports, set-aside moves and recovery-end receipts.

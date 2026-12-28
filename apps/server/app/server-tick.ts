@@ -1,3 +1,5 @@
+import { deliverNotifications, notificationDeadline } from '#notifications/delivery.ts'
+import { watchNotifications } from '#notifications/notifications.service.ts'
 import { nextRepoRefresh, REPO_STATE_POLL_MS } from '#github/repo-state-refresh.ts'
 import { refreshRepoState } from '#github/repo-state.ts'
 import { discoverPullRequests, discoverableTasks } from '#tasks/delivery/discover.ts'
@@ -106,6 +108,7 @@ export function createServerTick({
   let settling: Promise<void> | undefined
   let startupCopySweepPending = true
   let followCheckedAt = 0
+  let notificationRun: Promise<void> | undefined
   let replyRun: Promise<void> | undefined
   let replyCheckedAt = 0
   const waitResumeRetryAfter = new Map<string, number>()
@@ -156,6 +159,27 @@ export function createServerTick({
           } finally {
             spoolDrainRunning = false
           }
+        }
+
+        if (!notificationRun && (notificationDeadline({ titanId }) ?? Infinity) <= Date.now()) {
+          const completion = Promise.withResolvers<void>()
+          notificationRun = completion.promise
+          background({
+            name: 'notifications.deliver',
+            context: { titanId },
+            run: async () => {
+              try {
+                await deliverNotifications({
+                  titanId,
+                  closing,
+                })
+              } finally {
+                notificationRun = undefined
+                completion.resolve()
+                kick()
+              }
+            },
+          })
         }
 
         pump()
@@ -429,6 +453,7 @@ export function createServerTick({
         }
 
         const deadlines = [
+          notificationRun ? undefined : notificationDeadline({ titanId }),
           sourceDeadline({ state: state() }),
           sources().deadline(),
           cleanup.deadline(),
@@ -486,6 +511,12 @@ export function createServerTick({
       pass = runDue()
     })
   }
+
+  watchNotifications({
+    titanId,
+    changed: kick,
+    closing,
+  })
 
   const cleanup = createTaskCleanup({
     titanId,
@@ -549,6 +580,7 @@ export function createServerTick({
       scheduler: pass,
       'work queue': queueRun,
       'reply checks': replyRun,
+      notifications: notificationRun,
       'pull request checks': followRun,
       'pull request discovery': discoveryRun,
       'repository refresh': repoStateRun,

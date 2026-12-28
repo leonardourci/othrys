@@ -192,7 +192,7 @@ export async function markEveryOldMessage({ titanId }: { titanId: string }) {
   })
 }
 
-export async function appendOldLavishSource({
+export async function appendLegacyPageSource({
   titanId,
   card,
   unfinished = false,
@@ -245,7 +245,7 @@ export async function appendOldLavishSource({
           lavish: {
             page: '/pages/shelf.html',
             reply: {
-              id: 'lavish:page:reply',
+              id: 'legacy-page-reply',
               text: 'Two ways to sort it',
             },
           },
@@ -257,7 +257,7 @@ export async function appendOldLavishSource({
       type: 'task.source.lavish.published',
       data: {
         source: 'page',
-        reply: 'lavish:page:reply',
+        reply: 'legacy-page-reply',
         accepted: {
           at,
           receipt: 'accepted',
@@ -276,7 +276,7 @@ export async function appendOldLavishSource({
           outcome: 'completed',
           stdout: 'session:\n  status: feedback\n',
           stderr: '',
-          detail: 'Lavish feedback.',
+          detail: 'Page feedback.',
           terminal: false,
           message: 'external:old-registration:1',
         },

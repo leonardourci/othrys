@@ -3368,7 +3368,7 @@ test.each([
     await workerLine({
       titan,
       key: 'review-page',
-      line: 'link: https://example.com/lavish Design review',
+      line: 'link: https://example.com/drawing Design review',
     })
     await workerLine({
       titan,
@@ -3414,7 +3414,7 @@ test.each([
     expect(digest).toContain('Review page is ready')
     expect(digest).toContain('owner: Use the blue layout on the review page')
     expect(digest.indexOf('owner: Use the blue layout')).toBeLessThan(digest.indexOf('latest: Review page is ready'))
-    expect(digest).toContain('https://example.com/lavish')
+    expect(digest).toContain('https://example.com/drawing')
     expect(digest).toContain('https://example.com/preview')
     expect(digest).not.toContain('unchanged-card')
     expect(digest).not.toContain('Open cards:')
@@ -3430,7 +3430,7 @@ test.each([
     )
     expect(nextDigest).not.toContain('Review page is ready')
     expect(nextDigest).not.toContain('Use the blue layout on the review page')
-    expect(nextDigest).not.toContain('https://example.com/lavish')
+    expect(nextDigest).not.toContain('https://example.com/drawing')
     expect(nextDigest).not.toContain('Open cards:')
     await until({
       what: 'the unchanged turn to finish',
@@ -3499,7 +3499,7 @@ test.each([
     const snapshot = session.contexts?.at(-1)
     expect(snapshot).toContain('Task cards (all open cards):')
     expect(snapshot).not.toContain('Conversation context:')
-    expect(snapshot).toContain('https://example.com/lavish')
+    expect(snapshot).toContain('https://example.com/drawing')
     expect(snapshot).toContain('https://example.com/active-review')
     expect(snapshot).toContain('titan.log')
     expectRefresh({

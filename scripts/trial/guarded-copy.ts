@@ -54,7 +54,7 @@ const neverCopied = ({
   const listedName = NOT_DATA_NAMES.has(pathInHome)
   const listedPrefix = NOT_DATA_PREFIXES.some(prefix => name.startsWith(prefix))
 
-  return listedName || listedPrefix
+  return pathInHome === 'notifications' || listedName || listedPrefix
 }
 
 const titanFolders = ({ home }: { home: string }) => readdirSync(

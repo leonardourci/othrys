@@ -38,7 +38,10 @@ const words = ({ value }: { value: unknown }) => typeof value === 'string'
 function saidByPage({ data }: { data: unknown }): {
   scroll?: Scroll
   place?: Place
-  answer?: string
+  choice?: {
+    key: string
+    text: string
+  }
   escape?: boolean
   toggle?: boolean
   placed?: boolean
@@ -50,14 +53,17 @@ function saidByPage({ data }: { data: unknown }): {
   const {
     othrysScroll: scroll,
     othrysPlace: place,
-    othrysAnswer: answer,
+    othrysChoice: choice,
     othrysEscape: escape,
     othrysToggle: toggle,
     othrysPlaced: placed,
   } = data as {
     othrysScroll?: Partial<Record<keyof Scroll, unknown>>
     othrysPlace?: Partial<Record<keyof Place, unknown>>
-    othrysAnswer?: unknown
+    othrysChoice?: {
+      key?: unknown
+      text?: unknown
+    }
     othrysEscape?: unknown
     othrysToggle?: unknown
     othrysPlaced?: unknown
@@ -77,7 +83,13 @@ function saidByPage({ data }: { data: unknown }): {
       selector,
       words: words({ value: place?.words }) || selector,
     } : undefined,
-    answer: words({ value: answer }) || undefined,
+    choice: typeof choice?.key === 'string' && typeof choice.text === 'string' ? {
+      key: words({ value: choice.key }),
+      text: words({ value: choice.text }).replace(
+        /\s+/g,
+        ' ',
+      ),
+    } : undefined,
     escape: escape === true,
     toggle: toggle === true,
     placed: placed === true,
@@ -95,7 +107,7 @@ export function DrawingPage({
   scroll,
   onPlaced,
   onPlace,
-  onAnswer,
+  onChoice,
   onEscape,
   onToggle,
 }: {
@@ -112,7 +124,13 @@ export function DrawingPage({
   scroll?: RefObject<Scroll>
   onPlaced?(): void
   onPlace?({ place }: { place: Place }): void
-  onAnswer?({ text }: { text: string }): void
+  onChoice?({
+    key,
+    text,
+  }: {
+    key: string
+    text: string
+  }): void
   onEscape?(): void
   onToggle?(): void
 }) {
@@ -144,13 +162,6 @@ export function DrawingPage({
       },
       '*',
     )
-    frame.current?.contentWindow?.postMessage(
-      {
-        type: 'lavish:setAnnotationMode',
-        enabled: base.commenting === true,
-      },
-      '*',
-    )
   }
 
   const hear = useEffectEvent(({
@@ -178,8 +189,8 @@ export function DrawingPage({
       }
     }
 
-    if (said.answer) {
-      onAnswer?.({ text: said.answer })
+    if (said.choice) {
+      onChoice?.(said.choice)
     }
 
     if (said.escape) {

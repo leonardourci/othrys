@@ -16,7 +16,7 @@ Nothing.
 
 ## For agents
 
-- Use `othrys drawing --page <file.html>` to show a page on your task; comments arrive as task messages. The old `task source lavish` action is no longer available.
+- Use `othrys drawing --page <file.html>` to show a page on your task; comments arrive as task messages. The old standalone listener action is no longer available.
 
 ## Internal
 
