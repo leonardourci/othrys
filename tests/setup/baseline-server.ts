@@ -9,10 +9,16 @@ import { until, WAIT_MS } from './until.ts'
 const exec = promisify(execFile)
 const BASELINE = 'b408c9f20'
 const BASELINE_TIMEOUT_MS = 45_000
-let baseline: Promise<string> | undefined
+const baselines = new Map<string, Promise<string>>()
 
-export function buildBaselineServer(): Promise<string> {
-  baseline ??= (async () => {
+export function buildBaselineServer({ commit = BASELINE }: { commit?: string } = {}): Promise<string> {
+  const known = baselines.get(commit)
+
+  if (known) {
+    return known
+  }
+
+  const built = (async () => {
     const root = join(
       import.meta.dirname,
       '..',
@@ -40,23 +46,20 @@ export function buildBaselineServer(): Promise<string> {
     }
     const folder = join(
       process.env.TMPDIR!,
-      'hypnos-baseline',
+      `baseline-${commit}`,
     )
     mkdirSync(
       folder,
       { recursive: true },
     )
-    const archive = join(
-      process.env.TMPDIR!,
-      'hypnos-baseline.tar',
-    )
+    const archive = `${folder}.tar`
     await exec(
       'git',
       [
         'archive',
         '--output',
         archive,
-        BASELINE,
+        commit,
       ],
       {
         cwd: root,
@@ -127,16 +130,27 @@ export function buildBaselineServer(): Promise<string> {
       'othrys.js',
     )
   })()
+  baselines.set(
+    commit,
+    built,
+  )
 
-  return baseline
+  return built
 }
 
-export async function runBaselineServer({
+// The older server holds the home while `work` runs, then stops.
+export async function withBaselineServer({
   cli,
-  titanId,
+  work,
 }: {
   cli: string
-  titanId: string
+  work({
+    run,
+    port,
+  }: {
+    run({ args }: { args: string[] }): Promise<unknown>
+    port: number
+  }): Promise<void>
 }): Promise<void> {
   const home = othrysHome()
   const env = {
@@ -200,37 +214,23 @@ export async function runBaselineServer({
         })
       },
     })
-    await exec(
-      process.execPath,
-      [
-        cli,
-        'task',
-        'create',
-        '--key',
-        'baseline-night',
-        '--title',
-        'Created by the baseline server',
-        '--no-start',
-        '--titan',
-        titanId,
-        '--json',
-      ],
-      {
-        env,
-        timeout: WAIT_MS,
-      },
-    )
-    const settings = JSON.parse(readFileSync(
-      join(
-        home,
-        'settings.json',
+    const running = stdout.split('\n').find(line => line.includes('"running"'))!
+    const { url } = JSON.parse(running) as { url: string }
+    await work({
+      port: Number(new URL(url).port),
+      run: ({ args }) => exec(
+        process.execPath,
+        [
+          cli,
+          ...args,
+          '--json',
+        ],
+        {
+          env,
+          timeout: WAIT_MS,
+        },
       ),
-      'utf8',
-    ))
-
-    if (!settings.titans[titanId]) {
-      throw new Error('The baseline server lost the existing Titan')
-    }
+    })
   } finally {
     child.kill('SIGTERM')
 
@@ -247,4 +247,42 @@ export async function runBaselineServer({
       await stopped
     }
   }
+}
+
+export async function runBaselineServer({
+  cli,
+  titanId,
+}: {
+  cli: string
+  titanId: string
+}): Promise<void> {
+  await withBaselineServer({
+    cli,
+    work: async ({ run }) => {
+      await run({
+        args: [
+          'task',
+          'create',
+          '--key',
+          'baseline-night',
+          '--title',
+          'Created by the baseline server',
+          '--no-start',
+          '--titan',
+          titanId,
+        ],
+      })
+      const settings = JSON.parse(readFileSync(
+        join(
+          othrysHome(),
+          'settings.json',
+        ),
+        'utf8',
+      ))
+
+      if (!settings.titans[titanId]) {
+        throw new Error('The baseline server lost the existing Titan')
+      }
+    },
+  })
 }
