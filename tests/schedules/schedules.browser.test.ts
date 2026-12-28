@@ -1547,7 +1547,7 @@ test(
       deleteSchedule({
         id,
         actor: 'test',
-        now: Date.now(),
+        now: Date.parse(AT),
       })
     })
     const saved = readSchedules().find(row => row.id === id)!
