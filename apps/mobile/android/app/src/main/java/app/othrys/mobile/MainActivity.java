@@ -22,8 +22,11 @@ import org.json.JSONException;
 import org.json.JSONObject;
 import java.util.ArrayDeque;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class MainActivity extends BridgeActivity {
+    private static final Pattern CHROMIUM_VERSION = Pattern.compile("(?:^|\\s)Chrome/(\\d+)\\.");
     private static final String LOCAL_ORIGIN = "https://localhost";
     private static final String CLOSE_OPEN_CARD = "(function(){if(history.state&&history.state.floatingCard){history.back();return true}return false})()";
     private SharedPreferences preferences;
@@ -40,6 +43,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (bridge == null) return;
         appUpdate = new AppUpdate(this);
         preferences = getSharedPreferences("connection", MODE_PRIVATE);
         server = preferences.getString("server", null);
@@ -154,6 +158,43 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    @Override
+    protected void load() {
+        WebView view = findViewById(R.id.webview);
+        if (needsWebViewUpdate(view.getSettings().getUserAgentString(),
+                getResources().getInteger(R.integer.minimum_webview_major))) {
+            view.setWebViewClient(new WebViewClient() {
+                @Override
+                public boolean shouldOverrideUrlLoading(WebView webView, WebResourceRequest request) {
+                    if (request.isForMainFrame() && "https://play.google.com/store/apps/details?id=com.google.android.webview"
+                            .equals(request.getUrl().toString())) {
+                        try {
+                            startActivity(new Intent(Intent.ACTION_VIEW, request.getUrl()));
+                        } catch (ActivityNotFoundException unavailable) {
+                            // Devices without a store or browser keep the update screen visible.
+                        }
+                    }
+                    return true;
+                }
+            });
+            view.loadUrl("file:///android_asset/webview-update.html");
+            return;
+        }
+        super.load();
+    }
+
+    static boolean needsWebViewUpdate(String userAgent, int minimumMajor) {
+        if (userAgent == null) return false;
+        Matcher engine = CHROMIUM_VERSION.matcher(userAgent);
+        if (!engine.find()) return false;
+        try {
+            int major = Integer.parseInt(engine.group(1));
+            return major > 0 && major < minimumMajor;
+        } catch (NumberFormatException unknownVersion) {
+            return false;
+        }
+    }
+
     private void connect(WebView view) {
         checkUpdateOnPageFinished = true;
         view.loadUrl(server);
@@ -169,6 +210,13 @@ public class MainActivity extends BridgeActivity {
     public void onDestroy() {
         if (appUpdate != null) appUpdate.close();
         if (bridge != null) ((ImageWebView) bridge.getWebView()).stopImageReads();
+        else {
+            ImageWebView fallback = findViewById(R.id.webview);
+            if (fallback != null) {
+                fallback.stopImageReads();
+                fallback.destroy();
+            }
+        }
         super.onDestroy();
     }
 
