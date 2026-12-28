@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
 import { memoryFiles } from '#memory/files.ts'
 import { othrysHome } from '#store/paths.ts'
+import { runBaselineServer } from '../setup/baseline-server.ts'
 import { useFakeClock } from '../setup/clock.ts'
 import { startOthrys, type Othrys, type Titan } from '../setup/othrys.ts'
 
@@ -343,4 +344,56 @@ test(
       'utf8',
     )).id).toBe(started.night.id)
   },
+)
+
+test(
+  'the present server works beside saved nights and the feature server recovers them afterwards',
+  async () => {
+    const clock = useFakeClock({
+      now: NOW,
+      dateOnly: true,
+    })
+    const titan = await workspace({ name: 'night-backwards' })
+    await hypnos({
+      titan,
+      args: [
+        '--rules',
+        RULES,
+      ],
+    })
+    const started = await hypnos({
+      titan,
+      args: [
+        '--start',
+        '--wake-at',
+        WAKE,
+      ],
+    })
+    const log = join(
+      othrysHome(),
+      'hypnos',
+      started.night.folder,
+      'night.log',
+    )
+    const before = readFileSync(
+      log,
+      'utf8',
+    )
+    await app.restart({
+      restored: titan,
+      whileStopped: async () => {
+        await runBaselineServer({ titanId: titan.id })
+        expect(readFileSync(
+          log,
+          'utf8',
+        )).toBe(before)
+        clock.set({ at: '2030-12-28T08:00:00.000Z' })
+      },
+    })
+    const recovered = await hypnos({ titan })
+    expect(recovered.night).toBeNull()
+    expect(recovered.lastNight.id).toBe(started.night.id)
+    expect((await titan.task({ key: 'baseline-night' })).title).toBe('Created by the baseline server')
+  },
+  600_000,
 )
