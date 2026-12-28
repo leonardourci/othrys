@@ -1,3 +1,4 @@
+import { notificationsCommand } from '#notifications/page-command.ts'
 import { saveDraft } from '#chat/drafts/files.ts'
 import { pageInterest, parsePage } from '#connection/page-cli.ts'
 import { invocationOf } from '#cli/run.ts'
@@ -265,6 +266,7 @@ export function createServerCommands({
       'review',
       'deslop-configuration',
       'settings-text',
+      'notifications',
       'draft',
       'compact',
     ].includes(String(name))) {
@@ -390,6 +392,14 @@ export function createServerCommands({
             id,
             args,
             send,
+          })
+        } else if (name === 'notifications') {
+          notificationsCommand({
+            ws,
+            id,
+            args,
+            send,
+            titanId,
           })
         } else if (name === 'settings-text') {
           await settingsTextCommand({

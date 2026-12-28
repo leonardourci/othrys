@@ -1,3 +1,5 @@
+import type { CardStatus } from '#tasks/card-status.ts'
+import { statusColor } from '#web-tasks/status-color.ts'
 import type { TitanState } from '#store/model.ts'
 import { knownCards } from '#tasks/select.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
@@ -13,6 +15,7 @@ export function Running({
   since,
   running,
   label,
+  status,
   statusName: labelName,
   reading,
   waiting,
@@ -23,6 +26,7 @@ export function Running({
   since: string | null
   running: boolean
   label?: string
+  status: CardStatus
   statusName?: string
   reading: QueuedUpdate[]
   waiting: QueuedUpdate[]
@@ -60,6 +64,7 @@ export function Running({
     tasks: new Set(reading.map(update => update.card).filter(card => card !== TITAN_CARD)).size,
   })
   const cards = knownCards({ state })
+  const color = statusColor({ status })
   const labelFit = running ? 'shrink-0 whitespace-nowrap' : 'min-w-0 break-words'
   const queueCount = `+${reading.length + waiting.length}`
 
@@ -81,7 +86,7 @@ export function Running({
         <span
           className="chat-running-status inline-flex max-w-full min-w-0 items-center gap-2 [&>:not(.action-bubble,.chat-status-label)]:shrink-0 [&>:not(.action-bubble,.chat-status-label)]:whitespace-nowrap"
         >
-          {running && <WorkingDots />}
+          {running && <span className={`inline-flex ${color}`}><WorkingDots /></span>}
           {running && since && (
             <span aria-hidden="true">{duration({
               ms: Math.max(
@@ -93,7 +98,7 @@ export function Running({
           )}
           {label && (
             <span
-              className={`chat-status-label ${labelFit}`}
+              className={`chat-status-label ${labelFit} ${color}`}
               role="status"
               aria-label={labelName}
               data-status={label}

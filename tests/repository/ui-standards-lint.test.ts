@@ -1,4 +1,4 @@
-// Runs for: apps/web/src/index.css, apps/web/src/shared
+// Runs for: apps/web/src/chat, apps/web/src/index.css, apps/web/src/shared
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ESLint } from 'eslint'
@@ -272,5 +272,45 @@ test(
     })
 
     expect(messages).toBe('')
+  },
+)
+
+test(
+  'conversation screens use the shared view instead of assembling another message list',
+  async () => {
+    const source = `import { Chat as Conversation } from '#web-chat/chat-view.tsx'
+import { Messages as Rows } from '#web-chat/messages.tsx'
+
+export const Probe = () => <Conversation><Rows /></Conversation>
+`
+    const messages = await messagesFor({ source })
+    expect(messages.match(/Render conversations with ChatConversation/g)).toHaveLength(2)
+    const shared = await messagesFor({
+      source,
+      filePath: join(
+        ROOT,
+        'apps/web/src/chat/conversation-view.tsx',
+      ),
+    })
+    expect(shared).not.toContain('Render conversations with ChatConversation')
+  },
+)
+
+test(
+  'conversation screens share message delivery',
+  async () => {
+    const source = `import { sendChatMessage as send } from '#web-chat/chat-send.ts'
+
+export const deliver = send
+`
+    expect(await messagesFor({ source })).toContain('Send messages with useMessageDelivery')
+    expect(await messagesFor({
+      source,
+      filePath: join(
+        ROOT,
+        'apps/web/src/chat/message-delivery.ts',
+      ),
+    }))
+      .not.toContain('Send messages with useMessageDelivery')
   },
 )

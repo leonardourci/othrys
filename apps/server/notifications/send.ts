@@ -1,22 +1,15 @@
-import { generateVAPIDKeys, sendNotification, WebPushError, type VapidKeys } from 'web-push'
+import { generateRequestDetails, generateVAPIDKeys, sendNotification, WebPushError, type RequestOptions, type VapidKeys } from 'web-push'
 import type { Notification, NotificationDevice } from './model.ts'
 import { SEND_TIMEOUT_MS } from './model.ts'
 
 const VAPID_CONTACT = 'https://github.com/leonardourci/othrys'
 const MAX_PAYLOAD_BYTES = 3500
-const RETRYABLE_NETWORK_CODES = new Set([
-  'ECONNRESET',
-  'ECONNREFUSED',
-  'ENOTFOUND',
-  'EAI_AGAIN',
-  'ETIMEDOUT',
-  'ESOCKETTIMEDOUT',
-])
 
 export const createNotificationKeys = () => generateVAPIDKeys()
 
 type PushResult = {
-  status: 'accepted' | 'gone' | 'retry' | 'failed'
+  status: 'accepted' | 'gone' | 'retry' | 'offline' | 'failed'
+  failure?: 'invalid-request'
   code?: number
   retryAt?: string
 }
@@ -31,24 +24,20 @@ export async function sendWebPush({
   vapid: VapidKeys
 }): Promise<PushResult> {
   const now = Date.now()
-  const dueAt = notice.dueAt ?? notice.createdAt
-  const pastDue = notice.dueAt !== undefined && now > Date.parse(dueAt)
-  const late = notice.heldUntil !== undefined || pastDue
   const navigate = new URL(
     `/titan/${encodeURIComponent(notice.titanId)}/?notification=${notice.id}`,
     device.origin,
   ).href
   const payload = JSON.stringify({
-    web_push: 8030,
     notification: {
-      title: late ? `Late: ${notice.title}` : notice.title,
-      body: '',
+      title: notice.title,
+      body: notice.body,
       tag: notice.id,
       navigate,
       data: {
         id: notice.id,
         target: notice.target,
-        dueAt,
+        dueAt: notice.source === 'reminder' ? notice.dueAt : undefined,
         sentAt: new Date(now).toISOString(),
         heldUntil: notice.heldUntil,
       },
@@ -62,39 +51,44 @@ export async function sendWebPush({
     }
   }
 
+  const options: RequestOptions = {
+    contentEncoding: 'aes128gcm',
+    vapidDetails: {
+      subject: VAPID_CONTACT,
+      ...vapid,
+    },
+    TTL: Math.max(
+      0,
+      Math.floor((Date.parse(notice.expiresAt) - now) / 1000),
+    ),
+    urgency: 'high',
+    timeout: SEND_TIMEOUT_MS,
+  }
+
+  try {
+    generateRequestDetails(
+      device.subscription,
+      payload,
+      options,
+    )
+  } catch {
+    return {
+      status: 'failed',
+      failure: 'invalid-request',
+    }
+  }
+
   try {
     await sendNotification(
       device.subscription,
       payload,
-      {
-        contentEncoding: 'aes128gcm',
-        vapidDetails: {
-          subject: VAPID_CONTACT,
-          ...vapid,
-        },
-        TTL: Math.max(
-          0,
-          Math.floor((Date.parse(notice.expiresAt) - now) / 1000),
-        ),
-        urgency: 'high',
-        timeout: SEND_TIMEOUT_MS,
-      },
+      options,
     )
 
     return { status: 'accepted' }
   } catch (error) {
     if (!(error instanceof WebPushError)) {
-      const code = (error as NodeJS.ErrnoException).code
-
-      if (false) {
-        return { status: 'retry' }
-      }
-
-      if (code && RETRYABLE_NETWORK_CODES.has(code)) {
-        return { status: 'retry' }
-      }
-
-      return { status: 'failed' }
+      return { status: 'offline' }
     }
 
     const code = error.statusCode
@@ -110,7 +104,7 @@ export async function sendWebPush({
       const header = error.headers['retry-after']
       const raw = typeof header === 'string' ? header : ''
       const seconds = Number(raw)
-      const retryMs = NaN
+      const retryMs = raw && Number.isFinite(seconds) ? now + seconds * 1000 : Date.parse(raw)
 
       if (Number.isFinite(retryMs)) {
         return {

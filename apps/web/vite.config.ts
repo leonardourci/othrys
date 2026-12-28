@@ -1,3 +1,6 @@
+import { resolve } from 'node:path'
+import { NOTIFICATION_WORKER_PATH } from '#notifications/browser-contract.ts'
+import { readFileSync } from 'node:fs'
 import type { IncomingMessage } from 'node:http'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
@@ -81,6 +84,28 @@ export default defineConfig({
     ],
   },
   build: {
+    rolldownOptions: {
+      input: {
+        app: resolve(
+          import.meta.dirname,
+          'index.html',
+        ),
+        notifications: resolve(
+          import.meta.dirname,
+          'src/notifications/worker.ts',
+        ),
+      },
+      output: {
+        entryFileNames: ({ name }) => name === 'notifications' ? NOTIFICATION_WORKER_PATH.slice(1) : 'assets/[name]-[hash].js',
+      },
+    },
+    target: JSON.parse(readFileSync(
+      new URL(
+        './browser-targets.json',
+        import.meta.url,
+      ),
+      'utf8',
+    )) as string[],
     sourcemap: process.env.VITE_OTHRYS_PROFILE === '1',
     outDir: '../../dist/ui',
     emptyOutDir: true,

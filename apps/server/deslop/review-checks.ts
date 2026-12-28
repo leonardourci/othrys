@@ -104,7 +104,10 @@ export function createReviewChecks({
         card,
         reviews,
         now: Date.now(),
-      }) : switchedOffNews({ card })
+      }) : switchedOffNews({
+        card,
+        reviews,
+      })
 
     if (!news) {
       return
@@ -153,7 +156,10 @@ export function createReviewChecks({
         news = true
       }
 
-      if (observed.reviews.length || waitsForDeslop({ card })) {
+      if (observed.reviews.length || waitsForDeslop({
+        card,
+        reviews: observed.reviews,
+      })) {
         await tell({
           task: card.id,
           reviews: observed.reviews,

@@ -27,6 +27,7 @@ interface RunningSource {
 
 const CAPTURE_RETRY_MS = 1000
 const STEP_DETAILS = {
+  stopped: 'Page listeners have been retired; saved results remain readable',
   interrupted: 'Previous server lost the listener; verify the external job before registering again',
   expired: 'Registration expired',
   stale: 'The registered worker assignment ended',
@@ -316,6 +317,10 @@ export function createSourceRunner({
       source: source.id,
     }))
 
+    if (source.lavish && (source.state === 'registered' || source.state === 'running')) {
+      return 'stopped'
+    }
+
     const missingListener = source.run?.server !== server || !job
 
     if (source.state === 'running' && missingListener) {
@@ -337,21 +342,6 @@ export function createSourceRunner({
 
     if (source.state !== 'registered' || sourceHeld({ card }) || job) {
       return undefined
-    }
-
-    const predecessor = source.lavish?.after
-
-    if (predecessor) {
-      const previousSource = card.externalSources?.find(
-        source => source.id === predecessor.source,
-      )
-      const previousResult = previousSource?.results.find(
-        result => result.sequence === predecessor.sequence,
-      )
-
-      if (!previousResult?.handled) {
-        return undefined
-      }
     }
 
     return 'start'

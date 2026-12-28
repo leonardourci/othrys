@@ -1,5 +1,6 @@
 import { rmSync } from 'node:fs'
 import { isDeepStrictEqual } from 'node:util'
+import { nightIdentityFile, nightRulesFile } from '#hypnos/paths.ts'
 import type { Meta } from '#cli/command-meta.ts'
 import { inform } from '#cli/command-notices.ts'
 import { archiveFile, memoryPath, polisFile, readMemory, saveMemory } from '#memory/files.ts'
@@ -339,6 +340,8 @@ export function renamePolis({
   const files = [
     polisFile,
     archiveFile,
+    nightRulesFile,
+    nightIdentityFile,
   ].map(fileOf => ({
     from: fileOf({ polis: name }),
     target: fileOf({ polis: to }),

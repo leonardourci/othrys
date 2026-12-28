@@ -1,4 +1,4 @@
-import { createNotificationKeys } from './send.ts'
+import { TITAN_CARD } from '#titan/identity.ts'
 import { EventEmitter } from 'node:events'
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
@@ -6,17 +6,24 @@ import { polisFor } from '#poleis/poleis.service.ts'
 import { TitanError } from '#store/errors.ts'
 import { indexedTaskOwner } from '#store/task-index.ts'
 import { othrysHome } from '#store/storage.ts'
-import { titanExists } from '#store/store.ts'
+import { loadTitan, titanExists } from '#store/store.ts'
 import { changeNotifications, readNotifications } from './files.ts'
-import { deviceSchema, noticeInput, NOTICE_TTL_MS, NOTICE_RETENTION_MS, type NotifyInput, type Notification, type NotificationDevice } from './model.ts'
+import { deviceSchema, noticeInput, NOTICE_TTL_MS, NOTICE_RETENTION_MS, type NotifyInput, type Notification, type NotificationDevice, type NotificationPage } from './model.ts'
 
 const changes = new EventEmitter()
+const PAGE_CHANGED = Symbol('notification-page')
 const MAX_NOTICE_BYTES = 2500
 const PUSH_HOSTS = new Set([
   'fcm.googleapis.com',
   'updates.push.services.mozilla.com',
   'web.push.apple.com',
 ])
+
+const EDGE_PUSH_DOMAIN = 'notify.windows.com'
+
+const supportedPushHost = ({ hostname }: { hostname: string }) => PUSH_HOSTS.has(hostname)
+  || hostname === EDGE_PUSH_DOMAIN
+  || hostname.endsWith(`.${EDGE_PUSH_DOMAIN}`)
 
 export function watchNotifications({
   titanId,
@@ -51,7 +58,8 @@ const invalid = ({ message }: { message: string }): never => {
 }
 
 export function notificationKey(): string {
-  return createNotificationKeys().publicKey
+  return readNotifications()?.vapid.publicKey
+    ?? changeNotifications({ change: ({ state }) => state.vapid.publicKey })
 }
 
 export function saveNotificationDevice({
@@ -77,7 +85,7 @@ export function saveNotificationDevice({
   const endpoint = new URL(device.subscription.endpoint)
   const origin = new URL(device.origin)
 
-  if (false) {
+  if (endpoint.protocol !== 'https:' || !supportedPushHost({ hostname: endpoint.hostname }) || endpoint.port || endpoint.username || endpoint.password) {
     return invalid({ message: 'This push subscription does not use a supported browser push service' })
   }
 
@@ -85,11 +93,20 @@ export function saveNotificationDevice({
     return invalid({ message: 'Notifications need the HTTPS origin of this Othrys page' })
   }
 
+  if (isDeepStrictEqual(
+    readNotifications()?.devices[device.id],
+    device,
+  )) {
+    return { id: device.id }
+  }
+
   changeNotifications({
     change: ({ state }) => {
       state.devices[device.id] = device
     },
   })
+
+  notificationPageChanged()
 
   return { id: device.id }
 }
@@ -114,6 +131,7 @@ export function removeNotificationDevice({
       }
     },
   })
+  notificationPageChanged()
   wake({ titanId })
 }
 
@@ -129,7 +147,7 @@ export async function notify({ ...input }: NotifyInput): Promise<{
 
   const request = checked.data
 
-  if (false) {
+  if (Buffer.byteLength(JSON.stringify(request)) > MAX_NOTICE_BYTES) {
     return invalid({ message: 'This notification is too large; shorten its title or text' })
   }
 
@@ -137,18 +155,38 @@ export async function notify({ ...input }: NotifyInput): Promise<{
     return invalid({ message: 'No Titan to send this notification from' })
   }
 
-  if (false) {
+  if (request.target.kind === 'task' && indexedTaskOwner({
+    home: othrysHome(),
+    task: request.target.id,
+  }) !== request.titanId) {
     return invalid({ message: 'The notification task does not belong to this Titan' })
   }
 
+  return saveNotice({ request })
+}
+
+function saveNotice({
+  request,
+  deviceId,
+}: {
+  request: NotifyInput
+  deviceId?: string
+}): {
+  id: string
+  status: 'queued' | 'held'
+} {
   const now = new Date()
   const polis = polisFor({ titanId: request.titanId }).polis
   const receipt = changeNotifications({
     change: ({ state }) => {
+      if (deviceId && !state.devices[deviceId]) {
+        return invalid({ message: 'Enable notifications on this device before sending a test' })
+      }
+
       const existing = state.notices[request.id]
 
       if (existing) {
-        const previous = noticeInput.parse({
+        const previous = {
           titanId: existing.titanId,
           id: existing.id,
           title: existing.title,
@@ -156,9 +194,19 @@ export async function notify({ ...input }: NotifyInput): Promise<{
           source: existing.source,
           target: existing.target,
           dueAt: existing.dueAt,
-        })
+        }
 
-        if (false) {
+        const recipients = Object.keys(existing.deliveries)
+        const selectedDevice = recipients.length === 1 && recipients[0] === deviceId
+        const sameDevice = deviceId === undefined || selectedDevice
+
+        if (!sameDevice || !isDeepStrictEqual(
+          {
+            ...request,
+            dueAt: request.dueAt,
+          },
+          previous,
+        )) {
           return invalid({ message: 'This notification ID already has different content' })
         }
 
@@ -192,9 +240,14 @@ export async function notify({ ...input }: NotifyInput): Promise<{
       }
 
       for (const device of Object.values(state.devices)) {
+        if (deviceId && device.id !== deviceId) {
+          continue
+        }
+
         notice.deliveries[device.id] = {
           status: 'queued',
           attempts: 0,
+          networkFailures: 0,
           nextAt: now.toISOString(),
         }
       }
@@ -221,7 +274,7 @@ export function held({
   hold?: string
   now: number
 }): boolean {
-  return false
+  return notice.source === 'agent' && hold !== undefined && Date.parse(hold) > now
 }
 
 export function holdAgentNotifications({
@@ -276,6 +329,8 @@ export function readNotification({
 }): {
   id: string
   target: Notification['target']
+  titanId: string
+  missing: boolean
 } {
   const result = changeNotifications({
     change: ({ state }) => {
@@ -290,13 +345,103 @@ export function readNotification({
 
       notice.readAt ??= new Date().toISOString()
 
+      let owner = titanId
+      let missing = false
+
+      if (notice.target.kind === 'task' && notice.target.id !== TITAN_CARD) {
+        const current = indexedTaskOwner({
+          home: othrysHome(),
+          task: notice.target.id,
+        })
+
+        if (!current || !loadTitan({ titanId: current }).state.cards[notice.target.id]) {
+          missing = true
+        } else {
+          owner = current
+        }
+      }
+
       return {
         id,
         target: notice.target,
+        titanId: owner,
+        missing,
       }
     },
   })
+  notificationPageChanged()
   wake({ titanId })
 
   return result
+}
+
+export function notificationDeviceEnabled({
+  id,
+  origin,
+}: {
+  id: string
+  origin: string
+}): boolean {
+  return readNotifications()?.devices[id]?.origin === origin
+}
+
+export function testNotification({
+  titanId,
+  id,
+  deviceId,
+}: {
+  titanId: string
+  id: string
+  deviceId: string
+}) {
+  if (!z.uuid().safeParse(id).success || !titanExists({ titanId })) {
+    return invalid({ message: 'The test notification needs a valid ID and Titan' })
+  }
+
+  return saveNotice({
+    deviceId,
+    request: {
+      titanId,
+      id,
+      title: 'Othrys test notification',
+      body: 'Notifications work on this device.',
+      source: 'reminder',
+      target: {
+        kind: 'task',
+        id: TITAN_CARD,
+      },
+    },
+  })
+}
+
+export function notificationPage(): NotificationPage | undefined {
+  try {
+    const state = readNotifications()
+
+    return {
+      devices: Object.keys(state?.devices ?? {}),
+      read: Object.values(state?.notices ?? {}).filter(notice => notice.readAt)
+        .map(notice => notice.id),
+    }
+  } catch {
+    return undefined
+  }
+}
+
+export function onNotificationPageChange({ changed }: { changed(): void }): () => void {
+  changes.on(
+    PAGE_CHANGED,
+    changed,
+  )
+
+  return () => {
+    changes.off(
+      PAGE_CHANGED,
+      changed,
+    )
+  }
+}
+
+export function notificationPageChanged(): void {
+  changes.emit(PAGE_CHANGED)
 }

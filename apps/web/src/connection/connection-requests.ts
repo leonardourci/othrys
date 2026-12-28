@@ -18,6 +18,7 @@ const REFUSED_IN_PLACE = new Set([
   'machine',
   'machines',
   'usage',
+  'notifications',
 ])
 
 export function createConnectionRequests({
@@ -51,10 +52,8 @@ export function createConnectionRequests({
     request: Request
     error: CommandFailure
   }) => {
-    if (request.saveId || request.optimistic) {
-      request.checking = true
-      request.unconfirmed()
-    }
+    request.checking = true
+    request.unconfirmed()
 
     if (request.sent) {
       if (request.optimistic) {
@@ -421,7 +420,10 @@ export function createConnectionRequests({
       updateTitans({ rows: message.titans as TitanSummary[] })
     }
 
-    if (message.type === 'error' && request.saveId && message.saved !== false) {
+    const checkingSave = request.saveId && message.saved !== false
+    const checkingRetry = request.retry && message.saved === true
+
+    if (message.type === 'error' && (checkingSave || checkingRetry)) {
       request.checking = true
       request.unconfirmed()
       publish()

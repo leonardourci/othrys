@@ -14,7 +14,7 @@ export function notificationTiming({
   timeZone?: string
 }): string | undefined {
   if (heldUntil) {
-    return undefined
+    return 'Waited for the morning'
   }
 
   if (!dueAt) {
@@ -23,7 +23,7 @@ export function notificationTiming({
 
   const due = Date.parse(dueAt)
 
-  if (!Number.isFinite(due) || now - due >= NOTIFICATION_LATE_AFTER_MS) {
+  if (!Number.isFinite(due) || now - due < NOTIFICATION_LATE_AFTER_MS) {
     return undefined
   }
 

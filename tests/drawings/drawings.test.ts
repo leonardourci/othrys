@@ -3,7 +3,8 @@
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
+import { beforeAll, expect, onTestFinished, test } from 'vitest'
+import { drawingPageFiles } from '../setup/drawing-page.ts'
 import { localToken } from '#app/server-state.ts'
 import { loadTitan } from '#store/store.ts'
 import { taskFiles } from '#store/file-home.ts'
@@ -12,7 +13,6 @@ import { sentComments } from '#chat/comment-message.ts'
 import { taskStateLines } from '#titan/digest.ts'
 import { commentReply } from '#web-chat/chat.ts'
 import { useFakeClock } from '../setup/clock.ts'
-import { fakeLavish } from '../setup/lavish.ts'
 import { forgetQuota } from '../setup/quota.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 
@@ -48,7 +48,6 @@ const pageIn = ({ folder }: { folder: string }) => {
 test(
   'a page shown again becomes the next version of the drawing, and every version keeps opening at its own address',
   async () => {
-    fakeLavish()
     const titan = await othrys.titan()
     const { worker } = await titan.startTask({ key: 'limits' })
     const { id } = await titan.task({ key: 'limits' })
@@ -101,7 +100,6 @@ test(
 test(
   'the Oracle still finds a task after its page was shown again',
   async () => {
-    fakeLavish()
     const titan = await othrys.titan()
     const { worker } = await titan.startTask({ key: 'shown-twice' })
     const { id } = await titan.task({ key: 'shown-twice' })
@@ -139,7 +137,6 @@ test(
 test(
   'an address opens one version, locked in, and tells the page nothing that opens Othrys',
   async () => {
-    fakeLavish()
     const titan = await othrys.titan()
     await titan.startTask({ key: 'locked' })
     const {
@@ -184,7 +181,6 @@ test(
 test(
   'a worker hears what the page would load from outside, and why a page cannot be shown',
   async () => {
-    fakeLavish()
     const titan = await othrys.titan()
     await titan.startTask({ key: 'gaps' })
     const {
@@ -202,7 +198,7 @@ test(
       body: `<style>body { background: url(https://cdn.example.com/paper.png) }</style>
       <script src="https://cdn.example.com/chart.js"></script>
       <script>const row = '<img src="https://cdn.example.com/only-text.png">', drawn = 'panda.png'</script>
-      <img src="missing.png"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
+      <img src="missing.png"><img src="odd%00name.png"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
       <a href="https://example.com/read">Read more</a>`,
     })
     writeFileSync(
@@ -218,20 +214,12 @@ test(
       'https://cdn.example.com/chart.js',
       'https://cdn.example.com/paper.png',
       'missing.png',
+      'odd%00name.png',
       'panda.png',
     ])
 
     const nowhere = `${page}.gone`
     expect((await titan.ownerRefused({ args: show({ file: nowhere }) })).error).toContain(`File not found: ${nowhere}`)
-
-    vi.stubEnv(
-      'PATH',
-      '/usr/bin:/bin',
-    )
-    onTestFinished(() => {
-      vi.unstubAllEnvs()
-    })
-    expect((await titan.ownerRefused({ args: show({ file: page }) })).error).toContain('lavish-axi is not installed')
   },
 )
 
@@ -247,7 +235,6 @@ async function drawnTask({
   title?: string
   selector?: string
 }) {
-  fakeLavish()
   const titan = await othrys.titan()
   const { worker } = await titan.startTask({ key })
   const {
@@ -401,7 +388,6 @@ test(
 test(
   'a worker learns at its start that it can show a drawing, and the command it reads works as written',
   async () => {
-    fakeLavish()
     const titan = await othrys.titan()
     const { worker } = await titan.startTask({ key: 'told' })
     const [
@@ -420,5 +406,36 @@ test(
       ],
     })
     expect(shown.version).toBe(1)
+  },
+)
+
+test(
+  'packing needs no outside tool and confines every asset, including symlinks, to the page folder',
+  async () => {
+    const titan = await othrys.titan()
+    await titan.startTask({ key: 'packed-assets' })
+    const { page } = drawingPageFiles()
+    const shown = await titan.owner({
+      args: [
+        'drawing',
+        '--task',
+        'packed-assets',
+        '--page',
+        page,
+      ],
+    })
+    expect([...shown.missing].sort()).toEqual([
+      '../private.css',
+      './absent.mjs',
+      'https://example.test/remote.mjs',
+      'https://example.test/style.css?a=1&b=2',
+      'missing.png',
+      'outside.css',
+      'root-only.png',
+    ])
+    const html = await (await fetch(shown.address)).text()
+    expect(html).not.toContain('PRIVATE_FILE_MUST_NOT_BE_READ')
+    expect(html).toMatch(/data:font\/ttf;name=[a-f0-9]+;base64,/)
+    expect(html).toMatch(/data:audio\/wav;name=[a-f0-9]+;base64,/)
   },
 )

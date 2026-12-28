@@ -157,7 +157,7 @@ export function useChatScroll() {
         if (frame && appliedGutter !== gutterSide) {
           appliedGutter = gutterSide
           applyRuntimeStyle({
-            element: frame,
+            element: frame.closest<HTMLElement>('.chat-layout') ?? frame,
             values: { chatScrollbar: gutterSide },
           })
         }

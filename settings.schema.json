@@ -164,13 +164,38 @@
         ]
       }
     },
+    "notifications": {
+      "type": "object",
+      "description": "Allow explicit agent notices and your reminders on this device, even when Othrys is closed.",
+      "title": "Notifications on this device",
+      "x-page": {
+        "section": "access",
+        "order": 18,
+        "icon": "bell",
+        "widget": "notifications",
+        "keywords": [
+          "push",
+          "notification",
+          "notify",
+          "reminder",
+          "phone",
+          "browser",
+          "permission",
+          "alert",
+          "test",
+          "device",
+          "lock",
+          "screen"
+        ]
+      }
+    },
     "remoteAccess": {
       "type": "object",
       "description": "The address that opens Othrys on your phone and other computers through Tailscale.",
       "title": "Remote access",
       "x-page": {
         "section": "access",
-        "order": 18,
+        "order": 19,
         "icon": "world",
         "widget": "remote-access",
         "keywords": [
@@ -193,7 +218,7 @@
       "title": "Version and upgrade",
       "x-page": {
         "section": "about",
-        "order": 20,
+        "order": 21,
         "icon": "about",
         "widget": "about",
         "keywords": [
@@ -650,7 +675,7 @@
           "title": "Enter while an agent works",
           "x-page": {
             "section": "cards",
-            "order": 26,
+            "order": 27,
             "icon": "send",
             "keywords": [
               "keyboard",
@@ -791,7 +816,7 @@
           "title": "Allowed host names",
           "x-page": {
             "section": "access",
-            "order": 19,
+            "order": 20,
             "icon": "world",
             "widget": "allowed-hosts",
             "keywords": [
@@ -829,7 +854,7 @@
           "title": "Refresh Mac app after source upgrades",
           "x-page": {
             "section": "about",
-            "order": 21,
+            "order": 22,
             "icon": "settings",
             "keywords": [
               "mac",
@@ -845,7 +870,7 @@
           "title": "Automatic Mac app updates",
           "x-page": {
             "section": "about",
-            "order": 22,
+            "order": 23,
             "icon": "settings",
             "keywords": [
               "mac",
@@ -865,7 +890,7 @@
           "title": "Mac app update channel",
           "x-page": {
             "section": "about",
-            "order": 23,
+            "order": 24,
             "icon": "settings",
             "keywords": [
               "mac",
@@ -881,7 +906,7 @@
           "title": "Stop Othrys when quitting the app",
           "x-page": {
             "section": "about",
-            "order": 24,
+            "order": 25,
             "icon": "about",
             "keywords": [
               "mac",
@@ -902,7 +927,7 @@
           "title": "Upgrade channel",
           "x-page": {
             "section": "about",
-            "order": 25,
+            "order": 26,
             "icon": "upgrade",
             "keywords": [
               "update"

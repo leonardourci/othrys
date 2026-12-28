@@ -610,26 +610,23 @@ kbd {
 @utility animation-delay-step-2 { animation-delay: calc(2 * var(--transition-duration-fast)); }
 @utility transition-comment-card { transition: var(--transition-comment-card); }
 
-.chat-frame {
+.chat-layout, .chat-frame {
   --chat-max: var(--spacing-chat-max);
   --chat-ground: var(--color-surface);
-  --chat-pad: var(--spacing-chat-pad);
+  --chat-pad: max(0px, calc(var(--spacing-chat-pad) - var(--chat-host-inset, 0px)));
+  --chat-bottom-inset: max(0px, calc(--spacing(3) - var(--chat-host-bottom, 0px)));
   --chat-gap: var(--spacing-chat-gap);
   --chat-inset: max(calc(var(--chat-pad) + var(--chat-scrollbar, 0px)), calc((100% - var(--chat-max)) / 2));
-  @variant max-phone { --chat-pad: var(--spacing-chat-pad-phone); }
+  @variant max-phone { --chat-pad: max(0px, calc(var(--spacing-chat-pad-phone) - var(--chat-host-inset, 0px))); }
 }
 .titan-chat {
   --chat-ground: var(--color-background);
   @variant max-phone { --chat-ground: var(--color-surface); }
 }
-.task-chat {
-  --chat-ground: color-mix(in srgb, var(--label-color, var(--color-card-label-base)) 5%, var(--color-surface));
-  --chat-pad: 0px;
-  --chat-inset: max(0px, calc((100% - var(--chat-max)) / 2));
-
-  margin-bottom: calc(--spacing(2.5) * -1);
+.task-chat-layout {
+  --chat-host-inset: --spacing(2.75);
+  --chat-host-bottom: --spacing(2.5);
 }
-.task-chat .chat-viewport { margin-inline: calc(var(--chat-scrollbar, 0px) * -1); }
 .composer-bar { --composer-control-h: var(--spacing-composer-control); }
 .messages { --message-gap: var(--chat-gap, var(--spacing-message-gap)); }
 .copy-host { position: fixed; left: -10000px; top: 0; white-space: pre-wrap; }

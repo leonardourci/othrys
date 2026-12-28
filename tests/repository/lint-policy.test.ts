@@ -1,4 +1,4 @@
-// Runs for: apps/web/src/shared, apps/server/notifications
+// Runs for: apps/web/src/shared, apps/web/src/notifications, apps/server/notifications
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -531,5 +531,27 @@ test(
       const rejected = results.flatMap(result => result.messages).filter(message => message.ruleId === 'no-restricted-imports')
       expect(rejected).toHaveLength(errors)
     }
+  },
+)
+
+test(
+  'browser push access stays in its adapter and the worker respects the supported browser floor',
+  async () => {
+    const eslint = new ESLint()
+    const forbidden = await eslint.lintText(
+      'navigator.serviceWorker.register("/other.js"); Notification.requestPermission();',
+      { filePath: 'apps/web/src/app/push-boundary-probe.ts' },
+    )
+    expect(forbidden.flatMap(result => result.messages).filter(message => message.ruleId === 'no-restricted-properties')).toHaveLength(2)
+    const allowed = await eslint.lintText(
+      'navigator.serviceWorker.register("/notifications-worker.js"); Notification.requestPermission();',
+      { filePath: 'apps/web/src/notifications/browser.ts' },
+    )
+    expect(allowed.flatMap(result => result.messages).filter(message => message.ruleId === 'no-restricted-properties')).toHaveLength(0)
+    const unsupported = await eslint.lintText(
+      'Promise.withResolvers();',
+      { filePath: 'apps/web/src/notifications/worker.ts' },
+    )
+    expect(unsupported.flatMap(result => result.messages).filter(message => message.ruleId === 'no-restricted-properties')).toHaveLength(1)
   },
 )

@@ -24,6 +24,15 @@ export function createDraftStore({
     id: '',
   })
   const settled = createStore(() => live.getState())
+  const queueEdit = createStore<{
+    id: string
+    session: string
+    original: string
+    text: string
+    nextSave: number
+    acknowledged: number
+    pending: number
+  } | null>(() => null)
   let dirty = false
   let online = false
   let saving = false
@@ -151,6 +160,7 @@ export function createDraftStore({
   }
 
   return {
+    queueEdit,
     read: live.getState,
     subscribe: live.subscribe,
     settled,

@@ -3,9 +3,20 @@ import { TitanError } from '#store/errors.ts'
 import { othrysHome } from '#store/storage.ts'
 import { isDeepStrictEqual } from 'node:util'
 import { changeNotifications, readNotifications } from './files.ts'
-import { held } from './notifications.service.ts'
-import { MAX_ATTEMPTS, RETRY_MS, SEND_BATCH, type NotificationState } from './model.ts'
+import { held, notificationPageChanged } from './notifications.service.ts'
+import { MAX_ATTEMPTS, MAX_RETRY_MS, RETRY_MS, SEND_BATCH, type NotificationState } from './model.ts'
 import { sendWebPush } from './send.ts'
+
+const retryAt = ({
+  failures,
+  now,
+}: {
+  failures: number
+  now: number
+}) => new Date(now + Math.min(
+  MAX_RETRY_MS,
+  RETRY_MS * failures,
+)).toISOString()
 
 function pending({
   state,
@@ -67,7 +78,21 @@ export function notificationDeadline({ titanId }: { titanId: string }): number |
 
     return deadlines.length ? Math.min(...deadlines) : undefined
   } catch {
-    throw new Error('Notification storage failure stops the tick')
+    if (!readFailures.has(key)) {
+      readFailures.add(key)
+      log({
+        level: 'error',
+        operation: 'notifications.read',
+        titanId,
+        ms: performance.now() - started,
+        error: new TitanError({
+          code: 'NOTIFICATIONS_FORMAT',
+          message: 'Notification storage is unreadable; notification delivery will retry',
+        }),
+      })
+    }
+
+    return Date.now() + RETRY_MS
   }
 }
 
@@ -120,7 +145,7 @@ export async function deliverNotifications({
           return undefined
         }
 
-        if (!device) {
+        if (!device || delivery.attempts >= MAX_ATTEMPTS) {
           delivery.status = 'failed'
 
           return undefined
@@ -135,8 +160,13 @@ export async function deliverNotifications({
         }
 
         delete delivery.settledAt
-        delivery.attempts += 1
-        delivery.nextAt = new Date(Date.now() + RETRY_MS * delivery.attempts).toISOString()
+        delivery.nextAt = retryAt({
+          now: Date.now(),
+          failures: Math.max(
+            delivery.attempts,
+            delivery.networkFailures,
+          ) + 1,
+        })
 
         return {
           notice,
@@ -152,6 +182,10 @@ export async function deliverNotifications({
 
     const result = await sendWebPush(claimed)
 
+    if (closing.aborted) {
+      return
+    }
+
     changeNotifications({
       change: ({ state: current }) => {
         const notice = current.notices[item.id]
@@ -166,12 +200,33 @@ export async function deliverNotifications({
 
         delivery.settledAt = new Date().toISOString()
         delivery.code = result.code
+        delivery.failure = result.failure
 
         if (result.status === 'accepted') {
           delivery.status = 'accepted'
+        } else if (Date.parse(notice.expiresAt) <= Date.now()) {
+          delivery.status = 'expired'
+        } else if (result.status === 'offline') {
+          delivery.networkFailures += 1
+          delivery.nextAt = retryAt({
+            now: Date.now(),
+            failures: delivery.networkFailures,
+          })
         } else if (result.status === 'retry') {
-          if (result.retryAt && Date.parse(result.retryAt) > Date.parse(delivery.nextAt)) {
-            delivery.nextAt = result.retryAt
+          delivery.networkFailures = 0
+          delivery.attempts += 1
+
+          if (delivery.attempts >= MAX_ATTEMPTS) {
+            delivery.status = 'failed'
+          } else {
+            delivery.nextAt = retryAt({
+              now: Date.now(),
+              failures: delivery.attempts,
+            })
+
+            if (result.retryAt && Date.parse(result.retryAt) > Date.parse(delivery.nextAt)) {
+              delivery.nextAt = result.retryAt
+            }
           }
         } else {
           delivery.status = 'failed'
@@ -190,5 +245,9 @@ export async function deliverNotifications({
         }
       },
     })
+
+    if (result.status === 'gone') {
+      notificationPageChanged()
+    }
   }
 }

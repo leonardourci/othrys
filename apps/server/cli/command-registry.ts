@@ -28,7 +28,10 @@ const flag = ({
 }: Args & { name: string }) => args.some(arg => arg === name || arg.startsWith(`${name}=`))
 
 const COMMAND_REGISTRY = {
-  notify: { repeatable: true },
+  notify: {
+    repeatable: true,
+    scope: { own: [''] },
+  },
   usage: {
     page: true,
     repeatable: true,
@@ -261,6 +264,7 @@ const COMMAND_REGISTRY = {
   reply: {
     agent: true,
     repeatable: true,
+    scope: { own: [''] },
   },
   'task-message': {
     agent: true,

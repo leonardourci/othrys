@@ -1,7 +1,6 @@
 import { FirstStart } from '#web-setup/first-start.tsx'
 import { liveStatusLabel, observedStatus } from '#web-tasks/observed-status.ts'
 import type { PendingTurn } from '#web-agents/pending-turns.ts'
-import { kept } from '#web-shared/stable.ts'
 import { useDraftSnapshot, type ChatDrafts } from './chat-drafts.ts'
 import type { TitanState } from '#store/model.ts'
 import type { CurrentAction } from '#chat/calls.ts'
@@ -15,8 +14,6 @@ import { traces } from '#preferences/view.ts'
 import type { Command } from '#web-connection/connection.ts'
 import { firstTextShown, forgetSend, markSend } from '#web-app/log.ts'
 import { WidthLine } from '#web-preferences/width-line.tsx'
-import { ChatCommandContext } from './chat-document.tsx'
-import { ChatConnectedContext, ChatPlaceContext } from './home-route.ts'
 import { TaskReferencesProvider } from '#web-tasks/task-reference.tsx'
 import { useTaskReferences } from '#web-tasks/task-references.ts'
 import { UpgradeRow } from '#web-upgrade/upgrade-row.tsx'
@@ -24,14 +21,15 @@ import { restartNowCommand } from '#upgrade/model.ts'
 import { CompactionRow,CompactionRun } from '#web-agents/compaction.tsx'
 import { DispatchProposals } from '#web-accounts/dispatch-proposals.tsx'
 import { UsageRing } from '#web-accounts/usage-ring.tsx'
-import { memo,useCallback,useEffect,useLayoutEffect,useRef,useState,useMemo } from 'react'
+import { memo,useEffect,useLayoutEffect,useRef,useState,useMemo } from 'react'
 import { ActionBubble } from './action-bubble.tsx'
 import { compactionRuns,titanDown,noticesInTimeline,quoteInto,withTimedRows } from './chat.ts'
 import { useChatScroll } from './chat-scroll.ts'
 import { useChatThread } from './chat-thread.ts'
-import { CHAT_FRAME, Chat } from './chat-view.tsx'
-import { repliesQueued, sendChatMessage } from './chat-send.ts'
-import { ComposerQueue, QUEUE_UNAVAILABLE, waitsInQueue } from './composer-queue.tsx'
+import { CHAT_FRAME } from './chat-view.tsx'
+import { ChatConversation } from './conversation-view.tsx'
+import { repliesQueued } from './chat-send.ts'
+import { ComposerQueue, QUEUE_UNAVAILABLE } from './composer-queue.tsx'
 import { QueueKeysHint } from './queue-keys-hint.tsx'
 import { useTouch } from '#web-shared/screen.ts'
 import { useComposerSources } from './composer-sources.tsx'
@@ -39,10 +37,10 @@ import { Composer } from './composer.tsx'
 import { TitanAgent } from '#web-titan/titan-agent.tsx'
 import { TitanHead } from '#web-titan/titan-head.tsx'
 import { type TitanIdentity } from '#web-titan/titan-title.tsx'
-import { TraceTexts, useTraceReader } from './trace-texts.ts'
-import { Messages,type ChatEntry } from './messages.tsx'
+import { useTraceReader } from './trace-texts.ts'
+import { type ChatEntry } from './messages.tsx'
 import { useOthrysLookup } from './othrys-action.ts'
-import { TITAN_SEND_SETTLED,readUnsent,saveUnsent } from './outbox.ts'
+import { useMessageDelivery } from './message-delivery.ts'
 import { Running } from './running-indicator.tsx'
 import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
 
@@ -62,30 +60,6 @@ const EMPTY_CHAT_QUEUE: TitanChatQueue = {
   started: [],
   queued: [],
 }
-
-// Sends the server has not recorded yet; a confirmed one waits for its message to arrive.
-interface Sending {
-  id: string
-  text: string
-  at: string
-  confirmed: boolean
-  // Why the send failed; the message stays, marked not sent, until a retry.
-  failed?: string
-  queued?: boolean
-}
-
-const withFailure = ({
-  items,
-  id,
-  failed,
-}: {
-  items: Sending[]
-  id: string
-  failed?: string
-}) => items.map(item => item.id === id ? {
-  ...item,
-  failed,
-} : item)
 
 export const TitanChat = memo(function TitanChat({
   titanId,
@@ -167,16 +141,6 @@ export const TitanChat = memo(function TitanChat({
     width,
     setWidth,
   ] = useState<number | null>(null)
-  const [
-    sending,
-    setSending,
-  ] = useState<Sending[]>(() => readUnsent({
-    key: titanId,
-    titanId: storageIdentity,
-  }).map(item => ({
-    ...item,
-    confirmed: false,
-  })))
   const previousEntries = useRef<ChatEntry[]>([])
   const streamingAtSend = useRef(new Set<string>())
   const lastSend = useRef<string>(undefined), sendTurnWorked = useRef(false)
@@ -191,9 +155,14 @@ export const TitanChat = memo(function TitanChat({
     scroll,
   })
   const chatQueue = queue.chat ?? EMPTY_CHAT_QUEUE
-  const pending = sending.filter(item => {
-    return !page?.conversation?.entries.some(entry =>
-      entry.reference === item.id || entry.id === item.id)
+  const delivery = useMessageDelivery({
+    titanId,
+    storageIdentity,
+    card: TITAN_CARD,
+    entries: page?.conversation?.entries,
+    queued: new Set(chatQueue.queued.map(message => message.id)),
+    connected,
+    command,
   })
   const {
     compacting,
@@ -202,7 +171,7 @@ export const TitanChat = memo(function TitanChat({
     upgradeRunning,
     working,
   } = chatQueue
-  const inFlight = pending.filter(item => item.failed === undefined)
+  const inFlight = delivery.pending.filter(item => item.unsent === undefined)
 
   // Stops Titan's turn, its compaction or the upgrade running in their place.
   const stop = async () => {
@@ -216,129 +185,10 @@ export const TitanChat = memo(function TitanChat({
     }
   }
 
-  useEffect(
-    () => {
-      const refresh = ({
-        id,
-        refusal,
-      }: {
-        id?: string
-        refusal?: string
-      } = {}) => {
-        const saved = readUnsent({
-          key: titanId,
-          titanId: storageIdentity,
-        })
-        const refused = new Map(saved.map(item => [
-          item.id,
-          item,
-        ]))
-        setSending(current => {
-          const next = current.map(item => {
-            const saved = refused.get(item.id)
-            refused.delete(item.id)
-
-            if (id === item.id && refusal === undefined) {
-              return {
-                ...item,
-                confirmed: true,
-                failed: undefined,
-              }
-            }
-
-            return saved ? {
-              ...item,
-              confirmed: false,
-              failed: saved.failed,
-            } : item
-          })
-          next.push(...[...refused.values()].map(item => ({
-            ...item,
-            confirmed: false,
-          })))
-
-          return kept({
-            previous: current,
-            next,
-          })
-        })
-      }
-
-      const settled = (event: Event) => {
-        if (event instanceof CustomEvent && event.detail.titanId === titanId) {
-          refresh(event.detail)
-        }
-      }
-
-      refresh()
-      window.addEventListener(
-        TITAN_SEND_SETTLED,
-        settled,
-      )
-
-      return () => window.removeEventListener(
-        TITAN_SEND_SETTLED,
-        settled,
-      )
-    },
-    [
-      titanId,
-      storageIdentity,
-    ],
-  )
-
-  const unsent = sending.flatMap(({
-    id,
-    text,
-    at,
-    failed,
-  }) => failed === undefined ? [] : [
-    {
-      id,
-      text,
-      at,
-      failed,
-    },
-  ])
-  const unsentKey = JSON.stringify(unsent)
-  // A refused message outlives a reload or a Titan switch, until a retry sends it.
-  useEffect(
-    () => saveUnsent({
-      key: titanId,
-      titanId: storageIdentity,
-      items: unsent,
-    }),
-    [
-      titanId,
-      storageIdentity,
-      unsentKey,
-    ],
-  )
-
-  useEffect(
-    () => {
-      if (pending.length < sending.length) {
-        setSending(pending)
-      }
-    },
-    [
-      pending.length,
-      sending.length,
-    ],
-  )
   const olderCursor = page?.older
   const conversation = page?.conversation
-  const queuedIds = new Set(chatQueue.queued.map(message => message.id))
-  const shownEntries = (conversation?.entries ?? []).filter(entry => !entry.removed
-    && !waitsInQueue({
-      entry,
-      queued: queuedIds,
-    }))
   const chat = {
-    entries: shownEntries.map<ChatEntry>(entry => ({
-      ...entry,
-      unsent: entry.receipt === 'failed' && entry.waiting !== 'stopped' ? entry.waiting : undefined,
-    })),
+    entries: delivery.entries,
     folds: new Map(Object.entries(conversation?.folds ?? {})),
     timings: new Map(Object.entries(conversation?.timings ?? {})),
     trailing: new Map(Object.entries(conversation?.trailing ?? {})),
@@ -394,12 +244,6 @@ export const TitanChat = memo(function TitanChat({
     )
   }
 
-  const shownInChat = ({
-    id,
-    queued,
-    failed,
-  }: Sending) => !queued || failed !== undefined || !connected && !queuedIds.has(id)
-
   const listed: ChatEntry[] = withTimedRows({
     rows: chat.entries,
     timed: [
@@ -417,15 +261,7 @@ export const TitanChat = memo(function TitanChat({
         text: '',
         at: operation.startedAt ?? operation.queuedAt,
       })),
-      ...pending.filter(shownInChat).map(s => ({
-        id: s.id,
-        kind: 'message' as const,
-        role: 'user',
-        text: s.text,
-        at: s.at,
-        sending: !s.confirmed && s.failed === undefined,
-        unsent: s.failed,
-      })),
+      ...delivery.pending,
     ],
   })
   const entries = listed
@@ -466,103 +302,45 @@ export const TitanChat = memo(function TitanChat({
   })
   const since = running ? card?.workingSince ?? inFlight.at(-1)?.at ?? null : null
 
-  const deliver = useCallback<Command>(
-    async ({
-      name,
-      args,
-    }) => {
-      if (name !== 'reply') {
-        return command({
-          name,
-          args,
-        })
-      }
-
-      const id = args[2] ?? crypto.randomUUID()
-      const text = args[1] ?? ''
-      const at = new Date().toISOString()
-      const queued = repliesQueued({ args })
-
-      const markFailed = ({ reason }: { reason: string }) => {
-        forgetSend({ titanId })
-        setSending(items => withFailure({
-          items,
-          id,
-          failed: reason,
-        }))
-        // Saved here too, so a refusal that arrives after the owner left this Titan is still there on return.
-        const saved = readUnsent({
-          key: titanId,
-          titanId: storageIdentity,
-        })
-        saveUnsent({
-          key: titanId,
-          titanId: storageIdentity,
-          items: [
-            ...saved.filter(item => item.id !== id),
-            {
-              id,
-              text,
-              at: saved.find(item => item.id === id)?.at ?? at,
-              failed: reason,
-            },
-          ],
-        })
-      }
-
-      if (!queued) {
-        scroll.toEnd()
-        streamingAtSend.current = new Set(previousEntries.current.filter(entry => entry.streaming)
-          .map(entry => entry.id))
-        lastSend.current = id
-        sendTurnWorked.current = false
-        markSend({ titanId })
-      }
-
-      setSending(items => items.some(s => s.id === id) ? withFailure({
-        items,
-        id,
-        failed: undefined,
-      }) : [
-        ...items,
-        {
-          id,
-          text,
-          at,
-          confirmed: false,
-          queued,
-        },
-      ])
-      const result = await sendChatMessage({
-        command,
-        card: TITAN_CARD,
-        text,
-        id,
-        queue: queued,
-      }).catch((error: Error) => {
-        markFailed({ reason: error.message })
-        throw error
+  const deliver: Command = async ({
+    name,
+    args,
+    onChecking,
+  }) => {
+    if (name !== 'reply') {
+      return command({
+        name,
+        args,
+        onChecking,
       })
+    }
 
-      // Any answer means the server recorded the message; a Titan that could not take it says why.
-      setSending(items => items.map(s => s.id === id ? {
-        ...s,
-        confirmed: true,
-      } : s))
+    const id = args[2] ?? crypto.randomUUID()
+    const queued = repliesQueued({ args })
 
-      if (result.state === 'failed' && typeof result.detail === 'string') {
-        notify({ text: result.detail })
-      }
+    if (!queued) {
+      scroll.toEnd()
+      streamingAtSend.current = new Set(previousEntries.current.filter(entry => entry.streaming)
+        .map(entry => entry.id))
+      lastSend.current = id
+      sendTurnWorked.current = false
+      markSend({ titanId })
+    }
 
-      return result
-    },
-    [
-      command,
-      notify,
-      titanId,
-      storageIdentity,
-    ],
-  )
+    const result = await delivery.send({
+      id,
+      text: args[1] ?? '',
+      queue: queued,
+    })
+
+    if (!result) {
+      forgetSend({ titanId })
+    } else if (result.state === 'failed' && typeof result.detail === 'string') {
+      notify({ text: result.detail })
+    }
+
+    return result ?? {}
+  }
 
   const retry = ({
     id,
@@ -617,6 +395,7 @@ export const TitanChat = memo(function TitanChat({
         since={since}
         running={running}
         label={liveStatusLabel({ status })}
+        status={status}
         statusName="Titan status"
         reading={queue.reading}
         waiting={queue.waiting}
@@ -636,7 +415,7 @@ export const TitanChat = memo(function TitanChat({
 
   return (
     <aside
-      className={`titan-chat relative flex min-h-0 flex-col overflow-visible bg-(--chat-ground) max-phone:w-screen! max-phone:basis-auto! ${growth} ${CHAT_FRAME}`}
+      className={`titan-chat relative flex min-h-0 flex-col overflow-visible max-phone:w-screen! max-phone:basis-auto! ${growth} ${CHAT_FRAME}`}
       aria-label="Titan’s chat"
       style={runtimeStyle({
         width: width ?? view.titanWidth,
@@ -654,71 +433,62 @@ export const TitanChat = memo(function TitanChat({
           <span className="titan-status ml-auto shrink-0 font-sans text-meta leading-browser font-normal tracking-normal text-red not-italic" role="status">{down}</span>
         </TitanHead>
       )}
-      <ChatPlaceContext value={place}>
-        <ChatConnectedContext value={connected}>
-          <ChatCommandContext value={command}>
-            <TraceTexts.Provider value={readTraces}>
-              <Chat
-                title="Titan"
-                scroll={scroll}
-                older={thread.older}
-                loadingEarlier={thread.loadingEarlier}
-                error={thread.error}
-                status={statusLine}
-              >
-                <Messages
-                  catalog={catalog}
-                  labelColors={state.labelColors}
-                  folds={chat.folds}
-                  trailing={chat.trailing}
-                  timings={chat.timings}
-                  inline={inline}
-                  entries={entries}
-                  lookup={lookup}
-                  assistantLabel="Titan"
-                  notify={notify}
-                  openTask={openTask}
-                  taskReferences={references}
-                  comments={comments}
-                  drafts={drafts}
-                  quote={({ text }) => setDraft({
-                    text: quoteInto({
-                      draft: drafts.read().text,
-                      text,
-                    }),
-                  })}
-                  toolDetails={view.toolDetails}
-                  thinkingDetails={view.thinkingDetails}
-
-                  retry={retry}
-                />
-                <DispatchProposals
-                  state={state}
-                  command={command}
-                  connected={connected}
-                  notify={notify}
-                />
-                {!entries.length && (
-                  <>
-                    <p className="titan-empty mt-3 text-ui text-muted">
-                      What are we working on?
-                    </p>
-                    {isNewHome && (
-                      <FirstStart
-                        hasProject={hasProject}
-                        command={command}
-                        connected={connected}
-                        notify={notify}
-                        ready={focusComposer}
-                      />
-                    )}
-                  </>
-                )}
-              </Chat>
-            </TraceTexts.Provider>
-          </ChatCommandContext>
-        </ChatConnectedContext>
-      </ChatPlaceContext>
+      <ChatConversation
+        place={place}
+        connected={connected}
+        command={command}
+        readTraces={readTraces}
+        title="Titan"
+        scroll={scroll}
+        older={thread.older}
+        loadingEarlier={thread.loadingEarlier}
+        error={thread.error}
+        status={statusLine}
+        messages={{
+          catalog,
+          labelColors: state.labelColors,
+          folds: chat.folds,
+          trailing: chat.trailing,
+          timings: chat.timings,
+          inline,
+          entries,
+          lookup,
+          assistantLabel: 'Titan',
+          notify,
+          openTask,
+          taskReferences: references,
+          comments,
+          drafts,
+          quote: ({ text }) => setDraft({
+            text: quoteInto({
+              draft: drafts.read().text,
+              text,
+            }),
+          }),
+          toolDetails: view.toolDetails,
+          thinkingDetails: view.thinkingDetails,
+          retry,
+        }}
+        empty={{
+          text: 'What are we working on?',
+          content: isNewHome && (
+            <FirstStart
+              hasProject={hasProject}
+              command={command}
+              connected={connected}
+              notify={notify}
+              ready={focusComposer}
+            />
+          ),
+        }}
+      >
+        <DispatchProposals
+          state={state}
+          command={command}
+          connected={connected}
+          notify={notify}
+        />
+      </ChatConversation>
       <Composer
         placeholder={state.pause ? 'Message Titan to resume work' : undefined}
         showFocusShortcut

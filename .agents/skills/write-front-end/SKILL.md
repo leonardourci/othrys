@@ -11,6 +11,7 @@ paths:
 
 - Follow the [UI standards](../../../docs/ui-standards.md) for typography, colors, spacing, icons, motion, hover, components and states. The table lists what ESLint checks and what to review.
 - Build UI from the primitives in `apps/web/src/shared/ui/`. When one is missing, add it there and extend it; do not inline a one-off control. When a piece of UI or a browser API gets one shared home, the same change moves every existing use onto it and adds a lint rule that allows the raw version only inside that file, with a message naming what to use instead, as the clipboard rule in `eslint.config.js` does for `CopyButton` and `writeClipboard`. Lint cannot see a look-alike rebuilt from allowed parts, so review looks for one.
+- Browser notification registration, permission and subscription calls go through `apps/web/src/notifications/browser.ts`; ESLint allows the raw APIs only there. Keep browser-floor support in worker code too: ordinary Promise constructors work on the supported browsers, while `Promise.withResolvers` does not.
 - Never use native-styled controls (`<select>`, `<input type="checkbox">` and friends as the browser draws them) or a third-party styled kit such as DaisyUI. Othrys has one look in every browser.
 - Design values come from Tailwind's `@theme` in `apps/web/src/index.css`: colors, spacing, sizes, radii, typography and shadows. Reuse a token before adding one; collapse near-duplicates and record the change in the PR.
 - Shared controls own repeated class lists. Screens compose those controls and keep their own class lists short. Add a shared component only for a pattern used in several places.
@@ -24,6 +25,10 @@ paths:
 - Keep accessible names, `aria-label` and `data-*` state attributes stable when you move or rename a component; assistive technology relies on them.
 - Chat tokens (commands, skills and task mentions) share one rendering between the composer and sent messages, including their icons, colors and task navigation. Keep surrounding text normal and unknown command or skill names literal.
 - Prefer inline creation and editing over modals and dialogs: a new column is created inline at the end of the Titan, card fields edit in place. Reserve overlays for things that truly need them (command palette, confirming a destructive action).
+
+## Conversations
+
+Render Titan and task conversations through `ChatConversation` in `apps/web/src/chat/conversation-view.tsx`. It owns the message list, its contexts and the empty-state presentation. Pass the recipient's entries, status and feature-specific content; do not rebuild that assembly in a screen. ESLint keeps raw `Chat` and `Messages` imports out of conversation screens. Send through `useMessageDelivery` in `apps/web/src/chat/message-delivery.ts`; it owns pending messages, reconciliation, uncertainty, retry and recovery for both recipients. Screens hand in their recorded entries, queue and route. ESLint keeps raw `sendChatMessage` imports out of screens. Compact card typography excludes everything inside a chat frame.
 
 ## Written text
 
