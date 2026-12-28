@@ -111,6 +111,14 @@ test(
         })
         const card = page.locator(`[data-task="${active.id}"]`).first()
         await card.locator('.activity-working').waitFor()
+        await page.locator('.card:has(.activity-needs-you)').evaluate(element => element.setAttribute(
+          'data-label-color',
+          'gold',
+        ))
+        await page.locator('.card:has(.activity-working)').evaluate(element => element.setAttribute(
+          'data-label-color',
+          'blue',
+        ))
 
         for (const theme of [
           'light',
