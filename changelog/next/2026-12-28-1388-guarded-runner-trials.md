@@ -16,7 +16,7 @@ Nothing.
 
 ## For agents
 
-- Use the runner sandbox procedure in docs/development.md for guarded runner trials, with stand-in agents, fresh listener denials and isolation probes before each start.
+- Runner trials require continuously owned, allowlisted endpoints and isolation probes; docs/development.md records the contract and the shipped helper’s current limitation.
 
 ## Internal
 
