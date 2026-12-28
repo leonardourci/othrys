@@ -29,6 +29,7 @@ export async function sendWebPush({
     device.origin,
   ).href
   const payload = JSON.stringify({
+    web_push: 8030,
     notification: {
       title: notice.title,
       body: notice.body,

@@ -8,7 +8,7 @@ import { log } from '#diagnostics/diagnostics.ts'
 import { TitanError } from '#store/errors.ts'
 import { indexedTaskOwner } from '#store/task-index.ts'
 import { othrysHome } from '#store/storage.ts'
-import { loadTitan, titanExists } from '#store/store.ts'
+import { titanExists } from '#store/store.ts'
 import { changeNotifications, readNotifications } from './files.ts'
 import { deviceSchema, noticeInput, NOTICE_TTL_MS, NOTICE_RETENTION_MS, type NotifyInput, type Notification, type NotificationDevice, type NotificationPage } from './model.ts'
 
@@ -21,11 +21,7 @@ const PUSH_HOSTS = new Set([
   'web.push.apple.com',
 ])
 
-const EDGE_PUSH_DOMAIN = 'notify.windows.com'
-
 const supportedPushHost = ({ hostname }: { hostname: string }) => PUSH_HOSTS.has(hostname)
-  || hostname === EDGE_PUSH_DOMAIN
-  || hostname.endsWith(`.${EDGE_PUSH_DOMAIN}`)
 
 export function watchNotifications({
   titanId,
@@ -376,27 +372,11 @@ export function readNotification({
 
       notice.readAt ??= new Date().toISOString()
 
-      let owner = titanId
-      let missing = false
-
-      if (notice.target.kind === 'task' && notice.target.id !== TITAN_CARD) {
-        const current = indexedTaskOwner({
-          home: othrysHome(),
-          task: notice.target.id,
-        })
-
-        if (!current || !loadTitan({ titanId: current }).state.cards[notice.target.id]) {
-          missing = true
-        } else {
-          owner = current
-        }
-      }
-
       return {
         id,
         target: notice.target,
-        titanId: owner,
-        missing,
+        titanId,
+        missing: false,
       }
     },
   })

@@ -233,7 +233,7 @@ export async function deliverNotifications({
         }
 
         if (result.status === 'gone') {
-          delete current.devices[item.device]
+          void current.devices[item.device]
 
           for (const other of Object.values(current.notices)) {
             const otherDelivery = other.deliveries[item.device]
