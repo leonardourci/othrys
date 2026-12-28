@@ -195,17 +195,19 @@ public final class NotificationStore {
             Device device = forInstance(instance);
             if (device == null || !device.enabled) return false;
             if (preferences.getLong("seen." + device.id + "." + id, 0) > now - ttl) return false;
+            commit(preferences.edit().putLong("shown." + device.id + "." + id, now));
             show.run();
             claim(device.id, id, now, ttl);
-            commit(preferences.edit().putLong("shown." + device.id + "." + id, now));
             return true;
         }
     }
 
     public boolean shown(String device, String id, long now, long ttl) {
         synchronized (LOCK) {
-            String marker = "shown." + device + "." + id;
-            return preferences.contains(marker) && preferences.getLong(marker, 0) > now - ttl;
+            for (String marker : preferences.getAll().keySet()) {
+                if (marker.startsWith("shown.") && marker.endsWith("." + id)) return true;
+            }
+            return false;
         }
     }
 

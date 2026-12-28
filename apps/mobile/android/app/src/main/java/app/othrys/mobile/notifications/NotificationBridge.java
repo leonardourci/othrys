@@ -154,7 +154,7 @@ public final class NotificationBridge {
         NotificationStore.Device device = store.device(origin, installation);
         if ("shown".equals(action)) {
             if (!REQUEST_ID.matcher(notice).matches()) { respond(reply, id, device, "This app received an invalid notification ID."); return; }
-            respond(reply, id, device, null, store.shown(device.id, notice, System.currentTimeMillis(), NotificationDisplay.markerTtl(activity)));
+            respond(reply, id, device, null, !store.shown(device.id, notice, System.currentTimeMillis(), NotificationDisplay.markerTtl(activity)));
             return;
         }
         if ("enable".equals(action)) {
