@@ -366,11 +366,11 @@ test(
     expect(sentComments({ text })?.comments).toEqual([
       expect.objectContaining({
         words: 'This one',
-        drawing: {
+        drawing: expect.objectContaining({
           title: AWKWARD_TITLE,
           version: 1,
           selector: AWKWARD_SELECTOR,
-        },
+        }),
       }),
     ])
     await othrys.restart()
@@ -510,6 +510,8 @@ test(
     await show()
     const noteId = '6fe3e726-56cc-4617-a601-120bff9cefed'
     const unknown = '356cd85b-e6ee-4e09-8912-6db9fabab568'
+    const wrongDrawing = '2110c65c-3bf0-4920-98ad-41c98e29af12'
+    const wrongChat = '460ac2b3-e8af-4008-ae92-6e62979a4306'
     const words = 'Private owner note: show the monthly price beside its plan.'
     const text = commentReply({
       draft: '',
@@ -539,10 +541,51 @@ test(
         text,
       ],
     })
+    const elsewhere = commentReply({
+      draft: '',
+      comments: [
+        {
+          id: wrongDrawing,
+          messageId: 'drawing:elsewhere:1',
+          block: 0,
+          offset: 0,
+          quote: '$12',
+          text: 'A different page with the same title.',
+          drawing: {
+            name: 'elsewhere',
+            title: 'Limits of an account',
+            version: 1,
+          },
+        },
+      ],
+    })
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        id,
+        '--text',
+        elsewhere,
+      ],
+    })
+    await titan.owner({
+      args: [
+        'send',
+        '--text',
+        text.replaceAll(
+          noteId,
+          wrongChat,
+        ),
+      ],
+    })
     draw({ body: '<h1>Monthly price beside the plan</h1>' })
-    const shown = await show({ after: `${noteId},${unknown}` })
+    const shown = await show({ after: `${noteId},${unknown},${wrongDrawing},${wrongChat}` })
     expect(shown.version).toBe(2)
-    expect(shown.ignoredNotes).toEqual([unknown])
+    expect(shown.ignoredNotes).toEqual([
+      unknown,
+      wrongDrawing,
+      wrongChat,
+    ])
     expect(shown.afterNotes).toEqual([noteId])
     const html = await (await fetch(shown.address)).text()
     expect(html).toContain(noteId)

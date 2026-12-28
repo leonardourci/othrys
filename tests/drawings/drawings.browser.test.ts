@@ -39,18 +39,29 @@ async function taskWithDrawing({ body }: { body: string }) {
     'limits.html',
   )
 
-  const show = async ({ body }: { body: string }) => {
+  const show = async ({
+    body,
+    afterNotes,
+  }: {
+    body: string
+    afterNotes?: string
+  }) => {
     writeFileSync(
       file,
       `<!doctype html><title>Limits of an account</title>${body}`,
     )
-    await titan.owner({
+
+    return titan.owner({
       args: [
         'drawing',
         '--task',
         'limits',
         '--page',
         file,
+        ...(afterNotes ? [
+          '--after-notes',
+          afterNotes,
+        ] : []),
       ],
     })
   }
@@ -872,12 +883,32 @@ test(
     const request = worker.received.find(text => text.includes('Show the monthly price beside the plan.'))!
     const refs = [...request.matchAll(/\[[^\n]+\]\(othrys-note:([^)]*)\)/g)]
     expect(refs).toHaveLength(2)
-    await show({ body: '<h1>Version two</h1>' })
+    await show({
+      body: '<h1>Version two</h1>',
+      afterNotes: refs.map(ref => ref[1]).join(','),
+    })
     await inside.getByText(
       'Version two',
       { exact: true },
     ).waitFor()
-    const reply = `[Invented label](othrys-note:${refs[0]![1]})\nMonthly price now sits beside its plan.\n\n[Another invented label](othrys-note:${refs[1]![1]})\nThe yearly total stays below.\n\nAn inline [wrong words](othrys-note:${refs[0]![1]}) stays a link. Unknown [plain fallback](othrys-note:foreign-note) stays text.`
+    await view.getByRole(
+      'button',
+      { name: 'Notes followed by version 2' },
+    ).click()
+    const followed = view.getByRole(
+      'dialog',
+      { name: 'Notes followed by version 2' },
+    )
+    await followed.getByText(
+      'Show the monthly price beside the plan.',
+      { exact: true },
+    ).waitFor()
+    await followed.getByText(
+      'Keep the yearly total below it.',
+      { exact: true },
+    ).waitFor()
+    await followed.press('Escape')
+    const reply = `[Invented label](othrys-note:${refs[0]![1]})\nMonthly price now sits beside its plan.\n\n[Another invented label](othrys-note:${refs[1]![1]})\nThe yearly total stays below.\n\nAn inline [wrong words](othrys-note:${refs[0]![1]}) stays a link. Unknown [plain fallback](othrys-note:foreign-note) stays text.\n\n[Unknown standalone](othrys-note:foreign-note)\nStill an ordinary answer.\n\n\`[literal reference](othrys-note:${refs[0]![1]})\``
     await appendRecords({
       session: worker,
       records: [
@@ -916,6 +947,19 @@ test(
       'link',
       { name: 'plain fallback' },
     ).count()).toBe(0)
+    await answer.getByText(
+      'Unknown standalone',
+      { exact: true },
+    ).waitFor()
+    expect(await answer.getByRole(
+      'link',
+      { name: 'Unknown standalone' },
+    ).count()).toBe(0)
+    await answer.locator('code').getByText(
+      `[literal reference](othrys-note:${refs[0]![1]})`,
+      { exact: true },
+    )
+      .waitFor()
     await answer.getByRole(
       'link',
       { name: 'Show note on $12, version 1' },
