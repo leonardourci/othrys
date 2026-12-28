@@ -495,6 +495,6 @@ A release's introductory linked image supplies its YouTube film to What's new. P
 
 ### Browser screenshots from CI
 
-Feature browser tests may save synthetic screenshots under the scratch home’s `screenshots/` folder. The Tests workflow keeps them in `browser-screenshots-<part>` artifacts for three days, including failures. Download and inspect them before hosting selected pictures on the `pr-media` branch; keep private data and media out of the feature diff.
+Feature browser tests may save synthetic screenshots and Playwright WebM recordings under the scratch home’s `screenshots/` folder. The Tests workflow keeps them in `browser-screenshots-<part>` artifacts for three days, including failures. Download and inspect them before hosting selected pictures on the `pr-media` branch; keep private data and media out of the feature diff.
 
-Scoped `pnpm test:quick` browser runs retain screenshots from the normal scratch `screenshots/` folders as the `browser-screenshots-quick` artifact for three days, including failed runs. This supports visual review before the final PR checks. Keep captured data synthetic, as in full CI.
+Scoped `pnpm test:quick` browser runs retain screenshots and WebM recordings from the normal scratch `screenshots/` folders as the `browser-screenshots-quick` artifact for three days, including failed runs. This supports visual review before the final PR checks. Keep captured data synthetic, as in full CI.

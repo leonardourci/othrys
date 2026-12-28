@@ -294,7 +294,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: browser-screenshots-${{ env.PART }}
-          path: ${{ runner.temp }}/test-files/**/screenshots/*.png
+          path: |
+            ${{ runner.temp }}/test-files/**/screenshots/*.png
+            ${{ runner.temp }}/test-files/**/screenshots/*.webm
           retention-days: 3
           if-no-files-found: ignore
 
