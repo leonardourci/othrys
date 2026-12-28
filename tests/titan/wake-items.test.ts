@@ -1150,7 +1150,7 @@ test(
     const main = await titan.chat({ text: 'Keep working while tasks start.' })
     const before = main.received.length
 
-    await titan.startTask({ key: 'first-start' })
+    const { worker: firstWorker } = await titan.startTask({ key: 'first-start' })
     await titan.startTask({ key: 'second-start' })
     const first = await titan.task({ key: 'first-start' })
     const second = await titan.task({ key: 'second-start' })
@@ -1168,7 +1168,13 @@ test(
         'task',
         'start',
         'first-start',
+        '--prompt',
+        'Synthetic steering message for the first worker',
       ],
+    })
+    await until({
+      what: 'the attached worker to hear the steering message',
+      check: () => firstWorker.received.some(text => text.includes('Synthetic steering message for the first worker')),
     })
     expect(notices()).toHaveLength(2)
     await titan.owner({
