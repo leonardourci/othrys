@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { HomePage } from '#connection/socket-state.ts'
 import { nightSubjectKey } from '#hypnos/subject-key.ts'
 import type { nightCatchUp } from '#hypnos/catch-up.ts'
@@ -39,11 +39,15 @@ export function useMorning({
 }) {
   const revision = useReceivedValue<string>({ key: changesKey({ workspace }) })
   const readRevision = useRef(revision)
-  const list = useCachedList<Morning>({
+  const [opening] = useState(() => crypto.randomUUID())
+  const requested = useRef(false)
+  const list = useCachedList<Morning & { opening: string }>({
     key: installationScope({ resource: `hypnos-morning:${nightId}` }),
     connected,
-    open: true,
+    // The list reads a night it has no copy of; the effect below reads a cached one again for this opening.
+    open: false,
     fetch: async () => {
+      requested.current = true
       const receipt = await command({
         name: 'hypnos',
         args: [
@@ -57,12 +61,24 @@ export function useMorning({
         throw new Error('The saved night could not be read.')
       }
 
-      return receipt as unknown as Morning
+      return {
+        ...receipt as unknown as Morning,
+        opening,
+      }
     },
   })
   useEffect(
     () => {
-      if (list.value && !list.reloading && connected && readRevision.current !== revision) {
+      if (!connected) {
+        requested.current = false
+
+        return
+      }
+
+      const outdated = !requested.current || readRevision.current !== revision
+
+      if (list.value && !list.reloading && outdated) {
+        requested.current = true
         readRevision.current = revision
         list.reload()
       }
@@ -75,7 +91,10 @@ export function useMorning({
     ],
   )
 
-  return list
+  return {
+    ...list,
+    fresh: list.value?.opening === opening,
+  }
 }
 
 export function morningOpen({ morning }: { morning: Morning }) {

@@ -210,12 +210,13 @@ export function Morning({
   const selected = choice ?? initial
   useEffect(
     () => {
-      if (value?.details.endedAt && choice === null) {
+      if (value?.details.endedAt && morning.fresh && choice === null) {
         select(initial)
       }
     },
     [
       value,
+      morning.fresh,
       choice,
       initial,
     ],
