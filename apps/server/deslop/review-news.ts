@@ -61,8 +61,8 @@ function waitsForReview({
     && review.number !== undefined
     && !named.includes(review.number)
 
-  const runs = reviews.filter(candidate => line.text.includes(candidate.run))
-  const namesOtherRuns = runs.length > 0 && !runs.includes(review)
+  const namedReviews = reviews.filter(candidate => line.text.includes(candidate.run))
+  const namesOtherRuns = namedReviews.length > 0 && !namedReviews.includes(review)
 
   return waitsForDeslop({
     card,

@@ -1003,14 +1003,17 @@ const reviewsEndedInTurn = async ({
     for (const [
       name,
       number,
+      id,
     ] of [
         [
           'cart',
           7,
+          '2271f68b-3ca3-4520-8eca-4db367db75f5',
         ],
         [
           'menu',
           8,
+          '3271f68b-3ca3-4520-8eca-4db367db75f5',
         ],
       ] as const) {
       deslopRun({
@@ -1019,7 +1022,7 @@ const reviewsEndedInTurn = async ({
           name,
         }),
         branch: `the-${name}`,
-        id: number === 7 ? '2271f68b-3ca3-4520-8eca-4db367db75f5' : '3271f68b-3ca3-4520-8eca-4db367db75f5',
+        id,
         number,
         kind: 'failed',
         updatedAt: turnStartedAt,
