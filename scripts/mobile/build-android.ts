@@ -10,14 +10,30 @@ import { copyFileSync } from 'node:fs'
 
 const flags = process.argv.slice(2)
 const trial = flags.includes('--trial')
+let trialServer = process.env.OTHRYS_ANDROID_TRIAL_SERVER || ''
 
 if (flags.some(flag => ![
   '--tests',
   '--publish',
   '--trial',
-].includes(flag)) || (trial && flags.includes('--publish'))) {
+].includes(flag)) || (trial && flags.includes('--publish')) || (trialServer && !trial)) {
   console.error('Usage: pnpm shell:android [--tests] [--trial | --publish]')
   process.exit(2)
+}
+
+if (trialServer) {
+  try {
+    const address = new URL(trialServer)
+
+    if (address.protocol !== 'https:' || address.origin === 'https://localhost' || address.username || address.password || address.search || address.hash) {
+      throw new Error('Invalid trial address')
+    }
+
+    trialServer = address.href
+  } catch {
+    console.error('OTHRYS_ANDROID_TRIAL_SERVER must be an HTTPS address without credentials, query or fragment')
+    process.exit(2)
+  }
 }
 
 const keystore = resolve(
@@ -69,6 +85,7 @@ execFileSync(
     `-PothrysVersionCode=${versionCode}`,
     `-PothrysVersionName=${versionName}`,
     `-PothrysNotificationTrial=${trial}`,
+    `-PothrysTrialServer=${trialServer}`,
   ],
   {
     cwd: 'apps/mobile/android',
