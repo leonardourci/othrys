@@ -14,6 +14,7 @@ export async function browserNotifications({
   failArrival = false,
   failStatus = false,
   failTest,
+  holdTest,
 }: {
   page: Page
   port: number
@@ -23,8 +24,12 @@ export async function browserNotifications({
   loseRemove?: boolean
   uncertainOpen?: boolean
   failArrival?: boolean
-  failStatus?: boolean
+  failStatus?: boolean | { active: boolean }
   failTest?: 'refused' | 'unknown'
+  holdTest?: {
+    id?: string
+    release?(): void
+  }
 }) {
   const sockets = new Set<WebSocket>()
   onTestFinished(() => {
@@ -51,6 +56,21 @@ export async function browserNotifications({
       route.onMessage(message => {
         const request = JSON.parse(String(message))
 
+        if (holdTest && request.name === 'notifications' && request.args?.[0] === 'test') {
+          const held = holdTest
+          holdTest = undefined
+          held.id = request.args[1]
+          held.release = () => route.send(JSON.stringify({
+            type: 'error',
+            id: request.id,
+            scope: request.scope,
+            code: 'VALIDATION_ERROR',
+            error: 'Example held test refused',
+          }))
+
+          return
+        }
+
         if (failTest && request.name === 'notifications' && request.args?.[0] === 'test') {
           if (failTest === 'refused') {
             route.send(JSON.stringify({
@@ -65,7 +85,9 @@ export async function browserNotifications({
           return
         }
 
-        if (failStatus && request.name === 'notifications' && request.args?.[0] === 'test-status') {
+        const statusBlocked = typeof failStatus === 'object' ? failStatus.active : failStatus
+
+        if (statusBlocked && request.name === 'notifications' && request.args?.[0] === 'test-status') {
           route.send(JSON.stringify({
             type: 'error',
             id: request.id,

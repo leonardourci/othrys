@@ -1,7 +1,7 @@
 // Runs for: apps/web/src/notifications, apps/server/notifications, apps/web/src/settings, apps/server/settings, apps/web/src/app, apps/web/src/connection, apps/server/connection, apps/web/vite.config.ts, apps/web/src/shared/platform.ts, apps/web/src/chat/chat-drafts.ts, apps/web/src/chat/draft-store.ts, apps/web/src/chat/composer-queue.tsx, apps/server/app, apps/mobile
 import { randomUUID } from 'node:crypto'
 import { deliverNotifications } from '#notifications/delivery.ts'
-import { NOTIFICATION_TEST_WAIT_MS } from '#notifications/browser-contract.ts'
+import { NOTIFICATION_TEST_POLL_MS, NOTIFICATION_TEST_WAIT_MS } from '#notifications/browser-contract.ts'
 import { notificationInbox, notificationPage, notify, readNotification, testNotification } from '#notifications/notifications.service.ts'
 import { clickWorkerNotification, dispatchNotificationPush, registerNotificationWorker, workerNotifications } from '../setup/browser/notification-worker.ts'
 import { mkdirSync, readFileSync } from 'node:fs'
@@ -574,58 +574,96 @@ test.each([
   {
     outcome: 'arrived',
     native: false,
+    delivery: 'accepted',
+    expected: 'Test notice arrived',
   },
   {
     outcome: 'accepted',
     native: false,
+    delivery: 'accepted',
+    expected: 'Google has it, but this browser has not confirmed arrival.',
   },
   {
     outcome: 'unconfirmed',
     native: false,
+    delivery: 'accepted',
+    expected: 'Google has it, but this browser has not confirmed arrival.',
   },
   {
     outcome: 'offline',
     native: false,
+    delivery: 'queued',
+    expected: 'Othrys is still trying to send the test notice.',
   },
   {
     outcome: 'failed',
     native: false,
+    delivery: 'failed',
+    expected: 'Othrys could not send the test notice.',
   },
   {
     outcome: 'unavailable',
     native: false,
+    delivery: 'accepted',
+    expected: 'The test notice is no longer available.',
+  },
+  {
+    outcome: 'expired',
+    native: false,
+    delivery: 'queued',
+    expected: 'The test notice expired before it was sent.',
+  },
+  {
+    outcome: 'recovered',
+    native: false,
+    delivery: 'accepted',
+    expected: 'Sent, waiting for this browser',
   },
   {
     outcome: 'arrived',
     native: true,
+    delivery: 'accepted',
+    expected: 'Test notice arrived',
   },
   {
     outcome: 'accepted',
     native: true,
+    delivery: 'accepted',
+    expected: 'Google has it, but this app has not confirmed arrival.',
   },
   {
     outcome: 'offline',
     native: true,
+    delivery: 'queued',
+    expected: 'Othrys is still trying to send the test notice.',
   },
   {
     outcome: 'failed',
     native: true,
+    delivery: 'failed',
+    expected: 'Othrys could not send the test notice.',
   },
   {
     outcome: 'unconfirmed',
     native: true,
+    delivery: 'accepted',
+    expected: 'Google has it, but this app has not confirmed arrival.',
   },
   {
     outcome: 'silent',
     native: true,
+    delivery: 'accepted',
+    expected: 'Google has it, but this app has not confirmed arrival.',
   },
 ] as const)(
   'the test notice reports $outcome from its receiver (native: $native) and outbound result',
   async ({
     outcome,
     native,
+    delivery,
+    expected,
   }) => {
-    const receiver = native ? 'this app' : 'this browser'
+    const statusFailure = { active: outcome === 'recovered' }
     const systemHelp = native ? 'If nothing appeared, allow Othrys notifications in Android settings.' : 'If nothing appeared, allow this browser’s notifications in your system settings.'
     const titan = await othrys.titan()
     const page = await openTitan({
@@ -641,7 +679,7 @@ test.each([
         page,
         port: othrys.port(),
         failArrival: outcome === 'unconfirmed',
-        failStatus: outcome === 'arrived',
+        failStatus: outcome === 'arrived' ? true : statusFailure,
       }),
     })
     await page.goto(`https://othrys.example/titan/${titan.id}/settings/access/`)
@@ -661,12 +699,17 @@ test.each([
     })
 
     const upstream = await vi.importActual<typeof import('web-push')>('web-push')
+
+    if (outcome === 'recovered') {
+      await page.clock.setFixedTime(testClock)
+    }
+
     const sendCalls: unknown[][] = push.send.mock.calls
     push.send.mockImplementation(async () => {
       const payload = JSON.parse(String(sendCalls.at(-1)![1]))
       const thisTest = payload.notification.navigate.includes(`/titan/${titan.id}/`)
 
-      if (thisTest && outcome === 'offline') {
+      if (thisTest && (outcome === 'offline' || outcome === 'expired')) {
         throw Object.assign(
           new Error('Example offline'),
           { code: 'ENETUNREACH' },
@@ -707,13 +750,12 @@ test.each([
       titanId: titan.id,
       closing: new AbortController().signal,
     })
-    const expected = outcome === 'offline' ? 'queued' : outcome === 'failed' ? 'failed' : 'accepted'
     await until({
       what: 'outbound test result',
       check: () => {
         const deliveries = notificationInbox({ titanId: titan.id })[0]!.deliveries
 
-        return Object.values(deliveries)[0]?.status === expected
+        return Object.values(deliveries)[0]?.status === delivery
       },
     })
 
@@ -725,7 +767,33 @@ test.each([
       })
     }
 
+    if (outcome === 'expired') {
+      changeNotifications({
+        change: ({ state }) => {
+          const expired = state.notices[notice.id]!
+          expired.expiresAt = '2000-01-01T00:00:00.000Z'
+
+          for (const recipient of Object.values(expired.deliveries)) {
+            recipient.nextAt = expired.expiresAt
+          }
+        },
+      })
+      await deliverNotifications({
+        titanId: titan.id,
+        closing: new AbortController().signal,
+      })
+    }
+
     const status = page.getByRole('status')
+
+    if (outcome === 'recovered') {
+      await status.filter({ hasText: 'The test notice status could not be checked.' }).waitFor()
+      statusFailure.active = false
+      await page.clock.runFor(NOTIFICATION_TEST_POLL_MS)
+      await status.filter({ hasText: expected }).waitFor()
+
+      return
+    }
 
     if (outcome === 'arrived') {
       await page.evaluate(
@@ -768,8 +836,7 @@ test.each([
 
       await page.clock.setSystemTime(new Date(testClock.getTime() + NOTIFICATION_TEST_WAIT_MS))
       await page.evaluate(() => dispatchEvent(new Event('focus')))
-      const message = outcome === 'unavailable' ? 'The test notice is no longer available.' : outcome === 'silent' || outcome === 'unconfirmed' || outcome === 'accepted' ? `Google has it, but ${receiver} has not confirmed arrival.` : outcome === 'offline' ? 'Othrys is still trying to send the test notice.' : 'Othrys could not send the test notice.'
-      await status.filter({ hasText: message }).waitFor()
+      await status.filter({ hasText: expected }).waitFor()
       expect(await page.getByText(systemHelp).count()).toBe(0)
     }
 
@@ -901,6 +968,84 @@ test.each([
     await page.clock.fastForward(3_600_000)
     await alert.waitFor()
     expect(await saved()).toBe(first)
+  },
+)
+
+test(
+  'an older refused test cannot erase a newer test saved by another tab',
+  async () => {
+    const titan = await othrys.titan()
+    const held: {
+      id?: string
+      release?(): void
+    } = {}
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      beforeLoad: ({ page }) => browserNotifications({
+        page,
+        port: othrys.port(),
+        shared: true,
+        holdTest: held,
+      }),
+    })
+    await page.goto(`https://othrys.example/titan/${titan.id}/settings/access/`)
+    await page.getByRole(
+      'switch',
+      { name: 'Notifications on this device' },
+    ).click()
+    const first = page.getByRole(
+      'button',
+      { name: 'Send a test notice' },
+    )
+    await until({
+      what: 'first tab device ready',
+      check: () => first.isEnabled(),
+    })
+    const second = await page.context().newPage()
+    await browserNotifications({
+      page: second,
+      port: othrys.port(),
+      shared: true,
+    })
+    await second.goto(`https://othrys.example/titan/${titan.id}/settings/access/`)
+    const next = second.getByRole(
+      'button',
+      { name: 'Send a test notice' },
+    )
+    await until({
+      what: 'second tab device ready',
+      check: () => next.isEnabled(),
+    })
+    await first.click()
+    await until({
+      what: 'older command held before refusal',
+      check: () => held.release !== undefined,
+    })
+    await next.click()
+    await until({
+      what: 'newer test saved by the server',
+      check: () => notificationInbox({ titanId: titan.id }).length === 1,
+    })
+    const newer = notificationInbox({ titanId: titan.id })[0]!.id
+    expect(newer).not.toBe(held.id)
+    held.release!()
+    await page.getByRole('alert').filter({ hasText: 'Example held test refused' })
+      .waitFor()
+
+    for (const tab of [
+      page,
+      second,
+    ]) {
+      const saved = await tab.evaluate(() => {
+        const key = Object.keys(localStorage).find(key => key.startsWith('othrys:notifications:') && key.endsWith(':test'))!
+
+        const text = key ? localStorage.getItem(key) : null
+
+        return text ? JSON.parse(text).id as string : null
+      })
+      expect(saved).toBe(newer)
+    }
   },
 )
 
