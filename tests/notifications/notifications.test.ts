@@ -1153,7 +1153,7 @@ test(
       check: () => record({
         titanId: titan.id,
         id: before.id,
-      })?.deliveries[device.id]?.networkFailures === 1,
+      })?.deliveries[device.id]?.attempts === 1,
     })
     const workspaceId = nightWorkspace({ polis: name }).id!
     expect(record({
