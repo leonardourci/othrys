@@ -1069,6 +1069,13 @@ test(
       page,
       id,
     })
+    await page.locator(`[data-floating-card="${id}"]`).getByRole(
+      'button',
+      {
+        name: 'Open drawing Limits of an account',
+      },
+    )
+      .click()
     const {
       view,
       inside,
