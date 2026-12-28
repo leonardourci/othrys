@@ -3282,6 +3282,11 @@ test.each([
   {
     target: 'Titan',
     priorRefusal: false,
+    refuseRestored: true,
+  },
+  {
+    target: 'Titan',
+    priorRefusal: false,
   },
   {
     target: 'worker',
@@ -3296,10 +3301,11 @@ test.each([
     priorRefusal: true,
   },
 ])(
-  '$target keeps an uncertain message protected until its receipt arrives (prior refusal: $priorRefusal)',
+  '$target keeps an uncertain message protected until its receipt arrives (prior refusal: $priorRefusal, restored refusal: $refuseRestored)',
   async ({
     target,
     priorRefusal,
+    refuseRestored = false,
   }) => {
     const titan = await othrys.titan()
     await titan.startTask({
@@ -3314,6 +3320,7 @@ test.each([
     socket.close()
     const text = `Uncertain delivery to ${target}`
     let checking = !priorRefusal
+    let heldSends = 0
     let release: (() => void) | undefined
 
     if (priorRefusal) {
@@ -3347,9 +3354,23 @@ test.each([
               }
 
               if (checking && name !== 'draft' && args?.some(arg => arg.includes(text))) {
+                heldSends++
+
                 release = () => {
                   checking = false
-                  server.send(message)
+
+                  if (refuseRestored) {
+                    socket.send(JSON.stringify({
+                      type: 'error',
+                      scope,
+                      id,
+                      code: 'CONFLICT',
+                      error: 'The restored message cannot be delivered',
+                      saved: false,
+                    }))
+                  } else {
+                    server.send(message)
+                  }
                 }
 
                 socket.send(JSON.stringify({
@@ -3412,6 +3433,16 @@ test.each([
       await page.reload()
     }
 
+    if (refuseRestored) {
+      await row.getByRole('status').filter({ hasText: 'Checking…' })
+        .waitFor()
+      await page.reload()
+      await until({
+        what: 'the restored send to reach the connection',
+        check: () => heldSends >= 2,
+      })
+    }
+
     await row.getByRole('status').filter({ hasText: 'Checking…' })
       .waitFor()
     expect(await row.getByRole('alert').count()).toBe(0)
@@ -3426,6 +3457,31 @@ test.each([
     expect.assert(bubble)
     expect.assert(release)
     release()
+
+    if (refuseRestored) {
+      await row.getByRole(
+        'button',
+        {
+          name: 'Retry',
+          exact: true,
+        },
+      ).waitFor()
+      await row.getByRole(
+        'button',
+        {
+          name: 'Remove message',
+          exact: true,
+        },
+      ).waitFor()
+      await expect.poll(() => page.getByText(
+        'The restored message cannot be delivered',
+        { exact: false },
+      ).count()).toBe(1)
+      expect(await bubble.evaluate(element => element.isConnected)).toBe(true)
+
+      return
+    }
+
     const received = () => othrys.codex.sessions.filter(session =>
       session.env.OTHRYS_TITAN === titan.id
       && (target === 'Titan' ? session.env.OTHRYS_ACTOR === 'titan' : session.env.OTHRYS_ACTOR?.startsWith('worker:')))
