@@ -106,7 +106,7 @@ export function observeWakeEvent({
       const sameReason=!note.wake || note.wake.kind===reason.kind
         && note.wake.pullRequestUrl===reason.pullRequestUrl
 
-      return sameSource && sameReason
+      return (note.report || isNotice({ note })) && sameSource && sameReason
     })
 
     if (existing) {
