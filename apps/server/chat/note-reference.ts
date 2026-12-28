@@ -26,7 +26,6 @@ export interface SavedNote {
 }
 
 export const NOTE_METADATA = 'Note reference: '
-export const NOTE_REPLY_HINT = 'Put each answer below its note link.'
 
 export function noteId({ href }: { href: string }): string | undefined {
   if (!href.startsWith('othrys-note:')) {
@@ -47,18 +46,6 @@ export const noteLabel = ({ quote }: { quote: string }) =>
     /\s+/g,
     ' ',
   ).trim()}”`
-
-export const noteLink = ({
-  id,
-  quote,
-}: {
-  id: string
-  quote: string
-}) =>
-  `[${noteLabel({ quote }).replace(
-    /[\\[\]]/g,
-    '\\$&',
-  )}](othrys-note:${encodeURIComponent(id)})`
 
 export function noteIds({ text }: { text: string }): string[] {
   if (!text.includes('othrys-note:')) {

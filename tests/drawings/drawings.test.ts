@@ -453,7 +453,7 @@ test(
 )
 
 test(
-  'sent notes keep their IDs and source names and give agents a ready reference for each answer',
+  'sent notes keep their IDs and source names and ask for no link in the answer',
   () => {
     const notes = Array.from(
       { length: 5 },
@@ -485,7 +485,6 @@ test(
     })
 
     for (const note of notes) {
-      expect(text).toContain(`](othrys-note:${note.id})`)
       const metadata = text.split('\n').filter(line => line.startsWith('Note reference: '))
         .map(line => JSON.parse(line.slice('Note reference: '.length)))
       expect(metadata).toContainEqual({
@@ -538,7 +537,8 @@ test(
       offset: first.offset,
     })
 
-    expect(text.match(/Put each answer below its note link\./g)).toHaveLength(1)
+    expect(text).not.toContain('othrys-note:')
+    expect(text).not.toContain('below its note link')
   },
 )
 
@@ -739,10 +739,6 @@ test(
         },
       ],
     })
-    const sourceWithoutNoteLink = envelope.replace(
-      /\[[^\n]+\]\(othrys-note:[^)]*\)\n/,
-      '',
-    )
     const busy = othrys.claude.plan({
       titan: titan.id,
       hold: true,
@@ -754,7 +750,7 @@ test(
         'send',
         '--queue',
         '--text',
-        sourceWithoutNoteLink.replace(
+        envelope.replace(
           'Keep these conditions visible.',
           'Superseded condition words.',
         ),
@@ -766,7 +762,7 @@ test(
         'queue',
         queued.message,
         '--text',
-        sourceWithoutNoteLink,
+        envelope,
       ],
     })
     busy.release()
