@@ -1,6 +1,6 @@
 ## New
 
-- **Schedules by the clock.** Save reminders or workers that run once, hourly, daily or on chosen weekdays. They keep running with every window closed. Turning one on or changing its time starts from that moment; reminders still ring while workers are paused.
+- **Schedules by the clock.** Save reminders or workers that run once, hourly, daily or on chosen weekdays, even with every window closed.
 
 ## Improved
 
