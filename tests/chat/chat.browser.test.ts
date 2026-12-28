@@ -1790,12 +1790,49 @@ test(
   },
 )
 
-test(
-  'a message the server did not take is still there with its reason after a reload, and Retry sends it once',
-  async () => {
+test.each([
+  {
+    target: 'Titan',
+    retained: 31,
+  },
+  {
+    target: 'worker',
+    retained: 1,
+  },
+  {
+    target: 'task-to-Titan',
+    retained: 1,
+  },
+])(
+  '$target retains every refused message through later sends and reload, and Retry keeps its recipient',
+  async ({
+    target,
+    retained,
+  }) => {
     const titan = await othrys.titan()
-    const text = 'Keep me until I am sent'
-    const reason = 'Titan cannot take this now'
+
+    if (target !== 'Titan') {
+      await titan.startTask({ key: 'refused-recipient' })
+    }
+
+    if (target === 'task-to-Titan') {
+      await titan.owner({
+        args: [
+          'send',
+          '--task',
+          'refused-recipient',
+          '--to-owner',
+          '--actor',
+          'titan',
+          '--text',
+          'Which result do you prefer?',
+        ],
+      })
+    }
+
+    const prefix = 'Keep me until I am sent'
+    const first = `${prefix} 0.`
+    const reason = 'The recipient cannot take this now'
     let refusals = 0
     const page = await openTitan({
       port: othrys.port(),
@@ -1819,7 +1856,7 @@ test(
                 args?: string[]
               }
 
-              if (!refusals && name !== 'draft' && args?.some(arg => arg.includes(text))) {
+              if (refusals < retained && name !== 'draft' && args?.some(arg => arg.includes(prefix))) {
                 refusals += 1
                 socket.send(JSON.stringify({
                   type: 'error',
@@ -1840,19 +1877,67 @@ test(
       },
     })
     const workspace = page.locator('[data-titan-workspace][data-active=true]')
-    await workspace.getByRole(
+
+    if (target !== 'Titan') {
+      await workspace.locator('[data-task]').getByText(
+        'Task refused-recipient',
+        { exact: true },
+      )
+        .click()
+    }
+
+    const chat = target === 'Titan' ? workspace.locator('.titan-chat') : workspace.locator('.task-chat')
+    const fieldName = target === 'worker' ? 'Message worker' : target === 'Titan' ? 'Reply to Titan' : 'Message Titan'
+    const field = chat.getByRole(
       'textbox',
       {
-        name: 'Reply to Titan',
+        name: fieldName,
         exact: true,
       },
-    ).fill(text)
-    await page.keyboard.press('Enter')
-    const row = workspace.locator('.message-row').filter({ hasText: text })
+    )
+    const row = chat.locator('.message-row').filter({
+      has: page.getByText(
+        first,
+        { exact: true },
+      ),
+    })
     const refused = row.getByRole('alert').filter({ hasText: reason })
-    await refused.waitFor()
+
+    for (let index = 0; index < retained; index++) {
+      const text = `${prefix} ${index}.`
+      await field.fill(text)
+      await page.keyboard.press('Enter')
+      await chat.locator('.message-row').filter({
+        has: page.getByText(
+          text,
+          { exact: true },
+        ),
+      })
+        .getByRole('alert')
+        .filter({ hasText: reason })
+        .waitFor()
+    }
+
+    expect(await chat.locator('.message-row').filter({ hasText: prefix })
+      .count()).toBe(retained)
+
+    if (target === 'task-to-Titan') {
+      expect(await workspace.locator('.titan-chat .message-row').filter({ hasText: prefix })
+        .count()).toBe(0)
+    }
+
     await page.reload()
     await refused.waitFor()
+    expect(await chat.locator('.message-row').filter({ hasText: prefix })
+      .count()).toBe(retained)
+
+    if (target === 'task-to-Titan') {
+      expect(await workspace.locator('.titan-chat .message-row').filter({ hasText: prefix })
+        .count()).toBe(0)
+    }
+
+    const bubble = await row.locator('[data-entry-id]').elementHandle()
+    expect.assert(bubble)
     await row.getByRole(
       'button',
       {
@@ -1863,14 +1948,18 @@ test(
     const arrived = () => othrys.claude.sessions
       .filter(session => session.env.OTHRYS_TITAN === titan.id)
       .flatMap(session => session.received)
-      .filter(received => received.includes(text)).length
+      .filter(received => received.includes(first)).length
     await until({
-      what: 'the retried message to reach Titan',
+      what: 'the retried message to reach its recipient',
       check: () => arrived() > 0,
     })
     await refused.waitFor({ state: 'detached' })
+    expect(await bubble.evaluate(node => node.isConnected)).toBe(true)
     expect(await row.count()).toBe(1)
     expect(arrived()).toBe(1)
+    const recipient = othrys.claude.sessions.find(session => session.env.OTHRYS_TITAN === titan.id
+      && session.received.some(received => received.includes(first)))
+    expect(recipient?.env.OTHRYS_ACTOR).toBe(target === 'worker' ? `worker:${recipient?.env.OTHRYS_TASK}` : 'titan')
   },
 )
 
@@ -2807,10 +2896,12 @@ test.each([
       titan,
       on: false,
     })
-    onTestFinished(() => setFocusMode({
-      titan,
-      on: true,
-    }))
+    onTestFinished(async () => {
+      await setFocusMode({
+        titan,
+        on: true,
+      })
+    })
     const { worker } = await titan.startTask({ key: 'same-answer' })
     const main = await titan.chat({ text: 'Compare the two answers' })
     await until({
