@@ -1,4 +1,4 @@
-// Runs for: apps/server/titan, apps/server/workers, apps/server/schedules, apps/server/app
+// Runs for: apps/server/titan, apps/server/workers, apps/server/schedules, apps/server/schedules/notices.ts, apps/server/app
 import { randomUUID } from 'node:crypto'
 import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 import { loadTitan } from '#store/store.ts'

@@ -1,10 +1,9 @@
-import { isNotice, noticeCurrent } from './notices.ts'
+import { isNotice, staleNotice } from './notices.ts'
 import { clip } from '#oracle/text.ts'
 import type { TitanEvent, TitanState } from '#store/model.ts'
 import { taskDone } from '#tasks/select.ts'
 import { eventReasons, reasonLine } from './wake-reasons.ts'
 import { heardAndPassed, settledCheckItem, upsertWakeItem, wakeItemTopic } from './wake-items.ts'
-import { reportActor } from './actors.ts'
 import { TITAN_CARD } from './identity.ts'
 
 const NEWER_LINE_CHARS = 200
@@ -16,14 +15,11 @@ export function observeWakeEvent({
   state: TitanState
   event: TitanEvent
 }): void {
-  state.contextNotes = state.contextNotes?.filter(note => !isNotice({ note })
-    || noticeCurrent({
-      state,
-      note,
-    }) && !(note.wake?.kind === 'started'
-      && (event.type === 'task.worker-line' && event.cardId === note.task
-        || event.type === 'titan.message' && event.data.task === note.task && reportActor({ actor: event.actor })
-        || event.type === 'task.session' && event.cardId === note.task && event.data.before && !event.data.after)))
+  state.contextNotes = state.contextNotes?.filter(note => !staleNotice({
+    state,
+    note,
+    event,
+  }))
 
   if (event.type === 'card.linked') {
     state.contextNotes = state.contextNotes?.filter(note => !settledCheckItem({
