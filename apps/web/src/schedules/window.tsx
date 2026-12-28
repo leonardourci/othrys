@@ -120,7 +120,7 @@ export function Schedules({
   command: Command
   connected: boolean
   active: boolean
-  projects: Record<string, TitanProject>
+  projects?: TitanProject[]
   titans: {
     id: string
     name: string
@@ -276,7 +276,10 @@ export function Schedules({
       setCreating(false); setSelected(schedule.id)
     }
 
-    return await saved
+    const receipt = await saved
+    setDraftId(current => current === schedule.id ? crypto.randomUUID() : current)
+
+    return receipt
   }
 
   const task = ({ id }: { id: string }) => {
@@ -304,7 +307,8 @@ export function Schedules({
       0,
       RECENT,
     )
-  const selectedTitle = creating ? `New ${SCHEDULE_NAME}` : entry?.schedule?.title ?? NAME
+  const draftSelected = selected === draftId
+  const selectedTitle = creating || draftSelected && !entry ? `New ${SCHEDULE_NAME}` : entry?.schedule?.title ?? NAME
 
   const newEntry = () => {
     setCreating(true); setSelected(undefined); setDraftId(crypto.randomUUID()); setError('')
@@ -322,10 +326,10 @@ export function Schedules({
         <Dialog title={selectedTitle} close={() => setShown(false)} className="h-usage-window-height w-dialog overflow-hidden">
           <PendingStatus intents={schedules.intents} />
           {(error || schedules.error) && <div className="px-4 pt-2"><ErrorBanner role="alert">{error || schedules.error}</ErrorBanner></div>}
-          {(creating || entry?.schedule && entry.issue !== 'Titan was removed') && timezone ? (
+          {(creating || draftSelected || entry?.schedule && entry.issue !== 'Titan was removed') && timezone ? (
             <ScheduleEditor
               key={`${creating ? draftId : selected}:${timezone}`}
-              id={creating ? draftId : entry!.id}
+              id={creating ? draftId : selected!}
               titanId={titanId}
               timezone={timezone}
               entry={entry}

@@ -53,7 +53,7 @@ export function ScheduleEditor({
   titanId,
   timezone,
   command,
-  projects,
+  projects = [],
   save,
   back,
   children,
@@ -63,7 +63,7 @@ export function ScheduleEditor({
   titanId: string
   timezone: string
   command: Command
-  projects: Record<string, TitanProject>
+  projects?: TitanProject[]
   save({ schedule }: { schedule: Schedule }): Promise<unknown>
   back(): void
   children?: ReactNode
@@ -272,16 +272,10 @@ export function ScheduleEditor({
       value: '',
       label: 'No project',
     },
-    ...Object.entries(projects).filter(([
-      , project,
-    ]) => !project.detached)
-      .map(([
-        value,
-        project,
-      ]) => ({
-        value,
-        label: project.name,
-      })),
+    ...projects.filter(project => !project.detached).map(project => ({
+      value: project.path ?? project.name,
+      label: project.name,
+    })),
   ]
 
   if (project && !projectOptions.some(option => option.value === project)) {
@@ -320,6 +314,11 @@ export function ScheduleEditor({
             value={title}
             onChange={event => setTitle(event.target.value)}
             onBlur={commitEdit}
+            onKeyDown={event => {
+              if (event.key === 'Enter') {
+                event.preventDefault(); event.currentTarget.blur()
+              }
+            }}
           />
           <Segmented
             label="Schedule kind"

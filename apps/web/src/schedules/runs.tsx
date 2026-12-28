@@ -71,24 +71,47 @@ export function RunHistory({
   openTask({ id }: { id: string }): void
 }) {
   const [
-    older,
-    setOlder,
-  ] = useState<ScheduleRun[]>([])
-  const [
-    before,
-    setBefore,
-  ] = useState(entry.before)
+    history,
+    setHistory,
+  ] = useState({
+    head: entry.runs,
+    runs: entry.runs,
+    before: entry.before,
+    paged: false,
+  })
   const [
     error,
     setError,
   ] = useState('')
   const end = useRef<HTMLDivElement>(null)
   const loading = useRef(false)
-  const recentIds = new Set(entry.runs.map(run => run.id))
-  const runs = [
-    ...entry.runs,
-    ...older.filter(run => !recentIds.has(run.id)),
-  ]
+
+  if (history.head !== entry.runs) {
+    const currentIds = new Set(entry.runs.map(run => run.id))
+    const runs = [
+      ...entry.runs,
+      ...history.runs.filter(run => !currentIds.has(run.id)),
+    ]
+    const priorIds = new Set(history.head.map(run => run.id))
+    const overlaps = entry.runs.some(run => priorIds.has(run.id))
+    let before = history.before
+
+    if (!overlaps || !history.paged && !before) {
+      before = entry.before
+    }
+
+    setHistory({
+      ...history,
+      head: entry.runs,
+      runs,
+      before,
+    })
+  }
+
+  const {
+    runs,
+    before,
+  } = history
   useEffect(
     () => {
       const sentinel = end.current
@@ -114,11 +137,39 @@ export function RunHistory({
               before,
             ],
           })
-          setOlder(prior => [
-            ...prior,
-            ...receipt.runs as ScheduleRun[],
-          ])
-          setBefore(receipt.before as string | undefined)
+          setHistory(prior => {
+            const boundary = prior.runs.findIndex(run => run.id === before) + 1
+            const rows = [
+              ...prior.runs.slice(
+                0,
+                boundary,
+              ),
+              ...receipt.runs as ScheduleRun[],
+              ...prior.runs.slice(boundary),
+            ]
+            const known = new Set<string>()
+            const runs = rows.filter(run => {
+              if (known.has(run.id)) {
+                return false
+              }
+
+              known.add(run.id)
+
+              return true
+            })
+            let cursor = prior.before
+
+            if (prior.before === before) {
+              cursor = receipt.before as string | undefined
+            }
+
+            return {
+              ...prior,
+              runs,
+              before: cursor,
+              paged: true,
+            }
+          })
         } catch (failure) {
           setError((failure as Error).message)
         } finally {
@@ -133,6 +184,7 @@ export function RunHistory({
       before,
       command,
       entry.id,
+      history.runs,
       error,
     ],
   )
