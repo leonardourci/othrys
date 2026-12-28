@@ -1,4 +1,4 @@
-import { commentsOnDrawing } from '#chat/comment-message.ts'
+import { agentText, commentsOnDrawing } from '#chat/comment-message.ts'
 import { mayRun, runBlocker } from '#pauses/gate.ts'
 import { changePause } from '#pauses/change.ts'
 import { inform } from '#cli/command-notices.ts'
@@ -183,7 +183,7 @@ export function validateCardInput({
 export async function queueCardInput({
   titanId,
   task,
-  text,
+  text: entered,
   agent,
   meta,
   afterTurn = false,
@@ -204,6 +204,7 @@ export async function queueCardInput({
     })
   }
 
+  const text = agentText({ text: entered })
   validateCardInput({
     text,
     agent,
@@ -319,6 +320,7 @@ export async function queueCardInput({
             state: 'queued',
             route: 'othrys',
             text,
+            ...(text === entered ? {} : { enteredText: entered }),
             worker: {
               agent: selectedAgent,
               ...(afterTurn ? { afterTurn } : {}),
