@@ -1,4 +1,4 @@
-name: Quick tests
+name: Task color media
 
 on:
   workflow_dispatch:
@@ -15,10 +15,13 @@ concurrency:
 
 jobs:
   quick:
-    name: Quick tests
+    name: Task color media
     if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      matrix:
+        variant: [before, after]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -32,6 +35,15 @@ jobs:
       - run: corepack enable
 
       - run: pnpm install --frozen-lockfile
+
+      - name: Choose comparison source
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          echo "$VARIANT" > .media-variant
+          if [ "$VARIANT" = before ]; then
+            git checkout 6447d70b5 -- apps/web/src/tasks/card-state.tsx apps/web/src/tasks/task-chat.tsx apps/web/src/chat/running-indicator.tsx apps/web/src/chat/titan-chat.tsx
+          fi
 
       - name: Types
         if: inputs.files == ''
@@ -65,3 +77,20 @@ jobs:
         run: |
           read -r -a files <<< "$FILES"
           pnpm exec vitest run "${files[@]}"
+
+      - name: Confirm old colors fail the color assertions
+        if: matrix.variant == 'before'
+        run: |
+          if pnpm exec vitest run tests/tasks/card-words.browser.test.ts tests/tasks/status.browser.test.ts --reporter=default --reporter=json --outputFile.json=media-output/negative.json > media-output/negative.log 2>&1; then
+            echo 'Old colors unexpectedly passed'; exit 1
+          fi
+          grep -q AssertionError media-output/negative.log
+
+      - name: Upload synthetic pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: task-color-${{ matrix.variant }}
+          path: media-output
+          if-no-files-found: error
+          retention-days: 7
