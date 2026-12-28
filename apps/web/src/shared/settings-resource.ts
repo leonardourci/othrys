@@ -175,6 +175,7 @@ export function createSettingsResource<State, Patch>({
       patch,
       targets,
       serial = 'settings',
+      id: attemptId,
     }: {
       command: Command
       name: string
@@ -182,17 +183,29 @@ export function createSettingsResource<State, Patch>({
       patch: Patch
       targets: string[]
       serial?: string
+      id?: string
     }) {
       const releaseScope = command.retain?.()
-      const id = crypto.randomUUID()
+      const id = attemptId ?? crypto.randomUUID()
       generation++
       failedWrite = undefined
-      resource.enqueue({
-        id,
-        patch,
-        targets,
-        delivery: 'once',
-      })
+      const knownAttempt = resource.snapshot().intents.some(intent => intent.id === attemptId)
+      const retrying = attemptId !== undefined && knownAttempt
+
+      if (retrying) {
+        resource.retry({
+          id,
+          patch,
+        })
+      } else {
+        resource.enqueue({
+          id,
+          patch,
+          targets,
+          delivery: attemptId === undefined ? 'once' : 'idempotent',
+        })
+      }
+
       const previous = queues.get(serial) ?? Promise.resolve()
       let release = () => {}
       queues.set(
