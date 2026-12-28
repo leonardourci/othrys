@@ -76,7 +76,7 @@ export function scheduleView({
   }
 }
 
-export function scheduleList({
+function scheduleList({
   titanId,
   now,
 }: {
