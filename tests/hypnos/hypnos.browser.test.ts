@@ -1,9 +1,8 @@
 // Runs for: apps/server/cli, apps/web/src/shared, apps/web/src/memory, apps/server/hypnos, apps/server/memory, apps/server/machines, apps/server/connection, apps/server/schedules, apps/server/app, apps/web/src/hypnos, apps/web/src/app, apps/web/src/connection, apps/web/src/machines, apps/server/chat, apps/web/src/chat, apps/web/src/tasks
 import { readDrafts } from '#chat/drafts/files.ts'
 import { othrysHome } from '#store/paths.ts'
-import { rmSync } from 'node:fs'
 import { workerLine } from '../setup/worker-log.ts'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { nightWorkspace } from '#hypnos/workspace.ts'

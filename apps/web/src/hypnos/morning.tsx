@@ -14,7 +14,8 @@ import { closeHypnos } from './open.ts'
 import { acknowledgeMorning, type useHypnos } from './resource.ts'
 import { useMorning, morningOpen, type MorningDecision, type MorningTask } from './morning-data.ts'
 import { MorningDecisionItem, MorningTaskItem } from './morning-items.tsx'
-import { nightCommentText, quoteNightItem, TITAN_CARD } from './comment.ts'
+import { TITAN_CARD } from '#titan/identity.ts'
+import { nightCommentText, quoteNightItem } from './comment.ts'
 
 export function Morning({
   titanId,
@@ -162,8 +163,6 @@ export function Morning({
         text,
       }),
     })
-    closeHypnos()
-
     reveal({
       taskId: task,
       titanId: owner,

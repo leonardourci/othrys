@@ -1,5 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react'
-import { TITAN_CARD } from '#titan/identity.ts'
+import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import type { ChatDrafts } from '#web-chat/chat-drafts.ts'
 import { quoteInto } from '#web-chat/chat.ts'
 
@@ -10,19 +9,6 @@ interface NightQuote {
 }
 let quote: NightQuote | null = null
 const changes = new EventTarget()
-
-// eslint-disable-next-line othrys/object-params -- React owns subscription callbacks.
-const subscribe = (listener: () => void) => {
-  changes.addEventListener(
-    'change',
-    listener,
-  )
-
-  return () => changes.removeEventListener(
-    'change',
-    listener,
-  )
-}
 
 export function quoteNightItem({ ...next }: NightQuote) {
   quote = next
@@ -38,6 +24,20 @@ export function useNightQuote({
   task: string
   drafts: ChatDrafts
 }) {
+  const subscribe = useCallback<Parameters<typeof useSyncExternalStore>[0]>(
+    update => {
+      changes.addEventListener(
+        'change',
+        update,
+      )
+
+      return () => changes.removeEventListener(
+        'change',
+        update,
+      )
+    },
+    [],
+  )
   const pending = useSyncExternalStore(
     subscribe,
     () => quote,
@@ -76,5 +76,3 @@ export const nightCommentText = ({
   item?: string
   text: string
 }) => `Hypnos night ${nightId}${item ? ` · item ${item}` : ''}\n${text}`
-
-export { TITAN_CARD }

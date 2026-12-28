@@ -1,4 +1,4 @@
-import { nightSubjectKey as pointer } from './subject-key.ts'
+import { nightSubjectKey } from './subject-key.ts'
 import { ranBetween, stretchesBetween } from '#tasks/times.ts'
 import { loadTitan } from '#store/store.ts'
 import { scanEvents } from '#store/event-log.ts'
@@ -99,7 +99,7 @@ export async function nightCatchUp({
         continue
       }
 
-      const key = pointer({
+      const key = nightSubjectKey({
         taskId: stretch.task,
         titanId: stretch.titan,
       })
@@ -137,7 +137,7 @@ export async function nightCatchUp({
   const subjects = new Map(worked)
 
   for (const record of history.records) {
-    const key = pointer(record)
+    const key = nightSubjectKey(record)
     subjects.set(
       key,
       subjects.get(key) ?? {
@@ -165,7 +165,7 @@ export async function nightCatchUp({
 
     const taskId = event.type === 'titan.message' ? event.data.task ?? event.cardId : event.cardId
     const titanId = event.titanId ?? night.titanId
-    const key = pointer({
+    const key = nightSubjectKey({
       taskId,
       titanId,
     })
@@ -197,7 +197,7 @@ export async function nightCatchUp({
     }
 
     const card = current?.state.cards[taskId]
-    const reports = history.records.filter(record => pointer(record) === pointer(subject))
+    const reports = history.records.filter(record => nightSubjectKey(record) === nightSubjectKey(subject))
     const result = reports.findLast(record => record.kind === 'result')
     const events = facts.filter(event => {
       const target = event.type === 'titan.message' ? event.data.task ?? event.cardId : event.cardId
@@ -242,14 +242,14 @@ export async function nightCatchUp({
       links: events.filter(event => event.type === 'card.linked').map(event => event.data.after)
         .filter(link => link !== null),
       done,
-      worked: worked.has(pointer(subject)),
+      worked: worked.has(nightSubjectKey(subject)),
     }
   })
 
   const decisions = history.records.filter(record => record.kind === 'decision').map(record => ({
     ...record,
     gaps: recordGaps({ record }),
-    link: rows.find(row => pointer(row) === pointer(record))!.link,
+    link: rows.find(row => nightSubjectKey(row) === nightSubjectKey(record))!.link,
     instructions: instructionAt({
       saved,
       record,
