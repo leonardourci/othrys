@@ -3,7 +3,7 @@ import { TitanError } from '#store/errors.ts'
 import { othrysHome } from '#store/storage.ts'
 import { isDeepStrictEqual } from 'node:util'
 import { changeNotifications, readNotifications } from './files.ts'
-import { held, notificationPageChanged } from './notifications.service.ts'
+import { notificationPageChanged } from './notifications.service.ts'
 import { MAX_ATTEMPTS, MAX_RETRY_MS, RETRY_MS, SEND_BATCH, type NotificationState } from './model.ts'
 import { sendWebPush } from './send.ts'
 
@@ -21,39 +21,25 @@ const retryAt = ({
 function pending({
   state,
   titanId,
-  now,
 }: {
   state: NotificationState
   titanId: string
-  now: number
 }) {
   return Object.values(state.notices).filter(notice => notice.titanId === titanId && !notice.readAt)
-    .flatMap(notice => {
-      const hold = state.holds[notice.polis]
-      const releaseAt = hold !== undefined && held({
-        notice,
-        hold,
-        now,
-      }) ? Date.parse(hold) : now
-
-      return Object.entries(notice.deliveries).filter(([
-        , delivery,
-      ]) => delivery.status === 'queued')
-        .map(([
-          device,
-          delivery,
-        ]) => ({
-          id: notice.id,
-          device,
-          at: Math.min(
-            Date.parse(notice.expiresAt),
-            Math.max(
-              Date.parse(delivery.nextAt),
-              releaseAt,
-            ),
-          ),
-        }))
-    })
+    .flatMap(notice => Object.entries(notice.deliveries).filter(([
+      , delivery,
+    ]) => delivery.status === 'queued')
+      .map(([
+        device,
+        delivery,
+      ]) => ({
+        id: notice.id,
+        device,
+        at: Math.min(
+          Date.parse(notice.expiresAt),
+          Date.parse(delivery.nextAt),
+        ),
+      })))
 }
 
 const readFailures = new Set<string>()
@@ -73,7 +59,6 @@ export function notificationDeadline({ titanId }: { titanId: string }): number |
     const deadlines = pending({
       state,
       titanId,
-      now: Date.now(),
     }).map(item => item.at)
 
     return deadlines.length ? Math.min(...deadlines) : undefined
@@ -113,7 +98,6 @@ export async function deliverNotifications({
   const batch = pending({
     state,
     titanId,
-    now,
   }).filter(item => item.at <= now)
     .slice(
       0,
@@ -148,14 +132,6 @@ export async function deliverNotifications({
         if (!device || delivery.attempts >= MAX_ATTEMPTS) {
           delivery.status = 'failed'
 
-          return undefined
-        }
-
-        if (held({
-          notice,
-          hold: current.holds[notice.polis],
-          now: Date.now(),
-        })) {
           return undefined
         }
 

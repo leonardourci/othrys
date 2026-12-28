@@ -48,9 +48,8 @@ public final class NotificationDisplay {
 
     public static long markerTtl(Context context) { return policy(context).optLong("markerTtlMs"); }
 
-    public static String timing(Context context, String dueAt, String heldUntil, Instant now, ZoneId zone, Locale locale) {
+    public static String timing(Context context, String dueAt, Instant now, ZoneId zone, Locale locale) {
         JSONObject rule = policy(context);
-        if (heldUntil != null && !heldUntil.isEmpty()) return rule.optString("heldLabel");
         if (dueAt == null || dueAt.isEmpty()) return null;
         Instant due;
         try { due = Instant.parse(dueAt); }
@@ -124,7 +123,7 @@ public final class NotificationDisplay {
                     && id.equals(Uri.parse(url).getQueryParameter("notification")) && allowedUrl(origin, url)
                     && !title.isEmpty() && title.length() <= 160 && body.length() <= 3000;
             if (!valid) return null;
-            String timing = timing(context, data.optString("dueAt", null), data.optString("heldUntil", null), now, ZoneId.systemDefault(), Locale.getDefault());
+            String timing = timing(context, data.optString("dueAt", null), now, ZoneId.systemDefault(), Locale.getDefault());
             if (timing != null) body = timing + "\n" + body;
             return new Content(id, title, body, url);
         } catch (JSONException | IllegalArgumentException unreadable) {

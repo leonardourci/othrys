@@ -2,9 +2,6 @@ import { TITAN_CARD } from '#titan/identity.ts'
 import { EventEmitter } from 'node:events'
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
-import { polisFor } from '#poleis/poleis.service.ts'
-import { nightWorkspace } from '#hypnos/workspace.ts'
-import { log } from '#diagnostics/diagnostics.ts'
 import { TitanError } from '#store/errors.ts'
 import { indexedTaskOwner } from '#store/task-index.ts'
 import { othrysHome } from '#store/storage.ts'
@@ -152,29 +149,9 @@ export function removeNotificationDevice({
   wake({ titanId })
 }
 
-function notificationWorkspace({ titanId }: { titanId: string }): string {
-  const { polis } = polisFor({ titanId })
-
-  try {
-    return nightWorkspace({
-      polis,
-      create: true,
-    }).id!
-  } catch (error) {
-    log({
-      level: 'warn',
-      operation: 'hypnos.workspace',
-      titanId,
-      error,
-    })
-
-    return polis
-  }
-}
-
 export async function notify({ ...input }: NotifyInput): Promise<{
   id: string
-  status: 'queued' | 'held'
+  status: 'queued'
 }> {
   const checked = noticeInput.safeParse(input)
 
@@ -210,10 +187,9 @@ function saveNotice({
   deviceId?: string
 }): {
   id: string
-  status: 'queued' | 'held'
+  status: 'queued'
 } {
   const now = new Date()
-  const polis = notificationWorkspace({ titanId: request.titanId })
   const receipt = changeNotifications({
     change: ({ state }) => {
       if (deviceId && !state.devices[deviceId]) {
@@ -249,11 +225,7 @@ function saveNotice({
 
         return {
           id: request.id,
-          status: held({
-            notice: existing,
-            hold: state.holds[existing.polis],
-            now: now.getTime(),
-          }) ? 'held' as const : 'queued' as const,
+          status: 'queued' as const,
         }
       }
 
@@ -263,17 +235,12 @@ function saveNotice({
         }
       }
 
-      const hold = request.source === 'agent' ? state.holds[polis] : undefined
       const notice: Notification = {
         ...request,
-        polis,
+        polis: '',
         createdAt: now.toISOString(),
         expiresAt: new Date(now.getTime() + NOTICE_TTL_MS).toISOString(),
         deliveries: {},
-      }
-
-      if (hold && Date.parse(hold) > now.getTime()) {
-        notice.heldUntil = hold
       }
 
       for (const device of Object.values(state.devices)) {
@@ -293,71 +260,13 @@ function saveNotice({
 
       return {
         id: request.id,
-        status: notice.heldUntil ? 'held' as const : 'queued' as const,
+        status: 'queued' as const,
       }
     },
   })
   wake({ titanId: request.titanId })
 
   return receipt
-}
-
-export function held({
-  notice,
-  hold,
-  now,
-}: {
-  notice: Notification
-  hold?: string
-  now: number
-}): boolean {
-  return notice.source === 'agent' && hold !== undefined && Date.parse(hold) > now
-}
-
-export function holdAgentNotifications({
-  titanId,
-  workspaceId,
-  until,
-}: ({
-  titanId: string
-  workspaceId?: never
-} | {
-  workspaceId: string
-  titanId?: never
-}) & {
-  until: string | null
-}): void {
-  if (workspaceId !== undefined && !z.uuid().safeParse(workspaceId).success) {
-    return invalid({ message: 'The notification hold needs a lasting workspace ID' })
-  }
-
-  if (until !== null && !z.iso.datetime({ offset: true }).safeParse(until).success) {
-    return invalid({ message: 'The notification hold needs an ISO time' })
-  }
-
-  const polis = workspaceId ?? notificationWorkspace({ titanId: titanId! })
-  const titans = changeNotifications({
-    change: ({ state }) => {
-      if (until === null) {
-        delete state.holds[polis]
-      } else {
-        state.holds[polis] = until
-
-        for (const notice of Object.values(state.notices)) {
-          if (notice.polis === polis && notice.source === 'agent' && !notice.readAt) {
-            notice.heldUntil = until
-          }
-        }
-      }
-
-      return new Set(Object.values(state.notices).filter(notice => notice.polis === polis)
-        .map(notice => notice.titanId))
-    },
-  })
-
-  for (const id of titans) {
-    wake({ titanId: id })
-  }
 }
 
 export function notificationInbox({ titanId }: { titanId: string }): Notification[] {
