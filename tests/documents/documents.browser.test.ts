@@ -510,7 +510,53 @@ test(
     ))
     const html = await opened.text()
     expect(html).toContain('Plain words')
-    expect(html).toContain('data:image/png;base64,')
+    expect(html).toMatch(/data:image\/png;name=[a-f0-9]+;base64,/)
+    page.close()
+  },
+)
+
+test(
+  'a page with a module beside it gets a new packed address when a module that one imports changes',
+  async () => {
+    const { mine } = await inPoleis()
+    write({
+      file: 'modules/main.mjs',
+      content: 'import { word } from "./dep.mjs"; document.body.append(word)',
+    })
+    const dependency = write({
+      file: 'modules/dep.mjs',
+      content: 'export const word = "first"',
+    })
+    write({
+      file: 'modules/page.html',
+      content: '<p>Modules</p><script type="module" src="main.mjs"></script>',
+    })
+    const page = await mine.page()
+
+    const packed = async () => {
+      const answer = await page.send({
+        name: 'documents',
+        args: [
+          'page',
+          'documents/modules/page.html',
+          'packed',
+        ],
+      }) as unknown as {
+        address: string
+        whole: boolean
+      }
+      expect(answer.whole).toBe(true)
+
+      return answer.address
+    }
+
+    const before = await packed()
+    expect(await packed()).toBe(before)
+    writeFileSync(
+      dependency,
+      'export const word = "second, and longer"',
+    )
+    expect(await packed()).not.toBe(before)
     page.close()
   },
 )
