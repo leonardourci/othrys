@@ -1156,6 +1156,13 @@ test(
         draft({ text: 'Keep this Titan draft A.' }),
       ],
     })
+    await sourceSocket.send({
+      name: 'draft',
+      args: [
+        archive.id,
+        draft({ text: 'Keep this archive draft.' }),
+      ],
+    })
     await destinationSocket.send({
       name: 'draft',
       args: [
@@ -1834,6 +1841,93 @@ test(
       )
     await renamed.waitFor()
     expect(await renamed.locator('svg').getAttribute('data-icon')).toBe('athena')
+    await reopened.getByRole(
+      'tab',
+      {
+        name: 'Needs you 1',
+        exact: true,
+      },
+    ).click()
+    await reopened.locator('article').filter({ hasText: 'Which retention period do you want?' })
+      .getByRole(
+        'button',
+        {
+          name: 'Comment',
+          exact: true,
+        },
+      )
+      .click()
+    await workerComposer.waitFor({ state: 'visible' })
+    await until({
+      what: 'the open question to be quoted into the existing task draft',
+      check: () => readDrafts({ titanId: titan.id })[archive.id]?.text.includes('Which retention period do you want?'),
+    })
+    const archiveText = await workerComposer.innerText()
+    expect(archiveText).toContain('Which retention period do you want?')
+    expect(archiveText).toContain('Keep this archive draft.')
+    expect(archiveText).not.toContain('Waiting for the retention choice.')
+    expect(page.url()).toContain(`/titan/${titan.id}/`)
+    await destination.owner({
+      args: [
+        'polis',
+        '--new',
+        '--name',
+        'workshop-elsewhere',
+        '--accounts',
+        'claude:test,codex:test',
+      ],
+    })
+    await destination.owner({
+      args: [
+        'titan',
+        'set',
+        '--polis',
+        'workshop-elsewhere',
+      ],
+    })
+    await destination.owner({
+      args: [
+        'view',
+        'set',
+        '--json',
+        JSON.stringify({ workspace: { chatCollapsed: false } }),
+      ],
+    })
+    expect((await hypnos({ titan: destination })).polis).toBe('workshop-elsewhere')
+    const moved = await openTitan({
+      port: app.port(),
+      titanId: destination.id,
+      engine: 'chromium',
+      reducedMotion: true,
+    })
+    await waitForHypnosEntry({ page: moved })
+    await moved.locator(`[data-titan-workspace="${destination.id}"]`).getByRole(
+      'button',
+      {
+        name: 'Good morning',
+        exact: true,
+      },
+    )
+      .first()
+      .click()
+    const movedMorning = moved.getByRole(
+      'dialog',
+      {
+        name: 'Morning catch-up',
+        exact: true,
+      },
+    )
+    await movedMorning.getByRole(
+      'heading',
+      {
+        name: 'workshop-morning',
+        exact: true,
+      },
+    ).waitFor()
+    expect(await movedMorning.getByText(
+      'workshop-elsewhere',
+      { exact: true },
+    ).count()).toBe(0)
   },
 )
 

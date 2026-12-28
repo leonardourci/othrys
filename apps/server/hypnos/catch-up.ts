@@ -1,3 +1,5 @@
+import { DEFAULT_POLIS } from '#memory/owner-polis.ts'
+import { nightWorkspace } from './workspace.ts'
 import { readSettingsFile } from '#settings/file.ts'
 import { TITAN_MARK } from '#titan/titan-names.ts'
 import { nightSubjectKey } from './subject-key.ts'
@@ -277,9 +279,11 @@ export async function nightCatchUp({
   })
 
   const opened = readOpened({ night })
+  const workspace = currentWorkspace({ workspaceId: night.workspaceId })
 
   return {
     night: night.id,
+    workspace: workspace.name,
     details: night,
     openedAt: opened.openedAt,
     history: saved.events,
@@ -289,6 +293,7 @@ export async function nightCatchUp({
     warnings: [
       ...new Set([
         ...warnings,
+        ...workspace.warnings,
         ...opened.warnings,
       ]),
     ],
@@ -299,6 +304,32 @@ export async function nightCatchUp({
     stillRunning: rows.filter(row => row.status?.kind === 'working'),
     withoutWrapUp: rows.filter(row => row.worked && !row.reports.some(record => record.kind === 'result')),
     tasks: rows,
+  }
+}
+
+function currentWorkspace({ workspaceId }: { workspaceId: string }) {
+  const { document } = readSettingsFile()
+  const poleis = new Set([
+    ...Object.keys(document.poleis ?? {}),
+    DEFAULT_POLIS,
+    ...Object.values(document.titans).map(titan => titan.polis ?? DEFAULT_POLIS),
+  ])
+  const warnings: string[] = []
+  let name: string | null = null
+
+  for (const polis of poleis) {
+    try {
+      if (nightWorkspace({ polis }).id === workspaceId) {
+        name ??= polis
+      }
+    } catch (error) {
+      warnings.push(`Workspace ${polis} could not be read: ${(error as Error).message}`)
+    }
+  }
+
+  return {
+    name,
+    warnings,
   }
 }
 

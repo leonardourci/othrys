@@ -304,6 +304,15 @@ test(
       dateOnly: true,
     })
     const titan = await workspace({ name: 'before-night-rename' })
+    const recipient = await workspace({ name: 'night-rename-elsewhere' })
+    await recipient.owner({
+      args: [
+        'titan',
+        'set',
+        '--polis',
+        'before-night-rename',
+      ],
+    })
     const saved = await hypnos({
       titan,
       args: [
@@ -340,6 +349,46 @@ test(
     )).toBe(RULES)
     expect(renamed.rulesFile).not.toBe(saved.rulesFile)
     expect(nightFolders()).toEqual(folders)
+    await recipient.owner({
+      args: [
+        'titan',
+        'set',
+        '--polis',
+        'night-rename-elsewhere',
+      ],
+    })
+    expect((await hypnos({ titan: recipient })).polis).toBe('night-rename-elsewhere')
+    const recipientCatchUp = () => hypnos({
+      titan: recipient,
+      args: [
+        '--catch-up',
+        '--night',
+        started.night.id,
+      ],
+    })
+    expect((await recipientCatchUp()).workspace).toBe('after-night-rename')
+    const identityFile = renamed.rulesFile.replace(
+      '.hypnos.md',
+      '.hypnos-id.md',
+    )
+    const identity = readFileSync(
+      identityFile,
+      'utf8',
+    )
+    const restoreIdentity = () => writeFileSync(
+      identityFile,
+      identity,
+    )
+    onTestFinished(restoreIdentity)
+    writeFileSync(
+      identityFile,
+      'invalid identity',
+    )
+    const unresolved = await recipientCatchUp()
+    restoreIdentity()
+    expect(unresolved.workspace).toBeNull()
+    expect(unresolved.details.id).toBe(started.night.id)
+    expect(unresolved.warnings.some((warning: string) => warning.startsWith('Workspace after-night-rename could not be read'))).toBe(true)
     await app.restart({ restored: titan })
     expect((await hypnos({ titan })).night.id).toBe(started.night.id)
     await hypnos({

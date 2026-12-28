@@ -94,14 +94,14 @@ export function HypnosWindow({
   )
 
   if (own && opened?.scene === 'morning' && opened.nightId) {
-    const workspace = view?.available ? view.polis : 'Workspace'
+    const viewingWorkspace = view?.available ? view.polis : ''
 
     return (
       <Morning
         key={opened.request}
         titanId={titanId}
         nightId={opened.nightId}
-        workspace={workspace}
+        viewingWorkspace={viewingWorkspace}
         titanName={titanName}
         command={command}
         connected={connected}

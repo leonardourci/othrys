@@ -33,7 +33,7 @@ function RecordedJson({ value }: { value: unknown }) {
 export function Morning({
   titanId,
   nightId,
-  workspace,
+  viewingWorkspace,
   titanName,
   command,
   connected,
@@ -42,7 +42,7 @@ export function Morning({
 }: {
   titanId: string
   nightId: string
-  workspace: string
+  viewingWorkspace: string
   titanName: string
   command: Command
   connected: boolean
@@ -53,7 +53,7 @@ export function Morning({
     nightId,
     command,
     connected,
-    workspace,
+    workspace: viewingWorkspace,
   })
   const { notify } = useComposerSources()
   const prefix = useId()
@@ -159,8 +159,9 @@ export function Morning({
     const subject = decision?.subject ?? row
     const owner = subject?.ownerTitanId ?? titanId
     const nightTitle = `Night starting ${value?.range.from ?? nightId}`
-    const fallback = row ? row.title : nightTitle
-    const text = decision?.summary ?? row?.summary ?? fallback
+    const question = attentionText({ value: row?.attention })
+    const rowText = question || row?.summary || row?.title
+    const text = decision?.summary ?? rowText ?? nightTitle
 
     if (!await reveal({
       taskId: task,
@@ -274,7 +275,7 @@ export function Morning({
     >
       <div className="flex min-h-0 flex-1 flex-col">
         <div className="flex shrink-0 flex-col gap-3 border-b border-line px-5 py-4 max-phone:px-4">
-          <div><h2 className="text-pane font-medium">{workspace}</h2><p className="mt-1 text-meta wrap-anywhere text-muted">{description?.period}</p></div>
+          <div>{value && <h2 className="text-pane font-medium">{value.workspace ?? 'Workspace unavailable'}</h2>}<p className="mt-1 text-meta wrap-anywhere text-muted">{description?.period}</p></div>
           {description?.gaps.map(gap => <p className="text-meta text-muted" key={gap}>{gap}</p>)}
           {!log && (
             <><SearchBar
