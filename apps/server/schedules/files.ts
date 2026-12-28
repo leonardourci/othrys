@@ -8,6 +8,7 @@ import { othrysHome, syncDirectory } from '#store/storage.ts'
 import { taskFolderName } from '#store/task-index.ts'
 import { TitanError } from '#store/errors.ts'
 import { ownerActor } from '#titan/actors.ts'
+import { requireScheduleAvailable } from './schedules.service.ts'
 import { reduceSchedule, scheduleSchema, type Schedule, type ScheduleChange } from './model.ts'
 import { readSchedules, readScheduleFolder, saveScheduleSnapshot, RECENT_RUNS, type SavedSchedule } from './read.ts'
 
@@ -126,6 +127,25 @@ export function saveSchedule({
     existing.schedule.when,
     schedule.when,
   )
+  requireScheduleAvailable({ schedule })
+
+  if (!sameTime && schedule.when.kind === 'once' && Date.parse(schedule.when.at) < now) {
+    throw new TitanError({
+      code: 'VALIDATION_ERROR',
+      message: 'Choose a future date and time for this one-time schedule',
+    })
+  }
+
+  const activates = !sameTime || existing?.deleted
+    || !existing?.schedule?.enabled && schedule.enabled
+  const activeFrom = activates ? new Date(now).toISOString() : existing?.schedule?.activeFrom
+
+  if (activeFrom) {
+    schedule.activeFrom = activeFrom
+  } else {
+    delete schedule.activeFrom
+  }
+
   const generation = sameTime ? existing.schedule?.generation : randomUUID()
 
   if (generation) {

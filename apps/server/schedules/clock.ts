@@ -10,6 +10,7 @@ import { noteOnce } from '#tasks/notes.ts'
 import { taskDone } from '#tasks/select.ts'
 import { waitingOnOwner } from '#tasks/worker-wait.ts'
 import { mayRun } from '#pauses/gate.ts'
+import { findProject } from '#projects/read.ts'
 import { startTask } from '#workers/start.ts'
 import { log } from '#diagnostics/diagnostics.ts'
 import { readSchedules, type SavedSchedule } from './read.ts'
@@ -20,20 +21,44 @@ import type { Schedule, ScheduleRun } from './model.ts'
 
 const LATE_MS = 60_000
 
-function mayStart({ schedule }: { schedule: Schedule }): boolean {
+function expired({
+  schedule,
+  run,
+}: {
+  schedule: Schedule
+  run?: ScheduleRun
+}): boolean {
+  return !!run && !!schedule.activeFrom && Date.parse(run.dueAt) < Date.parse(schedule.activeFrom)
+}
+
+function mayStart({
+  schedule,
+  run,
+}: {
+  schedule: Schedule
+  run?: ScheduleRun
+}): boolean {
+  if (schedule.action.kind === 'reminder') {
+    return true
+  }
+
   const state = loadTitan({ titanId: schedule.titanId }).state
 
   return mayRun({
     state,
     account: null,
-    card: {
+    card: run?.taskId && state.cards[run.taskId] || {
       id: `schedule:${schedule.id}`,
-      project: schedule.action.kind === 'worker' ? schedule.action.project : undefined,
+      project: schedule.action.project ? findProject({
+        state,
+        ref: schedule.action.project,
+        attached: true,
+      }).name : undefined,
     },
   })
 }
 
-async function startScheduledWorker({
+export async function startScheduledWorker({
   schedule,
   run,
 }: {
@@ -111,20 +136,34 @@ export function createScheduleClock({
   now,
   changed,
   closed,
+  startWorker = startScheduledWorker,
 }: {
   titanId: string
   now(): number
   changed(): void
   closed(): boolean
+  startWorker?: typeof startScheduledWorker
 }) {
   const running = new Map<string, Promise<void>>()
   const attempted = new Set<string>()
+  const deferred = new Map<string, number>()
 
   const eligible = ({ saved }: { saved: SavedSchedule }) => {
     const schedule = saved.schedule
+    const pending = saved.runs.find(run => run.status === 'pending')
 
-    return schedule?.titanId === titanId && schedule.enabled && !saved.issue
-      && !scheduleUnavailable({ schedule }) && mayStart({ schedule })
+    if (schedule?.titanId !== titanId || !schedule.enabled || saved.issue
+      || scheduleUnavailable({ schedule })) {
+      return false
+    }
+
+    return expired({
+      schedule,
+      run: pending,
+    }) || mayStart({
+      schedule: pending?.request ?? schedule,
+      run: pending,
+    })
   }
 
   const execute = async ({ saved }: { saved: SavedSchedule }) => {
@@ -142,6 +181,29 @@ export function createScheduleClock({
     }
 
     let run = pending
+
+    if (run && expired({
+      schedule,
+      run,
+    })) {
+      recordSchedule({
+        saved,
+        actor: 'othrys',
+        now: now(),
+        change: {
+          t: 'schedule.run',
+          run: {
+            ...run,
+            status: 'skipped',
+            detail: 'Schedule changed before the run started',
+          },
+        },
+      })
+      attempted.delete(run.id)
+      deferred.delete(run.id)
+
+      return
+    }
 
     if (!run) {
       run = {
@@ -170,7 +232,7 @@ export function createScheduleClock({
       const previousState = owner ? loadTitan({ titanId: owner }).state : undefined
       const previous = previousId ? previousState?.cards[previousId] : undefined
 
-      if (previous && !previous.hidden && !taskDone({ card: previous })) {
+      if (schedule.action.kind === 'worker' && previous && !previous.hidden && !taskDone({ card: previous })) {
         run.status = 'skipped'
         run.detail = waitingOnOwner({ card: previous }) ? 'Previous run needs you' : 'Previous run is still working'
       }
@@ -197,10 +259,14 @@ export function createScheduleClock({
     try {
       const request = run.request ?? schedule
 
-      if (closed() || !mayStart({ schedule: request })) {
+      if (closed() || !mayStart({
+        schedule: request,
+        run,
+      })) {
         return
       }
 
+      deferred.delete(run.id)
       attempted.add(run.id)
 
       if (request.action.kind === 'reminder') {
@@ -218,7 +284,7 @@ export function createScheduleClock({
           notification: receipt.status,
         }
       } else {
-        await startScheduledWorker({
+        await startWorker({
           schedule: request,
           run,
         })
@@ -230,6 +296,16 @@ export function createScheduleClock({
     } catch (error) {
       if (error instanceof TitanError && error.code === 'PAUSED') {
         attempted.delete(run.id)
+
+        if (mayStart({
+          schedule: run.request ?? schedule,
+          run,
+        })) {
+          deferred.set(
+            run.id,
+            now() + LATE_MS,
+          )
+        }
 
         return
       }
@@ -324,7 +400,10 @@ export function createScheduleClock({
           continue
         }
 
-        if (!pending && !due || pending && attempted.has(pending.id)) {
+        const held = pending && (attempted.has(pending.id)
+          || (deferred.get(pending.id) ?? 0) > now())
+
+        if (!pending && !due || held) {
           continue
         }
 
@@ -354,7 +433,12 @@ export function createScheduleClock({
         }
 
         if (pending) {
-          return [now()]
+          return [
+            Math.max(
+              now(),
+              deferred.get(pending.id) ?? 0,
+            ),
+          ]
         }
 
         try {

@@ -78,6 +78,7 @@ export const scheduleSchema = z.object({
   titanId: z.string().min(1),
   enabled: z.boolean(),
   generation: z.uuid().optional(),
+  activeFrom: moment.optional(),
   when,
   action,
 })

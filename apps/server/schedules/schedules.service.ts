@@ -32,6 +32,23 @@ export function scheduleUnavailable({ schedule }: { schedule: Schedule }): strin
   return undefined
 }
 
+export function requireScheduleAvailable({ schedule }: { schedule: Schedule }): void {
+  if (!titanExists({ titanId: schedule.titanId })) {
+    throw new TitanError({
+      code: 'NOT_FOUND',
+      message: 'Titan was not found',
+    })
+  }
+
+  if (schedule.action.kind === 'worker' && schedule.action.project) {
+    findProject({
+      state: loadTitan({ titanId: schedule.titanId }).state,
+      ref: schedule.action.project,
+      attached: true,
+    })
+  }
+}
+
 export function scheduleView({
   saved,
   now,

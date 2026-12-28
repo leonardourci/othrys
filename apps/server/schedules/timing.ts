@@ -90,11 +90,12 @@ export function scheduleTiming({
   due?: Occurrence
   next?: Occurrence
 } {
+  const activeFrom = schedule.activeFrom ? Date.parse(schedule.activeFrom) : -Infinity
   const when = schedule.when
   const previous = runs.filter(run => run.generation === schedule.generation).at(-1)
 
   if (when.kind === 'once') {
-    if (previous) {
+    if (previous || Date.parse(when.at) < activeFrom) {
       return {}
     }
 
@@ -104,10 +105,14 @@ export function scheduleTiming({
   }
 
   if (when.kind === 'interval') {
-    const first = Date.parse(when.firstAt)
+    const origin = Date.parse(when.firstAt)
     const interval = when.hours * HOUR_MS
+    const first = origin + Math.max(
+      0,
+      Math.ceil((activeFrom - origin) / interval),
+    ) * interval
     const last = previous ? Date.parse(previous.dueAt) : first - interval
-    const latest = first + Math.floor((now - first) / interval) * interval
+    const latest = origin + Math.floor((now - origin) / interval) * interval
     const nextAt = Math.max(
       first,
       latest + interval,
@@ -149,7 +154,7 @@ export function scheduleTiming({
       time: when.time,
     })
 
-    if (eligible({ date }) && at <= now) {
+    if (eligible({ date }) && at >= activeFrom && at <= now) {
       due = {
         at: new Date(at).toISOString(),
         localDate: date,
@@ -158,7 +163,11 @@ export function scheduleTiming({
     }
   }
 
-  let first = today > when.firstDate ? today : when.firstDate
+  let first = [
+    today,
+    when.firstDate,
+    ...(schedule.activeFrom ? [localDate({ at: activeFrom })] : []),
+  ].sort().at(-1)!
 
   if (lastDate && first <= lastDate) {
     first = dayAfter({
@@ -177,7 +186,7 @@ export function scheduleTiming({
       time: when.time,
     })
 
-    if (eligible({ date }) && at > now) {
+    if (eligible({ date }) && at >= activeFrom && at > now) {
       return {
         due,
         next: {

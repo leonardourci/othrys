@@ -14,7 +14,7 @@ const empty = (): ScheduleState => ({
   runs: [],
 })
 const snapshotSchema = z.object({
-  version: z.literal(1),
+  version: z.literal(2),
   position: z.object({
     bytes: z.number().int()
       .nonnegative(),
@@ -68,7 +68,7 @@ export function saveScheduleSnapshot({ saved }: { saved: SavedSchedule }): void 
   replaceFile({
     path: snapshotPath(saved),
     text: `${JSON.stringify({
-      version: 1,
+      version: 2,
       position: saved.position,
       identity: {
         dev: file.dev,
