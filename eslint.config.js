@@ -198,7 +198,7 @@ const CLIPBOARD_RESTRICTION = {
 }
 const NOTIFICATION_BROWSER = 'apps/web/src/notifications/browser.ts'
 const NATIVE_NOTIFICATION_RESTRICTION = {
-  property: 'othrysNotifications',
+  property: 'othrysNotificationsMissing',
   message: 'Use the device notification adapter in #web-notifications/browser.ts; the Android bridge belongs in browser.android.ts.',
 }
 const NOTIFICATION_RESTRICTIONS = [
