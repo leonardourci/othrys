@@ -1654,7 +1654,7 @@ test(
 )
 
 test(
-  'switching on discards a pending occurrence from before activation and retains its run record',
+  'switching on skips an older pending worker run without a task link and retains its record',
   async () => {
     const titan = await app.titan()
     const id = randomUUID()
@@ -1662,6 +1662,11 @@ test(
       titan,
       id,
       enabled: false,
+      action: {
+        kind: 'worker',
+        instructions: 'Work after reactivation',
+        level: 'simple',
+      },
       when: {
         kind: 'interval',
         firstAt: '2027-01-01T01:00:00.000Z',
@@ -1669,6 +1674,7 @@ test(
       },
     })
     const item = saved({ id })
+    const reserved = `task-${randomUUID()}`
     recordSchedule({
       saved: item,
       actor: 'othrys',
@@ -1682,6 +1688,7 @@ test(
           recordedAt: '2027-01-01T01:00:00.000Z',
           late: false,
           status: 'pending',
+          taskId: reserved,
           generation: item.schedule!.generation,
           request: item.schedule,
         },
@@ -1703,13 +1710,15 @@ test(
       status: 'skipped',
       detail: 'Schedule changed before the run started',
     })
+    expect(saved({ id }).runs[0]).not.toHaveProperty('taskId')
+    expect(loadTitan({ titanId: titan.id }).state.cards[reserved]).toBeUndefined()
     expect(readNotifications()?.notices[before.id]).toBeUndefined()
     advance({ at: '2027-01-01T03:00:00.000Z' })
     expect(await latest({
       id,
       count: 2,
     })).toMatchObject({
-      status: 'due',
+      status: 'started',
       dueAt: '2027-01-01T03:00:00.000Z',
     })
   },
