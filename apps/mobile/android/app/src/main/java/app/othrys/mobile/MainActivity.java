@@ -168,11 +168,7 @@ public class MainActivity extends BridgeActivity {
                 public boolean shouldOverrideUrlLoading(WebView webView, WebResourceRequest request) {
                     if (request.isForMainFrame() && "https://play.google.com/store/apps/details?id=com.google.android.webview"
                             .equals(request.getUrl().toString())) {
-                        try {
-                            startActivity(new Intent(Intent.ACTION_VIEW, request.getUrl()));
-                        } catch (ActivityNotFoundException unavailable) {
-                            // Devices without a store or browser keep the update screen visible.
-                        }
+                        openStoreIfAvailable(request.getUrl());
                     }
                     return true;
                 }
@@ -181,6 +177,14 @@ public class MainActivity extends BridgeActivity {
             return;
         }
         super.load();
+    }
+
+    private void openStoreIfAvailable(Uri store) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, store));
+        } catch (ActivityNotFoundException noStoreOrBrowser) {
+            return;
+        }
     }
 
     static boolean needsWebViewUpdate(String userAgent, int minimumMajor) {

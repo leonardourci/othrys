@@ -186,6 +186,8 @@ Project means `AGENTS.md`; conventions means `follow-conventions`. `review-code`
 
 The `Android app` workflow builds the debug app on one Ubuntu machine when a pull request changes `apps/mobile/`, its scripts, the connection page it packs or the lockfile, and when someone starts it. It signs with a key made for that run and uses no secret, so its app is proof that the code compiles, kept for five days, and never an update: Android refuses it over an installed Othrys. The app people install is still built with the original key; see [Releases](#releases).
 
+The same check also builds the instrumentation APK with `pnpm shell:android --tests` and publishes it as `othrys-debug-test-apk` beside `othrys-debug-apk`. GitHub only compiles the native behavior tests; the isolated homelab laptop emulator runs them. Changes to the shared browser target list start this check too.
+
 The `Quick tests` workflow runs only when someone starts it: `pnpm test:quick <files>` checks the types and runs the named test files, and `pnpm test:quick --types` checks only the types, on one machine; see [Quick run on GitHub](testing.md#quick-run-on-github).
 
 The `Server build` workflow builds the server and UI on every push to `main`, including commits that change only documentation, and uploads `othrys-build-<full-commit>` with a tarball and checksum manifest. The release workflow calls the same build job for the main commit being released, embeds the stable version and includes the version-named server tarball and manifest among its public release assets. If the release target predates the server publisher, the job records the skip and the shell release proceeds. Stable upgrades to those releases use the existing local build fallback. This publication happens only through the existing release flow.
@@ -458,5 +460,3 @@ Linux release builds disable host-specific GGML instruction tuning and the optio
 ### Debian desktop proof
 
 The Debian desktop proof workflow builds both Linux installers and checks package installation, a real Othrys window under Xvfb, renderer seccomp, no-new-privileges and a separate user namespace, then package removal and preservation of the Othrys home. Its Ubuntu 24.04 x64 and arm64 jobs enable the namespace restriction and verify the app's AppArmor label; Ubuntu 22.04 checks compatibility with the older parser. Jobs run one at a time. It runs only when dispatched manually, for example before a release. Evidence and the window screenshot are retained as workflow artifacts.
-
-The Android app check also builds its instrumentation APK with `pnpm shell:android --tests`, publishing it as `othrys-debug-test-apk` beside `othrys-debug-apk`. It compiles native behavior tests on GitHub; executing them uses the isolated homelab laptop emulator. Changes to the shared browser target list trigger this build too.
