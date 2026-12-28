@@ -16,7 +16,7 @@ Nothing.
 
 ## For agents
 
-Copy a note's supplied `othrys-note:` link above its answer; publish a related drawing with `--after-notes UUID,UUID`, whose invalid IDs are omitted and reported.
+- Copy a note's supplied `othrys-note:` link above its answer; publish a related drawing with `--after-notes UUID,UUID`, whose invalid IDs are omitted and reported.
 
 ## Internal
 
