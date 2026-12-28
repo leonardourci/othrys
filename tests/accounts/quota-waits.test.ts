@@ -3449,9 +3449,15 @@ test(
       key: 'stays-out',
     })
     await until({
-      what: 'the page to hear that the turn of the try runs',
-      check: () => Object.values(app.home().scopes[titan.id]!.state.cards)
-        .find(card => card.key === 'stays-out')?.sessionActivity === 'working',
+      what: 'the new held try to reach the worker and the page',
+      check: () => {
+        const trying = sessions().find(session => !session.closed)
+        const tookTry = trying?.received.some(text => text.includes(TRY_MESSAGE_MARK))
+        const card = Object.values(app.home().scopes[titan.id]!.state.cards)
+          .find(card => card.key === 'stays-out')
+
+        return tookTry && card?.sessionActivity === 'working'
+      },
     })
     expect(status()).toMatchObject({
       kind: 'paused',
