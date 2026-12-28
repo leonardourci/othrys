@@ -232,7 +232,6 @@ export function createWakeQueue({
       prompt:({seqs}) => currentWakeText({
         state,
         notes:seqs.map(index => candidates[index]!),
-        titanId,
       }),
     })
 
@@ -336,7 +335,6 @@ export function createWakeQueue({
         actor:'othrys',
         text:currentWakeText({
           state,
-          titanId,
           informational,
         }),
         wake:true,

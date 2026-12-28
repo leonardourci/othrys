@@ -2,7 +2,6 @@ import { waitingOnOwner, waitClockText } from '#tasks/worker-wait.ts'
 import type { ContextNote } from './context-notes.ts'
 import { reportText } from './wake-items.ts'
 import { taskDone } from '#tasks/select.ts'
-import { recordContext } from './file-context.ts'
 import { WAKE_TURN } from './wake-ids.ts'
 import { sessionFields } from '#workers/session-facts.ts'
 import type { TitanState } from '#store/model.ts'
@@ -31,13 +30,6 @@ export interface TitanQueue {
   waiting: QueuedUpdate[]
   reading: QueuedUpdate[]
 }
-
-export const REPLY_RULES = [
-  'Reply rules: tell the owner at once in plain words with full links when work is ready for review, merged or landed, findings are in, or a failure or blocker cannot be cleared. Send a decision needed from the owner as a task message with --to-owner; add context in chat only when useful.',
-  'A result reply stands alone: say the outcome and what happens next, nothing in between (no running checks, and no retries or re-runs that are under way or passed). Never repeat what waits on the owner; the badges on its task cards show it. Say in one sentence when you decide something small under a standing preference.',
-  'Only the last message of a turn reaches the owner in full. What you write before a tool call can reach the chat as a note of a sentence or two, so put every answer, proposal and question in the last message; never point to words above it.',
-  'Respond to worker messages already settled by standing preferences. On the second or plainly recurring snag, add it to the project’s memory file and tell the owner in one sentence.',
-].join('\n')
 
 export const withoutClosingTags = ({ text }: { text: string }) => text.replace(
   /<\/othrys-(wake|context)/gi,
@@ -131,7 +123,6 @@ export function recapText({
     ...unread.length || unsent.length ? [] : ['The owner sent you nothing meanwhile.'],
     ...reports ? [`${reports === 1 ? 'A worker report' : `${reports} worker reports`} and any other changes from meanwhile reach you in your next wake.`] : [],
     `If none of this needs the owner, reply only ${QUIET_REPLY}.`,
-    REPLY_RULES,
     ownerWaitingText({ state }),
   ].join('\n')}</othrys-wake>`
 
@@ -334,21 +325,23 @@ export function findTitanTurnToResume({
       ...unansweredMessages,
       ...handed.map(message => message.id),
     ],
-    resumeMessage: `<othrys-wake>${cut} cut your last turn before you answered ${interruptedWork}. ${recordContext({ titanId })} Answer what is still open and ${tell}.\n${[...ownerReads].join('\n')}\n${ownerWaitingText({ state })}\n${REPLY_RULES}</othrys-wake>`,
+    resumeMessage: `<othrys-wake>${cut} cut your last turn before you answered ${interruptedWork}. Answer what is still open and ${tell}.\n${[...ownerReads].join('\n')}\n${ownerWaitingText({ state })}</othrys-wake>`,
   }
 }
 
 export function currentWakeText({
-  titanId,
   state,
   notes,
   informational = false,
 }: {
-  titanId: string
   state: TitanState
   notes?: ContextNote[]
   informational?: boolean
 }): string {
+  if (informational) {
+    return `<othrys-wake>The saved worker and schedule notices supplied with this turn are for awareness, with nothing to mark processed. If none needs the owner, reply only ${QUIET_REPLY}.</othrys-wake>`
+  }
+
   const items = notes ?? []
   const details = items.map(note => `record ${JSON.stringify(note.id)}: ${withoutClosingTags({text:reportText({note})})}`)
   const clocks = [...new Set(items.flatMap(note => note.task ?? []))].map(task =>
@@ -357,13 +350,9 @@ export function currentWakeText({
       now:Date.now(),
     })}`)
 
-  if (informational) {
-    return `<othrys-wake>The saved worker and schedule notices supplied with this turn are for awareness, with nothing to mark processed. If none needs the owner, reply only ${QUIET_REPLY}. ${recordContext({ titanId })}\n${REPLY_RULES}</othrys-wake>`
-  }
-
-  return `<othrys-wake>Check the current open items supplied with this turn, once each. Items stay open until you mark their record handled with othrys titan processed. If an item was missed on your last turn, this is its one reminder.
-${details.join('\n')}
-${clocks.join('\n')}
-${recordContext({titanId})}
-${REPLY_RULES}</othrys-wake>`
+  return `<othrys-wake>${[
+    'Check the current open items supplied with this turn.',
+    ...details,
+    ...clocks,
+  ].join('\n')}</othrys-wake>`
 }

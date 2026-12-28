@@ -1155,9 +1155,9 @@ test.each([
       }),
     ])
     const relayed = main.received.find(text => text.includes(summary)) ?? ''
-    expect(relayed).toContain('Helper outcomes to relay')
+    expect(relayed).toContain('Helper outcomes:')
     expect(relayed).toContain(`${id} [helper checked]`)
-    expect(relayed).toContain('All listed record IDs stay pending until you mark them processed')
+    expect(relayed).toContain('record "')
     const page = await titan.page()
 
     try {
@@ -3697,7 +3697,6 @@ test(
 
     const render = ({ previousDigest }: { previousDigest?: string }) => titanDigest({
       titanId: titan.id,
-      records: 'Read the records.',
       state,
       memory: new Map(),
       previousDigest,
@@ -3736,7 +3735,6 @@ test(
     }))
     const render = ({ previousDigest }: { previousDigest?: string }) => titanDigest({
       titanId: titan.id,
-      records: 'Read the records.',
       state,
       memory: new Map(),
       previousDigest,
@@ -3791,7 +3789,6 @@ test(
 
       return titanDigest({
         titanId: titan.id,
-        records: 'Read the records.',
         state: loadTitan({ titanId: titan.id }).state,
         memory: new Map(),
       })
@@ -3848,7 +3845,6 @@ test(
       version?: number
     }) => titanDigest({
       titanId: titan.id,
-      records: 'Read the records.',
       state,
       memory: new Map([
         [

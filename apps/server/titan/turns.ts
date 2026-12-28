@@ -2,7 +2,6 @@ import { nightContext, NIGHT_CONTEXT_ENDED } from '#hypnos/hypnos.service.ts'
 import { ownerPolis } from '#memory/owner-polis.ts'
 import { mayRun, runBlocker, waitsForQuota } from '#pauses/gate.ts'
 import { endAccountTry, tryAccount } from '#accounts/account-waits.ts'
-import { recordContext } from './file-context.ts'
 import { projectsFor } from '#projects/read.ts'
 
 import { createDigestContext } from './digest-context.ts'
@@ -32,7 +31,7 @@ import { taskMention } from '#chat/mentions.ts'
 import type { TitanMessage } from './model.ts'
 import type { createTitanOperations, createTitanOutage } from './operations.ts'
 import type { createWakeQueue } from './wake-queue.ts'
-import { currentWakeText, ownerWaitingText, REPLY_RULES, withoutClosingTags } from './wakes.ts'
+import { currentWakeText, ownerWaitingText, withoutClosingTags } from './wakes.ts'
 import { ownerActor, triesAtOnce } from './actors.ts'
 import { showTitan, titanHidden } from '#settings/store.ts'
 import { log } from '#diagnostics/diagnostics.ts'
@@ -72,18 +71,11 @@ import { providerIdOf } from '#agents/providers.ts'
 import { sessionId, withoutInterrupted } from '#workers/session-attachments.ts'
 import { copyTagged } from '#messages/tagged-updates.ts'
 
-function conversationContext({
-  titanId,
-  state,
-}: {
-  titanId: string
-  state: TitanState
-}): string {
+function conversationContext({ state }: { state: TitanState }): string {
   const context = compactionContext({ state })
 
   return [
     context.summary,
-    recordContext({ titanId }),
     'Read the recorded conversation after the saved summary before acting. Preserve message identities and order.',
   ].filter(Boolean).join('\n\n')
 }
@@ -289,7 +281,6 @@ export function createTitanTurns({
 
     if (onlyTasks) {
       return titanDigest({
-        records: recordContext({ titanId }),
         titanId,
         state,
         memory: parts,
@@ -311,7 +302,6 @@ export function createTitanTurns({
     })
 
     return titanDigest({
-      records: recordContext({ titanId }),
       previousDigest,
       checkpointed,
       titanId,
@@ -352,10 +342,7 @@ export function createTitanTurns({
           }) => {
             const state = loadTitan({ titanId }).state
             const startsSession = !snapshot && (opensNewSession || switched) && !contextSent
-            const conversation = opensNewSession && startsSession ? conversationContext({
-              titanId,
-              state,
-            }) : ''
+            const conversation = opensNewSession && startsSession ? conversationContext({ state }) : ''
 
             if (!snapshot) {
               contextSent = true
@@ -1176,7 +1163,6 @@ export function createTitanTurns({
           ownerBatch?.text,
           recap?.text ?? (wake ? currentWakeText({
             state: loadTitan({ titanId }).state,
-            titanId,
           }) : text),
         ].filter(Boolean).join('\n\n')
 
@@ -1240,7 +1226,6 @@ export function createTitanTurns({
         })
         const context = contextNoteBlock({
           given,
-          records: recordContext({ titanId }),
           state: contextState,
         })
         const {
@@ -1292,9 +1277,6 @@ export function createTitanTurns({
           })
         }
 
-        const replyRules = updates.some(note => note.helper) && !inputText.includes(REPLY_RULES)
-          ? `<othrys-wake>${REPLY_RULES}</othrys-wake>` : ''
-
         const waitingOnOwner = ownerActor({ actor }) ? ownerWaitingText({ state: contextState }) : ''
 
         if (closing()) {
@@ -1334,7 +1316,6 @@ export function createTitanTurns({
               text: compacting ? text : [
                 context,
                 waitingOnOwner && `<othrys-context>${waitingOnOwner}</othrys-context>`,
-                replyRules,
                 resumeSummary ? `<othrys-wake>${resumeSummary}</othrys-wake>` : undefined,
                 inputText + helperText,
               ].filter(Boolean).join('\n'),

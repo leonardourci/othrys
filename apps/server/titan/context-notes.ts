@@ -504,11 +504,9 @@ function routineLines({
 
 export function contextNoteBlock({
   given,
-  records,
   state,
 }: {
   given: TurnNotes
-  records: string
   state: TitanState
 }): string {
   const {
@@ -536,7 +534,7 @@ export function contextNoteBlock({
 
   if (outcomes.length) {
     lines.unshift(
-      'Helper outcomes to relay or resolve, one line each. Resolve new decisions, changed scope and uncertainty. Do not repeat an existing automated result or owner wait:',
+      'Helper outcomes:',
       ...outcomes,
     )
   }
@@ -553,14 +551,10 @@ export function contextNoteBlock({
     lines.push('- Reports here may be cut short; their full text is in each task\'s worker.log.')
   }
 
-  if (updates.length) {
-    lines.push(`All listed record IDs stay pending until you mark them processed. A helper-checked record is context for its outcome; do not repeat the helper action. Check each task's current state and act on what is still open. Run \`othrys titan processed <record-id>... --titan ${state.config?.id ?? 'default'}\` with the IDs you have dealt with.`)
-  }
-
   lines.push(...routineLines({
     routine,
     state,
   }))
 
-  return `<othrys-context>Since your last turn, from workers and the routine helper rather than the owner. Act on unhandled reports that need you. Reports marked handled, helper handling or helper checked and other notes are context. ${records}\n${lines.join('\n')}\n</othrys-context>`
+  return `<othrys-context>Since your last turn, from workers and the routine helper rather than the owner.\n${lines.join('\n')}\n</othrys-context>`
 }

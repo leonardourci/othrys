@@ -659,7 +659,6 @@ function saveCheckpoint({
 
 export function titanDigest({
   titanId,
-  records,
   state,
   memory,
   setup = [],
@@ -669,7 +668,6 @@ export function titanDigest({
   removedParts,
 }: {
   titanId: string
-  records: string
   state: TitanState
   memory: Map<string, string>
   setup?: string[]
@@ -869,7 +867,7 @@ export function titanDigest({
   const lines = [
     `<othrys-digest titan="${titanId}"${checkpoint}${before ? '' : ' full="true"'}>`,
     before ? 'Changes since your previous digest; unlisted context still applies.'
-      : `Titan ${titanId} ("${config.name}"). ${records}`,
+      : `Titan ${titanId} ("${config.name}").`,
   ]
 
   lines.push(
