@@ -1,5 +1,6 @@
 import type { Card } from '#tasks/model.ts'
 import type { TitanState } from '#store/model.ts'
+import type { ThreadPage } from '#chat/transcripts-read.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { INTERRUPTED } from '#workers/session-attachments.ts'
 import { createPendingResource } from '#web-shared/pending-intents.ts'
@@ -93,10 +94,12 @@ export function pendingTurns({
   resource,
   titanStatus,
   offline = false,
+  readThread,
 }: {
   resource: ReturnType<typeof createPendingTurns>
   titanStatus?: TitanState['titanStatus']
   offline?: boolean
+  readThread?({ card }: { card: string }): ThreadPage | null
 }): Record<string, PendingTurn> {
   const snapshot = resource.snapshot()
   const latest = new Map<string, typeof snapshot.intents[number]>()
@@ -122,8 +125,12 @@ export function pendingTurns({
     const reply = card?.replies?.find(reply => reply.id === intent.patch.message)
     const currentFailure = reply?.state === 'failed' && (reply.updatedSeq ?? 0) > intent.patch.afterSeq
       && reply.turnStartedAt === card?.turnStartedAt
+    const thread = readThread?.({ card: intent.patch.card })
+    const entries = thread?.conversation?.entries ?? thread?.entries ?? []
+    const recordedFailure = intent.stage === 'accepted' && entries.some(entry => entry.receipt === 'failed'
+      && (entry.reference ?? entry.id) === intent.patch.message)
     const messageFailed = intent.patch.ownedByMessage
-      && (titanFailed || turnInterrupted || currentFailure || intent.stage === 'refused')
+      && (titanFailed || turnInterrupted || currentFailure || recordedFailure || intent.stage === 'refused')
 
     if (messageFailed) {
       continue
