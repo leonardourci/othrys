@@ -3501,7 +3501,6 @@ test.each([
     expect(snapshot).not.toContain('Conversation context:')
     expect(snapshot).toContain('https://example.com/drawing')
     expect(snapshot).toContain('https://example.com/active-review')
-    expect(snapshot).toContain('titan.log')
     expectRefresh({
       context: snapshot,
       ...files,

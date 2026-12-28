@@ -20,12 +20,12 @@ beforeAll(async () => {
 })
 
 test.for([
-  'claude',
-  'codex',
-  'pi',
+  { harness: 'claude' },
+  { harness: 'codex' },
+  { harness: 'pi' },
 ] as const)(
-  'a Titan on %s has the standing rules once, in its AGENTS.md, and a wake carries only the report',
-  async harness => {
+  'a Titan on $harness has the standing rules once, in its AGENTS.md, and a wake carries only the report',
+  async ({ harness }) => {
     const titan = await othrys.titan()
     const saved = savedSettings()
     onTestFinished(() => editSettings({
