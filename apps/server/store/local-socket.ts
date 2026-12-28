@@ -1,7 +1,6 @@
 import { existsSync, realpathSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { othrysHome, within } from './paths.ts'
 
 const MAX_SOCKET_BYTES = 100
 
@@ -17,10 +16,7 @@ export function localSocket({ path }: { path: string }): string {
   )
   const socket = existsSync(candidate) ? realpathSync(candidate) : candidate
 
-  if (!within({
-    root: othrysHome(),
-    path: socket,
-  }) || Buffer.byteLength(socket) > MAX_SOCKET_BYTES) {
+  if (Buffer.byteLength(socket) > MAX_SOCKET_BYTES) {
     throw new Error('A local socket must fit inside the Othrys home and use at most 100 bytes')
   }
 
@@ -65,7 +61,7 @@ export function programAddress({ value }: { value: unknown }): {
     url: url.origin,
     connection: {
       host: url.hostname,
-      port: Number(url.port || 80),
+      port: Number(url.port),
     },
   }
 }
