@@ -71,6 +71,7 @@ import type { Changelog } from '#changelog/notes.ts'
 import { logPageLines } from '#diagnostics/page-lines.ts'
 import { startServerLogs } from '#diagnostics/server-logs.ts'
 import { createHypnos } from '#hypnos/hypnos.service.ts'
+import type { KeepAwakeHost } from '#hypnos/keep-awake.ts'
 import { flushLogs, log } from '#diagnostics/diagnostics.ts'
 import { titanExists, loadTitan } from '#store/store.ts'
 import { setProbeTimeout } from '#setup/check.ts'
@@ -170,6 +171,7 @@ export async function startServer({
   taskFilesRecheckMs?: number
   build?: string
   runnerVersion?: string
+  hypnosKeepAwake?: KeepAwakeHost
   agentsInRunner?: boolean
 } & TitanMountOptions): Promise<RunningServer> {
   const starting = performance.now()
@@ -379,7 +381,10 @@ export async function startServer({
   }
 
   const memory = watchMemory({ interval: CREATION_POLL_MS })
-  const hypnos = createHypnos()
+  const hypnos = await createHypnos({
+    keepAwake: options.hypnosKeepAwake,
+    observationIntervalMs: RETRY_MS,
+  })
   let home: HomePage = {
     titans: [],
     settings: homeSettings(),

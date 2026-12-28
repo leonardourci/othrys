@@ -16,6 +16,7 @@ description: Coding conventions for Othrys code that AGENTS.md and ESLint do not
 ## Control flow
 
 - Clear beats short. Fewer lines is not the goal; a new reader should follow the code on first read. Write three plain named steps instead of one chained line, and avoid a clever trick, a long call chain or a nested condition. Code that needs a comment to say what it does needs a clearer shape instead.
+- Keep idle-sleep assertions in `apps/server/hypnos/keep-awake-mac.ts`; callers acquire a lease through `createKeepAwake`. ESLint refuses raw caffeinate commands elsewhere.
 - Reuse before writing: search for an existing helper, component or platform feature first, and keep each rule or state in one place. When server code gets one shared home for an API or a rule, move the existing uses onto it and add a lint rule that allows the raw call only there, with a message naming the helper; review still catches copies rebuilt from allowed parts.
 - Put guard clauses first: check invalid cases at the top, `return` or `throw`, and let the main flow read after them without extra indentation.
 - In new code, avoid nesting ternaries: a second level of branching reads better as a small named helper.

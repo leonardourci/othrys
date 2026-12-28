@@ -1,0 +1,175 @@
+import { log } from '#diagnostics/diagnostics.ts'
+import { holdAgentNotifications } from '#notifications/notifications.service.ts'
+import { readNotifications } from '#notifications/files.ts'
+import { createKeepAwake, type KeepAwakeHost } from './keep-awake.ts'
+import { createNightObservations } from './gaps.ts'
+import type { Night } from './model.ts'
+
+export function createNightRuntime({
+  restored,
+  host,
+  observationIntervalMs,
+}: {
+  restored: Night[]
+  host?: KeepAwakeHost
+  observationIntervalMs: number
+}) {
+  const protection = createKeepAwake(host)
+  const observations = createNightObservations({ intervalMs: observationIntervalMs })
+  const observing = new Map(restored.map(night => [
+    night.id,
+    night,
+  ]))
+  const leased = new Set<string>()
+  const holds = new Map<string, string | null>()
+  const holdFailures = new Set<string>()
+
+  const syncHold = ({
+    workspaceId,
+    until,
+  }: {
+    workspaceId: string
+    until: string | null
+  }) => {
+    try {
+      const previous = readNotifications()?.holds[workspaceId]
+      const unchanged = until === null ? previous === undefined : previous === until
+
+      if (!unchanged) {
+        holdAgentNotifications({
+          workspaceId,
+          until,
+        })
+      }
+
+      holds.set(
+        workspaceId,
+        until,
+      )
+      holdFailures.delete(workspaceId)
+    } catch (error) {
+      if (!holdFailures.has(workspaceId)) {
+        holdFailures.add(workspaceId)
+        log({
+          level: 'warn',
+          operation: 'hypnos.notifications',
+          name: workspaceId,
+          error,
+        })
+      }
+    }
+  }
+
+  return {
+    reconcile: async ({
+      nights,
+      freshNightId,
+      recoveredWorkspaces,
+    }: {
+      nights: Night[]
+      freshNightId?: string
+      recoveredWorkspaces: string[]
+    }) => {
+      for (const workspaceId of recoveredWorkspaces) {
+        if (!nights.some(night => night.workspaceId === workspaceId)) {
+          syncHold({
+            workspaceId,
+            until: null,
+          })
+        }
+      }
+
+      const known = new Set(nights.map(night => night.id))
+
+      for (const nightId of observing.keys()) {
+        if (!known.has(nightId)) {
+          observing.delete(nightId)
+        }
+      }
+
+      const active = new Set(nights.filter(night => !night.endedAt).map(night => night.id))
+
+      for (const nightId of leased) {
+        if (!active.has(nightId)) {
+          await protection.release({ nightId })
+          leased.delete(nightId)
+        }
+      }
+
+      for (const night of nights) {
+        syncHold({
+          workspaceId: night.workspaceId,
+          until: night.endedAt ? null : night.wakeAt,
+        })
+
+        if (!night.endedAt || observing.has(night.id)) {
+          observations.observe({
+            night,
+            fresh: night.id === freshNightId,
+            force: !!night.endedAt,
+          })
+        }
+
+        if (night.endedAt) {
+          observing.delete(night.id)
+
+          continue
+        }
+
+        observing.set(
+          night.id,
+          night,
+        )
+
+        if (!leased.has(night.id)) {
+          await protection.acquire({ nightId: night.id })
+          leased.add(night.id)
+        }
+      }
+    },
+    view: ({
+      night,
+      workspaceId,
+    }: {
+      night?: Night
+      workspaceId?: string
+    }) => {
+      const active = night !== undefined && !night.endedAt
+      const failed = workspaceId !== undefined && holdFailures.has(workspaceId)
+      const held = active && holds.get(night.workspaceId) === night.wakeAt
+      let notificationHold: {
+        state: 'held' | 'inactive' | 'unavailable'
+        until?: string
+      } = { state: 'inactive' }
+
+      if (failed || active && !held) {
+        notificationHold = { state: 'unavailable' }
+      } else if (active) {
+        notificationHold = {
+          state: 'held',
+          until: night.wakeAt,
+        }
+      }
+
+      return {
+        keepAwake: active ? protection.state() : { state: 'inactive' as const },
+        notificationHold,
+        ...(night ? observations.view({ night }) : {
+          gaps: [],
+          observationCoverage: 'unknown',
+          lastObservedAt: null,
+        }),
+      }
+    },
+    close: async () => {
+      for (const night of observing.values()) {
+        observations.observe({
+          night,
+          force: true,
+        })
+      }
+
+      await protection.close()
+    },
+  }
+}

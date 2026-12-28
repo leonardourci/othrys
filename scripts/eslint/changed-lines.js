@@ -8,7 +8,7 @@ const HUNK = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm
 
 const RENAME_FIELDS = 3
 const linesByFile = new Map()
-let renamesOfBranch
+const renamesByRepository = new Map()
 
 const git = ({
   folder,
@@ -23,20 +23,33 @@ const git = ({
 )
 
 const pathBeforeMove = ({ file }) => {
-  if (!renamesOfBranch) {
-    renamesOfBranch = git({
-      folder: dirname(file),
-      args: [
-        'diff',
-        '--merge-base',
-        '--find-renames',
-        '--diff-filter=R',
-        '--name-status',
-        '-z',
-        'origin/main',
-      ],
-    }).split('\0')
+  const repository = git({
+    folder: dirname(file),
+    args: [
+      'rev-parse',
+      '--show-toplevel',
+    ],
+  }).trim()
+
+  if (!renamesByRepository.has(repository)) {
+    renamesByRepository.set(
+      repository,
+      git({
+        folder: repository,
+        args: [
+          'diff',
+          '--merge-base',
+          '--find-renames',
+          '--diff-filter=R',
+          '--name-status',
+          '-z',
+          'origin/main',
+        ],
+      }).split('\0'),
+    )
   }
+
+  const renamesOfBranch = renamesByRepository.get(repository)
 
   return renamesOfBranch.find((
     _field,

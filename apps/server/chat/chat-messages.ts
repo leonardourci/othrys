@@ -554,6 +554,8 @@ export function messageReceipts({
       continue
     }
 
+    entry.receiptRevision = String(message.attempt ?? 0)
+
     if (message.failure) {
       entry.receipt = 'failed'
       entry.waiting = message.failure

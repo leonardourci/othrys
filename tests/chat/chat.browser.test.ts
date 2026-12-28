@@ -1,6 +1,9 @@
-// Runs for: apps/server/chat, apps/web/src/chat, apps/web/src/connection, apps/web/src/pauses, apps/web/src/shared, apps/web/src/tasks
-// Holds: Mod+L places the caret in the composer, and a CSSOM check guards against the compound focus selectors that made WebKit walk the full chat before focusing. Both chats interrupt and deliver sends through either provider, retain sent bubbles through held operations and refused deliveries, retry the same message, render task references as live chips, and keep Stop silent. They open on their latest row and retain the visible rows through older-page loading and Retry. Titan's chat stays at the end after tapping a reply on a phone or clicking one on desktop. Focus mode keeps tool names out of the working line, and a card's status never names one. A copy button reports a failed copy when the browser has no clipboard, and a closed tool row copies its command.
+// Runs for: apps/server/chat, apps/server/messages, apps/server/workers, apps/web/src/chat, apps/web/src/connection, apps/web/src/pauses, apps/web/src/shared, apps/web/src/tasks
+// Holds: Mod+L places the caret in the composer, and a CSSOM check guards against the compound focus selectors that made WebKit walk the full chat before focusing. Both chats interrupt and deliver sends through either provider, retain sent bubbles through held operations and refused deliveries, retry the same message, render task references as live chips, and keep Stop silent. They open on their latest row and retain the visible rows through older-page loading and Retry. Titan's chat stays at the end after tapping a reply on a phone or clicking one on desktop. Focus mode keeps tool names out of the working line, and a card's status never names one. A copy button reports a failed copy when the browser has no clipboard, and a closed tool row copies its command. An open card, with or without a colored label, shares one ground with its chat, fades and touch actions.
 import { loadTitan } from '#store/store.ts'
+import { withWriter } from '#store/writer.ts'
+import type { TitanEvent } from '#store/model.ts'
+import type { SavedLabelColor } from '#tasks/model.ts'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
@@ -2031,10 +2034,79 @@ test.each([
       refuse: true,
     })
 
+    let holdThreads = false
+    let acceptedRetry = false
+    const retryRequests = new Set<string>()
+    let transmissions = 0
+    let connection = 0
+    const heldThreads: {
+      connection: number
+      release(): void
+    }[] = []
+
+    const releaseThreads = () => {
+      holdThreads = false
+
+      for (const held of heldThreads.splice(0)) {
+        if (held.connection === connection) {
+          held.release()
+        }
+      }
+    }
+
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
       reducedMotion: true,
+      beforeLoad: async ({ page }) => {
+        await page.routeWebSocket(
+          /\/ws(\?|$)/,
+          socket => {
+            const ownConnection = ++connection
+            const server = socket.connectToServer()
+            socket.onMessage(message => {
+              const sent = JSON.parse(String(message)) as {
+                id?: string
+                name?: string
+                args?: string[]
+              }
+
+              if (holdThreads && sent.id && sent.name !== 'draft' && sent.args?.some(arg => arg.includes(text))) {
+                retryRequests.add(sent.id)
+                transmissions++
+              }
+
+              server.send(message)
+            })
+            server.onMessage(message => {
+              const received = JSON.parse(String(message)) as {
+                type?: string
+                id?: string
+                thread?: unknown
+                delta?: unknown
+              }
+
+              if (received.type === 'receipt' && received.id && retryRequests.has(received.id)) {
+                acceptedRetry = true
+              }
+
+              const thread = received.type === 'thread' || received.type === 'thread.delta'
+              || received.thread !== undefined || received.delta !== undefined
+
+              if (holdThreads && thread) {
+                heldThreads.push({
+                  connection: ownConnection,
+                  release: () => socket.send(message),
+                })
+
+                return
+              }
+
+              socket.send(message)
+            })
+          },
+        )
+      },
     })
 
     if (target === 'worker') {
@@ -2059,8 +2131,31 @@ test.each([
       },
     )
       .fill(text)
+    acceptedRetry = false
+    holdThreads = true
     await page.keyboard.press('Enter')
     const row = conversation.locator('.message-row').filter({ hasText: text })
+    await until({
+      what: 'the initial refusal receipt to arrive before its thread entry',
+      check: () => acceptedRetry,
+    })
+    await row.getByRole('status').filter({ hasText: 'Checking…' })
+      .waitFor()
+    expect(await row.getByRole(
+      'button',
+      {
+        name: 'Remove message',
+        exact: true,
+      },
+    ).count()).toBe(0)
+    expect(await row.getByRole(
+      'button',
+      {
+        name: 'Retry',
+        exact: true,
+      },
+    ).count()).toBe(0)
+    releaseThreads()
     await row.getByRole(
       'button',
       {
@@ -2093,7 +2188,7 @@ test.each([
     ).waitFor()
     expect(await row.getByRole('alert').textContent()).toContain('refused')
 
-    const bubble = await row.locator('[data-entry-id]').elementHandle()
+    let bubble = await row.locator('[data-entry-id]').elementHandle()
 
     if (!bubble) {
       throw new Error('No sent bubble before Retry')
@@ -2105,6 +2200,8 @@ test.each([
       refuse: true,
       refusalReason: 'the app-server refused the retry',
     })
+    acceptedRetry = false
+    holdThreads = true
     await row.getByRole(
       'button',
       {
@@ -2117,9 +2214,33 @@ test.each([
       check: () => othrys.codex.sessions.flatMap(session => session.received)
         .filter(input => input.includes(text)).length === 2,
     })
+    await until({
+      what: 'the refusal receipt to arrive before its thread update',
+      check: () => acceptedRetry,
+    })
+    await row.getByRole('status').filter({ hasText: 'Checking…' })
+      .waitFor()
+    expect(await row.getByRole(
+      'button',
+      {
+        name: 'Retry',
+        exact: true,
+      },
+    ).count()).toBe(0)
+    expect(await row.getByRole(
+      'button',
+      {
+        name: 'Remove message',
+        exact: true,
+      },
+    ).count()).toBe(0)
+    releaseThreads()
+
     await row.getByRole('alert').filter({ hasText: 'refused the retry' })
       .waitFor()
     expect(await bubble.evaluate(node => node.isConnected)).toBe(true)
+    acceptedRetry = false
+    holdThreads = true
     await row.getByRole(
       'button',
       {
@@ -2127,6 +2248,61 @@ test.each([
         exact: true,
       },
     ).click()
+    await until({
+      what: 'the Retry command receipt to arrive before its thread update',
+      check: () => acceptedRetry,
+    })
+    await row.getByRole('status').filter({ hasText: 'Checking…' })
+      .waitFor()
+    expect(await row.getByRole(
+      'button',
+      {
+        name: 'Remove message',
+        exact: true,
+      },
+    ).count()).toBe(0)
+    expect(await row.getByRole(
+      'button',
+      {
+        name: 'Retry',
+        exact: true,
+      },
+    ).count()).toBe(0)
+    const beforeReload = transmissions
+    await page.reload()
+    await row.getByRole('status').filter({ hasText: 'Checking…' })
+      .waitFor()
+    await page.locator('[data-titan-workspace][data-active=true]').getByRole(
+      'textbox',
+      {
+        name: field,
+        exact: true,
+      },
+    )
+      .waitFor()
+    await nextFrames({
+      page,
+      count: SETTLING_FRAMES,
+    })
+    expect(transmissions).toBe(beforeReload)
+    expect(await row.getByRole(
+      'button',
+      {
+        name: 'Retry',
+        exact: true,
+      },
+    ).count()).toBe(0)
+    expect(await row.getByRole(
+      'button',
+      {
+        name: 'Remove message',
+        exact: true,
+      },
+    ).count()).toBe(0)
+    bubble = await row.locator('[data-entry-id]').elementHandle()
+    expect.assert(bubble)
+    releaseThreads()
+
     const expectedAttempts = 3
     await until({
       what: 'the successful Retry turn to finish',
@@ -3098,15 +3274,51 @@ test.each([
 )
 
 test.each([
-  { target: 'Titan' },
-  { target: 'worker' },
+  {
+    target: 'Titan',
+    priorRefusal: false,
+  },
+  {
+    target: 'worker',
+    priorRefusal: false,
+  },
+  {
+    target: 'Titan',
+    priorRefusal: true,
+  },
+  {
+    target: 'worker',
+    priorRefusal: true,
+  },
 ])(
-  '$target shows Checking for uncertain delivery, then keeps one mounted bubble when its receipt arrives',
-  async ({ target }) => {
+  '$target keeps an uncertain message protected until its receipt arrives (prior refusal: $priorRefusal)',
+  async ({
+    target,
+    priorRefusal,
+  }) => {
     const titan = await othrys.titan()
-    const { worker } = await titan.startTask({ key: 'checking-input' })
+    await titan.startTask({
+      key: 'checking-input',
+      harness: 'codex',
+    })
+    const socket = await titan.page()
+    await socket.send({
+      name: 'titan-agent',
+      args: [JSON.stringify({ harness: 'codex' })],
+    })
+    socket.close()
     const text = `Uncertain delivery to ${target}`
+    let checking = !priorRefusal
     let release: (() => void) | undefined
+
+    if (priorRefusal) {
+      othrys.codex.plan({
+        titan: titan.id,
+        match: ({ text: input }) => input.includes(text),
+        refuse: true,
+      })
+    }
+
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
@@ -3129,8 +3341,12 @@ test.each([
                 args?: string[]
               }
 
-              if (!release && name !== 'draft' && args?.some(arg => arg.includes(text))) {
-                release = () => server.send(message)
+              if (checking && name !== 'draft' && args?.some(arg => arg.includes(text))) {
+                release = () => {
+                  checking = false
+                  server.send(message)
+                }
+
                 socket.send(JSON.stringify({
                   type: 'error',
                   scope,
@@ -3169,25 +3385,405 @@ test.each([
     ).fill(text)
     await page.keyboard.press('Enter')
     const row = chat.locator('.message-row').filter({ hasText: text })
+
+    if (priorRefusal) {
+      await row.getByRole(
+        'button',
+        {
+          name: 'Retry',
+          exact: true,
+        },
+      ).waitFor()
+      checking = true
+      await row.getByRole(
+        'button',
+        {
+          name: 'Retry',
+          exact: true,
+        },
+      ).click()
+      await row.getByRole('status').filter({ hasText: 'Checking…' })
+        .waitFor()
+      await page.reload()
+    }
+
     await row.getByRole('status').filter({ hasText: 'Checking…' })
       .waitFor()
     expect(await row.getByRole('alert').count()).toBe(0)
+    expect(await row.getByRole(
+      'button',
+      {
+        name: 'Remove message',
+        exact: true,
+      },
+    ).count()).toBe(0)
     const bubble = await row.locator('[data-entry-id]').elementHandle()
     expect.assert(bubble)
     expect.assert(release)
     release()
-    const received = () => othrys.claude.sessions.filter(session =>
+    const received = () => othrys.codex.sessions.filter(session =>
       session.env.OTHRYS_TITAN === titan.id
-      && (target === 'Titan' ? session.env.OTHRYS_ACTOR === 'titan' : session.id === worker.id))
+      && (target === 'Titan' ? session.env.OTHRYS_ACTOR === 'titan' : session.env.OTHRYS_ACTOR?.startsWith('worker:')))
       .flatMap(session => session.received)
       .filter(input => input.includes(text)).length
     await until({
       what: 'the checked message to arrive',
-      check: () => received() === 1,
+      check: () => received() === (priorRefusal ? 2 : 1),
     })
     await row.getByRole('status').filter({ hasText: 'Checking…' })
       .waitFor({ state: 'detached' })
     expect(await bubble.evaluate(element => element.isConnected)).toBe(true)
     expect(await row.count()).toBe(1)
+  },
+)
+
+test.each([
+  {
+    target: 'Titan',
+    failure: 'before recording',
+  },
+  {
+    target: 'worker',
+    failure: 'before recording',
+  },
+  {
+    target: 'Titan',
+    failure: 'provider refusal',
+  },
+  {
+    target: 'worker',
+    failure: 'provider refusal',
+  },
+])(
+  '$target: Remove recovers an empty composer, keeps a newer draft and survives reload after $failure',
+  async ({
+    target,
+    failure,
+  }) => {
+    const titan = await othrys.titan()
+    await titan.startTask({
+      key: 'removed-input',
+      harness: 'codex',
+    })
+    const socket = await titan.page()
+    await socket.send({
+      name: 'titan-agent',
+      args: [JSON.stringify({ harness: 'codex' })],
+    })
+    socket.close()
+    const prefix = `Undeliverable ${target} message`
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+      beforeLoad: async ({ page }) => {
+        if (failure !== 'before recording') {
+          return
+        }
+
+        await page.routeWebSocket(
+          /\/ws(\?|$)/,
+          socket => {
+            const server = socket.connectToServer()
+            socket.onMessage(message => {
+              const {
+                id,
+                scope,
+                name,
+                args,
+              } = JSON.parse(String(message)) as {
+                id?: string
+                scope?: string
+                name?: string
+                args?: string[]
+              }
+
+              if (name !== 'draft' && args?.some(arg => arg.includes(prefix))) {
+                socket.send(JSON.stringify({
+                  type: 'error',
+                  scope,
+                  id,
+                  code: 'CONFLICT',
+                  error: 'This message cannot be delivered',
+                  saved: false,
+                }))
+
+                return
+              }
+
+              server.send(message)
+            })
+          },
+        )
+      },
+    })
+    const workspace = page.locator('[data-titan-workspace][data-active=true]')
+
+    if (target === 'worker') {
+      await workspace.locator('[data-task]').getByText(
+        'Task removed-input',
+        { exact: true },
+      )
+        .click()
+    }
+
+    const chat = target === 'Titan' ? workspace.locator('.titan-chat') : workspace.locator('.task-chat')
+    const field = chat.getByRole(
+      'textbox',
+      {
+        name: target === 'Titan' ? 'Reply to Titan' : 'Message worker',
+        exact: true,
+      },
+    )
+    const newer = 'Keep these newer notes'
+
+    for (const suffix of [
+      'recover',
+      'discard',
+    ]) {
+      const text = `${prefix}: ${suffix}`
+
+      if (failure === 'provider refusal') {
+        othrys.codex.plan({
+          titan: titan.id,
+          match: ({ text: input }) => input.includes(text),
+          refuse: true,
+        })
+      }
+
+      await field.fill(text)
+      await page.keyboard.press('Enter')
+      const row = chat.locator('.message-row').filter({
+        has: page.getByText(
+          text,
+          { exact: true },
+        ),
+      })
+      await row.getByRole(
+        'button',
+        {
+          name: 'Retry',
+          exact: true,
+        },
+      ).waitFor()
+      await page.reload()
+      await row.getByRole(
+        'button',
+        {
+          name: 'Retry',
+          exact: true,
+        },
+      ).waitFor()
+
+      if (failure === 'provider refusal') {
+        othrys.codex.plan({
+          titan: titan.id,
+          match: ({ text: input }) => input.includes(text),
+          refuse: true,
+          refusalReason: 'the retry also cannot be delivered',
+        })
+        await row.getByRole(
+          'button',
+          {
+            name: 'Retry',
+            exact: true,
+          },
+        ).click()
+        await row.getByRole('alert').filter({ hasText: 'the retry also cannot be delivered' })
+          .waitFor()
+      }
+
+      if (suffix === 'discard') {
+        await field.fill(newer)
+      }
+
+      await row.getByRole(
+        'button',
+        {
+          name: 'Remove message',
+          exact: true,
+        },
+      ).click()
+      await row.waitFor({ state: 'detached' })
+      await expect.poll(() => field.textContent()).toBe(suffix === 'recover' ? text : newer)
+
+      if (failure === 'provider refusal' && suffix === 'recover') {
+        await othrys.restart()
+      }
+
+      await page.reload()
+      await field.waitFor()
+      expect(await row.count()).toBe(0)
+      await expect.poll(() => field.textContent()).toBe(suffix === 'recover' ? text : newer)
+    }
+
+    if (failure === 'before recording') {
+      const received = othrys.codex.sessions
+        .filter(session => session.env.OTHRYS_TITAN === titan.id)
+        .flatMap(session => session.received)
+        .filter(text => text.includes(prefix))
+      expect(received).toHaveLength(0)
+    }
+  },
+)
+
+test.each([
+  {
+    width: 1440,
+    touch: false,
+  },
+  {
+    width: 390,
+    touch: true,
+  },
+])(
+  'an open labelled card has one ground through its summary, chat and fades at $width pixels',
+  async ({
+    width,
+    touch,
+  }) => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'labelled-chat' })
+    await appendRecords({
+      session: worker,
+      records: [
+        {
+          type: 'assistant',
+          content: 'A readable answer.\n\n'.repeat(80),
+        },
+      ],
+    })
+    const task = await titan.task({ key: 'labelled-chat' })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: {
+        width,
+        height: 900,
+      },
+      touch,
+      reducedMotion: true,
+    })
+    const workspace = page.locator('[data-titan-workspace][data-active=true]')
+    const closed = workspace.locator(`[data-task="${task.id}"]:not([data-floating-card] *)`)
+    const opened = workspace.locator(`[data-floating-card="${task.id}"]`)
+    const colors: (SavedLabelColor['color'] | undefined)[] = [
+      'gold',
+      'blue',
+      'rose',
+      undefined,
+    ]
+
+    for (const color of colors) {
+      const label = color ? `${color} project` : undefined
+      await withWriter({
+        titanId: titan.id,
+        fn: ({ writer }) => {
+          const event: TitanEvent = {
+            v: 1,
+            id: crypto.randomUUID(),
+            seq: writer.state.seq + 1,
+            at: '2026-12-28T04:30:00Z',
+            actor: 'owner',
+            cardId: task.id,
+            type: 'task.edited',
+            data: {
+              key: task.key,
+              tags: label ? [label] : [],
+            },
+          }
+
+          if (label && color) {
+            event.labelColors = [
+              {
+                label,
+                color,
+              },
+            ]
+          }
+
+          writer.append({ event })
+        },
+      })
+      await expect.poll(() => closed.getAttribute('data-label-color')).toBe(color ?? null)
+      await closed.getByRole(
+        'button',
+        {
+          name: 'Task labelled-chat',
+          exact: true,
+        },
+      ).click()
+      const card = opened.locator('.card')
+      const chat = opened.locator('.task-chat')
+
+      if (touch) {
+        await opened.getByRole(
+          'tab',
+          {
+            name: 'Chat',
+            exact: true,
+          },
+        ).click()
+      }
+
+      for (const theme of [
+        'light',
+        'dark',
+      ]) {
+        await page.evaluate(
+          theme => document.documentElement.setAttribute(
+            'data-theme',
+            theme,
+          ),
+          theme,
+        )
+        const layouts = touch ? ['chat'] : [
+          'summary',
+          'chat',
+        ]
+
+        for (const layout of layouts) {
+          if (!touch) {
+            const toggle = opened.getByRole(
+              'button',
+              { name: /^(Focus on chat|Show task summary)$/ },
+            )
+            const showSummary = layout === 'summary'
+
+            if ((await toggle.getAttribute('aria-label') === 'Show task summary') === showSummary) {
+              await toggle.click()
+            }
+          }
+
+          await chat.waitFor()
+          await chat.locator('.chat-messages').evaluate(element => element.scrollTop = 0)
+          await expect.poll(() => opened.locator('.chat-fade').count()).toBe(1)
+          const grounds = await card.evaluate(element => {
+            const chat = element.querySelector<HTMLElement>('.task-chat')!
+            const fade = element.querySelector<HTMLElement>('.chat-fade')!
+            const background = getComputedStyle(chat).backgroundColor
+
+            return {
+              card: getComputedStyle(element).backgroundColor,
+              chat: background,
+              actions: getComputedStyle(element.querySelector('.card-actions-trigger')!).backgroundColor,
+              fade: getComputedStyle(fade).backgroundImage,
+            }
+          })
+          expect(grounds.card).toBe(grounds.chat)
+          expect(grounds.actions).toBe(grounds.card)
+          expect(grounds.fade).toContain(grounds.chat)
+          expect(grounds.chat).not.toBe('rgba(0, 0, 0, 0)')
+        }
+      }
+
+      await opened.getByRole(
+        'button',
+        {
+          name: 'Close',
+          exact: true,
+        },
+      ).click()
+    }
   },
 )

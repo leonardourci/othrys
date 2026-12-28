@@ -69,6 +69,12 @@ const RAW_GH_RESTRICTIONS = [
   },
 ]
 
+const KEEP_AWAKE_MAC = 'apps/server/hypnos/keep-awake-mac.ts'
+const RAW_CAFFEINATE_RESTRICTION = {
+  selector: 'Literal[value=/caffeinate$/]',
+  message: `Hold idle sleep through createKeepAwake; only ${KEEP_AWAKE_MAC} starts its owned inhibitor.`,
+}
+
 const FLUSH = 'apps/server/store/flush.ts'
 const LOCAL_REQUEST = 'apps/server/connection/local-request.ts'
 const RAW_HTTP_RESTRICTION = {
@@ -620,12 +626,38 @@ export default tseslint.config(
     ignores: [
       GITHUB_API,
       LOCAL_REQUEST,
+      KEEP_AWAKE_MAC,
     ],
     rules: {
       'no-restricted-syntax': [
         'error',
         ...IMPORT_RESTRICTIONS,
         ...RAW_GH_RESTRICTIONS,
+        RAW_CAFFEINATE_RESTRICTION,
+        RAW_FLUSH_RESTRICTION,
+        RAW_HTTP_RESTRICTION,
+      ],
+    },
+  },
+  {
+    files: [KEEP_AWAKE_MAC],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...IMPORT_RESTRICTIONS,
+        ...RAW_GH_RESTRICTIONS,
+        RAW_FLUSH_RESTRICTION,
+        RAW_HTTP_RESTRICTION,
+      ],
+    },
+  },
+  {
+    files: [GITHUB_API],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...IMPORT_RESTRICTIONS,
+        RAW_CAFFEINATE_RESTRICTION,
         RAW_FLUSH_RESTRICTION,
         RAW_HTTP_RESTRICTION,
       ],
@@ -639,6 +671,7 @@ export default tseslint.config(
         ...IMPORT_RESTRICTIONS,
         ...RAW_GH_RESTRICTIONS,
         RAW_HTTP_RESTRICTION,
+        RAW_CAFFEINATE_RESTRICTION,
       ],
     },
   },
@@ -650,19 +683,9 @@ export default tseslint.config(
         ...IMPORT_RESTRICTIONS,
         ...HOT_PATH_RESTRICTIONS,
         ...RAW_GH_RESTRICTIONS,
+        RAW_CAFFEINATE_RESTRICTION,
         RAW_FLUSH_RESTRICTION,
         RAW_HTTP_RESTRICTION,
-      ],
-    },
-  },
-  {
-    files: [GITHUB_API],
-    rules: {
-      'no-restricted-syntax': [
-        'error',
-        ...IMPORT_RESTRICTIONS,
-        RAW_HTTP_RESTRICTION,
-        RAW_FLUSH_RESTRICTION,
       ],
     },
   },
@@ -674,6 +697,7 @@ export default tseslint.config(
         ...IMPORT_RESTRICTIONS,
         ...RAW_GH_RESTRICTIONS,
         RAW_FLUSH_RESTRICTION,
+        RAW_CAFFEINATE_RESTRICTION,
       ],
     },
   },

@@ -25,7 +25,7 @@ import { activeCompaction } from '#agents/compaction/state.ts'
 import { effectiveDispatch } from '#accounts/dispatch-config.ts'
 import { decideReply } from '#messages/reply-rules.ts'
 import { findCard } from '#tasks/push-rules.ts'
-import type { Card } from '#tasks/model.ts'
+import type { Card, RepliedEvent } from '#tasks/model.ts'
 import {
   handOver,
   isCommand,
@@ -35,9 +35,39 @@ import {
   queuedTitanMessages,
   type MessageQueueChange,
 } from './state.ts'
-import { QUEUE_REMOVED, queuedCardReplies } from './order.ts'
+import { markMessagesStopped } from '#titan/stop-inputs.ts'
+import { QUEUE_REMOVED, queuedCardReplies, removedFromQueue } from './order.ts'
 
 export { holdCardQueue, holdMessageQueue, leftTitanQueue, nextCardBatch, queuedTitanMessages } from './state.ts'
+
+export function removeRefusedTitanMessage({
+  writer,
+  message: id,
+  at,
+}: {
+  writer: Writer
+  message: string
+  at: string
+}) {
+  const message = writer.state.titanMessages?.find(message => message.id === id)
+
+  if (message?.removed) {
+    return true
+  }
+
+  if (!message?.failure || message.received || message.toOwner || message.stopped) {
+    return false
+  }
+
+  markMessagesStopped({
+    writer,
+    messages: [id],
+    at,
+    removed: true,
+  })
+
+  return true
+}
 
 function nothingPending({ state }: { state: TitanState }) {
   const card = state.cards[TITAN_CARD]
@@ -503,14 +533,20 @@ export async function taskQueueCommand({
       const queue = queuedCardReplies({ card })
       const reply = card.replies?.find(item => item.id === id)
 
-      if (reply?.worker?.session) {
+      const refused = values.remove && reply?.state === 'failed' && !reply.received
+
+      if (values.remove && removedFromQueue({ reply })) {
+        return { skipped: 'unchanged' }
+      }
+
+      if (reply?.worker?.session && !refused) {
         throw new TitanError({
           message: 'This message was already sent to the worker',
           code: 'CONFLICT',
         })
       }
 
-      if (!queue.some(item => item.id === id)) {
+      if (!refused && !queue.some(item => item.id === id)) {
         throw new TitanError({
           message: 'This message is no longer queued for this task',
           code: 'NO_ROUTE',
@@ -518,15 +554,25 @@ export async function taskQueueCommand({
       }
 
       if (values.remove) {
+        const data: RepliedEvent['data'] = {
+          reply: id,
+          state: 'failed',
+          route: 'othrys',
+          detail: QUEUE_REMOVED,
+        }
+
+        if (reply?.worker) {
+          const withdrawnHandoff = {
+            agent: reply.worker.agent,
+            afterTurn: true,
+          }
+          data.worker = withdrawnHandoff
+        }
+
         return decideReply({
           state,
           ref: card.id,
-          data: {
-            reply: id,
-            state: 'failed',
-            route: 'othrys',
-            detail: QUEUE_REMOVED,
-          },
+          data,
           meta: m,
         })
       }

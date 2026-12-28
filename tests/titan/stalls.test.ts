@@ -20,6 +20,7 @@ import { processAlarms } from '../setup/process-alarms.ts'
 import { createProject } from '../setup/projects.ts'
 import { git } from '../setup/upgrade.ts'
 import { taskFolder } from '../setup/task-folder.ts'
+import { titanFiles } from '#store/file-home.ts'
 
 const MINUTE = 60_000
 const FOUR_HOURS = 4 * 60 * MINUTE
@@ -1946,6 +1947,205 @@ const stalledPullRequest = async ({
     file,
   }
 }
+
+test.each([
+  {
+    number: 801,
+    state: 'merged',
+    byTitan: true,
+  },
+  {
+    number: 803,
+    state: 'merged',
+    byTitan: false,
+  },
+  {
+    number: 805,
+    state: 'closed',
+    byTitan: false,
+  },
+])(
+  'checks queued before PR $number becomes $state (Titan merge: $byTitan) are withdrawn, while another open PR still wakes Titan',
+  async ({
+    number,
+    state,
+    byTitan,
+  }) => {
+    const { titan } = await watchedTitan()
+    const {
+      key,
+      file,
+    } = await stalledPullRequest({
+      titan,
+      number,
+      draft: true,
+      checks: '1 passed, 0 failed, 1 total',
+    })
+    const task = await titan.task({ key })
+    const url = `https://github.com/o/shop/pull/${number}`
+    const openUrl = `https://github.com/o/shop/pull/${number + 1}`
+    await workerLine({
+      titan,
+      key,
+      line: 'waiting: review feedback until 90',
+    })
+    await titan.owner({ args: ['pause'] })
+    const checksItems = () => (loadTitan({ titanId: titan.id }).state.contextNotes ?? [])
+      .filter(note => note.task === task.id && note.wake?.kind === 'checks')
+
+    writeFileSync(
+      file,
+      JSON.stringify({
+        state: 'open',
+        draft: false,
+        checks: '1 passed, 0 failed, 1 total',
+      }),
+    )
+    await titan.owner({
+      args: [
+        'task',
+        'refresh-links',
+        key,
+      ],
+    })
+    await until({
+      what: 'readying the green draft to queue its check result',
+      check: () => checksItems().some(note => note.wake?.pullRequestUrl === url),
+    })
+    await stalledPullRequest({
+      titan,
+      existingTask: key,
+      number: number + 1,
+      draft: false,
+      checks: '1 passed, 0 failed, 1 total',
+    })
+    await until({
+      what: 'the other open pull request to queue its green result',
+      check: () => checksItems().some(note => note.wake?.pullRequestUrl === openUrl),
+    })
+
+    const legacyChecks = checksItems()
+    expect(legacyChecks).toHaveLength(2)
+
+    if (byTitan) {
+      await titan.owner({
+        args: [
+          'task',
+          'merge',
+          key,
+          '--url',
+          url,
+          '--actor',
+          'titan',
+        ],
+      })
+    } else {
+      writeFileSync(
+        file,
+        JSON.stringify({
+          state,
+          draft: false,
+          checks: '1 passed, 0 failed, 1 total',
+        }),
+      )
+      await titan.owner({
+        args: [
+          'task',
+          'refresh-links',
+          key,
+        ],
+      })
+    }
+
+    await until({
+      what: 'the settled pull request to be recorded',
+      check: async () => {
+        const { task: current } = await titan.owner({
+          args: [
+            'task',
+            'show',
+            key,
+            '--full',
+          ],
+        })
+
+        return current.links.some((link: Link) => link.url === url && link.state === state)
+      },
+    })
+    expect(checksItems().some(note => note.wake?.pullRequestUrl === url)).toBe(false)
+    expect(checksItems().some(note => note.wake?.pullRequestUrl === openUrl)).toBe(true)
+    await othrys.restart({
+      restored: titan,
+      whileStopped: () => {
+        const path = join(
+          titanFiles({
+            home: process.env.OTHRYS_HOME!,
+            titan: titan.id,
+          }),
+          'titan.log',
+        )
+        const last = JSON.parse(readFileSync(
+          path,
+          'utf8',
+        ).trim()
+          .split('\n')
+          .at(-1)!)
+        appendFileSync(
+          path,
+          `${JSON.stringify({
+            n: last.n + 1,
+            v: 1,
+            at: last.at,
+            by: 'daemon',
+            t: 'legacy-fixture',
+            id: 'legacy-settled-checks',
+            change: [
+              {
+                path: [
+                  'fields',
+                  'contextNotes',
+                ],
+                value: legacyChecks.map(note => ({
+                  ...note,
+                  seq: { native: `${task.id}\0${note.source}` },
+                })),
+              },
+            ],
+          })}\n`,
+        )
+      },
+    })
+    const held = othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes(`checks: ${openUrl} green`),
+      hold: true,
+    })
+    onTestFinished(() => held.release())
+    const resuming = titan.owner({ args: ['resume'] })
+    const heard = () => othrys.claude.sessions
+      .filter(session => session.env.OTHRYS_TITAN === titan.id && !session.env.OTHRYS_TASK)
+      .flatMap(session => session.received)
+    await until({
+      what: 'the unmerged green pull request to reach Titan automatically',
+      check: () => heard().some(text => text.includes(`checks: ${openUrl} green`)),
+    })
+    await until({
+      what: 'only the open pull request check in the held turn’s wake queue',
+      check: () => {
+        const queue = othrys.home().scopes[titan.id]?.queue
+
+        return queue && [
+          ...queue.waiting,
+          ...queue.reading,
+        ].filter(item => item.kind === 'checks').length === 1
+      },
+    })
+    held.release()
+    await resuming
+    await titan.chat({ text: 'Read only the remaining open review result.' })
+    expect(heard().some(text => text.includes(`checks: ${url} green`))).toBe(false)
+  },
+)
 
 test.each([
   {
