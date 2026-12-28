@@ -956,10 +956,7 @@ test(
       'Keep the yearly total below it.',
       { exact: true },
     ).waitFor()
-    await answer.getByText(
-      'plain fallback',
-      { exact: true },
-    ).waitFor()
+    await expect.poll(() => answer.innerText()).toContain('Unknown plain fallback stays text.')
     expect(await answer.getByRole(
       'link',
       { name: 'plain fallback' },
@@ -972,11 +969,8 @@ test(
       'link',
       { name: 'Unknown standalone' },
     ).count()).toBe(0)
-    await answer.locator('code').getByText(
-      `[literal reference](othrys-note:${refs[0]![1]})`,
-      { exact: true },
-    )
-      .waitFor()
+    await expect.poll(() => answer.locator('code').allTextContents())
+      .toContain(`[literal reference](othrys-note:${refs[0]![1]})`)
     await answer.getByRole(
       'link',
       { name: 'Show note on $12, version 2' },

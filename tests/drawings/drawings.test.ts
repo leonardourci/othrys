@@ -593,6 +593,8 @@ test(
         id,
         '--text',
         'Keep preparing the price view',
+        '--harness',
+        'claude',
       ],
     })
     await until({
@@ -607,6 +609,8 @@ test(
         '--queue',
         '--text',
         'Discard this draft',
+        '--harness',
+        'claude',
       ],
     })
     await titan.owner({
@@ -715,7 +719,30 @@ test(
         words: 'Keep these conditions visible.',
       }),
     })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Other conversation',
+        '--key',
+        'other-conversation',
+        '--brief',
+        'Another conversation',
+      ],
+    })
     const { id } = await titan.task({ key: 'other-conversation' })
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        id,
+        '--to-owner',
+        '--text',
+        reference,
+      ],
+    })
     const other = await page.send({
       name: 'thread',
       args: [id],
