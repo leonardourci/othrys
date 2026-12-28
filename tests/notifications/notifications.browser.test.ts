@@ -8,6 +8,7 @@ import { flushLogs } from '#diagnostics/diagnostics.ts'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { othrysHome } from '#store/storage.ts'
+import { readNotifications } from '#notifications/files.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { editSettings } from '../setup/settings-file.ts'
 import { openTitan } from '../setup/browser/page.ts'
@@ -66,6 +67,14 @@ test(
       .waitFor({ state: 'visible' })
     const notice = notificationInbox({ titanId: titan.id }).at(-1)!
     expect(Object.keys(notice.deliveries)).toEqual([native.id])
+    const replacement = await page.evaluate(() => (Reflect.get(
+      window,
+      'androidNotificationTest',
+    ) as { replaceSubscriptionDuringRefresh(): string }).replaceSubscriptionDuringRefresh())
+    await until({
+      what: 'a native subscription changed during refresh is enrolled without another focus',
+      check: () => readNotifications().devices[native.id]?.subscription.endpoint === replacement,
+    })
     await page.evaluate(() => (Reflect.get(
       window,
       'androidNotificationTest',

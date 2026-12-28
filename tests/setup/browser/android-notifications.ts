@@ -40,6 +40,7 @@ export async function androidNotifications({
       const requests: string[] = []
       let permissionRequests = 0
       let permissionInGesture = false
+      let heldStatusReplies: string[] | undefined
       const host = {
         // eslint-disable-next-line othrys/object-params -- MessageEvent owns this callback signature.
         onmessage: null as ((event: MessageEvent<string>) => void) | null,
@@ -79,6 +80,13 @@ export async function androidNotifications({
             id: request.id,
             result: state,
           })
+
+          if (request.action === 'status' && heldStatusReplies) {
+            heldStatusReplies.push(reply)
+
+            return
+          }
+
           queueMicrotask(() => host.onmessage?.(new MessageEvent(
             'message',
             { data: reply },
@@ -98,6 +106,33 @@ export async function androidNotifications({
           requests,
           permissionRequests: () => permissionRequests,
           permissionInGesture: () => permissionInGesture,
+          replaceSubscriptionDuringRefresh: () => {
+            const replies: string[] = []
+            heldStatusReplies = replies
+            const changed = () => host.onmessage?.(new MessageEvent(
+              'message',
+              { data: JSON.stringify({ type: 'changed' }) },
+            ))
+            changed()
+
+            if (!replies.length || !state.subscription) {
+              throw new Error('The native status request must be pending with an existing subscription.')
+            }
+
+            state.subscription.endpoint = `https://fcm.googleapis.com/fcm/send/${crypto.randomUUID()}`
+            localStorage.setItem(
+              'android-notification-test',
+              JSON.stringify(state),
+            )
+            changed()
+            heldStatusReplies = undefined
+            replies.forEach(reply => host.onmessage?.(new MessageEvent(
+              'message',
+              { data: reply },
+            )))
+
+            return state.subscription.endpoint as string
+          },
           forgetSubscription: () => {
             delete state.subscription
             localStorage.setItem(
