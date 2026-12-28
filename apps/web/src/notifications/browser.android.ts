@@ -16,6 +16,7 @@ const snapshotSchema = z.object({
   available: z.boolean(),
   key: z.string(),
   failure: z.string(),
+  shown: z.boolean().optional(),
   subscription: z.object({
     endpoint: z.string(),
     keys: z.object({
@@ -176,6 +177,7 @@ function request({
   key?: string
   ids?: string[]
   token?: string
+  notice?: string
 }): Promise<Snapshot> {
   const installation = document.querySelector<HTMLMetaElement>('meta[name=othrys-installation]')?.content
 
@@ -438,27 +440,23 @@ export async function restoreNotifications({ command }: { command: Command }) {
   })
 }
 
-export async function sendTestNotification({
-  command,
-  id,
-}: {
-  command: Command
-  id: string
-}) {
+export async function testNotificationDevice() {
   const state = await request({ action: 'status' })
 
   if (!state.enabled || !state.permission || !state.subscription) {
     throw new Error('Enable notifications on this device first.')
   }
 
-  return command({
-    name: 'notifications',
-    args: [
-      'test',
-      id,
-      state.id,
-    ],
+  return state.id
+}
+
+export async function testNotificationShown({ id }: { id: string }) {
+  const state = await request({
+    action: 'shown',
+    notice: id,
   })
+
+  return state.shown
 }
 
 export async function clearReadNotifications({ ids }: { ids: string[] }) {

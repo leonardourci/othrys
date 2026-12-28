@@ -142,7 +142,7 @@ export function NotificationSettings({
       <Button variant="surface" disabled={!status.checked || pending || !connected} onClick={test}>Send a test notice</Button>
       {pending && <p role="status" className="text-ui text-muted">Checking…</p>}
       {testNotice.message && <p role="status" className="text-ui text-muted">{testNotice.message}</p>}
-      {testNotice.arrived && <Help text="If nothing appeared, allow this browser’s notifications in your system settings." />}
+      {testNotice.arrived && <Help text={testNotice.systemHelp} />}
       {error && <p role="alert" className="text-ui text-red">{error}</p>}
     </SettingStack>
   )

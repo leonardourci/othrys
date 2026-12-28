@@ -1,4 +1,4 @@
-// Runs for: apps/web/src/notifications, apps/server/notifications, apps/web/src/settings, apps/server/settings, apps/web/src/app, apps/web/src/connection, apps/server/connection, apps/web/vite.config.ts, apps/web/src/shared/platform.ts, apps/web/src/chat/chat-drafts.ts, apps/web/src/chat/draft-store.ts, apps/web/src/chat/composer-queue.tsx, apps/server/app
+// Runs for: apps/web/src/notifications, apps/server/notifications, apps/web/src/settings, apps/server/settings, apps/web/src/app, apps/web/src/connection, apps/server/connection, apps/web/vite.config.ts, apps/web/src/shared/platform.ts, apps/web/src/chat/chat-drafts.ts, apps/web/src/chat/draft-store.ts, apps/web/src/chat/composer-queue.tsx, apps/server/app, apps/mobile
 import { randomUUID } from 'node:crypto'
 import { deliverNotifications } from '#notifications/delivery.ts'
 import { NOTIFICATION_TEST_WAIT_MS } from '#notifications/browser-contract.ts'
@@ -65,7 +65,7 @@ test(
       'button',
       { name: 'Send a test notice' },
     ).click()
-    await page.getByRole('status').filter({ hasText: 'Test notice queued.' })
+    await page.getByRole('status').filter({ hasText: 'Sent, waiting for this app' })
       .waitFor({ state: 'visible' })
     const notice = notificationInbox({ titanId: titan.id }).at(-1)!
     expect(Object.keys(notice.deliveries)).toEqual([native.id])
@@ -571,19 +571,64 @@ test(
 )
 
 test.each([
-  { outcome: 'arrived' },
-  { outcome: 'accepted' },
-  { outcome: 'unconfirmed' },
-  { outcome: 'offline' },
-  { outcome: 'failed' },
+  {
+    outcome: 'arrived',
+    native: false,
+  },
+  {
+    outcome: 'accepted',
+    native: false,
+  },
+  {
+    outcome: 'unconfirmed',
+    native: false,
+  },
+  {
+    outcome: 'offline',
+    native: false,
+  },
+  {
+    outcome: 'failed',
+    native: false,
+  },
+  {
+    outcome: 'arrived',
+    native: true,
+  },
+  {
+    outcome: 'accepted',
+    native: true,
+  },
+  {
+    outcome: 'offline',
+    native: true,
+  },
+  {
+    outcome: 'failed',
+    native: true,
+  },
+  {
+    outcome: 'unconfirmed',
+    native: true,
+  },
 ] as const)(
-  'the test notice reports $outcome from the worker and the actual outbound result',
-  async ({ outcome }) => {
+  'the test notice reports $outcome from its receiver (native: $native) and outbound result',
+  async ({
+    outcome,
+    native,
+  }) => {
+    const receiver = native ? 'this app' : 'this browser'
+    const systemHelp = native ? 'If nothing appeared, allow Othrys notifications in Android settings.' : 'If nothing appeared, allow this browser’s notifications in your system settings.'
     const titan = await othrys.titan()
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
-      beforeLoad: ({ page }) => browserNotifications({
+      beforeLoad: ({ page }) => native ? androidNotifications({
+        page,
+        port: othrys.port(),
+        failStatus: outcome === 'arrived',
+        oldApp: outcome === 'unconfirmed',
+      }) : browserNotifications({
         page,
         port: othrys.port(),
         failArrival: outcome === 'unconfirmed',
@@ -666,16 +711,22 @@ test.each([
 
     if (outcome === 'arrived') {
       await page.evaluate(
-        ({ id }) => {
+        ({
+          id,
+          native,
+        }) => {
           (Reflect.get(
             window,
-            'notificationTest',
+            native ? 'androidNotificationTest' : 'notificationTest',
           ) as { shown({ id }: { id: string }): void }).shown({ id })
         },
-        { id: notice.id },
+        {
+          id: notice.id,
+          native,
+        },
       )
       await status.filter({ hasText: 'Test notice arrived' }).waitFor()
-      await page.getByText('If nothing appeared, allow this browser’s notifications in your system settings.').waitFor()
+      await page.getByText(systemHelp).waitFor()
       await page.evaluate(() => {
         const key = Object.keys(localStorage).find(key => key.startsWith('othrys:notifications:') && key.endsWith(':test'))!
         const test = JSON.parse(localStorage.getItem(key)!)
@@ -699,9 +750,9 @@ test.each([
 
       await page.clock.setSystemTime(new Date(testClock.getTime() + NOTIFICATION_TEST_WAIT_MS))
       await page.evaluate(() => dispatchEvent(new Event('focus')))
-      const message = outcome === 'unconfirmed' || outcome === 'accepted' ? 'Google has it, but this browser has not confirmed arrival.' : outcome === 'offline' ? 'Othrys is still trying to send the test notice.' : 'Othrys could not send the test notice.'
+      const message = outcome === 'unconfirmed' || outcome === 'accepted' ? `Google has it, but ${receiver} has not confirmed arrival.` : outcome === 'offline' ? 'Othrys is still trying to send the test notice.' : 'Othrys could not send the test notice.'
       await status.filter({ hasText: message }).waitFor()
-      expect(await page.getByText('If nothing appeared, allow this browser’s notifications in your system settings.').count()).toBe(0)
+      expect(await page.getByText(systemHelp).count()).toBe(0)
     }
 
     if (outcome === 'arrived' || outcome === 'accepted') {
@@ -740,11 +791,30 @@ test.each([
           await page.screenshot({
             path: join(
               pictures,
-              `notifications-test-${outcome}-${width}-${theme}.png`,
+              `notifications-test-${native ? 'android' : 'browser'}-${outcome}-${width}-${theme}.png`,
             ),
           })
         }
       }
+    }
+
+    if (outcome === 'accepted') {
+      await page.evaluate(
+        ({
+          id,
+          native,
+        }) => {
+          (Reflect.get(
+            window,
+            native ? 'androidNotificationTest' : 'notificationTest',
+          ) as { shown({ id }: { id: string }): void }).shown({ id })
+        },
+        {
+          id: notice.id,
+          native,
+        },
+      )
+      await status.filter({ hasText: 'Test notice arrived' }).waitFor()
     }
   },
 )

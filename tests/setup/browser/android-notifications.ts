@@ -6,14 +6,19 @@ export async function androidNotifications({
   page,
   port,
   denied = false,
+  failStatus = false,
+  oldApp = false,
 }: {
   page: Page
   port: number
   denied?: boolean
+  failStatus?: boolean
+  oldApp?: boolean
 }) {
   await browserNotifications({
     page,
     port,
+    failStatus,
   })
   const receiver = createECDH('prime256v1')
   receiver.generateKeys()
@@ -21,6 +26,7 @@ export async function androidNotifications({
     ({
       p256dh,
       denied,
+      oldApp,
     }) => {
       Object.defineProperty(
         navigator,
@@ -49,6 +55,20 @@ export async function androidNotifications({
           const request = JSON.parse(text)
           requests.push(request.action)
 
+          if (oldApp && request.action === 'shown') {
+            queueMicrotask(() => host.onmessage?.(new MessageEvent(
+              'message',
+              {
+                data: JSON.stringify({
+                  id: request.id,
+                  error: 'This app received an unknown notification request.',
+                }),
+              },
+            )))
+
+            return
+          }
+
           if (request.action === 'enable') {
             state.enabled = !denied
             state.permissionAsked = true
@@ -76,9 +96,15 @@ export async function androidNotifications({
             'android-notification-test',
             JSON.stringify(state),
           )
+          const result = { ...state }
+
+          if (request.action === 'shown') {
+            result.shown = localStorage.getItem(`android-notification-shown:${request.notice}`) === 'true'
+          }
+
           const reply = JSON.stringify({
             id: request.id,
-            result: state,
+            result,
           })
 
           if (request.action === 'status' && heldStatusReplies) {
@@ -104,6 +130,16 @@ export async function androidNotifications({
         {
           state: () => state,
           requests,
+          shown: ({ id }: { id: string }) => {
+            localStorage.setItem(
+              `android-notification-shown:${id}`,
+              'true',
+            )
+            host.onmessage?.(new MessageEvent(
+              'message',
+              { data: JSON.stringify({ type: 'changed' }) },
+            ))
+          },
           permissionRequests: () => permissionRequests,
           permissionInGesture: () => permissionInGesture,
           replaceSubscriptionDuringRefresh: () => {
@@ -160,6 +196,7 @@ export async function androidNotifications({
     {
       p256dh: receiver.getPublicKey().toString('base64url'),
       denied,
+      oldApp,
     },
   )
 }

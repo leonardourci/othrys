@@ -412,22 +412,23 @@ export async function sendTestNotification({
   command: Command
   id: string
 }) {
+  let deviceId: string
+
   if (androidNotifications()) {
-    return android.sendTestNotification({
-      command,
-      id,
-    })
-  }
+    deviceId = await android.testNotificationDevice()
+  } else {
+    const saved = preference()
 
-  const saved = preference()
+    if (!saved?.enabled) {
+      throw new Error('Enable notifications on this device first.')
+    }
 
-  if (!saved?.enabled) {
-    throw new Error('Enable notifications on this device first.')
+    deviceId = saved.id
   }
 
   const test = {
     id,
-    deviceId: saved.id,
+    deviceId,
     started: Date.now(),
     arrived: false,
   }
@@ -440,7 +441,7 @@ export async function sendTestNotification({
     args: [
       'test',
       id,
-      saved.id,
+      deviceId,
     ],
   })
 
@@ -584,6 +585,10 @@ export function rememberTestArrival({ id }: { id: string }): NotificationTest | 
 }
 
 export function onTestNotificationShown({ shown }: { shown({ id }: { id: string }): void }) {
+  if (androidNotifications()) {
+    return () => {}
+  }
+
   if (!('serviceWorker' in navigator)) {
     return () => {}
   }
@@ -617,6 +622,10 @@ export function onTestNotificationShown({ shown }: { shown({ id }: { id: string 
 }
 
 export async function testNotificationShown({ id }: { id: string }): Promise<boolean | undefined> {
+  if (androidNotifications()) {
+    return android.testNotificationShown({ id })
+  }
+
   if (!('serviceWorker' in navigator)) {
     return undefined
   }

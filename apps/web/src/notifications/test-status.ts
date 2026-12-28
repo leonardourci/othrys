@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { z } from 'zod'
 import { NOTIFICATION_TEST_POLL_MS, NOTIFICATION_TEST_WAIT_MS } from '#notifications/browser-contract.ts'
+import { androidNotifications } from '#web-shared/platform.ts'
 import type { Command } from '#web-connection/connection.ts'
-import { clearNotificationTest, onTestNotificationShown, rememberTestArrival, savedNotificationTest, sendTestNotification, testNotificationShown } from './browser.ts'
+import { clearNotificationTest, onNotificationDeviceChange, onTestNotificationShown, rememberTestArrival, savedNotificationTest, sendTestNotification, testNotificationShown } from './browser.ts'
 
 const deliverySchema = z.object({
   status: z.enum([
@@ -22,6 +23,10 @@ export function useTestNotification({
   command: Command
   connected: boolean
 }) {
+  const native = androidNotifications()
+  const receiver = native ? 'this app' : 'this browser'
+  const restart = native ? 'Close the app, open it again and look once more.' : 'Quit the browser, open it again and look once more.'
+  const systemHelp = native ? 'If nothing appeared, allow Othrys notifications in Android settings.' : 'If nothing appeared, allow this browser’s notifications in your system settings.'
   const [
     test,
     setTest,
@@ -58,14 +63,21 @@ export function useTestNotification({
         return
       }
 
-      setMessage('Sent, waiting for this browser')
+      setMessage(`Sent, waiting for ${receiver}`)
 
       let stopped = false
       let checking = false
+      let refreshed = false
       let timer: ReturnType<typeof setTimeout> | undefined
 
       const check = async () => {
-        if (stopped || checking) {
+        if (stopped) {
+          return
+        }
+
+        if (checking) {
+          refreshed = true
+
           return
         }
 
@@ -80,6 +92,7 @@ export function useTestNotification({
           }
 
           if (shown) {
+            again = false
             const arrived = rememberTestArrival({ id: test.id })
 
             if (arrived) {
@@ -90,6 +103,8 @@ export function useTestNotification({
           }
 
           if (!connected) {
+            again = false
+
             return
           }
 
@@ -113,7 +128,7 @@ export function useTestNotification({
             setMessage(delivery.status === 'expired' ? 'The test notice expired before it was sent.' : 'Othrys could not send the test notice. Try again.')
             again = false
           } else if (waited && delivery.status === 'accepted') {
-            setMessage(`${delivery.provider ?? 'The push service'} has it, but this browser has not confirmed arrival. Quit the browser, open it again and look once more.`)
+            setMessage(`${delivery.provider ?? 'The push service'} has it, but ${receiver} has not confirmed arrival. ${restart}`)
             again = false
           } else if (waited) {
             setMessage('Othrys is still trying to send the test notice.')
@@ -124,13 +139,15 @@ export function useTestNotification({
           }
         } finally {
           checking = false
-        }
 
-        if (!stopped && again) {
-          timer = setTimeout(
-            check,
-            NOTIFICATION_TEST_POLL_MS,
-          )
+          if (!stopped && (again || refreshed)) {
+            const delay = refreshed ? 0 : NOTIFICATION_TEST_POLL_MS
+            refreshed = false
+            timer = setTimeout(
+              check,
+              delay,
+            )
+          }
         }
       }
 
@@ -139,6 +156,7 @@ export function useTestNotification({
         void check()
       }
 
+      const stopDevice = onNotificationDeviceChange({ changed: refresh })
       void check()
       addEventListener(
         'focus',
@@ -147,6 +165,7 @@ export function useTestNotification({
 
       return () => {
         stopped = true
+        stopDevice()
         clearTimeout(timer)
         removeEventListener(
           'focus',
@@ -158,11 +177,14 @@ export function useTestNotification({
       test,
       connected,
       command,
+      receiver,
+      restart,
     ],
   )
 
   return {
     message,
+    systemHelp,
     arrived: test?.arrived === true,
     send: async ({ id }: { id: string }) => {
       try {
