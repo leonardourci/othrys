@@ -153,7 +153,13 @@ async function readNotices({ ids }: { ids: string[] }) {
   })))
   const read = new Set(ids)
 
-  for (const notice of await worker.registration.getNotifications()) {
+  const shown = await worker.registration.getNotifications().catch(() => {
+    console.warn('Displayed Othrys notifications could not be cleared')
+
+    return []
+  })
+
+  for (const notice of shown) {
     if (read.has(notice.tag)) {
       notice.close()
     }
@@ -231,6 +237,10 @@ async function openNotice({ url }: { url: string }) {
     const windows = await worker.clients.matchAll({
       type: 'window',
       includeUncontrolled: true,
+    }).catch(() => {
+      console.warn('Existing Othrys windows could not be listed')
+
+      return []
     })
 
     for (const client of windows) {

@@ -84,17 +84,23 @@ export async function clickWorkerNotification({
   tag,
   silent = false,
   holdFocus = false,
+  failWindowList = false,
+  failReadClearing = false,
 }: {
   worker: Worker
   tag: string
   silent?: boolean
   holdFocus?: boolean
+  failWindowList?: boolean
+  failReadClearing?: boolean
 }) {
   return worker.evaluate(
     async ({
       tag,
       silent,
       holdFocus,
+      failWindowList,
+      failReadClearing,
     }) => {
       const scope = self as unknown as ServiceWorkerGlobalScope
       const windows = await scope.clients.matchAll({
@@ -211,10 +217,37 @@ export async function clickWorkerNotification({
           key: 'openWindow',
           value: openWindow,
         })
+
+        if (failWindowList) {
+          patch({
+            target: scope.clients,
+            key: 'matchAll',
+            value: async () => {
+              throw new DOMException(
+                'Window lookup unavailable',
+                'InvalidStateError',
+              )
+            },
+          })
+        }
+
         const notice = (await scope.registration.getNotifications({ tag }))[0]
 
         if (!notice) {
           throw new Error('No displayed notification to press')
+        }
+
+        if (failReadClearing) {
+          patch({
+            target: scope.registration,
+            key: 'getNotifications',
+            value: async () => {
+              throw new DOMException(
+                'Read clearing unavailable',
+                'InvalidStateError',
+              )
+            },
+          })
         }
 
         const event = new NotificationEvent(
@@ -267,6 +300,8 @@ export async function clickWorkerNotification({
       tag,
       silent,
       holdFocus,
+      failWindowList,
+      failReadClearing,
     },
   )
 }

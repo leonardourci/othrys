@@ -867,7 +867,7 @@ test(
 )
 
 test(
-  'silent Othrys windows share one five-second deadline before opening the notice',
+  'notification clicks share one deadline and survive silent windows or read failures',
   async () => {
     const titan = await othrys.titan()
     const page = await openTitan({
@@ -887,10 +887,12 @@ test(
     })
     expect(count).toBe(2)
 
-    for (const holdFocus of [
-      false,
-      true,
+    for (const scenario of [
+      'silent',
+      'held',
+      'read-failure',
     ]) {
+      const holdFocus = scenario === 'held'
       const id = randomUUID()
       const url = page.url()
       await dispatchNotificationPush({
@@ -912,6 +914,7 @@ test(
         tag: id,
         silent: !holdFocus,
         holdFocus,
+        failReadClearing: scenario === 'read-failure',
       })
 
       const done = () => {
@@ -953,5 +956,38 @@ test(
         await clock.restore()
       }
     }
+  },
+)
+
+test(
+  'a notification still opens Othrys when the browser cannot list existing windows',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const worker = await registerNotificationWorker({ page })
+    const id = randomUUID()
+    const url = page.url()
+    await dispatchNotificationPush({
+      worker,
+      text: JSON.stringify({
+        notification: {
+          title: 'Example reminder',
+          body: 'Made-up text',
+          navigate: url,
+          data: { id },
+        },
+      }),
+      now: Date.parse('2026-12-28T09:00:00Z'),
+    })
+    const result = await clickWorkerNotification({
+      worker,
+      tag: id,
+      failWindowList: true,
+    })
+    expect(result.opened).toEqual([url])
+    expect(result.posted).toBe(0)
   },
 )
