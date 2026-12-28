@@ -221,6 +221,14 @@ export function createSettingsResource<State, Patch>({
         const receipt = await command({
           name,
           args,
+          onChecking: () => resource.unknown({
+            id,
+            error: new CommandFailure({
+              message: 'Checking whether your changes were saved…',
+              code: 'UNCONFIRMED',
+              outcome: 'unknown',
+            }),
+          }),
         })
         const state = read({ receipt })
         generation++
