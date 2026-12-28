@@ -18,6 +18,8 @@ import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
+import app.othrys.mobile.notifications.NotificationBridge;
+import app.othrys.mobile.notifications.NotificationDisplay;
 import org.json.JSONException;
 import org.json.JSONObject;
 import java.util.ArrayDeque;
@@ -39,6 +41,7 @@ public class MainActivity extends BridgeActivity {
     private final ArrayDeque<String> deferredErrors = new ArrayDeque<>();
     private boolean checkUpdateOnPageFinished;
     private String pageLoading;
+    private NotificationBridge notifications;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -49,6 +52,12 @@ public class MainActivity extends BridgeActivity {
         server = preferences.getString("server", null);
         ImageWebView webView = (ImageWebView) bridge.getWebView();
         removeNativeBridge(webView);
+        notifications = new NotificationBridge(this, webView);
+        String notificationUrl = notifications.acceptTap(getIntent());
+        if (notificationUrl != null) {
+            server = NotificationDisplay.origin(notificationUrl);
+            preferences.edit().putString("server", server).apply();
+        }
         webView.allowImagePaste(() -> {
             String current = webView.getUrl();
             return current != null && sameServer(Uri.parse(current));
@@ -57,6 +66,7 @@ public class MainActivity extends BridgeActivity {
             @Override
             public void onPageStarted(WebView view, String url, Bitmap icon) {
                 pageLoading = url;
+                notifications.pageStarted();
                 webView.onMainFrameNavigation();
                 clearPageState();
                 super.onPageStarted(view, url, icon);
@@ -67,10 +77,11 @@ public class MainActivity extends BridgeActivity {
                 super.onPageFinished(view, url);
                 if (url.equals(pageLoading)) {
                     pageLoading = null;
+                    notifications.pageFinished(url);
                     publishNativeSurface();
                     if (checkUpdateOnPageFinished && sameServer(Uri.parse(url))) {
                         checkUpdateOnPageFinished = false;
-                        appUpdate.check(server);
+                        if (!BuildConfig.NOTIFICATION_TRIAL) appUpdate.check(server);
                     }
                 }
             }
@@ -201,18 +212,37 @@ public class MainActivity extends BridgeActivity {
 
     private void connect(WebView view) {
         checkUpdateOnPageFinished = true;
-        view.loadUrl(server);
+        notifications.connect(server);
+        String notification = notifications.pendingUrl(server);
+        view.loadUrl(notification == null ? server : notification);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (notifications == null) return;
+        String target = notifications.acceptTap(intent);
+        if (target == null) return;
+        WebView view = bridge.getWebView();
+        String current = view.getUrl();
+        if (sameServer(Uri.parse(target)) && pageLoading == null && current != null && sameServer(Uri.parse(current))) return;
+        server = NotificationDisplay.origin(target);
+        preferences.edit().putString("server", server).apply();
+        connect(view);
     }
 
     @Override
     public void onResume() {
         super.onResume();
         if (appUpdate != null) appUpdate.resume();
+        if (notifications != null) notifications.resume();
     }
 
     @Override
     public void onDestroy() {
         if (appUpdate != null) appUpdate.close();
+        if (notifications != null) notifications.close();
         if (bridge != null) ((ImageWebView) bridge.getWebView()).stopImageReads();
         else {
             ImageWebView fallback = findViewById(R.id.webview);
