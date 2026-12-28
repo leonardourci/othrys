@@ -419,10 +419,8 @@ export async function clearReadNotifications({ ids }: { ids: string[] }) {
 }
 
 export function onNotificationOpen({
-  canOpen,
   open,
 }: {
-  canOpen(): boolean
   open({ url }: { url: string }): void
 }) {
   if (!('serviceWorker' in navigator)) {
@@ -448,7 +446,7 @@ export function onNotificationOpen({
     )
     const valid = script.origin === location.origin && script.pathname === NOTIFICATION_WORKER_PATH
       && target.origin === location.origin && notificationPagePath({ pathname: target.pathname })
-    const accepted = valid && canOpen()
+    const accepted = valid
     port.postMessage({ accepted })
 
     if (accepted) {

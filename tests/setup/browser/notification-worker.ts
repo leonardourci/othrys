@@ -1,6 +1,31 @@
 /// <reference lib="webworker" />
-import type { Worker } from 'playwright-core'
+import type { Page, Worker } from 'playwright-core'
+import { NOTIFICATION_WORKER_PATH } from '#notifications/browser-contract.ts'
 import { workerClock } from '../clock.ts'
+
+export async function registerNotificationWorker({ page }: { page: Page }): Promise<Worker> {
+  await page.context().grantPermissions(['notifications'])
+  await page.evaluate(
+    async path => {
+      await navigator.serviceWorker.register(
+        path,
+        {
+          type: 'module',
+          scope: '/',
+        },
+      )
+      await navigator.serviceWorker.ready
+    },
+    NOTIFICATION_WORKER_PATH,
+  )
+  const worker = page.context().serviceWorkers()[0]
+
+  if (!worker) {
+    throw new Error('Notification worker did not start')
+  }
+
+  return worker
+}
 
 export async function dispatchNotificationPush({
   worker,
@@ -74,61 +99,142 @@ export async function clickWorkerNotification({
         includeUncontrolled: true,
       })
 
-      if (windows[0]) {
-        const focus: WindowClient['focus'] = async () => windows[0]!
+      const changes: {
+        target: object
+        key: string
+        descriptor?: PropertyDescriptor
+      }[] = []
+
+      const patch = ({
+        target,
+        key,
+        value,
+      }: {
+        target: object
+        key: string
+        value: unknown
+      }) => {
+        changes.push({
+          target,
+          key,
+          descriptor: Object.getOwnPropertyDescriptor(
+            target,
+            key,
+          ),
+        })
         Object.defineProperty(
-          Object.getPrototypeOf(windows[0]),
-          'focus',
+          target,
+          key,
           {
             configurable: true,
-            value: focus,
+            value,
           },
         )
       }
 
       const opened: string[] = []
 
-      // eslint-disable-next-line othrys/object-params -- Clients owns the openWindow URL argument.
-      const openWindow: Clients['openWindow'] = async url => {
-        opened.push(String(url))
+      try {
+        if (windows[0]) {
+          const focused = new Set<string>()
+          const deliver = windows[0].postMessage
 
-        return null
-      }
+          // eslint-disable-next-line othrys/object-params -- Client owns postMessage's positional overloads.
+          const postMessage: Client['postMessage'] = function (
+            this: Client,
+            message: unknown,
+            transfer?: Transferable[] | StructuredSerializeOptions,
+          ) {
+            if (focused.has(this.id)) {
+              Reflect.apply(
+                deliver,
+                this,
+                [
+                  message,
+                  transfer,
+                ],
+              )
+            }
+          }
 
-      Object.defineProperty(
-        scope.clients,
-        'openWindow',
-        {
-          configurable: true,
+          // eslint-disable-next-line othrys/object-params -- WindowClient owns the focus method receiver.
+          const focus: WindowClient['focus'] = async function (this: WindowClient) {
+            focused.add(this.id)
+
+            return this
+          }
+
+          const prototype = Object.getPrototypeOf(windows[0])
+          patch({
+            target: prototype,
+            key: 'focus',
+            value: focus,
+          })
+          patch({
+            target: prototype,
+            key: 'postMessage',
+            value: postMessage,
+          })
+        }
+
+        // eslint-disable-next-line othrys/object-params -- Clients owns the openWindow URL argument.
+        const openWindow: Clients['openWindow'] = async url => {
+          opened.push(String(url))
+
+          return null
+        }
+
+        patch({
+          target: scope.clients,
+          key: 'openWindow',
           value: openWindow,
-        },
-      )
-      const notice = (await scope.registration.getNotifications({ tag }))[0]
+        })
+        const notice = (await scope.registration.getNotifications({ tag }))[0]
 
-      if (!notice) {
-        throw new Error('No displayed notification to press')
+        if (!notice) {
+          throw new Error('No displayed notification to press')
+        }
+
+        const event = new NotificationEvent(
+          'notificationclick',
+          { notification: notice },
+        )
+        const pending: Promise<unknown>[] = []
+
+        // eslint-disable-next-line othrys/object-params -- ExtendableEvent owns the waitUntil argument.
+        const waitUntil: ExtendableEvent['waitUntil'] = work => {
+          pending.push(work)
+        }
+
+        Object.defineProperty(
+          event,
+          'waitUntil',
+          { value: waitUntil },
+        )
+        self.dispatchEvent(event)
+        await Promise.all(pending)
+
+        return opened
+      } finally {
+        for (const {
+          target,
+          key,
+          descriptor,
+        } of changes.reverse()) {
+          if (descriptor) {
+            Object.defineProperty(
+              target,
+              key,
+              descriptor,
+            )
+          } else {
+            Reflect.deleteProperty(
+              target,
+              key,
+            )
+          }
+        }
       }
-
-      const event = new NotificationEvent(
-        'notificationclick',
-        { notification: notice },
-      )
-      const pending: Promise<unknown>[] = []
-
-      // eslint-disable-next-line othrys/object-params -- ExtendableEvent owns the waitUntil argument.
-      const waitUntil: ExtendableEvent['waitUntil'] = work => {
-        pending.push(work)
-      }
-
-      Object.defineProperty(
-        event,
-        'waitUntil',
-        { value: waitUntil },
-      )
-      self.dispatchEvent(event)
-      await Promise.all(pending)
-
-      return opened
     },
     { tag },
   )

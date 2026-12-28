@@ -16,7 +16,6 @@ interface DraftEntry {
   titanId: string
   command: Command
 }
-const pendingEditors = new Set<symbol>()
 const entries = new Map<string, DraftEntry>()
 const incoming = new Map<string, ComposerDraft>()
 
@@ -70,27 +69,6 @@ export const openDrafts = ({
   titanId,
   chat,
 }))?.drafts
-
-export function retainChatEdit(): () => void {
-  const editor = Symbol()
-  pendingEditors.add(editor)
-
-  return () => {
-    pendingEditors.delete(editor)
-  }
-}
-
-export function hasChatDrafts(): boolean {
-  if (pendingEditors.size > 0) {
-    return true
-  }
-
-  return [...entries.values()].some(({ drafts }) => {
-    const draft = drafts.read()
-
-    return draft.text.trim().length > 0 || draft.comments.length > 0
-  })
-}
 
 export function useDraftSnapshot({ drafts }: { drafts: ChatDrafts }) {
   return useStore(drafts.settled)

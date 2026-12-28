@@ -200,13 +200,21 @@ async function openNotice({ url }: { url: string }) {
   })
 
   for (const client of windows) {
-    if (client.frameType === 'top-level' && await askPage({
-      client,
-      url,
-    })) {
+    if (client.frameType !== 'top-level') {
+      continue
+    }
+
+    try {
       await client.focus()
 
-      return
+      if (await askPage({
+        client,
+        url,
+      })) {
+        return
+      }
+    } catch {
+      console.warn('An existing Othrys window could not open the notification')
     }
   }
 

@@ -10,6 +10,7 @@ export async function browserNotifications({
   shared = false,
   failRegistration = false,
   loseRemove = false,
+  uncertainOpen = false,
 }: {
   page: Page
   port: number
@@ -17,6 +18,7 @@ export async function browserNotifications({
   shared?: boolean
   failRegistration?: boolean
   loseRemove?: boolean
+  uncertainOpen?: boolean
 }) {
   const sockets = new Set<WebSocket>()
   onTestFinished(() => {
@@ -42,6 +44,19 @@ export async function browserNotifications({
       sockets.add(socket)
       route.onMessage(message => {
         const request = JSON.parse(String(message))
+
+        if (uncertainOpen && request.name === 'notifications' && request.args?.[0] === 'open') {
+          uncertainOpen = false
+          route.send(JSON.stringify({
+            type: 'error',
+            id: request.id,
+            scope: request.scope,
+            code: 'TIMEOUT',
+            error: 'Opening this notice could not be confirmed.',
+          }))
+
+          return
+        }
 
         if (loseRemove && request.name === 'notifications' && request.args?.[0] === 'remove') {
           loseRemove = false

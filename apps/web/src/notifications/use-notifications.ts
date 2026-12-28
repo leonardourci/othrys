@@ -1,9 +1,9 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { TITAN_CARD } from '#titan/identity.ts'
-import type { useTitan } from '#web-connection/connection.ts'
-import { hasChatDrafts } from '#web-chat/chat-drafts.ts'
+import type { Receipt, useTitan } from '#web-connection/connection.ts'
 import { openWorkspaceTarget } from '#web-app/workspace-target.ts'
 import { log } from '#web-app/log.ts'
+import { CommandFailure } from '#web-shared/pending-intents.ts'
 import { clearReadNotifications, onNotificationOpen, restoreNotifications } from './browser.ts'
 import { notificationSnapshot, subscribeNotifications } from './resource.ts'
 
@@ -34,7 +34,6 @@ export function useNotifications({
 
   useEffect(
     () => onNotificationOpen({
-      canOpen: () => latest.current.connection.connected && !hasChatDrafts(),
       open: ({ url }) => {
         const {
           connection,
@@ -111,13 +110,36 @@ export function useNotifications({
       opening.current = id
 
       const open = async () => {
-        const result = await connection.commandFor({ id: current })({
-          name: 'notifications',
-          args: [
-            'open',
-            id,
-          ],
-        })
+        let result: Receipt
+
+        try {
+          result = await connection.commandFor({ id: current })({
+            name: 'notifications',
+            args: [
+              'open',
+              id,
+            ],
+          })
+        } catch (error) {
+          const unavailable = error instanceof CommandFailure
+            && error.outcome === 'refused'
+            && [
+              'NOT_FOUND',
+              'VALIDATION_ERROR',
+            ].includes(error.code)
+          const url = new URL(location.href)
+
+          if (unavailable && url.searchParams.get('notification') === id) {
+            url.searchParams.delete('notification')
+            await connection.navigate({
+              url: url.href,
+              replace: true,
+            })
+          }
+
+          throw error
+        }
+
         const targetTitan = typeof result.titanId === 'string' ? result.titanId : current
         const target = result.target as {
           kind?: string

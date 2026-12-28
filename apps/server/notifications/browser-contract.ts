@@ -1,8 +1,18 @@
+import { TITAN_ID } from '#titan/identity.ts'
+
 export const NOTIFICATION_WORKER_PATH = '/notifications-worker.js'
 export const NOTIFICATION_OPEN_MESSAGE = 'othrys:notification-open'
 export const NOTIFICATION_READ_MESSAGE = 'othrys:notification-read'
-const TITAN_PAGE_PATH = /^\/titan\/[A-Za-z0-9][A-Za-z0-9._-]{0,63}\/$/
 
-export const notificationPagePath = ({ pathname }: { pathname: string }) => pathname === '/' || TITAN_PAGE_PATH.test(pathname)
-export const NOTIFICATION_OPEN_TIMEOUT_MS = 1000
+export const notificationPagePath = ({ pathname }: { pathname: string }) => {
+  if (pathname === '/') {
+    return true
+  }
+
+  const id = /^\/titan\/([^/]+)\/$/.exec(pathname)?.[1]
+
+  return id !== undefined && TITAN_ID.test(id)
+}
+
+export const NOTIFICATION_OPEN_TIMEOUT_MS = 5000
 export const NOTIFICATION_MARKER_TTL_MS = 30 * 24 * 60 * 60 * 1000
