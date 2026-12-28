@@ -480,9 +480,11 @@ export function notificationTestStatus({
     return { status: 'unavailable' }
   }
 
+  const hostname = device ? new URL(device.subscription.endpoint).hostname : undefined
+
   return {
     status: delivery.status,
-    provider: device ? pushProviderName({ hostname: new URL(device.subscription.endpoint).hostname }) : undefined,
+    provider: hostname ? pushProviderName({ hostname }) : undefined,
   }
 }
 
