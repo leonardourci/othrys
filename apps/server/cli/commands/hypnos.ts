@@ -7,7 +7,7 @@ import { hypnos } from '#hypnos/hypnos.service.ts'
 
 export const hypnosCommand = defineCommand({
   name: 'hypnos',
-  summary: 'Reads this workspace’s night, edits its Markdown night rules, or starts and ends Hypnos. Wake moments include an explicit timezone.',
+  summary: 'Read night rules, wake time, current idle-sleep protection, notification hold and observation gaps; start or end Hypnos. Wake moments include a timezone.',
   example: 'othrys hypnos --start --wake-at 2030-12-28T07:30:00-03:00 --note "Finish the guide first"',
   flags: {
     start: {

@@ -1,3 +1,5 @@
+import { NoteReference } from './note-reference.tsx'
+import { noteId } from '#chat/note-reference.ts'
 import { Prose, ProseCode } from './prose.tsx'
 import { TaskReference } from '#web-tasks/task-reference.tsx'
 import { decodeValue, mentionId, pointerReference } from '#chat/mentions.ts'
@@ -277,6 +279,10 @@ const inline = ({
         )
       }
       case 'link': {
+        if (token.href.startsWith('othrys-note:')) {
+          return <NoteReference key={i} id={noteId({ href: token.href })} fallback={children} />
+        }
+
         const task = mentionId({ href: token.href })
         const skillPointer = /^othrys-skill:([\w%~.-]+)$/.exec(token.href)
         const skillValue = skillPointer ? decodeValue({ value: skillPointer[1]! }) : undefined
@@ -543,6 +549,19 @@ const renderBlocks = ({
             </Heading>
           ); break
         }
+        case 'note-reference': node = (
+          <NoteReference
+            id={noteId({ href: String(token.href) })}
+            fallback={inline({
+              tokens: token.tokens ?? [],
+              openTask,
+              columnLook,
+              images,
+              place,
+            })}
+            standalone
+          />
+        ); break
         case 'paragraph': case 'text': {
           const {
             pictures,

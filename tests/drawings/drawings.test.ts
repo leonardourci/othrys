@@ -14,6 +14,8 @@ import { taskStateLines } from '#titan/digest.ts'
 import { commentReply } from '#web-chat/chat.ts'
 import { useFakeClock } from '../setup/clock.ts'
 import { forgetQuota } from '../setup/quota.ts'
+import { appendRecords, appendToolCalls } from '../setup/transcripts.ts'
+import type { ThreadPage } from '#chat/transcripts-read.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 
 let othrys: Othrys
@@ -366,11 +368,11 @@ test(
     expect(sentComments({ text })?.comments).toEqual([
       expect.objectContaining({
         words: 'This one',
-        drawing: {
+        drawing: expect.objectContaining({
           title: AWKWARD_TITLE,
           version: 1,
           selector: AWKWARD_SELECTOR,
-        },
+        }),
       }),
     ])
     await othrys.restart()
@@ -510,6 +512,8 @@ test(
     await show()
     const noteId = '6fe3e726-56cc-4617-a601-120bff9cefed'
     const unknown = '356cd85b-e6ee-4e09-8912-6db9fabab568'
+    const wrongDrawing = '2110c65c-3bf0-4920-98ad-41c98e29af12'
+    const wrongChat = '460ac2b3-e8af-4008-ae92-6e62979a4306'
     const words = 'Private owner note: show the monthly price beside its plan.'
     const text = commentReply({
       draft: '',
@@ -539,10 +543,94 @@ test(
         text,
       ],
     })
+    const elsewhere = commentReply({
+      draft: '',
+      comments: [
+        {
+          id: wrongDrawing,
+          messageId: 'drawing:elsewhere:1',
+          block: 0,
+          offset: 0,
+          quote: '$12',
+          text: 'A different page with the same title.',
+          drawing: {
+            name: 'elsewhere',
+            title: 'Limits of an account',
+            version: 1,
+            selector: '#other-price',
+          },
+        },
+      ],
+    })
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        id,
+        '--text',
+        elsewhere,
+      ],
+    })
+    await titan.owner({
+      args: [
+        'send',
+        '--text',
+        text.replaceAll(
+          noteId,
+          wrongChat,
+        ),
+      ],
+    })
+    const busy = othrys.claude.plan({
+      titan: titan.id,
+      hold: true,
+    })
+    onTestFinished(() => busy.release())
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        id,
+        '--text',
+        'Keep preparing the price view',
+        '--harness',
+        'claude',
+      ],
+    })
+    await until({
+      what: 'the worker to hold its next turn',
+      check: () => worker.received.some(input => input.includes('Keep preparing the price view')),
+    })
+    const queued = await titan.owner({
+      args: [
+        'task',
+        'send',
+        id,
+        '--queue',
+        '--text',
+        'Discard this draft',
+        '--harness',
+        'claude',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'queued',
+        id,
+        queued.reply,
+        '--remove',
+      ],
+    })
+    busy.release()
     draw({ body: '<h1>Monthly price beside the plan</h1>' })
-    const shown = await show({ after: `${noteId},${unknown}` })
+    const shown = await show({ after: `${noteId},${unknown},${wrongDrawing},${wrongChat}` })
     expect(shown.version).toBe(2)
-    expect(shown.ignoredNotes).toEqual([unknown])
+    expect(shown.ignoredNotes).toEqual([
+      unknown,
+      wrongDrawing,
+      wrongChat,
+    ])
     expect(shown.afterNotes).toEqual([noteId])
     const html = await (await fetch(shown.address)).text()
     expect(html).toContain(noteId)
@@ -571,6 +659,288 @@ test(
           },
         },
       ],
+    })
+  },
+)
+
+test(
+  'Titan notes resolve across message chunks and folded progress without borrowing another chat’s notes',
+  async () => {
+    const titan = await othrys.titan()
+    const note = '63db8c5d-c160-4beb-9215-bce1faee8195'
+    const quote = 'The price and renewal conditions for this plan. '.repeat(30).trim()
+    const skill = `[@price-layout](othrys-skill:${encodeURIComponent(JSON.stringify({ name: 'price-layout' }))})`
+    const words = `Keep these conditions visible. ${skill}`
+    const envelope = commentReply({
+      draft: '',
+      comments: [
+        {
+          id: note,
+          messageId: 'saved-chat-answer',
+          block: 0,
+          offset: 0,
+          quote,
+          text: words,
+        },
+      ],
+    })
+    // Only the folded answer contributes a note link to this conversation page.
+    const source = envelope.replace(
+      /\[[^\n]+\]\(othrys-note:[^)]*\)\n/,
+      '',
+    )
+    const busy = othrys.claude.plan({
+      titan: titan.id,
+      hold: true,
+    })
+    onTestFinished(() => busy.release())
+    const session = await titan.chat({ text: 'Prepare the plan conditions' })
+    const queued = await titan.owner({
+      args: [
+        'send',
+        '--queue',
+        '--text',
+        source.replace(
+          'Keep these conditions visible.',
+          'Superseded condition words.',
+        ),
+      ],
+    })
+    await titan.owner({
+      args: [
+        'titan',
+        'queue',
+        queued.message,
+        '--text',
+        source,
+      ],
+    })
+    busy.release()
+    await until({
+      what: 'Titan to receive the revised queued note',
+      check: () => session.received.some(input => input.includes('Keep these conditions visible.')),
+    })
+    const reference = `[Fallback words](othrys-note:${note})`
+    await appendRecords({
+      session,
+      records: [
+        {
+          type: 'assistant',
+          content: `${'A'.repeat(980)}\n\n${reference}\nThe conditions now stay visible.`,
+        },
+      ],
+    })
+    await appendToolCalls({
+      session,
+      tools: 1,
+    })
+    await appendRecords({
+      session,
+      records: [
+        {
+          type: 'assistant',
+          content: 'The change is ready.',
+        },
+      ],
+    })
+    const page = await titan.page()
+    onTestFinished(() => page.close())
+    const read = await page.send({
+      name: 'thread',
+      args: ['$titan'],
+    }) as unknown as { thread: ThreadPage }
+    expect(read.thread.notes).toEqual({
+      [note]: expect.objectContaining({
+        id: note,
+        quote,
+        words,
+      }),
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Other conversation',
+        '--key',
+        'other-conversation',
+        '--brief',
+        'Another conversation',
+      ],
+    })
+    const { id } = await titan.task({ key: 'other-conversation' })
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        id,
+        '--to-owner',
+        '--text',
+        reference,
+      ],
+    })
+    const other = await page.send({
+      name: 'thread',
+      args: [id],
+    }) as unknown as { thread: ThreadPage }
+    expect(other.thread.notes).toEqual({})
+  },
+)
+
+test.for([
+  { change: 'edit' },
+  { change: 'remove and resend' },
+])(
+  '$change: a queued drawing note resolves its current owner words and does not resurrect a removed draft',
+  async ({ change }) => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'queued-notes' })
+    const { id } = await titan.task({ key: 'queued-notes' })
+    const {
+      page: file,
+      draw,
+    } = pageIn({ folder: 'queued-notes' })
+    draw({ body: '<button id="monthly">$12</button>' })
+    const note = '77a685a0-ae9f-4e58-9465-94c4c8ea02b8'
+    const show = () => titan.as({ session: worker }).run({
+      args: [
+        'drawing',
+        '--page',
+        file,
+        '--after-notes',
+        note,
+      ],
+    })
+    await titan.as({ session: worker }).run({
+      args: [
+        'drawing',
+        '--page',
+        file,
+      ],
+    })
+    const envelope = ({ words }: { words: string }) => commentReply({
+      draft: '',
+      comments: [
+        {
+          id: note,
+          messageId: 'drawing:queued-notes:1',
+          block: 0,
+          offset: 0,
+          quote: '$12',
+          text: words,
+          drawing: {
+            name: 'queued-notes',
+            title: 'Limits of an account',
+            version: 1,
+            selector: '#monthly',
+          },
+        },
+      ],
+    })
+    const busy = othrys.claude.plan({
+      titan: titan.id,
+      hold: true,
+    })
+    onTestFinished(() => busy.release())
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        id,
+        '--harness',
+        'claude',
+        '--text',
+        'Prepare the price view',
+      ],
+    })
+    await until({
+      what: 'worker to hold its turn',
+      check: () => worker.received.some(input => input.includes('Prepare the price view')),
+    })
+    const queue = ({ words }: { words: string }) => titan.owner({
+      args: [
+        'task',
+        'send',
+        id,
+        '--harness',
+        'claude',
+        '--queue',
+        '--text',
+        envelope({ words }),
+      ],
+    })
+    const original = await queue({ words: 'Superseded owner draft.' })
+    const revised = 'Put the monthly price beside its plan.'
+
+    if (change === 'edit') {
+      await titan.owner({
+        args: [
+          'task',
+          'queued',
+          id,
+          original.reply,
+          '--text',
+          envelope({ words: revised }),
+        ],
+      })
+    } else {
+      await titan.owner({
+        args: [
+          'task',
+          'queued',
+          id,
+          original.reply,
+          '--remove',
+        ],
+      })
+      const omitted = await show()
+      expect(omitted.ignoredNotes).toEqual([note])
+      expect(omitted.afterNotes).toEqual([])
+      await queue({ words: revised })
+    }
+
+    busy.release()
+    await until({
+      what: 'worker to receive revised note',
+      check: () => worker.received.some(input => input.includes(revised)),
+    })
+    const shown = await show()
+    await appendRecords({
+      session: worker,
+      records: [
+        {
+          type: 'assistant',
+          content: `[Fallback](othrys-note:${note})\nThe price is beside its plan now.`,
+        },
+      ],
+    })
+    await othrys.restart()
+    const page = await titan.page()
+    onTestFinished(() => page.close())
+    const context = await page.send({
+      name: 'drawings',
+      args: [
+        'context',
+        id,
+        'queued-notes',
+        String(shown.version),
+      ],
+    })
+    expect(context.notes).toEqual([
+      expect.objectContaining({
+        id: note,
+        quote: '$12',
+        words: revised,
+      }),
+    ])
+    const read = await page.send({
+      name: 'thread',
+      args: [id],
+    }) as unknown as { thread: ThreadPage }
+    expect(read.thread.notes?.[note]).toMatchObject({
+      quote: '$12',
+      words: revised,
     })
   },
 )

@@ -1,3 +1,4 @@
+import type { ReminderScheduler } from '#tasks/reminder-scheduler.ts'
 import { spawn } from 'node:child_process'
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -6,6 +7,7 @@ import { afterAll, TestRunner } from 'vitest'
 import { startServer } from '#app/server-daemon.ts'
 import { closeNativeHomes } from '#store/native-home.ts'
 import { othrysHome } from '#store/paths.ts'
+import type { KeepAwakeHost } from '#hypnos/keep-awake.ts'
 import type { RunningServer } from '#connection/server-transport.ts'
 import { saveDispatch } from '#accounts/dispatch-config.ts'
 import { fakeClaude, fakeCodex, type AgentSession } from './agents.ts'
@@ -338,6 +340,7 @@ else console.log(JSON.stringify({ schemaVersion: 5, providers: [{ provider, stat
 }
 
 export interface OthrysOptions {
+  reminderScheduler?: ReminderScheduler
   compactionDelay?: number
   queueDelay?: number
   codexConfig?: Record<string, unknown>
@@ -354,6 +357,7 @@ export interface OthrysOptions {
   accountCheckMs?: number
   build?: string
   keepHelperOff?: boolean
+  hypnosKeepAwake?: KeepAwakeHost
   runnerAgents?: boolean
 }
 
@@ -361,6 +365,7 @@ export type Othrys = Awaited<ReturnType<typeof startOthrys>>
 
 // Starts the server once for a test file; it stops when the file ends.
 export async function startOthrys({
+  reminderScheduler,
   compactionDelay,
   queueDelay,
   codexConfig,
@@ -376,6 +381,7 @@ export async function startOthrys({
   heatCheckMs,
   accountCheckMs,
   build,
+  hypnosKeepAwake,
   keepHelperOff = true,
   runnerAgents = false,
 }: OthrysOptions = {}) {
@@ -416,6 +422,7 @@ export async function startOthrys({
       spawnCodex: codex.spawnCodex,
       spawnPi: pi.spawnPi,
       wakeDelay: 50,
+      reminderScheduler,
       // Retries wait longer than a test file, so only the owner's messages try a failed start again.
       retryDelays: [600_000],
       followDelay,
@@ -445,6 +452,7 @@ export async function startOthrys({
       accountCheckMs,
       calmAfterStartMs,
       build,
+      hypnosKeepAwake,
       keepHelperOff,
       agentsInRunner: runnerAgents ? undefined : false,
     })

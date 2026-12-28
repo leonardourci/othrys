@@ -1,3 +1,4 @@
+import { followingDrawingNotes } from '#drawings/following-notes.ts'
 import { localToken } from '#app/server-state.ts'
 import { drawingAddress } from '#drawings/files.ts'
 import { seeDrawing } from '#drawings/see.ts'
@@ -25,10 +26,11 @@ export async function drawingsCommand({
   ] = args
   const listing = action === 'addresses' && args.length === 2
   const seeing = action === 'seen' && args.length === 4
+  const context = action === 'context' && args.length === 4
 
-  if (!ref || (!listing && !seeing)) {
+  if (!ref || (!listing && !seeing && !context)) {
     throw new TitanError({
-      message: 'drawings expects addresses <task>, or seen <task> <name> <version>',
+      message: 'drawings expects addresses <task>, or seen/context <task> <name> <version>',
       code: 'VALIDATION_ERROR',
     })
   }
@@ -55,6 +57,26 @@ export async function drawingsCommand({
     state,
     ref,
   })
+
+  if (context) {
+    send({
+      ws,
+      message: {
+        type: 'receipt',
+        id,
+        notes: followingDrawingNotes({
+          titanId,
+          task: card.id,
+          name: name!,
+          number: Number(number),
+          state,
+        }),
+      },
+    })
+
+    return
+  }
+
   const token = localToken()
   const drawings = (card.drawings ?? []).map(({
     name,

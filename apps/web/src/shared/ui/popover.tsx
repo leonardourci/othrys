@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { useAnchoredPanel } from './use-anchored-panel.ts'
 import { DisclosureChevron } from './disclosure-chevron.tsx'
 import { FloatingPanel } from './floating-panel.tsx'
@@ -13,6 +14,7 @@ export function Popover({
   className = '',
   triggerRef,
   below = false,
+  inline = false,
   disabled = false,
   invalid = false,
   describedBy,
@@ -27,6 +29,7 @@ export function Popover({
   triggerRef?: RefObject<HTMLButtonElement | null>
   // Opens under the trigger, for a trigger near the top of the page.
   below?: boolean
+  inline?: boolean
   disabled?: boolean
   invalid?: boolean
   describedBy?: string
@@ -70,7 +73,9 @@ export function Popover({
       }
 
       const outside = (event: PointerEvent) => {
-        if (!root.current?.contains(event.target as Node)) {
+        const target = event.target as Node
+
+        if (!root.current?.contains(target) && !panel.current?.contains(target)) {
           setOpen(false)
         }
       }
@@ -93,15 +98,35 @@ export function Popover({
     ],
   )
 
+  const Root = inline ? 'span' : 'div'
+  const content = open ? (
+    <FloatingPanel
+      ref={panel}
+      id={id}
+      className="popover-panel max-h-popover-height w-floating-panel rounded-card p-3.5"
+      popover="manual"
+      role="dialog"
+      aria-label={label}
+    >{children({ close })}
+    </FloatingPanel>
+  ) : null
+
   return (
-    <div
+    <Root
       className={`popover relative min-w-0 ${className}`}
       ref={root}
-      onBlur={event => {
-        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
+      onBlur={({
+        relatedTarget,
+        currentTarget,
+      }) => {
+        const inside = relatedTarget && (currentTarget.contains(relatedTarget)
+          || panel.current?.contains(relatedTarget))
+
+        if (relatedTarget && !inside) {
           setOpen(false)
         }
       }}
+      // eslint-disable-next-line othrys/object-params -- React owns this keyboard-event signature.
       onKeyDown={event => {
         if (event.key === 'Escape' && open) {
           event.preventDefault(); event.stopPropagation(); close()
@@ -130,17 +155,10 @@ export function Popover({
         {trigger}
         {chevronSize !== undefined && <DisclosureChevron expanded={open} size={chevronSize} />}
       </Trigger>
-      {open && (
-        <FloatingPanel
-          ref={panel}
-          id={id}
-          className="popover-panel max-h-popover-height w-floating-panel rounded-card p-3.5"
-          popover="manual"
-          role="dialog"
-          aria-label={label}
-        >{children({ close })}
-        </FloatingPanel>
-      )}
-    </div>
+      {content && (inline ? createPortal(
+        content,
+        document.body,
+      ) : content)}
+    </Root>
   )
 }

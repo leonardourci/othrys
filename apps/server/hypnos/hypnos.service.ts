@@ -9,6 +9,8 @@ import { nightWorkspace, saveNightRules } from './workspace.ts'
 import { createNightRecovery } from './recovery.ts'
 import { nightRecipients, queueNightNotice } from './steering.ts'
 import type { Night, SavedNight } from './model.ts'
+import type { KeepAwakeHost } from './keep-awake.ts'
+import { createNightRuntime } from './runtime.ts'
 
 export const NIGHT_CONTEXT_ENDED = '<othrys-hypnos>Hypnos is not active for this workspace. Ordinary instructions apply.</othrys-hypnos>'
 
@@ -78,12 +80,23 @@ function unreadable({ issues }: { issues: NightReadIssue[] }): TitanError {
   })
 }
 
-export function createHypnos(): HypnosService {
+export async function createHypnos({
+  keepAwake,
+  observationIntervalMs,
+}: {
+  keepAwake?: KeepAwakeHost
+  observationIntervalMs: number
+}): Promise<HypnosService> {
   const home = othrysHome()
   const {
     nights,
     issues,
   } = readNights()
+  const runtime = createNightRuntime({
+    restored: nights.filter(saved => !saved.night.endedAt).map(saved => saved.night),
+    host: keepAwake,
+    observationIntervalMs,
+  })
   let timer: NodeJS.Timeout | undefined
   let closed = false
   let changes = Promise.resolve()
@@ -96,6 +109,16 @@ export function createHypnos(): HypnosService {
   const workspaceIssues = recovery.relevant
   const latest = ({ workspaceId }: { workspaceId?: string }) =>
     nights.findLast(saved => saved.night.workspaceId === workspaceId)
+  const reconcile = ({
+    freshNightId,
+  }: { freshNightId?: string } = {}) => runtime.reconcile({
+    nights: nights.filter(saved => latest({ workspaceId: saved.night.workspaceId }) === saved
+      && !workspaceIssues({ workspaceId: saved.night.workspaceId }).length)
+      .map(saved => saved.night),
+    freshNightId,
+    recoveredWorkspaces: recovery.endedWorkspaces().filter(workspaceId =>
+      !latest({ workspaceId }) && !workspaceIssues({ workspaceId }).length),
+  })
   const transition = ({ saved }: { saved: SavedNight }) =>
     saved.events.findLast(event => event.type === 'started' || event.type === 'ended' || event.type === 'instructions' || event.type === 'wake-changed')!
 
@@ -243,8 +266,9 @@ export function createHypnos(): HypnosService {
         return Promise.resolve()
       }
 
-      const next = changes.then(() => {
+      const next = changes.then(async () => {
         expire()
+        await reconcile()
         arm()
         flushNotices()
       })
@@ -263,7 +287,7 @@ export function createHypnos(): HypnosService {
       rules,
       applyRules,
     }) => {
-      const result = changes.then(() => {
+      const result = changes.then(async () => {
         if (closed) {
           throw new UsageError({
             message: 'Hypnos is stopping',
@@ -344,6 +368,7 @@ export function createHypnos(): HypnosService {
 
         const active = saved && !saved.night.endedAt ? saved : undefined
         const id = meta.id ?? randomUUID()
+        let freshNightId: string | undefined
 
         if (!actionSeen && start && !active) {
           const workspaceId = nightWorkspace({
@@ -391,6 +416,7 @@ export function createHypnos(): HypnosService {
             },
           })
           nights.push(saved)
+          freshNightId = nightId
         } else if (!actionSeen && active && end) {
           appendNight({
             saved: active,
@@ -462,6 +488,7 @@ export function createHypnos(): HypnosService {
           })
         }
 
+        await reconcile({ freshNightId })
         arm()
         flushNotices()
         const night = saved?.night
@@ -472,6 +499,10 @@ export function createHypnos(): HypnosService {
           rules: updated.rules,
           night: night && !night.endedAt ? night : null,
           lastNight: night ?? null,
+          ...runtime.view({
+            night,
+            workspaceId: updated.id,
+          }),
           suggestedWakeTime: night ? new Intl.DateTimeFormat(
             'en-GB',
             {
@@ -494,6 +525,7 @@ export function createHypnos(): HypnosService {
       closed = true
       clearTimeout(timer)
       await changes
+      await runtime.close()
       await Promise.all(deliveries.values())
       running.delete(home)
     },
@@ -503,6 +535,7 @@ export function createHypnos(): HypnosService {
     service,
   )
   expire()
+  await reconcile()
   arm()
 
   return service
