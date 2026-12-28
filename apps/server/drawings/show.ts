@@ -163,7 +163,7 @@ export async function showDrawing({
     drawing: title,
     version: shown?.number,
     ...(afterNotes === undefined ? {} : { afterNotes: followed }),
-    ...(ignored.length ? { ignoredNotes: ignored } : {}),
+    ...(ignored.length ? { ignoredNotes: [] } : {}),
     address: server ? new URL(
       address,
       server.url,
