@@ -1,4 +1,8 @@
-// Runs for: apps/server/cli, apps/web/src/shared, apps/web/src/memory, apps/server/hypnos, apps/server/memory, apps/server/machines, apps/server/connection, apps/server/schedules, apps/server/app, apps/web/src/hypnos, apps/web/src/app, apps/web/src/connection, apps/web/src/machines
+// Runs for: apps/server/cli, apps/web/src/shared, apps/web/src/memory, apps/server/hypnos, apps/server/memory, apps/server/machines, apps/server/connection, apps/server/schedules, apps/server/app, apps/web/src/hypnos, apps/web/src/app, apps/web/src/connection, apps/web/src/machines, apps/server/chat, apps/web/src/chat, apps/web/src/tasks
+import { readDrafts } from '#chat/drafts/files.ts'
+import { othrysHome } from '#store/paths.ts'
+import { rmSync } from 'node:fs'
+import { workerLine } from '../setup/worker-log.ts'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
@@ -913,5 +917,761 @@ test(
       what: 'the confirmed end to release the saved night',
       check: async () => (await hypnos({ titan })).night === null,
     })
+  },
+)
+
+test(
+  'morning opens from the unread sun, shares opened state and keeps decisions, results and older night links',
+  async () => {
+    const clock = computerClock()
+    const titan = await workspace({ name: 'workshop-morning' })
+    const destination = await app.titan()
+    await destination.owner({
+      args: [
+        'titan',
+        'set',
+        '--polis',
+        'workshop-morning',
+        '--name',
+        'Artemis',
+      ],
+    })
+    await destination.owner({ args: ['pause'] })
+    await hypnos({
+      titan,
+      args: [
+        '--rules',
+        RULES,
+      ],
+    })
+    const started = await hypnos({
+      titan,
+      args: [
+        '--start',
+        '--wake-at',
+        WAKE,
+      ],
+    })
+    onTestFinished(async () => {
+      await hypnos({
+        titan,
+        args: ['--end'],
+      })
+    })
+
+    for (const [
+      key,
+      title,
+    ] of [
+        [
+          'guide',
+          'Publish the field guide',
+        ],
+        [
+          'archive',
+          'Choose archive retention',
+        ],
+      ]) {
+      await titan.owner({
+        args: [
+          'task',
+          'create',
+          '--no-start',
+          '--key',
+          key!,
+          '--title',
+          title!,
+        ],
+      })
+    }
+
+    const guide = await titan.task({ key: 'guide' })
+    const archive = await titan.task({ key: 'archive' })
+    await hypnos({
+      titan,
+      args: [
+        '--night',
+        started.night.id,
+        '--task',
+        guide.id,
+        '--result',
+        'The field guide is ready to read.',
+        '--state',
+        'done',
+        '--proof',
+        'https://example.invalid/field-guide',
+        '--event-id',
+        'morning-guide',
+      ],
+    })
+    await hypnos({
+      titan,
+      args: [
+        '--night',
+        started.night.id,
+        '--task',
+        archive.id,
+        '--decision',
+        'Keep the current archive policy.',
+        '--why',
+        'The new retention period needs your choice.',
+        '--effect',
+        'The existing archives stay available.',
+        '--alternatives',
+        'Remove after thirty days: less storage, less history. Keep indefinitely: more storage, complete history.',
+        '--event-id',
+        'morning-decision',
+      ],
+    })
+    await hypnos({
+      titan,
+      args: [
+        '--night',
+        started.night.id,
+        '--task',
+        archive.id,
+        '--result',
+        'Waiting for the retention choice.',
+        '--state',
+        'open',
+        '--proof',
+        'https://example.invalid/archive-review',
+        '--event-id',
+        'morning-archive',
+      ],
+    })
+    await workerLine({
+      titan,
+      key: 'archive',
+      line: 'needs-you: Which retention period do you want?',
+    })
+    await hypnos({
+      titan,
+      args: [
+        '--night',
+        started.night.id,
+        '--decision',
+        'Keep the current guide format.',
+        '--why',
+        'The guide is already readable.',
+        '--effect',
+        'The published format stays the same.',
+        '--alternatives',
+        'Rewrite: additional review.',
+        '--event-id',
+        'root-a-decision',
+      ],
+    })
+    await hypnos({
+      titan: destination,
+      args: [
+        '--night',
+        started.night.id,
+        '--decision',
+        'Keep the search order.',
+        '--why',
+        'The current order matches the guide.',
+        '--effect',
+        'Search stays familiar.',
+        '--alternatives',
+        'New order: another product choice.',
+        '--event-id',
+        'root-b-decision',
+      ],
+    })
+    await hypnos({
+      titan: destination,
+      args: [
+        '--night',
+        started.night.id,
+        '--result',
+        'Review the remaining search note.',
+        '--state',
+        'open',
+        '--proof',
+        'https://example.invalid/search',
+        '--event-id',
+        'root-b-open',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'move',
+        guide.id,
+        '--to-titan',
+        destination.id,
+      ],
+    })
+    const sourceSocket = await titan.page()
+    const destinationSocket = await destination.page()
+    const draft = ({ text }: { text: string }) => JSON.stringify({
+      text,
+      comments: [],
+      edited: 100,
+      id: crypto.randomUUID(),
+    })
+    await sourceSocket.send({
+      name: 'draft',
+      args: [
+        '$titan',
+        draft({ text: 'Keep this Titan draft A.' }),
+      ],
+    })
+    await destinationSocket.send({
+      name: 'draft',
+      args: [
+        '$titan',
+        draft({ text: 'Keep this Titan draft B.' }),
+      ],
+    })
+    await destinationSocket.send({
+      name: 'draft',
+      args: [
+        guide.id,
+        draft({ text: 'Keep this worker draft.' }),
+      ],
+    })
+    clock.set({ at: '2030-12-28T07:30:00.000Z' })
+    await hypnos({
+      titan,
+      args: ['--end'],
+    })
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      engine: 'chromium',
+      reducedMotion: true,
+      timezone: 'Asia/Tokyo',
+      locale: 'en-GB',
+    })
+    const other = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      engine: 'chromium',
+      reducedMotion: true,
+      viewport: {
+        width: 390,
+        height: 844,
+      },
+      touch: true,
+    })
+    await waitForHypnosEntry({ page })
+    await waitForHypnosEntry({ page: other })
+    const moon = page.getByRole(
+      'button',
+      {
+        name: 'Hypnos',
+        exact: true,
+      },
+    )
+
+    if (await moon.getAttribute('data-state') !== 'unread') {
+      await captureTonight({
+        page,
+        scene: 'morning-before',
+      })
+    }
+
+    expect(await moon.getAttribute('data-state')).toBe('unread')
+    await moon.click()
+    const morning = page.getByRole(
+      'dialog',
+      {
+        name: 'Morning catch-up',
+        exact: true,
+      },
+    )
+    await morning.waitFor()
+    await morning.getByText(
+      'The field guide is ready to read.',
+      { exact: true },
+    ).waitFor()
+    await until({
+      what: 'the phone to see that the catch-up was opened',
+      check: async () => (await other.getByRole(
+        'button',
+        {
+          name: 'Hypnos',
+          exact: true,
+        },
+      ).getAttribute('data-state')) === 'night',
+    })
+    await morning.getByRole(
+      'tab',
+      {
+        name: 'Decisions 3',
+        exact: true,
+      },
+    ).click()
+    await morning.getByText(
+      'Keep the current archive policy.',
+      { exact: true },
+    ).waitFor()
+    await morning.getByText(
+      'The existing archives stay available.',
+      { exact: true },
+    ).waitFor()
+    const policy = morning.locator('article').filter({ hasText: 'Keep the current archive policy.' })
+    await policy.getByText(
+      'Decision · 22:00',
+      { exact: true },
+    ).waitFor()
+    expect(await morning.getByText(/Decided alone/).count()).toBe(0)
+    await captureTonight({
+      page,
+      scene: 'morning-decisions',
+    })
+    await policy.getByText(
+      'Other options',
+      { exact: true },
+    ).click()
+    await morning.getByText(/Remove after thirty days/).waitFor()
+    await policy.getByText(
+      'Instructions in use',
+      { exact: true },
+    ).click()
+    await morning.getByText(
+      RULES,
+      { exact: true },
+    ).waitFor()
+    await morning.getByRole(
+      'textbox',
+      {
+        name: 'Search catch-up',
+        exact: true,
+      },
+    ).fill('no matching decision')
+    await morning.getByText(
+      'No matching items.',
+      { exact: true },
+    ).waitFor()
+    await morning.getByRole(
+      'textbox',
+      {
+        name: 'Search catch-up',
+        exact: true,
+      },
+    ).fill('')
+    await morning.getByRole(
+      'tab',
+      {
+        name: 'Open 2',
+        exact: true,
+      },
+    ).click()
+    expect(await morning.getByText(
+      'Keep the current guide format.',
+      { exact: true },
+    ).count()).toBe(0)
+    await morning.getByRole(
+      'tab',
+      {
+        name: 'Decisions 3',
+        exact: true,
+      },
+    ).click()
+    await morning.getByRole(
+      'button',
+      {
+        name: 'Full log',
+        exact: true,
+      },
+    ).click()
+    await morning.getByText(/morning-decision/).waitFor()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await morning.getByRole(
+      'button',
+      {
+        name: 'Catch-up',
+        exact: true,
+      },
+    ).click()
+    await morning.getByRole(
+      'tab',
+      {
+        name: 'Needs you 1',
+        exact: true,
+      },
+    ).click()
+    await morning.getByText(
+      'Which retention period do you want?',
+      { exact: true },
+    ).waitFor()
+    await captureTonight({
+      page,
+      scene: 'morning-needs-you',
+    })
+    await morning.getByRole(
+      'button',
+      {
+        name: 'Close',
+        exact: true,
+      },
+    ).click()
+    await moon.click()
+    await until({
+      what: 'the next saved night to start after the read catch-up',
+      check: async () => {
+        const current = await hypnos({ titan })
+
+        return !!current.night && current.night.id !== started.night.id
+      },
+    })
+    await moon.click()
+    const tonight = page.getByRole(
+      'dialog',
+      {
+        name: 'Tonight',
+        exact: true,
+      },
+    )
+    await tonight.getByRole(
+      'button',
+      {
+        name: 'Good morning',
+        exact: true,
+      },
+    ).click()
+    await morning.waitFor()
+    await morning.getByRole(
+      'button',
+      {
+        name: 'Close',
+        exact: true,
+      },
+    ).click()
+    const milestones = page.getByRole(
+      'button',
+      {
+        name: 'Good morning',
+        exact: true,
+      },
+    )
+    await until({
+      what: 'the first historical Good morning milestone',
+      check: async () => await milestones.count() >= 2,
+    })
+    await milestones.first().click()
+    await morning.waitFor()
+    await morning.getByRole(
+      'tab',
+      {
+        name: 'Done 1',
+        exact: true,
+      },
+    ).click()
+    await morning.getByText(
+      'The field guide is ready to read.',
+      { exact: true },
+    ).waitFor()
+    await morning.getByRole(
+      'button',
+      {
+        name: 'Comment',
+        exact: true,
+      },
+    ).click()
+    await page.getByRole(
+      'textbox',
+      {
+        name: 'Message worker',
+        exact: true,
+      },
+    ).waitFor()
+    await until({
+      what: 'the night item quote in the existing task composer',
+      check: async () => (await page.getByRole(
+        'textbox',
+        {
+          name: 'Message worker',
+          exact: true,
+        },
+      ).innerText()).includes(started.night.id),
+    })
+    expect(page.url()).toContain(`/titan/${destination.id}/`)
+    const workerComposer = page.getByRole(
+      'textbox',
+      {
+        name: 'Message worker',
+        exact: true,
+      },
+    )
+    expect(await workerComposer.innerText()).toContain('Keep this worker draft.')
+    await until({
+      what: 'the moved task quote to use the destination shared draft',
+      check: () => {
+        const saved = readDrafts({ titanId: destination.id })[guide.id]
+
+        return saved?.text.includes(started.night.id)
+      },
+    })
+    await page.goto(`http://127.0.0.1:${app.port()}/titan/${titan.id}/`)
+    const historical = page.getByRole(
+      'button',
+      {
+        name: 'Good morning',
+        exact: true,
+      },
+    )
+    await historical.first().click()
+    const reopened = page.getByRole(
+      'dialog',
+      {
+        name: 'Morning catch-up',
+        exact: true,
+      },
+    )
+    await reopened.getByRole(
+      'tab',
+      {
+        name: 'Decisions 3',
+        exact: true,
+      },
+    ).click()
+    await reopened.locator('article').filter({ hasText: 'Keep the search order.' })
+      .getByRole(
+        'button',
+        {
+          name: 'Comment',
+          exact: true,
+        },
+      )
+      .click()
+    const titanComposer = page.getByRole(
+      'textbox',
+      {
+        name: 'Reply to Titan',
+        exact: true,
+      },
+    )
+    await titanComposer.waitFor({ state: 'visible' })
+    await until({
+      what: 'Titan B quote to append to its shared draft',
+      check: async () => (await titanComposer.innerText()).includes('Keep the search order.'),
+    })
+    expect(page.url()).toContain(`/titan/${destination.id}/`)
+    expect(await titanComposer.innerText()).toContain('Keep this Titan draft B.')
+    expect(readDrafts({ titanId: titan.id })['$titan']?.text).toBe('Keep this Titan draft A.')
+  },
+)
+
+test(
+  'an open Tonight clock crosses midnight without a native heartbeat publication',
+  async () => {
+    const clock = computerClock()
+    const titan = await workspace({ name: 'workshop-midnight' })
+    await hypnos({
+      titan,
+      args: [
+        '--rules',
+        RULES,
+      ],
+    })
+    clock.set({ at: '2030-12-27T23:59:00.000Z' })
+    await hypnos({
+      titan,
+      args: [
+        '--start',
+        '--wake-at',
+        WAKE,
+      ],
+    })
+    onTestFinished(async () => {
+      await hypnos({
+        titan,
+        args: ['--end'],
+      })
+    })
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      engine: 'chromium',
+      reducedMotion: true,
+    })
+    await page.clock.install()
+    await waitForHypnosEntry({ page })
+    await page.getByRole(
+      'button',
+      {
+        name: 'Hypnos',
+        exact: true,
+      },
+    ).click()
+    const tonight = page.getByRole(
+      'dialog',
+      {
+        name: 'Tonight',
+        exact: true,
+      },
+    )
+    await tonight.getByText(
+      'tomorrow · UTC',
+      { exact: true },
+    ).waitFor()
+    const revision = (await hypnos({ titan })).revision
+    clock.set({ at: '2030-12-28T00:00:01.000Z' })
+    await page.clock.fastForward(61_000)
+    await tonight.getByText(
+      'today · UTC',
+      { exact: true },
+    ).waitFor()
+    expect((await hypnos({ titan })).revision).toBe(revision)
+  },
+)
+
+test(
+  'Good morning stays unacknowledged through a delayed end and exposes a failed opened receipt before retry',
+  async () => {
+    const clock = computerClock()
+    const titan = await workspace({ name: 'workshop-morning-delivery' })
+    await hypnos({
+      titan,
+      args: [
+        '--rules',
+        RULES,
+      ],
+    })
+    const started = await hypnos({
+      titan,
+      args: [
+        '--start',
+        '--wake-at',
+        WAKE,
+      ],
+    })
+    onTestFinished(async () => {
+      await hypnos({
+        titan,
+        args: ['--end'],
+      })
+    })
+    const ends: (() => void)[] = []
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      engine: 'chromium',
+      reducedMotion: true,
+      beforeLoad: ({ page }) => page.routeWebSocket(
+        /\/ws(\?|$)/,
+        socket => {
+          const server = socket.connectToServer()
+          socket.onMessage(message => {
+            const sent = JSON.parse(String(message)) as {
+              name?: string
+              args?: string[]
+            }
+
+            if (sent.name === 'hypnos' && sent.args?.includes('--end')) {
+              ends.push(() => server.send(message))
+
+              return
+            }
+
+            server.send(message)
+          })
+        },
+      ),
+    })
+    await waitForHypnosEntry({ page })
+    await page.getByRole(
+      'button',
+      {
+        name: 'Hypnos',
+        exact: true,
+      },
+    ).click()
+    await page.getByRole(
+      'dialog',
+      {
+        name: 'Tonight',
+        exact: true,
+      },
+    ).getByRole(
+      'button',
+      {
+        name: 'Good morning',
+        exact: true,
+      },
+    )
+      .click()
+    const morning = page.getByRole(
+      'dialog',
+      {
+        name: 'Morning catch-up',
+        exact: true,
+      },
+    )
+    await morning.waitFor()
+    await morning.getByText(
+      'Waking…',
+      { exact: true },
+    ).waitFor()
+    const active = await hypnos({
+      titan,
+      args: [
+        '--catch-up',
+        '--night',
+        started.night.id,
+      ],
+    })
+    expect(active.openedAt).toBeNull()
+    expect(active.details.endedAt).toBeUndefined()
+    const receipt = join(
+      othrysHome(),
+      'hypnos',
+      started.night.folder,
+      'catch-up.json',
+    )
+    mkdirSync(receipt)
+    onTestFinished(() => rmSync(
+      receipt,
+      {
+        recursive: true,
+        force: true,
+      },
+    ))
+    clock.set({ at: '2030-12-27T23:00:00.000Z' })
+    const release = await until({
+      what: 'the native end to wait at the actual network boundary',
+      check: () => ends[0],
+    })
+    release()
+    await morning.getByRole('alert').waitFor()
+    expect((await hypnos({
+      titan,
+      args: [
+        '--catch-up',
+        '--night',
+        started.night.id,
+      ],
+    })).openedAt).toBeNull()
+    rmSync(
+      receipt,
+      { recursive: true },
+    )
+    await morning.getByRole(
+      'button',
+      {
+        name: 'Try again',
+        exact: true,
+      },
+    ).click()
+    await until({
+      what: 'the confirmed completed catch-up to be marked opened',
+      check: async () => !!(await hypnos({
+        titan,
+        args: [
+          '--catch-up',
+          '--night',
+          started.night.id,
+        ],
+      })).openedAt,
+    })
+    expect(await morning.getByText(
+      'Waking…',
+      { exact: true },
+    ).count()).toBe(0)
+    expect(await morning.getByRole('alert').count()).toBe(0)
   },
 )
