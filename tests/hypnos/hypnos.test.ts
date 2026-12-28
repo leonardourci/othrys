@@ -1118,6 +1118,10 @@ test(
       titan: true,
       received: true,
     })
+    await until({
+      what: 'the moved Titan to receive its saved historical night notice',
+      check: () => session.received.some(text => text.includes(started.night.id)),
+    })
     const text = session.received.join('\n')
     expect(text).toContain(started.night.id)
     expect(text).toContain('Hypnos is not active for this workspace')
