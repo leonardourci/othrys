@@ -7,6 +7,7 @@ import type { Changelog, ChangelogItem } from '#changelog/notes.ts'
 import { isNew, sameSeen, seenAfter, type SeenChanges } from '#changelog/seen.ts'
 import type { UpgradeStatus } from '#upgrade/model.ts'
 import { upgradeStatus } from '#web-app/about.tsx'
+import { ReleaseFilm } from './release-film.tsx'
 import { Chip } from '#web-shared/ui/chip.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { Dialog } from '#web-shared/ui/dialog.tsx'
@@ -141,6 +142,9 @@ function Group({
         <h3 className="m-0 font-brand text-pane font-bold">{group.label}</h3>
         {installed && <Chip look="selected">You have this</Chip>}
       </div>
+      {group.film && (
+        <ReleaseFilm youtube={group.film.youtube} poster={group.film.poster} version={group.id} />
+      )}
       {group.intro && <RichText text={group.intro} />}
       <Items
         items={group.items}
