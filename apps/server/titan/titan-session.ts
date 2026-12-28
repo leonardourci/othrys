@@ -81,6 +81,7 @@ export function agentNotices<T extends Record<string, Command>>({
         args: actionArgs,
       })) {
         inform({
+          audience: 'agent',
           reason: `Agent requested ${name} directly`,
           clear: 'Inspect or change the configuration in Settings.',
         })

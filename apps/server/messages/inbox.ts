@@ -58,6 +58,7 @@ export function requireSteeringWorker({
 }): void {
   if (actor !== `worker:${card.id}`) {
     inform({
+      audience: 'agent',
       task: card.id,
       reason: 'Steering acknowledged by another actor',
       clear: `Read tasks/${card.id}/task.log to inspect its steering`,
@@ -271,6 +272,7 @@ export function acknowledgeSteering({
 
   if (meta.actor !== `worker:${card.id}` || ack.actor !== meta.actor) {
     inform({
+      audience: 'agent',
       task: card.id,
       reason: 'Steering acknowledged by another actor',
       clear: `Read tasks/${card.id}/task.log to inspect its steering`,
@@ -308,6 +310,7 @@ export function acknowledgeSteering({
 
   if (!message.ack && unreadSteering({ card })[0]?.id !== id) {
     inform({
+      audience: 'agent',
       task: card.id,
       reason: 'Steering handled before an older pending instruction',
       clear: `Read tasks/${card.id}/task.log to inspect the remaining instructions`,
@@ -316,6 +319,7 @@ export function acknowledgeSteering({
 
   if (ack.outcome === 'blocked' && !ack.note?.trim()) {
     inform({
+      audience: 'agent',
       task: card.id,
       reason: 'Steering marked blocked without an explanatory note',
       clear: 'Record the blocker in the assigned worker.log.',

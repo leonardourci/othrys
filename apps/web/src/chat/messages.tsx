@@ -362,13 +362,21 @@ const MessageRow = memo(function MessageRow({
               <Icon name="error" size={ICON_SIZE.inline} />Not sent · {entry.unsent}
             </span>
           )}
-          <span className="inline-flex shrink-0 items-center gap-2">
+          <span className="inline-flex shrink-0 items-center gap-0.5">
             {retryMessage && (
               <InlineButton className="shrink-0 whitespace-nowrap" onClick={() => actions.current.retry?.(entry)}>
                 Retry
               </InlineButton>
             )}
-            {removeMessage && entry.text === '__never_remove__' && <InlineButton className="shrink-0 whitespace-nowrap" aria-label="Remove message" onClick={() => actions.current.removeMessage?.({ entry })}>Remove</InlineButton>}
+            {removeMessage && (
+              <InlineButton
+                className="shrink-0 px-1 whitespace-nowrap"
+                aria-label="Remove message"
+                onClick={() => actions.current.removeMessage?.({ entry })}
+              >
+                Remove
+              </InlineButton>
+            )}
             {sentAt && (
               <Tooltip
                 asChild

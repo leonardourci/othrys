@@ -7,6 +7,7 @@ import { COMPONENT, projectFolderName } from '#store/task-index.ts'
 import type { TitanProject } from '#projects/model.ts'
 import { ownerPolis } from './owner-polis.ts'
 import { OWNER_FILE } from './names.ts'
+import { isNightMemory, nightIdentityFile, nightRulesFile } from '#hypnos/paths.ts'
 
 export const memoryDir = () => join(
   othrysHome(),
@@ -218,7 +219,7 @@ export function memoryFiles(): MemoryFile[] {
         ).split(sep)
           .join('/')
 
-        return folderMemory({ file }) ? [] : describe({
+        return folderMemory({ file }) || isNightMemory({ file }) ? [] : describe({
           file,
           path,
         })
@@ -273,9 +274,11 @@ export const renamedPolisFiles = ({
   const renamed = after[id]?.polis
 
   return polis && renamed && renamed !== polis ? [
-    {
-      from: polisFile({ polis }),
-      to: polisFile({ polis: renamed }),
-    },
-  ] : []
+    polisFile,
+    nightRulesFile,
+    nightIdentityFile,
+  ].map(fileOf => ({
+    from: fileOf({ polis }),
+    to: fileOf({ polis: renamed }),
+  })) : []
 })

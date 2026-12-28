@@ -116,6 +116,7 @@ export function inscribeOperation({
 
   if (action === 'finish' && through !== previous?.through) {
     inform({
+      audience: 'agent',
       reason: 'Inscribe finished without confirming its history snapshot',
       clear: `Read pass ${id} in titan.log: its inscribe.since and inscribe.throughSeq are the saved bounds. Resolve each reference in its file scope before reading recorded transcripts.`,
     })

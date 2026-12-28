@@ -9,7 +9,7 @@ import { othrysHome } from '#store/storage.ts'
 import type { Card } from '#tasks/model.ts'
 import { findCard } from '#tasks/push-rules.ts'
 import { drawingAddress, saveDrawing } from './files.ts'
-import { missingFrom, packPage } from './pack.ts'
+import { packDrawingPage } from './pack.ts'
 import { tooWideOnPhone } from './too-wide.ts'
 
 const TITLE = /<title>([^<]+)<\/title>/i
@@ -55,7 +55,10 @@ export async function showDrawing({
     state: loadTitan({ titanId }).state,
     ref: task,
   })
-  const html = await packPage({ page })
+  const {
+    html,
+    missing,
+  } = await packDrawingPage({ page })
   const name = nameFromFileOrFolder({ page })
   const title = TITLE.exec(html)?.[1]?.trim() || name
   const digest = createHash('sha256').update(html)
@@ -127,10 +130,7 @@ export async function showDrawing({
     }),
     name,
   })
-  const missing = missingFrom({
-    html,
-    page,
-  })
+
   const tooWide = await tooWideOnPhone({ html })
   const server = await readServer({ titanId })
   const address = drawingAddress({

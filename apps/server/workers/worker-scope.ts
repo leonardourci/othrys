@@ -29,6 +29,18 @@ const NESTED_TASK_COMMANDS = new Map<string, Options>([
 
 const COMMAND_OPTIONS = new Map<string, Options>([
   [
+    'notify',
+    {
+      titan: { type: 'string' },
+      id: { type: 'string' },
+      title: { type: 'string' },
+      body: { type: 'string' },
+      task: { type: 'string' },
+      schedule: { type: 'string' },
+      actor: { type: 'string' },
+    },
+  ],
+  [
     'link',
     LINK_OPTIONS,
   ],
@@ -113,11 +125,11 @@ function targetOf({
     return typeof values.task === 'string' ? values.task : undefined
   }
 
-  if (name === 'link') {
+  if (name === 'link' || name === 'reply') {
     return words[0]
   }
 
-  if (name === 'drawing') {
+  if (name === 'drawing' || name === 'notify') {
     if (typeof values.task === 'string') {
       return values.task
     }
@@ -143,6 +155,7 @@ function requireOwnTask({
 }): void {
   if (!ref) {
     inform({
+      audience: 'agent',
       reason: `${what} has no worker task target`,
       clear: 'Use othrys titan to find the task ID.',
     })
@@ -157,6 +170,7 @@ function requireOwnTask({
 
   if (card.id !== task) {
     inform({
+      audience: 'agent',
       task: card.id,
       reason: `Worker ${task} changed another task`,
       clear: `Read tasks/${card.id}/task.log to inspect the change`,
@@ -194,6 +208,7 @@ function checkWorkerScope({
 
   if (declared !== undefined && identity.task !== undefined && declared !== `worker:${identity.task}`) {
     inform({
+      audience: 'agent',
       reason: `Worker ${identity.task} declared actor ${declared}`,
       clear: `Use othrys with --actor worker:${identity.task} to retain the worker identity`,
     })
@@ -214,6 +229,7 @@ function checkWorkerScope({
     path,
   }))) {
     inform({
+      audience: 'agent',
       reason: `${command} is outside the worker’s default commands`,
       clear: 'Use othrys --help for supported actions and the task UI for management.',
     })
@@ -223,6 +239,7 @@ function checkWorkerScope({
 
   if (name === 'titan' && values.action !== undefined) {
     inform({
+      audience: 'agent',
       reason: 'Worker requested a Titan action',
       clear: 'Append a note line to the assigned worker.log for a progress report.',
     })
@@ -230,6 +247,7 @@ function checkWorkerScope({
 
   if (!identity.task) {
     inform({
+      audience: 'agent',
       reason: 'Worker has no recorded task identity',
       clear: 'Use othrys with --actor worker:<task> to record the task identity',
     })
