@@ -14,7 +14,6 @@ on:
       - "apps/server/connection/local-request.ts"
       - "apps/server/connection/startup/http.ts"
       - "apps/server/cli/client.ts"
-      - "apps/server/cli/run.ts"
       - "tests/repository/guarded-runners.test.ts"
       - "tests/setup/fixtures/codex-agent.mjs"
       - "tests/setup/fixtures/agents/codex.json"
