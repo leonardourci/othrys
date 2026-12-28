@@ -321,10 +321,8 @@ test(
       },
     }))
     expect(await worker.evaluate(() => caches.keys())).toEqual([])
-    // eslint-disable-next-line othrys/object-params -- Playwright owns the response predicate signature.
-    const reloaded = page.waitForResponse(response => response.request().isNavigationRequest())
-    await page.reload()
-    expect((await reloaded).fromServiceWorker()).toBe(false)
+    const reloaded = await page.reload()
+    expect(reloaded?.fromServiceWorker()).toBe(false)
   },
 )
 

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { NOTIFICATION_OPEN_MESSAGE, NOTIFICATION_READ_MESSAGE, NOTIFICATION_WORKER_PATH } from '#notifications/browser-contract.ts'
+import { NOTIFICATION_OPEN_MESSAGE, NOTIFICATION_READ_MESSAGE, NOTIFICATION_WORKER_PATH, notificationPagePath } from '#notifications/browser-contract.ts'
 import type { Command } from '#web-connection/connection.ts'
 import { notificationPlatformHelp } from '#web-shared/platform.ts'
 
@@ -447,7 +447,7 @@ export function onNotificationOpen({
       location.href,
     )
     const valid = script.origin === location.origin && script.pathname === NOTIFICATION_WORKER_PATH
-      && target.origin === location.origin && (target.pathname === '/' || /^\/titan\/[a-z0-9._-]+\/$/.test(target.pathname))
+      && target.origin === location.origin && notificationPagePath({ pathname: target.pathname })
     const accepted = valid && canOpen()
     port.postMessage({ accepted })
 

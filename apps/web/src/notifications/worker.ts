@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 import { notificationTiming } from '#notifications/display.ts'
-import { NOTIFICATION_OPEN_MESSAGE, NOTIFICATION_OPEN_TIMEOUT_MS, NOTIFICATION_READ_MESSAGE } from '#notifications/browser-contract.ts'
+import { NOTIFICATION_OPEN_MESSAGE, NOTIFICATION_OPEN_TIMEOUT_MS, NOTIFICATION_READ_MESSAGE, notificationPagePath } from '#notifications/browser-contract.ts'
 import { notificationSeen, rememberNotification } from './markers.ts'
 
 const worker = self as unknown as ServiceWorkerGlobalScope
@@ -49,7 +49,7 @@ function safeUrl({ value }: { value: unknown }): string | undefined {
 
   const url = parseUrlOrUndefined({ value })
 
-  if (url && url.origin === worker.location.origin && (url.pathname === '/' || /^\/titan\/[a-z0-9._-]+\/$/.test(url.pathname))) {
+  if (url && url.origin === worker.location.origin && notificationPagePath({ pathname: url.pathname })) {
     return url.href
   }
 

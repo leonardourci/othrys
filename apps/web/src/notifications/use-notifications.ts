@@ -85,10 +85,7 @@ export function useNotifications({
         restore,
       )
     },
-    [
-      connection.connected,
-      current,
-    ],
+    [connection.connected],
   )
 
   useEffect(
