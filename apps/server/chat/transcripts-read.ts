@@ -1538,7 +1538,7 @@ function readThreadPage(
     Infinity,
   ]
   const seenReplies = new Set<string>()
-  const positions = nativeHome().references({ titan: titanId })
+  const positions = savedEvents ? undefined : nativeHome().references({ titan: titanId })
   const replyBoundary = logged.findIndex(event => event.seq === replySeq)
 
   const beforeReply = ({
@@ -1581,7 +1581,7 @@ function readThreadPage(
       continue
     }
 
-    const receiptRevision = reply?.updatedSeq === undefined ? undefined : positions.newestIdAt({
+    const receiptRevision = reply?.updatedSeq === undefined ? undefined : positions?.newestIdAt({
       position: reply.updatedSeq,
     })
     const receipt = taskReceipt({
