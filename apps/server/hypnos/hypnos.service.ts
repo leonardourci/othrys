@@ -591,7 +591,9 @@ export async function createHypnos({
         const changesNight = start || end || applyRules
         const editsText = wakeAt !== undefined || note !== undefined || rules !== undefined
 
-        if (!changesNight && !editsText && !expired) {
+        const ordinaryRead = !changesNight && !editsText && !expired
+
+        if (ordinaryRead && !runtime.hasFailedHolds()) {
           return service.page({ polis })
         }
 
@@ -736,10 +738,13 @@ export async function createHypnos({
           })
         }
 
-        await reconcile({ freshNightId })
+        const holdsChanged = await reconcile({ freshNightId })
         arm()
         flushNotices()
-        changed()
+
+        if (!ordinaryRead || holdsChanged) {
+          changed()
+        }
 
         return service.page({ polis })
       })
