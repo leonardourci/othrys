@@ -1,3 +1,4 @@
+import { loadTitan } from '#store/store.ts'
 import { randomUUID } from 'node:crypto'
 import { othrysHome } from '#store/paths.ts'
 import type { Meta } from '#cli/command-meta.ts'
@@ -18,6 +19,8 @@ import { readSettingsFile } from '#settings/file.ts'
 import { readSettings } from '#settings/store.ts'
 import { nightPage, type HypnosPage, type HypnosPageState } from './page.ts'
 import { nightCatchUp } from './catch-up.ts'
+import { markOpened, readOpened, OPENED_WARNING } from './opened.ts'
+import { saveNightMilestones } from './milestones.ts'
 
 export const NIGHT_CONTEXT_ENDED = '<othrys-hypnos>Hypnos is not active for this workspace. Ordinary instructions apply.</othrys-hypnos>'
 
@@ -56,7 +59,12 @@ interface HypnosService {
     titanId,
     task,
     nightId,
-  }: NightSelection): Promise<Record<string, unknown>>
+    opened,
+    meta,
+  }: NightSelection & {
+    opened?: boolean
+    meta: Meta
+  }): Promise<Record<string, unknown>>
   checkDue(): Promise<void>
   close(): Promise<void>
 }
@@ -148,6 +156,8 @@ export async function createHypnos({
   let closed = false
   let changes = Promise.resolve()
   const deliveries = new Map<string, Promise<void>>()
+  const milestoneDeliveries = new Map<string, Promise<void>>()
+  const publishedMilestones = new Set<string>()
 
   const recovery = createNightRecovery({
     nights,
@@ -174,7 +184,57 @@ export async function createHypnos({
   const transition = ({ saved }: { saved: SavedNight }) =>
     saved.events.findLast(event => event.type === 'started' || event.type === 'ended' || event.type === 'instructions' || event.type === 'wake-changed')!
 
+  const flushMilestones = () => {
+    if (closed) {
+      return
+    }
+
+    for (const saved of nights) {
+      const recipients = new Set(saved.events.flatMap(event => event.recipients))
+      recipients.add(saved.night.titanId)
+
+      for (const titanId of recipients) {
+        const phase = saved.night.endedAt ? 'end' : 'start'
+        const key = `${saved.night.id}:${phase}:${titanId}`
+
+        if (publishedMilestones.has(key) || milestoneDeliveries.has(key)) {
+          continue
+        }
+
+        let finished!: () => void
+        const pending = new Promise<void>(resolve => finished = resolve)
+        milestoneDeliveries.set(
+          key,
+          pending,
+        )
+        background({
+          name: 'hypnos.milestones',
+          context: { titanId },
+          run: async () => {
+            try {
+              if (!closed) {
+                const savedMarkers = await saveNightMilestones({
+                  saved,
+                  titanId,
+                })
+
+                if (savedMarkers) {
+                  publishedMilestones.add(key)
+                }
+              }
+            } finally {
+              milestoneDeliveries.delete(key)
+              finished()
+            }
+          },
+        })
+      }
+    }
+  }
+
   const flushNotices = () => {
+    flushMilestones()
+
     if (closed) {
       return
     }
@@ -345,8 +405,8 @@ export async function createHypnos({
 
   const readRules = new Map<string, string>()
   let cachedPages: Record<string, HypnosPageState> = {}
+  let cachedWork = ''
   let cachedRevision = -1
-  let cachedSettings = -1
   const service: HypnosService = {
     invalidate: changed,
     subscribe: ({ changed }) => {
@@ -366,10 +426,12 @@ export async function createHypnos({
 
       const night = latest({ workspaceId: workspace.id })?.night
 
+      const opened = night ? readOpened({ night }) : null
       const page = nightPage({
         polis,
         workspace,
         night,
+        unopenedNight: night?.endedAt && !opened?.openedAt ? night.id : null,
         epoch,
         revision,
         facts: runtime.view({
@@ -402,9 +464,25 @@ export async function createHypnos({
       return page
     },
     pages: () => {
-      const settingsRevision = readSettings().revision
+      const sources = Object.keys(readSettingsFile().document.titans).map(titanId => {
+        try {
+          return [
+            titanId,
+            loadTitan({ titanId }).state.seq,
+          ]
+        } catch {
+          return [
+            titanId,
+            null,
+          ]
+        }
+      })
+      const workRevision = JSON.stringify([
+        readSettings().revision,
+        sources,
+      ])
 
-      if (cachedRevision === revision && cachedSettings === settingsRevision) {
+      if (cachedRevision === revision && cachedWork === workRevision) {
         return cachedPages
       }
 
@@ -420,7 +498,10 @@ export async function createHypnos({
 
         if (!page) {
           try {
-            page = service.page({ polis })
+            page = {
+              ...service.page({ polis }),
+              workRevision,
+            }
           } catch (error) {
             page = {
               available: false,
@@ -440,7 +521,7 @@ export async function createHypnos({
 
       cachedPages = pages
       cachedRevision = revision
-      cachedSettings = settingsRevision
+      cachedWork = workRevision
 
       return cachedPages
     },
@@ -455,19 +536,27 @@ export async function createHypnos({
           subject,
         } = selectNight(selection)
 
-        return saveRecord({
+        const receipt = saveRecord({
           night: saved.night,
           taskId: subject.taskId,
           titanId: subject.titanId,
           meta,
           content,
         })
+
+        if (!receipt.duplicate) {
+          changed()
+        }
+
+        return receipt
       },
     }),
     catchUp: async ({
       titanId,
       task,
       nightId,
+      opened = false,
+      meta,
     }) => {
       const snapshot = await serialize({
         run: () => {
@@ -477,14 +566,59 @@ export async function createHypnos({
             nightId,
           })
 
+          if (opened && !saved.night.endedAt) {
+            throw new UsageError({
+              message: 'This night is still active',
+              fix: 'end the night before marking its catch-up opened',
+            })
+          }
+
           return structuredClone(saved)
         },
       })
 
-      return nightCatchUp({
+      const projected = await nightCatchUp({
         saved: snapshot,
         now: new Date().toISOString(),
       })
+      const caught = {
+        ...projected,
+        coverage: runtime.view({
+          night: snapshot.night,
+          workspaceId: snapshot.night.workspaceId,
+        }),
+      }
+
+      if (!opened) {
+        return caught
+      }
+
+      const receipt = await serialize({
+        run: () => {
+          const receipt = markOpened({
+            night: snapshot.night,
+            titanId,
+            meta,
+          })
+
+          if (receipt.changed) {
+            changed()
+          }
+
+          return receipt
+        },
+      })
+
+      return {
+        ...caught,
+        openedAt: receipt.openedAt,
+        warnings: [
+          ...new Set([
+            ...caught.warnings.filter(warning => warning !== OPENED_WARNING),
+            ...receipt.warnings,
+          ]),
+        ],
+      }
     },
     context: ({
       polis,
@@ -520,11 +654,14 @@ export async function createHypnos({
       }
 
       const next = changes.then(async () => {
-        expire()
-        await reconcile({ retryProtection: true })
+        const expired = expire()
+        const runtimeChanged = await reconcile({ retryProtection: true })
         arm()
         flushNotices()
-        changed()
+
+        if (expired || runtimeChanged) {
+          changed()
+        }
       })
       changes = next.catch(() => undefined)
 
@@ -784,7 +921,10 @@ export async function createHypnos({
       clearTimeout(timer)
       await changes
       await runtime.close()
-      await Promise.all(deliveries.values())
+      await Promise.all([
+        ...deliveries.values(),
+        ...milestoneDeliveries.values(),
+      ])
       running.delete(home)
     },
   }
@@ -795,6 +935,7 @@ export async function createHypnos({
   expire()
   await reconcile()
   arm()
+  flushMilestones()
 
   return service
 }

@@ -86,6 +86,7 @@ export function createNightRuntime({
       retryProtection?: boolean
     }) => {
       let holdChanged = false
+      let observationChanged = false
 
       for (const workspaceId of recoveredWorkspaces) {
         if (!nights.some(night => night.workspaceId === workspaceId)) {
@@ -122,11 +123,17 @@ export function createNightRuntime({
         holdChanged = changed || holdChanged
 
         if (!night.endedAt || observing.has(night.id)) {
+          const fresh = night.id === freshNightId
+          const before = fresh ? null : observations.view({ night })
           observations.observe({
             night,
-            fresh: night.id === freshNightId,
+            fresh,
             force: !!night.endedAt,
           })
+          const after = observations.view({ night })
+          const visibleChange = before !== null && (before.gaps.length !== after.gaps.length
+            || before.observationCoverage !== after.observationCoverage)
+          observationChanged = observationChanged || visibleChange
         }
 
         if (night.endedAt) {
@@ -150,7 +157,7 @@ export function createNightRuntime({
         await protection.retry()
       }
 
-      return holdChanged
+      return holdChanged || observationChanged
     },
     view: ({
       night,

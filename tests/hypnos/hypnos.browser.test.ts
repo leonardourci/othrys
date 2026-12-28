@@ -372,18 +372,15 @@ test(
       args: ['--end'],
     })
     const previous = await hypnos({ titan })
-
-    if (previous.unopenedNight) {
-      await hypnos({
-        titan,
-        args: [
-          '--catch-up',
-          '--night',
-          previous.unopenedNight,
-          '--opened',
-        ],
-      })
-    }
+    await hypnos({
+      titan,
+      args: [
+        '--catch-up',
+        '--night',
+        previous.unopenedNight,
+        '--opened',
+      ],
+    })
 
     onTestFinished(async () => {
       await hypnos({
@@ -807,11 +804,28 @@ test(
       { exact: true },
     ).waitFor()
     expect((await hypnos({ titan })).night.wakeAt).toBe(WAKE)
+    const note = window.getByRole(
+      'textbox',
+      {
+        name: 'Tonight only',
+        exact: true,
+      },
+    )
+    await note.fill('A note while the wake edit waits.')
+    await note.press('Tab')
+    expect(await window.getByText(
+      'today · UTC',
+      { exact: true },
+    ).count()).toBe(1)
     holdWake = false
     releaseClock()
     await until({
       what: 'the same-day wake to be saved',
       check: async () => (await hypnos({ titan })).night.wakeAt === '2030-12-27T23:30:00.000Z',
+    })
+    await until({
+      what: 'the note queued behind the wake edit to be saved',
+      check: async () => (await hypnos({ titan })).night.note === 'A note while the wake edit waits.',
     })
     wakeIds.length = 0
     const originalNight = (await hypnos({ titan })).night.id
@@ -1824,7 +1838,7 @@ test(
 )
 
 test(
-  'an open Tonight advances its own clock across midnight',
+  'an open Tonight advances across midnight and accepts a fresh clock after a backward correction',
   async () => {
     const clock = computerClock()
     const titan = await workspace({ name: 'workshop-midnight' })
@@ -1878,8 +1892,64 @@ test(
     ).waitFor()
     clock.set({ at: '2030-12-28T00:00:01.000Z' })
     await page.clock.fastForward(61_000)
-    await tonight.getByText(
+    const today = tonight.getByText(
       'today · UTC',
+      { exact: true },
+    )
+    await today.waitFor()
+    await tonight.getByRole(
+      'button',
+      {
+        name: 'Close',
+        exact: true,
+      },
+    ).click()
+    await tonight.waitFor({ state: 'detached' })
+    await page.getByRole(
+      'button',
+      {
+        name: 'Hypnos',
+        exact: true,
+      },
+    ).click()
+    await today.waitFor()
+    const otherDevice = await titan.page()
+    await otherDevice.send({
+      name: 'draft',
+      args: [
+        '$titan',
+        JSON.stringify({
+          text: 'A draft from another device.',
+          comments: [],
+          edited: 100,
+          id: crypto.randomUUID(),
+        }),
+      ],
+    })
+    const composer = page.locator(`[data-titan-workspace="${titan.id}"] .titan-chat .composer-text`)
+    await until({
+      what: 'the unrelated home update to reach the page',
+      check: async () => (await composer.innerText()).includes('A draft from another device.'),
+    })
+    expect(await today.count()).toBe(1)
+    clock.set({ at: '2030-12-27T23:58:00.000Z' })
+    await tonight.getByRole(
+      'button',
+      {
+        name: 'Close',
+        exact: true,
+      },
+    ).click()
+    await tonight.waitFor({ state: 'detached' })
+    await page.getByRole(
+      'button',
+      {
+        name: 'Hypnos',
+        exact: true,
+      },
+    ).click()
+    await tonight.getByText(
+      'tomorrow · UTC',
       { exact: true },
     ).waitFor()
   },
@@ -1912,6 +1982,7 @@ test(
       })
     })
     const ends: (() => void)[] = []
+    let changeStartZone = false
     const page = await openTitan({
       port: app.port(),
       titanId: titan.id,
@@ -1931,6 +2002,17 @@ test(
 
             if (sent.name === 'hypnos' && sent.args?.includes('--end')) {
               ends.push(() => server.send(message))
+
+              return
+            }
+
+            if (changeStartZone && sent.name === 'hypnos' && sent.args?.includes('--start')) {
+              const args = [...sent.args]
+              args[args.indexOf('--wake-zone') + 1] = 'Pacific/Auckland'
+              server.send(JSON.stringify({
+                ...sent,
+                args,
+              }))
 
               return
             }
@@ -2049,5 +2131,51 @@ test(
       page,
       scene: 'morning-empty',
     })
+    await page.setViewportSize({
+      width: 1440,
+      height: 900,
+    })
+    await morning.getByRole(
+      'button',
+      {
+        name: 'Close',
+        exact: true,
+      },
+    ).click()
+    changeStartZone = true
+    await page.getByRole(
+      'button',
+      {
+        name: 'Hypnos',
+        exact: true,
+      },
+    ).click()
+    const tonight = page.getByRole(
+      'dialog',
+      {
+        name: 'Tonight',
+        exact: true,
+      },
+    )
+    await tonight.getByText(/The computer timezone is now UTC/).waitFor()
+    await tonight.getByRole(
+      'button',
+      {
+        name: 'Close',
+        exact: true,
+      },
+    ).click()
+    await page.getByRole(
+      'button',
+      {
+        name: 'Good morning',
+        exact: true,
+      },
+    ).click()
+    await morning.getByText(
+      'Nothing needs you',
+      { exact: true },
+    ).waitFor()
+    await morning.getByText(/The computer timezone is now UTC/).waitFor({ state: 'detached' })
   },
 )

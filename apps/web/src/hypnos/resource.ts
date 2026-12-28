@@ -5,13 +5,19 @@ import type { Command } from '#web-connection/connection.ts'
 import { receiveMemoryText } from '#web-memory/use-memory-text.ts'
 import { receiveValue, useReceivedValue } from '#web-shared/cached-list.ts'
 import { createSettingsResource } from '#web-shared/settings-resource.ts'
+import { receiveMorningChanges } from './morning-data.ts'
 import { nextWakeDay } from './time.ts'
 import { installationScope } from '#web-shared/installation.ts'
 
-type ShownPage = (HypnosPage & { preview?: 'active' | 'inactive' }) | Exclude<HypnosPageState, HypnosPage>
+type ShownPage = (HypnosPage & {
+  preview?: 'active' | 'inactive'
+  wakePreview?: boolean
+}) | Exclude<HypnosPageState, HypnosPage>
 
 interface NightPatch {
-  action: 'start' | 'end' | 'note' | 'wake' | 'rules'
+  action: 'start' | 'end' | 'note' | 'wake' | 'rules' | 'opened'
+  nightId?: string
+  clockNow?: string
   note?: string
   wakeTime?: string
   rules?: string
@@ -32,6 +38,13 @@ function createResource({ scope }: { scope: string }) {
     }) => {
       if (!state?.available) {
         return state
+      }
+
+      if (patch.action === 'opened') {
+        return {
+          ...state,
+          unopenedNight: state.unopenedNight === patch.nightId ? null : state.unopenedNight,
+        }
       }
 
       if (patch.action === 'start' || patch.action === 'end') {
@@ -57,13 +70,14 @@ function createResource({ scope }: { scope: string }) {
 
       const wakeDay = patch.wakeTime === undefined ? state.wakeDay : nextWakeDay({
         time: patch.wakeTime,
-        current: state.clockNow,
+        current: patch.clockNow ?? state.clockNow,
       })
 
       return {
         ...state,
         night,
         wakeTime: patch.wakeTime ?? state.wakeTime,
+        wakePreview: patch.action === 'wake' || state.wakePreview,
         wakeDay,
       }
     },
@@ -73,6 +87,10 @@ function createResource({ scope }: { scope: string }) {
     }) => {
       if (!state.available) {
         return false
+      }
+
+      if (patch.action === 'opened') {
+        return state.unopenedNight !== patch.nightId
       }
 
       if (patch.action === 'end') {
@@ -103,7 +121,11 @@ function createResource({ scope }: { scope: string }) {
         return true
       }
 
-      return current.epoch !== next.epoch || next.revision >= current.revision
+      if (current.epoch !== next.epoch || next.revision > current.revision) {
+        return true
+      }
+
+      return next.revision === current.revision && next.clockReading >= current.clockReading
     },
   })
 }
@@ -123,6 +145,7 @@ function resourceFor({ key }: { key: string }) {
 }
 
 export function receiveHypnos({ home }: { home: Pick<HomePage, 'hypnos'> }) {
+  receiveMorningChanges({ home })
   const nextRoutes = new Set<string>()
 
   for (const [
@@ -246,3 +269,34 @@ export function refreshNight({
 }
 
 export type { HypnosPage }
+
+export function acknowledgeMorning({
+  resource,
+  command,
+  nightId,
+  id,
+}: {
+  resource: Resource
+  command: Command
+  nightId: string
+  id: string
+}) {
+  return resource.write({
+    command,
+    name: 'hypnos',
+    args: [
+      '--catch-up',
+      '--night',
+      nightId,
+      '--opened',
+      '--event-id',
+      id,
+    ],
+    patch: {
+      action: 'opened',
+      nightId,
+    },
+    targets: [`opened:${nightId}`],
+    serial: 'hypnos',
+  })
+}

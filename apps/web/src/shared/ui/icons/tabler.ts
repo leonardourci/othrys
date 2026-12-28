@@ -135,6 +135,7 @@ export const TABLER_ICONS: Record<string, typeof IconRobot> = {
   'theme-light': IconSun,
   'theme-dark': IconMoon,
   hypnos: IconMoon,
+  'hypnos-morning': IconSun,
   'text-size': IconTypography,
   columns: IconLayoutColumns,
   'chat-width': IconLayoutSidebar,

@@ -1,3 +1,4 @@
+import { useNightClock } from './clock.ts'
 import { useEffect, useRef, useState } from 'react'
 import type { Command } from '#web-connection/connection.ts'
 import { ComposerField } from '#web-chat/composer-field.tsx'
@@ -9,7 +10,7 @@ import { Disclosure } from '#web-shared/ui/disclosure.tsx'
 import { ErrorBanner } from '#web-shared/ui/status-message.tsx'
 import { Icon, ICON_SIZE } from '#web-shared/icons.tsx'
 import { RichText } from '#web-shared/ui/rich-text.tsx'
-import { closeHypnos, showTonight, useHypnosOpen } from './open.ts'
+import { closeHypnos, showTonight, showMorning, useHypnosOpen } from './open.ts'
 import { changeNight, refreshNight, type HypnosPage, type useHypnos } from './resource.ts'
 import { Protection, WakeFields } from './tonight-fields.tsx'
 
@@ -101,6 +102,7 @@ export function Tonight({
     }).catch(() => undefined)
   }
 
+  const clockPage = useNightClock({ page })
   const active = !!page.night
   const ruleText = rules.text ?? page.rules
   const saved = ruleText === rules.saved
@@ -126,11 +128,20 @@ export function Tonight({
       args: ['--end'],
       patch: { action: 'end' },
     }) : start()
-    closeHypnos({ request })
+
+    if (active && page.night) {
+      showMorning({
+        request,
+        nightId: page.night.id,
+      })
+    } else {
+      closeHypnos({ request })
+    }
+
     void running.catch(() => showTonight({ request }))
   }
 
-  const title = active ? 'Hypnos active' : 'Tonight'
+  const title = active ? 'Hypnos active' : page.polis
   const error = rules.error || snapshot.error
 
   return (
@@ -138,10 +149,10 @@ export function Tonight({
       <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-5 py-4 max-phone:px-4">
         <div className="flex items-center gap-3">
           <span className="rounded-lg bg-gold-wash p-3 text-gold"><Icon name="hypnos" size={ICON_SIZE.brand} /></span>
-          <div className="min-w-0 flex-1"><p className="text-pane font-medium">{title}</p><p className="text-ui text-muted">{page.polis}</p></div>
+          <div className="min-w-0 flex-1"><p className="text-pane font-medium">{title}</p>{active && <p className="text-ui text-muted">{page.polis}</p>}</div>
         </div>
         <WakeFields
-          page={page}
+          page={clockPage}
           actions={actions}
           disabled={!connected || unknown}
           time={wake}
@@ -164,7 +175,12 @@ export function Tonight({
               </Button>
             )}
             </div>
-            <ComposerField label="Night rules" value={ruleText} change={rules.edit} />
+            <ComposerField
+              label="Night rules"
+              value={ruleText}
+              placeholder="What agents may decide alone, and what waits for you"
+              change={rules.edit}
+            />
             {rules.changedUnderEdits && <div className="flex flex-wrap items-center gap-2 text-ui"><span>The rules changed elsewhere.</span><Button disabled={rules.saving} onClick={rules.takeFile}>Use file</Button><Button disabled={rules.saving} onClick={() => void rules.keepMine()}>Keep mine</Button></div>}
           </section>
           <section className="flex flex-col gap-2" aria-label="Tonight only">

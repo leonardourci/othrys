@@ -1,3 +1,6 @@
+import { readSettingsFile } from '#settings/file.ts'
+import { TITAN_MARK } from '#titan/titan-names.ts'
+import { nightSubjectKey } from './subject-key.ts'
 import { ranBetween, stretchesBetween } from '#tasks/times.ts'
 import { loadTitan } from '#store/store.ts'
 import { scanEvents } from '#store/event-log.ts'
@@ -11,6 +14,7 @@ import type { TitanEvent } from '#store/model.ts'
 import type { NightRecord } from './records.ts'
 import { readRecords, recordGaps } from './records.ts'
 import { nightRecipients } from './steering.ts'
+import { readOpened } from './opened.ts'
 import type { SavedNight } from './model.ts'
 
 interface WorkedTask {
@@ -22,14 +26,6 @@ interface WorkedTask {
   }[]
   activity?: Awaited<ReturnType<typeof ranBetween>>['tasks'][number]['spans']
 }
-
-const pointer = ({
-  taskId,
-  titanId,
-}: {
-  taskId: string
-  titanId: string
-}) => taskId === TITAN_CARD ? `${titanId}:${taskId}` : taskId
 
 export async function nightCatchUp({
   saved,
@@ -105,7 +101,7 @@ export async function nightCatchUp({
         continue
       }
 
-      const key = pointer({
+      const key = nightSubjectKey({
         taskId: stretch.task,
         titanId: stretch.titan,
       })
@@ -143,7 +139,7 @@ export async function nightCatchUp({
   const subjects = new Map(worked)
 
   for (const record of history.records) {
-    const key = pointer(record)
+    const key = nightSubjectKey(record)
     subjects.set(
       key,
       subjects.get(key) ?? {
@@ -171,7 +167,7 @@ export async function nightCatchUp({
 
     const taskId = event.type === 'titan.message' ? event.data.task ?? event.cardId : event.cardId
     const titanId = event.titanId ?? night.titanId
-    const key = pointer({
+    const key = nightSubjectKey({
       taskId,
       titanId,
     })
@@ -185,6 +181,7 @@ export async function nightCatchUp({
     )
   }
 
+  const registry = readSettingsFile().document.titans
   const rows = [...subjects.values()].map(subject => {
     const {
       taskId,
@@ -203,7 +200,8 @@ export async function nightCatchUp({
     }
 
     const card = current?.state.cards[taskId]
-    const reports = history.records.filter(record => pointer(record) === pointer(subject))
+    const subjectKey = nightSubjectKey(subject)
+    const reports = history.records.filter(record => nightSubjectKey(record) === subjectKey)
     const result = reports.findLast(record => record.kind === 'result')
     const events = facts.filter(event => {
       const target = event.type === 'titan.message' ? event.data.task ?? event.cardId : event.cardId
@@ -211,7 +209,10 @@ export async function nightCatchUp({
       return target === taskId && (taskId !== TITAN_CARD || event.titanId === titanId)
     })
     const outcome = events.findLast(event => event.type === 'card.outcome')
-    const title = card?.title ?? taskId
+    const identity = registry[owner ?? titanId]
+    const titanName = identity?.name ?? current?.state.config?.name ?? titanId
+    const titanIcon = identity?.icon ?? current?.state.config?.icon ?? TITAN_MARK
+    const title = taskId === TITAN_CARD ? titanName : card?.title ?? taskId
     const status = card && current ? cardStatus({
       card,
       cards: current.state.cards,
@@ -228,6 +229,9 @@ export async function nightCatchUp({
     return {
       ...subject,
       title,
+      titanName,
+      titanIcon,
+      ownerTitanId: card && current ? owner ?? null : null,
       link: taskId === TITAN_CARD ? reference({
         kind: 'titan',
         value: titanId,
@@ -246,25 +250,48 @@ export async function nightCatchUp({
       links: events.filter(event => event.type === 'card.linked').map(event => event.data.after)
         .filter(link => link !== null),
       done,
-      worked: worked.has(pointer(subject)),
+      worked: worked.has(subjectKey),
     }
   })
 
-  const decisions = history.records.filter(record => record.kind === 'decision').map(record => ({
-    ...record,
-    gaps: recordGaps({ record }),
-    link: rows.find(row => pointer(row) === pointer(record))!.link,
-    instructions: instructionAt({
-      saved,
-      record,
-    }),
-  }))
+  const decisions = history.records.filter(record => record.kind === 'decision').map(record => {
+    const row = rows.find(row => nightSubjectKey(row) === nightSubjectKey(record))!
+
+    return {
+      ...record,
+      gaps: recordGaps({ record }),
+      subject: {
+        taskId: row.taskId,
+        titanId: row.titanId,
+        title: row.title,
+        titanName: row.titanName,
+        titanIcon: row.titanIcon,
+        ownerTitanId: row.ownerTitanId,
+      },
+      link: row.link,
+      instructions: instructionAt({
+        saved,
+        record,
+      }),
+    }
+  })
+
+  const opened = readOpened({ night })
 
   return {
     night: night.id,
+    details: night,
+    openedAt: opened.openedAt,
+    history: saved.events,
+    records: history.records,
     range,
     recordState: history.recordState,
-    warnings: [...new Set(warnings)],
+    warnings: [
+      ...new Set([
+        ...warnings,
+        ...opened.warnings,
+      ]),
+    ],
     decisions,
     done: rows.filter(row => row.done),
     open: rows.filter(row => row.result !== null && !row.done),

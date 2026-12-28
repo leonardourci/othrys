@@ -269,6 +269,7 @@ export function TitanView({
     clearSelection,
     open,
     revealTask,
+    openChat: openTaskChat,
     close,
     used,
     typed,
@@ -643,13 +644,22 @@ export function TitanView({
         selectProject({ path: target.path })
       }
 
+      if (target.chat && !target.id) {
+        clearSelection()
+        showChat()
+      }
+
       if (target.id) {
-        if (target.discuss) {
+        if (target.chat) {
+          return openTaskChat({ id: target.id })
+        } else if (target.discuss) {
           discussTaskById({ id: target.id })
         } else {
           revealTask({ id: target.id })
         }
       }
+
+      return true
     },
   }))
 
@@ -1504,10 +1514,12 @@ export function TitanView({
         )}
       </div>
       <HypnosWindow
+        titanName={state.config?.name ?? navigation.titanId}
         titanId={navigation.titanId}
         command={command}
         connected={connected}
         notify={notify}
+        navigate={navigatePage}
       />
     </TitanComposerSources>
 
