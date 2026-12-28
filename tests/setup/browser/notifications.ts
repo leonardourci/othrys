@@ -48,6 +48,7 @@ export async function browserNotifications({
           route.send(JSON.stringify({
             type: 'error',
             id: request.id,
+            scope: request.scope,
             code: 'DISCONNECTED',
             error: 'The device removal could not be confirmed.',
           }))

@@ -392,7 +392,7 @@ test(
     const composer = page.getByRole(
       'textbox',
       {
-        name: 'Message Titan',
+        name: 'Reply to Titan',
         exact: true,
       },
     )
