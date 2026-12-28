@@ -157,9 +157,9 @@ public final class NotificationDisplay {
         manager.notify(device.id + ":" + content.id, 0, notice.build());
     }
 
-    private static Notification.Builder builder(Context context) {
+    static Notification.Builder builder(Context context) {
         if (Build.VERSION.SDK_INT >= 26) return new Notification.Builder(context, CHANNEL);
-        return new Notification.Builder(context);
+        return new Notification.Builder(context).setDefaults(Notification.DEFAULT_SOUND);
     }
 
     public static void read(Context context, String device, List<String> ids, long now) {

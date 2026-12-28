@@ -39,6 +39,7 @@ public final class NotificationBridge {
     private boolean changePosted;
     private JavaScriptReplyProxy page;
     private Runnable permissionResult;
+    private String permissionDevice;
     private long pageGeneration;
 
     public NotificationBridge(MainActivity activity, WebView view) {
@@ -46,6 +47,12 @@ public final class NotificationBridge {
         this.view = view;
         store = new NotificationStore(activity);
         permission = activity.registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
+            String requested = permissionDevice;
+            permissionDevice = null;
+            if (requested != null && (!granted || !NotificationDisplay.allowed(activity))) {
+                NotificationStore.Device current = store.get(requested);
+                if (current != null && current.enabled) deny(current);
+            }
             Runnable reply = permissionResult;
             permissionResult = null;
             if (reply != null) reply.run();
@@ -153,10 +160,12 @@ public final class NotificationBridge {
                 permissionResult = () -> {
                     if (generation == pageGeneration) respond(reply, id, store.get(deviceId), null);
                 };
+                permissionDevice = deviceId;
                 store.preferences().edit().putBoolean("permission-asked", true).apply();
                 permission.launch(Manifest.permission.POST_NOTIFICATIONS);
                 return;
             }
+            if (!NotificationDisplay.allowed(activity)) device = deny(device);
         } else if ("disable".equals(action)) {
             String previous = NotificationStore.instance(device);
             device = store.change(device.id, current -> { current.enabled = false; current.subscription = null; current.failure = ""; });
@@ -182,6 +191,13 @@ public final class NotificationBridge {
             store.opened(token);
         }
         respond(reply, id, device, null);
+    }
+
+    private NotificationStore.Device deny(NotificationStore.Device device) {
+        String previous = NotificationStore.instance(device);
+        NotificationStore.Device saved = store.deny(device.id);
+        UnifiedPush.unregister(activity, previous);
+        return saved;
     }
 
     private void fail(JavaScriptReplyProxy reply, String id, String error) {

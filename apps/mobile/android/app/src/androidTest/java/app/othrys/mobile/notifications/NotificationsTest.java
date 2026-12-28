@@ -176,6 +176,30 @@ public class NotificationsTest {
         assertEquals(1, shown[0]);
     }
 
+    @Test public void deniedPermissionSavesOffAndALaterOsGrantDoesNotEnableIt() throws Exception {
+        var device = store.device(ORIGIN, "made-up-installation");
+        store.change(device.id, current -> {
+            current.enabled = true;
+            current.subscription = new JSONObject().put("endpoint", "https://fcm.googleapis.com/fake");
+        });
+        assertFalse(store.deny(device.id).enabled);
+        NotificationStore reopened = new NotificationStore(context);
+        assertFalse(reopened.get(device.id).enabled);
+        assertNull(reopened.get(device.id).subscription);
+        reopened.endpoint(NotificationStore.instance(device), new JSONObject().put("endpoint", "https://fcm.googleapis.com/later"));
+        assertFalse(new NotificationStore(context).get(device.id).enabled);
+        assertNull(new NotificationStore(context).get(device.id).subscription);
+    }
+
+    @Test public void olderAndroidRequestsTheDefaultSoundWhileNewerUsesTheChannel() {
+        Notification notice = NotificationDisplay.builder(context).setSmallIcon(android.R.drawable.ic_dialog_info).build();
+        if (Build.VERSION.SDK_INT < 26) assertEquals(Notification.DEFAULT_SOUND, notice.defaults & Notification.DEFAULT_SOUND);
+        else {
+            assertEquals(0, notice.defaults);
+            assertEquals("othrys-notifications", notice.getChannelId());
+        }
+    }
+
     @Test public void trialHasAnIndependentPackageAndCannotUseTheNormalApplicationId() {
         String expected = BuildConfig.NOTIFICATION_TRIAL ? "app.othrys.mobile.notificationstrial" : "app.othrys.mobile";
         assertEquals(expected, context.getPackageName());

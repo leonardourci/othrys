@@ -111,6 +111,10 @@ public final class NotificationStore {
         }
     }
 
+    public Device deny(String id) {
+        return change(id, current -> { current.enabled = false; current.subscription = null; current.failure = ""; });
+    }
+
     public void endpoint(String instance, JSONObject subscription) {
         synchronized (LOCK) {
             Device device = forInstance(instance);
