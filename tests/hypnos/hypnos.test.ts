@@ -1,4 +1,4 @@
-// Runs for: apps/server/hypnos, apps/server/memory, apps/server/poleis, apps/server/workers, apps/server/titan, apps/server/app, apps/server/cli
+// Runs for: apps/server/hypnos, apps/server/tasks, apps/server/memory, apps/server/poleis, apps/server/workers, apps/server/titan, apps/server/app, apps/server/cli
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
@@ -437,6 +437,37 @@ test(
         WAKE,
       ],
     })
+    onTestFinished(async () => {
+      await hypnos({
+        titan,
+        args: ['--end'],
+      })
+    })
+    const report = await hypnos({
+      titan,
+      args: [
+        '--night',
+        started.night.id,
+        '--decision',
+        'Keep the synthetic draft',
+        '--why',
+        'Review remains open',
+        '--effect',
+        'No merge',
+        '--event-id',
+        'rollback-decision',
+      ],
+    })
+    const recordsPath = join(
+      othrysHome(),
+      'hypnos',
+      started.night.folder,
+      'records.log',
+    )
+    const recordsBefore = readFileSync(
+      recordsPath,
+      'utf8',
+    )
     const notification = {
       titanId: titan.id,
       id: randomUUID(),
@@ -470,6 +501,10 @@ test(
           log,
           'utf8',
         )).toBe(before)
+        expect(readFileSync(
+          recordsPath,
+          'utf8',
+        )).toBe(recordsBefore)
         clock.set({ at: '2030-12-28T08:00:00.000Z' })
       },
     })
@@ -479,6 +514,19 @@ test(
     expect(readNotifications()?.holds[started.night.workspaceId]).toBeUndefined()
     expect(readNotifications()?.notices[notification.id]?.id).toBe(notification.id)
     expect((await titan.task({ key: 'baseline-night' })).title).toBe('Created by the baseline server')
+    const caught = await hypnos({
+      titan,
+      args: [
+        '--catch-up',
+        '--night',
+        started.night.id,
+      ],
+    })
+    expect(caught.decisions.map((item: { id: string }) => item.id)).toContain(report.record.id)
+    expect(readFileSync(
+      recordsPath,
+      'utf8',
+    )).toBe(recordsBefore)
   },
 )
 
@@ -603,6 +651,9 @@ test(
     })
     const { worker } = await titan.startTask({ key: 'night-context-worker' })
     expect(worker.received.join('\n')).toContain(RULES)
+    const active = await hypnos({ titan })
+    expect(worker.received.join('\n')).toContain(`--night ${active.night.id}`)
+    expect(worker.received.join('\n')).toContain('--decision')
     writeFileSync(
       saved.rulesFile,
       'Use the updated night rule for the current work.',
@@ -2583,6 +2634,12 @@ test(
         WAKE,
       ],
     })
+    onTestFinished(async () => {
+      await hypnos({
+        titan: titan,
+        args: ['--end'],
+      })
+    })
     await until({
       what: 'the fake inhibitor to record its owned process',
       check: () => inhibitor.records().some(record => record.pid === started.keepAwake.pid && record.event === 'started'),
@@ -2656,6 +2713,12 @@ test(
         '--wake-at',
         WAKE,
       ],
+    })
+    onTestFinished(async () => {
+      await hypnos({
+        titan: titan,
+        args: ['--end'],
+      })
     })
     await titan.owner({
       args: [
@@ -2801,6 +2864,12 @@ test(
         WAKE,
       ],
     })
+    onTestFinished(async () => {
+      await hypnos({
+        titan: titan,
+        args: ['--end'],
+      })
+    })
     await titan.owner({
       args: [
         'task',
@@ -2886,6 +2955,12 @@ test(
         WAKE,
       ],
     })
+    onTestFinished(async () => {
+      await hypnos({
+        titan: original,
+        args: ['--end'],
+      })
+    })
     await original.owner({
       args: [
         'task',
@@ -2945,6 +3020,12 @@ test(
         '--wake-at',
         WAKE,
       ],
+    })
+    onTestFinished(async () => {
+      await hypnos({
+        titan: destination,
+        args: ['--end'],
+      })
     })
     const current = await hypnos({
       titan: original,
@@ -3020,6 +3101,12 @@ test(
         WAKE,
       ],
     })
+    onTestFinished(async () => {
+      await hypnos({
+        titan: titan,
+        args: ['--end'],
+      })
+    })
     clock.set({ at: '2030-12-27T22:01:00.000Z' })
     const { worker } = await titan.startTask({ key: 'night-unreported' })
     const task = await titan.task({ key: 'night-unreported' })
@@ -3088,7 +3175,7 @@ test(
     await workerLine({
       titan,
       key: 'night-owner-choice',
-      line: 'needs-you: Choose a synthetic cover.',
+      line: 'waiting: owner: Choose a synthetic cover.',
     })
     await other.startTask({ key: 'night-outside-work' })
     const unrelatedTask = await other.task({ key: 'night-outside-work' })
@@ -3179,6 +3266,12 @@ test(
         WAKE,
       ],
     })
+    onTestFinished(async () => {
+      await hypnos({
+        titan: titan,
+        args: ['--end'],
+      })
+    })
     const empty = await hypnos({
       titan,
       args: [
@@ -3262,5 +3355,141 @@ test(
       titan,
       args: ['--end'],
     })
+  },
+)
+
+test(
+  'worker reports default to their folder workspace and keep explicit night targets',
+  async () => {
+    useFakeClock({
+      now: NOW,
+      dateOnly: true,
+    })
+    const titan = await workspace({ name: 'night-container' })
+    const actual = await workspace({ name: 'night-folder' })
+    const folder = actual.folder({ name: 'workspace-owned-folder' })
+    await actual.owner({
+      args: [
+        'polis',
+        '--name',
+        'night-folder',
+        '--folders',
+        folder,
+      ],
+    })
+    await hypnos({
+      titan: actual,
+      args: [
+        '--rules',
+        RULES,
+      ],
+    })
+    const started = await hypnos({
+      titan: actual,
+      args: [
+        '--start',
+        '--wake-at',
+        WAKE,
+      ],
+    })
+    onTestFinished(async () => {
+      await hypnos({
+        titan: actual,
+        args: ['--end'],
+      })
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'folder-report',
+        '--title',
+        'Synthetic folder task',
+        '--folder',
+        folder,
+      ],
+    })
+    const task = await titan.task({ key: 'folder-report' })
+    const report = await titan.owner({
+      args: [
+        'hypnos',
+        '--actor',
+        `worker:${task.id}`,
+        '--result',
+        'Draft in its workspace',
+        '--proof',
+        'Synthetic local draft',
+        '--event-id',
+        'folder-workspace-result',
+      ],
+    })
+    expect(report.night).toBe(started.night.id)
+    expect(report.record).toMatchObject({
+      taskId: task.id,
+      titanId: titan.id,
+    })
+    const caught = await hypnos({
+      titan: actual,
+      args: [
+        '--catch-up',
+        '--night',
+        started.night.id,
+      ],
+    })
+    expect(caught.tasks.some((item: { taskId: string }) => item.taskId === task.id)).toBe(true)
+  },
+)
+
+test(
+  'default reports refuse an uncertain current night while explicit readable history remains available',
+  async () => {
+    useFakeClock({
+      now: NOW,
+      dateOnly: true,
+    })
+    const titan = await workspace({ name: 'night-report-uncertain' })
+    const broken = await unreadableNight({ titan })
+    await app.restart({ restored: titan })
+    const records = join(
+      othrysHome(),
+      'hypnos',
+      broken.seed.night.folder,
+      'records.log',
+    )
+    const refused = await titan.ownerRefused({
+      args: [
+        'hypnos',
+        '--decision',
+        'A default report',
+        '--event-id',
+        'uncertain-default',
+      ],
+    })
+    expect(refused.code).toBe('VALIDATION_ERROR')
+    expect(existsSync(records)).toBe(false)
+    await titan.ownerRefused({
+      args: [
+        'hypnos',
+        '--catch-up',
+      ],
+    })
+    const historical = await hypnos({
+      titan,
+      args: [
+        '--night',
+        broken.seed.night.id,
+        '--decision',
+        'An explicitly historical report',
+        '--event-id',
+        'historical-report',
+      ],
+    })
+    expect(historical.night).toBe(broken.seed.night.id)
+    expect(readFileSync(
+      broken.path,
+      'utf8',
+    )).toBe(broken.text)
   },
 )
