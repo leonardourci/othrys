@@ -1198,7 +1198,9 @@ test(
     expect((await hypnos({ titan })).night.wakeAt).toBe(nextWake)
     await app.restart({
       restored: titan,
-      whileStopped: () => clock.set({ at: '2030-12-28T08:00:00.000Z' }),
+      whileStopped: () => {
+        clock.set({ at: '2030-12-28T08:00:00.000Z' })
+      },
     })
     expect((await hypnos({ titan })).night).toMatchObject({
       id: initial.night.id,
