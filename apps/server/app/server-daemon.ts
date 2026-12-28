@@ -1,4 +1,5 @@
 import { notificationPage, onNotificationPageChange } from '#notifications/notifications.service.ts'
+import { TITAN_ID } from '#titan/identity.ts'
 import { listenWhileStarting } from '#connection/startup/http.ts'
 import { pageDocument } from '#accounts/page-dispatch.ts'
 import { forgetReadings, onAccountsChanged, pageAccounts } from '#accounts/usage.service.ts'
@@ -1154,7 +1155,7 @@ export async function startServer({
 
               const titan = message?.scope === undefined ? primary : message.scope
 
-              if (typeof titan !== 'string' || !/^[a-z0-9._-]+$/.test(titan)) {
+              if (typeof titan !== 'string' || !TITAN_ID.test(titan)) {
                 send({
                   message: {
                     type: 'error',
