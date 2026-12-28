@@ -3,7 +3,7 @@ import { defineCommand, UsageError } from '#cli/define-command.ts'
 import { meta } from '#cli/cli-support.ts'
 import { loadTitan } from '#store/store.ts'
 import { ownerPolis } from '#memory/owner-polis.ts'
-import { localWake } from '#hypnos/wake.ts'
+import { localWake, nextWake } from '#hypnos/wake.ts'
 import { workerIdentity } from '#workers/worker-identity.ts'
 import { hypnos } from '#hypnos/hypnos.service.ts'
 
@@ -68,13 +68,17 @@ export const hypnosCommand = defineCommand({
       type: 'string',
       description: 'Refuse a new action if the latest night differs from this ID; none means no saved night.',
     },
+    'wake-time': {
+      type: 'string',
+      description: 'Wake at the next HH:mm shown by the computer clock, today or tomorrow.',
+    },
     'wake-local': {
       type: 'string',
       description: 'Wake date/time YYYY-MM-DDTHH:mm in this computer’s timezone.',
     },
     'wake-zone': {
       type: 'string',
-      description: 'With --wake-local, refuse if the computer timezone changed since it was read.',
+      description: 'With --wake-time or --wake-local, refuse if the computer timezone changed since it was read.',
     },
     'wake-at': {
       type: 'string',
@@ -109,9 +113,10 @@ export const hypnosCommand = defineCommand({
       })
     }
 
-    const local = input['wake-local'] !== undefined
+    const clock = input['wake-time'] !== undefined
+    const local = input['wake-local'] !== undefined || clock
 
-    const conflictingWake = local && input['wake-at'] !== undefined
+    const conflictingWake = local && input['wake-at'] !== undefined || clock && input['wake-local'] !== undefined
     const zoneWithoutLocal = input['wake-zone'] !== undefined && !local
 
     if (conflictingWake || zoneWithoutLocal) {
@@ -220,10 +225,7 @@ export const hypnosCommand = defineCommand({
       meta: action,
       start: input.start,
       end: input.end,
-      wakeAt: input['wake-local'] !== undefined ? localWake({
-        value: input['wake-local'],
-        timeZone: input['wake-zone'],
-      }) : input['wake-at'],
+      wakeAt: clockWake({ input }),
       rules: input.rules,
       applyRules: input['apply-rules'],
       expectedNight: input['expected-night'],
@@ -231,3 +233,24 @@ export const hypnosCommand = defineCommand({
     })
   },
 })
+
+function clockWake({ input }: {
+  input: {
+    'wake-time'?: string
+    'wake-zone'?: string
+    'wake-local'?: string
+    'wake-at'?: string
+  }
+}) {
+  if (input['wake-time'] !== undefined) {
+    return nextWake({
+      time: input['wake-time'],
+      timeZone: input['wake-zone'],
+    })
+  }
+
+  return input['wake-local'] !== undefined ? localWake({
+    value: input['wake-local'],
+    timeZone: input['wake-zone'],
+  }) : input['wake-at']
+}
