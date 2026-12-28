@@ -241,7 +241,13 @@ export function createPendingResource<State, Patch>({
       confirmed = state
       publish()
     },
-    retry({ id }: { id: string }) {
+    retry({
+      id,
+      patch,
+    }: {
+      id: string
+      patch?: Patch
+    }) {
       const intent = intents.find(intent => intent.id === id)
 
       const unrepresented = intent?.stage === 'confirmed' && !adapter.represented({
@@ -259,6 +265,7 @@ export function createPendingResource<State, Patch>({
 
       intents = intents.map(item => item.id === id ? {
         ...item,
+        patch: patch ?? item.patch,
         stage: 'pending',
         error: undefined,
       } : item)
