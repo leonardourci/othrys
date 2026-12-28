@@ -116,7 +116,7 @@ function sentReplies({
     sent.set(
       key,
       {
-        text: agentText({ text: event.data.text }),
+        text: agentText({ text: event.data.text ?? '' }),
         route: event.data.route,
         control: event.data.control === true,
         firstAt: at,
