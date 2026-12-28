@@ -162,9 +162,25 @@ async function startApp({
         path: '/health',
         timeoutMs: REQUEST_TIMEOUT_MS,
       })
-      const health = JSON.parse(response.text) as { pid?: number }
+      const health = JSON.parse(response.text) as {
+        pid?: number
+        titans?: string[]
+      }
+      const info = JSON.parse(readFileSync(
+        join(
+          copy,
+          'server.json',
+        ),
+        'utf8',
+      )) as {
+        pid?: number
+        httpSocket?: string
+      }
 
-      if (response.ok && health.pid === app.pid) {
+      const mounted = response.ok && health.pid === app.pid && health.titans?.includes(titan)
+      const recorded = info.pid === app.pid && info.httpSocket === httpSocket
+
+      if (mounted && recorded) {
         proof.starts.push({
           build,
           health,

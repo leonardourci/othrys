@@ -282,12 +282,14 @@ test.runIf(process.platform === 'darwin')(
     const root = new URL(ready.url).origin
     const health = async () => await (await fetch(`${root}/health`)).json() as {
       pid: number
+      titans: string[]
       runners: {
         pid: number
         agents: number
       }[]
     }
     const first = await health()
+    expect(first.titans).toContain(ready.titan)
     const page = await openPage({
       port: Number(new URL(root).port),
       titanId: ready.titan,
