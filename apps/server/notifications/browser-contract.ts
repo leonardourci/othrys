@@ -1,4 +1,5 @@
 import { TITAN_ID } from '#titan/identity.ts'
+import policy from './display-policy.json' with { type: 'json' }
 
 export const NOTIFICATION_WORKER_PATH = '/notifications-worker.js'
 export const NOTIFICATION_OPEN_MESSAGE = 'othrys:notification-open'
@@ -19,4 +20,4 @@ export const notificationPagePath = ({ pathname }: { pathname: string }) => {
 }
 
 export const NOTIFICATION_OPEN_TIMEOUT_MS = 5000
-export const NOTIFICATION_MARKER_TTL_MS = 30 * 24 * 60 * 60 * 1000
+export const NOTIFICATION_MARKER_TTL_MS = policy.markerTtlMs
