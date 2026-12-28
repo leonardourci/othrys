@@ -1030,12 +1030,27 @@ test(
         },
       ],
     })
-    const held = othrys.claude.plan({ titan: titan.id, text: words, hold: true })
+    const held = othrys.claude.plan({
+      titan: titan.id,
+      text: words,
+      hold: true,
+    })
     onTestFinished(() => held.release())
     await titan.owner({
-      args: ['task', 'send', id, '--harness', 'claude', '--text', envelope],
+      args: [
+        'task',
+        'send',
+        id,
+        '--harness',
+        'claude',
+        '--text',
+        envelope,
+      ],
     })
-    await until({ what: 'the worker to receive the chat note', check: () => worker.received.some(input => input.includes(words)) })
+    await until({
+      what: 'the worker to receive the chat note',
+      check: () => worker.received.some(input => input.includes(words)),
+    })
     await appendRecords({
       session: worker,
       records: [
@@ -1054,6 +1069,13 @@ test(
       page,
       id,
     })
+    await page.locator(`[data-floating-card="${id}"]`).getByRole(
+      'button',
+      {
+        name: 'Open drawing Limits of an account',
+      },
+    )
+      .click()
     const {
       view,
       inside,
