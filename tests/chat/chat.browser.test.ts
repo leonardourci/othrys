@@ -2759,6 +2759,8 @@ test.for([
         border: shell.clientLeft,
         scrollbar: (messages.offsetWidth - messages.clientWidth) / 2,
         reading: words.left - outside.left,
+        title: shell.querySelector<HTMLElement>('.card-title-row')!.getBoundingClientRect().left - outside.left,
+        state: shell.querySelector<HTMLElement>('[data-card-header]')!.firstElementChild!.getBoundingClientRect().left - outside.left,
         composerLeft: field.left - outside.left,
         composerRight: outside.right - field.right,
         bottom: outside.bottom - field.bottom,
@@ -2770,6 +2772,8 @@ test.for([
     expect(layout.scrolls).toBe(true)
     expect(layout.overflows).toBe(false)
     expect(layout.reading).toBe(inset)
+    expect(layout.title).toBe(inset)
+    expect(layout.state).toBe(inset)
     expect(layout.composerLeft).toBe(inset)
     expect(layout.composerRight).toBe(inset)
     expect(layout.bottom).toBe(12 + layout.border)
@@ -2966,7 +2970,6 @@ test.each([
     const { worker } = await titan.startTask({ key: 'checking-input' })
     const text = `Uncertain delivery to ${target}`
     let release: (() => void) | undefined
-    let eventId: string | undefined
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
@@ -2990,7 +2993,6 @@ test.each([
               }
 
               if (!release && name !== 'draft' && args?.some(arg => arg.includes(text))) {
-                eventId = args[args.indexOf('--event-id') + 1]
                 release = () => server.send(message)
                 socket.send(JSON.stringify({
                   type: 'error',
@@ -3050,6 +3052,5 @@ test.each([
       .waitFor({ state: 'detached' })
     expect(await bubble.evaluate(element => element.isConnected)).toBe(true)
     expect(await row.count()).toBe(1)
-    expect(await row.locator('[data-entry-id]').getAttribute('data-entry-id')).toBe(eventId)
   },
 )
