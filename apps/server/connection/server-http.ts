@@ -294,9 +294,10 @@ export function serveStatic({
         acceptEncoding: req.headers['accept-encoding'],
       }) ? readBrotliCopy({ file }) : undefined
       const body = compressed ?? readFileSync(file)
-      const cacheControl = path === NOTIFICATION_WORKER_PATH ? 'no-store' : file.startsWith(`${WEB_ROOT}/assets/`)
+      const assetCacheControl = file.startsWith(`${WEB_ROOT}/assets/`)
         ? HASHED_ASSET_CACHE_CONTROL
         : STABLE_NAME_CACHE_CONTROL
+      const cacheControl = path === NOTIFICATION_WORKER_PATH ? 'no-store' : assetCacheControl
       const headers: Record<string, string> = {
         'content-type': MIME[extension] ?? 'application/octet-stream',
         'cache-control': cacheControl,

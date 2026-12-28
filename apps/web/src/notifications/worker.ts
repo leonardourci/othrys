@@ -34,18 +34,24 @@ async function inOrder({
   }
 }
 
+function parseUrlOrUndefined({ value }: { value: string }): URL | undefined {
+  try {
+    return new URL(value)
+  } catch {
+    return undefined
+  }
+}
+
 function safeUrl({ value }: { value: unknown }): string | undefined {
   if (typeof value !== 'string') {
     return undefined
   }
 
-  try {
-    const url = new URL(value)
+  const url = parseUrlOrUndefined({ value })
 
-    if (url.origin === worker.location.origin && (url.pathname === '/' || /^\/titan\/[a-z0-9._-]+\/$/.test(url.pathname))) {
-      return url.href
-    }
-  } catch { /* Malformed push data cannot navigate a page. */ }
+  if (url && url.origin === worker.location.origin && (url.pathname === '/' || /^\/titan\/[a-z0-9._-]+\/$/.test(url.pathname))) {
+    return url.href
+  }
 
   return undefined
 }

@@ -19,6 +19,12 @@ const PUSH_HOSTS = new Set([
   'web.push.apple.com',
 ])
 
+const EDGE_PUSH_DOMAIN = 'notify.windows.com'
+
+const supportedPushHost = ({ hostname }: { hostname: string }) => PUSH_HOSTS.has(hostname)
+  || hostname === EDGE_PUSH_DOMAIN
+  || hostname.endsWith(`.${EDGE_PUSH_DOMAIN}`)
+
 export function watchNotifications({
   titanId,
   changed,
@@ -79,7 +85,7 @@ export function saveNotificationDevice({
   const endpoint = new URL(device.subscription.endpoint)
   const origin = new URL(device.origin)
 
-  if (endpoint.protocol !== 'https:' || !(PUSH_HOSTS.has(endpoint.hostname) || endpoint.hostname === 'notify.windows.com' || endpoint.hostname.endsWith('.notify.windows.com')) || endpoint.port || endpoint.username || endpoint.password) {
+  if (endpoint.protocol !== 'https:' || !supportedPushHost({ hostname: endpoint.hostname }) || endpoint.port || endpoint.username || endpoint.password) {
     return invalid({ message: 'This push subscription does not use a supported browser push service' })
   }
 
