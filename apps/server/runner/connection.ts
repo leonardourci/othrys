@@ -253,7 +253,10 @@ export function connectRunner({
         version,
         socket: socketDirectory ? join(
           socketDirectory,
-          `${randomUUID().slice(0, SOCKET_ID_CHARS)}.sock`,
+          `${randomUUID().slice(
+            0,
+            SOCKET_ID_CHARS,
+          )}.sock`,
         ) : undefined,
       }),
       checksum: version,
