@@ -270,6 +270,7 @@ export function Morning({
               value={search}
               onChange={event => setSearch(event.target.value)}
             /><Tabs
+              compact
               prefix={prefix}
               label="Night catch-up"
               tabs={tabs}
