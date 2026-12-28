@@ -284,6 +284,7 @@ export function TaskChat({
         status={statusLine}
         notice={unavailable && <Tooltip content={unavailable}><span aria-label="Conversation unavailable"><Icon name="warning" /></span></Tooltip>}
         messages={{
+          notes: live?.notes,
           catalog,
           labelColors: state.labelColors,
           entries: conversation.entries,
