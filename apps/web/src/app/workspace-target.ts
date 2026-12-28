@@ -9,6 +9,11 @@ export interface WorkspaceTarget {
   addProject?: boolean
 }
 
+interface WorkspaceRequest {
+  target: WorkspaceTarget
+  opened?: Promise<boolean>
+}
+
 export async function openWorkspaceTarget({
   navigate,
   target,
@@ -17,20 +22,27 @@ export async function openWorkspaceTarget({
   target: WorkspaceTarget
 }) {
   await navigate({ url: `/titan/${encodeURIComponent(target.titan)}/` })
+  const request: WorkspaceRequest = { target }
   window.dispatchEvent(new CustomEvent(
     WORKSPACE_TARGET,
-    { detail: target },
+    { detail: request },
   ))
+
+  return await request.opened ?? false
 }
 
 export function onWorkspaceTarget({
   receive,
 }: {
-  receive({ target }: { target: WorkspaceTarget }): void
+  receive({ target }: { target: WorkspaceTarget }): boolean | Promise<boolean> | undefined
 }) {
   const listener = (event: Event) => {
-    const { detail: target } = event as CustomEvent<WorkspaceTarget>
-    receive({ target })
+    const { detail: request } = event as CustomEvent<WorkspaceRequest>
+    const opened = receive({ target: request.target })
+
+    if (opened !== undefined) {
+      request.opened = Promise.resolve(opened)
+    }
   }
 
   window.addEventListener(

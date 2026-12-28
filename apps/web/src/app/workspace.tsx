@@ -651,13 +651,15 @@ export function TitanView({
 
       if (target.id) {
         if (target.chat) {
-          void openChat({ id: target.id })
+          return openChat({ id: target.id })
         } else if (target.discuss) {
           discussTaskById({ id: target.id })
         } else {
           revealTask({ id: target.id })
         }
       }
+
+      return true
     },
   }))
 
