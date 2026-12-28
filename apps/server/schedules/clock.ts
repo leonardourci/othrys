@@ -267,8 +267,21 @@ export function createScheduleClock({
     }
   }
 
-  const candidates = () => readSchedules().filter(saved =>
-    eligible({ saved }) && !running.has(saved.id))
+  const candidates = (): SavedSchedule[] => {
+    try {
+      return readSchedules().filter(saved =>
+        eligible({ saved }) && !running.has(saved.id))
+    } catch (error) {
+      log({
+        level: 'error',
+        operation: 'schedules.candidates',
+        titanId,
+        error,
+      })
+
+      return []
+    }
+  }
 
   return {
     check: () => {
