@@ -107,6 +107,18 @@ export function createWakeQueue({
   const wakeTasks = new Map<string,string[]>()
   const dueItems = ({state}:{state:TitanState}) =>
     availableItems({state}).filter(note => wakeItemDue({note}))
+
+  const mayStartWake = ({ state }: { state: TitanState }) => {
+    if (helperPending() || dueItems({ state }).some(note => note.wake?.kind !== 'started')) {
+      return true
+    }
+
+    const card = state.cards[TITAN_CARD]
+
+    return failedTurns === 0 && !wasInterrupted({ card })
+      && !card?.attention.some(item => item.key === INTERRUPTED)
+  }
+
   const routable = ({
     state,
     note,
@@ -249,9 +261,7 @@ export function createWakeQueue({
         note,
       }) || mainOnly.has(note.task ?? '')))
 
-    const onlyStarts = due.every(note => note.wake?.kind === 'started')
-
-    if ((!due.length || failedTurns > 0 && onlyStarts) && !helperPending()) {
+    if ((!due.length && !helperPending()) || !mayStartWake({ state })) {
       return
     }
 
@@ -320,6 +330,7 @@ export function createWakeQueue({
       ready = true
       armWake()
     },
+    mayStartWake,
     turnOutcome: ({
       turn,
       failed,

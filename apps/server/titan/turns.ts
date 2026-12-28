@@ -122,6 +122,7 @@ export function createTitanTurns({
   wakeTasks,
   turnEnded,
   turnOutcome,
+  mayStartWake,
   armWake,
   models,
   holdInput,
@@ -186,6 +187,7 @@ export function createTitanTurns({
   wakeTasks: ReturnType<typeof createWakeQueue>['wakeTasks']
   turnEnded: ReturnType<typeof createWakeQueue>['turnEnded']
   turnOutcome: ReturnType<typeof createWakeQueue>['turnOutcome']
+  mayStartWake: ReturnType<typeof createWakeQueue>['mayStartWake']
   armWake: ReturnType<typeof createWakeQueue>['armWake']
   models: Host['models']
   holdInput({ input }: { input: Omit<CompactInput, 'at'> }): Promise<void>
@@ -644,7 +646,7 @@ export function createTitanTurns({
 
       const pendingWake = pendingWakeItems({state}).some(note => wakeItemDue({note}))
 
-      if (wake && !pendingWake && !helperPending()) {
+      if (wake && ((!pendingWake && !helperPending()) || !mayStartWake({ state }))) {
         return {state:'cancelled'}
       }
 
@@ -1002,6 +1004,10 @@ export function createTitanTurns({
         }
         const claimed = await write({
           fn: ({ writer }) => {
+            if (wake && !mayStartWake({ state: writer.state })) {
+              return undefined
+            }
+
             const meta = {
               at: at(),
               actor,
@@ -1122,6 +1128,13 @@ export function createTitanTurns({
             return writer.state.cards[TITAN_CARD] as Card & { agent: AgentRef }
           },
         })
+
+        if (!claimed) {
+          prepared?.close()
+
+          return { state: 'cancelled' }
+        }
+
         const entry = open({
           card: claimed,
           session: prepared,
