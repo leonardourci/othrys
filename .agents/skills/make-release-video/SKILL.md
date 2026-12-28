@@ -5,12 +5,12 @@ description: Make the short video that comes with an Othrys release and compares
 
 # Make a release video
 
-Every minor or major release comes with a video that shows what changed since the release before. The owner's two rules decide how each change is shown:
+Release films are only for stable releases, mostly major and minor ones; a patch gets one only when a fix has an effect people need to see. Each film shows what changed since the release before. The owner's two rules decide how each change is shown:
 
 1. **Something improved:** both versions side by side, how it was and how it is now.
 2. **Something new:** how a person managed without it, then with it. Simply show it when the "without" says nothing.
 
-A patch release gets none. Have the finished film ready and show it to the owner before the release.
+Have the finished film ready and show it to the owner before the release.
 
 The sources are no part of this repository. There is one local Git repository per video, beside the music's own repository; ask the owner where they are. Copy the newest video for the next release and change it there. Never push the sources. Follow [Release films](../../../docs/development.md#release-films) for uploading privately, the steps only the owner can do, approval to make it public and where its link goes.
 
