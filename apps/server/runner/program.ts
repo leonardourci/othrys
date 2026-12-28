@@ -15,6 +15,7 @@ const { values } = parseArgs({
   options: {
     version: { type: 'string' },
     port: { type: 'string' },
+    socket: { type: 'string' },
     'exit-without-clients': { type: 'string' },
     'no-log-files': { type: 'boolean' },
   },
@@ -41,7 +42,8 @@ const runner = await serveRunner({
     codex: codexProvider({}),
     pi: piProvider(),
   },
-  port: Number(values.port),
+  port: Number(values.port ?? 0),
+  socket: values.socket,
   token,
   version: String(values.version),
   aloneMs: Number(values['exit-without-clients']) * MS_PER_SECOND,
@@ -65,4 +67,4 @@ process.once(
     stop({ code: 1 })
   },
 )
-console.log(JSON.stringify({ url: `http://127.0.0.1:${runner.port}` }))
+console.log(JSON.stringify({ url: runner.url }))

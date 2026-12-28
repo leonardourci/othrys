@@ -999,4 +999,5 @@ export async function mountOwnedTitan({
 export const SERVE_OPTIONS = {
   titan: { type: 'string' },
   port: { type: 'string' },
+  'http-socket': { type: 'string' },
 } as const

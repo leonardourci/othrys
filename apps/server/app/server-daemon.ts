@@ -151,11 +151,13 @@ async function sayNoBackup({ error }: { error: Error }): Promise<void> {
 export async function startServer({
   titanId = 'default',
   port = 0,
+  httpSocket,
   taskFilesRecheckMs,
   ...options
 }: {
   titanId?: string
   port?: number
+  httpSocket?: string
   commandRestoreTimeoutMs?: number
   // How often the process line is written; tests shorten it.
   processLineMs?: number
@@ -246,6 +248,7 @@ export async function startServer({
     try {
       early = await listenWhileStarting({
         port,
+        socket: httpSocket,
         titanId,
         pageServed: () => startup.milestone({ name: 'page.first' }),
       })
@@ -470,7 +473,10 @@ export async function startServer({
     })
   }
 
-  const runner = connectRunner({ version: options.runnerVersion })
+  const runner = connectRunner({
+    version: options.runnerVersion,
+    socketDirectory: httpSocket ? dirname(httpSocket) : undefined,
+  })
   let runnerChoice = options.agentsInRunner
 
   const usesRunnerOnceSettingsAreRead = () => {
@@ -1213,7 +1219,7 @@ export async function startServer({
     },
   )
 
-  const bound = (http.address() as { port: number }).port
+  const bound = httpSocket ? port : (http.address() as { port: number }).port
   const serverUrl = `http://127.0.0.1:${bound}/`
 
   for (const host of [
@@ -1917,6 +1923,7 @@ export async function startServer({
         port: bound,
         url: serverUrl,
         socket: named.socket,
+        httpSocket,
         service: isService,
         serveArgs: process.argv[2] === 'serve' ? process.argv.slice(3) : undefined,
       } satisfies ServerInfo),

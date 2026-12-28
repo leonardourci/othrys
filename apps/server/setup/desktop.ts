@@ -1,4 +1,5 @@
 import { ensureHomeFormat } from '#store/home-format.ts'
+import { localRequest } from '#connection/local-request.ts'
 import { installedVersion } from '#cli/version.ts'
 import { execFileSync } from 'node:child_process'
 import { readSettingsFile } from '#settings/file.ts'
@@ -462,22 +463,22 @@ export async function updateDesktopService({
     return 'unchanged'
   }
 
-  const response = await fetch(
-    `http://127.0.0.1:${server.port}/api/desktop-update`,
-    {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${localToken()}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ version: installedVersion() }),
-      signal: AbortSignal.timeout(5000),
+  const response = await localRequest({
+    port: server.port,
+    socket: server.httpSocket,
+    path: '/api/desktop-update',
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${localToken()}`,
+      'Content-Type': 'application/json',
     },
-  )
+    body: JSON.stringify({ version: installedVersion() }),
+    timeoutMs: 5000,
+  })
 
   if (!response.ok) {
     throw new Error(`Cannot update the bundled service (${response.status})`)
   }
 
-  return (await response.json() as { update: string }).update
+  return (JSON.parse(response.text) as { update: string }).update
 }

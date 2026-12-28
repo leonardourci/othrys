@@ -72,9 +72,12 @@ To see a mistake before the full run ends, push your branch and name the test fi
 ```sh
 pnpm test:quick tests/chat/chat.test.ts tests/tasks/cards.browser.test.ts
 pnpm test:quick --types
+pnpm test:quick --mac tests/repository/guarded-runners.test.ts
 ```
 
 It starts the `Quick tests` workflow for the pushed commit, waits for it and prints the log of a failure. With test files it checks the types beside the build, and a type error ends the run before the tests. With `--types` it installs no browsers and builds nothing. It skips lint and the approval, never retries a failed test, and a new quick run replaces the branch's older one. It never counts as the green check: only `Lint, build and tests` does. Starting it needs write access to the repository and a branch that has `.github/workflows/quick-tests.yml`, so take in `main` once on an older branch.
+
+Linux is the default. Prefix `--mac` to run on GitHub's `macos-15-intel` machine, including the real `sandbox-exec` checks for guarded runner trials. The macOS job installs its browsers directly through Playwright; Ubuntu uses the shared apt-cache action. Both build the pushed commit, require the hook program and use the same test command.
 
 ## Tests that pass only when run again
 
@@ -162,3 +165,5 @@ Set up [the Android build environment](shells.md#android) and start an isolated 
 ## Android WebView compatibility
 
 `WebViewCompatibilityTest` launches the actual app with the installed WebView provider. On WebView 83 it checks the readable update screen and intercepts the Play Store intent so no store or network opens; on supported providers such as 133 it checks the ordinary connection page and absence of the update message. Both paths check that no native bridge reaches the page. Build both APKs on GitHub (`pnpm shell:android --tests`), then run only this test on an isolated homelab laptop emulator with the downloaded APKs. Never run the emulator on the Mac. The same test against an APK without the guard must fail on the old provider.
+
+The required `Guarded runner trial on macOS` job runs the guarded-copy, runner and HTTP socket specifications on a GitHub Mac for changes to these paths. It uses synthetic homes and the recorded stand-in protocol, exercises the real macOS sandbox through restart, and verifies that a deliberately ineffective network guard refuses startup when a newly created outside listener is reachable. Its scope examples retain the real file lists from docs-only PR #1388 and source PR #1369. It is separate from a manual `test:quick --mac` result and must pass alongside the full Linux check.

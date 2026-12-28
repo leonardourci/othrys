@@ -56,7 +56,7 @@ const RUNNER_CODE = [
   'apps/server/runner/{frames,history,link,program,server,sessions}.ts',
 ]
 const OTHRYS_STATE_IMPORT = {
-  regex: '^#(?!agents/|runner/|diagnostics/|app/run-process|store/(?:paths|storage|file-identity|errors)|tasks/model|workers/session-seam|oracle/text)',
+  regex: '^#(?!agents/|runner/|diagnostics/|app/run-process|store/(?:paths|storage|file-identity|local-socket|errors)|tasks/model|workers/session-seam|oracle/text)',
   allowTypeImports: true,
   message: 'This file also runs in the runner, which holds nothing of Othrys\'s state: pass what it needs when the session opens.',
 }
@@ -76,6 +76,11 @@ const RAW_CAFFEINATE_RESTRICTION = {
 }
 
 const FLUSH = 'apps/server/store/flush.ts'
+const LOCAL_REQUEST = 'apps/server/connection/local-request.ts'
+const RAW_HTTP_RESTRICTION = {
+  selector: 'ImportDeclaration[source.value="node:http"] > ImportSpecifier[imported.name=/^(?:get|request)$/]',
+  message: `Send local HTTP through localRequest in ${LOCAL_REQUEST}, which supports the recorded Unix socket and loopback TCP.`,
+}
 const RAW_FLUSH_RESTRICTION = {
   selector: 'ImportSpecifier[imported.name=/^(?:fsyncSync|fdatasyncSync)$/]',
   message: `Confirm a write through flushFile in ${FLUSH}, so a stop can say how long it waited for the disk.`,
@@ -648,6 +653,7 @@ export default tseslint.config(
     files: ['apps/server/**'],
     ignores: [
       GITHUB_API,
+      LOCAL_REQUEST,
       KEEP_AWAKE_MAC,
     ],
     rules: {
@@ -657,6 +663,7 @@ export default tseslint.config(
         ...RAW_GH_RESTRICTIONS,
         RAW_CAFFEINATE_RESTRICTION,
         RAW_FLUSH_RESTRICTION,
+        RAW_HTTP_RESTRICTION,
       ],
     },
   },
@@ -668,6 +675,7 @@ export default tseslint.config(
         ...IMPORT_RESTRICTIONS,
         ...RAW_GH_RESTRICTIONS,
         RAW_FLUSH_RESTRICTION,
+        RAW_HTTP_RESTRICTION,
       ],
     },
   },
@@ -679,6 +687,7 @@ export default tseslint.config(
         ...IMPORT_RESTRICTIONS,
         RAW_CAFFEINATE_RESTRICTION,
         RAW_FLUSH_RESTRICTION,
+        RAW_HTTP_RESTRICTION,
       ],
     },
   },
@@ -689,6 +698,7 @@ export default tseslint.config(
         'error',
         ...IMPORT_RESTRICTIONS,
         ...RAW_GH_RESTRICTIONS,
+        RAW_HTTP_RESTRICTION,
         RAW_CAFFEINATE_RESTRICTION,
       ],
     },
@@ -703,6 +713,19 @@ export default tseslint.config(
         ...RAW_GH_RESTRICTIONS,
         RAW_CAFFEINATE_RESTRICTION,
         RAW_FLUSH_RESTRICTION,
+        RAW_HTTP_RESTRICTION,
+      ],
+    },
+  },
+  {
+    files: [LOCAL_REQUEST],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...IMPORT_RESTRICTIONS,
+        ...RAW_GH_RESTRICTIONS,
+        RAW_FLUSH_RESTRICTION,
+        RAW_CAFFEINATE_RESTRICTION,
       ],
     },
   },
