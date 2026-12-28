@@ -6,7 +6,7 @@ import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { holdSends, nextFrames, openTitan } from '../setup/browser/page.ts'
 import { useFakeClock } from '../setup/clock.ts'
-import { recordSchedule } from '#schedules/files.ts'
+import { deleteSchedule, recordSchedule } from '#schedules/files.ts'
 import { readSchedules } from '#schedules/read.ts'
 import type { Schedule } from '#schedules/model.ts'
 import type { ScheduleView } from '#schedules/schedules.service.ts'
@@ -700,6 +700,39 @@ test(
         { exact: true },
       ).count() > 0,
     })
+    const outcomeRow = window.locator(`article[data-schedule-id="${id}"]`)
+    await window.getByRole(
+      'button',
+      {
+        name: 'Actions for Review the guide',
+        exact: true,
+      },
+    ).click()
+    await page.getByRole(
+      'menuitem',
+      {
+        name: 'Turn off',
+        exact: true,
+      },
+    ).click()
+    await until({
+      what: 'the entry switched off beside its recorded outcome',
+      check: async () => readSchedules().find(row => row.id === id)?.schedule?.enabled === false
+        && await outcomeRow.getByText(
+          'Off ·',
+          { exact: true },
+        ).count() === 1,
+    })
+    expect(await outcomeRow.getByText(
+      'Skipped · Previous run needs you',
+      { exact: true },
+    ).count()).toBe(1)
+    expect(await outcomeRow.getByText(/^Next /).count()).toBe(0)
+    expect(await outcomeRow.locator('.text-gold').count()).toBe(1)
+    expect(await outcomeRow.getByRole(
+      'button',
+      { name: /Open task/ },
+    ).getAttribute('data-task-ref')).toBe(madeTask.id)
     await page.goto(`http://127.0.0.1:${app.port()}/titan/${titan.id}/?schedule=${id}`)
     await until({
       what: 'a direct entry link opening',
@@ -1509,6 +1542,13 @@ test(
     const id = await seed({
       titan,
       title: 'Orphaned reminder',
+    })
+    onTestFinished(() => {
+      deleteSchedule({
+        id,
+        actor: 'test',
+        now: Date.now(),
+      })
     })
     const saved = readSchedules().find(row => row.id === id)!
     recordSchedule({

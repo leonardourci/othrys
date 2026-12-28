@@ -52,6 +52,10 @@ const KINDS = [
   },
 ]
 
+export function BackToSchedules({ back }: { back(): void }) {
+  return <Button aria-label={`Back to ${SCHEDULES_LABEL}`} className="self-start p-0 text-muted" onClick={back}><Icon name="arrow_left" size={ICON_SIZE.control} />{SCHEDULES_LABEL}</Button>
+}
+
 export function ScheduleEditor({
   entry,
   id,
@@ -437,7 +441,7 @@ export function ScheduleEditor({
     <>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
         <div className="flex flex-col gap-4">
-          <Button aria-label={`Back to ${SCHEDULES_LABEL}`} className="self-start p-0 text-muted" onClick={back}><Icon name="arrow_left" size={ICON_SIZE.control} />{SCHEDULES_LABEL}</Button>
+          <BackToSchedules back={back} />
           <Segmented
             label="Schedule kind"
             value={kind}

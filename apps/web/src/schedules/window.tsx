@@ -15,7 +15,7 @@ import { ContextMenu } from '#web-shared/ui/menu.tsx'
 import { ErrorBanner } from '#web-shared/ui/status-message.tsx'
 import { PendingStatus } from '#web-shared/ui/pending-status.tsx'
 import { SearchedList, useListSearch } from '#web-shared/ui/searched-list.tsx'
-import { ScheduleEditor } from './editor.tsx'
+import { BackToSchedules, ScheduleEditor } from './editor.tsx'
 import { useSchedules } from './resource.ts'
 import { runLabel, runTone, RunHistory, RunRow } from './runs.tsx'
 import { calendarDay } from '#web-shared/time.ts'
@@ -90,7 +90,9 @@ function ScheduleRow({
     })}`
   }
 
-  if (!schedule?.enabled) {
+  const off = !schedule?.enabled
+
+  if (off) {
     next = 'Off'
   }
 
@@ -102,7 +104,7 @@ function ScheduleRow({
   } else if (outcome) {
     status = (
       <div className={tone}>
-        <p>{runLabel({ run: last })}</p>
+        <p>{off && <span className="text-muted">Off · </span>}<span>{runLabel({ run: last })}</span></p>
         {last.taskId && (
           <TaskReference icon="agent" id={last.taskId} openTask={openTask}>Open task</TaskReference>
         )}
@@ -403,7 +405,7 @@ export function Schedules({
     )
   } else if (entry) {
     body = (
-      <div className="min-h-0 flex-1 overflow-y-auto p-4"><Button onClick={back}>All schedules</Button><p className="py-3 text-red">{entry.issue}</p>
+      <div className="min-h-0 flex-1 overflow-y-auto p-4"><BackToSchedules back={back} /><p className="py-3 text-red">{entry.issue}</p>
         {entry.schedule && (
           <Select
             label="Move to Titan"
