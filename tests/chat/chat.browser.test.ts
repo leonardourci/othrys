@@ -2034,10 +2034,68 @@ test.each([
       refuse: true,
     })
 
+    let holdThreads = false
+    let acceptedRetry = false
+    const retryRequests = new Set<string>()
+    let transmissions = 0
+    let connection = 0
+    const heldThreads: {
+      connection: number
+      release(): void
+    }[] = []
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
       reducedMotion: true,
+      beforeLoad: async ({ page }) => {
+        await page.routeWebSocket(
+          /\/ws(\?|$)/,
+          socket => {
+            const ownConnection = ++connection
+            const server = socket.connectToServer()
+            socket.onMessage(message => {
+              const sent = JSON.parse(String(message)) as {
+                id?: string
+                name?: string
+                args?: string[]
+              }
+
+              if (holdThreads && sent.id && sent.name !== 'draft' && sent.args?.some(arg => arg.includes(text))) {
+                retryRequests.add(sent.id)
+                transmissions++
+              }
+
+              server.send(message)
+            })
+            server.onMessage(message => {
+              const received = JSON.parse(String(message)) as {
+                type?: string
+                id?: string
+                thread?: unknown
+                delta?: unknown
+              }
+
+              if (received.type === 'receipt' && received.id && retryRequests.has(received.id)) {
+                acceptedRetry = true
+              }
+
+              const thread = received.type === 'thread' || received.type === 'thread.delta'
+              || received.thread !== undefined || received.delta !== undefined
+
+              if (holdThreads && thread) {
+                heldThreads.push({
+                  connection: ownConnection,
+                  release: () => socket.send(message),
+                })
+
+                return
+              }
+
+              socket.send(message)
+            })
+          },
+        )
+      },
     })
 
     if (target === 'worker') {
@@ -2096,7 +2154,7 @@ test.each([
     ).waitFor()
     expect(await row.getByRole('alert').textContent()).toContain('refused')
 
-    const bubble = await row.locator('[data-entry-id]').elementHandle()
+    let bubble = await row.locator('[data-entry-id]').elementHandle()
 
     if (!bubble) {
       throw new Error('No sent bubble before Retry')
@@ -2108,6 +2166,7 @@ test.each([
       refuse: true,
       refusalReason: 'the app-server refused the retry',
     })
+    holdThreads = true
     await row.getByRole(
       'button',
       {
@@ -2120,9 +2179,39 @@ test.each([
       check: () => othrys.codex.sessions.flatMap(session => session.received)
         .filter(input => input.includes(text)).length === 2,
     })
+    await until({
+      what: 'the refusal receipt to arrive before its thread update',
+      check: () => acceptedRetry,
+    })
+    await row.getByRole('status').filter({ hasText: 'Checking…' })
+      .waitFor()
+    expect(await row.getByRole(
+      'button',
+      {
+        name: 'Retry',
+        exact: true,
+      },
+    ).count()).toBe(0)
+    expect(await row.getByRole(
+      'button',
+      {
+        name: 'Remove message',
+        exact: true,
+      },
+    ).count()).toBe(0)
+    holdThreads = false
+
+    for (const held of heldThreads.splice(0)) {
+      if (held.connection === connection) {
+        held.release()
+      }
+    }
+
     await row.getByRole('alert').filter({ hasText: 'refused the retry' })
       .waitFor()
     expect(await bubble.evaluate(node => node.isConnected)).toBe(true)
+    acceptedRetry = false
+    holdThreads = true
     await row.getByRole(
       'button',
       {
@@ -2130,6 +2219,67 @@ test.each([
         exact: true,
       },
     ).click()
+    await until({
+      what: 'the Retry command receipt to arrive before its thread update',
+      check: () => acceptedRetry,
+    })
+    await row.getByRole('status').filter({ hasText: 'Checking…' })
+      .waitFor()
+    expect(await row.getByRole(
+      'button',
+      {
+        name: 'Remove message',
+        exact: true,
+      },
+    ).count()).toBe(0)
+    expect(await row.getByRole(
+      'button',
+      {
+        name: 'Retry',
+        exact: true,
+      },
+    ).count()).toBe(0)
+    const beforeReload = transmissions
+    await page.reload()
+    await row.getByRole('status').filter({ hasText: 'Checking…' })
+      .waitFor()
+    await page.locator('[data-titan-workspace][data-active=true]').getByRole(
+      'textbox',
+      {
+        name: field,
+        exact: true,
+      },
+    )
+      .waitFor()
+    await nextFrames({
+      page,
+      count: SETTLING_FRAMES,
+    })
+    expect(transmissions).toBe(beforeReload)
+    expect(await row.getByRole(
+      'button',
+      {
+        name: 'Retry',
+        exact: true,
+      },
+    ).count()).toBe(0)
+    expect(await row.getByRole(
+      'button',
+      {
+        name: 'Remove message',
+        exact: true,
+      },
+    ).count()).toBe(0)
+    bubble = await row.locator('[data-entry-id]').elementHandle()
+    expect.assert(bubble)
+    holdThreads = false
+
+    for (const held of heldThreads.splice(0)) {
+      if (held.connection === connection) {
+        held.release()
+      }
+    }
+
     const expectedAttempts = 3
     await until({
       what: 'the successful Retry turn to finish',
