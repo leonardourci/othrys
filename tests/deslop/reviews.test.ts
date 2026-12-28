@@ -867,7 +867,7 @@ test(
     const task = await waitingWorker({
       titan,
       key: 'held',
-      line: 'waiting: held to save quota; #7 is green, deslop needs one more run',
+      line: 'waiting: held to save quota; #7 is green, review needs one more run',
     })
     deslopRun({
       checkout: tempCheckout({
@@ -978,10 +978,12 @@ const reviewsEndedInTurn = async ({
   titan,
   key,
   line,
+  restart = false,
 }: {
   titan: Titan
   key: string
   line: string
+  restart?: boolean
 }) => {
   const task = await waitingWorker({
     titan,
@@ -997,42 +999,79 @@ const reviewsEndedInTurn = async ({
     ],
   })).task
 
-  for (const [
-    name,
-    number,
-  ] of [
-      [
-        'cart',
-        7,
-      ],
-      [
-        'menu',
-        8,
-      ],
-    ] as const) {
-    deslopRun({
-      checkout: tempCheckout({
-        task,
-        name,
-      }),
-      branch: `the-${name}`,
+  const finish = () => {
+    for (const [
+      name,
       number,
-      kind: 'failed',
-      updatedAt: turnStartedAt,
+    ] of [
+        [
+          'cart',
+          7,
+        ],
+        [
+          'menu',
+          8,
+        ],
+      ] as const) {
+      deslopRun({
+        checkout: tempCheckout({
+          task,
+          name,
+        }),
+        branch: `the-${name}`,
+        id: number === 7 ? '2271f68b-3ca3-4520-8eca-4db367db75f5' : '3271f68b-3ca3-4520-8eca-4db367db75f5',
+        number,
+        kind: 'failed',
+        updatedAt: turnStartedAt,
+      })
+    }
+  }
+
+  if (restart) {
+    await othrys.restart({
+      restored: titan,
+      whileStopped: finish,
     })
+  } else {
+    finish()
   }
 
   return task
 }
 
-test(
-  'a worker hears of a review that ended while it was writing that it waits for it, and of no other',
-  async () => {
+test.each([
+  {
+    line: 'deslop on #7',
+    restart: false,
+  },
+  {
+    line: 'local deslop review on #7',
+    restart: false,
+  },
+  {
+    line: 'the local DESLOP review on #7',
+    restart: true,
+  },
+  {
+    line: 'review 2271f68b-3ca3-4520-8eca-4db367db75f5',
+    restart: false,
+  },
+  {
+    line: 'review 2271f68b-3ca3-4520-8eca-4db367db75f5',
+    restart: true,
+  },
+])(
+  'a worker hears once of its finished review when waiting for $line (restart: $restart), and of no other',
+  async ({
+    line,
+    restart,
+  }) => {
     const titan = await othrys.titan()
     const task = await reviewsEndedInTurn({
       titan,
       key: 'writes-late',
-      line: 'waiting: deslop on #7',
+      line: `waiting: ${line}`,
+      restart,
     })
     await hears({
       task,
@@ -1042,22 +1081,44 @@ test(
       task,
       name: 'another-look',
     })
+    expect(heard({ task })).toHaveLength(1)
     expect(heard({ task }).join()).not.toContain('the-menu')
+    await othrys.restart({ restored: titan })
+    await oneMoreLook({
+      task,
+      name: 'after-told-restart',
+    })
+    expect(heard({ task })).toHaveLength(1)
   },
 )
 
-test(
-  'a worker that waits for Titan hears nothing of a review that ended before it asked',
-  async () => {
+test.each([
+  { line: 'Titan: merge #7, deslop passed' },
+  { line: 'owner: approve #7, deslop passed' },
+])(
+  'a worker that waits for $line hears nothing of a review',
+  async ({ line }) => {
     const titan = await othrys.titan()
     const task = await reviewsEndedInTurn({
       titan,
       key: 'knows',
-      line: 'waiting: Titan: may I skip deslop?',
+      line: `waiting: ${line}`,
     })
     await oneMoreLook({
       task,
       name: 'another-look',
+    })
+    deslopRun({
+      checkout: tempCheckout({
+        task,
+        name: 'later',
+      }),
+      branch: 'later',
+      kind: 'failed',
+    })
+    await oneMoreLook({
+      task,
+      name: 'after-later',
     })
     expect(heard({ task })).toEqual([])
   },
@@ -1236,7 +1297,7 @@ test(
     const task = await waitingWorker({
       titan,
       key: 'let-go',
-      line: 'waiting: deslop on the cart',
+      line: 'waiting: local deslop on the cart',
     })
     editSettings({
       change: ({ document }) => {
