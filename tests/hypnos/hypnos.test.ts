@@ -3149,3 +3149,112 @@ test(
     })
   },
 )
+
+test(
+  'unreadable report history is distinguished from an empty report without disabling the night',
+  async () => {
+    useFakeClock({
+      now: NOW,
+      dateOnly: true,
+    })
+    const titan = await workspace({ name: 'night-record-corruption' })
+    await hypnos({
+      titan,
+      args: [
+        '--rules',
+        RULES,
+      ],
+    })
+    const started = await hypnos({
+      titan,
+      args: [
+        '--start',
+        '--wake-at',
+        WAKE,
+      ],
+    })
+    const empty = await hypnos({
+      titan,
+      args: [
+        '--catch-up',
+        '--night',
+        started.night.id,
+      ],
+    })
+    expect(empty.recordState).toBe('readable')
+    expect(empty.decisions).toEqual([])
+    const saved = await hypnos({
+      titan,
+      args: [
+        '--night',
+        started.night.id,
+        '--decision',
+        'Keep the draft',
+        '--why',
+        'Needs review',
+        '--effect',
+        'No merge yet',
+        '--event-id',
+        'before-corrupt-history',
+      ],
+    })
+    const path = join(
+      othrysHome(),
+      'hypnos',
+      started.night.folder,
+      'records.log',
+    )
+    const original = readFileSync(
+      path,
+      'utf8',
+    )
+    const broken = `${original}{unreadable report}\n`
+    onTestFinished(() => writeFileSync(
+      path,
+      original,
+    ))
+    writeFileSync(
+      path,
+      broken,
+    )
+    expect((await hypnos({ titan })).night.id).toBe(started.night.id)
+    const partial = await hypnos({
+      titan,
+      args: [
+        '--catch-up',
+        '--night',
+        started.night.id,
+      ],
+    })
+    expect(partial.recordState).toBe('unreadable')
+    expect(partial.decisions.map((record: { id: string }) => record.id)).toContain(saved.record.id)
+    expect(partial.warnings.length).toBeGreaterThan(0)
+    await titan.ownerRefused({
+      args: [
+        'hypnos',
+        '--night',
+        started.night.id,
+        '--decision',
+        'A second draft',
+        '--why',
+        'Still needs review',
+        '--effect',
+        'No merge',
+        '--event-id',
+        'after-corrupt-history',
+      ],
+    })
+    expect(readFileSync(
+      path,
+      'utf8',
+    )).toBe(broken)
+    writeFileSync(
+      path,
+      original,
+    )
+    await hypnos({
+      titan,
+      args: ['--end'],
+    })
+  },
+)
