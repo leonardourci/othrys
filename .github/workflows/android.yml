@@ -97,6 +97,7 @@ jobs:
 
       - name: Check the trial app installs beside the normal app
         run: |
+          cp apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk apps/mobile/android/app/build/outputs/apk/debug/othrys-notifications-trial.apk
           build_tools="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)"
           badging="$("${build_tools}aapt2" dump badging apps/mobile/android/app/build/outputs/apk/debug/othrys-notifications-trial.apk)"
           grep -q "^package: name='app.othrys.mobile.notificationstrial'" <<< "$badging"
