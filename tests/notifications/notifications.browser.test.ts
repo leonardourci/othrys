@@ -8,11 +8,204 @@ import { flushLogs } from '#diagnostics/diagnostics.ts'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { othrysHome } from '#store/storage.ts'
+import { readNotifications } from '#notifications/files.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { editSettings } from '../setup/settings-file.ts'
 import { openTitan } from '../setup/browser/page.ts'
 import { browserNotifications } from '../setup/browser/notifications.ts'
 import { workerTimers } from '../setup/clock.ts'
+import { androidNotifications } from '../setup/browser/android-notifications.ts'
+
+test(
+  'the Android shell uses the shared switch, repairs a lost native subscription, tests this device and preserves Off',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      beforeLoad: ({ page }) => androidNotifications({
+        page,
+        port: othrys.port(),
+      }),
+    })
+    await page.goto(`https://othrys.example/titan/${titan.id}/settings/access/`)
+    const toggle = page.getByRole(
+      'switch',
+      { name: 'Notifications on this device' },
+    )
+    await toggle.waitFor({ state: 'visible' })
+    expect(await toggle.getAttribute('aria-checked')).toBe('false')
+    await toggle.click()
+    await until({
+      what: 'native device enabled',
+      check: async () => await toggle.getAttribute('aria-checked') === 'true',
+    })
+    const native = await page.evaluate(() => {
+      const probe = Reflect.get(
+        window,
+        'androidNotificationTest',
+      ) as {
+        state(): { id: string }
+        permissionRequests(): number
+        permissionInGesture(): boolean
+      }
+
+      return {
+        ...probe.state(),
+        permissionRequests: probe.permissionRequests(),
+        gesture: probe.permissionInGesture(),
+      }
+    })
+    expect(native.permissionRequests).toBe(1)
+    expect(native.gesture).toBe(true)
+    expect(notificationPage()?.devices).toContain(native.id)
+    await page.getByRole(
+      'button',
+      { name: 'Send a test notice' },
+    ).click()
+    await page.getByRole('status').filter({ hasText: 'Test notice queued.' })
+      .waitFor({ state: 'visible' })
+    const notice = notificationInbox({ titanId: titan.id }).at(-1)!
+    expect(Object.keys(notice.deliveries)).toEqual([native.id])
+    const replacement = await page.evaluate(() => (Reflect.get(
+      window,
+      'androidNotificationTest',
+    ) as { replaceSubscriptionDuringRefresh(): string }).replaceSubscriptionDuringRefresh())
+    await until({
+      what: 'a native subscription changed during refresh is enrolled without another focus',
+      check: () => readNotifications()?.devices[native.id]?.subscription.endpoint === replacement,
+    })
+    await page.evaluate(() => (Reflect.get(
+      window,
+      'androidNotificationTest',
+    ) as { forgetSubscription(): void }).forgetSubscription())
+    await page.reload()
+    await until({
+      what: 'native subscription restored',
+      check: async () => await toggle.getAttribute('aria-checked') === 'true',
+    })
+    expect(await page.evaluate(() => (Reflect.get(
+      window,
+      'androidNotificationTest',
+    ) as { permissionRequests(): number }).permissionRequests())).toBe(0)
+    await toggle.click()
+    await until({
+      what: 'native device removed',
+      check: () => !notificationPage()?.devices.includes(native.id),
+    })
+    await page.reload()
+    await toggle.waitFor({ state: 'visible' })
+    expect(await toggle.getAttribute('aria-checked')).toBe('false')
+    expect(await page.evaluate(() => (Reflect.get(
+      window,
+      'notificationTest',
+    ) as { permissionRequests(): number }).permissionRequests())).toBe(0)
+  },
+)
+
+test(
+  'the Android shell reports denied native permission without enrolling or asking the browser',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      beforeLoad: ({ page }) => androidNotifications({
+        page,
+        port: othrys.port(),
+        denied: true,
+      }),
+    })
+    await page.goto(`https://othrys.example/titan/${titan.id}/settings/access/`)
+    const toggle = page.getByRole(
+      'switch',
+      { name: 'Notifications on this device' },
+    )
+    await toggle.click()
+    await page.getByRole('alert').filter({ hasText: 'Notifications were not allowed.' })
+      .waitFor({ state: 'visible' })
+    expect(await toggle.getAttribute('aria-checked')).toBe('false')
+    const native = await page.evaluate(() => (Reflect.get(
+      window,
+      'androidNotificationTest',
+    ) as {
+      state(): { id: string }
+      requests: string[]
+    }).state())
+    expect(notificationPage()?.devices).not.toContain(native.id)
+    expect(await page.evaluate(() => (Reflect.get(
+      window,
+      'notificationTest',
+    ) as { permissionRequests(): number }).permissionRequests())).toBe(0)
+  },
+)
+
+test(
+  'a native notification opens its target in the running page and keeps the composer draft',
+  async () => {
+    const titan = await othrys.titan()
+    const other = await othrys.titan()
+    const schedule = randomUUID()
+    const id = randomUUID()
+    await notify({
+      titanId: other.id,
+      id,
+      title: 'Made-up native notice',
+      body: 'Made-up text',
+      source: 'agent',
+      target: {
+        kind: 'schedule',
+        id: schedule,
+      },
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      beforeLoad: ({ page }) => androidNotifications({
+        page,
+        port: othrys.port(),
+      }),
+    })
+    await page.goto(`https://othrys.example/titan/${titan.id}/`)
+    const composer = page.locator(`[data-titan-workspace="${titan.id}"] .titan-chat`).getByRole(
+      'textbox',
+      {
+        name: 'Reply to Titan',
+        exact: true,
+      },
+    )
+    await composer.fill('Keep this native-notification draft')
+    const marker = randomUUID()
+    await page.evaluate(
+      ({
+        marker,
+        url,
+      }) => {
+        Reflect.set(
+          window,
+          'nativePageMarker',
+          marker,
+        )
+        ;(Reflect.get(
+          window,
+          'androidNotificationTest',
+        ) as { open({ url }: { url: string }): void }).open({ url })
+      },
+      {
+        marker,
+        url: `https://othrys.example/titan/${other.id}/?notification=${id}`,
+      },
+    )
+    await page.waitForURL(`**/titan/${other.id}/?schedule=${schedule}`)
+    expect(await page.evaluate(() => Reflect.get(
+      window,
+      'nativePageMarker',
+    ))).toBe(marker)
+    await page.goBack()
+    await composer.waitFor({ state: 'visible' })
+    expect(await composer.innerText()).toBe('Keep this native-notification draft')
+  },
+)
 
 const push = vi.hoisted(() => ({
   send: vi.fn(async () => ({

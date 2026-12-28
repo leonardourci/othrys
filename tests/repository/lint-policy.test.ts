@@ -566,5 +566,17 @@ test(
       { filePath: 'apps/web/src/notifications/worker.ts' },
     )
     expect(unsupported.flatMap(result => result.messages).filter(message => message.ruleId === 'no-restricted-properties')).toHaveLength(1)
+
+    for (const filePath of [
+      'apps/web/src/app/native-push-probe.ts',
+      'apps/web/src/notifications/browser.android.ts',
+    ]) {
+      const results = await eslint.lintText(
+        'window.othrysNotifications.postMessage("made-up request");',
+        { filePath },
+      )
+      const rejected = results.flatMap(result => result.messages).filter(message => message.ruleId === 'no-restricted-properties')
+      expect(rejected).toHaveLength(filePath.includes('browser.android') ? 0 : 1)
+    }
   },
 )

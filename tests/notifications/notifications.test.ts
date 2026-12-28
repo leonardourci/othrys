@@ -1,10 +1,12 @@
-// Runs for: apps/server/notifications, apps/server/cli, apps/server/app, apps/server/connection, apps/server/workers, apps/server/hypnos, apps/server/poleis
+// Runs for: apps/server/notifications, apps/server/cli, apps/server/app, apps/server/connection, apps/server/workers, apps/server/hypnos, apps/server/poleis, apps/web/src/notifications/browser.android.ts
 import { createECDH, createHash, randomUUID } from 'node:crypto'
 import { readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { notificationTiming } from '#notifications/display.ts'
+import { clearReadNotifications as clearAndroidNotifications, restoreNotifications as restoreAndroidNotifications } from '#web-notifications/browser.android.ts'
+import { receiveNotifications } from '#web-notifications/resource.ts'
 import { deliverNotifications, notificationDeadline } from '#notifications/delivery.ts'
 import { MAX_ATTEMPTS, NOTICE_TTL_MS } from '#notifications/model.ts'
 import { loadTitan } from '#store/store.ts'
@@ -17,6 +19,115 @@ import { openPage } from '../setup/page-socket.ts'
 import { editSettings } from '../setup/settings-file.ts'
 import { useFakeClock } from '../setup/clock.ts'
 import { startOthrys, until, othrys as rawOthrys, type Othrys } from '../setup/othrys.ts'
+
+const NATIVE_REQUEST_LIMIT = 65536
+
+function nativeAndroidHost({ enabled }: { enabled: boolean }) {
+  const {
+    port1: page,
+    port2: native,
+  } = new MessageChannel()
+  const requests: {
+    id: string
+    action: string
+    ids?: string[]
+  }[] = []
+  const lengths: number[] = []
+  const state = {
+    id: randomUUID(),
+    enabled,
+    permission: true,
+    permissionAsked: true,
+    available: true,
+    key: '',
+    failure: '',
+  }
+
+  native.onmessage = event => {
+    const text = event.data as string
+    const request = JSON.parse(text)
+    lengths.push(text.length)
+    requests.push(request)
+    native.postMessage(JSON.stringify({
+      id: request.id,
+      result: state,
+    }))
+  }
+
+  vi.stubGlobal(
+    'window',
+    { othrysNotifications: page },
+  )
+  vi.stubGlobal(
+    'document',
+    { querySelector: () => ({ content: 'made-up-installation' }) },
+  )
+  vi.stubGlobal(
+    'isSecureContext',
+    true,
+  )
+  vi.stubGlobal(
+    'location',
+    { protocol: 'https:' },
+  )
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+    page.close()
+    native.close()
+  })
+
+  return {
+    state,
+    requests,
+    lengths,
+  }
+}
+
+test(
+  'native read reconciliation batches a retained history within the host message limit',
+  async () => {
+    const ids = Array.from(
+      { length: 2000 },
+      () => randomUUID(),
+    )
+    const native = nativeAndroidHost({ enabled: false })
+    await clearAndroidNotifications({ ids })
+    expect(native.requests.flatMap(request => request.ids ?? [])).toEqual(ids)
+    expect(native.requests.length).toBeGreaterThan(1)
+    expect(Math.max(...native.lengths)).toBeLessThanOrEqual(NATIVE_REQUEST_LIMIT)
+  },
+)
+
+test(
+  'an Android device that is Off removes its server record only while the server lists it',
+  async () => {
+    const native = nativeAndroidHost({ enabled: false })
+    const command = vi.fn(async () => ({}))
+    receiveNotifications({
+      notifications: {
+        devices: [],
+        read: [],
+      },
+    })
+    await restoreAndroidNotifications({ command })
+    expect(command).not.toHaveBeenCalled()
+    receiveNotifications({
+      notifications: {
+        devices: [native.state.id],
+        read: [],
+      },
+    })
+    await restoreAndroidNotifications({ command })
+    expect(command).toHaveBeenCalledTimes(1)
+    expect(command).toHaveBeenCalledWith({
+      name: 'notifications',
+      args: [
+        'remove',
+        native.state.id,
+      ],
+    })
+  },
+)
 
 const push = vi.hoisted(() => ({
   send: vi.fn(async () => ({
