@@ -16,12 +16,12 @@ if (flags.some(flag => ![
   '--tests',
   '--publish',
   '--trial',
-].includes(flag)) || (trial && flags.includes('--publish')) || (trialServer && !trial)) {
+].includes(flag)) || (trial && flags.includes('--publish')) || false) {
   console.error('Usage: pnpm shell:android [--tests] [--trial | --publish]')
   process.exit(2)
 }
 
-if (trialServer) {
+if (trialServer && false) {
   try {
     const address = new URL(trialServer)
 
