@@ -7,6 +7,7 @@ import { log } from '#diagnostics/diagnostics.ts'
 import { canonical } from '#store/paths.ts'
 import { processOwner, processStart } from '#store/process-identity.ts'
 import { othrysHome, privateDir, replaceFile } from '#store/storage.ts'
+import { programAddress } from '#store/local-socket.ts'
 
 const START_TIMEOUT_MS = 20_000
 const LISTEN_TIMEOUT_MS = 5000
@@ -38,13 +39,7 @@ const recordPath = ({ name }: { name: string }) => join(
 )
 
 function listenerUrl({ value }: { value: unknown }): string {
-  const url = new URL(String(value))
-
-  if (url.hostname !== '127.0.0.1' || url.protocol !== 'http:') {
-    throw new Error('invalid program address')
-  }
-
-  return url.origin
+  return programAddress({ value }).url
 }
 
 function readRecord({ name }: { name: string }): ProgramProcess | undefined {
