@@ -69,6 +69,12 @@ const RAW_GH_RESTRICTIONS = [
   },
 ]
 
+const KEEP_AWAKE_MAC = 'apps/server/hypnos/keep-awake-mac.ts'
+const RAW_CAFFEINATE_RESTRICTION = {
+  selector: 'Literal[value=/caffeinate$/]',
+  message: `Hold idle sleep through createKeepAwake; only ${KEEP_AWAKE_MAC} starts its owned inhibitor.`,
+}
+
 const FLUSH = 'apps/server/store/flush.ts'
 const RAW_FLUSH_RESTRICTION = {
   selector: 'ImportSpecifier[imported.name=/^(?:fsyncSync|fdatasyncSync)$/]',
@@ -612,12 +618,38 @@ export default tseslint.config(
   },
   {
     files: ['apps/server/**'],
-    ignores: [GITHUB_API],
+    ignores: [
+      GITHUB_API,
+      KEEP_AWAKE_MAC,
+    ],
     rules: {
       'no-restricted-syntax': [
         'error',
         ...IMPORT_RESTRICTIONS,
         ...RAW_GH_RESTRICTIONS,
+        RAW_CAFFEINATE_RESTRICTION,
+        RAW_FLUSH_RESTRICTION,
+      ],
+    },
+  },
+  {
+    files: [KEEP_AWAKE_MAC],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...IMPORT_RESTRICTIONS,
+        ...RAW_GH_RESTRICTIONS,
+        RAW_FLUSH_RESTRICTION,
+      ],
+    },
+  },
+  {
+    files: [GITHUB_API],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...IMPORT_RESTRICTIONS,
+        RAW_CAFFEINATE_RESTRICTION,
         RAW_FLUSH_RESTRICTION,
       ],
     },
@@ -629,6 +661,7 @@ export default tseslint.config(
         'error',
         ...IMPORT_RESTRICTIONS,
         ...RAW_GH_RESTRICTIONS,
+        RAW_CAFFEINATE_RESTRICTION,
       ],
     },
   },
@@ -640,6 +673,7 @@ export default tseslint.config(
         ...IMPORT_RESTRICTIONS,
         ...HOT_PATH_RESTRICTIONS,
         ...RAW_GH_RESTRICTIONS,
+        RAW_CAFFEINATE_RESTRICTION,
         RAW_FLUSH_RESTRICTION,
       ],
     },
