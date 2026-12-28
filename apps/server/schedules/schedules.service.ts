@@ -135,7 +135,7 @@ export function schedulePage({
   now: number
 }) {
   const saved = visibleSchedules({ titanId })
-  const recent = saved.flatMap(entry => entry.runs.slice(-PAGE_RECENT_RUNS))
+  const recent = saved.flatMap(entry => entry.runs)
     .sort((
       left,
       right,
