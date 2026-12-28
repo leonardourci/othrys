@@ -6,6 +6,7 @@ import { afterAll, TestRunner } from 'vitest'
 import { startServer } from '#app/server-daemon.ts'
 import { closeNativeHomes } from '#store/native-home.ts'
 import { othrysHome } from '#store/paths.ts'
+import type { KeepAwakeHost } from '#hypnos/keep-awake.ts'
 import type { RunningServer } from '#connection/server-transport.ts'
 import { saveDispatch } from '#accounts/dispatch-config.ts'
 import { fakeClaude, fakeCodex, type AgentSession } from './agents.ts'
@@ -354,6 +355,7 @@ export interface OthrysOptions {
   accountCheckMs?: number
   build?: string
   keepHelperOff?: boolean
+  hypnosKeepAwake?: KeepAwakeHost
   runnerAgents?: boolean
 }
 
@@ -376,6 +378,7 @@ export async function startOthrys({
   heatCheckMs,
   accountCheckMs,
   build,
+  hypnosKeepAwake,
   keepHelperOff = true,
   runnerAgents = false,
 }: OthrysOptions = {}) {
@@ -445,6 +448,7 @@ export async function startOthrys({
       accountCheckMs,
       calmAfterStartMs,
       build,
+      hypnosKeepAwake,
       keepHelperOff,
       agentsInRunner: runnerAgents ? undefined : false,
     })
