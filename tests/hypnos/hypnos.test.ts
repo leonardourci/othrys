@@ -3926,6 +3926,15 @@ test(
       journalPath,
       'utf8',
     )
+    writeFileSync(
+      join(
+        othrysHome(),
+        'hypnos',
+        started.night.folder,
+        'catch-up.json',
+      ),
+      '{torn',
+    )
     const readOnly = await hypnos({
       titan,
       args: [
@@ -3936,6 +3945,7 @@ test(
     })
     expect(readOnly.details.id).toBe(started.night.id)
     expect(readOnly.openedAt).toBeNull()
+    expect(readOnly.warnings).toContain('Catch-up opened status could not be read; this night remains unread.')
     expect((await hypnos({ titan })).unopenedNight).toBe(started.night.id)
     const opened = await hypnos({
       titan: other,
@@ -3949,6 +3959,7 @@ test(
       ],
     })
     expect(opened.openedAt).toBe('2030-12-27T23:00:00.000Z')
+    expect(opened.warnings).not.toContain('Catch-up opened status could not be read; this night remains unread.')
     expect((await hypnos({ titan })).unopenedNight).toBeNull()
     expect(readFileSync(
       journalPath,
