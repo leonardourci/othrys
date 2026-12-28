@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { Command } from '#web-connection/connection.ts'
-import { notificationPagePath } from '#notifications/browser-contract.ts'
+import { NOTIFICATION_RECEIPT_TIMEOUT_MS, notificationPagePath } from '#notifications/browser-contract.ts'
 import { notificationSnapshot } from './resource.ts'
 
 const REQUEST_TIMEOUT_MS = 120_000
@@ -171,9 +171,11 @@ function bridge() {
 
 function request({
   action,
+  timeout = REQUEST_TIMEOUT_MS,
   ...fields
 }: {
   action: string
+  timeout?: number
   key?: string
   ids?: string[]
   token?: string
@@ -195,7 +197,7 @@ function request({
         pending.delete(id)
         reject(new Error('This app did not finish notification setup. Try again.'))
       },
-      REQUEST_TIMEOUT_MS,
+      timeout,
     )
     pending.set(
       id,
@@ -454,6 +456,7 @@ export async function testNotificationShown({ id }: { id: string }) {
   const state = await request({
     action: 'shown',
     notice: id,
+    timeout: NOTIFICATION_RECEIPT_TIMEOUT_MS,
   })
 
   return state.shown

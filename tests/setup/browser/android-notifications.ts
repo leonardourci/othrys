@@ -8,12 +8,14 @@ export async function androidNotifications({
   denied = false,
   failStatus = false,
   oldApp = false,
+  silentArrival = false,
 }: {
   page: Page
   port: number
   denied?: boolean
   failStatus?: boolean
   oldApp?: boolean
+  silentArrival?: boolean
 }) {
   await browserNotifications({
     page,
@@ -27,6 +29,7 @@ export async function androidNotifications({
       p256dh,
       denied,
       oldApp,
+      silentArrival,
     }) => {
       Object.defineProperty(
         navigator,
@@ -54,6 +57,10 @@ export async function androidNotifications({
         postMessage(text: string) {
           const request = JSON.parse(text)
           requests.push(request.action)
+
+          if (silentArrival && request.action === 'shown') {
+            return
+          }
 
           if (oldApp && request.action === 'shown') {
             queueMicrotask(() => host.onmessage?.(new MessageEvent(
@@ -197,6 +204,7 @@ export async function androidNotifications({
       p256dh: receiver.getPublicKey().toString('base64url'),
       denied,
       oldApp,
+      silentArrival,
     },
   )
 }

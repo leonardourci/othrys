@@ -611,6 +611,10 @@ test.each([
     outcome: 'unconfirmed',
     native: true,
   },
+  {
+    outcome: 'silent',
+    native: true,
+  },
 ] as const)(
   'the test notice reports $outcome from its receiver (native: $native) and outbound result',
   async ({
@@ -628,6 +632,7 @@ test.each([
         port: othrys.port(),
         failStatus: outcome === 'arrived',
         oldApp: outcome === 'unconfirmed',
+        silentArrival: outcome === 'silent',
       }) : browserNotifications({
         page,
         port: othrys.port(),
@@ -750,7 +755,7 @@ test.each([
 
       await page.clock.setSystemTime(new Date(testClock.getTime() + NOTIFICATION_TEST_WAIT_MS))
       await page.evaluate(() => dispatchEvent(new Event('focus')))
-      const message = outcome === 'unconfirmed' || outcome === 'accepted' ? `Google has it, but ${receiver} has not confirmed arrival.` : outcome === 'offline' ? 'Othrys is still trying to send the test notice.' : 'Othrys could not send the test notice.'
+      const message = outcome === 'silent' || outcome === 'unconfirmed' || outcome === 'accepted' ? `Google has it, but ${receiver} has not confirmed arrival.` : outcome === 'offline' ? 'Othrys is still trying to send the test notice.' : 'Othrys could not send the test notice.'
       await status.filter({ hasText: message }).waitFor()
       expect(await page.getByText(systemHelp).count()).toBe(0)
     }

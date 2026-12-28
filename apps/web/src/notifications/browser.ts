@@ -1,11 +1,10 @@
 import { z } from 'zod'
-import { NOTIFICATION_CHECK_MESSAGE, NOTIFICATION_SHOWN_MESSAGE, NOTIFICATION_OPEN_MESSAGE, NOTIFICATION_READ_MESSAGE, NOTIFICATION_WORKER_PATH, notificationPagePath } from '#notifications/browser-contract.ts'
+import { NOTIFICATION_RECEIPT_TIMEOUT_MS, NOTIFICATION_CHECK_MESSAGE, NOTIFICATION_SHOWN_MESSAGE, NOTIFICATION_OPEN_MESSAGE, NOTIFICATION_READ_MESSAGE, NOTIFICATION_WORKER_PATH, notificationPagePath } from '#notifications/browser-contract.ts'
 import type { Command } from '#web-connection/connection.ts'
 import { androidNotifications, notificationPlatformHelp } from '#web-shared/platform.ts'
 import * as android from './browser.android.ts'
 
 const ACTIVATION_TIMEOUT_MS = 10_000
-const ARRIVAL_QUERY_TIMEOUT_MS = 1000
 const DEVICE_LOCK = 'othrys-device-notifications'
 const DEVICE_CHANGED = 'othrys:notification-device'
 const uuid = z.uuid()
@@ -650,7 +649,7 @@ export async function testNotificationShown({ id }: { id: string }): Promise<boo
 
     const timer = setTimeout(
       () => finish({}),
-      ARRIVAL_QUERY_TIMEOUT_MS,
+      NOTIFICATION_RECEIPT_TIMEOUT_MS,
     )
     channel.port1.onmessage = event => finish({ shown: typeof event.data?.shown === 'boolean' ? event.data.shown : undefined })
     active.postMessage(
