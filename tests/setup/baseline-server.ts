@@ -73,20 +73,46 @@ function baselineCli(): Promise<string> {
       ],
       { timeout: WAIT_MS },
     )
-    await exec(
-      pnpm,
-      [
-        'install',
-        '--frozen-lockfile',
-        '--ignore-scripts',
-        '--offline',
-      ],
-      {
-        cwd: folder,
-        timeout: BASELINE_TIMEOUT_MS,
-        env,
-      },
-    )
+
+    try {
+      await exec(
+        pnpm,
+        [
+          'install',
+          '--frozen-lockfile',
+          '--ignore-scripts',
+          '--offline',
+        ],
+        {
+          cwd: folder,
+          timeout: BASELINE_TIMEOUT_MS,
+          env,
+        },
+      )
+    } catch (error) {
+      const failed = error as Error & {
+        stdout?: string
+        stderr?: string
+        code?: string
+        signal?: string
+        killed?: boolean
+      }
+      console.log(
+        'BASELINE_INSTALL_FAILURE',
+        JSON.stringify({
+          message: failed.message,
+          stdout: failed.stdout,
+          stderr: failed.stderr,
+          code: failed.code,
+          signal: failed.signal,
+          killed: failed.killed,
+          pnpm,
+          store: modules.storeDir,
+        }),
+      )
+      throw error
+    }
+
     const hook = join(
       root,
       'apps',

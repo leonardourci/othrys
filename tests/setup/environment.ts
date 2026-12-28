@@ -75,6 +75,17 @@ const installedPnpm = process.env.PATH?.split(':').map(folder => resolve(
 ))
   .find(existsSync)
 
+console.log(
+  'TOOL_CACHE_BEFORE_ISOLATION',
+  JSON.stringify({
+    pnpm: installedPnpm,
+    home: homedir(),
+    corepack: process.env.COREPACK_HOME,
+    xdg: process.env.XDG_CACHE_HOME,
+    npmExec: process.env.npm_execpath,
+  }),
+)
+
 for (const key of Object.keys(process.env)) {
   if (!KEEP.test(key)) {
     delete process.env[key]
