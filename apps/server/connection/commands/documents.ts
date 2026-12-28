@@ -13,7 +13,7 @@ export async function documentsCommand({
 }: Omit<CommandRequest, 'fail'> & { titanId: string }) {
   const [
     action,
-    polis,
+    titan,
     after,
     query,
   ] = args
@@ -73,9 +73,9 @@ export async function documentsCommand({
     return
   }
 
-  if (!listing || !validOffset || polis === undefined) {
+  if (!listing || !validOffset || titan === undefined) {
     throw new TitanError({
-      message: 'documents expects count, title <file>, page <file> [packed], or list <polis> <how many it already has> [words to search for]',
+      message: 'documents expects count, title <file>, page <file> [packed], or list <titan> <how many it already has> [words to search for]',
       code: 'VALIDATION_ERROR',
     })
   }
@@ -86,7 +86,7 @@ export async function documentsCommand({
       type: 'receipt',
       id,
       ...await listDocuments({
-        polis,
+        titan,
         after: offset,
         query,
       }),

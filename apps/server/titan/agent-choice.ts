@@ -2,10 +2,10 @@ import { isDeepStrictEqual } from 'node:util'
 import type { TitanState } from '#store/model.ts'
 import { log } from '#diagnostics/diagnostics.ts'
 import { modelOption, type ModelOption } from '#agents/provider.ts'
-import { polisFor } from '#poleis/poleis.service.ts'
+import { titanLimit } from './limit.ts'
 import { harnessAccount, harnessAccounts } from '#accounts/account-choice.ts'
 import { effectiveDispatch, onTemplate, type TitanDispatch, type Candidate } from '#accounts/dispatch-config.ts'
-import { defaultsWithRunningAgentFirstUntilSaved, polisDispatch, titanDispatch } from '#accounts/titan-dispatch.ts'
+import { defaultsWithRunningAgentFirstUntilSaved, limitedDispatch, titanDispatch } from '#accounts/titan-dispatch.ts'
 import type { AgentConfig, AgentSettings } from '#workers/model.ts'
 import { DEFAULT_HARNESS, HARNESSES, harnessOf } from '#agents/providers.ts'
 import { sessionId } from '#workers/session-attachments.ts'
@@ -89,8 +89,8 @@ export function hasChosenAgent({ state }: { state: TitanState }): boolean {
     || state.cards[TITAN_CARD]?.agent !== undefined
 }
 
-export function newTitanAgent({ polis }: { polis?: string }): Candidate {
-  const effective = polisDispatch({ limit: polisFor({ polis }) })
+export function newTitanAgent({ titanId }: { titanId: string }): Candidate {
+  const effective = limitedDispatch({ limit: titanLimit({ titanId }) })
   const {
     harness: preferred,
     account,

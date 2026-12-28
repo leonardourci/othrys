@@ -21,6 +21,7 @@ const OWN_VARIABLES = [
   'OTHRYS_TASK_DIR',
   'OTHRYS_AGENT',
   'OTHRYS_POLIS',
+  'OTHRYS_OPEN_FOLDER',
   ...IDENTITY.filter(name => name.startsWith('OTHRYS_')),
 ]
 

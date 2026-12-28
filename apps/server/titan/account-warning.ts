@@ -1,11 +1,11 @@
 import type { Decision, TitanState } from '#store/model.ts'
-import { inPolis, polisFor } from '#poleis/poleis.service.ts'
+import { allowsAccount, titanLimit } from './limit.ts'
 import { TITAN_CARD } from './identity.ts'
 import { titanConfig } from './config.ts'
 import { titanEvent } from './titan.ts'
-import { polisWarningText } from './polis-warning-text.ts'
+import { accountWarningText } from './account-warning-text.ts'
 
-export function decidePolisWarning({
+export function decideAccountWarning({
   state,
   titanId,
   running,
@@ -25,9 +25,9 @@ export function decidePolisWarning({
     id: titanId,
   })
   const asked = titan.agent?.account
-  const limit = polisFor({ titanId })
+  const limit = titanLimit({ titanId })
   const moved = asked !== undefined && running !== undefined && running !== ranBefore
-    && !inPolis({
+    && !allowsAccount({
       limit,
       account: asked,
     })
@@ -40,7 +40,7 @@ export function decidePolisWarning({
     state,
     cardId: TITAN_CARD,
     meta: {
-      id: `polis-warning:${deliveryId}`,
+      id: `account-warning:${deliveryId}`,
       at,
       actor: 'othrys',
     },
@@ -49,10 +49,10 @@ export function decidePolisWarning({
       data: {
         action: 'send',
         titan: titan.id,
-        text: polisWarningText({
+        text: accountWarningText({
           running,
           asked,
-          polis: limit.polis,
+          name: limit.name,
         }),
       },
     },

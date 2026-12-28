@@ -117,10 +117,10 @@ async function discover({
         feature: 'acp',
         text: 'Messages wait for the turn to finish; resume and usage depend on the agent.',
       },
-      ...Object.keys(readSettingsFile().document.poleis ?? {}).length > 1 ? [
+      ...Object.keys(readSettingsFile().document.titans).length > 1 ? [
         {
-          feature: 'polis',
-          text: 'Protecting other poleis’ files relies on the agent following its instructions.',
+          feature: 'titans',
+          text: 'Protecting other Titans’ files relies on the agent following its instructions.',
         },
       ] : [],
     ] : [],

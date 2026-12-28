@@ -1,6 +1,6 @@
 import { runFile } from '#app/run-process.ts'
 import { localRequest } from '#connection/local-request.ts'
-import { poleisWarnings } from '#poleis/poleis.service.ts'
+import { titanLimitWarnings } from '#titan/limit-check.ts'
 import { projectsFor } from '#projects/read.ts'
 
 import { SET_UP_SKILL } from './skill-names.ts'
@@ -67,18 +67,14 @@ export function setupCheck({
   }
 
   for (const {
-    polis,
+    titan,
     problem,
-  } of document.poleis ? poleisWarnings({
-      poleis: document.poleis,
-      titans: document.titans,
-      projects: document.projects,
-    }) : []) {
+  } of titanLimitWarnings({ titans: document.titans })) {
     items.push({
-      name: `polis:${polis}`,
+      name: `titan:${titan}`,
       missing: problem,
       by: 'titan',
-      fix: `correct poleis.${polis}, or the polis of the Titan or project, in settings.json`,
+      fix: `correct titans.${titan}.folders or titans.${titan}.accounts in settings.json`,
     })
   }
 

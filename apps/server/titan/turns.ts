@@ -1,5 +1,4 @@
 import { nightContext, NIGHT_CONTEXT_ENDED } from '#hypnos/hypnos.service.ts'
-import { ownerPolis } from '#memory/owner-polis.ts'
 import { mayRun, runBlocker, waitsForQuota } from '#pauses/gate.ts'
 import { endAccountTry, tryAccount } from '#accounts/account-waits.ts'
 import { recordContext } from './file-context.ts'
@@ -65,7 +64,7 @@ import { accountEnvironment } from '#accounts/dispatch.ts'
 import { effectiveDispatch, loginFolder } from '#accounts/dispatch-config.ts'
 import { TITAN_TURN_POLL_MS, sameChosenSettings } from '#workers/host.ts'
 import { decideSessionFacts } from '#workers/session-facts.ts'
-import { decidePolisWarning } from './polis-warning.ts'
+import { decideAccountWarning } from './account-warning.ts'
 import type { AgentRef, SessionObservation } from '#workers/model.ts'
 import type { HostedSession, Provider } from '#agents/provider.ts'
 import { providerIdOf } from '#agents/providers.ts'
@@ -282,9 +281,7 @@ export function createTitanTurns({
     const parts = memoryParts({ memory })
     parts.set(
       'hypnos',
-      nightContext({
-        polis: ownerPolis({ state }),
-      }),
+      nightContext({ titanId }),
     )
 
     if (onlyTasks) {
@@ -1072,7 +1069,7 @@ export function createTitanTurns({
                 meta,
               }),
             })
-            const warning = decidePolisWarning({
+            const warning = decideAccountWarning({
               state: writer.state,
               titanId,
               running: ref.account,

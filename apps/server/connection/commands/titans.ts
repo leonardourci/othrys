@@ -21,7 +21,8 @@ export async function titansCommand({
     first,
     second,
     third,
-    fourth,
+    folders,
+    accounts,
   ] = args
   const reply = ({
     open,
@@ -49,7 +50,7 @@ export async function titansCommand({
   })
 
   if (action === 'create') {
-    if (args.length > 5 || (second !== undefined && !/^[a-zA-Z0-9._:-]{1,128}$/.test(second))) {
+    if (args.length > 6 || (second !== undefined && !/^[a-zA-Z0-9._:-]{1,128}$/.test(second))) {
       throw new TitanError({
         message: 'Invalid Titan creation attempt',
         code: 'VALIDATION_ERROR',
@@ -63,7 +64,8 @@ export async function titansCommand({
       ) ?? '',
       icon: third || undefined,
       attempt: second,
-      polis: fourth || undefined,
+      folders: folders ? folders.split(',') : undefined,
+      accounts: accounts ? accounts.split(',') : undefined,
     })
     const opening = open({ id: created })
 
@@ -118,7 +120,7 @@ export async function titansCommand({
     reply({ listed: true })
   } else {
     throw new TitanError({
-      message: 'Titans expects nothing, open <id>, create <name> [<attempt> <icon> <polis>], edit <id> <name> [<icon>] or move <id> <position>',
+      message: 'Titans expects nothing, open <id>, create <name> [<attempt> <icon> <folders> <accounts>], edit <id> <name> [<icon>] or move <id> <position>',
       code: 'VALIDATION_ERROR',
     })
   }

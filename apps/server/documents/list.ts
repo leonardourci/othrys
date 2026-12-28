@@ -3,8 +3,6 @@ import { basename, dirname, extname, join, relative, sep } from 'node:path'
 import { titanIds } from '#store/home-migration.ts'
 import { loadTitan } from '#store/store.ts'
 import { drawingFile } from '#drawings/files.ts'
-import { DEFAULT_POLIS } from '#memory/owner-polis.ts'
-import { poleisOfProject } from '#poleis/poleis.service.ts'
 import { projectFolderName } from '#projects/folder-name.ts'
 import { readSettingsFile, type SettingsDocument } from '#settings/file.ts'
 import { TitanError } from '#store/errors.ts'
@@ -42,7 +40,7 @@ interface Filed extends DocumentEntry {
 
 interface Listed extends Filed {
   titanName?: string
-  poleis: string[]
+  titans: string[]
 }
 
 const settingsOfTitan = ({
@@ -54,9 +52,9 @@ const settingsOfTitan = ({
 }) => Object.entries(document.titans).find(([
   id,
   { name },
-]) => id === titan || name === titan)?.[1]
+]) => id === titan || name === titan)
 
-function poleisOfNamedProject({
+function titansOfNamedProject({
   document,
   project,
 }: {
@@ -69,10 +67,7 @@ function poleisOfNamedProject({
   ] = Object.entries(document.projects)
     .find(([name]) => projectFolderName({ name }) === folder) ?? []
 
-  return settings ? poleisOfProject({
-    document,
-    project: settings,
-  }) : []
+  return settings?.titans ?? []
 }
 
 // KEEP: a card that did not change stays the same object, so each is searched once.
@@ -213,11 +208,10 @@ function* listedSteps(): Generator<void, Listed[]> {
     ...yield* drawingSteps(),
   ]
   const { document } = readSettingsFile()
-  const poleis = Object.keys(document.poleis ?? {})
   const projects = [...new Set(all.flatMap(({ project }) => project ?? []))]
   const ofProjects = new Map(projects.map(project => [
     project,
-    poleisOfNamedProject({
+    titansOfNamedProject({
       document,
       project,
     }),
@@ -232,14 +226,13 @@ function* listedSteps(): Generator<void, Listed[]> {
       document,
       titan,
     }) : undefined
-    const ofTitan = named && (named.polis ?? DEFAULT_POLIS)
     const ofProject = project ? ofProjects.get(project) ?? [] : []
-    const belongs = ofTitan ? [ofTitan] : ofProject
+    const belongs = named ? [named[0]] : ofProject
 
     return {
       ...entry,
-      titanName: named?.name ?? titan,
-      poleis: belongs.filter(polis => poleis.includes(polis)),
+      titanName: named?.[1].name ?? titan,
+      titans: belongs.filter(id => document.titans[id]),
     }
   })
     .toSorted((
@@ -253,11 +246,11 @@ const allDocuments = () => finishLoadingAsync({
 })
 
 export async function listDocuments({
-  polis,
+  titan,
   after,
   query = '',
 }: {
-  polis: string
+  titan: string
   after: number
   query?: string
 }): Promise<{
@@ -265,7 +258,7 @@ export async function listDocuments({
   total: number
 }> {
   const all = await allDocuments()
-  const own = all.filter(({ poleis }) => polis ? poleis.includes(polis) : !poleis.length)
+  const own = all.filter(({ titans }) => titan ? titans.includes(titan) : !titans.length)
   const found = await finishLoadingAsync({
     steps: searchSteps({
       documents: own,
@@ -305,9 +298,9 @@ export async function listDocuments({
 export async function countDocuments(): Promise<Record<string, number>> {
   const counts: Record<string, number> = {}
 
-  for (const { poleis } of await allDocuments()) {
-    for (const polis of poleis.length ? poleis : ['']) {
-      counts[polis] = (counts[polis] ?? 0) + 1
+  for (const { titans } of await allDocuments()) {
+    for (const titan of titans.length ? titans : ['']) {
+      counts[titan] = (counts[titan] ?? 0) + 1
     }
   }
 

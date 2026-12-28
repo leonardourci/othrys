@@ -57,7 +57,10 @@ import { liveTask } from '#tasks/select.ts'
 import { taskTempEnvironment } from '#tasks/temp-folder.ts'
 import { INTERRUPTED, sessionId, sessionTask } from '#workers/session-attachments.ts'
 import { sessionFolder } from '#workers/session-folder.ts'
-import { polisFor, polisHook, taskPolis } from '#poleis/poleis.service.ts'
+import { titanFileGuard } from '#titan/file-guard.ts'
+import { taskLimit } from '#titan/limit.ts'
+import { readSettingsFile } from '#settings/file.ts'
+import { polisBefore } from '#settings/poleis-move.ts'
 import { loadTitan } from '#store/store.ts'
 import { withWriter, type Writer } from '#store/writer.ts'
 import { othrysHome } from '#store/storage.ts'
@@ -667,7 +670,8 @@ export function createHost({
     }
   }
 
-  const agentPolis = ({
+  // A worker the owner lets into a folder of another Titan opens that folder too.
+  const openFolder = ({
     task,
     folder,
   }: {
@@ -676,14 +680,13 @@ export function createHost({
   }): string => {
     const state = loadTitan({ titanId }).state
     const card = task ? state.cards[task] : undefined
-    const limit = card ? taskPolis({
+
+    return card ? taskLimit({
       titanId,
       state,
       card,
       folder: folder ?? card.agent?.cwd,
-    }) : polisFor({ titanId })
-
-    return limit.polis
+    }).foreign?.folder ?? '' : ''
   }
 
   // Titan's own commands are recorded as its writes, so they never wake it; a worker's carry its task.
@@ -702,10 +705,14 @@ export function createHost({
     OTHRYS_HOME: othrysHome(),
     OTHRYS_TITAN: titanId,
     OTHRYS_HOSTED: titan ? 'titan' : 'worker',
-    OTHRYS_POLIS: agentPolis({
+    OTHRYS_OPEN_FOLDER: openFolder({
       task,
       folder,
     }),
+    OTHRYS_POLIS: polisBefore({
+      document: readSettingsFile().document,
+      titanId,
+    }) ?? '',
     OTHRYS_AGENT: agentMark({ agent: task ?? titanId }),
     PATH: [
       ownStopsFolder(),
@@ -865,7 +872,7 @@ export function createHost({
                   tools: capabilities,
                 }),
               ].filter(Boolean).join('\n\n'),
-              toolHooks: polisHook({ polis: options.env.OTHRYS_POLIS }),
+              toolHooks: titanFileGuard({ titanId }),
               commandAgent: known === PROVIDERS.agent.provider
                 ? commandAgentOf({ env: options.env })
                 : undefined,
