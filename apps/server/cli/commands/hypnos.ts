@@ -52,6 +52,10 @@ export const hypnosCommand = defineCommand({
       type: 'string',
       description: 'A link or other evidence for the result.',
     },
+    opened: {
+      type: 'boolean',
+      description: 'With --catch-up, durably mark that saved night opened across devices.',
+    },
     'catch-up': {
       type: 'boolean',
       description: 'Read decisions, results, owner waits, running tasks and work without wrap-ups from saved history.',
@@ -106,6 +110,13 @@ export const hypnosCommand = defineCommand({
     },
   },
   check: ({ input }) => {
+    if (input.opened && !input['catch-up']) {
+      throw new UsageError({
+        message: 'Choose a catch-up to mark opened',
+        fix: 'use --catch-up --night <id> --opened',
+      })
+    }
+
     if (input.rules !== undefined && input['event-id'] !== undefined) {
       throw new UsageError({
         message: 'Night rules are a plain file edit',
@@ -170,7 +181,8 @@ export const hypnosCommand = defineCommand({
       })
     }
 
-    const catchUpWithExtras = Boolean(input['catch-up']) && (reportDetails || input['event-id'] !== undefined || input.note !== undefined)
+    const readOnlyId = input['event-id'] !== undefined && !input.opened
+    const catchUpWithExtras = Boolean(input['catch-up']) && (reportDetails || readOnlyId || input.note !== undefined)
     const reportWithNote = report && input.note !== undefined
 
     if (catchUpWithExtras || reportWithNote) {
@@ -200,7 +212,11 @@ export const hypnosCommand = defineCommand({
     }
 
     if (input['catch-up']) {
-      return hypnos().catchUp(selection)
+      return hypnos().catchUp({
+        ...selection,
+        opened: input.opened,
+        meta: action,
+      })
     }
 
     if (input.decision !== undefined || input.result !== undefined) {
