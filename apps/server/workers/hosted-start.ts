@@ -546,6 +546,7 @@ export function createWorkerStarts({
               type: 'task.session',
               data: {
                 session: sessionKey,
+                ...(replacement ? { replaces: replacement } : {}),
                 before: null,
                 after: card.id,
                 started: {
