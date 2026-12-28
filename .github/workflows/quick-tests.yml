@@ -68,7 +68,21 @@ jobs:
           yes > /dev/null & load_one=$!
           yes > /dev/null & load_two=$!
           trap 'kill "$load_one" "$load_two" 2>/dev/null || true' EXIT
-          OTHRYS_KEEP_TEST_FILES="$RUNNER_TEMP/proof/homes" pnpm exec vitest run "${files[@]}" --sequence.seed=1798426098273 --maxWorkers=1 --reporter=default --reporter=json --outputFile="$RUNNER_TEMP/proof/report.json" > "$RUNNER_TEMP/proof/output.log" 2>&1
+          for variant in before after; do
+            rounds=5
+            source=5c5379238caf40eb41031e0fb2508b9840905275
+            if [[ "$variant" == after ]]; then
+              rounds=10
+              source=533924f2e6aca8497b5d51fff4918254a1b832eb
+            fi
+            git restore --source="$source" -- tests/runner/stopped-on-its-way.test.ts
+            failed=0
+            for round in $(seq 1 "$rounds"); do
+              pnpm exec vitest run "${files[@]}" --sequence.seed=1798426098273 --maxWorkers=1 --reporter=default --reporter=json --outputFile="$RUNNER_TEMP/proof/$variant-$round.json" > "$RUNNER_TEMP/proof/$variant-$round.log" 2>&1 || failed=$((failed + 1))
+            done
+            echo "$variant: $failed / $rounds failed" >> "$GITHUB_STEP_SUMMARY"
+            if [[ "$variant" == after ]]; then test "$failed" -eq 0; fi
+          done
 
       - uses: actions/upload-artifact@v4
         if: always()
