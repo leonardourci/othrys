@@ -366,6 +366,7 @@ test(
       ],
     })
     await othrys.restart()
+    expect((await titan.task({ key: 'target' })).notices ?? []).toEqual([])
     const unread = await titan.owner({
       args: [
         'task',
