@@ -4,7 +4,7 @@ Nothing.
 
 ## Improved
 
-- **Titan hears about starts.** Workers started by the owner, another agent or a schedule tell Titan with its next turn, or together after a quiet minute. A worker that has already reported or finished needs no start notice. Titan also hears when a scheduled start failed or the previous run needs you.
+- **Titan hears about starts.** Starts join its next turn or arrive after a quiet minute. Scheduled failures and runs needing you reach Titan too.
 
 ## Fixed
 
