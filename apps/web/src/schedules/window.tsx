@@ -17,7 +17,7 @@ import { PendingStatus } from '#web-shared/ui/pending-status.tsx'
 import { SearchedList, useListSearch } from '#web-shared/ui/searched-list.tsx'
 import { ScheduleEditor } from './editor.tsx'
 import { useSchedules } from './resource.ts'
-import { runLabel, RunHistory, RunRow } from './runs.tsx'
+import { runLabel, runTone, RunHistory, RunRow } from './runs.tsx'
 import { calendarDay } from '#web-shared/time.ts'
 import { TaskReference } from '#web-tasks/task-reference.tsx'
 import { repeatText } from './format.ts'
@@ -95,7 +95,7 @@ function ScheduleRow({
     next = 'Off'
   }
 
-  const tone = last?.status === 'failed' ? 'text-meta text-red' : 'text-meta text-muted'
+  const tone = `text-meta ${runTone({ run: last })}`
   let status = <p className="text-meta text-muted">{next}</p>
 
   if (entry.issue) {
@@ -105,7 +105,7 @@ function ScheduleRow({
       <div className={tone}>
         <p>{runLabel({ run: last })}</p>
         {last.taskId && (
-          <TaskReference id={last.taskId} openTask={openTask}>Open task</TaskReference>
+          <TaskReference icon="agent" id={last.taskId} openTask={openTask}>Open task</TaskReference>
         )}
       </div>
     )

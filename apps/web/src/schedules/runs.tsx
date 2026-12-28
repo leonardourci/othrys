@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ScheduleRun } from '#schedules/model.ts'
+import { PREVIOUS_RUN_NEEDS_OWNER } from '#schedules/names.ts'
 import type { ScheduleView } from '#schedules/schedules.service.ts'
 import type { Command } from '#web-connection/connection.ts'
 import { TaskReference } from '#web-tasks/task-reference.tsx'
@@ -29,6 +30,18 @@ export function runLabel({ run }: { run: ScheduleRun }) {
   return run.late ? 'Started late' : 'Started'
 }
 
+export function runTone({ run }: { run?: ScheduleRun }) {
+  if (run?.status === 'failed') {
+    return 'text-red'
+  }
+
+  if (run?.status === 'skipped' && run.detail === PREVIOUS_RUN_NEEDS_OWNER) {
+    return 'text-gold'
+  }
+
+  return 'text-muted'
+}
+
 export function RunRow({
   run,
   title,
@@ -40,13 +53,7 @@ export function RunRow({
   timezone: string
   openTask({ id }: { id: string }): void
 }) {
-  let tone = 'text-muted'
-
-  if (run.status === 'failed') {
-    tone = 'text-red'
-  } else if (run.status === 'skipped') {
-    tone = 'text-gold'
-  }
+  const tone = runTone({ run })
 
   return (
     <div className="flex items-start gap-3 border-b border-line py-2.5 last:border-0" data-run-id={run.id}>
@@ -65,7 +72,7 @@ export function RunRow({
           </div>
         )}
         {run.taskId && (
-          <TaskReference id={run.taskId} openTask={openTask}>Open task</TaskReference>
+          <TaskReference icon="agent" id={run.taskId} openTask={openTask}>Open task</TaskReference>
         )}
       </div>
     </div>
