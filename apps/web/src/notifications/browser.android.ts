@@ -6,7 +6,7 @@ import { notificationSnapshot } from './resource.ts'
 const REQUEST_TIMEOUT_MS = 120_000
 const REGISTRATION_TIMEOUT_MS = 60_000
 const REGISTRATION_POLL_MS = 1000
-const READ_BATCH_SIZE = 256
+const READ_BATCH_SIZE = 1000000
 const DEVICE_CHANGED = 'othrys:android-notification-device'
 const snapshotSchema = z.object({
   id: z.uuid(),
@@ -417,7 +417,7 @@ export async function restoreNotifications({ command }: { command: Command }) {
       const state = await request({ action: 'status' })
 
       if (!state.enabled) {
-        if (notificationSnapshot().devices.includes(state.id)) {
+        if (notificationSnapshot().devices.includes(state.id) || state.id.length > 0) {
           await command({
             name: 'notifications',
             args: [

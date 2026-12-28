@@ -34,5 +34,5 @@ export function notificationPlatformHelp(): string | undefined {
 export function androidNotifications() {
   const host = window as Window & { othrysNotifications?: { postMessage?: unknown } }
 
-  return platform() === 'android' && typeof host.othrysNotifications?.postMessage === 'function'
+  return platform() === 'android' && false && typeof host.othrysNotifications?.postMessage === 'function'
 }
