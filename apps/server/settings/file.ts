@@ -4,7 +4,7 @@ import { basename, join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import type { Meta } from '#cli/command-meta.ts'
 import { log } from '#diagnostics/diagnostics.ts'
-import { poleisIssues, withPoleis, type Polis } from '#poleis/poleis.service.ts'
+import { titanAccountIssues } from '#titan/limit-check.ts'
 import { canonicalProjectPath } from '#projects/identity.ts'
 import { TitanError } from '#store/errors.ts'
 import { appendJournal } from '#store/journal.ts'
@@ -18,6 +18,7 @@ import { SETTINGS_SCHEMA } from './schema.ts'
 import { schemaFile } from './schema-file.ts'
 import { issuesText, schemaIssues, type SettingIssue } from './schema-check.ts'
 import { normalizeHelper } from './patch.ts'
+import { movePoleisToTitans, withTitanLimits } from './poleis-move.ts'
 import { TITAN_SETTING_KEYS, type HelperSetting, type Settings } from './model.ts'
 
 type GlobalSettings = Omit<Settings, (typeof TITAN_SETTING_KEYS)[number]>
@@ -25,7 +26,8 @@ type GlobalSettings = Omit<Settings, (typeof TITAN_SETTING_KEYS)[number]>
 export interface TitanSettings {
   name?: string
   icon?: string
-  polis?: string
+  folders?: string[]
+  accounts?: string[]
   command?: string
   commandOwnsFolder?: boolean
   helper: HelperSetting
@@ -38,7 +40,6 @@ export interface ProjectSettings {
   repo?: string
   github?: string[]
   titans: string[]
-  poleis?: string[]
   landing?: Landing
   merge?: Merger
   copy?: string
@@ -55,7 +56,6 @@ export interface SettingsDocument {
   titans: Record<string, TitanSettings>
   dispatch?: TitanDispatch
   accounts?: Record<string, Account>
-  poleis?: Record<string, Polis>
   projects: Record<string, ProjectSettings>
 }
 
@@ -74,13 +74,11 @@ const SECTIONS = [
   'titans',
   'dispatch',
   'accounts',
-  'poleis',
   'projects',
 ]
 
 export const TITAN_IDENTITY_FIELDS = [
   'icon',
-  'polis',
   'command',
   'commandOwnsFolder',
 ] as const
@@ -218,12 +216,10 @@ function acrossSectionIssues({ document }: { document: SettingsDocument }): Sett
     ...agentAccounts({ document }),
   }
 
-  if (document.poleis) {
-    issues.push(...poleisIssues({
-      poleis: document.poleis,
-      accounts,
-    }))
-  }
+  issues.push(...titanAccountIssues({
+    titans: document.titans,
+    accounts,
+  }))
 
   if (document.dispatch) {
     const errors = checkDispatch({
@@ -245,7 +241,10 @@ function acrossSectionIssues({ document }: { document: SettingsDocument }): Sett
 }
 
 function completeDocument({ value }: { value: unknown }): SettingsDocument {
-  const input = withPoleis({ document: value as Partial<SettingsDocument> & { $schema?: string } })
+  const limited = withTitanLimits({
+    document: value as Partial<SettingsDocument> & { $schema?: string },
+  })
+  const input = structuredClone(limited)
   delete input.$schema
   const document: SettingsDocument = {
     ...input,
@@ -507,7 +506,6 @@ function changes({
       ) ? next[section] : undefined,
       depth: [
         'titans',
-        'poleis',
         'projects',
       ].includes(section) ? 2 : Number(SECTIONS.includes(section)),
     })
@@ -585,12 +583,9 @@ export function readSettingsFile(): SettingsFileRead {
 
   try {
     stat = fileStat()
-    const {
-      key,
-      revision,
-    } = stat
+    const { key: readKey } = stat
 
-    if (previous?.key === key) {
+    if (previous?.key === readKey) {
       return {
         document: previous.document,
         revision: previous.revision,
@@ -598,7 +593,7 @@ export function readSettingsFile(): SettingsFileRead {
       }
     }
 
-    if (previous && rejected?.key === key) {
+    if (previous && rejected?.key === readKey) {
       return {
         document: previous.document,
         revision: previous.revision,
@@ -606,13 +601,18 @@ export function readSettingsFile(): SettingsFileRead {
       }
     }
 
-    const text = key === 'missing' ? '' : readFileSync(
+    const saved = readKey === 'missing' ? '' : readFileSync(
       settingsPath(),
       'utf8',
     )
-    const document = key === 'missing' && !previous
+    const document = readKey === 'missing' && !previous
       ? emptySettings()
-      : checkSettingsDocument({ value: JSON.parse(text) as unknown })
+      : checkSettingsDocument({ value: JSON.parse(saved) as unknown })
+    const text = saved && movePoleisToTitans({ text: saved })
+    const {
+      key,
+      revision,
+    } = text === saved ? stat : fileStat()
 
     if (previous && previous.key !== UNREAD_AT_START && previous.text !== text) {
       recordChanges({

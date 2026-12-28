@@ -3,8 +3,7 @@ import { watchPath } from '#store/watch.ts'
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { othrysHome } from '#store/paths.ts'
-import { isNightMemory } from '#hypnos/paths.ts'
-import { memoryDir, memoryFiles, type MemoryFile } from './files.ts'
+import { isNightRules, memoryDir, memoryFiles, type MemoryFile } from './files.ts'
 
 const MEMORY_SETTLE_MS = 100
 
@@ -130,7 +129,7 @@ export function watchMemory({ interval }: { interval: number }) {
             path,
             interval,
             changed: ({ filename }) => {
-              if (!filename || filename === 'memory.md') {
+              if (!filename || filename === 'memory.md' || filename === 'hypnos.md') {
                 settle()
               }
             },
@@ -158,7 +157,7 @@ export function watchMemory({ interval }: { interval: number }) {
   watchFolders()
 
   return {
-    files: () => files.filter(({ file }) => !isNightMemory({ file })),
+    files: () => files.filter(({ file }) => !isNightRules({ file })),
     refresh,
     close() {
       clearTimeout(settling)

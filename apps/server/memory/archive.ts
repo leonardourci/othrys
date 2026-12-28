@@ -1,88 +1,68 @@
 import { join } from 'node:path'
-import { polisFor } from '#poleis/poleis.service.ts'
 import { projectFolderName } from '#projects/folder-name.ts'
 import { readSettingsFile, type SettingsDocument } from '#settings/file.ts'
+import { polisBefore } from '#settings/poleis-move.ts'
 import { othrysHome } from '#store/paths.ts'
 import { privateDir, replaceFile } from '#store/storage.ts'
-import { archiveFile, readMemory, saveMemory } from './files.ts'
+import { titanLimit } from '#titan/limit.ts'
+import { readMemory, saveMemory, titanArchiveFile } from './files.ts'
 import { ARCHIVE_FILE } from './names.ts'
 
 const SECTION_START = /^(?=## )/m
 const SOURCE = /^## (poleis|titans|projects)\/([^\s/]+?)(?:\/memory)?(?:\.md)?(?=\s|$)/
 const HEADING = '# Archive\n'
 
-function projectPolis({
-  document,
-  folder,
-}: {
-  document: SettingsDocument
-  folder: string
-}): string | undefined {
-  const [
-    , project,
-  ] = Object.entries(document.projects)
-    .find(([name]) => projectFolderName({ name }) === folder) ?? []
-
-  const attached = project?.poleis ?? []
-
-  if (attached.length > 1) {
-    return undefined
-  }
-
-  if (attached.length === 1) {
-    return attached[0]
-  }
-
-  if (!project?.repo) {
-    return undefined
-  }
-
-  const {
-    polis,
-    folder: covered,
-  } = polisFor({ folders: [project.repo] })
-
-  return covered ? polis : undefined
-}
-
-function sectionPolis({
+function sectionTitans({
   section,
   document,
 }: {
   section: string
   document: SettingsDocument
-}): string | undefined {
+}): string[] {
   const [
     , kind,
     name,
   ] = SOURCE.exec(section) ?? []
+  const ids = Object.keys(document.titans)
 
   if (!kind || !name) {
     const heading = section.split('\n')[0]!.toLowerCase()
     const words = heading.split(/[^\p{L}\p{N}]+/u)
-    const namedTitans = Object.values(document.titans)
-      .filter(titan => titan.name && words.includes(titan.name.toLowerCase()))
-    const poleis = new Set(namedTitans.map(titan => titan.polis))
+    const named = ids.filter(id => words.includes(document.titans[id]!.name?.toLowerCase() ?? ''))
 
-    return poleis.size === 1 ? [...poleis][0] : undefined
+    return named.length === 1 ? named : []
   }
 
   if (kind === 'poleis') {
-    return name
+    return ids.filter(titanId => polisBefore({
+      document,
+      titanId,
+    }) === name)
   }
 
-  return kind === 'titans' ? document.titans[name]?.polis : projectPolis({
-    document,
-    folder: name,
-  })
+  if (kind === 'titans') {
+    return ids.filter(id => id === name)
+  }
+
+  const repo = Object.entries(document.projects)
+    .find(([project]) => projectFolderName({ name: project }) === name)?.[1].repo
+  const others = repo && ids.some(id => titanLimit({
+    titanId: id,
+    folder: repo,
+  }).foreign)
+
+  // A project nobody keeps to themselves stays in the archive of all.
+  return others ? ids.filter(id => !titanLimit({
+    titanId: id,
+    folder: repo,
+  }).foreign) : []
 }
 
 export function splitArchive(): string | undefined {
   const { document } = readSettingsFile()
-  const { poleis = {} } = document
   const text = readMemory({ file: ARCHIVE_FILE })
 
-  if (Object.keys(poleis).length < 2 || !text) {
+  if (Object.keys(document.titans).length < 2 || !text) {
     return undefined
   }
 
@@ -90,23 +70,25 @@ export function splitArchive(): string | undefined {
   const moved = new Map<string, string[]>()
 
   for (const section of text.split(SECTION_START)) {
-    const polis = sectionPolis({
+    const titans = sectionTitans({
       section,
       document,
     })
 
-    if (polis === undefined || !poleis[polis]) {
+    if (!titans.length) {
       kept.push(section)
       continue
     }
 
-    moved.set(
-      polis,
-      [
-        ...moved.get(polis) ?? [],
-        section,
-      ],
-    )
+    for (const titanId of titans) {
+      moved.set(
+        titanId,
+        [
+          ...moved.get(titanId) ?? [],
+          section,
+        ],
+      )
+    }
   }
 
   if (!moved.size) {
@@ -137,10 +119,10 @@ export function splitArchive(): string | undefined {
   })
 
   for (const [
-    polis,
+    titanId,
     sections,
   ] of moved) {
-    const file = archiveFile({ polis })
+    const file = titanArchiveFile({ titanId })
     const held = readMemory({ file }) || HEADING
     const notYetCopied = sections.map(section => section.trimEnd())
       .filter(section => !held.includes(section))
@@ -157,7 +139,7 @@ export function splitArchive(): string | undefined {
     file: ARCHIVE_FILE,
     text: kept.join(''),
   })
-  const files = [...moved.keys()].map(polis => `memory/${archiveFile({ polis })}`)
+  const files = [...moved.keys()].map(titanId => `memory/${titanArchiveFile({ titanId })}`)
 
   return `Moved archived memories to ${files.join(' and ')}; the archive as it was is in ${copy}`
 }

@@ -3,12 +3,14 @@ import { join } from 'node:path'
 import { claimServer } from '#app/server-state.ts'
 import { TitanError } from '#store/errors.ts'
 import { othrysHome } from '#store/paths.ts'
-import { memoryPath, polisFile, projectFile, saveMemory, titanFile } from '#memory/files.ts'
+import { memoryPath, projectFile, saveMemory, titanFile } from '#memory/files.ts'
 import { OWNER_FILE } from '#memory/names.ts'
-import { POLIS_NAME } from '#memory/owner-polis.ts'
 import { legacyProjectId } from './project-identity.ts'
 
 const MIGRATION = 'memory-files'
+// The next start of Othrys joins these files to the memory of each Titan.
+const POLIS_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/
+const polisFile = ({ polis }: { polis: string }) => `poleis/${polis}.md`
 const TIERS = '<!-- memory tiers: see the inscribe skill -->'
 const TITAN_BOOKKEEPING_KEYS = new Set([
   'check-cursor',

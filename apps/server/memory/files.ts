@@ -5,19 +5,23 @@ import { TitanError } from '#store/errors.ts'
 import { TITAN_ID } from '#titan/identity.ts'
 import { COMPONENT, projectFolderName } from '#store/task-index.ts'
 import type { TitanProject } from '#projects/model.ts'
-import { ownerPolis } from './owner-polis.ts'
 import { OWNER_FILE } from './names.ts'
-import { isNightMemory, nightIdentityFile, nightRulesFile } from '#hypnos/paths.ts'
 
 export const memoryDir = () => join(
   othrysHome(),
   'memory',
 )
 
-export const polisFile = ({ polis }: { polis: string }) => `poleis/${polis}.md`
-export const archiveFile = ({ polis }: { polis: string }) => `archive/${polis}.md`
 export const projectFile = ({ project }: { project: Pick<TitanProject, 'name'> }) => `projects/${projectFolderName({ name: project.name })}.md`
 export const titanFile = ({ titanId }: { titanId: string }) => `titans/${titanId}.md`
+export const titanArchiveFile = ({ titanId }: { titanId: string }) => `archive/titans/${titanId}.md`
+export const nightRulesFile = ({ titanId }: { titanId: string }) => `titans/${titanId}/${NIGHT_RULES}`
+
+const NIGHT_RULES = 'hypnos.md'
+export const isNightRules = ({ file }: { file: string }) => file.startsWith('titans/') && file.endsWith(`/${NIGHT_RULES}`)
+
+// What Titans took over from the groups they stood in; only the version before still reads these.
+const beforeTitans = ({ file }: { file: string }) => /^(poleis\/.+|archive\/[^/]+)$/.test(file)
 
 function invalidMemoryFile({ file }: { file: string }): never {
   throw new TitanError({
@@ -34,12 +38,13 @@ function folderMemory({ file }: { file: string }): {
   root: string
   parts: string[]
 } | undefined {
+  const nightOf = isNightRules({ file }) ? file.split('/')[1] : undefined
   const [
-    , kind,
-    id,
+    , kind = 'titans',
+    id = nightOf,
   ] = /^(projects|titans)\/([^/]+)\.md$/.exec(file) ?? []
 
-  if (!kind || !id || !(kind === 'projects' ? COMPONENT : TITAN_ID).test(id)) {
+  if (!id || !(kind === 'projects' ? COMPONENT : TITAN_ID).test(id)) {
     return undefined
   }
 
@@ -48,7 +53,7 @@ function folderMemory({ file }: { file: string }): {
     parts: [
       kind,
       id,
-      'memory.md',
+      nightOf ? NIGHT_RULES : 'memory.md',
     ],
   }
 }
@@ -162,7 +167,13 @@ function describe({
   ]
 }
 
-function folderFiles({ kind }: { kind: 'projects' | 'titans' }): MemoryFile[] {
+function folderFiles({
+  kind,
+  includeNight = false,
+}: {
+  kind: 'projects' | 'titans'
+  includeNight?: boolean
+}): MemoryFile[] {
   const parent = join(
     othrysHome(),
     kind,
@@ -185,19 +196,22 @@ function folderFiles({ kind }: { kind: 'projects' | 'titans' }): MemoryFile[] {
       return []
     }
 
-    return describe({
+    return [
       file,
-      path: join(
-        parent,
-        entry.name,
-        'memory.md',
-      ),
-    })
+      ...includeNight ? [nightRulesFile({ titanId: entry.name })] : [],
+    ].flatMap(file => describe({
+      file,
+      path: memoryPath({ file }),
+    }))
   })
 }
 
-export function memoryFiles({ includeNight = false }: {
+export function memoryFiles({
+  includeNight = false,
+  includeOld = false,
+}: {
   includeNight?: boolean
+  includeOld?: boolean
 } = {}): MemoryFile[] {
   const root = memoryDir()
   const shared = lstatSync(
@@ -221,7 +235,7 @@ export function memoryFiles({ includeNight = false }: {
         ).split(sep)
           .join('/')
 
-        return folderMemory({ file }) || !includeNight && isNightMemory({ file }) ? [] : describe({
+        return folderMemory({ file }) || (!includeOld && beforeTitans({ file })) ? [] : describe({
           file,
           path,
         })
@@ -230,7 +244,10 @@ export function memoryFiles({ includeNight = false }: {
   return [
     ...shared,
     ...folderFiles({ kind: 'projects' }),
-    ...folderFiles({ kind: 'titans' }),
+    ...folderFiles({
+      kind: 'titans',
+      includeNight,
+    }),
   ].sort((
     a,
     b,
@@ -243,44 +260,14 @@ export function titanMemoryFiles({
 }: {
   titanId: string
   state: {
-    config?: { polis?: string }
     projects?: Pick<TitanProject, 'name' | 'detached'>[]
   }
 }): string[] {
-  const polis = ownerPolis({ state })
   const attached = (state.projects ?? []).filter(project => !project.detached)
 
   return [
     OWNER_FILE,
-    ...(polis === 'shared' ? [] : [polisFile({ polis })]),
     titanFile({ titanId }),
     ...new Set(attached.map(project => projectFile({ project }))),
   ]
 }
-
-type TitanPoleis = Record<string, { polis?: string }>
-
-export const renamedPolisFiles = ({
-  before = {},
-  after = {},
-}: {
-  before?: TitanPoleis
-  after?: TitanPoleis
-}): {
-  from: string
-  to: string
-}[] => Object.entries(before).flatMap(([
-  id,
-  { polis },
-]) => {
-  const renamed = after[id]?.polis
-
-  return polis && renamed && renamed !== polis ? [
-    polisFile,
-    nightRulesFile,
-    nightIdentityFile,
-  ].map(fileOf => ({
-    from: fileOf({ polis }),
-    to: fileOf({ polis: renamed }),
-  })) : []
-})

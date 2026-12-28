@@ -1,11 +1,10 @@
 import { DEFAULT_MACHINES } from '#machines/model.ts'
 import { DEFAULT_VOICE, VOICE_IDLE_OPTIONS } from '#voice/model.ts'
 import { LOG_MODES } from '#diagnostics/log-line.ts'
-import { POLIS_NAME } from '#memory/owner-polis.ts'
-import { POLEIS_SCHEMA } from '#poleis/schema.ts'
 import { DEFAULT_VIEW, VIEW_SIZE_LIMITS } from '#preferences/view.ts'
 import { LANDINGS, MERGERS } from '#tasks/delivery/model.ts'
 import { MAX_DONE_HOURS } from '#tasks/retention-rules.ts'
+import { HOME_OR_ABSOLUTE } from '#titan/folders.ts'
 import { TITAN_ID } from '#titan/identity.ts'
 import { TITAN_ICONS } from '#titan/titan-names.ts'
 import { UPGRADE_CHANNELS } from '#upgrade/model.ts'
@@ -561,10 +560,27 @@ const RAW_TITAN_SCHEMA = {
     description: 'The Titan’s icon; leave it out for the Titan mark.',
     values: TITAN_ICONS,
   }),
-  polis: text({
-    description: 'The polis whose memory file the Titan reads, memory/poleis/<polis>.md.',
-    pattern: POLIS_NAME,
-  }),
+  folders: {
+    type: 'array',
+    description: 'The folders this Titan works in, absolute or under ~. Each covers everything inside it, and a folder may stand at more than one Titan. A task does not start in a folder that only other Titans have, and their agents’ files stay closed to this one’s.',
+    items: {
+      type: 'string',
+      pattern: HOME_OR_ABSOLUTE.source,
+    },
+    uniqueItems: true,
+    affects: ['where this Titan’s workers may start, and which files its agents may open'],
+  },
+  accounts: {
+    type: 'array',
+    description: 'The accounts this Titan and its workers may use. Leave it out for every registered account; an empty list starts nothing. Their order means nothing.',
+    items: {
+      type: 'string',
+      pattern: NAME.source,
+    },
+    uniqueItems: true,
+    affects: ['which accounts this Titan’s workers may start on'],
+    requires: ['accounts.<account> registered, for each account it names'],
+  },
   command: {
     type: 'string',
     description: 'A shell command that starts the Titan’s workers instead of Othrys hosting them.',
@@ -634,19 +650,6 @@ const PROJECT_SCHEMA: Record<string, SettingSchema> = {
   titans: {
     ...titanIds({ description: 'The Titans that show the project’s row; an empty list detaches it everywhere and keeps its settings.' }),
     affects: ['which Titans’ rows, memory lists and task pickers show the project'],
-  },
-  poleis: {
-    type: 'array',
-    description: 'The poleis the project is attached to. A task runs in the polis of its Titan when that one is listed, in the only one listed when it is not, and otherwise in its Titan’s polis with a warning. Leave it out to let the project’s folder decide. A task that has started stays in its polis.',
-    items: text({
-      description: 'A polis, as in poleis.<name>',
-      pattern: POLIS_NAME,
-    }),
-    uniqueItems: true,
-    affects: [
-      'which accounts new workers of the project may start on',
-      'which agents may open its folder and its memory',
-    ],
   },
   landing: {
     ...choice({
@@ -837,7 +840,6 @@ export const SETTINGS_SCHEMA: SettingsRoot = {
         },
       },
     }),
-    poleis: POLEIS_SCHEMA,
     projects: {
       type: 'object',
       description: 'The projects by name, the same name as each one’s memory file, projects/<name>/memory.md.',
