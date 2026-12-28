@@ -530,6 +530,7 @@ test(
       content: '<p>Modules</p><script type="module" src="main.mjs"></script>',
     })
     const page = await mine.page()
+
     const packed = async () => {
       const answer = await page.send({
         name: 'documents',
@@ -546,6 +547,7 @@ test(
 
       return answer.address
     }
+
     const before = await packed()
     expect(await packed()).toBe(before)
     writeFileSync(
