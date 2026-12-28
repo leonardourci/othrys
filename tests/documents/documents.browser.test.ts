@@ -1200,6 +1200,14 @@ test(
       file: 'long/dot.png',
       content: PIXEL,
     })
+    const importedStyle = write({
+      file: 'long/imported.css',
+      content: 'p { color: rgb(12, 34, 56); }',
+    })
+    write({
+      file: 'long/main.css',
+      content: '@import "imported.css";',
+    })
     const lines = Array.from(
       { length: 80 },
       (
@@ -1213,7 +1221,7 @@ test(
         title: 'A long page',
         titan: mine.id,
         date: '2027-01-03',
-      })}--><!doctype html><nav style="position: fixed; top: 0; width: 100%; height: 20px"></nav><img src="dot.png" alt="A dot" style="display: block; width: 300px">${lines.join('')}`,
+      })}--><!doctype html><link rel="stylesheet" href="main.css"><nav style="position: fixed; top: 0; width: 100%; height: 20px"></nav><img src="dot.png" alt="A dot" style="display: block; width: 300px">${lines.join('')}`,
     })
     const { page } = await openDocuments({ titanId: mine.id })
     const frames = page.locator('iframe')
@@ -1321,6 +1329,17 @@ test(
     await open()
     await expect.poll(() => frames.last().getAttribute('src')).not.toBe(cachedAddress)
     await expect.poll(pictureHeight).toBe(300)
+    const beforeStyleChange = await frames.last().getAttribute('src')
+    await close()
+    writeFileSync(
+      importedStyle,
+      'p { color: rgb(98, 76, 54); padding-left: 1px; }',
+    )
+    await open()
+    await expect.poll(() => frames.last().getAttribute('src')).not.toBe(beforeStyleChange)
+    await expect.poll(() => frames.last().contentFrame()
+      .getByText('Line 40.')
+      .evaluate(element => getComputedStyle(element).color)).toBe('rgb(98, 76, 54)')
   },
 )
 
