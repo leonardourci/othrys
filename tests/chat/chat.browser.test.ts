@@ -2884,7 +2884,17 @@ test(
         }),
       ],
     })
-    const session = await titan.chat({ text })
+    await titan.owner({
+      args: [
+        'send',
+        '--text',
+        text,
+      ],
+    })
+    const session = await titan.agent({
+      titan: true,
+      received: true,
+    })
     await until({
       what: 'Titan to answer the comments',
       check: () => session.answered === session.received.length,

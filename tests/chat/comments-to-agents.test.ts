@@ -139,11 +139,12 @@ test.for([
       worker,
     ]) {
       await until({
-        what: 'the agent to read the comments',
-        check: () => agent.received.some(input => input.includes(read)),
+        what: 'the agent to hear the comments',
+        check: () => agent.received.some(input => input.includes(comments.at(-1)!.text)),
       })
       const heard = agent.received.join('\n')
 
+      expect(heard).toContain(read)
       expect(heard).not.toMatch(/Note reference|Message reference|othrys-note|Read surrounding|below its note link|ad8e18f6/)
     }
 

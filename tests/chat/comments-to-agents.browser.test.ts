@@ -47,7 +47,13 @@ test(
         text: 'Show price',
         reply,
       })
-      await titan.chat({ text })
+      await titan.owner({
+        args: [
+          'send',
+          '--text',
+          text,
+        ],
+      })
 
       return page.locator('.message-row').filter({ hasText: reply })
     }
