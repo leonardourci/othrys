@@ -1,4 +1,4 @@
-// Runs for: apps/server/cli, apps/server/store, apps/server/accounts, apps/server/agents, apps/server/chat, apps/server/messages, apps/server/settings, apps/server/task-sources, apps/server/titan, apps/server/workers
+// Runs for: apps/server/accounts, apps/server/agents, apps/server/chat, apps/server/cli, apps/server/messages, apps/server/settings, apps/server/store, apps/server/task-sources, apps/server/titan, apps/server/workers
 // Holds: workers can change other tasks and settings with scope notices, whichever way they were started, and retain their own reporting and read access.
 import { appendOldLavishSource } from '../setup/old-home.ts'
 import { taskFolder } from '../setup/task-folder.ts'
