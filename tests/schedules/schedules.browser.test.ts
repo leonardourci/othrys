@@ -4,7 +4,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
-import { holdSends, openTitan } from '../setup/browser/page.ts'
+import { holdSends, nextFrames, openTitan } from '../setup/browser/page.ts'
 import { useFakeClock } from '../setup/clock.ts'
 import { recordSchedule } from '#schedules/files.ts'
 import { readSchedules } from '#schedules/read.ts'
@@ -965,6 +965,41 @@ test(
       kind: 'once',
       at: '2027-01-01T21:00:00.000Z',
     })
+    await page.getByRole(
+      'button',
+      {
+        name: 'Back to Schedules',
+        exact: true,
+      },
+    ).click()
+    await openNew({ at: '2027-11-07T05:20:00.000Z' })
+    await reminderText.fill('Keep the chosen repeated hour')
+    await timeField.fill('1:30 AM')
+    await until({
+      what: 'the first occurrence of the repeated hour resolved',
+      check: async () => await form.getByRole(
+        'button',
+        {
+          name: 'Add',
+          exact: true,
+        },
+      ).isEnabled(),
+    })
+    await moveClock({ at: '2027-11-07T06:10:00.000Z' })
+    await until({
+      what: 'a chosen first-hour moment stays expired when the clock repeats',
+      check: async () => await form.getByRole('alert').filter({ hasText: 'That time has passed' })
+        .count() === 1,
+    })
+    expect(await shownTime()).toBe('1:30 AM')
+    expect(await reminderText.textContent()).toBe('Keep the chosen repeated hour')
+    expect(await form.getByRole(
+      'button',
+      {
+        name: 'Add',
+        exact: true,
+      },
+    ).isDisabled()).toBe(true)
   },
 )
 
@@ -1060,9 +1095,7 @@ test(
     )).toBe('8:00 AM')
     await timeField.focus()
     await timeField.press('Tab')
-    await page.evaluate(() => new Promise<void>(done => {
-      requestAnimationFrame(() => requestAnimationFrame(() => done()))
-    }))
+    await nextFrames({ page })
     expect(saves).toBe(0)
     expect(await editor.getByRole('alert').count()).toBe(0)
     expect(await page.getByRole('alert').filter({ hasText: 'future date and time' })

@@ -232,17 +232,21 @@ export function ScheduleEditor({
       retimed,
     ],
   )
-  // A start nobody chose moves to the next hour when it passes; a chosen one stays and is flagged at its field.
   useEffect(
     () => {
       const watch = () => {
         const now = Date.now()
-        const over = repeat === 'once' && wallPassed({
-          date,
-          time,
-          now,
-          timezone,
-        })
+        let over = false
+
+        if (repeat === 'once') {
+          const resolved = preview?.draft === draft && preview.when?.kind === 'once' ? preview.when.at : undefined
+          over = resolved ? Date.parse(resolved) <= now : wallPassed({
+            date,
+            time,
+            now,
+            timezone,
+          })
+        }
 
         if (over && !original && !chosen) {
           const next = nextWholeHour({
@@ -274,6 +278,8 @@ export function ScheduleEditor({
       timezone,
       original,
       chosen,
+      draft,
+      preview,
     ],
   )
   const ready = !retimed || preview?.draft === draft && !!preview.when
@@ -540,7 +546,7 @@ export function ScheduleEditor({
                 />
                 <span className="min-w-0 text-meta wrap-anywhere text-muted">{timezone}</span>
               </div>
-              {passed && <p className="text-meta text-red" role="alert">{PASSED_TIME}</p>}
+              {(passed || previewError) && <p className="text-meta text-red" role="alert">{passed ? PASSED_TIME : previewError}</p>}
             </div>
           </div>
           {kind === 'worker' && (
@@ -575,7 +581,7 @@ export function ScheduleEditor({
               </div>
             </div>
           )}
-          {(error || previewError && !passed) && <ErrorBanner role="alert">{error || previewError}</ErrorBanner>}
+          {error && <ErrorBanner role="alert">{error}</ErrorBanner>}
           {children}
         </div>
       </div>
