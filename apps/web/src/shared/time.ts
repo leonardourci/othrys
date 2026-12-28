@@ -322,7 +322,6 @@ export function localFields({
 }
 
 const MINUTE_MS = 60_000
-const HOUR_MS = 60 * MINUTE_MS
 const SOONEST_HOUR_MS = 10 * MINUTE_MS
 
 // The next whole hour on the computer's wall clock, or the one after it when the next is under ten minutes away.
