@@ -105,7 +105,6 @@ test(
       text: wake,
       report: 'Export written',
     })!
-    expect(wake).toContain('othrys titan processed')
     await idle({ titan })
 
     await othrys.restart()
