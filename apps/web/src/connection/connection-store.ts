@@ -1,3 +1,4 @@
+import { receiveNotifications } from '#web-notifications/resource.ts'
 import { receiveDrafts } from '#web-chat/chat-drafts.ts'
 import { withDefaults } from '#settings/settings.ts'
 import { createThreadReceiver } from '#chat/thread-receive.ts'
@@ -909,6 +910,7 @@ export function createTitanConnection() {
         memory = home.memory
         receiveAccounts({ accounts: home.accounts })
         receiveHotMachines({ addresses: home.hotMachines })
+        receiveNotifications({ notifications: home.notifications })
         receiveDispatch({ home })
 
         for (const [

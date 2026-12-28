@@ -1,0 +1,262 @@
+/// <reference lib="webworker" />
+import { notificationTiming } from '#notifications/display.ts'
+import { NOTIFICATION_OPEN_MESSAGE, NOTIFICATION_OPEN_TIMEOUT_MS, NOTIFICATION_READ_MESSAGE } from '#notifications/browser-contract.ts'
+import { notificationSeen, rememberNotification } from './markers.ts'
+
+const worker = self as unknown as ServiceWorkerGlobalScope
+const pending = new Map<string, Promise<void>>()
+
+async function inOrder({
+  id,
+  run,
+}: {
+  id: string
+  run(): Promise<void>
+}) {
+  const previous = pending.get(id)
+  let release = () => {}
+  const completion = new Promise<void>(resolve => {
+    release = resolve
+  })
+  pending.set(
+    id,
+    completion,
+  )
+
+  try {
+    await previous; await run()
+  } finally {
+    release()
+
+    if (pending.get(id) === completion) {
+      pending.delete(id)
+    }
+  }
+}
+
+function safeUrl({ value }: { value: unknown }): string | undefined {
+  if (typeof value !== 'string') {
+    return undefined
+  }
+
+  try {
+    const url = new URL(value)
+
+    if (url.origin === worker.location.origin && (url.pathname === '/' || /^\/titan\/[a-z0-9._-]+\/$/.test(url.pathname))) {
+      return url.href
+    }
+  } catch { /* Malformed push data cannot navigate a page. */ }
+
+  return undefined
+}
+
+async function pushNotice({ value }: { value: unknown }) {
+  const payload = value as {
+    notification?: {
+      title?: unknown
+      body?: unknown
+      navigate?: unknown
+      data?: {
+        id?: unknown
+        dueAt?: unknown
+        heldUntil?: unknown
+      }
+    }
+  } | null
+  const notice = payload?.notification
+  const id = notice?.data?.id
+  const url = safeUrl({ value: notice?.navigate })
+
+  if (!notice || typeof id !== 'string' || id.length === 0 || id.length > 200 || typeof notice.title !== 'string' || typeof notice.body !== 'string' || !url) {
+    await worker.registration.showNotification(
+      'Othrys',
+      {
+        body: 'Open Othrys to see the update.',
+        tag: 'othrys-update',
+        renotify: false,
+        data: {
+          id: 'othrys-update',
+          url: worker.location.origin + '/',
+        },
+      },
+    )
+
+    return
+  }
+
+  const title = notice.title
+  const body = notice.body
+  const dueAt = typeof notice.data?.dueAt === 'string' ? notice.data.dueAt : undefined
+  const heldUntil = typeof notice.data?.heldUntil === 'string' ? notice.data.heldUntil : undefined
+  await inOrder({
+    id,
+    run: async () => {
+      let seen = false
+
+      try {
+        seen = await notificationSeen({ id })
+      } catch {
+        console.warn('Notification duplicate protection is unavailable')
+      }
+
+      const timing = notificationTiming({
+        dueAt,
+        heldUntil,
+        now: Date.now(),
+      })
+      await worker.registration.showNotification(
+        title,
+        {
+          body: timing ? `${timing}\n${body}` : body,
+          tag: id,
+          renotify: false,
+          silent: seen,
+          data: {
+            id,
+            url,
+          },
+        },
+      )
+
+      try {
+        await rememberNotification({
+          id,
+          now: Date.now(),
+        })
+      } catch {
+        console.warn('Notification duplicate protection could not be saved')
+      }
+    },
+  })
+}
+
+async function readNotices({ ids }: { ids: string[] }) {
+  await Promise.all(ids.map(id => inOrder({
+    id,
+    run: async () => {
+      try {
+        await rememberNotification({
+          id,
+          now: Date.now(),
+        })
+      } catch {
+        console.warn('Notification read marker could not be saved')
+      }
+    },
+  })))
+  const read = new Set(ids)
+
+  for (const notice of await worker.registration.getNotifications()) {
+    if (read.has(notice.tag)) {
+      notice.close()
+    }
+  }
+}
+
+async function askPage({
+  client,
+  url,
+}: {
+  client: WindowClient
+  url: string
+}): Promise<boolean> {
+  return new Promise(resolve => {
+    const channel = new MessageChannel()
+
+    const finish = ({ accepted }: { accepted: boolean }) => {
+      clearTimeout(timer)
+      channel.port1.close()
+      resolve(accepted)
+    }
+
+    const timer = setTimeout(
+      () => finish({ accepted: false }),
+      NOTIFICATION_OPEN_TIMEOUT_MS,
+    )
+    channel.port1.onmessage = event => finish({ accepted: event.data?.accepted === true })
+    client.postMessage(
+      {
+        type: NOTIFICATION_OPEN_MESSAGE,
+        url,
+      },
+      [channel.port2],
+    )
+  })
+}
+
+async function openNotice({ url }: { url: string }) {
+  const windows = await worker.clients.matchAll({
+    type: 'window',
+    includeUncontrolled: true,
+  })
+
+  for (const client of windows) {
+    if (client.frameType === 'top-level' && await askPage({
+      client,
+      url,
+    })) {
+      await client.focus()
+
+      return
+    }
+  }
+
+  await worker.clients.openWindow(url)
+}
+
+worker.addEventListener(
+  'install',
+  event => {
+    event.waitUntil(worker.skipWaiting())
+  },
+)
+worker.addEventListener(
+  'activate',
+  event => {
+    event.waitUntil(worker.clients.claim())
+  },
+)
+worker.addEventListener(
+  'push',
+  event => {
+    let value: unknown
+
+    try {
+      value = event.data?.json()
+    } catch {
+      value = undefined
+    }
+
+    event.waitUntil(pushNotice({ value }))
+  },
+)
+worker.addEventListener(
+  'message',
+  event => {
+    if (event.data?.type !== NOTIFICATION_READ_MESSAGE || !Array.isArray(event.data.ids)) {
+      return
+    }
+
+    const ids = event.data.ids.filter((id: unknown): id is string => typeof id === 'string' && id.length <= 200)
+    event.waitUntil(readNotices({ ids }))
+  },
+)
+worker.addEventListener(
+  'notificationclick',
+  event => {
+    const {
+      id,
+      url: value,
+    } = event.notification.data ?? {}
+    const url = safeUrl({ value })
+    event.notification.close()
+
+    if (typeof id !== 'string' || !url) {
+      return
+    }
+
+    event.waitUntil((async () => {
+      await readNotices({ ids: [id] }); await openNotice({ url })
+    })())
+  },
+)
