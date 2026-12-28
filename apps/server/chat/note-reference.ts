@@ -24,7 +24,7 @@ export interface SavedNote {
 }
 
 export const NOTE_METADATA = 'Note reference: '
-export const NOTE_REPLY_HINT = 'Put each answer below its note link.'
+export const NOTE_REPLY_HINT = ''
 
 export function noteId({ href }: { href: string }): string | undefined {
   if (!href.startsWith('othrys-note:')) {
