@@ -1,7 +1,7 @@
 // Runs for: apps/web/src/notifications, apps/server/notifications, apps/web/src/settings, apps/server/settings, apps/web/src/app, apps/web/src/connection, apps/server/connection, apps/web/vite.config.ts, apps/web/src/shared/platform.ts, apps/web/src/chat/chat-drafts.ts, apps/web/src/chat/composer-queue.tsx, apps/server/app
 import { randomUUID } from 'node:crypto'
 import { NOTIFICATION_WORKER_PATH } from '#notifications/browser-contract.ts'
-import { notify, testNotification } from '#notifications/notifications.service.ts'
+import { notificationInbox, notificationPage, notify, readNotification, testNotification } from '#notifications/notifications.service.ts'
 import { clickWorkerNotification, dispatchNotificationPush, workerNotifications } from '../setup/browser/notification-worker.ts'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { logFiles } from '#diagnostics/log-files.ts'
@@ -9,7 +9,6 @@ import { flushLogs } from '#diagnostics/diagnostics.ts'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { othrysHome } from '#store/storage.ts'
-import { notificationInbox, notificationPage, readNotification } from '#notifications/notifications.service.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { editSettings } from '../setup/settings-file.ts'
 import { openTitan } from '../setup/browser/page.ts'
@@ -114,7 +113,7 @@ test(
     await capture({ state: 'disabled' })
     await toggle.click()
     await until({
-      what: 'this browser enrolled' ,
+      what: 'this browser enrolled',
       check: async () => await toggle.getAttribute('aria-checked') === 'true' && (notificationPage()?.devices.length ?? 0) > 0,
     })
     expect(await page.evaluate(() => (Reflect.get(
