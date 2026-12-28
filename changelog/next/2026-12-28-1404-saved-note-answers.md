@@ -1,6 +1,6 @@
 ## New
 
-- **Answers beside your notes.** A linked answer shows your saved note and its drawing version, and a new drawing can name the notes it follows.
+- **Answers beside your notes.** A linked answer shows your saved note and its drawing version, and a new drawing lists the notes it follows.
 
 ## Improved
 
@@ -16,7 +16,7 @@ Nothing.
 
 ## For agents
 
-- Copy a note's supplied `othrys-note:` link above its answer; publish a related drawing with `--after-notes UUID,UUID`, whose invalid IDs are omitted and reported.
+Nothing.
 
 ## Internal
 
