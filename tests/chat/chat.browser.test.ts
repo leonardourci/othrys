@@ -3250,7 +3250,7 @@ test.each([
     release()
     const received = () => othrys.codex.sessions.filter(session =>
       session.env.OTHRYS_TITAN === titan.id
-      && (target === 'Titan' ? session.env.OTHRYS_ACTOR === 'titan' : session.env.OTHRYS_ACTOR.startsWith('worker:')))
+      && (target === 'Titan' ? session.env.OTHRYS_ACTOR === 'titan' : session.env.OTHRYS_ACTOR?.startsWith('worker:')))
       .flatMap(session => session.received)
       .filter(input => input.includes(text)).length
     await until({
