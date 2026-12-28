@@ -532,7 +532,7 @@ export function useTaskNavigation({
 
   const openChat = async ({ id }: { id: string }) => {
     if (!await open({ id })) {
-      return
+      return false
     }
 
     sessionView<'context' | 'activity' | 'chat'>({
@@ -543,6 +543,8 @@ export function useTaskNavigation({
       }),
       initial: 'context',
     }).set('chat')
+
+    return true
   }
 
   const revealTask = async ({
