@@ -31,9 +31,6 @@ export async function sendWebPush({
   vapid: VapidKeys
 }): Promise<PushResult> {
   const now = Date.now()
-  const dueAt = notice.dueAt ?? notice.createdAt
-  const pastDue = notice.dueAt !== undefined && now > Date.parse(dueAt)
-  const late = notice.heldUntil !== undefined || pastDue
   const navigate = new URL(
     `/titan/${encodeURIComponent(notice.titanId)}/?notification=${notice.id}`,
     device.origin,
@@ -41,14 +38,14 @@ export async function sendWebPush({
   const payload = JSON.stringify({
     web_push: 8030,
     notification: {
-      title: late ? `Late: ${notice.title}` : notice.title,
-      body: late ? `${notice.body}\nDue ${dueAt}` : notice.body,
+      title: notice.title,
+      body: notice.body,
       tag: notice.id,
       navigate,
       data: {
         id: notice.id,
         target: notice.target,
-        dueAt,
+        dueAt: notice.source === 'reminder' ? notice.dueAt : undefined,
         sentAt: new Date(now).toISOString(),
         heldUntil: notice.heldUntil,
       },
