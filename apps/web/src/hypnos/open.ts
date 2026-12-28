@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useCallback, useSyncExternalStore } from 'react'
 
 interface NightWindow {
   titanId: string
@@ -7,8 +7,8 @@ interface NightWindow {
   open: boolean
 }
 let current: NightWindow | null = null
-const listeners = new Set<() => void>()
-const publish = () => listeners.forEach(listener => listener())
+const changes = new EventTarget()
+const publish = () => changes.dispatchEvent(new Event('change'))
 
 export function openHypnos({ titanId }: { titanId: string }) {
   current = {
@@ -43,19 +43,27 @@ export function closeHypnos({ request }: { request?: string } = {}) {
   publish()
 }
 
-// eslint-disable-next-line othrys/object-params -- React owns the subscription signature.
-const subscribe: Parameters<typeof useSyncExternalStore>[0] = listener => {
-  listeners.add(listener)
+export function useHypnosOpen() {
+  const subscribe = useCallback<Parameters<typeof useSyncExternalStore>[0]>(
+    update => {
+      changes.addEventListener(
+        'change',
+        update,
+      )
 
-  return () => {
-    listeners.delete(listener)
-  }
+      return () => changes.removeEventListener(
+        'change',
+        update,
+      )
+    },
+    [],
+  )
+
+  return useSyncExternalStore(
+    subscribe,
+    () => current,
+  )
 }
-
-export const useHypnosOpen = () => useSyncExternalStore(
-  subscribe,
-  () => current,
-)
 
 export function hypnosIsOpen({ request }: { request: string }) {
   return current?.request === request && current.open
