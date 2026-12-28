@@ -129,6 +129,7 @@ public final class NotificationBridge {
         String action;
         String key = null;
         String token = null;
+        String notice = null;
         JSONArray ids = null;
         try {
             installation = request.getString("installation");
@@ -136,6 +137,7 @@ public final class NotificationBridge {
             if ("register".equals(action)) key = request.getString("key");
             else if ("read".equals(action)) ids = request.getJSONArray("ids");
             else if ("opened".equals(action)) token = request.getString("token");
+            else if ("shown".equals(action)) notice = request.getString("notice");
         } catch (JSONException incomplete) {
             fail(reply, id, "This app received an incomplete notification request.");
             return;
@@ -144,12 +146,17 @@ public final class NotificationBridge {
             fail(reply, id, "This app received an invalid notification request.");
             return;
         }
-        if (!Set.of("status", "enable", "disable", "register", "read", "opened").contains(action)) {
+        if (!Set.of("status", "enable", "disable", "register", "read", "opened", "shown").contains(action)) {
             fail(reply, id, "This app received an unknown notification request.");
             return;
         }
         page = reply;
         NotificationStore.Device device = store.device(origin, installation);
+        if ("shown".equals(action)) {
+            if (!REQUEST_ID.matcher(notice).matches()) { respond(reply, id, device, "This app received an invalid notification ID."); return; }
+            respond(reply, id, device, null, store.shown(device.id, notice, System.currentTimeMillis(), NotificationDisplay.markerTtl(activity)));
+            return;
+        }
         if ("enable".equals(action)) {
             if (Build.VERSION.SDK_INT >= 33 && activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 if (permissionResult != null) { respond(reply, id, device, "Notification permission is already being requested."); return; }
@@ -210,9 +217,16 @@ public final class NotificationBridge {
     }
 
     private void respond(JavaScriptReplyProxy reply, String id, NotificationStore.Device device, String error) {
+        respond(reply, id, device, error, null);
+    }
+
+    private void respond(JavaScriptReplyProxy reply, String id, NotificationStore.Device device, String error, Boolean shown) {
         if (!ready) return;
-        try { reply.postMessage(new JSONObject().put("id", id).put("result", snapshot(device)).put("error", error).toString()); }
-        catch (JSONException invalid) { throw new IllegalStateException(invalid); }
+        try {
+            JSONObject result = snapshot(device);
+            if (shown != null) result.put("shown", shown);
+            reply.postMessage(new JSONObject().put("id", id).put("result", result).put("error", error).toString());
+        } catch (JSONException invalid) { throw new IllegalStateException(invalid); }
     }
 
     private void changed() {
