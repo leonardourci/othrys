@@ -73,7 +73,7 @@ export function reference({
     /\s/g,
     ' ',
   ).replace(
-    /[\\[\]`*_<>]/g,
+    /[\\[\]`*_<>&]/g,
     '\\$&',
   )
 

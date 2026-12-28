@@ -1089,6 +1089,7 @@ test(
       'button',
       { name: /Monthly/ },
     ).waitFor()
+    expect(await queued.innerText()).toContain('Monthly &copy; $choice-check')
     expect(worker.received.filter(text => text.includes('othrys-choice:'))).toHaveLength(1)
     await queued.locator('[data-queue-message]').click()
     const editor = card.getByRole(
