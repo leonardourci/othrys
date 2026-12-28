@@ -7,6 +7,8 @@ import type { Meta } from '#cli/command-meta.ts'
 import { hypnosDir } from './paths.ts'
 import type { Night } from './model.ts'
 
+export const OPENED_WARNING = 'Catch-up opened status could not be read; this night remains unread.'
+
 const openedSchema = z.object({
   v: z.literal(1),
   nightId: z.uuid(),
@@ -51,7 +53,7 @@ export function readOpened({ night }: { night: Night }): {
   } catch {
     return {
       openedAt: null,
-      warnings: ['Catch-up opened status could not be read; this night remains unread.'],
+      warnings: [OPENED_WARNING],
     }
   }
 }
@@ -88,7 +90,7 @@ export function markOpened({
 
   return {
     openedAt: opened.at,
-    warnings: previous.warnings,
+    warnings: [],
     changed: true,
   }
 }

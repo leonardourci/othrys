@@ -18,7 +18,7 @@ import { readSettingsFile } from '#settings/file.ts'
 import { readSettings } from '#settings/store.ts'
 import { nightPage, type HypnosPage, type HypnosPageState } from './page.ts'
 import { nightCatchUp } from './catch-up.ts'
-import { markOpened, readOpened } from './opened.ts'
+import { markOpened, readOpened, OPENED_WARNING } from './opened.ts'
 import { saveNightMilestones } from './milestones.ts'
 
 export const NIGHT_CONTEXT_ENDED = '<othrys-hypnos>Hypnos is not active for this workspace. Ordinary instructions apply.</othrys-hypnos>'
@@ -588,7 +588,7 @@ export async function createHypnos({
         openedAt: receipt.openedAt,
         warnings: [
           ...new Set([
-            ...caught.warnings,
+            ...caught.warnings.filter(warning => warning !== OPENED_WARNING),
             ...receipt.warnings,
           ]),
         ],
