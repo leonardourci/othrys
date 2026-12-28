@@ -68,12 +68,16 @@ jobs:
           yes > /dev/null & load_two=$!
           trap 'kill "$load_one" "$load_two" 2>/dev/null || true' EXIT
           test_file="${files[0]}"
-          variants=(before after)
+          variants=(before after broken)
           rounds=10
           after_failed=0
           for variant in "${variants[@]}"; do
+            rounds=10
+            if [[ "$variant" == broken ]]; then rounds=1; fi
             if [[ "$variant" == before ]]; then
-              git restore --source=511cb07ef -- "$test_file"
+              git restore --source=ee65bec94 -- "$test_file"
+            elif [[ "$variant" == after ]]; then
+              git restore --source=b92fc5edd -- "$test_file"
             else
               git restore --source=HEAD -- "$test_file"
             fi
@@ -86,6 +90,7 @@ jobs:
             done
             echo "$variant independent repetitions with failures: $failed / $rounds" >> "$GITHUB_STEP_SUMMARY"
             if [[ "$variant" == after ]]; then after_failed=$failed; fi
+            if [[ "$variant" == broken ]]; then test "$failed" -eq 1; fi
           done
           test "$after_failed" -eq 0
 
