@@ -83,6 +83,7 @@ export const scheduleSchema = z.object({
   action,
 })
 export const scheduleRunSchema = z.object({
+  noticeQueued: z.boolean().optional(),
   request: scheduleSchema.optional(),
   id: z.uuid(),
   scheduleId: z.uuid(),

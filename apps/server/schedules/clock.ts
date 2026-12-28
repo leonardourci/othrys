@@ -1,3 +1,5 @@
+import { queueScheduleNotices } from './notices.ts'
+import { PREVIOUS_RUN_NEEDS_OWNER } from './names.ts'
 import { TitanError } from '#store/errors.ts'
 import { indexedTaskOwner } from '#store/task-index.ts'
 import { othrysHome } from '#store/paths.ts'
@@ -236,7 +238,7 @@ export function createScheduleClock({
 
       if (schedule.action.kind === 'worker' && previous && !previous.hidden && !taskDone({ card: previous })) {
         run.status = 'skipped'
-        run.detail = waitingOnOwner({ card: previous }) ? 'Previous run needs you' : 'Previous run is still working'
+        run.detail = waitingOnOwner({ card: previous }) ? PREVIOUS_RUN_NEEDS_OWNER : 'Previous run is still working'
       }
 
       if (schedule.action.kind === 'worker' && run.status === 'pending') {
@@ -395,7 +397,12 @@ export function createScheduleClock({
   }
 
   return {
-    check: () => {
+    check: async () => {
+      await queueScheduleNotices({
+        titanId,
+        closed,
+      })
+
       for (const saved of candidates()) {
         if (closed()) {
           return
