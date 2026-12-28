@@ -45,7 +45,7 @@ export function Tabs({
   compact?: boolean
 }) {
   const list = useRef<HTMLDivElement>(null)
-  const spacing = compact ? 'px-1 text-ui' : 'px-2'
+  const spacing = compact ? 'px-1' : 'px-2'
 
   const move = ({ event }: { event: KeyboardEvent }) => {
     const step = STEPS[event.key]
