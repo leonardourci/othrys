@@ -126,10 +126,7 @@ export async function rememberNotification({
           const cursor = expired.result
 
           if (cursor) {
-            if (cursor.primaryKey !== id) {
-              cursor.delete()
-            }
-
+            cursor.delete()
             cursor.continue()
           }
         }

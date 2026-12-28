@@ -376,6 +376,7 @@ async function removeEnrollment({
       }
 
       await subscription?.unsubscribe()
+      savePreference({ value: saved })
 
       if (!currentIntent({ saved })) {
         return
@@ -447,7 +448,7 @@ export async function sendTestNotification({
       ],
     })
   } catch (error) {
-    if (error instanceof CommandFailure && error.outcome === 'refused' && savedNotificationTest()?.id === id) {
+    if (error instanceof CommandFailure && (error.outcome !== 'refused' || savedNotificationTest()?.id !== id)) {
       clearNotificationTest()
     }
 
@@ -557,7 +558,7 @@ export async function restoreNotifications({ command }: { command: Command }) {
   })
 }
 
-const testKey = () => `${preferenceKey()}:test`
+const testKey = () => `${preferenceKey()}:${location.pathname}:test`
 const testSchema = z.object({
   id: z.uuid(),
   deviceId: z.uuid(),
@@ -585,10 +586,6 @@ export function rememberTestArrival({ id }: { id: string }): NotificationTest | 
     ...test,
     arrived: true,
   }
-  localStorage.setItem(
-    testKey(),
-    JSON.stringify(arrived),
-  )
 
   return arrived
 }

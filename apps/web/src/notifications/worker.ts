@@ -112,19 +112,6 @@ async function pushNotice({ value }: { value: unknown }) {
         heldUntil,
         now: Date.now(),
       })
-      await worker.registration.showNotification(
-        title,
-        {
-          body: timing ? `${timing}\n${body}` : body,
-          tag: id,
-          silent: seen,
-          data: {
-            id,
-            url,
-          },
-        },
-      )
-
       try {
         await rememberNotification({
           id,
@@ -150,6 +137,19 @@ async function pushNotice({ value }: { value: unknown }) {
           id,
         })
       }
+
+      await worker.registration.showNotification(
+        title,
+        {
+          body: timing ? `${timing}\n${body}` : body,
+          tag: id,
+          silent: seen,
+          data: {
+            id,
+            url,
+          },
+        },
+      )
     },
   })
 }

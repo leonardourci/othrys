@@ -459,7 +459,7 @@ export async function testNotificationShown({ id }: { id: string }) {
     timeout: NOTIFICATION_RECEIPT_TIMEOUT_MS,
   })
 
-  return state.shown
+  return state.shown === true ? false : state.shown
 }
 
 export async function clearReadNotifications({ ids }: { ids: string[] }) {

@@ -3,8 +3,7 @@ import type { Command } from '#web-connection/connection.ts'
 import { Button, Switch } from '#web-shared/ui/controls.tsx'
 import { SettingStack } from '#web-shared/ui/setting-row.tsx'
 import { Help } from '#web-settings/titan-settings.tsx'
-import { disableNotifications, enableNotifications, notificationHelp, notificationStatus, onNotificationDeviceChange } from './browser.ts'
-import { useTestNotification } from './test-status.ts'
+import { disableNotifications, enableNotifications, notificationHelp, notificationStatus, onNotificationDeviceChange, sendTestNotification } from './browser.ts'
 import { notificationSnapshot, subscribeNotifications } from './resource.ts'
 
 export function NotificationSettings({
@@ -36,10 +35,10 @@ export function NotificationSettings({
     error,
     setError,
   ] = useState('')
-  const testNotice = useTestNotification({
-    command,
-    connected,
-  })
+  const [
+    sent,
+    setSent,
+  ] = useState(false)
   const revision = useRef(0)
   const testId = useRef<string | undefined>(undefined)
   const unsupported = notificationHelp()
@@ -93,7 +92,7 @@ export function NotificationSettings({
     revision.current += 1
     setPending(true)
     setError('')
-    testNotice.clear()
+    setSent(false)
     setStatus(current => ({
       ...current,
       checked: value,
@@ -115,13 +114,17 @@ export function NotificationSettings({
   const test = async () => {
     setPending(true)
     setError('')
-    testNotice.clear()
+    setSent(false)
     const id = testId.current ?? crypto.randomUUID()
     testId.current = id
 
     try {
-      await testNotice.send({ id })
+      await sendTestNotification({
+        command,
+        id,
+      })
       testId.current = undefined
+      setSent(true)
     } catch (error) {
       setError(error instanceof Error ? error.message : 'The test notice could not be queued.')
     } finally {
@@ -141,8 +144,7 @@ export function NotificationSettings({
       {status.help && <Help text={status.help} />}
       <Button variant="surface" disabled={!status.checked || pending || !connected} onClick={test}>Send a test notice</Button>
       {pending && <p role="status" className="text-ui text-muted">Checking…</p>}
-      {testNotice.message && <p role="status" className="text-ui text-muted">{testNotice.message}</p>}
-      {testNotice.arrived && <Help text={testNotice.systemHelp} />}
+      {sent && <p role="status" className="text-ui text-muted">Test notice queued. Check this device’s notifications.</p>}
       {error && <p role="alert" className="text-ui text-red">{error}</p>}
     </SettingStack>
   )
