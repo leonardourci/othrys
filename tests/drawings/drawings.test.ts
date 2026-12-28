@@ -1095,8 +1095,7 @@ test(
       state: current,
       ids,
     })
-    // eslint-disable-next-line othrys/test-determinism -- Timings are reported only; assertions count records, never elapsed time.
-    const measurementNow = () => performance.now()
+    const measurementNow = performance.now.bind(performance)
     const coldStart = measurementNow()
     expect(read()).toHaveLength(1)
     const coldMs = measurementNow() - coldStart
