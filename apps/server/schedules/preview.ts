@@ -21,6 +21,49 @@ const draft = z.object({
     .optional(),
 })
 
+function whenOf({
+  kind,
+  at,
+  date,
+  time,
+  hours,
+  days,
+}: {
+  kind: z.infer<typeof draft>['kind']
+  at: string
+  date: string
+  time: string
+  hours?: number
+  days?: number[]
+}): Schedule['when'] {
+  switch (kind) {
+    case 'once':
+      return {
+        kind,
+        at,
+      }
+    case 'interval':
+      return {
+        kind,
+        firstAt: at,
+        hours: hours ?? 1,
+      }
+    case 'daily':
+      return {
+        kind,
+        firstDate: date,
+        time,
+      }
+    case 'weekdays':
+      return {
+        kind,
+        firstDate: date,
+        time,
+        days: days ?? [],
+      }
+  }
+}
+
 export function previewSchedule({
   input,
   now,
@@ -44,35 +87,18 @@ export function previewSchedule({
     hours,
     days,
   } = parsed.data
-  let when: Schedule['when']
   const at = new Date(wallTime({
     date,
     time,
   })).toISOString()
-
-  switch (kind) {
-    case 'once': when = {
-      kind,
-      at,
-    }; break
-    case 'interval': when = {
-      kind,
-      firstAt: at,
-      hours: hours ?? 1,
-    }; break
-    case 'daily': when = {
-      kind,
-      firstDate: date,
-      time,
-    }; break
-    case 'weekdays': when = {
-      kind,
-      firstDate: date,
-      time,
-      days: days ?? [],
-    }; break
-  }
-
+  const when = whenOf({
+    kind,
+    at,
+    date,
+    time,
+    hours,
+    days,
+  })
   const checked = scheduleSchema.shape.when.safeParse(when)
 
   if (!checked.success) {

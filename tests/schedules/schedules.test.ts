@@ -1812,12 +1812,14 @@ test(
       date,
       time,
       hours,
+      days,
       refused = false,
     }: {
       kind?: string
       date: string
       time: string
       hours?: number
+      days?: number[]
       refused?: boolean
     }) => titan[refused ? 'ownerRefused' : 'owner']({
       args: [
@@ -1828,6 +1830,7 @@ test(
           date,
           time,
           hours,
+          days,
         }),
       ],
     })
@@ -1849,6 +1852,37 @@ test(
       date: '2027-11-07',
       time: '01:30',
     })).toMatchObject({ when: { at: '2027-11-07T05:30:00.000Z' } })
+    expect(await preview({
+      kind: 'daily',
+      date: '2027-01-01',
+      time: '09:00',
+    })).toMatchObject({
+      when: {
+        kind: 'daily',
+        firstDate: '2027-01-01',
+        time: '09:00',
+      },
+      nextRun: '2027-01-01T14:00:00.000Z',
+    })
+    expect(await preview({
+      kind: 'weekdays',
+      date: '2027-01-01',
+      time: '09:00',
+      days: [6],
+    })).toMatchObject({ nextRun: '2027-01-02T14:00:00.000Z' })
+    expect(await preview({
+      kind: 'interval',
+      date: '2027-01-01',
+      time: '09:00',
+      hours: 4,
+    })).toMatchObject({
+      when: {
+        kind: 'interval',
+        firstAt: '2027-01-01T14:00:00.000Z',
+        hours: 4,
+      },
+      nextRun: '2027-01-01T14:00:00.000Z',
+    })
     vi.stubEnv(
       'TZ',
       'Asia/Tokyo',
