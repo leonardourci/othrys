@@ -1,3 +1,4 @@
+import { agentText } from '#chat/comment-message.ts'
 import { steeringText } from './steering-text.ts'
 import type { TitanEvent } from '#store/model.ts'
 import type { AgentRef } from '#workers/model.ts'
@@ -29,7 +30,7 @@ export function replyEchoes({
     const sentAt = Date.parse(event.at)
     const sent = redact({
       text: [
-        event.data.text,
+        agentText({ text: event.data.text }),
         event.data.context,
       ].filter(Boolean).join('\n\n'),
     })

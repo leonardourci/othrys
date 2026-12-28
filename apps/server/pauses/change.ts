@@ -1,3 +1,4 @@
+import { agentText } from '#chat/comment-message.ts'
 import { readEvents } from '#store/event-log.ts'
 import { randomUUID } from 'node:crypto'
 import type { Meta } from '#cli/command-meta.ts'
@@ -64,7 +65,9 @@ export function requirePauseAuthority({
   const words = source?.enteredText ?? source?.text
   const fromOwner = source && ownerActor({ actor: source.actor }) && !source.actor.startsWith('agent:')
 
-  if (!ask || !message || !source || source.toOwner || !fromOwner || words !== ask) {
+  const quoted = !!source && (words === ask || agentText({ text: source.text }) === ask)
+
+  if (!ask || !message || !source || source.toOwner || !fromOwner || !quoted) {
     throw new TitanError({
       code: 'VALIDATION_ERROR',
       message: 'An agent must supply --ask with the owner’s exact words and --message with that owner message’s ID',

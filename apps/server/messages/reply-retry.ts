@@ -1,3 +1,4 @@
+import { agentText } from '#chat/comment-message.ts'
 import { closeSync, fstatSync, openSync, readSync } from 'node:fs'
 import { decideReply } from './reply-rules.ts'
 import type { TitanEvent, TitanState } from '#store/model.ts'
@@ -115,7 +116,7 @@ function sentReplies({
     sent.set(
       key,
       {
-        text: event.data.text,
+        text: agentText({ text: event.data.text }),
         route: event.data.route,
         control: event.data.control === true,
         firstAt: at,

@@ -65,7 +65,7 @@ function workerQueue({
 
   const messages = queuedCardReplies({ card }).map(reply => ({
     id: reply.id,
-    text: reply.enteredText ?? reply.text ?? '',
+    text: reply.text ?? '',
   }))
 
   return {

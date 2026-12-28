@@ -183,7 +183,7 @@ export function validateCardInput({
 export async function queueCardInput({
   titanId,
   task,
-  text: entered,
+  text,
   agent,
   meta,
   afterTurn = false,
@@ -204,7 +204,6 @@ export async function queueCardInput({
     })
   }
 
-  const text = agentText({ text: entered })
   validateCardInput({
     text,
     agent,
@@ -320,7 +319,6 @@ export async function queueCardInput({
             state: 'queued',
             route: 'othrys',
             text,
-            ...(text === entered ? {} : { enteredText: entered }),
             worker: {
               agent: selectedAgent,
               ...(afterTurn ? { afterTurn } : {}),
@@ -587,7 +585,7 @@ export function createCardInputs({
               titanId,
               card,
             }),
-            repeatsBrief ? undefined : reply.text,
+            repeatsBrief ? undefined : agentText({ text: reply.text ?? '' }),
           ].filter(Boolean).join('\n\n') || undefined,
           meta: {
             actor: 'web',
@@ -635,7 +633,7 @@ export function createCardInputs({
 
         const sent = await host().send({
           card: card.id,
-          text: reply.text!,
+          text: agentText({ text: reply.text! }),
           actor: 'web',
           direct: true,
           inputId: reply.id,
@@ -758,7 +756,7 @@ export function createCardInputs({
       ] of claimed.entries()) {
         const sent = await host().send({
           card: id,
-          text: reply.text!,
+          text: agentText({ text: reply.text! }),
           actor: 'web',
           direct: true,
           inputId: reply.id,

@@ -107,7 +107,7 @@ function catalogFor({ titanId }: { titanId: string }): NoteCatalog {
       : {
         kind: 'reply',
         id: event.data.reply,
-        text: event.data.enteredText ?? event.data.text,
+        text: event.data.text,
       }
 
     for (const comment of commentsIn({ text: origin.text })) {
@@ -151,7 +151,7 @@ function currentText({
 
   const reply = state.cards[card]?.replies?.find(reply => reply.id === source.id)
 
-  return removedFromQueue({ reply }) ? undefined : reply?.enteredText ?? reply?.text ?? source.text
+  return removedFromQueue({ reply }) ? undefined : reply?.text ?? source.text
 }
 
 export function savedNotes({

@@ -77,7 +77,7 @@ export function messageRecords({
         id: `reply:${event.data.reply}`,
         kind: 'message',
         role: actorRole,
-        text: event.data.enteredText ?? event.data.text,
+        text: event.data.text,
         at: event.at,
       }
     } else {

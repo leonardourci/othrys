@@ -286,7 +286,6 @@ export type RepliedEvent = EventBase & {
     state: ReplyState
     route: string
     text?: string
-    enteredText?: string
     context?: string
     decision?: {
       questionId?: string

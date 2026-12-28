@@ -1,3 +1,4 @@
+import { agentText } from '#chat/comment-message.ts'
 import { inform } from '#cli/command-notices.ts'
 import { randomUUID } from 'node:crypto'
 import type { Meta } from '#cli/command-meta.ts'
@@ -104,7 +105,7 @@ export function enqueueSteering({
   writer,
   ref,
   id,
-  text,
+  text: sent,
   source,
   reply,
   meta,
@@ -121,6 +122,7 @@ export function enqueueSteering({
     writer,
     ref,
   })
+  const text = agentText({ text: sent })
 
   if (!id.trim() || !text.trim() || !source.trim()) {
     invalid({ message: 'Message id, source and text must be nonempty' })

@@ -590,16 +590,13 @@ export async function taskQueueCommand({
       let change: MessageQueueChange
 
       if (values.text !== undefined) {
-        const entered = required({
-          value: values.text as string,
-          what: '--text',
-        })
-        const text = agentText({ text: entered })
         change = {
           change: 'edit',
           message: id,
-          text,
-          ...(text === entered ? {} : { enteredText: entered }),
+          text: required({
+            value: values.text as string,
+            what: '--text',
+          }),
         }
       } else if (values.now) {
         change = {

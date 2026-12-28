@@ -1,3 +1,4 @@
+import { agentText } from '#chat/comment-message.ts'
 import { existsSync, statSync } from 'node:fs'
 import { readTranscriptRecord } from '#agents/transcripts.ts'
 import { readTranscript } from '#agents/transcript-read.ts'
@@ -293,7 +294,7 @@ export async function lostInput({
       }),
     ]),
     ...replies.map(reply => [
-      reply.text,
+      agentText({ text: reply.text! }),
       reply.context,
     ].filter(Boolean).join('\n\n')),
     ...(instructions.length ? [

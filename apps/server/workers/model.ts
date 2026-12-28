@@ -78,7 +78,6 @@ export interface Reply {
   worker?: CardWorkerInput
   accepted?: boolean
   text?: string
-  enteredText?: string
   context?: string
   id: string
   state: ReplyState

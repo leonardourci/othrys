@@ -168,7 +168,7 @@ export async function sendReply({
       })
       const nativeCommand = /^\/[a-zA-Z][\w:-]*(?:\s|$)/.test(entered.trimStart())
       const control = Boolean(request.control || request.key || request.setting || nativeCommand)
-      const text = agentText({ text: entered })
+      const text = entered
       const context = !request.control && !request.key
         ? mentionContext({
           state: writer.state,
@@ -184,14 +184,13 @@ export async function sendReply({
         state: 'queued' as const,
         route: route ? routeName({ route }) : 'none',
         text,
-        ...(text === entered ? {} : { enteredText: entered }),
         ...(context ? { context } : {}),
         ...(request.taskMessage ? { taskMessage: true } : {}),
         ...(control ? { control: true } : {}),
       }
 
       const instruction = [
-        text,
+        agentText({ text: entered }),
         context,
       ].filter(Boolean).join('\n\n')
       const nativeCompact = route?.kind === 'othrys' && compactCommand({ text: instruction })

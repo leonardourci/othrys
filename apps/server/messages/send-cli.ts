@@ -353,7 +353,7 @@ export function titanMessages({
           actor: e.actor,
           task: data.task ?? 'none',
           action: data.action,
-          text: data.text,
+          text: data.enteredText ?? data.text,
           ...(data.details ? { details: data.details } : {}),
           ...('context' in data && data.context ? { context: data.context } : {}),
         }

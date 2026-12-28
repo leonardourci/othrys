@@ -182,7 +182,7 @@ export async function sendTaskMessage({
           route,
           ...(detail ? { detail } : {}),
           ...(!known ? {
-            ...words,
+            text: request.text,
             taskMessage: true,
           } : {}),
         },
