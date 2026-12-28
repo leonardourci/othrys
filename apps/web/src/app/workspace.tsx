@@ -269,6 +269,7 @@ export function TitanView({
     clearSelection,
     open,
     revealTask,
+    openChat,
     close,
     used,
     typed,
@@ -643,8 +644,15 @@ export function TitanView({
         selectProject({ path: target.path })
       }
 
+      if (target.chat && !target.id) {
+        clearSelection()
+        setPage({ page: 'titan' })
+      }
+
       if (target.id) {
-        if (target.discuss) {
+        if (target.chat) {
+          void openChat({ id: target.id })
+        } else if (target.discuss) {
           discussTaskById({ id: target.id })
         } else {
           revealTask({ id: target.id })

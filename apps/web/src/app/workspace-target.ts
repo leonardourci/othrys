@@ -5,6 +5,7 @@ export interface WorkspaceTarget {
   id?: string
   path?: string
   discuss?: boolean
+  chat?: boolean
   addProject?: boolean
 }
 
