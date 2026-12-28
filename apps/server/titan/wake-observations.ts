@@ -16,14 +16,17 @@ export function observeWakeEvent({
   event: TitanEvent
 }): void {
   const notes = state.contextNotes
-  const current = notes?.filter(note => !staleNotice({
-    state,
-    note,
-    event,
-  }))
 
-  if (current && current.length !== notes?.length) {
-    state.contextNotes = current
+  if (notes) {
+    const current = notes.filter(note => !staleNotice({
+      state,
+      note,
+      event,
+    }))
+
+    if (current.length !== notes.length) {
+      state.contextNotes = current
+    }
   }
 
   if (event.type === 'card.linked') {
