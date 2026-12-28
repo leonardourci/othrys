@@ -14,6 +14,8 @@ import { taskStateLines } from '#titan/digest.ts'
 import { commentReply } from '#web-chat/chat.ts'
 import { useFakeClock } from '../setup/clock.ts'
 import { forgetQuota } from '../setup/quota.ts'
+import { appendRecords, appendToolCalls } from '../setup/transcripts.ts'
+import type { ThreadPage } from '#chat/transcripts-read.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 
 let othrys: Othrys
@@ -578,6 +580,44 @@ test(
         ),
       ],
     })
+    const busy = othrys.claude.plan({
+      titan: titan.id,
+      hold: true,
+    })
+    onTestFinished(() => busy.release())
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        id,
+        '--text',
+        'Keep preparing the price view',
+      ],
+    })
+    await until({
+      what: 'the worker to hold its next turn',
+      check: () => worker.received.some(input => input.includes('Keep preparing the price view')),
+    })
+    const queued = await titan.owner({
+      args: [
+        'task',
+        'send',
+        id,
+        '--queue',
+        '--text',
+        'Discard this draft',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'queued',
+        id,
+        queued.reply,
+        '--remove',
+      ],
+    })
+    busy.release()
     draw({ body: '<h1>Monthly price beside the plan</h1>' })
     const shown = await show({ after: `${noteId},${unknown},${wrongDrawing},${wrongChat}` })
     expect(shown.version).toBe(2)
@@ -615,5 +655,70 @@ test(
         },
       ],
     })
+  },
+)
+
+test(
+  'Titan notes resolve across message chunks and folded progress without borrowing another chat’s notes',
+  async () => {
+    const titan = await othrys.titan()
+    const note = '63db8c5d-c160-4beb-9215-bce1faee8195'
+    const quote = 'The price and renewal conditions for this plan. '.repeat(30).trim()
+    const envelope = commentReply({
+      draft: '',
+      comments: [
+        {
+          id: note,
+          messageId: 'saved-chat-answer',
+          block: 0,
+          offset: 0,
+          quote,
+          text: 'Keep these conditions visible.',
+        },
+      ],
+    })
+    const session = await titan.chat({ text: envelope })
+    const reference = `[Fallback words](othrys-note:${note})`
+    await appendRecords({
+      session,
+      records: [
+        {
+          type: 'assistant',
+          content: `${'A'.repeat(980)}\n\n${reference}\nThe conditions now stay visible.`,
+        },
+      ],
+    })
+    await appendToolCalls({
+      session,
+      tools: 1,
+    })
+    await appendRecords({
+      session,
+      records: [
+        {
+          type: 'assistant',
+          content: 'The change is ready.',
+        },
+      ],
+    })
+    const page = await titan.page()
+    onTestFinished(() => page.close())
+    const read = await page.send({
+      name: 'thread',
+      args: ['$titan'],
+    }) as unknown as { thread: ThreadPage }
+    expect(read.thread.notes).toEqual({
+      [note]: expect.objectContaining({
+        id: note,
+        quote,
+        words: 'Keep these conditions visible.',
+      }),
+    })
+    const { id } = await titan.task({ key: 'other-conversation' })
+    const other = await page.send({
+      name: 'thread',
+      args: [id],
+    }) as unknown as { thread: ThreadPage }
+    expect(other.thread.notes).toEqual({})
   },
 )

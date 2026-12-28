@@ -811,10 +811,46 @@ test(
       titan,
       id,
       worker,
-      show,
     } = await taskWithDrawing({
-      body: '<h1>Prices</h1><button>$12</button><button>Yearly total</button>',
+      body: '<h1>A different page with the same title</h1>',
     })
+    const file = join(
+      mkdtempSync(join(
+        tmpdir(),
+        'prices-',
+      )),
+      'prices-next.html',
+    )
+
+    const show = async ({
+      body,
+      afterNotes,
+    }: {
+      body: string
+      afterNotes?: string
+    }) => {
+      writeFileSync(
+        file,
+        `<!doctype html><title>Limits of an account</title>${body}`,
+      )
+
+      return titan.owner({
+        args: [
+          'drawing',
+          '--task',
+          id,
+          '--page',
+          file,
+          ...(afterNotes ? [
+            '--after-notes',
+            afterNotes,
+          ] : []),
+        ],
+      })
+    }
+
+    await show({ body: '<h1>First price version</h1>' })
+    await show({ body: '<h1>Second price version</h1><button>$12</button><button>Yearly total</button>' })
     await titan.owner({
       args: [
         'send',
@@ -884,20 +920,20 @@ test(
     const refs = [...request.matchAll(/\[[^\n]+\]\(othrys-note:([^)]*)\)/g)]
     expect(refs).toHaveLength(2)
     await show({
-      body: '<h1>Version two</h1>',
+      body: '<h1>Version three</h1>',
       afterNotes: refs.map(ref => ref[1]).join(','),
     })
     await inside.getByText(
-      'Version two',
+      'Version three',
       { exact: true },
     ).waitFor()
     await view.getByRole(
       'button',
-      { name: 'Notes followed by version 2' },
+      { name: 'Notes followed by version 3' },
     ).click()
     const followed = view.getByRole(
       'dialog',
-      { name: 'Notes followed by version 2' },
+      { name: 'Notes followed by version 3' },
     )
     await followed.getByText(
       'Show the monthly price beside the plan.',
@@ -962,14 +998,22 @@ test(
       .waitFor()
     await answer.getByRole(
       'link',
-      { name: 'Show note on $12, version 1' },
+      { name: 'Show note on $12, version 2' },
     ).first()
       .click()
-    await view.getByText('You are looking at version 1.').waitFor()
+    await view.getByText('You are looking at version 2.').waitFor()
     await inside.getByText(
       '$12',
       { exact: true },
     ).waitFor()
+    await inside.getByRole(
+      'heading',
+      { name: 'Second price version' },
+    ).waitFor()
+    expect(await inside.getByRole(
+      'heading',
+      { name: 'A different page with the same title' },
+    ).count()).toBe(0)
     await page.reload()
     await answer.getByText(
       'Show the monthly price beside the plan.',
