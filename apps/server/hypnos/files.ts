@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { appendJournal } from '#store/journal.ts'
@@ -153,11 +154,28 @@ function projectNight({ saved }: { saved: SavedNight }): void {
   )}\n`
 
   try {
-    if (existsSync(path) && readFileSync(
-      path,
-      'utf8',
-    ) === text) {
-      return
+    if (existsSync(path)) {
+      let previous: unknown
+
+      try {
+        previous = JSON.parse(readFileSync(
+          path,
+          'utf8',
+        ))
+      } catch (error) {
+        const missing = error instanceof Error && 'code' in error && error.code === 'ENOENT'
+
+        if (!(error instanceof SyntaxError) && !missing) {
+          throw error
+        }
+      }
+
+      if (isDeepStrictEqual(
+        previous,
+        saved.night,
+      )) {
+        return
+      }
     }
 
     replaceFile({
@@ -171,6 +189,7 @@ function projectNight({ saved }: { saved: SavedNight }): void {
       log({
         level: 'warn',
         operation: 'hypnos.projection',
+        name: saved.night.id,
         file: path,
         error,
       })

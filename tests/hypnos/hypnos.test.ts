@@ -1324,11 +1324,21 @@ test(
     const stamp = new Date('2001-01-01T00:00:00.000Z')
     await app.restart({
       restored: titan,
-      whileStopped: () => utimesSync(
-        path,
-        stamp,
-        stamp,
-      ),
+      whileStopped: () => {
+        const projection = JSON.parse(readFileSync(
+          path,
+          'utf8',
+        ))
+        writeFileSync(
+          path,
+          JSON.stringify(Object.fromEntries(Object.entries(projection).reverse())),
+        )
+        utimesSync(
+          path,
+          stamp,
+          stamp,
+        )
+      },
     })
     expect(statSync(path).mtimeMs).toBe(stamp.getTime())
     await app.restart({
