@@ -17,13 +17,13 @@ interface DocumentsPage {
 }
 
 export function DocumentsDialog({
-  polis,
+  titan,
   titanName,
   command,
   open,
   close,
 }: {
-  polis: string
+  titan: string
   titanName({ id }: { id: string }): string
   command: Command
   open({ document }: { document: DocumentEntry }): void
@@ -35,13 +35,13 @@ export function DocumentsDialog({
     name: 'documents',
     args: [
       'list',
-      polis,
+      titan,
       String(after),
       query,
     ],
   }) as unknown as DocumentsPage
   const newest = useCachedList<DocumentsPage>({
-    key: `documents:${polis}:${query}`,
+    key: `documents:${titan}:${query}`,
     connected: true,
     open: true,
     fetch: () => read({ after: 0 }),
@@ -132,7 +132,7 @@ export function DocumentsDialog({
   )
 
   return (
-    <Dialog title={polis ? `Documents of ${polis}` : 'Documents shared by all'} className="h-dialog-height w-dialog-wide" close={close}>
+    <Dialog title={titan ? `Documents of ${titanName({ id: titan })}` : 'Documents shared by all'} className="h-dialog-height w-dialog-wide" close={close}>
       <SearchedList
         label="Search documents"
         search={search}

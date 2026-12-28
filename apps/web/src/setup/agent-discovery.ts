@@ -4,7 +4,7 @@ import type { Command } from '#web-connection/connection.ts'
 import { receiveValue, useCachedList } from '#web-shared/cached-list.ts'
 import { useStableActions } from '#web-shared/stable.ts'
 import { useEffect, useRef } from 'react'
-import { usePoleis, useSharedSettings } from '#web-settings/shared-settings.ts'
+import { usePageTitans, useSharedSettings } from '#web-settings/shared-settings.ts'
 import { useAccountReadings } from '#web-accounts/use-account-readings.ts'
 import { useDispatchDocument } from '#web-accounts/heads-dispatch.ts'
 
@@ -39,12 +39,12 @@ export function useAgentDiscovery({
   const actions = useStableActions({ actions: { reload: list.reload } })
   const configured = useDispatchDocument().snapshot.view?.document.accounts
   const settings = useSharedSettings()
-  const poleis = usePoleis()
+  const titans = usePageTitans()
   const accounts = useAccountReadings()
   const identity = JSON.stringify({
     configured,
     agents: settings?.agents,
-    poleis,
+    titans,
     accounts: accounts?.list.map(({
       name,
       label,

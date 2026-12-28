@@ -1,19 +1,14 @@
 import { useState } from 'react'
-import type { Polis } from '#poleis/poleis.service.ts'
 import { isInside, useFolderList } from '#web-projects/folder-list.ts'
 import { splitPath } from '#web-chat/path-completion.ts'
-import { AddMenu } from './add-menu.tsx'
+import { AddMenu } from '#web-shared/ui/add-menu.tsx'
 
 export function AddFolder({
   folders,
-  poleis,
-  polis,
   connected,
   add,
 }: {
   folders: string[]
-  poleis: Record<string, Pick<Polis, 'folders'>>
-  polis?: string
   connected: boolean
   add({ folder }: { folder: string }): void
 }) {
@@ -31,23 +26,7 @@ export function AddFolder({
     connected,
   })
 
-  const taken = [
-    ...folders.map(folder => ({
-      folder,
-      by: 'here',
-    })),
-    ...Object.entries(poleis).filter(([name]) => name !== polis)
-      .flatMap(([
-        name,
-        other,
-      ]) => other.folders.map(folder => ({
-        folder,
-        by: name,
-      }))),
-  ].map(entry => ({
-    ...entry,
-    folder: short({ path: entry.folder }),
-  }))
+  const roots = folders.map(path => short({ path }))
   const typed = query.trim()
   const { selected } = listing ?? {}
   const isWhole = typed !== '' && !typed.endsWith('/') && selected !== undefined
@@ -56,13 +35,10 @@ export function AddFolder({
     ...listing?.folders ?? [],
   ].map(({ path }) => {
     const folder = short({ path })
-    const owner = taken.find(entry => isInside({
+    const taken = roots.some(root => isInside({
       folder,
-      root: entry.folder,
-    }) || (entry.by !== 'here' && isInside({
-      folder: entry.folder,
-      root: folder,
-    })))
+      root,
+    }))
 
     const {
       directory,
@@ -73,9 +49,9 @@ export function AddFolder({
       key: folder,
       title: name || directory,
       place: name && directory,
-      detail: owner?.by ?? '',
+      detail: taken ? 'here' : '',
       icons: ['project'],
-      disabled: owner !== undefined,
+      disabled: taken,
     }
   })
 

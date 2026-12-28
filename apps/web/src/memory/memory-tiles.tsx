@@ -29,10 +29,10 @@ function Tile({
   return (
     <li className="contents">
       <Button
-        className="min-w-0 justify-start gap-2.5 rounded-control border-line text-left enabled:hover:border-polis"
+        className="min-w-0 justify-start gap-2.5 rounded-control border-line text-left enabled:hover:border-slate"
         onClick={open}
       >
-        <span className="grid size-7 shrink-0 place-items-center rounded-control bg-polis/7 text-polis"><Icon name={icon} size={ICON_SIZE.control} /></span>
+        <span className="grid size-7 shrink-0 place-items-center rounded-control bg-slate/7 text-slate"><Icon name={icon} size={ICON_SIZE.control} /></span>
         <span className="flex min-w-0 flex-col">
           <b className="truncate">{name}</b>
           <span className="text-meta text-muted">{detail}</span>

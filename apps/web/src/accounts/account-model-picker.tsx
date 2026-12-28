@@ -153,7 +153,7 @@ export function SelectionMenu({
   const selected = selectedAccount
     ? discovered.find(agent => agent.account === selectedAccount)
     : undefined
-  const polisNotice = selected?.limitations.find(item => item.feature === 'polis')?.text
+  const titansNotice = selected?.limitations.find(item => item.feature === 'titans')?.text
   const orderedAccounts = Object.entries(effective.accounts).toSorted((
     [left],
     [right],
@@ -416,7 +416,7 @@ export function SelectionMenu({
           activeDescendant: filtered[active] ? `${id}-${active}` : undefined,
         }}
       />
-      {onModels && polisNotice && <p className="text-meta text-muted">{polisNotice}</p>}
+      {onModels && titansNotice && <p className="text-meta text-muted">{titansNotice}</p>}
       <ModelResults
 
         role="listbox"

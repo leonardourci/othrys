@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { ConfigurationField, ReadConfiguration } from '#deslop/model.ts'
 import type { Command } from '#web-connection/connection.ts'
-import { AddMenu } from '#web-poleis/add-menu.tsx'
+import { AddMenu } from '#web-shared/ui/add-menu.tsx'
 import { ICON_SIZE } from '#web-shared/icons.tsx'
 import { Input } from '#web-shared/ui/controls.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
