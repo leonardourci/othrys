@@ -130,7 +130,7 @@ export function Tonight({
     void running.catch(() => showTonight({ request }))
   }
 
-  const title = active ? 'Hypnos active' : 'Tonight'
+  const title = active ? 'Hypnos active' : page.polis
   const error = rules.error || snapshot.error
 
   return (
@@ -164,7 +164,12 @@ export function Tonight({
               </Button>
             )}
             </div>
-            <ComposerField label="Night rules" value={ruleText} change={rules.edit} />
+            <ComposerField
+              label="Night rules"
+              value={ruleText}
+              placeholder="What agents may decide alone, and what waits for you"
+              change={rules.edit}
+            />
             {rules.changedUnderEdits && <div className="flex flex-wrap items-center gap-2 text-ui"><span>The rules changed elsewhere.</span><Button disabled={rules.saving} onClick={rules.takeFile}>Use file</Button><Button disabled={rules.saving} onClick={() => void rules.keepMine()}>Keep mine</Button></div>}
           </section>
           <section className="flex flex-col gap-2" aria-label="Tonight only">
