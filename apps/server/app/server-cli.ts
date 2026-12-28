@@ -47,6 +47,7 @@ export async function serve({
     server = await startServer({
       titanId,
       port,
+      httpSocket: values['http-socket'] as string | undefined,
       upgradeRoot: OTHRYS_ROOT,
     })
   } catch (error) {

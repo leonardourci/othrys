@@ -2,6 +2,7 @@ import { canonical, homeNames } from '#store/paths.ts'
 import { sqlite } from '#store/sqlite.ts'
 import { ensureHomeFormat } from '#store/home-format.ts'
 import { processStart } from '#store/process-identity.ts'
+import { localRequest } from '#connection/local-request.ts'
 
 export { processStart } from '#store/process-identity.ts'
 import { createHash, randomBytes } from 'node:crypto'
@@ -23,6 +24,7 @@ export interface ServerInfo {
   url: string
   // A Titan's hook socket; null when it could not be bound, and hooks then spool.
   socket: string | null
+  httpSocket?: string
   service?: boolean
   serveArgs?: string[]
 }
@@ -77,24 +79,24 @@ async function probeServer(): Promise<{
     return 'stopped'
   }
 
-  let res: Response
+  let response: Awaited<ReturnType<typeof localRequest>>
 
   try {
-    res = await fetch(
-      `http://127.0.0.1:${info.port}/health`,
-      {
-        headers: { connection: 'close' },
-        signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS),
-      },
-    )
+    response = await localRequest({
+      port: info.port,
+      socket: info.httpSocket,
+      path: '/health',
+      timeoutMs: HEALTH_TIMEOUT_MS,
+    })
   } catch (error) {
-    const refused = ((error as Error).cause as NodeJS.ErrnoException | undefined)?.code === 'ECONNREFUSED'
+    const code = (error as NodeJS.ErrnoException).code
+    const refused = code === 'ECONNREFUSED' || code === 'ENOENT'
 
     return refused ? 'stopped' : 'silent'
   }
 
   try {
-    const health = await res.json() as {
+    const health = JSON.parse(response.text) as {
       titans?: unknown
       pid?: unknown
     }
