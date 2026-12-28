@@ -1,17 +1,18 @@
-// Runs for: apps/server/app, apps/server/connection, apps/server/cli, apps/server/store
+// Runs for: apps/server/app, apps/server/connection, apps/server/cli, apps/server/store, apps/server/runner, apps/server/programs
 import { spawn } from 'node:child_process'
-import { existsSync, renameSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, renameSync } from 'node:fs'
 import { request } from 'node:http'
 import { join } from 'node:path'
 import { expect, onTestFinished, test } from 'vitest'
 import { readHomeServer } from '#app/server-state.ts'
 import { othrysHome } from '#store/paths.ts'
-import { CLI, othrys, startOthrys, until } from '../setup/othrys.ts'
+import { CLI, othrys, until } from '../setup/othrys.ts'
+import { gone, heardWith, letGo, startWithRunnerAgents } from '../setup/runner-agents.ts'
 
 test(
-  'HTTP health and local commands use the recorded Unix socket, which is removed on stop',
+  'HTTP, local commands and a stand-in runner use Unix sockets and clean up on stop',
   async () => {
-    const initial = await startOthrys()
+    const initial = await startWithRunnerAgents()
     const titanId = 'socket-test'
     await initial.titan({ id: titanId })
     await initial.stop()
@@ -222,9 +223,65 @@ test(
     expect(retryErrors).toBe('')
     expect(retry.exitCode).toBe(0)
 
+    const text = 'Use the private runner socket [hold:socket-turn]'
+    const sent = await othrys({
+      args: [
+        'send',
+        '--titan',
+        titanId,
+        '--text',
+        text,
+        '--json',
+      ],
+      env: process.env,
+    })
+    expect(sent.stderr).toBe('')
+    expect(sent.status).toBe(0)
+    const agent = await until({
+      what: 'the stand-in runner to receive its turn',
+      check: () => heardWith({ text })[0],
+    })
+    expect(agent.parent).not.toBe(child.pid)
+    const runners = join(
+      othrysHome(),
+      'runner',
+    )
+    const descriptors = readdirSync(
+      runners,
+      { recursive: true },
+    )
+      .filter(file => file.endsWith('running.json'))
+      .map(file => JSON.parse(readFileSync(
+        join(
+          runners,
+          file,
+        ),
+        'utf8',
+      )) as {
+        pid: number
+        url: string
+      })
+    const descriptor = descriptors.find(entry => entry.pid === agent.parent)
+    expect(descriptor).toBeDefined()
+    expect(new URL(descriptor!.url).protocol).toBe('unix:')
+    letGo({ hold: 'socket-turn' })
+    const finished = join(
+      othrysHome(),
+      'finished-native.jsonl',
+    )
+    await until({
+      what: 'the stand-in turn to finish',
+      check: () => existsSync(finished) && readFileSync(
+        finished,
+        'utf8',
+      ).includes(text),
+    })
+    expect(heardWith({ text })).toHaveLength(1)
+
     child.kill('SIGTERM')
     await exited
     expect(child.exitCode).toBe(0)
     expect(existsSync(socket)).toBe(false)
+    await gone({ pid: agent.parent })
   },
 )
