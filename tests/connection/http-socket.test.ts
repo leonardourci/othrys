@@ -1,0 +1,144 @@
+// Runs for: apps/server/app, apps/server/connection, apps/server/cli, apps/server/store
+import { spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { request } from 'node:http'
+import { join } from 'node:path'
+import { expect, onTestFinished, test } from 'vitest'
+import { readHomeServer } from '#app/server-state.ts'
+import { othrysHome } from '#store/paths.ts'
+import { CLI, othrys, startOthrys, until } from '../setup/othrys.ts'
+
+test(
+  'HTTP health and local commands use the recorded Unix socket, which is removed on stop',
+  async () => {
+    const initial = await startOthrys()
+    await initial.stop()
+    const socket = join(
+      othrysHome(),
+      'http.sock',
+    )
+    const child = spawn(
+      process.execPath,
+      [
+        CLI,
+        'serve',
+        '--http-socket',
+        socket,
+        '--port',
+        '0',
+        '--json',
+      ],
+      {
+        stdio: [
+          'ignore',
+          'pipe',
+          'pipe',
+        ],
+      },
+    )
+    let output = ''
+    let errors = ''
+    child.stdout.on(
+      'data',
+      chunk => output += String(chunk),
+    )
+    child.stderr.on(
+      'data',
+      chunk => errors += String(chunk),
+    )
+    const exited = new Promise<void>(resolve => child.once(
+      'exit',
+      () => resolve(),
+    ))
+    onTestFinished(async () => {
+      if (child.exitCode === null && child.signalCode === null) {
+        child.kill('SIGTERM')
+      }
+
+      await exited
+    })
+
+    await until({
+      what: 'the HTTP socket server to finish startup',
+      check: () => {
+        if (child.exitCode !== null) {
+          throw new Error(`HTTP socket server exited before startup: ${errors}`)
+        }
+
+        return output.split('\n').slice(
+          0,
+          -1,
+        )
+          .some(line => line.startsWith('{"server":"running"'))
+      },
+    })
+    const health = await new Promise<{
+      pid: number
+      ready: boolean
+    }>((
+      resolve,
+      reject,
+    ) => {
+      const probe = request(
+        {
+          socketPath: socket,
+          path: '/health',
+          headers: { host: '127.0.0.1:0' },
+        },
+        response => {
+          let body = ''
+          response.setEncoding('utf8')
+          response.on(
+            'data',
+            chunk => body += String(chunk),
+          )
+          response.on(
+            'error',
+            reject,
+          )
+          response.on(
+            'end',
+            () => {
+              try {
+                resolve(JSON.parse(body) as {
+                  pid: number
+                  ready: boolean
+                })
+              } catch (error) {
+                reject(error)
+              }
+            },
+          )
+        },
+      )
+      probe.on(
+        'error',
+        reject,
+      )
+      probe.end()
+    })
+    expect(health).toMatchObject({
+      pid: child.pid,
+      ready: true,
+    })
+    expect(await readHomeServer()).toMatchObject({
+      pid: child.pid,
+      httpSocket: socket,
+    })
+    const command = await othrys({
+      args: [
+        'settings',
+        'show',
+        '--json',
+      ],
+      env: process.env,
+    })
+    expect(command.stderr).toBe('')
+    expect(command.status).toBe(0)
+    expect(JSON.parse(command.stdout)).toBeTypeOf('object')
+    child.kill('SIGTERM')
+    await exited
+    expect(child.exitCode).toBe(0)
+    expect(existsSync(socket)).toBe(false)
+  },
+)
