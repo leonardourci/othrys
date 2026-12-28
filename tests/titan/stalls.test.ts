@@ -2115,18 +2115,33 @@ test.each([
         )
       },
     })
-    await until({
-      what: 'only the open pull request check to remain in the saved home’s wake queue',
-      check: () => othrys.home().scopes[titan.id]?.queue.waiting.filter(item => item.kind === 'checks').length === 1,
+    const held = othrys.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes(`checks: ${openUrl} green`),
+      hold: true,
     })
-    await titan.owner({ args: ['resume'] })
+    onTestFinished(() => held.release())
+    const resuming = titan.owner({ args: ['resume'] })
     const heard = () => othrys.claude.sessions
       .filter(session => session.env.OTHRYS_TITAN === titan.id && !session.env.OTHRYS_TASK)
       .flatMap(session => session.received)
     await until({
-      what: 'the unmerged green pull request to reach Titan',
+      what: 'the unmerged green pull request to reach Titan automatically',
       check: () => heard().some(text => text.includes(`checks: ${openUrl} green`)),
     })
+    await until({
+      what: 'only the open pull request check in the held turn’s wake queue',
+      check: () => {
+        const queue = othrys.home().scopes[titan.id]?.queue
+
+        return queue && [
+          ...queue.waiting,
+          ...queue.reading,
+        ].filter(item => item.kind === 'checks').length === 1
+      },
+    })
+    held.release()
+    await resuming
     await titan.chat({ text: 'Read only the remaining open review result.' })
     expect(heard().some(text => text.includes(`checks: ${url} green`))).toBe(false)
   },
