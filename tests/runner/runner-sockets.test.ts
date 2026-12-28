@@ -1,6 +1,6 @@
 // Runs for: apps/server/runner, apps/server/programs, apps/server/store
 import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -53,6 +53,47 @@ test(
       home,
       'inside.sock',
     ))
+    const outside = mkdtempSync(join(
+      tmpdir(),
+      'outside-endpoint-',
+    ))
+    const target = join(
+      outside,
+      'endpoint.sock',
+    )
+    writeFileSync(
+      target,
+      '',
+    )
+    symlinkSync(
+      outside,
+      join(
+        home,
+        'outside-parent',
+      ),
+    )
+    symlinkSync(
+      target,
+      join(
+        home,
+        'outside-endpoint.sock',
+      ),
+    )
+    expect(() => localSocket({
+      path: join(
+        home,
+        'outside-parent',
+        'new.sock',
+      ),
+    }))
+      .toThrow('inside the Othrys home')
+    expect(() => localSocket({
+      path: join(
+        home,
+        'outside-endpoint.sock',
+      ),
+    }))
+      .toThrow('inside the Othrys home')
   },
 )
 
