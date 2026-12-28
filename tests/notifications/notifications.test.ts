@@ -11,7 +11,7 @@ import { loadTitan } from '#store/store.ts'
 import { othrysHome } from '#store/storage.ts'
 import { nightWorkspace } from '#hypnos/workspace.ts'
 import { readNotifications } from '#notifications/files.ts'
-import { notify, notificationKey, saveNotificationDevice, removeNotificationDevice, notificationInbox, readNotification, holdAgentNotifications } from '#notifications/notifications.service.ts'
+import { notify, notificationTestStatus, testNotification, notificationKey, saveNotificationDevice, removeNotificationDevice, notificationInbox, readNotification, holdAgentNotifications } from '#notifications/notifications.service.ts'
 import { openHomePage } from '../setup/home-page.ts'
 import { openPage } from '../setup/page-socket.ts'
 import { editSettings } from '../setup/settings-file.ts'
@@ -1605,5 +1605,76 @@ test(
       id: fallbackReminder.id,
     })?.polis).toBe(name)
     await titan.ownerRefused({ args: ['hypnos'] })
+  },
+)
+
+test.each([
+  {
+    host: 'fcm.googleapis.com',
+    provider: 'Google',
+  },
+  {
+    host: 'updates.push.services.mozilla.com',
+    provider: 'Mozilla',
+  },
+  {
+    host: 'web.push.apple.com',
+    provider: 'Apple',
+  },
+  {
+    host: 'wns2.notify.windows.com',
+    provider: 'Microsoft',
+  },
+])(
+  'test delivery status names $provider without exposing a subscription or claiming display',
+  async ({
+    host,
+    provider,
+  }) => {
+    const titan = await othrys.titan()
+    const device = enroll({ titanId: titan.id })
+    saveNotificationDevice({
+      ...device,
+      subscription: {
+        ...device.subscription,
+        endpoint: `https://${host}/example`,
+      },
+    })
+    const id = randomUUID()
+    testNotification({
+      titanId: titan.id,
+      id,
+      deviceId: device.id,
+    })
+    await deliverNotifications({
+      titanId: titan.id,
+      closing: new AbortController().signal,
+    })
+    await until({
+      what: 'test notice accepted',
+      check: () => accepted({
+        titanId: titan.id,
+        id,
+        device: device.id,
+      }),
+    })
+    expect(notificationTestStatus({
+      id,
+      deviceId: device.id,
+      origin: device.origin,
+    })).toEqual({
+      status: 'accepted',
+      provider,
+    })
+    expect(notificationTestStatus({
+      id,
+      deviceId: device.id,
+      origin: 'https://other.example',
+    })).toEqual({ status: 'unavailable' })
+    expect(notificationTestStatus({
+      id,
+      deviceId: randomUUID(),
+      origin: device.origin,
+    })).toEqual({ status: 'unavailable' })
   },
 )

@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { TitanError } from '#store/errors.ts'
 import type { CommandRequest } from '#connection/commands/dispatch.ts'
 import { deviceSchema } from './model.ts'
-import { notificationDeviceEnabled, notificationKey, notificationPage, readNotification, removeNotificationDevice, saveNotificationDevice, testNotification } from './notifications.service.ts'
+import { notificationDeviceEnabled, notificationKey, notificationPage, notificationTestStatus, readNotification, removeNotificationDevice, saveNotificationDevice, testNotification } from './notifications.service.ts'
 
 const enrollment = z.strictObject({
   id: z.uuid(),
@@ -86,6 +86,12 @@ export function notificationsCommand({
         id: first!,
       })
       result = { device: first }
+    } else if (action === 'test-status' && args.length === 3 && z.uuid().safeParse(first).success && z.uuid().safeParse(second).success) {
+      result = notificationTestStatus({
+        id: first!,
+        deviceId: second!,
+        origin,
+      })
     } else if (action === 'test' && args.length === 3 && z.uuid().safeParse(second).success) {
       if (!notificationDeviceEnabled({
         id: second!,

@@ -445,6 +445,48 @@ export function testNotification({
   })
 }
 
+export function notificationTestStatus({
+  id,
+  deviceId,
+  origin,
+}: {
+  id: string
+  deviceId: string
+  origin: string
+}) {
+  const state = readNotifications()
+  const notice = state?.notices[id]
+  const device = state?.devices[deviceId]
+  const delivery = notice?.deliveries[deviceId]
+
+  const testNotice = notice?.target.id === TITAN_CARD
+
+  if (!testNotice || !delivery || (device && device.origin !== origin)) {
+    return { status: 'unavailable' }
+  }
+
+  let provider: string | undefined
+
+  if (device) {
+    const hostname = new URL(device.subscription.endpoint).hostname
+
+    if (hostname === 'fcm.googleapis.com') {
+      provider = 'Google'
+    } else if (hostname === 'web.push.apple.com') {
+      provider = 'Apple'
+    } else if (hostname === 'updates.push.services.mozilla.com') {
+      provider = 'Mozilla'
+    } else if (supportedPushHost({ hostname })) {
+      provider = 'Microsoft'
+    }
+  }
+
+  return {
+    status: delivery.status,
+    provider,
+  }
+}
+
 export function notificationPage(): NotificationPage | undefined {
   try {
     const state = readNotifications()
