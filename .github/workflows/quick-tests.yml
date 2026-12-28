@@ -60,14 +60,14 @@ jobs:
 
       - name: Record chart before and after
         env:
-          OTHRYS_PROOF_MEDIA: ${{ runner.temp }}/chart-media
+          VITEST_PROOF_MEDIA: ${{ runner.temp }}/chart-media
         run: |
-          mkdir -p "$OTHRYS_PROOF_MEDIA"
-          export OTHRYS_PROOF_VARIANT=after
+          mkdir -p "$VITEST_PROOF_MEDIA"
+          export VITEST_PROOF_VARIANT=after
           pnpm exec vitest run tests/machines/machines.browser.test.ts -t 'the last chart stays, pale' --maxWorkers=1
           git restore --source=14b3d5609 -- apps/web/src/machines/machine-page.tsx apps/web/src/machines/use-history.ts apps/web/src/machines/use-pages.ts
           pnpm run build
-          export OTHRYS_PROOF_VARIANT=before
+          export VITEST_PROOF_VARIANT=before
           baseline_status=0
           pnpm exec vitest run tests/machines/machines.browser.test.ts -t 'the last chart stays, pale' --maxWorkers=1 || baseline_status=$?
           test "$baseline_status" -ne 0
