@@ -1,4 +1,6 @@
 import { watchSchedules } from '#schedules/changes.ts'
+import { notificationPage, onNotificationPageChange } from '#notifications/notifications.service.ts'
+import { TITAN_ID } from '#titan/identity.ts'
 import { listenWhileStarting } from '#connection/startup/http.ts'
 import { pageDocument } from '#accounts/page-dispatch.ts'
 import { forgetReadings, onAccountsChanged, pageAccounts } from '#accounts/usage.service.ts'
@@ -150,11 +152,13 @@ async function sayNoBackup({ error }: { error: Error }): Promise<void> {
 export async function startServer({
   titanId = 'default',
   port = 0,
+  httpSocket,
   taskFilesRecheckMs,
   ...options
 }: {
   titanId?: string
   port?: number
+  httpSocket?: string
   commandRestoreTimeoutMs?: number
   // How often the process line is written; tests shorten it.
   processLineMs?: number
@@ -245,6 +249,7 @@ export async function startServer({
     try {
       early = await listenWhileStarting({
         port,
+        socket: httpSocket,
         titanId,
         pageServed: () => startup.milestone({ name: 'page.first' }),
       })
@@ -391,6 +396,7 @@ export async function startServer({
     accounts: pageAccounts(),
     dispatch: pageDocument(),
     hotMachines: hotMachines(),
+    notifications: notificationPage(),
     scopes: {},
   }
 
@@ -408,6 +414,7 @@ export async function startServer({
           accounts: pageAccounts(),
           dispatch: pageDocument(),
           hotMachines: hotMachines(),
+          notifications: notificationPage(),
         },
       }) as Omit<HomePage, 'scopes'>,
       scopes: Object.fromEntries([...served].map(([
@@ -467,7 +474,10 @@ export async function startServer({
     })
   }
 
-  const runner = connectRunner({ version: options.runnerVersion })
+  const runner = connectRunner({
+    version: options.runnerVersion,
+    socketDirectory: httpSocket ? dirname(httpSocket) : undefined,
+  })
   let runnerChoice = options.agentsInRunner
 
   const usesRunnerOnceSettingsAreRead = () => {
@@ -1037,6 +1047,7 @@ export async function startServer({
             subscriptionId?: string
           }) => {
             const client: TitanClient = {
+              origin: req.headers.origin,
               get bufferedAmount() {
                 return ws.bufferedAmount
               },
@@ -1156,7 +1167,7 @@ export async function startServer({
 
               const titan = message?.scope === undefined ? primary : message.scope
 
-              if (typeof titan !== 'string' || !/^[a-z0-9._-]+$/.test(titan)) {
+              if (typeof titan !== 'string' || !TITAN_ID.test(titan)) {
                 send({
                   message: {
                     type: 'error',
@@ -1209,7 +1220,7 @@ export async function startServer({
     },
   )
 
-  const bound = (http.address() as { port: number }).port
+  const bound = httpSocket ? port : (http.address() as { port: number }).port
   const serverUrl = `http://127.0.0.1:${bound}/`
 
   for (const host of [
@@ -1653,6 +1664,7 @@ export async function startServer({
     changed: syncSettings,
     interval: CREATION_POLL_MS,
   })
+  const stopNotifications = onNotificationPageChange({ changed: titansChanged })
   const stopAccounts = onAccountsChanged({ changed: titansChanged })
   const stopRunningOut = onAccountsChanged({
     changed: () => background({
@@ -1753,6 +1765,7 @@ export async function startServer({
     memory.close()
     await hypnos.close()
     stopMemory()
+    stopNotifications()
     stopAccounts()
     stopRunningOut()
     stopHeat()
@@ -1917,6 +1930,7 @@ export async function startServer({
         port: bound,
         url: serverUrl,
         socket: named.socket,
+        httpSocket,
         service: isService,
         serveArgs: process.argv[2] === 'serve' ? process.argv.slice(3) : undefined,
       } satisfies ServerInfo),

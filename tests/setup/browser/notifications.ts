@@ -1,0 +1,302 @@
+import { createECDH } from 'node:crypto'
+import { WebSocket } from 'ws'
+import type { Page } from 'playwright-core'
+import { onTestFinished } from 'vitest'
+
+export async function browserNotifications({
+  page,
+  port,
+  denied = false,
+  shared = false,
+  failRegistration = false,
+  loseRemove = false,
+  uncertainOpen = false,
+}: {
+  page: Page
+  port: number
+  denied?: boolean
+  shared?: boolean
+  failRegistration?: boolean
+  loseRemove?: boolean
+  uncertainOpen?: boolean
+}) {
+  const sockets = new Set<WebSocket>()
+  onTestFinished(() => {
+    sockets.forEach(socket => socket.close())
+  })
+  await page.route(
+    'https://othrys.example/**',
+    async route => {
+      const requested = new URL(route.request().url())
+      const response = await route.fetch({ url: `http://127.0.0.1:${port}${requested.pathname}${requested.search}` })
+      await route.fulfill({ response })
+    },
+  )
+  await page.routeWebSocket(
+    'wss://othrys.example/**',
+    route => {
+      const requested = new URL(route.url())
+      const socket = new WebSocket(
+        `ws://127.0.0.1:${port}${requested.pathname}${requested.search}`,
+        { origin: 'https://othrys.example' },
+      )
+      const pending: (string | Buffer)[] = []
+      sockets.add(socket)
+      route.onMessage(message => {
+        const request = JSON.parse(String(message))
+
+        if (uncertainOpen && request.name === 'notifications' && request.args?.[0] === 'open') {
+          uncertainOpen = false
+          route.send(JSON.stringify({
+            type: 'error',
+            id: request.id,
+            scope: request.scope,
+            code: 'TIMEOUT',
+            error: 'Opening this notice could not be confirmed.',
+          }))
+
+          return
+        }
+
+        if (loseRemove && request.name === 'notifications' && request.args?.[0] === 'remove') {
+          loseRemove = false
+          route.send(JSON.stringify({
+            type: 'error',
+            id: request.id,
+            scope: request.scope,
+            code: 'DISCONNECTED',
+            error: 'The device removal could not be confirmed.',
+          }))
+
+          return
+        }
+
+        if (socket.readyState === WebSocket.OPEN) {
+          socket.send(message)
+        } else {
+          pending.push(message)
+        }
+      })
+      socket.on(
+        'open',
+        () => pending.forEach(message => socket.send(message)),
+      )
+      socket.on(
+        'message',
+        message => route.send(String(message)),
+      )
+      route.onClose(() => socket.close())
+      socket.on(
+        'close',
+        () => {
+          sockets.delete(socket); route.close()
+        },
+      )
+    },
+  )
+  const receiver = createECDH('prime256v1')
+  receiver.generateKeys()
+  await page.addInitScript(
+    ({
+      p256dh,
+      denied,
+      shared,
+      failRegistration,
+    }) => {
+      if (failRegistration) {
+        localStorage.setItem(
+          'notification-test-permission',
+          'granted',
+        )
+      }
+
+      let registrationFails = failRegistration
+      let unreadableId: string | undefined
+      const storedPermission = localStorage.getItem('notification-test-permission')
+      let permission: NotificationPermission = storedPermission === 'granted' || storedPermission === 'denied' ? storedPermission : 'default'
+      let subscribed = false
+      let registered = false
+      let applicationServerKey: ArrayBuffer | null = null
+      let requests = 0
+      let gesture = false
+      let releaseUnsubscribe = () => {}
+      let holdUnsubscribe = false
+      let unsubscribePending = false
+      const registeredNow = () => shared ? localStorage.getItem('notification-test-worker') === 'true' : registered
+      const subscribedNow = () => shared ? localStorage.getItem('notification-test-subscribed') === 'true' : subscribed
+      const messages: unknown[] = []
+      const initialEndpoint = `https://fcm.googleapis.com/wp/${crypto.randomUUID()}`
+      const endpoint = () => shared ? localStorage.getItem('notification-test-endpoint') ?? initialEndpoint : initialEndpoint
+
+      if (shared && !localStorage.getItem('notification-test-key')) {
+        localStorage.setItem(
+          'notification-test-key',
+          p256dh,
+        )
+      }
+
+      const subscription = {
+        get endpoint() {
+          return endpoint()
+        },
+        get options() {
+          return {
+            applicationServerKey: shared ? new Uint8Array(JSON.parse(localStorage.getItem('notification-test-server-key') ?? '[]')).buffer : applicationServerKey,
+            userVisibleOnly: true,
+          }
+        },
+        toJSON: () => ({
+          endpoint: endpoint(),
+          expirationTime: null,
+          keys: {
+            p256dh: shared ? localStorage.getItem('notification-test-key')! : p256dh,
+            auth: 'nYnLFqhbGgGvQAYJ3iAKxQ',
+          },
+        }),
+        unsubscribe: async () => {
+          if (holdUnsubscribe) {
+            unsubscribePending = true
+            await new Promise<void>(resolve => {
+              releaseUnsubscribe = resolve
+            })
+            unsubscribePending = false
+          }
+
+          subscribed = false
+
+          if (shared) {
+            localStorage.setItem(
+              'notification-test-subscribed',
+              'false',
+            )
+          }
+
+          return true
+        },
+      }
+      const registration = {
+        active: {
+          state: 'activated',
+          // eslint-disable-next-line othrys/object-params -- ServiceWorker owns the postMessage argument.
+          postMessage: (value: unknown) => {
+            if (unreadableId && JSON.stringify(value).includes(unreadableId)) {
+              throw new DOMException(
+                'Private subscription error',
+                'AbortError',
+              )
+            }
+
+            messages.push(value)
+          },
+        },
+        pushManager: {
+          getSubscription: async () => subscribedNow() ? subscription : null,
+          subscribe: async ({ applicationServerKey: key }: PushSubscriptionOptionsInit) => {
+            applicationServerKey = new Uint8Array(key as ArrayBuffer).buffer
+            subscribed = true
+
+            if (shared) {
+              localStorage.setItem(
+                'notification-test-endpoint',
+                `https://fcm.googleapis.com/wp/${crypto.randomUUID()}`,
+              )
+              localStorage.setItem(
+                'notification-test-subscribed',
+                'true',
+              )
+              localStorage.setItem(
+                'notification-test-server-key',
+                JSON.stringify([...new Uint8Array(applicationServerKey!)]),
+              )
+            }
+
+            return subscription
+          },
+        },
+      }
+      const events = new EventTarget()
+      Object.defineProperty(
+        Notification,
+        'permission',
+        { get: () => permission },
+      )
+
+      Notification.requestPermission = async () => {
+        requests += 1
+        gesture = navigator.userActivation.isActive
+        permission = denied ? 'denied' : 'granted'
+        localStorage.setItem(
+          'notification-test-permission',
+          permission,
+        )
+
+        return permission
+      }
+
+      Object.defineProperty(
+        window,
+        'PushManager',
+        { value: class {} },
+      )
+      Object.defineProperty(
+        navigator,
+        'serviceWorker',
+        {
+          value: {
+            getRegistration: async () => registeredNow() ? registration : undefined,
+            register: async () => {
+              if (registrationFails) {
+                throw new DOMException(
+                  'Private subscription error',
+                  'AbortError',
+                )
+              }
+
+              registered = true
+
+              if (shared) {
+                localStorage.setItem(
+                  'notification-test-worker',
+                  'true',
+                )
+              }
+
+              return registration
+            },
+            addEventListener: events.addEventListener.bind(events),
+            removeEventListener: events.removeEventListener.bind(events),
+          },
+        },
+      )
+      Reflect.set(
+        window,
+        'notificationTest',
+        {
+          allowRegistration: () => {
+            registrationFails = false
+          },
+          failRead: ({ id }: { id: string }) => {
+            unreadableId = id
+          },
+          permissionRequests: () => requests,
+          permissionInGesture: () => gesture,
+          subscribed: subscribedNow,
+          holdUnsubscribe: () => {
+            holdUnsubscribe = true
+          },
+          unsubscribePending: () => unsubscribePending,
+          releaseUnsubscribe: () => {
+            holdUnsubscribe = false; releaseUnsubscribe()
+          },
+          messages,
+        },
+      )
+    },
+    {
+      p256dh: receiver.getPublicKey().toString('base64url'),
+      denied,
+      shared,
+      failRegistration,
+    },
+  )
+}

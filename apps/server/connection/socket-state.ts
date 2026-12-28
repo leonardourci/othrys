@@ -7,6 +7,7 @@ import type { UpgradeStatus } from '#upgrade/model.ts'
 import type { MemoryFile } from '#memory/files.ts'
 import type { PageDispatchDocument, TitanDispatchPage } from '#accounts/page-dispatch.ts'
 import type { PageAccounts } from '#accounts/usage.service.ts'
+import type { NotificationPage } from '#notifications/model.ts'
 import type { SocketCursor } from './socket-history.ts'
 import type { SchedulePage } from '#schedules/schedules.service.ts'
 
@@ -20,6 +21,7 @@ export interface TitanPage extends TitanDispatchPage {
 }
 
 export interface HomePage {
+  notifications?: NotificationPage
   titans: TitanSummary[]
   settings: {
     settings: PageSettings

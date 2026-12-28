@@ -49,6 +49,7 @@ test(
         'server.sock': '',
         'titans/a/titan.log': '{"n":1}\n',
         'titans/a/server.sock': '',
+        'titans/a/children.json': '{"pid":123}',
         'titans/.DS_Store': '',
         'copies/x/file': 'x',
         'documents/logs/note': 'kept',
@@ -87,6 +88,7 @@ test(
     for (const left of [
       'server.sock',
       'titans/a/server.sock',
+      'titans/a/children.json',
       'copies',
       'runtime',
       'notifications',

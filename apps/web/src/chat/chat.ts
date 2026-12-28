@@ -1,4 +1,5 @@
-import { COMMENT_HEADING, COMMENTS_HEADING, drawingSection, MESSAGE_SECTION, sentComments, type SentPlace } from '#chat/comment-message.ts'
+import { NOTE_METADATA, NOTE_REPLY_HINT, noteLink } from '#chat/note-reference.ts'
+import { COMMENT_HEADING, COMMENTS_HEADING, drawingSection, MESSAGE_REFERENCE, MESSAGE_SECTION, sentComments, type SentPlace } from '#chat/comment-message.ts'
 import { messageLookupCommand } from '#chat/message-reference.ts'
 import { taskMention } from '#chat/mentions.ts'
 import type { TitanStatus } from '#titan/model.ts'
@@ -10,7 +11,6 @@ export type { DraftComment as ChatComment } from '#chat/drafts/model.ts'
 import type { DraftComment as ChatComment } from '#chat/drafts/model.ts'
 
 const SHORT_QUOTE_WORDS = 3
-const MESSAGE_REFERENCE = 'Message reference: '
 const SURROUNDING_MESSAGES = 'Read surrounding messages: '
 const COMMENT_PREVIEW = 48
 
@@ -146,7 +146,14 @@ const quotedComment = ({
 
   const quoted = paragraph ? `${quote}\n>\n${markdownQuote({ text: markdownQuote({ text: paragraph }) })}` : quote
 
-  return `${COMMENT_HEADING}${number}\n${quoted}\n\n${words}`
+  const metadata = {
+    id: comment.id,
+    name: comment.drawing?.name,
+    block: comment.block,
+    offset: comment.offset,
+  }
+
+  return `${COMMENT_HEADING}${number}\n${NOTE_METADATA}${JSON.stringify(metadata)}\n${noteLink(comment)}\n${quoted}\n\n${words}`
 }
 
 export function orderedComments({ comments }: { comments: ChatComment[] }) {
@@ -233,7 +240,10 @@ export function commentReply({
     return draft
   }
 
-  const sections = [...replies.values()].map(items => {
+  const sections = [...replies.values()].map((
+    items,
+    section,
+  ) => {
     const first = items[0]
     const command = messageLookupCommand({
       reference: first.reference,
@@ -248,7 +258,9 @@ export function commentReply({
       selectors: items.map(({ drawing }) => drawing?.selector ?? ''),
     }) : `${COMMENTS_HEADING}${first.at ?? first.messageId}${lookup}`
 
-    return `${heading}\n\n${items.map((
+    const hint = section === 0 ? `\n\n${NOTE_REPLY_HINT}` : ''
+
+    return `${heading}${hint}\n\n${items.map((
       comment,
       index,
     ) => quotedComment({
@@ -289,6 +301,7 @@ const plainMarkdown = ({ text }: { text: string }) => text.replace(
 )
 
 export interface SentPart {
+  id?: string
   heading?: string
   place?: SentPlace
   quote?: string
@@ -318,14 +331,19 @@ export function commentReplySummary({ text }: { text: string }) {
         const { drawing } = comment
 
         if (!drawing) {
-          return { text: comment.text }
+          return {
+            id: comment.id,
+            text: comment.text,
+          }
         }
 
         const before = comments[index - 1]?.drawing
-        const sameAsBefore = drawing.title === before?.title && drawing.version === before.version
+        const sameAsBefore = drawing.name === before?.name && drawing.title === before?.title
+          && drawing.version === before.version
         const named = `*${plainMarkdown({ text: drawing.title })}, version ${drawing.version}*`
 
         return {
+          id: comment.id,
           heading: sameAsBefore ? undefined : named,
           place: drawing,
           quote: comment.quote,

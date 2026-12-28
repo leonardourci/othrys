@@ -6,6 +6,69 @@
   },
   "kinds": [
     {
+      "name": "guarded runner workflow",
+      "match": [
+        ".github/workflows/guarded-runner.yml",
+        "deslop.config.json"
+      ],
+      "commands": [],
+      "checks": [
+        "Lint, build and tests",
+        "Guarded runner trial on macOS"
+      ],
+      "instructions": [
+        "project",
+        "follow-conventions",
+        "review-code",
+        "audit-tests",
+        "kill-ai-slop",
+        "write-ci-workflow"
+      ],
+      "ciRequired": true
+    },
+    {
+      "name": "guarded runner trial",
+      "match": [
+        "scripts/trial/**/*.ts",
+        "apps/server/runner/**/*.ts",
+        "apps/server/store/local-socket.ts",
+        "apps/server/programs/process.ts",
+        "apps/server/app/server.ts",
+        "apps/server/app/server-cli.ts",
+        "apps/server/app/server-daemon.ts",
+        "apps/server/app/server-state.ts",
+        "apps/server/connection/local-request.ts",
+        "apps/server/connection/startup/http.ts",
+        "apps/server/cli/client.ts",
+        "apps/server/cli/run.ts",
+        "tests/repository/guarded-runners.test.ts",
+        "tests/setup/fixtures/codex-agent.mjs",
+        "tests/setup/fixtures/agents/codex.json",
+        "tests/setup/fixtures/ineffective-runner-guard.mjs",
+        "apps/server/setup/check.ts",
+        "apps/server/setup/desktop.ts",
+        "apps/server/upgrade/restart.ts",
+        "tests/connection/http-socket.test.ts",
+        "tests/runner/runner-sockets.test.ts",
+        "tests/repository/guarded-copy.test.ts"
+      ],
+      "commands": [
+        "format"
+      ],
+      "checks": [
+        "Lint, build and tests",
+        "Guarded runner trial on macOS"
+      ],
+      "instructions": [
+        "project",
+        "follow-conventions",
+        "review-code",
+        "audit-tests",
+        "kill-ai-slop"
+      ],
+      "ciRequired": true
+    },
+    {
       "name": "workflow",
       "match": [
         ".github/workflows/*.{yml,yaml}",

@@ -1,4 +1,6 @@
 import { receiveSchedules } from '#web-schedules/resource.ts'
+import { receiveNotifications } from '#web-notifications/resource.ts'
+import { notificationPagePath } from '#notifications/browser-contract.ts'
 import { receiveDrafts } from '#web-chat/chat-drafts.ts'
 import { withDefaults } from '#settings/settings.ts'
 import { createThreadReceiver } from '#chat/thread-receive.ts'
@@ -484,6 +486,7 @@ export function createTitanConnection() {
       }),
       navigation: {
         titanId: scope.id,
+        search: scope.id === selected ? location.search : '',
         page: scope.id === selected ? routePage() : 'titan',
         section: scope.id === selected ? sectionOf({ pathname: location.pathname }) : '',
         titans: titans.snapshot().view.map(titan => {
@@ -910,6 +913,7 @@ export function createTitanConnection() {
         memory = home.memory
         receiveAccounts({ accounts: home.accounts })
         receiveHotMachines({ addresses: home.hotMachines })
+        receiveNotifications({ notifications: home.notifications })
         receiveDispatch({ home })
 
         for (const [
@@ -1484,7 +1488,8 @@ export function createTitanConnection() {
       location.href,
     )
 
-    const validPage = SETTINGS_PATH.test(next.pathname) || /^\/titan\/[a-z0-9._-]+\/$/.test(next.pathname)
+    const titanPage = next.pathname !== '/' && notificationPagePath({ pathname: next.pathname })
+    const validPage = SETTINGS_PATH.test(next.pathname) || titanPage
 
     if (next.origin !== origin || !validPage) {
       throw new CommandFailure({

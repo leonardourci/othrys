@@ -1,4 +1,5 @@
 import { runFile } from '#app/run-process.ts'
+import { localRequest } from '#connection/local-request.ts'
 import { poleisWarnings } from '#poleis/poleis.service.ts'
 import { projectsFor } from '#projects/read.ts'
 
@@ -332,13 +333,27 @@ async function probeTool({
   }
 }
 
-async function runnerSummary({ port }: { port: number }): Promise<string | undefined> {
-  const response = await fetch(
-    `http://127.0.0.1:${port}/health`,
-    { signal: AbortSignal.timeout(probeTimeout) },
-  ).catch(() => undefined)
-  const health: { runners?: RunnerStatus[] } | undefined = await response?.json()
-    .catch(() => undefined)
+async function runnerSummary({
+  port,
+  httpSocket,
+}: {
+  port: number
+  httpSocket?: string
+}): Promise<string | undefined> {
+  let health: { runners?: RunnerStatus[] }
+
+  try {
+    const response = await localRequest({
+      port,
+      socket: httpSocket,
+      path: '/health',
+      timeoutMs: probeTimeout,
+    })
+    health = JSON.parse(response.text) as { runners?: RunnerStatus[] }
+  } catch {
+    return undefined
+  }
+
   const runners = health?.runners
   const lines = runners?.map(({
     version,
@@ -469,7 +484,10 @@ export async function setupCheckOutput({ titanId }: { titanId: string }) {
     ]),
     Promise.all(defaultChecks),
     remoteCheck(),
-    server && runnerSummary({ port: server.port }),
+    server && runnerSummary({
+      port: server.port,
+      httpSocket: server.httpSocket,
+    }),
   ])
 
   for (const item of results) {
