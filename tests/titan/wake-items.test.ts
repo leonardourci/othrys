@@ -1091,6 +1091,53 @@ test(
 )
 
 test(
+  'a worker started through its command is queued as a start notice for Titan',
+  async () => {
+    const titan = await app.titan()
+    const held = app.claude.plan({
+      titan: titan.id,
+      text: 'Keep working while the command starts.',
+      hold: true,
+    })
+    onTestFinished(() => held.release())
+    await titan.chat({ text: 'Keep working while the command starts.' })
+    await titan.owner({
+      args: [
+        'titan',
+        'set',
+        '--command',
+        'true',
+      ],
+    })
+    const created = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'command-start',
+        '--title',
+        'Command start',
+        '--folder',
+        titan.folder({ name: 'command-start' }),
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        'command-start',
+        '--via',
+        'command',
+      ],
+    })
+    const started = () => (loadTitan({ titanId: titan.id }).state.contextNotes ?? [])
+      .filter(note => note.wake?.kind === 'started' && note.task === created.card.id)
+    expect(started()).toHaveLength(1)
+  },
+)
+
+test(
   'worker starts join one notice after Titan finishes its current turn',
   async () => {
     const titan = await app.titan()
