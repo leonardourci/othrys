@@ -197,7 +197,8 @@ export async function nightCatchUp({
     }
 
     const card = current?.state.cards[taskId]
-    const reports = history.records.filter(record => nightSubjectKey(record) === nightSubjectKey(subject))
+    const subjectKey = nightSubjectKey(subject)
+    const reports = history.records.filter(record => nightSubjectKey(record) === subjectKey)
     const result = reports.findLast(record => record.kind === 'result')
     const events = facts.filter(event => {
       const target = event.type === 'titan.message' ? event.data.task ?? event.cardId : event.cardId
