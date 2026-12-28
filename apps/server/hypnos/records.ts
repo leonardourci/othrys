@@ -127,7 +127,7 @@ export function recordGaps({ record }: { record: RecordContent }): string[] {
   return gaps
 }
 
-const contentOf = ({ record }: { record: NightRecord }): RecordContent => ({
+const contentOf = ({ record }: { record: RecordContent }): RecordContent => ({
   kind: record.kind,
   summary: record.summary,
   why: record.why,
@@ -160,19 +160,10 @@ export function saveRecord({
   }
 
   const previous = meta.id ? history.records.find(record => record.id === meta.id) : undefined
-  const normalized: RecordContent = {
-    kind: content.kind,
-    summary: content.summary,
-    why: content.why,
-    effect: content.effect,
-    alternatives: content.alternatives,
-    state: content.state,
-    proof: content.proof,
-  }
 
   if (previous && (previous.taskId !== taskId || !isDeepStrictEqual(
     contentOf({ record: previous }),
-    normalized,
+    contentOf({ record: content }),
   ))) {
     throw new TitanError({
       code: 'VALIDATION_ERROR',

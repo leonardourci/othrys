@@ -338,7 +338,7 @@ export async function createHypnos({
         })
       },
     }),
-    catchUp: async ({ ...selection }) => {
+    catchUp: async selection => {
       const snapshot = await serialize({
         run: () => {
           const { saved } = selectNight(selection)

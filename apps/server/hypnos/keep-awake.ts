@@ -1,12 +1,13 @@
 import { log } from '#diagnostics/diagnostics.ts'
 import { startMacInhibitor, type Inhibitor } from './keep-awake-mac.ts'
 
+const RETRY_MS = 60_000
+
 export interface KeepAwakeHost {
   platform?: NodeJS.Platform
   command?: string
   now?: () => number
 }
-const RETRY_MS = 60_000
 
 interface KeepAwakeState {
   state: 'inactive' | 'starting' | 'active' | 'unavailable' | 'failed'
