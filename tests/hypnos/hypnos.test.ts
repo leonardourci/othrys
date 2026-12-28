@@ -2996,11 +2996,52 @@ test(
     expect(reopened.open.map((item: { taskId: string }) => item.taskId)).toContain(task.id)
     expect(reopened.done.map((item: { taskId: string }) => item.taskId)).not.toContain(task.id)
 
+    await titan.owner({
+      args: [
+        'outcome',
+        task.id,
+        'done',
+      ],
+    })
     await hypnos({
       titan,
       args: ['--end'],
     })
     clock.set({ at: '2030-12-27T22:10:00.000Z' })
+    await titan.owner({
+      args: [
+        'outcome',
+        task.id,
+        '--clear',
+      ],
+    })
+    const lateOpen = await hypnos({
+      titan,
+      args: [
+        '--night',
+        started.night.id,
+        '--task',
+        task.id,
+        '--result',
+        'Reopened after wake',
+        '--proof',
+        'Native outcome cleared',
+        '--event-id',
+        'partial-withdrawn-done',
+      ],
+    })
+    expect(lateOpen.gaps).toContain('state')
+    const withdrawn = await hypnos({
+      titan,
+      args: [
+        '--catch-up',
+        '--night',
+        started.night.id,
+      ],
+    })
+    expect(withdrawn.open.map((item: { taskId: string }) => item.taskId)).toContain(task.id)
+    expect(withdrawn.done.map((item: { taskId: string }) => item.taskId)).not.toContain(task.id)
+
     await titan.owner({
       args: [
         'outcome',
