@@ -5,6 +5,7 @@ import type { Command } from '#web-connection/connection.ts'
 import { receiveMemoryText } from '#web-memory/use-memory-text.ts'
 import { receiveValue, useReceivedValue } from '#web-shared/cached-list.ts'
 import { createSettingsResource } from '#web-shared/settings-resource.ts'
+import { receiveMorningChanges } from './morning-data.ts'
 import { nextWakeDay } from './time.ts'
 import { installationScope } from '#web-shared/installation.ts'
 
@@ -140,6 +141,7 @@ function resourceFor({ key }: { key: string }) {
 }
 
 export function receiveHypnos({ home }: { home: Pick<HomePage, 'hypnos'> }) {
+  receiveMorningChanges({ home })
   const nextRoutes = new Set<string>()
 
   for (const [

@@ -50,6 +50,7 @@ export function Morning({
     nightId,
     command,
     connected,
+    workspace,
   })
   const { notify } = useComposerSources()
   const prefix = useId()

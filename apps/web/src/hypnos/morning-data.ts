@@ -1,8 +1,10 @@
+import { useEffect, useRef } from 'react'
+import type { HomePage } from '#connection/socket-state.ts'
 import { nightSubjectKey } from '#hypnos/subject-key.ts'
 import type { nightCatchUp } from '#hypnos/catch-up.ts'
 import type { HypnosPage } from '#hypnos/page.ts'
 import type { Command } from '#web-connection/connection.ts'
-import { useCachedList } from '#web-shared/cached-list.ts'
+import { receiveValue, useReceivedValue, useCachedList } from '#web-shared/cached-list.ts'
 import { installationScope } from '#web-shared/installation.ts'
 
 export type Morning = Awaited<ReturnType<typeof nightCatchUp>> & {
@@ -11,16 +13,33 @@ export type Morning = Awaited<ReturnType<typeof nightCatchUp>> & {
 export type MorningTask = Morning['tasks'][number]
 export type MorningDecision = Morning['decisions'][number]
 
+const changesKey = ({ workspace }: { workspace: string }) => installationScope({ resource: `hypnos-morning-changes:${workspace}` })
+
+export function receiveMorningChanges({ home }: { home: Pick<HomePage, 'hypnos'> }) {
+  for (const page of Object.values(home.hypnos ?? {})) {
+    if (page.available) {
+      receiveValue({
+        key: changesKey({ workspace: page.polis }),
+        value: `${page.epoch}:${page.revision}:${page.workRevision}`,
+      })
+    }
+  }
+}
+
 export function useMorning({
   nightId,
   connected,
   command,
+  workspace,
 }: {
+  workspace: string
   nightId: string
   connected: boolean
   command: Command
 }) {
-  return useCachedList<Morning>({
+  const revision = useReceivedValue<string>({ key: changesKey({ workspace }) })
+  const readRevision = useRef(revision)
+  const list = useCachedList<Morning>({
     key: installationScope({ resource: `hypnos-morning:${nightId}` }),
     connected,
     open: true,
@@ -41,6 +60,22 @@ export function useMorning({
       return receipt as unknown as Morning
     },
   })
+  useEffect(
+    () => {
+      if (list.value && !list.reloading && connected && readRevision.current !== revision) {
+        readRevision.current = revision
+        list.reload()
+      }
+    },
+    [
+      revision,
+      list.value,
+      list.reloading,
+      connected,
+    ],
+  )
+
+  return list
 }
 
 export function morningOpen({ morning }: { morning: Morning }) {
