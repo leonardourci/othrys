@@ -11,11 +11,13 @@ const TRIAL_ACCOUNT = 'codex:guarded-trial'
 export async function chooseStandIn({
   copy,
   titan,
+  polis,
   port,
   socket,
 }: {
   copy: string
   titan: string
+  polis: string
   port: number
   socket: string
 }): Promise<void> {
@@ -32,7 +34,33 @@ export async function chooseStandIn({
       createConnection: () => connect(socket),
     },
   )
-  const id = randomUUID()
+  const commands = [
+    [
+      'set',
+      '--polis',
+      polis,
+    ],
+    [
+      'agent',
+      '--harness',
+      'codex',
+      '--account',
+      TRIAL_ACCOUNT,
+    ],
+  ]
+  let command = 0
+  let id: string
+
+  const send = () => {
+    id = randomUUID()
+    page.send(JSON.stringify({
+      type: 'command',
+      id,
+      name: 'titan',
+      args: commands[command],
+    }))
+  }
+
   let timer: NodeJS.Timeout | undefined
 
   try {
@@ -66,7 +94,13 @@ export async function chooseStandIn({
           }
 
           if (answer.type === 'receipt') {
-            resolve()
+            command++
+
+            if (command === commands.length) {
+              resolve()
+            } else {
+              send()
+            }
           } else {
             reject(new Error(`stand-in agent choice failed: ${answer.error ?? answer.type}`))
           }
@@ -74,18 +108,7 @@ export async function chooseStandIn({
       )
       page.on(
         'open',
-        () => page.send(JSON.stringify({
-          type: 'command',
-          id,
-          name: 'titan',
-          args: [
-            'agent',
-            '--harness',
-            'codex',
-            '--account',
-            TRIAL_ACCOUNT,
-          ],
-        })),
+        send,
       )
     })
   } finally {

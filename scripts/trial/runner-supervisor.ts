@@ -340,6 +340,7 @@ async function run(): Promise<void> {
   await chooseStandIn({
     copy,
     titan,
+    polis,
     port: state.port,
     socket: httpSocket,
   })
