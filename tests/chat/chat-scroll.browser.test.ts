@@ -5,7 +5,7 @@ import type { Locator, Page } from 'playwright-core'
 import { startOthrys, until, type AgentSession, type Titan, type Othrys } from '../setup/othrys.ts'
 import { appendRecords, appendToolCalls } from '../setup/transcripts.ts'
 import { nextFrames, openTitan } from '../setup/browser/page.ts'
-import { blanks, chatLog, composerBottomChanges, jumps, lastSampledFrame, offEnd, recordChatFrames, scrolledBack } from '../setup/browser/chat-frames.ts'
+import { blanks, chatLog, composerBottomChanges, jumps, lastSampledFrame, offEnd, recordChatFrames, resetChatLog, scrolledBack } from '../setup/browser/chat-frames.ts'
 
 let othrys: Othrys
 
@@ -971,7 +971,6 @@ test.each([
       count: SETTLING_FRAMES,
     })
     const atEnd = await chat.evaluate(element => element.scrollTop)
-    const since = await lastSampledFrame({ page })
     await page.evaluate(() => {
       (window as unknown as { proofSamplingBusy: boolean }).proofSamplingBusy = false
     })
@@ -991,6 +990,7 @@ test.each([
         }
       }),
     )
+    await resetChatLog({ page })
     let leftEnd = false
 
     await scrollSlowlyTowardHistory({
@@ -1017,7 +1017,6 @@ test.each([
     const log = await chatLog({
       page,
       label: TITAN_CHAT,
-      since,
     })
     const firstReadingFrame = log.frames.find(frame => frame.fromBottom > 0 && frame.top < atEnd)
 
