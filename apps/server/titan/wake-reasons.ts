@@ -26,7 +26,7 @@ export type WakeKind = 'declared' | 'report' | 'turn ended' | 'checks' | 'commen
   | 'changes requested' | 'merged' | 'closed'
   | 'quiet' | 'stopped' | 'wait recheck' | 'not confirmed' | 'reminder due' | 'queue released'
   | 'instruction unread' | 'prerequisite' | 'queued' | 'kind' | 'slot free'
-  | 'project refresh' | 'no outcome' | 'uncovered' | 'reply' | 'owner wait'
+  | 'project refresh' | 'no outcome' | 'uncovered' | 'reply' | 'owner wait' | 'started'
 
 export interface WakeReason {
   kind: WakeKind
@@ -315,6 +315,22 @@ function ordinaryReasons({
   }
 
   switch (event.type) {
+    case 'task.session':
+      return event.data.started && event.data.after === card.id ? [
+        {
+          kind: 'started',
+          card: card.id,
+          detail: `worker session ${event.data.session}`,
+        },
+      ] : []
+    case 'task.launched':
+      return event.data.via === 'command' ? [
+        {
+          kind: 'started',
+          card: card.id,
+          detail: 'worker launched through its command',
+        },
+      ] : []
     case 'project.refreshed': {
       const needsAttention = event.data.state === 'needs-attention' || event.data.state === 'unknown'
 
@@ -592,6 +608,10 @@ function quietBecause({
       && (!mergedHead || attempt.head === mergedHead)
 
     return confirmedTitanAttempt ? 'titan merge' : undefined
+  }
+
+  if (reason.kind === 'started') {
+    return undefined
   }
 
   const changedCard = event.type === 'titan.message' ? event.data.task : event.cardId

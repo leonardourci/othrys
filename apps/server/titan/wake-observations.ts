@@ -122,6 +122,7 @@ export function observeWakeEvent({
         report: true,
         ...(event.type === 'task.done-checked' ? {topic:'report:done'} : {}),
         wake: reason,
+        ...(reason.kind === 'started' ? { checkOnce: true } : {}),
         from: event.actor,
       },
     })

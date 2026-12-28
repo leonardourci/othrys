@@ -66,7 +66,7 @@ const reports = ({
   task: string
 }) =>
   (loadTitan({ titanId: titan.id }).state.contextNotes ?? [])
-    .filter(note => note.report && note.task === task)
+    .filter(note => note.report && note.task === task && note.wake?.kind !== 'started')
 
 const heard = ({ titan }: { titan: Titan }) =>
   app.claude.sessions.filter(session => session.env.OTHRYS_TITAN === titan.id
@@ -1087,5 +1087,64 @@ test(
       'claude',
       'codex',
     ])
+  },
+)
+
+test(
+  'worker starts join one notice after Titan finishes its current turn',
+  async () => {
+    const titan = await app.titan()
+    const held = app.claude.plan({
+      titan: titan.id,
+      text: 'Keep working while tasks start.',
+      hold: true,
+    })
+    onTestFinished(() => held.release())
+    const main = await titan.chat({ text: 'Keep working while tasks start.' })
+    const before = main.received.length
+
+    await titan.startTask({ key: 'first-start' })
+    await titan.startTask({ key: 'second-start' })
+    const first = await titan.task({ key: 'first-start' })
+    const second = await titan.task({ key: 'second-start' })
+    const notices = () => (loadTitan({ titanId: titan.id }).state.contextNotes ?? [])
+      .filter(note => note.wake?.kind === 'started')
+    expect(notices().map(note => note.task)
+      .sort()).toEqual([
+      first.id,
+      second.id,
+    ].sort())
+    expect(main.received).toHaveLength(before)
+
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        'first-start',
+      ],
+    })
+    expect(notices()).toHaveLength(2)
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'unstarted',
+        '--title',
+        'No worker yet',
+      ],
+    })
+    expect(notices()).toHaveLength(2)
+
+    held.release()
+    await until({
+      what: 'both starts to reach Titan together',
+      check: () => main.received.some(text => text.includes('started:') && text.includes(first.id) && text.includes(second.id)),
+    })
+    const deliveries = main.received.filter(text => text.includes('started:'))
+    expect(deliveries).toHaveLength(1)
+    expect(deliveries[0]).toContain('first-start')
+    expect(deliveries[0]).toContain('second-start')
   },
 )
