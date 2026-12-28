@@ -1,3 +1,5 @@
+import { createScheduleClock } from '#schedules/clock.ts'
+import { watchSchedules } from '#schedules/changes.ts'
 import { deliverNotifications, notificationDeadline } from '#notifications/delivery.ts'
 import { watchNotifications } from '#notifications/notifications.service.ts'
 import { nextRepoRefresh, REPO_STATE_POLL_MS } from '#github/repo-state-refresh.ts'
@@ -93,6 +95,7 @@ export function createServerTick({
   const followChecks = followSchedule({ interval: followDelay })
   let expiryTimer: ReturnType<typeof setTimeout> | undefined
   let cancelReminder = () => {}
+  let cancelSchedule = () => {}
   let queueRun: Promise<void> | undefined
   let queueCheckedAt = 0
   let queueNeedsRetry = false
@@ -136,6 +139,7 @@ export function createServerTick({
         return
       }
 
+      scheduleClock.check()
       let repliesPending = false
 
       try {
@@ -443,6 +447,16 @@ export function createServerTick({
       } finally {
         clearTimeout(expiryTimer)
         cancelReminder()
+        cancelSchedule()
+        const scheduleAt = scheduleClock.deadline()
+
+        if (scheduleAt !== undefined) {
+          cancelSchedule = reminderScheduler.schedule({
+            at: scheduleAt,
+            fire: kick,
+          })
+        }
+
         const reminder = reminderDeadline({ state: state() })
 
         if (reminder !== undefined) {
@@ -518,6 +532,22 @@ export function createServerTick({
     closing,
   })
 
+  const scheduleClock = createScheduleClock({
+    titanId,
+    now: reminderScheduler.now,
+    changed: kick,
+    closed,
+  })
+  watchSchedules({
+    changed: kick,
+    closing,
+  })
+  closing.addEventListener(
+    'abort',
+    () => cancelSchedule(),
+    { once: true },
+  )
+
   const cleanup = createTaskCleanup({
     titanId,
     state,
@@ -581,6 +611,7 @@ export function createServerTick({
       'work queue': queueRun,
       'reply checks': replyRun,
       notifications: notificationRun,
+      schedules: scheduleClock.running(),
       'pull request checks': followRun,
       'pull request discovery': discoveryRun,
       'repository refresh': repoStateRun,
