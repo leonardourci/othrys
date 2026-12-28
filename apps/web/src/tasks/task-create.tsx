@@ -362,7 +362,6 @@ export function TaskCreate({
       {descriptionTooLong && <p className="muted small">{DESCRIPTION_LIMIT_MESSAGE}</p>}
       {prompting ? (
         <StartComposer
-          titanId={titanId}
           storageIdentity={storageIdentity}
           card={`task:${attempt}`}
           title={title}

@@ -180,6 +180,7 @@ export function applyReplyReceipt({
   if (worker) {
     reply.worker = worker
     reply.text = event.data.text ?? previous?.text
+    reply.enteredText = event.data.enteredText ?? previous?.enteredText
   }
 
   if (event.data.detail) {
@@ -195,6 +196,7 @@ export function applyReplyReceipt({
   if (event.data.accepted || previous?.accepted) {
     reply.accepted = true
     reply.text = event.data.text ?? previous?.text
+    reply.enteredText = event.data.enteredText ?? previous?.enteredText
     reply.context = event.data.context ?? previous?.context
   }
 
@@ -219,6 +221,7 @@ export function applyReplyReceipt({
     updatedSeq: event.seq,
     turnStartedAt: reply.turnStartedAt,
     text: reply.text,
+    enteredText: reply.enteredText,
     worker: {
       agent: worker.agent,
       afterTurn: true,

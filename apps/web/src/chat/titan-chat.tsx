@@ -495,7 +495,6 @@ export const TitanChat = memo(function TitanChat({
       <Composer
         placeholder={state.pause ? 'Message Titan to resume work' : undefined}
         showFocusShortcut
-        titanId={titanId}
         storageIdentity={storageIdentity}
         loadComment={thread.loadComment}
         compacting={Boolean(compacting)}

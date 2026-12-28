@@ -1212,7 +1212,6 @@ test(
       titan,
       text: commentReply({
         draft: '',
-        titanId: titan.id,
         comments: [
           comment({
             id: 'first',

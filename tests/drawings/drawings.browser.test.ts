@@ -12,6 +12,7 @@ import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { commentReply } from '#web-chat/chat.ts'
 import { appendRecords } from '../setup/transcripts.ts'
 import { openTitan } from '../setup/browser/page.ts'
+import type { ThreadPage } from '#chat/transcripts-read.ts'
 
 let othrys: Othrys
 
@@ -52,11 +53,9 @@ async function taskWithDrawing({
 
   const show = async ({
     body,
-    afterNotes,
     page = 'limits.html',
   }: {
     body: string
-    afterNotes?: string
     page?: string
   }) => {
     const file = join(
@@ -75,10 +74,6 @@ async function taskWithDrawing({
         id,
         '--page',
         file,
-        ...(afterNotes ? [
-          '--after-notes',
-          afterNotes,
-        ] : []),
       ],
     })
   }
@@ -1167,15 +1162,8 @@ test(
       body: '<h1>A different page with the same title</h1>',
     })
     await showLimits({ body: '<h1>A different page with the same title</h1><p>Second revision</p>' })
-    const show = ({
+    const show = ({ body }: { body: string }) => showLimits({
       body,
-      afterNotes,
-    }: {
-      body: string
-      afterNotes?: string
-    }) => showLimits({
-      body,
-      afterNotes,
       page: 'prices-next.html',
     })
 
@@ -1247,12 +1235,8 @@ test(
         && text.includes('Keep the yearly total below it.')),
     })
     const request = worker.received.find(text => text.includes('Show the monthly price beside the plan.'))!
-    const refs = [...request.matchAll(/\[[^\n]+\]\(othrys-note:([^)]*)\)/g)]
-    expect(refs).toHaveLength(2)
-    await show({
-      body: '<h1>Version three</h1>',
-      afterNotes: refs.map(ref => ref[1]).join(','),
-    })
+    expect(request).not.toContain('othrys-note:')
+    await show({ body: '<h1>Version three</h1>' })
     await inside.getByText(
       'Version three',
       { exact: true },
@@ -1274,6 +1258,15 @@ test(
       { exact: true },
     ).waitFor()
     await followed.press('Escape')
+    const saved = await titan.page()
+    const { thread } = await saved.send({
+      name: 'thread',
+      args: [id],
+    }) as unknown as { thread: ThreadPage }
+    await saved.close()
+    const sent = thread.entries.find(entry => entry.text.includes('Note reference: '))!
+    const refs = [...sent.text.matchAll(/"id":"([^"]+)"/g)]
+    expect(refs).toHaveLength(2)
     const reply = `[Invented label](othrys-note:${refs[0]![1]})\nMonthly price now sits beside its plan.\n\n[Another invented label](othrys-note:${refs[1]![1]})\nThe yearly total stays below.\n\nAn inline [wrong words](othrys-note:${refs[0]![1]}) stays a link. Unknown [plain fallback](othrys-note:foreign-note) stays text.\n\nUnknown [![diagram](documents/example.png)](othrys-note:foreign-note) and [**plain words**](othrys-note:foreign-note). Known [documents/leak.png](othrys-note:${refs[0]![1]}).\n\n[Unknown standalone](othrys-note:foreign-note)\nStill an ordinary answer.\n\n\`[literal reference](othrys-note:${refs[0]![1]})\``
     await appendRecords({
       session: worker,

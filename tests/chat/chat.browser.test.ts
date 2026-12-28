@@ -2873,7 +2873,6 @@ test(
     const message = numberedLines({ name: 'Message' })
     const text = commentReply({
       draft: message.join('\n\n'),
-      titanId: titan.id,
       comments: [
         comment({
           messageId: '12',

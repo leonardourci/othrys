@@ -453,7 +453,7 @@ test(
 )
 
 test(
-  'sent notes keep their IDs and source names and give agents a ready reference for each answer',
+  'sent notes keep their IDs and source names in the saved message',
   () => {
     const notes = Array.from(
       { length: 5 },
@@ -485,7 +485,6 @@ test(
     })
 
     for (const note of notes) {
-      expect(text).toContain(`](othrys-note:${note.id})`)
       const metadata = text.split('\n').filter(line => line.startsWith('Note reference: '))
         .map(line => JSON.parse(line.slice('Note reference: '.length)))
       expect(metadata).toContainEqual({
@@ -538,7 +537,7 @@ test(
       offset: first.offset,
     })
 
-    expect(text.match(/Put each answer below its note link\./g)).toHaveLength(1)
+    expect(text).not.toContain('othrys-note:')
   },
 )
 
@@ -552,21 +551,16 @@ test(
       page: file,
       draw,
     } = pageIn({ folder: 'note-context' })
-    const show = ({ after }: { after?: string } = {}) => titan.as({ session: worker }).run({
+    const show = () => titan.as({ session: worker }).run({
       args: [
         'drawing',
         '--page',
         file,
-        ...(after ? [
-          '--after-notes',
-          after,
-        ] : []),
       ],
     })
     draw({ body: '<button id="monthly">$12</button>' })
     await show()
     const noteId = '6fe3e726-56cc-4617-a601-120bff9cefed'
-    const unknown = '356cd85b-e6ee-4e09-8912-6db9fabab568'
     const wrongDrawing = '2110c65c-3bf0-4920-98ad-41c98e29af12'
     const wrongChat = '460ac2b3-e8af-4008-ae92-6e62979a4306'
     const words = 'Private owner note: show the monthly price beside its plan.'
@@ -679,16 +673,13 @@ test(
     })
     busy.release()
     draw({ body: '<h1>Monthly price beside the plan</h1>' })
-    const shown = await show({ after: `${noteId},${unknown},${wrongDrawing},${wrongChat}` })
+    const shown = await show()
     expect(shown.version).toBe(2)
-    expect(shown.ignoredNotes).toEqual([
-      unknown,
-      wrongDrawing,
-      wrongChat,
-    ])
-    expect(shown.afterNotes).toEqual([noteId])
+    expect((await show()).version).toBe(2)
     const html = await (await fetch(shown.address)).text()
     expect(html).toContain(noteId)
+    expect(html).not.toContain(wrongDrawing)
+    expect(html).not.toContain(wrongChat)
     expect(html).not.toContain(words)
     await othrys.restart()
     const page = await titan.page()
@@ -739,10 +730,6 @@ test(
         },
       ],
     })
-    const sourceWithoutNoteLink = envelope.replace(
-      /\[[^\n]+\]\(othrys-note:[^)]*\)\n/,
-      '',
-    )
     const busy = othrys.claude.plan({
       titan: titan.id,
       hold: true,
@@ -754,7 +741,7 @@ test(
         'send',
         '--queue',
         '--text',
-        sourceWithoutNoteLink.replace(
+        envelope.replace(
           'Keep these conditions visible.',
           'Superseded condition words.',
         ),
@@ -766,7 +753,7 @@ test(
         'queue',
         queued.message,
         '--text',
-        sourceWithoutNoteLink,
+        envelope,
       ],
     })
     busy.release()
@@ -862,17 +849,9 @@ test.for([
         'drawing',
         '--page',
         file,
-        '--after-notes',
-        note,
       ],
     })
-    await titan.as({ session: worker }).run({
-      args: [
-        'drawing',
-        '--page',
-        file,
-      ],
-    })
+    await show()
     const envelope = ({ words }: { words: string }) => commentReply({
       draft: '',
       comments: [
@@ -948,9 +927,9 @@ test.for([
           '--remove',
         ],
       })
+      draw({ body: '<button id="monthly">$12 a month</button>' })
       const omitted = await show()
-      expect(omitted.ignoredNotes).toEqual([note])
-      expect(omitted.afterNotes).toEqual([])
+      expect(await (await fetch(omitted.address)).text()).not.toContain(note)
       await queue({ words: revised })
     }
 
@@ -959,6 +938,7 @@ test.for([
       what: 'worker to receive revised note',
       check: () => worker.received.some(input => input.includes(revised)),
     })
+    draw({ body: '<button id="monthly">$12 beside its plan</button>' })
     const shown = await show()
     await appendRecords({
       session: worker,

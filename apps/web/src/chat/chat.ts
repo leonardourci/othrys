@@ -1,7 +1,7 @@
-import { NOTE_METADATA, NOTE_REPLY_HINT, noteLink } from '#chat/note-reference.ts'
+import { NOTE_METADATA, type SavedNote } from '#chat/note-reference.ts'
 import { COMMENT_HEADING, COMMENTS_HEADING, drawingSection, MESSAGE_REFERENCE, MESSAGE_SECTION, sentComments, type SentPlace } from '#chat/comment-message.ts'
-import { messageLookupCommand } from '#chat/message-reference.ts'
 import { taskMention } from '#chat/mentions.ts'
+import { ownMessage } from '#chat/chat-messages.ts'
 import type { TitanStatus } from '#titan/model.ts'
 import type { ThreadEntry } from '#chat/transcripts-read.ts'
 import { clock } from '#web-shared/time.ts'
@@ -11,7 +11,6 @@ export type { DraftComment as ChatComment } from '#chat/drafts/model.ts'
 import type { DraftComment as ChatComment } from '#chat/drafts/model.ts'
 
 const SHORT_QUOTE_WORDS = 3
-const SURROUNDING_MESSAGES = 'Read surrounding messages: '
 const COMMENT_PREVIEW = 48
 
 // Edits read the newest list and write through, so a removed comment stays removed and back-to-back edits all land.
@@ -153,7 +152,7 @@ const quotedComment = ({
     offset: comment.offset,
   }
 
-  return `${COMMENT_HEADING}${number}\n${NOTE_METADATA}${JSON.stringify(metadata)}\n${noteLink(comment)}\n${quoted}\n\n${words}`
+  return `${COMMENT_HEADING}${number}\n${NOTE_METADATA}${JSON.stringify(metadata)}\n${quoted}\n\n${words}`
 }
 
 export function orderedComments({ comments }: { comments: ChatComment[] }) {
@@ -224,13 +223,9 @@ export function groupComments({ comments }: { comments: ChatComment[] }) {
 export function commentReply({
   draft,
   comments,
-  titanId,
-  card,
 }: {
   draft: string
   comments: ChatComment[]
-  titanId?: string
-  card?: string
 }): string {
   const replies = groupComments({
     comments: comments.filter(comment => sendableComment({ comment })),
@@ -240,27 +235,15 @@ export function commentReply({
     return draft
   }
 
-  const sections = [...replies.values()].map((
-    items,
-    section,
-  ) => {
+  const sections = [...replies.values()].map(items => {
     const first = items[0]
-    const command = messageLookupCommand({
-      reference: first.reference,
-      at: first.at,
-      titanId,
-      card,
-    })
-    const reference = first.reference ? `${MESSAGE_REFERENCE}${first.reference}\n` : ''
-    const lookup = command ? `\n\n${reference}${SURROUNDING_MESSAGES}\`${command}\`` : ''
+    const reference = first.reference ? `\n\n${MESSAGE_REFERENCE}${first.reference}` : ''
     const heading = first.drawing ? drawingSection({
       ...first.drawing,
       selectors: items.map(({ drawing }) => drawing?.selector ?? ''),
-    }) : `${COMMENTS_HEADING}${first.at ?? first.messageId}${lookup}`
+    }) : `${COMMENTS_HEADING}${first.at ?? first.messageId}${reference}`
 
-    const hint = section === 0 ? `\n\n${NOTE_REPLY_HINT}` : ''
-
-    return `${heading}${hint}\n\n${items.map((
+    return `${heading}\n\n${items.map((
       comment,
       index,
     ) => quotedComment({
@@ -355,6 +338,55 @@ export function commentReplySummary({ text }: { text: string }) {
       ...message ? [{ text: message }] : [],
     ],
   }
+}
+
+function loneComment({ text }: { text: string }): SavedNote | undefined {
+  const sent = sentComments({ text })
+  const [
+    comment,
+    ...others
+  ] = sent?.comments ?? []
+
+  if (comment?.id && !others.length && !sent!.message) {
+    return {
+      ...comment,
+      id: comment.id,
+    }
+  }
+}
+
+// A reply to one comment alone shows that comment above it, with no mark from the agent.
+export function answeredNotes({ entries }: { entries: ThreadEntry[] }): Map<string, SavedNote> {
+  const answered = new Map<string, SavedNote>()
+  const asked = new Map<string, string>()
+
+  for (const entry of entries) {
+    if (ownMessage({ entry })) {
+      const message = entry.messageId ?? entry.id
+      asked.set(
+        message,
+        (asked.get(message) ?? '') + entry.text,
+      )
+    } else if (entry.kind === 'message' && entry.role !== 'Othrys') {
+      const [
+        text,
+        ...others
+      ] = asked.values()
+      const note = text !== undefined && !others.length ? loneComment({ text }) : undefined
+
+      // An older reply that links its note already shows it.
+      if (note && !entry.text.includes('othrys-note:')) {
+        answered.set(
+          entry.id,
+          note,
+        )
+      }
+
+      asked.clear()
+    }
+  }
+
+  return answered
 }
 
 export function quoteInto({

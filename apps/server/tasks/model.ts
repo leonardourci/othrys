@@ -286,6 +286,8 @@ export type RepliedEvent = EventBase & {
     state: ReplyState
     route: string
     text?: string
+    // What the owner sent, when the agent reads less of it.
+    enteredText?: string
     context?: string
     decision?: {
       questionId?: string

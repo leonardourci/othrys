@@ -84,7 +84,6 @@ export function StartControl({
 }
 
 export function StartComposer({
-  titanId,
   storageIdentity,
   card,
   title,
@@ -98,7 +97,6 @@ export function StartComposer({
   command,
   notify,
 }: {
-  titanId: string
   storageIdentity: string
   card: string
   title: string
@@ -142,7 +140,6 @@ export function StartComposer({
       {context && <p className="truncate text-meta text-muted" aria-label="Start context">{context}</p>}
       <Composer
         limitHeight={false}
-        titanId={titanId}
         storageIdentity={storageIdentity}
         card={card}
         title={title}

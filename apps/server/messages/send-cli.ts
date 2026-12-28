@@ -1,3 +1,4 @@
+import { agentText } from '#chat/comment-message.ts'
 import { queueCardInput } from '#workers/card-input.ts'
 import { startOverride } from '#workers/cli.ts'
 import { harnessOf, knownHarness } from '#agents/providers.ts'
@@ -95,9 +96,11 @@ export async function titanSend({
         state,
         dispatch: effective.dispatch,
       }).harness
-      const text = resolveSkillReferences({
-        text: entered,
-        provider,
+      const text = agentText({
+        text: resolveSkillReferences({
+          text: entered,
+          provider,
+        }),
       })
       const context = mentionContext({
         state,

@@ -1,3 +1,4 @@
+import { agentText } from '#chat/comment-message.ts'
 import { background } from '#app/background.ts'
 import { commit, meta as commandMeta, required, type Output } from '#cli/cli-support.ts'
 import type { Host } from '#workers/hosting/host-types.ts'
@@ -435,12 +436,14 @@ export async function titanQueueCommand({
 
       if (change.change === 'edit') {
         const entered = change.text
-        const text = resolveSkillReferences({
-          text: entered,
-          provider: titanCandidate({
-            state,
-            dispatch: effective.dispatch,
-          }).harness,
+        const text = agentText({
+          text: resolveSkillReferences({
+            text: entered,
+            provider: titanCandidate({
+              state,
+              dispatch: effective.dispatch,
+            }).harness,
+          }),
         })
         const context = mentionContext({
           state,
@@ -587,13 +590,16 @@ export async function taskQueueCommand({
       let change: MessageQueueChange
 
       if (values.text !== undefined) {
+        const entered = required({
+          value: values.text as string,
+          what: '--text',
+        })
+        const text = agentText({ text: entered })
         change = {
           change: 'edit',
           message: id,
-          text: required({
-            value: values.text as string,
-            what: '--text',
-          }),
+          text,
+          ...(text === entered ? {} : { enteredText: entered }),
         }
       } else if (values.now) {
         change = {

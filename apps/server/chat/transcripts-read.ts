@@ -1595,7 +1595,7 @@ function readThreadPage(
         role: 'You',
         sender: localAgentName({ actor: e.actor }),
         kind: 'message',
-        text: e.data.text!,
+        text: e.data.enteredText ?? e.data.text!,
         at: e.at,
         ...(e.sessionId ? { session: e.sessionId } : {}),
         receipt: 'queued',

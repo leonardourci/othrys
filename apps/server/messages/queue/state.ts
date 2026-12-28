@@ -151,6 +151,7 @@ function applyCardQueue({
 
   if (change.change === 'edit') {
     reply.text = change.text
+    reply.enteredText = change.enteredText
   } else if (change.change === 'now') {
     delete reply.worker.afterTurn
     reply.sentAt = event.at

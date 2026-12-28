@@ -3810,7 +3810,6 @@ test(
     const commented = await digestAfter({
       text: commentReply({
         draft: 'Then build it.',
-        card: 'owner-words',
         comments: [
           {
             ...comment,

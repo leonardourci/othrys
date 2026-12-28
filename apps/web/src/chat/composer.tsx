@@ -31,7 +31,6 @@ const onReply = ({ comment }: { comment: ChatComment }) => !comment.drawing
   && sendableComment({ comment })
 
 export function Composer({
-  titanId,
   storageIdentity,
   card,
   title,
@@ -62,7 +61,6 @@ export function Composer({
   unavailable?: boolean
   limitHeight?: boolean
   showFocusShortcut?: boolean
-  titanId: string
   storageIdentity: string
   card: string
   title: string
@@ -163,8 +161,6 @@ export function Composer({
       const outgoing = commentReply({
         draft,
         comments,
-        titanId,
-        card,
       })
 
       return !outgoing.trim() || hasPendingImage({ text: outgoing })
@@ -230,8 +226,6 @@ export function Composer({
     const outgoing = commentReply({
       draft,
       comments,
-      titanId,
-      card,
     })
     const request = sendableRequest({
       text: restore && attempt.current ? attempt.current.text : outgoing,
@@ -494,8 +488,6 @@ export function Composer({
                 const text = commentReply({
                   draft: next,
                   comments: drafts.read().comments,
-                  titanId,
-                  card,
                 })
                 const id = crypto.randomUUID()
                 const name = 'reply'

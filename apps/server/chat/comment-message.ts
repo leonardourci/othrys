@@ -43,6 +43,24 @@ export const drawingSection = ({
   ) => `- ${index + 1}: ${JSON.stringify(selector)}`).join('\n')}`,
 ].join('\n\n')
 
+// The saved message keeps ids and positions for the page; an agent reads the comments without them.
+export const agentText = ({ text }: { text: string }) =>
+  text.startsWith(COMMENTS_HEADING) || text.startsWith(DRAWING_HEADING)
+    ? text
+      .replace(
+        /^(## Comments on your reply from .*)\n\nMessage reference: .*$/gm,
+        '$1',
+      )
+      .replace(
+        /^(## Comments on your reply from )(?!\d{4}-).*$/gm,
+        '$1earlier',
+      )
+      .replace(
+        /^(### Comment \d+)\nNote reference: .*$/gm,
+        '$1',
+      )
+    : text
+
 export const commentsOnDrawing = ({ text }: { text: string }) =>
   text.split('\n').some(line => DRAWING_LINE.test(line))
 

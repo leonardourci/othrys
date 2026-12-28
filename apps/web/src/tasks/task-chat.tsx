@@ -65,7 +65,7 @@ function workerQueue({
 
   const messages = queuedCardReplies({ card }).map(reply => ({
     id: reply.id,
-    text: reply.text ?? '',
+    text: reply.enteredText ?? reply.text ?? '',
   }))
 
   return {
@@ -363,7 +363,6 @@ export function TaskChat({
       <DrawingNotes drafts={drafts} />
       <Composer
         showFocusShortcut
-        titanId={titanId}
         storageIdentity={storageIdentity}
         card={card.id}
         title={card.title}

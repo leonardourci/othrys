@@ -1,3 +1,4 @@
+import { agentText } from '#chat/comment-message.ts'
 import { mentionContext } from '#chat/mentions.ts'
 import { randomUUID } from 'node:crypto'
 import { findCard } from '#tasks/push-rules.ts'
@@ -44,6 +45,11 @@ export async function sendTaskMessage({
   const meta = {
     at: new Date().toISOString(),
     actor: request.actor ?? 'cli',
+  }
+  const text = agentText({ text: request.text })
+  const words = {
+    text,
+    ...(text === request.text ? {} : { enteredText: request.text }),
   }
   const target = await withWriter({
     titanId,
@@ -103,7 +109,7 @@ export async function sendTaskMessage({
               type: 'titan.message',
               data: {
                 task: target.id,
-                text: request.text,
+                ...words,
                 ...(target.context ? { context: target.context } : {}),
                 action: 'send',
                 titan: titanConfig({
@@ -176,7 +182,7 @@ export async function sendTaskMessage({
           route,
           ...(detail ? { detail } : {}),
           ...(!known ? {
-            text: request.text,
+            ...words,
             taskMessage: true,
           } : {}),
         },
