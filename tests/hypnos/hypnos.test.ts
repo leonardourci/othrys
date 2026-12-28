@@ -6,7 +6,7 @@ import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { flushLogs } from '#diagnostics/diagnostics.ts'
 import { memoryFiles } from '#memory/files.ts'
 import { othrysHome } from '#store/paths.ts'
-import { runBaselineServer } from '../setup/baseline-server.ts'
+import { buildBaselineServer, runBaselineServer } from '../setup/baseline-server.ts'
 import { useFakeClock } from '../setup/clock.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 
@@ -395,6 +395,7 @@ test(
 test(
   'the present server works beside saved nights and the feature server recovers them afterwards',
   async () => {
+    const cli = await buildBaselineServer()
     const clock = useFakeClock({
       now: NOW,
       dateOnly: true,
@@ -429,7 +430,10 @@ test(
           log,
           'utf8',
         )
-        await runBaselineServer({ titanId: titan.id })
+        await runBaselineServer({
+          cli,
+          titanId: titan.id,
+        })
         expect(readFileSync(
           log,
           'utf8',
