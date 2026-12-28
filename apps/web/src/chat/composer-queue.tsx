@@ -17,7 +17,6 @@ import {
 } from '@dnd-kit/sortable'
 import type { SendWay } from '#settings/model.ts'
 import { DEFAULT_SETTINGS } from '#settings/settings.ts'
-import { TITAN_CARD } from '#titan/identity.ts'
 import type { ThreadEntry } from '#chat/transcripts-read.ts'
 import type { Command } from '#web-connection/connection.ts'
 import { composing } from '#web-shared/ime.ts'
@@ -36,6 +35,7 @@ import { commentReplySummary } from './chat.ts'
 import { focusAtEnd } from './composer-editable.ts'
 import { ComposerField, type ComposerFieldHandle } from './composer-field.tsx'
 import { markdownText } from './markdown-text.ts'
+import { queueCommand, removeMessage, type QueueChange } from './message-queue.ts'
 
 const DRAG_DISTANCE = 6
 const HELD = {
@@ -114,68 +114,12 @@ interface QueuedMessage {
   text: string
 }
 
-type QueueChange = { text: string } | { before: string } | 'last' | 'now' | 'remove'
-
 const queuedLine = ({ text }: { text: string }) => commentReplySummary({ text })?.line
   ?? markdownText({ text }).replace(
     /\s+/g,
     ' ',
   )
     .trim()
-
-function queueCommand({
-  card,
-  id,
-  change,
-}: {
-  card: string
-  id: string
-  change: QueueChange
-}) {
-  const flags = {
-    last: ['--last'],
-    now: ['--now'],
-    remove: ['--remove'],
-  }
-  let options: string[]
-
-  if (typeof change === 'string') {
-    options = flags[change]
-  } else if ('text' in change) {
-    options = [`--text=${change.text}`]
-  } else {
-    options = [
-      '--before',
-      change.before,
-    ]
-  }
-
-  if (card !== TITAN_CARD) {
-    return {
-      name: 'task',
-      args: [
-        'queued',
-        card,
-        id,
-        ...options,
-      ],
-    }
-  }
-
-  const args = change === 'remove' ? [
-    'cancel',
-    id,
-  ] : [
-    'queue',
-    id,
-    ...options,
-  ]
-
-  return {
-    name: 'titan',
-    args,
-  }
-}
 
 export function SendWayItem({
   way,
@@ -666,11 +610,25 @@ export function ComposerQueue({
     change: QueueChange
   }) => {
     try {
-      await command(queueCommand({
-        card,
-        id,
-        change,
-      }))
+      const apply = async () => {
+        await command(queueCommand({
+          card,
+          id,
+          change,
+        }))
+
+        return true
+      }
+
+      if (change === 'remove') {
+        return await removeMessage({
+          drafts,
+          text: messages.find(message => message.id === id)?.text ?? '',
+          remove: apply,
+        })
+      }
+
+      await apply()
 
       return true
     } catch (error) {

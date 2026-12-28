@@ -1,3 +1,4 @@
+import { nativeHome } from '#store/native-home.ts'
 import { knownProvider } from '#agents/providers.ts'
 import { taskSessions } from '#workers/session-history.ts'
 import type { EventSelection } from '#store/event-index.ts'
@@ -55,6 +56,7 @@ export interface ThreadEntry {
   session?: string
   streaming?: boolean
   receipt?: ReplyState
+  receiptRevision?: string
   // When the owner sent it; the transcript's at is when the agent read it.
   sent?: string
   // When the agent's harness confirmed it took this message.
@@ -1536,6 +1538,7 @@ function readThreadPage(
     Infinity,
   ]
   const seenReplies = new Set<string>()
+  const positions = savedEvents ? undefined : nativeHome().references({ titan: titanId })
   const replyBoundary = logged.findIndex(event => event.seq === replySeq)
 
   const beforeReply = ({
@@ -1574,10 +1577,9 @@ function readThreadPage(
 
     const reply = (state.cards[card.id] ?? card).replies?.find(saved => saved.id === e.data.reply)
 
-    if (removedFromQueue({ reply })) {
-      continue
-    }
-
+    const receiptRevision = reply?.updatedSeq === undefined ? undefined : positions?.newestIdAt({
+      position: reply.updatedSeq,
+    })
     const receipt = taskReceipt({
       card: state.cards[card.id] ?? card,
       reply: e.data.reply,
@@ -1595,6 +1597,8 @@ function readThreadPage(
         at: e.at,
         ...(e.sessionId ? { session: e.sessionId } : {}),
         receipt: 'queued',
+        removed: removedFromQueue({ reply }),
+        receiptRevision,
         ...receipt,
         ...(e.data.reply.startsWith('brief:') ? { initial: true } : {}),
       },
