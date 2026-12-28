@@ -82,7 +82,9 @@ test(
       run,
       titanText,
       taskText,
+      titanFlag = [],
     }: {
+      titanFlag?: string[]
       run({ args }: { args: string[] }): Promise<unknown>
       titanText: string
       taskText: string
@@ -92,8 +94,7 @@ test(
           'send',
           '--text',
           titanText,
-          '--titan',
-          titan.id,
+          ...titanFlag,
         ],
       }),
       run({
@@ -105,17 +106,11 @@ test(
           'claude',
           '--text',
           taskText,
-          '--titan',
-          titan.id,
         ],
       }),
     ])
-    const owner = ({ args }: { args: string[] }) => titan.owner({
-      args: args.slice(
-        0,
-        -2,
-      ),
-    })
+    // `titan.owner` names the Titan itself.
+    const owner = ({ args }: { args: string[] }) => titan.owner({ args })
 
     await send({
       run: owner,
@@ -167,6 +162,10 @@ test(
           ]))
           await send({
             run,
+            titanFlag: [
+              '--titan',
+              titan.id,
+            ],
             titanText: saved.olderTitan,
             taskText: saved.olderTask,
           })
