@@ -4073,7 +4073,8 @@ test(
       },
     })
     const recovered = loadTitan({ titanId: titan.id }).state.titanMessages!
-    expect(recovered.filter(message => milestoneIds({ id: titan.id }).includes(message.id))).toHaveLength(2)
+    const firstNightIds = milestoneIds({ id: titan.id })
+    expect(recovered.filter(message => firstNightIds.includes(message.id))).toHaveLength(2)
   },
 )
 
