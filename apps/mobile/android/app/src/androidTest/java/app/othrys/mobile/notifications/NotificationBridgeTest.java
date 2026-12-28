@@ -1,7 +1,9 @@
 package app.othrys.mobile.notifications;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.Instrumentation;
+import android.content.pm.PackageManager;
 import android.os.ParcelFileDescriptor;
 import android.view.accessibility.AccessibilityNodeInfo;
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry;
@@ -62,6 +64,8 @@ public class NotificationBridgeTest {
             NotificationStore saved = new NotificationStore(context);
             awaitTrue("The enable request must wait for the OS permission", () -> saved.preferences().getString("permission-device", null) != null);
             assertFalse("Enable stays Off until the OS accepts", saved.devices().get(0).enabled);
+            // The recreated activity must not load the made-up server, which only the first WebView intercepts.
+            context.getSharedPreferences("connection", Context.MODE_PRIVATE).edit().remove("server").commit();
             instrumentation.runOnMainSync(running::recreate);
             awaitTrue("The OS permission dialog must appear", this::clickDeny);
             awaitTrue("The denial must reach the recreated activity", () -> saved.preferences().getString("permission-device", null) == null);
@@ -71,7 +75,19 @@ public class NotificationBridgeTest {
             try (var input = new ParcelFileDescriptor.AutoCloseInputStream(grant); var output = new Scanner(input)) {
                 while (output.hasNextLine()) output.nextLine();
             }
-            SystemClock.sleep(1000);
+            assertEquals("The OS must now grant the notification permission", PackageManager.PERMISSION_GRANTED,
+                    context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS));
+            MainActivity[] recreated = new MainActivity[1];
+            awaitTrue("The recreated activity must be resumed", () -> {
+                instrumentation.runOnMainSync(() -> {
+                    for (Activity current : ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)) {
+                        if (current instanceof MainActivity && current != running) recreated[0] = (MainActivity) current;
+                    }
+                });
+                return recreated[0] != null;
+            });
+            instrumentation.runOnMainSync(() -> instrumentation.callActivityOnResume(recreated[0]));
+            instrumentation.waitForIdleSync();
             assertFalse("A later OS grant must not enable the device", new NotificationStore(context).devices().get(0).enabled);
         });
     }
