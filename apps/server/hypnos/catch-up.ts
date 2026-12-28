@@ -1,3 +1,5 @@
+import { readSettingsFile } from '#settings/file.ts'
+import { TITAN_MARK } from '#titan/titan-names.ts'
 import { nightSubjectKey } from './subject-key.ts'
 import { ranBetween, stretchesBetween } from '#tasks/times.ts'
 import { loadTitan } from '#store/store.ts'
@@ -179,6 +181,7 @@ export async function nightCatchUp({
     )
   }
 
+  const registry = readSettingsFile().document.titans
   const rows = [...subjects.values()].map(subject => {
     const {
       taskId,
@@ -206,7 +209,10 @@ export async function nightCatchUp({
       return target === taskId && (taskId !== TITAN_CARD || event.titanId === titanId)
     })
     const outcome = events.findLast(event => event.type === 'card.outcome')
-    const title = card?.title ?? taskId
+    const identity = registry[owner ?? titanId]
+    const titanName = identity?.name ?? current?.state.config?.name ?? titanId
+    const titanIcon = identity?.icon ?? current?.state.config?.icon ?? TITAN_MARK
+    const title = taskId === TITAN_CARD ? titanName : card?.title ?? taskId
     const status = card && current ? cardStatus({
       card,
       cards: current.state.cards,
@@ -223,6 +229,8 @@ export async function nightCatchUp({
     return {
       ...subject,
       title,
+      titanName,
+      titanIcon,
       ownerTitanId: card && current ? owner ?? null : null,
       link: taskId === TITAN_CARD ? reference({
         kind: 'titan',
@@ -246,9 +254,23 @@ export async function nightCatchUp({
     }
   })
 
+  const sourceFor = ({ record }: { record: NightRecord }) => {
+    const row = rows.find(row => nightSubjectKey(row) === nightSubjectKey(record))!
+
+    return {
+      taskId: row.taskId,
+      titanId: row.titanId,
+      title: row.title,
+      titanName: row.titanName,
+      titanIcon: row.titanIcon,
+      ownerTitanId: row.ownerTitanId,
+    }
+  }
+
   const decisions = history.records.filter(record => record.kind === 'decision').map(record => ({
     ...record,
     gaps: recordGaps({ record }),
+    subject: sourceFor({ record }),
     link: rows.find(row => nightSubjectKey(row) === nightSubjectKey(record))!.link,
     instructions: instructionAt({
       saved,

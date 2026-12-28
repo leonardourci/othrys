@@ -69,6 +69,7 @@ export function nightPage({
 
   return {
     available: true as const,
+    workRevision: '',
     epoch,
     revision,
     polis,

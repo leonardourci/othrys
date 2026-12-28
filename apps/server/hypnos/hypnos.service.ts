@@ -1,3 +1,4 @@
+import { loadTitan } from '#store/store.ts'
 import { randomUUID } from 'node:crypto'
 import { othrysHome } from '#store/paths.ts'
 import type { Meta } from '#cli/command-meta.ts'
@@ -404,6 +405,7 @@ export async function createHypnos({
 
   const readRules = new Map<string, string>()
   let cachedPages: Record<string, HypnosPageState> = {}
+  let cachedWork = ''
   let cachedRevision = -1
   let cachedSettings = -1
   const service: HypnosService = {
@@ -464,8 +466,26 @@ export async function createHypnos({
     },
     pages: () => {
       const settingsRevision = readSettings().revision
+      const sources = Object.keys(readSettingsFile().document.titans).map(titanId => {
+        try {
+          return [
+            titanId,
+            loadTitan({ titanId }).state.seq,
+          ]
+        } catch {
+          return [
+            titanId,
+            null,
+          ]
+        }
+      })
+      const workRevision = JSON.stringify([
+        settingsRevision,
+        sources,
+      ])
+      const sameWork = cachedWork === workRevision
 
-      if (cachedRevision === revision && cachedSettings === settingsRevision) {
+      if (cachedRevision === revision && cachedSettings === settingsRevision && sameWork) {
         return cachedPages
       }
 
@@ -481,7 +501,10 @@ export async function createHypnos({
 
         if (!page) {
           try {
-            page = service.page({ polis })
+            page = {
+              ...service.page({ polis }),
+              workRevision,
+            }
           } catch (error) {
             page = {
               available: false,
@@ -502,6 +525,7 @@ export async function createHypnos({
       cachedPages = pages
       cachedRevision = revision
       cachedSettings = settingsRevision
+      cachedWork = workRevision
 
       return cachedPages
     },
@@ -516,13 +540,19 @@ export async function createHypnos({
           subject,
         } = selectNight(selection)
 
-        return saveRecord({
+        const receipt = saveRecord({
           night: saved.night,
           taskId: subject.taskId,
           titanId: subject.titanId,
           meta,
           content,
         })
+
+        if (!receipt.duplicate) {
+          changed()
+        }
+
+        return receipt
       },
     }),
     catchUp: async ({
