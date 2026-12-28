@@ -9,6 +9,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   proof:
+    if: github.ref == 'refs/heads/archived-film-proof-8b6a'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
@@ -79,7 +80,7 @@ jobs:
         run: |
           node <<'JS'
           const fs=require('node:fs'), p='apps/mobile/android/app/src/androidTest/java/app/othrys/mobile/WebViewCompatibilityTest.java';
-          let s=fs.readFileSync(p,'utf8').replace('MainActivity running = activity;\n                instrumentation.runOnMainSync(running::finish);', 'try (java.io.FileOutputStream image = new java.io.FileOutputStream(new java.io.File(context.getExternalFilesDir(null), "compatibility.png"))) { instrumentation.getUiAutomation().takeScreenshot().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, image); }\n                MainActivity running = activity;\n                instrumentation.runOnMainSync(running::finish);');
+          let s=fs.readFileSync(p,'utf8').replace('MainActivity running = activity;\n                instrumentation.runOnMainSync(running::finish);', 'try (java.io.FileOutputStream image = new java.io.FileOutputStream(new java.io.File(context.getFilesDir(), "compatibility.png"))) { instrumentation.getUiAutomation().takeScreenshot().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, image); }\n                MainActivity running = activity;\n                instrumentation.runOnMainSync(running::finish);');
           fs.writeFileSync(p,s);
           JS
       - name: Build positive APK and instrumentation APK
@@ -98,7 +99,35 @@ jobs:
           apps/mobile/android/gradlew -p apps/mobile/android :app:assembleDebug -PothrysVersionCode=1 -PothrysVersionName=negative-proof
           cp apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/android-proof/before.apk"
           sha256sum "$RUNNER_TEMP"/android-proof/*.apk > "$RUNNER_TEMP/android-proof/sha256.txt"
+      - name: Build a separately installed phone trial
+        run: |
+          git restore -- apps/mobile/android/app/src/main/java/app/othrys/mobile/MainActivity.java
+          node <<'JS'
+          const fs=require('node:fs');
+          const gradle='apps/mobile/android/app/build.gradle';
+          fs.writeFileSync(gradle,fs.readFileSync(gradle,'utf8').replace('applicationId "app.othrys.mobile"','applicationId "app.othrys.mobile.webviewtrial"'));
+          const config='apps/mobile/capacitor.config.ts';
+          fs.writeFileSync(config,fs.readFileSync(config,'utf8').replace("appId: 'app.othrys.mobile'", "appId: 'app.othrys.mobile.webviewtrial'").replace("appName: 'Othrys'", "appName: 'Othrys WebView trial'"));
+          const strings='apps/mobile/android/app/src/main/res/values/strings.xml';
+          fs.writeFileSync(strings,fs.readFileSync(strings,'utf8').replaceAll('>Othrys</string>','>Othrys WebView trial</string>').replaceAll('>app.othrys.mobile</string>','>app.othrys.mobile.webviewtrial</string>'));
+          JS
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export OTHRYS_ANDROID_KEYSTORE="$RUNNER_TEMP/debug.keystore"
+          pnpm shell:android
+          mkdir -p "$RUNNER_TEMP/phone-trial"
+          cp apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/phone-trial/Othrys-WebView-trial.apk"
+          aapt=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)
+          "$aapt" dump badging "$RUNNER_TEMP/phone-trial/Othrys-WebView-trial.apk" > "$RUNNER_TEMP/phone-trial/package.txt"
+          grep -q "package: name='app.othrys.mobile.webviewtrial'" "$RUNNER_TEMP/phone-trial/package.txt"
+          grep -q "application-label:'Othrys WebView trial'" "$RUNNER_TEMP/phone-trial/package.txt"
+          sha256sum "$RUNNER_TEMP/phone-trial/Othrys-WebView-trial.apk" > "$RUNNER_TEMP/phone-trial/sha256.txt"
       - uses: actions/upload-artifact@v4
+        with:
+          name: Othrys-WebView-phone-trial
+          path: ${{ runner.temp }}/phone-trial
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: android-compatibility-apks
           path: ${{ runner.temp }}/android-proof
