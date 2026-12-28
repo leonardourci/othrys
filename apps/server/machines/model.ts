@@ -53,6 +53,10 @@ export interface MachineReading {
   }
   memory: Space | null
   disk: Disk | null
+  battery?: {
+    percent: number
+    pluggedIn: boolean
+  } | null
 }
 
 export interface MachineProgram {
