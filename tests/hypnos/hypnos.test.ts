@@ -1119,7 +1119,8 @@ test(
     })
     const text = session.received.join('\n')
     expect(text).toContain(started.night.id)
-    expect(text).toContain('Hypnos is not active for this workspace')
+    expect(text).not.toContain('Hypnos is not active for this workspace')
+    expect(text).not.toContain('<othrys-hypnos')
     expect(text).not.toContain(RULES)
     await other.owner({
       args: [
@@ -1324,10 +1325,12 @@ async function unreadableNight({
   titan,
   unknown = false,
   folderAt = '2030-12-27-2300',
+  older = false,
 }: {
   titan: Titan
   unknown?: boolean
   folderAt?: string
+  older?: boolean
 }) {
   await hypnos({
     titan,
@@ -1373,7 +1376,7 @@ async function unreadableNight({
     night: {
       ...first.night,
       folder,
-      order: first.night.order + 1,
+      order: first.night.order + (older ? 0 : 1),
     },
   })}\n`
   mkdirSync(
@@ -1526,6 +1529,7 @@ test(
     const old = await unreadableNight({
       titan,
       folderAt: '2030-12-27-2100',
+      older: true,
     })
     const ancient = await unreadableNight({
       titan,
@@ -1569,6 +1573,223 @@ test(
       )).toBe(broken.text)
     }
 
+    await hypnos({
+      titan,
+      args: ['--end'],
+    })
+  },
+)
+
+test(
+  'a newer damaged night stays uncertain in the same minute or after clock rollback',
+  async () => {
+    useFakeClock({
+      now: '2030-12-27T22:00:15.000Z',
+      dateOnly: true,
+    })
+    const cases = [
+      {
+        name: 'same-minute',
+        folderAt: '2030-12-27-2200',
+        omitOrder: false,
+      },
+      {
+        name: 'clock-rollback',
+        folderAt: '2030-12-27-2100',
+        omitOrder: false,
+      },
+      {
+        name: 'unknown-order',
+        folderAt: '2030-12-27-2200',
+        omitOrder: true,
+      },
+    ]
+
+    for (const scenario of cases) {
+      const titan = await workspace({ name: `night-damage-${scenario.name}` })
+      const broken = await unreadableNight({
+        titan,
+        folderAt: scenario.folderAt,
+      })
+
+      if (scenario.omitOrder) {
+        const record = JSON.parse(broken.text)
+        delete record.night.order
+        writeFileSync(
+          broken.path,
+          `${JSON.stringify(record)}\n`,
+        )
+      }
+
+      await app.restart({ restored: titan })
+      await titan.ownerRefused({ args: ['hypnos'] })
+      const ended = await hypnos({
+        titan,
+        args: ['--end'],
+      })
+      expect(ended.night).toBeNull()
+      expect(existsSync(broken.path)).toBe(false)
+    }
+  },
+)
+
+test(
+  'a damaged projection cannot discard a readable authoritative night',
+  async () => {
+    useFakeClock({
+      now: NOW,
+      dateOnly: true,
+    })
+    const titan = await workspace({ name: 'night-cache-path' })
+    await hypnos({
+      titan,
+      args: [
+        '--rules',
+        RULES,
+      ],
+    })
+    const started = await hypnos({
+      titan,
+      args: [
+        '--start',
+        '--wake-at',
+        WAKE,
+      ],
+    })
+    const path = join(
+      othrysHome(),
+      'hypnos',
+      started.night.folder,
+      'night.json',
+    )
+    await app.restart({
+      restored: titan,
+      whileStopped: () => {
+        rmSync(path)
+        mkdirSync(path)
+      },
+    })
+    expect((await hypnos({ titan })).night.id).toBe(started.night.id)
+    const ended = await hypnos({
+      titan,
+      args: ['--end'],
+    })
+    expect(ended.night).toBeNull()
+    expect(ended.lastNight.id).toBe(started.night.id)
+    expect(existsSync(join(
+      othrysHome(),
+      'hypnos',
+      started.night.folder,
+      'night.log',
+    ))).toBe(true)
+    await flushLogs()
+    const lines = readFileSync(
+      join(
+        othrysHome(),
+        'logs',
+        '2030-12-27.jsonl',
+      ),
+      'utf8',
+    ).trim()
+      .split('\n')
+      .map(line => JSON.parse(line))
+    expect(lines.some(line => line.operation === 'hypnos.projection' && line.file === path)).toBe(true)
+    await app.restart({
+      restored: titan,
+      whileStopped: () => rmSync(
+        path,
+        { recursive: true },
+      ),
+    })
+    expect(JSON.parse(readFileSync(
+      path,
+      'utf8',
+    )).endedAt).toBe(NOW)
+  },
+)
+
+test(
+  'a recovery end without readable history keeps its retry receipt across a later night',
+  async () => {
+    useFakeClock({
+      now: NOW,
+      dateOnly: true,
+    })
+    const titan = await workspace({ name: 'night-empty-recovery' })
+    await hypnos({
+      titan,
+      args: [
+        '--rules',
+        RULES,
+      ],
+    })
+    const folder = `2030-12-27-2200--${randomUUID()}`
+    const dir = join(
+      othrysHome(),
+      'hypnos',
+      folder,
+    )
+    mkdirSync(
+      dir,
+      { recursive: true },
+    )
+    const text = '{unidentified current night}\n'
+    writeFileSync(
+      join(
+        dir,
+        'night.log',
+      ),
+      text,
+    )
+    onTestFinished(async () => {
+      rmSync(
+        dir,
+        {
+          recursive: true,
+          force: true,
+        },
+      )
+      await app.restart()
+    })
+    await app.restart({ restored: titan })
+    expect((await titan.ownerRefused({ args: ['hypnos'] })).code).toBe('VALIDATION_ERROR')
+    expect((await hypnos({
+      titan,
+      args: [
+        '--end',
+        '--event-id',
+        'empty-recovery-end',
+      ],
+    })).night).toBeNull()
+    await app.restart({ restored: titan })
+    const started = await hypnos({
+      titan,
+      args: [
+        '--start',
+        '--wake-at',
+        WAKE,
+      ],
+    })
+    await app.restart({ restored: titan })
+    await hypnos({
+      titan,
+      args: [
+        '--end',
+        '--event-id',
+        'empty-recovery-end',
+      ],
+    })
+    expect((await hypnos({ titan })).night.id).toBe(started.night.id)
+    expect(readFileSync(
+      join(
+        othrysHome(),
+        'hypnos',
+        'set-aside',
+        folder,
+        'night.log',
+      ),
+      'utf8',
+    )).toBe(text)
     await hypnos({
       titan,
       args: ['--end'],
