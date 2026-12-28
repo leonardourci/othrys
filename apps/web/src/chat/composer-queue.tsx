@@ -1,3 +1,4 @@
+import { retainChatEdit } from './chat-drafts.ts'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as KeyEvent } from 'react'
 import {
   DndContext,
@@ -285,6 +286,10 @@ function QueueEdit({
   const touch = useTouch()
   const field = useRef<ComposerFieldHandle>(null)
   const empty = !draft.trim()
+  useLayoutEffect(
+    retainChatEdit,
+    [],
+  )
 
   useEffect(
     () => {
