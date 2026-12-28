@@ -269,7 +269,7 @@ export function TitanView({
     clearSelection,
     open,
     revealTask,
-    openChat,
+    openChat: openTaskChat,
     close,
     used,
     typed,
@@ -651,7 +651,7 @@ export function TitanView({
 
       if (target.id) {
         if (target.chat) {
-          return openChat({ id: target.id })
+          return openTaskChat({ id: target.id })
         } else if (target.discuss) {
           discussTaskById({ id: target.id })
         } else {
