@@ -1,3 +1,4 @@
+import { taskReplyRemovals } from '#chat/transcripts-task.ts'
 import { readLogTool } from '#chat/log-rows.ts'
 import { TitanError } from '#store/errors.ts'
 import { threadDelta, type ThreadDelta } from '#chat/thread-delta.ts'
@@ -250,10 +251,14 @@ export function createThreadSubscriptions({
     if (card.id !== TITAN_CARD) {
       return {
         ...live,
-        entries: live.entries.filter(entry => entry.streaming === undefined || !savedOnAnOlderPage({
-          reply: entry,
-          page,
-        })),
+        entries: taskReplyRemovals({
+          card,
+          entries: live.entries.filter(entry =>
+            entry.streaming === undefined || !savedOnAnOlderPage({
+              reply: entry,
+              page,
+            })),
+        }),
       }
     }
 

@@ -14,7 +14,7 @@ import { nightWorkspace } from '#hypnos/workspace.ts'
 import { hypnos as nightService } from '#hypnos/hypnos.service.ts'
 import { othrysHome } from '#store/paths.ts'
 import { loadTitan } from '#store/store.ts'
-import { runBaselineServer } from '../setup/baseline-server.ts'
+import { buildBaselineServer, runBaselineServer } from '../setup/baseline-server.ts'
 import { useFakeClock } from '../setup/clock.ts'
 import { workerLine } from '../setup/worker-log.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
@@ -415,6 +415,7 @@ test(
 test(
   'the present server works beside saved nights and the feature server recovers them afterwards',
   async () => {
+    const cli = await buildBaselineServer()
     const clock = useFakeClock({
       now: NOW,
       dateOnly: true,
@@ -461,7 +462,10 @@ test(
           log,
           'utf8',
         )
-        await runBaselineServer({ titanId: titan.id })
+        await runBaselineServer({
+          cli,
+          titanId: titan.id,
+        })
         expect(readFileSync(
           log,
           'utf8',
@@ -3021,6 +3025,7 @@ test(
     const task = await titan.task({ key: 'night-unreported' })
     const held = app.claude.plan({
       titan: titan.id,
+      match: ({ text }) => text.includes('Check the synthetic guide'),
       reply: 'Checked.',
       hold: true,
     })
@@ -3058,6 +3063,7 @@ test(
     const runningTask = await titan.task({ key: 'night-still-working' })
     const ongoing = app.claude.plan({
       titan: titan.id,
+      match: ({ text }) => text.includes('Continue the synthetic guide'),
       reply: 'Checked later.',
       hold: true,
     })
