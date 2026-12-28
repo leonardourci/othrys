@@ -32,6 +32,9 @@ export const scheduleCommand = defineCommand({
       })
     }
 
-    return found
+    return {
+      schedule: found.schedule,
+      runs: found.runs,
+    }
   },
 })
