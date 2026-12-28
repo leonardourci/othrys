@@ -99,7 +99,11 @@ async function nativeChanged() {
 }
 
 function bridge() {
-  const current = (window as Window & { othrysNotifications: Host }).othrysNotifications
+  const current = (window as Window & { othrysNotifications?: Host }).othrysNotifications
+
+  if (!current) {
+    throw new Error('Notifications are not available in this app.')
+  }
 
   if (host === current) {
     return current
