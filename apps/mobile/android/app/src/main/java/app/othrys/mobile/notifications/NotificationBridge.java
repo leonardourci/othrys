@@ -3,7 +3,7 @@ package app.othrys.mobile.notifications;
 import android.Manifest;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.net.Uri;
+import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -36,6 +36,7 @@ public final class NotificationBridge {
     private String origin;
     private boolean attached;
     private boolean ready;
+    private boolean changePosted;
     private JavaScriptReplyProxy page;
     private Runnable permissionResult;
     private long pageGeneration;
@@ -65,10 +66,15 @@ public final class NotificationBridge {
             String text = message.getData();
             if (text == null || text.length() > MAX_REQUEST_CHARS) return;
             ready = true;
-            try { request(new JSONObject(text), reply); }
-            catch (JSONException invalid) { /* Without a readable request ID there is nothing to answer. */ }
+            JSONObject parsed = readRequest(text);
+            if (parsed != null) request(parsed, reply);
         });
         attached = true;
+    }
+
+    private static JSONObject readRequest(String text) {
+        try { return new JSONObject(text); }
+        catch (JSONException withoutRequestId) { return null; }
     }
 
     public void pageStarted() { ready = false; page = null; pageGeneration += 1; }
@@ -140,7 +146,7 @@ public final class NotificationBridge {
         NotificationStore.Device device = store.device(origin, installation);
         if ("enable".equals(action)) {
             device = store.change(device.id, current -> current.enabled = true);
-            if (Build.VERSION.SDK_INT >= 33 && activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            if (Build.VERSION.SDK_INT >= 33 && activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 if (permissionResult != null) { respond(reply, id, device, "Notification permission is already being requested."); return; }
                 String deviceId = device.id;
                 long generation = pageGeneration;
@@ -196,13 +202,17 @@ public final class NotificationBridge {
     }
 
     private void changed() {
+        if (changePosted) return;
+        changePosted = true;
         main.post(() -> {
+            changePosted = false;
             if (page != null && ready) page.postMessage("{\"type\":\"changed\"}");
         });
     }
 
     public void close() {
         main.removeCallbacksAndMessages(null);
+        changePosted = false;
         store.preferences().unregisterOnSharedPreferenceChangeListener(changes);
         permission.unregister();
         pageStarted();

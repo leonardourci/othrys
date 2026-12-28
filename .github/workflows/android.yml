@@ -92,6 +92,13 @@ jobs:
       - name: Build the separate notification trial app
         run: JAVA_HOME="$JAVA_HOME_21_X64" OTHRYS_ANDROID_KEYSTORE="$RUNNER_TEMP/debug.keystore" pnpm shell:android --trial --tests
 
+      - name: Check the trial app installs beside the normal app
+        run: |
+          build_tools="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)"
+          badging="$("${build_tools}aapt2" dump badging apps/mobile/android/app/build/outputs/apk/debug/othrys-notifications-trial.apk)"
+          grep -q "^package: name='app.othrys.mobile.notificationstrial'" <<< "$badging"
+          grep -q "^application-label:'Othrys Notifications'" <<< "$badging"
+
       - uses: actions/upload-artifact@v4
         with:
           name: othrys-notifications-trial-apk

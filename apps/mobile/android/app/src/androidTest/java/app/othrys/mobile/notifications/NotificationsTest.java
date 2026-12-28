@@ -1,4 +1,3 @@
-// Runs for: apps/mobile, apps/server/notifications/display-policy.json
 package app.othrys.mobile.notifications;
 
 import android.content.Context;

@@ -1,4 +1,3 @@
-// Runs for: apps/mobile
 package app.othrys.mobile.notifications;
 
 import android.app.Instrumentation;
@@ -86,7 +85,6 @@ public class NotificationBridgeTest {
             evaluate("location.href='" + destination + "'");
             assertTrue(failure, received.await(CALLBACK_SECONDS, TimeUnit.SECONDS));
             assertEquals(1, new NotificationStore(context).devices().size());
-            instrumentation.runOnMainSync(() -> navigation.get().onPageFinished(view, ORIGIN + "/"));
         } finally {
             if (activity != null) {
                 MainActivity running = activity;

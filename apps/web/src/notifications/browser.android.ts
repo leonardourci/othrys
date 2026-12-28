@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { Command } from '#web-connection/connection.ts'
 import { notificationPagePath } from '#notifications/browser-contract.ts'
+import { notificationSnapshot } from './resource.ts'
 
 const REQUEST_TIMEOUT_MS = 120_000
 const REGISTRATION_TIMEOUT_MS = 60_000
@@ -28,17 +29,11 @@ const snapshotSchema = z.object({
   }).optional(),
 })
 type Snapshot = z.infer<typeof snapshotSchema>
-type Host = {
-  // eslint-disable-next-line othrys/object-params -- WebMessageListener owns this signature.
-  postMessage(text: string): void
-  // eslint-disable-next-line othrys/object-params -- MessageEvent owns this callback signature.
-  onmessage: ((event: MessageEvent<string>) => void) | null
-}
+type Host = Pick<MessagePort, 'postMessage' | 'onmessage'>
+type SnapshotExecutor = ConstructorParameters<typeof Promise<Snapshot>>[0]
 const pending = new Map<string, {
-  // eslint-disable-next-line othrys/object-params -- Promise owns its resolver signature.
-  resolve(value: Snapshot): void
-  // eslint-disable-next-line othrys/object-params -- Promise owns its rejection signature.
-  reject(error: Error): void
+  resolve: Parameters<SnapshotExecutor>[0]
+  reject: Parameters<SnapshotExecutor>[1]
   timer: ReturnType<typeof setTimeout>
 }>()
 const opens = new Set<({ url }: { url: string }) => void>()
@@ -154,8 +149,8 @@ function bridge() {
       return
     }
 
-    openPending({ state: state.data })
     call.resolve(state.data)
+    openPending({ state: state.data })
   }
 
   return current
@@ -410,13 +405,15 @@ export async function restoreNotifications({ command }: { command: Command }) {
       const state = await request({ action: 'status' })
 
       if (!state.enabled) {
-        await command({
-          name: 'notifications',
-          args: [
-            'remove',
-            state.id,
-          ],
-        })
+        if (notificationSnapshot().devices.includes(state.id)) {
+          await command({
+            name: 'notifications',
+            args: [
+              'remove',
+              state.id,
+            ],
+          })
+        }
 
         return
       }

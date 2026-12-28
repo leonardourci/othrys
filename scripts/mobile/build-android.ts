@@ -95,7 +95,6 @@ if (trial) {
     trialApk,
   )
   console.log(trialApk)
-  process.exit(0)
+} else {
+  console.log(apk)
 }
-
-console.log(apk)

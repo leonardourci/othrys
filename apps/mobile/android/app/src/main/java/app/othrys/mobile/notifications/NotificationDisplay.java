@@ -20,6 +20,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.time.format.FormatStyle;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.Scanner;
@@ -58,7 +59,7 @@ public final class NotificationDisplay {
         String time = DateTimeFormatter.ofPattern("HH:mm", locale).withZone(zone).format(due);
         String prefix = rule.optString("latePrefix");
         if (due.atZone(zone).toLocalDate().equals(now.atZone(zone).toLocalDate())) return prefix + time;
-        String date = DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM).withLocale(locale).withZone(zone).format(due);
+        String date = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).withZone(zone).format(due);
         return prefix + date + " " + time;
     }
 
@@ -106,26 +107,30 @@ public final class NotificationDisplay {
     }
 
     public static Content content(Context context, String origin, byte[] bytes, boolean decrypted, Instant now) {
-        if (decrypted && bytes.length <= MAX_PAYLOAD_BYTES) {
-            try {
-                JSONObject notice = new JSONObject(new String(bytes, StandardCharsets.UTF_8)).getJSONObject("notification");
-                JSONObject data = notice.getJSONObject("data");
-                String id = data.getString("id");
-                String url = notice.getString("navigate");
-                String title = notice.getString("title");
-                String body = notice.getString("body");
-                boolean valid = ID.matcher(id).matches() && id.equals(notice.getString("tag"))
-                        && id.equals(Uri.parse(url).getQueryParameter("notification")) && allowedUrl(origin, url)
-                        && !title.isEmpty() && title.length() <= 160 && body.length() <= 3000;
-                if (valid) {
-                    String timing = timing(context, data.optString("dueAt", null), data.optString("heldUntil", null), now, ZoneId.systemDefault(), Locale.getDefault());
-                    if (timing != null) body = timing + "\n" + body;
-                    return new Content(id, title, body, url);
-                }
-            } catch (JSONException | IllegalArgumentException invalid) { /* Unreadable pushes still have a visible fallback. */ }
-        }
+        Content readable = decrypted && bytes.length <= MAX_PAYLOAD_BYTES ? readable(context, origin, bytes, now) : null;
+        if (readable != null) return readable;
         String id = UUID.nameUUIDFromBytes(bytes).toString();
         return new Content(id, "Othrys", "Open Othrys to see your notification.", origin + "/");
+    }
+
+    private static Content readable(Context context, String origin, byte[] bytes, Instant now) {
+        try {
+            JSONObject notice = new JSONObject(new String(bytes, StandardCharsets.UTF_8)).getJSONObject("notification");
+            JSONObject data = notice.getJSONObject("data");
+            String id = data.getString("id");
+            String url = notice.getString("navigate");
+            String title = notice.getString("title");
+            String body = notice.getString("body");
+            boolean valid = ID.matcher(id).matches() && id.equals(notice.getString("tag"))
+                    && id.equals(Uri.parse(url).getQueryParameter("notification")) && allowedUrl(origin, url)
+                    && !title.isEmpty() && title.length() <= 160 && body.length() <= 3000;
+            if (!valid) return null;
+            String timing = timing(context, data.optString("dueAt", null), data.optString("heldUntil", null), now, ZoneId.systemDefault(), Locale.getDefault());
+            if (timing != null) body = timing + "\n" + body;
+            return new Content(id, title, body, url);
+        } catch (JSONException | IllegalArgumentException unreadable) {
+            return null;
+        }
     }
 
     public static void show(Context context, NotificationStore.Device device, byte[] bytes, boolean decrypted, Instant now) {
