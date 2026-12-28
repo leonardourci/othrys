@@ -30,7 +30,7 @@ import { savedWorkNote } from '#projects/model.ts'
 import { currentState, neverStarted } from '#tasks/card-status.ts'
 import { waitingCardInput } from '#workers/model.ts'
 import { useCardAgent } from '#web-agents/card-agent.tsx'
-import { sendChatMessage } from '#web-chat/chat-send.ts'
+import { sendTaskStart } from '#web-chat/message-delivery.ts'
 import { Tabs, panelId, tabId } from '#web-shared/ui/tabs.tsx'
 import { phoneLayout } from '#web-shared/card-sizing.ts'
 import { useWorkspaceViewport } from '#web-app/workspace-viewport.tsx'
@@ -58,7 +58,7 @@ const STATE_SOURCE = {
   note: "Worker's status note",
 }
 
-const FLOATING_SHELL = 'h-full max-phone:rounded-none max-phone:border-0 max-phone:pt-screen-card-top max-phone:pb-screen-card-bottom'
+const FLOATING_SHELL = 'chat-layout task-chat-layout h-full max-phone:rounded-none max-phone:border-0 max-phone:pt-screen-card-top max-phone:pb-screen-card-bottom'
 const FLOATING_SOURCE = 'border-gold-line!'
 const SUMMARY_AND_CHAT_LAYOUT = '[&>.task-chat]:min-h-card-chat [&>.task-chat]:border-t [&>.task-chat]:pt-2'
 const SMALLEST_SUMMARY = 96
@@ -116,7 +116,7 @@ function StartTip({
         disabled={!card.updatedAt || starting}
         onClick={() => {
           setStarting(true)
-          sendChatMessage({
+          sendTaskStart({
             command,
             card: card.id,
             text: card.brief?.trim() || card.title,
@@ -758,7 +758,7 @@ export const TitanCard = memo(function TitanCard({
       <CardContent className={floating ? '-mx-2.25 px-2.25' : ''}>
         <header
           data-card-header
-          className={floating ? 'flex shrink-0 flex-col gap-1.5' : 'contents'}
+          className={floating ? 'mx-(--chat-inset) flex shrink-0 flex-col gap-1.5' : 'contents'}
         >
           {!floating && closedSummary}
           {!floating && savedForStart && card.brief?.trim() && <p className="line-clamp-3 text-meta whitespace-pre-line text-muted">{card.brief}</p>}
@@ -850,7 +850,7 @@ export const TitanCard = memo(function TitanCard({
           <div className={`card-open-content flex min-h-0 flex-1 flex-col pt-1.5 ${openLayout}`}>
             <div
               hidden={chatOnly}
-              className={`card-details relative -mx-2.25 flex min-w-0 flex-col px-2.25 [&[hidden]]:hidden ${chatBelow ? 'mb-2 basis-1/2' : 'min-h-0 flex-1'}`}
+              className={`card-details relative mx-(--chat-inset) flex min-w-0 flex-col [&[hidden]]:hidden ${chatBelow ? 'mb-2 basis-1/2' : 'min-h-0 flex-1'}`}
               style={runtimeStyle(chatBelow ? {
                 flexBasis: draggedHeight ?? savedHeight,
                 minHeight: SMALLEST_SUMMARY,

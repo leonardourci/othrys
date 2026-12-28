@@ -610,7 +610,7 @@ kbd {
 @utility animation-delay-step-2 { animation-delay: calc(2 * var(--transition-duration-fast)); }
 @utility transition-comment-card { transition: var(--transition-comment-card); }
 
-.chat-frame {
+.chat-layout, .chat-frame {
   --chat-max: var(--spacing-chat-max);
   --chat-ground: var(--color-surface);
   --chat-pad: max(0px, calc(var(--spacing-chat-pad) - var(--chat-host-inset, 0px)));
@@ -623,7 +623,7 @@ kbd {
   --chat-ground: var(--color-background);
   @variant max-phone { --chat-ground: var(--color-surface); }
 }
-.task-chat {
+.task-chat-layout {
   --chat-host-inset: --spacing(2.75);
   --chat-host-bottom: --spacing(2.5);
 }

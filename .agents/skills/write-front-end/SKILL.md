@@ -27,7 +27,7 @@ paths:
 
 ## Conversations
 
-Render Titan and task conversations through `ChatConversation` in `apps/web/src/chat/conversation-view.tsx`. It owns the message list, its contexts and the empty-state presentation. Pass the recipient's entries, status and feature-specific content; do not rebuild that assembly in a screen. ESLint permits the raw `Chat` and `Messages` imports only in that shared file.
+Render Titan and task conversations through `ChatConversation` in `apps/web/src/chat/conversation-view.tsx`. It owns the message list, its contexts and the empty-state presentation. Pass the recipient's entries, status and feature-specific content; do not rebuild that assembly in a screen. ESLint keeps raw `Chat` and `Messages` imports out of conversation screens. Send through `useMessageDelivery` in `apps/web/src/chat/message-delivery.ts`; it owns pending messages, reconciliation, uncertainty, retry and recovery for both recipients. Screens hand in their recorded entries, queue and route. ESLint keeps raw `sendChatMessage` imports out of screens. Compact card typography excludes everything inside a chat frame.
 
 ## Written text
 
