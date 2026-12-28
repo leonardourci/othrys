@@ -140,6 +140,8 @@ othrys setup skills --remove
 pnpm remove -g othrys
 ```
 
+Schedules live in `schedules/<YYYY-MM-DD>-<HHMM>--<uuid>/`: `schedule.log` contains native definition, deletion and run facts; `schedule.json` is its disposable cursor cache with the latest 50 runs and the preceding worker run. Schedule and run IDs are persisted before notification or task dispatch. Pending runs keep their original request and task ID across recovery. Definitions save activeFrom at creation, a changed when and off-to-on, so catch-up excludes occurrences from before activation. Unreadable folders are isolated and never rewritten; deleting one archives its folder. Ordinary reads consume only the journal tail after the cache, while older run pages scan history on demand.
+
 ## Hypnos nights
 
 [Hypnos](hypnos.md) keeps authoritative night journals under the home’s flat `hypnos/<YYYY-MM-DD>-<HHMM>--<uuid>/` folders and rebuilds `night.json` from each log. The rules and stable workspace identity are sibling Markdown files at `memory/poleis/<workspace>.hypnos.md` and `<workspace>.hypnos-id.md`, excluded from ordinary memory and moved together on a workspace rename. The recorded workspace UUID keeps old nights attached without moving their folders. Older servers ignore these files; returning to the feature version ends overdue nights from the journal. Titan notices enter the existing durable wake queue, with a journal receipt after that queue write.

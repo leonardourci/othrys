@@ -1,40 +1,169 @@
-import { defineCommand } from '#cli/define-command.ts'
+import { defineCommand, UsageError } from '#cli/define-command.ts'
+import { requestEnv } from '#cli/request-context.ts'
 import { TitanError } from '#store/errors.ts'
-import { readSchedules } from '#schedules/read.ts'
+import { deleteSchedule, saveSchedule, scheduleById } from '#schedules/files.ts'
+import { scheduleList, scheduleView, scheduleVisible } from '#schedules/schedules.service.ts'
+import { readSchedules, scheduleRunPage } from '#schedules/read.ts'
 import { SCHEDULE_NAME } from '#schedules/names.ts'
 
 export const scheduleCommand = defineCommand({
   name: SCHEDULE_NAME,
-  summary: 'Reads saved schedules and their runs for this Titan.',
-  example: 'othrys schedule',
+  summary: 'Lists schedules, saves their full definition, switches them on or off, deletes them and pages through run history. Intervals use whole hours from 1.',
+  example: 'othrys schedule --id <uuid> --enabled off',
   flags: {
     id: {
       type: 'string',
-      description: 'Read one schedule and its run records.',
+      description: 'The stable schedule UUID; reuse it when retrying a save.',
     },
+    save: {
+      type: 'string',
+      description: 'A JSON definition with title, enabled, when and action. Supply --id. A full save of a one-time entry needs a future moment; creation, retiming and switching on exclude earlier occurrences.',
+    },
+    enabled: {
+      type: 'choice',
+      values: [
+        'on',
+        'off',
+      ],
+      description: 'Switch this schedule on or off.',
+    },
+    delete: {
+      type: 'boolean',
+      description: 'Delete this schedule, preserving its journal.',
+    },
+    'move-to': {
+      type: 'string',
+      description: 'Move this schedule to another Titan without moving its files.',
+    },
+    before: {
+      type: 'string',
+      description: 'An older run page, before this run UUID.',
+    },
+    actor: {
+      type: 'string',
+      description: 'The identity of the caller.',
+    },
+  },
+  check: ({ input }) => {
+    const actions = [
+      input.save !== undefined,
+      input.enabled !== undefined,
+      input.delete === true,
+      input['move-to'] !== undefined,
+      input.before !== undefined,
+    ].filter(Boolean)
+
+    if (actions.length > 1 || actions.length && !input.id) {
+      throw new UsageError({
+        message: 'choose one schedule action and its ID',
+        fix: 'use --id <uuid> with one of --save, --enabled, --delete, --move-to or --before',
+      })
+    }
   },
   run: ({
     input,
     titanId,
   }) => {
-    const schedules = readSchedules().filter(item => item.schedule.titanId === titanId)
+    const now = Date.now()
+    const actor = input.actor ?? requestEnv().OTHRYS_ACTOR ?? 'cli'
 
     if (input.id === undefined) {
-      return { schedules }
+      return {
+        schedules: scheduleList({
+          titanId,
+          now,
+        }),
+      }
     }
 
-    const found = schedules.find(item => item.schedule.id === input.id)
+    const prior = readSchedules({ deleted: true }).find(saved => saved.id === input.id)
 
-    if (!found) {
+    if (prior && !scheduleVisible({
+      saved: prior,
+      titanId,
+    })) {
       throw new TitanError({
         code: 'NOT_FOUND',
-        message: `Schedule ${input.id} was not found in this Titan`,
+        message: 'Schedule was not found in this Titan',
       })
     }
 
-    return {
-      schedule: found.schedule,
-      runs: found.runs,
+    if (input.delete) {
+      deleteSchedule({
+        id: input.id,
+        actor,
+        now,
+      })
+
+      return {
+        id: input.id,
+        deleted: true,
+      }
     }
+
+    if (input.save !== undefined) {
+      let definition: unknown
+
+      try {
+        definition = JSON.parse(input.save)
+      } catch {
+        throw new UsageError({
+          message: 'invalid schedule JSON',
+          fix: 'supply a JSON object to --save',
+        })
+      }
+
+      if (!definition || typeof definition !== 'object' || Array.isArray(definition)) {
+        throw new TitanError({
+          code: 'VALIDATION_ERROR',
+          message: 'The schedule must be a JSON object',
+        })
+      }
+
+      saveSchedule({
+        input: {
+          ...definition,
+          id: input.id,
+          titanId: prior?.schedule?.titanId ?? titanId,
+        },
+        actor,
+        now,
+      })
+    }
+
+    let saved = scheduleById({ id: input.id })
+
+    if (input.enabled !== undefined || input['move-to'] !== undefined) {
+      saveSchedule({
+        input: {
+          ...saved.schedule,
+          enabled: input.enabled === undefined ? saved.schedule?.enabled : input.enabled === 'on',
+          titanId: input['move-to'] ?? saved.schedule?.titanId,
+        },
+        actor,
+        now,
+        preserveTime: true,
+      })
+      saved = scheduleById({ id: input.id })
+    }
+
+    if (input.before) {
+      if (saved.issue) {
+        throw new TitanError({
+          code: 'SCHEDULE_LOG',
+          message: saved.issue,
+        })
+      }
+
+      return scheduleRunPage({
+        saved,
+        before: input.before,
+      })
+    }
+
+    return scheduleView({
+      saved,
+      now,
+    })
   },
 })

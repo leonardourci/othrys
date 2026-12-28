@@ -28,7 +28,13 @@ const handlerOf = ({ name }: { name: string }) => {
     return name === 'agent' ? agent : reply
   }
 
-  if (!(CLI_COMMANDS as readonly string[]).includes(name)) {
+  const allowed = (CLI_COMMANDS as readonly string[]).includes(name)
+  const legacy = name === 'integrations' || Object.hasOwn(
+    commands,
+    name,
+  )
+
+  if (!allowed || !legacy) {
     throw new TitanError({
       code: 'NOT_FOUND',
       message: 'Unknown browser command',
@@ -37,7 +43,7 @@ const handlerOf = ({ name }: { name: string }) => {
 
   return name === 'integrations'
     ? integrationsCommand
-    : commands[name as Exclude<(typeof CLI_COMMANDS)[number], 'agents' | 'integrations' | 'pause' | 'resume' | 'usage' | 'check-upgrade' | 'polis' | 'deslop' | 'machines' | 'machine'>]
+    : commands[name as keyof typeof commands]
 }
 
 export async function runPageCommand({ argv }: { argv: string[] }): Promise<PageAnswer> {
