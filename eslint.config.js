@@ -65,6 +65,11 @@ const RAW_GH_RESTRICTIONS = [
 ]
 
 const FLUSH = 'apps/server/store/flush.ts'
+const LOCAL_REQUEST = 'apps/server/connection/local-request.ts'
+const RAW_HTTP_RESTRICTION = {
+  selector: 'ImportDeclaration[source.value="node:http"] > ImportSpecifier[imported.name=/^(?:get|request)$/]',
+  message: `Send local HTTP through localRequest in ${LOCAL_REQUEST}, which supports the recorded Unix socket and loopback TCP.`,
+}
 const RAW_FLUSH_RESTRICTION = {
   selector: 'ImportSpecifier[imported.name=/^(?:fsyncSync|fdatasyncSync)$/]',
   message: `Confirm a write through flushFile in ${FLUSH}, so a stop can say how long it waited for the disk.`,
@@ -583,13 +588,17 @@ export default tseslint.config(
   },
   {
     files: ['apps/server/**'],
-    ignores: [GITHUB_API],
+    ignores: [
+      GITHUB_API,
+      LOCAL_REQUEST,
+    ],
     rules: {
       'no-restricted-syntax': [
         'error',
         ...IMPORT_RESTRICTIONS,
         ...RAW_GH_RESTRICTIONS,
         RAW_FLUSH_RESTRICTION,
+        RAW_HTTP_RESTRICTION,
       ],
     },
   },
@@ -600,6 +609,7 @@ export default tseslint.config(
         'error',
         ...IMPORT_RESTRICTIONS,
         ...RAW_GH_RESTRICTIONS,
+        RAW_HTTP_RESTRICTION,
       ],
     },
   },
@@ -610,6 +620,29 @@ export default tseslint.config(
         'error',
         ...IMPORT_RESTRICTIONS,
         ...HOT_PATH_RESTRICTIONS,
+        ...RAW_GH_RESTRICTIONS,
+        RAW_FLUSH_RESTRICTION,
+        RAW_HTTP_RESTRICTION,
+      ],
+    },
+  },
+  {
+    files: [GITHUB_API],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...IMPORT_RESTRICTIONS,
+        RAW_HTTP_RESTRICTION,
+        RAW_FLUSH_RESTRICTION,
+      ],
+    },
+  },
+  {
+    files: [LOCAL_REQUEST],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...IMPORT_RESTRICTIONS,
         ...RAW_GH_RESTRICTIONS,
         RAW_FLUSH_RESTRICTION,
       ],
