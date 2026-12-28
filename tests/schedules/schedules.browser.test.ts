@@ -743,13 +743,12 @@ test(
       check: async () => await detail.locator('[data-run-id]').count() === 56,
     })
     expect(await firstRun!.evaluate(node => node.isConnected)).toBe(true)
-    await detail.getByRole(
+    const runTask = detail.getByRole(
       'button',
-      {
-        name: 'Open task',
-        exact: true,
-      },
-    ).click()
+      { name: /Open task/ },
+    )
+    expect(await runTask.getAttribute('data-task-ref')).toBe(madeTask.id)
+    await runTask.click()
     await until({
       what: 'the recorded task opens from its run',
       check: async () => await page.locator(`[data-task="${madeTask.id}"][data-tab]`).count() > 0,
