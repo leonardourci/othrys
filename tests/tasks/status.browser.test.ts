@@ -1,4 +1,4 @@
-// Runs for: apps/server/accounts, apps/server/agents, apps/server/messages, apps/server/tasks, apps/server/workers, apps/web/src/accounts, apps/web/src/agents, apps/web/src/oracle, apps/web/src/tasks
+// Runs for: apps/server/accounts, apps/server/agents, apps/server/messages, apps/server/tasks, apps/server/workers, apps/web/src/accounts, apps/web/src/agents, apps/web/src/chat, apps/web/src/oracle, apps/web/src/tasks
 // Holds: Independent first-send flows for Titan and a task without an attached worker show Starting… on the first animation frame after Send, Thinking at turn start, Working through tools, and no chat status once the turn ends while the pill says Idle. The worker pill and chat agree on each sampled frame. A refused first start shows its server error; later in-place turns follow live lifecycle facts. Refused turns show their error, later turns clear stale failures, outside delivery errors replace pending badges, and Oracle preserves status on tasks with a retention deadline.
 import { observedStatus } from '#web-tasks/observed-status.ts'
 import { readEvents } from '#store/event-log.ts'
@@ -112,6 +112,28 @@ async function showsStatus({
     await workerStatus({ card }).waitFor({ state: 'detached' })
   } else {
     await expect.poll(() => workerStatus({ card }).textContent()).toBe(label)
+    const pill = card.locator('.agent-activity')
+    const tone = label === 'Thinking' || label === 'Working' ? 'blue' : 'red'
+    const expectedColor = await pill.evaluate(
+      (
+        element,
+        tone,
+      ) => {
+        const probe = document.createElement('i')
+        probe.className = `text-${tone}`
+        element.append(probe)
+        const color = getComputedStyle(probe).color
+        probe.remove()
+
+        return color
+      },
+      tone,
+    )
+    expect(await pill.evaluate(element => getComputedStyle(element).color)).toBe(expectedColor)
+    const workerColor = await workerStatus({ card }).evaluate(
+      element => getComputedStyle(element).color,
+    )
+    expect(workerColor).toBe(expectedColor)
   }
 }
 
