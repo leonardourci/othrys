@@ -52,6 +52,7 @@ execFileSync(
   resolve('apps/mobile/android/gradlew'),
   [
     'assembleDebug',
+    ...(process.argv.includes('--tests') ? ['assembleDebugAndroidTest'] : []),
     `-PothrysVersionCode=${versionCode}`,
     `-PothrysVersionName=${versionName}`,
   ],
