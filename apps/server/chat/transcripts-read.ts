@@ -56,7 +56,6 @@ export interface ThreadEntry {
   session?: string
   streaming?: boolean
   receipt?: ReplyState
-  // A stable receipt identity keeps an older failure from rejecting a retry.
   receiptRevision?: string
   // When the owner sent it; the transcript's at is when the agent read it.
   sent?: string
@@ -1539,6 +1538,7 @@ function readThreadPage(
     Infinity,
   ]
   const seenReplies = new Set<string>()
+  const positions = nativeHome().references({ titan: titanId })
   const replyBoundary = logged.findIndex(event => event.seq === replySeq)
 
   const beforeReply = ({
@@ -1581,7 +1581,6 @@ function readThreadPage(
       continue
     }
 
-    const positions = nativeHome().references({ titan: titanId })
     const receiptRevision = reply?.updatedSeq === undefined ? undefined : positions.newestIdAt({
       position: reply.updatedSeq,
     })
