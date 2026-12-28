@@ -2649,7 +2649,7 @@ test.for([
     gutter: 12,
   },
 ])(
-  '$device: an empty task chat explains its first send and becomes the worker conversation',
+  '$device: an empty task keeps its prompt in the composer and becomes the worker conversation',
   async ({
     viewport,
     touch,
@@ -2705,7 +2705,19 @@ test.for([
       'What should the agent do first?',
       { exact: true },
     )
-    await prompt.waitFor()
+    expect(await prompt.count()).toBe(0)
+    expect(await workerChat.getByText(
+      'Messages with your worker appear here.',
+      { exact: true },
+    ).count()).toBe(0)
+    const firstField = workerChat.getByRole(
+      'textbox',
+      {
+        name: 'Message worker',
+        exact: true,
+      },
+    )
+    expect(await firstField.getAttribute('data-placeholder')).toBe('What should the agent do first?')
     const instructions = 'Keep the monthly price beside the plan name.'
     const reply = 'I will keep the monthly price beside the plan name.'
     othrys.claude.plan({
@@ -2765,5 +2777,279 @@ test.for([
       instructions,
       { exact: true },
     ).count()).toBe(1)
+  },
+)
+
+test.each([
+  {
+    viewport: {
+      width: 1440,
+      height: 900,
+    },
+    touch: false,
+  },
+  {
+    viewport: PHONE,
+    touch: true,
+  },
+])(
+  'both chats render a whole answer with the same typography at $viewport.width pixels',
+  async ({
+    viewport,
+    touch,
+  }) => {
+    const titan = await othrys.titan()
+    await setFocusMode({
+      titan,
+      on: false,
+    })
+    onTestFinished(() => setFocusMode({
+      titan,
+      on: true,
+    }))
+    const { worker } = await titan.startTask({ key: 'same-answer' })
+    const main = await titan.chat({ text: 'Compare the two answers' })
+    await until({
+      what: 'both initial turns to finish',
+      check: () => worker.answered === worker.received.length
+        && main.answered === main.received.length,
+    })
+    const answer = [
+      'First paragraph of the same answer.',
+      'Second paragraph with `inline code`.',
+      '## A heading',
+      '- First item\n- Second item',
+      '1. One\n2. Two',
+      '> A quoted line',
+      '```ts\nconst price = 12\n```',
+      '| Plan | Price |\n| --- | --- |\n| Monthly | 12 |',
+    ].join('\n\n')
+
+    for (const session of [
+      main,
+      worker,
+    ]) {
+      await appendRecords({
+        session,
+        records: [
+          {
+            type: 'assistant',
+            content: answer,
+          },
+        ],
+      })
+      await appendToolCalls({
+        session,
+        tools: 1,
+      })
+    }
+
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport,
+      touch,
+      reducedMotion: true,
+    })
+    await page.locator('[data-titan-workspace][data-active=true] [data-task]').getByText(
+      'Task same-answer',
+      { exact: true },
+    )
+      .click()
+    const card = page.locator('[data-floating-card]')
+
+    if (touch) {
+      await card.getByRole(
+        'tab',
+        {
+          name: 'Chat',
+          exact: true,
+        },
+      ).click()
+    }
+
+    const chats = [
+      page.locator('.titan-chat'),
+      card.locator('.task-chat'),
+    ]
+
+    for (const chat of chats) {
+      await chat.getByText(
+        'First paragraph of the same answer.',
+        { exact: true },
+      ).waitFor({ state: 'attached' })
+      const fold = chat.locator('.turn-actions > .disclosure > summary').last()
+      await fold.evaluate(element => {
+        (element.parentElement as HTMLDetailsElement).open = true
+      })
+      await chat.locator('details[data-progress-kind=tool] > summary').first()
+        .waitFor({ state: 'attached' })
+    }
+
+    const styles = await page.evaluate(() => {
+      const measure = ({ selector }: { selector: string }) => {
+        const chat = document.querySelector<HTMLElement>(selector)!
+        const answer = [...chat.querySelectorAll<HTMLElement>('.message .markdown')].find(element => element.textContent?.startsWith('First paragraph of the same answer.'))!
+        answer.style.width = '260px'
+        const selectors = [
+          'p',
+          'h2',
+          'ul',
+          'ol',
+          'li',
+          'blockquote',
+          'code',
+          'pre',
+          '.code-block',
+          '.markdown-table',
+          'table',
+          'th',
+          'td',
+        ]
+        const properties = [
+          'fontFamily',
+          'fontSize',
+          'fontWeight',
+          'lineHeight',
+          'marginTop',
+          'marginBottom',
+          'paddingTop',
+          'paddingBottom',
+          'paddingLeft',
+          'paddingRight',
+          'borderSpacing',
+        ] as const
+        const elements = selectors.map(selector => {
+          const matches = [...answer.querySelectorAll<HTMLElement>(selector)]
+
+          return {
+            selector,
+            styles: matches.map(element => {
+              const style = getComputedStyle(element)
+
+              return Object.fromEntries(properties.map(property => [
+                property,
+                style[property],
+              ]))
+            }),
+          }
+        })
+        const tool = chat.querySelector<HTMLElement>('details[data-progress-kind=tool] > summary')!
+        const style = getComputedStyle(tool)
+
+        return {
+          elements,
+          tool: Object.fromEntries(properties.map(property => [
+            property,
+            style[property],
+          ])),
+        }
+      }
+
+      return {
+        titan: measure({ selector: '.titan-chat' }),
+        task: measure({ selector: '.task-chat' }),
+      }
+    })
+    expect(styles.task).toEqual(styles.titan)
+    expect(styles.titan.elements.every(element => element.styles.length > 0)).toBe(true)
+  },
+)
+
+test.each([
+  { target: 'Titan' },
+  { target: 'worker' },
+])(
+  '$target shows Checking for uncertain delivery, then keeps one mounted bubble when its receipt arrives',
+  async ({ target }) => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'checking-input' })
+    const text = `Uncertain delivery to ${target}`
+    let release: (() => void) | undefined
+    let eventId: string | undefined
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+      beforeLoad: async ({ page }) => {
+        await page.routeWebSocket(
+          /\/ws(\?|$)/,
+          socket => {
+            const server = socket.connectToServer()
+            socket.onMessage(message => {
+              const {
+                id,
+                scope,
+                name,
+                args,
+              } = JSON.parse(String(message)) as {
+                id?: string
+                scope?: string
+                name?: string
+                args?: string[]
+              }
+
+              if (!release && name !== 'draft' && args?.some(arg => arg.includes(text))) {
+                eventId = args[args.indexOf('--event-id') + 1]
+                release = () => server.send(message)
+                socket.send(JSON.stringify({
+                  type: 'error',
+                  scope,
+                  id,
+                  code: 'CHECKING',
+                  error: 'Checking delivery',
+                  saved: true,
+                }))
+
+                return
+              }
+
+              server.send(message)
+            })
+          },
+        )
+      },
+    })
+    const workspace = page.locator('[data-titan-workspace][data-active=true]')
+
+    if (target === 'worker') {
+      await workspace.locator('[data-task]').getByText(
+        'Task checking-input',
+        { exact: true },
+      )
+        .click()
+    }
+
+    const chat = target === 'Titan' ? workspace.locator('.titan-chat') : workspace.locator('.task-chat')
+    await chat.getByRole(
+      'textbox',
+      {
+        name: target === 'Titan' ? 'Reply to Titan' : 'Message worker',
+        exact: true,
+      },
+    ).fill(text)
+    await page.keyboard.press('Enter')
+    const row = chat.locator('.message-row').filter({ hasText: text })
+    await row.getByRole('status').filter({ hasText: 'Checking…' })
+      .waitFor()
+    expect(await row.getByRole('alert').count()).toBe(0)
+    const bubble = await row.locator('[data-entry-id]').elementHandle()
+    expect.assert(bubble)
+    expect.assert(release)
+    release()
+    const received = () => othrys.claude.sessions.filter(session =>
+      session.env.OTHRYS_TITAN === titan.id
+      && (target === 'Titan' ? session.env.OTHRYS_ACTOR === 'titan' : session.id === worker.id))
+      .flatMap(session => session.received)
+      .filter(input => input.includes(text)).length
+    await until({
+      what: 'the checked message to arrive',
+      check: () => received() === 1,
+    })
+    await row.getByRole('status').filter({ hasText: 'Checking…' })
+      .waitFor({ state: 'detached' })
+    expect(await bubble.evaluate(element => element.isConnected)).toBe(true)
+    expect(await row.count()).toBe(1)
+    expect(await row.locator('[data-entry-id]').getAttribute('data-entry-id')).toBe(eventId)
   },
 )
