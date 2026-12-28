@@ -20,4 +20,4 @@ Nothing.
 
 ## Internal
 
-- **Shared note references.** Task and Titan conversations resolve saved notes through one renderer.
+- **Shared note references.** Task and Titan conversations share note rendering, and saved-note lookup reads only new events across chat refreshes.
