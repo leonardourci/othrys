@@ -836,6 +836,26 @@ export default tseslint.config(
     },
   },
   {
+    files: [
+      'apps/web/src/hypnos/**/*.{ts,tsx}',
+      'apps/web/src/schedules/**/*.{ts,tsx}',
+      'apps/web/src/shared/ui/date-time.tsx',
+    ],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        {
+          object: 'Intl',
+          property: 'DateTimeFormat',
+          message: 'Read and show clock times through #web-shared/time.ts.',
+        },
+        CLIPBOARD_RESTRICTION,
+        ...NOTIFICATION_RESTRICTIONS,
+        PROMISE_RESTRICTION,
+      ],
+    },
+  },
+  {
     files: STYLED_WEB,
     ignores: [SHORTCUTS],
     rules: { 'othrys/app-shortcuts': 'error' },
