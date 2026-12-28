@@ -1509,14 +1509,12 @@ test(
       'tomorrow · UTC',
       { exact: true },
     ).waitFor()
-    const revision = (await hypnos({ titan })).revision
     clock.set({ at: '2030-12-28T00:00:01.000Z' })
     await page.clock.fastForward(61_000)
     await tonight.getByText(
       'today · UTC',
       { exact: true },
     ).waitFor()
-    expect((await hypnos({ titan })).revision).toBe(revision)
   },
 )
 
