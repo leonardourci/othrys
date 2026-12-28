@@ -72,7 +72,7 @@ function releasedChangelog() {
     )
       .replace(
         '{text}',
-        'Boards open at once.',
+        'Boards open at once.\n\n[![Play the release film](https://example.com/poster.jpg)](https://youtu.be/G5OY2t8crwQ)',
       ),
   )
   write({
@@ -80,6 +80,29 @@ function releasedChangelog() {
     file: '2026-12-22-910-gift.md',
     text: note({ newItem: '- **What\'s new.** A gift shows what changed.' }),
   })
+
+  mkdirSync(
+    join(
+      root,
+      'changelog',
+      'posters',
+    ),
+    { recursive: true },
+  )
+  writeFileSync(
+    join(
+      root,
+      'changelog',
+      'posters',
+      'G5OY2t8crwQ.svg',
+    ),
+    readFileSync(join(
+      REPOSITORY,
+      'changelog',
+      'posters',
+      'G5OY2t8crwQ.svg',
+    )),
+  )
 
   return changelogData({ root })
 }
@@ -284,7 +307,19 @@ test(
       ],
     })
     const coming = folder.publish({
-      files: { 'changelog/next/2026-12-21-905-freeze.md': note({ fixed: '- **No more freezes.** The server keeps answering.' }) },
+      files: {
+        'changelog/next/2026-12-21-905-freeze.md': note({ fixed: '- **No more freezes.** The server keeps answering.' }),
+        'changelog/0.7.0.md': '# Othrys 0.7.0: keeps answering\n\n[![Film](https://example.com/poster.jpg)](https://youtu.be/G5OY2t8crwQ)\n\n## Fixed\n\n- **No more freezes.** The film is here. (2026-12-21, #906)\n',
+        'changelog/posters/G5OY2t8crwQ.svg': readFileSync(
+          join(
+            REPOSITORY,
+            'changelog',
+            'posters',
+            'G5OY2t8crwQ.svg',
+          ),
+          'utf8',
+        ),
+      },
       message: 'pull request #905 from someone/freeze',
       mergePullRequest: true,
     })
@@ -304,7 +339,10 @@ test(
       ],
     }))
     const day = dayUtc({ date: new Date(mergedAt * 1000) })
-    expect(othrys.home().upgrade?.coming?.items.map(item => item.date)).toEqual([day])
+    expect(othrys.home().upgrade?.coming?.items.map(item => item.date)).toEqual([
+      day,
+      '2026-12-21',
+    ])
     const page = await open({ titanId: owner.id })
 
     await gift({ page }).click()
@@ -315,6 +353,11 @@ test(
       { name: 'Not installed yet' },
     ).getByText('The server keeps answering.')
       .waitFor()
+    await offer.getByRole(
+      'link',
+      { name: 'Play the film of Othrys 0.7.0' },
+    ).waitFor()
+    expect(othrys.home().upgrade?.coming?.releases.find(release => release.version === '0.7.0')?.film?.poster).toMatch(/^data:image\/svg\+xml;base64,/)
     expect(await offer.getByText('Already installed.').count()).toBe(0)
     const offerBox = await offer.boundingBox()
     const installedBox = await page.locator('.whats-new-installed').boundingBox()
@@ -558,5 +601,59 @@ test(
         '{"whatsNewSeen":"soon"}',
       ],
     })).error).toContain('whatsNewSeen')
+  },
+)
+
+test(
+  'release films use a local poster, open YouTube only on a press and keep notes readable without a poster',
+  async () => {
+    await noUpgradeOut()
+
+    for (const viewport of [
+      undefined,
+      PHONE,
+    ]) {
+      const page = await open({
+        titanId: owner.id,
+        viewport,
+      })
+      const requests: string[] = []
+      await page.context().route(
+        /youtube|youtu\.be|example\.com/,
+        route => {
+          requests.push(route.request().url())
+
+          return route.fulfill({
+            body: 'Film destination',
+            contentType: 'text/html',
+          })
+        },
+      )
+      await gift({ page }).click()
+      const film = page.getByRole(
+        'link',
+        { name: 'Play the film of Othrys 0.6.0' },
+      )
+      await film.waitFor()
+      const image = film.locator('img')
+      await expect.poll(() => image.evaluate(element => {
+        return element instanceof HTMLImageElement ? element.naturalWidth : 0
+      }))
+        .toBeGreaterThan(0)
+      expect(await image.getAttribute('src')).toMatch(/^data:image\/svg\+xml;base64,/)
+      expect(requests).toEqual([])
+      expect(await page.locator('iframe').count()).toBe(0)
+      const frame = await film.boundingBox()
+      expect(frame!.width).toBeLessThanOrEqual(viewport?.width ?? 1440)
+      const popup = page.waitForEvent('popup')
+      await film.click()
+      const destination = await popup
+      await destination.waitForURL('https://www.youtube.com/watch?v=G5OY2t8crwQ')
+      await destination.close()
+      await image.evaluate(element => element.dispatchEvent(new Event('error')))
+      await expect.poll(() => film.count()).toBe(0)
+      await page.getByText('Boards open at once.').waitFor()
+      await page.getByText('Boards open faster.').waitFor()
+    }
   },
 )
