@@ -613,7 +613,12 @@ test(
     )
       .waitFor()
     await expect.poll(() => inside.getByAltText('Responsive only').evaluate(image => (image as HTMLImageElement).naturalWidth)).toBe(1)
-    await expect.poll(() => inside.getByAltText('Identical candidates').evaluate(image => (image as HTMLImageElement).naturalWidth)).toBe(1)
+    expect(await inside.getByAltText('Identical candidates').evaluate(async element => {
+      const image = element as HTMLImageElement
+      await image.decode()
+
+      return image.currentSrc
+    })).toMatch(/^data:image\/png;/)
     expect(await inside.getByText(
       'Origin',
       { exact: true },
