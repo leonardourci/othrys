@@ -1627,7 +1627,9 @@ test(
           changed: () => {},
           closed: () => false,
           startWorker: async () => {
-            attempts++; throw new TitanError({
+            attempts++
+
+            throw new TitanError({
               code: 'PAUSED',
               message: 'A pause changed during start',
             })
