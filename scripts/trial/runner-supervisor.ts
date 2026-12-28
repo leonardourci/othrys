@@ -414,10 +414,7 @@ async function run(): Promise<void> {
     { recursive: true },
   )
   const cli = await compatible({ build: state.build })
-  const {
-    titan,
-    polis,
-  } = prepareStandIns({ copy })
+  const { titan } = prepareStandIns({ copy })
   await startApp({
     build: state.build,
     cli,
@@ -426,7 +423,6 @@ async function run(): Promise<void> {
   await chooseStandIn({
     copy,
     titan,
-    polis,
     port: state.port,
     socket: httpSocket,
   })
@@ -510,7 +506,6 @@ async function run(): Promise<void> {
   console.log(`trial: ${JSON.stringify({
     url: `http://127.0.0.1:${state.port}`,
     titan,
-    polis,
     proof: proofPath,
   })}`)
 }
