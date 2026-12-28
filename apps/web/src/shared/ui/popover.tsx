@@ -126,6 +126,7 @@ export function Popover({
           setOpen(false)
         }
       }}
+      // eslint-disable-next-line othrys/object-params -- React owns this keyboard-event signature.
       onKeyDown={event => {
         if (event.key === 'Escape' && open) {
           event.preventDefault(); event.stopPropagation(); close()
