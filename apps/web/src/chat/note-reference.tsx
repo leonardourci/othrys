@@ -32,7 +32,7 @@ export function NoteReference({
   standalone = false,
 }: {
   id?: string
-  fallback: ReactNode
+  fallback: string
   standalone?: boolean
 }) {
   const context = useContext(NoteReferencesContext)

@@ -2,6 +2,7 @@ import type { TitanState } from '#store/model.ts'
 import { readEvents } from '#store/event-log.ts'
 import { localAgentName, ownerActor } from '#titan/actors.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
+import { removedFromQueue } from '#messages/queue/order.ts'
 import { sentComments, type SentComment } from './comment-message.ts'
 import type { SavedNote } from './note-reference.ts'
 
@@ -52,6 +53,14 @@ export function savedNotes({
 
   if (!notes) {
     notes = new Map()
+    const messages = new Map((state.titanMessages ?? []).map(message => [
+      message.id,
+      message,
+    ]))
+    const replies = new Map((state.cards[card]?.replies ?? []).map(reply => [
+      reply.id,
+      reply,
+    ]))
 
     for (const event of readEvents({
       titanId,
@@ -70,9 +79,33 @@ export function savedNotes({
       }
 
       const chat = event.type === 'titan.message' ? event.data.task ?? TITAN_CARD : event.cardId
-      const text = event.data.text
 
-      if (chat !== card || !text || event.type === 'titan.message' && event.data.toOwner) {
+      if (chat !== card || event.type === 'titan.message' && event.data.toOwner) {
+        continue
+      }
+
+      let text = event.data.text
+
+      if (event.type === 'titan.message') {
+        const message = messages.get(event.id)
+
+        if (message?.removed) {
+          continue
+        }
+
+        const current = message ?? event.data
+        text = current.enteredText ?? current.text
+      } else {
+        const reply = replies.get(event.data.reply)
+
+        if (removedFromQueue({ reply })) {
+          continue
+        }
+
+        text = reply?.text ?? text
+      }
+
+      if (!text) {
         continue
       }
 

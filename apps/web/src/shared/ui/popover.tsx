@@ -72,6 +72,10 @@ export function Popover({
         }
       }
 
+      if (!element.contains(document.activeElement)) {
+        element.focus()
+      }
+
       const outside = (event: PointerEvent) => {
         const target = event.target as Node
 
@@ -106,6 +110,7 @@ export function Popover({
       className="popover-panel max-h-popover-height w-floating-panel rounded-card p-3.5"
       popover="manual"
       role="dialog"
+      tabIndex={-1}
       aria-label={label}
     >{children({ close })}
     </FloatingPanel>

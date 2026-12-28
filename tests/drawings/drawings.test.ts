@@ -3,10 +3,16 @@
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { beforeAll, expect, onTestFinished, test } from 'vitest'
+import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { drawingPageFiles } from '../setup/drawing-page.ts'
 import { localToken } from '#app/server-state.ts'
 import { loadTitan } from '#store/store.ts'
+import { nativeHome } from '#store/native-home.ts'
+import type { NativeFact } from '#store/native-state.ts'
+import { EventIndex } from '#store/event-index.ts'
+import type { TitanState } from '#store/model.ts'
+import { savedNotes } from '#chat/saved-notes.ts'
+import { TITAN_CARD } from '#titan/identity.ts'
 import { taskFiles } from '#store/file-home.ts'
 import { othrysHome } from '#store/storage.ts'
 import { sentComments } from '#chat/comment-message.ts'
@@ -475,6 +481,14 @@ test(
 
     for (const note of notes) {
       expect(text).toContain(`](othrys-note:${note.id})`)
+      const metadata = text.split('\n').filter(line => line.startsWith('Note reference: '))
+        .map(line => JSON.parse(line.slice('Note reference: '.length)))
+      expect(metadata).toContainEqual({
+        id: note.id,
+        ...(note.drawing ? { name: note.drawing.name } : {}),
+        block: note.block,
+        offset: note.offset,
+      })
       expect(sentComments({ text })?.comments).toContainEqual(expect.objectContaining({
         id: note.id,
         quote: note.quote,
@@ -684,8 +698,7 @@ test(
         },
       ],
     })
-    // Only the folded answer contributes a note link to this conversation page.
-    const source = envelope.replace(
+    const sourceWithoutNoteLink = envelope.replace(
       /\[[^\n]+\]\(othrys-note:[^)]*\)\n/,
       '',
     )
@@ -700,7 +713,7 @@ test(
         'send',
         '--queue',
         '--text',
-        source.replace(
+        sourceWithoutNoteLink.replace(
           'Keep these conditions visible.',
           'Superseded condition words.',
         ),
@@ -712,7 +725,7 @@ test(
         'queue',
         queued.message,
         '--text',
-        source,
+        sourceWithoutNoteLink,
       ],
     })
     busy.release()
@@ -945,4 +958,181 @@ test.for([
       words: revised,
     })
   },
+)
+
+test(
+  'a large note history reads only new events across refreshed states and resolves current source words',
+  async () => {
+    const titan = await othrys.titan()
+    const home = nativeHome()
+    const count = 12_000
+    const idAt = ({ index }: { index: number }) => `00000000-0000-4000-8000-${String(index).padStart(
+      12,
+      '0',
+    )}`
+    const facts = Array.from(
+      { length: count },
+      (
+        _,
+        index,
+      ): NativeFact => {
+        const id = `owner-note-${index}`
+        const text = commentReply({
+          draft: '',
+          comments: [
+            {
+              id: idAt({ index }),
+              messageId: `answer-${index}`,
+              block: 0,
+              offset: 0,
+              quote: `Plan ${index}`,
+              text: `Keep condition ${index} visible.`,
+            },
+          ],
+        })
+        home.position({
+          titan: titan.id,
+          scope: TITAN_CARD,
+          id,
+        })
+
+        return {
+          id,
+          at: new Date(Date.parse('2099-01-01T00:00:00Z') + index * 1000).toISOString(),
+          by: 'owner',
+          t: 'say',
+          event: {
+            v: 1,
+            titanId: titan.id,
+            actor: 'cli',
+            cardId: TITAN_CARD,
+            type: 'titan.message',
+            data: {
+              text,
+              action: 'send',
+              titan: titan.id,
+              received: '2099-01-01T00:00:00Z',
+            },
+          },
+        }
+      },
+    )
+    await home.files.changeTitan({
+      titan: titan.id,
+      decide: () => facts,
+    })
+    home.reload({ titan: titan.id })
+    const state = loadTitan({ titanId: titan.id }).state
+    const note = idAt({ index: count - 1 })
+    const read = ({
+      current = state,
+      ids = [note],
+    }: {
+      current?: TitanState
+      ids?: string[]
+    } = {}) => savedNotes({
+      titanId: titan.id,
+      card: TITAN_CARD,
+      state: current,
+      ids,
+    })
+    // eslint-disable-next-line othrys/test-determinism -- Timings are reported only; assertions count records, never elapsed time.
+    const measurementNow = () => performance.now()
+    const coldStart = measurementNow()
+    expect(read()).toHaveLength(1)
+    const coldMs = measurementNow() - coldStart
+    const selected = vi.spyOn(
+      EventIndex.prototype,
+      'select',
+    )
+    onTestFinished(() => selected.mockRestore())
+    const refreshMs: number[] = []
+
+    for (let refresh = 0; refresh < 20; refresh++) {
+      const started = measurementNow()
+      expect(read({ current: { ...state } })[0]?.words).toBe(`Keep condition ${count - 1} visible.`)
+      refreshMs.push(measurementNow() - started)
+    }
+
+    const rowsRead = () => selected.mock.results.flatMap(result => result.type === 'return' ? result.value : []).length
+    console.log(JSON.stringify({
+      measurement: 'saved-note-history',
+      messages: count,
+      coldMs,
+      refreshMedianMs: [...refreshMs].sort((
+        a,
+        b,
+      ) => a - b)[Math.floor(refreshMs.length / 2)],
+      refreshRows: rowsRead(),
+    }))
+    expect(rowsRead()).toBe(0)
+    selected.mockClear()
+    const edited = {
+      ...state,
+      titanMessages: state.titanMessages!.map(message => message.id === `owner-note-${count - 1}`
+        ? {
+          ...message,
+          text: message.text.replace(
+            `Keep condition ${count - 1} visible.`,
+            'Revised owner words.',
+          ),
+        }
+        : message),
+    }
+    expect(read({ current: edited })[0]?.words).toBe('Revised owner words.')
+    const removed = {
+      ...edited,
+      titanMessages: edited.titanMessages.map(message => message.id === `owner-note-${count - 1}`
+        ? {
+          ...message,
+          removed: true,
+        }
+        : message),
+    }
+    expect(read({ current: removed })).toEqual([])
+    expect(rowsRead()).toBe(0)
+    const next = {
+      ...facts[0]!,
+      id: 'next-owner-note',
+      at: '2099-01-02T00:00:00Z',
+      event: {
+        ...facts[0]!.event!,
+        data: {
+          text: commentReply({
+            draft: '',
+            comments: [
+              {
+                id: idAt({ index: count }),
+                messageId: 'new-answer',
+                block: 0,
+                offset: 0,
+                quote: 'New plan',
+                text: 'New owner note.',
+              },
+            ],
+          }),
+          action: 'send',
+          titan: titan.id,
+          received: '2099-01-02T00:00:00Z',
+        },
+      },
+    } as NativeFact
+    home.position({
+      titan: titan.id,
+      scope: TITAN_CARD,
+      id: next.id,
+    })
+    await home.files.changeTitan({
+      titan: titan.id,
+      decide: () => [next],
+    })
+    home.reload({ titan: titan.id })
+    selected.mockClear()
+    expect(read({
+      current: loadTitan({ titanId: titan.id }).state,
+      ids: [idAt({ index: count })],
+    })[0]?.words).toBe('New owner note.')
+    expect(rowsRead()).toBe(1)
+  },
+  120_000,
 )
