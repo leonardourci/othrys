@@ -588,9 +588,10 @@ export async function createHypnos({
         }
 
         const expired = expire()
-        const acts = start || end || applyRules || wakeAt !== undefined || note !== undefined || rules !== undefined
+        const changesNight = start || end || applyRules
+        const editsText = wakeAt !== undefined || note !== undefined || rules !== undefined
 
-        if (!acts && !expired) {
+        if (!changesNight && !editsText && !expired) {
           return service.page({ polis })
         }
 
