@@ -234,15 +234,7 @@ worker.addEventListener(
 worker.addEventListener(
   'push',
   event => {
-    let value: unknown
-
-    try {
-      value = event.data?.json()
-    } catch {
-      value = undefined
-    }
-
-    event.waitUntil(pushNotice({ value }))
+    event.waitUntil(pushNotice({ value: undefined }))
   },
 )
 worker.addEventListener(
