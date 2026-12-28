@@ -225,6 +225,13 @@ export const chatLog = async ({
   )
 }
 
+export const resetChatLog = ({ page }: { page: Page }) => page.evaluate(() => {
+  const log = (window as unknown as { chatLog: ChatLog }).chatLog
+  log.frames.length = 0
+  log.removed.length = 0
+  log.scrollWrites.length = 0
+})
+
 export const lastSampledFrame = ({ page }: { page: Page }) => page.evaluate(() => {
   const { frames } = (window as unknown as { chatLog: ChatLog }).chatLog
 
