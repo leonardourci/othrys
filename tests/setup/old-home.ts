@@ -299,7 +299,7 @@ export async function appendOldLavishSource({
   await withWriter({
     titanId,
     fn: ({ writer }) => {
-      const [registration = saved[0]!] = saved
+      const registration = saved[0]!
 
       if (unfinished && registration.type === 'task.source.registered') {
         registration.data.source.owner = steeringClaim({ card: writer.state.cards[card]! })!
