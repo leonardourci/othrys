@@ -537,6 +537,16 @@ test(
       'tomorrow · UTC',
       { exact: true },
     ).waitFor()
+    await until({
+      what: 'the saved rules to make Good night available',
+      check: async () => window.getByRole(
+        'button',
+        {
+          name: 'Good night',
+          exact: true,
+        },
+      ).isEnabled(),
+    })
     await captureTonight({
       page,
       scene: 'tonight-good-night',
