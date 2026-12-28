@@ -251,7 +251,7 @@ test.runIf(process.platform === 'darwin')(
       const logNames = existsSync(logFolder)
         ? readdirSync(logFolder).filter(name => name.endsWith('.jsonl'))
         : []
-      const logs = logNames.map((name) => {
+      const logs = logNames.map(name => {
         const lines = readFileSync(
           join(
             logFolder,
