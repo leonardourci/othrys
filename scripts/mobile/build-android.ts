@@ -6,6 +6,19 @@ import { androidVersionCode } from './android-version.ts'
 import { buildShellUi } from '#shell-scripts/build-ui.ts'
 import { publishAndroidUpdate } from './refresh-android.ts'
 import { resolve } from 'node:path'
+import { copyFileSync } from 'node:fs'
+
+const flags = process.argv.slice(2)
+const trial = flags.includes('--trial')
+
+if (flags.some(flag => ![
+  '--tests',
+  '--publish',
+  '--trial',
+].includes(flag)) || (trial && flags.includes('--publish'))) {
+  console.error('Usage: pnpm shell:android [--tests] [--trial | --publish]')
+  process.exit(2)
+}
 
 const keystore = resolve(
   process.env.OTHRYS_ANDROID_KEYSTORE || resolve(
@@ -55,6 +68,7 @@ execFileSync(
     ...(process.argv.includes('--tests') ? [':app:assembleDebugAndroidTest'] : []),
     `-PothrysVersionCode=${versionCode}`,
     `-PothrysVersionName=${versionName}`,
+    `-PothrysNotificationTrial=${trial}`,
   ],
   {
     cwd: 'apps/mobile/android',
@@ -72,6 +86,16 @@ if (process.argv.includes('--publish')) {
     versionCode,
     versionName,
   })
+}
+
+if (trial) {
+  const trialApk = 'apps/mobile/android/app/build/outputs/apk/debug/othrys-notifications-trial.apk'
+  copyFileSync(
+    apk,
+    trialApk,
+  )
+  console.log(trialApk)
+  process.exit(0)
 }
 
 console.log(apk)

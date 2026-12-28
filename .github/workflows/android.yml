@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - apps/mobile/**
+      - apps/server/notifications/display-policy.json
       - scripts/mobile/**
       - apps/web/browser-targets.json
       - apps/web/shell.html
@@ -26,7 +27,7 @@ jobs:
     name: Android app
     environment: ${{ github.event_name == 'pull_request' && 'ci' || '' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -60,5 +61,40 @@ jobs:
         with:
           name: othrys-debug-test-apk
           path: apps/mobile/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          if-no-files-found: error
+          retention-days: 5
+
+      - name: Allow the scratch emulator to use hardware acceleration
+        run: sudo chmod a+rw /dev/kvm
+
+      - name: Check native notification behavior with a scratch emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 24
+          target: default
+          arch: x86_64
+          avd-name: notifications-floor
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-snapshot -gpu swiftshader_indirect -no-boot-anim
+          script: JAVA_HOME="$JAVA_HOME_21_X64" OTHRYS_ANDROID_KEYSTORE="$RUNNER_TEMP/debug.keystore" apps/mobile/android/gradlew -p apps/mobile/android connectedDebugAndroidTest -PothrysVersionCode=1 -PothrysVersionName=notification-test -Pandroid.testInstrumentationRunnerArguments.class=app.othrys.mobile.notifications.NotificationsTest
+
+      - name: Check the real WebView notification bridge lifecycle
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          avd-name: notifications-webview
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-snapshot -gpu swiftshader_indirect -no-boot-anim
+          script: JAVA_HOME="$JAVA_HOME_21_X64" OTHRYS_ANDROID_KEYSTORE="$RUNNER_TEMP/debug.keystore" apps/mobile/android/gradlew -p apps/mobile/android connectedDebugAndroidTest -PothrysVersionCode=1 -PothrysVersionName=notification-test -Pandroid.testInstrumentationRunnerArguments.class=app.othrys.mobile.notifications.NotificationBridgeTest
+
+      - name: Build the separate notification trial app
+        run: JAVA_HOME="$JAVA_HOME_21_X64" OTHRYS_ANDROID_KEYSTORE="$RUNNER_TEMP/debug.keystore" pnpm shell:android --trial --tests
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: othrys-notifications-trial-apk
+          path: apps/mobile/android/app/build/outputs/apk/debug/othrys-notifications-trial.apk
           if-no-files-found: error
           retention-days: 5
