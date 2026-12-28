@@ -3398,11 +3398,27 @@ test(
       from: NOW,
       to: '2030-12-27T22:06:00.000Z',
     })
+    const beforeFinish = JSON.stringify(nightService().pages())
     ongoing.release()
     await until({
       what: 'the ongoing worker to finish after catch-up',
       check: () => running.worker.answered >= 2,
     })
+    await until({
+      what: 'the recorded worker lifecycle to leave working',
+      check: () => loadTitan({ titanId: titan.id }).state.cards[runningTask.id]?.sessionActivity !== 'working',
+    })
+    expect(JSON.stringify(nightService().pages())).not.toBe(beforeFinish)
+    const finished = await hypnos({
+      titan,
+      args: [
+        '--catch-up',
+        '--night',
+        started.night.id,
+      ],
+    })
+    const remaining = finished.stillRunning.map((item: { taskId: string }) => item.taskId)
+    expect(remaining).not.toContain(runningTask.id)
   },
 )
 
