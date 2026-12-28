@@ -147,6 +147,13 @@ test(
         exact: true,
       },
     ).waitFor()
+    await page.getByRole(
+      'button',
+      {
+        name: 'Hypnos',
+        exact: true,
+      },
+    ).waitFor()
     expect(await page.getByRole(
       'button',
       {
@@ -399,6 +406,13 @@ test(
         exact: true,
       },
     ).waitFor()
+    await page.getByRole(
+      'button',
+      {
+        name: 'Hypnos',
+        exact: true,
+      },
+    ).waitFor()
     expect(await page.getByRole(
       'button',
       {
@@ -479,6 +493,13 @@ test(
       'button',
       {
         name: 'Settings',
+        exact: true,
+      },
+    ).waitFor()
+    await page.getByRole(
+      'button',
+      {
+        name: 'Hypnos',
         exact: true,
       },
     ).waitFor()
@@ -635,6 +656,13 @@ test(
       'button',
       {
         name: 'Settings',
+        exact: true,
+      },
+    ).waitFor()
+    await page.getByRole(
+      'button',
+      {
+        name: 'Hypnos',
         exact: true,
       },
     ).waitFor()
