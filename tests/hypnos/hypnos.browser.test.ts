@@ -1838,7 +1838,7 @@ test(
 )
 
 test(
-  'an open Tonight advances its own clock across midnight and keeps a fresh reading through unrelated updates',
+  'an open Tonight advances across midnight and accepts a fresh clock after a backward correction',
   async () => {
     const clock = computerClock()
     const titan = await workspace({ name: 'workshop-midnight' })
@@ -1932,6 +1932,26 @@ test(
       check: async () => (await composer.innerText()).includes('A draft from another device.'),
     })
     expect(await today.count()).toBe(1)
+    clock.set({ at: '2030-12-27T23:58:00.000Z' })
+    await tonight.getByRole(
+      'button',
+      {
+        name: 'Close',
+        exact: true,
+      },
+    ).click()
+    await tonight.waitFor({ state: 'detached' })
+    await page.getByRole(
+      'button',
+      {
+        name: 'Hypnos',
+        exact: true,
+      },
+    ).click()
+    await tonight.getByText(
+      'tomorrow · UTC',
+      { exact: true },
+    ).waitFor()
   },
 )
 
