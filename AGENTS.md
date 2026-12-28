@@ -29,6 +29,7 @@ pnpm lint:fix    # ESLint --fix for spacing and line breaks; agents run it befor
 pnpm test        # builds the CLI and web Titan, then runs the Vitest suite
 pnpm test:quick <files> # checks the types and runs only these test files on GitHub for the pushed branch; never the green check
 pnpm test:quick --types # checks only the types there
+pnpm test:quick --mac <files> # runs the focused checks on a GitHub Mac
 pnpm run web:dev # Vite dev server for the Titan
 ```
 
@@ -94,8 +95,9 @@ When a path from an older document, task or branch is gone, look it up in [Moved
 | `scripts/voice-server/` | builds the voice server on this computer |
 | `scripts/settings-schema/` | `pnpm settings-schema`, which writes `settings.schema.json` from `apps/server/settings/schema.ts` |
 | `scripts/fixtures/` | `pnpm refresh-agent-fixtures`, which records the agent sessions the fakes replay |
-| `scripts/ci/` | `test-scope.ts`, which chooses a pull request's test files, `test-parts.ts`, which shares them over CI machines, `code-fingerprint.ts`, which tells whether the code changed since tests passed, `name-retried-tests.ts`, which names in CI the tests that passed only when run again, and `share-machines.ts`, which approves waiting pull requests as machines get free |
+| `scripts/ci/` | `test-scope.ts`, which chooses a pull request's test files, `test-parts.ts`, which shares them over CI machines, `code-fingerprint.ts`, which tells whether the code changed since tests passed, `name-retried-tests.ts`, which names in CI the tests that passed only when run again, `quick-tests.ts`, which runs focused checks on a GitHub Linux or Mac machine, and `share-machines.ts`, which approves waiting pull requests as machines get free |
 | `scripts/changelog/` | `pnpm changelog`: `new`, `check [--fix]` and `release` for the changelog notes, and `pnpm changelog:check-merge-back` to verify patch-note consolidation |
+| `scripts/trial/` | guarded copies and their macOS sandbox, stand-in runner trials, restart controls and isolation probes |
 | `scripts/migrations/` | one-time home migrations, run by hand with the server stopped, such as `pnpm migrate-session-turns` |
 | `tests/` | the test suite: one folder per feature, driving a real server through `othrys` and the page's data calls, with its few checks of the real page in `<name>.browser.test.ts`; `desktop/`, `mobile/` and `repository/` (CI, lint and releases) beside them, and the shared setup, fakes and fixtures in `setup/` |
 | `changelog/` | `template.md` (the sections of a note), `voice.md` (how a note sounds), `release-template.md`, the notes of unreleased pull requests in `next/` and one file per release |

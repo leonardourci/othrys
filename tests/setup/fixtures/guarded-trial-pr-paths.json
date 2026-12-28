@@ -1,0 +1,40 @@
+{
+  "docs": {
+    "pr": 1388,
+    "paths": [
+      "changelog/next/2026-12-28-1388-guarded-runner-trials.md",
+      "docs/development.md"
+    ]
+  },
+  "code": {
+    "pr": 1369,
+    "title": "feat(memory): inscribe before automatic Titan compaction",
+    "paths": [
+      "apps/server/chat/chat-messages.ts",
+      "apps/server/chat/conversation.ts",
+      "apps/server/chat/history.ts",
+      "apps/server/chat/log-cli.ts",
+      "apps/server/cli/run.ts",
+      "apps/server/memory/automatic-inscribe.ts",
+      "apps/server/memory/inscribe-cli.ts",
+      "apps/server/memory/names.ts",
+      "apps/server/messages/chat-queue.ts",
+      "apps/server/titan/turns.ts",
+      "apps/server/workers/hosting/host-recovery.ts",
+      "apps/server/workers/hosting/host.ts",
+      "apps/server/workers/live-sessions.ts",
+      "changelog/next/2026-12-27-1369-automatic-memory.md",
+      "docs/data.md",
+      "docs/othrys.md",
+      "skills/inscribe/SKILL.md",
+      "tests/agents/pi.test.ts",
+      "tests/chat/chat.test.ts",
+      "tests/memory/automatic-inscribe.test.ts",
+      "tests/memory/inscribe.test.ts",
+      "tests/memory/runner-inscribe.test.ts",
+      "tests/setup/agents.ts",
+      "tests/setup/fake-pi.ts",
+      "tests/setup/fixtures/codex-agent.mjs"
+    ]
+  }
+}

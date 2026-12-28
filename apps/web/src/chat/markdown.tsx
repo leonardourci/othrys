@@ -1,3 +1,5 @@
+import { NoteReference } from './note-reference.tsx'
+import { noteId } from '#chat/note-reference.ts'
 import { Prose, ProseCode } from './prose.tsx'
 import { TaskReference } from '#web-tasks/task-reference.tsx'
 import { decodeValue, mentionId, pointerReference } from '#chat/mentions.ts'
@@ -156,7 +158,9 @@ function paragraphPictures({
 
   const read = ({ tokens }: { tokens: Token[] }) => {
     for (const token of tokens) {
-      if (token.type === 'image') {
+      if (token.type === 'link' && token.href.startsWith('othrys-note:')) {
+        alone = false
+      } else if (token.type === 'image') {
         add({
           found: writtenPicture({
             token: token as Tokens.Image,
@@ -221,6 +225,16 @@ const inline = ({
     token,
     i,
   ) => {
+    if (token.type === 'link' && token.href.startsWith('othrys-note:')) {
+      return (
+        <NoteReference
+          key={i}
+          id={noteId({ href: token.href })}
+          fallback={inlineText({ tokens: token.tokens ?? [] })}
+        />
+      )
+    }
+
     const children = 'tokens' in token && token.tokens ? inline({
       tokens: token.tokens,
       openTask,
@@ -543,6 +557,15 @@ const renderBlocks = ({
             </Heading>
           ); break
         }
+        case 'note-reference': node = (
+          <NoteReference
+            id={noteId({ href: String(token.href) })}
+            fallback={inlineText({
+              tokens: token.tokens ?? [],
+            })}
+            standalone
+          />
+        ); break
         case 'paragraph': case 'text': {
           const {
             pictures,

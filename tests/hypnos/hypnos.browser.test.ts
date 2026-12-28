@@ -1,4 +1,4 @@
-// Runs for: apps/server/cli, apps/web/src/shared, apps/web/src/memory, apps/server/hypnos, apps/server/memory, apps/server/machines, apps/server/connection, apps/server/app, apps/web/src/hypnos, apps/web/src/app, apps/web/src/connection, apps/web/src/machines
+// Runs for: apps/server/cli, apps/web/src/shared, apps/web/src/memory, apps/server/hypnos, apps/server/memory, apps/server/machines, apps/server/connection, apps/server/schedules, apps/server/app, apps/web/src/hypnos, apps/web/src/app, apps/web/src/connection, apps/web/src/machines
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
@@ -192,6 +192,7 @@ test(
       reducedMotion: true,
       timezone: 'Asia/Tokyo',
       locale: 'en-GB',
+      recordVideo: { dir: SCREENSHOTS },
     })
     await waitForHypnosEntry({ page })
     await page.getByRole(
@@ -537,6 +538,16 @@ test(
       'tomorrow · UTC',
       { exact: true },
     ).waitFor()
+    await until({
+      what: 'the saved rules to make Good night available',
+      check: async () => window.getByRole(
+        'button',
+        {
+          name: 'Good night',
+          exact: true,
+        },
+      ).isEnabled(),
+    })
     await captureTonight({
       page,
       scene: 'tonight-good-night',

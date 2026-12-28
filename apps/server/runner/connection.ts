@@ -1,4 +1,5 @@
 import { readdirSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
 import { connect } from 'node:net'
 import { extname, join } from 'node:path'
 import type { HostedSession } from '#agents/provider.ts'
@@ -8,6 +9,7 @@ import { SOURCE_CONDITIONS } from '#app/source-conditions.ts'
 import { installedVersion } from '#cli/version.ts'
 import { log, writeHandedOver } from '#diagnostics/diagnostics.ts'
 import { findProcess, startProcess, stopProcess } from '#programs/process.ts'
+import { programAddress } from '#store/local-socket.ts'
 import { othrysHome } from '#store/paths.ts'
 import { runnerClient } from './client.ts'
 import { PROTOCOL, type FromRunner, type Greeting, type HeldSummary, type LogFrame } from './frames.ts'
@@ -15,19 +17,37 @@ import { openLink } from './link.ts'
 
 const RUNNERS = 'runner'
 const GREETING_TIMEOUT_MS = 5000
+const SHORT_SOCKET_ID_CHARS = 8
 
 export type RunnerConnection = ReturnType<typeof connectRunner>
 
-const command = ({ version }: { version: string }) => [
-  process.execPath,
-  ...SOURCE_CONDITIONS,
-  join(
-    import.meta.dirname,
-    `program${extname(import.meta.filename)}`,
-  ),
-  '--version',
+const command = ({
   version,
-]
+  socket,
+}: {
+  version: string
+  socket?: string
+}) => {
+  const args = [
+    process.execPath,
+    ...SOURCE_CONDITIONS,
+    join(
+      import.meta.dirname,
+      `program${extname(import.meta.filename)}`,
+    ),
+    '--version',
+    version,
+  ]
+
+  if (socket) {
+    args.push(
+      '--socket',
+      socket,
+    )
+  }
+
+  return args
+}
 
 type Connection = Awaited<ReturnType<typeof greet>>
 type Opening = Parameters<Connection['client']['open']>[0]
@@ -42,15 +62,8 @@ async function greet({
   lost(): void
   released(): void
 }) {
-  const {
-    hostname,
-    port,
-  } = new URL(url)
   const greeted = Promise.withResolvers<Greeting>()
-  const socket = connect({
-    host: hostname,
-    port: Number(port),
-  })
+  const socket = connect(programAddress({ value: url }).connection)
   let connected = false
   const client = runnerClient({
     send: ({ frame }) => link.send({ frame }),
@@ -131,7 +144,7 @@ const runnerName = ({ version }: { version: string }) => join(
   ),
 )
 
-const recordedRunners = () => {
+export const recordedRunners = () => {
   try {
     return readdirSync(join(
       othrysHome(),
@@ -149,7 +162,13 @@ const recordedRunners = () => {
   }
 }
 
-export function connectRunner({ version = installedVersion() }: { version?: string } = {}) {
+export function connectRunner({
+  version = installedVersion(),
+  socketDirectory,
+}: {
+  version?: string
+  socketDirectory?: string
+} = {}) {
   const closing = new AbortController()
   const runners = new Set<Runner>()
   let current: Promise<Runner> | undefined
@@ -229,7 +248,16 @@ export function connectRunner({ version = installedVersion() }: { version?: stri
     const name = runnerName({ version })
     const started = await startProcess({
       name,
-      command: command({ version }),
+      command: command({
+        version,
+        socket: socketDirectory ? join(
+          socketDirectory,
+          `${randomUUID().slice(
+            0,
+            SHORT_SOCKET_ID_CHARS,
+          )}.sock`,
+        ) : undefined,
+      }),
       checksum: version,
       signal: closing.signal,
     })

@@ -36,6 +36,9 @@ export function createNightRuntime({
     workspaceId: string
     until: string | null
   }) => {
+    const failedBefore = holdFailures.has(workspaceId)
+    const heldBefore = holds.get(workspaceId)
+
     try {
       const previous = readNotifications()?.holds[workspaceId]
       const unchanged = until === null ? previous === undefined : previous === until
@@ -52,6 +55,8 @@ export function createNightRuntime({
         until,
       )
       holdFailures.delete(workspaceId)
+
+      return failedBefore || heldBefore !== until
     } catch (error) {
       if (!holdFailures.has(workspaceId)) {
         holdFailures.add(workspaceId)
@@ -62,10 +67,13 @@ export function createNightRuntime({
           error,
         })
       }
+
+      return !failedBefore
     }
   }
 
   return {
+    hasFailedHolds: () => holdFailures.size > 0,
     reconcile: async ({
       nights,
       freshNightId,
@@ -77,12 +85,15 @@ export function createNightRuntime({
       recoveredWorkspaces: string[]
       retryProtection?: boolean
     }) => {
+      let holdChanged = false
+
       for (const workspaceId of recoveredWorkspaces) {
         if (!nights.some(night => night.workspaceId === workspaceId)) {
-          syncHold({
+          const changed = syncHold({
             workspaceId,
             until: null,
           })
+          holdChanged = changed || holdChanged
         }
       }
 
@@ -104,10 +115,11 @@ export function createNightRuntime({
       }
 
       for (const night of nights) {
-        syncHold({
+        const changed = syncHold({
           workspaceId: night.workspaceId,
           until: night.endedAt ? null : night.wakeAt,
         })
+        holdChanged = changed || holdChanged
 
         if (!night.endedAt || observing.has(night.id)) {
           observations.observe({
@@ -137,6 +149,8 @@ export function createNightRuntime({
       if (retryProtection) {
         await protection.retry()
       }
+
+      return holdChanged
     },
     view: ({
       night,

@@ -14,6 +14,7 @@ import { stopTitanInputs } from './stop-inputs.ts'
 import type { ShownWithInput } from '#messages/update-queue.ts'
 import type { MessageQueue } from '#messages/queue/message-queue.service.ts'
 import { titanDeliveryId } from '#messages/received.ts'
+import { pendingNotices } from './notices.ts'
 import { heldForOwner, pendingWakeItems, wakeItemDue } from './wake-items.ts'
 import { contextNoteBlock, turnNotes, contextReportStatus, isUpdate, type ContextNote } from './context-notes.ts'
 import { agentLastUsed, agentSettings, choosesFirstAgent, sameAgent, titanCandidate, runsDifferently, startsFromSummary, withAccount } from './agent-choice.ts'
@@ -663,6 +664,7 @@ export function createTitanTurns({
       let state = loadTitan({ titanId }).state
 
       const pendingWake = pendingWakeItems({state}).some(note => wakeItemDue({note}))
+        || pendingNotices({ state }).length > 0
 
       if (wake && !pendingWake && !helperPending()) {
         return {state:'cancelled'}

@@ -232,6 +232,7 @@ export async function createHypnos({
 
   const expire = () => {
     const now = new Date().toISOString()
+    let ended = false
 
     for (const saved of nights) {
       const errors = workspaceIssues({ workspaceId: saved.night.workspaceId })
@@ -255,7 +256,10 @@ export async function createHypnos({
           reason: 'wake time',
         },
       })
+      ended = true
     }
+
+    return ended
   }
 
   const arm = () => {
@@ -339,6 +343,7 @@ export async function createHypnos({
     }
   }
 
+  const readRules = new Map<string, string>()
   let cachedPages: Record<string, HypnosPageState> = {}
   let cachedRevision = -1
   let cachedSettings = -1
@@ -361,7 +366,7 @@ export async function createHypnos({
 
       const night = latest({ workspaceId: workspace.id })?.night
 
-      return nightPage({
+      const page = nightPage({
         polis,
         workspace,
         night,
@@ -372,6 +377,29 @@ export async function createHypnos({
           workspaceId: workspace.id,
         }),
       })
+      const provisional = `polis:${polis}`
+      const key = workspace.id ?? provisional
+      const previousRules = readRules.get(key) ?? readRules.get(provisional)
+
+      if (workspace.id) {
+        readRules.delete(provisional)
+      }
+
+      readRules.set(
+        key,
+        page.rulesRevision,
+      )
+
+      if (previousRules !== undefined && previousRules !== page.rulesRevision) {
+        changed()
+
+        return {
+          ...page,
+          revision,
+        }
+      }
+
+      return page
     },
     pages: () => {
       const settingsRevision = readSettings().revision
@@ -583,7 +611,15 @@ export async function createHypnos({
           throw unreadable({ issues: errors })
         }
 
-        expire()
+        const expired = expire()
+        const changesNight = start || end || applyRules
+        const editsText = wakeAt !== undefined || note !== undefined || rules !== undefined
+
+        const ordinaryRead = !changesNight && !editsText && !expired
+
+        if (ordinaryRead && !runtime.hasFailedHolds()) {
+          return service.page({ polis })
+        }
 
         if (rules !== undefined) {
           saveNightRules({
@@ -726,10 +762,13 @@ export async function createHypnos({
           })
         }
 
-        await reconcile({ freshNightId })
+        const holdsChanged = await reconcile({ freshNightId })
         arm()
         flushNotices()
-        changed()
+
+        if (!ordinaryRead || holdsChanged) {
+          changed()
+        }
 
         return service.page({ polis })
       })

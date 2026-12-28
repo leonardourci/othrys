@@ -5,7 +5,7 @@ import { join } from 'node:path'
 export const GUARD_FOLDER = 'guard-bin'
 const FORMAT_FILE = 'home-format.json'
 
-const formatOf = ({ folder }: { folder: string }) => join(
+export const formatOf = ({ folder }: { folder: string }) => join(
   folder,
   FORMAT_FILE,
 )
@@ -15,10 +15,10 @@ const guardBinOf = ({ copy }: { copy: string }) => join(
   GUARD_FOLDER,
 )
 
-const keptFormat = ({ copy }: { copy: string }) => formatOf({ folder: guardBinOf({ copy }) })
+export const keptFormat = ({ copy }: { copy: string }) => formatOf({ folder: guardBinOf({ copy }) })
 
 // No build serves a home of a newer format, so a locked copy starts only through `serveGuardedCopy`.
-function lock({ copy }: { copy: string }): void {
+export function lock({ copy }: { copy: string }): void {
   writeFileSync(
     formatOf({ folder: copy }),
     `${JSON.stringify({
@@ -37,7 +37,13 @@ export function lockGuardedCopy({ copy }: { copy: string }): void {
 }
 
 // The copied state names task folders and running processes of the real home, which a server may delete or stop.
-function macBox({ copy }: { copy: string }): string[] {
+export function macBox({
+  copy,
+  runners = false,
+}: {
+  copy: string
+  runners?: boolean
+}): string[] {
   if (process.platform !== 'darwin') {
     throw new Error('a guarded copy can only be served on a Mac: its box is macOS\'s sandbox-exec')
   }
@@ -55,8 +61,10 @@ function macBox({ copy }: { copy: string }): string[] {
       '(deny network-outbound)',
       `(allow network-outbound (remote unix-socket ${inCopy}))`,
       '(deny signal)',
-      '(allow signal (target self))',
-      '(allow signal (target children))',
+      ...runners ? ['(allow signal (target same-sandbox))'] : [
+        '(allow signal (target self))',
+        '(allow signal (target children))',
+      ],
       // macOS runs no setuid program in a sandbox, and Othrys asks ps about its own processes.
       '(allow process-exec (literal "/bin/ps") (with no-sandbox))',
       // Othrys types replies into Terminal and iTerm windows through osascript.

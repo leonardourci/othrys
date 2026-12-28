@@ -40,6 +40,7 @@ export async function serve({
   }
 
   const port = Number(rawPort ?? DEFAULT_PORT)
+  const httpSocket = values['http-socket'] as string | undefined
   let server: RunningServer
 
   try {
@@ -47,14 +48,19 @@ export async function serve({
     server = await startServer({
       titanId,
       port,
+      httpSocket,
       upgradeRoot: OTHRYS_ROOT,
     })
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'EADDRINUSE') {
       throw new TitanError({
-        message: `port ${port} is in use`,
+        message: httpSocket ? `the HTTP socket ${httpSocket} is in use` : `port ${port} is in use`,
         code: 'PORT_IN_USE',
-        help: [`Stop what holds port ${port}, or pick another --port`],
+        help: [
+          httpSocket
+            ? `Stop what holds ${httpSocket}, remove it if it is left over, or pick another --http-socket`
+            : `Stop what holds port ${port}, or pick another --port`,
+        ],
       })
     }
 
