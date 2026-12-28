@@ -1834,6 +1834,7 @@ test.each([
     const first = `${prefix} 0.`
     const reason = 'The recipient cannot take this now'
     let refusals = 0
+    let releaseRetry: (() => void) | undefined
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
@@ -1865,6 +1866,21 @@ test.each([
                   code: 'CONFLICT',
                   error: reason,
                   saved: false,
+                }))
+
+                return
+              }
+
+              if (target === 'task-to-Titan' && !releaseRetry && name !== 'draft'
+                && args?.some(arg => arg.includes(prefix))) {
+                releaseRetry = () => server.send(message)
+                socket.send(JSON.stringify({
+                  type: 'error',
+                  scope,
+                  id,
+                  code: 'CHECKING',
+                  error: 'Checking delivery',
+                  saved: true,
                 }))
 
                 return
@@ -1945,6 +1961,30 @@ test.each([
         exact: true,
       },
     ).click()
+
+    if (target === 'task-to-Titan') {
+      await row.getByRole('status').filter({ hasText: 'Checking…' })
+        .waitFor()
+      await page.locator('[data-floating-card]').getByRole(
+        'button',
+        {
+          name: 'Close',
+          exact: true,
+        },
+      )
+        .click()
+      await workspace.locator('[data-task]').getByText(
+        'Task refused-recipient',
+        { exact: true },
+      )
+        .click()
+      await row.getByRole('status').filter({ hasText: 'Checking…' })
+        .waitFor()
+      expect(await row.getByRole('alert').count()).toBe(0)
+      expect.assert(releaseRetry)
+      releaseRetry()
+    }
+
     const arrived = () => othrys.claude.sessions
       .filter(session => session.env.OTHRYS_TITAN === titan.id)
       .flatMap(session => session.received)
@@ -1954,7 +1994,11 @@ test.each([
       check: () => arrived() > 0,
     })
     await refused.waitFor({ state: 'detached' })
-    expect(await bubble.evaluate(node => node.isConnected)).toBe(true)
+
+    if (target !== 'task-to-Titan') {
+      expect(await bubble.evaluate(node => node.isConnected)).toBe(true)
+    }
+
     expect(await row.count()).toBe(1)
     expect(arrived()).toBe(1)
     const recipient = othrys.claude.sessions.find(session => session.env.OTHRYS_TITAN === titan.id
@@ -2984,7 +3028,7 @@ test.each([
     const styles = await page.evaluate(() => {
       const measure = ({ selector }: { selector: string }) => {
         const chat = document.querySelector<HTMLElement>(selector)!
-        const answer = [...chat.querySelectorAll<HTMLElement>('.message .markdown')].find(element => element.textContent?.startsWith('First paragraph of the same answer.'))!
+        const answer = [...chat.querySelectorAll<HTMLElement>('.markdown')].find(element => element.textContent?.includes('First paragraph of the same answer.'))!
         answer.style.width = '260px'
         const selectors = [
           'p',
