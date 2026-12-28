@@ -858,6 +858,213 @@ test.for([
 )
 
 test(
+  'choice tags use the existing refusal recovery, retry and editable queue text',
+  async () => {
+    const {
+      titan,
+      id,
+      worker,
+    } = await taskWithDrawing({ body: '<button onclick="window.othrys.queueChoice({key:\'billing\',text:\'Monthly\'})">Monthly</button>' })
+    let refuse = true
+    const attempts: string[][] = []
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      beforeLoad: ({ page }) => page.routeWebSocket(
+        /\/ws(\?|$)/,
+        socket => {
+          const server = socket.connectToServer()
+          socket.onMessage(message => {
+            const {
+              id: request,
+              scope,
+              name,
+              args,
+            } = JSON.parse(String(message)) as {
+              id?: string
+              scope?: string
+              name?: string
+              args?: string[]
+            }
+
+            if (name === 'reply' && args?.some(arg => arg.includes('othrys-choice:'))) {
+              attempts.push(args)
+
+              if (refuse) {
+                socket.send(JSON.stringify({
+                  type: 'error',
+                  scope,
+                  id: request,
+                  code: 'CONFLICT',
+                  error: 'This message cannot be delivered',
+                  saved: false,
+                }))
+
+                return
+              }
+            }
+
+            server.send(message)
+          })
+        },
+      ),
+    })
+    await pressInChat({
+      page,
+      id,
+    })
+    const { inside } = openDrawing({ page })
+    const card = page.locator(`[data-floating-card="${id}"]`)
+    const field = card.locator('.composer .composer-text').last()
+    const labels = field.locator('[data-choice-label]')
+    await inside.getByRole(
+      'button',
+      {
+        name: 'Monthly',
+        exact: true,
+      },
+    ).click()
+    await expect.poll(() => labels.allTextContents()).toEqual(['Monthly · Limits of an account · v1'])
+    await field.press('Enter')
+    const row = card.locator('.message-row').filter({ has: page.locator('[data-choice-label]').filter({ hasText: /^Monthly · Limits of an account · v1$/ }) })
+      .last()
+    await row.getByRole(
+      'button',
+      {
+        name: 'Retry',
+        exact: true,
+      },
+    ).waitFor()
+    await page.reload()
+    await row.getByRole(
+      'button',
+      {
+        name: 'Retry',
+        exact: true,
+      },
+    ).waitFor()
+    await row.getByRole(
+      'button',
+      {
+        name: 'Remove message',
+        exact: true,
+      },
+    ).click()
+    await row.waitFor({ state: 'detached' })
+    await expect.poll(() => labels.allTextContents()).toEqual(['Monthly · Limits of an account · v1'])
+    await field.press('Enter')
+    await row.getByRole(
+      'button',
+      {
+        name: 'Retry',
+        exact: true,
+      },
+    ).waitFor()
+    refuse = false
+    await row.getByRole(
+      'button',
+      {
+        name: 'Retry',
+        exact: true,
+      },
+    ).click()
+    await until({
+      what: 'one choice after refusal recovery and retry',
+      check: () => worker.received.filter(text => text.includes('othrys-choice:')).length === 1,
+    })
+    expect(attempts).toHaveLength(3)
+    expect(attempts[1]![2]).toBe(attempts[2]![2])
+    const busy = othrys.claude.plan({
+      titan: titan.id,
+      hold: true,
+    })
+    onTestFinished(() => busy.release())
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'limits',
+        '--harness',
+        'claude',
+        '--text',
+        'A long drawing turn',
+      ],
+    })
+    await until({
+      what: 'worker turn held for queue edit',
+      check: () => worker.received.some(text => text.includes('A long drawing turn')),
+    })
+
+    if (!(await inside.getByRole(
+      'button',
+      {
+        name: 'Monthly',
+        exact: true,
+      },
+    ).isVisible())) {
+      await card.getByRole(
+        'button',
+        { name: 'Open drawing Limits of an account' },
+      ).click()
+    }
+
+    await inside.getByRole(
+      'button',
+      {
+        name: 'Monthly',
+        exact: true,
+      },
+    ).click()
+    await card.getByRole(
+      'button',
+      {
+        name: 'More ways to send',
+        exact: true,
+      },
+    ).click()
+    await page.getByRole(
+      'menu',
+      { name: 'Ways to send' },
+    ).getByRole(
+      'button',
+      { name: /^Queue/ },
+    )
+      .click()
+    const queued = card.getByRole(
+      'list',
+      {
+        name: 'Queued messages',
+        exact: true,
+      },
+    )
+    await queued.getByRole(
+      'button',
+      { name: /Monthly/ },
+    ).waitFor()
+    expect(worker.received.filter(text => text.includes('othrys-choice:'))).toHaveLength(1)
+    await queued.locator('[data-queue-message]').click()
+    const editor = card.getByRole(
+      'textbox',
+      {
+        name: 'Edit queued message',
+        exact: true,
+      },
+    )
+    await editor.locator('[data-choice-label]').waitFor()
+    await editor.press('Escape')
+    await card.getByRole(
+      'button',
+      {
+        name: 'Remove queued message',
+        exact: true,
+      },
+    ).click()
+    await expect.poll(() => labels.allTextContents()).toEqual(['Monthly · Limits of an account · v1'])
+    busy.release()
+  },
+)
+
+test(
   'one worker answer links each part to the saved drawing note and reopens its original version',
   async () => {
     const {

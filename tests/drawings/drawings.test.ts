@@ -19,6 +19,8 @@ import { sentComments } from '#chat/comment-message.ts'
 import { taskStateLines } from '#titan/digest.ts'
 import { commentReply } from '#web-chat/chat.ts'
 import { draftView } from '#web-chat/draft.ts'
+import { setChoice } from '#web-drawings/choice-draft.ts'
+import { readChoice, choiceReference } from '#drawings/choice-reference.ts'
 import { useFakeClock } from '../setup/clock.ts'
 import { forgetQuota } from '../setup/quota.ts'
 import { appendRecords, appendToolCalls } from '../setup/transcripts.ts'
@@ -1240,5 +1242,85 @@ test(
     ]) {
       expect(draftView({ text: `[@Plain label](othrys-choice:${source})` }).chips).toEqual([])
     }
+  },
+)
+
+test(
+  'a choice keeps its readable words and only replaces the same task, drawing and key across versions',
+  () => {
+    const source = {
+      task: 'task-123',
+      name: 'price/card',
+      version: 2,
+      key: 'billing/[period]',
+    }
+    const title = 'Price [card]'
+    const first = choiceReference({
+      source,
+      title,
+      text: 'Monthly *plan* (save!)',
+    })
+    const view = draftView({ text: first })
+    expect(view.chips[0]?.name).toBe('Monthly *plan* (save!) · Price [card] · v2')
+    expect(view.chips[0]?.value).toBe('task-123/price%2Fcard/2/billing%2F%5Bperiod%5D')
+    expect(readChoice({ href: `othrys-choice:${view.chips[0]!.value}` })).toEqual(source)
+    const foreign = choiceReference({
+      source: {
+        ...source,
+        task: 'other-task',
+      },
+      title,
+      text: 'Foreign',
+    })
+    const different = choiceReference({
+      source: {
+        ...source,
+        name: 'other-drawing',
+      },
+      title,
+      text: 'Different',
+    })
+    const draft = `Before ${first} between ${foreign} and ${different} after`
+    const updated = setChoice({
+      draft,
+      source: {
+        ...source,
+        version: 3,
+      },
+      title,
+      text: 'Yearly',
+    })
+    expect(draftView({ text: updated }).chips.map(chip => chip.name)).toEqual([
+      'Yearly · Price [card] · v3',
+      'Foreign · Price [card] · v2',
+      'Different · Price [card] · v2',
+    ])
+    expect(updated).toContain(foreign)
+    expect(updated).toContain(different)
+    expect(setChoice({
+      draft: updated,
+      source,
+      title,
+      text: '',
+    })).toBe(`Before  between ${foreign} and ${different} after`)
+    expect(setChoice({
+      draft,
+      source: {
+        ...source,
+        key: 'unknown',
+      },
+      title,
+      text: '',
+    })).toBe(draft)
+    const duplicate = setChoice({
+      draft: first + first,
+      source: {
+        ...source,
+        version: 3,
+      },
+      title,
+      text: 'Yearly',
+    })
+    expect(draftView({ text: duplicate }).chips).toHaveLength(1)
   },
 )
