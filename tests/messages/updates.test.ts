@@ -14,7 +14,7 @@ import type { TitanEvent } from '#store/model.ts'
 let othrys: Othrys
 
 const notes = ({ titan }: { titan: Titan }) =>
-  loadTitan({ titanId: titan.id }).state.contextNotes ?? []
+  (loadTitan({ titanId: titan.id }).state.contextNotes ?? []).filter(note => note.wake?.kind !== 'started')
 
 beforeAll(async () => {
   othrys = await startOthrys()
@@ -767,6 +767,7 @@ test.each([
 
     expect(session.received.filter(text => ![
       'Keep the checks green.',
+      'started:',
       '/compact',
       'Status?',
       'Anything new?',
