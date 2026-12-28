@@ -1,4 +1,4 @@
-// Runs for: apps/server/chat, apps/web/src/chat, apps/web/src/connection, apps/web/src/pauses, apps/web/src/shared, apps/web/src/tasks
+// Runs for: apps/server/chat, apps/server/messages, apps/server/workers, apps/web/src/chat, apps/web/src/connection, apps/web/src/pauses, apps/web/src/shared, apps/web/src/tasks
 // Holds: Mod+L places the caret in the composer, and a CSSOM check guards against the compound focus selectors that made WebKit walk the full chat before focusing. Both chats interrupt and deliver sends through either provider, retain sent bubbles through held operations and refused deliveries, retry the same message, render task references as live chips, and keep Stop silent. They open on their latest row and retain the visible rows through older-page loading and Retry. Titan's chat stays at the end after tapping a reply on a phone or clicking one on desktop. Focus mode keeps tool names out of the working line, and a card's status never names one. A copy button reports a failed copy when the browser has no clipboard, and a closed tool row copies its command.
 import { loadTitan } from '#store/store.ts'
 import { readFileSync } from 'node:fs'
@@ -3098,15 +3098,51 @@ test.each([
 )
 
 test.each([
-  { target: 'Titan' },
-  { target: 'worker' },
+  {
+    target: 'Titan',
+    priorRefusal: false,
+  },
+  {
+    target: 'worker',
+    priorRefusal: false,
+  },
+  {
+    target: 'Titan',
+    priorRefusal: true,
+  },
+  {
+    target: 'worker',
+    priorRefusal: true,
+  },
 ])(
-  '$target shows Checking for uncertain delivery, then keeps one mounted bubble when its receipt arrives',
-  async ({ target }) => {
+  '$target keeps an uncertain message protected until its receipt arrives (prior refusal: $priorRefusal)',
+  async ({
+    target,
+    priorRefusal,
+  }) => {
     const titan = await othrys.titan()
-    const { worker } = await titan.startTask({ key: 'checking-input' })
+    await titan.startTask({
+      key: 'checking-input',
+      harness: 'codex',
+    })
+    const socket = await titan.page()
+    await socket.send({
+      name: 'titan-agent',
+      args: [JSON.stringify({ harness: 'codex' })],
+    })
+    socket.close()
     const text = `Uncertain delivery to ${target}`
+    let checking = !priorRefusal
     let release: (() => void) | undefined
+
+    if (priorRefusal) {
+      othrys.codex.plan({
+        titan: titan.id,
+        match: ({ text: input }) => input.includes(text),
+        refuse: true,
+      })
+    }
+
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
@@ -3129,8 +3165,12 @@ test.each([
                 args?: string[]
               }
 
-              if (!release && name !== 'draft' && args?.some(arg => arg.includes(text))) {
-                release = () => server.send(message)
+              if (checking && name !== 'draft' && args?.some(arg => arg.includes(text))) {
+                release = () => {
+                  checking = false
+                  server.send(message)
+                }
+
                 socket.send(JSON.stringify({
                   type: 'error',
                   scope,
@@ -3169,6 +3209,28 @@ test.each([
     ).fill(text)
     await page.keyboard.press('Enter')
     const row = chat.locator('.message-row').filter({ hasText: text })
+
+    if (priorRefusal) {
+      await row.getByRole(
+        'button',
+        {
+          name: 'Retry',
+          exact: true,
+        },
+      ).waitFor()
+      checking = true
+      await row.getByRole(
+        'button',
+        {
+          name: 'Retry',
+          exact: true,
+        },
+      ).click()
+      await row.getByRole('status').filter({ hasText: 'Checking…' })
+        .waitFor()
+      await page.reload()
+    }
+
     await row.getByRole('status').filter({ hasText: 'Checking…' })
       .waitFor()
     expect(await row.getByRole('alert').count()).toBe(0)
@@ -3183,14 +3245,14 @@ test.each([
     expect.assert(bubble)
     expect.assert(release)
     release()
-    const received = () => othrys.claude.sessions.filter(session =>
+    const received = () => othrys.codex.sessions.filter(session =>
       session.env.OTHRYS_TITAN === titan.id
-      && (target === 'Titan' ? session.env.OTHRYS_ACTOR === 'titan' : session.id === worker.id))
+      && (target === 'Titan' ? session.env.OTHRYS_ACTOR === 'titan' : session.env.OTHRYS_ACTOR.startsWith('worker:')))
       .flatMap(session => session.received)
       .filter(input => input.includes(text)).length
     await until({
       what: 'the checked message to arrive',
-      check: () => received() === 1,
+      check: () => received() === (priorRefusal ? 2 : 1),
     })
     await row.getByRole('status').filter({ hasText: 'Checking…' })
       .waitFor({ state: 'detached' })
@@ -3337,6 +3399,24 @@ test.each([
         },
       ).waitFor()
 
+      if (failure === 'provider refusal') {
+        othrys.codex.plan({
+          titan: titan.id,
+          match: ({ text: input }) => input.includes(text),
+          refuse: true,
+          refusalReason: 'the retry also cannot be delivered',
+        })
+        await row.getByRole(
+          'button',
+          {
+            name: 'Retry',
+            exact: true,
+          },
+        ).click()
+        await row.getByRole('alert').filter({ hasText: 'the retry also cannot be delivered' })
+          .waitFor()
+      }
+
       if (suffix === 'discard') {
         await field.fill(newer)
       }
@@ -3350,6 +3430,11 @@ test.each([
       ).click()
       await row.waitFor({ state: 'detached' })
       await expect.poll(() => field.textContent()).toBe(suffix === 'recover' ? text : newer)
+
+      if (failure === 'provider refusal' && suffix === 'recover') {
+        await othrys.restart()
+      }
+
       await page.reload()
       await field.waitFor()
       expect(await row.count()).toBe(0)
