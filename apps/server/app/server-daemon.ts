@@ -70,6 +70,7 @@ import { comingChanges } from '#upgrade/coming.ts'
 import type { Changelog } from '#changelog/notes.ts'
 import { logPageLines } from '#diagnostics/page-lines.ts'
 import { startServerLogs } from '#diagnostics/server-logs.ts'
+import { createHypnos } from '#hypnos/hypnos.service.ts'
 import { flushLogs, log } from '#diagnostics/diagnostics.ts'
 import { titanExists, loadTitan } from '#store/store.ts'
 import { setProbeTimeout } from '#setup/check.ts'
@@ -375,6 +376,7 @@ export async function startServer({
   }
 
   const memory = watchMemory({ interval: CREATION_POLL_MS })
+  const hypnos = createHypnos()
   let home: HomePage = {
     titans: [],
     settings: homeSettings(),
@@ -1683,6 +1685,10 @@ export async function startServer({
   const retry = setInterval(
     () => {
       background({
+        name: 'Hypnos delivery',
+        run: hypnos.checkDue,
+      })
+      background({
         name: 'mount Titans',
         run: mountAll,
       })
@@ -1734,6 +1740,7 @@ export async function startServer({
     settingsWatcher.close()
     stopSettingsChanges()
     memory.close()
+    await hypnos.close()
     stopMemory()
     stopAccounts()
     stopRunningOut()

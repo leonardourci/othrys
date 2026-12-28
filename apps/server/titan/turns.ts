@@ -1,3 +1,5 @@
+import { nightContext } from '#hypnos/hypnos.service.ts'
+import { ownerPolis } from '#memory/owner-polis.ts'
 import { mayRun, runBlocker, waitsForQuota } from '#pauses/gate.ts'
 import { endAccountTry, tryAccount } from '#accounts/account-waits.ts'
 import { recordContext } from './file-context.ts'
@@ -277,6 +279,13 @@ export function createTitanTurns({
       onlyOwner: onlyTasks !== undefined,
     })
     const parts = memoryParts({ memory })
+    parts.set(
+      'hypnos',
+      nightContext({
+        polis: ownerPolis({ state }),
+        includeEnded: true,
+      }),
+    )
 
     if (onlyTasks) {
       return titanDigest({

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { nightContext } from '#hypnos/hypnos.service.ts'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AgentRef } from '#workers/model.ts'
@@ -106,10 +107,16 @@ export function workerMemoryContext({
     file,
     text: readMemory({ file }),
   }))
+  const night = nightContext({ polis })
+
   const parts = memoryContextParts({
     memory,
     tokens: WORKER_MEMORY_CONTEXT_TOKENS,
   })
+  parts.set(
+    'hypnos',
+    night,
+  )
   const sources = memorySourceHashes({ memory })
   const snapshot = Object.fromEntries([
     ...parts,
@@ -216,6 +223,7 @@ export function workerMemoryContext({
       ...changed,
     ] : [],
     '</othrys-memory>',
+    ...night !== (previous?.hypnos ?? '') ? [night || '<othrys-hypnos>Hypnos has ended. Ordinary instructions apply again.</othrys-hypnos>'] : [],
   ].join('\n\n')
 }
 
