@@ -152,6 +152,7 @@ function NewTitanForm({
           </Button>
         </span>
       )}
+      <span className={EYEBROW}>Folders</span>
       <NameChips
         label="Folders"
         names={folders}
@@ -167,6 +168,7 @@ function NewTitanForm({
           ])}
         />
       </NameChips>
+      <span className={EYEBROW}>Accounts</span>
       <AccountsSelect
         accounts={Object.keys(effective?.accounts ?? {})}
         chosen={accounts}
