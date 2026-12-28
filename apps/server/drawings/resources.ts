@@ -71,6 +71,8 @@ export function pageResource({
       'ENOTDIR',
       'EACCES',
       'ELOOP',
+      'ENAMETOOLONG',
+      'ERR_INVALID_ARG_VALUE',
     ].includes(code ?? '')) {
       return
     }
