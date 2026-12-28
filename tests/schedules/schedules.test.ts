@@ -1485,7 +1485,7 @@ test(
   async () => {
     const titan = await app.titan()
     const folder = titan.folder({ name: 'clock-project-pause' })
-    await titan.owner({
+    const { project } = await titan.owner({
       args: [
         'project',
         'add',
@@ -1496,7 +1496,7 @@ test(
       args: [
         'pause',
         '--project',
-        folder,
+        project.name,
       ],
     })
     await titan.owner({ args: ['pause'] })
@@ -1534,7 +1534,7 @@ test(
       args: [
         'resume',
         '--project',
-        folder,
+        project.name,
       ],
     })
     expect(await latest({ id: worker })).toMatchObject({ status: 'started' })
