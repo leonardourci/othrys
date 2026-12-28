@@ -161,11 +161,16 @@ export async function fakeVitals({
   watchedMs,
   saysHeat = true,
   disk = 'has room',
+  battery,
 }: {
   history?: 'points' | 'minutes' | 'filled'
   saysHeat?: boolean
   watchedMs?: number
   disk?: DiskSaid
+  battery?: {
+    percent: number
+    pluggedIn: boolean
+  } | null
 } = {}) {
   const asked: string[] = []
   let name = 'studio'
@@ -262,9 +267,16 @@ export async function fakeVitals({
     }
 
     if (!req.url?.startsWith('/v1/history')) {
+      const current = nowAnswer({ disk })
+
+      if (battery !== undefined) {
+        current.battery = battery
+        current.at = new Date().toISOString()
+      }
+
       return answer({
         body: {
-          ...nowAnswer({ disk }),
+          ...current,
           ...heat ? { heat } : {},
           name,
         },

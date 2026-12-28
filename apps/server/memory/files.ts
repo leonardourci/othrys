@@ -196,7 +196,9 @@ function folderFiles({ kind }: { kind: 'projects' | 'titans' }): MemoryFile[] {
   })
 }
 
-export function memoryFiles(): MemoryFile[] {
+export function memoryFiles({ includeNight = false }: {
+  includeNight?: boolean
+} = {}): MemoryFile[] {
   const root = memoryDir()
   const shared = lstatSync(
     root,
@@ -219,7 +221,7 @@ export function memoryFiles(): MemoryFile[] {
         ).split(sep)
           .join('/')
 
-        return folderMemory({ file }) || isNightMemory({ file }) ? [] : describe({
+        return folderMemory({ file }) || !includeNight && isNightMemory({ file }) ? [] : describe({
           file,
           path,
         })

@@ -8,7 +8,7 @@ export function computerTimezone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone
 }
 
-function localDate({ at }: { at: number }): string {
+export function localDate({ at }: { at: number }): string {
   const date = new Date(at)
 
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(
@@ -20,7 +20,7 @@ function localDate({ at }: { at: number }): string {
   )}`
 }
 
-function dayAfter({
+export function dayAfter({
   date,
   days,
 }: {

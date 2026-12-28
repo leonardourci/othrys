@@ -15,6 +15,7 @@ import { TITAN_CARD } from '#titan/identity.ts'
 import type { TitanQueue } from '#titan/wakes.ts'
 import type { UpgradeStatus } from '#upgrade/model.ts'
 import type { MemoryFile } from '#memory/files.ts'
+import { receiveHypnos } from '#web-hypnos/resource.ts'
 import { receiveDispatch } from '#web-accounts/dispatch-resource.ts'
 import { receiveHotMachines } from '#web-machines/hot-machines.ts'
 import { receiveAccounts } from '#web-accounts/use-account-readings.ts'
@@ -915,6 +916,7 @@ export function createTitanConnection() {
         receiveHotMachines({ addresses: home.hotMachines })
         receiveNotifications({ notifications: home.notifications })
         receiveDispatch({ home })
+        receiveHypnos({ home })
 
         for (const [
           id,

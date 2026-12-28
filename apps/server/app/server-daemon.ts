@@ -80,6 +80,7 @@ import { titanExists, loadTitan } from '#store/store.ts'
 import { setProbeTimeout } from '#setup/check.ts'
 import { setMergeChecksTiming } from '#tasks/delivery/merge.ts'
 import { splitArchive } from '#memory/archive.ts'
+import { isNightMemory } from '#hypnos/paths.ts'
 import { onMemoryChange, watchMemory } from '#memory/watch.ts'
 
 const COMMAND_RESTORE_TIMEOUT_MS = 60_000
@@ -389,6 +390,7 @@ export async function startServer({
     observationIntervalMs: RETRY_MS,
   })
   let home: HomePage = {
+    hypnos: hypnos.pages(),
     titans: [],
     settings: homeSettings(),
     upgrade: null,
@@ -414,6 +416,7 @@ export async function startServer({
           accounts: pageAccounts(),
           dispatch: pageDocument(),
           hotMachines: hotMachines(),
+          hypnos: hypnos.pages(),
           notifications: notificationPage(),
         },
       }) as Omit<HomePage, 'scopes'>,
@@ -473,6 +476,8 @@ export async function startServer({
       },
     })
   }
+
+  const stopHypnos = hypnos.subscribe({ changed: titansChanged })
 
   const runner = connectRunner({
     version: options.runnerVersion,
@@ -1673,7 +1678,11 @@ export async function startServer({
     }),
   })
   const stopMemory = onMemoryChange({
-    changed: () => {
+    changed: ({ files }) => {
+      if (files.some(file => isNightMemory({ file }))) {
+        hypnos.invalidate()
+      }
+
       if (!closed) {
         publishHome()
       }
@@ -1763,6 +1772,7 @@ export async function startServer({
     settingsWatcher.close()
     stopSettingsChanges()
     memory.close()
+    stopHypnos()
     await hypnos.close()
     stopMemory()
     stopNotifications()

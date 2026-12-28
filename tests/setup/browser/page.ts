@@ -1,4 +1,4 @@
-import { chromium, webkit, type Browser, type BrowserContext, type Page } from 'playwright-core'
+import { chromium, webkit, type Browser, type BrowserContext, type BrowserContextOptions, type Page } from 'playwright-core'
 import { afterAll, afterEach } from 'vitest'
 
 const NO_KEYCHAIN_PROMPT = [
@@ -45,6 +45,8 @@ export async function openTitan({
   viewport = VIEWPORT,
   touch = false,
   timezone,
+  locale,
+  recordVideo,
   beforeLoad,
 }: {
   port: number
@@ -54,6 +56,8 @@ export async function openTitan({
   viewport?: typeof VIEWPORT
   touch?: boolean
   timezone?: string
+  locale?: string
+  recordVideo?: BrowserContextOptions['recordVideo']
   beforeLoad?({ page }: { page: Page }): Promise<void>
 }): Promise<Page> {
   let browser = browsers.get(engine)
@@ -83,6 +87,8 @@ export async function openTitan({
     hasTouch: touch,
     isMobile: touch,
     timezoneId: timezone,
+    locale,
+    recordVideo,
     reducedMotion: reducedMotion ? 'reduce' : 'no-preference',
   })
   contexts.add(context)
