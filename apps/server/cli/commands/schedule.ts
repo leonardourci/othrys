@@ -76,7 +76,7 @@ export const scheduleCommand = defineCommand({
       }
     }
 
-    const prior = readSchedules().find(saved => saved.id === input.id)
+    const prior = readSchedules({ deleted: true }).find(saved => saved.id === input.id)
 
     if (prior && !scheduleVisible({
       saved: prior,

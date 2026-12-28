@@ -278,7 +278,7 @@ export function readScheduleFolder({
   }
 }
 
-export function readSchedules(): SavedSchedule[] {
+export function readSchedules({ deleted = false }: { deleted?: boolean } = {}): SavedSchedule[] {
   const root = join(
     othrysHome(),
     'schedules',
@@ -306,7 +306,7 @@ export function readSchedules(): SavedSchedule[] {
       id,
     })
 
-    return saved.deleted ? [] : [saved]
+    return saved.deleted && !deleted ? [] : [saved]
   })
 }
 

@@ -942,6 +942,99 @@ test(
 )
 
 test(
+  'saving a deleted schedule again revives its one folder and keeps its history',
+  async () => {
+    const titan = await app.titan()
+    const other = await app.titan()
+    const id = randomUUID()
+    const when = {
+      kind: 'once',
+      at: CLOCK_AT,
+    }
+    await save({
+      titan,
+      id,
+      enabled: false,
+      when,
+    })
+    const item = saved({ id })
+    const run = {
+      id: randomUUID(),
+      scheduleId: id,
+      dueAt: CLOCK_AT,
+      recordedAt: CLOCK_AT,
+      late: false,
+      status: 'due',
+      notification: 'queued',
+    }
+    appendLog({
+      path: join(
+        item.folder,
+        'schedule.log',
+      ),
+      after: item.position,
+      entries: [
+        {
+          t: 'schedule.run',
+          run,
+          by: 'daemon',
+          at: CLOCK_AT,
+          id: randomUUID(),
+        },
+      ],
+    })
+    await titan.owner({
+      args: [
+        'schedule',
+        '--id',
+        id,
+        '--delete',
+      ],
+    })
+    expect(readSchedules().some(schedule => schedule.id === id)).toBe(false)
+    expect(await other.ownerRefused({
+      args: [
+        'schedule',
+        '--id',
+        id,
+        '--save',
+        JSON.stringify({
+          title: 'Taken',
+          enabled: false,
+          when,
+          action: {
+            kind: 'reminder',
+            text: 'Read',
+          },
+        }),
+      ],
+    })).toMatchObject({ code: 'NOT_FOUND' })
+    await save({
+      titan,
+      id,
+      enabled: false,
+      when,
+    })
+    const folders = readdirSync(join(
+      othrysHome(),
+      'schedules',
+    )).filter(name => name.endsWith(id))
+    expect(folders).toHaveLength(1)
+    const revived = saved({ id })
+    expect(revived.folder.endsWith(folders[0]!)).toBe(true)
+    expect(revived.runs.map(item => item.id)).toEqual([run.id])
+    expect(readFileSync(
+      join(
+        revived.folder,
+        'schedule.log',
+      ),
+      'utf8',
+    ).trim()
+      .split('\n')).toHaveLength(4)
+  },
+)
+
+test(
   'a scheduled worker refused by its account waits on the same task and blocks overlap',
   async () => {
     const titan = await app.titan()

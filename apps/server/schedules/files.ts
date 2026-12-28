@@ -113,7 +113,7 @@ export function saveSchedule({
   }
 
   const schedule = parsed.data
-  const existing = readSchedules().find(saved => saved.id === schedule.id)
+  const existing = readSchedules({ deleted: true }).find(saved => saved.id === schedule.id)
 
   if (existing?.issue) {
     throw new TitanError({
