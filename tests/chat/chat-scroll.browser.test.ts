@@ -998,6 +998,12 @@ test.each([
       chat,
       input: device.input,
       between: async ({ step }) => {
+        if (step === 30) {
+          await chat.evaluate(element => {
+            element.scrollTop += 5
+          })
+        }
+
         if (!leftEnd) {
           leftEnd = await chat.evaluate(element => element.scrollTop) < atEnd
         }
