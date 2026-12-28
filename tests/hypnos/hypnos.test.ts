@@ -3822,5 +3822,14 @@ test(
     expect(woke.lastNight.endedAt).toBeTruthy()
     expect(woke.revision).toBeGreaterThan(noted.revision)
     expect((await hypnos({ titan })).revision).toBe(woke.revision)
+    const beforeFile = nightService().page({ polis: 'night-quiet-read' })
+    writeFileSync(
+      nightWorkspace({ polis: 'night-quiet-read' }).rulesFile,
+      'Keep the current night concise.',
+    )
+    const afterFile = nightService().page({ polis: 'night-quiet-read' })
+    expect(afterFile.rules).toBe('Keep the current night concise.')
+    expect(afterFile.revision).toBeGreaterThan(beforeFile.revision)
+    expect(nightService().page({ polis: 'night-quiet-read' }).revision).toBe(afterFile.revision)
   },
 )
