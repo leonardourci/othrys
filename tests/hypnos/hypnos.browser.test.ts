@@ -1406,6 +1406,14 @@ test(
         return saved?.text.includes(started.night.id)
       },
     })
+    await destination.owner({
+      args: [
+        'view',
+        'set',
+        '--json',
+        JSON.stringify({ workspace: { chatCollapsed: true } }),
+      ],
+    })
     await page.goto(`http://127.0.0.1:${app.port()}/titan/${titan.id}/`)
     const historical = page.getByRole(
       'button',
