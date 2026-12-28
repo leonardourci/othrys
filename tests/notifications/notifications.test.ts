@@ -23,7 +23,10 @@ import { startOthrys, until, othrys as rawOthrys, type Othrys } from '../setup/o
 const NATIVE_REQUEST_LIMIT = 65536
 
 function nativeAndroidHost({ enabled }: { enabled: boolean }) {
-  const { port1: page, port2: native } = new MessageChannel()
+  const {
+    port1: page,
+    port2: native,
+  } = new MessageChannel()
   const requests: {
     id: string
     action: string
@@ -39,6 +42,7 @@ function nativeAndroidHost({ enabled }: { enabled: boolean }) {
     key: '',
     failure: '',
   }
+
   native.onmessage = event => {
     const text = event.data as string
     const request = JSON.parse(text)
@@ -49,6 +53,7 @@ function nativeAndroidHost({ enabled }: { enabled: boolean }) {
       result: state,
     }))
   }
+
   vi.stubGlobal(
     'window',
     { othrysNotifications: page },
