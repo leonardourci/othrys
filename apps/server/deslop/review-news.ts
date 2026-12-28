@@ -87,7 +87,7 @@ function isNews({
 }): boolean {
   const line = currentWorkerLine({ card })
 
-  if (review.state === 'running' || !line || waitsForPerson({ line }) || wasTold({
+  if (review.state === 'running' || !line || wasTold({
     card,
     review,
   })) {
