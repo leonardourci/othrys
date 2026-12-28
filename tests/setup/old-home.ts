@@ -1,3 +1,6 @@
+import { steeringClaim } from '#messages/steering.ts'
+import { appendSource } from '#task-sources/sources.ts'
+import type { ExternalSourceChange } from '#task-sources/model.ts'
 import { withWriter } from '#store/writer.ts'
 import { base } from '#cli/command-meta.ts'
 import { viewFor } from '#preferences/view.ts'
@@ -183,6 +186,136 @@ export async function markEveryOldMessage({ titanId }: { titanId: string }) {
               },
             },
           }),
+        })
+      }
+    },
+  })
+}
+
+export async function appendOldLavishSource({
+  titanId,
+  card,
+  unfinished = false,
+}: {
+  titanId: string
+  card: string
+  unfinished?: boolean
+}) {
+  const at = new Date().toISOString()
+  const claim = {
+    session: 'old-session',
+    generation: 1,
+  }
+  const run = ({ id }: { id: string }): ExternalSourceChange => ({
+    type: 'task.source.started',
+    data: {
+      source: 'page',
+      run: {
+        id,
+        server: 'old-server',
+        at,
+      },
+    },
+  })
+  const saved: ExternalSourceChange[] = [
+    {
+      type: 'task.source.registered',
+      data: {
+        source: {
+          id: 'page',
+          registration: 'old-registration',
+          owner: claim,
+          command: {
+            executable: '/usr/bin/true',
+            digest: 'old-digest',
+            argv: [
+              'poll',
+              '/pages/shelf.html',
+            ],
+            cwd: '/',
+          },
+          timeoutMs: 60_000,
+          maxBytes: 1024,
+          expiresAt: '2099-01-01T00:00:00Z',
+          restart: 'never',
+          maxRuns: 2,
+          runs: 0,
+          state: 'registered',
+          results: [],
+          lavish: {
+            page: '/pages/shelf.html',
+            reply: {
+              id: 'lavish:page:reply',
+              text: 'Two ways to sort it',
+            },
+          },
+        },
+      },
+    },
+    run({ id: 'reply' }),
+    {
+      type: 'task.source.lavish.published',
+      data: {
+        source: 'page',
+        reply: 'lavish:page:reply',
+        accepted: {
+          at,
+          receipt: 'accepted',
+        },
+      },
+    },
+    run({ id: 'poll' }),
+    {
+      type: 'task.source.result',
+      data: {
+        source: 'page',
+        result: {
+          sequence: 1,
+          run: 'poll',
+          at,
+          outcome: 'completed',
+          stdout: 'session:\n  status: feedback\n',
+          stderr: '',
+          detail: 'Lavish feedback.',
+          terminal: false,
+          message: 'external:old-registration:1',
+        },
+      },
+    },
+    {
+      type: 'task.source.handled',
+      data: {
+        source: 'page',
+        sequence: 1,
+        handled: {
+          at,
+          actor: 'worker:old',
+          claim,
+        },
+      },
+    },
+  ]
+
+  await withWriter({
+    titanId,
+    fn: ({ writer }) => {
+      const registration = saved[0]!
+
+      if (unfinished && registration.type === 'task.source.registered') {
+        registration.data.source.owner = steeringClaim({ card: writer.state.cards[card]! })!
+      }
+
+      const changes = unfinished ? [registration] : saved
+
+      for (const change of changes) {
+        appendSource({
+          writer,
+          card: writer.state.cards[card]!,
+          meta: {
+            at,
+            actor: 'worker:old',
+          },
+          change,
         })
       }
     },
