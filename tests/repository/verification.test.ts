@@ -2832,6 +2832,17 @@ esac
     ).toBe(0)
     expect(passed.calls).toContain('workflow run quick-tests.yml --ref change --raw-field files=tests/tasks/area.test.ts\n')
     expect(passed.calls).toContain('run watch 42 --interval 60\n')
+    const native = quick({
+      files: [
+        '--mac',
+        ...files,
+      ],
+    })
+    expect(
+      native.status,
+      native.stderr,
+    ).toBe(0)
+    expect(native.calls).toContain('--raw-field runner=macos-15-intel')
     expect(quick({ files: ['--types'] }).calls).toContain('workflow run quick-tests.yml --ref change --raw-field files=\n')
 
     const failed = quick({
