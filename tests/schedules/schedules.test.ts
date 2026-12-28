@@ -1812,12 +1812,14 @@ test(
       date,
       time,
       hours,
+      refused = false,
     }: {
       kind?: string
       date: string
       time: string
       hours?: number
-    }) => titan.owner({
+      refused?: boolean
+    }) => titan[refused ? 'refused' : 'owner']({
       args: [
         'schedule',
         '--preview',
@@ -1859,6 +1861,7 @@ test(
       timezone: 'Asia/Tokyo',
     })
     expect(await preview({
+      refused: true,
       date: '2027-02-30',
       time: '09:00',
     })).toHaveProperty('error')
@@ -1867,8 +1870,10 @@ test(
       date: '2027-03-14',
       time: '09:00',
       hours: 1.5,
+      refused: true,
     })).toHaveProperty('error')
     expect(await preview({
+      refused: true,
       date: '2020-01-01',
       time: '09:00',
     })).toHaveProperty('error')

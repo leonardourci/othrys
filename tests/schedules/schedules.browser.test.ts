@@ -4,7 +4,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
-import { openTitan } from '../setup/browser/page.ts'
+import { holdSends, openTitan } from '../setup/browser/page.ts'
 import { useFakeClock } from '../setup/clock.ts'
 import { recordSchedule } from '#schedules/files.ts'
 import { readSchedules } from '#schedules/read.ts'
@@ -59,12 +59,22 @@ test(
       'TZ',
       ZONE,
     )
-    useFakeClock({
+    const clock = useFakeClock({
       now: AT,
       dateOnly: true,
     })
     const titan = await app.titan()
     const id = await seed({ titan })
+    const project = titan.folder({ name: 'Atlas' })
+    await titan.owner({
+      args: [
+        'project',
+        'add',
+        project,
+      ],
+    })
+    let loseNextSave = false
+    let networkDown = false
     const page = await openTitan({
       port: app.port(),
       titanId: titan.id,
@@ -72,6 +82,41 @@ test(
       reducedMotion: true,
       beforeLoad: async ({ page }) => {
         await page.clock.setFixedTime(new Date(AT))
+        await page.routeWebSocket(
+          /\/ws(\?|$)/,
+          socket => {
+            if (networkDown) {
+              void socket.close()
+
+              return
+            }
+
+            const server = socket.connectToServer()
+            let lostReceipt: string | undefined
+            socket.onMessage(message => {
+              const sent = JSON.parse(String(message))
+
+              if (loseNextSave && sent.name === 'schedule' && sent.args?.includes('--save')) {
+                lostReceipt = sent.id
+                loseNextSave = false
+              }
+
+              server.send(message)
+            })
+            server.onMessage(message => {
+              const received = JSON.parse(String(message))
+
+              if (lostReceipt && received.id === lostReceipt && received.type === 'receipt') {
+                networkDown = true
+                void socket.close()
+
+                return
+              }
+
+              socket.send(message)
+            })
+          },
+        )
       },
     })
     await page.getByRole(
@@ -151,6 +196,20 @@ test(
       },
     ).fill('4')
     await form.getByRole(
+      'button',
+      {
+        name: `Date in ${ZONE}`,
+        exact: true,
+      },
+    ).click()
+    await page.getByRole(
+      'button',
+      {
+        name: '2027-01-02',
+        exact: true,
+      },
+    ).click()
+    await form.getByRole(
       'textbox',
       {
         name: `Time in ${ZONE}`,
@@ -191,7 +250,7 @@ test(
     })
     expect(saved.schedule?.when).toEqual({
       kind: 'interval',
-      firstAt: '2027-01-01T14:00:00.000Z',
+      firstAt: '2027-01-02T14:00:00.000Z',
       hours: 4,
     })
     expect(saved.schedule?.action).toEqual({
@@ -206,6 +265,51 @@ test(
       },
     )
     await editor.getByRole(
+      'combobox',
+      {
+        name: 'Project',
+        exact: true,
+      },
+    ).click()
+    await page.getByRole(
+      'option',
+      {
+        name: 'Atlas',
+        exact: true,
+      },
+    ).click()
+    await editor.getByRole(
+      'combobox',
+      {
+        name: 'Level',
+        exact: true,
+      },
+    ).click()
+    await page.getByRole(
+      'option',
+      {
+        name: 'Hard',
+        exact: true,
+      },
+    ).click()
+    await until({
+      what: 'the worker project and level saved',
+      check: () => {
+        const action = readSchedules().find(row => row.id === saved.id)?.schedule?.action
+
+        return action?.kind === 'worker' && action.project === project && action.level === 'hard'
+      },
+    })
+    const titleNode = await editor.getByRole(
+      'textbox',
+      {
+        name: 'Schedule title',
+        exact: true,
+      },
+    ).elementHandle()
+    const release = await holdSends({ page })
+    loseNextSave = true
+    await editor.getByRole(
       'textbox',
       {
         name: 'Schedule title',
@@ -219,17 +323,39 @@ test(
         exact: true,
       },
     ).press('Enter')
+    expect(readSchedules().find(row => row.id === saved.id)?.schedule?.title).toBe('Check links')
+    await release()
     await until({
       what: 'the title edit to be durable',
       check: () => readSchedules().find(row => row.id === saved.id)?.schedule?.title === 'Check project links',
     })
-    await editor.getByRole(
+    await until({
+      what: 'confirmation lost after the durable save',
+      check: () => networkDown,
+    })
+    expect(await titleNode!.evaluate(node => node.isConnected)).toBe(true)
+    networkDown = false
+    await page.evaluate(() => window.dispatchEvent(new Event('online')))
+    await until({
+      what: 'the same edit reconciled after reconnect',
+      check: async () => await page.locator('[data-titan-workspace][data-connected=true]').count() > 0,
+    })
+    expect(await titleNode!.evaluate(node => node.isConnected)).toBe(true)
+    expect(readSchedules().filter(row => row.id === saved.id)).toHaveLength(1)
+    await page.getByRole(
+      'dialog',
+      {
+        name: 'Check project links',
+        exact: true,
+      },
+    ).getByRole(
       'button',
       {
         name: 'All schedules',
         exact: true,
       },
-    ).click()
+    )
+      .click()
     await window.getByRole(
       'button',
       {
@@ -309,8 +435,204 @@ test(
       what: 'the confirmed delete',
       check: () => !readSchedules().some(row => row.id === saved.id),
     })
+    await window.getByRole(
+      'button',
+      {
+        name: 'New',
+        exact: true,
+      },
+    ).click()
+    const reminder = page.getByRole(
+      'dialog',
+      {
+        name: 'New schedule',
+        exact: true,
+      },
+    )
+    await reminder.getByRole(
+      'textbox',
+      {
+        name: 'Schedule title',
+        exact: true,
+      },
+    ).fill('Review the result')
+    await reminder.getByRole(
+      'textbox',
+      {
+        name: 'Message',
+        exact: true,
+      },
+    ).fill('Read the result before the next check.')
+    await until({
+      what: 'the reminder preview',
+      check: async () => await reminder.getByRole(
+        'button',
+        {
+          name: 'Add',
+          exact: true,
+        },
+      ).isEnabled(),
+    })
+    clock.set({ at: '2027-01-01T12:02:00.000Z' })
+    await reminder.getByRole(
+      'button',
+      {
+        name: 'Add',
+        exact: true,
+      },
+    ).click()
+    await until({
+      what: 'a refused creation retaining its draft',
+      check: async () => await page.getByRole('alert').filter({ hasText: 'future date and time' })
+        .count() > 0 && await reminder.getByRole(
+        'button',
+        {
+          name: 'Add',
+          exact: true,
+        },
+      ).isVisible(),
+    })
+    expect(await reminder.getByRole(
+      'textbox',
+      {
+        name: 'Message',
+        exact: true,
+      },
+    ).textContent()).toBe('Read the result before the next check.')
+    expect(readSchedules().some(row => row.schedule?.title === 'Review the result')).toBe(false)
+    await reminder.getByRole(
+      'combobox',
+      {
+        name: 'Repeat',
+        exact: true,
+      },
+    ).click()
+    await page.getByRole(
+      'option',
+      {
+        name: 'Daily',
+        exact: true,
+      },
+    ).click()
+    await until({
+      what: 'the corrected reminder preview',
+      check: async () => await reminder.getByRole(
+        'button',
+        {
+          name: 'Add',
+          exact: true,
+        },
+      ).isEnabled(),
+    })
+    await reminder.getByRole(
+      'button',
+      {
+        name: 'Add',
+        exact: true,
+      },
+    ).click()
+    await until({
+      what: 'the corrected reminder saved',
+      check: () => readSchedules().some(row => row.schedule?.title === 'Review the result' && row.schedule.action.kind === 'reminder'),
+    })
+    const reminderEditor = page.getByRole(
+      'dialog',
+      {
+        name: 'Review the result',
+        exact: true,
+      },
+    )
+
+    const chooseRepeat = async ({ label }: { label: string }) => {
+      await reminderEditor.getByRole(
+        'combobox',
+        {
+          name: 'Repeat',
+          exact: true,
+        },
+      ).click()
+      await page.getByRole(
+        'option',
+        {
+          name: label,
+          exact: true,
+        },
+      ).click()
+    }
+
+    const reminderWhen = () => readSchedules().find(row => row.schedule?.title === 'Review the result')?.schedule?.when
+    await chooseRepeat({ label: 'Every hour' })
+    await until({
+      what: 'the hourly repeat saved',
+      check: () => {
+        const when = reminderWhen()
+
+        return when?.kind === 'interval' && when.hours === 1
+      },
+    })
+    await chooseRepeat({ label: 'Chosen weekdays' })
+    await reminderEditor.getByRole(
+      'button',
+      {
+        name: 'Sunday',
+        exact: true,
+      },
+    ).click()
+    await until({
+      what: 'chosen weekdays saved',
+      check: () => {
+        const when = reminderWhen()
+
+        return when?.kind === 'weekdays' && when.days.includes(0)
+      },
+    })
+    await reminderEditor.getByRole(
+      'button',
+      {
+        name: `Date in ${ZONE}`,
+        exact: true,
+      },
+    ).click()
+    await page.getByRole(
+      'button',
+      {
+        name: '2027-01-02',
+        exact: true,
+      },
+    ).click()
+    await chooseRepeat({ label: 'Once' })
+    await until({
+      what: 'the exact one-time moment saved',
+      check: () => {
+        const when = reminderWhen()
+
+        return when?.kind === 'once' && when.at === '2027-01-02T12:01:00.000Z'
+      },
+    })
+    await page.getByRole(
+      'button',
+      {
+        name: 'All schedules',
+        exact: true,
+      },
+    ).click()
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'scheduled-result',
+        '--title',
+        'Saved scheduled task',
+        '--brief',
+        'Synthetic task for run navigation.',
+      ],
+    })
+    const madeTask = await titan.task({ key: 'scheduled-result' })
     recordSchedule({
-      id,
+      saved: readSchedules().find(row => row.id === id)!,
+      now: Date.parse(AT),
       actor: 'test',
       change: {
         t: 'schedule.run',
@@ -321,6 +643,7 @@ test(
           recordedAt: AT,
           late: true,
           status: 'skipped',
+          taskId: madeTask.id,
           detail: 'Previous run needs you',
         },
       },
@@ -344,6 +667,59 @@ test(
       ).isVisible(),
     })
     expect(new URL(page.url()).searchParams.has('schedule')).toBe(false)
+    const detail = page.getByRole(
+      'dialog',
+      {
+        name: 'Review the guide',
+        exact: true,
+      },
+    )
+    const firstRun = await detail.locator('[data-run-id]').first()
+      .elementHandle()
+
+    for (let index = 0; index < 55; index++) {
+      recordSchedule({
+        saved: readSchedules().find(row => row.id === id)!,
+        actor: 'test',
+        now: Date.parse(AT) + index + 1,
+        change: {
+          t: 'schedule.run',
+          run: {
+            id: randomUUID(),
+            scheduleId: id,
+            dueAt: AT,
+            recordedAt: new Date(Date.parse(AT) + index + 1).toISOString(),
+            late: false,
+            status: 'due',
+            notification: 'queued',
+          },
+        },
+      })
+    }
+
+    await until({
+      what: 'the latest run page arriving live',
+      check: async () => await detail.locator('[data-run-id]').count() >= 50,
+    })
+    await detail.locator('.overflow-y-auto').evaluate(element => {
+      element.scrollTop = element.scrollHeight
+    })
+    await until({
+      what: 'older pages filling the live history without a gap',
+      check: async () => await detail.locator('[data-run-id]').count() === 56,
+    })
+    expect(await firstRun!.evaluate(node => node.isConnected)).toBe(true)
+    await detail.getByRole(
+      'button',
+      {
+        name: 'Open task',
+        exact: true,
+      },
+    ).click()
+    await until({
+      what: 'the recorded task opens from its run',
+      check: async () => await page.locator(`[data-task="${madeTask.id}"][data-tab]`).count() > 0,
+    })
     await page.goto(`http://127.0.0.1:${app.port()}/titan/${titan.id}/?schedule=${randomUUID()}`)
     await until({
       what: 'a missing entry returning to the list',
