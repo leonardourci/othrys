@@ -62,7 +62,7 @@ export interface Request {
   sent: boolean
   creation?: string
   saveId?: string
-  failureAt?: 'message'
+  ownedByMessage?: boolean
   completion?: Promise<Receipt>
   checking?: boolean
   unconfirmed(): void

@@ -6,12 +6,12 @@ export type Command = (({
   name,
   args,
   onChecking,
-  failureAt,
+  ownedByMessage,
 }: {
   name: string
   args: string[]
   onChecking?(): void
-  failureAt?: 'message'
+  ownedByMessage?: boolean
 }) => Promise<Receipt>) & {
   retain?(): () => void
   titanId?: string

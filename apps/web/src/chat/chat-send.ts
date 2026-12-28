@@ -40,7 +40,7 @@ export function sendChatMessage({
   toTitan = false,
   queue = false,
   onChecking,
-  failureAt,
+  ownedByMessage,
 }: {
   command: Command
   card: string
@@ -51,7 +51,7 @@ export function sendChatMessage({
   toTitan?: boolean
   queue?: boolean
   onChecking?(): void
-  failureAt?: 'message'
+  ownedByMessage?: boolean
 }) {
   const queued = queue ? [QUEUE_FLAG] : []
 
@@ -66,7 +66,7 @@ export function sendChatMessage({
         ...queued,
       ],
       onChecking,
-      failureAt,
+      ownedByMessage,
     })
   }
 
@@ -83,7 +83,7 @@ export function sendChatMessage({
         ...queued,
       ],
       onChecking,
-      failureAt,
+      ownedByMessage,
     })
   }
 
@@ -103,7 +103,7 @@ export function sendChatMessage({
       ...queued,
     ],
     onChecking,
-    failureAt,
+    ownedByMessage,
   })
 }
 

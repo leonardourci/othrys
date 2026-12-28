@@ -23,7 +23,7 @@ const REFUSED_IN_PLACE = new Set([
   'hypnos',
 ])
 
-const showsErrorInNotice = ({ request }: { request: Request }) => request.failureAt !== 'message'
+const showsErrorInNotice = ({ request }: { request: Request }) => !request.ownedByMessage
   && !REFUSED_IN_PLACE.has(request.name)
 
 export function createConnectionRequests({
@@ -166,7 +166,7 @@ export function createConnectionRequests({
     args,
     creation,
     onChecking,
-    failureAt,
+    ownedByMessage,
     savedId,
   }: {
     scope: Scope
@@ -174,7 +174,7 @@ export function createConnectionRequests({
     args: string[]
     creation?: string
     onChecking?(): void
-    failureAt?: 'message'
+    ownedByMessage?: boolean
     savedId?: string
   }): Promise<Receipt> {
     const startupRead = name === 'models'
@@ -362,7 +362,7 @@ export function createConnectionRequests({
             patch: {
               card: target,
               message,
-              failureAt,
+              ownedByMessage,
               afterSeq: state.seq,
               wasWorking,
               turnStartedAt: card?.turnStartedAt,
@@ -385,7 +385,7 @@ export function createConnectionRequests({
           sent: false,
           creation,
           saveId,
-          failureAt,
+          ownedByMessage,
           unconfirmed: () => onChecking?.(),
           resolve: ({ receipt }) => resolve(receipt),
           reject: ({ error }) => reject(error),

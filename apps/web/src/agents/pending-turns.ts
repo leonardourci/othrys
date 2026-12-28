@@ -8,7 +8,7 @@ import { argument } from '#web-tasks/optimistic.ts'
 interface TurnSend {
   card: string
   message?: string
-  failureAt?: 'message'
+  ownedByMessage?: boolean
   afterSeq: number
   wasWorking: boolean
   turnStartedAt?: string
@@ -122,7 +122,7 @@ export function pendingTurns({
     const reply = card?.replies?.find(reply => reply.id === intent.patch.message)
     const currentFailure = reply?.state === 'failed' && (reply.updatedSeq ?? 0) > intent.patch.afterSeq
       && reply.turnStartedAt === card?.turnStartedAt
-    const messageFailed = intent.patch.failureAt === 'message'
+    const messageFailed = intent.patch.ownedByMessage
       && (titanFailed || turnInterrupted || currentFailure || intent.stage === 'refused')
 
     if (messageFailed) {
