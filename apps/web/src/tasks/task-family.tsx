@@ -1,4 +1,4 @@
-import { compareTasks } from '#tasks/order.ts'
+import { shownTasks } from '#tasks/order.ts'
 import { ProjectTasks } from './project-tasks.tsx'
 import { useFamilyFolds } from './task-view.ts'
 import { useKept } from '#web-shared/stable.ts'
@@ -125,13 +125,10 @@ export function TaskFamily({
     card,
     actions,
   })
-  const sorted = children.toSorted((
-    a,
-    b,
-  ) => compareTasks({
-    a,
-    b,
-  }))
+  const sorted = shownTasks({
+    state,
+    cards: children,
+  })
   const shown = preview?.kind === 'task' && preview.titan === titanId
     && !preview.nest && preview.scope === preview.targetScope
     ? movedOrder({

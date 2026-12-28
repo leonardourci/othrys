@@ -1,4 +1,4 @@
-import { newTaskRank, taskRank } from '#tasks/order.ts'
+import { newTaskRank, taskRank, firstArrangement } from '#tasks/order.ts'
 import { TitanError } from '#store/errors.ts'
 import type { TitanState } from '#store/model.ts'
 import type { Card, TaskReminder } from '#tasks/model.ts'
@@ -231,6 +231,32 @@ export function optimisticState({
 
   if (name === 'task' && card) {
     if (action === 'arrange') {
+      const ranks = firstArrangement({
+        state,
+        card,
+        before: option({ flag: '--before' }),
+      })
+
+      if (ranks) {
+        return {
+          ...state,
+          cards: {
+            ...state.cards,
+            ...Object.fromEntries(Object.entries(ranks).map(([
+              id,
+              rank,
+            ]) => [
+              id,
+              {
+                ...state.cards[id]!,
+                rank,
+                arranged: true,
+              },
+            ])),
+          },
+        }
+      }
+
       return update({
         patch: {
           rank: taskRank({
@@ -238,6 +264,7 @@ export function optimisticState({
             card,
             before: option({ flag: '--before' }),
           }),
+          arranged: true,
         },
       })
     }
