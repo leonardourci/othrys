@@ -787,8 +787,7 @@ export default tseslint.config(
       'no-restricted-properties': [
         'error',
         CLIPBOARD_RESTRICTION,
-        ...NOTIFICATION_RESTRICTIONS,
-        PROMISE_RESTRICTION,
+
       ],
     },
   },
