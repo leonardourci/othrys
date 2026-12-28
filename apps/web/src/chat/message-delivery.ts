@@ -490,8 +490,7 @@ export function useMessageDelivery({
     .filter(intent => !intent.patch.queued || intent.stage === 'refused'
       || !connected && !queued.has(intent.id))
     .map<ChatEntry>(intent => {
-      const waitingForReceipt = intent.patch.previousReceiptRevision !== undefined
-        && awaitsRecordedReceipt({ intent })
+      const waitingForReceipt = awaitsRecordedReceipt({ intent })
 
       return {
         ...intent.patch,
