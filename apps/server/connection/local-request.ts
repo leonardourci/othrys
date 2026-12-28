@@ -1,6 +1,9 @@
 import { request, type OutgoingHttpHeaders } from 'node:http'
 import { localSocket } from '#store/local-socket.ts'
 
+const FIRST_SUCCESS_STATUS = 200
+const LAST_SUCCESS_STATUS = 299
+
 export async function localRequest({
   port,
   socket,
@@ -18,6 +21,7 @@ export async function localRequest({
   body?: string
   timeoutMs?: number
 }): Promise<{
+  ok: boolean
   status: number | undefined
   text: string
 }> {
@@ -53,10 +57,17 @@ export async function localRequest({
         )
         response.on(
           'end',
-          () => resolve({
-            status: response.statusCode,
-            text,
-          }),
+          () => {
+            const status = response.statusCode
+            const ok = status !== undefined
+              && status >= FIRST_SUCCESS_STATUS
+              && status <= LAST_SUCCESS_STATUS
+            resolve({
+              ok,
+              status,
+              text,
+            })
+          },
         )
       },
     )
