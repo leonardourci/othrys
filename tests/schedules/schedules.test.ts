@@ -1802,3 +1802,76 @@ test(
     })
   },
 )
+
+test(
+  'a preview resolves the computer wall clock, clock gaps and travel without saving, and rejects invalid dates or fractional hours',
+  async () => {
+    const titan = await app.titan()
+    const preview = async ({
+      kind = 'once',
+      date,
+      time,
+      hours,
+    }: {
+      kind?: string
+      date: string
+      time: string
+      hours?: number
+    }) => titan.owner({
+      args: [
+        'schedule',
+        '--preview',
+        JSON.stringify({
+          kind,
+          date,
+          time,
+          hours,
+        }),
+      ],
+    })
+    vi.stubEnv(
+      'TZ',
+      'America/New_York',
+    )
+    expect(await preview({
+      date: '2027-03-14',
+      time: '02:30',
+    })).toMatchObject({
+      when: {
+        kind: 'once',
+        at: '2027-03-14T07:00:00.000Z',
+      },
+      timezone: 'America/New_York',
+    })
+    expect(await preview({
+      date: '2027-11-07',
+      time: '01:30',
+    })).toMatchObject({ when: { at: '2027-11-07T05:30:00.000Z' } })
+    vi.stubEnv(
+      'TZ',
+      'Asia/Tokyo',
+    )
+    expect(await preview({
+      date: '2027-03-14',
+      time: '02:30',
+    })).toMatchObject({
+      when: { at: '2027-03-13T17:30:00.000Z' },
+      timezone: 'Asia/Tokyo',
+    })
+    expect(await preview({
+      date: '2027-02-30',
+      time: '09:00',
+    })).toHaveProperty('error')
+    expect(await preview({
+      kind: 'interval',
+      date: '2027-03-14',
+      time: '09:00',
+      hours: 1.5,
+    })).toHaveProperty('error')
+    expect(await preview({
+      date: '2020-01-01',
+      time: '09:00',
+    })).toHaveProperty('error')
+    expect(readSchedules().some(saved => saved.schedule?.titanId === titan.id)).toBe(false)
+  },
+)
