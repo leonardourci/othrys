@@ -18,6 +18,7 @@ const TASK_WRITES = HELPER_TASK_WRITES
 
 function denied(): void {
   inform({
+    audience: 'agent',
     reason: 'Helper acted outside its default task scope',
     clear: 'Read the task’s task.log to inspect the change',
   })
