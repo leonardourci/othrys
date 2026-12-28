@@ -9,7 +9,9 @@ import { scheduleMoment } from './format.ts'
 
 export function runLabel({ run }: { run: ScheduleRun }) {
   if (run.status === 'failed' || run.status === 'skipped') {
-    return run.detail ? `${run.status === 'failed' ? 'Failed' : 'Skipped'} · ${run.detail}` : run.status === 'failed' ? 'Failed' : 'Skipped'
+    const outcome = run.status === 'failed' ? 'Failed' : 'Skipped'
+
+    return run.detail ? `${outcome} · ${run.detail}` : outcome
   }
 
   if (run.status === 'pending') {

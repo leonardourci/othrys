@@ -224,12 +224,20 @@ export function ScheduleEditor({
       return
     }
 
+    let savedTitle = text.trim()
+
+    if (kind === 'worker') {
+      savedTitle = title.trim()
+    } else if (original?.action.kind === 'reminder' && text === original.action.text) {
+      savedTitle = original.title
+    }
+
     return {
       ...original,
       id,
       titanId: original?.titanId ?? titanId,
       enabled: original?.enabled ?? true,
-      title: kind === 'worker' ? title.trim() : original?.action.kind === 'reminder' && text === original.action.text ? original.title : text.trim(),
+      title: savedTitle,
       when: timing,
       action: kind === 'worker' ? {
         kind,

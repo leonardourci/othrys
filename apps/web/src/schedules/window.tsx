@@ -96,6 +96,20 @@ function ScheduleRow({
   }
 
   const tone = last?.status === 'failed' ? 'text-meta text-red' : 'text-meta text-muted'
+  let status = <p className="text-meta text-muted">{next}</p>
+
+  if (entry.issue) {
+    status = <p className="text-meta text-red">{entry.issue}</p>
+  } else if (outcome) {
+    status = (
+      <div className={tone}>
+        <p>{runLabel({ run: last })}</p>
+        {last.taskId && (
+          <TaskReference id={last.taskId} openTask={openTask}>Open task</TaskReference>
+        )}
+      </div>
+    )
+  }
 
   return (
     <article className="flex items-start gap-3 border-b border-line py-4 last:border-0" data-schedule-id={entry.id}>
@@ -109,15 +123,7 @@ function ScheduleRow({
           })}
           </p>
         )}
-        {entry.issue ? <p className="text-meta text-red">{entry.issue}</p> : outcome ? (
-          <div className={tone}>
-            <p>{runLabel({ run: last })}</p>
-            {last.taskId && (
-              <TaskReference id={last.taskId} openTask={openTask}>Open task</TaskReference>
-            )}
-          </div>
-        ) : <p className="text-meta text-muted">{next}</p>}
-
+        {status}
       </div>
       <ScheduleMenu
         entry={entry}
