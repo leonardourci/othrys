@@ -192,7 +192,6 @@ export async function serveRunnerTrial({
   let retain = false
 
   try {
-    // Only the call that creates the lease may relock the copy or remove its files.
     closeSync(openSync(
       lease,
       'wx',
