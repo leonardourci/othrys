@@ -1,6 +1,6 @@
 // Runs for: apps/server/app, apps/server/connection, apps/server/cli, apps/server/store
 import { spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, renameSync } from 'node:fs'
 import { request } from 'node:http'
 import { join } from 'node:path'
 import { expect, onTestFinished, test } from 'vitest'
@@ -136,6 +136,77 @@ test(
     expect(command.stderr).toBe('')
     expect(command.status).toBe(0)
     expect(JSON.parse(command.stdout)).toBeTypeOf('object')
+
+    const held = `${socket}.held`
+    const missed = join(
+      othrysHome(),
+      'socket-missed',
+    )
+    renameSync(
+      socket,
+      held,
+    )
+    const retry = spawn(
+      process.execPath,
+      [
+        '--import',
+        join(
+          import.meta.dirname,
+          '../setup/fixtures/note-socket-miss.mjs',
+        ),
+        CLI,
+        'settings',
+        'show',
+        '--json',
+      ],
+      {
+        env: {
+          ...process.env,
+          OTHRYS_SOCKET_MISS_FILE: missed,
+        },
+        stdio: [
+          'ignore',
+          'pipe',
+          'pipe',
+        ],
+      },
+    )
+    let retryErrors = ''
+    retry.stderr.on(
+      'data',
+      chunk => retryErrors += String(chunk),
+    )
+    retry.stdout.resume()
+    const retryEnded = new Promise<void>(resolve => retry.once(
+      'exit',
+      () => resolve(),
+    ))
+    onTestFinished(async () => {
+      if (existsSync(held)) {
+        renameSync(
+          held,
+          socket,
+        )
+      }
+
+      if (retry.exitCode === null && retry.signalCode === null) {
+        retry.kill('SIGTERM')
+      }
+
+      await retryEnded
+    })
+    await until({
+      what: 'a command to observe the missing Unix endpoint before reconnecting',
+      check: () => existsSync(missed),
+    })
+    renameSync(
+      held,
+      socket,
+    )
+    await retryEnded
+    expect(retryErrors).toBe('')
+    expect(retry.exitCode).toBe(0)
+
     child.kill('SIGTERM')
     await exited
     expect(child.exitCode).toBe(0)
