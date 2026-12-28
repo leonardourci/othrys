@@ -85,6 +85,7 @@ export function nightPage({
     ...facts,
     suggestedWakeTime: suggestedWakeTime || null,
     timeZone,
+    clockReading: performance.now(),
     now: new Date(now).toISOString(),
     clockNow: clockTime({
       at: new Date(now).toISOString(),
