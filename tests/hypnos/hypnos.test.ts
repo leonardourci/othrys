@@ -4012,6 +4012,25 @@ test(
     })
     expect(old.details.id).toBe(started.night.id)
     expect((await hypnos({ titan })).unopenedNight).toBe(later.night.id)
+    const noId = await hypnos({
+      titan,
+      args: [
+        '--catch-up',
+        '--night',
+        later.night.id,
+        '--opened',
+      ],
+    })
+    expect(noId.openedAt).toBeTruthy()
+    expect((await hypnos({ titan })).unopenedNight).toBeNull()
+    expect((await hypnos({
+      titan,
+      args: [
+        '--catch-up',
+        '--night',
+        later.night.id,
+      ],
+    })).openedAt).toBe(noId.openedAt)
   },
 )
 
