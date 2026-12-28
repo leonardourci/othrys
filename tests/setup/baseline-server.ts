@@ -11,7 +11,7 @@ const BASELINE = 'b408c9f20'
 const BASELINE_TIMEOUT_MS = 45_000
 let baseline: Promise<string> | undefined
 
-function baselineCli(): Promise<string> {
+export function buildBaselineServer(): Promise<string> {
   baseline ??= (async () => {
     const root = join(
       import.meta.dirname,
@@ -79,7 +79,6 @@ function baselineCli(): Promise<string> {
         'install',
         '--frozen-lockfile',
         '--ignore-scripts',
-        '--offline',
       ],
       {
         cwd: folder,
@@ -132,8 +131,13 @@ function baselineCli(): Promise<string> {
   return baseline
 }
 
-export async function runBaselineServer({ titanId }: { titanId: string }): Promise<void> {
-  const cli = await baselineCli()
+export async function runBaselineServer({
+  cli,
+  titanId,
+}: {
+  cli: string
+  titanId: string
+}): Promise<void> {
   const home = othrysHome()
   const env = {
     ...process.env,
