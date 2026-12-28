@@ -451,6 +451,10 @@ export interface ChangelogRelease {
   version: string
   title: string
   intro: string
+  film?: {
+    youtube: string
+    poster: string
+  }
 }
 
 const itemKey = ({
@@ -492,10 +496,12 @@ function noteItems({
 }
 
 function releaseItems({
+  files,
   version,
   text,
   sections,
 }: {
+  files: Record<string, string>
   version: string
   text: string
   sections: Section[]
@@ -547,10 +553,22 @@ function releaseItems({
     }) : []
   })
 
+  const introduction = intro.join('\n')
+  const poster = /^\[!\[[^\]]*\]\([^\s)]+\)\]\((https:\/\/(?:youtu\.be\/|(?:www\.)?youtube\.com\/watch\?v=)([\w-]{11}))\)\s*$/m.exec(introduction)
+  const picture = poster && files[`changelog/posters/${poster[2]}.svg`]
   const release: ChangelogRelease = {
     version,
     title: RELEASE_TITLE.exec(heading)?.[1] ?? '',
-    intro: intro.join('\n'),
+    intro: poster ? introduction.replace(
+      poster[0],
+      '',
+    ).trim() : introduction,
+    ...(poster && picture ? {
+      film: {
+        youtube: poster[2],
+        poster: `data:image/svg+xml;base64,${Buffer.from(picture).toString('base64')}`,
+      },
+    } : {}),
   }
 
   return {
@@ -609,6 +627,7 @@ export function changelogOf({
 
     return version ? [
       releaseItems({
+        files,
         version,
         text,
         sections,
@@ -654,13 +673,14 @@ export function changelogData({ root }: { root: string }): Changelog {
   const files = [
     CHANGELOG_FOLDER,
     NOTES_FOLDER,
+    'changelog/posters',
   ].flatMap(folder => {
     const path = join(
       root,
       folder,
     )
 
-    return existsSync(path) ? readdirSync(path).filter(file => file.endsWith('.md'))
+    return existsSync(path) ? readdirSync(path).filter(file => file.endsWith('.md') || file.endsWith('.svg'))
       .map(file => [
         `${folder}/${file}`,
         readFileSync(
