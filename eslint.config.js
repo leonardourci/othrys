@@ -51,7 +51,7 @@ const RUNNER_CODE = [
   'apps/server/runner/{frames,history,link,program,server,sessions}.ts',
 ]
 const OTHRYS_STATE_IMPORT = {
-  regex: '^#(?!agents/|runner/|diagnostics/|app/run-process|store/(?:paths|storage|file-identity|errors)|tasks/model|workers/session-seam|oracle/text)',
+  regex: '^#(?!agents/|runner/|diagnostics/|app/run-process|store/(?:paths|storage|file-identity|local-socket|errors)|tasks/model|workers/session-seam|oracle/text)',
   allowTypeImports: true,
   message: 'This file also runs in the runner, which holds nothing of Othrys\'s state: pass what it needs when the session opens.',
 }
