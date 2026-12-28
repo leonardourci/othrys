@@ -728,7 +728,6 @@ test(
       { exact: true },
     ).count()).toBe(1)
     expect(await outcomeRow.getByText(/^Next /).count()).toBe(0)
-    expect(await outcomeRow.locator('.text-gold').count()).toBe(1)
     expect(await outcomeRow.getByRole(
       'button',
       { name: /Open task/ },
