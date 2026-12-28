@@ -142,6 +142,7 @@ export const scheduleCommand = defineCommand({
         },
         actor,
         now,
+        preserveTime: true,
       })
       saved = scheduleById({ id: input.id })
     }
