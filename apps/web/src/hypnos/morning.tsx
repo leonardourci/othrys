@@ -17,6 +17,18 @@ import { MorningDecisionItem, MorningTaskItem } from './morning-items.tsx'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { nightCommentText, quoteNightItem } from './comment.ts'
 
+function RecordedJson({ value }: { value: unknown }) {
+  return (
+    <RichText
+      text={`~~~json\n${JSON.stringify(
+        value,
+        null,
+        2,
+      )}\n~~~`}
+    />
+  )
+}
+
 export function Morning({
   titanId,
   nightId,
@@ -281,7 +293,7 @@ export function Morning({
             ].sort((
               a,
               b,
-            ) => a.at.localeCompare(b.at)).map(event => <section key={event.id}><h3 className="mb-1 text-meta text-muted">{event.at}</h3><RichText text={JSON.stringify(event)} /></section>)}
+            ) => a.at.localeCompare(b.at)).map(event => <section key={event.id}><h3 className="mb-1 text-meta text-muted">{event.at}</h3><RecordedJson value={event} /></section>)}
             </div>
           )}
           {value && log && value.tasks.map(row => (
@@ -293,14 +305,14 @@ export function Morning({
                   titanId: row.titanId,
                 })}
               />
-              <RichText
-                text={JSON.stringify({
+              <RecordedJson
+                value={{
                   spans: row.spans,
                   activity: row.activity,
                   outcome: row.outcome,
                   links: row.links,
                   attention: row.attention,
-                })}
+                }}
               />
             </section>
           ))}
