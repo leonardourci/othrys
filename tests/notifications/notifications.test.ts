@@ -540,11 +540,13 @@ test(
       new Error('Offline'),
       { code: 'ENETUNREACH' },
     ))
-    onTestFinished(() => push.send.mockResolvedValue({
-      statusCode: 201,
-      headers: {},
-      body: '',
-    }))
+    onTestFinished(() => {
+      push.send.mockResolvedValue({
+        statusCode: 201,
+        headers: {},
+        body: '',
+      })
+    })
     await notify(request)
     await until({
       what: 'both offline devices saved',
