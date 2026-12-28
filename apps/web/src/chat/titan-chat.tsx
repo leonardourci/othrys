@@ -468,6 +468,10 @@ export const TitanChat = memo(function TitanChat({
           toolDetails: view.toolDetails,
           thinkingDetails: view.thinkingDetails,
           retry,
+          removeMessage: ({ entry }) => delivery.remove({
+            entry,
+            drafts,
+          }).catch(error => notify({ text: (error as Error).message })),
         }}
         empty={{
           text: 'What are we working on?',

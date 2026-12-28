@@ -1,3 +1,4 @@
+import { removableMessage } from './message-queue.ts'
 import { MessageBubble, MessageFooter } from './message-surface.tsx'
 import type { ChatDrafts } from './chat-drafts.ts'
 import { isPolisWarning } from '#titan/polis-warning-text.ts'
@@ -131,6 +132,7 @@ interface RowComment {
   number: number
 }
 interface MessageActions {
+  removeMessage?({ entry }: { entry: ChatEntry }): void
   remove({ id }: { id: string }): void
   release({ id }: { id: string }): void
   retry?({
@@ -208,6 +210,7 @@ const MessageRow = memo(function MessageRow({
   timingTitle,
   openTask,
   canRetry,
+  canRemove,
 }: {
   entry: ChatEntry
   fold?: TurnActions
@@ -231,8 +234,10 @@ const MessageRow = memo(function MessageRow({
   timingTitle?: string
   openTask?({ id }: { id: string }): void
   canRetry: boolean
+  canRemove: boolean
 }) {
-  const retryMessage = canRetry && entry.unsent !== undefined
+  const retryMessage = canRetry && entry.unsent !== undefined && !entry.checking && !entry.sending
+  const removeMessage = canRemove && removableMessage({ entry })
   const sentAt = entry.sent ?? entry.at
   const replyMessage = entry.kind === 'message' && !ownMessage({ entry }) && !entry.continued
   const polisWarning = entry.role === 'Othrys' && isPolisWarning({ text: entry.text })
@@ -362,6 +367,7 @@ const MessageRow = memo(function MessageRow({
               Retry
             </InlineButton>
           )}
+          {removeMessage && <InlineButton aria-label="Remove message" onClick={() => actions.current.removeMessage?.({ entry })}>Remove</InlineButton>}
           {sentAt && (
             <Tooltip
               asChild
@@ -431,7 +437,9 @@ export function Messages({
   catalog,
   labelColors,
   retry,
+  removeMessage,
 }: {
+  removeMessage?({ entry }: { entry: ChatEntry }): void
   retry?({
     id,
     text,
@@ -552,6 +560,7 @@ export function Messages({
     remove: removeAndKeepFocus,
     release,
     retry,
+    removeMessage,
   }
   const actions = useRef(handlers)
   actions.current = handlers
@@ -958,6 +967,7 @@ export function Messages({
                 timingTitle={timedTask ? taskReferences?.[timedTask]?.title : undefined}
                 openTask={openTask ? open : undefined}
                 canRetry={retry !== undefined}
+                canRemove={removeMessage !== undefined}
               />
             </div>
           )
