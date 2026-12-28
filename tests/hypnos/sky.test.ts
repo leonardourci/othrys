@@ -91,15 +91,15 @@ test(
       coordinates,
     })
     const minute = 60_000
-    const at = (time: number) => skyTime({
+    const skyAt = ({ time }: { time: number }) => skyTime({
       at: time,
       timeZone: 'America/New_York',
       coordinates,
     })
-    const insideSunrise = at(sunrise! + 29 * minute)
-    const afterSunrise = at(sunrise! + 31 * minute)
-    const insideSunset = at(sunset! - 29 * minute)
-    const beforeSunset = at(sunset! - 31 * minute)
+    const insideSunrise = skyAt({ time: sunrise! + 29 * minute })
+    const afterSunrise = skyAt({ time: sunrise! + 31 * minute })
+    const insideSunset = skyAt({ time: sunset! - 29 * minute })
+    const beforeSunset = skyAt({ time: sunset! - 31 * minute })
     expect([
       insideSunrise.phase,
       afterSunrise.phase,
