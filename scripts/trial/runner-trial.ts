@@ -8,7 +8,7 @@ import { macBox, keptFormat, lock, GUARD_FOLDER } from './guarded-serve.ts'
 
 export const TRIAL_TIMEOUT_MS = 30_000
 export const CONTROL_SOCKET = 'control.sock'
-export const TRIAL_STATE = 'runner-trial.json'
+const TRIAL_STATE = 'runner-trial.json'
 const MAX_SOCKET_PATH_BYTES = 100
 
 const probeListener = () => createServer(socket => {
@@ -19,7 +19,7 @@ const probeListener = () => createServer(socket => {
   socket.end()
 })
 
-export function trialCopy({ copy: folder }: { copy: string }): string {
+function trialCopy({ copy: folder }: { copy: string }): string {
   const copy = realpathSync(folder)
 
   if (!existsSync(keptFormat({ copy }))) {
