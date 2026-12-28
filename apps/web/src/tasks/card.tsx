@@ -30,7 +30,7 @@ import { savedWorkNote } from '#projects/model.ts'
 import { currentState, neverStarted } from '#tasks/card-status.ts'
 import { waitingCardInput } from '#workers/model.ts'
 import { useCardAgent } from '#web-agents/card-agent.tsx'
-import { sendChatMessage } from '#web-chat/chat-send.ts'
+import { sendTaskStart } from '#web-chat/message-delivery.ts'
 import { Tabs, panelId, tabId } from '#web-shared/ui/tabs.tsx'
 import { phoneLayout } from '#web-shared/card-sizing.ts'
 import { useWorkspaceViewport } from '#web-app/workspace-viewport.tsx'
@@ -116,7 +116,7 @@ function StartTip({
         disabled={!card.updatedAt || starting}
         onClick={() => {
           setStarting(true)
-          sendChatMessage({
+          sendTaskStart({
             command,
             card: card.id,
             text: card.brief?.trim() || card.title,
