@@ -232,11 +232,7 @@ export function createHypnos(): HypnosService {
 
       const night = latest({ workspaceId: id })?.night
 
-      if (!night) {
-        return ''
-      }
-
-      if (night.endedAt) {
+      if (!night || night.endedAt) {
         return ''
       }
 
