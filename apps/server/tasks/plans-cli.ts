@@ -44,7 +44,10 @@ const ACTION_FLAGS: Record<string, string[]> = {
     'from-message',
   ],
   parent: ['before'],
-  arrange: ['before'],
+  arrange: [
+    'before',
+    'saved',
+  ],
   rename: [
     'title',
     'project',

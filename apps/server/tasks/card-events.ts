@@ -194,10 +194,25 @@ export function applyCardEvent({
       card.sessionActivity = activity
     }
 
+    const movesUnderParent = parentId !== undefined && (parentId ?? undefined) !== card.parentId
+    const movesToProject = project !== undefined && (project ?? undefined) !== card.project
+    const changesList = movesUnderParent || movesToProject
+
+    if (changesList || rank === null) {
+      delete card.arranged
+      delete state.chosenOrder?.[card.id]
+    }
+
+    if (typeof rank === 'number' && (parentId === undefined || parentId === null)) {
+      card.arranged = true
+    }
+
     if (rank === null) {
       delete card.rank
+      delete card.rankSeen
     } else if (rank !== undefined) {
       card.rank = rank
+      card.rankSeen = rank
     }
 
     if (parentId === null) {

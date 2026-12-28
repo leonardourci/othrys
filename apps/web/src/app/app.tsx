@@ -15,7 +15,7 @@ import { afterSteadyLayout } from '#web-tasks/scroll-task.ts'
 import { ideasDestination, projectColumns } from '#web-tasks/project-view.ts'
 import { finishAfterPaint, timeUIFlow } from './ui-metrics.ts'
 import { showTitan, titanInView } from '#web-titan/titan-in-view.ts'
-import { compareTasks, taskProjectGroup } from '#tasks/order.ts'
+import { shownTasks, taskProjectGroup } from '#tasks/order.ts'
 import { useTitan } from '#web-connection/connection.ts'
 import { AppSettings, useSettingsPage } from '#web-settings/app-settings.tsx'
 import { useSharedSettings } from '#web-settings/shared-settings.ts'
@@ -264,12 +264,21 @@ export function App() {
           card,
         )
         const next = placed[placed.findIndex(item => item.id === card.id) + 1]
+        await command({
+          name: 'task',
+          args: [
+            'parent',
+            card.id,
+            'none',
+            '--event-id',
+            event,
+          ],
+        })
         const args = [
-          'parent',
+          'arrange',
           card.id,
-          'none',
           '--event-id',
-          event,
+          `${event}-place`,
         ]
 
         if (next) {
@@ -320,15 +329,10 @@ export function App() {
         actions: workspace.actions,
         order: [],
       })
-      const childCards = Object.values(workspace.state.cards).filter(item =>
-        item.parentId === card.parentId)
-        .sort((
-          a,
-          b,
-        ) => compareTasks({
-          a,
-          b,
-        }))
+      const childCards = shownTasks({
+        state: workspace.state,
+        cards: Object.values(workspace.state.cards).filter(item => item.parentId === card.parentId),
+      })
       const siblings = card.parentId ? childCards
         : columns.find(column => column.id === taskProjectGroup({
           state: workspace.state,

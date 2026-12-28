@@ -2,6 +2,7 @@ import { REFUSED_ALARM_PREFIX, type Card, type WorkerLine } from './model.ts'
 import type { TitanEvent, TitanState } from '#store/model.ts'
 import { refreshTasks } from './refresh.ts'
 import { touch } from './touch.ts'
+import { placedByChoice } from './order.ts'
 import { applySteering } from '#messages/steering.ts'
 import { doneSince } from '#tasks/delivery/model.ts'
 
@@ -73,18 +74,55 @@ export function applyTask({
   event: TitanEvent
 }): boolean {
   if (event.type === 'titan.task-order-migrated') {
+    if (event.actor === 'drag-history') {
+      state.chosenOrder ??= {}
+
+      for (const id of Object.keys(event.data.ranks)) {
+        state.chosenOrder[id] = true
+      }
+
+      state.rankBaseline ??= Object.fromEntries(Object.values(state.cards).flatMap(card =>
+        card.rank === undefined ? [] : [
+          [
+            card.id,
+            card.rank,
+          ],
+        ]))
+
+      return true
+    }
+
     for (const [
       id,
       rank,
     ] of Object.entries(event.data.ranks)) {
       const card = state.cards[id]
 
-      if (card) {
+      if (!card) {
+        continue
+      }
+
+      if (rank === null) {
+        delete card.rank
+        delete card.rankSeen
+      } else {
         card.rank = rank
+        card.rankSeen = rank
+      }
+
+      // The upgrade's own ranks came from card states, and an undo takes a drag back.
+      if (event.undoes) {
+        delete card.arranged
+      } else if (event.actor !== 'migration') {
+        card.arranged = true
       }
     }
 
     state.manualTaskOrder = true
+
+    if (event.undoes) {
+      state.undone[event.undoes] = event.id
+    }
 
     return true
   }
@@ -407,7 +445,16 @@ export function applyTask({
     }
 
     if (event.data.rank !== undefined) {
-      state.cards[event.cardId]!.rank = event.data.rank
+      const created = state.cards[event.cardId]!
+      created.rank = event.data.rank
+      created.rankSeen = event.data.rank
+
+      if (placedByChoice({
+        state,
+        card: created,
+      })) {
+        created.arranged = true
+      }
     }
 
     if (event.data.unstarted) {

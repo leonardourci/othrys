@@ -1422,9 +1422,9 @@ test(
       args: [
         'task',
         'arrange',
-        'p',
-        '--before',
         'a',
+        '--before',
+        'p',
         '--event-id',
         'manual:lifecycle',
       ],
