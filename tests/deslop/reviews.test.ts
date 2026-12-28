@@ -1148,9 +1148,9 @@ test.each([
       task,
       after: 'off',
     })
-    await oneMoreLook({
+    await stateSays({
       task,
-      name: 'while-off',
+      lines: [],
     })
     expect(toldOff({ task })).toBe(0)
   },
@@ -1385,9 +1385,23 @@ test.each([
       key: 'unrelated-id',
       line: 'waiting: task 2271f68b-3ca3-4520-8eca-4db367db75f5',
     })
+    await chooseForTask({
+      titan,
+      task: unrelated,
+      after: 'on',
+    })
     await oneMoreLook({
       task: unrelated,
       name: 'unrelated-look',
+    })
+    await chooseForTask({
+      titan,
+      task: unrelated,
+      after: 'off',
+    })
+    await stateSays({
+      task: unrelated,
+      lines: [],
     })
     expect(toldOff({ task: unrelated })).toBe(0)
 
