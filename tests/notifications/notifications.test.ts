@@ -1,4 +1,4 @@
-// Runs for: apps/server/notifications, apps/server/cli, apps/server/app, apps/server/connection
+// Runs for: apps/server/notifications, apps/server/cli, apps/server/app, apps/server/connection, apps/server/workers
 import { randomUUID } from 'node:crypto'
 import { readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -9,7 +9,7 @@ import { loadTitan } from '#store/store.ts'
 import { othrysHome } from '#store/storage.ts'
 import { notify, notificationKey, saveNotificationDevice, removeNotificationDevice, notificationInbox, readNotification, holdAgentNotifications } from '#notifications/notifications.service.ts'
 import { useFakeClock } from '../setup/clock.ts'
-import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
+import { startOthrys, until, othrys as rawOthrys, type Othrys } from '../setup/othrys.ts'
 
 const push = vi.hoisted(() => ({
   send: vi.fn(async () => ({
@@ -713,5 +713,69 @@ test(
       titanId: titan.id,
       id: request.id,
     })).toBeUndefined()
+  },
+)
+
+test(
+  'workers can explicitly notify about their task without a scope warning',
+  async () => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'worker-notice' })
+    const task = await titan.task({ key: 'worker-notice' })
+    const args = [
+      'notify',
+      '--id',
+      randomUUID(),
+      '--title',
+      'Example',
+      '--body',
+      'Text mentioning --task without changing the destination',
+    ]
+    const first = await rawOthrys({
+      args: [
+        ...args,
+        '--titan',
+        titan.id,
+        '--json',
+      ],
+      env: worker.env,
+    })
+    expect(
+      first.status,
+      first.stderr,
+    ).toBe(0)
+    const implicit = JSON.parse(first.stdout) as {
+      id: string
+      status: string
+      notices?: unknown[]
+    }
+    expect(implicit).toMatchObject({ status: 'queued' })
+    expect(implicit.notices ?? []).toEqual([])
+    const second = await rawOthrys({
+      args: [
+        ...args,
+        '--task',
+        task.id,
+        '--titan',
+        titan.id,
+        '--json',
+      ],
+      env: worker.env,
+    })
+    expect(
+      second.status,
+      second.stderr,
+    ).toBe(0)
+    const explicit = JSON.parse(second.stdout) as { notices?: unknown[] }
+    expect(explicit.notices ?? []).toEqual([])
+    expect(record({
+      titanId: titan.id,
+      id: implicit.id,
+    })).toMatchObject({
+      target: {
+        kind: 'task',
+        id: task.id,
+      },
+    })
   },
 )

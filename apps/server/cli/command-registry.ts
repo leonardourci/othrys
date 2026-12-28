@@ -30,6 +30,7 @@ const flag = ({
 const COMMAND_REGISTRY = {
   notify: {
     repeatable: true,
+    scope: { own: [''] },
   },
   usage: {
     page: true,
