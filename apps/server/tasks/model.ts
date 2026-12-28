@@ -226,7 +226,6 @@ export interface Card {
   // A lower rank sorts first; a card never moved ranks by its createdSeq.
   rank?: number
   arranged?: boolean
-  undragged?: boolean
   revision: number
   createdSeq: number
   createdAt?: string

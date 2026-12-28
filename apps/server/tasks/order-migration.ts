@@ -1,4 +1,5 @@
-import { withWriter } from '#store/writer.ts'
+import { withWriter, type Writer } from '#store/writer.ts'
+import { readEvents } from '#store/event-log.ts'
 import { base } from '#cli/command-meta.ts'
 import type { Card } from './model.ts'
 import type { TitanState } from '#store/model.ts'
@@ -113,30 +114,99 @@ export function legacyTaskRanks({ state }: { state: TitanState }): Record<string
   return ranks
 }
 
+// The cards whose place in their current list the owner or Titan chose by a drag, read from the logs.
+function draggedCards({
+  titanId,
+  state,
+}: {
+  titanId: string
+  state: TitanState
+}): Set<string> {
+  const dragged = new Set<string>()
+
+  for (const event of readEvents({ titanId })) {
+    if (event.type === 'task.moved-in') {
+      dragged.delete(event.cardId)
+    }
+
+    if (event.type !== 'task.edited' || state.undone[event.id] || event.undoes) {
+      continue
+    }
+
+    const {
+      rank,
+      before = {},
+    } = event.data
+
+    if ('parentId' in before || 'project' in before) {
+      dragged.delete(event.cardId)
+    } else if (typeof rank === 'number' && 'rank' in before) {
+      dragged.add(event.cardId)
+    }
+  }
+
+  return dragged
+}
+
+function recordRanks({
+  writer,
+  actor,
+  ranks,
+}: {
+  writer: Writer
+  actor: 'migration' | 'drag-history'
+  ranks: Record<string, number>
+}): void {
+  writer.append({
+    event: {
+      ...base({
+        state: writer.state,
+        cardId: TITAN_CARD,
+        meta: {
+          actor,
+          at: new Date().toISOString(),
+        },
+      }),
+      type: 'titan.task-order-migrated',
+      data: { ranks },
+    },
+  })
+}
+
 export async function migrateTaskOrder({ titanId }: { titanId: string }): Promise<void> {
   await withWriter({
     titanId,
     fn: ({ writer }) => {
-      const state = writer.state
+      if (!writer.state.manualTaskOrder) {
+        recordRanks({
+          writer,
+          actor: 'migration',
+          ranks: legacyTaskRanks({ state: writer.state }),
+        })
+      }
 
-      if (state.manualTaskOrder) {
+      if (writer.state.dragsRecorded) {
         return
       }
 
-      const ranks = legacyTaskRanks({ state })
-      writer.append({
-        event: {
-          ...base({
-            state,
-            cardId: TITAN_CARD,
-            meta: {
-              actor: 'migration',
-              at: new Date().toISOString(),
-            },
-          }),
-          type: 'titan.task-order-migrated',
-          data: { ranks },
-        },
+      const state = writer.state
+      const dragged = draggedCards({
+        titanId,
+        state,
+      })
+      recordRanks({
+        writer,
+        actor: 'drag-history',
+        ranks: Object.fromEntries([...dragged].flatMap(id => {
+          const rank = state.cards[id]?.rank
+
+          return rank === undefined ? [] : [
+            [
+              id,
+              rank,
+            ] as const,
+          ]
+        })),
       })
     },
   })

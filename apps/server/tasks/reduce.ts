@@ -78,18 +78,34 @@ export function applyTask({
       rank,
     ] of Object.entries(event.data.ranks)) {
       const card = state.cards[id]
-      const isDrag = event.actor !== 'migration'
 
-      if (card) {
+      if (!card) {
+        continue
+      }
+
+      if (rank === null) {
+        delete card.rank
+      } else {
         card.rank = rank
+      }
 
-        if (isDrag) {
-          card.arranged = true
-        }
+      // The upgrade's own ranks came from card states, and an undo takes a drag back.
+      if (event.undoes) {
+        delete card.arranged
+      } else if (event.actor !== 'migration') {
+        card.arranged = true
       }
     }
 
     state.manualTaskOrder = true
+
+    if (event.actor === 'drag-history') {
+      state.dragsRecorded = true
+    }
+
+    if (event.undoes) {
+      state.undone[event.undoes] = event.id
+    }
 
     return true
   }
@@ -406,7 +422,6 @@ export function applyTask({
       ...(event.data.workerLogDir ? { workerLogDir: event.data.workerLogDir } : {}),
       revision: 1,
       createdSeq: event.seq,
-      undragged: true,
       createdAt: event.at,
       updatedSeq: event.seq,
       updatedAt: event.at,

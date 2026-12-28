@@ -75,15 +75,7 @@ export function taskRank({
   })
 }
 
-function handOrdered({ cards }: { cards: Card[] }): boolean {
-  const ranked = cards.filter(card => card.rank !== undefined && !card.undragged)
-
-  return cards.some(card => card.arranged)
-    || ranked.some((
-      card,
-      index,
-    ) => index > 0 && card.createdSeq > ranked[index - 1]!.createdSeq)
-}
+const handOrdered = ({ cards }: { cards: Card[] }) => cards.some(card => card.arranged)
 
 export function shownTasks({
   state,

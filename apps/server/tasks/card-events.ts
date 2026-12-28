@@ -97,7 +97,6 @@ export function applyCardEvent({
         createdAt: event.at,
         updatedSeq: event.seq,
         updatedAt: event.at,
-        undragged: true,
       }
       state.cards[card.id] = card
       state.keys[key] = card.id
@@ -198,10 +197,6 @@ export function applyCardEvent({
     const movesUnderParent = parentId !== undefined && (parentId ?? undefined) !== card.parentId
     const movesToProject = project !== undefined && (project ?? undefined) !== card.project
     const changesList = movesUnderParent || movesToProject
-
-    if (changesList) {
-      card.undragged = true
-    }
 
     if (changesList || rank === null) {
       delete card.arranged

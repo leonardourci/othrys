@@ -70,6 +70,52 @@ function afterValue({ target }: { target: TitanEvent }): unknown {
   )
 }
 
+// The first drag of a list saved every card's rank; this puts the ranks back, so the list sorts by
+// state again.
+function undoFirstDrag({
+  state,
+  target,
+  meta,
+}: {
+  state: TitanState
+  target: Extract<TitanEvent, { type: 'titan.task-order-migrated' }>
+  meta: Meta
+}): Decision {
+  const {
+    ranks,
+    before,
+  } = target.data
+
+  if (!before) {
+    throw notUndoable({ message: `${target.id} records an upgrade, not a drag` })
+  }
+
+  const changed = Object.entries(ranks).some(([
+    id,
+    rank,
+  ]) => state.cards[id] && (state.cards[id].rank ?? null) !== rank)
+
+  if (state.undone[target.id] || changed) {
+    throw new TitanError({
+      message: 'the task order changed since this event',
+      code: 'CONFLICT',
+    })
+  }
+
+  return {
+    event: {
+      ...base({
+        state,
+        meta,
+        cardId: target.cardId,
+      }),
+      undoes: target.id,
+      type: 'titan.task-order-migrated',
+      data: { ranks: before },
+    },
+  }
+}
+
 // Appends the reverse of `target`. Refuses when the field has changed since, so an
 // undo never silently overwrites a later edit. Source observations, card creation
 // and merges are facts, not edits, and cannot be undone. Only a source makes a push
@@ -142,7 +188,6 @@ export function decideUndo({
     'titan.review',
     'chat.message',
     'titan.agents',
-    'titan.task-order-migrated',
   ].includes(target.type)) {
     throw notUndoable({ message: `${target.id} records durable work history; append a correction instead` })
   }
@@ -187,6 +232,14 @@ export function decideUndo({
         undoes: target.id,
       },
     } : decision
+  }
+
+  if (target.type === 'titan.task-order-migrated') {
+    return undoFirstDrag({
+      state,
+      target,
+      meta,
+    })
   }
 
   if (target.type === 'titan.view') {

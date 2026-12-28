@@ -41,7 +41,13 @@ export function reorderTask({
           cardId: TITAN_CARD,
         }),
         type: 'titan.task-order-migrated',
-        data: { ranks },
+        data: {
+          ranks,
+          before: Object.fromEntries(Object.keys(ranks).map(id => [
+            id,
+            state.cards[id]!.rank ?? null,
+          ])),
+        },
       },
     } : { skipped: 'unchanged' }
   }

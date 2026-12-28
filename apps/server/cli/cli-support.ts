@@ -324,7 +324,9 @@ function originalReceipt(
   const sessionObservation = original.type === 'session.observed' ? original.data : undefined
   const pushKey = sessionObservation && 'key' in sessionObservation ? sessionObservation.key : undefined
   const sameCard = original.type === 'titan.task-order-migrated'
-    ? (state.keys[intent.card] ?? intent.card) in original.data.ranks
+    // An undo retry names the event's own card, a drag retry the task that was dragged.
+    ? original.cardId === intent.card
+      || (state.keys[intent.card] ?? intent.card) in original.data.ranks
     : original.cardId !== '$sessions' && (original.cardId === intent.card
       || state.keys[intent.card] === original.cardId
       || state.movedOut?.[original.cardId]?.key === intent.card)
