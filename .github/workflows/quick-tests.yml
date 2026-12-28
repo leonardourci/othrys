@@ -73,7 +73,19 @@ jobs:
       - name: Tests
         if: inputs.files != ''
         env:
+          OTHRYS_KEEP_TEST_FILES: ${{ runner.temp }}/test-files
           FILES: ${{ inputs.files }}
         run: |
           read -r -a files <<< "$FILES"
           pnpm exec vitest run "${files[@]}"
+
+      - name: Keep browser screenshots
+        if: ${{ !cancelled() && inputs.files != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-screenshots-quick
+          path: |
+            ${{ runner.temp }}/test-files/**/screenshots/*.png
+            ${{ runner.temp }}/test-files/**/screenshots/*.webm
+          retention-days: 3
+          if-no-files-found: ignore

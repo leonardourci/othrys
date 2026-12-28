@@ -20,6 +20,7 @@ const REFUSED_IN_PLACE = new Set([
   'machines',
   'usage',
   'notifications',
+  'hypnos',
 ])
 
 export function createConnectionRequests({

@@ -7,6 +7,7 @@ export interface KeepAwakeHost {
   platform?: NodeJS.Platform
   command?: string
   now?: () => number
+  changed?: () => void
 }
 
 interface KeepAwakeState {
@@ -19,6 +20,7 @@ export function createKeepAwake({
   platform = process.platform,
   command,
   now = () => performance.now(),
+  changed = () => {},
 }: KeepAwakeHost = {}) {
   const leases = new Set<string>()
   let child: Inhibitor | undefined
@@ -48,12 +50,14 @@ export function createKeepAwake({
 
     state = { state: 'inactive' }
     nextAttempt = 0
+    changed()
   }
 
   const start = async () => {
     nextAttempt = now() + RETRY_MS
     const attempt = ++generation
     state = { state: 'starting' }
+    changed()
 
     try {
       child = await startMacInhibitor({
@@ -67,6 +71,7 @@ export function createKeepAwake({
             state: 'failed',
             reason: 'Idle-sleep protection stopped',
           }
+          changed()
           log({
             level: 'warn',
             operation: 'hypnos.keep-awake',
@@ -96,6 +101,8 @@ export function createKeepAwake({
         error,
       })
     }
+
+    changed()
   }
 
   return {
@@ -114,6 +121,7 @@ export function createKeepAwake({
             state: 'unavailable',
             reason: 'Not available on this computer',
           }
+          changed()
 
           return { ...state }
         }
