@@ -156,17 +156,9 @@ export async function serveRunnerTrial({
     GUARD_FOLDER,
     'runner-trial.lock',
   )
-  const fd = openSync(
-    lease,
-    'wx',
-    0o600,
-  )
-  closeSync(fd)
   const token = randomBytes(32).toString('hex')
-  const outside = mkdtempSync(join(
-    dirname(copy),
-    'trial-probes-',
-  ))
+  let outside: string | undefined
+  let leased = false
   const front = createServer(
     { pauseOnConnect: true },
     client => {
@@ -200,6 +192,17 @@ export async function serveRunnerTrial({
   let retain = false
 
   try {
+    // Only the call that creates the lease may relock the copy or remove its files.
+    closeSync(openSync(
+      lease,
+      'wx',
+      0o600,
+    ))
+    leased = true
+    outside = mkdtempSync(join(
+      dirname(copy),
+      'trial-probes-',
+    ))
     front.listen({
       host: '127.0.0.1',
       port: 0,
@@ -402,38 +405,45 @@ export async function serveRunnerTrial({
 
     return typeof code === 'number' ? code : 1
   } finally {
-    if (child !== undefined && !cleaned) {
-      retain = true
+    if (leased) {
+      if (child !== undefined && !cleaned) {
+        retain = true
+      }
+
+      if (child?.exitCode === null && child.signalCode === null) {
+        child.kill('SIGTERM')
+      }
+
+      for (const server of probes) {
+        server.close()
+      }
+
+      lock({ copy })
+
+      if (!retain) {
+        if (front.listening) {
+          front.close()
+        }
+
+        rmSync(
+          trialState({ copy }),
+          { force: true },
+        )
+        rmSync(
+          lease,
+          { force: true },
+        )
+      }
+
+      if (outside) {
+        rmSync(
+          outside,
+          {
+            recursive: true,
+            force: true,
+          },
+        )
+      }
     }
-
-    if (child?.exitCode === null && child.signalCode === null) {
-      child.kill('SIGTERM')
-    }
-
-    for (const server of probes) {
-      server.close()
-    }
-
-    lock({ copy })
-
-    if (!retain) {
-      front.close()
-      rmSync(
-        trialState({ copy }),
-        { force: true },
-      )
-      rmSync(
-        lease,
-        { force: true },
-      )
-    }
-
-    rmSync(
-      outside,
-      {
-        recursive: true,
-        force: true,
-      },
-    )
   }
 }

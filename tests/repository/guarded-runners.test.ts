@@ -1,6 +1,6 @@
 // Runs for: scripts/trial
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { connect } from 'node:net'
 import { expect, onTestFailed, onTestFinished, test } from 'vitest'
@@ -773,6 +773,94 @@ else writeFileSync(process.env.OTHRYS_HOME + '/server-ran', 'unsafe')
       'guard-bin',
       'runner-trial.lock',
     ))).toBe(false)
+  },
+)
+
+test.runIf(process.platform === 'darwin')(
+  'a failure after taking the lease removes only that lease, and a held lease is left alone',
+  () => {
+    const parent = mkdtempSync(join(
+      process.env.TMPDIR!,
+      'ro-',
+    ))
+    const copy = join(
+      parent,
+      'c',
+    )
+    guardedCopy({
+      home: sourceHome(),
+      out: copy,
+    })
+    const build = mkdtempSync(join(
+      process.env.TMPDIR!,
+      'lease-build-',
+    ))
+    const lease = join(
+      copy,
+      'guard-bin',
+      'runner-trial.lock',
+    )
+    const state = join(
+      copy,
+      'guard-bin',
+      'runner-trial.json',
+    )
+    const format = () => JSON.parse(readFileSync(
+      join(
+        copy,
+        'home-format.json',
+      ),
+      'utf8',
+    )).version
+    const serve = () => run({
+      args: [
+        '--serve',
+        copy,
+        '--build',
+        build,
+        '--runners',
+      ],
+    })
+
+    try {
+      chmodSync(
+        parent,
+        0o555,
+      )
+      const early = serve()
+      expect(early.status).toBe(1)
+      expect(early.stderr).toContain('EACCES')
+    } finally {
+      chmodSync(
+        parent,
+        0o755,
+      )
+    }
+
+    expect(existsSync(lease)).toBe(false)
+    expect(existsSync(state)).toBe(false)
+    expect(format()).toBe(Number.MAX_SAFE_INTEGER)
+    expect(readdirSync(parent)).toEqual(['c'])
+
+    writeFileSync(
+      lease,
+      'another trial',
+    )
+    writeFileSync(
+      state,
+      'another state',
+    )
+    const held = serve()
+    expect(held.status).toBe(1)
+    expect(held.stderr).toContain('EEXIST')
+    expect(readFileSync(
+      lease,
+      'utf8',
+    )).toBe('another trial')
+    expect(readFileSync(
+      state,
+      'utf8',
+    )).toBe('another state')
   },
 )
 
