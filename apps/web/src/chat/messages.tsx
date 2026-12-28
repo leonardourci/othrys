@@ -134,7 +134,6 @@ interface RowComment {
   number: number
 }
 interface MessageActions {
-  notes?: Record<string, SavedNote>
   removeMessage?({ entry }: { entry: ChatEntry }): void
   remove({ id }: { id: string }): void
   release({ id }: { id: string }): void
@@ -454,6 +453,7 @@ export function Messages({
   retry,
   removeMessage,
 }: {
+  notes?: Record<string, SavedNote>
   removeMessage?({ entry }: { entry: ChatEntry }): void
   retry?({
     id,
