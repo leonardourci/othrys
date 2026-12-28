@@ -252,7 +252,6 @@ export async function serveRunnerTrial({
         }
 
         try {
-        // These listeners appear only after the sandbox is running, including at every restart.
           const tcp = createServer(socket => socket.end('outside'))
           const unix = createServer(socket => socket.end('outside'))
           probes.add(tcp)

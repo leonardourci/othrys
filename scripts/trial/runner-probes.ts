@@ -74,9 +74,15 @@ export async function runnerProbes({
       PROBE_TIMEOUT_MS,
     )
 
-    // eslint-disable-next-line othrys/object-params -- Node delivers the IPC message as the first argument.
-    const receive = (message: Outside) => {
-      if (message.type !== 'probe' || message.id !== id) {
+    const receive = ({
+      type,
+      id: received,
+      port,
+      path,
+      alias,
+      pid,
+    }: Outside) => {
+      if (type !== 'probe' || received !== id) {
         return
       }
 
@@ -85,7 +91,14 @@ export async function runnerProbes({
         'message',
         receive,
       )
-      resolve(message)
+      resolve({
+        type,
+        id: received,
+        port,
+        path,
+        alias,
+        pid,
+      })
     }
 
     process.on(
