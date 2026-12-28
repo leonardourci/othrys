@@ -20,6 +20,7 @@ import { pickView } from '#settings/settings.ts'
 import type { Card } from '#tasks/model.ts'
 import { useStartUpgrade } from '#web-upgrade/start-upgrade.ts'
 import { useChatDrafts } from '#web-chat/chat-drafts.ts'
+import { HypnosWindow } from '#web-hypnos/window.tsx'
 import { TitanComposerSources } from '#web-chat/composer-sources.tsx'
 import { TitanChat } from '#web-chat/titan-chat.tsx'
 import { TitanLabel, type TitanIdentity } from '#web-titan/titan-title.tsx'
@@ -1502,6 +1503,12 @@ export function TitanView({
           document.body,
         )}
       </div>
+      <HypnosWindow
+        titanId={navigation.titanId}
+        command={command}
+        connected={connected}
+        notify={notify}
+      />
     </TitanComposerSources>
 
   )
