@@ -645,6 +645,12 @@ test(
         WAKE,
       ],
     })
+    onTestFinished(async () => {
+      await hypnos({
+        titan,
+        args: ['--end'],
+      })
+    })
     await until({
       what: 'the Titan to receive the active night context',
       check: () => session.received.some(text => text.includes('<othrys-hypnos') && text.includes(RULES)),
