@@ -1,5 +1,5 @@
 import type { Schedule } from '#schedules/model.ts'
-import { calendarDay, clock, formatClockTime } from '#web-shared/time.ts'
+import { calendarDay, clock, formatClockTime, WEEKDAYS } from '#web-shared/time.ts'
 
 export function scheduleMoment({
   at,
@@ -21,16 +21,6 @@ export function scheduleMoment({
   })}`
 }
 
-export const WEEKDAYS = [
-  'Sunday',
-  'Monday',
-  'Tuesday',
-  'Wednesday',
-  'Thursday',
-  'Friday',
-  'Saturday',
-]
-
 export function repeatText({
   when,
   timezone,
@@ -45,7 +35,7 @@ export function repeatText({
     })}`
     case 'interval': return when.hours === 1 ? 'Every hour' : `Every ${when.hours} hours`
     case 'daily': return `Daily at ${formatClockTime({ time: when.time })}`
-    case 'weekdays': return `${when.days.map(day => WEEKDAYS[day]!.slice(
+    case 'weekdays': return `${when.days.map(day => WEEKDAYS[day]?.slice(
       0,
       3,
     )).join(', ')} at ${formatClockTime({ time: when.time })}`

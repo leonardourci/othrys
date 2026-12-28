@@ -1501,3 +1501,91 @@ test(
     }
   },
 )
+
+test(
+  'an entry whose Titan was removed stays listed with its reason and is deleted after confirmation',
+  async () => {
+    const titan = await app.titan()
+    const id = await seed({
+      titan,
+      title: 'Orphaned reminder',
+    })
+    const saved = readSchedules().find(row => row.id === id)!
+    recordSchedule({
+      saved,
+      now: Date.parse(AT),
+      actor: 'othrys',
+      change: {
+        t: 'schedule.saved',
+        schedule: {
+          ...saved.schedule!,
+          titanId: 'removed-titan',
+        },
+      },
+    })
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+    })
+    await page.keyboard.press('Alt+KeyK')
+    const list = page.getByRole(
+      'dialog',
+      {
+        name: 'Schedules',
+        exact: true,
+      },
+    )
+    await until({
+      what: 'the entry listed with its reason',
+      check: async () => await list.getByText(
+        'Titan was removed',
+        { exact: true },
+      ).isVisible(),
+    })
+    await list.getByRole(
+      'button',
+      {
+        name: 'Orphaned reminder',
+        exact: true,
+      },
+    ).click()
+    const entry = page.getByRole(
+      'dialog',
+      {
+        name: 'Orphaned reminder',
+        exact: true,
+      },
+    )
+    expect(await entry.getByRole('combobox').count()).toBe(1)
+    expect(await entry.getByRole(
+      'textbox',
+      { name: 'Remind me to…' },
+    ).count()).toBe(0)
+    await entry.getByRole(
+      'button',
+      {
+        name: 'Delete',
+        exact: true,
+      },
+    ).click()
+    await page.getByRole(
+      'dialog',
+      {
+        name: 'Delete Orphaned reminder?',
+        exact: true,
+      },
+    ).getByRole(
+      'button',
+      {
+        name: 'Delete',
+        exact: true,
+      },
+    )
+      .click()
+    await until({
+      what: 'the confirmed delete',
+      check: () => !readSchedules().some(row => row.id === id),
+    })
+  },
+)

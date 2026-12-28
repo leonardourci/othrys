@@ -22,7 +22,6 @@ import { calendarDay } from '#web-shared/time.ts'
 import { TaskReference } from '#web-tasks/task-reference.tsx'
 import { repeatText } from './format.ts'
 
-const NAME = SCHEDULES_LABEL
 const RECENT = 5
 
 function refusalShown() {}
@@ -138,8 +137,8 @@ function ScheduleRow({
 export function SchedulesButton({ open }: { open(): void }) {
   return (
     <IconButton
-      label={NAME}
-      title={`${NAME} ${shortcutLabel({ id: 'schedules' })}`}
+      label={SCHEDULES_LABEL}
+      title={`${SCHEDULES_LABEL} ${shortcutLabel({ id: 'schedules' })}`}
       icon="reminder"
       onClick={open}
     />
@@ -370,7 +369,7 @@ export function Schedules({
     editorId = entry.id
   }
 
-  let selectedTitle = entry?.schedule?.title ?? NAME
+  let selectedTitle = entry?.schedule?.title ?? SCHEDULES_LABEL
 
   if (creating || draftSelected && !entry) {
     selectedTitle = `New ${SCHEDULE_NAME}`
@@ -445,7 +444,7 @@ export function Schedules({
       <>
         {missing && <p className="px-4 pt-2 text-muted">{missing}</p>}
         <SearchedList
-          label={`Search ${NAME.toLowerCase()}`}
+          label={`Search ${SCHEDULES_LABEL.toLowerCase()}`}
           search={search}
           hits={matches.length}
           open={({ index }) => {

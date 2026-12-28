@@ -10,9 +10,9 @@ import { Button, Input, Select } from '#web-shared/ui/controls.tsx'
 import { DateField, TimeField } from '#web-shared/ui/date-time.tsx'
 import { Segmented } from '#web-shared/ui/segmented.tsx'
 import { ErrorBanner } from '#web-shared/ui/status-message.tsx'
-import { localFields, nextWholeHour, wallPassed } from '#web-shared/time.ts'
+import { localFields, nextWholeHour, wallPassed, WEEKDAYS } from '#web-shared/time.ts'
 import { Icon, ICON_SIZE } from '#web-shared/icons.tsx'
-import { scheduleMoment, WEEKDAYS } from './format.ts'
+import { scheduleMoment } from './format.ts'
 import { sameDefinition } from './resource.ts'
 
 const CLOCK_WATCH_MS = 1000

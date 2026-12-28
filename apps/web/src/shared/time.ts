@@ -240,6 +240,16 @@ export function parseClockTime({ text }: { text: string }): string | null {
   )}`
 }
 
+export const WEEKDAYS = [
+  'Sunday',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+]
+
 export function calendarDay({
   at,
   timezone,

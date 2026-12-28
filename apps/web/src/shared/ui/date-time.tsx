@@ -1,18 +1,8 @@
 import { useEffect, useRef, useState, type ComponentProps } from 'react'
-import { formatClockTime, parseClockTime } from '#web-shared/time.ts'
+import { formatClockTime, parseClockTime, WEEKDAYS } from '#web-shared/time.ts'
 import { Button, Input } from './controls.tsx'
 import { IconButton } from './icon-button.tsx'
 import { Popover } from './popover.tsx'
-
-const WEEK = [
-  'Sunday',
-  'Monday',
-  'Tuesday',
-  'Wednesday',
-  'Thursday',
-  'Friday',
-  'Saturday',
-]
 
 function isoDay({ day }: { day: Date }) {
   return day.toISOString().slice(
@@ -80,7 +70,7 @@ function Calendar({
         <IconButton icon="chevron_right" label="Next month" onClick={() => move({ months: 1 })} />
       </div>
       <div className="grid grid-cols-7 gap-0.5" role="group" aria-label="Calendar">
-        {WEEK.map(day => (
+        {WEEKDAYS.map(day => (
           <span key={day} className="py-1 text-center text-meta text-muted" aria-hidden="true">{day.slice(
             0,
             1,
