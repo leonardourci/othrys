@@ -200,7 +200,7 @@ test(
       body: `<style>body { background: url(https://cdn.example.com/paper.png) }</style>
       <script src="https://cdn.example.com/chart.js"></script>
       <script>const row = '<img src="https://cdn.example.com/only-text.png">', drawn = 'panda.png'</script>
-      <img src="missing.png"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
+      <img src="missing.png"><img src="odd%00name.png"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
       <a href="https://example.com/read">Read more</a>`,
     })
     writeFileSync(
@@ -216,6 +216,7 @@ test(
       'https://cdn.example.com/chart.js',
       'https://cdn.example.com/paper.png',
       'missing.png',
+      'odd%00name.png',
       'panda.png',
     ])
 
