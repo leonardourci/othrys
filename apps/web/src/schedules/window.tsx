@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Schedule } from '#schedules/model.ts'
 import type { ScheduleView } from '#schedules/schedules.service.ts'
 import type { TitanProject } from '#projects/model.ts'
@@ -383,115 +383,125 @@ export function Schedules({
     setError('')
   }
 
+  let body: ReactNode
+
+  if (editorId && timezone) {
+    body = (
+      <ScheduleEditor
+        key={`${editorId}:${timezone}`}
+        id={editorId}
+        titanId={titanId}
+        timezone={timezone}
+        entry={entry}
+        command={command}
+        projects={projects}
+        save={save}
+        back={back}
+      >
+        {entry?.issue && <ErrorBanner role="alert">{entry.issue}</ErrorBanner>}
+        {entry && <RunHistory entry={entry} command={command} openTask={task} />}
+      </ScheduleEditor>
+    )
+  } else if (entry) {
+    body = (
+      <div className="min-h-0 flex-1 overflow-y-auto p-4"><Button onClick={back}>All schedules</Button><p className="py-3 text-red">{entry.issue}</p>
+        {entry.schedule && (
+          <Select
+            label="Move to Titan"
+            value=""
+            options={[
+              {
+                value: '',
+                label: 'Move to Titan',
+              },
+              ...titans.map(titan => ({
+                value: titan.id,
+                label: titan.name,
+              })),
+            ]}
+            onChange={({ value }) => {
+              if (value) {
+                void mutate({
+                  id: entry.id,
+                  args: [
+                    '--move-to',
+                    value,
+                  ],
+                  patch: {
+                    id: entry.id,
+                    deleted: value !== titanId,
+                  },
+                }).then(back)
+                  .catch(refusalShown)
+              }
+            }}
+          />
+        )}
+        <Button onClick={() => setDeleting(entry)}>Delete</Button>
+      </div>
+    )
+  } else {
+    body = (
+      <>
+        {missing && <p className="px-4 pt-2 text-muted">{missing}</p>}
+        <SearchedList
+          label={`Search ${NAME.toLowerCase()}`}
+          search={search}
+          hits={matches.length}
+          open={({ index }) => {
+            const row = matches[index]
+
+            if (row) {
+              select({ id: row.row.item.id })
+            }
+          }}
+        >
+          <div className="min-h-0 flex-1 overflow-y-auto px-4">
+            {!page && <p className="py-4 text-muted">Loading…</p>}
+            {page && !rows.length && <p className="py-4 text-muted">No schedules yet.</p>}
+            {matches.map((
+              match,
+              index,
+            ) => (
+              <div key={match.row.item.id} {...search.row({ index })}><ScheduleRow
+                entry={match.row.item}
+                openTask={task}
+                select={() => select({ id: match.row.item.id })}
+                toggle={() => toggle({ entry: match.row.item })}
+                remove={() => setDeleting(match.row.item)}
+              />
+              </div>
+            ))}
+            {!search.query && !!recent.length && (
+              <section aria-label="Recent runs" className="pt-4"><h3 className="text-meta text-muted">Recent</h3>{recent.map(({
+                run,
+                title,
+                timezone: runZone,
+              }) => (
+                <RunRow
+                  key={run.id}
+                  run={run}
+                  title={title}
+                  timezone={runZone}
+                  openTask={task}
+                />
+              ))}
+              </section>
+            )}
+          </div>
+        </SearchedList>
+        <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-line px-4 py-3"><span className="text-meta text-muted">Times in {timezone}</span><Button variant="primary" disabled={!page || !connected} onClick={newEntry}><Icon name="plus" size={ICON_SIZE.inline} />New</Button></footer>
+      </>
+    )
+  }
+
   return (
     <>
       {shown && (
         <Dialog title={selectedTitle} close={close} className="h-usage-window-height w-dialog overflow-hidden">
           <PendingStatus intents={schedules.intents} />
           {(error || schedules.error) && <div className="px-4 pt-2"><ErrorBanner role="alert">{error || schedules.error}</ErrorBanner></div>}
-          {editorId && timezone ? (
-            <ScheduleEditor
-              key={`${editorId}:${timezone}`}
-              id={editorId}
-              titanId={titanId}
-              timezone={timezone}
-              entry={entry}
-              command={command}
-              projects={projects}
-              save={save}
-              back={back}
-            >
-              {entry?.issue && <ErrorBanner role="alert">{entry.issue}</ErrorBanner>}
-              {entry && <RunHistory entry={entry} command={command} openTask={task} />}
-            </ScheduleEditor>
-          ) : entry ? (
-            <div className="min-h-0 flex-1 overflow-y-auto p-4"><Button onClick={back}>All schedules</Button><p className="py-3 text-red">{entry.issue}</p>
-              {entry.schedule && (
-                <Select
-                  label="Move to Titan"
-                  value=""
-                  options={[
-                    {
-                      value: '',
-                      label: 'Move to Titan',
-                    },
-                    ...titans.map(titan => ({
-                      value: titan.id,
-                      label: titan.name,
-                    })),
-                  ]}
-                  onChange={({ value }) => {
-                    if (value) {
-                      void mutate({
-                        id: entry.id,
-                        args: [
-                          '--move-to',
-                          value,
-                        ],
-                        patch: {
-                          id: entry.id,
-                          deleted: value !== titanId,
-                        },
-                      }).then(back)
-                        .catch(refusalShown)
-                    }
-                  }}
-                />
-              )}
-              <Button onClick={() => setDeleting(entry)}>Delete</Button>
-            </div>
-          ) : (
-            <>
-              {missing && <p className="px-4 pt-2 text-muted">{missing}</p>}
-              <SearchedList
-                label={`Search ${NAME.toLowerCase()}`}
-                search={search}
-                hits={matches.length}
-                open={({ index }) => {
-                  const row = matches[index]
-
-                  if (row) {
-                    select({ id: row.row.item.id })
-                  }
-                }}
-              >
-                <div className="min-h-0 flex-1 overflow-y-auto px-4">
-                  {!page && <p className="py-4 text-muted">Loading…</p>}
-                  {page && !rows.length && <p className="py-4 text-muted">No schedules yet.</p>}
-                  {matches.map((
-                    match,
-                    index,
-                  ) => (
-                    <div key={match.row.item.id} {...search.row({ index })}><ScheduleRow
-                      entry={match.row.item}
-                      openTask={task}
-                      select={() => select({ id: match.row.item.id })}
-                      toggle={() => toggle({ entry: match.row.item })}
-                      remove={() => setDeleting(match.row.item)}
-                    />
-                    </div>
-                  ))}
-                  {!search.query && !!recent.length && (
-                    <section aria-label="Recent runs" className="pt-4"><h3 className="text-meta text-muted">Recent</h3>{recent.map(({
-                      run,
-                      title,
-                      timezone: runZone,
-                    }) => (
-                      <RunRow
-                        key={run.id}
-                        run={run}
-                        title={title}
-                        timezone={runZone}
-                        openTask={task}
-                      />
-                    ))}
-                    </section>
-                  )}
-                </div>
-              </SearchedList>
-              <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-line px-4 py-3"><span className="text-meta text-muted">Times in {timezone}</span><Button variant="primary" disabled={!page || !connected} onClick={newEntry}><Icon name="plus" size={ICON_SIZE.inline} />New</Button></footer>
-            </>
-          )}
+          {body}
           {deleting && (
             <ConfirmDialog
               title={`Delete ${deleting.schedule?.title ?? SCHEDULE_NAME}?`}
