@@ -136,7 +136,10 @@ export const hypnosCommand = defineCommand({
       })
     }
 
-    if (input['catch-up'] && (reportDetails || input['event-id'] || input.note !== undefined) || report && input.note !== undefined) {
+    const catchUpWithExtras = Boolean(input['catch-up']) && (reportDetails || input['event-id'] !== undefined || input.note !== undefined)
+    const reportWithNote = report && input.note !== undefined
+
+    if (catchUpWithExtras || reportWithNote) {
       throw new UsageError({
         message: 'Choose one Hypnos action',
         fix: 'save a report separately from instructions or a catch-up read',
