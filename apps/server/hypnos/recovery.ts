@@ -124,6 +124,7 @@ export function createNightRecovery({
           level: 'warn',
           operation: 'hypnos.recovery',
           status: 'ignored',
+          name: issue.folder,
           file: issue.path,
         })
       }
@@ -195,6 +196,7 @@ export function createNightRecovery({
           level: 'warn',
           operation: 'hypnos.recovery',
           status: 'set-aside',
+          name: issue.folder,
           file: issue.path,
         })
       }
