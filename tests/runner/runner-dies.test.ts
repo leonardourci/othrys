@@ -278,14 +278,6 @@ test.each([
     })
     expect(notice.text).toBe('The runner, the process that runs the agents, stopped during this turn. Send a message to continue it.')
 
-    if (stopped.id === TITAN_CARD) {
-      expect(loadTitan({ titanId: titan.id }).state.contextNotes?.some(note => note.wake?.kind === 'started')).toBe(true)
-      expect(heardBy({
-        ...stopped,
-        text: 'started: worker session',
-      })).toHaveLength(0)
-    }
-
     release()
     await finished({
       titan,
@@ -307,13 +299,6 @@ test.each([
       titan,
       id: stopped.id,
     })
-
-    if (stopped.id === TITAN_CARD) {
-      expect(heardBy({
-        ...stopped,
-        text: 'started: worker session',
-      })).toHaveLength(1)
-    }
 
     for (const agent of [
       stopped,

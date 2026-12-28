@@ -10,8 +10,6 @@ const HELD_FOR_OWNER = new Set<WakeKind>([
   'no outcome',
 ])
 
-export const wakeItemReservesTask = ({ note }: { note: ContextNote }) => note.wake?.kind !== 'started'
-
 export function settledCheckItem({
   state,
   note,
@@ -32,6 +30,10 @@ export function settledCheckItem({
 }
 
 export function wakeItemTopic({ note }: { note: ContextNote }): string {
+  if (note.wake?.kind === 'schedule') {
+    return note.episode ?? note.id
+  }
+
   if (note.topic) {
     return note.topic
   }
@@ -80,7 +82,7 @@ export function upsertWakeItem({
 
   const topic = wakeItemTopic({ note })
   const notes = state.contextNotes ?? []
-  const at = notes.findIndex(saved => saved.report
+  const at = notes.findIndex(saved => saved.report === note.report
     && (saved.task ?? TITAN_CARD) === (note.task ?? TITAN_CARD)
     && wakeItemTopic({ note: saved }) === topic)
   const previous = notes[at]

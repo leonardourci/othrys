@@ -118,15 +118,6 @@ const helperAtWork = async ({ key }: { key: string }) => {
     brief: 'Run the checks',
   })
   const { id: task } = await titan.task({ key })
-  await until({
-    what: 'the worker start notice to finish before the held helper report',
-    check: () => {
-      const { state } = loadTitan({ titanId: titan.id })
-
-      return !state.contextNotes?.some(note => note.wake?.kind === 'started')
-        && state.cards[TITAN_CARD]?.sessionActivity === 'finished'
-    },
-  })
   await workerLine({
     titan,
     key,

@@ -1,8 +1,10 @@
+import { isNotice, noticeCurrent } from './notices.ts'
 import { clip } from '#oracle/text.ts'
 import type { TitanEvent, TitanState } from '#store/model.ts'
 import { taskDone } from '#tasks/select.ts'
 import { eventReasons, reasonLine } from './wake-reasons.ts'
 import { heardAndPassed, settledCheckItem, upsertWakeItem, wakeItemTopic } from './wake-items.ts'
+import { reportActor } from './actors.ts'
 import { TITAN_CARD } from './identity.ts'
 
 const NEWER_LINE_CHARS = 200
@@ -14,6 +16,15 @@ export function observeWakeEvent({
   state: TitanState
   event: TitanEvent
 }): void {
+  state.contextNotes = state.contextNotes?.filter(note => !isNotice({ note })
+    || noticeCurrent({
+      state,
+      note,
+    }) && !(note.wake?.kind === 'started'
+      && (event.type === 'task.worker-line' && event.cardId === note.task
+        || event.type === 'titan.message' && event.data.task === note.task && reportActor({ actor: event.actor })
+        || event.type === 'task.session' && event.cardId === note.task && event.data.before && !event.data.after)))
+
   if (event.type === 'card.linked') {
     state.contextNotes = state.contextNotes?.filter(note => !settledCheckItem({
       state,
@@ -42,7 +53,7 @@ export function observeWakeEvent({
             ...item.reason,
           }),
           task: item.card === TITAN_CARD ? undefined : item.card,
-          report: true,
+          report: !isNotice({ note: { wake: item.reason } }),
           wake: item.reason,
           episode: item.episode,
           checkOnce: item.checkOnce,
@@ -99,7 +110,7 @@ export function observeWakeEvent({
       const sameReason=!note.wake || note.wake.kind===reason.kind
         && note.wake.pullRequestUrl===reason.pullRequestUrl
 
-      return note.report && sameSource && sameReason
+      return sameSource && sameReason
     })
 
     if (existing) {
@@ -126,10 +137,9 @@ export function observeWakeEvent({
           state,
           ...reason,
         }),
-        report: true,
+        report: !isNotice({ note: { wake: reason } }),
         ...(event.type === 'task.done-checked' ? {topic:'report:done'} : {}),
         wake: reason,
-        ...(reason.kind === 'started' ? { checkOnce: true } : {}),
         from: event.actor,
       },
     })

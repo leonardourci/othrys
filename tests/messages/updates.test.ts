@@ -1,5 +1,6 @@
 // Runs for: apps/server/chat, apps/server/messages, apps/server/routine-helper, apps/server/titan
 import { appendFileSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { isNotice } from '#titan/notices.ts'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { flushLogs } from '#diagnostics/diagnostics.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
@@ -14,7 +15,7 @@ import type { TitanEvent } from '#store/model.ts'
 let othrys: Othrys
 
 const notes = ({ titan }: { titan: Titan }) =>
-  (loadTitan({ titanId: titan.id }).state.contextNotes ?? []).filter(note => note.wake?.kind !== 'started')
+  (loadTitan({ titanId: titan.id }).state.contextNotes ?? []).filter(note => !isNotice({ note }))
 
 beforeAll(async () => {
   othrys = await startOthrys()
@@ -767,7 +768,6 @@ test.each([
 
     expect(session.received.filter(text => ![
       'Keep the checks green.',
-      'started:',
       '/compact',
       'Status?',
       'Anything new?',
@@ -829,7 +829,7 @@ test(
     })
     expect(batch).toContain('blocked: The upload is refused (newer line: waiting: The next try)')
     const { contextNotes } = loadTitan({ titanId: titan.id }).state
-    expect(contextNotes?.filter(note => note.report && note.wake?.kind !== 'started')).toEqual([])
+    expect(contextNotes?.filter(note => note.report)).toEqual([])
   },
 )
 

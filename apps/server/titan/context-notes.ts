@@ -4,8 +4,9 @@ import { UPGRADE_NOTES_ID_PREFIX } from '#upgrade/model.ts'
 import { activeHelperBatches, needsMain } from '#routine-helper/state.ts'
 import { TITAN_CARD } from './identity.ts'
 import { taskMention } from '#chat/mentions.ts'
+import { isNotice, pendingNotices } from './notices.ts'
 import type { WakeReason } from './wake-reasons.ts'
-import { heardAndPassed, wakeItemReservesTask, normalizeWakeItems, reportText, settledCheckItem, upsertWakeItem, wakeItemDue } from './wake-items.ts'
+import { heardAndPassed, normalizeWakeItems, reportText, settledCheckItem, upsertWakeItem, wakeItemDue } from './wake-items.ts'
 
 const CONTEXT_NOTE_LIMIT = 20
 const CONTEXT_TURN_LINES = 8
@@ -122,10 +123,6 @@ export function applyContextNotes({
       if (note.presented) {
         if (!event.data.failed) {
           note.shown = true
-
-          if (note.wake?.kind === 'started') {
-            return false
-          }
         }
 
         note.deliveries = Math.max(
@@ -181,7 +178,7 @@ export function applyContextNotes({
     }
 
     const retained = notes.filter(note => {
-      return report || note.report || note.task !== task
+      return report || note.report || isNotice({ note }) || note.task !== task
     })
     const next: ContextNote = {
       id,
@@ -223,9 +220,9 @@ export function applyContextNotes({
       ...retained,
       next,
     ]
-    const routine = pending.filter(note => !note.report)
+    const routine = pending.filter(note => !note.report && !isNotice({ note }))
       .slice(-CONTEXT_NOTE_LIMIT)
-    state.contextNotes = pending.filter(note => note.report
+    state.contextNotes = pending.filter(note => note.report || isNotice({ note })
       || routine.includes(note))
   }
 
@@ -327,9 +324,8 @@ export function contextReportStatus({
     return 'helper checked'
   }
 
-  const leased = wakeItemReservesTask({ note }) && !note.helper && !note.mainOnly
-    && activeHelperBatches({ state }).some(batch =>
-      batch.seqs.includes(note.seq) || (note.task !== undefined && batch.tasks.includes(note.task)))
+  const leased = !note.helper && !note.mainOnly && activeHelperBatches({ state }).some(batch =>
+    batch.seqs.includes(note.seq) || (note.task !== undefined && batch.tasks.includes(note.task)))
 
   return leased ? 'helper handling' : 'unhandled'
 }
@@ -348,6 +344,10 @@ function noteLine({
   state: TitanState
   brief?: boolean
 }): string {
+  if (isNotice({ note })) {
+    return escaped({ text: note.text })
+  }
+
   if (!note.report) {
     return `- ${line({ text: escaped({ text: note.text }) })}`
   }
@@ -442,11 +442,14 @@ export function turnNotes({
   }
 
   const routine = notes.filter(note => note.routine)
-  const others = notes.filter(note => !isUpdate({ note }) && !note.routine)
-  const context = others.slice(
-    0,
-    CONTEXT_TURN_LINES,
-  )
+  const others = notes.filter(note => !isUpdate({ note }) && !note.routine && !isNotice({ note }))
+  const context = [
+    ...pendingNotices({ state }),
+    ...others.slice(
+      0,
+      CONTEXT_TURN_LINES,
+    ),
+  ]
 
   return {
     updates,

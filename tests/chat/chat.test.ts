@@ -1759,12 +1759,6 @@ test(
         && session.env.OTHRYS_ACTOR?.startsWith('helper:') && session.received.length > 0),
     })
 
-    await until({
-      what: 'Titan to hear the start while the helper still holds its report',
-      check: () => main.received.some(text => text.includes('started:') && text.includes(id)),
-    })
-    expect(helper.answered).toBe(0)
-
     // Othrys harvests the Claude Code version on a transcript record into the card's settings.
     const { sessions } = await titan.owner({
       args: [

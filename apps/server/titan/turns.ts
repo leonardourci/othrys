@@ -14,7 +14,8 @@ import { stopTitanInputs } from './stop-inputs.ts'
 import type { ShownWithInput } from '#messages/update-queue.ts'
 import type { MessageQueue } from '#messages/queue/message-queue.service.ts'
 import { titanDeliveryId } from '#messages/received.ts'
-import { wakeItemReservesTask, heldForOwner, pendingWakeItems, wakeItemDue } from './wake-items.ts'
+import { pendingNotices } from './notices.ts'
+import { heldForOwner, pendingWakeItems, wakeItemDue } from './wake-items.ts'
 import { contextNoteBlock, turnNotes, contextReportStatus, isUpdate, type ContextNote } from './context-notes.ts'
 import { agentLastUsed, agentSettings, choosesFirstAgent, sameAgent, titanCandidate, runsDifferently, startsFromSummary, withAccount } from './agent-choice.ts'
 import { compactionContext } from '#chat/history.ts'
@@ -124,7 +125,6 @@ export function createTitanTurns({
   wakeTasks,
   turnEnded,
   turnOutcome,
-  mayStartWake,
   armWake,
   models,
   holdInput,
@@ -189,7 +189,6 @@ export function createTitanTurns({
   wakeTasks: ReturnType<typeof createWakeQueue>['wakeTasks']
   turnEnded: ReturnType<typeof createWakeQueue>['turnEnded']
   turnOutcome: ReturnType<typeof createWakeQueue>['turnOutcome']
-  mayStartWake: ReturnType<typeof createWakeQueue>['mayStartWake']
   armWake: ReturnType<typeof createWakeQueue>['armWake']
   models: Host['models']
   holdInput({ input }: { input: Omit<CompactInput, 'at'> }): Promise<void>
@@ -233,7 +232,7 @@ export function createTitanTurns({
         return
       }
 
-      if (note.task && status !== 'handled' && wakeItemReservesTask({ note })) {
+      if (note.task && status !== 'handled') {
         mainTasks.add(note.task)
       }
     }
@@ -665,8 +664,9 @@ export function createTitanTurns({
       let state = loadTitan({ titanId }).state
 
       const pendingWake = pendingWakeItems({state}).some(note => wakeItemDue({note}))
+        || pendingNotices({ state }).length > 0
 
-      if (wake && ((!pendingWake && !helperPending()) || !mayStartWake({ state }))) {
+      if (wake && !pendingWake && !helperPending()) {
         return {state:'cancelled'}
       }
 
@@ -1024,10 +1024,6 @@ export function createTitanTurns({
         }
         const claimed = await write({
           fn: ({ writer }) => {
-            if (wake && !mayStartWake({ state: writer.state })) {
-              return undefined
-            }
-
             const meta = {
               at: at(),
               actor,
@@ -1148,13 +1144,6 @@ export function createTitanTurns({
             return writer.state.cards[TITAN_CARD] as Card & { agent: AgentRef }
           },
         })
-
-        if (!claimed) {
-          prepared?.close()
-
-          return { state: 'cancelled' }
-        }
-
         const entry = open({
           card: claimed,
           session: prepared,

@@ -65,6 +65,7 @@ import type { Host, Live } from './host-types.ts'
 import { WAKE_MS, STALL_MS, BUSY_MS, IDLE_MS, UNCONFIRMED_QUOTE_CHARS, INHERITED, untrackedBranches, steeringAssignment, closedTask, closedByWorker, toolApplicationReady } from '#workers/host.ts'
 import { createCatalogs } from '#accounts/model-catalog.ts'
 import { createStallChecks } from '#titan/stalls.ts'
+import type { ReminderScheduler } from '#tasks/reminder-scheduler.ts'
 import { createWakeQueue } from '#titan/wake-queue.ts'
 import { createCutTurns } from '#workers/cut-turns.ts'
 import { createTakeOver } from '#workers/take-over.ts'
@@ -156,6 +157,7 @@ export function createHost({
   usageChanged = () => {},
   queued = () => {},
   wakeDelay = WAKE_MS,
+  wakeClock,
   stallDelay = STALL_MS,
   busyDelay = BUSY_MS,
   idleDelay = IDLE_MS,
@@ -191,6 +193,7 @@ export function createHost({
   // Titan's queue of unread changes grew, or its check turn took or finished them.
   queued?(): void
   wakeDelay?: number
+  wakeClock?: ReminderScheduler
   stallDelay?: number
   busyDelay?: number
   idleDelay?: number
@@ -1093,7 +1096,6 @@ export function createHost({
     armWake,
     turnEnded,
     turnOutcome,
-    mayStartWake,
     startWakes,
     wake,
     queue,
@@ -1101,6 +1103,9 @@ export function createHost({
   } = createWakeQueue({
     titanId,
     wakeDelay,
+    clock: wakeClock,
+    settled: () => recovered && ![...live.values()].some(entry =>
+      entry.opening || entry.stopping || entry.toolResume),
     live,
     queuedTitan,
     closing,
@@ -1142,7 +1147,6 @@ export function createHost({
     wakeTasks,
     turnEnded,
     turnOutcome,
-    mayStartWake,
     armWake,
     models: ({
       harness,
@@ -2116,6 +2120,7 @@ export function createHost({
         await pauseControl.followSettings()
       } finally {
         recovered = true
+        armWake()
       }
     },
 
