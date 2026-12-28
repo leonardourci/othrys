@@ -1506,6 +1506,80 @@ test(
         exact: true,
       },
     ).click()
+
+    for (const {
+      chosen,
+      settled,
+    } of [
+        {
+          chosen: undefined,
+          settled: 'Decisions 3',
+        },
+        {
+          chosen: 'Done 1',
+          settled: 'Done 1',
+        },
+      ]) {
+      const tab = ({ name }: { name: string }) => morning.getByRole(
+        'tab',
+        {
+          name,
+          exact: true,
+        },
+      )
+      await morning.waitFor({ state: 'detached' })
+      readGate.held = true
+      await workerLine({
+        titan,
+        key: 'archive',
+        line: 'note: The retention question is settled.',
+      })
+      await page.getByRole(
+        'button',
+        {
+          name: 'Good morning',
+          exact: true,
+        },
+      ).first()
+        .click()
+      await until({
+        what: 'the reopened catch-up read to wait behind its cached copy',
+        check: () => heldReads.length > 0,
+      })
+      await morning.getByText(
+        'Which retention period do you want?',
+        { exact: true },
+      ).waitFor()
+      expect(await tab({ name: 'Needs you 1' }).getAttribute('aria-selected')).toBe('true')
+
+      if (chosen) {
+        await tab({ name: chosen }).click()
+      }
+
+      readGate.held = false
+
+      for (const release of heldReads.splice(0)) {
+        release()
+      }
+
+      await tab({ name: 'Needs you 0' }).waitFor()
+      expect(await tab({ name: settled }).getAttribute('aria-selected')).toBe('true')
+      await workerLine({
+        titan,
+        key: 'archive',
+        line: 'needs-you: Which retention period do you want?',
+      })
+      await tab({ name: 'Needs you 1' }).waitFor()
+      expect(await tab({ name: settled }).getAttribute('aria-selected')).toBe('true')
+      await morning.getByRole(
+        'button',
+        {
+          name: 'Close',
+          exact: true,
+        },
+      ).click()
+    }
+
     await moon.click()
     await until({
       what: 'the next saved night to start after the read catch-up',
