@@ -112,7 +112,11 @@ public final class NotificationStore {
     }
 
     public Device deny(String id) {
-        return change(id, current -> { current.enabled = false; current.subscription = null; current.failure = ""; });
+        synchronized (LOCK) {
+            Device saved = change(id, current -> { current.enabled = false; current.subscription = null; current.failure = ""; });
+            commit(preferences.edit().putBoolean("permission-asked", true));
+            return saved;
+        }
     }
 
     public void awaitPermission(String id) {

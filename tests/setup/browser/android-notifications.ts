@@ -49,7 +49,7 @@ export async function androidNotifications({
           requests.push(request.action)
 
           if (request.action === 'enable') {
-            state.enabled = true
+            state.enabled = !denied
             state.permissionAsked = true
             state.permission = !denied
             permissionRequests += 1

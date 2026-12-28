@@ -80,7 +80,7 @@ public final class NotificationBridge {
 
     private static JSONObject readRequest(String text) {
         try { return new JSONObject(text); }
-        catch (JSONException withoutRequestId) { return null; }
+        catch (JSONException notJson) { return null; }
     }
 
     public void pageStarted() { ready = false; page = null; pageGeneration += 1; }

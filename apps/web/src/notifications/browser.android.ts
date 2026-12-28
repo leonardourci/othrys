@@ -133,13 +133,14 @@ function bridge() {
       return
     }
 
-    const call = pending.get(response.id ?? '')
+    const requestId = response.id ?? ''
+    const call = pending.get(requestId)
 
     if (!call) {
       return
     }
 
-    pending.delete(response.id!)
+    pending.delete(requestId)
     clearTimeout(call.timer)
     const state = snapshotSchema.safeParse(response.result)
 

@@ -64,8 +64,7 @@ public class NotificationBridgeTest {
             NotificationStore saved = new NotificationStore(context);
             awaitTrue("The enable request must wait for the OS permission", () -> saved.preferences().getString("permission-device", null) != null);
             assertFalse("Enable stays Off until the OS accepts", saved.devices().get(0).enabled);
-            // The recreated activity must not load the made-up server, which only the first WebView intercepts.
-            context.getSharedPreferences("connection", Context.MODE_PRIVATE).edit().remove("server").commit();
+            forgetServerSoRecreatedActivityStaysOnTheLocalPage(context);
             instrumentation.runOnMainSync(running::recreate);
             awaitTrue("The OS permission dialog must appear", this::clickDeny);
             awaitTrue("The denial must reach the recreated activity", () -> saved.preferences().getString("permission-device", null) == null);
@@ -90,6 +89,10 @@ public class NotificationBridgeTest {
             instrumentation.waitForIdleSync();
             assertFalse("A later OS grant must not enable the device", new NotificationStore(context).devices().get(0).enabled);
         });
+    }
+
+    private static void forgetServerSoRecreatedActivityStaysOnTheLocalPage(Context context) {
+        context.getSharedPreferences("connection", Context.MODE_PRIVATE).edit().remove("server").commit();
     }
 
     private interface Check { void run(MainActivity activity) throws Exception; }
