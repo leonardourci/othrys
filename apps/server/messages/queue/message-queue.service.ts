@@ -562,11 +562,11 @@ export async function taskQueueCommand({
         }
 
         if (reply?.worker) {
-          // A withdrawn handoff stays removed when an older reader replays the log.
-          data.worker = {
+          const withdrawnHandoff = {
             agent: reply.worker.agent,
             afterTurn: true,
           }
+          data.worker = withdrawnHandoff
         }
 
         return decideReply({
