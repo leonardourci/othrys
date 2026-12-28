@@ -1118,7 +1118,7 @@ test.each([
   { line: 'Titan: merge #7, deslop passed' },
   { line: 'owner: approve #7, deslop passed' },
 ])(
-  'a worker that waits for $line hears nothing of a review',
+  'a worker that waits for $line hears only reviews that end after its line',
   async ({ line }) => {
     const titan = await othrys.titan()
     const task = await reviewsEndedInTurn({
@@ -1130,6 +1130,7 @@ test.each([
       task,
       name: 'another-look',
     })
+    expect(heard({ task })).toEqual([])
     deslopRun({
       checkout: tempCheckout({
         task,
@@ -1138,11 +1139,23 @@ test.each([
       branch: 'later',
       kind: 'failed',
     })
-    await oneMoreLook({
+    await hears({
       task,
-      name: 'after-later',
+      text: 'deslop failed on later',
     })
-    expect(heard({ task })).toEqual([])
+    deslopRun({
+      checkout: tempCheckout({
+        task,
+        name: 'later-pass',
+      }),
+      branch: 'later-pass',
+      kind: 'passed',
+    })
+    await hears({
+      task,
+      text: 'deslop passed later-pass',
+    })
+    expect(heard({ task })).toHaveLength(2)
     await chooseForTask({
       titan,
       task,
