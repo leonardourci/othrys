@@ -1,0 +1,462 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import { SCHEDULE_NAME, SCHEDULES_LABEL } from '#schedules/names.ts'
+import type { Schedule } from '#schedules/model.ts'
+import type { ScheduleView } from '#schedules/schedules.service.ts'
+import type { TitanProject } from '#projects/model.ts'
+import { LEVELS } from '#accounts/levels.ts'
+import type { Command } from '#web-connection/connection.ts'
+import { ComposerField } from '#web-chat/composer-field.tsx'
+import { Button, Input, Select } from '#web-shared/ui/controls.tsx'
+import { DateField, TimeField } from '#web-shared/ui/date-time.tsx'
+import { Segmented } from '#web-shared/ui/segmented.tsx'
+import { ErrorBanner } from '#web-shared/ui/status-message.tsx'
+import { localFields, scheduleMoment, WEEKDAYS } from './format.ts'
+
+const REPEAT = [
+  {
+    value: 'once',
+    label: 'Once',
+  },
+  {
+    value: 'interval',
+    label: 'Every X hours',
+  },
+  {
+    value: 'hourly',
+    label: 'Every hour',
+  },
+  {
+    value: 'daily',
+    label: 'Daily',
+  },
+  {
+    value: 'weekdays',
+    label: 'Chosen weekdays',
+  },
+]
+const KINDS = [
+  {
+    value: 'reminder',
+    label: 'Remind me',
+    icon: 'remind',
+  },
+  {
+    value: 'worker',
+    label: 'Start a worker',
+    icon: 'agent',
+  },
+]
+
+export function ScheduleEditor({
+  entry,
+  id,
+  titanId,
+  timezone,
+  command,
+  projects,
+  save,
+  back,
+  children,
+}: {
+  entry?: ScheduleView
+  id: string
+  titanId: string
+  timezone: string
+  command: Command
+  projects: Record<string, TitanProject>
+  save({ schedule }: { schedule: Schedule }): Promise<unknown>
+  back(): void
+  children?: ReactNode
+}) {
+  const original = entry?.schedule
+  const when = original?.when
+  const instant = when?.kind === 'once' ? when.at : when?.kind === 'interval' ? when.firstAt : new Date(Date.now() + 60_000).toISOString()
+  const local = localFields({
+    at: instant,
+    timezone,
+  })
+  const [
+    title,
+    setTitle,
+  ] = useState(original?.title ?? '')
+  const [
+    kind,
+    setKind,
+  ] = useState(original?.action.kind ?? 'reminder')
+  const [
+    text,
+    setText,
+  ] = useState(() => original?.action.kind === 'worker' ? original.action.instructions : original?.action.text ?? '')
+  const [
+    repeat,
+    setRepeat,
+  ] = useState(() => when?.kind === 'interval' && when.hours === 1 ? 'hourly' : when?.kind ?? 'once')
+  const [
+    date,
+    setDate,
+  ] = useState(when?.kind === 'daily' || when?.kind === 'weekdays' ? when.firstDate : local.date)
+  const [
+    time,
+    setTime,
+  ] = useState(when?.kind === 'daily' || when?.kind === 'weekdays' ? when.time : local.time)
+  const [
+    hours,
+    setHours,
+  ] = useState(String(when?.kind === 'interval' ? when.hours : 4))
+  const [
+    days,
+    setDays,
+  ] = useState(when?.kind === 'weekdays' ? when.days : [
+    1,
+    2,
+    3,
+    4,
+    5,
+  ])
+  const [
+    project,
+    setProject,
+  ] = useState(original?.action.kind === 'worker' ? original.action.project ?? '' : '')
+  const [
+    level,
+    setLevel,
+  ] = useState(original?.action.kind === 'worker' ? original.action.level ?? '' : '')
+  const [
+    error,
+    setError,
+  ] = useState('')
+  const [
+    commit,
+    setCommit,
+  ] = useState(false)
+  const [
+    retimed,
+    setRetimed,
+  ] = useState(!original)
+  const draft = JSON.stringify({
+    kind: repeat === 'hourly' ? 'interval' : repeat,
+    date,
+    time,
+    hours: repeat === 'hourly' ? 1 : repeat === 'interval' ? Number(hours) : undefined,
+    days: repeat === 'weekdays' ? days : undefined,
+  })
+  const [
+    preview,
+    setPreview,
+  ] = useState<{
+    draft: string
+    when?: Schedule['when']
+    nextRun?: string
+    error?: string
+  }>()
+  useEffect(
+    () => {
+      if (!retimed) {
+        return
+      }
+
+      let current = true
+      void command({
+        name: 'schedule',
+        args: [
+          '--preview',
+          draft,
+        ],
+      }).then(receipt => {
+        if (current) {
+          setPreview({
+            draft,
+            when: receipt.when as Schedule['when'],
+            nextRun: receipt.nextRun as string | undefined,
+          })
+        }
+      })
+        .catch(failure => {
+          if (current) {
+            setPreview({
+              draft,
+              error: (failure as Error).message,
+            })
+          }
+        })
+
+      return () => {
+        current = false
+      }
+    },
+    [
+      command,
+      draft,
+      retimed,
+    ],
+  )
+  const ready = !retimed || preview?.draft === draft && !!preview.when
+  const next = retimed ? preview?.draft === draft ? preview.nextRun : undefined : entry?.nextRun
+  const previewError = retimed && preview?.draft === draft ? preview.error : undefined
+
+  const definition = (): Schedule | undefined => {
+    const timing = retimed ? preview?.when : original?.when
+
+    if (!ready || !timing || !title.trim() || !text.trim()) {
+      return
+    }
+
+    return {
+      ...original,
+      id,
+      titanId: original?.titanId ?? titanId,
+      enabled: original?.enabled ?? true,
+      title: title.trim(),
+      when: timing,
+      action: kind === 'worker' ? {
+        kind,
+        instructions: text,
+        project: project || undefined,
+        level: level || undefined,
+        agent: original?.action.kind === 'worker' ? original.action.agent : undefined,
+      } : {
+        kind: 'reminder',
+        text,
+      },
+    }
+  }
+
+  const persist = async () => {
+    const schedule = definition()
+
+    if (!schedule) {
+      setError(previewError ?? 'Enter a title, message and valid time')
+
+      return
+    }
+
+    setError('')
+
+    try {
+      await save({ schedule })
+    } catch (failure) {
+      setError((failure as Error).message)
+    }
+  }
+
+  useEffect(
+    () => {
+      if (original && commit && ready) {
+        setCommit(false)
+        void persist()
+      }
+    },
+    [
+      commit,
+      ready,
+      preview,
+    ],
+  )
+
+  const changedTime = ({ apply }: { apply(): void }) => {
+    apply(); setRetimed(true)
+
+    if (original) {
+      setCommit(true)
+    }
+  }
+
+  const commitEdit = () => {
+    if (original) {
+      setCommit(true)
+    }
+  }
+
+  const projectOptions = [
+    {
+      value: '',
+      label: 'No project',
+    },
+    ...Object.entries(projects).filter(([
+      , project,
+    ]) => !project.detached)
+      .map(([
+        value,
+        project,
+      ]) => ({
+        value,
+        label: project.name,
+      })),
+  ]
+
+  if (project && !projectOptions.some(option => option.value === project)) {
+    projectOptions.push({
+      value: project,
+      label: project,
+    })
+  }
+
+  const levelOptions = [
+    {
+      value: '',
+      label: 'Workspace default',
+    },
+    ...LEVELS.map(value => ({
+      value,
+      label: `${value.slice(
+        0,
+        1,
+      ).toUpperCase()}${value.slice(1)}`,
+    })),
+  ]
+  const messageLabel = kind === 'worker' ? 'Instructions' : 'Message'
+
+  return (
+    <>
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+        <div className="flex flex-col gap-4">
+          <Button className="self-start text-gold" onClick={back}>All {SCHEDULES_LABEL.toLowerCase()}</Button>
+          <Input
+            aria-label={`${SCHEDULE_NAME.slice(
+              0,
+              1,
+            ).toUpperCase()}${SCHEDULE_NAME.slice(1)} title`}
+            placeholder="Title"
+            value={title}
+            onChange={event => setTitle(event.target.value)}
+            onBlur={commitEdit}
+          />
+          <Segmented
+            label="Schedule kind"
+            value={kind}
+            options={KINDS}
+            onChange={({ value }) => {
+              setKind(value as typeof kind); commitEdit()
+            }}
+          />
+          <div className="flex flex-wrap items-start gap-3">
+            <span className="w-20 shrink-0 pt-1.5 text-muted">Repeat</span>
+            <div className="flex min-w-0 flex-1 flex-col gap-2">
+              <Select
+                label="Repeat"
+                value={repeat}
+                options={REPEAT}
+                onChange={({ value }) => changedTime({ apply: () => setRepeat(value) })}
+              />
+              {repeat === 'interval' && (
+                <label className="flex items-center gap-2">Every <Input
+                  aria-label="Interval hours"
+                  className="w-16"
+                  inputMode="numeric"
+                  value={hours}
+                  onChange={event => {
+                    setHours(event.target.value); setRetimed(true)
+                  }}
+                  onBlur={commitEdit}
+                /> hours
+                </label>
+              )}
+              {repeat === 'weekdays' && (
+                <div role="group" aria-label="Weekdays" className="flex flex-wrap gap-0.5">{WEEKDAYS.map((
+                  day,
+                  index,
+                ) => (
+                  <Button
+                    key={day}
+                    aria-label={day}
+                    aria-pressed={days.includes(index)}
+                    variant={days.includes(index) ? 'primary' : 'quiet'}
+                    onClick={() => changedTime({
+                      apply: () => setDays(days.includes(index)
+                        ? days.filter(day => day !== index) : [
+                          ...days,
+                          index,
+                        ].sort()),
+                    })}
+                  >{day.slice(
+                      0,
+                      1,
+                    )}
+                  </Button>
+                ))}
+                </div>
+              )}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-start gap-3">
+            <span className="w-20 shrink-0 pt-1.5 text-muted">{repeat === 'once' ? 'When' : 'First run'}</span>
+            <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+              <span className="text-meta text-muted">{timezone}</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <DateField
+                  value={date}
+                  timezone={timezone}
+                  change={({ value }) => changedTime({ apply: () => setDate(value) })}
+                />
+                <TimeField
+                  value={time}
+                  timezone={timezone}
+                  change={({ value }) => {
+                    setTime(value); setRetimed(true)
+                  }}
+                  commit={commitEdit}
+                />
+              </div>
+            </div>
+          </div>
+          {kind === 'worker' && (
+            <div className="flex flex-wrap items-start gap-3">
+              <span className="w-20 shrink-0 pt-1.5 text-muted">New task</span>
+              <div className="flex min-w-0 flex-1 flex-col gap-2">
+                <Select
+                  label="Project"
+                  value={project}
+                  options={projectOptions}
+                  onChange={({ value }) => {
+                    setProject(value); commitEdit()
+                  }}
+                />
+                <Select
+                  label="Level"
+                  value={level}
+                  options={levelOptions}
+                  onChange={({ value }) => {
+                    setLevel(value); commitEdit()
+                  }}
+                />
+              </div>
+            </div>
+          )}
+          <div className="flex flex-col gap-2"><span className="text-muted">{messageLabel}</span><ComposerField
+            label={messageLabel}
+            value={text}
+            change={({ text }) => setText(text)}
+            onBlur={commitEdit}
+          />
+          </div>
+          {(error || previewError) && <ErrorBanner role="alert">{error || previewError}</ErrorBanner>}
+          {children}
+        </div>
+      </div>
+      <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-line px-4 py-3">
+        <div className="min-w-0">
+          <div className="text-meta text-muted">Next occurrence</div>
+          <div>{ready ? scheduleMoment({
+            at: next,
+            timezone,
+          }) : 'Checking…'}
+          </div>
+        </div>
+        {!original && (
+          <Button
+            variant="primary"
+            disabled={!ready || !title.trim() || !text.trim()}
+            onClick={() => {
+              const schedule = definition()
+
+              if (schedule) {
+                void save({ schedule }).catch(failure => setError((failure as Error).message))
+              }
+            }}
+          >Add
+          </Button>
+        )}
+      </footer>
+    </>
+  )
+}

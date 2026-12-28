@@ -1,3 +1,4 @@
+import { Schedules } from '#web-schedules/window.tsx'
 import { openDrawing } from '#web-drawings/open-drawing.ts'
 import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
 import { showTitan } from '#web-titan/titan-in-view.ts'
@@ -1160,6 +1161,17 @@ export function TitanView({
           titan={shownTitan}
           waiting={titanNeedsYou}
           sheet={navSheet}
+          schedules={(
+            <Schedules
+              titanId={navigation.titanId}
+              command={command}
+              connected={connected}
+              active={active && !covered}
+              projects={state.projects}
+              titans={navigation.titans}
+              openTask={revealTask}
+            />
+          )}
           news={(
             <WhatsNew
               status={upgrade}

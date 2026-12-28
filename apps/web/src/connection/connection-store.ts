@@ -1,3 +1,4 @@
+import { receiveSchedules } from '#web-schedules/resource.ts'
 import { receiveDrafts } from '#web-chat/chat-drafts.ts'
 import { withDefaults } from '#settings/settings.ts'
 import { createThreadReceiver } from '#chat/thread-receive.ts'
@@ -916,6 +917,14 @@ export function createTitanConnection() {
           page,
         ] of Object.entries(home.scopes)) {
           const scope = scopeFor({ id })
+
+          if (page.schedules) {
+            receiveSchedules({
+              titanId: id,
+              page: page.schedules,
+            })
+          }
+
           receiveDrafts({
             titanId: id,
             drafts: page.drafts,

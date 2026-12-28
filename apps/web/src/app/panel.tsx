@@ -62,6 +62,7 @@ function Brand() {
 export function Panel({
   shown,
   news,
+  schedules,
   page,
   navigate,
   oracle,
@@ -75,6 +76,7 @@ export function Panel({
 }: {
   shown: boolean
   news: ReactNode
+  schedules: ReactNode
   page: string
   navigate({ page }: { page: 'titan' | 'settings' }): void
   oracle: ReactNode
@@ -148,6 +150,7 @@ export function Panel({
   const mainPages = (
     <nav className="ml-auto flex flex-none items-center gap-1.5" aria-label="Main pages">
       {news}
+      {schedules}
       <UsageButton />
       {oracle}
       <IconButton
