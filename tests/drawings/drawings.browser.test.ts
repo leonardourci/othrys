@@ -8,6 +8,7 @@ import type { Page } from 'playwright-core'
 import { loadTitan } from '#store/store.ts'
 import { drawingPageFiles } from '../setup/drawing-page.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
+import { commentReply } from '#web-chat/chat.ts'
 import { appendRecords } from '../setup/transcripts.ts'
 import { openTitan } from '../setup/browser/page.ts'
 
@@ -818,6 +819,7 @@ test(
     } = await taskWithDrawing({
       body: '<h1>A different page with the same title</h1>',
     })
+    await showLimits({ body: '<h1>A different page with the same title</h1><p>Second revision</p>' })
     const show = ({
       body,
       afterNotes,
@@ -925,7 +927,7 @@ test(
       { exact: true },
     ).waitFor()
     await followed.press('Escape')
-    const reply = `[Invented label](othrys-note:${refs[0]![1]})\nMonthly price now sits beside its plan.\n\n[Another invented label](othrys-note:${refs[1]![1]})\nThe yearly total stays below.\n\nAn inline [wrong words](othrys-note:${refs[0]![1]}) stays a link. Unknown [plain fallback](othrys-note:foreign-note) stays text.\n\n[Unknown standalone](othrys-note:foreign-note)\nStill an ordinary answer.\n\n\`[literal reference](othrys-note:${refs[0]![1]})\``
+    const reply = `[Invented label](othrys-note:${refs[0]![1]})\nMonthly price now sits beside its plan.\n\n[Another invented label](othrys-note:${refs[1]![1]})\nThe yearly total stays below.\n\nAn inline [wrong words](othrys-note:${refs[0]![1]}) stays a link. Unknown [plain fallback](othrys-note:foreign-note) stays text.\n\nUnknown [![diagram](documents/example.png)](othrys-note:foreign-note) and [**plain words**](othrys-note:foreign-note). Known [documents/leak.png](othrys-note:${refs[0]![1]}).\n\n[Unknown standalone](othrys-note:foreign-note)\nStill an ordinary answer.\n\n\`[literal reference](othrys-note:${refs[0]![1]})\``
     await appendRecords({
       session: worker,
       records: [
@@ -971,10 +973,18 @@ test(
     ).count()).toBe(0)
     await expect.poll(() => answer.locator('code').allTextContents())
       .toContain(`[literal reference](othrys-note:${refs[0]![1]})`)
-    await answer.getByRole(
+    expect(await answer.getByRole(
       'link',
-      { name: 'Show note on $12, version 2' },
-    ).first()
+      { name: 'diagram' },
+    ).count()).toBe(0)
+    expect(await answer.locator('[data-pictures]').count()).toBe(0)
+    expect(await answer.locator('strong').filter({ hasText: 'plain words' })
+      .count()).toBe(0)
+    await answer.locator('p').filter({ hasText: 'An inline' })
+      .getByRole(
+        'link',
+        { name: 'Show note on $12, version 2' },
+      )
       .click()
     await view.getByText('You are looking at version 2.').waitFor()
     await inside.getByText(
@@ -994,5 +1004,84 @@ test(
       'Show the monthly price beside the plan.',
       { exact: true },
     ).waitFor()
+  },
+)
+
+test(
+  'Escape dismisses a text-only chat note and keeps its drawing open',
+  async () => {
+    const {
+      titan,
+      id,
+      worker,
+    } = await taskWithDrawing({ body: '<h1>A drawing stays open</h1>' })
+    const note = '4a25314b-c3b1-4e7c-a7b1-6118384abac5'
+    const words = 'Keep the price beside the plan name.'
+    const envelope = commentReply({
+      draft: '',
+      comments: [
+        {
+          id: note,
+          messageId: 'saved-plan-message',
+          block: 0,
+          offset: 0,
+          quote: 'Plan name',
+          text: words,
+        },
+      ],
+    })
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        id,
+        '--text',
+        envelope,
+      ],
+    })
+    await appendRecords({
+      session: worker,
+      records: [
+        {
+          type: 'assistant',
+          content: `[Copy label](othrys-note:${note})\nThe plan is ready.`,
+        },
+      ],
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+    })
+    await pressInChat({
+      page,
+      id,
+    })
+    const {
+      view,
+      inside,
+    } = openDrawing({ page })
+    await inside.getByRole(
+      'heading',
+      { name: 'A drawing stays open' },
+    ).waitFor()
+    const trigger = page.locator(`[data-floating-card="${id}"]`).getByRole(
+      'link',
+      { name: 'Show note on Plan name' },
+    )
+    await trigger.click()
+    const noteView = page.getByRole(
+      'dialog',
+      { name: 'Show note on Plan name' },
+    )
+    await noteView.getByText(
+      words,
+      { exact: true },
+    ).waitFor()
+    await page.keyboard.press('Escape')
+    await noteView.waitFor({ state: 'detached' })
+    expect(await view.isVisible()).toBe(true)
+    await expect.poll(() => trigger.evaluate(element => element === document.activeElement))
+      .toBe(true)
   },
 )

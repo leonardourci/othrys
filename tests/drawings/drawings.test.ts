@@ -669,6 +669,8 @@ test(
     const titan = await othrys.titan()
     const note = '63db8c5d-c160-4beb-9215-bce1faee8195'
     const quote = 'The price and renewal conditions for this plan. '.repeat(30).trim()
+    const skill = `[@price-layout](othrys-skill:${encodeURIComponent(JSON.stringify({ name: 'price-layout' }))})`
+    const words = `Keep these conditions visible. ${skill}`
     const envelope = commentReply({
       draft: '',
       comments: [
@@ -678,11 +680,46 @@ test(
           block: 0,
           offset: 0,
           quote,
-          text: 'Keep these conditions visible.',
+          text: words,
         },
       ],
     })
-    const session = await titan.chat({ text: envelope })
+    // Only the folded answer contributes a note link to this conversation page.
+    const source = envelope.replace(
+      /\[[^\n]+\]\(othrys-note:[^)]*\)\n/,
+      '',
+    )
+    const busy = othrys.claude.plan({
+      titan: titan.id,
+      hold: true,
+    })
+    onTestFinished(() => busy.release())
+    const session = await titan.chat({ text: 'Prepare the plan conditions' })
+    const queued = await titan.owner({
+      args: [
+        'send',
+        '--queue',
+        '--text',
+        source.replace(
+          'Keep these conditions visible.',
+          'Superseded condition words.',
+        ),
+      ],
+    })
+    await titan.owner({
+      args: [
+        'titan',
+        'queue',
+        queued.message,
+        '--text',
+        source,
+      ],
+    })
+    busy.release()
+    await until({
+      what: 'Titan to receive the revised queued note',
+      check: () => session.received.some(input => input.includes('Keep these conditions visible.')),
+    })
     const reference = `[Fallback words](othrys-note:${note})`
     await appendRecords({
       session,
@@ -716,7 +753,7 @@ test(
       [note]: expect.objectContaining({
         id: note,
         quote,
-        words: 'Keep these conditions visible.',
+        words,
       }),
     })
     await titan.owner({
@@ -748,5 +785,162 @@ test(
       args: [id],
     }) as unknown as { thread: ThreadPage }
     expect(other.thread.notes).toEqual({})
+  },
+)
+
+test.for([
+  { change: 'edit' },
+  { change: 'remove and resend' },
+])(
+  '$change: a queued drawing note resolves its current owner words and does not resurrect a removed draft',
+  async ({ change }) => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'queued-notes' })
+    const { id } = await titan.task({ key: 'queued-notes' })
+    const {
+      page: file,
+      draw,
+    } = pageIn({ folder: 'queued-notes' })
+    draw({ body: '<button id="monthly">$12</button>' })
+    const note = '77a685a0-ae9f-4e58-9465-94c4c8ea02b8'
+    const show = () => titan.as({ session: worker }).run({
+      args: [
+        'drawing',
+        '--page',
+        file,
+        '--after-notes',
+        note,
+      ],
+    })
+    await titan.as({ session: worker }).run({
+      args: [
+        'drawing',
+        '--page',
+        file,
+      ],
+    })
+    const envelope = ({ words }: { words: string }) => commentReply({
+      draft: '',
+      comments: [
+        {
+          id: note,
+          messageId: 'drawing:queued-notes:1',
+          block: 0,
+          offset: 0,
+          quote: '$12',
+          text: words,
+          drawing: {
+            name: 'queued-notes',
+            title: 'Limits of an account',
+            version: 1,
+            selector: '#monthly',
+          },
+        },
+      ],
+    })
+    const busy = othrys.claude.plan({
+      titan: titan.id,
+      hold: true,
+    })
+    onTestFinished(() => busy.release())
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        id,
+        '--harness',
+        'claude',
+        '--text',
+        'Prepare the price view',
+      ],
+    })
+    await until({
+      what: 'worker to hold its turn',
+      check: () => worker.received.some(input => input.includes('Prepare the price view')),
+    })
+    const queue = ({ words }: { words: string }) => titan.owner({
+      args: [
+        'task',
+        'send',
+        id,
+        '--harness',
+        'claude',
+        '--queue',
+        '--text',
+        envelope({ words }),
+      ],
+    })
+    const original = await queue({ words: 'Superseded owner draft.' })
+    const revised = 'Put the monthly price beside its plan.'
+
+    if (change === 'edit') {
+      await titan.owner({
+        args: [
+          'task',
+          'queued',
+          id,
+          original.reply,
+          '--text',
+          envelope({ words: revised }),
+        ],
+      })
+    } else {
+      await titan.owner({
+        args: [
+          'task',
+          'queued',
+          id,
+          original.reply,
+          '--remove',
+        ],
+      })
+      const omitted = await show()
+      expect(omitted.ignoredNotes).toEqual([note])
+      expect(omitted.afterNotes).toEqual([])
+      await queue({ words: revised })
+    }
+
+    busy.release()
+    await until({
+      what: 'worker to receive revised note',
+      check: () => worker.received.some(input => input.includes(revised)),
+    })
+    const shown = await show()
+    await appendRecords({
+      session: worker,
+      records: [
+        {
+          type: 'assistant',
+          content: `[Fallback](othrys-note:${note})\nThe price is beside its plan now.`,
+        },
+      ],
+    })
+    await othrys.restart()
+    const page = await titan.page()
+    onTestFinished(() => page.close())
+    const context = await page.send({
+      name: 'drawings',
+      args: [
+        'context',
+        id,
+        'queued-notes',
+        String(shown.version),
+      ],
+    })
+    expect(context.notes).toEqual([
+      expect.objectContaining({
+        id: note,
+        quote: '$12',
+        words: revised,
+      }),
+    ])
+    const read = await page.send({
+      name: 'thread',
+      args: [id],
+    }) as unknown as { thread: ThreadPage }
+    expect(read.thread.notes?.[note]).toMatchObject({
+      quote: '$12',
+      words: revised,
+    })
   },
 )
