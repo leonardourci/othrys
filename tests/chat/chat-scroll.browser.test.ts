@@ -950,6 +950,21 @@ test.each([
       return turn
     }
 
+    await page.evaluate(() => {
+      const probe = window as unknown as { proofSamplingBusy: boolean }
+      probe.proofSamplingBusy = true
+
+      const mutate = () => {
+        if (!probe.proofSamplingBusy) {
+          return
+        }
+
+        document.documentElement.toggleAttribute('data-proof-frame')
+        requestAnimationFrame(mutate)
+      }
+
+      requestAnimationFrame(mutate)
+    })
     let turn = await startRound()
     await nextFrames({
       page,
@@ -957,6 +972,25 @@ test.each([
     })
     const atEnd = await chat.evaluate(element => element.scrollTop)
     const since = await lastSampledFrame({ page })
+    await page.evaluate(() => {
+      (window as unknown as { proofSamplingBusy: boolean }).proofSamplingBusy = false
+    })
+    console.log(
+      'BOUNDARY_PROOF',
+      await page.evaluate(() => {
+        const log = (window as unknown as {
+          chatLog: {
+            frames: { index: number }[]
+            scrollWrites: { frame: number }[]
+          }
+        }).chatLog
+
+        return {
+          sampled: log.frames.at(-1)?.index,
+          latestWrite: log.scrollWrites.at(-1)?.frame,
+        }
+      }),
+    )
     let leftEnd = false
 
     await scrollSlowlyTowardHistory({
