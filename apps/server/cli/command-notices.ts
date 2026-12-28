@@ -6,9 +6,16 @@ export interface CommandNotice {
   clear: string
 }
 
+type NoticeAudience = 'agent' | 'owner'
+
+interface CollectedNotice {
+  notice: CommandNotice
+  audience: NoticeAudience
+}
+
 type NoticeScope = {
   active: boolean
-  notices: CommandNotice[]
+  notices: CollectedNotice[]
 }
 
 let current: AsyncLocalStorage<NoticeScope> | undefined
@@ -27,7 +34,8 @@ export function inform({
   task,
   reason,
   clear,
-}: CommandNotice): void {
+  audience = 'owner',
+}: CommandNotice & { audience?: NoticeAudience }): void {
   const notice: CommandNotice = {
     reason,
     clear,
@@ -39,13 +47,16 @@ export function inform({
 
   const scope = current?.getStore()
 
-  const duplicate = scope?.notices.some(saved => sameNotice({
-    left: saved,
+  const duplicate = scope?.notices.some(saved => saved.audience === audience && sameNotice({
+    left: saved.notice,
     right: notice,
   }))
 
   if (scope?.active && !duplicate) {
-    scope.notices.push(notice)
+    scope.notices.push({
+      notice,
+      audience,
+    })
   }
 }
 
@@ -53,15 +64,22 @@ export function collectingNotices(): boolean {
   return current?.getStore()?.active === true
 }
 
-export function commandNotices({ task }: { task?: string } = {}): CommandNotice[] {
+export function commandNotices({
+  task,
+  audience,
+}: {
+  task?: string
+  audience?: NoticeAudience
+} = {}): CommandNotice[] {
   const scope = current?.getStore()
 
   if (!scope?.active) {
     return []
   }
 
-  return scope.notices.filter(notice => task === undefined
-    || notice.task === undefined || notice.task === task)
+  return scope.notices.filter(entry => (audience === undefined || entry.audience === audience)
+    && (task === undefined || entry.notice.task === undefined || entry.notice.task === task))
+    .map(entry => entry.notice)
 }
 
 export function withCommandNotices<T>({ run }: { run(): T }): T {
@@ -75,7 +93,7 @@ export function withCommandNotices<T>({ run }: { run(): T }): T {
 
   const scope = {
     active: true,
-    notices: [] as CommandNotice[],
+    notices: [] as CollectedNotice[],
   }
 
   const finish = ({ result }: { result: T }): T => {
@@ -86,8 +104,8 @@ export function withCommandNotices<T>({ run }: { run(): T }): T {
       const notices: CommandNotice[] = []
 
       for (const notice of [
+        ...scope.notices.map(entry => entry.notice),
         ...(Array.isArray(prior) ? prior : []),
-        ...scope.notices,
       ]) {
         if (!notices.some(saved => sameNotice({
           left: saved,

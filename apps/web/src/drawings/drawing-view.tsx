@@ -257,14 +257,90 @@ export function DrawingView({
     requestAnimationFrame(() => focusElement({ selector: `[data-floating-card="${CSS.escape(task)}"] [data-comment-ref="${id}"] .composer-text` }))
   }
 
-  const answer = ({ text }: { text: string }) => {
-    drafts?.setDraft({
-      text: [
-        drafts.read().text.trim(),
-        text,
-      ].filter(Boolean).join('\n'),
+  const choices = useRef(new Map<string, string>())
+
+  const choice = ({
+    key,
+    text,
+  }: {
+    key: string
+    text: string
+  }) => {
+    if (!drafts || !key) {
+      return
+    }
+
+    const identity = JSON.stringify([
+      drawing.name,
+      shown.number,
+      key,
+    ])
+    const current = drafts.read().text
+    const lines = current ? current.split('\n') : []
+    const claimed = new Set<number>()
+    let index = -1
+
+    for (const [
+      savedKey,
+      savedLine,
+    ] of choices.current) {
+      const found = lines.findIndex((
+        line,
+        position,
+      ) => line === savedLine && !claimed.has(position))
+
+      if (found >= 0) {
+        claimed.add(found)
+      } else {
+        choices.current.delete(savedKey)
+      }
+
+      if (savedKey === identity) {
+        index = found
+      }
+    }
+
+    const title = drawing.title.replace(
+      /\s+/g,
+      ' ',
+    )
+    const rendered = text ? `${title} · version ${shown.number} · task ${task}: ${text}` : ''
+
+    const isUnsent = index < 0
+
+    if (isUnsent && !rendered) {
+      choices.current.delete(identity)
+
+      return
+    }
+
+    if (isUnsent) {
+      lines.push(rendered)
+    } else if (rendered) {
+      lines[index] = rendered
+    } else {
+      lines.splice(
+        index,
+        1,
+      )
+    }
+
+    if (rendered) {
+      choices.current.set(
+        identity,
+        rendered,
+      )
+    } else {
+      choices.current.delete(identity)
+    }
+
+    drafts.setDraft({
+      text: lines.join('\n'),
     })
-    showChat()
+
+    if (text) {
+      showChat()
+    }
   }
 
   const showNewest = () => {
@@ -316,7 +392,7 @@ export function DrawingView({
             coversBottom={phone}
             shownPlace={place}
             onPlace={comment}
-            onAnswer={answer}
+            onChoice={choice}
             onEscape={close}
             onToggle={() => change({ base: { mode: commenting ? 'play' : 'comment' } })}
           />

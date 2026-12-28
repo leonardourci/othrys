@@ -218,6 +218,34 @@ test(
     ])
     expect(a.night.id).toBe(b.night.id)
     expect(nightFolders()).toHaveLength(count + 1)
+    const withoutWake = await hypnos({
+      titan: second,
+      args: ['--start'],
+    })
+    expect(withoutWake.night).toMatchObject({
+      id: a.night.id,
+      rules: RULES,
+      wakeAt: WAKE,
+    })
+    await hypnos({
+      titan: first,
+      args: [
+        '--rules',
+        '',
+      ],
+    })
+    const afterEmptied = await hypnos({
+      titan: second,
+      args: ['--start'],
+    })
+    expect(afterEmptied.rules).toBe('')
+    expect(afterEmptied.night).toMatchObject({
+      id: a.night.id,
+      rules: RULES,
+      wakeAt: WAKE,
+      instructionVersion: a.night.instructionVersion,
+    })
+    expect(nightFolders()).toHaveLength(count + 1)
     const separate = await hypnos({
       titan: other,
       args: [
@@ -587,7 +615,7 @@ test(
     })
     await until({
       what: 'the worker to leave its night instructions',
-      check: () => worker.received.some(text => text.includes('Hypnos has ended')),
+      check: () => worker.received.some(text => text.includes('Hypnos is not active for this workspace')),
     })
     const fresh = await app.titan()
     await fresh.owner({
@@ -1310,11 +1338,21 @@ test(
     const stamp = new Date('2001-01-01T00:00:00.000Z')
     await app.restart({
       restored: titan,
-      whileStopped: () => utimesSync(
-        path,
-        stamp,
-        stamp,
-      ),
+      whileStopped: () => {
+        const projection = JSON.parse(readFileSync(
+          path,
+          'utf8',
+        ))
+        writeFileSync(
+          path,
+          JSON.stringify(Object.fromEntries(Object.entries(projection).reverse())),
+        )
+        utimesSync(
+          path,
+          stamp,
+          stamp,
+        )
+      },
     })
     expect(statSync(path).mtimeMs).toBe(stamp.getTime())
     await app.restart({
