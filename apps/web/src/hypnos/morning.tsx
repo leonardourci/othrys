@@ -267,7 +267,6 @@ export function Morning({
             <><Input
               aria-label="Search catch-up"
               placeholder="Search"
-              type="search"
               value={search}
               onChange={event => setSearch(event.target.value)}
             /><Tabs
