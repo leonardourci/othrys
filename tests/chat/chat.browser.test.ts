@@ -1937,7 +1937,7 @@ test.each([
         .waitFor()
     }
 
-    await expect.poll(() => workspace.getByText(
+    await expect.poll(() => page.getByText(
       reason,
       { exact: false },
     ).count()).toBe(retained)
@@ -3572,7 +3572,7 @@ test.each([
           exact: true,
         },
       ).waitFor()
-      await expect.poll(() => workspace.getByText(
+      await expect.poll(() => page.getByText(
         'This message cannot be delivered',
         { exact: false },
       ).count()).toBe(1)
@@ -3601,7 +3601,7 @@ test.each([
         ).click()
         await row.getByRole('alert').filter({ hasText: 'the retry also cannot be delivered' })
           .waitFor()
-        await expect.poll(() => workspace.getByText(
+        await expect.poll(() => page.getByText(
           'the retry also cannot be delivered',
           { exact: false },
         ).count()).toBe(1)
