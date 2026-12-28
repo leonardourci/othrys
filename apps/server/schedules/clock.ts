@@ -304,11 +304,25 @@ export function createScheduleClock({
         }
 
         const pending = saved.runs.find(run => run.status === 'pending')
-        const due = scheduleTiming({
-          schedule: saved.schedule!,
-          runs: saved.runs,
-          now: now(),
-        }).due
+        let due: unknown
+
+        try {
+          due = scheduleTiming({
+            schedule: saved.schedule!,
+            runs: saved.runs,
+            now: now(),
+          }).due
+        } catch (error) {
+          log({
+            level: 'error',
+            operation: 'schedules.candidates',
+            titanId,
+            correlationId: saved.id,
+            error,
+          })
+
+          continue
+        }
 
         if (!pending && !due || pending && attempted.has(pending.id)) {
           continue
@@ -343,14 +357,26 @@ export function createScheduleClock({
           return [now()]
         }
 
-        const timing = scheduleTiming({
-          schedule: saved.schedule!,
-          runs: saved.runs,
-          now: now(),
-        })
-        const at = timing.due?.at ?? timing.next?.at
+        try {
+          const timing = scheduleTiming({
+            schedule: saved.schedule!,
+            runs: saved.runs,
+            now: now(),
+          })
+          const at = timing.due?.at ?? timing.next?.at
 
-        return at ? [Date.parse(at)] : []
+          return at ? [Date.parse(at)] : []
+        } catch (error) {
+          log({
+            level: 'error',
+            operation: 'schedules.candidates',
+            titanId,
+            correlationId: saved.id,
+            error,
+          })
+
+          return []
+        }
       })
 
       return deadlines.length ? Math.min(...deadlines) : undefined
