@@ -126,7 +126,8 @@ export function Schedules({
   connected,
   active,
   shown,
-  setShown,
+  show,
+  hide,
   projects,
   titans,
   openTask,
@@ -136,7 +137,8 @@ export function Schedules({
   connected: boolean
   active: boolean
   shown: boolean
-  setShown(shown: boolean): void
+  show(): void
+  hide(): void
   projects?: TitanProject[]
   titans: {
     id: string
@@ -180,14 +182,10 @@ export function Schedules({
   const timezone = page?.timezone
   const route = `${location.pathname}${location.search}`
 
-  const open = () => {
-    setShown(true)
-  }
-
   useShortcut({
     id: 'schedules',
     enabled: active,
-    run: open,
+    run: show,
   })
   useEffect(
     () => {
@@ -202,7 +200,8 @@ export function Schedules({
         return
       }
 
-      setShown(true); setCreating(false)
+      show()
+      setCreating(false)
 
       if (page.schedules.some(row => row.id === id)) {
         setSelected(id); setMissing('')
@@ -296,7 +295,8 @@ export function Schedules({
   }
 
   const task = ({ id }: { id: string }) => {
-    setShown(false); openTask({ id })
+    hide()
+    openTask({ id })
   }
 
   const matches = filterRows({
@@ -330,7 +330,7 @@ export function Schedules({
   return (
     <>
       {shown && (
-        <Dialog title={selectedTitle} close={() => setShown(false)} className="h-usage-window-height w-dialog overflow-hidden">
+        <Dialog title={selectedTitle} close={hide} className="h-usage-window-height w-dialog overflow-hidden">
           <PendingStatus intents={schedules.intents} />
           {(error || schedules.error) && <div className="px-4 pt-2"><ErrorBanner role="alert">{error || schedules.error}</ErrorBanner></div>}
           {(creating || draftSelected || entry?.schedule && entry.issue !== 'Titan was removed') && timezone ? (

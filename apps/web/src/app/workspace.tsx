@@ -1281,7 +1281,8 @@ export function TitanView({
           connected={connected}
           active={active && !covered}
           shown={schedulesShown}
-          setShown={setSchedulesShown}
+          show={() => setSchedulesShown(true)}
+          hide={() => setSchedulesShown(false)}
           projects={state.projects}
           titans={navigation.titans}
           openTask={revealTask}
