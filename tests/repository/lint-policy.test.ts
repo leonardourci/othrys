@@ -1,4 +1,4 @@
-// Runs for: apps/web/src/shared, apps/web/src/notifications, apps/server/notifications
+// Runs for: apps/web/src/shared, apps/web/src/notifications, apps/server/notifications, scripts/eslint
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -7,7 +7,7 @@ import { ESLint } from 'eslint'
 import { expect, test } from 'vitest'
 
 test(
-  'only the Node watcher assignment and cloned React handlers keep positional signatures',
+  'external Node and React handlers keep positional signatures, including shared chips',
   async () => {
     const eslint = new ESLint()
     const cases = [
@@ -43,6 +43,10 @@ test(
         source: 'const props = { onFocus: event => event.target }',
         errors: 1,
       },
+      {
+        source: 'const choice = <Chip onMouseDown={event => event.preventDefault()} />',
+        errors: 0,
+      },
     ]
 
     for (const {
@@ -51,7 +55,7 @@ test(
     } of cases) {
       const results = await eslint.lintText(
         source,
-        { filePath: 'tests/signature-policy.ts' },
+        { filePath: 'tests/signature-policy.tsx' },
       )
       expect(results.map(result => result.fatalErrorCount)).toEqual([0])
       const rejected = results.flatMap(result => result.messages)

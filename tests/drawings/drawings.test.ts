@@ -1,5 +1,5 @@
 // Runs for: apps/server/drawings, apps/server/chat, apps/web/src/drawings, apps/web/src/chat
-// Holds: a page shown again becomes the next version of a drawing and every version keeps its address, an address opens one version and never holds the token, one press on a task in Titan's message opens it with its drawing on a computer and a phone while the drawing is news, notes on a drawing go with one Send and wake its worker, and a drawing cannot reach Othrys.
+// Holds: a page shown again becomes the next version of a drawing and every version keeps its address, an address opens one version and never holds the token, one press on a task in Titan's message opens it with its drawing on a computer and a phone while the drawing is news, notes on a drawing go with one Send and wake its worker, a drawing cannot reach Othrys, and a drawing choice is a readable tag that a newer pick of the same key replaces.
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -18,6 +18,10 @@ import { othrysHome } from '#store/storage.ts'
 import { sentComments } from '#chat/comment-message.ts'
 import { taskStateLines } from '#titan/digest.ts'
 import { commentReply } from '#web-chat/chat.ts'
+import { draftView } from '#web-chat/draft.ts'
+import { fileBlock } from '#chat/attachments.ts'
+import { setChoice } from '#web-drawings/choice-draft.ts'
+import { readChoice, choiceReference } from '#drawings/choice-reference.ts'
 import { useFakeClock } from '../setup/clock.ts'
 import { forgetQuota } from '../setup/quota.ts'
 import { appendRecords, appendToolCalls } from '../setup/transcripts.ts'
@@ -1213,5 +1217,135 @@ test(
       ids: [idAt({ index: count })],
     })[0]?.words).toBe('New owner note.')
     expect(rowsRead()).toBe(1)
+  },
+)
+
+test(
+  'drawing choices are atomic text references with readable, separately encoded provenance',
+  () => {
+    const text = 'Before [@Monthly plan · Price card · v2](othrys-choice:task-known/price-card/2/billing%2Fperiod) after'
+    const view = draftView({ text })
+    expect(view.chips).toMatchObject([
+      {
+        kind: 'choice',
+        name: 'Monthly plan · Price card · v2',
+        value: 'task-known/price-card/2/billing%2Fperiod',
+      },
+    ])
+    expect(view.display).toBe('Before \uFFFC after')
+
+    for (const source of [
+      'task/name/0/key',
+      'task/name/1.5/key',
+      'task/name/2/%broken',
+      'task/name/2',
+      'task//2/key',
+    ]) {
+      expect(draftView({ text: `[@Plain label](othrys-choice:${source})` }).chips).toEqual([])
+    }
+  },
+)
+
+test(
+  'a choice keeps its readable words and only replaces the same task, drawing and key across versions',
+  () => {
+    const source = {
+      task: 'task-123',
+      name: 'price/card',
+      version: 2,
+      key: 'billing/[period]',
+    }
+    const title = 'Price [card]'
+    const first = choiceReference({
+      source,
+      title,
+      text: 'Monthly *plan* (save!)',
+    })
+    const view = draftView({ text: first })
+    expect(view.chips[0]?.name).toBe('Monthly *plan* (save!) · Price [card] · v2')
+    expect(view.chips[0]?.value).toBe('task-123/price%2Fcard/2/billing%2F%5Bperiod%5D')
+    expect(readChoice({ href: `othrys-choice:${view.chips[0]!.value}` })).toEqual(source)
+    const foreign = choiceReference({
+      source: {
+        ...source,
+        task: 'other-task',
+      },
+      title,
+      text: 'Foreign',
+    })
+    const different = choiceReference({
+      source: {
+        ...source,
+        name: 'other-drawing',
+      },
+      title,
+      text: 'Different',
+    })
+    const draft = `Before ${first} between ${foreign} and ${different} after`
+    const updated = setChoice({
+      draft,
+      source: {
+        ...source,
+        version: 3,
+      },
+      title,
+      text: 'Yearly',
+    })
+    expect(draftView({ text: updated }).chips.map(chip => chip.name)).toEqual([
+      'Yearly · Price [card] · v3',
+      'Foreign · Price [card] · v2',
+      'Different · Price [card] · v2',
+    ])
+    expect(updated).toContain(foreign)
+    expect(updated).toContain(different)
+    expect(setChoice({
+      draft: updated,
+      source,
+      title,
+      text: '',
+    })).toBe(`Before  between ${foreign} and ${different} after`)
+    expect(setChoice({
+      draft,
+      source: {
+        ...source,
+        key: 'unknown',
+      },
+      title,
+      text: '',
+    })).toBe(draft)
+    const duplicate = setChoice({
+      draft: first + first,
+      source: {
+        ...source,
+        version: 3,
+      },
+      title,
+      text: 'Yearly',
+    })
+    expect(draftView({ text: duplicate }).chips).toHaveLength(1)
+    const attached = fileBlock({
+      name: 'example.txt',
+      text: first,
+    })
+    const picked = setChoice({
+      draft: attached,
+      source: {
+        ...source,
+        version: 3,
+      },
+      title,
+      text: 'Yearly',
+    })
+    expect(picked.startsWith(attached)).toBe(true)
+    expect(draftView({ text: picked }).chips.map(chip => chip.name)).toEqual([
+      'example.txt',
+      'Yearly · Price [card] · v3',
+    ])
+    expect(setChoice({
+      draft: picked,
+      source,
+      title,
+      text: '',
+    }).trimEnd()).toBe(attached)
   },
 )

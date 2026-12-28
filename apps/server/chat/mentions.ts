@@ -9,10 +9,20 @@ export interface TaskMention {
 }
 
 // A slot is a blank the composer fills in before sending; it never reaches Titan.
-export type ReferenceKind = 'task' | 'project' | 'column' | 'titan' | 'image' | 'file' | 'skill' | 'slot'
+export type ReferenceKind = 'task' | 'project' | 'column' | 'titan' | 'image' | 'file' | 'skill' | 'slot' | 'choice'
 
 // A reference as Othrys writes it: [@Label](othrys-<kind>:<encoded value>).
-export const REFERENCE = /\[@((?:\\.|[^\]\\\r\n])*)\]\(othrys-(task|project|column|titan|image|file|skill|slot):([\w%~.-]+)\)/
+export function referencePattern({
+  kinds,
+  value = String.raw`[\w%~.-]+`,
+}: {
+  kinds: string
+  value?: string
+}): RegExp {
+  return new RegExp(String.raw`\[@((?:\\.|[^\]\\\r\n])*)\]\(othrys-(${kinds}):(${value})\)`)
+}
+
+export const REFERENCE = referencePattern({ kinds: 'task|project|column|titan|image|file|skill|slot' })
 
 export const referenceLabel = ({ label }: { label: string }) => label.replace(
   /\\(.)/g,
@@ -56,23 +66,24 @@ export function reference({
   label,
 }: {
   kind: ReferenceKind
-  value: string
+  value: string | string[]
   label: string
 }): string {
   const text = label.replace(
     /\s/g,
     ' ',
   ).replace(
-    /[\\[\]`*_<>]/g,
+    /[\\[\]`*_<>&]/g,
     '\\$&',
   )
 
   // Parentheses and the other marks encodeURIComponent keeps would end the link early.
-  const target = encodeURIComponent(value).replace(
+  const parts = Array.isArray(value) ? value : [value]
+  const target = parts.map(part => encodeURIComponent(part).replace(
     /[!'()*]/g,
     mark => `%${mark.charCodeAt(0).toString(16)
       .toUpperCase()}`,
-  )
+  )).join('/')
 
   return `[@${text}](othrys-${kind}:${target})`
 }

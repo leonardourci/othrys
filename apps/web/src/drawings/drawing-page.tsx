@@ -84,7 +84,7 @@ function saidByPage({ data }: { data: unknown }): {
       words: words({ value: place?.words }) || selector,
     } : undefined,
     choice: typeof choice?.key === 'string' && typeof choice.text === 'string' ? {
-      key: words({ value: choice.key }),
+      key: words({ value: choice.key }).toWellFormed(),
       text: words({ value: choice.text }).replace(
         /\s+/g,
         ' ',

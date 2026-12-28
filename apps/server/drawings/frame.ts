@@ -147,7 +147,7 @@ export const IN_THE_PAGE = `<script>
 
   const queueChoice = ({ key, text } = {}) => {
     if (typeof key !== 'string' || typeof text !== 'string') return
-    tell({ othrysChoice: { key: key.slice(0, 200), text: cut(text, 2000) } })
+    tell({ othrysChoice: { key: Array.from(key).slice(0, 200).join(''), text: cut(text, 2000) } })
   }
   window.othrys = { queueChoice }
   const savedVersionPromptKeys = new Map()
