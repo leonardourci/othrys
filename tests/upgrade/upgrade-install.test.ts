@@ -10,6 +10,17 @@ import { RELEASE_TAG } from '#cli/version.ts'
 import { git } from '../setup/upgrade.ts'
 import { until } from '../setup/until.ts'
 
+const proofOrigin = process.hrtime.bigint()
+const phase = ({ step }: { step: string }) => console.info(
+  'PROOF_PHASE',
+  JSON.stringify({
+    step,
+    ms: Number(process.hrtime.bigint() - proofOrigin) / 1_000_000,
+    cpu: process.cpuUsage(),
+  }),
+)
+let lastProofState = ''
+
 const INSTALL_MS = 10 * 60_000
 const CLAUDE_LOCAL_EXCLUDES = '**/.claude/settings.local.json\n**/.claude/worktrees/\n'
 const UPGRADE_ENDED = [
@@ -364,6 +375,13 @@ const waitForUpgradeResult = ({
     const [id] = [...new Set(reports.map(report => report.id))].slice(nth - 1)
     const operation = reports.findLast(report => report.id === id)
 
+    const state = operation && `${operation.id}:${operation.state}`
+
+    if (state && state !== lastProofState) {
+      lastProofState = state
+      phase({ step: `operation:${operation!.state}` })
+    }
+
     return operation && UPGRADE_ENDED.includes(operation.state) ? operation : undefined
   },
 })
@@ -447,6 +465,7 @@ const packRelease = ({
   version: string
   commit: string
 }): string => {
+  phase({ step: `pack:${version}:start` })
   const folder = join(
     root,
     `release-${version}`,
@@ -502,6 +521,8 @@ const packRelease = ({
       stdio: 'pipe',
     },
   )
+
+  phase({ step: `pack:${version}:end` })
 
   return join(
     folder,
@@ -620,6 +641,7 @@ const commitOn = ({
 test(
   'an installation made by install.sh on a computer without pnpm upgrades to the next release, to canary and back',
   async () => {
+    phase({ step: 'test:start' })
     const repository = join(
       root,
       'script-origin.git',
@@ -785,6 +807,7 @@ test(
       { env },
     ).status).not.toBe(0)
 
+    phase({ step: 'install-script:start' })
     const pasted = spawnSync(
       '/bin/sh',
       [],
@@ -804,6 +827,7 @@ test(
         ),
       },
     )
+    phase({ step: 'install-script:end' })
     // KEEP: this computer has no working login service, so the script ends with the command that starts Othrys.
     expect(pasted.stderr).toContain(`node ${folder}/dist/cli/othrys.js serve`)
 
@@ -842,6 +866,7 @@ test(
       )
     }
 
+    phase({ step: 'server:start' })
     follow({ channel: 'stable' })
     const installed = await serveInstalled({
       folder,
@@ -849,6 +874,7 @@ test(
       releases,
       computer,
     })
+    phase({ step: 'server:ready' })
     let { pid } = installed
 
     for (const [
@@ -871,12 +897,15 @@ test(
           commit: next,
         },
       ].entries()) {
+      phase({ step: `upgrade:${index}:${channel}:start` })
       follow({ channel })
       installed.upgrade()
+      phase({ step: `upgrade:${index}:requested` })
       expect(await waitForUpgradeResult({
         home,
         nth: index + 1,
       })).toMatchObject({ state: 'done' })
+      phase({ step: `upgrade:${index}:done` })
       expect(checkout()).toBe(commit)
       pid = await until({
         what: `the server to run again after upgrade ${index + 1}`,
@@ -888,6 +917,7 @@ test(
       })
     }
 
+    phase({ step: 'test:end' })
     expect(readFileSync(
       npxCalls,
       'utf8',
