@@ -362,7 +362,7 @@ const MessageRow = memo(function MessageRow({
               <Icon name="error" size={ICON_SIZE.inline} />Not sent · {entry.unsent}
             </span>
           )}
-          <span className="inline-flex shrink-0 items-center gap-2">
+          <span className="inline-flex shrink-0 items-center gap-0.5">
             {retryMessage && (
               <InlineButton className="shrink-0 whitespace-nowrap" onClick={() => actions.current.retry?.(entry)}>
                 Retry
