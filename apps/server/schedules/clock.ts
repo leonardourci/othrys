@@ -186,17 +186,19 @@ export function createScheduleClock({
       schedule,
       run,
     })) {
+      const skipped: ScheduleRun = {
+        ...run,
+        status: 'skipped',
+        detail: 'Schedule changed before the run started',
+      }
+      delete skipped.taskId
       recordSchedule({
         saved,
         actor: 'othrys',
         now: now(),
         change: {
           t: 'schedule.run',
-          run: {
-            ...run,
-            status: 'skipped',
-            detail: 'Schedule changed before the run started',
-          },
+          run: skipped,
         },
       })
       attempted.delete(run.id)
