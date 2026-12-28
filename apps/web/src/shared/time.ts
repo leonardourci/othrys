@@ -36,14 +36,29 @@ export const clock = (() => {
   return ({
     at,
     seconds: showSeconds = false,
+    timeZone,
   }: {
     at: string
     seconds?: boolean
+    timeZone?: string
   }) => {
     const date = new Date(at)
 
     if (Number.isNaN(date.getTime())) {
       return date.toLocaleTimeString()
+    }
+
+    if (timeZone) {
+      const formatter = new Intl.DateTimeFormat(
+        [],
+        {
+          ...options,
+          timeZone,
+          second: showSeconds ? '2-digit' : undefined,
+        },
+      )
+
+      return formatter.format(date)
     }
 
     return (showSeconds ? seconds : minutes).format(date)
