@@ -3,7 +3,7 @@
 import { globSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { beforeAll, expect, test, vi } from 'vitest'
+import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import type { Page } from 'playwright-core'
 import { loadTitan } from '#store/store.ts'
 import { drawingPageFiles } from '../setup/drawing-page.ts'
@@ -1030,14 +1030,26 @@ test(
         },
       ],
     })
+    const held = othrys.claude.plan({
+      titan: titan.id,
+      text: words,
+      hold: true,
+    })
+    onTestFinished(() => held.release())
     await titan.owner({
       args: [
+        'task',
         'send',
-        '--task',
         id,
+        '--harness',
+        'claude',
         '--text',
         envelope,
       ],
+    })
+    await until({
+      what: 'the worker to receive the chat note',
+      check: () => worker.received.some(input => input.includes(words)),
     })
     await appendRecords({
       session: worker,
