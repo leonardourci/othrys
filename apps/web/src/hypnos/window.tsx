@@ -53,7 +53,8 @@ export function HypnosWindow({
         }
 
         const page = snapshot.confirmed
-        const wakeTime = page?.available && !page.night && page.rules.trim() ? page.suggestedWakeTime : null
+        const startable = page?.available && !page.night && page.rules.trim()
+        const wakeTime = startable ? page.suggestedWakeTime : null
 
         if (!page?.available || !wakeTime) {
           showTonight({ request: opened.request })
