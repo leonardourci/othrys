@@ -51,6 +51,21 @@ const keepDraft = ({
   })
 }
 
+const memoryTextKey = ({ file }: { file: string }) => `memory-text:${file}`
+
+export function receiveMemoryText({
+  file,
+  text,
+}: {
+  file: string
+  text: string
+}) {
+  receiveValue({
+    key: memoryTextKey({ file }),
+    value: text,
+  })
+}
+
 export function useMemoryText({
   file,
   entry,
@@ -59,7 +74,7 @@ export function useMemoryText({
   notify,
 }: {
   file: string
-  entry?: MemoryFile
+  entry?: Pick<MemoryFile, 'revision'>
   command: Command
   connected: boolean
   notify({ text }: { text: string }): void
@@ -76,7 +91,7 @@ export function useMemoryText({
     saveError,
     setError,
   ] = useState('')
-  const key = `memory-text:${file}`
+  const key = memoryTextKey({ file })
   const revision = entry?.revision
   const readRevision = useRef(revision)
   const list = useCachedList<string>({
@@ -216,6 +231,7 @@ export function useMemoryText({
   )
 
   return {
+    saving,
     text: draft?.text ?? loaded,
     saved: loaded,
     error,
