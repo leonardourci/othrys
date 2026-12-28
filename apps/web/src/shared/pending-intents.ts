@@ -244,10 +244,13 @@ export function createPendingResource<State, Patch>({
     retry({ id }: { id: string }) {
       const intent = intents.find(intent => intent.id === id)
 
-      if (!intent || intent.delivery !== 'idempotent' || ![
-        'refused',
-        'unknown',
-      ].includes(intent.stage)) {
+      const unrepresented = intent?.stage === 'confirmed' && !adapter.represented({
+        state: confirmed,
+        intent,
+      })
+      const retryable = intent?.stage === 'refused' || intent?.stage === 'unknown' || unrepresented
+
+      if (!intent || intent.delivery !== 'idempotent' || !retryable) {
         throw new CommandFailure({
           message: 'Reconcile this outcome before retrying.',
           code: 'UNSAFE_RETRY',
@@ -260,6 +263,18 @@ export function createPendingResource<State, Patch>({
         error: undefined,
       } : item)
       publish()
+    },
+    discardRefused({ id }: { id: string }) {
+      const intent = intents.find(intent => intent.id === id)
+
+      if (intent?.stage !== 'refused') {
+        return false
+      }
+
+      intents = intents.filter(intent => intent.id !== id)
+      publish()
+
+      return true
     },
     sending({ id }: { id: string }) {
       transition({
