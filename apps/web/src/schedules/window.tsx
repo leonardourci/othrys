@@ -350,7 +350,7 @@ export function Schedules({
   })
   const recent = page ? page.recent.map(run => ({
     run,
-    title: rows.find(entry => entry.id === run.scheduleId)?.schedule?.title,
+    title: rows.find(row => row.id === run.scheduleId)?.schedule?.title,
     timezone: page.timezone,
   })) : []
   const draftSelected = selected === draftId
