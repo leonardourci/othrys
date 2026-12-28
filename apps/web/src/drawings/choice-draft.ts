@@ -1,4 +1,5 @@
-import { CHOICE_REFERENCE, choiceReference, readChoice, type ChoiceSource } from '#drawings/choice-reference.ts'
+import { choiceReference, readChoice, type ChoiceSource } from '#drawings/choice-reference.ts'
+import { draftView } from '#web-chat/draft.ts'
 
 export function setChoice({
   draft,
@@ -16,37 +17,35 @@ export function setChoice({
     title,
     text,
   }) : ''
-  let found = false
-  const updated = draft.replace(
-    new RegExp(
-      CHOICE_REFERENCE.source,
-      'g',
-    ),
-    (
-      raw: string,
-      _label: string,
-      _kind: string,
-      value: string,
-    ) => {
-      const saved = readChoice({ href: `othrys-choice:${value}` })
-      const same = saved?.task === source.task
-        && saved.name === source.name
-        && saved.key === source.key
+  const choices = draftView({ text: draft }).chips.filter(chip => {
+    if (chip.kind !== 'choice') {
+      return false
+    }
 
-      if (!same) {
-        return raw
-      }
+    const saved = readChoice({ href: `othrys-choice:${chip.value}` })
 
-      const next = found ? '' : replacement
-      found = true
+    return saved?.task === source.task && saved.name === source.name && saved.key === source.key
+  })
 
-      return next
-    },
-  )
-
-  if (found || !replacement) {
-    return updated
+  if (!choices.length) {
+    return replacement ? [
+      draft,
+      replacement,
+    ].filter(Boolean).join('\n') : draft
   }
 
-  return draft ? `${draft}\n${replacement}` : replacement
+  let updated = '', cursor = 0
+
+  for (const [
+    index,
+    chip,
+  ] of choices.entries()) {
+    updated += draft.slice(
+      cursor,
+      chip.start,
+    ) + (index === 0 ? replacement : '')
+    cursor = chip.end
+  }
+
+  return updated + draft.slice(cursor)
 }
