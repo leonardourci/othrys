@@ -8,7 +8,6 @@ import { OWNER_FILE } from '#memory/names.ts'
 import { legacyProjectId } from './project-identity.ts'
 
 const MIGRATION = 'memory-files'
-// The next start of Othrys joins these files to the memory of each Titan.
 const POLIS_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/
 const polisFile = ({ polis }: { polis: string }) => `poleis/${polis}.md`
 const TIERS = '<!-- memory tiers: see the inscribe skill -->'

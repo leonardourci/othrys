@@ -43,8 +43,8 @@ struct Titan {
     name: Option<String>,
     #[serde(default)]
     folders: Vec<String>,
-    /// The version before kept its memories by this name, and they stay on disk for a way back.
-    polis: Option<String>,
+    #[serde(rename = "polis")]
+    polis_before: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -57,8 +57,7 @@ struct Project {
 struct Agent {
     titan: String,
     actor: String,
-    /// The folder of another Titan that the owner let this worker into.
-    open: Option<PathBuf>,
+    folder_owner_let_in: Option<PathBuf>,
     user: PathBuf,
     home: PathBuf,
     logins: Vec<PathBuf>,
@@ -71,7 +70,7 @@ impl Agent {
         Some(Self {
             titan: set("OTHRYS_TITAN")?,
             actor: set("OTHRYS_ACTOR")?,
-            open: set("OTHRYS_OPEN_FOLDER").map(PathBuf::from),
+            folder_owner_let_in: set("OTHRYS_OPEN_FOLDER").map(PathBuf::from),
             user: set("HOME")?.into(),
             home: set("OTHRYS_HOME")?.into(),
             logins: ["CLAUDE_CONFIG_DIR", "CODEX_HOME"]
@@ -97,7 +96,7 @@ fn refusal(payload: &[u8], agent: &Agent) -> Option<String> {
     let nothing = Titan::default();
     let own = settings.titans.get(&agent.titan).unwrap_or(&nothing);
     let mut own_folders = real_folders(own, user);
-    own_folders.extend(agent.open.clone().into_iter().flat_map(with_real_path));
+    own_folders.extend(agent.folder_owner_let_in.clone().into_iter().flat_map(with_real_path));
     let foreign: Vec<(&String, PathBuf)> = settings
         .titans
         .iter()
@@ -203,7 +202,7 @@ fn titan_memory(titan: &str) -> String {
 
 fn foreign_memories<'a>(settings: &'a Settings, agent: &Agent) -> Vec<(&'a String, String)> {
     let own = &agent.titan;
-    let polis_of = |titan: &'a Titan| titan.polis.as_deref().unwrap_or("shared");
+    let polis_of = |titan: &'a Titan| titan.polis_before.as_deref().unwrap_or("shared");
     let own_polis = settings.titans.get(own).map(polis_of);
     let of_titans = settings.titans.keys().flat_map(|id| {
         [
@@ -569,7 +568,7 @@ mod tests {
         Agent {
             titan: "work".into(),
             actor: "worker:task-1".into(),
-            open: None,
+            folder_owner_let_in: None,
             home: user.join(".othrys"),
             logins: Vec::new(),
             app: None,
@@ -879,7 +878,7 @@ mod tests {
     #[test]
     fn a_worker_let_into_one_folder_of_another_titan_opens_that_folder_only() {
         let mut agent = work_agent();
-        agent.open = Some(agent.user.join("projects/app"));
+        agent.folder_owner_let_in = Some(agent.user.join("projects/app"));
         assert_eq!(file(&agent, "~/projects/app/a.txt"), None);
         assert!(file(&agent, "~/projects/dev/other.md").is_some());
     }

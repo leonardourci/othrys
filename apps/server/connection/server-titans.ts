@@ -208,7 +208,6 @@ export async function editTitan({
   await commands.titan(args)
 }
 
-// The move to Titans gave these settings, but only a running home can make the Titan itself.
 export async function createMovedTitans(): Promise<void> {
   const made = new Set(titanIds({ includeRemoved: true }))
 

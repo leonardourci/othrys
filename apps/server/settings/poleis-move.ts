@@ -124,7 +124,7 @@ export const polisBefore = ({
 }: {
   document: SettingsDocument
   titanId: string
-}): string | undefined => (document as OldSettings).titans?.[titanId]?.polis
+}): string => (document as OldSettings).titans?.[titanId]?.polis ?? DEFAULT_POLIS
 
 const allowedBy = ({
   use,

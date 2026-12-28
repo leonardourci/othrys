@@ -88,7 +88,6 @@ export interface Settings extends SharedView {
 export type PageSettings = Settings & {
   titans: Record<string, Pick<Settings, 'helper' | 'helperTurnMinutes' | 'reviewMinutes'> & {
     folders: string[]
-    // Left out while the Titan may use every registered account.
     accounts?: string[]
   }>
   projects: Record<string, { folder?: string }>

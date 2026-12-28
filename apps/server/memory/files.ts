@@ -20,7 +20,6 @@ export const nightRulesFile = ({ titanId }: { titanId: string }) => `titans/${ti
 const NIGHT_RULES = 'hypnos.md'
 export const isNightRules = ({ file }: { file: string }) => file.startsWith('titans/') && file.endsWith(`/${NIGHT_RULES}`)
 
-// What Titans took over from the groups they stood in; only the version before still reads these.
 const beforeTitans = ({ file }: { file: string }) => /^(poleis\/.+|archive\/[^/]+)$/.test(file)
 
 function invalidMemoryFile({ file }: { file: string }): never {

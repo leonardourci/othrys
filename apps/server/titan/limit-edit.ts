@@ -82,7 +82,6 @@ export function registerOwnLogins({
   }
 }
 
-// Every account in use, registered under the name it has, so that a Titan can list all but one of them.
 function everyAccount({ document }: { document: SettingsDocument }): Record<string, Account> {
   const inUse = {
     ...document.dispatch ? {} : accountsHere({ document }),

@@ -257,7 +257,6 @@ exec '${process.execPath}' '${join(
   const moved = Object.values<{ folders?: string[] }>(document.titans)
     .some(({ folders }) => folders)
 
-  // A copy that still has poleis moves to Titans in the trial, so the stand-in moves with the others.
   if (document.poleis && !moved) {
     document.poleis[titan] = limits
     document.titans[titan].polis = titan

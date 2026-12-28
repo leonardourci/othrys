@@ -230,7 +230,6 @@ export async function startServer({
     settingsLoaded()
 
     try {
-      // A damaged settings.json has not moved to Titans yet, and only the hook of the version before guards it.
       if (!unreadSettings()) {
         refreshInstalledHooks()
       }

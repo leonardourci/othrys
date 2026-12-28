@@ -51,7 +51,6 @@ function sectionTitans({
     folder: repo,
   }).foreign)
 
-  // A project nobody keeps to themselves stays in the archive of all.
   return others ? ids.filter(id => !titanLimit({
     titanId: id,
     folder: repo,

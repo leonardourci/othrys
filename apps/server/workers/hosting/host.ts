@@ -670,7 +670,6 @@ export function createHost({
     }
   }
 
-  // A worker the owner lets into a folder of another Titan opens that folder too.
   const openFolder = ({
     task,
     folder,
@@ -712,7 +711,7 @@ export function createHost({
     OTHRYS_POLIS: polisBefore({
       document: readSettingsFile().document,
       titanId,
-    }) ?? '',
+    }),
     OTHRYS_AGENT: agentMark({ agent: task ?? titanId }),
     PATH: [
       ownStopsFolder(),

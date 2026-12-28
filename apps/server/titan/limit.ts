@@ -86,7 +86,6 @@ export function taskLimit({
     state,
     name: card.project,
   })
-  // A task with a project runs in a copy of it, not in the folder saved on the task.
   const runsIn = folder ?? (repository ? undefined : card.folder)
   const copy = card.copy?.path
   const inCopy = copy && runsIn && within({
@@ -204,7 +203,6 @@ export function requireWorkerAccount({
 }): void {
   const account = card.agent?.account
   const record = card.launch?.record
-  // A worker that started before accounts belonged to its Titan finishes on the account it has.
   const startedByTitan = record !== undefined && !('polis' in record) && !record.once
 
   if (!account || !startedByTitan) {
