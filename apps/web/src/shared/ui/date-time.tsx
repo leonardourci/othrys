@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState, type ComponentProps } from 'react'
+import { formatClockTime, parseClockTime } from '#web-shared/time.ts'
 import { Button, Input } from './controls.tsx'
 import { IconButton } from './icon-button.tsx'
 import { Popover } from './popover.tsx'
@@ -102,6 +103,10 @@ function Calendar({
   )
 }
 
+function DateTrigger({ ...props }: ComponentProps<typeof Button>) {
+  return <Button {...props} variant="surface" className="h-9.5 px-2.25 py-1.75" />
+}
+
 export function DateField({
   value,
   timezone,
@@ -123,7 +128,12 @@ export function DateField({
   ) : 'Choose date'
 
   return (
-    <Popover label={`Date in ${timezone}`} trigger={label} below>
+    <Popover
+      label={`Date in ${timezone}`}
+      as={DateTrigger}
+      trigger={label}
+      below
+    >
       {({ close }) => (
         <Calendar
           value={value}
@@ -148,14 +158,47 @@ export function TimeField({
   change({ value }: { value: string }): void
   commit?(): void
 }) {
+  const [
+    draft,
+    setDraft,
+  ] = useState(() => formatClockTime({ time: value }))
+  const editing = useRef(false)
+  useEffect(
+    () => {
+      if (!editing.current && value) {
+        setDraft(formatClockTime({ time: value }))
+      }
+    },
+    [value],
+  )
+
   return (
     <Input
-      className="w-24"
+      className="h-9.5 w-28 tabular-nums"
       aria-label={`Time in ${timezone}`}
-      value={value}
-      maxLength={5}
-      onChange={event => change({ value: event.target.value })}
-      onBlur={commit}
+      value={draft}
+      onFocus={() => {
+        editing.current = true
+      }}
+      onChange={event => {
+        setDraft(event.target.value)
+        change({ value: parseClockTime({ text: event.target.value }) ?? '' })
+      }}
+      onBlur={() => {
+        editing.current = false
+        const parsed = parseClockTime({ text: draft })
+
+        if (parsed) {
+          setDraft(formatClockTime({ time: parsed }))
+        }
+
+        commit?.()
+      }}
+      onKeyDown={event => {
+        if (event.key === 'Enter') {
+          event.currentTarget.blur()
+        }
+      }}
     />
   )
 }
