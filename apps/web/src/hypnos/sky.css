@@ -1,0 +1,109 @@
+.hypnos-scene, .hypnos-appearance[data-sky] {
+  --hypnos-sky: var(--color-hypnos-night-sky);
+  --hypnos-ink: var(--color-hypnos-night-ink);
+  --hypnos-muted: var(--color-hypnos-night-muted);
+  --hypnos-water-back: var(--color-hypnos-night-water-back);
+  --hypnos-water-middle: var(--color-hypnos-night-water-middle);
+  --hypnos-water-front: var(--color-hypnos-night-water-front);
+  --hypnos-orbit-top: var(--spacing-hypnos-orbit);
+  --hypnos-header: var(--spacing-hypnos-header);
+}
+.hypnos-scene {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--hypnos-sky);
+  color: var(--hypnos-ink);
+}
+.hypnos-scene[data-sky="sunrise"], .hypnos-appearance[data-sky="sunrise"] {
+  --hypnos-sky: var(--color-hypnos-sunrise-sky);
+  --hypnos-water-back: var(--color-hypnos-sunrise-water-back);
+  --hypnos-water-middle: var(--color-hypnos-sunrise-water-middle);
+  --hypnos-water-front: var(--color-hypnos-sunrise-water-front);
+}
+.hypnos-scene[data-sky="sunset"], .hypnos-appearance[data-sky="sunset"] {
+  --hypnos-sky: var(--color-hypnos-sunset-sky);
+  --hypnos-water-back: var(--color-hypnos-sunset-water-back);
+  --hypnos-water-middle: var(--color-hypnos-sunset-water-middle);
+  --hypnos-water-front: var(--color-hypnos-sunset-water-front);
+}
+.hypnos-scene[data-sky="day"], .hypnos-appearance[data-sky="day"] {
+  --hypnos-sky: var(--color-hypnos-day-sky);
+  --hypnos-ink: var(--color-hypnos-day-ink);
+  --hypnos-muted: var(--color-hypnos-day-muted);
+  --hypnos-water-back: var(--color-hypnos-day-water-back);
+  --hypnos-water-middle: var(--color-hypnos-day-water-middle);
+  --hypnos-water-front: var(--color-hypnos-day-water-front);
+}
+.hypnos-sky-heading { position: relative; display: flex; height: var(--hypnos-header); flex: none; justify-content: space-between; align-items: start; padding: --spacing(7.5) --spacing(9) 0; }
+.hypnos-sky-heading h1 { display: flex; align-items: center; gap: --spacing(2); font-size: var(--text-workspace); font-weight: 500; }
+.hypnos-sky-heading p { margin-top: --spacing(1.25); color: var(--hypnos-muted); font-size: var(--text-meta); }
+.hypnos-away-label.button, .hypnos-summary-link.button { display: flex; min-height: --spacing(5.5); gap: --spacing(1.25); border: 0; padding: 0; font-size: var(--text-meta); color: var(--hypnos-ink); }
+.hypnos-away-label.button { margin-top: --spacing(2); }
+.hypnos-summary-link.button { margin-top: --spacing(1); }
+.hypnos-return.button { border-color: var(--color-hypnos-control-line); color: var(--hypnos-ink); background: transparent; font-size: var(--text-meta); }
+.hypnos-task-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: minmax(--spacing(20), 1fr); min-height: 0; flex: 1; overflow-y: auto; gap: --spacing(4) --spacing(6); margin: 0; padding: 0 8% --spacing(8); list-style: none; }
+.hypnos-task { display: flex; min-width: 0; align-items: center; justify-content: center; }
+.hypnos-task-button.button { width: 100%; max-width: --spacing(55); min-width: 0; flex-direction: column; gap: --spacing(1.75); border: 0; padding: --spacing(3); color: var(--hypnos-ink); background: transparent; }
+.hypnos-task-title { overflow-wrap: anywhere; font-size: var(--text-ui); font-weight: 500; text-align: center; }
+.hypnos-task-state { display: flex; max-width: 100%; align-items: center; justify-content: center; gap: --spacing(1); color: var(--hypnos-muted); font-size: var(--text-meta); }
+.hypnos-task-point { width: --spacing(1.25); height: --spacing(1.25); margin: --spacing(1.75); border-radius: 50%; background: var(--hypnos-ink); box-shadow: 0 0 0 --spacing(.75) var(--color-hypnos-star-wash); }
+.hypnos-empty { min-height: 0; flex: 1; padding: --spacing(6); color: var(--hypnos-muted); font-size: var(--text-ui); text-align: center; }
+.hypnos-sky-composer { position: relative; z-index: 1; width: min(var(--spacing-hypnos-composer), 100%); min-width: 0; flex: none; align-self: center; padding: --spacing(4) --spacing(6) --spacing(5); }
+.hypnos-water { position: absolute; inset: auto 0 0; z-index: -1; width: 100%; height: var(--spacing-hypnos-water); pointer-events: none; }
+.hypnos-water-back { fill: var(--hypnos-water-back); }
+.hypnos-water-middle { fill: var(--hypnos-water-middle); }
+.hypnos-water-front { fill: var(--hypnos-water-front); }
+.hypnos-fold-light { fill: var(--color-hypnos-paper-light); }
+.hypnos-fold-shade, .hypnos-paper-shadow { fill: var(--color-hypnos-paper-shade); }
+.hypnos-grain { stroke: var(--color-hypnos-paper-grain); }
+.hypnos-clouds { position: absolute; z-index: -1; top: var(--hypnos-orbit-top); left: 24%; width: 70%; height: --spacing(18); pointer-events: none; }
+.hypnos-cloud-paper { fill: var(--color-hypnos-cloud); }
+.hypnos-scene[data-sky="night"] .hypnos-clouds { display: none; }
+.hypnos-scene[data-sky="sunset"] .hypnos-clouds { opacity: .35; }
+.hypnos-celestial { position: absolute; z-index: -1; top: var(--hypnos-orbit-top); width: --spacing(18); height: --spacing(18); pointer-events: none; }
+.hypnos-sun-paper { fill: var(--color-hypnos-sun); }
+.hypnos-moon-paper { fill: var(--color-hypnos-moon); }
+.hypnos-background-stars { position: absolute; inset: 0 0 auto; z-index: -1; width: 100%; height: 80%; fill: var(--hypnos-ink); opacity: .3; pointer-events: none; }
+.hypnos-scene[data-sky="day"] .hypnos-background-stars { display: none; }
+@media (hover: hover) {
+  .hypnos-task-button.button:hover { background: var(--color-hypnos-star-wash); }
+  .hypnos-away-label.button:hover, .hypnos-summary-link.button:hover { background: transparent; text-decoration: underline; }
+}
+@media (width < 900px) {
+  .hypnos-scene { --hypnos-orbit-top: var(--spacing-hypnos-orbit-phone); --hypnos-header: var(--spacing-hypnos-header-phone); }
+  .hypnos-sky-heading { padding: --spacing(5.5) --spacing(5.5) 0; }
+  .hypnos-task-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(--spacing(16), 1fr); gap: --spacing(1) --spacing(2.5); padding: 0 --spacing(4) --spacing(4); }
+  .hypnos-task-button.button { gap: --spacing(1); padding: --spacing(1.5); }
+  .hypnos-task-point { margin: --spacing(1.25); }
+  .hypnos-clouds { left: 8%; width: 84%; height: --spacing(12); }
+  .hypnos-celestial { width: --spacing(12); height: --spacing(12); }
+  .hypnos-sky-composer { padding: --spacing(2) --spacing(3.5) --spacing(3.5); }
+}
+@media (width < 900px) and (height < 730px) {
+  .hypnos-scene { --hypnos-orbit-top: var(--spacing-hypnos-orbit-short); --hypnos-header: var(--spacing-hypnos-header-short); }
+  .hypnos-sky-heading { padding-top: --spacing(3.5); }
+  .hypnos-celestial { width: --spacing(10); height: --spacing(10); }
+  .hypnos-clouds { height: --spacing(10); }
+  .hypnos-task-grid { grid-auto-rows: minmax(--spacing(13), 1fr); }
+  .hypnos-task-button.button { gap: --spacing(.5); }
+}
+
+.hypnos-appearance { display: contents; }
+.hypnos-appearance[data-sky] {
+  --color-background: var(--hypnos-sky);
+  --color-surface: var(--hypnos-sky);
+  --color-composer: var(--hypnos-sky);
+  --color-ink: var(--hypnos-ink);
+  --color-muted: var(--hypnos-muted);
+  --color-raised: color-mix(in srgb, var(--hypnos-sky) 94%, var(--hypnos-ink));
+  --color-line: color-mix(in srgb, var(--hypnos-ink) 22%, transparent);
+  --color-control: var(--color-line);
+}
+.hypnos-composer-trigger.button { width: 100%; justify-content: start; gap: --spacing(2); border: 0; color: var(--hypnos-ink); background: transparent; text-align: left; }
+.hypnos-composer-trigger.button > span { flex: 1; }
+.hypnos-composer .composer { --color-composer: var(--hypnos-sky); --color-ink: var(--hypnos-ink); --color-muted: var(--hypnos-muted); --color-line: var(--color-hypnos-control-line); }

@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./hypnos/sky.css";
 @custom-variant touch (@media (pointer: coarse) and (hover: none));
 /* Bundled fonts use the SIL Open Font License (see each folder's OFL.txt). */
 @font-face { font-family: "GFS Neohellenic"; src: url("/fonts/gfs-neohellenic/GFSNeohellenic.ttf") format("truetype"); font-weight: 400; font-display: swap; }
@@ -7,6 +8,43 @@
 @font-face { font-family: "Atkinson Hyperlegible Next"; src: url("/fonts/atkinson-hyperlegible-next/AtkinsonHyperlegibleNext-Italic-Variable.woff2") format("woff2"); font-weight: 200 800; font-style: italic; font-display: swap; }
 @font-face { font-family: "JetBrains Mono"; src: url("/fonts/jetbrains-mono/JetBrainsMono-Variable.ttf") format("truetype"); font-weight: 100 800; font-display: swap; }
 @theme {
+  --spacing-hypnos-orbit: 82px;
+  --spacing-hypnos-orbit-phone: 132px;
+  --spacing-hypnos-orbit-short: 112px;
+  --spacing-hypnos-header: 210px;
+  --spacing-hypnos-header-phone: 215px;
+  --spacing-hypnos-header-short: 154px;
+  --spacing-hypnos-water: 140px;
+  --spacing-hypnos-composer: 768px;
+  --color-hypnos-night-sky: #0c1626;
+  --color-hypnos-night-ink: #edf3fa;
+  --color-hypnos-night-muted: #d2dfef;
+  --color-hypnos-night-water-back: #253c56;
+  --color-hypnos-night-water-middle: #1a2f47;
+  --color-hypnos-night-water-front: #12243a;
+  --color-hypnos-sunrise-sky: #51687f;
+  --color-hypnos-sunrise-water-back: #879ab1;
+  --color-hypnos-sunrise-water-middle: #617b97;
+  --color-hypnos-sunrise-water-front: #405c7b;
+  --color-hypnos-sunset-sky: #4a4b64;
+  --color-hypnos-sunset-water-back: #8b7a84;
+  --color-hypnos-sunset-water-middle: #5e617e;
+  --color-hypnos-sunset-water-front: #374d69;
+  --color-hypnos-day-sky: #c8e4f5;
+  --color-hypnos-day-ink: #244c65;
+  --color-hypnos-day-muted: #3e5b6f;
+  --color-hypnos-day-water-back: #d6e9f0;
+  --color-hypnos-day-water-middle: #c4dce7;
+  --color-hypnos-day-water-front: #adc8d6;
+  --color-hypnos-control-line: #809eb655;
+  --color-hypnos-star-wash: #91b3ce18;
+  --color-hypnos-paper-light: #fff7e733;
+  --color-hypnos-paper-shade: #14273b20;
+  --color-hypnos-paper-grain: #5c6b7a12;
+  --color-hypnos-cloud: #f7f4e6;
+  --color-hypnos-sun: #edc76a;
+  --color-hypnos-moon: #edddb3;
+
   --spacing: .25rem;
   --spacing-line: 1lh;
   --spacing-card-min: 260px;
