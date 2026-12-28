@@ -1,4 +1,4 @@
-// Runs for: apps/server/schedules, apps/server/cli/commands/schedule.ts, apps/server/store/log.ts
+// Runs for: apps/server/schedules, apps/server/cli/commands/schedule.ts, apps/server/store/log.ts, apps/server/connection/page-command.ts
 import { appendFileSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
