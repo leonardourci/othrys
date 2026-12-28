@@ -4060,6 +4060,20 @@ test(
         later.night.id,
       ],
     })).openedAt).toBe(noId.openedAt)
+    const laterIds = [
+      `hypnos-night:${later.night.id}:start:${titan.id}`,
+      `hypnos-night:${later.night.id}:end:${titan.id}`,
+    ]
+    await until({
+      what: 'the later night milestones, saved after the restart recovery',
+      check: () => {
+        const saved = loadTitan({ titanId: titan.id }).state.titanMessages ?? []
+
+        return laterIds.every(id => saved.some(message => message.id === id))
+      },
+    })
+    const recovered = loadTitan({ titanId: titan.id }).state.titanMessages!
+    expect(recovered.filter(message => milestoneIds({ id: titan.id }).includes(message.id))).toHaveLength(2)
   },
 )
 
@@ -4122,7 +4136,8 @@ test(
     await titan.owner({ args: ['pause'] })
     const firstNight = randomUUID()
     const otherNight = randomUUID()
-    const milestones = [
+    const lateNight = randomUUID()
+    const markers = [
       {
         id: `hypnos-night:${firstNight}:start:${titan.id}`,
         at: '2030-12-27T20:59:00.000Z',
@@ -4138,22 +4153,19 @@ test(
         at: '2030-12-27T23:15:00.000Z',
         text: 'Good morning',
       },
-    ].map(message => ({
-      ...message,
+      {
+        id: `hypnos-night:${lateNight}:end:${titan.id}`,
+        at: '2030-12-27T23:30:00.000Z',
+        text: 'Good morning',
+      },
+    ]
+    const milestones = markers.map(marker => ({
+      ...marker,
       kind: 'divider' as const,
       action: 'worker' as const,
       actor: 'othrys',
       titan: titan.id,
     }))
-    milestones.push({
-      id: `hypnos-night:${randomUUID()}:end:${titan.id}`,
-      at: '2030-12-27T23:30:00.000Z',
-      text: 'Good morning',
-      kind: 'divider',
-      action: 'worker',
-      actor: 'othrys',
-      titan: titan.id,
-    })
     const dir = chatDir({ titanId: titan.id })
     mkdirSync(
       dir,
@@ -4175,17 +4187,17 @@ test(
       }),
     )
     const backdated = {
-      ...milestones[2],
+      ...markers[2]!,
       kind: 'milestone',
     }
     const boundary = {
-      ...milestones[3],
+      ...markers[3]!,
       kind: 'milestone',
     }
     history.splice(
       550,
       0,
-      boundary as typeof history[number],
+      boundary,
     )
     const text = [
       ...history,

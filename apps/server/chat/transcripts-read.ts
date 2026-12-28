@@ -1322,7 +1322,6 @@ function readThreadPage(
     result.entries = withNightMilestones({
       entries: result.entries,
       messages: nightMarkers,
-      titanId,
       from: firstAt,
       to: nextAt,
       oldest: logged.older === undefined,

@@ -645,16 +645,8 @@ export function TitanView({
       }
 
       if (target.chat && !target.id) {
-        void save({
-          patch: {
-            workspace: {
-              collapsed: false,
-              chatCollapsed: false,
-            },
-          },
-        })
         clearSelection()
-        setPage({ page: 'titan' })
+        showChat()
       }
 
       if (target.id) {

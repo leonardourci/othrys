@@ -106,12 +106,8 @@ function createResource({ scope }: { scope: string }) {
 
       return state.wakeTime === patch.wakeTime
     },
-    read: ({ receipt }) => {
-      const page = receipt.hypnos ?? receipt
-
-      return typeof page === 'object' && page !== null && 'available' in page && 'polis' in page
-        ? page as unknown as HypnosPageState : undefined
-    },
+    read: ({ receipt }) => typeof receipt.available === 'boolean' && typeof receipt.polis === 'string'
+      ? receipt as unknown as HypnosPageState : undefined,
     newer: ({
       current,
       next,

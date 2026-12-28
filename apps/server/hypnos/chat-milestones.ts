@@ -22,7 +22,6 @@ export function nightMilestoneMessages({
 export function withNightMilestones({
   entries,
   messages,
-  titanId,
   from,
   to,
   oldest,
@@ -30,19 +29,14 @@ export function withNightMilestones({
 }: {
   entries: ThreadEntry[]
   messages: TitanMessage[]
-  titanId: string
   from?: string
   to?: string
   oldest: boolean
   latest: boolean
 }) {
-  const milestones = nightMilestoneMessages({
-    messages,
-    titanId,
-  })
-  const ids = new Set(milestones.map(message => message.id))
+  const ids = new Set(messages.map(message => message.id))
   const ordinary = entries.filter(entry => !ids.has(entry.id))
-  const page = milestones.filter(message => (oldest || from !== undefined && message.at >= from)
+  const page = messages.filter(message => (oldest || from !== undefined && message.at >= from)
     && (latest || to !== undefined && message.at < to))
 
   return [

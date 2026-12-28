@@ -1457,7 +1457,7 @@ test(
 )
 
 test(
-  'an open Tonight clock crosses midnight without a native heartbeat publication',
+  'an open Tonight advances its own clock across midnight',
   async () => {
     const clock = computerClock()
     const titan = await workspace({ name: 'workshop-midnight' })
