@@ -11,7 +11,11 @@ const BASELINE = 'b408c9f20'
 const BASELINE_TIMEOUT_MS = 45_000
 const baselines = new Map<string, Promise<string>>()
 
-export function buildBaselineServer({ commit = BASELINE }: { commit?: string } = {}): Promise<string> {
+export function buildBaselineServer({
+  commit = BASELINE,
+}: {
+  commit?: string
+} = {}): Promise<string> {
   const known = baselines.get(commit)
 
   if (known) {

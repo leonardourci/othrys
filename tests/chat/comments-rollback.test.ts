@@ -174,6 +174,8 @@ test(
       }),
     })
 
-    expect(await shown({ port: othrys.port() })).toEqual(expect.arrayContaining(Object.values(saved)))
+    const after = await shown({ port: othrys.port() })
+
+    expect(after).toEqual(expect.arrayContaining(Object.values(saved)))
   },
 )
