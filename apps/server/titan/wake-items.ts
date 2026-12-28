@@ -23,10 +23,10 @@ export function settledCheckItem({
     return false
   }
 
-  const link = state.cards[note.task]?.links.find(link => link.kind === 'github_pr'
+  const pullRequest = state.cards[note.task]?.links.find(link => link.kind === 'github_pr'
     && (link.url === url || link.aliases?.includes(url)))
 
-  return link?.state === 'merged' || link?.state === 'closed'
+  return pullRequest?.state === 'merged' || pullRequest?.state === 'closed'
 }
 
 export function wakeItemTopic({ note }: { note: ContextNote }): string {
