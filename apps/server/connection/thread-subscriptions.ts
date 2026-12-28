@@ -1,3 +1,5 @@
+import { noteIds } from '#chat/note-reference.ts'
+import { savedNotes } from '#chat/saved-notes.ts'
 import { taskReplyRemovals } from '#chat/transcripts-task.ts'
 import { readLogTool } from '#chat/log-rows.ts'
 import { TitanError } from '#store/errors.ts'
@@ -416,6 +418,22 @@ export function createThreadSubscriptions({
         card: prepared.card,
       }),
     })
+    const referenced = [
+      ...prepared.entries,
+      ...prepared.conversation?.entries ?? [],
+    ].flatMap(entry => noteIds({ text: entry.text }))
+    prepared = {
+      ...prepared,
+      notes: Object.fromEntries(savedNotes({
+        titanId,
+        card: prepared.card,
+        state: current,
+        ids: referenced,
+      }).map(note => [
+        note.id,
+        note,
+      ])),
+    }
 
     if (prepared.card === TITAN_CARD && !prepared.logged) {
       const conversation = prepared.conversation?.entries ?? []
