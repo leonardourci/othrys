@@ -16,7 +16,7 @@ Nothing.
 
 ## For agents
 
-`othrys hypnos --json` includes current sleep protection, notification holding and observation coverage. A gap means no observations, not proof of sleep.
+- `othrys hypnos --json` includes current sleep protection, notification holding and observation coverage. A gap means no observations, not proof of sleep.
 
 ## Internal
 
