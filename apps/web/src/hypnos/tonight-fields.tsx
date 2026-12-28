@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Command } from '#web-connection/connection.ts'
 import { useMachines, useReadingMachines } from '#web-machines/use-machines.ts'
 import { Input } from '#web-shared/ui/controls.tsx'
-import { ErrorBanner } from '#web-shared/ui/status-message.tsx'
 import { Icon, ICON_SIZE } from '#web-shared/icons.tsx'
 import { nightClock } from './time.ts'
 import { changeNight, type HypnosPage, type useHypnos } from './resource.ts'
@@ -219,7 +218,6 @@ export function WakeFields({
           }}
         />
       </div>
-      {error && <ErrorBanner role="alert">{error}</ErrorBanner>}
     </div>
   )
 }

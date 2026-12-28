@@ -3,6 +3,7 @@ import type { Command } from '#web-connection/connection.ts'
 import { ComposerField } from '#web-chat/composer-field.tsx'
 import { useMemoryText } from '#web-memory/use-memory-text.ts'
 import { Button, ReadOnlyFields } from '#web-shared/ui/controls.tsx'
+import { PendingStatus } from '#web-shared/ui/pending-status.tsx'
 import { Dialog } from '#web-shared/ui/dialog.tsx'
 import { Disclosure } from '#web-shared/ui/disclosure.tsx'
 import { ErrorBanner } from '#web-shared/ui/status-message.tsx'
@@ -203,6 +204,7 @@ export function Tonight({
         <Button variant="primary" disabled={active ? !connected || unknown : !canStart || unknown} onClick={startOrEnd}>{active ? 'Good morning' : 'Start Hypnos'}</Button>
       </div>
 
+      <PendingStatus intents={snapshot.intents} />
     </Dialog>
   )
 }
