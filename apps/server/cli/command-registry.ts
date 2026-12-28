@@ -29,7 +29,6 @@ const flag = ({
 
 const COMMAND_REGISTRY = {
   notify: {
-    page: true,
     repeatable: true,
   },
   usage: {
