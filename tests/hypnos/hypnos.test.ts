@@ -1,9 +1,14 @@
 // Runs for: apps/server/hypnos, apps/server/memory, apps/server/poleis, apps/server/workers, apps/server/titan, apps/server/app, apps/server/cli
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { pathToFileURL } from 'node:url'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { flushLogs } from '#diagnostics/diagnostics.ts'
+import { notify } from '#notifications/notifications.service.ts'
+import { readNotifications } from '#notifications/files.ts'
+import { fakeInhibitor } from '../setup/fake-inhibitor.ts'
 import { memoryFiles } from '#memory/files.ts'
 import { othrysHome } from '#store/paths.ts'
 import { runBaselineServer } from '../setup/baseline-server.ts'
@@ -14,9 +19,18 @@ const NOW = '2030-12-27T22:00:00.000Z'
 const WAKE = '2030-12-28T07:30:00.000Z'
 const RULES = 'Continue approved work. Leave archive decisions for morning.'
 let app: Othrys
+const inhibitor = fakeInhibitor()
+const keepAwakeHost = {
+  ...inhibitor.options,
+  platform: 'darwin' as NodeJS.Platform,
+}
 
 beforeAll(async () => {
-  app = await startOthrys()
+  const runtime = {
+    build: 'synthetic',
+    hypnosKeepAwake: keepAwakeHost,
+  }
+  app = await startOthrys(runtime)
 })
 
 async function workspace({ name }: { name: string }) {
@@ -1794,5 +1808,378 @@ test(
       titan,
       args: ['--end'],
     })
+  },
+)
+
+test(
+  'only active nights share one owned Mac inhibitor and the last wake releases it',
+  async () => {
+    useFakeClock({
+      now: NOW,
+      dateOnly: true,
+    })
+    const first = await workspace({ name: 'night-power-first' })
+    const second = await workspace({ name: 'night-power-second' })
+    await hypnos({
+      titan: first,
+      args: [
+        '--rules',
+        RULES,
+      ],
+    })
+    await hypnos({
+      titan: second,
+      args: [
+        '--rules',
+        RULES,
+      ],
+    })
+    const before = inhibitor.records().length
+    const initial = await hypnos({
+      titan: first,
+      args: [
+        '--start',
+        '--wake-at',
+        WAKE,
+      ],
+    })
+    expect(initial.keepAwake).toMatchObject({ state: 'active' })
+    await until({
+      what: 'the owned inhibitor process to start',
+      check: () => inhibitor.records().slice(before)
+        .find(record => record.event === 'started'),
+    })
+    const started = inhibitor.records().slice(before)
+      .find(record => record.event === 'started')!
+    expect(started.args).toEqual([
+      '-i',
+      '-w',
+      String(process.pid),
+    ])
+    await hypnos({
+      titan: second,
+      args: [
+        '--start',
+        '--wake-at',
+        WAKE,
+      ],
+    })
+    expect(inhibitor.records().slice(before)
+      .filter(record => record.event === 'started')).toHaveLength(1)
+    await hypnos({
+      titan: first,
+      args: ['--end'],
+    })
+    expect((await hypnos({ titan: second })).keepAwake.state).toBe('active')
+    expect(inhibitor.records().some(record => record.event === 'stopped' && record.pid === started.pid)).toBe(false)
+    await hypnos({
+      titan: second,
+      args: ['--end'],
+    })
+    await until({
+      what: 'the last wake to release only the owned inhibitor',
+      check: () => inhibitor.records().some(record => record.event === 'stopped' && record.pid === started.pid),
+    })
+    expect((await hypnos({ titan: second })).keepAwake.state).toBe('inactive')
+  },
+)
+
+test(
+  'the fake inhibitor follows its server process even when that process is killed',
+  async () => {
+    const modulePath = pathToFileURL(join(
+      import.meta.dirname,
+      '..',
+      '..',
+      'apps',
+      'server',
+      'hypnos',
+      'keep-awake.ts',
+    )).href
+    const script = join(
+      process.env.TMPDIR!,
+      'inhibitor-owner.mjs',
+    )
+    writeFileSync(
+      script,
+      `import { createKeepAwake } from ${JSON.stringify(modulePath)};
+const lease = createKeepAwake(${JSON.stringify(inhibitor.options)});
+await lease.acquire({ nightId: 'synthetic-crash-night' });
+console.log('READY');
+setInterval(() => {}, 1000);
+`,
+    )
+    const child = spawn(
+      process.execPath,
+      [
+        '--conditions=source',
+        script,
+      ],
+      { env: process.env },
+    )
+    child.stdin.end()
+    let output = ''
+    let error = ''
+    let exited = false
+    const stopped = new Promise<void>(resolve => child.once(
+      'exit',
+      () => {
+        exited = true; resolve()
+      },
+    ))
+    child.stdout.on(
+      'data',
+      chunk => output += String(chunk),
+    )
+    child.stderr.on(
+      'data',
+      chunk => error += String(chunk),
+    )
+    onTestFinished(async () => {
+      if (!exited) {
+        child.kill('SIGKILL')
+      }
+
+      await stopped
+    })
+    await until({
+      what: 'the synthetic server to own its fake inhibitor',
+      check: () => {
+        if (exited) {
+          throw new Error(`Inhibitor owner exited: ${error}`)
+        }
+
+        return output.includes('READY') && inhibitor.records().some(record => record.event === 'started' && record.watched === child.pid)
+      },
+    })
+    const own = inhibitor.records().findLast(record => record.event === 'started' && record.watched === child.pid)!
+    child.kill('SIGKILL')
+    await stopped
+    await until({
+      what: 'the fake inhibitor to exit after its server dies',
+      check: () => inhibitor.records().some(record => record.event === 'stopped' && record.pid === own.pid && record.cause === 'watched process exited'),
+    })
+  },
+)
+
+test(
+  'night holds cover its workspace, follow wake edits, let reminders pass and release at end',
+  async () => {
+    useFakeClock({
+      now: NOW,
+      dateOnly: true,
+    })
+    const titan = await workspace({ name: 'night-notification-hold' })
+    const other = await workspace({ name: 'night-notification-other' })
+    await hypnos({
+      titan,
+      args: [
+        '--rules',
+        RULES,
+      ],
+    })
+    await hypnos({
+      titan,
+      args: [
+        '--start',
+        '--wake-at',
+        WAKE,
+      ],
+    })
+    const request = {
+      titanId: titan.id,
+      id: randomUUID(),
+      title: 'Synthetic notice',
+      body: 'A made-up night result.',
+      target: {
+        kind: 'schedule' as const,
+        id: randomUUID(),
+      },
+    }
+    expect(await notify({
+      ...request,
+      source: 'agent',
+    })).toMatchObject({ status: 'held' })
+    expect(await notify({
+      ...request,
+      id: randomUUID(),
+      source: 'reminder',
+    })).toMatchObject({ status: 'queued' })
+    expect(await notify({
+      ...request,
+      titanId: other.id,
+      id: randomUUID(),
+      source: 'agent',
+    })).toMatchObject({ status: 'queued' })
+    const later = '2030-12-28T09:30:00.000Z'
+    await hypnos({
+      titan,
+      args: [
+        '--wake-at',
+        later,
+      ],
+    })
+    expect(readNotifications()?.holds['night-notification-hold']).toBe(later)
+    expect(readNotifications()?.notices[request.id]?.heldUntil).toBe(later)
+    await app.restart({ restored: titan })
+    expect(readNotifications()?.holds['night-notification-hold']).toBe(later)
+    await hypnos({
+      titan,
+      args: ['--end'],
+    })
+    expect(readNotifications()?.holds['night-notification-hold']).toBeUndefined()
+    expect(await notify({
+      ...request,
+      id: randomUUID(),
+      source: 'agent',
+    })).toMatchObject({ status: 'queued' })
+  },
+)
+
+test(
+  'unavailable or failed sleep protection never ends the saved night',
+  async () => {
+    useFakeClock({
+      now: NOW,
+      dateOnly: true,
+    })
+    const titan = await workspace({ name: 'night-power-unavailable' })
+    keepAwakeHost.platform = 'linux'
+    onTestFinished(async () => {
+      keepAwakeHost.platform = 'darwin'
+      keepAwakeHost.command = inhibitor.options.command
+      await app.restart()
+    })
+    await app.restart({ restored: titan })
+    await hypnos({
+      titan,
+      args: [
+        '--rules',
+        RULES,
+      ],
+    })
+    const started = await hypnos({
+      titan,
+      args: [
+        '--start',
+        '--wake-at',
+        WAKE,
+      ],
+    })
+    expect(started.night).not.toBeNull()
+    expect(started.keepAwake.state).toBe('unavailable')
+    keepAwakeHost.platform = 'darwin'
+    keepAwakeHost.command = join(
+      process.env.TMPDIR!,
+      'missing-inhibitor',
+    )
+    await app.restart({ restored: titan })
+    const failed = await hypnos({ titan })
+    expect(failed.night.id).toBe(started.night.id)
+    expect(failed.keepAwake.state).toBe('failed')
+    await hypnos({
+      titan,
+      args: ['--end'],
+    })
+  },
+)
+
+test(
+  'an observation gap is recorded once across downtime and clock rollback invents no gap',
+  async () => {
+    const clock = useFakeClock({
+      now: NOW,
+      dateOnly: true,
+    })
+    const titan = await workspace({ name: 'night-observations' })
+    await hypnos({
+      titan,
+      args: [
+        '--rules',
+        RULES,
+      ],
+    })
+    const started = await hypnos({
+      titan,
+      args: [
+        '--start',
+        '--wake-at',
+        WAKE,
+      ],
+    })
+    await app.restart({
+      restored: titan,
+      whileStopped: () => {
+        clock.set({ at: '2030-12-27T22:20:00.000Z' })
+      },
+    })
+    const recovered = await hypnos({ titan })
+    expect(recovered.night.id).toBe(started.night.id)
+    expect(recovered.gaps).toContainEqual({
+      from: NOW,
+      to: '2030-12-27T22:20:00.000Z',
+      reason: 'No observations',
+    })
+    const count = recovered.gaps.length
+    await app.restart({ restored: titan })
+    expect((await hypnos({ titan })).gaps).toHaveLength(count)
+    clock.set({ at: '2030-12-27T22:10:00.000Z' })
+    expect((await hypnos({ titan })).gaps).toHaveLength(count)
+    await hypnos({
+      titan,
+      args: ['--end'],
+    })
+  },
+)
+
+test(
+  'an overdue restart releases the same workspace hold and starts no inhibitor',
+  async () => {
+    const clock = useFakeClock({
+      now: NOW,
+      dateOnly: true,
+    })
+    const titan = await workspace({ name: 'night-hold-overdue' })
+    await hypnos({
+      titan,
+      args: [
+        '--rules',
+        RULES,
+      ],
+    })
+    await hypnos({
+      titan,
+      args: [
+        '--start',
+        '--wake-at',
+        WAKE,
+      ],
+    })
+    const request = {
+      titanId: titan.id,
+      id: randomUUID(),
+      title: 'Synthetic held result',
+      body: 'A made-up result.',
+      source: 'agent' as const,
+      target: {
+        kind: 'schedule' as const,
+        id: randomUUID(),
+      },
+    }
+    expect(await notify(request)).toMatchObject({ status: 'held' })
+    const before = inhibitor.records().length
+    await app.restart({
+      restored: titan,
+      whileStopped: () => {
+        clock.set({ at: '2030-12-28T08:00:00.000Z' })
+      },
+    })
+    const ended = await hypnos({ titan })
+    expect(ended.night).toBeNull()
+    expect(ended.keepAwake.state).toBe('inactive')
+    expect(readNotifications()?.holds['night-hold-overdue']).toBeUndefined()
+    expect(inhibitor.records().slice(before)
+      .filter(record => record.event === 'started')).toHaveLength(0)
+    expect(readNotifications()?.notices[request.id]?.id).toBe(request.id)
   },
 )
