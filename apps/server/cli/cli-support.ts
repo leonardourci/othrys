@@ -197,6 +197,7 @@ export function explained({ meta }: { meta: Meta }): string {
 
   if (meta.actor === TITAN_ACTOR && !reason) {
     inform({
+      audience: 'agent',
       reason: 'No reason was supplied for this change',
       clear: 'Use othrys with --reason "<why>" to record the reason',
     })
