@@ -69,8 +69,6 @@ export async function androidNotifications({
             delete state.subscription
           } else if (request.action === 'opened' && state.pending?.token === request.token) {
             delete state.pending
-          } else if (request.action === 'read') {
-            state.read = request.ids
           }
 
           localStorage.setItem(

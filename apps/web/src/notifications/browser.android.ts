@@ -44,6 +44,7 @@ let latestCommand: Command | undefined
 let enrolledSubscription = ''
 let acceptedOpen: string | undefined
 let refreshing = false
+let refreshAgain = false
 
 function retryOnNextRestore() {}
 
@@ -80,21 +81,27 @@ async function nativeChanged() {
   dispatchEvent(new Event(DEVICE_CHANGED))
 
   if (refreshing) {
+    refreshAgain = true
+
     return
   }
 
   refreshing = true
 
   try {
-    const state = await request({ action: 'status' })
-    const changed = state.subscription
-      && JSON.stringify(state.subscription) !== enrolledSubscription
+    do {
+      refreshAgain = false
+      const state = await request({ action: 'status' })
+      const changed = state.subscription
+        && JSON.stringify(state.subscription) !== enrolledSubscription
 
-    if (changed && state.enabled && state.permission && latestCommand) {
-      await restoreNotifications({ command: latestCommand })
-    }
+      if (changed && state.enabled && state.permission && latestCommand) {
+        await restoreNotifications({ command: latestCommand })
+      }
+    } while (refreshAgain)
   } finally {
     refreshing = false
+    refreshAgain = false
   }
 }
 
