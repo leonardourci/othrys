@@ -466,7 +466,7 @@ test(
 )
 
 test(
-  'without the packer a page with a picture beside it is refused its packed form and still shows as it is',
+  'a page takes in its sibling picture even when PATH has no external tools',
   async () => {
     const { mine } = await inPoleis()
     vi.stubEnv(
@@ -501,12 +501,14 @@ test(
       whole: boolean
     }
     expect(plain.whole).toBe(false)
-    expect(await ask({ args: ['packed'] })).toMatchObject({ type: 'error' })
+    expect(await ask({ args: ['packed'] })).toMatchObject({ whole: true })
     const opened = await fetch(new URL(
       plain.address,
       `http://127.0.0.1:${othrys.port()}`,
     ))
-    expect(await opened.text()).toContain('Plain words')
+    const html = await opened.text()
+    expect(html).toContain('Plain words')
+    expect(html).toContain('data:image/png;base64,')
     page.close()
   },
 )
