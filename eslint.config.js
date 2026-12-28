@@ -641,34 +641,6 @@ export default tseslint.config(
     },
   },
   {
-    files: ['apps/web/src/**'],
-    ignores: ['apps/web/src/chat/conversation-view.tsx'],
-    rules: {
-      'no-restricted-imports': [
-        'error',
-        {
-          patterns: [
-            {
-              regex: OTHER_FOLDER.source,
-              message: USE_ALIASES,
-            },
-            ICON_IMPORT,
-            {
-              regex: '(?:^|/)chat-view\\.tsx$',
-              importNames: ['Chat'],
-              message: 'Render conversations with ChatConversation from #web-chat/conversation-view.tsx.',
-            },
-            {
-              regex: '(?:^|/)messages\\.tsx$',
-              importNames: ['Messages'],
-              message: 'Render conversations with ChatConversation from #web-chat/conversation-view.tsx.',
-            },
-          ],
-        },
-      ],
-    },
-  },
-  {
     files: ['apps/web/**'],
     ignores: [CLIPBOARD],
     rules: {
