@@ -23,7 +23,7 @@ export function statusColor({
     return 'text-muted'
   }
 
-  if (status.kind === 'waiting' && status.reason === 'you') {
+  if (status.kind === 'waiting' && status.waitingParty === 'owner') {
     return 'text-gold'
   }
 
