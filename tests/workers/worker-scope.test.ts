@@ -1,5 +1,6 @@
 // Runs for: apps/server/accounts, apps/server/agents, apps/server/chat, apps/server/messages, apps/server/settings, apps/server/task-sources, apps/server/titan, apps/server/workers
 // Holds: workers can change other tasks and settings with scope notices, whichever way they were started, and retain their own reporting and read access.
+import { appendOldLavishSource } from '../setup/old-home.ts'
 import { taskFolder } from '../setup/task-folder.ts'
 import { readEvents } from '#store/event-log.ts'
 import { execFile } from 'node:child_process'
@@ -883,5 +884,90 @@ test(
       ],
     })
     expect(output.notices).toEqual(expect.arrayContaining([expect.objectContaining({ reason: `Worker ${mine.id} changed another task` })]))
+  },
+)
+
+test(
+  'a task saved with a Lavish source still opens, and its finished round is not listened to again',
+  async () => {
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'reviewed',
+        '--title',
+        'Reviewed on a page',
+      ],
+    })
+    const { id } = await titan.task({ key: 'reviewed' })
+    await appendOldLavishSource({
+      titanId: titan.id,
+      card: id,
+    })
+    await othrys.restart()
+    const read = await titan.owner({
+      args: [
+        'task',
+        'source',
+        'read',
+        'reviewed',
+        'page',
+        '--all',
+      ],
+    })
+    expect(read.state).toBe('retired')
+    expect(read.results).toEqual([expect.objectContaining({ stdout: 'session:\n  status: feedback\n' })])
+  },
+)
+
+test(
+  'retired page listeners are refused and unfinished saved sources stop after restart',
+  async () => {
+    const refused = await titan.ownerRefused({
+      args: [
+        'task',
+        'source',
+        'lavish',
+        'mine',
+        'page',
+      ],
+    })
+    expect(refused.code).toBe('VALIDATION_ERROR')
+    expect(refused.error).toContain('register|list|read|handled|stop')
+    await appendOldLavishSource({
+      titanId: titan.id,
+      card: mine.id,
+      unfinished: true,
+    })
+    await othrys.restart()
+    const stopped = await until({
+      what: 'the saved listener to stop without running',
+      check: async () => {
+        const read = await titan.owner({
+          args: [
+            'task',
+            'source',
+            'read',
+            'mine',
+            'page',
+            '--all',
+          ],
+        })
+
+        return read.results !== 'none: no unread results' && read
+      },
+    })
+    expect(stopped.results).toEqual([expect.objectContaining({ outcome: 'stopped' })])
+    const listed = await titan.owner({
+      args: [
+        'task',
+        'source',
+        'list',
+        'mine',
+      ],
+    })
+    expect(listed.sources).toEqual([expect.objectContaining({ runs: 0 })])
   },
 )
