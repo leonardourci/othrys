@@ -6,10 +6,11 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { flushLogs } from '#diagnostics/diagnostics.ts'
-import { notify } from '#notifications/notifications.service.ts'
+import { notify, holdAgentNotifications } from '#notifications/notifications.service.ts'
 import { readNotifications } from '#notifications/files.ts'
 import { fakeInhibitor } from '../setup/fake-inhibitor.ts'
 import { memoryFiles } from '#memory/files.ts'
+import { nightWorkspace } from '#hypnos/workspace.ts'
 import { othrysHome } from '#store/paths.ts'
 import { runBaselineServer } from '../setup/baseline-server.ts'
 import { useFakeClock } from '../setup/clock.ts'
@@ -430,6 +431,18 @@ test(
         WAKE,
       ],
     })
+    const notification = {
+      titanId: titan.id,
+      id: randomUUID(),
+      title: 'Synthetic saved result',
+      body: 'A made-up result across a rollback.',
+      source: 'agent' as const,
+      target: {
+        kind: 'schedule' as const,
+        id: randomUUID(),
+      },
+    }
+    expect(await notify(notification)).toMatchObject({ status: 'held' })
     const log = join(
       othrysHome(),
       'hypnos',
@@ -454,6 +467,8 @@ test(
     const recovered = await hypnos({ titan })
     expect(recovered.night).toBeNull()
     expect(recovered.lastNight.id).toBe(started.night.id)
+    expect(readNotifications()?.holds[started.night.workspaceId]).toBeUndefined()
+    expect(readNotifications()?.notices[notification.id]?.id).toBe(notification.id)
     expect((await titan.task({ key: 'baseline-night' })).title).toBe('Created by the baseline server')
   },
 )
@@ -2057,15 +2072,15 @@ test(
         later,
       ],
     })
-    expect(readNotifications()?.holds['night-notification-hold']).toBe(later)
+    expect(readNotifications()?.holds[nightWorkspace({ polis: 'night-notification-hold' }).id!]).toBe(later)
     expect(readNotifications()?.notices[request.id]?.heldUntil).toBe(later)
     await app.restart({ restored: titan })
-    expect(readNotifications()?.holds['night-notification-hold']).toBe(later)
+    expect(readNotifications()?.holds[nightWorkspace({ polis: 'night-notification-hold' }).id!]).toBe(later)
     await hypnos({
       titan,
       args: ['--end'],
     })
-    expect(readNotifications()?.holds['night-notification-hold']).toBeUndefined()
+    expect(readNotifications()?.holds[nightWorkspace({ polis: 'night-notification-hold' }).id!]).toBeUndefined()
     expect(await notify({
       ...request,
       id: randomUUID(),
@@ -2145,6 +2160,15 @@ test(
         WAKE,
       ],
     })
+
+    for (const at of [
+      '2030-12-27T22:01:01.000Z',
+      '2030-12-27T22:02:02.000Z',
+    ]) {
+      clock.set({ at })
+      expect((await hypnos({ titan })).gaps).toEqual([])
+    }
+
     await app.restart({
       restored: titan,
       whileStopped: () => {
@@ -2154,7 +2178,7 @@ test(
     const recovered = await hypnos({ titan })
     expect(recovered.night.id).toBe(started.night.id)
     expect(recovered.gaps).toContainEqual({
-      from: NOW,
+      from: '2030-12-27T22:02:02.000Z',
       to: '2030-12-27T22:20:00.000Z',
       reason: 'No observations',
     })
@@ -2163,6 +2187,21 @@ test(
     expect((await hypnos({ titan })).gaps).toHaveLength(count)
     clock.set({ at: '2030-12-27T22:10:00.000Z' })
     expect((await hypnos({ titan })).gaps).toHaveLength(count)
+    await app.restart({
+      restored: titan,
+      whileStopped: () => {
+        rmSync(join(
+          othrysHome(),
+          'hypnos',
+          started.night.folder,
+          'runtime.json',
+        ))
+        clock.set({ at: '2030-12-27T22:30:00.000Z' })
+      },
+    })
+    const unknown = await hypnos({ titan })
+    expect(unknown.observationCoverage).toBe('unknown')
+    expect(unknown.gaps).toHaveLength(count)
     await hypnos({
       titan,
       args: ['--end'],
@@ -2215,9 +2254,297 @@ test(
     const ended = await hypnos({ titan })
     expect(ended.night).toBeNull()
     expect(ended.keepAwake.state).toBe('inactive')
-    expect(readNotifications()?.holds['night-hold-overdue']).toBeUndefined()
+    expect(readNotifications()?.holds[nightWorkspace({ polis: 'night-hold-overdue' }).id!]).toBeUndefined()
     expect(inhibitor.records().slice(before)
       .filter(record => record.event === 'started')).toHaveLength(0)
     expect(readNotifications()?.notices[request.id]?.id).toBe(request.id)
+  },
+)
+
+test(
+  'unexpected inhibitor exit is reported without ending the night',
+  async () => {
+    useFakeClock({
+      now: NOW,
+      dateOnly: true,
+    })
+    const titan = await workspace({ name: 'night-inhibitor-exit' })
+    await hypnos({
+      titan,
+      args: [
+        '--rules',
+        RULES,
+      ],
+    })
+    const started = await hypnos({
+      titan,
+      args: [
+        '--start',
+        '--wake-at',
+        WAKE,
+      ],
+    })
+    await until({
+      what: 'the fake inhibitor records its owned PID',
+      check: () => inhibitor.records().some(record => record.event === 'started' && record.pid === started.keepAwake.pid),
+    })
+    process.kill(
+      started.keepAwake.pid,
+      'SIGTERM',
+    )
+    await until({
+      what: 'unexpected child exit becomes a truthful failed status',
+      check: async () => (await hypnos({ titan })).keepAwake.state === 'failed',
+    })
+    expect((await hypnos({ titan })).night.id).toBe(started.night.id)
+    await hypnos({
+      titan,
+      args: ['--end'],
+    })
+  },
+)
+
+test(
+  'a durable recovery end releases a leftover hold after restart without ending a later night',
+  async () => {
+    useFakeClock({
+      now: NOW,
+      dateOnly: true,
+    })
+    const titan = await workspace({ name: 'night-recovery-release' })
+    await hypnos({
+      titan,
+      args: [
+        '--rules',
+        RULES,
+      ],
+    })
+    holdAgentNotifications({
+      titanId: titan.id,
+      until: WAKE,
+    })
+    const folder = `2030-12-27-2200--${randomUUID()}`
+    const dir = join(
+      othrysHome(),
+      'hypnos',
+      folder,
+    )
+    mkdirSync(
+      dir,
+      { recursive: true },
+    )
+    const broken = {
+      path: join(
+        dir,
+        'night.log',
+      ),
+    }
+    writeFileSync(
+      broken.path,
+      '{unidentified current night}\n',
+    )
+    await app.restart({ restored: titan })
+    const ended = await hypnos({
+      titan,
+      args: [
+        '--end',
+        '--event-id',
+        'recover-notification-end',
+      ],
+    })
+    const workspaceId = nightWorkspace({ polis: 'night-recovery-release' }).id!
+    expect(ended.night).toBeNull()
+    const notificationFile = join(
+      othrysHome(),
+      'notifications',
+      'state.json',
+    )
+    await app.restart({
+      restored: titan,
+      whileStopped: () => {
+        const state = JSON.parse(readFileSync(
+          notificationFile,
+          'utf8',
+        ))
+        state.holds[workspaceId] = WAKE
+        writeFileSync(
+          notificationFile,
+          `${JSON.stringify(state)}\n`,
+        )
+      },
+    })
+    expect(readNotifications()?.holds[workspaceId]).toBeUndefined()
+    expect(existsSync(broken.path)).toBe(false)
+    const next = await hypnos({
+      titan,
+      args: [
+        '--start',
+        '--wake-at',
+        WAKE,
+      ],
+    })
+    await app.restart({
+      restored: titan,
+      whileStopped: () => {
+        const ambiguous = join(
+          othrysHome(),
+          'hypnos',
+          `2030-12-27-2200--${randomUUID()}`,
+        )
+        mkdirSync(
+          ambiguous,
+          { recursive: true },
+        )
+        writeFileSync(
+          join(
+            ambiguous,
+            'night.log',
+          ),
+          '{unidentified newer night}\n',
+        )
+      },
+    })
+    expect(readNotifications()?.holds[workspaceId]).toBe(WAKE)
+    await titan.ownerRefused({ args: ['hypnos'] })
+    await hypnos({
+      titan,
+      args: ['--end'],
+    })
+    const later = await hypnos({
+      titan,
+      args: [
+        '--start',
+        '--wake-at',
+        WAKE,
+      ],
+    })
+    expect(later.night.id).not.toBe(next.night.id)
+    await app.restart({ restored: titan })
+    await hypnos({
+      titan,
+      args: [
+        '--end',
+        '--event-id',
+        'recover-notification-end',
+      ],
+    })
+    expect((await hypnos({ titan })).night.id).toBe(later.night.id)
+    expect(readNotifications()?.holds[workspaceId]).toBe(WAKE)
+    await hypnos({
+      titan,
+      args: ['--end'],
+    })
+  },
+)
+
+test(
+  'expiry releases a workspace hold even after its last Titan moved away',
+  async () => {
+    const clock = useFakeClock({
+      now: NOW,
+      dateOnly: true,
+    })
+    const titan = await workspace({ name: 'night-orphan-hold' })
+    const other = await workspace({ name: 'night-orphan-destination' })
+    await hypnos({
+      titan,
+      args: [
+        '--rules',
+        RULES,
+      ],
+    })
+    const started = await hypnos({
+      titan,
+      args: [
+        '--start',
+        '--wake-at',
+        WAKE,
+      ],
+    })
+    const request = {
+      titanId: titan.id,
+      id: randomUUID(),
+      title: 'Synthetic orphan result',
+      body: 'A made-up result.',
+      source: 'agent' as const,
+      target: {
+        kind: 'schedule' as const,
+        id: randomUUID(),
+      },
+    }
+    expect(await notify(request)).toMatchObject({ status: 'held' })
+    await titan.owner({
+      args: [
+        'titan',
+        'set',
+        '--polis',
+        'night-orphan-destination',
+      ],
+    })
+    clock.set({ at: '2030-12-28T08:00:00.000Z' })
+    await hypnos({ titan: other })
+    expect(readNotifications()?.holds[started.night.workspaceId]).toBeUndefined()
+    expect(await notify(request)).toMatchObject({ status: 'queued' })
+  },
+)
+
+test(
+  'a saved end reports a failed hold release until storage is repaired and reconciliation succeeds',
+  async () => {
+    useFakeClock({
+      now: NOW,
+      dateOnly: true,
+    })
+    const titan = await workspace({ name: 'night-release-storage' })
+    await hypnos({
+      titan,
+      args: [
+        '--rules',
+        RULES,
+      ],
+    })
+    const started = await hypnos({
+      titan,
+      args: [
+        '--start',
+        '--wake-at',
+        WAKE,
+      ],
+    })
+    const path = join(
+      othrysHome(),
+      'notifications',
+      'state.json',
+    )
+    const original = readFileSync(
+      path,
+      'utf8',
+    )
+    let restore = original
+    onTestFinished(() => writeFileSync(
+      path,
+      restore,
+    ))
+    writeFileSync(
+      path,
+      '{unreadable notification state',
+    )
+    const ended = await hypnos({
+      titan,
+      args: ['--end'],
+    })
+    expect(ended.night).toBeNull()
+    expect(ended.notificationHold.state).toBe('unavailable')
+    writeFileSync(
+      path,
+      original,
+    )
+    const repaired = await hypnos({ titan })
+    expect(repaired.notificationHold.state).toBe('inactive')
+    expect(readNotifications()?.holds[started.night.workspaceId]).toBeUndefined()
+    restore = readFileSync(
+      path,
+      'utf8',
+    )
   },
 )
