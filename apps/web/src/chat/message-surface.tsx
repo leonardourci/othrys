@@ -22,7 +22,7 @@ export function MessageFooter({
   ...props
 }: ComponentProps<'div'> & { variant: 'owner' | 'agent' }) {
   const appearance = {
-    owner: 'message-meta -mt-3 self-end in-[.chat-frame]:mt-chat-meta-gap [&_time]:px-1 [&_time]:py-0 [&_time]:tabular-nums',
+    owner: 'message-meta -mt-3 max-w-full flex-wrap justify-end self-end in-[.chat-frame]:mt-chat-meta-gap [&_time]:shrink-0 [&_time]:px-1 [&_time]:py-0 [&_time]:whitespace-nowrap [&_time]:tabular-nums',
     agent: 'turn-foot -mt-2.5 self-start in-[.chat-frame]:mt-chat-meta-gap-wide [&>:is(time,span):not(.tooltip)]:px-1 [&>:is(time,span):not(.tooltip)]:py-0 [&>:is(time,span):not(.tooltip)]:tabular-nums',
   }[variant]
 

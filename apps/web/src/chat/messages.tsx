@@ -363,11 +363,11 @@ const MessageRow = memo(function MessageRow({
             </span>
           )}
           {retryMessage && (
-            <InlineButton onClick={() => actions.current.retry?.(entry)}>
+            <InlineButton className="shrink-0 whitespace-nowrap" onClick={() => actions.current.retry?.(entry)}>
               Retry
             </InlineButton>
           )}
-          {removeMessage && <InlineButton aria-label="Remove message" onClick={() => actions.current.removeMessage?.({ entry })}>Remove</InlineButton>}
+          {removeMessage && <InlineButton className="shrink-0 whitespace-nowrap" aria-label="Remove message" onClick={() => actions.current.removeMessage?.({ entry })}>Remove</InlineButton>}
           {sentAt && (
             <Tooltip
               asChild
