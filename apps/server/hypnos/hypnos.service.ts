@@ -343,6 +343,7 @@ export async function createHypnos({
     }
   }
 
+  const readRules = new Map<string, string>()
   let cachedPages: Record<string, HypnosPageState> = {}
   let cachedRevision = -1
   let cachedSettings = -1
@@ -365,7 +366,7 @@ export async function createHypnos({
 
       const night = latest({ workspaceId: workspace.id })?.night
 
-      return nightPage({
+      const page = nightPage({
         polis,
         workspace,
         night,
@@ -376,6 +377,23 @@ export async function createHypnos({
           workspaceId: workspace.id,
         }),
       })
+      const key = workspace.id ?? `polis:${polis}`
+      const previousRules = readRules.get(key)
+      readRules.set(
+        key,
+        page.rulesRevision,
+      )
+
+      if (previousRules !== undefined && previousRules !== page.rulesRevision) {
+        changed()
+
+        return {
+          ...page,
+          revision,
+        }
+      }
+
+      return page
     },
     pages: () => {
       const settingsRevision = readSettings().revision
