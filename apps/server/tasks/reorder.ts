@@ -33,7 +33,7 @@ export function reorderTask({
       ifRevision: meta.ifRevision,
     })
 
-    // Every version reads this event, first written by the upgrade that introduced hand order.
+    // The upgrade's own event, so the previous version can read a first drag too.
     return Object.keys(ranks).length ? {
       event: {
         ...base({

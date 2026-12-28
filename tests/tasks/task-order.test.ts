@@ -514,6 +514,24 @@ test(
       ],
     })
     await create({ key: 'new' })
+    const project = titan.folder({ name: 'elsewhere' })
+
+    for (const key of [
+      'older',
+      'newer',
+    ]) {
+      await create({ key })
+    }
+
+    await titan.owner({
+      args: [
+        'task',
+        'rename',
+        'older',
+        '--project',
+        project,
+      ],
+    })
     await othrys.restart({ restored: titan })
     expect(order()).toEqual([
       'new',

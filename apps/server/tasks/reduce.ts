@@ -402,6 +402,7 @@ export function applyTask({
       ...(event.data.workerLogDir ? { workerLogDir: event.data.workerLogDir } : {}),
       revision: 1,
       createdSeq: event.seq,
+      undragged: true,
       createdAt: event.at,
       updatedSeq: event.seq,
       updatedAt: event.at,

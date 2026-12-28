@@ -227,6 +227,8 @@ export interface Card {
   rank?: number
   // Set by a drag: the card's list keeps its hand order instead of sorting by state.
   arranged?: boolean
+  // Othrys placed the card in its list, so its rank there is no sign of an earlier drag.
+  undragged?: boolean
   revision: number
   createdSeq: number
   createdAt?: string

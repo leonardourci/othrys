@@ -97,6 +97,7 @@ export function applyCardEvent({
         createdAt: event.at,
         updatedSeq: event.seq,
         updatedAt: event.at,
+        undragged: true,
       }
       state.cards[card.id] = card
       state.keys[key] = card.id
@@ -194,9 +195,16 @@ export function applyCardEvent({
       card.sessionActivity = activity
     }
 
-    if (rank === null || parentId !== undefined) {
+    const changesList = parentId !== undefined && (parentId ?? undefined) !== card.parentId
+      || fields.project !== undefined && (fields.project ?? undefined) !== card.project
+
+    if (changesList) {
+      card.undragged = true
+    }
+
+    if (changesList || rank === null) {
       delete card.arranged
-    } else if (rank !== undefined) {
+    } else if (rank !== undefined && parentId === undefined) {
       card.arranged = true
     }
 

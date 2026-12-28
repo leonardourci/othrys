@@ -58,10 +58,8 @@ export function taskRank({
       a,
       b,
     }))
-  // Without a hand order a card joins at its age's place, so the list does not read as dragged.
-  const older = others.findIndex(item => item.createdSeq < card.createdSeq)
-  const unplaced = handOrdered({ cards: others }) || older < 0 ? others.length : older
-  const at = before ? others.findIndex(item => item.id === before || item.key === before) : unplaced
+  const beforeIndex = others.findIndex(item => item.id === before || item.key === before)
+  const at = before ? beforeIndex : others.length
 
   if (at < 0) {
     throw new TitanError({
@@ -77,10 +75,10 @@ export function taskRank({
   })
 }
 
-// A list is in hand order once one of its cards was dragged. New cards go to the top, so ranks that
-// no longer run newest first also mean someone ordered them, before drags were marked.
+// A list is in hand order once one of its cards was dragged. Drags made before they were marked
+// show in the older cards' ranks: new cards went to the top, so those ran newest first until then.
 function handOrdered({ cards }: { cards: Card[] }): boolean {
-  const ranked = cards.filter(card => card.rank !== undefined)
+  const ranked = cards.filter(card => card.rank !== undefined && !card.undragged)
 
   return cards.some(card => card.arranged)
     || ranked.some((

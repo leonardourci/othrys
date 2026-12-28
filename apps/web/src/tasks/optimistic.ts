@@ -171,6 +171,7 @@ export function optimisticState({
       parentId,
       revision: 0,
       createdSeq: state.seq + 1,
+      undragged: true,
       updatedSeq: 0,
       updatedAt: '',
     }
