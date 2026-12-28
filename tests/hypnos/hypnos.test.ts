@@ -4115,6 +4115,34 @@ test(
     const quiet = await hypnos({ titan })
     expect(quiet.revision).toBe(before.revision)
     expect(quiet.clockNow).not.toBe(before.clockNow)
+    let publications = 0
+    const unsubscribe = nightService().subscribe({
+      changed: () => {
+        publications++
+      },
+    })
+    onTestFinished(unsubscribe)
+    const report = [
+      '--result',
+      'The nightly guide is ready.',
+      '--state',
+      'done',
+      '--proof',
+      'https://example.invalid/guide',
+      '--event-id',
+      'quiet-live-report',
+    ]
+    await hypnos({
+      titan,
+      args: report,
+    })
+    expect(publications).toBe(1)
+    await hypnos({
+      titan,
+      args: report,
+    })
+    expect(publications).toBe(1)
+    unsubscribe()
     clock.set({ at: '2030-12-27T22:20:00.000Z' })
     await nightService().checkDue()
     const gap = await hypnos({ titan })
