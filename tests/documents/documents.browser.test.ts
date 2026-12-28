@@ -9,7 +9,6 @@ import type { DocumentEntry } from '#documents/list.ts'
 import { memoryPath, saveMemory } from '#memory/files.ts'
 import { othrysHome } from '#store/paths.ts'
 import { localToken } from '#app/server-state.ts'
-import { fakeLavish } from '../setup/lavish.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { removeScratch } from '../setup/scratch.ts'
 import { taskFolder } from '../setup/task-folder.ts'
@@ -1117,7 +1116,6 @@ test.for([
     touch,
   }) => {
     const { mine } = await inPoleis()
-    fakeLavish()
     const source = `<!--\n${headed({
       title: 'A page',
       titan: mine.id,
@@ -1198,7 +1196,6 @@ test(
   'a page with a picture beside it can be read before the picture is packed, stays where it was read when the picture comes, also when that page gets its size late, and is packed again only after a change',
   async () => {
     const { mine } = await inPoleis()
-    const packer = fakeLavish()
     const picture = write({
       file: 'long/dot.png',
       content: PIXEL,
@@ -1245,15 +1242,46 @@ test(
       .getByText('Line 40.')
       .evaluate(line => Math.round(line.getBoundingClientRect().top))
 
-    packer.hold()
+    await page.evaluate(() => {
+      const send = WebSocket.prototype.send
+      const held: (() => void)[] = []
+
+      // eslint-disable-next-line othrys/object-params -- WebSocket owns its send signature.
+      WebSocket.prototype.send = function (message) {
+        const request = typeof message === 'string' ? JSON.parse(message) : undefined
+
+        if (request?.name === 'documents' && request.args?.includes('packed')) {
+          held.push(() => send.call(
+            this,
+            message,
+          ))
+
+          return
+        }
+
+        send.call(
+          this,
+          message,
+        )
+      }
+
+      Object.assign(
+        window,
+        {
+          releasePacking: () => {
+            WebSocket.prototype.send = send
+            held.forEach(release => release())
+          },
+        },
+      )
+    })
     const plain = await open()
     await plain.getByText('Line 40.').evaluate(line => line.scrollIntoView())
     await expect.poll(place).toBeLessThan(5)
     const readAt = await place()
     expect(await pictureHeight()).toBeLessThan(300)
-    await expect.poll(packer.packings).toBe(1)
     const lateSize = await page.addStyleTag({ content: 'iframe[tabindex="-1"] { width: 0 !important; height: 0 !important }' })
-    packer.letGo()
+    await page.evaluate(() => (window as unknown as { releasePacking(): void }).releasePacking())
     await frames.last().contentFrame()
       .locator('img[src^="data:"]')
       .waitFor({ state: 'attached' })
@@ -1281,7 +1309,7 @@ test(
 
     await open()
     expect(await pictureHeight()).toBe(300)
-    expect(packer.packings()).toBe(1)
+    const cachedAddress = await frames.last().getAttribute('src')
     await close()
 
     const changed = new Date('2026-01-05T10:00:00Z')
@@ -1291,7 +1319,7 @@ test(
       changed,
     )
     await open()
-    await expect.poll(packer.packings).toBe(2)
+    await expect.poll(() => frames.last().getAttribute('src')).not.toBe(cachedAddress)
     await expect.poll(pictureHeight).toBe(300)
   },
 )
@@ -1337,7 +1365,6 @@ test(
 
 async function polisWithDrawing({ title }: { title: string }) {
   const { mine } = await inPoleis()
-  fakeLavish()
   await mine.owner({
     args: [
       'task',
