@@ -144,6 +144,7 @@ export function WakeFields({
       patch: {
         action: 'wake',
         wakeTime: clock,
+        clockNow: page.clockNow,
       },
     }).catch(() => undefined)
   }

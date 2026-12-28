@@ -11,7 +11,9 @@ import { installationScope } from '#web-shared/installation.ts'
 type ShownPage = (HypnosPage & { preview?: 'active' | 'inactive' }) | Exclude<HypnosPageState, HypnosPage>
 
 interface NightPatch {
-  action: 'start' | 'end' | 'note' | 'wake' | 'rules'
+  action: 'start' | 'end' | 'note' | 'wake' | 'rules' | 'opened'
+  nightId?: string
+  clockNow?: string
   note?: string
   wakeTime?: string
   rules?: string
@@ -32,6 +34,13 @@ function createResource({ scope }: { scope: string }) {
     }) => {
       if (!state?.available) {
         return state
+      }
+
+      if (patch.action === 'opened') {
+        return {
+          ...state,
+          unopenedNight: state.unopenedNight === patch.nightId ? null : state.unopenedNight,
+        }
       }
 
       if (patch.action === 'start' || patch.action === 'end') {
@@ -57,7 +66,7 @@ function createResource({ scope }: { scope: string }) {
 
       const wakeDay = patch.wakeTime === undefined ? state.wakeDay : nextWakeDay({
         time: patch.wakeTime,
-        current: state.clockNow,
+        current: patch.clockNow ?? state.clockNow,
       })
 
       return {
@@ -73,6 +82,10 @@ function createResource({ scope }: { scope: string }) {
     }) => {
       if (!state.available) {
         return false
+      }
+
+      if (patch.action === 'opened') {
+        return state.unopenedNight !== patch.nightId
       }
 
       if (patch.action === 'end') {
@@ -93,8 +106,12 @@ function createResource({ scope }: { scope: string }) {
 
       return state.wakeTime === patch.wakeTime
     },
-    read: ({ receipt }) => typeof receipt.available === 'boolean' && typeof receipt.polis === 'string'
-      ? receipt as unknown as HypnosPageState : undefined,
+    read: ({ receipt }) => {
+      const page = receipt.hypnos ?? receipt
+
+      return typeof page === 'object' && page !== null && 'available' in page && 'polis' in page
+        ? page as unknown as HypnosPageState : undefined
+    },
     newer: ({
       current,
       next,
@@ -246,3 +263,34 @@ export function refreshNight({
 }
 
 export type { HypnosPage }
+
+export function acknowledgeMorning({
+  resource,
+  command,
+  nightId,
+  id,
+}: {
+  resource: Resource
+  command: Command
+  nightId: string
+  id: string
+}) {
+  return resource.write({
+    command,
+    name: 'hypnos',
+    args: [
+      '--catch-up',
+      '--night',
+      nightId,
+      '--opened',
+      '--event-id',
+      id,
+    ],
+    patch: {
+      action: 'opened',
+      nightId,
+    },
+    targets: [`opened:${nightId}`],
+    serial: 'hypnos',
+  })
+}

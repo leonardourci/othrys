@@ -1516,6 +1516,7 @@ export function TitanView({
         command={command}
         connected={connected}
         notify={notify}
+        navigate={navigatePage}
       />
     </TitanComposerSources>
 

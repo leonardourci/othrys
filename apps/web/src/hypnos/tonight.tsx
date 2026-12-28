@@ -1,3 +1,4 @@
+import { useNightClock } from './clock.ts'
 import { useEffect, useRef, useState } from 'react'
 import type { Command } from '#web-connection/connection.ts'
 import { ComposerField } from '#web-chat/composer-field.tsx'
@@ -9,7 +10,7 @@ import { Disclosure } from '#web-shared/ui/disclosure.tsx'
 import { ErrorBanner } from '#web-shared/ui/status-message.tsx'
 import { Icon, ICON_SIZE } from '#web-shared/icons.tsx'
 import { RichText } from '#web-shared/ui/rich-text.tsx'
-import { closeHypnos, showTonight, useHypnosOpen } from './open.ts'
+import { closeHypnos, showTonight, showMorning, useHypnosOpen } from './open.ts'
 import { changeNight, refreshNight, type HypnosPage, type useHypnos } from './resource.ts'
 import { Protection, WakeFields } from './tonight-fields.tsx'
 
@@ -101,6 +102,7 @@ export function Tonight({
     }).catch(() => undefined)
   }
 
+  const clockPage = useNightClock({ page })
   const active = !!page.night
   const ruleText = rules.text ?? page.rules
   const saved = ruleText === rules.saved
@@ -126,7 +128,16 @@ export function Tonight({
       args: ['--end'],
       patch: { action: 'end' },
     }) : start()
-    closeHypnos({ request })
+
+    if (active && page.night) {
+      showMorning({
+        request,
+        nightId: page.night.id,
+      })
+    } else {
+      closeHypnos({ request })
+    }
+
     void running.catch(() => showTonight({ request }))
   }
 
@@ -141,7 +152,7 @@ export function Tonight({
           <div className="min-w-0 flex-1"><p className="text-pane font-medium">{title}</p><p className="text-ui text-muted">{page.polis}</p></div>
         </div>
         <WakeFields
-          page={page}
+          page={clockPage}
           actions={actions}
           disabled={!connected || unknown}
           time={wake}

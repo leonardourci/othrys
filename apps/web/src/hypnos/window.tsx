@@ -6,17 +6,20 @@ import { ErrorBanner } from '#web-shared/ui/status-message.tsx'
 import { closeHypnos, showTonight, useHypnosOpen, hypnosIsOpen } from './open.ts'
 import { changeNight, refreshNight, useHypnos } from './resource.ts'
 import { Tonight } from './tonight.tsx'
+import { Morning } from './morning.tsx'
 
 export function HypnosWindow({
   titanId,
   command,
   connected,
   notify,
+  navigate,
 }: {
   titanId: string
   command: Command
   connected: boolean
   notify({ text }: { text: string }): void
+  navigate({ url }: { url: string }): Promise<void>
 }) {
   const opened = useHypnosOpen()
   const {
@@ -87,6 +90,23 @@ export function HypnosWindow({
       command,
     ],
   )
+
+  if (own && opened?.scene === 'morning' && opened.nightId) {
+    const workspace = view?.available ? view.polis : 'Workspace'
+
+    return (
+      <Morning
+        key={opened.request}
+        titanId={titanId}
+        nightId={opened.nightId}
+        workspace={workspace}
+        command={command}
+        connected={connected}
+        resource={resource}
+        navigate={navigate}
+      />
+    )
+  }
 
   if (!own || !view || opened?.activate) {
     const selected = opened?.titanId === titanId
