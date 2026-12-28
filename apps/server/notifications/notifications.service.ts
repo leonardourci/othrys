@@ -2,6 +2,8 @@ import { EventEmitter } from 'node:events'
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import { polisFor } from '#poleis/poleis.service.ts'
+import { nightWorkspace } from '#hypnos/workspace.ts'
+import { log } from '#diagnostics/diagnostics.ts'
 import { TitanError } from '#store/errors.ts'
 import { indexedTaskOwner } from '#store/task-index.ts'
 import { othrysHome } from '#store/storage.ts'
@@ -117,6 +119,26 @@ export function removeNotificationDevice({
   wake({ titanId })
 }
 
+function notificationWorkspace({ titanId }: { titanId: string }): string {
+  const { polis } = polisFor({ titanId })
+
+  try {
+    return nightWorkspace({
+      polis,
+      create: true,
+    }).id!
+  } catch (error) {
+    log({
+      level: 'warn',
+      operation: 'hypnos.workspace',
+      titanId,
+      error,
+    })
+
+    return polis
+  }
+}
+
 export async function notify({ ...input }: NotifyInput): Promise<{
   id: string
   status: 'queued' | 'held'
@@ -145,7 +167,7 @@ export async function notify({ ...input }: NotifyInput): Promise<{
   }
 
   const now = new Date()
-  const polis = polisFor({ titanId: request.titanId }).polis
+  const polis = notificationWorkspace({ titanId: request.titanId })
   const receipt = changeNotifications({
     change: ({ state }) => {
       const existing = state.notices[request.id]
@@ -236,17 +258,26 @@ export function held({
 
 export function holdAgentNotifications({
   titanId,
+  workspaceId,
   until,
-}: {
+}: ({
   titanId: string
+  workspaceId?: never
+} | {
+  workspaceId: string
+  titanId?: never
+}) & {
   until: string | null
 }): void {
-  const polis = polisFor({ titanId }).polis
+  if (workspaceId !== undefined && !z.uuid().safeParse(workspaceId).success) {
+    return invalid({ message: 'The notification hold needs a lasting workspace ID' })
+  }
 
   if (until !== null && !z.iso.datetime({ offset: true }).safeParse(until).success) {
     return invalid({ message: 'The notification hold needs an ISO time' })
   }
 
+  const polis = workspaceId ?? notificationWorkspace({ titanId: titanId! })
   const titans = changeNotifications({
     change: ({ state }) => {
       if (until === null) {
