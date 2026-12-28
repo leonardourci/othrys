@@ -4,6 +4,7 @@ export const NOTICE_TTL_MS = 7 * 24 * 60 * 60 * 1000
 export const NOTICE_RETENTION_MS = 30 * 24 * 60 * 60 * 1000
 export const SEND_TIMEOUT_MS = 10_000
 export const RETRY_MS = 60_000
+export const MAX_RETRY_MS = 5 * 60_000
 export const MAX_ATTEMPTS = 8
 export const SEND_BATCH = 16
 
@@ -54,6 +55,10 @@ const deliverySchema = z.strictObject({
   ]),
   attempts: z.number().int()
     .nonnegative(),
+  networkFailures: z.number().int()
+    .nonnegative()
+    .default(0),
+  failure: z.literal('invalid-request').optional(),
   nextAt: at,
   settledAt: at.optional(),
   code: z.number().optional(),

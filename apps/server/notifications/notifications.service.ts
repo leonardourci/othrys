@@ -204,6 +204,7 @@ export async function notify({ ...input }: NotifyInput): Promise<{
         notice.deliveries[device.id] = {
           status: 'queued',
           attempts: 0,
+          networkFailures: 0,
           nextAt: now.toISOString(),
         }
       }

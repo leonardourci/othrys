@@ -1,5 +1,5 @@
 // Runs for: apps/server/notifications, apps/server/cli, apps/server/app, apps/server/connection, apps/server/workers
-import { createHash, randomUUID } from 'node:crypto'
+import { createECDH, createHash, randomUUID } from 'node:crypto'
 import { readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
@@ -76,6 +76,8 @@ beforeAll(async () => {
 
 const enroll = ({ titanId }: { titanId: string }) => {
   const id = randomUUID()
+  const receiver = createECDH('prime256v1')
+  receiver.generateKeys()
   const device = {
     titanId,
     id,
@@ -83,7 +85,7 @@ const enroll = ({ titanId }: { titanId: string }) => {
     subscription: {
       endpoint: `https://fcm.googleapis.com/wp/${id}`,
       keys: {
-        p256dh: 'BEQjgof8UF55sYBHeYWvzrEvUo8BqJx3jWbuFcTzOQcWSJGgqxGeC9DmwqbJUU8AGwQl_LNlMj_5QFGeYCboRQE',
+        p256dh: receiver.getPublicKey().toString('base64url'),
         auth: 'nYnLFqhbGgGvQAYJ3iAKxQ',
       },
     },
@@ -309,7 +311,7 @@ test(
     expect(record({
       titanId: titan.id,
       id: agent.id,
-    })?.deliveries[device.id]?.status).toBe('queued')
+    })?.deliveries[device.id]).toMatchObject({ status: 'queued' })
     holdAgentNotifications({
       titanId: titan.id,
       until: null,
@@ -429,7 +431,7 @@ test(
     })!.deliveries[device.id]!
     expect(failedAttempt).toMatchObject({
       status: 'queued',
-      attempts: 1,
+      attempts: 0,
     })
     await othrys.restart()
     clock.set({ at: failedAttempt.nextAt })
@@ -442,7 +444,7 @@ test(
       id: request.id,
     })?.deliveries[device.id]).toMatchObject({
       status: 'accepted',
-      attempts: 2,
+      attempts: 0,
     })
     const unread = notice({ titanId: titan.id })
     holdAgentNotifications({
@@ -473,6 +475,231 @@ test(
       titanId: titan.id,
       id: unread.id,
     })?.deliveries[device.id]?.attempts).toBe(0)
+  },
+)
+
+test.each([
+  'ENETUNREACH',
+  'EHOSTUNREACH',
+  'ENETDOWN',
+  'EADDRNOTAVAIL',
+  'EPIPE',
+  'ERR_SSL_SSLV3_ALERT_HANDSHAKE_FAILURE',
+  undefined,
+].map(code => ({ code })))(
+  'transport failure $code retries without spending refusal attempts',
+  async ({ code }) => {
+    const titan = await othrys.titan()
+    const device = enroll({ titanId: titan.id })
+    const request = notice({ titanId: titan.id })
+    push.send.mockRejectedValueOnce(Object.assign(
+      new Error('Connection failed'),
+      { code },
+    ))
+    await notify(request)
+    await until({
+      what: 'transport failure saved',
+      check: () => record({
+        titanId: titan.id,
+        id: request.id,
+      })?.deliveries[device.id]?.settledAt,
+    })
+    const delivery = record({
+      titanId: titan.id,
+      id: request.id,
+    })!.deliveries[device.id]!
+    expect(delivery).toMatchObject({
+      status: 'queued',
+      attempts: 0,
+    })
+    clock.set({ at: delivery.nextAt })
+    await deliverNotifications({
+      titanId: titan.id,
+      closing: new AbortController().signal,
+    })
+    expect(record({
+      titanId: titan.id,
+      id: request.id,
+    })?.deliveries[device.id]).toMatchObject({
+      status: 'accepted',
+      attempts: 0,
+    })
+  },
+)
+
+test(
+  'two hours offline survive restart and deliver once to each device after reconnecting',
+  async () => {
+    const titan = await othrys.titan()
+    const devices = [
+      enroll({ titanId: titan.id }),
+      enroll({ titanId: titan.id }),
+    ]
+    const request = notice({ titanId: titan.id })
+    push.send.mockRejectedValue(Object.assign(
+      new Error('Offline'),
+      { code: 'ENETUNREACH' },
+    ))
+    onTestFinished(() => push.send.mockResolvedValue({
+      statusCode: 201,
+      headers: {},
+      body: '',
+    }))
+    await notify(request)
+    await until({
+      what: 'both offline devices saved',
+      check: () => devices.every(device => record({
+        titanId: titan.id,
+        id: request.id,
+      })?.deliveries[device.id]?.settledAt),
+    })
+    await othrys.restart()
+    const reconnectedAt = Date.parse(NOW) + 2 * 60 * 60 * 1000
+    let tries = 1
+    let now = Date.parse(NOW)
+    const pauses: number[] = []
+
+    while (now < reconnectedAt && tries < 40) {
+      const delivery = record({
+        titanId: titan.id,
+        id: request.id,
+      })!.deliveries[devices[0]!.id]!
+      expect(delivery).toMatchObject({
+        status: 'queued',
+        attempts: 0,
+      })
+      pauses.push(Date.parse(delivery.nextAt) - now)
+      now = Date.parse(delivery.nextAt)
+      clock.set({ at: delivery.nextAt })
+      await deliverNotifications({
+        titanId: titan.id,
+        closing: new AbortController().signal,
+      })
+      tries += 1
+    }
+
+    expect(now).toBeGreaterThanOrEqual(reconnectedAt)
+    expect(tries).toBeGreaterThan(MAX_ATTEMPTS)
+    expect(pauses.slice(
+      0,
+      5,
+    )).toEqual([
+      60_000,
+      120_000,
+      180_000,
+      240_000,
+      300_000,
+    ])
+    expect(pauses.every(ms => ms > 0 && ms <= 300_000)).toBe(true)
+    const delivery = record({
+      titanId: titan.id,
+      id: request.id,
+    })!.deliveries[devices[0]!.id]!
+    push.send.mockResolvedValue({
+      statusCode: 201,
+      headers: {},
+      body: '',
+    })
+    const before = sent().filter(item => item.notice.notification.data.id === request.id).length
+    clock.set({ at: delivery.nextAt })
+    await deliverNotifications({
+      titanId: titan.id,
+      closing: new AbortController().signal,
+    })
+
+    for (const device of devices) {
+      expect(record({
+        titanId: titan.id,
+        id: request.id,
+      })?.deliveries[device.id]).toMatchObject({
+        status: 'accepted',
+        attempts: 0,
+      })
+    }
+
+    clock.set({ at: new Date(Date.parse(delivery.nextAt) + 600_000).toISOString() })
+    await deliverNotifications({
+      titanId: titan.id,
+      closing: new AbortController().signal,
+    })
+    const calls = sent().filter(item => item.notice.notification.data.id === request.id)
+    expect(calls).toHaveLength(before + devices.length)
+  },
+)
+
+test(
+  'an offline notice expires without another network request',
+  async () => {
+    const titan = await othrys.titan()
+    const device = enroll({ titanId: titan.id })
+    const request = notice({ titanId: titan.id })
+    push.send.mockRejectedValueOnce(Object.assign(
+      new Error('Offline'),
+      { code: 'ENETDOWN' },
+    ))
+    await notify(request)
+    await until({
+      what: 'offline notice saved before expiry',
+      check: () => record({
+        titanId: titan.id,
+        id: request.id,
+      })?.deliveries[device.id]?.settledAt,
+    })
+    expect(record({
+      titanId: titan.id,
+      id: request.id,
+    })?.deliveries[device.id]).toMatchObject({ status: 'queued' })
+    const before = sent().filter(item => item.notice.notification.data.id === request.id).length
+    clock.set({ at: new Date(Date.parse(NOW) + NOTICE_TTL_MS).toISOString() })
+    await deliverNotifications({
+      titanId: titan.id,
+      closing: new AbortController().signal,
+    })
+    expect(record({
+      titanId: titan.id,
+      id: request.id,
+    })?.deliveries[device.id]).toMatchObject({
+      status: 'expired',
+      attempts: 0,
+    })
+    const calls = sent().filter(item => item.notice.notification.data.id === request.id)
+    expect(calls).toHaveLength(before)
+  },
+)
+
+test(
+  'a broken subscription key ends visibly without a network request',
+  async () => {
+    const titan = await othrys.titan()
+    const device = enroll({ titanId: titan.id })
+    saveNotificationDevice({
+      ...device,
+      subscription: {
+        ...device.subscription,
+        keys: {
+          ...device.subscription.keys,
+          p256dh: 'broken',
+        },
+      },
+    })
+    const request = notice({ titanId: titan.id })
+    await notify(request)
+    await until({
+      what: 'invalid subscription result saved',
+      check: () => record({
+        titanId: titan.id,
+        id: request.id,
+      })?.deliveries[device.id]?.settledAt,
+    })
+    expect(record({
+      titanId: titan.id,
+      id: request.id,
+    })?.deliveries[device.id]).toMatchObject({
+      status: 'failed',
+      failure: 'invalid-request',
+      attempts: 0,
+    })
+    expect(sent().some(item => item.notice.notification.data.id === request.id)).toBe(false)
   },
 )
 
@@ -695,7 +922,7 @@ test(
       id: request.id,
     })?.deliveries[device.id]).toMatchObject({
       status: 'queued',
-      attempts: 1,
+      attempts: 0,
     })
   },
 )
