@@ -1,3 +1,5 @@
+import type { SavedNote } from '#chat/note-reference.ts'
+import { NoteReferencesProvider } from './note-references.tsx'
 import { removableMessage } from './message-queue.ts'
 import { MessageBubble, MessageFooter } from './message-surface.tsx'
 import type { ChatDrafts } from './chat-drafts.ts'
@@ -132,6 +134,7 @@ interface RowComment {
   number: number
 }
 interface MessageActions {
+  notes?: Record<string, SavedNote>
   removeMessage?({ entry }: { entry: ChatEntry }): void
   remove({ id }: { id: string }): void
   release({ id }: { id: string }): void
@@ -170,6 +173,7 @@ function SentCommentReply({ parts }: { parts: SentPart[] }) {
     <div className="flex flex-col gap-5">
       {parts.map((
         {
+          id,
           heading,
           place,
           quote,
@@ -177,7 +181,7 @@ function SentCommentReply({ parts }: { parts: SentPart[] }) {
         },
         index,
       ) => (
-        <div key={index}>
+        <div key={id ?? index} data-sent-note={id}>
           {heading && <RichText text={heading} />}
           {place && quote && <SentPlaceButton place={place} quote={quote} />}
           <RichText text={text} />
@@ -430,6 +434,7 @@ const MessageRow = memo(function MessageRow({
 
 export function Messages({
   entries: givenEntries,
+  notes,
   lookup,
   comments,
   drafts,
@@ -476,6 +481,7 @@ export function Messages({
   drafts: ChatDrafts
   quote({ text }: { text: string }): void
 }) {
+  const showPlace = useContext(ShowPlaceContext)
   const entries = useKeptEntries({ entries: givenEntries })
   const root = useRef<HTMLDivElement>(null)
   const [
@@ -915,95 +921,104 @@ export function Messages({
 
   return (
     <TaskReferencesProvider references={taskReferences} openTask={openTask}>
-      <div
-        className="messages relative flex flex-col gap-message-gap pt-2 outline-none in-[.chat-frame]:gap-(--chat-gap) [&_:is(a,img):not(.composer-field_*)]:user-drag-none"
-        data-highlight={highlight}
-        ref={root}
-        role="document"
-        aria-label="Messages"
-        tabIndex={-1}
-        onKeyDown={event => selectionKey({ event })}
-        onCopy={event => {
-          const editing = event.target instanceof Element && isEditing({ target: event.target })
+      <NoteReferencesProvider
+        notes={notes}
+        open={({ note }) => {
+          const place = note.drawing
 
-          if (!editing && copyMessageChips({
-            selection: window.getSelection(),
-            clipboard: event.clipboardData,
-          })) {
-            event.preventDefault()
-          }
+          return place && showPlace ? () => showPlace({ place }) : undefined
         }}
-        onDragStart={event => {
-          const editing = event.target instanceof Element && isEditing({ target: event.target })
-
-          if (!editing) {
-            event.preventDefault()
-          }
-        }}
-        onPaste={event => pasteAsComment({ event })}
       >
-        {entries.map(entry => {
-          const messageId = entry.messageId ?? entry.id
-          const activeHere = isMessageBlockKey({
-            key: active,
-            messageId,
-          }) ? active : null
-          const task = leadingTask({ entry })
-          const timedTask = timings.get(entry.id)?.task
-          const rowKey = entry.renderKey ?? entry.id
+        <div
+          className="messages relative flex flex-col gap-message-gap pt-2 outline-none in-[.chat-frame]:gap-(--chat-gap) [&_:is(a,img):not(.composer-field_*)]:user-drag-none"
+          data-highlight={highlight}
+          ref={root}
+          role="document"
+          aria-label="Messages"
+          tabIndex={-1}
+          onKeyDown={event => selectionKey({ event })}
+          onCopy={event => {
+            const editing = event.target instanceof Element && isEditing({ target: event.target })
 
-          return (
-            <div key={rowKey} className="message-row isolate flex flex-col gap-(--message-gap)">
-              <MessageRow
-                entry={entry}
-                fold={folds?.get(entry.id)}
-                trailing={trailing?.get(entry.id)}
-                timing={timings.get(entry.id)}
-                inline={inline?.get(entry.id)}
-                hasInline={inline?.has(entry.id) ?? false}
-                hasTaskReferences={taskReferences !== undefined}
-                catalog={catalog}
-                labelColors={labelColors}
-                assistantLabel={assistantLabel}
-                lookup={lookup}
-                toolDetails={toolDetails}
-                thinkingDetails={thinkingDetails}
-                comments={rowComments.get(messageId) ?? NO_COMMENTS}
-                active={activeHere}
-                drafts={drafts}
-                actions={actions}
-                lookColumn={lookColumn}
-                leadingTitle={task ? taskReferences?.[task]?.title : undefined}
-                timingTitle={timedTask ? taskReferences?.[timedTask]?.title : undefined}
-                openTask={openTask ? open : undefined}
-                canRetry={retry !== undefined}
-                canRemove={removeMessage !== undefined}
-              />
-            </div>
-          )
-        })}
-        <CommentAnnotations host={root} comments={ordered} highlight={highlight} />
-        <SelectionToolbar
-          root={root}
-          pill={pill}
-          viewport={chatViewport}
-          selection={selection}
-          comment={commentSelected}
-          quote={quoteSelected}
-          copy={copySelected}
-          addComment={addComment}
-          notify={notify}
-        />
-        {ownSelection && (
-          <TouchSelectionLayer
-            host={root}
-            scope={messageOf}
-            within="[data-message-block]"
-            skip={`${MESSAGE_CONTROLS}, button`}
-            keep={SELECTION_ACTIONS_SELECTOR}
+            if (!editing && copyMessageChips({
+              selection: window.getSelection(),
+              clipboard: event.clipboardData,
+            })) {
+              event.preventDefault()
+            }
+          }}
+          onDragStart={event => {
+            const editing = event.target instanceof Element && isEditing({ target: event.target })
+
+            if (!editing) {
+              event.preventDefault()
+            }
+          }}
+          onPaste={event => pasteAsComment({ event })}
+        >
+          {entries.map(entry => {
+            const messageId = entry.messageId ?? entry.id
+            const activeHere = isMessageBlockKey({
+              key: active,
+              messageId,
+            }) ? active : null
+            const task = leadingTask({ entry })
+            const timedTask = timings.get(entry.id)?.task
+            const rowKey = entry.renderKey ?? entry.id
+
+            return (
+              <div key={rowKey} className="message-row isolate flex flex-col gap-(--message-gap)">
+                <MessageRow
+                  entry={entry}
+                  fold={folds?.get(entry.id)}
+                  trailing={trailing?.get(entry.id)}
+                  timing={timings.get(entry.id)}
+                  inline={inline?.get(entry.id)}
+                  hasInline={inline?.has(entry.id) ?? false}
+                  hasTaskReferences={taskReferences !== undefined}
+                  catalog={catalog}
+                  labelColors={labelColors}
+                  assistantLabel={assistantLabel}
+                  lookup={lookup}
+                  toolDetails={toolDetails}
+                  thinkingDetails={thinkingDetails}
+                  comments={rowComments.get(messageId) ?? NO_COMMENTS}
+                  active={activeHere}
+                  drafts={drafts}
+                  actions={actions}
+                  lookColumn={lookColumn}
+                  leadingTitle={task ? taskReferences?.[task]?.title : undefined}
+                  timingTitle={timedTask ? taskReferences?.[timedTask]?.title : undefined}
+                  openTask={openTask ? open : undefined}
+                  canRetry={retry !== undefined}
+                  canRemove={removeMessage !== undefined}
+                />
+              </div>
+            )
+          })}
+          <CommentAnnotations host={root} comments={ordered} highlight={highlight} />
+          <SelectionToolbar
+            root={root}
+            pill={pill}
+            viewport={chatViewport}
+            selection={selection}
+            comment={commentSelected}
+            quote={quoteSelected}
+            copy={copySelected}
+            addComment={addComment}
+            notify={notify}
           />
-        )}
-      </div>
+          {ownSelection && (
+            <TouchSelectionLayer
+              host={root}
+              scope={messageOf}
+              within="[data-message-block]"
+              skip={`${MESSAGE_CONTROLS}, button`}
+              keep={SELECTION_ACTIONS_SELECTOR}
+            />
+          )}
+        </div>
+      </NoteReferencesProvider>
     </TaskReferencesProvider>
   )
 }
