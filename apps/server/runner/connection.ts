@@ -145,7 +145,7 @@ const runnerName = ({ version }: { version: string }) => join(
   ),
 )
 
-const recordedRunners = () => {
+export const recordedRunners = () => {
   try {
     return readdirSync(join(
       othrysHome(),
