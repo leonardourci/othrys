@@ -83,6 +83,14 @@ export function nightPage({
     timeZone,
     now: new Date(now).toISOString(),
     suggestedWakeAt: wakeAt || null,
+    clockNow: clockTime({
+      at: new Date(now).toISOString(),
+      timeZone,
+    }),
+    wakeDay: wakeAt ? wakeDay({
+      at: wakeAt,
+      now,
+    }) : '',
     wakeDate: wakeAt ? localDate({ at: Date.parse(wakeAt) }) : localDate({ at: now }),
     wakeTime: wakeAt ? clockTime({
       at: wakeAt,
@@ -96,4 +104,28 @@ export type HypnosPageState = HypnosPage | {
   available: false
   polis: string
   error: string
+}
+
+function wakeDay({
+  at,
+  now,
+}: {
+  at: string
+  now: number
+}) {
+  const today = localDate({ at: now })
+  const date = localDate({ at: Date.parse(at) })
+
+  if (date === today) {
+    return 'today'
+  }
+
+  if (date === dayAfter({
+    date: today,
+    days: 1,
+  })) {
+    return 'tomorrow'
+  }
+
+  return date
 }

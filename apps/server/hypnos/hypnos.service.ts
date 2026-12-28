@@ -534,7 +534,10 @@ export async function createHypnos({
           && currentNight.wakeAt > new Date().toISOString()
         const actionSeen = repeatedRecovery || repeatedNight
 
-        if (!actionSeen && expectedNight !== undefined && expectedNight !== (currentNight?.id ?? 'none')) {
+        const joinsActiveNight = start && alreadyRunning
+        const differentNight = expectedNight !== undefined && expectedNight !== (currentNight?.id ?? 'none')
+
+        if (!actionSeen && differentNight && !joinsActiveNight) {
           throw new UsageError({
             message: 'This workspace has a different night now',
             fix: 'read Tonight again before changing this night',
