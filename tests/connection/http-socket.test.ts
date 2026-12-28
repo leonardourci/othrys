@@ -269,13 +269,20 @@ test(
       othrysHome(),
       'finished-native.jsonl',
     )
-    await until({
-      what: 'the stand-in turn to finish',
-      check: () => existsSync(finished) && readFileSync(
+    const finishedTurns = () => existsSync(finished)
+      ? readFileSync(
         finished,
         'utf8',
-      ).includes(text),
+      ).split('\n')
+        .filter(Boolean)
+        .map(line => JSON.parse(line) as { text: string })
+        .filter(row => row.text.includes(text))
+      : []
+    await until({
+      what: 'the stand-in turn to finish',
+      check: () => finishedTurns().length > 0,
     })
+    expect(finishedTurns()).toHaveLength(1)
     expect(heardWith({ text })).toHaveLength(1)
 
     child.kill('SIGTERM')
