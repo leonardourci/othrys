@@ -19,6 +19,8 @@ import { pictureAt, pictureInCode, picturesInText, type Picture } from './chat-p
 import { ChatPlaceContext, type ChatPlace } from './home-route.ts'
 import { isDocument } from '#documents/route.ts'
 import { DocumentPlaceContext, documentFile } from './document-place.ts'
+import { readChoice } from '#drawings/choice-reference.ts'
+import { ChoiceChip } from '#web-drawings/choice-chip.tsx'
 
 // Tokens become React elements; raw HTML remains visible text.
 function markdownHref({ href }: { href: string }): string | undefined {
@@ -306,6 +308,10 @@ const inline = ({
           /^@/,
           '',
         )
+
+        if (readChoice({ href: token.href })) {
+          return <Sourced key={i} markdown={token.raw}><ChoiceChip label={label} /></Sourced>
+        }
 
         if (pointer?.kind === 'image' && value !== undefined) {
           return (
