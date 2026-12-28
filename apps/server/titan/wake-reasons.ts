@@ -316,7 +316,7 @@ function ordinaryReasons({
 
   switch (event.type) {
     case 'task.session':
-      return event.data.started && event.data.after === card.id ? [
+      return event.data.started && !event.data.replaces && event.data.after === card.id ? [
         {
           kind: 'started',
           card: card.id,
@@ -608,10 +608,6 @@ function quietBecause({
       && (!mergedHead || attempt.head === mergedHead)
 
     return confirmedTitanAttempt ? 'titan merge' : undefined
-  }
-
-  if (reason.kind === 'started') {
-    return undefined
   }
 
   const changedCard = event.type === 'titan.message' ? event.data.task : event.cardId

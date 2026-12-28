@@ -1213,3 +1213,64 @@ test(
     expect(resumed.received.join('\n')).not.toContain('started:')
   },
 )
+
+test(
+  'Titan starts and replacing a worker do not queue a start notice',
+  async () => {
+    const titan = await app.titan()
+    const held = app.claude.plan({
+      titan: titan.id,
+      text: 'Start known work.',
+      hold: true,
+    })
+    onTestFinished(() => held.release())
+    const main = await titan.chat({ text: 'Start known work.' })
+    const folder = titan.folder({ name: 'known-start' })
+    const created = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'known-start',
+        '--title',
+        'Known work',
+        '--folder',
+        folder,
+      ],
+    })
+    await titan.as({ session: main }).run({
+      args: [
+        'task',
+        'start',
+        'known-start',
+      ],
+    })
+    const worker = await titan.agent({ cwd: folder })
+    await until({
+      what: 'the known worker to finish its first turn',
+      check: () => worker.answered === 1,
+    })
+    const notices = () => (loadTitan({ titanId: titan.id }).state.contextNotes ?? []).filter(note => note.wake?.kind === 'started')
+    expect(notices()).toEqual([])
+    const previous = `claude-code:${worker.id}`
+    await titan.owner({
+      args: [
+        'task',
+        'start',
+        'known-start',
+        '--replace-session',
+        previous,
+      ],
+    })
+    const launches = readEvents({
+      titanId: titan.id,
+      cardId: created.card.id,
+    }).filter(event => event.type === 'task.session' && event.data.started)
+    expect(launches).toHaveLength(2)
+    expect(launches[0]?.actor).toBe('titan')
+    expect(launches[1]?.data).toMatchObject({ replaces: previous })
+    expect(notices()).toEqual([])
+    held.release()
+  },
+)
