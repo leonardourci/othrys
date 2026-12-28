@@ -379,8 +379,13 @@ test(
     await page.keyboard.press('ControlOrMeta+s')
     await titanChips.waitFor()
     await page.setViewportSize(WIDE)
-    await page.locator('.phone-header').waitFor({ state: 'detached' })
-    await titanChips.waitFor()
+    await titanChips.getByRole(
+      'button',
+      {
+        name: 'Calliope',
+        exact: true,
+      },
+    ).waitFor()
     await page.mouse.move(
       600,
       500,
