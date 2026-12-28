@@ -1511,15 +1511,15 @@ test(
       chosen,
       settled,
     } of [
-      {
-        chosen: undefined,
-        settled: 'Decisions 3',
-      },
-      {
-        chosen: 'Done 1',
-        settled: 'Done 1',
-      },
-    ]) {
+        {
+          chosen: undefined,
+          settled: 'Decisions 3',
+        },
+        {
+          chosen: 'Done 1',
+          settled: 'Done 1',
+        },
+      ]) {
       const tab = ({ name }: { name: string }) => morning.getByRole(
         'tab',
         {
