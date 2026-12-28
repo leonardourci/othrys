@@ -36,6 +36,28 @@ function messageDeliveryKey({
   return `${location.origin}:${installation}:${titanId}:${card}`
 }
 
+export function sendTaskStart({
+  command,
+  card,
+  text,
+  id,
+  agent,
+}: {
+  command: Command
+  card: string
+  text: string
+  id: string
+  agent: AgentConfig
+}) {
+  return sendChatMessage({
+    command,
+    card,
+    text,
+    id,
+    agent,
+  })
+}
+
 function represents({
   entry,
   id,
