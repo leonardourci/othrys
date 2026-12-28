@@ -581,6 +581,7 @@ test(
       titan: titan.id,
       hold: true,
     })
+    onTestFinished(() => busy.release())
     await titan.owner({
       args: [
         'task',
@@ -630,8 +631,65 @@ test(
       name: 'Edit queued message',
     })
     await editor.fill('Group books by author, then year')
+    await task.getByRole(
+      'button',
+      {
+        name: 'Close',
+        exact: true,
+      },
+    ).click()
+    await editor.waitFor({ state: 'detached' })
+    await workspaceOf({ page }).locator(`[data-column] [data-card="${card.id}"]`)
+      .click()
+    await editor.waitFor({ state: 'visible' })
+    expect(await editor.innerText()).toBe('Group books by author, then year')
     await editor.press('Enter')
     await expect.poll(() => queuedTexts({ scope: task })).toEqual(['Group books by author, then year'])
+
+    const dropped = (await titan.owner({
+      args: [
+        'task',
+        'send',
+        'shelf',
+        '--harness',
+        'claude',
+        '--queue',
+        '--text',
+        'Check the shelf labels',
+      ],
+    })).reply as string
+    await openQueue({ scope: task })
+    await rowOf({
+      scope: task,
+      text: 'Check the shelf labels',
+    }).locator('[data-queue-message]')
+      .click()
+    await editor.fill('Check every shelf label')
+    await task.getByRole(
+      'button',
+      {
+        name: 'Close',
+        exact: true,
+      },
+    ).click()
+    await editor.waitFor({ state: 'detached' })
+    await titan.owner({
+      args: [
+        'task',
+        'queued',
+        card.id,
+        dropped,
+        '--remove',
+      ],
+    })
+    await workspaceOf({ page }).locator(`[data-column] [data-card="${card.id}"]`)
+      .click()
+    const field = fieldOf({
+      scope: task,
+      name: 'Message worker',
+    })
+    await expect.poll(() => field.innerText()).toContain('Check every shelf label')
+    expect(await editor.count()).toBe(0)
 
     busy.release()
     await until({
@@ -1512,5 +1570,240 @@ test(
       titan,
       text: 'by year',
     })).toEqual([])
+  },
+)
+
+test(
+  'newer typing equal to the old text survives removal after a held queue save is acknowledged',
+  async () => {
+    const {
+      titan,
+      busy,
+    } = await busyTitan()
+    onTestFinished(() => busy.release())
+    const queued = await queueText({
+      titan,
+      text: 'Paint the shelf',
+    })
+    let releaseSave: (() => void) | undefined
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      beforeLoad: async ({ page }) => {
+        await page.routeWebSocket(
+          '**/*',
+          socket => {
+            const server = socket.connectToServer()
+            socket.onMessage(message => {
+              const request = JSON.parse(message.toString()) as { args?: string[] }
+
+              if (request.args?.includes('--text=Paint the shelf blue')) {
+                releaseSave = () => server.send(message)
+
+                return
+              }
+
+              server.send(message)
+            })
+          },
+        )
+      },
+    })
+    const chat = titanChatOf({ page })
+    await rowOf({
+      scope: chat,
+      text: 'Paint the shelf',
+    }).locator('[data-queue-message]')
+      .click()
+    const editor = fieldOf({
+      scope: chat,
+      name: 'Edit queued message',
+    })
+    await editor.fill('Paint the shelf blue')
+    await editor.press('Enter')
+    await until({
+      what: 'queue save held at its outbound boundary',
+      check: () => releaseSave !== undefined,
+    })
+    await expect.poll(() => regionOf({ scope: chat }).getAttribute('aria-busy')).toBe('true')
+    await editor.fill('Paint the shelf')
+    releaseSave!()
+    await expect.poll(() => regionOf({ scope: chat }).getAttribute('aria-busy')).toBeNull()
+    expect(await editor.innerText()).toBe('Paint the shelf')
+    await titan.owner({
+      args: [
+        'titan',
+        'cancel',
+        queued.message as string,
+      ],
+    })
+    await editor.waitFor({ state: 'detached' })
+    await expect.poll(() => fieldOf({
+      scope: chat,
+      name: 'Reply to Titan',
+    }).innerText()).toBe('Paint the shelf')
+  },
+)
+
+test(
+  'out-of-order save receipts preserve newer queue typing and an old receipt cannot close a reopened editor',
+  async () => {
+    for (const scenario of [
+      'overlap',
+      'reopened',
+      'removed',
+    ]) {
+      const {
+        titan,
+        busy,
+      } = await busyTitan()
+      onTestFinished(() => busy.release())
+      const queued = await queueText({
+        titan,
+        text: 'Paint the shelf',
+      })
+      const held = new Map<string, () => void>()
+      const page = await openTitan({
+        port: othrys.port(),
+        titanId: titan.id,
+        beforeLoad: async ({ page }) => {
+          await page.routeWebSocket(
+            '**/*',
+            socket => {
+              const server = socket.connectToServer()
+              const edits = new Map<string, string>()
+              socket.onMessage(message => {
+                const request = JSON.parse(message.toString()) as {
+                  id?: string
+                  args?: string[]
+                }
+                const text = request.args?.find(arg => arg.startsWith('--text='))?.slice('--text='.length)
+
+                if (request.id && text && [
+                  'Paint the shelf blue',
+                  'Paint the shelf green',
+                ].includes(text)) {
+                  edits.set(
+                    request.id,
+                    text,
+                  )
+                }
+
+                server.send(message)
+              })
+              server.onMessage(message => {
+                const response = JSON.parse(message.toString()) as {
+                  type: string
+                  id?: string
+                }
+                const text = response.id && edits.get(response.id)
+
+                if (response.type === 'receipt' && text) {
+                  held.set(
+                    text,
+                    () => socket.send(message),
+                  )
+
+                  return
+                }
+
+                socket.send(message)
+              })
+            },
+          )
+        },
+      })
+      const chat = titanChatOf({ page })
+      await rowOf({
+        scope: chat,
+        text: 'Paint the shelf',
+      }).locator('[data-queue-message]')
+        .click()
+      const editor = fieldOf({
+        scope: chat,
+        name: 'Edit queued message',
+      })
+      await editor.fill('Paint the shelf blue')
+      await editor.press('Enter')
+      await until({
+        what: 'first save receipt held',
+        check: () => held.has('Paint the shelf blue'),
+      })
+
+      if (scenario === 'overlap') {
+        await editor.fill('Paint the shelf green')
+        await editor.press('Enter')
+        await until({
+          what: 'newer save receipt held',
+          check: () => held.has('Paint the shelf green'),
+        })
+        await editor.fill('Paint the shelf blue')
+        held.get('Paint the shelf green')!()
+        held.get('Paint the shelf blue')!()
+        await expect.poll(() => regionOf({ scope: chat }).getAttribute('aria-busy')).toBeNull()
+        expect(await editor.innerText()).toBe('Paint the shelf blue')
+        await titan.owner({
+          args: [
+            'titan',
+            'cancel',
+            queued.message as string,
+          ],
+        })
+        await editor.waitFor({ state: 'detached' })
+        await expect.poll(() => fieldOf({
+          scope: chat,
+          name: 'Reply to Titan',
+        }).innerText()).toBe('Paint the shelf blue')
+      } else if (scenario === 'removed') {
+        await editor.fill('Paint the shelf')
+        await titan.owner({
+          args: [
+            'titan',
+            'cancel',
+            queued.message as string,
+          ],
+        })
+        await editor.waitFor({ state: 'detached' })
+        const field = fieldOf({
+          scope: chat,
+          name: 'Reply to Titan',
+        })
+        await expect.poll(() => field.innerText()).toBe('Paint the shelf')
+        held.get('Paint the shelf blue')!()
+        await page.getByRole(
+          'button',
+          {
+            name: 'Settings',
+            exact: true,
+          },
+        ).click()
+        await page.getByRole(
+          'button',
+          {
+            name: 'Close Settings',
+            exact: true,
+          },
+        ).click()
+        await field.waitFor({ state: 'visible' })
+        expect(await field.innerText()).toBe('Paint the shelf')
+      } else {
+        await editor.press('Escape')
+        await editor.waitFor({ state: 'detached' })
+        await rowOf({
+          scope: chat,
+          text: 'Paint the shelf blue',
+        }).locator('[data-queue-message]')
+          .click()
+        await editor.fill('A newly reopened edit')
+        held.get('Paint the shelf blue')!()
+        await editor.press('Enter')
+        await editor.waitFor({ state: 'detached' })
+        await expect.poll(() => queuedTexts({ scope: chat })).toEqual(['A newly reopened edit'])
+        expect(await fieldOf({
+          scope: chat,
+          name: 'Reply to Titan',
+        }).innerText()).toBe('')
+      }
+    }
   },
 )
