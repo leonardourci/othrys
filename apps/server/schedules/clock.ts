@@ -162,10 +162,6 @@ export function createScheduleClock({
         run.localDate = occurrence.localDate
       }
 
-      if (schedule.action.kind === 'worker') {
-        run.taskId = `task-${randomUUID()}`
-      }
-
       const previousId = saved.activeRun?.taskId
       const owner = previousId && indexedTaskOwner({
         home: othrysHome(),
@@ -177,6 +173,10 @@ export function createScheduleClock({
       if (previous && !previous.hidden && !taskDone({ card: previous })) {
         run.status = 'skipped'
         run.detail = waitingOnOwner({ card: previous }) ? 'Previous run needs you' : 'Previous run is still working'
+      }
+
+      if (schedule.action.kind === 'worker' && run.status === 'pending') {
+        run.taskId = `task-${randomUUID()}`
       }
 
       saved = recordSchedule({

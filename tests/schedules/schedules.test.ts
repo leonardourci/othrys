@@ -775,26 +775,30 @@ test(
     expect(recovered.taskId).toBe(task.id)
     expect(Object.values(loadTitan({ titanId: titan.id }).state.cards).filter(card => card.key === `schedule:${first.id}`)).toHaveLength(1)
     advance({ at: '2027-01-01T01:00:00.000Z' })
-    expect(await latest({
+    const overlap = await latest({
       id,
       count: 2,
-    })).toMatchObject({
+    })
+    expect(overlap).toMatchObject({
       status: 'skipped',
       detail: 'Previous run is still working',
     })
+    expect(overlap).not.toHaveProperty('taskId')
     await workerLine({
       titan,
       key: task.key,
       line: 'needs-you: Which guide should I read?',
     })
     advance({ at: '2027-01-01T02:00:00.000Z' })
-    expect(await latest({
+    const ownerWait = await latest({
       id,
       count: 3,
-    })).toMatchObject({
+    })
+    expect(ownerWait).toMatchObject({
       status: 'skipped',
       detail: 'Previous run needs you',
     })
+    expect(ownerWait).not.toHaveProperty('taskId')
   },
 )
 
