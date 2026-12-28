@@ -181,6 +181,7 @@ function moveIn({
   delete card.rank
   delete card.arranged
   delete card.rankSeen
+  delete state.chosenOrder?.[card.id]
   card.createdSeq = event.seq
   card.steeringGeneration = event.seq
   // An arrival that replaces a cut move's copy keeps the revision rising, so --if-revision stays meaningful.

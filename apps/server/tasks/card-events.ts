@@ -200,6 +200,7 @@ export function applyCardEvent({
 
     if (changesList || rank === null) {
       delete card.arranged
+      delete state.chosenOrder?.[card.id]
     }
 
     if (typeof rank === 'number' && (parentId === undefined || parentId === null)) {

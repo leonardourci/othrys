@@ -596,7 +596,10 @@ export interface TitanState {
   pause?: import('#pauses/model.ts').Pause
   projectPauses?: Record<string, import('#pauses/model.ts').Pause>
   manualTaskOrder?: boolean
-  dragsRecorded?: boolean
+  // Cards whose list was ordered by choice before this version marked drags.
+  chosenOrder?: Record<string, true>
+  // Server only. Each card's rank when those were read, to notice a reorder by the version before.
+  rankBaseline?: Record<string, number>
   changedAt?: string
   nativeTimes?: {
     seq: number

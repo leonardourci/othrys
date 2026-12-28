@@ -198,11 +198,18 @@ function chosenCards({
 }
 
 function placedSince({ state }: { state: TitanState }): string[] {
-  return Object.values(state.cards).filter(card => !card.arranged && card.rank !== undefined
-    && (card.rankSeen === undefined ? placedByChoice({
+  return Object.values(state.cards).filter(card => {
+    if (card.arranged || state.chosenOrder?.[card.id] || card.rank === undefined) {
+      return false
+    }
+
+    const seen = card.rankSeen ?? state.rankBaseline?.[card.id]
+
+    return seen === undefined ? placedByChoice({
       state,
       card,
-    }) : card.rank !== card.rankSeen))
+    }) : card.rank !== seen
+  })
     .map(card => card.id)
 }
 
@@ -244,14 +251,14 @@ export async function migrateTaskOrder({ titanId }: { titanId: string }): Promis
       }
 
       const state = writer.state
-      const chosen = state.dragsRecorded ? placedSince({ state }) : [
+      const chosen = state.rankBaseline ? placedSince({ state }) : [
         ...chosenCards({
           titanId,
           state,
         }),
       ]
 
-      if (state.dragsRecorded && !chosen.length) {
+      if (state.rankBaseline && !chosen.length) {
         return
       }
 

@@ -74,6 +74,26 @@ export function applyTask({
   event: TitanEvent
 }): boolean {
   if (event.type === 'titan.task-order-migrated') {
+    // The upgrade's read of past drags writes Titan fields only: rewriting every card at startup
+    // would rewrite every task folder.
+    if (event.actor === 'drag-history') {
+      state.chosenOrder ??= {}
+
+      for (const id of Object.keys(event.data.ranks)) {
+        state.chosenOrder[id] = true
+      }
+
+      state.rankBaseline ??= Object.fromEntries(Object.values(state.cards).flatMap(card =>
+        card.rank === undefined ? [] : [
+          [
+            card.id,
+            card.rank,
+          ],
+        ]))
+
+      return true
+    }
+
     for (const [
       id,
       rank,
@@ -101,14 +121,6 @@ export function applyTask({
     }
 
     state.manualTaskOrder = true
-
-    if (event.actor === 'drag-history') {
-      state.dragsRecorded = true
-
-      for (const card of Object.values(state.cards)) {
-        card.rankSeen = card.rank
-      }
-    }
 
     if (event.undoes) {
       state.undone[event.undoes] = event.id

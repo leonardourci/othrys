@@ -75,7 +75,13 @@ export function taskRank({
   })
 }
 
-const handOrdered = ({ cards }: { cards: Card[] }) => cards.some(card => card.arranged)
+const handOrdered = ({
+  state,
+  cards,
+}: {
+  state: TitanState
+  cards: Card[]
+}) => cards.some(card => card.arranged || state.chosenOrder?.[card.id])
 
 export function shownTasks({
   state,
@@ -92,7 +98,10 @@ export function shownTasks({
     b,
   }))
 
-  if (handOrdered({ cards: ranked })) {
+  if (handOrdered({
+    state,
+    cards: ranked,
+  })) {
     return ranked
   }
 
@@ -180,7 +189,10 @@ export function firstArrangement({
       b,
     }))
 
-  if (handOrdered({ cards: siblings })) {
+  if (handOrdered({
+    state,
+    cards: siblings,
+  })) {
     return undefined
   }
 
@@ -268,6 +280,7 @@ export function joinsHandOrder({
   })
 
   return handOrdered({
+    state,
     cards: Object.values(state.cards).filter(item => item.id !== card.id
       && item.parentId === card.parentId && taskProjectGroup({
       state,

@@ -745,14 +745,15 @@ test(
           id: 'drag-history-fixture',
           at: '2026-01-05T10:00:00.000Z',
           change: [
-            {
-              path: [
-                'fields',
-                'dragsRecorded',
-              ],
-              remove: true,
-            },
-          ],
+            'rankBaseline',
+            'chosenOrder',
+          ].map(field => ({
+            path: [
+              'fields',
+              field,
+            ],
+            remove: true,
+          })),
         },
       ],
     })
@@ -955,6 +956,6 @@ test(
     })
     await othrys.restart({ restored: titan })
     const state = loadTitan({ titanId: titan.id }).state
-    expect(state.cards[id]!.arranged).toBe(true)
+    expect(state.chosenOrder?.[id]).toBe(true)
   },
 )
