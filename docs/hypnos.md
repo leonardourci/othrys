@@ -2,6 +2,14 @@
 
 Hypnos saves one night for a workspace. Its rules apply to Titan and worker inputs during that night. It preserves ongoing work and uses the existing Titan wake queue to announce a start, instruction change or end. A busy or paused Titan hears the notice when its ordinary queue permits it; saving a notice does not mean the agent received it.
 
+## Tonight
+
+The moon in Othrys navigation controls Hypnos for the selected Titan’s workspace. With saved rules and a previous wake time, it starts the next night immediately. Otherwise Tonight opens for the missing rules or wake moment. During an active night the moon opens Tonight to inspect or edit it. Other Titans of the same workspace receive mode changes through the existing home connection.
+
+Tonight edits the same Markdown rules file as agents and the owner. External edits appear through the existing memory watcher, while a conflicting draft stays available to choose explicitly. An active night keeps its rules snapshot until Use tonight. Tonight only changes the current override; it is empty for a new night. The date and time use the computer’s visible timezone, even from a phone elsewhere. A past wake moment is refused. Good morning ends Hypnos while running workers continue.
+
+Protection and notification rows show the current recorded facts. On-battery information comes from the computer’s existing vitals reading; an unavailable reading supplies no battery claim. Battery power never prevents a start. An unconfirmed change remains visible as Checking, and Check again uses the same action ID. Each edit targets the saved night it began against, so an interrupted request cannot change a replacement night.
+
 ## Save rules and start
 
 `othrys hypnos` shows the current Titan's workspace, its rules file, active night, previous night and the previous night's wake time in its recorded computer timezone. `--json` returns the same fields for a script, including current `keepAwake`, `notificationHold`, `gaps`, `observationCoverage` and `lastObservedAt` facts.
@@ -12,7 +20,7 @@ othrys hypnos --start --wake-at 2030-12-28T07:30:00-03:00 --note 'Finish the gui
 othrys hypnos --end --event-id night-end
 ```
 
-The wake moment needs an ISO date and time with an explicit timezone. Use `--wake-at` alone to edit an active night, or with `--start` when starting one. Start uses the saved rules immediately and requires a future wake moment and nonempty rules. The first start wins when Titans in the same workspace race; another start returns that night. The first end ends it. Reusing a night action ID never creates or ends a later night, including a request coalesced with an earlier start or end.
+Use an ISO date and time with an explicit timezone for `--wake-at`, or `--wake-local YYYY-MM-DDTHH:mm` in the computer’s timezone. With local values, `--wake-zone <IANA-zone>` refuses if that timezone changed after it was read. `--expected-night <id>` refuses a first delivery against a different latest night; `none` expects no saved night. An already-recorded action ID still returns its earlier outcome. Use `--wake-at` alone to edit an active night, or with `--start` when starting one. Start uses the saved rules immediately and requires a future wake moment and nonempty rules. The first start wins when Titans in the same workspace race; another start returns that night. The first end ends it. Reusing a night action ID never creates or ends a later night, including a request coalesced with an earlier start or end.
 
 The plain Markdown rules live at `memory/poleis/<workspace>.hypnos.md`, beside the workspace memory. Edit that file directly or replace it with `--rules`. This is a file edit; `--event-id` is refused with `--rules`. Rules are excluded from ordinary memory. An active night keeps its saved snapshot until `othrys hypnos --apply-rules` explicitly applies the edited file as a new instruction version. `othrys hypnos --wake-at <ISO-with-timezone>` changes a running night’s wake moment as a new instruction version, announces it through the same queue and replaces the timer. A past moment is refused; it never means end. Retrying its action ID does not change the night again.
 
@@ -64,4 +72,4 @@ Explicit reports live in the night’s separate `records.log`, serialized with n
 
 Catch-up reads existing task-times spans and native outcome, link and owner-wait events in the night’s range. It is limited to the night’s workspace Titans and retains the Titan recorded with historical work after a task moves. It shows done, open results, decisions, needs you, still running, and tasks that worked without a result report. Latest open or unspecified results stay in Open unless the native task is done; a cleared native completion can reopen a late result. Every worked or reported task appears in at least one list. An unreported task has no invented summary; its native history and shared task-chat link remain available. Current task status is distinguished from the outcome saved during the night. A saved agent report is a claim, not independent proof that a result succeeded. Automatic work discovery is scoped to the night’s workspace Titans; a task dispatched by another workspace’s Titan enters this catch-up through an explicit report naming the night.
 
-The Tonight, morning and sky windows follow separately. This server part has no product UI changes.
+The morning and sky windows follow separately. Catch-up is available through `othrys hypnos --catch-up` while those windows are being built.
