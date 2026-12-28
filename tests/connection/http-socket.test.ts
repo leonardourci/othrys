@@ -74,7 +74,7 @@ test(
     })
     const health = await new Promise<{
       pid: number
-      ready: boolean
+      titans: string[]
     }>((
       resolve,
       reject,
@@ -102,7 +102,7 @@ test(
               try {
                 resolve(JSON.parse(body) as {
                   pid: number
-                  ready: boolean
+                  titans: string[]
                 })
               } catch (error) {
                 reject(error)
@@ -119,7 +119,7 @@ test(
     })
     expect(health).toMatchObject({
       pid: child.pid,
-      ready: true,
+      titans: expect.any(Array),
     })
     expect(await readHomeServer()).toMatchObject({
       pid: child.pid,
