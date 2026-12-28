@@ -1,4 +1,5 @@
 import { readdirSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
 import { connect } from 'node:net'
 import { extname, join } from 'node:path'
 import type { HostedSession } from '#agents/provider.ts'
@@ -19,16 +20,33 @@ const GREETING_TIMEOUT_MS = 5000
 
 export type RunnerConnection = ReturnType<typeof connectRunner>
 
-const command = ({ version }: { version: string }) => [
-  process.execPath,
-  ...SOURCE_CONDITIONS,
-  join(
-    import.meta.dirname,
-    `program${extname(import.meta.filename)}`,
-  ),
-  '--version',
+const command = ({
   version,
-]
+  socket,
+}: {
+  version: string
+  socket?: string
+}) => {
+  const args = [
+    process.execPath,
+    ...SOURCE_CONDITIONS,
+    join(
+      import.meta.dirname,
+      `program${extname(import.meta.filename)}`,
+    ),
+    '--version',
+    version,
+  ]
+
+  if (socket) {
+    args.push(
+      '--socket',
+      socket,
+    )
+  }
+
+  return args
+}
 
 type Connection = Awaited<ReturnType<typeof greet>>
 type Opening = Parameters<Connection['client']['open']>[0]
@@ -143,7 +161,13 @@ const recordedRunners = () => {
   }
 }
 
-export function connectRunner({ version = installedVersion() }: { version?: string } = {}) {
+export function connectRunner({
+  version = installedVersion(),
+  socketDirectory,
+}: {
+  version?: string
+  socketDirectory?: string
+} = {}) {
   const closing = new AbortController()
   const runners = new Set<Runner>()
   let current: Promise<Runner> | undefined
@@ -223,7 +247,13 @@ export function connectRunner({ version = installedVersion() }: { version?: stri
     const name = runnerName({ version })
     const started = await startProcess({
       name,
-      command: command({ version }),
+      command: command({
+        version,
+        socket: socketDirectory ? join(
+          socketDirectory,
+          `${randomUUID()}.sock`,
+        ) : undefined,
+      }),
       checksum: version,
       signal: closing.signal,
     })
