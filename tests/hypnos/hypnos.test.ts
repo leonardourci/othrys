@@ -770,6 +770,108 @@ test(
 )
 
 test(
+  'refused night actions change nothing and a note edit versions the instructions',
+  async () => {
+    useFakeClock({
+      now: NOW,
+      dateOnly: true,
+    })
+    const titan = await workspace({ name: 'night-refusals' })
+    const folders = nightFolders()
+    const identity = (await hypnos({ titan })).rulesFile.replace(
+      '.hypnos.md',
+      '.hypnos-id.md',
+    )
+    await titan.ownerRefused({
+      args: [
+        'hypnos',
+        '--start',
+        '--wake-at',
+        WAKE,
+      ],
+    })
+    expect(existsSync(identity)).toBe(false)
+    await hypnos({
+      titan,
+      args: [
+        '--rules',
+        RULES,
+      ],
+    })
+    await titan.ownerRefused({
+      args: [
+        'hypnos',
+        '--start',
+        '--wake-at',
+        '2030-12-28T07:30:00',
+      ],
+    })
+    await titan.ownerRefused({
+      args: [
+        'hypnos',
+        '--start',
+        '--wake-at',
+        '2030-12-27T21:00:00.000Z',
+      ],
+    })
+    await titan.ownerRefused({
+      args: [
+        'hypnos',
+        '--end',
+      ],
+    })
+    await titan.ownerRefused({
+      args: [
+        'hypnos',
+        '--apply-rules',
+      ],
+    })
+    expect((await hypnos({ titan })).lastNight).toBeNull()
+    expect(existsSync(identity)).toBe(false)
+    expect(nightFolders()).toEqual(folders)
+    const accepted = await hypnos({
+      titan,
+      args: [
+        '--start',
+        '--wake-at',
+        WAKE,
+      ],
+    })
+    expect(readFileSync(
+      identity,
+      'utf8',
+    ).trim()).toBe(accepted.night.workspaceId)
+    const noted = await hypnos({
+      titan,
+      args: [
+        '--note',
+        'Only the guide.',
+      ],
+    })
+    expect(noted.night).toMatchObject({
+      note: 'Only the guide.',
+      rules: RULES,
+      instructionVersion: 2,
+    })
+    const cleared = await hypnos({
+      titan,
+      args: [
+        '--note',
+        '',
+      ],
+    })
+    expect(cleared.night).toMatchObject({
+      note: '',
+      instructionVersion: 3,
+    })
+    await hypnos({
+      titan,
+      args: ['--end'],
+    })
+  },
+)
+
+test(
   'moving a live Titan to another workspace clears the old night context',
   async () => {
     useFakeClock({
@@ -908,6 +1010,56 @@ test(
         path,
         identity,
       ),
+    })
+  },
+)
+
+test(
+  'an invalid own-workspace identity gives inputs an unreadable notice and refuses commands',
+  async () => {
+    useFakeClock({
+      now: NOW,
+      dateOnly: true,
+    })
+    const titan = await workspace({ name: 'night-own-bad-identity' })
+    const saved = await hypnos({
+      titan,
+      args: [
+        '--rules',
+        RULES,
+      ],
+    })
+    const { worker } = await titan.startTask({ key: 'night-bad-identity-worker' })
+    writeFileSync(
+      saved.rulesFile.replace(
+        '.hypnos.md',
+        '.hypnos-id.md',
+      ),
+      'invalid identity',
+    )
+    const session = await titan.chat({ text: 'Continue with a damaged workspace identity.' })
+    expect(session.received.join('\n')).toContain('saved Hypnos state for this workspace is unreadable')
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        'night-bad-identity-worker',
+        '--text',
+        'Continue with a damaged workspace identity.',
+      ],
+    })
+    await until({
+      what: 'the worker to receive the unreadable Hypnos notice',
+      check: () => worker.received.some(text => text.includes('saved Hypnos state for this workspace is unreadable')),
+    })
+    await titan.ownerRefused({ args: ['hypnos'] })
+    await titan.ownerRefused({
+      args: [
+        'hypnos',
+        '--start',
+        '--wake-at',
+        WAKE,
+      ],
     })
   },
 )

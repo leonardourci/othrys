@@ -216,7 +216,7 @@ export async function runBaselineServer({ titanId }: { titanId: string }): Promi
         timeout: WAIT_MS,
       },
     )
-    const folders = JSON.parse(readFileSync(
+    const settings = JSON.parse(readFileSync(
       join(
         home,
         'settings.json',
@@ -224,7 +224,7 @@ export async function runBaselineServer({ titanId }: { titanId: string }): Promi
       'utf8',
     ))
 
-    if (!folders.titans[titanId]) {
+    if (!settings.titans[titanId]) {
       throw new Error('The baseline server lost the existing Titan')
     }
   } finally {
