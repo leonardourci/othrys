@@ -86,7 +86,7 @@ import { COMPACTION_DEADLINE_MS, createCompactionControl } from '#agents/compact
 import { createSteeringDelivery } from '#messages/steering-delivery.ts'
 import { applyDecision } from '#store/decision.ts'
 import { sessionCommand } from '#workers/session-seam.ts'
-import { createMessageQueue, holdCardQueue, holdMessageQueue, leftTitanQueue, queuedTitanMessages } from '#messages/queue/message-queue.service.ts'
+import { createMessageQueue, holdCardQueue, holdMessageQueue, leftTitanQueue, queuedTitanMessages, removeRefusedTitanMessage } from '#messages/queue/message-queue.service.ts'
 
 export type { QueryFn } from '#agents/claude.ts'
 
@@ -1793,6 +1793,18 @@ export function createHost({
             }),
           })
 
+          return { cancelled: cancel }
+        }
+
+        const refusedRemoved = await write({
+          fn: ({ writer }) => removeRefusedTitanMessage({
+            writer,
+            message: cancel,
+            at: at(),
+          }),
+        })
+
+        if (refusedRemoved) {
           return { cancelled: cancel }
         }
 
