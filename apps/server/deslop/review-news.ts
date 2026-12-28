@@ -8,7 +8,8 @@ interface ReviewNews {
 }
 
 const NEWS_ID = 'deslop:'
-const WAITS_FOR_DESLOP = /^deslop\b/i
+const WAITS_FOR_DESLOP = /\bdeslop\b/i
+const WAITS_FOR_PERSON = /^(?:Titan|owner):/i
 const PULL_REQUEST_NUMBER = /(?:#|\/pull\/)(\d+)/g
 const OLD_NEWS_MS = 24 * 60 * 60_000
 
@@ -18,10 +19,18 @@ function newsId({ reviews }: { reviews: Review[] }): string {
   return `${NEWS_ID}${runs.join('+')}`
 }
 
-export function waitsForDeslop({ card }: { card: Card }): boolean {
+export function waitsForDeslop({
+  card,
+  reviews,
+}: {
+  card: Card
+  reviews: Review[]
+}): boolean {
   const line = currentWorkerLine({ card })
 
-  return line?.code === 'waiting' && WAITS_FOR_DESLOP.test(line.text)
+  return line?.code === 'waiting'
+    && !WAITS_FOR_PERSON.test(line.text)
+    && (WAITS_FOR_DESLOP.test(line.text) || reviews.some(review => line.text.includes(review.run)))
 }
 
 function wasTold({
@@ -40,31 +49,41 @@ function waitsForReview({
   card,
   line,
   review,
+  reviews,
 }: {
   card: Card
   line: WorkerLine
   review: Review
+  reviews: Review[]
 }): boolean {
   const named = [...line.text.matchAll(PULL_REQUEST_NUMBER)].map(match => Number(match[1]))
   const namesOthers = named.length > 0
     && review.number !== undefined
     && !named.includes(review.number)
 
-  return waitsForDeslop({ card }) && !namesOthers
+  const runs = reviews.filter(candidate => line.text.includes(candidate.run))
+  const namesOtherRuns = runs.length > 0 && !runs.includes(review)
+
+  return waitsForDeslop({
+    card,
+    reviews,
+  }) && !namesOthers && !namesOtherRuns
 }
 
 function isNews({
   card,
   review,
+  reviews,
   now,
 }: {
   card: Card
   review: Review
+  reviews: Review[]
   now: number
 }): boolean {
   const line = currentWorkerLine({ card })
 
-  if (review.state === 'running' || !line || wasTold({
+  if (review.state === 'running' || !line || WAITS_FOR_PERSON.test(line.text) || wasTold({
     card,
     review,
   })) {
@@ -79,11 +98,19 @@ function isNews({
     card,
     line,
     review,
+    reviews,
   })) {
     const endedInLastTurn = card.turnStartedAt !== undefined
       && endedAt >= Date.parse(card.turnStartedAt)
 
     return review.gone || endedInLastTurn || endedAfterLine
+  }
+
+  if (waitsForDeslop({
+    card,
+    reviews,
+  })) {
+    return false
   }
 
   const allGood = review.state === 'passed' && !review.questions
@@ -121,10 +148,19 @@ function newsText({
   }
 }
 
-export function switchedOffNews({ card }: { card: Card }): ReviewNews | undefined {
+export function switchedOffNews({
+  card,
+  reviews,
+}: {
+  card: Card
+  reviews: Review[]
+}): ReviewNews | undefined {
   const line = currentWorkerLine({ card })
 
-  if (!line || !waitsForDeslop({ card })) {
+  if (!line || !waitsForDeslop({
+    card,
+    reviews,
+  })) {
     return undefined
   }
 
@@ -149,6 +185,7 @@ export function reviewNews({
   const news = reviews.filter(review => isNews({
     card,
     review,
+    reviews,
     now,
   }))
 

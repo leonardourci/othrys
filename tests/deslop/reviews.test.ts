@@ -1049,6 +1049,10 @@ test.each([
     restart: false,
   },
   {
+    line: 'held to save quota; #7 is green, deslop needs one more run',
+    restart: false,
+  },
+  {
     line: 'the local DESLOP review on #7',
     restart: true,
   },
@@ -1080,6 +1084,21 @@ test.each([
     await oneMoreLook({
       task,
       name: 'another-look',
+    })
+    deslopRun({
+      checkout: tempCheckout({
+        task,
+        name: 'menu',
+      }),
+      branch: 'the-menu',
+      id: '3271f68b-3ca3-4520-8eca-4db367db75f5',
+      number: 8,
+      kind: 'failed',
+      updatedAt: '2099-01-01T12:00:00.000Z',
+    })
+    await oneMoreLook({
+      task,
+      name: 'after-other-review',
     })
     expect(heard({ task })).toHaveLength(1)
     expect(heard({ task }).join()).not.toContain('the-menu')
@@ -1121,6 +1140,16 @@ test.each([
       name: 'after-later',
     })
     expect(heard({ task })).toEqual([])
+    await chooseForTask({
+      titan,
+      task,
+      after: 'off',
+    })
+    await oneMoreLook({
+      task,
+      name: 'while-off',
+    })
+    expect(toldOff({ task })).toBe(0)
   },
 )
 
@@ -1290,14 +1319,26 @@ test(
 const toldOff = ({ task }: { task: string }) => briefOf({ task })
   .split('deslop is switched off for this task. Go on without its review.').length - 1
 
-test(
-  'a Titan switched off is silent about its own tasks, and a worker that waits for deslop is told once to go on',
-  async () => {
+test.each([
+  { line: 'local deslop on the cart' },
+  { line: 'review 2271f68b-3ca3-4520-8eca-4db367db75f5' },
+])(
+  'a Titan switched off tells a worker waiting for $line once to go on',
+  async ({ line }) => {
     const titan = await othrys.titan()
     const task = await waitingWorker({
       titan,
       key: 'let-go',
-      line: 'waiting: local deslop on the cart',
+      line: `waiting: ${line}`,
+    })
+    deslopRun({
+      checkout: tempCheckout({
+        task,
+        name: 'cart',
+      }),
+      branch: 'the-cart',
+      id: '2271f68b-3ca3-4520-8eca-4db367db75f5',
+      kind: 'running',
     })
     editSettings({
       change: ({ document }) => {
@@ -1336,6 +1377,16 @@ test(
     })
     expect(heard({ task })).toEqual([])
     expect(toldOff({ task })).toBe(1)
+    const unrelated = await waitingWorker({
+      titan,
+      key: 'unrelated-id',
+      line: 'waiting: task 2271f68b-3ca3-4520-8eca-4db367db75f5',
+    })
+    await oneMoreLook({
+      task: unrelated,
+      name: 'unrelated-look',
+    })
+    expect(toldOff({ task: unrelated })).toBe(0)
 
     await othrys.restart({ restored: titan })
     const keepsItOn = await waitingWorker({
