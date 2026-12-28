@@ -113,7 +113,7 @@ export function Morning({
       titanId: historicalTitan,
     }))
 
-  const reveal = ({
+  const reveal = async ({
     taskId,
     titanId: historicalTitan,
   }: {
@@ -134,13 +134,20 @@ export function Morning({
       chat: true,
     }
     closeHypnos()
-    void openWorkspaceTarget({
-      navigate,
-      target,
-    }).catch(error => notify({ text: (error as Error).message }))
+
+    try {
+      return await openWorkspaceTarget({
+        navigate,
+        target,
+      })
+    } catch (error) {
+      notify({ text: (error as Error).message })
+
+      return false
+    }
   }
 
-  const comment = ({
+  const comment = async ({
     row,
     decision,
   }: {
@@ -154,6 +161,14 @@ export function Morning({
     const nightTitle = `Night starting ${value?.range.from ?? nightId}`
     const fallback = row ? row.title : nightTitle
     const text = decision?.summary ?? row?.summary ?? fallback
+
+    if (!await reveal({
+      taskId: task,
+      titanId: owner,
+    })) {
+      return
+    }
+
     quoteNightItem({
       titanId: owner,
       task,
@@ -162,10 +177,6 @@ export function Morning({
         item: decision?.id ?? row?.result?.id ?? row?.taskId,
         text,
       }),
-    })
-    reveal({
-      taskId: task,
-      titanId: owner,
     })
   }
 
