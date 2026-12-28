@@ -1226,6 +1226,14 @@ export function fakeCodex({ config = {} }: { config?: Record<string, unknown> } 
           if (held) {
             starts.delete(env.OTHRYS_ACTOR)
             held.entered = true
+            console.log(
+              'OPENING_GATE_ENTERED',
+              JSON.stringify({
+                actor: env.OTHRYS_ACTOR,
+                titan: env.OTHRYS_TITAN,
+                task: env.OTHRYS_TASK,
+              }),
+            )
             held.ended = () => exited
             await held.wait
 
