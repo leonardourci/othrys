@@ -1514,6 +1514,7 @@ export function TitanView({
         )}
       </div>
       <HypnosWindow
+        titanName={state.config?.name ?? navigation.titanId}
         titanId={navigation.titanId}
         command={command}
         connected={connected}

@@ -5,7 +5,7 @@ import { nextWakeDay } from './time.ts'
 
 const MINUTE_MS = 60_000
 
-function calendarDate({
+export function calendarDate({
   at,
   timeZone,
 }: {

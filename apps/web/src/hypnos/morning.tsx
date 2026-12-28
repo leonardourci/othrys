@@ -1,8 +1,9 @@
-import { IconButton } from '#web-shared/ui/icon-button.tsx'
+import { SearchBar } from '#web-shared/ui/search-bar.tsx'
+import { morningPeriod } from './morning-period.ts'
 import { nightSubjectKey } from '#hypnos/subject-key.ts'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { Command } from '#web-connection/connection.ts'
-import { Button, Input } from '#web-shared/ui/controls.tsx'
+import { Button } from '#web-shared/ui/controls.tsx'
 import { Dialog } from '#web-shared/ui/dialog.tsx'
 import { Tabs, panelId, tabId } from '#web-shared/ui/tabs.tsx'
 import { RichText } from '#web-shared/ui/rich-text.tsx'
@@ -12,8 +13,8 @@ import { useComposerSources } from '#web-chat/composer-sources.tsx'
 import { openWorkspaceTarget } from '#web-app/workspace-target.ts'
 import { closeHypnos } from './open.ts'
 import { acknowledgeMorning, type useHypnos } from './resource.ts'
-import { useMorning, morningOpen, type MorningDecision, type MorningTask } from './morning-data.ts'
-import { MorningDecisionItem, MorningTaskItem } from './morning-items.tsx'
+import { useMorning, morningOpen, attentionText, type MorningDecision, type MorningTask } from './morning-data.ts'
+import { MorningDecisionItem, MorningTaskItem, MorningTaskSource } from './morning-items.tsx'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { nightCommentText, quoteNightItem } from './comment.ts'
 
@@ -33,6 +34,7 @@ export function Morning({
   titanId,
   nightId,
   workspace,
+  titanName,
   command,
   connected,
   resource,
@@ -41,6 +43,7 @@ export function Morning({
   titanId: string
   nightId: string
   workspace: string
+  titanName: string
   command: Command
   connected: boolean
   resource: ReturnType<typeof useHypnos>['resource']
@@ -55,9 +58,9 @@ export function Morning({
   const { notify } = useComposerSources()
   const prefix = useId()
   const [
-    selected,
+    choice,
     select,
-  ] = useState('done')
+  ] = useState<string | null>(null)
   const [
     search,
     setSearch,
@@ -101,6 +104,7 @@ export function Morning({
   }
 
   const tryAcknowledgement = () => void acknowledge().catch(() => undefined)
+  const retry = morning.error ? morning.reload : tryAcknowledgement
 
   useEffect(
     () => {
@@ -196,63 +200,87 @@ export function Morning({
   const query = search.trim().toLocaleLowerCase()
   const matches = ({ text }: { text: string }) => !query || text.toLocaleLowerCase().includes(query)
   const open = value ? morningOpen({ morning: value }) : []
+  const counts = [
+    {
+      id: 'needs-you',
+      name: 'Needs you',
+      count: value?.needsYou.length ?? 0,
+    },
+    {
+      id: 'decisions',
+      name: 'Decisions',
+      count: value?.decisions.length ?? 0,
+    },
+    {
+      id: 'done',
+      name: 'Done',
+      count: value?.done.length ?? 0,
+    },
+    {
+      id: 'open',
+      name: 'Open',
+      count: open.length,
+    },
+  ]
+  const initial = counts.find(tab => tab.count > 0)?.id ?? 'needs-you'
+  const selected = choice ?? initial
+  useEffect(
+    () => {
+      if (value?.details.endedAt && choice === null) {
+        select(initial)
+      }
+    },
+    [
+      value,
+      choice,
+      initial,
+    ],
+  )
   let tasks: MorningTask[] = []
 
   if (value) {
     if (selected === 'done') {
       tasks = value.done
-    }
-
-    if (selected === 'needs-you') {
+    } else if (selected === 'needs-you') {
       tasks = value.needsYou
-    }
-
-    if (selected === 'open') {
+    } else if (selected === 'open') {
       tasks = open
     }
   }
 
-  const shownTasks = tasks.filter(row => matches({ text: `${row.title} ${row.summary ?? ''}` }))
-  const decisions = value?.decisions.filter(row => matches({ text: `${row.link} ${row.summary} ${row.why ?? ''} ${row.effect ?? ''}` })) ?? []
-  const tabs = [
-    {
-      id: 'done',
-      label: `Done ${value?.done.length ?? 0}`,
-    },
-    {
-      id: 'decisions',
-      label: `Decisions ${value?.decisions.length ?? 0}`,
-    },
-    {
-      id: 'needs-you',
-      label: `Needs you ${value?.needsYou.length ?? 0}`,
-    },
-    {
-      id: 'open',
-      label: `Open ${open.length}`,
-    },
-  ]
+  const shownTasks = tasks.filter(row => matches({
+    text: [
+      row.title,
+      row.summary,
+      attentionText({ value: row.attention }),
+      row.result?.proof,
+    ].join(' '),
+  }))
+  const decisions = (value?.decisions ?? []).filter(decision => matches({
+    text: [
+      decision.subject.title,
+      decision.summary,
+      decision.why,
+      decision.effect,
+      decision.alternatives,
+    ].join(' '),
+  }))
+  const tabs = counts.map(tab => ({
+    id: tab.id,
+    label: <span>{tab.name} <span className="ml-1 text-count font-normal text-muted">{tab.count}</span></span>,
+  }))
   const empty = selected === 'decisions' ? decisions.length === 0 : shownTasks.length === 0
-  const format = new Intl.DateTimeFormat(
-    [],
-    {
-      month: 'short',
-      day: 'numeric',
-      hour: 'numeric',
-      minute: '2-digit',
-      timeZone: value?.details.timeZone,
-    },
-  )
-  const period = value ? `${format.format(new Date(value.range.from))} → ${format.format(new Date(value.range.to))} · ${value.details.timeZone}` : ''
-  const actions = (
-    <><IconButton
-      icon="reset"
-      label="Refresh"
-      disabled={!value || !connected || morning.reloading}
-      onClick={morning.reload}
-    /><Button disabled={!value} onClick={() => setLog(!log)}>{log ? 'Catch-up' : 'Full log'}</Button>
-    </>
-  )
+  const emptyText: Record<string, string> = {
+    'needs-you': 'Nothing needs you',
+    decisions: 'No decisions recorded',
+    done: 'Nothing finished',
+    open: 'Nothing still open',
+  }
+  const description = value ? morningPeriod({
+    morning: value,
+    now: Date.now(),
+  }) : null
+  const actions = <Button disabled={!value} onClick={() => setLog(!log)}>{log ? 'Catch-up' : 'Full log'}</Button>
 
   return (
     <Dialog
@@ -263,13 +291,14 @@ export function Morning({
     >
       <div className="flex min-h-0 flex-1 flex-col">
         <div className="flex shrink-0 flex-col gap-3 border-b border-line px-5 py-4 max-phone:px-4">
-          <div><h2 className="text-pane font-medium">{workspace}</h2><p className="mt-1 text-meta wrap-anywhere text-muted">{period}</p></div>
+          <div><h2 className="text-pane font-medium">{workspace}</h2><p className="mt-1 text-meta wrap-anywhere text-muted">{description?.period}</p></div>
+          {description?.gaps.map(gap => <p className="text-meta text-muted" key={gap}>{gap}</p>)}
           {!log && (
-            <><Input
-              aria-label="Search catch-up"
+            <><SearchBar
+              label="Search catch-up"
               placeholder="Search"
-              value={search}
-              onChange={event => setSearch(event.target.value)}
+              query={search}
+              setQuery={({ query }) => setSearch(query)}
             /><Tabs
               compact
               prefix={prefix}
@@ -286,7 +315,6 @@ export function Morning({
           {!value && !morning.error && <p className="py-4 text-ui text-muted">Reading the saved night…</p>}
           {value && !value.details.endedAt && <p className="py-3 text-ui text-muted">Waking…</p>}
           {value?.warnings.map(warning => <p key={warning} className="py-2 text-ui text-muted">{warning}</p>)}
-          {value?.coverage?.gaps.length ? <p className="py-3 text-ui text-muted">An interval has no observations.</p> : null}
           {value && log && (
             <div className="flex min-w-0 flex-col gap-4 py-4 wrap-anywhere">{[
               ...value.history,
@@ -299,8 +327,9 @@ export function Morning({
           )}
           {value && log && value.tasks.map(row => (
             <section className="border-b border-line py-4 wrap-anywhere" key={`${row.titanId}:${row.taskId}`}>
-              <RichText
-                text={row.link}
+              <MorningTaskSource
+                row={row}
+                timeZone={value.details.timeZone}
                 openTask={({ id }) => reveal({
                   taskId: id,
                   titanId: row.titanId,
@@ -345,6 +374,7 @@ export function Morning({
                 <MorningTaskItem
                   key={`${row.titanId}:${row.taskId}`}
                   row={row}
+                  timeZone={value?.details.timeZone}
                   openTask={({ id }) => reveal({
                     taskId: id,
                     titanId: row.titanId,
@@ -352,15 +382,15 @@ export function Morning({
                   comment={() => comment({ row })}
                 />
               ))}
-              {value && empty && <p className="py-5 text-ui text-muted">{query ? 'No matching items.' : 'Nothing recorded here.'}</p>}
+              {value && empty && <p className="py-5 text-ui text-muted">{query ? 'No matching items' : emptyText[selected]}</p>}
             </div>
           )}
         </div>
-        <div className="flex shrink-0 justify-end border-t border-line px-5 py-3"><Button disabled={!value} onClick={() => comment()}>Comment on night</Button></div>
+        <div className="flex shrink-0 justify-end border-t border-line px-5 py-3"><Button disabled={!value} onClick={() => comment()}>Write to {titanName}</Button></div>
       </div>
       <PendingStatus intents={resource.snapshot().intents} />
-      {resource.snapshot().error && (
-        <Button disabled={!connected} onClick={tryAcknowledgement}>Try again</Button>
+      {(morning.error || resource.snapshot().error) && (
+        <Button disabled={!connected} onClick={retry}>Try again</Button>
       )}
     </Dialog>
   )

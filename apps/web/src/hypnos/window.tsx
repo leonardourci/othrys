@@ -10,12 +10,14 @@ import { Morning } from './morning.tsx'
 
 export function HypnosWindow({
   titanId,
+  titanName,
   command,
   connected,
   notify,
   navigate,
 }: {
   titanId: string
+  titanName: string
   command: Command
   connected: boolean
   notify({ text }: { text: string }): void
@@ -100,6 +102,7 @@ export function HypnosWindow({
         titanId={titanId}
         nightId={opened.nightId}
         workspace={workspace}
+        titanName={titanName}
         command={command}
         connected={connected}
         resource={resource}
