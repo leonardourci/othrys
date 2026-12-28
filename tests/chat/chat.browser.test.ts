@@ -2640,17 +2640,20 @@ test.for([
       height: 900,
     },
     touch: false,
+    gutter: 24,
   },
   {
     device: 'phone',
     viewport: PHONE,
     touch: true,
+    gutter: 12,
   },
 ])(
   '$device: an empty task chat explains its first send and becomes the worker conversation',
   async ({
     viewport,
     touch,
+    gutter,
   }) => {
     const titan = await othrys.titan()
     const key = 'first-conversation'
@@ -2708,7 +2711,7 @@ test.for([
     othrys.claude.plan({
       titan: titan.id,
       text: instructions,
-      reply,
+      reply: `${reply}\n\n${'The billing period stays beside the price. '.repeat(80)}`,
     })
     await workerChat.getByRole(
       'textbox',
@@ -2729,6 +2732,35 @@ test.for([
       { exact: true },
     ).waitFor()
     await prompt.waitFor({ state: 'detached' })
+    await workerChat.locator('[data-streaming]').waitFor({ state: 'detached' })
+    const layout = await workerChat.evaluate(element => {
+      const host = element.closest<HTMLElement>('[data-floating-card]')!
+      const shell = host.querySelector<HTMLElement>('.card')!
+      const messages = element.querySelector<HTMLElement>('.chat-messages')!
+      const composer = element.querySelector<HTMLElement>('.composer')!
+      const paragraph = element.querySelector<HTMLElement>('.message:not(.mine) p')!
+      const outside = host.getBoundingClientRect()
+      const field = composer.getBoundingClientRect()
+      const words = paragraph.getBoundingClientRect()
+
+      return {
+        border: shell.clientLeft,
+        scrollbar: (messages.offsetWidth - messages.clientWidth) / 2,
+        reading: words.left - outside.left,
+        composerLeft: field.left - outside.left,
+        composerRight: outside.right - field.right,
+        bottom: outside.bottom - field.bottom,
+        scrolls: messages.scrollHeight > messages.clientHeight,
+        overflows: messages.scrollWidth > messages.clientWidth,
+      }
+    })
+    const inset = gutter + layout.scrollbar + layout.border
+    expect(layout.scrolls).toBe(true)
+    expect(layout.overflows).toBe(false)
+    expect(layout.reading).toBe(inset)
+    expect(layout.composerLeft).toBe(inset)
+    expect(layout.composerRight).toBe(inset)
+    expect(layout.bottom).toBe(12 + layout.border)
     expect(await workerChat.getByText(
       instructions,
       { exact: true },
