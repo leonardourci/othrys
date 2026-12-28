@@ -3688,7 +3688,7 @@ test.each([
     }
 
     if (failure === 'before recording' && target === 'worker') {
-      await workspace.locator('.card-open').getByText(
+      await workspace.locator('[data-floating-card] .card-open').getByText(
         'Task removed-input',
         { exact: true },
       )
