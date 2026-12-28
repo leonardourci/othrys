@@ -1,6 +1,6 @@
 // Runs for: apps/server/accounts, apps/server/agents, apps/server/chat, apps/server/messages, apps/server/settings, apps/server/task-sources, apps/server/titan, apps/server/workers
 // Holds: workers can change other tasks and settings with scope notices, whichever way they were started, and retain their own reporting and read access.
-import { appendOldLavishSource } from '../setup/old-home.ts'
+import { appendLegacyPageSource } from '../setup/old-home.ts'
 import { taskFolder } from '../setup/task-folder.ts'
 import { readEvents } from '#store/event-log.ts'
 import { execFile } from 'node:child_process'
@@ -888,7 +888,7 @@ test(
 )
 
 test(
-  'a task saved with a Lavish source still opens, and its finished round is not listened to again',
+  'a task saved with a legacy page source still opens, and its finished round is not listened to again',
   async () => {
     await titan.owner({
       args: [
@@ -902,7 +902,7 @@ test(
       ],
     })
     const { id } = await titan.task({ key: 'reviewed' })
-    await appendOldLavishSource({
+    await appendLegacyPageSource({
       titanId: titan.id,
       card: id,
     })
@@ -936,7 +936,7 @@ test(
     })
     expect(refused.code).toBe('VALIDATION_ERROR')
     expect(refused.error).toContain('register|list|read|handled|stop')
-    await appendOldLavishSource({
+    await appendLegacyPageSource({
       titanId: titan.id,
       card: mine.id,
       unfinished: true,
