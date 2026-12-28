@@ -64,4 +64,16 @@ jobs:
           FILES: ${{ inputs.files }}
         run: |
           read -r -a files <<< "$FILES"
-          pnpm exec vitest run "${files[@]}"
+          mkdir -p "$RUNNER_TEMP/proof"
+          yes > /dev/null & load_one=$!
+          yes > /dev/null & load_two=$!
+          trap 'kill "$load_one" "$load_two" 2>/dev/null || true' EXIT
+          failed=0
+          OTHRYS_KEEP_TEST_FILES="$RUNNER_TEMP/proof/homes" pnpm exec vitest run "${files[@]}" --sequence.seed=1798435625210 --maxWorkers=1 --reporter=default --reporter=json --outputFile="$RUNNER_TEMP/proof/report.json" > "$RUNNER_TEMP/proof/output.log" 2>&1 || failed=$?
+          exit "$failed"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hypnos-lint-proof
+          path: ${{ runner.temp }}/proof
