@@ -227,7 +227,7 @@ pnpm trial-guarded-copy --home <source-home> --out <task-temp>/copy
 pnpm trial-guarded-copy --serve <task-temp>/copy --build <GitHub-build-folder> --runners
 ```
 
-Keep the serving command running. It prints a `trial: <JSON>` line with the browser URL, trial Titan and polis, and proof file. Other commands control this same trial:
+Keep the serving command running. It prints a `trial: <JSON>` line with the browser URL, trial Titan and proof file. Other commands control this same trial:
 
 ```sh
 pnpm trial-guarded-copy --restart <task-temp>/copy --build <next-GitHub-build-folder>

@@ -12,17 +12,16 @@ Save durable preferences and project know-how directly to memory. Running inscri
 
 ## The memory files
 
-Edit the Markdown memory files in the Othrys home (`$OTHRYS_HOME`, default `~/.othrys`): `memory/` holds the owner, polis, worker and archive files, `titans/<titan>/memory.md` the Titan's and `projects/<name>/memory.md` each project's.
+Edit the Markdown memory files in the Othrys home (`$OTHRYS_HOME`, default `~/.othrys`): `memory/` holds the owner, worker and archive files, `titans/<titan>/memory.md` the Titan's and `projects/<name>/memory.md` each project's.
 
 | File | Holds | Sections, in this order |
 |---|---|---|
 | `owner.md` | the owner's preferences and know-how for every Titan | Preferences, Know-how |
 | `workers.md` | rules every worker needs in every project: permissions already given, limits and how to run long or heavy jobs | one section per topic |
-| `poleis/<polis>.md` | what applies only to Titans in that polis | Preferences, Know-how |
 | `titans/<titan>/memory.md` | what applies only to this Titan: its scope and its own way of working | Scope, Preferences, Know-how |
 | `projects/<name>/memory.md` | private notes for Titan and workers about one project: what it is, how its build, tests, CI, releases and deploys work, and standing worker notes | Profile, Preferences, Know-how, Workers |
-| `archive/<polis>.md` | stale entries from the polis's file, its Titans' files and its projects' files, excluded from Titan's ordinary context | one `## <source file>` section per source |
-| `archive.md` | stale entries from `owner.md` and `workers.md`, which every polis shares | one `## <source file>` section per source |
+| `archive/titans/<titan>.md` | stale entries from the Titan's file and its projects' files, excluded from Titan's ordinary context | one `## <source file>` section per source |
+| `archive.md` | stale entries from `owner.md` and `workers.md`, which every Titan shares | one `## <source file>` section per source |
 
 Use this layout for active memory files:
 
@@ -39,7 +38,7 @@ Use this layout for active memory files:
 
 - The title line names the file; the comment line points here. Keep only the sections in the table, in that order, and leave out empty ones.
 - One fact per bullet, one line each, in plain words a fresh agent can act on. No nested bullets, tables or prose paragraphs.
-- Put a fact in the narrowest file it applies to: one project's fact goes to that project's file, a polis's to its polis file, a rule for every Titan to `owner.md`, a rule for every project's workers to `workers.md`.
+- Put a fact in the narrowest file it applies to: one project's fact goes to that project's file, what applies to one Titan to its file, a rule for every Titan to `owner.md`, a rule for every project's workers to `workers.md`.
 - When the fact already lives in a project's code, `AGENTS.md`, `README.md` or docs, write a one-line pointer to that source instead of a copy.
 
 ## Tiers
@@ -55,7 +54,7 @@ Refresh a date only on evidence from the swept conversation that you can name in
 ## Pass
 
 1. Run `othrys titan inscribe start --titan <titan> --json`. Save the `milestone`, `after`, `through` and `memory` fields. `memory` is the startup memory every session loads: its estimated `tokens` (bytes / 3), the `budget`, `overBudget` and each file's tokens. Read positions greater than `after` and at most `through`. The range starts at the last successful pass's saved position, or at the start of the log.
-2. For an automatic request, first check the bounded new messages. When they contain nothing lasting to save, finish the existing pass immediately without editing memory. Otherwise read `owner.md`, the assigned polis file, this Titan's file and each attached project's file in full using the paths in the digest. Also read `workers.md`, `archive.md` and your polis's `archive/<polis>.md` under the home's `memory/` directory. Start with an empty file for any path that does not exist.
+2. For an automatic request, first check the bounded new messages. When they contain nothing lasting to save, finish the existing pass immediately without editing memory. Otherwise read `owner.md`, this Titan's file and each attached project's file in full using the paths in the digest. Also read `workers.md`, `archive.md` and your own `archive/titans/<titan>.md` under the home's `memory/` directory. Start with an empty file for any path that does not exist.
 3. Sweep only what happened since that milestone; never read whole transcripts.
    - Owner messages: `othrys titan messages --after <after> --titan <titan> --json`. Use each page's `through` as the next cursor. Stop when you reach the pass's `through` or the cursor stops advancing. Include only messages within the pass's bounds.
    - Read your replies with `othrys titan chat --titan <titan> --after <chat-position> --kinds owner,agent`. Page through `titans/<titan>/chat/chat.log` using chat positions. Match the owner messages and turn records to the pass bounds before including replies. For replies missing from chat, follow the transcript paths in this Titan's `activity.log`. For context around a message, use `othrys titan message --titan <titan> --id <id> --before <n> --after <n>`.
@@ -70,10 +69,10 @@ Refresh a date only on evidence from the swept conversation that you can name in
    - Refresh dates from this sweep's evidence. Archive aging entries that still reach 30 days after any refresh.
    - Archive superseded durable facts and merge duplicates. Remove task state and secrets from active files and the archive.
    - Never drop a unique current fact: it stays, moves to a narrower file, or goes to the archive of its source.
-   - In the archive, add each moved entry under its source file's section with its tier, its last date and a one-line reason. When `archive.md` still holds a section that came from your own polis, move it whole to `archive/<polis>.md`: write it there first, check that it is there, then take it out. Leave a section of another polis alone.
+   - In the archive, add each moved entry under its source file's section with its tier, its last date and a one-line reason. When `archive.md` still holds a section that came from your own files, move it whole to `archive/titans/<titan>.md`: write it there first, check that it is there, then take it out. Leave a section of another Titan alone.
    - Restructure any file that does not match the layout above: move bullets under the right section, split multi-fact bullets, and give unmarked entries that are not pinned facts a dated marker when the sweep confirms them, or archive them when nothing current supports them.
-   - Recalculate the startup total after curation from `owner.md`, the assigned polis file, this Titan's file and each attached project's file, including any created during this pass. Use the UTF-8 byte length of the full files, including headings, markers and newlines. Add the byte lengths before dividing by three and rounding up.
-   - If still over `memory.budget`, move any project-only, polis-only or Titan-only entries in `owner.md` to their proper files and recalculate. If still over, estimate the startup total with every aging entry in those startup files archived. If that would still exceed the budget, leave the aging entries in place and report why. Otherwise archive aging entries from the startup files in order of oldest marker date first, stopping as soon as the recalculated total fits. Pinned and perishable entries are ineligible for budget-driven archiving.
+   - Recalculate the startup total after curation from `owner.md`, this Titan's file and each attached project's file, including any created during this pass. Use the UTF-8 byte length of the full files, including headings, markers and newlines. Add the byte lengths before dividing by three and rounding up.
+   - If still over `memory.budget`, move any project-only or Titan-only entries in `owner.md` to their proper files and recalculate. If still over, estimate the startup total with every aging entry in those startup files archived. If that would still exceed the budget, leave the aging entries in place and report why. Otherwise archive aging entries from the startup files in order of oldest marker date first, stopping as soon as the recalculated total fits. Pinned and perishable entries are ineligible for budget-driven archiving.
 8. After saving all durable findings and curating the files, run `othrys titan inscribe finish --titan <titan> --key <milestone> --through <through> --json` and keep its `memory` field, the total after this pass. If any part of the sweep or save could not complete, run `othrys titan inscribe fail --titan <titan> --key <milestone> --error "<why>"` to preserve the previous sweep cursor.
 
 ## Report
