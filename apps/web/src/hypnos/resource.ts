@@ -125,7 +125,7 @@ function createResource({ scope }: { scope: string }) {
         return true
       }
 
-      return next.revision === current.revision && next.now >= current.now
+      return next.revision === current.revision && next.clockReading >= current.clockReading
     },
   })
 }
