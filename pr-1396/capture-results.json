@@ -1,0 +1,146 @@
+[
+  {
+    "phase": "before",
+    "target": "titan",
+    "width": 1440,
+    "theme": "light",
+    "touch": false,
+    "remove": 0,
+    "overflow": false
+  },
+  {
+    "phase": "before",
+    "target": "titan",
+    "width": 1440,
+    "theme": "dark",
+    "touch": false,
+    "remove": 0,
+    "overflow": false
+  },
+  {
+    "phase": "before",
+    "target": "task",
+    "width": 1440,
+    "theme": "light",
+    "touch": false,
+    "remove": 0,
+    "overflow": false
+  },
+  {
+    "phase": "before",
+    "target": "task",
+    "width": 1440,
+    "theme": "dark",
+    "touch": false,
+    "remove": 0,
+    "overflow": false
+  },
+  {
+    "phase": "before",
+    "target": "titan",
+    "width": 390,
+    "theme": "light",
+    "touch": true,
+    "remove": 0,
+    "overflow": false
+  },
+  {
+    "phase": "before",
+    "target": "titan",
+    "width": 390,
+    "theme": "dark",
+    "touch": true,
+    "remove": 0,
+    "overflow": false
+  },
+  {
+    "phase": "before",
+    "target": "task",
+    "width": 390,
+    "theme": "light",
+    "touch": true,
+    "remove": 0,
+    "overflow": false
+  },
+  {
+    "phase": "before",
+    "target": "task",
+    "width": 390,
+    "theme": "dark",
+    "touch": true,
+    "remove": 0,
+    "overflow": false
+  },
+  {
+    "phase": "after",
+    "target": "titan",
+    "width": 1440,
+    "theme": "light",
+    "touch": false,
+    "remove": 1,
+    "overflow": false
+  },
+  {
+    "phase": "after",
+    "target": "titan",
+    "width": 1440,
+    "theme": "dark",
+    "touch": false,
+    "remove": 1,
+    "overflow": false
+  },
+  {
+    "phase": "after",
+    "target": "task",
+    "width": 1440,
+    "theme": "light",
+    "touch": false,
+    "remove": 1,
+    "overflow": false
+  },
+  {
+    "phase": "after",
+    "target": "task",
+    "width": 1440,
+    "theme": "dark",
+    "touch": false,
+    "remove": 1,
+    "overflow": false
+  },
+  {
+    "phase": "after",
+    "target": "titan",
+    "width": 390,
+    "theme": "light",
+    "touch": true,
+    "remove": 1,
+    "overflow": false
+  },
+  {
+    "phase": "after",
+    "target": "titan",
+    "width": 390,
+    "theme": "dark",
+    "touch": true,
+    "remove": 1,
+    "overflow": false
+  },
+  {
+    "phase": "after",
+    "target": "task",
+    "width": 390,
+    "theme": "light",
+    "touch": true,
+    "remove": 1,
+    "overflow": false
+  },
+  {
+    "phase": "after",
+    "target": "task",
+    "width": 390,
+    "theme": "dark",
+    "touch": true,
+    "remove": 1,
+    "overflow": false
+  }
+]
