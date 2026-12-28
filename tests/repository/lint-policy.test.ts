@@ -459,6 +459,15 @@ test(
         ].join('\n')}\n`,
       )
 
+      await new ESLint().lintText(
+        'const started = Date.now()\n',
+        {
+          filePath: join(
+            import.meta.dirname,
+            'rename-cache.test.ts',
+          ),
+        },
+      )
       const results = await new ESLint({
         cwd: repo,
         overrideConfigFile: join(

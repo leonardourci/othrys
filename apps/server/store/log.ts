@@ -213,12 +213,14 @@ export function* readLogSteps({
   accept,
   through,
   readOnly = false,
+  rejectNewerVersions = false,
   limit = Infinity,
 }: {
   path: string
   after?: LogPosition
   through?: LogPosition
   readOnly?: boolean
+  rejectNewerVersions?: boolean
   limit?: number
   accept({
     entry,
@@ -438,6 +440,11 @@ export function* readLogSteps({
             t: entry.t,
           })) {
             accept({ entry })
+          } else if (rejectNewerVersions) {
+            throw new TitanError({
+              code: 'LOG_VERSION',
+              message: `${path} uses a newer log version`,
+            })
           }
         } else {
           if (chatNumber !== n + 1) {
