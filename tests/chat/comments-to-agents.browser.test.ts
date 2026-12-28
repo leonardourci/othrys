@@ -62,6 +62,8 @@ test(
       numbers: [1],
       reply: 'The first price now shows.',
     })
+    await one.waitFor()
+    await expect.poll(() => page.locator('.messages').innerText()).toContain('↳ Your note on')
     await one.locator('[data-note-context]').getByText(
       'Show price 1 beside the name.',
       { exact: true },
