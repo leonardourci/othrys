@@ -5,7 +5,7 @@ import type { ChatScroll } from './chat-scroll.ts'
 
 const SCREEN_AND_A_HALF_ABOVE = '150% 0px 0px 0px'
 
-export const CHAT_FRAME = 'chat-frame [&>:is(.composer,.compaction-queue)]:mx-(--chat-inset) [&>.composer]:mb-3 [&_.composer-bar]:h-auto'
+export const CHAT_FRAME = 'chat-frame bg-(--chat-ground) [&>:is(.composer,.compaction-queue)]:mx-(--chat-inset) [&>.composer]:mb-(--chat-bottom-inset) [&_.composer-bar]:h-auto'
 
 export interface OlderRows {
   cursor?: string

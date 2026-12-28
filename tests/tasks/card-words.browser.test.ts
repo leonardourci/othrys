@@ -6,11 +6,6 @@ import { workerLine } from '../setup/worker-log.ts'
 import { openTitan } from '../setup/browser/page.ts'
 import { filterCards } from '#web-tasks/view.ts'
 
-const COLORS_OF_FAILURE = [
-  'Blocked · no access to the shop',
-  'Stopped · the turn failed',
-]
-
 let othrys: Othrys
 
 beforeAll(async () => {
@@ -69,6 +64,8 @@ test(
       waits: 'waiting: the laptop until 2099-12-31T12:00:00Z',
       late: 'waiting: the release until 2026-01-15T12:00:00Z',
       asks: 'waiting: Titan: which of the two names',
+      owner: 'waiting: owner: approve the design',
+      literal: 'waiting: you',
       blocked: 'blocked: no access to the shop',
       finished: 'done: the list loads as people scroll',
       noted: 'waiting: the build',
@@ -137,6 +134,8 @@ test(
       waits: 'Waiting · the laptop, Dec 31',
       late: 'Waiting · the release, late Jan 15',
       asks: 'Waiting · Titan',
+      owner: 'Waiting · you',
+      literal: 'Waiting · you',
       blocked: 'Blocked · no access to the shop',
       finished: 'Finished',
       noted: 'Idle',
@@ -144,30 +143,72 @@ test(
       'owner-stops': 'Stopped · by you',
       'titan-stops': 'Stopped · by Titan',
     }
-    const red = await page.evaluate(() => {
-      const probe = document.createElement('i')
-      probe.className = 'text-red'
-      document.body.append(probe)
-      const { color } = getComputedStyle(probe)
-      probe.remove()
+    const tones: Record<string, string> = {
+      waits: 'slate',
+      late: 'slate',
+      asks: 'slate',
+      owner: 'gold',
+      literal: 'slate',
+      blocked: 'red',
+      finished: 'green',
+      noted: 'muted',
+      failed: 'red',
+      'owner-stops': 'muted',
+      'titan-stops': 'muted',
+    }
 
-      return color
-    })
+    for (const theme of [
+      'light',
+      'dark',
+    ]) {
+      await page.evaluate(
+        theme => document.documentElement.setAttribute(
+          'data-theme',
+          theme,
+        ),
+        theme,
+      )
+      const colors = await page.evaluate(() => {
+        const probe = document.createElement('i')
+        document.body.append(probe)
+        const colors: Record<string, string> = {}
 
-    for (const [
-      key,
-      text,
-    ] of Object.entries(words)) {
-      const shown = await badge({ key })
-      await until({
-        what: `${key} to read ${text}`,
-        check: async () => await shown.textContent() === text,
+        for (const tone of [
+          'slate',
+          'gold',
+          'red',
+          'green',
+          'muted',
+        ]) {
+          probe.className = `text-${tone}`
+          colors[tone] = getComputedStyle(probe).color
+        }
+
+        probe.remove()
+
+        return colors
       })
-      const color = await shown.evaluate(element => getComputedStyle(element).color)
-      expect(
-        color === red,
-        `${text} in red`,
-      ).toBe(COLORS_OF_FAILURE.includes(text))
+
+      for (const [
+        key,
+        text,
+      ] of Object.entries(words)) {
+        const shown = await badge({ key })
+        await until({
+          what: `${key} to read ${text}`,
+          check: async () => await shown.textContent() === text,
+        })
+        const colorsShown = await shown.evaluate(element => [
+          element,
+          ...element.querySelectorAll('.activity-text span'),
+        ].map(
+          part => getComputedStyle(part).color,
+        ))
+        expect(
+          colorsShown,
+          `${text} uses ${tones[key]} throughout in ${theme}`,
+        ).toEqual(colorsShown.map(() => colors[tones[key]!]))
+      }
     }
 
     const { state } = othrys.home().scopes[titan.id]!

@@ -139,3 +139,7 @@ A script should check before starting a queued command and while its command run
 ## Saving memory before automatic compaction
 
 When a Titan reaches 85% of the context window its agent reports, Othrys runs inscribe and compacts between turns. Waiting owner messages go first; one arriving during the pass joins the running turn, and one sent with `--queue` during the pass goes after it and before its compaction. Workers keep ordinary compaction. An automatic pass runs once per filling, continues or closes its saved operation after a restart, and still compacts if saving fails or exceeds the compaction deadline. When a restart cuts the automatic compaction itself, Othrys requests it again without another pass, after any waiting owner message. A long turn that compacts itself first gets its pass afterwards, without another compaction. A pass with no lasting new material finishes without editing a memory file. The chat shows one plain milestone. The owner’s `/inscribe-compact` command keeps its stricter rule: a failed pass skips compaction.
+
+## Schedules
+
+`othrys schedule` reads the current Titan’s saved schedules and runs; `--id <schedule-id>` reads one. The log in `schedules/<YYYY-MM-DD>-<HHMM>--<id>/schedule.log` is authoritative; a stale or missing `schedule.json` never changes what the command returns. This reader lands before creation and clock-driven dispatch, and makes no schedule folder in an older home.

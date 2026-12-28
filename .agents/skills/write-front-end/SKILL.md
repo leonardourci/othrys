@@ -25,6 +25,10 @@ paths:
 - Chat tokens (commands, skills and task mentions) share one rendering between the composer and sent messages, including their icons, colors and task navigation. Keep surrounding text normal and unknown command or skill names literal.
 - Prefer inline creation and editing over modals and dialogs: a new column is created inline at the end of the Titan, card fields edit in place. Reserve overlays for things that truly need them (command palette, confirming a destructive action).
 
+## Conversations
+
+Render Titan and task conversations through `ChatConversation` in `apps/web/src/chat/conversation-view.tsx`. It owns the message list, its contexts and the empty-state presentation. Pass the recipient's entries, status and feature-specific content; do not rebuild that assembly in a screen. ESLint keeps raw `Chat` and `Messages` imports out of conversation screens. Send through `useMessageDelivery` in `apps/web/src/chat/message-delivery.ts`; it owns pending messages, reconciliation, uncertainty, retry and recovery for both recipients. Screens hand in their recorded entries, queue and route. ESLint keeps raw `sendChatMessage` imports out of screens. Compact card typography excludes everything inside a chat frame.
+
 ## Written text
 
 Text people write goes through two shared components, so a new screen gets chips, mentions, skills and images by using them:
