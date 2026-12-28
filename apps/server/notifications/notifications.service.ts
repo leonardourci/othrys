@@ -93,6 +93,13 @@ export function saveNotificationDevice({
     return invalid({ message: 'Notifications need the HTTPS origin of this Othrys page' })
   }
 
+  if (isDeepStrictEqual(
+    readNotifications()?.devices[device.id],
+    device,
+  )) {
+    return { id: device.id }
+  }
+
   changeNotifications({
     change: ({ state }) => {
       state.devices[device.id] = device
