@@ -23,6 +23,8 @@ import { repeatText, scheduleMoment } from './format.ts'
 const NAME = SCHEDULES_LABEL
 const RECENT = 5
 
+function refusalShown() {}
+
 function ScheduleMenu({
   entry,
   edit,
@@ -256,7 +258,7 @@ export function Schedules({
         id: entry.id,
         enabled,
       },
-    }).catch(() => {})
+    }).catch(refusalShown)
   }
 
   const save = async ({ schedule }: { schedule: Schedule }) => {
@@ -370,7 +372,7 @@ export function Schedules({
                           deleted: value !== titanId,
                         },
                       }).then(back)
-                        .catch(() => {})
+                        .catch(refusalShown)
                     }
                   }}
                 />
@@ -441,7 +443,7 @@ export function Schedules({
                     deleted: true,
                   },
                 }).then(back)
-                  .catch(() => {})
+                  .catch(refusalShown)
               }}
             >Its saved run history stays on disk.
             </ConfirmDialog>

@@ -152,7 +152,6 @@ export function TimeField({
       className="w-24"
       aria-label={`Time in ${timezone}`}
       value={value}
-      inputMode="numeric"
       maxLength={5}
       onChange={event => change({ value: event.target.value })}
       onBlur={commit}

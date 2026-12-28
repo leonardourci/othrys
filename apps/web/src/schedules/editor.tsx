@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { SCHEDULE_NAME, SCHEDULES_LABEL } from '#schedules/names.ts'
+import { SCHEDULES_LABEL } from '#schedules/names.ts'
 import type { Schedule } from '#schedules/model.ts'
 import type { ScheduleView } from '#schedules/schedules.service.ts'
 import type { TitanProject } from '#projects/model.ts'
@@ -306,10 +306,7 @@ export function ScheduleEditor({
         <div className="flex flex-col gap-4">
           <Button className="self-start text-gold" onClick={back}>All {SCHEDULES_LABEL.toLowerCase()}</Button>
           <Input
-            aria-label={`${SCHEDULE_NAME.slice(
-              0,
-              1,
-            ).toUpperCase()}${SCHEDULE_NAME.slice(1)} title`}
+            aria-label="Schedule title"
             placeholder="Title"
             value={title}
             onChange={event => setTitle(event.target.value)}

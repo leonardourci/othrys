@@ -8,11 +8,12 @@ import type { MemoryFile } from '#memory/files.ts'
 import type { PageDispatchDocument, TitanDispatchPage } from '#accounts/page-dispatch.ts'
 import type { PageAccounts } from '#accounts/usage.service.ts'
 import type { SocketCursor } from './socket-history.ts'
+import type { SchedulePage } from '#schedules/schedules.service.ts'
 
 import type { ComposerDraft } from '#chat/drafts/model.ts'
 
 export interface TitanPage extends TitanDispatchPage {
-  schedules?: import('#schedules/schedules.service.ts').SchedulePage
+  schedules?: SchedulePage
   drafts: Record<string, ComposerDraft>
   state: PageState
   queue: TitanQueue

@@ -729,7 +729,62 @@ test(
       ).isVisible(),
     })
     expect(new URL(page.url()).searchParams.has('schedule')).toBe(false)
-    vi.unstubAllEnvs()
+  },
+)
+
+test(
+  'Alt+K opens the window and search narrows the list',
+  async () => {
+    const titan = await app.titan()
+    await seed({
+      titan,
+      title: 'Water the plants',
+    })
+    await seed({
+      titan,
+      title: 'Review the guide',
+    })
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+    })
+    await page.keyboard.press('Alt+KeyK')
+    const list = page.getByRole(
+      'dialog',
+      {
+        name: 'Schedules',
+        exact: true,
+      },
+    )
+    await until({
+      what: 'both entries in the list',
+      check: async () => await list.getByText(
+        'Water the plants',
+        { exact: true },
+      ).isVisible() && await list.getByText(
+        'Review the guide',
+        { exact: true },
+      ).isVisible(),
+    })
+    await list.getByRole(
+      'searchbox',
+      {
+        name: 'Search schedules',
+        exact: true,
+      },
+    ).fill('plants')
+    await until({
+      what: 'the list narrowed to the match',
+      check: async () => await list.getByText(
+        'Review the guide',
+        { exact: true },
+      ).count() === 0,
+    })
+    expect(await list.getByText(
+      'Water the plants',
+      { exact: true },
+    ).isVisible()).toBe(true)
   },
 )
 

@@ -30,7 +30,10 @@ function createSchedules({ titanId }: { titanId: string }) {
     scope: `schedules:${titanId}`,
     read: ({ receipt }) => {
       if (Array.isArray(receipt.schedules)) {
-        return receipt as unknown as SchedulePage
+        return {
+          schedules: receipt.schedules as SchedulePage['schedules'],
+          timezone: receipt.timezone as string,
+        }
       }
     },
     project: ({
@@ -42,12 +45,11 @@ function createSchedules({ titanId }: { titanId: string }) {
       }
 
       const prior = state.schedules.find(row => row.id === patch.id)
-      const schedules = state.schedules.filter(row => row.id !== patch.id)
 
       if (patch.deleted) {
         return {
           ...state,
-          schedules,
+          schedules: state.schedules.filter(row => row.id !== patch.id),
         }
       }
 
@@ -57,7 +59,7 @@ function createSchedules({ titanId }: { titanId: string }) {
         return state
       }
 
-      schedules.push({
+      const projected = {
         issue: undefined,
         nextRun: undefined,
         before: undefined,
@@ -69,7 +71,13 @@ function createSchedules({ titanId }: { titanId: string }) {
         },
         runs: prior?.runs ?? [],
         timezone: state.timezone,
-      })
+      }
+      const schedules = prior
+        ? state.schedules.map(row => row.id === patch.id ? projected : row)
+        : [
+          ...state.schedules,
+          projected,
+        ]
 
       return {
         ...state,

@@ -1873,6 +1873,12 @@ test(
       refused: true,
     })).toHaveProperty('error')
     expect(await preview({
+      kind: 'weekdays',
+      refused: true,
+      date: '2027-03-14',
+      time: '09:00',
+    })).toHaveProperty('error')
+    expect(await preview({
       refused: true,
       date: '2020-01-01',
       time: '09:00',

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { scheduleSchema, type Schedule } from './model.ts'
-import { scheduleTiming, wallTime } from './timing.ts'
+import { computerTimezone, scheduleTiming, wallTime } from './timing.ts'
 import { TitanError } from '#store/errors.ts'
 
 const draft = z.object({
@@ -110,6 +110,6 @@ export function previewSchedule({
   return {
     when,
     nextRun: timing.next?.at ?? timing.due?.at,
-    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    timezone: computerTimezone(),
   }
 }
