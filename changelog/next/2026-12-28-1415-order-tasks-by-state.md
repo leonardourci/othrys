@@ -16,7 +16,7 @@ Nothing.
 
 ## For agents
 
-Nothing.
+The first `task arrange` in a list sorted by state saves the whole list's order, and `othrys undo` refuses that one event.
 
 ## Internal
 

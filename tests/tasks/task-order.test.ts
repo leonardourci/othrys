@@ -2,7 +2,7 @@
 import { emptyTitan } from '#store/empty-titan.ts'
 import { withWriter } from '#store/writer.ts'
 import { base } from '#cli/command-meta.ts'
-import { compareTasks } from '#tasks/order.ts'
+import { compareTasks, shownTasks } from '#tasks/order.ts'
 import { isManagedTask } from '#tasks/select.ts'
 import { workerLine } from '../setup/worker-log.ts'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
@@ -381,6 +381,7 @@ test(
       'done',
     ])
     const upgraded = loadTitan({ titanId: titan.id }).state
+    expect(upgraded.cards[upgraded.keys['child-done']!]!.arranged).toBeUndefined()
     const children = taskRollup({
       state: upgraded,
       card: upgraded.cards[familyId]!,
@@ -485,6 +486,15 @@ test(
       'review',
       'finished',
     ])
+    expect((await titan.ownerRefused({
+      args: [
+        'task',
+        'arrange',
+        'finished',
+        '--before',
+        'nobody',
+      ],
+    })).code).toBe('CONFLICT')
     const drag = [
       'task',
       'arrange',
@@ -594,6 +604,83 @@ test(
       'review',
       'part',
       'finished',
+    ])
+  },
+)
+
+test(
+  'a list ordered before drags were marked keeps the order its ranks show',
+  () => {
+    const state = emptyTitan()
+    const card = ({
+      id,
+      createdSeq,
+      rank,
+    }: {
+      id: string
+      createdSeq: number
+      rank: number
+    }) => ({
+      id,
+      key: id,
+      title: id,
+      workspace: 'unassigned',
+      tags: [],
+      attention: [],
+      links: [],
+      sourceRefs: [],
+      revision: 1,
+      updatedSeq: createdSeq,
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      createdSeq,
+      rank,
+    })
+    const older = card({
+      id: 'older',
+      createdSeq: 1,
+      rank: 1,
+    })
+    const newer = card({
+      id: 'newer',
+      createdSeq: 2,
+      rank: 2,
+    })
+    state.cards = {
+      older: {
+        ...older,
+        needsYou: {
+          id: 'ask',
+          at: '2026-01-01T00:00:00.000Z',
+          actor: 'worker',
+          audience: 'owner',
+          text: 'Review',
+        },
+      },
+      newer,
+    }
+    const order = () => shownTasks({
+      state,
+      cards: [
+        state.cards.newer!,
+        state.cards.older!,
+      ],
+    }).map(item => item.id)
+
+    expect(order()).toEqual([
+      'older',
+      'newer',
+    ])
+    state.cards.older!.needsYou = undefined
+    state.cards.newer!.needsYou = {
+      id: 'ask',
+      at: '2026-01-01T00:00:00.000Z',
+      actor: 'worker',
+      audience: 'owner',
+      text: 'Review',
+    }
+    expect(order()).toEqual([
+      'older',
+      'newer',
     ])
   },
 )
