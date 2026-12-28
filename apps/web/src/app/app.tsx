@@ -264,12 +264,22 @@ export function App() {
           card,
         )
         const next = placed[placed.findIndex(item => item.id === card.id) + 1]
+        await command({
+          name: 'task',
+          args: [
+            'parent',
+            card.id,
+            'none',
+            '--event-id',
+            event,
+          ],
+        })
+        // Placed by a second command, the same one a drag sends, so a list sorted by state keeps the order shown.
         const args = [
-          'parent',
+          'arrange',
           card.id,
-          'none',
           '--event-id',
-          event,
+          `${event}-place`,
         ]
 
         if (next) {
