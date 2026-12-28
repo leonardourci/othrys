@@ -417,6 +417,7 @@ export function useMessageDelivery({
       toTitan: message.toTitan,
       queue: message.queued,
       onChecking: checking,
+      failureAt: 'message',
     })
     delivery.active.set(
       id,

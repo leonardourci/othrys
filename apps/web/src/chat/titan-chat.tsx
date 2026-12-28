@@ -335,8 +335,6 @@ export const TitanChat = memo(function TitanChat({
 
     if (!result) {
       forgetSend({ titanId })
-    } else if (result.state === 'failed' && typeof result.detail === 'string') {
-      notify({ text: result.detail })
     }
 
     return result ?? {}
