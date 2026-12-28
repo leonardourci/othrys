@@ -113,7 +113,10 @@ jobs:
           JS
           export JAVA_HOME="$JAVA_HOME_21_X64"
           export OTHRYS_ANDROID_KEYSTORE="$RUNNER_TEMP/debug.keystore"
-          pnpm shell:android
+          pnpm shell:android --tests
+          cp apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/android-proof/trial.apk"
+          cp apps/mobile/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$RUNNER_TEMP/android-proof/trial-test.apk"
+          sha256sum "$RUNNER_TEMP"/android-proof/*.apk > "$RUNNER_TEMP/android-proof/sha256.txt"
           mkdir -p "$RUNNER_TEMP/phone-trial"
           cp apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/phone-trial/Othrys-WebView-trial.apk"
           aapt=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)
