@@ -557,6 +557,7 @@ test(
             name: 'elsewhere',
             title: 'Limits of an account',
             version: 1,
+            selector: '#other-price',
           },
         },
       ],
