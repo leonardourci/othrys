@@ -283,7 +283,7 @@ The restart stops the background jobs agents left running after their turn, such
 
 ### Release films
 
-A minor or major release gets a film; a patch gets none. The owner alone decides to release, tags the commit and approves making the film public. The helping agent follows [make-release-video](../.agents/skills/make-release-video/SKILL.md) and has the finished film ready and shown to the owner before the release.
+Release films are only for stable releases, mostly major and minor ones; a patch gets one only when a fix has an effect people need to see. The owner alone decides to release, tags the commit and approves making the film public. The helping agent follows [make-release-video](../.agents/skills/make-release-video/SKILL.md) and has the finished film ready and shown to the owner before the release.
 
 Upload to the Othrys YouTube channel as **private**, with a title, description, subtitles, a thumbnail and a trailer. The owner handles sign-in and any phone confirmation. Make it public only on the owner's word, then check the signed-out player says it can play. Add the public link and our own poster to the GitHub release first, then `changelog/<version>.md`, then the website's `src/changelog/films.ts`, and deploy the site following its own docs. Keep a copy before editing a published release and leave its other text intact. The site loads only its own poster before a press and uses `youtube-nocookie.com` after it.
 
