@@ -9,6 +9,7 @@ import { macBox, keptFormat, lock, GUARD_FOLDER } from './guarded-serve.ts'
 export const TRIAL_TIMEOUT_MS = 30_000
 export const CONTROL_SOCKET = 'control.sock'
 export const TRIAL_STATE = 'runner-trial.json'
+const MAX_SOCKET_PATH_BYTES = 100
 
 const probeListener = () => createServer(socket => {
   socket.on(
@@ -155,7 +156,7 @@ export async function serveRunnerTrial({
   if (Buffer.byteLength(join(
     copy,
     CONTROL_SOCKET,
-  )) > 100) {
+  )) > MAX_SOCKET_PATH_BYTES) {
     throw new Error('trial copy path is too long for Unix sockets; choose a shorter temporary path')
   }
 
