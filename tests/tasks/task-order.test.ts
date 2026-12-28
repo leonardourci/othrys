@@ -517,6 +517,31 @@ test(
       'finished',
       'review',
     ])
+
+    const rank = async ({ key }: { key: string }) => {
+      const state = loadTitan({ titanId: titan.id }).state
+
+      return state.cards[(await titan.task({ key })).id]!.rank!
+    }
+
+    await titan.owner({
+      args: [
+        'task',
+        'arrange',
+        'review',
+        '--before',
+        'finished',
+      ],
+    })
+    expect(await rank({ key: 'review' })).toBeGreaterThan(await rank({ key: 'idle' }))
+    expect(await rank({ key: 'review' })).toBeLessThan(await rank({ key: 'finished' }))
+    await titan.owner({
+      args: [
+        'task',
+        'arrange',
+        'review',
+      ],
+    })
     await workerLine({
       titan,
       key: 'review',
