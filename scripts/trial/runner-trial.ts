@@ -10,6 +10,14 @@ export const TRIAL_TIMEOUT_MS = 30_000
 export const CONTROL_SOCKET = 'control.sock'
 export const TRIAL_STATE = 'runner-trial.json'
 
+const probeListener = () => createServer(socket => {
+  socket.on(
+    'error',
+    () => socket.destroy(),
+  )
+  socket.end()
+})
+
 export function trialCopy({ copy: folder }: { copy: string }): string {
   const copy = realpathSync(folder)
 
@@ -311,8 +319,8 @@ export async function serveRunnerTrial({
         }
 
         try {
-          const tcp = createServer(socket => socket.end('outside'))
-          const unix = createServer(socket => socket.end('outside'))
+          const tcp = probeListener()
+          const unix = probeListener()
           probes.add(tcp)
           probes.add(unix)
           const path = join(
