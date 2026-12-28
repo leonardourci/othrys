@@ -7,7 +7,7 @@ import type { ContextNote } from './context-notes.ts'
 export const isNotice = ({ note }: { note: Pick<ContextNote, 'wake'> }) =>
   note.wake?.kind === 'started' || note.wake?.kind === 'schedule'
 
-export function noticeCurrent({
+function noticeCurrent({
   state,
   note,
 }: {
