@@ -1,3 +1,7 @@
+import { createNoticeClock } from './notice-clock.ts'
+import { pendingNotices } from './notices.ts'
+import { activeCompaction } from '#agents/compaction/state.ts'
+import { systemReminderScheduler, type ReminderScheduler } from '#tasks/reminder-scheduler.ts'
 import { mayRun, titanWaitsForAccount } from '#pauses/gate.ts'
 import { background } from '#app/background.ts'
 import { titanHidden } from '#settings/store.ts'
@@ -45,8 +49,11 @@ export function wakeQueue({
   const waiting: QueuedUpdate[] = []
   const reading: QueuedUpdate[] = []
 
-  for (const note of availableItems({state})) {
-    if (leased({
+  for (const note of [
+    ...availableItems({state}),
+    ...pendingNotices({ state }),
+  ]) {
+    if (note.report && leased({
       state,
       note,
     })) {
@@ -85,6 +92,8 @@ export function createWakeQueue({
   helperPending,
   helperOpen,
   host,
+  clock = systemReminderScheduler,
+  settled,
 }: {
   titanId:string
   wakeDelay:number
@@ -96,6 +105,8 @@ export function createWakeQueue({
   helperPending():boolean
   helperOpen({state}:{state:TitanState}):boolean
   host():Host
+  clock?: ReminderScheduler
+  settled(): boolean
 }) {
   let ready = false
   let failedTurns = 0
@@ -120,22 +131,70 @@ export function createWakeQueue({
       kind:note.wake?.kind ?? 'report',
     })
 
+  const candidate = ({ state }: { state: TitanState }) => withAccount({
+    state,
+    agent: titanCandidate({
+      state,
+      dispatch: effectiveDispatch().dispatch,
+    }),
+  })
+  const noticeClock = createNoticeClock({
+    clock,
+    changed: () => armWake(),
+  })
+
+  const noticeReady = ({
+    state,
+    active,
+  }: {
+    state: TitanState
+    active: boolean
+  }) => {
+    const card = state.cards[TITAN_CARD]
+    const session = state.config?.titan.session
+    const free = settled() && !queuedTitan.size && (!session || live.get(session)?.activity !== 'working')
+      && mayRun({
+        state,
+        account: null,
+      }) && card?.stopCause !== 'failed' && !wasInterrupted({ card })
+      && !card?.attention.some(item => item.key === INTERRUPTED)
+      && state.titanStatus?.state !== 'down' && !titanWaitsForAccount({ state })
+      && !activeCompaction({ card }) && !card?.compaction?.inputs.length
+    const selected = free && active ? candidate({ state }) : undefined
+    const hasRoom = !selected?.account || !accountOut({
+      account: selected.account,
+      model: selected.model,
+    })
+
+    return noticeClock.ready({
+      active,
+      free: free && hasRoom,
+    })
+  }
+
   const armWake = () => {
-    if (!ready || closing() || wakeTimer) {
+    if (!ready || closing()) {
+      noticeClock.reset()
+
       return
     }
 
     const state = loadTitan({titanId}).state
+    const workDue = dueItems({state}).length > 0 || helperPending()
+    const noticesDue = noticeReady({
+      state,
+      active: !workDue && pendingNotices({ state }).length > 0,
+    })
 
-    if (!dueItems({state}).length && !helperPending()) {
+    if (wakeTimer || !workDue && !noticesDue) {
       return
     }
 
     wakeTimer = setTimeout(
       () => background({
-        name:'Titan wake',
-        run:fireWake,
-        retry:armWake,
+        name: 'Titan wake',
+        run: fireWake,
+        retry: armWake,
       }),
       failedTurns ? Math.min(
         wakeDelay * 4 ** failedTurns,
@@ -237,18 +296,19 @@ export function createWakeQueue({
         note,
       }) || mainOnly.has(note.task ?? '')))
 
-    if (!due.length && !helperPending()) {
+    const informational = !due.length && !helperPending()
+
+    if (informational && !noticeReady({
+      state,
+      active: pendingNotices({ state }).length > 0,
+    })) {
+      armWake()
+
       return
     }
 
     const id = `open-items:${state.seq}`
-    const agent = withAccount({
-      state,
-      agent:titanCandidate({
-        state,
-        dispatch:effectiveDispatch().dispatch,
-      }),
-    })
+    const agent = candidate({ state })
     const refused = agent.account !== undefined && accountOut({
       account:agent.account,
       model:agent.model,
@@ -277,6 +337,7 @@ export function createWakeQueue({
         text:currentWakeText({
           state,
           titanId,
+          informational,
         }),
         wake:true,
       })
@@ -320,8 +381,12 @@ export function createWakeQueue({
     },
     turnEnded: () => {
       mainTasks.clear()
+      noticeClock.reset()
       armWake()
     },
-    close: () => clearTimeout(wakeTimer),
+    close: () => {
+      clearTimeout(wakeTimer)
+      noticeClock.reset()
+    },
   }
 }

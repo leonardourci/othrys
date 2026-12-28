@@ -65,10 +65,12 @@ export function createNightRuntime({
       nights,
       freshNightId,
       recoveredWorkspaces,
+      retryProtection = false,
     }: {
       nights: Night[]
       freshNightId?: string
       recoveredWorkspaces: string[]
+      retryProtection?: boolean
     }) => {
       for (const workspaceId of recoveredWorkspaces) {
         if (!nights.some(night => night.workspaceId === workspaceId)) {
@@ -125,6 +127,10 @@ export function createNightRuntime({
           await protection.acquire({ nightId: night.id })
           leased.add(night.id)
         }
+      }
+
+      if (retryProtection) {
+        await protection.retry()
       }
     },
     view: ({

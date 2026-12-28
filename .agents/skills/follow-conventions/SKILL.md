@@ -26,6 +26,8 @@ description: Coding conventions for Othrys code that AGENTS.md and ESLint do not
 
 ## Imports
 
+- Send local HTTP requests through `localRequest` in `apps/server/connection/local-request.ts`; it uses the recorded Unix endpoint or loopback TCP. ESLint allows `node:http` request/get imports only in that file.
+
 - Import a file in the same folder as `./file.ts`. Import every other file through the `package.json` aliases, even inside the same feature: `#tasks/model.ts` for `apps/server/tasks/model.ts` and `#web-shared/ui/icon.tsx` for `apps/web/src/shared/ui/icon.tsx`. ESLint rejects `../`.
 - Write the file's real extension in the import: `.ts` under `apps/server/`, `.ts` or `.tsx` under `apps/web/src/`.
 - Use static imports. A dynamic `import()` is only for a module that must load lazily.

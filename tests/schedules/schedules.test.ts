@@ -1209,7 +1209,7 @@ test(
         })
 
         for (let i = 0; i < 5; i++) {
-          pendingClock.check()
+          await pendingClock.check()
           await pendingClock.running()
           counts.push(attempts)
           deadlines.push(pendingClock.deadline())
@@ -1692,12 +1692,12 @@ test(
             })
           },
         })
-        pendingClock.check()
+        await pendingClock.check()
         await pendingClock.running()
         deadline = pendingClock.deadline()
 
         for (let i = 0; i < 5; i++) {
-          pendingClock.check()
+          await pendingClock.check()
           await pendingClock.running()
         }
 

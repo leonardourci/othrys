@@ -41,6 +41,7 @@ import { spoolWrite } from '#store/spool.ts'
 import { privateDir, spoolDir } from '#store/storage.ts'
 import { titanIdentity, localToken, offerHost, socketPath } from './server-state.ts'
 import { hostRequest } from '#workers/hosting/host-request.ts'
+import { pendingNotices } from '#titan/notices.ts'
 import { createHost, type QueryFn } from '#workers/hosting/host.ts'
 import type { SpawnCodex } from '#agents/codex.ts'
 import type { SpawnPi } from '#agents/pi.ts'
@@ -381,7 +382,7 @@ export async function mountOwnedTitan({
           events: [event],
         })
 
-        if (reasons.length) {
+        if (reasons.length || pendingNotices({ state }).length) {
           agents.wake()
         }
       }
@@ -442,6 +443,7 @@ export async function mountOwnedTitan({
       spawnPi,
       runner,
       wakeDelay,
+      wakeClock: reminderScheduler,
       stallDelay,
       busyDelay,
       idleDelay,
@@ -999,4 +1001,5 @@ export async function mountOwnedTitan({
 export const SERVE_OPTIONS = {
   titan: { type: 'string' },
   port: { type: 'string' },
+  'http-socket': { type: 'string' },
 } as const

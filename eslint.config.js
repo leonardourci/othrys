@@ -56,7 +56,7 @@ const RUNNER_CODE = [
   'apps/server/runner/{frames,history,link,program,server,sessions}.ts',
 ]
 const OTHRYS_STATE_IMPORT = {
-  regex: '^#(?!agents/|runner/|diagnostics/|app/run-process|store/(?:paths|storage|file-identity|errors)|tasks/model|workers/session-seam|oracle/text)',
+  regex: '^#(?!agents/|runner/|diagnostics/|app/run-process|store/(?:paths|storage|file-identity|local-socket|errors)|tasks/model|workers/session-seam|oracle/text)',
   allowTypeImports: true,
   message: 'This file also runs in the runner, which holds nothing of Othrys\'s state: pass what it needs when the session opens.',
 }
@@ -76,6 +76,11 @@ const RAW_CAFFEINATE_RESTRICTION = {
 }
 
 const FLUSH = 'apps/server/store/flush.ts'
+const LOCAL_REQUEST = 'apps/server/connection/local-request.ts'
+const RAW_HTTP_RESTRICTION = {
+  selector: 'ImportDeclaration[source.value="node:http"] > ImportSpecifier[imported.name=/^(?:get|request)$/]',
+  message: `Send local HTTP through localRequest in ${LOCAL_REQUEST}, which supports the recorded Unix socket and loopback TCP.`,
+}
 const RAW_FLUSH_RESTRICTION = {
   selector: 'ImportSpecifier[imported.name=/^(?:fsyncSync|fdatasyncSync)$/]',
   message: `Confirm a write through flushFile in ${FLUSH}, so a stop can say how long it waited for the disk.`,
@@ -191,6 +196,34 @@ const CHIP_RESTRICTION = {
 
 const RUNTIME_STYLE = 'apps/web/src/shared/ui/runtime-style.ts'
 const CLIPBOARD = 'apps/web/src/shared/clipboard.ts'
+const CLIPBOARD_RESTRICTION = {
+  object: 'navigator',
+  property: 'clipboard',
+  message: `Copy with CopyButton from #web-shared/ui/copy-button.tsx, which shows the check mark or the failure; anything else writes through writeClipboard in ${CLIPBOARD}.`,
+}
+const NOTIFICATION_BROWSER = 'apps/web/src/notifications/browser.ts'
+const NOTIFICATION_RESTRICTIONS = [
+  {
+    object: 'navigator',
+    property: 'serviceWorker',
+    message: 'Use the device notification adapter in #web-notifications/browser.ts.',
+  },
+  {
+    object: 'Notification',
+    property: 'requestPermission',
+    message: 'Request notification permission through #web-notifications/browser.ts.',
+  },
+  {
+    object: 'Notification',
+    property: 'permission',
+    message: 'Read notification permission through #web-notifications/browser.ts.',
+  },
+]
+const PROMISE_RESTRICTION = {
+  object: 'Promise',
+  property: 'withResolvers',
+  message: 'Use an ordinary Promise constructor; Othrys supports browsers before Promise.withResolvers.',
+}
 const SHORTCUTS = 'apps/web/src/shared/shortcuts.ts'
 
 const CLOCK_MESSAGE = "Give the code a fixed time (new Date('2026-01-05T10:00:00Z') or a now option): the real clock makes the result depend on when the test runs."
@@ -620,6 +653,7 @@ export default tseslint.config(
     files: ['apps/server/**'],
     ignores: [
       GITHUB_API,
+      LOCAL_REQUEST,
       KEEP_AWAKE_MAC,
     ],
     rules: {
@@ -629,6 +663,7 @@ export default tseslint.config(
         ...RAW_GH_RESTRICTIONS,
         RAW_CAFFEINATE_RESTRICTION,
         RAW_FLUSH_RESTRICTION,
+        RAW_HTTP_RESTRICTION,
       ],
     },
   },
@@ -640,6 +675,7 @@ export default tseslint.config(
         ...IMPORT_RESTRICTIONS,
         ...RAW_GH_RESTRICTIONS,
         RAW_FLUSH_RESTRICTION,
+        RAW_HTTP_RESTRICTION,
       ],
     },
   },
@@ -651,6 +687,7 @@ export default tseslint.config(
         ...IMPORT_RESTRICTIONS,
         RAW_CAFFEINATE_RESTRICTION,
         RAW_FLUSH_RESTRICTION,
+        RAW_HTTP_RESTRICTION,
       ],
     },
   },
@@ -661,6 +698,7 @@ export default tseslint.config(
         'error',
         ...IMPORT_RESTRICTIONS,
         ...RAW_GH_RESTRICTIONS,
+        RAW_HTTP_RESTRICTION,
         RAW_CAFFEINATE_RESTRICTION,
       ],
     },
@@ -675,6 +713,19 @@ export default tseslint.config(
         ...RAW_GH_RESTRICTIONS,
         RAW_CAFFEINATE_RESTRICTION,
         RAW_FLUSH_RESTRICTION,
+        RAW_HTTP_RESTRICTION,
+      ],
+    },
+  },
+  {
+    files: [LOCAL_REQUEST],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...IMPORT_RESTRICTIONS,
+        ...RAW_GH_RESTRICTIONS,
+        RAW_FLUSH_RESTRICTION,
+        RAW_CAFFEINATE_RESTRICTION,
       ],
     },
   },
@@ -745,11 +796,42 @@ export default tseslint.config(
     rules: {
       'no-restricted-properties': [
         'error',
-        {
-          object: 'navigator',
-          property: 'clipboard',
-          message: `Copy with CopyButton from #web-shared/ui/copy-button.tsx, which shows the check mark or the failure; anything else writes through writeClipboard in ${CLIPBOARD}.`,
-        },
+        CLIPBOARD_RESTRICTION,
+      ],
+    },
+  },
+  {
+    files: ['apps/web/src/**/*.{ts,tsx}'],
+    ignores: [
+      CLIPBOARD,
+      NOTIFICATION_BROWSER,
+    ],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        CLIPBOARD_RESTRICTION,
+        ...NOTIFICATION_RESTRICTIONS,
+        PROMISE_RESTRICTION,
+      ],
+    },
+  },
+  {
+    files: [NOTIFICATION_BROWSER],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        CLIPBOARD_RESTRICTION,
+        PROMISE_RESTRICTION,
+      ],
+    },
+  },
+  {
+    files: [CLIPBOARD],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        ...NOTIFICATION_RESTRICTIONS,
+        PROMISE_RESTRICTION,
       ],
     },
   },

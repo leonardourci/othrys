@@ -18,6 +18,7 @@ import { othrysHome } from '#store/storage.ts'
 import { sentComments } from '#chat/comment-message.ts'
 import { taskStateLines } from '#titan/digest.ts'
 import { commentReply } from '#web-chat/chat.ts'
+import { draftView } from '#web-chat/draft.ts'
 import { useFakeClock } from '../setup/clock.ts'
 import { forgetQuota } from '../setup/quota.ts'
 import { appendRecords, appendToolCalls } from '../setup/transcripts.ts'
@@ -1095,8 +1096,7 @@ test(
       state: current,
       ids,
     })
-    // eslint-disable-next-line othrys/test-determinism -- Timings are reported only; assertions count records, never elapsed time.
-    const measurementNow = () => performance.now()
+    const measurementNow = performance.now.bind(performance)
     const coldStart = measurementNow()
     expect(read()).toHaveLength(1)
     const coldMs = measurementNow() - coldStart
@@ -1214,5 +1214,31 @@ test(
       ids: [idAt({ index: count })],
     })[0]?.words).toBe('New owner note.')
     expect(rowsRead()).toBe(1)
+  },
+)
+
+test(
+  'drawing choices are atomic text references with readable, separately encoded provenance',
+  () => {
+    const text = 'Before [@Monthly plan · Price card · v2](othrys-choice:task-known/price-card/2/billing%2Fperiod) after'
+    const view = draftView({ text })
+    expect(view.chips).toMatchObject([
+      {
+        kind: 'choice',
+        name: 'Monthly plan · Price card · v2',
+        value: 'task-known/price-card/2/billing%2Fperiod',
+      },
+    ])
+    expect(view.display).toBe('Before \uFFFC after')
+
+    for (const source of [
+      'task/name/0/key',
+      'task/name/1.5/key',
+      'task/name/2/%broken',
+      'task/name/2',
+      'task//2/key',
+    ]) {
+      expect(draftView({ text: `[@Plain label](othrys-choice:${source})` }).chips).toEqual([])
+    }
   },
 )

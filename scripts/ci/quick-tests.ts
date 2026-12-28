@@ -4,6 +4,7 @@ import { setTimeout as pause } from 'node:timers/promises'
 
 const WORKFLOW = 'quick-tests.yml'
 const TYPES_ONLY = '--types'
+const MAC = '--mac'
 const SECONDS_BETWEEN_CHECKS = '60'
 const WAIT_TRIES = 10
 const PAUSE_MS = 2000
@@ -32,13 +33,15 @@ const git = ({ args }: { args: string[] }) => output({
   args,
 })
 
-const args = process.argv.slice(2)
+const supplied = process.argv.slice(2)
+const mac = supplied[0] === MAC
+const args = mac ? supplied.slice(1) : supplied
 const typesOnly = args.length === 1 && args[0] === TYPES_ONLY
 const files = typesOnly ? [] : args
 const unknown = files.filter(file => !TEST_FILE.test(file) || !existsSync(file))
 
 if (args.length === 0 || unknown.length > 0) {
-  fail({ message: `Name test files, such as tests/chat/chat.test.ts, or give only ${TYPES_ONLY}. Not a test file: ${unknown.join(', ') || 'none given'}` })
+  fail({ message: `Name test files, such as tests/chat/chat.test.ts, or give only ${TYPES_ONLY}; prefix ${MAC} for macOS. Not a test file: ${unknown.join(', ') || 'none given'}` })
 }
 
 const branch = git({
@@ -65,17 +68,26 @@ if (pushed !== head) {
   fail({ message: `Push ${branch} first: GitHub tests the pushed commit, and yours is ${head}.` })
 }
 
+const dispatch = [
+  'workflow',
+  'run',
+  WORKFLOW,
+  '--ref',
+  branch,
+  '--raw-field',
+  `files=${files.join(' ')}`,
+]
+
+if (mac) {
+  dispatch.push(
+    '--raw-field',
+    'runner=macos-15-intel',
+  )
+}
+
 const started = output({
   command: 'gh',
-  args: [
-    'workflow',
-    'run',
-    WORKFLOW,
-    '--ref',
-    branch,
-    '--raw-field',
-    `files=${files.join(' ')}`,
-  ],
+  args: dispatch,
 })
 const run = RUN_URL.exec(started)?.[1]
 

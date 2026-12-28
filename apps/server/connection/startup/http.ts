@@ -6,14 +6,17 @@ import { localToken, titanIdentity } from '#app/server-state.ts'
 import { readSettings } from '#settings/store.ts'
 import { TITAN_ID } from '#titan/identity.ts'
 import { log } from '#diagnostics/diagnostics.ts'
+import { localSocket } from '#store/local-socket.ts'
 import { readSavedHome, savedPage } from './saved-page.ts'
 
 export async function listenWhileStarting({
   port,
+  socket,
   titanId,
   pageServed,
 }: {
   port: number
+  socket?: string
   titanId: string
   pageServed(): void
 }) {
@@ -284,27 +287,37 @@ export async function listenWhileStarting({
       'error',
       reject,
     )
-    http.listen(
-      port,
-      '127.0.0.1',
-      () => {
-        const bound = (http.address() as { port: number }).port
 
-        for (const host of [
-          `127.0.0.1:${bound}`,
-          `localhost:${bound}`,
-        ]) {
-          hosts.add(host)
-          origins.add(`http://${host}`)
-        }
+    const listening = () => {
+      const bound = socket ? port : (http.address() as { port: number }).port
 
-        http.removeListener(
-          'error',
-          reject,
-        )
-        resolve()
-      },
-    )
+      for (const host of [
+        `127.0.0.1:${bound}`,
+        `localhost:${bound}`,
+      ]) {
+        hosts.add(host)
+        origins.add(`http://${host}`)
+      }
+
+      http.removeListener(
+        'error',
+        reject,
+      )
+      resolve()
+    }
+
+    if (socket) {
+      http.listen(
+        localSocket({ path: socket }),
+        listening,
+      )
+    } else {
+      http.listen(
+        port,
+        '127.0.0.1',
+        listening,
+      )
+    }
   })
 
   return {
