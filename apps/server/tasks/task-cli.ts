@@ -964,6 +964,7 @@ export async function taskCommand({ args }: { args: string[] }): Promise<Output>
       meta: m,
       intent: {
         type: 'task.edited',
+        accepts: ['titan.task-order-migrated'],
         card: ref,
         arrangement: true,
       },

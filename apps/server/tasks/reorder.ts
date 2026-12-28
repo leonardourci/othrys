@@ -1,9 +1,10 @@
 import type { TitanState, Decision } from '#store/model.ts'
 import { base, type Meta } from '#cli/command-meta.ts'
 import { decided } from '#store/decision.ts'
-import { findCard } from './push-rules.ts'
+import { findCard, checkRevision } from './push-rules.ts'
 import { rankOf } from './select.ts'
-import { taskRank } from './order.ts'
+import { taskRank, firstArrangement } from './order.ts'
+import { TITAN_CARD } from '#titan/identity.ts'
 
 export function reorderTask({
   state,
@@ -20,6 +21,32 @@ export function reorderTask({
     state,
     ref,
   })
+  const ranks = firstArrangement({
+    state,
+    card,
+    before,
+  })
+
+  if (ranks) {
+    checkRevision({
+      card,
+      ifRevision: meta.ifRevision,
+    })
+
+    // Every version reads this event, first written by the upgrade that introduced hand order.
+    return Object.keys(ranks).length ? {
+      event: {
+        ...base({
+          state,
+          meta,
+          cardId: TITAN_CARD,
+        }),
+        type: 'titan.task-order-migrated',
+        data: { ranks },
+      },
+    } : { skipped: 'unchanged' }
+  }
+
   const rank = taskRank({
     state,
     card,

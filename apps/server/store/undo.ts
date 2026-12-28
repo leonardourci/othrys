@@ -142,6 +142,7 @@ export function decideUndo({
     'titan.review',
     'chat.message',
     'titan.agents',
+    'titan.task-order-migrated',
   ].includes(target.type)) {
     throw notUndoable({ message: `${target.id} records durable work history; append a correction instead` })
   }

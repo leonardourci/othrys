@@ -81,6 +81,7 @@ export function applyTask({
 
       if (card) {
         card.rank = rank
+        card.arranged = true
       }
     }
 

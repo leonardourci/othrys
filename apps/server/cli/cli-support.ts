@@ -301,7 +301,8 @@ interface Intent {
 }
 
 export function isArrangement({ event }: { event: TitanEvent }): boolean {
-  return event.type === 'task.edited' && 'rank' in event.data && !('parentId' in event.data)
+  return event.type === 'titan.task-order-migrated'
+    || event.type === 'task.edited' && 'rank' in event.data && !('parentId' in event.data)
 }
 
 // A retried event id's receipt, from its event and the current state, since rebuilding the state at append time would replay the log. An id already used for another card or event type is a conflict, not a retry.
@@ -321,9 +322,11 @@ function originalReceipt(
   // The key a card had when it moved to another Titan still names it in a retry.
   const sessionObservation = original.type === 'session.observed' ? original.data : undefined
   const pushKey = sessionObservation && 'key' in sessionObservation ? sessionObservation.key : undefined
-  const sameCard = original.cardId !== '$sessions' && (original.cardId === intent.card
-    || state.keys[intent.card] === original.cardId
-    || state.movedOut?.[original.cardId]?.key === intent.card)
+  const sameCard = original.type === 'titan.task-order-migrated'
+    ? (state.keys[intent.card] ?? intent.card) in original.data.ranks
+    : original.cardId !== '$sessions' && (original.cardId === intent.card
+      || state.keys[intent.card] === original.cardId
+      || state.movedOut?.[original.cardId]?.key === intent.card)
   const samePushKey = pushKey === intent.card
 
   const sameType = original.type === intent.type

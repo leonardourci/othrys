@@ -194,6 +194,12 @@ export function applyCardEvent({
       card.sessionActivity = activity
     }
 
+    if (rank === null || parentId !== undefined) {
+      delete card.arranged
+    } else if (rank !== undefined) {
+      card.arranged = true
+    }
+
     if (rank === null) {
       delete card.rank
     } else if (rank !== undefined) {

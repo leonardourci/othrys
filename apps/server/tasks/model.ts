@@ -225,6 +225,8 @@ export interface Card {
   notes?: NoteRef[]
   // A lower rank sorts first; a card never moved ranks by its createdSeq.
   rank?: number
+  // Set by a drag: the card's list keeps its hand order instead of sorting by state.
+  arranged?: boolean
   revision: number
   createdSeq: number
   createdAt?: string
