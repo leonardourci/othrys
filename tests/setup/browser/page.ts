@@ -29,6 +29,21 @@ const browsers = new Map<Engine, Promise<Browser>>()
 const contexts = new Set<BrowserContext>()
 
 afterEach(async () => {
+  for (const context of contexts) {
+    for (const page of context.pages()) {
+      if (!page.isClosed()) {
+        const log = await page.evaluate(() => (window as unknown as { chatLog?: unknown }).chatLog)
+
+        if (log) {
+          console.info(
+            'SCROLL_PROOF',
+            JSON.stringify(log),
+          )
+        }
+      }
+    }
+  }
+
   await Promise.all([...contexts].map(context => context.close()))
   contexts.clear()
 })

@@ -25,10 +25,24 @@ interface ChatLog {
     id: string
     frame: number
   }[]
+  wheel: {
+    frame: number
+    ordinal: number
+    top: number
+    remaining: number
+    away: boolean
+    deltaY: number
+  }[]
   scrollWrites: {
     label: string
     frame: number
     topBeforeWrite: number
+    remaining: number
+    away: boolean
+    ordinal: number
+    requested: unknown
+    stack?: string
+    topAfterWrite?: number
   }[]
 }
 
@@ -37,23 +51,64 @@ export function recordChatFrames() {
     frames: [],
     removed: [],
     scrollWrites: [],
+    wheel: [],
   }
   let index = 0
+  let serial = 0
   const scrollTop = Object.getOwnPropertyDescriptor(
     Element.prototype,
     'scrollTop',
   )
   const scrollTo = Element.prototype.scrollTo
 
-  const noteWrite = ({ element }: { element: Element }) => {
-    if (element.matches('[data-titan-workspace][data-active=true] .chat-messages')) {
-      log.scrollWrites.push({
-        label: element.getAttribute('aria-label') ?? '',
-        frame: index,
-        topBeforeWrite: element.scrollTop,
-      })
+  const noteWrite = ({
+    element,
+    requested,
+  }: {
+    element: Element
+    requested: unknown
+  }) => {
+    if (!element.matches('[data-titan-workspace][data-active=true] .chat-messages')) {
+      return undefined
     }
+
+    const entry = {
+      label: element.getAttribute('aria-label') ?? '',
+      frame: index,
+      topBeforeWrite: element.scrollTop,
+      remaining: element.scrollHeight - element.clientHeight - element.scrollTop,
+      away: (element as HTMLElement).dataset.away === 'true',
+      ordinal: serial++,
+      requested,
+      stack: new Error().stack,
+      topAfterWrite: undefined as number | undefined,
+    }
+    log.scrollWrites.push(entry)
+
+    return entry
   }
+
+  document.addEventListener(
+    'wheel',
+    event => {
+      const element = event.target instanceof Element ? event.target.closest('.chat-messages') : null
+
+      if (element) {
+        log.wheel.push({
+          frame: index,
+          ordinal: serial++,
+          top: element.scrollTop,
+          remaining: element.scrollHeight - element.clientHeight - element.scrollTop,
+          away: (element as HTMLElement).dataset.away === 'true',
+          deltaY: event.deltaY,
+        })
+      }
+    },
+    {
+      capture: true,
+      passive: true,
+    },
+  )
 
   Object.defineProperty(
     Element.prototype,
@@ -65,11 +120,18 @@ export function recordChatFrames() {
         this: Element,
         value: number,
       ) {
-        noteWrite({ element: this })
+        const entry = noteWrite({
+          element: this,
+          requested: value,
+        })
         scrollTop?.set?.call(
           this,
           value,
         )
+
+        if (entry) {
+          entry.topAfterWrite = this.scrollTop
+        }
       },
     },
   )
@@ -79,12 +141,19 @@ export function recordChatFrames() {
     this: Element,
     ...position: unknown[]
   ) {
-    noteWrite({ element: this })
+    const entry = noteWrite({
+      element: this,
+      requested: position,
+    })
     Reflect.apply(
       scrollTo,
       this,
       position,
     )
+
+    if (entry) {
+      entry.topAfterWrite = this.scrollTop
+    }
   } as typeof scrollTo
 
   Object.assign(
