@@ -26,11 +26,7 @@ export function runLabel({ run }: { run: ScheduleRun }) {
     return run.notification === 'held' ? 'Notification held' : 'Notification queued'
   }
 
-  if (run.late) {
-    return run.detail ? `Started late · ${run.detail}` : 'Started late'
-  }
-
-  return 'Started'
+  return run.late ? 'Started late' : 'Started'
 }
 
 export function RunRow({
@@ -68,7 +64,6 @@ export function RunRow({
           })}
           </div>
         )}
-        {run.detail && !run.late && run.status !== 'failed' && run.status !== 'skipped' && <p className="text-meta text-muted">{run.detail}</p>}
         {run.taskId && (
           <TaskReference id={run.taskId} openTask={openTask}>Open task</TaskReference>
         )}

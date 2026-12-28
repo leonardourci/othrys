@@ -3,7 +3,7 @@ import type { Schedule } from '#schedules/model.ts'
 import type { ScheduleView } from '#schedules/schedules.service.ts'
 import type { TitanProject } from '#projects/model.ts'
 import type { Command } from '#web-connection/connection.ts'
-import { SCHEDULE_NAME, SCHEDULES_LABEL } from '#schedules/names.ts'
+import { SCHEDULE_NAME, SCHEDULES_LABEL, TITAN_REMOVED } from '#schedules/names.ts'
 import { filterRows, prepareRow } from '#chat/suggestion-matches.ts'
 import { shortcutLabel, useShortcut } from '#web-shared/shortcuts.ts'
 import { Button, Select } from '#web-shared/ui/controls.tsx'
@@ -329,8 +329,13 @@ export function Schedules({
     return receipt
   }
 
-  const task = ({ id }: { id: string }) => {
+  const close = () => {
+    setMissing('')
     hide()
+  }
+
+  const task = ({ id }: { id: string }) => {
+    close()
     openTask({ id })
   }
 
@@ -347,6 +352,7 @@ export function Schedules({
   const recent = rows.flatMap(entry => entry.runs.map(run => ({
     run,
     title: entry.schedule?.title,
+    timezone: entry.timezone,
   }))).sort((
     left,
     right,
@@ -356,7 +362,19 @@ export function Schedules({
       RECENT,
     )
   const draftSelected = selected === draftId
-  const selectedTitle = creating || draftSelected && !entry ? `New ${SCHEDULE_NAME}` : entry?.schedule?.title ?? NAME
+  let editorId: string | undefined
+
+  if (creating || draftSelected) {
+    editorId = draftId
+  } else if (entry?.schedule && entry.issue !== TITAN_REMOVED) {
+    editorId = entry.id
+  }
+
+  let selectedTitle = entry?.schedule?.title ?? NAME
+
+  if (creating || draftSelected && !entry) {
+    selectedTitle = `New ${SCHEDULE_NAME}`
+  }
 
   const newEntry = () => {
     setCreating(true)
@@ -368,13 +386,13 @@ export function Schedules({
   return (
     <>
       {shown && (
-        <Dialog title={selectedTitle} close={hide} className="h-usage-window-height w-dialog overflow-hidden">
+        <Dialog title={selectedTitle} close={close} className="h-usage-window-height w-dialog overflow-hidden">
           <PendingStatus intents={schedules.intents} />
           {(error || schedules.error) && <div className="px-4 pt-2"><ErrorBanner role="alert">{error || schedules.error}</ErrorBanner></div>}
-          {(creating || draftSelected || entry?.schedule && entry.issue !== 'Titan was removed') && timezone ? (
+          {editorId && timezone ? (
             <ScheduleEditor
-              key={`${creating ? draftId : selected}:${timezone}`}
-              id={creating ? draftId : selected!}
+              key={`${editorId}:${timezone}`}
+              id={editorId}
               titanId={titanId}
               timezone={timezone}
               entry={entry}
@@ -457,12 +475,13 @@ export function Schedules({
                     <section aria-label="Recent runs" className="pt-4"><h3 className="text-meta text-muted">Recent</h3>{recent.map(({
                       run,
                       title,
+                      timezone: runZone,
                     }) => (
                       <RunRow
                         key={run.id}
                         run={run}
                         title={title}
-                        timezone={timezone!}
+                        timezone={runZone}
                         openTask={task}
                       />
                     ))}

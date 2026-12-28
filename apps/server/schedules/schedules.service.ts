@@ -4,11 +4,12 @@ import { findProject } from '#projects/read.ts'
 import { TitanError } from '#store/errors.ts'
 import { readSchedules, RECENT_RUNS, type SavedSchedule } from './read.ts'
 import { computerTimezone, scheduleTiming } from './timing.ts'
+import { TITAN_REMOVED } from './names.ts'
 import type { Schedule } from './model.ts'
 
 export function scheduleUnavailable({ schedule }: { schedule: Schedule }): string | undefined {
   if (!titanExists({ titanId: schedule.titanId })) {
-    return 'Titan was removed'
+    return TITAN_REMOVED
   }
 
   if (schedule.action.kind !== 'worker' || !schedule.action.project) {

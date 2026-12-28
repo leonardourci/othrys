@@ -13,6 +13,7 @@ import { ErrorBanner } from '#web-shared/ui/status-message.tsx'
 import { localFields } from '#web-shared/time.ts'
 import { Icon, ICON_SIZE } from '#web-shared/icons.tsx'
 import { scheduleMoment, WEEKDAYS } from './format.ts'
+import { sameDefinition } from './resource.ts'
 
 const REPEAT = [
   {
@@ -230,11 +231,12 @@ export function ScheduleEditor({
   }
 
   const previewError = previewCurrent ? preview.error : undefined
+  const filled = !!text.trim() && (kind !== 'worker' || !!title.trim())
 
   const definition = (): Schedule | undefined => {
     const timing = retimed ? preview?.when : original?.when
 
-    if (!ready || !timing || !text.trim() || kind === 'worker' && !title.trim()) {
+    if (!ready || !timing || !filled) {
       return
     }
 
@@ -276,6 +278,13 @@ export function ScheduleEditor({
     }
 
     setError('')
+
+    if (original && sameDefinition({
+      left: original,
+      right: schedule,
+    })) {
+      return
+    }
 
     try {
       await save({ schedule })
@@ -516,15 +525,8 @@ export function ScheduleEditor({
         {!original && (
           <Button
             variant="primary"
-            disabled={!ready || !text.trim() || kind === 'worker' && !title.trim()}
-            onClick={() => {
-              const schedule = definition()
-
-              if (schedule) {
-                setError('')
-                void save({ schedule }).catch(failure => setError((failure as Error).message))
-              }
-            }}
+            disabled={!ready || !filled}
+            onClick={() => void persist()}
           >Add
           </Button>
         )}

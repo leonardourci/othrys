@@ -13,7 +13,7 @@ interface Patch {
 
 const resources = new Map<string, ReturnType<typeof createSchedules>>()
 
-function sameDefinition({
+export function sameDefinition({
   left,
   right,
 }: {

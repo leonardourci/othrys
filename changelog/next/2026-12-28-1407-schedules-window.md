@@ -16,7 +16,7 @@ Nothing.
 
 ## For agents
 
-- `othrys schedule --preview` resolves a local date and time in the computer timezone without saving it. Entry links open `/titan/<id>/?schedule=<uuid>`.
+- `othrys schedule --preview` resolves a local date and time in the computer timezone without saving it. Saving, switching and deleting a schedule also return the Titan's schedules and the timezone. Entry links open `/titan/<id>/?schedule=<uuid>`.
 
 ## Internal
 

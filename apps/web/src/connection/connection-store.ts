@@ -924,7 +924,7 @@ export function createTitanConnection() {
         ] of Object.entries(home.scopes)) {
           const scope = scopeFor({ id })
 
-          if (page.schedules) {
+          if (page.schedules && page.schedules !== previous?.scopes[id]?.schedules) {
             receiveSchedules({
               titanId: id,
               page: page.schedules,
