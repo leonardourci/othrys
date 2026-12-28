@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import type { IncomingMessage } from 'node:http'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
@@ -81,6 +82,13 @@ export default defineConfig({
     ],
   },
   build: {
+    target: JSON.parse(readFileSync(
+      new URL(
+        './browser-targets.json',
+        import.meta.url,
+      ),
+      'utf8',
+    )) as string[],
     sourcemap: process.env.VITE_OTHRYS_PROFILE === '1',
     outDir: '../../dist/ui',
     emptyOutDir: true,
