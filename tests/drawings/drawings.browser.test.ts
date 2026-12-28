@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { beforeAll, expect, test, vi } from 'vitest'
 import type { Page } from 'playwright-core'
 import { loadTitan } from '#store/store.ts'
-import { fakeLavish } from '../setup/lavish.ts'
+import { drawingPageFiles } from '../setup/drawing-page.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { openTitan } from '../setup/browser/page.ts'
 
@@ -27,7 +27,6 @@ const PHONE = {
 const PRESS = 'What is waiting for me?'
 
 async function taskWithDrawing({ body }: { body: string }) {
-  fakeLavish()
   const titan = await othrys.titan()
   const { worker } = await titan.startTask({ key: 'limits' })
   const { id } = await titan.task({ key: 'limits' })
@@ -569,5 +568,154 @@ test(
     })
     expect(shown.version).toBe(1)
     expect(shown.tooWide).toEqual([expect.stringMatching(/^div\.row "Resets on Monday" ends at 6\d\d px$/)])
+  },
+)
+
+test(
+  'packed styles, fonts, responsive images, media and a cyclic local module graph run in the locked page',
+  async () => {
+    const {
+      titan,
+      id,
+    } = await taskWithDrawing({ body: '<p>Before</p>' })
+    const { page: file } = drawingPageFiles()
+    await titan.owner({
+      args: [
+        'drawing',
+        '--task',
+        'limits',
+        '--page',
+        file,
+      ],
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: COMPUTER,
+    })
+    await pressInChat({
+      page,
+      id,
+    })
+    const inside = page.locator(`[data-floating-card="${id}"] iframe`).contentFrame()
+    await inside.getByText('classic ran').waitFor()
+    await inside.getByText('module 42').waitFor()
+    const paint = inside.getByText('Painted')
+    expect(await paint.evaluate(element => getComputedStyle(element).color)).toBe('rgb(12, 34, 56)')
+    expect(await paint.evaluate(async () => {
+      await document.fonts.ready
+
+      return [...document.fonts].some(face => face.family === 'PageFace' && face.status === 'loaded')
+    })).toBe(true)
+    await inside.locator('#instances').getByText(
+      '3',
+      { exact: true },
+    )
+      .waitFor()
+    await expect.poll(() => inside.getByAltText('Responsive only').evaluate(image => (image as HTMLImageElement).naturalWidth)).toBe(1)
+    expect(await inside.getByText(
+      'Origin',
+      { exact: true },
+    ).evaluate(element => getComputedStyle(element).backgroundImage)).not.toContain('data:')
+    expect(await inside.getByAltText('Packed image').evaluate(image => (image as HTMLImageElement).naturalWidth)).toBe(1)
+    expect(await inside.locator('audio').getAttribute('src')).toMatch(/^data:audio\/wav;base64,/)
+  },
+)
+
+test(
+  'a page choice replaces its unsent key, clears it, and needs the owner to send with parent-owned provenance',
+  async () => {
+    const {
+      titan,
+      id,
+      worker,
+    } = await taskWithDrawing({
+      body: `<h1>Choices</h1><button onclick="window.othrys.queueChoice({key:'unknown',text:''})">Unknown clear</button>
+  <button onclick="window.othrys.queueChoice({key:'paint',text:'Blue',task:'forged',drawing:'forged',version:99})">Blue</button>
+  <button onclick="window.othrys.queueChoice({key:'paint',text:'Green'})">Green</button>
+  <button onclick="window.othrys.queueChoice({key:'paint',text:''})">Clear</button>
+  <button onclick="window.lavish.queuePrompt('Legacy choice')">Old choice</button>
+  <button onclick="document.querySelector('output').textContent=String(window.lavish.snapshot)">Inspect old API</button><output></output>`,
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: COMPUTER,
+    })
+    await pressInChat({
+      page,
+      id,
+    })
+    const { inside } = openDrawing({ page })
+    const card = page.locator(`[data-floating-card="${id}"]`)
+    const field = card.locator('.composer .composer-text').last()
+    await inside.getByText(
+      'Choices',
+      { exact: true },
+    ).waitFor()
+    await field.fill('\nMy words')
+    await inside.getByRole(
+      'button',
+      {
+        name: 'Unknown clear',
+        exact: true,
+      },
+    ).click()
+    await expect.poll(() => field.textContent()).toBe('\nMy words')
+    await inside.getByRole(
+      'button',
+      {
+        name: 'Blue',
+        exact: true,
+      },
+    ).click()
+    await expect.poll(() => field.textContent()).toBe(`\nMy words\nLimits of an account · version 1 · task ${id}: Blue`)
+    await inside.getByRole(
+      'button',
+      {
+        name: 'Green',
+        exact: true,
+      },
+    ).click()
+    await expect.poll(() => field.textContent()).toBe(`\nMy words\nLimits of an account · version 1 · task ${id}: Green`)
+    expect(worker.received.some(text => text.includes('task ' + id + ': Green'))).toBe(false)
+    await inside.getByRole(
+      'button',
+      {
+        name: 'Clear',
+        exact: true,
+      },
+    ).click()
+    await expect.poll(() => field.textContent()).toBe('\nMy words')
+    await inside.getByRole(
+      'button',
+      {
+        name: 'Old choice',
+        exact: true,
+      },
+    ).click()
+    await expect.poll(() => field.textContent()).toBe(`\nMy words\nLimits of an account · version 1 · task ${id}: Legacy choice`)
+    await inside.getByRole(
+      'button',
+      {
+        name: 'Inspect old API',
+        exact: true,
+      },
+    ).click()
+    await inside.locator('output').getByText('undefined')
+      .waitFor()
+    await field.press('ControlOrMeta+Enter')
+    await until({
+      what: 'the owner-sent choice to reach the worker',
+      check: () => worker.received.some(text => text.includes(`Limits of an account · version 1 · task ${id}: Legacy choice`)),
+    })
+    await inside.getByRole(
+      'button',
+      {
+        name: 'Blue',
+        exact: true,
+      },
+    ).click()
+    await expect.poll(() => field.textContent()).toBe(`Limits of an account · version 1 · task ${id}: Blue`)
   },
 )
