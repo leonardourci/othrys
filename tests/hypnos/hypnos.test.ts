@@ -1977,7 +1977,8 @@ setInterval(() => {}, 1000);
     const stopped = new Promise<void>(resolve => child.once(
       'exit',
       () => {
-        exited = true; resolve()
+        exited = true
+        resolve()
       },
     ))
     child.stdout.on(
