@@ -3831,5 +3831,21 @@ test(
     expect(afterFile.rules).toBe('Keep the current night concise.')
     expect(afterFile.revision).toBeGreaterThan(beforeFile.revision)
     expect(nightService().page({ polis: 'night-quiet-read' }).revision).toBe(afterFile.revision)
+    await workspace({ name: 'night-first-identity-read' })
+    const provisional = nightService().page({ polis: 'night-first-identity-read' })
+    expect(provisional.workspaceId).toBeUndefined()
+    const identified = nightWorkspace({
+      polis: 'night-first-identity-read',
+      create: true,
+    })
+    writeFileSync(
+      identified.rulesFile,
+      'Keep the first night concise.',
+    )
+    const identifiedPage = nightService().page({ polis: 'night-first-identity-read' })
+    expect(identifiedPage.workspaceId).toBe(identified.id)
+    expect(identifiedPage.rules).toBe('Keep the first night concise.')
+    expect(identifiedPage.revision).toBeGreaterThan(provisional.revision)
+    expect(nightService().page({ polis: 'night-first-identity-read' }).revision).toBe(identifiedPage.revision)
   },
 )

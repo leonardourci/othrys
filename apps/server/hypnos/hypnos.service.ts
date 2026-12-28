@@ -377,8 +377,14 @@ export async function createHypnos({
           workspaceId: workspace.id,
         }),
       })
-      const key = workspace.id ?? `polis:${polis}`
-      const previousRules = readRules.get(key)
+      const provisional = `polis:${polis}`
+      const key = workspace.id ?? provisional
+      const previousRules = readRules.get(key) ?? readRules.get(provisional)
+
+      if (workspace.id) {
+        readRules.delete(provisional)
+      }
+
       readRules.set(
         key,
         page.rulesRevision,
