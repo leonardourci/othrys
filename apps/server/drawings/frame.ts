@@ -150,12 +150,11 @@ export const IN_THE_PAGE = `<script>
     tell({ othrysChoice: { key: key.slice(0, 200), text: cut(text, 2000) } })
   }
   window.othrys = { queueChoice }
-  // Saved drawing versions still call this name.
-  const legacyKeys = new Map()
+  const savedVersionPromptKeys = new Map()
   window.lavish = { queuePrompt: value => {
     const text = cut(typeof value === 'string' ? value : value?.prompt, 2000)
-    if (!legacyKeys.has(text)) legacyKeys.set(text, 'legacy:' + legacyKeys.size)
-    queueChoice({ key: legacyKeys.get(text), text })
+    if (!savedVersionPromptKeys.has(text)) savedVersionPromptKeys.set(text, 'legacy:' + savedVersionPromptKeys.size)
+    queueChoice({ key: savedVersionPromptKeys.get(text), text })
   } }
 })()
 </script>`

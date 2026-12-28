@@ -285,21 +285,23 @@ export function DrawingView({
     )
     const rendered = text ? `${title} · version ${shown.number} · task ${task}: ${text}` : ''
 
-    if (index >= 0) {
-      if (rendered) {
-        lines[index] = rendered
-      } else {
-        lines.splice(
-          index,
-          1,
-        )
-      }
-    } else if (rendered) {
-      lines.push(rendered)
-    } else {
+    const isUnsent = index < 0
+
+    if (isUnsent && !rendered) {
       choices.current.delete(identity)
 
       return
+    }
+
+    if (isUnsent) {
+      lines.push(rendered)
+    } else if (rendered) {
+      lines[index] = rendered
+    } else {
+      lines.splice(
+        index,
+        1,
+      )
     }
 
     if (rendered) {
