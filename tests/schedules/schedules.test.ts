@@ -142,6 +142,11 @@ test(
           schedule: {
             ...schedule,
             enabled: false,
+            action: {
+              kind: 'worker',
+              instructions: 'Check the guide',
+              level: 'medium',
+            },
           },
         },
       ],
@@ -152,8 +157,17 @@ test(
         '--id',
         SCHEDULE,
       ],
-    })).toMatchObject({ schedule: { enabled: false } })
-    appendLog({
+    })).toMatchObject({
+      schedule: {
+        enabled: false,
+        action: {
+          kind: 'worker',
+          instructions: 'Check the guide',
+          level: 'medium',
+        },
+      },
+    })
+    position = appendLog({
       path,
       after: position,
       entries: [
@@ -174,5 +188,22 @@ test(
         SCHEDULE,
       ],
     })).toMatchObject({ code: 'NOT_FOUND' })
+    appendLog({
+      path,
+      after: position,
+      entries: [
+        {
+          at: AT,
+          by: 'owner',
+          t: 'schedule.saved',
+          id: 'wrong-folder',
+          schedule: {
+            ...schedule,
+            id: '33333333-3333-4333-8333-333333333333',
+          },
+        },
+      ],
+    })
+    expect(await titan.ownerRefused({ args: ['schedule'] })).toMatchObject({ code: 'SCHEDULE_LOG' })
   },
 )
