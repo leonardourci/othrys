@@ -197,6 +197,10 @@ const CLIPBOARD_RESTRICTION = {
   message: `Copy with CopyButton from #web-shared/ui/copy-button.tsx, which shows the check mark or the failure; anything else writes through writeClipboard in ${CLIPBOARD}.`,
 }
 const NOTIFICATION_BROWSER = 'apps/web/src/notifications/browser.ts'
+const NATIVE_NOTIFICATION_RESTRICTION = {
+  property: 'othrysNotifications',
+  message: 'Use the device notification adapter in #web-notifications/browser.ts; the Android bridge belongs in browser.android.ts.',
+}
 const NOTIFICATION_RESTRICTIONS = [
   {
     object: 'navigator',
@@ -782,6 +786,21 @@ export default tseslint.config(
     ignores: [
       CLIPBOARD,
       NOTIFICATION_BROWSER,
+    ],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        CLIPBOARD_RESTRICTION,
+        ...NOTIFICATION_RESTRICTIONS,
+        NATIVE_NOTIFICATION_RESTRICTION,
+        PROMISE_RESTRICTION,
+      ],
+    },
+  },
+  {
+    files: [
+      'apps/web/src/notifications/browser.android.ts',
+      'apps/web/src/shared/platform.ts',
     ],
     rules: {
       'no-restricted-properties': [
