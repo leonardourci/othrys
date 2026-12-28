@@ -187,6 +187,13 @@ test(
             ),
             fullPage:true,
           })
+          await page.locator('.project-row').first()
+            .screenshot({
+              path: join(
+                output,
+                `${variant}-${width}-${theme}-cards-detail.png`,
+              ),
+            })
         }
 
         await card.locator('.card-open').click()
@@ -229,6 +236,13 @@ test(
             ),
             fullPage:true,
           })
+          await page.locator('[data-floating-card]').last()
+            .screenshot({
+              path: join(
+                output,
+                `${variant}-${width}-${theme}-chat-detail.png`,
+              ),
+            })
         }
 
         await page.close()
