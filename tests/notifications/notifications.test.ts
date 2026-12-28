@@ -1,4 +1,4 @@
-// Runs for: apps/server/notifications, apps/server/cli, apps/server/app, apps/server/connection, apps/server/workers
+// Runs for: apps/server/notifications, apps/server/cli, apps/server/app, apps/server/connection, apps/server/workers, apps/server/hypnos, apps/server/poleis
 import { createECDH, createHash, randomUUID } from 'node:crypto'
 import { readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -8,6 +8,8 @@ import { deliverNotifications, notificationDeadline } from '#notifications/deliv
 import { MAX_ATTEMPTS, NOTICE_TTL_MS } from '#notifications/model.ts'
 import { loadTitan } from '#store/store.ts'
 import { othrysHome } from '#store/storage.ts'
+import { nightWorkspace } from '#hypnos/workspace.ts'
+import { readNotifications } from '#notifications/files.ts'
 import { notify, notificationKey, saveNotificationDevice, removeNotificationDevice, notificationInbox, readNotification, holdAgentNotifications } from '#notifications/notifications.service.ts'
 import { useFakeClock } from '../setup/clock.ts'
 import { startOthrys, until, othrys as rawOthrys, type Othrys } from '../setup/othrys.ts'
@@ -71,7 +73,11 @@ beforeEach(() => {
   })
 })
 beforeAll(async () => {
-  othrys = await startOthrys()
+  const runtime = {
+    build: 'synthetic',
+    hypnosKeepAwake: { platform: 'linux' as const },
+  }
+  othrys = await startOthrys(runtime)
 })
 
 const enroll = ({ titanId }: { titanId: string }) => {
@@ -1096,5 +1102,248 @@ test(
       locale: 'en-GB',
       timeZone: 'America/Sao_Paulo',
     })).toBe('Late, due 20:59')
+  },
+)
+
+test(
+  'one lasting workspace ID holds notices from before and after a night rename until its changed wake or end',
+  async () => {
+    const titan = await othrys.titan()
+    const name = 'notice-night-before'
+    const renamed = 'notice-night-after'
+    await titan.owner({
+      args: [
+        'polis',
+        '--new',
+        '--name',
+        name,
+        '--accounts',
+        'claude:test,codex:test',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'titan',
+        'set',
+        '--polis',
+        name,
+      ],
+    })
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--rules',
+        'Continue approved synthetic work.',
+      ],
+    })
+    expect(nightWorkspace({ polis: name }).id).toBeUndefined()
+    const device = enroll({ titanId: titan.id })
+    const before = {
+      ...notice({ titanId: titan.id }),
+      source: 'agent' as const,
+    }
+    const upstream = await vi.importActual<typeof import('web-push')>('web-push')
+    push.send.mockRejectedValueOnce(new upstream.WebPushError(
+      'Unavailable',
+      503,
+      {},
+      '',
+      device.subscription.endpoint,
+    ))
+    await notify(before)
+    await until({
+      what: 'a failed pre-night send remains queued for its retry',
+      check: () => record({
+        titanId: titan.id,
+        id: before.id,
+      })?.deliveries[device.id]?.attempts === 1,
+    })
+    const workspaceId = nightWorkspace({ polis: name }).id!
+    expect(record({
+      titanId: titan.id,
+      id: before.id,
+    })?.polis).toBe(workspaceId)
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--start',
+        '--wake-at',
+        '2026-12-28T11:00:00.000Z',
+      ],
+    })
+    onTestFinished(async () => {
+      await titan.owner({
+        args: [
+          'hypnos',
+          '--end',
+        ],
+      })
+    })
+    await titan.owner({
+      args: [
+        'polis',
+        '--name',
+        name,
+        '--rename',
+        renamed,
+      ],
+    })
+    expect(nightWorkspace({ polis: renamed }).id).toBe(workspaceId)
+    const after = {
+      ...notice({ titanId: titan.id }),
+      source: 'agent' as const,
+    }
+    expect(await notify(after)).toMatchObject({ status: 'held' })
+    expect(record({
+      titanId: titan.id,
+      id: after.id,
+    })?.polis).toBe(workspaceId)
+    const reminder = notice({ titanId: titan.id })
+    await notify(reminder)
+    await until({
+      what: 'a reminder is delivered during the renamed workspace night',
+      check: () => accepted({
+        titanId: titan.id,
+        id: reminder.id,
+        device: device.id,
+      }),
+    })
+    const later = '2026-12-28T12:00:00.000Z'
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--wake-at',
+        later,
+      ],
+    })
+    expect(readNotifications()?.holds[workspaceId]).toBe(later)
+    await othrys.restart({ restored: titan })
+    clock.set({ at: '2026-12-28T11:30:00.000Z' })
+
+    for (const request of [
+      before,
+      after,
+    ]) {
+      expect(await notify(request)).toMatchObject({ status: 'held' })
+      expect(record({
+        titanId: titan.id,
+        id: request.id,
+      })?.heldUntil).toBe(later)
+      expect(accepted({
+        titanId: titan.id,
+        id: request.id,
+        device: device.id,
+      })).toBe(false)
+    }
+
+    const beforeSends = () => sent().filter(item => item.notice.notification.data.id === before.id)
+    const beforeRelease = beforeSends().length
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--end',
+        '--event-id',
+        'notification-night-end',
+      ],
+    })
+    await until({
+      what: 'both held notices reach the fake push service once after the early end',
+      check: () => [
+        before,
+        after,
+      ].every(request => accepted({
+        titanId: titan.id,
+        id: request.id,
+        device: device.id,
+      })),
+    })
+    expect(beforeSends()).toHaveLength(beforeRelease + 1)
+    expect(sent().filter(item => item.notice.notification.data.id === after.id)).toHaveLength(1)
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--end',
+        '--event-id',
+        'notification-night-end',
+      ],
+    })
+    await othrys.restart({ restored: titan })
+    expect(beforeSends()).toHaveLength(beforeRelease + 1)
+    expect(sent().filter(item => item.notice.notification.data.id === after.id)).toHaveLength(1)
+    expect(readNotifications()?.holds[workspaceId]).toBeUndefined()
+  },
+)
+
+test(
+  'a damaged night identity falls back to the workspace name without stopping notices or reminders',
+  async () => {
+    const titan = await othrys.titan()
+    const name = 'notice-bad-night-identity'
+    await titan.owner({
+      args: [
+        'polis',
+        '--new',
+        '--name',
+        name,
+        '--accounts',
+        'claude:test,codex:test',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'titan',
+        'set',
+        '--polis',
+        name,
+      ],
+    })
+    const device = enroll({ titanId: titan.id })
+    const reminder = notice({ titanId: titan.id })
+    await notify(reminder)
+    const path = join(
+      othrysHome(),
+      'memory',
+      'poleis',
+      `${name}.hypnos-id.md`,
+    )
+    const original = readFileSync(
+      path,
+      'utf8',
+    )
+    onTestFinished(() => writeFileSync(
+      path,
+      original,
+    ))
+    writeFileSync(
+      path,
+      'damaged identity',
+    )
+    const agent = {
+      ...notice({ titanId: titan.id }),
+      source: 'agent' as const,
+    }
+    const fallbackReminder = notice({ titanId: titan.id })
+    await notify(agent)
+    await notify(fallbackReminder)
+    await until({
+      what: 'both fallback notices are delivered despite the damaged identity',
+      check: () => [
+        agent,
+        fallbackReminder,
+      ].every(request => accepted({
+        titanId: titan.id,
+        id: request.id,
+        device: device.id,
+      })),
+    })
+    expect(record({
+      titanId: titan.id,
+      id: agent.id,
+    })?.polis).toBe(name)
+    expect(record({
+      titanId: titan.id,
+      id: fallbackReminder.id,
+    })?.polis).toBe(name)
+    await titan.ownerRefused({ args: ['hypnos'] })
   },
 )
