@@ -185,6 +185,34 @@ const CHIP_RESTRICTION = {
 
 const RUNTIME_STYLE = 'apps/web/src/shared/ui/runtime-style.ts'
 const CLIPBOARD = 'apps/web/src/shared/clipboard.ts'
+const CLIPBOARD_RESTRICTION = {
+  object: 'navigator',
+  property: 'clipboard',
+  message: `Copy with CopyButton from #web-shared/ui/copy-button.tsx, which shows the check mark or the failure; anything else writes through writeClipboard in ${CLIPBOARD}.`,
+}
+const NOTIFICATION_BROWSER = 'apps/web/src/notifications/browser.ts'
+const NOTIFICATION_RESTRICTIONS = [
+  {
+    object: 'navigator',
+    property: 'serviceWorker',
+    message: 'Use the device notification adapter in #web-notifications/browser.ts.',
+  },
+  {
+    object: 'Notification',
+    property: 'requestPermission',
+    message: 'Request notification permission through #web-notifications/browser.ts.',
+  },
+  {
+    object: 'Notification',
+    property: 'permission',
+    message: 'Read notification permission through #web-notifications/browser.ts.',
+  },
+]
+const PROMISE_RESTRICTION = {
+  object: 'Promise',
+  property: 'withResolvers',
+  message: 'Use an ordinary Promise constructor; Othrys supports browsers before Promise.withResolvers.',
+}
 const SHORTCUTS = 'apps/web/src/shared/shortcuts.ts'
 
 const CLOCK_MESSAGE = "Give the code a fixed time (new Date('2026-01-05T10:00:00Z') or a now option): the real clock makes the result depend on when the test runs."
@@ -711,11 +739,42 @@ export default tseslint.config(
     rules: {
       'no-restricted-properties': [
         'error',
-        {
-          object: 'navigator',
-          property: 'clipboard',
-          message: `Copy with CopyButton from #web-shared/ui/copy-button.tsx, which shows the check mark or the failure; anything else writes through writeClipboard in ${CLIPBOARD}.`,
-        },
+        CLIPBOARD_RESTRICTION,
+      ],
+    },
+  },
+  {
+    files: ['apps/web/src/**/*.{ts,tsx}'],
+    ignores: [
+      CLIPBOARD,
+      NOTIFICATION_BROWSER,
+    ],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        CLIPBOARD_RESTRICTION,
+        ...NOTIFICATION_RESTRICTIONS,
+        PROMISE_RESTRICTION,
+      ],
+    },
+  },
+  {
+    files: [NOTIFICATION_BROWSER],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        CLIPBOARD_RESTRICTION,
+        PROMISE_RESTRICTION,
+      ],
+    },
+  },
+  {
+    files: [CLIPBOARD],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        ...NOTIFICATION_RESTRICTIONS,
+        PROMISE_RESTRICTION,
       ],
     },
   },
