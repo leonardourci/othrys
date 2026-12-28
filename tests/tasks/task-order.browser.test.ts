@@ -47,9 +47,9 @@ test(
     })
     const state = loadTitan({ titanId: titan.id }).state
     const ids = [
-      'done',
-      'idle',
       'review',
+      'idle',
+      'done',
     ].map(key => state.keys[key]!)
     const page = await openTitan({
       port: othrys.port(),
@@ -72,10 +72,10 @@ test(
     )
     const order = () => taskIds({ selector: `${columnSelector} [data-task]:not([data-parent])` })
     await until({
-      what: 'rank order instead of state groups',
+      what: 'a list nobody dragged in state order',
       check: async () => JSON.stringify(await order()) === JSON.stringify(ids),
     })
-    const done = page.locator(`[data-task="${ids[0]}"]`)
+    const done = page.locator(`[data-task="${ids[2]}"]`)
     const moveSource = await done.boundingBox()
     const moveTarget = await page.locator(`[data-task="${ids[1]}"]`).boundingBox()
 
@@ -101,9 +101,9 @@ test(
     await until({
       what: 'cross-state landing preview',
       check: async () => JSON.stringify(await order()) === JSON.stringify([
-        ids[1],
         ids[0],
         ids[2],
+        ids[1],
       ]),
     })
     await page.mouse.up()
@@ -143,23 +143,23 @@ test(
     })
     const childOrder = () => taskIds({ selector: `${columnSelector} [data-parent="${ids[1]}"]` })
     await until({
-      what: 'mixed-state children in newest-first order',
+      what: 'children in state order',
       check: async () => JSON.stringify(await childOrder()) === JSON.stringify([
-        childDone,
         childReview,
+        childDone,
       ]),
     })
     await titan.owner({
       args: [
         'task',
         'arrange',
-        'child-review',
-        '--before',
         'child-done',
+        '--before',
+        'child-review',
       ],
     })
     await until({
-      what: 'children reordered across states',
+      what: 'children reordered against state',
       check: async () => JSON.stringify(await childOrder()) === JSON.stringify([
         childReview,
         childDone,
@@ -193,7 +193,7 @@ test(
       ]),
     })
 
-    const rootReview = page.locator(`[data-task="${ids[2]}"]`)
+    const rootReview = page.locator(`[data-task="${ids[0]}"]`)
     const parentCard = page.locator(`[data-task="${ids[1]}"]`)
     const sourceBox = await rootReview.boundingBox()
     const parentBox = await parentCard.boundingBox()
@@ -261,18 +261,18 @@ test(
     await until({
       what: 'outdent before a root of a different state',
       check: async () => JSON.stringify(await order()) === JSON.stringify([
-        ids[1],
-        ids[2],
         ids[0],
+        ids[2],
+        ids[1],
       ]),
     })
     await page.reload()
     await until({
       what: 'outdent order persisted',
       check: async () => JSON.stringify(await order()) === JSON.stringify([
-        ids[1],
-        ids[2],
         ids[0],
+        ids[2],
+        ids[1],
       ]),
     })
     await page.setViewportSize({
@@ -301,7 +301,7 @@ test(
     await page.locator(`[data-titan-workspace="${titan.id}"] .project-rows`).evaluate(element => {
       element.scrollTop = 0
     })
-    const review = page.locator(`[data-task="${ids[2]}"]`)
+    const review = page.locator(`[data-task="${ids[0]}"]`)
     const header = column.locator('.project-row-heading')
     expect(await header.locator('[aria-label="1 waiting for you"]').isVisible()).toBe(true)
     const belowViewport = await review.evaluate(element => {

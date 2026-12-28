@@ -421,3 +421,105 @@ test(
     ])
   },
 )
+
+test(
+  'a list nobody dragged follows state, and the first drag keeps that list in hand order',
+  async () => {
+    const titan = await othrys.titan()
+
+    const order = () => {
+      const state = loadTitan({ titanId: titan.id }).state
+
+      return projectColumns({
+        state,
+        cards: Object.values(state.cards).filter(card => !isManagedTask({ card })),
+        actions: {},
+        order: [],
+      })[0]!.cards.map(card => card.key)
+    }
+
+    const create = ({ key }: { key: string }) => titan.owner({
+      args: [
+        'task',
+        'create',
+        '--key',
+        key,
+        '--title',
+        key,
+        '--no-start',
+      ],
+    })
+
+    for (const key of [
+      'review',
+      'idle',
+      'finished',
+    ]) {
+      await create({ key })
+    }
+
+    await titan.owner({
+      args: [
+        'outcome',
+        'finished',
+        'done',
+      ],
+    })
+    await workerLine({
+      titan,
+      key: 'review',
+      line: 'needs-you: Please review',
+    })
+    expect(order()).toEqual([
+      'review',
+      'idle',
+      'finished',
+    ])
+    await workerLine({
+      titan,
+      key: 'idle',
+      line: 'waiting: owner: your answer',
+    })
+    expect(order()).toEqual([
+      'idle',
+      'review',
+      'finished',
+    ])
+    const drag = [
+      'task',
+      'arrange',
+      'finished',
+      '--before',
+      'review',
+      '--event-id',
+      'first-drag',
+    ]
+    await titan.owner({ args: drag })
+    await titan.owner({ args: drag })
+    expect(order()).toEqual([
+      'idle',
+      'finished',
+      'review',
+    ])
+    await workerLine({
+      titan,
+      key: 'review',
+      line: 'note: Looked at it',
+    })
+    await titan.owner({
+      args: [
+        'outcome',
+        'idle',
+        'done',
+      ],
+    })
+    await create({ key: 'new' })
+    await othrys.restart({ restored: titan })
+    expect(order()).toEqual([
+      'new',
+      'idle',
+      'finished',
+      'review',
+    ])
+  },
+)
