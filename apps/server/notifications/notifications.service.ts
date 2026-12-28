@@ -67,7 +67,13 @@ export function saveNotificationDevice({
     return invalid({ message: 'No Titan to enroll notifications for' })
   }
 
-  const device = deviceSchema.parse(input)
+  const checked = deviceSchema.safeParse(input)
+
+  if (!checked.success) {
+    return invalid({ message: 'A notification device needs an ID, an HTTPS origin and a push subscription' })
+  }
+
+  const device = checked.data
   const endpoint = new URL(device.subscription.endpoint)
   const origin = new URL(device.origin)
 

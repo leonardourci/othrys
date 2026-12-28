@@ -19,6 +19,11 @@ function pending({
   return Object.values(state.notices).filter(notice => notice.titanId === titanId && !notice.readAt)
     .flatMap(notice => {
       const hold = state.holds[notice.polis]
+      const releaseAt = hold !== undefined && held({
+        notice,
+        hold,
+        now,
+      }) ? Date.parse(hold) : now
 
       return Object.entries(notice.deliveries).filter(([
         , delivery,
@@ -33,11 +38,7 @@ function pending({
             Date.parse(notice.expiresAt),
             Math.max(
               Date.parse(delivery.nextAt),
-              held({
-                notice,
-                hold,
-                now,
-              }) ? Date.parse(hold!) : now,
+              releaseAt,
             ),
           ),
         }))
@@ -198,10 +199,10 @@ export async function deliverNotifications({
           delete current.devices[item.device]
 
           for (const other of Object.values(current.notices)) {
-            const pending = other.deliveries[item.device]
+            const otherDelivery = other.deliveries[item.device]
 
-            if (pending?.status === 'queued') {
-              pending.status = 'failed'
+            if (otherDelivery?.status === 'queued') {
+              otherDelivery.status = 'failed'
             }
           }
         }

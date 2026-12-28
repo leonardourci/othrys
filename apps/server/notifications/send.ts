@@ -4,6 +4,14 @@ import { SEND_TIMEOUT_MS } from './model.ts'
 
 const VAPID_CONTACT = 'https://github.com/leonardourci/othrys'
 const MAX_PAYLOAD_BYTES = 3500
+const RETRYABLE_NETWORK_CODES = new Set([
+  'ECONNRESET',
+  'ECONNREFUSED',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'ETIMEDOUT',
+  'ESOCKETTIMEDOUT',
+])
 
 export const createNotificationKeys = () => generateVAPIDKeys()
 
@@ -82,14 +90,7 @@ export async function sendWebPush({
         return { status: 'retry' }
       }
 
-      if (code && [
-        'ECONNRESET',
-        'ECONNREFUSED',
-        'ENOTFOUND',
-        'EAI_AGAIN',
-        'ETIMEDOUT',
-        'ESOCKETTIMEDOUT',
-      ].includes(code)) {
+      if (code && RETRYABLE_NETWORK_CODES.has(code)) {
         return { status: 'retry' }
       }
 

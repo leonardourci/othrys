@@ -11,6 +11,11 @@ const path = () => join(
   'state.json',
 )
 
+const unreadable = () => new TitanError({
+  code: 'NOTIFICATIONS_FORMAT',
+  message: 'Notification storage could not be read; the saved file was left untouched',
+})
+
 export function readNotifications(): NotificationState | undefined {
   let text: string
 
@@ -32,19 +37,13 @@ export function readNotifications(): NotificationState | undefined {
   try {
     stored = JSON.parse(text)
   } catch {
-    throw new TitanError({
-      code: 'NOTIFICATIONS_FORMAT',
-      message: 'Notification storage could not be read; the saved file was left untouched',
-    })
+    throw unreadable()
   }
 
   const parsed = notificationState.safeParse(stored)
 
   if (!parsed.success) {
-    throw new TitanError({
-      code: 'NOTIFICATIONS_FORMAT',
-      message: 'Notification storage could not be read; the saved file was left untouched',
-    })
+    throw unreadable()
   }
 
   return parsed.data

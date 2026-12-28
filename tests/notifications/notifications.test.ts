@@ -175,6 +175,47 @@ test(
 )
 
 test(
+  'a notification needs exactly one target and a task of its own Titan',
+  async () => {
+    const titan = await othrys.titan()
+    const base = [
+      'notify',
+      '--id',
+      randomUUID(),
+      '--title',
+      'Example',
+      '--body',
+      'Made-up text',
+    ]
+    expect(await titan.ownerRefused({
+      args: [
+        ...base,
+        '--task',
+        'a-task',
+        '--schedule',
+        randomUUID(),
+      ],
+    })).toMatchObject({ code: 'VALIDATION_ERROR' })
+    expect(await titan.ownerRefused({ args: base })).toMatchObject({ code: 'VALIDATION_ERROR' })
+    expect(await titan.ownerRefused({
+      args: [
+        ...base,
+        '--task',
+        randomUUID(),
+      ],
+    })).toMatchObject({ code: 'VALIDATION_ERROR' })
+    const schedule = randomUUID()
+    expect(await titan.owner({
+      args: [
+        ...base,
+        '--schedule',
+        schedule,
+      ],
+    })).toMatchObject({ status: 'queued' })
+  },
+)
+
+test(
   'the server sends a complete encrypted-push description without depending on a phone connection to Othrys',
   async () => {
     const titan = await othrys.titan()
@@ -343,6 +384,13 @@ test(
         endpoint: 'http://127.0.0.1/private',
       },
     })).toThrow()
+    expect(() => saveNotificationDevice({
+      ...device,
+      subscription: {
+        ...device.subscription,
+        endpoint: 'https://push.example.net/private',
+      },
+    })).toThrow(/supported browser push service/)
     removeNotificationDevice({
       titanId: titan.id,
       id: device.id,
