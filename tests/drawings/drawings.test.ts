@@ -684,8 +684,7 @@ test(
         },
       ],
     })
-    // Only the folded answer contributes a note link to this conversation page.
-    const source = envelope.replace(
+    const sourceWithoutNoteLink = envelope.replace(
       /\[[^\n]+\]\(othrys-note:[^)]*\)\n/,
       '',
     )
@@ -700,7 +699,7 @@ test(
         'send',
         '--queue',
         '--text',
-        source.replace(
+        sourceWithoutNoteLink.replace(
           'Keep these conditions visible.',
           'Superseded condition words.',
         ),
@@ -712,7 +711,7 @@ test(
         'queue',
         queued.message,
         '--text',
-        source,
+        sourceWithoutNoteLink,
       ],
     })
     busy.release()
