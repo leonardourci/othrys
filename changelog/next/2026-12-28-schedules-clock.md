@@ -20,4 +20,4 @@ Nothing.
 
 ## Internal
 
-**Schedule recovery.** Native journals save run and task IDs before dispatch. Cached tails isolate broken entries, keep recent runs and preserve pending requests across restart.
+- **Schedule recovery.** Native journals save run and task IDs before dispatch. Cached tails isolate broken entries, keep recent runs and preserve pending requests across restart.
