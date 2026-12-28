@@ -5,7 +5,7 @@ import { activeHelperBatches, needsMain } from '#routine-helper/state.ts'
 import { TITAN_CARD } from './identity.ts'
 import { taskMention } from '#chat/mentions.ts'
 import type { WakeReason } from './wake-reasons.ts'
-import { heardAndPassed, normalizeWakeItems, reportText, upsertWakeItem, wakeItemDue } from './wake-items.ts'
+import { heardAndPassed, normalizeWakeItems, reportText, settledCheckItem, upsertWakeItem, wakeItemDue } from './wake-items.ts'
 
 const CONTEXT_NOTE_LIMIT = 20
 const CONTEXT_TURN_LINES = 8
@@ -400,7 +400,10 @@ export function turnNotes({
   state: TitanState
   read: ReadonlySet<string>
 }): TurnNotes {
-  const listable = notes.filter(note => isUpdate({ note }) && contextReportStatus({
+  const listable = notes.filter(note => isUpdate({ note }) && !settledCheckItem({
+    state,
+    note,
+  }) && contextReportStatus({
     note,
     state,
   }) !== 'helper handling')

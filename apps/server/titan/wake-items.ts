@@ -10,6 +10,25 @@ const HELD_FOR_OWNER = new Set<WakeKind>([
   'no outcome',
 ])
 
+export function settledCheckItem({
+  state,
+  note,
+}: {
+  state: TitanState
+  note: ContextNote
+}): boolean {
+  const url = note.wake?.pullRequestUrl
+
+  if (note.wake?.kind !== 'checks' || !note.task || !url) {
+    return false
+  }
+
+  const pullRequest = state.cards[note.task]?.links.find(link => link.kind === 'github_pr'
+    && (link.url === url || link.aliases?.includes(url)))
+
+  return pullRequest?.state === 'merged' || pullRequest?.state === 'closed'
+}
+
 export function wakeItemTopic({ note }: { note: ContextNote }): string {
   if (note.topic) {
     return note.topic
@@ -50,6 +69,13 @@ export function upsertWakeItem({
   state: TitanState
   note: ContextNote
 }): void {
+  if (settledCheckItem({
+    state,
+    note,
+  })) {
+    return
+  }
+
   const topic = wakeItemTopic({ note })
   const notes = state.contextNotes ?? []
   const at = notes.findIndex(saved => saved.report
@@ -135,6 +161,10 @@ export function heldForOwner({
 
 export function pendingWakeItems({state}: {state: TitanState}): ContextNote[] {
   return (state.contextNotes ?? []).filter(note => note.report && !note.handled
+    && !settledCheckItem({
+      state,
+      note,
+    })
     && !heldForOwner({
       state,
       note,

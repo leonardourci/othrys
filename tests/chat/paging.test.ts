@@ -1,8 +1,9 @@
-// Runs for: apps/server/chat, apps/server/messages, apps/server/titan, apps/web/src/chat, apps/web/src/titan
+// Runs for: apps/server/chat, apps/server/connection, apps/server/messages, apps/server/titan, apps/web/src/chat, apps/web/src/titan
 // Holds: chat pages and a card's Activity pages, and a shorter retained range that lets older messages go, refuses an older cursor from before it and reads back without a gap.
 import { beforeAll, expect, test } from 'vitest'
 import fs, { appendFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { withWriter } from '#store/writer.ts'
 import { loadTitan } from '#store/store.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { createThreadReceiver } from '#chat/thread-receive.ts'
@@ -430,10 +431,34 @@ test(
 )
 
 test(
-  'a task\'s long turn opens cut at a message start and reads back in order through new replies, and Focus mode controls collapsed tool calls whose text is read on open',
+  'a task\'s long turn opens cut at a message start and reads back through new replies and removals, and Focus mode controls collapsed tool calls whose text is read on open',
   async () => {
     const titan = await othrys.titan()
     const { worker } = await titan.startTask({ key: 'notes' })
+    const card = await titan.task({ key: 'notes' })
+    const refused = crypto.randomUUID()
+    await withWriter({
+      titanId: titan.id,
+      fn: ({ writer }) => writer.append({
+        event: {
+          v: 1,
+          id: crypto.randomUUID(),
+          seq: writer.state.seq + 1,
+          at: card.createdAt ?? '2026-01-05T10:00:00Z',
+          actor: 'owner',
+          cardId: card.id,
+          type: 'card.replied',
+          data: {
+            reply: refused,
+            state: 'failed',
+            route: 'othrys',
+            text: 'Earlier refused request',
+            detail: 'This request was refused',
+            worker: { agent: { harness: 'claude' } },
+          },
+        },
+      }),
+    })
     const focusMode = ({ on }: { on: boolean }) => titan.owner({
       args: [
         'settings',
@@ -484,6 +509,7 @@ test(
       expect(noteName(joinMessageParts({ entries: first.thread.entries }).at(-1)!)).toBe(`note ${TURN_NOTES}`)
       expect(firstNotes).not.toContain('note 1')
       expect(noteName({ text: first.thread.entries[0]!.text })).toBe(firstNotes[0])
+      expect(first.thread.entries.some(entry => entry.replyId === refused)).toBe(false)
       let older = first.thread.older
 
       if (!older) {
@@ -504,6 +530,25 @@ test(
       const held = threads.read({ card: first.thread.card })
       expect(Buffer.byteLength(JSON.stringify(held))).toBeGreaterThan(1024 * 1024)
       expect(Math.max(...answerBytes)).toBeLessThan(512 * 1024)
+      const refusal = () => threads.read({ card: card.id })?.entries
+        .find(entry => entry.replyId === refused)
+      expect(refusal()).toMatchObject({
+        receipt: 'failed',
+        removed: false,
+      })
+      expect(await page.send({
+        name: 'task',
+        args: [
+          'queued',
+          card.id,
+          refused,
+          '--remove',
+        ],
+      })).not.toHaveProperty('error')
+      await until({
+        what: 'removal of the refused row retained on an older page',
+        check: () => refusal()?.removed === true,
+      })
 
       await appendRecords({
         session: worker,

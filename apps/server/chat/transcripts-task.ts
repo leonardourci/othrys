@@ -1,9 +1,26 @@
+import { removedFromQueue } from '#messages/queue/order.ts'
 import { activeCompaction } from '#agents/compaction/state.ts'
 import { steeringHeld } from '#messages/steering.ts'
 import { queuedAgentLabel } from '#agents/providers.ts'
 import type { Card } from '#tasks/model.ts'
 import { stoppedOnRequest } from '#workers/activity.ts'
 import type { ThreadEntry } from './transcripts-read.ts'
+
+export function taskReplyRemovals({
+  card,
+  entries,
+}: {
+  card: Card
+  entries: ThreadEntry[]
+}): ThreadEntry[] {
+  const removed = new Set((card.replies ?? []).filter(reply => removedFromQueue({ reply }))
+    .map(reply => reply.id))
+
+  return entries.map(entry => entry.replyId !== undefined && removed.has(entry.replyId) ? {
+    ...entry,
+    removed: true,
+  } : entry)
+}
 
 // Only what Othrys knows; a worker it does not run reads its inbox on its own time.
 function waitingReason({ card }: { card: Card }) {

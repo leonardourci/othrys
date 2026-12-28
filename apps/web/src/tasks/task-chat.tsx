@@ -303,6 +303,10 @@ export function TaskChat({
           thinkingDetails: view.thinkingDetails,
           assistantLabel: 'Worker',
           notify,
+          removeMessage: ({ entry }) => delivery.remove({
+            entry,
+            drafts,
+          }).catch(error => notify({ text: (error as Error).message })),
           retry: ({
             id,
             replyId,
