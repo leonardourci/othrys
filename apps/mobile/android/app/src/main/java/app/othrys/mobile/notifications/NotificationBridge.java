@@ -39,7 +39,6 @@ public final class NotificationBridge {
     private boolean changePosted;
     private JavaScriptReplyProxy page;
     private Runnable permissionResult;
-    private String permissionDevice;
     private long pageGeneration;
 
     public NotificationBridge(MainActivity activity, WebView view) {
@@ -47,11 +46,11 @@ public final class NotificationBridge {
         this.view = view;
         store = new NotificationStore(activity);
         permission = activity.registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
-            String requested = permissionDevice;
-            permissionDevice = null;
-            if (requested != null && (!granted || !NotificationDisplay.allowed(activity))) {
-                NotificationStore.Device current = store.get(requested);
-                if (current != null && current.enabled) deny(current);
+            String requested = store.takePermission();
+            NotificationStore.Device current = requested == null ? null : store.get(requested);
+            if (current != null) {
+                if (granted && NotificationDisplay.allowed(activity)) store.change(requested, saved -> saved.enabled = true);
+                else deny(current);
             }
             Runnable reply = permissionResult;
             permissionResult = null;
@@ -152,7 +151,6 @@ public final class NotificationBridge {
         page = reply;
         NotificationStore.Device device = store.device(origin, installation);
         if ("enable".equals(action)) {
-            device = store.change(device.id, current -> current.enabled = true);
             if (Build.VERSION.SDK_INT >= 33 && activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 if (permissionResult != null) { respond(reply, id, device, "Notification permission is already being requested."); return; }
                 String deviceId = device.id;
@@ -160,13 +158,13 @@ public final class NotificationBridge {
                 permissionResult = () -> {
                     if (generation == pageGeneration) respond(reply, id, store.get(deviceId), null);
                 };
-                permissionDevice = deviceId;
-                store.preferences().edit().putBoolean("permission-asked", true).apply();
+                store.awaitPermission(deviceId);
                 permission.launch(Manifest.permission.POST_NOTIFICATIONS);
                 return;
             }
-            if (!NotificationDisplay.allowed(activity)) device = deny(device);
+            device = NotificationDisplay.allowed(activity) ? store.change(device.id, current -> current.enabled = true) : deny(device);
         } else if ("disable".equals(action)) {
+            store.takePermission();
             String previous = NotificationStore.instance(device);
             device = store.change(device.id, current -> { current.enabled = false; current.subscription = null; current.failure = ""; });
             UnifiedPush.unregister(activity, previous);

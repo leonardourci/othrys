@@ -176,19 +176,16 @@ public class NotificationsTest {
         assertEquals(1, shown[0]);
     }
 
-    @Test public void deniedPermissionSavesOffAndALaterOsGrantDoesNotEnableIt() throws Exception {
+    @Test public void aPendingPermissionRequestSurvivesRecreationAndOffClearsIt() {
         var device = store.device(ORIGIN, "made-up-installation");
-        store.change(device.id, current -> {
-            current.enabled = true;
-            current.subscription = new JSONObject().put("endpoint", "https://fcm.googleapis.com/fake");
-        });
-        assertFalse(store.deny(device.id).enabled);
-        NotificationStore reopened = new NotificationStore(context);
-        assertFalse(reopened.get(device.id).enabled);
-        assertNull(reopened.get(device.id).subscription);
-        reopened.endpoint(NotificationStore.instance(device), new JSONObject().put("endpoint", "https://fcm.googleapis.com/later"));
+        store.awaitPermission(device.id);
         assertFalse(new NotificationStore(context).get(device.id).enabled);
-        assertNull(new NotificationStore(context).get(device.id).subscription);
+        assertEquals(device.id, new NotificationStore(context).takePermission());
+        assertNull(store.takePermission());
+        store.awaitPermission(device.id);
+        store.change(device.id, current -> current.enabled = false);
+        store.takePermission();
+        assertNull(new NotificationStore(context).takePermission());
     }
 
     @Test public void olderAndroidRequestsTheDefaultSoundWhileNewerUsesTheChannel() {

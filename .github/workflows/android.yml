@@ -87,7 +87,7 @@ jobs:
           avd-name: notifications-webview
           disable-animations: true
           emulator-options: -no-window -no-audio -no-snapshot -gpu swiftshader_indirect -no-boot-anim
-          script: JAVA_HOME="$JAVA_HOME_21_X64" OTHRYS_ANDROID_KEYSTORE="$RUNNER_TEMP/debug.keystore" apps/mobile/android/gradlew -p apps/mobile/android connectedDebugAndroidTest -PothrysVersionCode=1 -PothrysVersionName=notification-test -Pandroid.testInstrumentationRunnerArguments.class=app.othrys.mobile.notifications.NotificationBridgeTest
+          script: JAVA_HOME="$JAVA_HOME_21_X64" OTHRYS_ANDROID_KEYSTORE="$RUNNER_TEMP/debug.keystore" apps/mobile/android/gradlew -p apps/mobile/android connectedDebugAndroidTest -PothrysVersionCode=1 -PothrysVersionName=notification-test -Pandroid.testInstrumentationRunnerArguments.class=app.othrys.mobile.notifications.NotificationBridgeTest,app.othrys.mobile.notifications.NotificationsTest
 
       - name: Build the separate notification trial app
         run: JAVA_HOME="$JAVA_HOME_21_X64" OTHRYS_ANDROID_KEYSTORE="$RUNNER_TEMP/debug.keystore" pnpm shell:android --trial --tests

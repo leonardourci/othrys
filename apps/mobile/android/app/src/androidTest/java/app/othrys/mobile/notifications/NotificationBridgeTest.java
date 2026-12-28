@@ -1,6 +1,12 @@
 package app.othrys.mobile.notifications;
 
+import android.app.Activity;
 import android.app.Instrumentation;
+import android.os.ParcelFileDescriptor;
+import android.view.accessibility.AccessibilityNodeInfo;
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry;
+import androidx.test.runner.lifecycle.Stage;
+import java.util.Scanner;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
@@ -46,7 +52,55 @@ public class NotificationBridgeTest {
         trustedPage(script, "A malformed request must get an error reply without waiting for the page timeout");
     }
 
+    @SdkSuppress(minSdkVersion = 33)
+    @Test public void deniedPermissionAcrossRecreationSavesOffAndALaterOsGrantDoesNotEnableIt() throws Exception {
+        Context context = instrumentation.getTargetContext();
+        assertFalse("This test needs the notification permission not yet granted", NotificationDisplay.allowed(context));
+        String script = "othrysNotifications.postMessage(JSON.stringify({id:'44444444-4444-4444-8444-444444444444',installation:'made-up-permission',action:'enable'}));"
+                + "notificationTestReceipt.postMessage('received');";
+        trustedPage(script, "The page must run its enable request", running -> {
+            NotificationStore saved = new NotificationStore(context);
+            awaitTrue("The enable request must wait for the OS permission", () -> saved.preferences().getString("permission-device", null) != null);
+            assertFalse("Enable stays Off until the OS accepts", saved.devices().get(0).enabled);
+            instrumentation.runOnMainSync(running::recreate);
+            awaitTrue("The OS permission dialog must appear", this::clickDeny);
+            awaitTrue("The denial must reach the recreated activity", () -> saved.preferences().getString("permission-device", null) == null);
+            assertFalse(saved.devices().get(0).enabled);
+            var grant = instrumentation.getUiAutomation()
+                    .executeShellCommand("pm grant " + context.getPackageName() + " android.permission.POST_NOTIFICATIONS");
+            try (var input = new ParcelFileDescriptor.AutoCloseInputStream(grant); var output = new Scanner(input)) {
+                while (output.hasNextLine()) output.nextLine();
+            }
+            SystemClock.sleep(1000);
+            assertFalse("A later OS grant must not enable the device", new NotificationStore(context).devices().get(0).enabled);
+        });
+    }
+
+    private interface Check { void run(MainActivity activity) throws Exception; }
+
+    private interface Condition { boolean met() throws Exception; }
+
+    private void awaitTrue(String failure, Condition condition) throws Exception {
+        long deadline = SystemClock.elapsedRealtime() + TimeUnit.SECONDS.toMillis(CALLBACK_SECONDS);
+        while (SystemClock.elapsedRealtime() < deadline) {
+            if (condition.met()) return;
+            SystemClock.sleep(100);
+        }
+        fail(failure);
+    }
+
+    private boolean clickDeny() {
+        AccessibilityNodeInfo root = instrumentation.getUiAutomation().getRootInActiveWindow();
+        if (root == null) return false;
+        var buttons = root.findAccessibilityNodeInfosByViewId("com.android.permissioncontroller:id/permission_deny_button");
+        return !buttons.isEmpty() && buttons.get(0).performAction(AccessibilityNodeInfo.ACTION_CLICK);
+    }
+
     private void trustedPage(String script, String failure) throws Exception {
+        trustedPage(script, failure, running -> { });
+    }
+
+    private void trustedPage(String script, String failure, Check check) throws Exception {
         Context context = instrumentation.getTargetContext();
         var preferences = context.getSharedPreferences("connection", Context.MODE_PRIVATE);
         String previous = preferences.getString("server", null);
@@ -84,11 +138,15 @@ public class NotificationBridgeTest {
             String destination = "othrys://connect?server=" + Uri.encode(ORIGIN + "/");
             evaluate("location.href='" + destination + "'");
             assertTrue(failure, received.await(CALLBACK_SECONDS, TimeUnit.SECONDS));
-            assertEquals(1, new NotificationStore(context).devices().size());
+            awaitTrue("The request must create the device", () -> new NotificationStore(context).devices().size() == 1);
+            check.run(activity);
         } finally {
             if (activity != null) {
                 MainActivity running = activity;
                 instrumentation.runOnMainSync(running::finish);
+                instrumentation.runOnMainSync(() -> {
+                    for (Activity current : ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)) current.finish();
+                });
             }
             if (previous == null) preferences.edit().remove("server").commit();
             else preferences.edit().putString("server", previous).commit();

@@ -115,6 +115,18 @@ public final class NotificationStore {
         return change(id, current -> { current.enabled = false; current.subscription = null; current.failure = ""; });
     }
 
+    public void awaitPermission(String id) {
+        synchronized (LOCK) { commit(preferences.edit().putString("permission-device", id).putBoolean("permission-asked", true)); }
+    }
+
+    public String takePermission() {
+        synchronized (LOCK) {
+            String id = preferences.getString("permission-device", null);
+            if (id != null) commit(preferences.edit().remove("permission-device"));
+            return id;
+        }
+    }
+
     public void endpoint(String instance, JSONObject subscription) {
         synchronized (LOCK) {
             Device device = forInstance(instance);
