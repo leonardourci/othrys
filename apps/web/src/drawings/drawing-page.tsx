@@ -84,7 +84,11 @@ function saidByPage({ data }: { data: unknown }): {
       words: words({ value: place?.words }) || selector,
     } : undefined,
     choice: typeof choice?.key === 'string' && typeof choice.text === 'string' ? {
-      key: words({ value: choice.key }),
+      // Repair malformed UTF-16 before the key reaches URI encoding.
+      key: new TextDecoder(
+        'utf-8',
+        { ignoreBOM: true },
+      ).decode(new TextEncoder().encode(words({ value: choice.key }))),
       text: words({ value: choice.text }).replace(
         /\s+/g,
         ' ',
