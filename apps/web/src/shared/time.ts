@@ -253,18 +253,16 @@ export const WEEKDAYS = [
 export function calendarDay({
   at,
   timezone,
-  now = Date.now(),
 }: {
   at: string
   timezone: string
-  now?: number
 }): string {
   const date = localFields({
     at,
     timezone,
   }).date
   const current = localFields({
-    at: new Date(now).toISOString(),
+    at: new Date().toISOString(),
     timezone,
   }).date
   const distance = Math.round((Date.parse(date) - Date.parse(current)) / DAY_MS)

@@ -1898,25 +1898,45 @@ test(
       refused: true,
       date: '2027-02-30',
       time: '09:00',
-    })).toHaveProperty('error')
+    })).toMatchObject({ code: 'VALIDATION_ERROR' })
     expect(await preview({
       kind: 'interval',
       date: '2027-03-14',
       time: '09:00',
       hours: 1.5,
       refused: true,
-    })).toHaveProperty('error')
+    })).toMatchObject({ code: 'VALIDATION_ERROR' })
     expect(await preview({
       kind: 'weekdays',
       refused: true,
       date: '2027-03-14',
       time: '09:00',
-    })).toHaveProperty('error')
+    })).toMatchObject({ code: 'VALIDATION_ERROR' })
     expect(await preview({
       refused: true,
       date: '2020-01-01',
       time: '09:00',
-    })).toHaveProperty('error')
+    })).toMatchObject({ code: 'VALIDATION_ERROR' })
+    expect(await titan.ownerRefused({
+      args: [
+        'schedule',
+        '--preview',
+        '{',
+      ],
+    })).toMatchObject({ code: 'VALIDATION_ERROR' })
+    expect(await titan.ownerRefused({
+      args: [
+        'schedule',
+        '--id',
+        randomUUID(),
+        '--preview',
+        JSON.stringify({
+          kind: 'daily',
+          date: '2027-01-01',
+          time: '09:00',
+        }),
+      ],
+    })).toMatchObject({ code: 'VALIDATION_ERROR' })
     expect(readSchedules().some(saved => saved.schedule?.titanId === titan.id)).toBe(false)
   },
 )
