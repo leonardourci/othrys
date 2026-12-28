@@ -1,5 +1,3 @@
-import { ChatCommandContext } from '#web-chat/chat-document.tsx'
-import { ChatConnectedContext, ChatPlaceContext } from '#web-chat/home-route.ts'
 import { commentsOnDrawing } from '#chat/comment-message.ts'
 import { DrawingNotes } from '#web-drawings/drawing-notes.tsx'
 import { joinMessageParts } from '#chat/message-parts.ts'
@@ -25,11 +23,12 @@ import { ComposerQueue, QUEUE_UNAVAILABLE, waitsInQueue } from '#web-chat/compos
 import { QueueKeysHint } from '#web-chat/queue-keys-hint.tsx'
 import { queuedCardReplies } from '#messages/queue/order.ts'
 import { useTouch } from '#web-shared/screen.ts'
-import { TraceTexts, useTraceReader } from '#web-chat/trace-texts.ts'
-import { Messages, type ChatEntry } from '#web-chat/messages.tsx'
+import { useTraceReader } from '#web-chat/trace-texts.ts'
+import { type ChatEntry } from '#web-chat/messages.tsx'
 import { ActionBubble } from '#web-chat/action-bubble.tsx'
 import { useChatScroll } from '#web-chat/chat-scroll.ts'
-import { CHAT_FRAME, Chat } from '#web-chat/chat-view.tsx'
+import { CHAT_FRAME } from '#web-chat/chat-view.tsx'
+import { ChatConversation } from '#web-chat/conversation-view.tsx'
 import { useComposerSources } from '#web-chat/composer-sources.tsx'
 import { useChatThread } from '#web-chat/chat-thread.ts'
 import { Running } from '#web-chat/running-indicator.tsx'
@@ -482,6 +481,7 @@ export function TaskChat({
       since={since}
       running={working}
       label={status}
+      status={liveStatus}
       statusName="Worker status"
       reading={NO_WAKE_QUEUE}
       waiting={NO_WAKE_QUEUE}
@@ -495,61 +495,59 @@ export function TaskChat({
   const notesOnDrawing = draft.comments.some(({ drawing }) => drawing)
   const receiver = !answeringTitan ? 'worker' : notesOnDrawing ? 'worker and Titan' : 'Titan'
   const firstWords = neverStarted({ card }) ? 'What should the agent do first?' : `Message ${receiver}…`
+  const unavailable = card.agent ? live?.unavailable : undefined
+  const emptyText = neverStarted({ card }) ? firstWords : 'Messages with your worker appear here.'
 
   return (
     <section className={`task-chat flex min-h-0 min-w-0 flex-1 flex-col border-line ${CHAT_FRAME}`} aria-label={`Worker chat for ${card.title}`}>
-      <ChatPlaceContext value={place}>
-        <ChatConnectedContext value={connected}>
-          <ChatCommandContext value={command}>
-            <TraceTexts.Provider value={readTraces}>
-              <Chat
-                title={card.title}
-                scroll={scroll}
-                older={thread.older}
-                loadingEarlier={thread.loadingEarlier}
-                error={thread.error}
-                status={statusLine}
-              >
-                {live?.unavailable && card.agent && <Tooltip content={live.unavailable}><span aria-label="Conversation unavailable"><Icon name="warning" /></span></Tooltip>}
-                <Messages
-                  catalog={catalog}
-                  labelColors={state.labelColors}
-                  entries={conversation.entries}
-                  lookup={lookup}
-                  drafts={drafts}
-                  comments={draft.comments}
-                  quote={({ text }) => drafts.setDraft({
-                    text: quoteInto({
-                      draft: drafts.read().text,
-                      text,
-                    }),
-                  })}
-                  timings={new Map(Object.entries(conversation.timings))}
-                  folds={new Map(Object.entries(conversation.folds))}
-                  trailing={new Map(Object.entries(conversation.trailing))}
-                  toolDetails={view.toolDetails}
-                  thinkingDetails={view.thinkingDetails}
-                  assistantLabel="Worker"
-                  notify={notify}
-                  retry={({
-                    id,
-                    replyId,
-                    text,
-                    targetAgent,
-                  }) => {
-                    scroll.toEnd()
-                    send({
-                      id: replyId ?? id,
-                      text,
-                      targetAgent,
-                    })
-                  }}
-                />
-              </Chat>
-            </TraceTexts.Provider>
-          </ChatCommandContext>
-        </ChatConnectedContext>
-      </ChatPlaceContext>
+      <ChatConversation
+        place={place}
+        connected={connected}
+        command={command}
+        readTraces={readTraces}
+        title={card.title}
+        scroll={scroll}
+        older={thread.older}
+        loadingEarlier={thread.loadingEarlier}
+        error={thread.error}
+        status={statusLine}
+        notice={unavailable && <Tooltip content={unavailable}><span aria-label="Conversation unavailable"><Icon name="warning" /></span></Tooltip>}
+        empty={unavailable ? undefined : { text: emptyText }}
+        messages={{
+          catalog,
+          labelColors: state.labelColors,
+          entries: conversation.entries,
+          lookup,
+          drafts,
+          comments: draft.comments,
+          quote: ({ text }) => drafts.setDraft({
+            text: quoteInto({
+              draft: drafts.read().text,
+              text,
+            }),
+          }),
+          timings: new Map(Object.entries(conversation.timings)),
+          folds: new Map(Object.entries(conversation.folds)),
+          trailing: new Map(Object.entries(conversation.trailing)),
+          toolDetails: view.toolDetails,
+          thinkingDetails: view.thinkingDetails,
+          assistantLabel: 'Worker',
+          notify,
+          retry: ({
+            id,
+            replyId,
+            text,
+            targetAgent,
+          }) => {
+            scroll.toEnd()
+            send({
+              id: replyId ?? id,
+              text,
+              targetAgent,
+            })
+          },
+        }}
+      />
       {showRepository && (
         <div className="mx-(--chat-inset) mb-2">
           <RepositoryPicker

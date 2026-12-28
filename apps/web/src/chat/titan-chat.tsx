@@ -15,8 +15,6 @@ import { traces } from '#preferences/view.ts'
 import type { Command } from '#web-connection/connection.ts'
 import { firstTextShown, forgetSend, markSend } from '#web-app/log.ts'
 import { WidthLine } from '#web-preferences/width-line.tsx'
-import { ChatCommandContext } from './chat-document.tsx'
-import { ChatConnectedContext, ChatPlaceContext } from './home-route.ts'
 import { TaskReferencesProvider } from '#web-tasks/task-reference.tsx'
 import { useTaskReferences } from '#web-tasks/task-references.ts'
 import { UpgradeRow } from '#web-upgrade/upgrade-row.tsx'
@@ -29,7 +27,8 @@ import { ActionBubble } from './action-bubble.tsx'
 import { compactionRuns,titanDown,noticesInTimeline,quoteInto,withTimedRows } from './chat.ts'
 import { useChatScroll } from './chat-scroll.ts'
 import { useChatThread } from './chat-thread.ts'
-import { CHAT_FRAME, Chat } from './chat-view.tsx'
+import { CHAT_FRAME } from './chat-view.tsx'
+import { ChatConversation } from './conversation-view.tsx'
 import { repliesQueued, sendChatMessage } from './chat-send.ts'
 import { ComposerQueue, QUEUE_UNAVAILABLE, waitsInQueue } from './composer-queue.tsx'
 import { QueueKeysHint } from './queue-keys-hint.tsx'
@@ -39,8 +38,8 @@ import { Composer } from './composer.tsx'
 import { TitanAgent } from '#web-titan/titan-agent.tsx'
 import { TitanHead } from '#web-titan/titan-head.tsx'
 import { type TitanIdentity } from '#web-titan/titan-title.tsx'
-import { TraceTexts, useTraceReader } from './trace-texts.ts'
-import { Messages,type ChatEntry } from './messages.tsx'
+import { useTraceReader } from './trace-texts.ts'
+import { type ChatEntry } from './messages.tsx'
 import { useOthrysLookup } from './othrys-action.ts'
 import { TITAN_SEND_SETTLED,readUnsent,saveUnsent } from './outbox.ts'
 import { Running } from './running-indicator.tsx'
@@ -617,6 +616,7 @@ export const TitanChat = memo(function TitanChat({
         since={since}
         running={running}
         label={liveStatusLabel({ status })}
+        status={status}
         statusName="Titan status"
         reading={queue.reading}
         waiting={queue.waiting}
@@ -636,7 +636,7 @@ export const TitanChat = memo(function TitanChat({
 
   return (
     <aside
-      className={`titan-chat relative flex min-h-0 flex-col overflow-visible bg-(--chat-ground) max-phone:w-screen! max-phone:basis-auto! ${growth} ${CHAT_FRAME}`}
+      className={`titan-chat relative flex min-h-0 flex-col overflow-visible max-phone:w-screen! max-phone:basis-auto! ${growth} ${CHAT_FRAME}`}
       aria-label="Titan’s chat"
       style={runtimeStyle({
         width: width ?? view.titanWidth,
@@ -654,71 +654,62 @@ export const TitanChat = memo(function TitanChat({
           <span className="titan-status ml-auto shrink-0 font-sans text-meta leading-browser font-normal tracking-normal text-red not-italic" role="status">{down}</span>
         </TitanHead>
       )}
-      <ChatPlaceContext value={place}>
-        <ChatConnectedContext value={connected}>
-          <ChatCommandContext value={command}>
-            <TraceTexts.Provider value={readTraces}>
-              <Chat
-                title="Titan"
-                scroll={scroll}
-                older={thread.older}
-                loadingEarlier={thread.loadingEarlier}
-                error={thread.error}
-                status={statusLine}
-              >
-                <Messages
-                  catalog={catalog}
-                  labelColors={state.labelColors}
-                  folds={chat.folds}
-                  trailing={chat.trailing}
-                  timings={chat.timings}
-                  inline={inline}
-                  entries={entries}
-                  lookup={lookup}
-                  assistantLabel="Titan"
-                  notify={notify}
-                  openTask={openTask}
-                  taskReferences={references}
-                  comments={comments}
-                  drafts={drafts}
-                  quote={({ text }) => setDraft({
-                    text: quoteInto({
-                      draft: drafts.read().text,
-                      text,
-                    }),
-                  })}
-                  toolDetails={view.toolDetails}
-                  thinkingDetails={view.thinkingDetails}
-
-                  retry={retry}
-                />
-                <DispatchProposals
-                  state={state}
-                  command={command}
-                  connected={connected}
-                  notify={notify}
-                />
-                {!entries.length && (
-                  <>
-                    <p className="titan-empty mt-3 text-ui text-muted">
-                      What are we working on?
-                    </p>
-                    {isNewHome && (
-                      <FirstStart
-                        hasProject={hasProject}
-                        command={command}
-                        connected={connected}
-                        notify={notify}
-                        ready={focusComposer}
-                      />
-                    )}
-                  </>
-                )}
-              </Chat>
-            </TraceTexts.Provider>
-          </ChatCommandContext>
-        </ChatConnectedContext>
-      </ChatPlaceContext>
+      <ChatConversation
+        place={place}
+        connected={connected}
+        command={command}
+        readTraces={readTraces}
+        title="Titan"
+        scroll={scroll}
+        older={thread.older}
+        loadingEarlier={thread.loadingEarlier}
+        error={thread.error}
+        status={statusLine}
+        messages={{
+          catalog,
+          labelColors: state.labelColors,
+          folds: chat.folds,
+          trailing: chat.trailing,
+          timings: chat.timings,
+          inline,
+          entries,
+          lookup,
+          assistantLabel: 'Titan',
+          notify,
+          openTask,
+          taskReferences: references,
+          comments,
+          drafts,
+          quote: ({ text }) => setDraft({
+            text: quoteInto({
+              draft: drafts.read().text,
+              text,
+            }),
+          }),
+          toolDetails: view.toolDetails,
+          thinkingDetails: view.thinkingDetails,
+          retry,
+        }}
+        empty={{
+          text: 'What are we working on?',
+          content: isNewHome && (
+            <FirstStart
+              hasProject={hasProject}
+              command={command}
+              connected={connected}
+              notify={notify}
+              ready={focusComposer}
+            />
+          ),
+        }}
+      >
+        <DispatchProposals
+          state={state}
+          command={command}
+          connected={connected}
+          notify={notify}
+        />
+      </ChatConversation>
       <Composer
         placeholder={state.pause ? 'Message Titan to resume work' : undefined}
         showFocusShortcut
