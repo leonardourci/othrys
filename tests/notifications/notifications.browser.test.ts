@@ -802,6 +802,13 @@ test.each([
             height: 900,
           })
           await page.reload()
+          await until({
+            what: 'enabled device restored before its picture',
+            check: async () => await page.getByRole(
+              'switch',
+              { name: 'Notifications on this device' },
+            ).getAttribute('aria-checked') === 'true',
+          })
           const label = outcome === 'arrived' ? 'Test notice arrived' : 'Google has it'
           await status.filter({ hasText: label }).waitFor()
           const fits = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
