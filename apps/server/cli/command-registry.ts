@@ -268,6 +268,7 @@ const COMMAND_REGISTRY = {
   reply: {
     agent: true,
     repeatable: true,
+    scope: { own: [''] },
   },
   'task-message': {
     agent: true,

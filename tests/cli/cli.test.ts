@@ -1036,7 +1036,12 @@ describe(
           },
         })
         expect(scoped.status).toBe(0)
-        expect(parsed(scoped).notices).toEqual(expect.arrayContaining([expect.objectContaining({ reason: expect.stringContaining('outside the worker') })]))
+        expect(parsed(scoped).notices ?? []).toEqual([])
+        expect((await titan.task({ key: receipt.task })).notices ?? []).toEqual([])
+        await until({
+          what: 'the scoped job completion to reach its worker',
+          check: () => worker.received.some(text => text.includes('Scoped worker message')),
+        })
 
         const direct = await fetch(
           `http://127.0.0.1:${app.port()}/api/run`,

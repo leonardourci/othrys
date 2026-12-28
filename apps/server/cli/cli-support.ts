@@ -197,6 +197,7 @@ export function explained({ meta }: { meta: Meta }): string {
 
   if (meta.actor === TITAN_ACTOR && !reason) {
     inform({
+      audience: 'agent',
       reason: 'No reason was supplied for this change',
       clear: 'Use othrys with --reason "<why>" to record the reason',
     })
@@ -387,6 +388,10 @@ export async function commit(
       ) ? writer.state.eventIds[meta.id] : undefined
       let out: Output
 
+      if (EXPLAINED.includes(intent.type)) {
+        explained({ meta })
+      }
+
       if (seq !== undefined) {
         // Observations have receipts only while they remain in the daemon's recent changes.
         const original = readChanges({
@@ -409,10 +414,6 @@ export async function commit(
           intent,
         })
       } else {
-        if (EXPLAINED.includes(intent.type)) {
-          explained({ meta })
-        }
-
         let decision = decide({
           state: writer.state,
           meta,
@@ -538,7 +539,7 @@ function summary({ event }: { event: TitanEvent }): string {
     case 'session.compaction': return event.data.kind === 'status' ? `Compaction ${event.data.operation.state}${event.data.operation.error ? `: ${event.data.operation.error}` : ''}` : `Compaction ${event.data.kind}`
     case 'othrys.upgrade': return `Upgrade ${event.data.state}${event.data.error ? `: ${event.data.error}` : ''}`
     case 'task.source.registered': return `External source ${event.data.source.id} registered`
-    case 'task.source.lavish.published': return `Lavish source ${event.data.source} reply ${event.data.reply} accepted`
+    case 'task.source.lavish.published': return `Legacy page source ${event.data.source} reply ${event.data.reply} accepted`
     case 'task.source.started': return `External source ${event.data.source} run started`
     case 'task.source.result': return `External source ${event.data.source} result ${event.data.result.sequence}: ${event.data.result.outcome}`
     case 'task.source.alerted': return event.data.detail

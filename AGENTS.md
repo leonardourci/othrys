@@ -60,9 +60,10 @@ When a path from an older document, task or branch is gone, look it up in [Moved
 | `apps/server/chat/` | reading a conversation: transcripts and their catalog, threads, mentions, attachments and drafts; the `log-*` files save Titan's chat, from open pages and at startup, and hold the pager and the `titan chat` command |
 | `apps/server/messages/` | messages to and from Titan and workers: sending, inboxes, replies, steering and worker logs; the owner's queued messages, with `titan queue` and `task queued`, in `apps/server/messages/queue/` |
 | `apps/server/machines/` | the owner's machines: `machines.service.ts` reads each one from the `othrys-vitals` on it, and finds, adds and names them; it saves only their addresses, in `settings.json` |
+| `apps/server/hypnos/` | workspace nights, their rules and journal, lifecycle recovery and notices through the existing Titan wake queue |
 | `apps/server/memory/` | the Markdown memory files under the home (owner, polis, Titan and project), the owner's polis and `inscribe` |
 | `apps/server/documents/` | the shared `documents/` folder, its header template, an HTML document as a page in the locked frame of a drawing, with its packed pages kept in `runtime/document-pages/`, and the migration from `research/` |
-| `apps/server/drawings/` | drawings on a task: packing a page with `lavish-axi export`, its versions in the task's folder, the `drawing` command and the locked address each version opens at |
+| `apps/server/drawings/` | drawings on a task: packing an HTML page and its local assets into one file, its versions in the task's folder, the `drawing` command and the locked address each version opens at |
 | `apps/server/programs/` | programs Othrys starts as processes of their own, such as the voice server: `programs.service.ts` starts one, finds it again after a restart, follows its events, replaces it when its file changed and stops it |
 | `apps/server/projects/` | attached projects, their identity and refresh, disposable copies and their Git helpers |
 | `apps/server/poleis/` | poleis: the folders, accounts, icon and color of each, their settings definition and checks; other features import `poleis.service.ts` |
