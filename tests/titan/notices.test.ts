@@ -490,17 +490,19 @@ test(
     await titan.chat({ text: 'Fail this real turn.' })
     await until({
       what: 'the real turn failure to settle',
-      check: () => state({ titan }).cards[TITAN_CARD]?.sessionActivity === 'interrupted',
+      check: () => state({ titan }).cards[TITAN_CARD]?.stopCause === 'failed',
     })
     await start({
       titan,
       key: 'failed-context',
       command: true,
     })
-    const failed = main.received.length
+    const failed = heard({ titan }).length
+    await app.restart({ restored: titan })
+    expect(state({ titan }).cards[TITAN_CARD]?.stopCause).toBe('failed')
     advance({ ms: NOTICE_QUIET_MS * 2 })
     await quietTimer()
-    expect(main.received).toHaveLength(failed)
+    expect(heard({ titan })).toHaveLength(failed)
     const resumed = await titan.chat({ text: 'Continue after that failure.' })
     await finished({ main: resumed })
     expect(resumed.received.at(-1)).toContain('failed-context')

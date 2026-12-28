@@ -156,7 +156,7 @@ export function createWakeQueue({
       && mayRun({
         state,
         account: null,
-      }) && !failedTurns && !wasInterrupted({ card })
+      }) && card?.stopCause !== 'failed' && !wasInterrupted({ card })
       && !card?.attention.some(item => item.key === INTERRUPTED)
       && state.titanStatus?.state !== 'down' && !titanWaitsForAccount({ state })
       && !activeCompaction({ card }) && !card?.compaction?.inputs.length
