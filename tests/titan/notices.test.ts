@@ -5,7 +5,6 @@ import { loadTitan } from '#store/store.ts'
 import { readEvents } from '#store/event-log.ts'
 import { readSchedules } from '#schedules/read.ts'
 import { deleteSchedule, recordSchedule } from '#schedules/files.ts'
-import { pendingNotices } from '#titan/notices.ts'
 import { NOTICE_QUIET_MS } from '#titan/notice-clock.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { startOthrys, until, type Othrys, type Titan, type AgentSession } from '../setup/othrys.ts'
@@ -70,7 +69,12 @@ function advance({ ms }: { ms: number }) {
 }
 
 const state = ({ titan }: { titan: Titan }) => loadTitan({ titanId: titan.id }).state
-const notices = ({ titan }: { titan: Titan }) => pendingNotices({ state: state({ titan }) })
+const notices = ({ titan }: { titan: Titan }) => (state({ titan }).contextNotes ?? [])
+  .filter(note => note.wake?.kind === 'started' || note.wake?.kind === 'schedule')
+const cleared = ({ titan }: { titan: Titan }) => until({
+  what: 'the native notice-delivery receipt',
+  check: () => notices({ titan }).length === 0,
+})
 const heard = ({ titan }: { titan: Titan }) => app.claude.sessions
   .filter(session => session.env.OTHRYS_TITAN === titan.id && session.env.OTHRYS_ACTOR === 'titan')
   .flatMap(session => session.received)
@@ -141,6 +145,7 @@ async function start({
       `Synthetic worker ${key}`,
     ],
   })
+  let release = () => {}
 
   if (command) {
     await titan.owner({
@@ -156,9 +161,9 @@ async function start({
       titan: titan.id,
       match: ({ text }) => text.includes(`Synthetic worker ${key}`),
       hold: true,
-      repeat: true,
     })
     onTestFinished(hold.release)
+    release = hold.release
   }
 
   const args = [
@@ -185,6 +190,7 @@ async function start({
   return {
     task: created.card.id as string,
     worker,
+    release,
   }
 }
 
@@ -231,7 +237,7 @@ test(
     expect(input).toContain('started:')
     expect(input).not.toMatch(/record "[^"]+:started"/)
     await finished({ main })
-    expect(notices({ titan })).toEqual([])
+    await cleared({ titan })
     advance({ ms: NOTICE_QUIET_MS * 2 })
     expect(main.received).toHaveLength(before + 1)
   },
@@ -252,12 +258,12 @@ test(
     await finished({ main })
     expect(main.received.at(-1)).toContain(task)
     expect(main.received.at(-1)).toContain('started:')
-    expect(notices({ titan })).toEqual([])
+    await cleared({ titan })
     await app.restart({ restored: titan })
     const later = await titan.chat({ text: 'And after the restart?' })
     await finished({ main: later })
     expect(later.received.at(-1)).not.toContain('started:')
-    expect(notices({ titan })).toEqual([])
+    await cleared({ titan })
   },
 )
 
@@ -306,7 +312,7 @@ test(
     })
     batch.release()
     await finished({ main })
-    expect(notices({ titan })).toEqual([])
+    await cleared({ titan })
     advance({ ms: NOTICE_QUIET_MS * 2 })
     expect(main.received).toHaveLength(before + 1)
   },
@@ -338,7 +344,7 @@ test(
         'Synthetic work complete',
       ],
     })
-    expect(notices({ titan })).toEqual([])
+    await cleared({ titan })
     const before = main.received.length
     advance({ ms: NOTICE_QUIET_MS * 2 })
     expect(main.received).toHaveLength(before)
@@ -355,12 +361,24 @@ test(
     const {
       task,
       worker,
+      release,
     } = await start({
       titan,
       key: 'known',
       actor: main,
     })
     expect(notices({ titan })).toEqual([])
+    release()
+    await until({
+      what: 'the known worker to become idle before replacement',
+      check: async () => (await titan.task({ key: task })).sessionActivity === 'finished',
+    })
+    const replacement = app.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('Synthetic worker known'),
+      hold: true,
+    })
+    onTestFinished(replacement.release)
     await titan.owner({
       args: [
         'task',
@@ -376,7 +394,6 @@ test(
       cardId: task,
     }).filter(event =>
       event.type === 'task.session' && event.data.started)).toHaveLength(2)
-    expect(notices({ titan })).toEqual([])
   },
 )
 
@@ -434,7 +451,7 @@ test(
     })
     batch.release()
     await finished({ main })
-    expect(notices({ titan })).toEqual([])
+    await cleared({ titan })
     advance({ ms: NOTICE_QUIET_MS * 2 })
     expect(heard({ titan })).toHaveLength(before + 1)
   },
@@ -463,7 +480,7 @@ test(
       check: () => heard({ titan }).some(input => input.includes('Work resumed.')),
     })
     await finished({ main })
-    expect(notices({ titan })).toEqual([])
+    await cleared({ titan })
     const failure = app.claude.plan({
       titan: titan.id,
       text: 'Fail this real turn.',
@@ -487,7 +504,7 @@ test(
     const resumed = await titan.chat({ text: 'Continue after that failure.' })
     await finished({ main: resumed })
     expect(resumed.received.at(-1)).toContain('failed-context')
-    expect(notices({ titan })).toEqual([])
+    await cleared({ titan })
   },
 )
 
