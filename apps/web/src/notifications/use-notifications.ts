@@ -29,7 +29,7 @@ export function useNotifications({
     notify,
   }
   const opening = useRef<string | undefined>(undefined)
-  const id = new URLSearchParams(location.search).get('notification')
+  const id = new URLSearchParams(connection.navigation.search).get('notification')
   const current = connection.navigation.titanId
 
   useEffect(

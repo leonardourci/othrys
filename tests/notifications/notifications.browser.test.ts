@@ -857,6 +857,7 @@ test(
       worker,
       tag: id,
     })).toEqual([])
+    await page.waitForURL(url)
     expect(new URL(page.url()).searchParams.get('notification')).toBe(id)
     online = true
     await page.waitForURL(`**/titan/${other.id}/?schedule=${schedule}`)
