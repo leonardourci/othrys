@@ -117,6 +117,19 @@ function daylight({
     }
   }
 
+  return noaaDaylight({
+    date,
+    coordinates,
+  })
+}
+
+function noaaDaylight({
+  date,
+  coordinates,
+}: {
+  date: number
+  coordinates: SkyCoordinates
+}): Daylight {
   const year = new Date(date).getUTCFullYear()
   const start = Date.UTC(
     year,
@@ -131,7 +144,6 @@ function daylight({
   const daysInYear = (next - start) / DAY_MS
   const dayOfYear = (date - start) / DAY_MS
   const angle = FULL_CIRCLE * dayOfYear / daysInYear
-  // NOAA's daily solar approximation: https://gml.noaa.gov/grad/solcalc/solareqns.PDF
   const equation = 229.18 * (0.000075 + 0.001868 * Math.cos(angle) - 0.032077 * Math.sin(angle)
     - 0.014615 * Math.cos(2 * angle) - 0.040849 * Math.sin(2 * angle))
   const declination = 0.006918 - 0.399912 * Math.cos(angle) + 0.070257 * Math.sin(angle)
@@ -216,12 +228,18 @@ export function skyTime({
     source,
   } as const
 
+  const dayProgress = progress({
+    at,
+    start: sunrise,
+    end: sunset,
+  })
+
   if (Math.abs(at - sunrise) <= TWILIGHT_MS) {
     return {
       ...base,
       phase: 'sunrise',
       body: 'sun',
-      progress: 0,
+      progress: dayProgress,
     }
   }
 
@@ -230,7 +248,7 @@ export function skyTime({
       ...base,
       phase: 'sunset',
       body: 'sun',
-      progress: 1,
+      progress: dayProgress,
     }
   }
 
@@ -239,11 +257,7 @@ export function skyTime({
       ...base,
       phase: 'day',
       body: 'sun',
-      progress: progress({
-        at,
-        start: sunrise,
-        end: sunset,
-      }),
+      progress: dayProgress,
     }
   }
 

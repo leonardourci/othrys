@@ -76,6 +76,35 @@ test(
 )
 
 test(
+  'sun progress has no jump between the sunrise or sunset phase and the day',
+  () => {
+    const coordinates = zoneCoordinates({
+      text: ZONE_TABLE,
+      timeZone: 'America/New_York',
+    })!
+    const { sunrise, sunset } = skyTime({
+      at: Date.parse('2026-06-21T13:00:00Z'),
+      timeZone: 'America/New_York',
+      coordinates,
+    })
+    const minute = 60_000
+    const at = (time: number) => skyTime({
+      at: time,
+      timeZone: 'America/New_York',
+      coordinates,
+    })
+    const insideSunrise = at(sunrise! + 29 * minute)
+    const afterSunrise = at(sunrise! + 31 * minute)
+    const insideSunset = at(sunset! - 29 * minute)
+    const beforeSunset = at(sunset! - 31 * minute)
+    expect([insideSunrise.phase, afterSunrise.phase]).toEqual(['sunrise', 'day'])
+    expect([insideSunset.phase, beforeSunset.phase]).toEqual(['sunset', 'day'])
+    expect(afterSunrise.progress - insideSunrise.progress).toBeLessThan(0.01)
+    expect(insideSunset.progress - beforeSunset.progress).toBeLessThan(0.01)
+  },
+)
+
+test(
   'missing zone data uses local fixed times across daylight saving instead of a UTC timer',
   () => {
     expect(readSkyCoordinates({

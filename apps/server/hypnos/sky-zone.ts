@@ -19,23 +19,22 @@ export function zoneCoordinates({
     return undefined
   }
 
-  const latitudeMinutes = Number(parts[3])
-  const latitudeSeconds = Number(parts[4] ?? 0)
-  const longitudeMinutes = Number(parts[7])
-  const longitudeSeconds = Number(parts[8] ?? 0)
-  const components = [
-    latitudeMinutes,
-    latitudeSeconds,
-    longitudeMinutes,
-    longitudeSeconds,
-  ]
+  const latitude = toDegrees({
+    sign: parts[1],
+    degrees: parts[2],
+    minutes: parts[3],
+    seconds: parts[4],
+  })
+  const longitude = toDegrees({
+    sign: parts[5],
+    degrees: parts[6],
+    minutes: parts[7],
+    seconds: parts[8],
+  })
 
-  if (components.some(value => value >= 60)) {
+  if (latitude === undefined || longitude === undefined) {
     return undefined
   }
-
-  const latitude = (Number(parts[2]) + latitudeMinutes / 60 + latitudeSeconds / 3600) * (parts[1] === '-' ? -1 : 1)
-  const longitude = (Number(parts[6]) + longitudeMinutes / 60 + longitudeSeconds / 3600) * (parts[5] === '-' ? -1 : 1)
 
   if (Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
     return undefined
@@ -45,6 +44,29 @@ export function zoneCoordinates({
     latitude,
     longitude,
   }
+}
+
+function toDegrees({
+  sign,
+  degrees,
+  minutes,
+  seconds,
+}: {
+  sign: string
+  degrees: string
+  minutes: string
+  seconds?: string
+}) {
+  const wholeMinutes = Number(minutes)
+  const wholeSeconds = Number(seconds ?? 0)
+
+  if (wholeMinutes >= 60 || wholeSeconds >= 60) {
+    return undefined
+  }
+
+  const magnitude = Number(degrees) + wholeMinutes / 60 + wholeSeconds / 3600
+
+  return sign === '-' ? -magnitude : magnitude
 }
 
 export function readSkyCoordinates({
