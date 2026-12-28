@@ -283,7 +283,7 @@ export function createHypnos(): HypnosService {
         })
         let saved = latest({ workspaceId: updated.id })
         const repeated = meta.id
-          ? nights.find(saved => saved.events.some(event => event.id === meta.id)) : undefined
+          ? nights.find(candidate => candidate.events.some(event => event.id === meta.id)) : undefined
 
         if (repeated && repeated.night.workspaceId !== updated.id) {
           throw new UsageError({

@@ -1,15 +1,14 @@
-import { ownerPolis } from '#memory/owner-polis.ts'
+import { DEFAULT_POLIS, ownerPolis } from '#memory/owner-polis.ts'
 import { log } from '#diagnostics/diagnostics.ts'
 import { readSettingsFile } from '#settings/file.ts'
 import { titanExists } from '#store/store.ts'
 import { withWriter } from '#store/writer.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
-import { DEFAULT_POLIS } from '#memory/owner-polis.ts'
 import { nightWorkspace } from './workspace.ts'
 import { appendNight } from './files.ts'
 import type { Night, SavedNight } from './model.ts'
 
-export function nightNotice({ night }: { night: Night }): string {
+function nightNotice({ night }: { night: Night }): string {
   const change = night.endedAt
     ? `ended at ${night.endedAt}: ${night.endReason}`
     : `recorded instructions version ${night.instructionVersion}, with wake ${night.wakeAt}`

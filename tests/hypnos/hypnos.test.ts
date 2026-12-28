@@ -770,6 +770,96 @@ test(
 )
 
 test(
+  'refused night actions change nothing and a note edit versions the instructions',
+  async () => {
+    useFakeClock({
+      now: NOW,
+      dateOnly: true,
+    })
+    const titan = await workspace({ name: 'night-refusals' })
+    await titan.ownerRefused({
+      args: [
+        'hypnos',
+        '--start',
+        '--wake-at',
+        WAKE,
+      ],
+    })
+    await hypnos({
+      titan,
+      args: [
+        '--rules',
+        RULES,
+      ],
+    })
+    await titan.ownerRefused({
+      args: [
+        'hypnos',
+        '--start',
+        '--wake-at',
+        '2030-12-28T07:30:00',
+      ],
+    })
+    await titan.ownerRefused({
+      args: [
+        'hypnos',
+        '--start',
+        '--wake-at',
+        '2030-12-27T21:00:00.000Z',
+      ],
+    })
+    await titan.ownerRefused({
+      args: [
+        'hypnos',
+        '--end',
+      ],
+    })
+    await titan.ownerRefused({
+      args: [
+        'hypnos',
+        '--apply-rules',
+      ],
+    })
+    expect((await hypnos({ titan })).lastNight).toBeNull()
+    await hypnos({
+      titan,
+      args: [
+        '--start',
+        '--wake-at',
+        WAKE,
+      ],
+    })
+    const noted = await hypnos({
+      titan,
+      args: [
+        '--note',
+        'Only the guide.',
+      ],
+    })
+    expect(noted.night).toMatchObject({
+      note: 'Only the guide.',
+      rules: RULES,
+      instructionVersion: 2,
+    })
+    const cleared = await hypnos({
+      titan,
+      args: [
+        '--note',
+        '',
+      ],
+    })
+    expect(cleared.night).toMatchObject({
+      note: '',
+      instructionVersion: 3,
+    })
+    await hypnos({
+      titan,
+      args: ['--end'],
+    })
+  },
+)
+
+test(
   'moving a live Titan to another workspace clears the old night context',
   async () => {
     useFakeClock({

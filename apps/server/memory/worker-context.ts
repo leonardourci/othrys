@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
-import { nightContext } from '#hypnos/hypnos.service.ts'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { nightContext } from '#hypnos/hypnos.service.ts'
 import type { AgentRef } from '#workers/model.ts'
 import { nativeHome } from '#store/native-home.ts'
 import { loadTitan } from '#store/store.ts'

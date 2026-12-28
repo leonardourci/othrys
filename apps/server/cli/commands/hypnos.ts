@@ -58,7 +58,10 @@ export const hypnosCommand = defineCommand({
       input['apply-rules'],
     ].filter(Boolean)
 
-    if (actions.length > 1 || input['wake-at'] && !input.start || (input.end || input.rules !== undefined) && input.note !== undefined) {
+    const wakeWithoutStart = Boolean(input['wake-at']) && !input.start
+    const noteWithoutNightAction = Boolean(input.end || input.rules !== undefined) && input.note !== undefined
+
+    if (actions.length > 1 || wakeWithoutStart || noteWithoutNightAction) {
       throw new UsageError({
         message: 'Choose one Hypnos action',
         fix: 'use --start with --wake-at, --end, or --apply-rules',
