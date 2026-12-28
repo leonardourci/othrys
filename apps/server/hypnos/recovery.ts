@@ -137,6 +137,10 @@ export function createNightRecovery({
 
   return {
     relevant,
+    endedWorkspaces: () => [
+      ...new Set(records.filter(record => record.type === 'ended' && record.workspaceId !== undefined)
+        .map(record => record.workspaceId!)),
+    ],
     repeated: ({ id }: { id?: string }) => records.find(record => record.type === 'ended' && record.command === id && id !== undefined),
     clear: ({
       workspaceId,
