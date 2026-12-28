@@ -485,6 +485,7 @@ export function ScheduleEditor({
               const schedule = definition()
 
               if (schedule) {
+                setError('')
                 void save({ schedule }).catch(failure => setError((failure as Error).message))
               }
             }}
