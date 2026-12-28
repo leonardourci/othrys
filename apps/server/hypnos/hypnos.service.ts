@@ -10,16 +10,16 @@ import { createNightRecovery } from './recovery.ts'
 import { nightRecipients, queueNightNotice } from './steering.ts'
 import type { Night, SavedNight } from './model.ts'
 
+export const NIGHT_CONTEXT_ENDED = '<othrys-hypnos>Hypnos is not active for this workspace. Ordinary instructions apply.</othrys-hypnos>'
+
 const MAX_TIMER_MS = 2_147_483_647
 const running = new Map<string, HypnosService>()
 
 interface HypnosService {
   context({
     polis,
-    includeEnded,
   }: {
     polis: string
-    includeEnded?: boolean
   }): string
   change({
     polis,
@@ -50,14 +50,11 @@ interface NightChange {
 
 export function nightContext({
   polis,
-  includeEnded = false,
 }: {
   polis: string
-  includeEnded?: boolean
 }): string {
   return running.get(othrysHome())?.context({
     polis,
-    includeEnded,
   }) ?? ''
 }
 
@@ -215,7 +212,6 @@ export function createHypnos(): HypnosService {
   const service: HypnosService = {
     context: ({
       polis,
-      includeEnded,
     }) => {
       const unreadableNotice = '<othrys-hypnos>The saved Hypnos state for this workspace is unreadable. Do not assume that its night has ended or invent its instructions; report the saved-night error.</othrys-hypnos>'
       let id: string | undefined
@@ -237,11 +233,11 @@ export function createHypnos(): HypnosService {
       const night = latest({ workspaceId: id })?.night
 
       if (!night) {
-        return includeEnded ? '<othrys-hypnos>Hypnos is not active for this workspace. Ordinary instructions apply.</othrys-hypnos>' : ''
+        return ''
       }
 
       if (night.endedAt) {
-        return includeEnded ? '<othrys-hypnos>Hypnos has ended. Ordinary instructions apply again.</othrys-hypnos>' : ''
+        return ''
       }
 
       return `<othrys-hypnos night="${night.id}" instructions="${night.instructionVersion}">\nHypnos is active until ${night.wakeAt}. These instructions apply only to this night, above ordinary remembered preferences. They grant no new authority.\nWorkspace night rules:\n${night.rules}\n${night.note ? `Tonight only, taking precedence:\n${night.note}\n` : ''}</othrys-hypnos>`
