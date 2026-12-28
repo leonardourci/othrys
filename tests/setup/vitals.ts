@@ -271,6 +271,7 @@ export async function fakeVitals({
 
       if (battery !== undefined) {
         current.battery = battery
+        current.at = new Date().toISOString()
       }
 
       return answer({
