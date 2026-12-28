@@ -204,6 +204,34 @@ test(
     ])
     expect(a.night.id).toBe(b.night.id)
     expect(nightFolders()).toHaveLength(count + 1)
+    const withoutWake = await hypnos({
+      titan: second,
+      args: ['--start'],
+    })
+    expect(withoutWake.night).toMatchObject({
+      id: a.night.id,
+      rules: RULES,
+      wakeAt: WAKE,
+    })
+    await hypnos({
+      titan: first,
+      args: [
+        '--rules',
+        '',
+      ],
+    })
+    const afterEmptied = await hypnos({
+      titan: second,
+      args: ['--start'],
+    })
+    expect(afterEmptied.rules).toBe('')
+    expect(afterEmptied.night).toMatchObject({
+      id: a.night.id,
+      rules: RULES,
+      wakeAt: WAKE,
+      instructionVersion: a.night.instructionVersion,
+    })
+    expect(nightFolders()).toHaveLength(count + 1)
     const separate = await hypnos({
       titan: other,
       args: [
