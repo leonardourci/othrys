@@ -125,28 +125,36 @@ export function ChatLine({
   text,
   at,
   commit,
+  action,
+  icon,
 }: {
   text: string
   at?: string
   commit?: string
+  action?(): void
+  icon?: string
 }) {
   const written = withDeviceTimes({ text: namedVersions({ text }) })
   const limit = splitAccountUsers({ text: written })
   const heatAt = isHeatLine({ text }) ? at : undefined
+  const normalText = action
+    ? <Button className="min-h-0 border-0 p-0 text-meta text-muted hover:underline" onClick={action}>{written}</Button>
+    : <MilestoneText text={written} commit={commit} />
+  const interactive = heatAt !== undefined || action !== undefined
   const shown = limit ? `${limit.before}${limit.users}${limit.after}` : written
 
   return (
     <div
       className="chat-divider mx-0 my-2.5 flex items-center gap-2.5 text-meta text-muted before:flex-1 before:border-t before:border-line before:content-empty after:flex-1 after:border-t after:border-line after:content-empty"
-      role={heatAt === undefined ? 'separator' : undefined}
-      aria-label={heatAt === undefined ? shown : undefined}
+      role={interactive ? undefined : 'separator'}
+      aria-label={interactive ? undefined : shown}
     >
-      <MilestoneIcon text={text} />
+      {icon ? <Icon name={icon} size={ICON_SIZE.inline} /> : <MilestoneIcon text={text} />}
       <span className="text-center">
         {limit
           ? <>{limit.before}<AccountUsers users={limit.users} tasks={limit.tasks} />{limit.after}</>
           : heatAt === undefined
-            ? <MilestoneText text={shown} commit={commit} />
+            ? normalText
             : <HeatText text={shown} at={heatAt} />}
         {at && <>{' ·\u00a0'}<LineTime at={at} /></>}
       </span>

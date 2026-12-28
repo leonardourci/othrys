@@ -1,3 +1,4 @@
+import { useNightQuote } from '#web-hypnos/comment.ts'
 import { FirstStart } from '#web-setup/first-start.tsx'
 import { liveStatusLabel, observedStatus } from '#web-tasks/observed-status.ts'
 import type { PendingTurn } from '#web-agents/pending-turns.ts'
@@ -112,6 +113,11 @@ export const TitanChat = memo(function TitanChat({
   save({ patch }: { patch: unknown }): Promise<boolean>
   drafts: ChatDrafts
 }) {
+  useNightQuote({
+    titanId,
+    task: TITAN_CARD,
+    drafts,
+  })
   const {
     comments,
   } = useDraftSnapshot({ drafts })

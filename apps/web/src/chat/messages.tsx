@@ -4,7 +4,8 @@ import { removableMessage } from './message-queue.ts'
 import { MessageBubble, MessageFooter } from './message-surface.tsx'
 import type { ChatDrafts } from './chat-drafts.ts'
 import { isPolisWarning } from '#titan/polis-warning-text.ts'
-import { ChatLine, POLIS_WARNING_ICON } from './chat-line.tsx'
+import { POLIS_WARNING_ICON } from './chat-line.tsx'
+import { NightChatLine } from '#web-hypnos/chat-line.tsx'
 import type { TurnActions } from '#chat/conversation.ts'
 import type { Catalog } from '#chat/transcripts-catalog.ts'
 import type { ThreadEntry } from '#chat/transcripts-read.ts'
@@ -263,7 +264,12 @@ const MessageRow = memo(function MessageRow({
   }
 
   return entry.kind === 'divider' ? (
-    <ChatLine text={entry.text} at={entry.at} commit={entry.commit} />
+    <NightChatLine
+      id={entry.id}
+      text={entry.text}
+      at={entry.at}
+      commit={entry.commit}
+    />
   ) : (
     <>
       {fold?.notes.length ? (
