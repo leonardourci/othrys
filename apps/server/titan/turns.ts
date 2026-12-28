@@ -1,4 +1,4 @@
-import { nightContext } from '#hypnos/hypnos.service.ts'
+import { nightContext, NIGHT_CONTEXT_ENDED } from '#hypnos/hypnos.service.ts'
 import { ownerPolis } from '#memory/owner-polis.ts'
 import { mayRun, runBlocker, waitsForQuota } from '#pauses/gate.ts'
 import { endAccountTry, tryAccount } from '#accounts/account-waits.ts'
@@ -283,7 +283,6 @@ export function createTitanTurns({
       'hypnos',
       nightContext({
         polis: ownerPolis({ state }),
-        includeEnded: true,
       }),
     )
 
@@ -293,6 +292,12 @@ export function createTitanTurns({
         titanId,
         state,
         memory: parts,
+        removedParts: new Map([
+          [
+            'hypnos',
+            NIGHT_CONTEXT_ENDED,
+          ],
+        ]),
         onlyTasks,
         previousDigest,
         checkpointed,
@@ -311,6 +316,12 @@ export function createTitanTurns({
       titanId,
       state,
       memory: parts,
+      removedParts: new Map([
+        [
+          'hypnos',
+          NIGHT_CONTEXT_ENDED,
+        ],
+      ]),
       setup: setupDigest({ items }),
     })
   }

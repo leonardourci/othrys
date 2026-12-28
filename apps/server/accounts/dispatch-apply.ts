@@ -354,6 +354,7 @@ export async function applyDispatch({
 
       if (proposeIt) {
         inform({
+          audience: 'agent',
           reason: 'Dispatch settings applied directly; confirmation is no longer needed',
           clear: 'Use othrys rule show to inspect dispatch settings',
         })

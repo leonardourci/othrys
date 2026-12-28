@@ -45,6 +45,12 @@ export const nightEventSchema = z.discriminatedUnion(
       note: z.string(),
     }),
     eventBase.extend({
+      type: z.literal('wake-changed'),
+      wakeAt: z.iso.datetime(),
+      actor: z.string(),
+      titanId: z.string(),
+    }),
+    eventBase.extend({
       type: z.literal('coalesced'),
       action: z.enum([
         'start',

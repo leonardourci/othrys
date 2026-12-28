@@ -164,6 +164,7 @@ export function validateCardInput({
 }) {
   if (!ownerActor({ actor })) {
     inform({
+      audience: 'agent',
       reason: 'Message sent from a card by an agent',
       clear: 'othrys send --task <task> --text "<message>"',
     })

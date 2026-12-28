@@ -110,6 +110,7 @@ export function sourceTask({
     })
   } else if (!ownerActor({ actor: meta.actor }) && meta.actor !== 'titan' && meta.actor !== 'othrys') {
     inform({
+      audience: 'agent',
       task: card.id,
       reason: 'External source changed by another actor',
       clear: `Read tasks/${card.id}/task.log to inspect its sources`,
@@ -402,6 +403,7 @@ export function handleResult({
 
   if (!message?.ack) {
     inform({
+      audience: 'agent',
       task: card.id,
       reason: 'Source result handled before its steering message was acknowledged',
       clear: `Read tasks/${card.id}/task.log to inspect its pending instructions`,

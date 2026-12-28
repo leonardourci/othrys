@@ -6,8 +6,11 @@ import { TitanError } from '#store/errors.ts'
 import { background } from '#app/background.ts'
 import { appendNight, readNights, type NightReadIssue } from './files.ts'
 import { nightWorkspace, saveNightRules } from './workspace.ts'
+import { createNightRecovery } from './recovery.ts'
 import { nightRecipients, queueNightNotice } from './steering.ts'
 import type { Night, SavedNight } from './model.ts'
+
+export const NIGHT_CONTEXT_ENDED = '<othrys-hypnos>Hypnos is not active for this workspace. Ordinary instructions apply.</othrys-hypnos>'
 
 const MAX_TIMER_MS = 2_147_483_647
 const running = new Map<string, HypnosService>()
@@ -15,10 +18,8 @@ const running = new Map<string, HypnosService>()
 interface HypnosService {
   context({
     polis,
-    includeEnded,
   }: {
     polis: string
-    includeEnded?: boolean
   }): string
   change({
     polis,
@@ -49,14 +50,11 @@ interface NightChange {
 
 export function nightContext({
   polis,
-  includeEnded = false,
 }: {
   polis: string
-  includeEnded?: boolean
 }): string {
   return running.get(othrysHome())?.context({
     polis,
-    includeEnded,
   }) ?? ''
 }
 
@@ -91,12 +89,15 @@ export function createHypnos(): HypnosService {
   let changes = Promise.resolve()
   const deliveries = new Map<string, Promise<void>>()
 
-  const workspaceIssues = ({ workspaceId }: { workspaceId?: string }) =>
-    issues.filter(issue => !issue.workspaceId || issue.workspaceId === workspaceId)
+  const recovery = createNightRecovery({
+    nights,
+    issues,
+  })
+  const workspaceIssues = recovery.relevant
   const latest = ({ workspaceId }: { workspaceId?: string }) =>
     nights.findLast(saved => saved.night.workspaceId === workspaceId)
   const transition = ({ saved }: { saved: SavedNight }) =>
-    saved.events.findLast(event => event.type === 'started' || event.type === 'ended' || event.type === 'instructions')!
+    saved.events.findLast(event => event.type === 'started' || event.type === 'ended' || event.type === 'instructions' || event.type === 'wake-changed')!
 
   const flushNotices = () => {
     if (closed) {
@@ -160,7 +161,9 @@ export function createHypnos(): HypnosService {
     for (const saved of nights) {
       const errors = workspaceIssues({ workspaceId: saved.night.workspaceId })
 
-      if (saved.night.endedAt || saved.night.wakeAt > now || errors.length) {
+      const latestNight = latest({ workspaceId: saved.night.workspaceId }) === saved
+
+      if (!latestNight || saved.night.endedAt || saved.night.wakeAt > now || errors.length) {
         continue
       }
 
@@ -182,7 +185,8 @@ export function createHypnos(): HypnosService {
 
   const arm = () => {
     clearTimeout(timer)
-    const next = nights.filter(saved => !saved.night.endedAt
+    const next = nights.filter(saved => latest({ workspaceId: saved.night.workspaceId }) === saved
+      && !saved.night.endedAt
       && !workspaceIssues({ workspaceId: saved.night.workspaceId }).length)
       .map(saved => Date.parse(saved.night.wakeAt))
 
@@ -208,7 +212,6 @@ export function createHypnos(): HypnosService {
   const service: HypnosService = {
     context: ({
       polis,
-      includeEnded,
     }) => {
       const unreadableNotice = '<othrys-hypnos>The saved Hypnos state for this workspace is unreadable. Do not assume that its night has ended or invent its instructions; report the saved-night error.</othrys-hypnos>'
       let id: string | undefined
@@ -229,12 +232,8 @@ export function createHypnos(): HypnosService {
 
       const night = latest({ workspaceId: id })?.night
 
-      if (!night) {
-        return includeEnded ? '<othrys-hypnos>Hypnos is not active for this workspace. Ordinary instructions apply.</othrys-hypnos>' : ''
-      }
-
-      if (night.endedAt) {
-        return includeEnded ? '<othrys-hypnos>Hypnos has ended. Ordinary instructions apply again.</othrys-hypnos>' : ''
+      if (!night || night.endedAt) {
+        return ''
       }
 
       return `<othrys-hypnos night="${night.id}" instructions="${night.instructionVersion}">\nHypnos is active until ${night.wakeAt}. These instructions apply only to this night, above ordinary remembered preferences. They grant no new authority.\nWorkspace night rules:\n${night.rules}\n${night.note ? `Tonight only, taking precedence:\n${night.note}\n` : ''}</othrys-hypnos>`
@@ -272,10 +271,53 @@ export function createHypnos(): HypnosService {
           })
         }
 
-        const workspace = nightWorkspace({ polis })
-        const errors = workspaceIssues({ workspaceId: workspace.id })
+        let workspace = nightWorkspace({ polis })
+        const repeatedRecovery = recovery.repeated({ id: meta.id })
+        const repeatedNight = meta.id
+          ? nights.find(candidate =>
+            candidate.events.some(event => event.id === meta.id))
+          : undefined
+        const currentNight = latest({ workspaceId: workspace.id })?.night
+        const alreadyRunning = currentNight !== undefined
+          && !currentNight.endedAt
+          && currentNight.wakeAt > new Date().toISOString()
+        const actionSeen = repeatedRecovery || repeatedNight
+        const changesWake = wakeAt !== undefined && !start
+        const wake = wakeAt ? Date.parse(wakeAt) : NaN
 
-        if (errors.length) {
+        const invalidWake = !Number.isFinite(wake) || wake <= Date.now()
+        const startsNight = start && !alreadyRunning
+
+        if (!actionSeen && (startsNight || changesWake) && invalidWake) {
+          throw new UsageError({
+            message: 'A night needs a future wake moment',
+            fix: 'give --wake-at as a date and time with an explicit timezone',
+          })
+        }
+
+        if (!actionSeen && startsNight && !workspace.rules.trim()) {
+          throw new UsageError({
+            message: 'No saved night rules for this workspace',
+            fix: 'write its Markdown night rules before starting Hypnos',
+          })
+        }
+
+        const pendingErrors = workspaceIssues({ workspaceId: workspace.id })
+
+        if (!actionSeen && !workspace.id && (start || end && pendingErrors.length > 0)) {
+          workspace = nightWorkspace({
+            polis,
+            create: true,
+          })
+        }
+
+        const errors = workspaceIssues({ workspaceId: workspace.id })
+        const cleared = (start || end) && !actionSeen ? recovery.clear({
+          workspaceId: workspace.id,
+          meta,
+        }) : false
+
+        if (errors.length && !cleared) {
           throw unreadable({ issues: errors })
         }
 
@@ -290,12 +332,10 @@ export function createHypnos(): HypnosService {
 
         const updated = nightWorkspace({ polis })
         let saved = latest({ workspaceId: updated.id })
-        const repeated = meta.id
-          ? nights.find(candidate =>
-            candidate.events.some(event => event.id === meta.id))
-          : undefined
+        const repeated = repeatedNight
+        const repeatedWorkspace = repeated?.night.workspaceId ?? repeatedRecovery?.workspaceId
 
-        if (repeated && repeated.night.workspaceId !== updated.id) {
+        if (actionSeen && repeatedWorkspace !== updated.id) {
           throw new UsageError({
             message: 'This action ID belongs to another workspace',
             fix: 'use a different action ID',
@@ -305,23 +345,7 @@ export function createHypnos(): HypnosService {
         const active = saved && !saved.night.endedAt ? saved : undefined
         const id = meta.id ?? randomUUID()
 
-        if (!repeated && start && !active) {
-          if (!updated.rules.trim()) {
-            throw new UsageError({
-              message: 'No saved night rules for this workspace',
-              fix: 'write its Markdown night rules with othrys hypnos --rules <text>, then start the night',
-            })
-          }
-
-          const wake = wakeAt ? Date.parse(wakeAt) : NaN
-
-          if (!Number.isFinite(wake) || wake <= Date.now()) {
-            throw new UsageError({
-              message: 'A night needs a future wake moment',
-              fix: 'give --wake-at as a date and time with an explicit timezone',
-            })
-          }
-
+        if (!actionSeen && start && !active) {
           const workspaceId = nightWorkspace({
             polis,
             create: true,
@@ -367,7 +391,7 @@ export function createHypnos(): HypnosService {
             },
           })
           nights.push(saved)
-        } else if (!repeated && active && end) {
+        } else if (!actionSeen && active && end) {
           appendNight({
             saved: active,
             event: {
@@ -381,7 +405,21 @@ export function createHypnos(): HypnosService {
               actor: meta.actor,
             },
           })
-        } else if (!repeated && active && (applyRules || !start && note !== undefined)) {
+        } else if (!actionSeen && active && changesWake) {
+          appendNight({
+            saved: active,
+            event: {
+              v: 1,
+              id,
+              at: meta.at,
+              recipients: nightRecipients({ workspaceId: active.night.workspaceId }),
+              type: 'wake-changed',
+              wakeAt: new Date(wake).toISOString(),
+              titanId,
+              actor: meta.actor,
+            },
+          })
+        } else if (!actionSeen && active && (applyRules || !start && note !== undefined)) {
           appendNight({
             saved: active,
             event: {
@@ -394,7 +432,7 @@ export function createHypnos(): HypnosService {
               note: note ?? active.night.note,
             },
           })
-        } else if (!repeated && saved && (start || end)) {
+        } else if (!actionSeen && saved && (start || end)) {
           appendNight({
             saved,
             event: {
@@ -408,7 +446,16 @@ export function createHypnos(): HypnosService {
               actor: meta.actor,
             },
           })
-        } else if (!repeated && (end || applyRules || note !== undefined)) {
+        } else if (!actionSeen && end && cleared) {
+          const workspaceId = nightWorkspace({
+            polis,
+            create: true,
+          }).id!
+          recovery.end({
+            workspaceId,
+            meta,
+          })
+        } else if (!actionSeen && (end || applyRules || changesWake || note !== undefined)) {
           throw new UsageError({
             message: 'This workspace has no active night',
             fix: 'start Hypnos before changing tonight’s instructions',

@@ -20,7 +20,7 @@ export const hypnosCommand = defineCommand({
     },
     'wake-at': {
       type: 'string',
-      description: 'The wake moment as an ISO date/time with timezone.',
+      description: 'A future ISO date/time with timezone; alone, changes the active night and its instruction version.',
     },
     rules: {
       type: 'string',
@@ -56,16 +56,16 @@ export const hypnosCommand = defineCommand({
       input.end,
       input.rules !== undefined,
       input['apply-rules'],
+      input['wake-at'] !== undefined && !input.start,
     ].filter(Boolean)
 
-    const wakeWithoutStart = Boolean(input['wake-at']) && !input.start
-    const changesNothingTonight = Boolean(input.end || input.rules !== undefined)
+    const changesNothingTonight = Boolean(input.end || input.rules !== undefined || input['wake-at'] !== undefined && !input.start)
     const noteWithoutNightAction = changesNothingTonight && input.note !== undefined
 
-    if (actions.length > 1 || wakeWithoutStart || noteWithoutNightAction) {
+    if (actions.length > 1 || noteWithoutNightAction) {
       throw new UsageError({
         message: 'Choose one Hypnos action',
-        fix: 'use --start with --wake-at, --end, or --apply-rules',
+        fix: 'use --start with --wake-at, --wake-at alone, --end, or --apply-rules',
       })
     }
 
