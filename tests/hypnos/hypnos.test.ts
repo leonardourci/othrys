@@ -777,6 +777,11 @@ test(
       dateOnly: true,
     })
     const titan = await workspace({ name: 'night-refusals' })
+    const folders = nightFolders()
+    const identity = (await hypnos({ titan })).rulesFile.replace(
+      '.hypnos.md',
+      '.hypnos-id.md',
+    )
     await titan.ownerRefused({
       args: [
         'hypnos',
@@ -785,6 +790,7 @@ test(
         WAKE,
       ],
     })
+    expect(existsSync(identity)).toBe(false)
     await hypnos({
       titan,
       args: [
@@ -821,7 +827,9 @@ test(
       ],
     })
     expect((await hypnos({ titan })).lastNight).toBeNull()
-    await hypnos({
+    expect(existsSync(identity)).toBe(false)
+    expect(nightFolders()).toEqual(folders)
+    const accepted = await hypnos({
       titan,
       args: [
         '--start',
@@ -829,6 +837,10 @@ test(
         WAKE,
       ],
     })
+    expect(readFileSync(
+      identity,
+      'utf8',
+    ).trim()).toBe(accepted.night.workspaceId)
     const noted = await hypnos({
       titan,
       args: [
@@ -998,6 +1010,56 @@ test(
         path,
         identity,
       ),
+    })
+  },
+)
+
+test(
+  'an invalid own-workspace identity gives inputs an unreadable notice and refuses commands',
+  async () => {
+    useFakeClock({
+      now: NOW,
+      dateOnly: true,
+    })
+    const titan = await workspace({ name: 'night-own-bad-identity' })
+    const saved = await hypnos({
+      titan,
+      args: [
+        '--rules',
+        RULES,
+      ],
+    })
+    const { worker } = await titan.startTask({ key: 'night-bad-identity-worker' })
+    writeFileSync(
+      saved.rulesFile.replace(
+        '.hypnos.md',
+        '.hypnos-id.md',
+      ),
+      'invalid identity',
+    )
+    const session = await titan.chat({ text: 'Continue with a damaged workspace identity.' })
+    expect(session.received.join('\n')).toContain('saved Hypnos state for this workspace is unreadable')
+    await titan.owner({
+      args: [
+        'send',
+        '--task',
+        'night-bad-identity-worker',
+        '--text',
+        'Continue with a damaged workspace identity.',
+      ],
+    })
+    await until({
+      what: 'the worker to receive the unreadable Hypnos notice',
+      check: () => worker.received.some(text => text.includes('saved Hypnos state for this workspace is unreadable')),
+    })
+    await titan.ownerRefused({ args: ['hypnos'] })
+    await titan.ownerRefused({
+      args: [
+        'hypnos',
+        '--start',
+        '--wake-at',
+        WAKE,
+      ],
     })
   },
 )

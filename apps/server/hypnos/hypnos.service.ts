@@ -210,10 +210,21 @@ export function createHypnos(): HypnosService {
       polis,
       includeEnded,
     }) => {
-      const { id } = nightWorkspace({ polis })
+      const unreadableNotice = '<othrys-hypnos>The saved Hypnos state for this workspace is unreadable. Do not assume that its night has ended or invent its instructions; report the saved-night error.</othrys-hypnos>'
+      let id: string | undefined
+
+      try {
+        ({ id } = nightWorkspace({ polis }))
+      } catch (error) {
+        if (error instanceof TitanError) {
+          return unreadableNotice
+        }
+
+        throw error
+      }
 
       if (workspaceIssues({ workspaceId: id }).length) {
-        return '<othrys-hypnos>The saved Hypnos state for this workspace is unreadable. Do not assume that its night has ended or invent its instructions; report the saved-night error.</othrys-hypnos>'
+        return unreadableNotice
       }
 
       const night = latest({ workspaceId: id })?.night
@@ -277,10 +288,7 @@ export function createHypnos(): HypnosService {
           })
         }
 
-        const updated = nightWorkspace({
-          polis,
-          create: Boolean(start),
-        })
+        const updated = nightWorkspace({ polis })
         let saved = latest({ workspaceId: updated.id })
         const repeated = meta.id
           ? nights.find(candidate =>
@@ -314,6 +322,10 @@ export function createHypnos(): HypnosService {
             })
           }
 
+          const workspaceId = nightWorkspace({
+            polis,
+            create: true,
+          }).id!
           const nightId = randomUUID()
           const at = new Date().toISOString()
           const night: Night = {
@@ -329,7 +341,7 @@ export function createHypnos(): HypnosService {
               '',
             )}--${nightId}`,
             order: (nights.at(-1)?.night.order ?? 0) + 1,
-            workspaceId: updated.id!,
+            workspaceId,
             titanId,
             actor: meta.actor,
             startedAt: at,
