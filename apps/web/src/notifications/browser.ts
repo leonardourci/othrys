@@ -583,7 +583,9 @@ export async function testNotificationShown({ id }: { id: string }): Promise<boo
 
   const registration = await navigator.serviceWorker.getRegistration(NOTIFICATION_WORKER_PATH)
 
-  if (!registration?.active) {
+  const active = registration?.active
+
+  if (!active) {
     return undefined
   }
 
@@ -602,7 +604,7 @@ export async function testNotificationShown({ id }: { id: string }): Promise<boo
       ARRIVAL_QUERY_TIMEOUT_MS,
     )
     channel.port1.onmessage = event => finish({ shown: typeof event.data?.shown === 'boolean' ? event.data.shown : undefined })
-    registration.active!.postMessage(
+    active.postMessage(
       {
         type: NOTIFICATION_CHECK_MESSAGE,
         id,

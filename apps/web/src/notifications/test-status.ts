@@ -80,7 +80,11 @@ export function useTestNotification({
           }
 
           if (shown) {
-            setTest(rememberTestArrival({ id: test.id }))
+            const arrived = rememberTestArrival({ id: test.id })
+
+            if (arrived) {
+              setTest(arrived)
+            }
 
             return
           }
