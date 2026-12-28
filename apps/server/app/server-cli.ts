@@ -52,19 +52,13 @@ export async function serve({
       upgradeRoot: OTHRYS_ROOT,
     })
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'EADDRINUSE' && httpSocket) {
-      throw new TitanError({
-        message: `the HTTP socket ${httpSocket} is in use`,
-        code: 'PORT_IN_USE',
-        help: [`Stop what holds ${httpSocket}, remove it if it is left over, or pick another --http-socket`],
-      })
-    }
-
     if ((error as NodeJS.ErrnoException).code === 'EADDRINUSE') {
       throw new TitanError({
-        message: `port ${port} is in use`,
+        message: httpSocket ? `the HTTP socket ${httpSocket} is in use` : `port ${port} is in use`,
         code: 'PORT_IN_USE',
-        help: [`Stop what holds port ${port}, or pick another --port`],
+        help: [httpSocket
+          ? `Stop what holds ${httpSocket}, remove it if it is left over, or pick another --http-socket`
+          : `Stop what holds port ${port}, or pick another --port`],
       })
     }
 
