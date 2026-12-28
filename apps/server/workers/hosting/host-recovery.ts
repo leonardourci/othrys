@@ -1,3 +1,4 @@
+import { agentText } from '#chat/comment-message.ts'
 import { mayRun } from '#pauses/gate.ts'
 import { dropOldLimitMarks } from '#pauses/taken-up.ts'
 import { startupPhase } from '#diagnostics/startup.ts'
@@ -219,7 +220,7 @@ export function createHostRecovery({
     }) => heldByRunner === undefined && handedAt && text ? [
       {
         id,
-        text,
+        text: agentText({ text }),
         at: handedAt,
       },
     ] : [])
@@ -231,7 +232,7 @@ export function createHostRecovery({
           text,
           received,
         }) => ({
-          text,
+          text: text && agentText({ text }),
           at: received,
         })),
         ...(card.steering ?? []).map(({
