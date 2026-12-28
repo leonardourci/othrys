@@ -371,6 +371,20 @@ test(
       titan,
       args: ['--end'],
     })
+    const previous = await hypnos({ titan })
+
+    if (previous.unopenedNight) {
+      await hypnos({
+        titan,
+        args: [
+          '--catch-up',
+          '--night',
+          previous.unopenedNight,
+          '--opened',
+        ],
+      })
+    }
+
     onTestFinished(async () => {
       await hypnos({
         titan,
@@ -400,6 +414,13 @@ test(
       reducedMotion: true,
     })
     await waitForHypnosEntry({ page })
+    expect(await page.getByRole(
+      'button',
+      {
+        name: 'Hypnos',
+        exact: true,
+      },
+    ).getAttribute('data-state')).not.toBe('unread')
     await page.getByRole(
       'button',
       {
@@ -493,6 +514,10 @@ test(
         exact: true,
       },
     ).isEnabled()).toBe(false)
+    expect(await window.getByText(
+      'workshop-first-night',
+      { exact: true },
+    ).count()).toBe(1)
     await captureTonight({
       page,
       scene: 'tonight-first-night',
@@ -1210,6 +1235,24 @@ test(
       { exact: true },
     ).waitFor()
     expect(await morning.getByText(/Decided alone/).count()).toBe(0)
+    await page.setViewportSize({
+      width: 390,
+      height: 844,
+    })
+    const tabFits = await morning.getByRole(
+      'tab',
+      {
+        name: 'Open 2',
+        exact: true,
+      },
+    ).evaluate(tab => {
+      const windowBounds = tab.closest('dialog')!.getBoundingClientRect()
+      const bounds = tab.getBoundingClientRect()
+
+      return bounds.left >= windowBounds.left && bounds.right <= windowBounds.right
+    })
+    expect(tabFits).toBe(true)
+
     await captureTonight({
       page,
       scene: 'morning-decisions',
@@ -1223,7 +1266,7 @@ test(
       'Instructions in use',
       { exact: true },
     ).click()
-    await morning.getByText(
+    await policy.getByText(
       RULES,
       { exact: true },
     ).waitFor()
