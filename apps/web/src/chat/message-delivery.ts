@@ -3,12 +3,15 @@ import type { AgentConfig } from '#workers/model.ts'
 import { queuedAgentLabel } from '#agents/providers.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { Command } from '#web-connection/connection.ts'
+import { receiptFailure } from '#web-connection/receipt.ts'
 import { stored, save } from '#web-connection/connection-storage.ts'
 import { CommandFailure, createPendingResource } from '#web-shared/pending-intents.ts'
 import type { ChatEntry } from './messages.tsx'
 import { waitsInQueue } from './composer-queue.tsx'
+import { queueCommand, removeMessage, removableMessage } from './message-queue.ts'
+import type { ChatDrafts } from './chat-drafts.ts'
 import { sendChatMessage } from './chat-send.ts'
-import { TITAN_SEND_SETTLED, readUnsent } from './outbox.ts'
+import { TITAN_SEND_SETTLED, readUnsent, removeUnsent } from './outbox.ts'
 
 type OutgoingMessage = ChatEntry & {
   targetAgent?: AgentConfig
@@ -78,7 +81,7 @@ function createDelivery({
   const resource = createPendingResource<ChatEntry[], OutgoingMessage>({
     scope: key,
     confirmed: [],
-    retainRefused: false,
+    retainRefused: true,
     adapter: {
       project: ({
         state,
@@ -90,7 +93,7 @@ function createDelivery({
       represented: ({
         state,
         intent,
-      }) => state.some(entry => represents({
+      }) => state.some(entry => entry.receipt !== 'failed' && represents({
         entry,
         id: intent.id,
       })),
@@ -98,6 +101,10 @@ function createDelivery({
   })
 
   const restore = ({ message }: { message: SavedMessage }) => {
+    if (resource.snapshot().intents.some(intent => intent.id === message.id)) {
+      return
+    }
+
     resource.enqueue({
       id: message.id,
       targets: [card],
@@ -324,7 +331,7 @@ export function useMessageDelivery({
         delivery: 'idempotent',
         patch: message,
       })
-    } else if (existing.stage === 'unknown' || existing.stage === 'refused') {
+    } else if (existing.stage === 'unknown' || existing.stage === 'refused' || existing.stage === 'confirmed') {
       resource.retry({ id })
     }
 
@@ -355,10 +362,21 @@ export function useMessageDelivery({
 
     try {
       const result = await sending
-      resource.accept({ id })
+      delivery.active.delete(id)
+      const failure = receiptFailure({ receipt: result })
+
+      if (failure) {
+        resource.refuse({
+          id,
+          error: failure,
+        })
+      } else {
+        resource.accept({ id })
+      }
 
       return result
     } catch (error) {
+      delivery.active.delete(id)
       const failure = error instanceof CommandFailure ? error : new CommandFailure({
         message: error instanceof Error ? error.message : String(error),
         code: 'FAILED',
@@ -421,15 +439,107 @@ export function useMessageDelivery({
     entry,
     queued,
   }))
-    .map<ChatEntry>(entry => ({
-      ...entry,
-      unsent: entry.receipt === 'failed' && entry.waiting !== 'stopped' ? entry.waiting : entry.unsent,
-    }))
+    .map<ChatEntry>(entry => {
+      const id = entry.replyId ?? entry.reference ?? entry.id
+      const intent = snapshot.intents.find(intent => intent.id === id)
+      const retrying = intent?.stage === 'pending' || intent?.stage === 'sending' || intent?.stage === 'unknown'
+      let unsent = entry.unsent
+
+      if (retrying) {
+        unsent = undefined
+      } else if (entry.receipt === 'failed' && entry.waiting !== 'stopped') {
+        unsent = entry.waiting
+      }
+
+      return {
+        ...entry,
+        sending: retrying,
+        checking: intent?.stage === 'unknown',
+        unsent,
+      }
+    })
+
+  const remove = ({
+    entry,
+    drafts,
+  }: {
+    entry: ChatEntry
+    drafts: ChatDrafts
+  }) => removeMessage({
+    drafts,
+    text: entry.text,
+    remove: async () => {
+      const id = entry.replyId ?? entry.reference ?? entry.id
+      const current = [
+        ...shown,
+        ...pending,
+      ].find(item => represents({
+        entry: item,
+        id,
+      }))
+
+      const intent = resource.snapshot().intents.find(intent => intent.id === id)
+      const unsettled = intent && [
+        'pending',
+        'sending',
+        'unknown',
+      ].includes(intent.stage)
+
+      const removable = current && removableMessage({ entry: current })
+
+      if (!removable || unsettled || delivery.active.has(id)) {
+        return false
+      }
+
+      const recorded = entries.some(item => represents({
+        entry: item,
+        id,
+      }))
+
+      if (recorded) {
+        const removing = command(queueCommand({
+          card: entry.replyId ? card : TITAN_CARD,
+          id,
+          change: 'remove',
+        }))
+        delivery.active.set(
+          id,
+          removing,
+        )
+
+        try {
+          await removing
+        } finally {
+          delivery.active.delete(id)
+        }
+
+        resource.accept({
+          id,
+          complete: true,
+        })
+      }
+
+      const discarded = resource.discardRefused({ id })
+
+      if (!discarded && !recorded) {
+        return false
+      }
+
+      removeUnsent({
+        key: card === TITAN_CARD ? titanId : card,
+        titanId: storageIdentity,
+        id,
+      })
+
+      return true
+    },
+  })
 
   return {
     key,
     entries: shown,
     pending,
     send,
+    remove,
   }
 }

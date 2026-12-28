@@ -168,7 +168,7 @@ export function readUnsent({
   }
 }
 
-export function saveUnsent({
+function saveUnsent({
   key,
   titanId,
   items,
@@ -193,6 +193,25 @@ export function saveUnsent({
       }))
     }
   } catch { /* The mounted chat still shows unsent messages when storage is blocked. */ }
+}
+
+export function removeUnsent({
+  key,
+  titanId,
+  id,
+}: {
+  key: string
+  titanId: string
+  id: string
+}) {
+  saveUnsent({
+    key,
+    titanId,
+    items: readUnsent({
+      key,
+      titanId,
+    }).filter(message => message.id !== id),
+  })
 }
 
 export function settleSavedCommand({

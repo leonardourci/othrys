@@ -351,15 +351,8 @@ test.each(MODES.filter(({
       titan,
       worker,
     } = await restingAgents()
-    await othrys.restart({
-      runnerVersion: next,
-      restored: { id: titan.id },
-    })
-    const opening = runner ? holdOpenings() : undefined
-    const starts = runner ? [] : [
-      othrys.codex.holdStart({ titan: true }),
-      othrys.codex.holdStart({ task: worker }),
-    ]
+    let opening: ReturnType<typeof holdOpenings> | undefined
+    const starts: ReturnType<typeof othrys.codex.holdStart>[] = []
 
     const release = () => {
       opening?.release()
@@ -367,6 +360,20 @@ test.each(MODES.filter(({
     }
 
     onTestFinished(release)
+    await othrys.restart({
+      runnerVersion: next,
+      restored: { id: titan.id },
+      whileStopped: () => {
+        if (runner) {
+          opening = holdOpenings()
+        } else {
+          starts.push(
+            othrys.codex.holdStart({ titan: true }),
+            othrys.codex.holdStart({ task: worker }),
+          )
+        }
+      },
+    })
     const forTitan = `Titan, while it opens ${titan.id}`
     const forWorker = `Worker, while it opens ${titan.id}`
     await tellTitan({
