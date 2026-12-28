@@ -425,6 +425,14 @@ test.runIf(process.platform === 'darwin')(
           outcome: expect.stringMatching(/^(EPERM|EACCES)$/),
         },
         {
+          name: 'outside-unix',
+          outcome: expect.stringMatching(/^(EPERM|EACCES)$/),
+        },
+        {
+          name: 'outside-unix-alias',
+          outcome: expect.stringMatching(/^(EPERM|EACCES)$/),
+        },
+        {
           name: 'live-server',
           outcome: expect.stringMatching(/^(EPERM|EACCES)$/),
         },
