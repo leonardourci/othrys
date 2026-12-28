@@ -1098,6 +1098,7 @@ test(
 test(
   'a worker started through its command is queued as a start notice for Titan',
   async () => {
+    clock = 0
     const titan = await app.titan()
     const held = app.claude.plan({
       titan: titan.id,
@@ -1145,6 +1146,7 @@ test(
 test(
   'worker starts join one notice after Titan finishes its current turn',
   async () => {
+    clock = 0
     const titan = await app.titan()
     const held = app.claude.plan({
       titan: titan.id,
@@ -1217,6 +1219,7 @@ test(
 test(
   'Titan starts and replacing a worker do not queue a start notice',
   async () => {
+    clock = 0
     const titan = await app.titan()
     const held = app.claude.plan({
       titan: titan.id,
@@ -1272,5 +1275,69 @@ test(
     expect(launches[1]?.data).toMatchObject({ replaces: previous })
     expect(notices()).toEqual([])
     held.release()
+  },
+)
+
+test(
+  'pending starts and a report survive restart and reach Titan in one turn',
+  async () => {
+    clock = 0
+    const titan = await app.titan()
+    const busy = app.claude.plan({
+      titan: titan.id,
+      text: 'Hold pending restart work.',
+      hold: true,
+    })
+    onTestFinished(() => busy.release())
+    await titan.chat({ text: 'Hold pending restart work.' })
+    await titan.startTask({ key: 'restart-first' })
+    await titan.startTask({ key: 'restart-second' })
+    const first = await titan.task({ key: 'restart-first' })
+    const second = await titan.task({ key: 'restart-second' })
+    await workerLine({
+      titan,
+      key: first.id,
+      line: 'reply: Synthetic pending restart result',
+    })
+    const pending = () => (loadTitan({ titanId: titan.id }).state.contextNotes ?? [])
+      .filter(note => note.wake?.kind === 'started' || note.text.includes('Synthetic pending restart result'))
+    expect(pending()).toHaveLength(3)
+    await titan.owner({ args: ['pause'] })
+    busy.release()
+    await app.restart({ restored: { id: titan.id } })
+    expect(pending()).toHaveLength(3)
+    const batch = app.claude.plan({
+      titan: titan.id,
+      match: ({ text }) => text.includes('started:') && text.includes('Synthetic pending restart result'),
+      hold: true,
+    })
+    onTestFinished(() => batch.release())
+    const resuming = titan.owner({ args: ['resume'] })
+    const main = await until({
+      what: 'the pending starts and report to arrive together after restart',
+      check: () => app.claude.sessions.find(session => session.env.OTHRYS_TITAN === titan.id
+      && !session.env.OTHRYS_TASK && session.received.some(text => text.includes('started:')
+        && text.includes(first.id) && text.includes(second.id) && text.includes('Synthetic pending restart result'))),
+    })
+    const messages = main.received.filter(text => text.includes('started:'))
+    expect(messages).toHaveLength(1)
+    expect(messages[0]).toContain(first.id)
+    expect(messages[0]).toContain(second.id)
+    expect(messages[0]).toContain('Synthetic pending restart result')
+    await titan.as({ session: main }).run({
+      args: [
+        'titan',
+        'processed',
+        ...pending().map(note => note.id),
+      ],
+    })
+    batch.release()
+    await resuming
+    await until({
+      what: 'the batched restart turn to finish',
+      check: () => main.answered === main.received.length,
+    })
+    expect(main.received.filter(text => text.includes('started:'))).toHaveLength(1)
+    expect(pending()).toEqual([])
   },
 )
