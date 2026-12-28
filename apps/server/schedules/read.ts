@@ -141,7 +141,6 @@ function scan({
   state: ScheduleState
   position: LogPosition
 } {
-  let accepted = after.n
   const position = readLog({
     path: logPath({ folder }),
     after,
@@ -156,7 +155,6 @@ function scan({
         })
       }
 
-      accepted++
       state = reduceSchedule({
         state,
         change: parsed.data,
@@ -164,13 +162,6 @@ function scan({
       state.runs = state.runs.slice(-RECENT_RUNS)
     },
   })
-
-  if (position.n !== accepted) {
-    throw new TitanError({
-      code: 'SCHEDULE_LOG',
-      message: 'This schedule uses a newer record format',
-    })
-  }
 
   return {
     state,
