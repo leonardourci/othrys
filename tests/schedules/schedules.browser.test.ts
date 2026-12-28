@@ -1095,7 +1095,10 @@ test(
     )).toBe('8:00 AM')
     await timeField.focus()
     await timeField.press('Tab')
-    await nextFrames({ page })
+    await nextFrames({
+      page,
+      count: 2,
+    })
     expect(saves).toBe(0)
     expect(await editor.getByRole('alert').count()).toBe(0)
     expect(await page.getByRole('alert').filter({ hasText: 'future date and time' })

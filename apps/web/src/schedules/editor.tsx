@@ -350,11 +350,13 @@ export function ScheduleEditor({
       return
     }
 
-    try {
-      await save({ schedule })
+    const accepted = await save({ schedule }).then(
+      () => true,
+      () => false,
+    )
+
+    if (accepted) {
       setChosen(false)
-    } catch {
-      // The window shows the server's refusal once; the draft stays as entered.
     }
   }
 
