@@ -70,7 +70,14 @@ export function ScheduleEditor({
 }) {
   const original = entry?.schedule
   const when = original?.when
-  const instant = when?.kind === 'once' ? when.at : when?.kind === 'interval' ? when.firstAt : new Date(Date.now() + 60_000).toISOString()
+  let instant = new Date(Date.now() + 60_000).toISOString()
+
+  if (when?.kind === 'once') {
+    instant = when.at
+  } else if (when?.kind === 'interval') {
+    instant = when.firstAt
+  }
+
   const local = localFields({
     at: instant,
     timezone,
@@ -133,11 +140,19 @@ export function ScheduleEditor({
     retimed,
     setRetimed,
   ] = useState(!original)
+  let draftHours: number | undefined
+
+  if (repeat === 'hourly') {
+    draftHours = 1
+  } else if (repeat === 'interval') {
+    draftHours = Number(hours)
+  }
+
   const draft = JSON.stringify({
     kind: repeat === 'hourly' ? 'interval' : repeat,
     date,
     time,
-    hours: repeat === 'hourly' ? 1 : repeat === 'interval' ? Number(hours) : undefined,
+    hours: draftHours,
     days: repeat === 'weekdays' ? days : undefined,
   })
   const [
@@ -191,8 +206,14 @@ export function ScheduleEditor({
     ],
   )
   const ready = !retimed || preview?.draft === draft && !!preview.when
-  const next = retimed ? preview?.draft === draft ? preview.nextRun : undefined : entry?.nextRun
-  const previewError = retimed && preview?.draft === draft ? preview.error : undefined
+  const previewCurrent = retimed && preview?.draft === draft
+  let next = entry?.nextRun
+
+  if (retimed) {
+    next = previewCurrent ? preview.nextRun : undefined
+  }
+
+  const previewError = previewCurrent ? preview.error : undefined
 
   const definition = (): Schedule | undefined => {
     const timing = retimed ? preview?.when : original?.when
@@ -241,7 +262,17 @@ export function ScheduleEditor({
 
   useEffect(
     () => {
-      if (original && commit && ready) {
+      if (!original || !commit) {
+        return
+      }
+
+      if (previewError) {
+        setCommit(false)
+
+        return
+      }
+
+      if (ready) {
         setCommit(false)
         void persist()
       }
@@ -250,11 +281,13 @@ export function ScheduleEditor({
       commit,
       ready,
       preview,
+      previewError,
     ],
   )
 
   const changedTime = ({ apply }: { apply(): void }) => {
-    apply(); setRetimed(true)
+    apply()
+    setRetimed(true)
 
     if (original) {
       setCommit(true)
@@ -313,7 +346,8 @@ export function ScheduleEditor({
             onBlur={commitEdit}
             onKeyDown={event => {
               if (event.key === 'Enter') {
-                event.preventDefault(); event.currentTarget.blur()
+                event.preventDefault()
+                event.currentTarget.blur()
               }
             }}
           />
@@ -322,7 +356,8 @@ export function ScheduleEditor({
             value={kind}
             options={KINDS}
             onChange={({ value }) => {
-              setKind(value as typeof kind); commitEdit()
+              setKind(value as typeof kind)
+              commitEdit()
             }}
           />
           <div className="flex flex-wrap items-start gap-3">
@@ -341,7 +376,8 @@ export function ScheduleEditor({
                   inputMode="numeric"
                   value={hours}
                   onChange={event => {
-                    setHours(event.target.value); setRetimed(true)
+                    setHours(event.target.value)
+                    setRetimed(true)
                   }}
                   onBlur={commitEdit}
                 /> hours
@@ -388,7 +424,8 @@ export function ScheduleEditor({
                   value={time}
                   timezone={timezone}
                   change={({ value }) => {
-                    setTime(value); setRetimed(true)
+                    setTime(value)
+                    setRetimed(true)
                   }}
                   commit={commitEdit}
                 />
@@ -404,7 +441,8 @@ export function ScheduleEditor({
                   value={project}
                   options={projectOptions}
                   onChange={({ value }) => {
-                    setProject(value); commitEdit()
+                    setProject(value)
+                    commitEdit()
                   }}
                 />
                 <Select
@@ -412,7 +450,8 @@ export function ScheduleEditor({
                   value={level}
                   options={levelOptions}
                   onChange={({ value }) => {
-                    setLevel(value); commitEdit()
+                    setLevel(value)
+                    commitEdit()
                   }}
                 />
               </div>

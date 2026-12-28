@@ -109,11 +109,24 @@ function ScheduleRow({
   )
 }
 
+export function SchedulesButton({ open }: { open(): void }) {
+  return (
+    <IconButton
+      label={NAME}
+      title={`${NAME} ${shortcutLabel({ id: 'schedules' })}`}
+      icon="reminder"
+      onClick={open}
+    />
+  )
+}
+
 export function Schedules({
   titanId,
   command,
   connected,
   active,
+  shown,
+  setShown,
   projects,
   titans,
   openTask,
@@ -122,6 +135,8 @@ export function Schedules({
   command: Command
   connected: boolean
   active: boolean
+  shown: boolean
+  setShown(shown: boolean): void
   projects?: TitanProject[]
   titans: {
     id: string
@@ -134,10 +149,6 @@ export function Schedules({
     command,
     connected,
   })
-  const [
-    shown,
-    setShown,
-  ] = useState(false)
   const [
     selected,
     setSelected,
@@ -318,12 +329,6 @@ export function Schedules({
 
   return (
     <>
-      <IconButton
-        label={NAME}
-        title={`${NAME} ${shortcutLabel({ id: 'schedules' })}`}
-        icon="reminder"
-        onClick={open}
-      />
       {shown && (
         <Dialog title={selectedTitle} close={() => setShown(false)} className="h-usage-window-height w-dialog overflow-hidden">
           <PendingStatus intents={schedules.intents} />

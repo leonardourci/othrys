@@ -4,6 +4,10 @@ const MINUTE_MS = 60_000
 const WEEK_DAYS = 7
 const CLOCK_GAP_MINUTES = 48 * 60
 
+export function computerTimezone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone
+}
+
 function localDate({ at }: { at: number }): string {
   const date = new Date(at)
 

@@ -609,6 +609,38 @@ test(
         return when?.kind === 'once' && when.at === '2027-01-02T12:01:00.000Z'
       },
     })
+    const timeField = reminderEditor.getByRole(
+      'textbox',
+      {
+        name: `Time in ${ZONE}`,
+        exact: true,
+      },
+    )
+    await timeField.fill('25:99')
+    await timeField.press('Tab')
+    await until({
+      what: 'the refused preview shown for the saved entry',
+      check: async () => await reminderEditor.getByRole('alert').count() > 0,
+    })
+    await timeField.fill('10:15')
+    await until({
+      what: 'the valid preview ready without a new blur',
+      check: async () => await reminderEditor.getByRole('alert').count() === 0
+        && await reminderEditor.getByText('Checking…').count() === 0,
+    })
+    expect(reminderWhen()).toMatchObject({
+      kind: 'once',
+      at: '2027-01-02T12:01:00.000Z',
+    })
+    await timeField.press('Tab')
+    await until({
+      what: 'the valid time saved after a new blur',
+      check: () => {
+        const when = reminderWhen()
+
+        return when?.kind === 'once' && when.at === '2027-01-02T15:15:00.000Z'
+      },
+    })
     await page.getByRole(
       'button',
       {
@@ -785,6 +817,45 @@ test(
       'Water the plants',
       { exact: true },
     ).isVisible()).toBe(true)
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('ControlOrMeta+KeyS')
+    await page.mouse.move(
+      700,
+      500,
+    )
+    await page.keyboard.press('Alt+KeyK')
+    await list.getByRole(
+      'button',
+      {
+        name: 'New',
+        exact: true,
+      },
+    ).click()
+    const form = page.getByRole(
+      'dialog',
+      {
+        name: 'New schedule',
+        exact: true,
+      },
+    )
+    const title = form.getByRole(
+      'textbox',
+      {
+        name: 'Schedule title',
+        exact: true,
+      },
+    )
+    await title.fill('Draft survives')
+    await page.mouse.move(
+      700,
+      2,
+    )
+    await page.mouse.move(
+      700,
+      500,
+    )
+    expect(await form.isVisible()).toBe(true)
+    expect(await title.inputValue()).toBe('Draft survives')
   },
 )
 
