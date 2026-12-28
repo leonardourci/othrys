@@ -927,13 +927,15 @@ test.for([
         String(shown.version),
       ],
     })
-    expect(context.notes).toEqual([
-      expect.objectContaining({
-        id: note,
-        quote: '$12',
-        words: revised,
-      }),
-    ])
+    expect(context).toMatchObject({
+      notes: [
+        expect.objectContaining({
+          id: note,
+          quote: '$12',
+          words: revised,
+        }),
+      ],
+    })
     const read = await page.send({
       name: 'thread',
       args: [id],
