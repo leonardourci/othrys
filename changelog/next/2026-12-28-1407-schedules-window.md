@@ -1,6 +1,6 @@
 ## New
 
-- **Schedules window.** Open the clock to set reminders or start workers on a schedule, see recent runs and change what happens next.
+- **Schedules window.** Open the clock to set reminders or start workers on a schedule, see recent runs and change what happens next. A reminder needs one field; late, skipped and failed runs show their reason and task.
 
 ## Improved
 
@@ -20,4 +20,4 @@ Nothing.
 
 ## Internal
 
-- **Schedule page.** The resumed home feed carries schedule changes. A shared calendar and time field keep the same controls on desktop and phone.
+- **Schedule page.** The resumed home feed carries schedule changes. Tonight and schedules share browser clock input and formatting. A shared calendar and time field keep the same controls on desktop and phone.
