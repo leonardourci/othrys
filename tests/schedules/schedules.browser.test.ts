@@ -1675,6 +1675,7 @@ test(
     }
 
     let historyReads = 0
+    let releaseDelete: (() => void) | undefined
     const page = await openTitan({
       port: app.port(),
       titanId: titan.id,
@@ -1689,6 +1690,12 @@ test(
 
               if (sent.name === 'schedule' && sent.args?.includes('--before')) {
                 historyReads++
+              }
+
+              if (sent.name === 'schedule' && sent.args?.includes('--delete')) {
+                releaseDelete = () => server.send(message)
+
+                return
               }
 
               server.send(message)
@@ -1758,7 +1765,6 @@ test(
       count: 2,
     })
     expect(historyReads).toBe(reads)
-    const release = await holdSends({ page })
 
     try {
       await list.getByRole(
@@ -1793,9 +1799,13 @@ test(
         what: 'optimistic removal of list and Recent rows',
         check: async () => await list.locator('[data-run-id]').count() === 0 && await list.locator('[data-schedule-id]').count() === 0,
       })
+      await until({
+        what: 'the delete command held without blocking heartbeats',
+        check: () => !!releaseDelete,
+      })
       expect(readSchedules().some(row => row.id === id)).toBe(true)
     } finally {
-      await release()
+      releaseDelete?.()
     }
 
     await until({
