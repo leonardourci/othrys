@@ -168,7 +168,7 @@ export function readUnsent({
   }
 }
 
-export function saveUnsent({
+function saveUnsent({
   key,
   titanId,
   items,
