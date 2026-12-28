@@ -99,10 +99,12 @@ export function saveSchedule({
   input,
   actor,
   now,
+  preserveTime = false,
 }: {
   input: unknown
   actor: string
   now: number
+  preserveTime?: boolean
 }): Schedule {
   const parsed = scheduleSchema.safeParse(input)
 
@@ -129,7 +131,8 @@ export function saveSchedule({
   )
   requireScheduleAvailable({ schedule })
 
-  if (!sameTime && schedule.when.kind === 'once' && Date.parse(schedule.when.at) < now) {
+  if ((!preserveTime || !sameTime) && schedule.when.kind === 'once'
+    && Date.parse(schedule.when.at) < now) {
     throw new TitanError({
       code: 'VALIDATION_ERROR',
       message: 'Choose a future date and time for this one-time schedule',

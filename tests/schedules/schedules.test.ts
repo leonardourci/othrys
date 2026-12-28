@@ -1425,6 +1425,21 @@ test(
     })
     expect(enabled.nextRun).toBeUndefined()
     expect(saved({ id: once }).runs).toHaveLength(0)
+    expect(await titan.ownerRefused({
+      args: [
+        'schedule',
+        '--id',
+        once,
+        '--save',
+        JSON.stringify({
+          ...saved({ id: once }).schedule,
+          title: 'Still a past one-time date',
+        }),
+      ],
+    })).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      message: expect.stringContaining('future'),
+    })
   },
 )
 
