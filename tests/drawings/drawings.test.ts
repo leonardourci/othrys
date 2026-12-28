@@ -19,6 +19,7 @@ import { sentComments } from '#chat/comment-message.ts'
 import { taskStateLines } from '#titan/digest.ts'
 import { commentReply } from '#web-chat/chat.ts'
 import { draftView } from '#web-chat/draft.ts'
+import { fileBlock } from '#chat/attachments.ts'
 import { setChoice } from '#web-drawings/choice-draft.ts'
 import { readChoice, choiceReference } from '#drawings/choice-reference.ts'
 import { useFakeClock } from '../setup/clock.ts'
@@ -1322,5 +1323,29 @@ test(
       text: 'Yearly',
     })
     expect(draftView({ text: duplicate }).chips).toHaveLength(1)
+    const attached = fileBlock({
+      name: 'example.txt',
+      text: first,
+    })
+    const picked = setChoice({
+      draft: attached,
+      source: {
+        ...source,
+        version: 3,
+      },
+      title,
+      text: 'Yearly',
+    })
+    expect(picked.startsWith(attached)).toBe(true)
+    expect(draftView({ text: picked }).chips.map(chip => chip.name)).toEqual([
+      'example.txt',
+      'Yearly · Price [card] · v3',
+    ])
+    expect(setChoice({
+      draft: picked,
+      source,
+      title,
+      text: '',
+    }).trimEnd()).toBe(attached)
   },
 )
