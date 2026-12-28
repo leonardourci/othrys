@@ -29,6 +29,7 @@ test(
       'copies/x',
       'runtime/tasks',
       'documents/logs',
+      'notifications',
     ]) {
       mkdirSync(
         join(
@@ -51,6 +52,7 @@ test(
         'titans/.DS_Store': '',
         'copies/x/file': 'x',
         'documents/logs/note': 'kept',
+        'notifications/state.json': '{"devices":{"made-up-device":{}},"vapid":{"privateKey":"made-up-key"}}',
         'settings.json': JSON.stringify({
           global: { hiddenTitans: [] },
           projects: { shop: { merge: 'auto' } },
@@ -87,6 +89,7 @@ test(
       'titans/a/server.sock',
       'copies',
       'runtime',
+      'notifications',
     ]) {
       expect(existsSync(join(
         out,

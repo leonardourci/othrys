@@ -1,3 +1,4 @@
+import { notifyCommand } from './notify.ts'
 import { agentsCommand } from './agents.ts'
 import { scheduleCommand } from './schedule.ts'
 import type { Command } from '#cli/define-command.ts'
@@ -13,6 +14,7 @@ import { polisCommand } from './polis.ts'
 import { machineCommand, machinesCommand } from './machines.ts'
 
 export const COMMANDS: Command[] = [
+  notifyCommand,
   agentsCommand,
   scheduleCommand,
   dispatchCommand,
