@@ -90,6 +90,30 @@ public class NotificationBridgeTest {
         trustedPage(script, "A trusted inline request must be answered before onPageFinished");
     }
 
+    @Test public void arrivalReplyComesFromDisplayAndNotReadMarkers() throws Exception {
+        String script = "othrysNotifications.onmessage=e=>{if(JSON.parse(e.data).id==='11111111-1111-4111-8111-111111111111')notificationTestReceipt.postMessage('received')};"
+                + "othrysNotifications.postMessage(JSON.stringify({id:'11111111-1111-4111-8111-111111111111',installation:'made-up-native-test',action:'status'}));";
+        trustedPage(script, "The trusted test page must connect", running -> {
+            NotificationStore store = new NotificationStore(instrumentation.getTargetContext());
+            var device = store.devices().get(0);
+            String notice = "55555555-5555-4555-8555-555555555555";
+            long now = System.currentTimeMillis();
+            long ttl = NotificationDisplay.markerTtl(instrumentation.getTargetContext());
+            store.rememberRead(device.id, Set.of(notice), now, ttl);
+            assertFalse(store.shown(device.id, notice, now, ttl));
+            evaluate("window.testArrival=null;othrysNotifications.onmessage=e=>{const m=JSON.parse(e.data);if(m.result&&typeof m.result.shown==='boolean')window.testArrival=m.result.shown};"
+                    + "othrysNotifications.postMessage(JSON.stringify({id:'22222222-2222-4222-8222-222222222222',installation:'made-up-native-test',action:'shown',notice:'" + notice + "'}));");
+            awaitPage("window.testArrival===false");
+            String displayed = "66666666-6666-4666-8666-666666666666";
+            store.change(device.id, current -> current.enabled = true);
+            store.display(NotificationStore.instance(device), displayed, now, ttl, () -> {});
+            evaluate("window.testArrival=null;othrysNotifications.postMessage(JSON.stringify({id:'33333333-3333-4333-8333-333333333333',installation:'made-up-native-test',action:'shown',notice:'" + displayed + "'}));");
+            awaitPage("window.testArrival===true");
+            evaluate("window.testArrival=null;othrysNotifications.postMessage(JSON.stringify({id:'77777777-7777-4777-8777-777777777777',installation:'another-made-up-installation',action:'shown',notice:'" + displayed + "'}));");
+            awaitPage("window.testArrival===false");
+        });
+    }
+
     @Test public void malformedRequestGetsAPromptErrorBeforeALaterValidRequest() throws Exception {
         String script = "let failed=false;"
                 + "othrysNotifications.onmessage=e=>{const m=JSON.parse(e.data);"

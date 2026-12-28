@@ -170,8 +170,18 @@ public class NotificationsTest {
         } catch (IllegalStateException expected) {
             assertEquals("Made-up failed display", expected.getMessage());
         }
+        assertFalse(store.shown(device.id, id, now, ttl));
+        String readOnly = UUID.randomUUID().toString();
+        store.rememberRead(device.id, java.util.Set.of(readOnly), now, ttl);
+        assertFalse(store.shown(device.id, readOnly, now, ttl));
         int[] shown = {0};
-        assertTrue(new NotificationStore(context).display(instance, id, now, ttl, () -> shown[0]++));
+        assertTrue(new NotificationStore(context).display(instance, id, now, ttl, () -> {
+            assertFalse("Arrival must wait for display to finish", store.shown(device.id, id, now, ttl));
+            shown[0]++;
+        }));
+        assertTrue(new NotificationStore(context).shown(device.id, id, now, ttl));
+        assertFalse(store.shown(device.id, id, now + ttl + 1, ttl));
+        assertFalse(store.shown("another-device", id, now, ttl));
         assertFalse(store.display(instance, id, now, ttl, () -> shown[0]++));
         store.change(device.id, current -> current.enabled = false);
         assertFalse(store.display(instance, UUID.randomUUID().toString(), now, ttl, () -> shown[0]++));

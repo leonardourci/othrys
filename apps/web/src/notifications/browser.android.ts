@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { Command } from '#web-connection/connection.ts'
-import { notificationPagePath } from '#notifications/browser-contract.ts'
+import { NOTIFICATION_RECEIPT_TIMEOUT_MS, notificationPagePath } from '#notifications/browser-contract.ts'
 import { notificationSnapshot } from './resource.ts'
 
 const REQUEST_TIMEOUT_MS = 120_000
@@ -16,6 +16,7 @@ const snapshotSchema = z.object({
   available: z.boolean(),
   key: z.string(),
   failure: z.string(),
+  shown: z.boolean().optional(),
   subscription: z.object({
     endpoint: z.string(),
     keys: z.object({
@@ -170,12 +171,15 @@ function bridge() {
 
 function request({
   action,
+  timeout = REQUEST_TIMEOUT_MS,
   ...fields
 }: {
   action: string
+  timeout?: number
   key?: string
   ids?: string[]
   token?: string
+  notice?: string
 }): Promise<Snapshot> {
   const installation = document.querySelector<HTMLMetaElement>('meta[name=othrys-installation]')?.content
 
@@ -193,7 +197,7 @@ function request({
         pending.delete(id)
         reject(new Error('This app did not finish notification setup. Try again.'))
       },
-      REQUEST_TIMEOUT_MS,
+      timeout,
     )
     pending.set(
       id,
@@ -438,27 +442,24 @@ export async function restoreNotifications({ command }: { command: Command }) {
   })
 }
 
-export async function sendTestNotification({
-  command,
-  id,
-}: {
-  command: Command
-  id: string
-}) {
+export async function testNotificationDevice() {
   const state = await request({ action: 'status' })
 
   if (!state.enabled || !state.permission || !state.subscription) {
     throw new Error('Enable notifications on this device first.')
   }
 
-  return command({
-    name: 'notifications',
-    args: [
-      'test',
-      id,
-      state.id,
-    ],
+  return state.id
+}
+
+export async function testNotificationShown({ id }: { id: string }) {
+  const state = await request({
+    action: 'shown',
+    notice: id,
+    timeout: NOTIFICATION_RECEIPT_TIMEOUT_MS,
   })
+
+  return state.shown
 }
 
 export async function clearReadNotifications({ ids }: { ids: string[] }) {

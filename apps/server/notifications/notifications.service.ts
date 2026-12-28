@@ -21,6 +21,21 @@ const PUSH_HOSTS = new Set([
   'web.push.apple.com',
 ])
 
+const PUSH_PROVIDER_NAMES = new Map([
+  [
+    'fcm.googleapis.com',
+    'Google',
+  ],
+  [
+    'web.push.apple.com',
+    'Apple',
+  ],
+  [
+    'updates.push.services.mozilla.com',
+    'Mozilla',
+  ],
+])
+
 const EDGE_PUSH_DOMAIN = 'notify.windows.com'
 
 const supportedPushHost = ({ hostname }: { hostname: string }) => PUSH_HOSTS.has(hostname)
@@ -443,6 +458,44 @@ export function testNotification({
       },
     },
   })
+}
+
+export function notificationTestStatus({
+  id,
+  deviceId,
+  origin,
+}: {
+  id: string
+  deviceId: string
+  origin: string
+}) {
+  const state = readNotifications()
+  const notice = state?.notices[id]
+  const device = state?.devices[deviceId]
+  const delivery = notice?.deliveries[deviceId]
+
+  const isTestNotice = notice?.target.id === TITAN_CARD
+
+  if (!isTestNotice || !delivery || (device && device.origin !== origin)) {
+    return { status: 'unavailable' }
+  }
+
+  const hostname = device ? new URL(device.subscription.endpoint).hostname : undefined
+
+  return {
+    status: delivery.status,
+    provider: hostname ? pushProviderName({ hostname }) : undefined,
+  }
+}
+
+function pushProviderName({ hostname }: { hostname: string }): string | undefined {
+  const named = PUSH_PROVIDER_NAMES.get(hostname)
+
+  if (named) {
+    return named
+  }
+
+  return supportedPushHost({ hostname }) ? 'Microsoft' : undefined
 }
 
 export function notificationPage(): NotificationPage | undefined {

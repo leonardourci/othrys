@@ -175,7 +175,7 @@ public final class NotificationStore {
 
     private void prune(SharedPreferences.Editor edit, long now, long ttl) {
         for (String key : preferences.getAll().keySet()) {
-            if ((key.startsWith("seen.") || key.startsWith("tap-time.")) && preferences.getLong(key, 0) <= now - ttl) {
+            if ((key.startsWith("seen.") || key.startsWith("shown.") || key.startsWith("tap-time.")) && preferences.getLong(key, 0) <= now - ttl) {
                 edit.remove(key);
                 if (key.startsWith("tap-time.")) edit.remove("tap." + key.substring("tap-time.".length()));
             }
@@ -197,7 +197,15 @@ public final class NotificationStore {
             if (preferences.getLong("seen." + device.id + "." + id, 0) > now - ttl) return false;
             show.run();
             claim(device.id, id, now, ttl);
+            commit(preferences.edit().putLong("shown." + device.id + "." + id, now));
             return true;
+        }
+    }
+
+    public boolean shown(String device, String id, long now, long ttl) {
+        synchronized (LOCK) {
+            String marker = "shown." + device + "." + id;
+            return preferences.contains(marker) && preferences.getLong(marker, 0) > now - ttl;
         }
     }
 

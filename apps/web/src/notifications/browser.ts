@@ -1,7 +1,8 @@
 import { z } from 'zod'
-import { NOTIFICATION_OPEN_MESSAGE, NOTIFICATION_READ_MESSAGE, NOTIFICATION_WORKER_PATH, notificationPagePath } from '#notifications/browser-contract.ts'
+import { NOTIFICATION_RECEIPT_TIMEOUT_MS, NOTIFICATION_CHECK_MESSAGE, NOTIFICATION_SHOWN_MESSAGE, NOTIFICATION_OPEN_MESSAGE, NOTIFICATION_READ_MESSAGE, NOTIFICATION_WORKER_PATH, notificationPagePath } from '#notifications/browser-contract.ts'
 import type { Command } from '#web-connection/connection.ts'
 import { androidNotifications, notificationPlatformHelp } from '#web-shared/platform.ts'
+import { CommandFailure } from '#web-shared/pending-intents.ts'
 import * as android from './browser.android.ts'
 
 const ACTIVATION_TIMEOUT_MS = 10_000
@@ -411,27 +412,49 @@ export async function sendTestNotification({
   command: Command
   id: string
 }) {
+  let deviceId: string
+
   if (androidNotifications()) {
-    return android.sendTestNotification({
-      command,
-      id,
+    deviceId = await android.testNotificationDevice()
+  } else {
+    const saved = preference()
+
+    if (!saved?.enabled) {
+      throw new Error('Enable notifications on this device first.')
+    }
+
+    deviceId = saved.id
+  }
+
+  const test = {
+    id,
+    deviceId,
+    started: Date.now(),
+    arrived: false,
+  }
+  localStorage.setItem(
+    testKey(),
+    JSON.stringify(test),
+  )
+
+  try {
+    await command({
+      name: 'notifications',
+      args: [
+        'test',
+        id,
+        deviceId,
+      ],
     })
+  } catch (error) {
+    if (error instanceof CommandFailure && error.outcome === 'refused' && savedNotificationTest()?.id === id) {
+      clearNotificationTest()
+    }
+
+    throw error
   }
 
-  const saved = preference()
-
-  if (!saved?.enabled) {
-    throw new Error('Enable notifications on this device first.')
-  }
-
-  return command({
-    name: 'notifications',
-    args: [
-      'test',
-      id,
-      saved.id,
-    ],
-  })
+  return test
 }
 
 export async function clearReadNotifications({ ids }: { ids: string[] }) {
@@ -532,4 +555,123 @@ export async function restoreNotifications({ command }: { command: Command }) {
     saved,
     permission: Promise.resolve('granted'),
   })
+}
+
+const testKey = () => `${preferenceKey()}:test`
+const testSchema = z.object({
+  id: z.uuid(),
+  deviceId: z.uuid(),
+  started: z.number(),
+  arrived: z.boolean(),
+})
+type NotificationTest = z.infer<typeof testSchema>
+
+export function savedNotificationTest(): NotificationTest | undefined {
+  try {
+    return testSchema.parse(JSON.parse(localStorage.getItem(testKey()) ?? 'null'))
+  } catch {
+    return undefined
+  }
+}
+
+export function rememberTestArrival({ id }: { id: string }): NotificationTest | undefined {
+  const test = savedNotificationTest()
+
+  if (!test || test.id !== id) {
+    return undefined
+  }
+
+  const arrived = {
+    ...test,
+    arrived: true,
+  }
+  localStorage.setItem(
+    testKey(),
+    JSON.stringify(arrived),
+  )
+
+  return arrived
+}
+
+export function onTestNotificationShown({ shown }: { shown({ id }: { id: string }): void }) {
+  if (androidNotifications()) {
+    return () => {}
+  }
+
+  if (!('serviceWorker' in navigator)) {
+    return () => {}
+  }
+
+  const receive = (event: MessageEvent) => {
+    const source = event.source as ServiceWorker | null
+
+    const isShownMessage = event.data?.type === NOTIFICATION_SHOWN_MESSAGE
+    const valid = isShownMessage && uuid.safeParse(event.data.id).success
+
+    if (!valid || !source?.scriptURL) {
+      return
+    }
+
+    const script = new URL(source.scriptURL)
+
+    if (script.origin === location.origin && script.pathname === NOTIFICATION_WORKER_PATH) {
+      shown({ id: event.data.id })
+    }
+  }
+
+  navigator.serviceWorker.addEventListener(
+    'message',
+    receive,
+  )
+
+  return () => navigator.serviceWorker.removeEventListener(
+    'message',
+    receive,
+  )
+}
+
+export async function testNotificationShown({ id }: { id: string }): Promise<boolean | undefined> {
+  if (androidNotifications()) {
+    return android.testNotificationShown({ id })
+  }
+
+  if (!('serviceWorker' in navigator)) {
+    return undefined
+  }
+
+  const registration = await navigator.serviceWorker.getRegistration(NOTIFICATION_WORKER_PATH)
+
+  const active = registration?.active
+
+  if (!active) {
+    return undefined
+  }
+
+  return new Promise(resolve => {
+    const channel = new MessageChannel()
+
+    const finish = ({ shown }: { shown?: boolean }) => {
+      clearTimeout(timer)
+      channel.port1.close()
+      channel.port2.close()
+      resolve(shown)
+    }
+
+    const timer = setTimeout(
+      () => finish({}),
+      NOTIFICATION_RECEIPT_TIMEOUT_MS,
+    )
+    channel.port1.onmessage = event => finish({ shown: typeof event.data?.shown === 'boolean' ? event.data.shown : undefined })
+    active.postMessage(
+      {
+        type: NOTIFICATION_CHECK_MESSAGE,
+        id,
+      },
+      [channel.port2],
+    )
+  })
+}
+
+export function clearNotificationTest() {
+  localStorage.removeItem(testKey())
 }
