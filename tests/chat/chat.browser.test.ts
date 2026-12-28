@@ -2995,7 +2995,8 @@ test.each([
       { exact: true },
     )
       .click()
-    const card = page.locator('[data-floating-card]')
+    const workspace = page.locator('[data-titan-workspace][data-active=true]')
+    const card = workspace.locator('[data-floating-card]')
 
     if (touch) {
       await card.getByRole(
@@ -3008,7 +3009,7 @@ test.each([
     }
 
     const chats = [
-      page.locator('.titan-chat'),
+      workspace.locator('.titan-chat'),
       card.locator('.task-chat'),
     ]
 
@@ -3027,7 +3028,8 @@ test.each([
 
     const styles = await page.evaluate(() => {
       const measure = ({ selector }: { selector: string }) => {
-        const chat = document.querySelector<HTMLElement>(selector)!
+        const workspace = document.querySelector<HTMLElement>('[data-titan-workspace][data-active=true]')!
+        const chat = workspace.querySelector<HTMLElement>(selector)!
         const answer = [...chat.querySelectorAll<HTMLElement>('.markdown')].find(element => element.textContent?.includes('First paragraph of the same answer.'))!
         answer.style.width = '260px'
         const selectors = [
