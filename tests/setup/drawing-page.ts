@@ -141,7 +141,7 @@ export function drawingPageFiles() {
   )
   file({
     name: 'index.html',
-    text: `<!doctype html><title>Packed assets</title>
+    text: `<!doctype html><title>Packed assets</title><script type="importmap">{ malformed }</script>
 <link rel="stylesheet" href="screen%20style.css" media="screen">
 <link rel="stylesheet" href="outside.css"><link rel="stylesheet" href="../private.css">
 <link rel="stylesheet" href="https://example.test/style.css?a=1&amp;b=2">
