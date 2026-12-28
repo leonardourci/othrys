@@ -3512,7 +3512,10 @@ test.each([
             actor: 'owner',
             cardId: task.id,
             type: 'task.edited',
-            data: { tags: label ? [label] : [] },
+            data: {
+              key: task.key,
+              tags: label ? [label] : [],
+            },
           }
 
           if (label && color) {
