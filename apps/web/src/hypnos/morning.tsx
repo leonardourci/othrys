@@ -161,7 +161,7 @@ export function Morning({
     const nightTitle = `Night starting ${value?.range.from ?? nightId}`
     const question = attentionText({ value: row?.attention })
     const rowText = question || row?.summary || row?.title
-    const text = decision?.summary ?? rowText ?? nightTitle
+    const text = decision?.summary.trim() || rowText || nightTitle
 
     if (!await reveal({
       taskId: task,
