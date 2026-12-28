@@ -301,8 +301,9 @@ interface Intent {
 }
 
 export function isArrangement({ event }: { event: TitanEvent }): boolean {
-  return event.type === 'titan.task-order-migrated'
-    || event.type === 'task.edited' && 'rank' in event.data && !('parentId' in event.data)
+  const editsRank = event.type === 'task.edited' && 'rank' in event.data && !('parentId' in event.data)
+
+  return event.type === 'titan.task-order-migrated' || editsRank
 }
 
 // A retried event id's receipt, from its event and the current state, since rebuilding the state at append time would replay the log. An id already used for another card or event type is a conflict, not a retry.

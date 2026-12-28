@@ -195,8 +195,9 @@ export function applyCardEvent({
       card.sessionActivity = activity
     }
 
-    const changesList = parentId !== undefined && (parentId ?? undefined) !== card.parentId
-      || fields.project !== undefined && (fields.project ?? undefined) !== card.project
+    const movesUnderParent = parentId !== undefined && (parentId ?? undefined) !== card.parentId
+    const movesToProject = project !== undefined && (project ?? undefined) !== card.project
+    const changesList = movesUnderParent || movesToProject
 
     if (changesList) {
       card.undragged = true

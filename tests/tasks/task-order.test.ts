@@ -496,6 +496,12 @@ test(
     ]
     await titan.owner({ args: drag })
     await titan.owner({ args: drag })
+    expect((await titan.ownerRefused({
+      args: [
+        'undo',
+        'first-drag',
+      ],
+    })).code).toBe('NOT_UNDOABLE')
     expect(order()).toEqual([
       'idle',
       'finished',

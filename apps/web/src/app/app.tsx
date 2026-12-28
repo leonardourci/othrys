@@ -274,7 +274,6 @@ export function App() {
             event,
           ],
         })
-        // Placed by a second command, the same one a drag sends, so a list sorted by state keeps the order shown.
         const args = [
           'arrange',
           card.id,

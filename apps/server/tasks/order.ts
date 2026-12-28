@@ -75,8 +75,6 @@ export function taskRank({
   })
 }
 
-// A list is in hand order once one of its cards was dragged. Drags made before they were marked
-// show in the older cards' ranks: new cards went to the top, so those ran newest first until then.
 function handOrdered({ cards }: { cards: Card[] }): boolean {
   const ranked = cards.filter(card => card.rank !== undefined && !card.undragged)
 
@@ -87,7 +85,6 @@ function handOrdered({ cards }: { cards: Card[] }): boolean {
     ) => index > 0 && card.createdSeq > ranked[index - 1]!.createdSeq)
 }
 
-// The order one list of siblings is shown in: hand order when it has one, otherwise by state.
 export function shownTasks({
   state,
   cards,
@@ -108,12 +105,15 @@ export function shownTasks({
   }
 
   const known = knownCards({ state })
-  const family = Object.values(known)
+  const childrenOf = Object.groupBy(
+    Object.values(known),
+    child => child.parentId ?? '',
+  )
   const places = new Map(ranked.map(card => [
     card.id,
     statePlace({
       card,
-      children: family.filter(child => child.parentId === card.id),
+      children: childrenOf[card.id] ?? [],
       cards: known,
     }),
   ]))
@@ -124,7 +124,6 @@ export function shownTasks({
   ) => places.get(a.id)! - places.get(b.id)!)
 }
 
-// Needs the owner first, done last, everything else between.
 function statePlace({
   card,
   children,
@@ -156,8 +155,6 @@ function statePlace({
   return own!.kind === 'done' && !parts.some(status => status.kind === 'working') ? 2 : 1
 }
 
-// The first drag in a list sorted by state writes down the whole order the owner saw. Undefined
-// when the list already has a hand order, and empty when the drop changes nothing.
 export function firstArrangement({
   state,
   card,
