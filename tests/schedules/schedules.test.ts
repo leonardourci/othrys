@@ -1819,7 +1819,7 @@ test(
       time: string
       hours?: number
       refused?: boolean
-    }) => titan[refused ? 'refused' : 'owner']({
+    }) => titan[refused ? 'ownerRefused' : 'owner']({
       args: [
         'schedule',
         '--preview',

@@ -54,7 +54,9 @@ async function seed({
 test(
   'one window creates both kinds, edits in place, shows live runs and links, switches off, deletes with confirmation and consumes entry links',
   async () => {
-    onTestFinished(() => vi.unstubAllEnvs())
+    onTestFinished(() => {
+      vi.unstubAllEnvs()
+    })
     vi.stubEnv(
       'TZ',
       ZONE,
@@ -335,7 +337,7 @@ test(
     })
     expect(await titleNode!.evaluate(node => node.isConnected)).toBe(true)
     networkDown = false
-    await page.evaluate(() => window.dispatchEvent(new Event('online')))
+    await page.evaluate(() => globalThis.dispatchEvent(new Event('online')))
     await until({
       what: 'the same edit reconciled after reconnect',
       check: async () => await page.locator('[data-titan-workspace][data-connected=true]').count() > 0,
