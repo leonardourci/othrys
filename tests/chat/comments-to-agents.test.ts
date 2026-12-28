@@ -161,7 +161,10 @@ test.for([
 
       expect({
         card,
-        texts: shown.thread.entries.map(entry => entry.text),
+        texts: [
+          ...shown.thread.entries,
+          ...shown.thread.conversation?.entries ?? [],
+        ].map(entry => entry.text),
       }).toMatchObject({ texts: expect.arrayContaining([text]) })
     }
 
