@@ -51,10 +51,8 @@ export function createConnectionRequests({
     request: Request
     error: CommandFailure
   }) => {
-    if (request.retry) {
-      request.checking = true
-      request.unconfirmed()
-    }
+    request.checking = true
+    request.unconfirmed()
 
     if (request.sent) {
       if (request.optimistic) {

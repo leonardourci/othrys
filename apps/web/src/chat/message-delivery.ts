@@ -24,7 +24,7 @@ type SavedMessage = Pick<OutgoingMessage, 'id' | 'text' | 'at' | 'targetAgent' |
 const EMPTY_ENTRIES: ChatEntry[] = []
 const deliveries = new Map<string, ReturnType<typeof createDelivery>>()
 
-export function messageDeliveryKey({
+function messageDeliveryKey({
   titanId,
   card,
 }: {
@@ -205,7 +205,9 @@ export function useMessageDelivery({
         })) {
           delivery.restore({
             message: {
-              ...message,
+              id: message.id,
+              text: message.text,
+              at: message.at,
               error: message.failed,
               toTitan: card !== TITAN_CARD,
             },
