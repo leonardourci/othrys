@@ -867,7 +867,7 @@ test(
     const task = await waitingWorker({
       titan,
       key: 'held',
-      line: 'waiting: held to save quota; #7 is green, deslop needs one more run',
+      line: 'waiting: held to save quota; #7 is green, review needs one more run',
     })
     deslopRun({
       checkout: tempCheckout({
@@ -978,10 +978,12 @@ const reviewsEndedInTurn = async ({
   titan,
   key,
   line,
+  restart = false,
 }: {
   titan: Titan
   key: string
   line: string
+  restart?: boolean
 }) => {
   const task = await waitingWorker({
     titan,
@@ -997,42 +999,86 @@ const reviewsEndedInTurn = async ({
     ],
   })).task
 
-  for (const [
-    name,
-    number,
-  ] of [
-      [
-        'cart',
-        7,
-      ],
-      [
-        'menu',
-        8,
-      ],
-    ] as const) {
-    deslopRun({
-      checkout: tempCheckout({
-        task,
-        name,
-      }),
-      branch: `the-${name}`,
+  const finish = () => {
+    for (const [
+      name,
       number,
-      kind: 'failed',
-      updatedAt: turnStartedAt,
+      id,
+    ] of [
+        [
+          'cart',
+          7,
+          '2271f68b-3ca3-4520-8eca-4db367db75f5',
+        ],
+        [
+          'menu',
+          8,
+          '3271f68b-3ca3-4520-8eca-4db367db75f5',
+        ],
+      ] as const) {
+      deslopRun({
+        checkout: tempCheckout({
+          task,
+          name,
+        }),
+        branch: `the-${name}`,
+        id,
+        number,
+        kind: 'failed',
+        updatedAt: turnStartedAt,
+      })
+    }
+  }
+
+  if (restart) {
+    await othrys.restart({
+      restored: titan,
+      whileStopped: finish,
     })
+  } else {
+    finish()
   }
 
   return task
 }
 
-test(
-  'a worker hears of a review that ended while it was writing that it waits for it, and of no other',
-  async () => {
+test.each([
+  {
+    line: 'deslop on #7',
+    restart: false,
+  },
+  {
+    line: 'local deslop review on #7',
+    restart: false,
+  },
+  {
+    line: 'held to save quota; #7 is green, deslop needs one more run',
+    restart: false,
+  },
+  {
+    line: 'the local DESLOP review on #7',
+    restart: true,
+  },
+  {
+    line: 'review 2271f68b-3ca3-4520-8eca-4db367db75f5',
+    restart: false,
+  },
+  {
+    line: 'review 2271f68b-3ca3-4520-8eca-4db367db75f5',
+    restart: true,
+  },
+])(
+  'a worker hears once of its finished review when waiting for $line (restart: $restart), and of no other',
+  async ({
+    line,
+    restart,
+  }) => {
     const titan = await othrys.titan()
     const task = await reviewsEndedInTurn({
       titan,
       key: 'writes-late',
-      line: 'waiting: deslop on #7',
+      line: `waiting: ${line}`,
+      restart,
     })
     await hears({
       task,
@@ -1042,24 +1088,84 @@ test(
       task,
       name: 'another-look',
     })
+    deslopRun({
+      checkout: tempCheckout({
+        task,
+        name: 'menu',
+      }),
+      branch: 'the-menu',
+      id: '3271f68b-3ca3-4520-8eca-4db367db75f5',
+      number: 8,
+      kind: 'failed',
+      updatedAt: '2099-01-01T12:00:00.000Z',
+    })
+    await oneMoreLook({
+      task,
+      name: 'after-other-review',
+    })
+    expect(heard({ task })).toHaveLength(1)
     expect(heard({ task }).join()).not.toContain('the-menu')
+    await othrys.restart({ restored: titan })
+    await oneMoreLook({
+      task,
+      name: 'after-told-restart',
+    })
+    expect(heard({ task })).toHaveLength(1)
   },
 )
 
-test(
-  'a worker that waits for Titan hears nothing of a review that ended before it asked',
-  async () => {
+test.each([
+  { line: 'Titan: merge #7, deslop passed' },
+  { line: 'owner: approve #7, deslop passed' },
+])(
+  'a worker that waits for $line hears only reviews that end after its line',
+  async ({ line }) => {
     const titan = await othrys.titan()
     const task = await reviewsEndedInTurn({
       titan,
       key: 'knows',
-      line: 'waiting: Titan: may I skip deslop?',
+      line: `waiting: ${line}`,
     })
     await oneMoreLook({
       task,
       name: 'another-look',
     })
     expect(heard({ task })).toEqual([])
+    deslopRun({
+      checkout: tempCheckout({
+        task,
+        name: 'later',
+      }),
+      branch: 'later',
+      kind: 'failed',
+    })
+    await hears({
+      task,
+      text: 'deslop failed on later',
+    })
+    deslopRun({
+      checkout: tempCheckout({
+        task,
+        name: 'later-pass',
+      }),
+      branch: 'later-pass',
+      kind: 'passed',
+    })
+    await hears({
+      task,
+      text: 'deslop passed later-pass',
+    })
+    expect(heard({ task })).toHaveLength(2)
+    await chooseForTask({
+      titan,
+      task,
+      after: 'off',
+    })
+    await stateSays({
+      task,
+      lines: [],
+    })
+    expect(toldOff({ task })).toBe(0)
   },
 )
 
@@ -1229,14 +1335,26 @@ test(
 const toldOff = ({ task }: { task: string }) => briefOf({ task })
   .split('deslop is switched off for this task. Go on without its review.').length - 1
 
-test(
-  'a Titan switched off is silent about its own tasks, and a worker that waits for deslop is told once to go on',
-  async () => {
+test.each([
+  { line: 'local deslop on the cart' },
+  { line: 'review 2271f68b-3ca3-4520-8eca-4db367db75f5' },
+])(
+  'a Titan switched off tells a worker waiting for $line once to go on',
+  async ({ line }) => {
     const titan = await othrys.titan()
     const task = await waitingWorker({
       titan,
       key: 'let-go',
-      line: 'waiting: deslop on the cart',
+      line: `waiting: ${line}`,
+    })
+    deslopRun({
+      checkout: tempCheckout({
+        task,
+        name: 'cart',
+      }),
+      branch: 'the-cart',
+      id: '2271f68b-3ca3-4520-8eca-4db367db75f5',
+      kind: 'running',
     })
     editSettings({
       change: ({ document }) => {
@@ -1275,6 +1393,30 @@ test(
     })
     expect(heard({ task })).toEqual([])
     expect(toldOff({ task })).toBe(1)
+    const unrelated = await waitingWorker({
+      titan,
+      key: 'unrelated-id',
+      line: 'waiting: task 2271f68b-3ca3-4520-8eca-4db367db75f5',
+    })
+    await chooseForTask({
+      titan,
+      task: unrelated,
+      after: 'on',
+    })
+    await oneMoreLook({
+      task: unrelated,
+      name: 'unrelated-look',
+    })
+    await chooseForTask({
+      titan,
+      task: unrelated,
+      after: 'off',
+    })
+    await stateSays({
+      task: unrelated,
+      lines: [],
+    })
+    expect(toldOff({ task: unrelated })).toBe(0)
 
     await othrys.restart({ restored: titan })
     const keepsItOn = await waitingWorker({

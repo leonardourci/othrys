@@ -588,6 +588,7 @@ async function titanCommand({ args }: { args: string[] }): Promise<Output> {
 
     if (action === 'usage-refresh' && workerIdentity({ actor: meta({ values }).actor })) {
       inform({
+        audience: 'agent',
         reason: 'Worker refreshed plan limits shared by every Titan',
         clear: 'othrys titan usage',
       })

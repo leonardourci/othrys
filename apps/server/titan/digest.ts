@@ -666,6 +666,7 @@ export function titanDigest({
   previousDigest,
   checkpointed = false,
   onlyTasks,
+  removedParts,
 }: {
   titanId: string
   records: string
@@ -675,6 +676,7 @@ export function titanDigest({
   previousDigest?: string
   checkpointed?: boolean
   onlyTasks?: string[]
+  removedParts?: ReadonlyMap<string, string>
 }): string {
   const parts = digestParts({
     onlyTasks,
@@ -809,6 +811,12 @@ export function titanDigest({
       }
     } else if (text && hash !== previousHash && key !== 'totals') {
       changed.push(text)
+    } else if (!text && previousHash && hash !== previousHash) {
+      const removal = removedParts?.get(key)
+
+      if (removal) {
+        changed.push(removal)
+      }
     }
 
     hashes[identity] = hash

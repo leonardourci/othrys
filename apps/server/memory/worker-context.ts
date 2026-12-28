@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { nightContext, NIGHT_CONTEXT_ENDED } from '#hypnos/hypnos.service.ts'
 import type { AgentRef } from '#workers/model.ts'
 import { nativeHome } from '#store/native-home.ts'
 import { loadTitan } from '#store/store.ts'
@@ -106,10 +107,16 @@ export function workerMemoryContext({
     file,
     text: readMemory({ file }),
   }))
+  const night = nightContext({ polis })
+
   const parts = memoryContextParts({
     memory,
     tokens: WORKER_MEMORY_CONTEXT_TOKENS,
   })
+  parts.set(
+    'hypnos',
+    night,
+  )
   const sources = memorySourceHashes({ memory })
   const snapshot = Object.fromEntries([
     ...parts,
@@ -216,6 +223,7 @@ export function workerMemoryContext({
       ...changed,
     ] : [],
     '</othrys-memory>',
+    ...night !== (previous?.hypnos ?? '') ? [night || NIGHT_CONTEXT_ENDED] : [],
   ].join('\n\n')
 }
 

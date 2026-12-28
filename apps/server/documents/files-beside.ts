@@ -1,6 +1,6 @@
-import { readFileSync, statSync } from 'node:fs'
-import { dirname, extname, resolve } from 'node:path'
-import { within } from '#store/paths.ts'
+import { readFileSync, realpathSync, statSync } from 'node:fs'
+import { basename, dirname, extname, join } from 'node:path'
+import { pageResource } from '#drawings/resources.ts'
 
 const DATA_ADDRESS = /data:[^"')\s>]+/g
 const LONGEST_NAME = 200
@@ -15,18 +15,6 @@ export interface FileBeside {
   changed: number
 }
 
-function decoded({ name }: { name: string }): string {
-  try {
-    return decodeURIComponent(name)
-  } catch (error) {
-    if (error instanceof URIError) {
-      return name
-    }
-
-    throw error
-  }
-}
-
 export function filesBeside({
   text,
   page,
@@ -34,7 +22,7 @@ export function filesBeside({
   text: string
   page: string
 }): FileBeside[] {
-  const root = dirname(page)
+  const root = realpathSync(dirname(page))
   const found = new Map<string, FileBeside>()
 
   const collect = ({
@@ -50,20 +38,20 @@ export function filesBeside({
     ).match(NAMED_FILE))
 
     for (const name of names) {
-      const path = resolve(
-        folder,
-        decoded({ name }),
-      )
-      const isUnseenInsideFolder = !found.has(path) && within({
+      const path = pageResource({
         root,
-        path,
+        from: join(
+          folder,
+          basename(page),
+        ),
+        address: name,
       })
-      const stat = isUnseenInsideFolder ? statSync(
+      const stat = path && !found.has(path) ? statSync(
         path,
         { throwIfNoEntry: false },
       ) : undefined
 
-      if (stat?.isFile()) {
+      if (path && stat?.isFile()) {
         found.set(
           path,
           {
@@ -73,7 +61,11 @@ export function filesBeside({
           },
         )
 
-        if (extname(path) === '.css') {
+        if ([
+          '.css',
+          '.js',
+          '.mjs',
+        ].includes(extname(path).toLowerCase())) {
           collect({
             text: readFileSync(
               path,

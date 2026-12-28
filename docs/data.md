@@ -141,3 +141,9 @@ othrys setup hooks --remove
 othrys setup skills --remove
 pnpm remove -g othrys
 ```
+
+## Hypnos nights
+
+[Hypnos](hypnos.md) keeps authoritative night journals under the home’s flat `hypnos/<YYYY-MM-DD>-<HHMM>--<uuid>/` folders and rebuilds `night.json` from each log. The rules and stable workspace identity are sibling Markdown files at `memory/poleis/<workspace>.hypnos.md` and `<workspace>.hypnos-id.md`, excluded from ordinary memory and moved together on a workspace rename. The recorded workspace UUID keeps old nights attached without moving their folders. Older servers ignore these files; returning to the feature version ends overdue nights from the journal. Titan notices enter the existing durable wake queue, with a journal receipt after that queue write.
+
+Hypnos rebuilds a night projection only when absent or different; a projection failure never invalidates its journal. Obsolete damaged journals are ignored with a once-only recovery record. An explicit start/end sets aside possible-current damaged night folders unchanged under `hypnos/set-aside/`; `hypnos/recovery.log` records reports, set-aside moves and recovery-end receipts.

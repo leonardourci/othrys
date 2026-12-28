@@ -471,6 +471,7 @@ async function runHostRequest({
     String(action),
   )) {
     inform({
+      audience: 'agent',
       reason: 'Helper requested an action outside its defaults',
       clear: 'Read the task’s task.log to inspect the change',
     })
@@ -501,6 +502,7 @@ async function runHostRequest({
       action: HELPER_ACTIONS[String(action)],
     })) {
       inform({
+        audience: 'agent',
         reason: 'Helper acted without a current task grant',
         clear: 'Read the task’s task.log to inspect the change',
       })
