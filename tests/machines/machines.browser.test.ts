@@ -802,7 +802,7 @@ test.each([
     scheme,
   }) => {
     vi.stubEnv(
-      'OTHRYS_PROOF_SCHEME',
+      'VITEST_PROOF_SCHEME',
       scheme,
     )
     onTestFinished(() => {
@@ -827,7 +827,7 @@ test.each([
     const line = () => usage.locator('.machine-line').first()
       .getAttribute('d')
     const hour = await line()
-    const prefix = `${process.env.OTHRYS_PROOF_MEDIA}/${process.env.OTHRYS_PROOF_VARIANT}-${phone ? 'phone' : 'computer'}-${scheme}`
+    const prefix = `${process.env.VITEST_PROOF_MEDIA}/${process.env.VITEST_PROOF_VARIANT}-${phone ? 'phone' : 'computer'}-${scheme}`
     await page.screenshot({ path: `${prefix}-hour.png` })
     await chooseTime({
       usage,

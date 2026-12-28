@@ -79,9 +79,9 @@ export async function openTitan({
   }
 
   const context = await launched.newContext({
-    colorScheme: process.env.OTHRYS_PROOF_SCHEME as 'light' | 'dark',
-    recordVideo: process.env.OTHRYS_PROOF_MEDIA ? {
-      dir: `${process.env.OTHRYS_PROOF_MEDIA}/${process.env.OTHRYS_PROOF_VARIANT}-${touch ? 'phone' : 'computer'}-${process.env.OTHRYS_PROOF_SCHEME}`,
+    colorScheme: process.env.VITEST_PROOF_SCHEME as 'light' | 'dark',
+    recordVideo: process.env.VITEST_PROOF_MEDIA ? {
+      dir: `${process.env.VITEST_PROOF_MEDIA}/${process.env.VITEST_PROOF_VARIANT}-${touch ? 'phone' : 'computer'}-${process.env.VITEST_PROOF_SCHEME}`,
       size: viewport,
     } : undefined,
     viewport,
