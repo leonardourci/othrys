@@ -444,8 +444,10 @@ export function onNotificationOpen({
       message.url ?? '',
       location.href,
     )
-    const accepted = script.origin === location.origin && script.pathname === NOTIFICATION_WORKER_PATH
-      && target.origin === location.origin && notificationPagePath({ pathname: target.pathname })
+    const fromNotificationWorker = script.origin === location.origin
+      && script.pathname === NOTIFICATION_WORKER_PATH
+    const accepted = fromNotificationWorker && target.origin === location.origin
+      && notificationPagePath({ pathname: target.pathname })
     port.postMessage({ accepted })
 
     if (accepted) {
