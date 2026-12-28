@@ -998,7 +998,7 @@ test(
         '--state',
         'done',
         '--proof',
-        'https://example.invalid/field-guide',
+        'https://example.invalid/field-guide **Evidence** `guide`',
         '--event-id',
         'morning-guide',
       ],
@@ -1271,6 +1271,9 @@ test(
       },
     ).click()
     await morning.getByText(/morning-decision/).waitFor()
+    const savedJson = morning.locator('pre').filter({ hasText: 'morning-guide' })
+    expect(await savedJson.innerText()).toContain('**Evidence** `guide`')
+
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await morning.getByRole(
       'button',
@@ -1398,6 +1401,7 @@ test(
         return saved?.text.includes(started.night.id)
       },
     })
+    const workerTextBeforeFailure = await workerComposer.innerText()
     await destination.owner({
       args: [
         'view',
@@ -1453,6 +1457,64 @@ test(
     expect(page.url()).toContain(`/titan/${destination.id}/`)
     expect(await titanComposer.innerText()).toContain('Keep this Titan draft B.')
     expect(readDrafts({ titanId: titan.id })['$titan']?.text).toBe('Keep this Titan draft A.')
+    const taskDraftBeforeFailure = readDrafts({ titanId: destination.id })[guide.id]?.text
+    await page.goto(`http://127.0.0.1:${app.port()}/titan/${titan.id}/`)
+    await page.getByRole(
+      'button',
+      {
+        name: 'Good morning',
+        exact: true,
+      },
+    ).first()
+      .click()
+    await reopened.getByRole(
+      'tab',
+      {
+        name: 'Done 1',
+        exact: true,
+      },
+    ).click()
+    await destination.owner({
+      args: [
+        'task',
+        'move',
+        guide.id,
+        '--to-titan',
+        titan.id,
+      ],
+    })
+    await page.locator(`[data-titan-workspace="${titan.id}"] .card[data-task="${guide.id}"]`).waitFor()
+    await reopened.getByRole(
+      'button',
+      {
+        name: 'Comment',
+        exact: true,
+      },
+    ).click()
+    await page.getByText(
+      'Task unavailable in this Titan',
+      { exact: true },
+    ).waitFor()
+    await titan.owner({
+      args: [
+        'task',
+        'move',
+        guide.id,
+        '--to-titan',
+        destination.id,
+      ],
+    })
+    await page.locator(`[data-task="${guide.id}"] .card-open`).click()
+    await page.getByRole(
+      'tab',
+      {
+        name: 'Chat',
+        exact: true,
+      },
+    ).click()
+    await workerComposer.waitFor({ state: 'visible' })
+    expect(await workerComposer.innerText()).toBe(workerTextBeforeFailure)
+    expect(readDrafts({ titanId: destination.id })[guide.id]?.text).toBe(taskDraftBeforeFailure)
   },
 )
 
