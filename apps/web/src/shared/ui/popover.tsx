@@ -39,7 +39,7 @@ export function Popover({
     open,
     setOpen,
   ] = useState(defaultOpen)
-  const root = useRef<HTMLElement>(null), button = useRef<HTMLButtonElement>(null)
+  const root = useRef<HTMLDivElement>(null), button = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const id = useId()
 
@@ -114,10 +114,7 @@ export function Popover({
   return (
     <Root
       className={`popover relative min-w-0 ${className}`}
-      // eslint-disable-next-line othrys/object-params -- React ref callback.
-      ref={element => {
-        root.current = element
-      }}
+      ref={root}
       onBlur={({
         relatedTarget,
         currentTarget,
@@ -129,7 +126,6 @@ export function Popover({
           setOpen(false)
         }
       }}
-      // eslint-disable-next-line othrys/object-params -- React owns this keyboard-event signature.
       onKeyDown={event => {
         if (event.key === 'Escape' && open) {
           event.preventDefault(); event.stopPropagation(); close()
