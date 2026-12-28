@@ -172,6 +172,17 @@ function diskOf({ value }: { value: unknown }): Disk | null {
   }
 }
 
+function batteryOf({ value }: { value: unknown }): MachineReading['battery'] {
+  const fields = fieldsOf({ value })
+  const percent = numberOf({ value: fields.percent })
+  const validPercent = percent !== null && percent >= 0 && percent <= 100
+
+  return validPercent && typeof fields.pluggedIn === 'boolean' ? {
+    percent,
+    pluggedIn: fields.pluggedIn,
+  } : null
+}
+
 const HEAT_STATES = [
   'normal',
   'warm',
@@ -213,6 +224,7 @@ export async function askNow({ address }: { address: string }): Promise<MachineR
     },
     memory: spaceOf({ value: answer.memory }),
     disk: diskOf({ value: answer.disk }),
+    battery: batteryOf({ value: answer.battery }),
   }
 }
 

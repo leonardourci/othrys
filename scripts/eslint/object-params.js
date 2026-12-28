@@ -242,6 +242,7 @@ const boundary = ({
     return element.type === 'JSXIdentifier' && (/^[a-z]/.test(element.name)
       || [
         'Button',
+        'Chip',
         'Input',
         'Textarea',
         'DraftChip',

@@ -1937,6 +1937,11 @@ test.each([
         .waitFor()
     }
 
+    await expect.poll(() => workspace.getByText(
+      reason,
+      { exact: false },
+    ).count()).toBe(retained)
+
     expect(await chat.locator('.message-row').filter({ hasText: prefix })
       .count()).toBe(retained)
 
@@ -3498,7 +3503,7 @@ test.each([
                 args?: string[]
               }
 
-              if (name !== 'draft' && args?.some(arg => arg.includes(prefix))) {
+              if (name === 'task' && args?.[0] === 'rename' || name !== 'draft' && args?.some(arg => arg.includes(prefix))) {
                 socket.send(JSON.stringify({
                   type: 'error',
                   scope,
@@ -3548,6 +3553,7 @@ test.each([
           titan: titan.id,
           match: ({ text: input }) => input.includes(text),
           refuse: true,
+          refusalReason: 'This message cannot be delivered',
         })
       }
 
@@ -3566,6 +3572,10 @@ test.each([
           exact: true,
         },
       ).waitFor()
+      await expect.poll(() => workspace.getByText(
+        'This message cannot be delivered',
+        { exact: false },
+      ).count()).toBe(1)
       await page.reload()
       await row.getByRole(
         'button',
@@ -3591,6 +3601,10 @@ test.each([
         ).click()
         await row.getByRole('alert').filter({ hasText: 'the retry also cannot be delivered' })
           .waitFor()
+        await expect.poll(() => workspace.getByText(
+          'the retry also cannot be delivered',
+          { exact: false },
+        ).count()).toBe(1)
       }
 
       if (suffix === 'discard') {
@@ -3615,6 +3629,29 @@ test.each([
       await field.waitFor()
       expect(await row.count()).toBe(0)
       await expect.poll(() => field.textContent()).toBe(suffix === 'recover' ? text : newer)
+    }
+
+    if (failure === 'before recording' && target === 'worker') {
+      await workspace.locator('.card-open').getByText(
+        'Task removed-input',
+        { exact: true },
+      )
+        .click()
+      const title = workspace.getByRole(
+        'textbox',
+        {
+          name: 'Task title',
+          exact: true,
+        },
+      )
+      await title.fill('Title refused separately')
+      await title.press('Enter')
+      await workspace.locator('.error-banner').getByText(
+        'This message cannot be delivered',
+        { exact: false },
+      )
+        .waitFor()
+      expect(await chat.locator('.message-row [role=alert]').count()).toBe(0)
     }
 
     if (failure === 'before recording') {

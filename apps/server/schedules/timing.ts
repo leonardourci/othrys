@@ -4,7 +4,7 @@ const MINUTE_MS = 60_000
 const WEEK_DAYS = 7
 const CLOCK_GAP_MINUTES = 48 * 60
 
-function localDate({ at }: { at: number }): string {
+export function localDate({ at }: { at: number }): string {
   const date = new Date(at)
 
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(
@@ -16,7 +16,7 @@ function localDate({ at }: { at: number }): string {
   )}`
 }
 
-function dayAfter({
+export function dayAfter({
   date,
   days,
 }: {
@@ -32,7 +32,7 @@ function dayAfter({
   )
 }
 
-function wallTime({
+export function wallTime({
   date,
   time,
 }: {
