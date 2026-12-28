@@ -41,7 +41,7 @@ export function titanThreadView({
 
   const receipts = othrysRunsTitan({ state })
 
-  if (page.logged && receipts) {
+  if (page.logged) {
     const byId = new Map(messages.map(message => [
       message.id,
       message,
@@ -58,6 +58,7 @@ export function titanThreadView({
     })
     messageReceipts({
       owned,
+      inferDelivery: receipts,
       waiting: working ? 'Titan is in the middle of a step' : undefined,
     })
   }

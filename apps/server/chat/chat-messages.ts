@@ -506,13 +506,12 @@ export function titanMessages({
     }
   }
 
-  if (receipts) {
-    messageReceipts({
-      owned,
-      copyTimes,
-      waiting,
-    })
-  }
+  messageReceipts({
+    owned,
+    copyTimes,
+    waiting,
+    inferDelivery: receipts,
+  })
 
   return [
     ...recorded,
@@ -524,6 +523,7 @@ export function messageReceipts({
   owned,
   copyTimes = new Map<TitanMessage, string>(),
   waiting,
+  inferDelivery = true,
 }: {
   owned: {
     message: TitanMessage
@@ -531,6 +531,7 @@ export function messageReceipts({
   }[]
   copyTimes?: Map<TitanMessage, string>
   waiting?: string
+  inferDelivery?: boolean
 }) {
   // Titan takes the owner's messages in order, so one sent before a received message no longer waits; with no
   // recorded time, it shows no receipt.
@@ -548,6 +549,10 @@ export function messageReceipts({
     message,
     entry,
   } of newestFirst) {
+    if (!inferDelivery && !message.failure && !message.stopped) {
+      continue
+    }
+
     entry.sent = message.at
 
     if (serverCommandText({ text: message.text })) {
