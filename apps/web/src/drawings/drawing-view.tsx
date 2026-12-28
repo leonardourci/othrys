@@ -257,67 +257,14 @@ export function DrawingView({
     requestAnimationFrame(() => focusElement({ selector: `[data-floating-card="${CSS.escape(task)}"] [data-comment-ref="${id}"] .composer-text` }))
   }
 
-  const choices = useRef(new Map<string, string>())
-
-  const choice = ({
-    key,
-    text,
-  }: {
-    key: string
-    text: string
-  }) => {
-    if (!drafts || !key) {
-      return
-    }
-
-    const identity = JSON.stringify([
-      drawing.name,
-      shown.number,
-      key,
-    ])
-    const previous = choices.current.get(identity)
-    const current = drafts.read().text
-    const lines = current ? current.split('\n') : []
-    const index = previous === undefined ? -1 : lines.indexOf(previous)
-    const title = drawing.title.replace(
-      /\s+/g,
-      ' ',
-    )
-    const rendered = text ? `${title} · version ${shown.number} · task ${task}: ${text}` : ''
-
-    if (index >= 0) {
-      if (rendered) {
-        lines[index] = rendered
-      } else {
-        lines.splice(
-          index,
-          1,
-        )
-      }
-    } else if (rendered) {
-      lines.push(rendered)
-    } else {
-      choices.current.delete(identity)
-
-      return
-    }
-
-    if (rendered) {
-      choices.current.set(
-        identity,
-        rendered,
-      )
-    } else {
-      choices.current.delete(identity)
-    }
-
-    drafts.setDraft({
-      text: lines.join('\n'),
+  const answer = ({ text }: { text: string }) => {
+    drafts?.setDraft({
+      text: [
+        drafts.read().text.trim(),
+        text,
+      ].filter(Boolean).join('\n'),
     })
-
-    if (text) {
-      showChat()
-    }
+    showChat()
   }
 
   const showNewest = () => {
@@ -369,7 +316,7 @@ export function DrawingView({
             coversBottom={phone}
             shownPlace={place}
             onPlace={comment}
-            onChoice={choice}
+            onAnswer={answer}
             onEscape={close}
             onToggle={() => change({ base: { mode: commenting ? 'play' : 'comment' } })}
           />

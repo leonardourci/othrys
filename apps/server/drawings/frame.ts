@@ -85,6 +85,7 @@ export const IN_THE_PAGE = `<script>
     tell({ othrysPlace: { selector: pathTo(element).slice(0, 600), words: wordsOf(element) } })
   }, true)
 
+  // A page made for Lavish switches Play / Comment with this key.
   addEventListener('keydown', event => { if (event.key === 'i' && (event.metaKey || event.ctrlKey)) tell({ othrysToggle: true }) })
   const topOf = element => element.getBoundingClientRect().top
   const staysPut = element => {
@@ -145,17 +146,10 @@ export const IN_THE_PAGE = `<script>
     requestAnimationFrame(show)
   })
 
-  const queueChoice = ({ key, text } = {}) => {
-    if (typeof key !== 'string' || typeof text !== 'string') return
-    tell({ othrysChoice: { key: key.slice(0, 200), text: cut(text, 2000) } })
+  window.lavish ??= {
+    queuePrompt: text => tell({ othrysAnswer: cut(typeof text === 'string' ? text : text?.prompt, 2000) }),
+    sendQueuedPrompts() {}, endSession() {}, setStatus() {}, setDocumentMeta() {},
+    getQueuedPrompts: () => [], snapshot: () => '',
   }
-  window.othrys = { queueChoice }
-  // Saved drawing versions still call this name.
-  const legacyKeys = new Map()
-  window.lavish = { queuePrompt: value => {
-    const text = cut(typeof value === 'string' ? value : value?.prompt, 2000)
-    if (!legacyKeys.has(text)) legacyKeys.set(text, 'legacy:' + legacyKeys.size)
-    queueChoice({ key: legacyKeys.get(text), text })
-  } }
 })()
 </script>`

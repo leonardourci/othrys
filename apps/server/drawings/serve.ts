@@ -6,7 +6,7 @@ import { opensDrawing, readDrawing, type DrawingPlace } from './files.ts'
 
 export const NO_NETWORK = [
   "default-src 'none'",
-  "script-src 'unsafe-inline' data:",
+  "script-src 'unsafe-inline'",
   "style-src 'unsafe-inline'",
   'img-src data: blob:',
   'font-src data:',
