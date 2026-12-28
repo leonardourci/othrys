@@ -216,21 +216,26 @@ export function settleSavedCommand({
     return
   }
 
+  const card = argument({
+    args: command.args,
+    flag: '--task',
+  }) ?? TITAN_CARD
+  const unsentKey = card === TITAN_CARD ? titanId : card
   const attempt = readAttempt({
-    key: TITAN_CARD,
+    key: card,
     titanId: storageIdentity,
   })
 
   if (attempt?.id === id) {
     saveAttempt({
-      key: TITAN_CARD,
+      key: card,
       titanId: storageIdentity,
       attempt: null,
     })
   }
 
   const before = readUnsent({
-    key: titanId,
+    key: unsentKey,
     titanId: storageIdentity,
   })
   const items = before.filter(item => item.id !== id)
@@ -248,7 +253,7 @@ export function settleSavedCommand({
   }
 
   saveUnsent({
-    key: titanId,
+    key: unsentKey,
     titanId: storageIdentity,
     items,
   })
@@ -257,6 +262,7 @@ export function settleSavedCommand({
     {
       detail: {
         titanId,
+        card,
         id,
         refusal,
       },

@@ -1,4 +1,4 @@
-// Runs for: apps/server/chat, apps/web/src/chat, apps/web/src/pauses, apps/web/src/tasks
+// Runs for: apps/server/chat, apps/web/src/chat, apps/web/src/connection, apps/web/src/pauses, apps/web/src/shared, apps/web/src/tasks
 // Holds: Mod+L places the caret in the composer, and a CSSOM check guards against the compound focus selectors that made WebKit walk the full chat before focusing. Both chats interrupt and deliver sends through either provider, retain sent bubbles through held operations and refused deliveries, retry the same message, render task references as live chips, and keep Stop silent. They open on their latest row and retain the visible rows through older-page loading and Retry. Titan's chat stays at the end after tapping a reply on a phone or clicking one on desktop. Focus mode keeps tool names out of the working line, and a card's status never names one. A copy button reports a failed copy when the browser has no clipboard, and a closed tool row copies its command.
 import { loadTitan } from '#store/store.ts'
 import { readFileSync } from 'node:fs'
@@ -1790,13 +1790,51 @@ test(
   },
 )
 
-test(
-  'a message the server did not take is still there with its reason after a reload, and Retry sends it once',
-  async () => {
+test.each([
+  {
+    target: 'Titan',
+    retained: 31,
+  },
+  {
+    target: 'worker',
+    retained: 1,
+  },
+  {
+    target: 'task-to-Titan',
+    retained: 1,
+  },
+])(
+  '$target retains every refused message through later sends and reload, and Retry keeps its recipient',
+  async ({
+    target,
+    retained,
+  }) => {
     const titan = await othrys.titan()
-    const text = 'Keep me until I am sent'
-    const reason = 'Titan cannot take this now'
+
+    if (target !== 'Titan') {
+      await titan.startTask({ key: 'refused-recipient' })
+    }
+
+    if (target === 'task-to-Titan') {
+      await titan.owner({
+        args: [
+          'send',
+          '--task',
+          'refused-recipient',
+          '--to-owner',
+          '--actor',
+          'titan',
+          '--text',
+          'Which result do you prefer?',
+        ],
+      })
+    }
+
+    const prefix = 'Keep me until I am sent'
+    const first = `${prefix} 0.`
+    const reason = 'The recipient cannot take this now'
     let refusals = 0
+    let releaseRetry: (() => void) | undefined
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
@@ -1819,7 +1857,7 @@ test(
                 args?: string[]
               }
 
-              if (!refusals && name !== 'draft' && args?.some(arg => arg.includes(text))) {
+              if (refusals < retained && name !== 'draft' && args?.some(arg => arg.includes(prefix))) {
                 refusals += 1
                 socket.send(JSON.stringify({
                   type: 'error',
@@ -1833,6 +1871,21 @@ test(
                 return
               }
 
+              if (target === 'task-to-Titan' && !releaseRetry && name !== 'draft'
+                && args?.some(arg => arg.includes(prefix))) {
+                releaseRetry = () => server.send(message)
+                socket.send(JSON.stringify({
+                  type: 'error',
+                  scope,
+                  id,
+                  code: 'CHECKING',
+                  error: 'Checking delivery',
+                  saved: true,
+                }))
+
+                return
+              }
+
               server.send(message)
             })
           },
@@ -1840,19 +1893,67 @@ test(
       },
     })
     const workspace = page.locator('[data-titan-workspace][data-active=true]')
-    await workspace.getByRole(
+
+    if (target !== 'Titan') {
+      await workspace.locator('[data-task]').getByText(
+        'Task refused-recipient',
+        { exact: true },
+      )
+        .click()
+    }
+
+    const chat = target === 'Titan' ? workspace.locator('.titan-chat') : workspace.locator('.task-chat')
+    const fieldName = target === 'worker' ? 'Message worker' : target === 'Titan' ? 'Reply to Titan' : 'Message Titan'
+    const field = chat.getByRole(
       'textbox',
       {
-        name: 'Reply to Titan',
+        name: fieldName,
         exact: true,
       },
-    ).fill(text)
-    await page.keyboard.press('Enter')
-    const row = workspace.locator('.message-row').filter({ hasText: text })
+    )
+    const row = chat.locator('.message-row').filter({
+      has: page.getByText(
+        first,
+        { exact: true },
+      ),
+    })
     const refused = row.getByRole('alert').filter({ hasText: reason })
-    await refused.waitFor()
+
+    for (let index = 0; index < retained; index++) {
+      const text = `${prefix} ${index}.`
+      await field.fill(text)
+      await page.keyboard.press('Enter')
+      await chat.locator('.message-row').filter({
+        has: page.getByText(
+          text,
+          { exact: true },
+        ),
+      })
+        .getByRole('alert')
+        .filter({ hasText: reason })
+        .waitFor()
+    }
+
+    expect(await chat.locator('.message-row').filter({ hasText: prefix })
+      .count()).toBe(retained)
+
+    if (target === 'task-to-Titan') {
+      expect(await workspace.locator('.titan-chat .message-row').filter({ hasText: prefix })
+        .count()).toBe(0)
+    }
+
     await page.reload()
     await refused.waitFor()
+    expect(await chat.locator('.message-row').filter({ hasText: prefix })
+      .count()).toBe(retained)
+
+    if (target === 'task-to-Titan') {
+      expect(await workspace.locator('.titan-chat .message-row').filter({ hasText: prefix })
+        .count()).toBe(0)
+    }
+
+    const bubble = await row.locator('[data-entry-id]').elementHandle()
+    expect.assert(bubble)
     await row.getByRole(
       'button',
       {
@@ -1860,17 +1961,49 @@ test(
         exact: true,
       },
     ).click()
+
+    if (target === 'task-to-Titan') {
+      await row.getByRole('status').filter({ hasText: 'Checking…' })
+        .waitFor()
+      await page.locator('[data-floating-card]').getByRole(
+        'button',
+        {
+          name: 'Close',
+          exact: true,
+        },
+      )
+        .click()
+      await workspace.locator('[data-task]').getByText(
+        'Task refused-recipient',
+        { exact: true },
+      )
+        .click()
+      await row.getByRole('status').filter({ hasText: 'Checking…' })
+        .waitFor()
+      expect(await row.getByRole('alert').count()).toBe(0)
+      expect.assert(releaseRetry)
+      releaseRetry()
+    }
+
     const arrived = () => othrys.claude.sessions
       .filter(session => session.env.OTHRYS_TITAN === titan.id)
       .flatMap(session => session.received)
-      .filter(received => received.includes(text)).length
+      .filter(received => received.includes(first)).length
     await until({
-      what: 'the retried message to reach Titan',
+      what: 'the retried message to reach its recipient',
       check: () => arrived() > 0,
     })
     await refused.waitFor({ state: 'detached' })
+
+    if (target !== 'task-to-Titan') {
+      expect(await bubble.evaluate(node => node.isConnected)).toBe(true)
+    }
+
     expect(await row.count()).toBe(1)
     expect(arrived()).toBe(1)
+    const recipient = othrys.claude.sessions.find(session => session.env.OTHRYS_TITAN === titan.id
+      && session.received.some(received => received.includes(first)))
+    expect(recipient?.env.OTHRYS_ACTOR).toBe(target === 'worker' ? `worker:${recipient?.env.OTHRYS_TASK}` : 'titan')
   },
 )
 
@@ -2649,7 +2782,7 @@ test.for([
     gutter: 12,
   },
 ])(
-  '$device: an empty task chat explains its first send and becomes the worker conversation',
+  '$device: an empty task keeps its prompt in the composer and becomes the worker conversation',
   async ({
     viewport,
     touch,
@@ -2705,7 +2838,19 @@ test.for([
       'What should the agent do first?',
       { exact: true },
     )
-    await prompt.waitFor()
+    expect(await prompt.count()).toBe(0)
+    expect(await workerChat.getByText(
+      'Messages with your worker appear here.',
+      { exact: true },
+    ).count()).toBe(0)
+    const firstField = workerChat.getByRole(
+      'textbox',
+      {
+        name: 'Message worker',
+        exact: true,
+      },
+    )
+    expect(await firstField.getAttribute('data-placeholder')).toBe('What should the agent do first?')
     const instructions = 'Keep the monthly price beside the plan name.'
     const reply = 'I will keep the monthly price beside the plan name.'
     othrys.claude.plan({
@@ -2747,6 +2892,8 @@ test.for([
         border: shell.clientLeft,
         scrollbar: (messages.offsetWidth - messages.clientWidth) / 2,
         reading: words.left - outside.left,
+        title: shell.querySelector<HTMLElement>('.card-title-row')!.getBoundingClientRect().left - outside.left,
+        state: shell.querySelector<HTMLElement>('[data-card-header]')!.firstElementChild!.getBoundingClientRect().left - outside.left,
         composerLeft: field.left - outside.left,
         composerRight: outside.right - field.right,
         bottom: outside.bottom - field.bottom,
@@ -2758,6 +2905,8 @@ test.for([
     expect(layout.scrolls).toBe(true)
     expect(layout.overflows).toBe(false)
     expect(layout.reading).toBe(inset)
+    expect(layout.title).toBe(inset)
+    expect(layout.state).toBe(inset)
     expect(layout.composerLeft).toBe(inset)
     expect(layout.composerRight).toBe(inset)
     expect(layout.bottom).toBe(12 + layout.border)
@@ -2765,5 +2914,278 @@ test.for([
       instructions,
       { exact: true },
     ).count()).toBe(1)
+  },
+)
+
+test.each([
+  {
+    viewport: {
+      width: 1440,
+      height: 900,
+    },
+    touch: false,
+  },
+  {
+    viewport: PHONE,
+    touch: true,
+  },
+])(
+  'both chats render a whole answer with the same typography at $viewport.width pixels',
+  async ({
+    viewport,
+    touch,
+  }) => {
+    const titan = await othrys.titan()
+    await setFocusMode({
+      titan,
+      on: false,
+    })
+    onTestFinished(async () => {
+      await setFocusMode({
+        titan,
+        on: true,
+      })
+    })
+    const { worker } = await titan.startTask({ key: 'same-answer' })
+    const main = await titan.chat({ text: 'Compare the two answers' })
+    await until({
+      what: 'both initial turns to finish',
+      check: () => worker.answered === worker.received.length
+        && main.answered === main.received.length,
+    })
+    const answer = [
+      'First paragraph of the same answer.',
+      'Second paragraph with `inline code`.',
+      '## A heading',
+      '- First item\n- Second item',
+      '1. One\n2. Two',
+      '> A quoted line',
+      '```ts\nconst price = 12\n```',
+      '| Plan | Price |\n| --- | --- |\n| Monthly | 12 |',
+    ].join('\n\n')
+
+    for (const session of [
+      main,
+      worker,
+    ]) {
+      await appendRecords({
+        session,
+        records: [
+          {
+            type: 'assistant',
+            content: answer,
+          },
+        ],
+      })
+      await appendToolCalls({
+        session,
+        tools: 1,
+      })
+    }
+
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport,
+      touch,
+      reducedMotion: true,
+    })
+    await page.locator('[data-titan-workspace][data-active=true] [data-task]').getByText(
+      'Task same-answer',
+      { exact: true },
+    )
+      .click()
+    const card = page.locator('[data-floating-card]')
+
+    if (touch) {
+      await card.getByRole(
+        'tab',
+        {
+          name: 'Chat',
+          exact: true,
+        },
+      ).click()
+    }
+
+    const chats = [
+      page.locator('.titan-chat'),
+      card.locator('.task-chat'),
+    ]
+
+    for (const chat of chats) {
+      await chat.getByText(
+        'First paragraph of the same answer.',
+        { exact: true },
+      ).waitFor({ state: 'attached' })
+      const fold = chat.locator('.turn-actions > .disclosure > summary').last()
+      await fold.evaluate(element => {
+        (element.parentElement as HTMLDetailsElement).open = true
+      })
+      await chat.locator('details[data-progress-kind=tool] > summary').first()
+        .waitFor({ state: 'attached' })
+    }
+
+    const styles = await page.evaluate(() => {
+      const measure = ({ selector }: { selector: string }) => {
+        const chat = document.querySelector<HTMLElement>(selector)!
+        const answer = [...chat.querySelectorAll<HTMLElement>('.markdown')].find(element => element.textContent?.includes('First paragraph of the same answer.'))!
+        answer.style.width = '260px'
+        const selectors = [
+          'p',
+          'h2',
+          'ul',
+          'ol',
+          'li',
+          'blockquote',
+          'code',
+          'pre',
+          '.code-block',
+          '.markdown-table',
+          'table',
+          'th',
+          'td',
+        ]
+        const properties = [
+          'fontFamily',
+          'fontSize',
+          'fontWeight',
+          'lineHeight',
+          'marginTop',
+          'marginBottom',
+          'paddingTop',
+          'paddingBottom',
+          'paddingLeft',
+          'paddingRight',
+          'borderSpacing',
+        ] as const
+        const elements = selectors.map(selector => {
+          const matches = [...answer.querySelectorAll<HTMLElement>(selector)]
+
+          return {
+            selector,
+            styles: matches.map(element => {
+              const style = getComputedStyle(element)
+
+              return Object.fromEntries(properties.map(property => [
+                property,
+                style[property],
+              ]))
+            }),
+          }
+        })
+        const tool = chat.querySelector<HTMLElement>('details[data-progress-kind=tool] > summary')!
+        const style = getComputedStyle(tool)
+
+        return {
+          elements,
+          tool: Object.fromEntries(properties.map(property => [
+            property,
+            style[property],
+          ])),
+        }
+      }
+
+      return {
+        titan: measure({ selector: '.titan-chat' }),
+        task: measure({ selector: '.task-chat' }),
+      }
+    })
+    expect(styles.task).toEqual(styles.titan)
+    expect(styles.titan.elements.every(element => element.styles.length > 0)).toBe(true)
+  },
+)
+
+test.each([
+  { target: 'Titan' },
+  { target: 'worker' },
+])(
+  '$target shows Checking for uncertain delivery, then keeps one mounted bubble when its receipt arrives',
+  async ({ target }) => {
+    const titan = await othrys.titan()
+    const { worker } = await titan.startTask({ key: 'checking-input' })
+    const text = `Uncertain delivery to ${target}`
+    let release: (() => void) | undefined
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+      beforeLoad: async ({ page }) => {
+        await page.routeWebSocket(
+          /\/ws(\?|$)/,
+          socket => {
+            const server = socket.connectToServer()
+            socket.onMessage(message => {
+              const {
+                id,
+                scope,
+                name,
+                args,
+              } = JSON.parse(String(message)) as {
+                id?: string
+                scope?: string
+                name?: string
+                args?: string[]
+              }
+
+              if (!release && name !== 'draft' && args?.some(arg => arg.includes(text))) {
+                release = () => server.send(message)
+                socket.send(JSON.stringify({
+                  type: 'error',
+                  scope,
+                  id,
+                  code: 'CHECKING',
+                  error: 'Checking delivery',
+                  saved: true,
+                }))
+
+                return
+              }
+
+              server.send(message)
+            })
+          },
+        )
+      },
+    })
+    const workspace = page.locator('[data-titan-workspace][data-active=true]')
+
+    if (target === 'worker') {
+      await workspace.locator('[data-task]').getByText(
+        'Task checking-input',
+        { exact: true },
+      )
+        .click()
+    }
+
+    const chat = target === 'Titan' ? workspace.locator('.titan-chat') : workspace.locator('.task-chat')
+    await chat.getByRole(
+      'textbox',
+      {
+        name: target === 'Titan' ? 'Reply to Titan' : 'Message worker',
+        exact: true,
+      },
+    ).fill(text)
+    await page.keyboard.press('Enter')
+    const row = chat.locator('.message-row').filter({ hasText: text })
+    await row.getByRole('status').filter({ hasText: 'Checking…' })
+      .waitFor()
+    expect(await row.getByRole('alert').count()).toBe(0)
+    const bubble = await row.locator('[data-entry-id]').elementHandle()
+    expect.assert(bubble)
+    expect.assert(release)
+    release()
+    const received = () => othrys.claude.sessions.filter(session =>
+      session.env.OTHRYS_TITAN === titan.id
+      && (target === 'Titan' ? session.env.OTHRYS_ACTOR === 'titan' : session.id === worker.id))
+      .flatMap(session => session.received)
+      .filter(input => input.includes(text)).length
+    await until({
+      what: 'the checked message to arrive',
+      check: () => received() === 1,
+    })
+    await row.getByRole('status').filter({ hasText: 'Checking…' })
+      .waitFor({ state: 'detached' })
+    expect(await bubble.evaluate(element => element.isConnected)).toBe(true)
+    expect(await row.count()).toBe(1)
   },
 )
