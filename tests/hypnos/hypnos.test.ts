@@ -1,5 +1,5 @@
 // Runs for: apps/server/hypnos, apps/server/tasks, apps/server/memory, apps/server/poleis, apps/server/workers, apps/server/titan, apps/server/app, apps/server/cli
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import { randomUUID } from 'node:crypto'
@@ -2848,9 +2848,9 @@ test(
 )
 
 test(
-  'incomplete reports are saved with named gaps and no invented outcome',
+  'incomplete results stay open and latest reports respect the task’s native completion',
   async () => {
-    useFakeClock({
+    const clock = useFakeClock({
       now: NOW,
       dateOnly: true,
     })
@@ -2917,7 +2917,10 @@ test(
       ],
     })
     expect(result.saved).toBe(true)
-    expect(result.gaps).toContain('proof')
+    expect(result.gaps).toEqual(expect.arrayContaining([
+      'proof',
+      'state',
+    ]))
     const caught = await hypnos({
       titan,
       args: [
@@ -2930,10 +2933,107 @@ test(
     expect(reported).toContain(partial.record.id)
     expect(caught.done.some((item: { taskId: string }) => item.taskId === task.id)).toBe(false)
     expect(caught.recordState).toBe('readable')
+    expect(caught.open.map((item: { taskId: string }) => item.taskId)).toContain(task.id)
+    await titan.ownerRefused({
+      args: [
+        'hypnos',
+        '--task',
+        task.id,
+        '--result',
+        'Not a supported state',
+        '--state',
+        'waiting',
+      ],
+    })
+    await hypnos({
+      titan,
+      args: [
+        '--task',
+        task.id,
+        '--result',
+        'Checks finished',
+        '--state',
+        'done',
+        '--proof',
+        'Synthetic check output',
+        '--event-id',
+        'partial-finished',
+      ],
+    })
+    const finished = await hypnos({
+      titan,
+      args: [
+        '--catch-up',
+        '--night',
+        started.night.id,
+      ],
+    })
+    expect(finished.done.map((item: { taskId: string }) => item.taskId)).toContain(task.id)
+    expect(finished.open.map((item: { taskId: string }) => item.taskId)).not.toContain(task.id)
+    await hypnos({
+      titan,
+      args: [
+        '--task',
+        task.id,
+        '--result',
+        'More review remains',
+        '--state',
+        'open',
+        '--proof',
+        'Synthetic review note',
+        '--event-id',
+        'partial-reopened',
+      ],
+    })
+    const reopened = await hypnos({
+      titan,
+      args: [
+        '--catch-up',
+        '--night',
+        started.night.id,
+      ],
+    })
+    expect(reopened.open.map((item: { taskId: string }) => item.taskId)).toContain(task.id)
+    expect(reopened.done.map((item: { taskId: string }) => item.taskId)).not.toContain(task.id)
+
     await hypnos({
       titan,
       args: ['--end'],
     })
+    clock.set({ at: '2030-12-27T22:10:00.000Z' })
+    await titan.owner({
+      args: [
+        'outcome',
+        task.id,
+        'done',
+      ],
+    })
+    const noState = await hypnos({
+      titan,
+      args: [
+        '--night',
+        started.night.id,
+        '--task',
+        task.id,
+        '--result',
+        'Native outcome is saved',
+        '--proof',
+        'Task outcome',
+        '--event-id',
+        'partial-native-done',
+      ],
+    })
+    expect(noState.gaps).toContain('state')
+    const nativeDone = await hypnos({
+      titan,
+      args: [
+        '--catch-up',
+        '--night',
+        started.night.id,
+      ],
+    })
+    expect(nativeDone.done.map((item: { taskId: string }) => item.taskId)).toContain(task.id)
+    expect(nativeDone.open.map((item: { taskId: string }) => item.taskId)).not.toContain(task.id)
   },
 )
 
@@ -3237,6 +3337,19 @@ test(
     const ownerTasks = caught.needsYou.map((item: { taskId: string }) => item.taskId)
     expect(ownerTasks).toContain(askedTask.id)
     expect(withoutReports.map(item => item.taskId)).not.toContain(unrelatedTask.id)
+    const listed = [
+      ...caught.done,
+      ...caught.open,
+      ...caught.decisions,
+      ...caught.needsYou,
+      ...caught.stillRunning,
+      ...caught.withoutWrapUp,
+    ].map((item: { taskId: string }) => item.taskId)
+
+    for (const item of caught.tasks) {
+      expect(listed).toContain(item.taskId)
+    }
+
     expect(caught.range).toEqual({
       from: NOW,
       to: '2030-12-27T22:06:00.000Z',
@@ -3250,7 +3363,7 @@ test(
 )
 
 test(
-  'unreadable report history is distinguished from an empty report without disabling the night',
+  'damaged and torn report lines stay intact while later reports and readable retries remain usable',
   async () => {
     useFakeClock({
       now: NOW,
@@ -3288,20 +3401,21 @@ test(
     })
     expect(empty.recordState).toBe('readable')
     expect(empty.decisions).toEqual([])
+    const firstArgs = [
+      '--night',
+      started.night.id,
+      '--decision',
+      'Keep the draft',
+      '--why',
+      'Needs review',
+      '--effect',
+      'No merge yet',
+      '--event-id',
+      'before-corrupt-history',
+    ]
     const saved = await hypnos({
       titan,
-      args: [
-        '--night',
-        started.night.id,
-        '--decision',
-        'Keep the draft',
-        '--why',
-        'Needs review',
-        '--effect',
-        'No merge yet',
-        '--event-id',
-        'before-corrupt-history',
-      ],
+      args: firstArgs,
     })
     const path = join(
       othrysHome(),
@@ -3334,9 +3448,9 @@ test(
     expect(partial.recordState).toBe('unreadable')
     expect(partial.decisions.map((record: { id: string }) => record.id)).toContain(saved.record.id)
     expect(partial.warnings.length).toBeGreaterThan(0)
-    await titan.ownerRefused({
+    const next = await hypnos({
+      titan,
       args: [
-        'hypnos',
         '--night',
         started.night.id,
         '--decision',
@@ -3349,10 +3463,127 @@ test(
         'after-corrupt-history',
       ],
     })
+    expect(next.saved).toBe(true)
+    expect(next.warnings.length).toBeGreaterThan(0)
+    const afterDamage = readFileSync(
+      path,
+      'utf8',
+    )
+    expect(afterDamage.startsWith(broken)).toBe(true)
+    expect(JSON.parse(afterDamage.trim().split('\n')
+      .at(-1)!)).toMatchObject({
+      id: 'after-corrupt-history',
+      kind: 'decision',
+    })
+    const torn = `${afterDamage}{"v":1,"id":`
+    writeFileSync(
+      path,
+      torn,
+    )
+    const result = await hypnos({
+      titan,
+      args: [
+        '--night',
+        started.night.id,
+        '--result',
+        'Waiting for review',
+        '--state',
+        'open',
+        '--proof',
+        'Synthetic draft',
+        '--event-id',
+        'after-torn-history',
+      ],
+    })
+    expect(result.saved).toBe(true)
+    expect(result.warnings.length).toBeGreaterThan(0)
+    const appended = readFileSync(
+      path,
+      'utf8',
+    )
+    expect(appended.startsWith(`${torn}\n`)).toBe(true)
+    expect(JSON.parse(appended.trim().split('\n')
+      .at(-1)!)).toMatchObject({
+      id: 'after-torn-history',
+      kind: 'result',
+    })
+    const duplicate = await hypnos({
+      titan,
+      args: firstArgs,
+    })
+    expect(duplicate.duplicate).toBe(true)
+    expect(duplicate.record).toEqual(saved.record)
+    expect(duplicate.warnings.length).toBeGreaterThan(0)
     expect(readFileSync(
       path,
       'utf8',
-    )).toBe(broken)
+    )).toBe(appended)
+    await titan.ownerRefused({
+      args: [
+        'hypnos',
+        ...firstArgs.map(value => value === 'No merge yet' ? 'Changed effect' : value),
+      ],
+    })
+    expect(readFileSync(
+      path,
+      'utf8',
+    )).toBe(appended)
+    await app.restart({ restored: titan })
+    const recovered = await hypnos({
+      titan,
+      args: [
+        '--catch-up',
+        '--night',
+        started.night.id,
+      ],
+    })
+    expect(recovered.recordState).toBe('unreadable')
+    expect(recovered.warnings.length).toBeGreaterThan(0)
+    const decisionIds = recovered.decisions.map((record: { id: string }) => record.id)
+    expect(decisionIds).toEqual(expect.arrayContaining([
+      saved.record.id,
+      next.record.id,
+    ]))
+    const openResultIds = recovered.open.map((item: { result?: { id: string } }) => item.result?.id)
+    expect(openResultIds).toContain(result.record.id)
+    const backup = `${path}.saved`
+    renameSync(
+      path,
+      backup,
+    )
+    mkdirSync(path)
+
+    try {
+      const refused = await titan.ownerRefused({
+        args: [
+          'hypnos',
+          '--night',
+          started.night.id,
+          '--decision',
+          'Cannot read this file',
+          '--event-id',
+          'unreadable-file',
+        ],
+      })
+      expect(refused.code).toBe('VALIDATION_ERROR')
+    } finally {
+      rmSync(
+        path,
+        {
+          recursive: true,
+          force: true,
+        },
+      )
+      renameSync(
+        backup,
+        path,
+      )
+    }
+
+    expect(readFileSync(
+      path,
+      'utf8',
+    )).toBe(appended)
     writeFileSync(
       path,
       original,
