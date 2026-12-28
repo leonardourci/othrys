@@ -73,6 +73,8 @@ public class NotificationsTest {
         String id = device.id;
         assertFalse(device.enabled);
         assertEquals(id, new NotificationStore(context).device(ORIGIN, "made-up-installation").id);
+        assertEquals(id, store.device(NotificationDisplay.origin("https://EXAMPLE.test:443/titan/default/"), "made-up-installation").id);
+        assertNotEquals(id, store.device(NotificationDisplay.origin("https://example.test:444/"), "made-up-installation").id);
         assertNotEquals(id, store.device("https://other.test", "made-up-installation").id);
         assertNotEquals(id, store.device(ORIGIN, "replacement-installation").id);
         store.change(id, current -> current.enabled = true);

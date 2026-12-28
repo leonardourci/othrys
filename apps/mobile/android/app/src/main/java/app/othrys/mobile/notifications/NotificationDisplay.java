@@ -67,7 +67,11 @@ public final class NotificationDisplay {
         if (address == null) return null;
         Uri uri = Uri.parse(address);
         if (!"https".equals(uri.getScheme()) || uri.getHost() == null || uri.getUserInfo() != null) return null;
-        return new Uri.Builder().scheme("https").encodedAuthority(uri.getEncodedAuthority()).build().toString();
+        String authority = uri.getEncodedAuthority();
+        int port = uri.getPort();
+        if (port != -1) authority = authority.substring(0, authority.lastIndexOf(':'));
+        if (port != -1 && port != 443) authority += ":" + port;
+        return new Uri.Builder().scheme("https").encodedAuthority(authority.toLowerCase(Locale.ROOT)).build().toString();
     }
 
     public static boolean sameOrigin(String first, String second) {
