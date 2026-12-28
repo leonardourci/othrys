@@ -224,7 +224,6 @@ export async function nightCatchUp({
       ...subject,
       title,
       ownerTitanId: card && current ? owner ?? null : null,
-      taskKey: card?.key ?? taskId,
       link: taskId === TITAN_CARD ? reference({
         kind: 'titan',
         value: titanId,
