@@ -136,6 +136,15 @@ test(
     expect(command.stderr).toBe('')
     expect(command.status).toBe(0)
     expect(JSON.parse(command.stdout)).toBeTypeOf('object')
+    const check = await othrys({
+      args: [
+        'setup',
+        'check',
+        '--json',
+      ],
+      env: process.env,
+    })
+    expect(JSON.parse(check.stdout).runner).toBeTypeOf('string')
 
     const held = `${socket}.held`
     const missed = join(
