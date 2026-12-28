@@ -3,7 +3,7 @@ import { basename, dirname, join } from 'node:path'
 import { parse } from 'parse5'
 import { parseSrcset } from 'srcset'
 import { init, parse as moduleReferences } from 'es-module-lexer/minimal'
-import { pageElements, attribute, pageText } from './page-html.ts'
+import { pageElements, attribute, importMapOf, pageText } from './page-html.ts'
 import { pageResource } from './resources.ts'
 
 const INSIDE_THE_PAGE = /^(?:data:|blob:|about:|#)/i
@@ -80,9 +80,10 @@ export async function missingFrom({
         element,
         name: 'type',
       })?.value === 'importmap') {
-        const map = JSON.parse(pageText({ element }))
+        const map = importMapOf({ text: pageText({ element }) })
+        const imports = typeof map.imports === 'object' && map.imports !== null ? map.imports : {}
 
-        for (const address of Object.values(map.imports ?? {})) {
+        for (const address of Object.values(imports)) {
           if (typeof address !== 'string') {
             continue
           }

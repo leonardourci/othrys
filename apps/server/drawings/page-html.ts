@@ -35,7 +35,21 @@ export const attribute = ({
   name: string
 }) => element.attrs.find(item => item.name === name)
 
-export const pageText = ({ element }: { element: PageElement }) => element.childNodes.flatMap(node => 'value' in node ? [node.value] : []).join('')
+export function importMapOf({ text }: { text: string }): { imports?: Record<string, unknown> } & Record<string, unknown> {
+  try {
+    const map = JSON.parse(text)
+
+    return typeof map === 'object' && map !== null && !Array.isArray(map) ? map : {}
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      return {}
+    }
+
+    throw error
+  }
+}
+
+export const pageText =({ element }: { element: PageElement }) => element.childNodes.flatMap(node => 'value' in node ? [node.value] : []).join('')
 
 export function setPageText({
   element,
