@@ -59,10 +59,12 @@ export function createPendingResource<State, Patch>({
   scope,
   confirmed,
   adapter,
+  retainRefused = false,
 }: {
   scope: string
   confirmed: State
   adapter: IntentAdapter<State, Patch>
+  retainRefused?: boolean
 }) {
   let intents: PendingIntent<Patch>[] = []
   let snapshot = {
@@ -160,6 +162,7 @@ export function createPendingResource<State, Patch>({
     const recent = new Set(intents.filter(intent => !active({ intent })).slice(-30)
       .map(intent => intent.id))
     intents = intents.filter(intent => active({ intent })
+      || retainRefused && intent.stage === 'refused'
       || required.has(intent.id) || recent.has(intent.id))
     snapshot = {
       confirmed,
