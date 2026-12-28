@@ -24,7 +24,7 @@ export function noticeCurrent({
     sessions: state.sessions,
     cards: state.cards,
   })
-  const session = card && state.sessions[card.sessionIds?.[0] ?? '']
+  const session = card && state.sessions?.[card.sessionIds?.[0] ?? '']
   const ended = (session?.sessionActivity ?? session?.activity ?? card?.sessionActivity ?? card?.activity) === 'ended'
 
   return !!card && !card.hidden && !taskDone({ card })
