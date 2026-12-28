@@ -140,7 +140,7 @@ othrys setup skills --remove
 pnpm remove -g othrys
 ```
 
-Schedules live in `schedules/<YYYY-MM-DD>-<HHMM>--<uuid>/`: `schedule.log` contains native definition, deletion and run facts; `schedule.json` is its disposable cursor cache with the latest 50 runs and the preceding worker run. Schedule and run IDs are persisted before notification or task dispatch. Pending runs keep their original request and task ID across recovery. Unreadable folders are isolated and never rewritten; deleting one archives its folder. Ordinary reads consume only the journal tail after the cache, while older run pages scan history on demand.
+Schedules live in `schedules/<YYYY-MM-DD>-<HHMM>--<uuid>/`: `schedule.log` contains native definition, deletion and run facts; `schedule.json` is its disposable cursor cache with the latest 50 runs and the preceding worker run. Schedule and run IDs are persisted before notification or task dispatch. Pending runs keep their original request and task ID across recovery. Definitions save activeFrom at creation, a changed when and off-to-on, so catch-up excludes occurrences from before activation. Unreadable folders are isolated and never rewritten; deleting one archives its folder. Ordinary reads consume only the journal tail after the cache, while older run pages scan history on demand.
 
 ## Hypnos nights
 
