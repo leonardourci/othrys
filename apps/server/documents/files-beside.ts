@@ -65,7 +65,7 @@ export function filesBeside({
           '.css',
           '.js',
           '.mjs',
-        ].includes(extname(path))) {
+        ].includes(extname(path).toLowerCase())) {
           collect({
             text: readFileSync(
               path,

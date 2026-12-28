@@ -6,7 +6,6 @@ import { TitanError } from '#store/errors.ts'
 import { packCss } from './pack-css.ts'
 import { modulePacker } from './pack-modules.ts'
 import { pageElements, attribute, pageText, setPageText } from './page-html.ts'
-
 import { embeddedResource, pageResource } from './resources.ts'
 
 export async function packPageContent({ page }: { page: string }): Promise<string> {
@@ -207,7 +206,8 @@ export async function packPageContent({ page }: { page: string }): Promise<strin
       'track',
       'input',
       'embed',
-    ].includes(element.tagName) || element.tagName === 'image') {
+      'image',
+    ].includes(element.tagName)) {
       for (const item of element.attrs) {
         if ([
           'src',
