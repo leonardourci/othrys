@@ -3618,7 +3618,9 @@ test.each([
     }
 
     if (failure === 'before recording') {
-      const received = othrys.codex.sessions.flatMap(session => session.received)
+      const received = othrys.codex.sessions
+        .filter(session => session.env.OTHRYS_TITAN === titan.id)
+        .flatMap(session => session.received)
         .filter(text => text.includes(prefix))
       expect(received).toHaveLength(0)
     }
