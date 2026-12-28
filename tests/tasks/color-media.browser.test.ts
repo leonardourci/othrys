@@ -137,6 +137,8 @@ test(
           reducedMotion:true,
         })
 
+        const workspace = page.locator(`[data-titan-workspace="${titan.id}"]`)
+
         if (width === 390) {
           await page.getByRole(
             'button',
@@ -153,7 +155,7 @@ test(
             .click()
           await until({
             what: 'phone task list to be in view',
-            check: async () => (await page.locator('.project-rows').boundingBox())?.x === 0,
+            check: async () => (await workspace.locator('.project-rows').boundingBox())?.x === 0,
           })
         }
 
@@ -187,7 +189,7 @@ test(
             ),
             fullPage:true,
           })
-          await page.locator('.project-row').first()
+          await workspace.locator('.project-row').first()
             .screenshot({
               path: join(
                 output,
