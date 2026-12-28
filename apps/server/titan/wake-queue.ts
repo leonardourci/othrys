@@ -33,7 +33,8 @@ const leased = ({
 }:{
   state:TitanState
   note:ContextNote
-}) => activeHelperBatches({state}).some(batch => note.task && batch.tasks.includes(note.task))
+}) => wakeItemReservesTask({ note })
+  && activeHelperBatches({state}).some(batch => note.task && batch.tasks.includes(note.task))
 
 export function wakeQueue({
   state,

@@ -5,7 +5,7 @@ import { activeHelperBatches, needsMain } from '#routine-helper/state.ts'
 import { TITAN_CARD } from './identity.ts'
 import { taskMention } from '#chat/mentions.ts'
 import type { WakeReason } from './wake-reasons.ts'
-import { heardAndPassed, normalizeWakeItems, reportText, upsertWakeItem, wakeItemDue } from './wake-items.ts'
+import { heardAndPassed, wakeItemReservesTask, normalizeWakeItems, reportText, upsertWakeItem, wakeItemDue } from './wake-items.ts'
 
 const CONTEXT_NOTE_LIMIT = 20
 const CONTEXT_TURN_LINES = 8
@@ -327,8 +327,9 @@ export function contextReportStatus({
     return 'helper checked'
   }
 
-  const leased = !note.helper && !note.mainOnly && activeHelperBatches({ state }).some(batch =>
-    batch.seqs.includes(note.seq) || (note.task !== undefined && batch.tasks.includes(note.task)))
+  const leased = wakeItemReservesTask({ note }) && !note.helper && !note.mainOnly
+    && activeHelperBatches({ state }).some(batch =>
+      batch.seqs.includes(note.seq) || (note.task !== undefined && batch.tasks.includes(note.task)))
 
   return leased ? 'helper handling' : 'unhandled'
 }
