@@ -1210,6 +1210,6 @@ test(
     })
     await app.restart({ restored: { id: titan.id } })
     const resumed = await titan.chat({ text: 'Check the work after restart.' })
-    expect(resumed.received.at(-1)).not.toContain('started:')
+    expect(resumed.received.join('\n')).not.toContain('started:')
   },
 )
