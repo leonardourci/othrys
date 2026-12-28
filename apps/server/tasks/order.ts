@@ -46,8 +46,8 @@ export function taskRank({
     state,
     card,
   })
-  const others = Object.values(state.cards).filter(item => item.id !== card.id && !isManagedTask({ card: item })
-    && item.parentId === card.parentId && taskProjectGroup({
+  const others = Object.values(state.cards).filter(item => item.id !== card.id
+    && !isManagedTask({ card: item }) && item.parentId === card.parentId && taskProjectGroup({
     state,
     card: item,
   }) === group)
@@ -246,14 +246,14 @@ export function newTaskRank({
   card: Pick<Card, 'id' | 'parentId' | 'project' | 'rank' | 'createdSeq'>
   before?: string
 }): number {
-  const first = Object.values(state.cards).filter(item => !isManagedTask({ card: item }) && item.parentId === card.parentId
-    && taskProjectGroup({
-      state,
-      card: item,
-    }) === taskProjectGroup({
-      state,
-      card,
-    }))
+  const first = Object.values(state.cards).filter(item => item.parentId === card.parentId
+    && !isManagedTask({ card: item }) && taskProjectGroup({
+    state,
+    card: item,
+  }) === taskProjectGroup({
+    state,
+    card,
+  }))
     .sort((
       a,
       b,
