@@ -1,4 +1,4 @@
-// Runs for: apps/server/accounts, apps/server/agents, apps/server/chat, apps/server/messages, apps/server/settings, apps/server/task-sources, apps/server/titan, apps/server/workers
+// Runs for: apps/server/cli, apps/server/store, apps/server/accounts, apps/server/agents, apps/server/chat, apps/server/messages, apps/server/settings, apps/server/task-sources, apps/server/titan, apps/server/workers
 // Holds: workers can change other tasks and settings with scope notices, whichever way they were started, and retain their own reporting and read access.
 import { appendOldLavishSource } from '../setup/old-home.ts'
 import { taskFolder } from '../setup/task-folder.ts'
@@ -139,6 +139,18 @@ test(
       }
     }
 
+    const ownerProblem = await asWorker.run({
+      args: [
+        'task',
+        'owner-ask',
+        'target',
+        '--text',
+        'Keep the owner request visible',
+      ],
+    })
+    expect(ownerProblem.notices).toContainEqual(expect.objectContaining({ reason: 'Ask recorded without a saved owner message' }))
+    expect((await titan.task({ key: 'target' })).notices).toContainEqual(expect.objectContaining({ reason: 'Ask recorded without a saved owner message' }))
+
     const retryArgs = [
       'task',
       'brief',
@@ -159,7 +171,13 @@ test(
       types: ['task.brief'],
     }).filter(event => event.type === 'task.brief' && event.data.after === 'Retried guidance')).toHaveLength(1)
 
-    expect((await titan.task({ key: 'target' })).notices).toBeDefined()
+    expect((await titan.task({ key: 'target' })).notices ?? []).toEqual([])
+    expect(readEvents({
+      titanId: titan.id,
+      types: ['task.brief'],
+    })
+      .filter(event => event.cardId === target.id)
+      .flatMap(event => event.notices ?? [])).toEqual([])
     expect((await settingsOf()).fontSize).toBe(19)
     expect((await titan.task({ key: 'follow-up' })).title).toBe('Follow up')
     const history = await titan.owner({

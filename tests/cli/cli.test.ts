@@ -1036,7 +1036,12 @@ describe(
           },
         })
         expect(scoped.status).toBe(0)
-        expect(parsed(scoped).notices).toEqual(expect.arrayContaining([expect.objectContaining({ reason: expect.stringContaining('outside the worker') })]))
+        expect(parsed(scoped).notices ?? []).toEqual([])
+        expect((await titan.task({ key: receipt.task })).notices ?? []).toEqual([])
+        await until({
+          what: 'the scoped job completion to reach its worker',
+          check: () => worker.received.some(text => text.includes('Scoped worker message')),
+        })
 
         const direct = await fetch(
           `http://127.0.0.1:${app.port()}/api/run`,
@@ -1513,6 +1518,18 @@ describe(
         expect(folderTask.notices).toHaveLength(2)
         expect(folderTaskRetry.notices).toEqual(folderTask.notices)
         expect(folderTaskRetry.task).toBe(folderTask.task)
+        const shown = await command({
+          args: [
+            'task',
+            'show',
+            folderTask.task,
+            '--titan',
+            'second',
+            '--full',
+          ],
+        })
+        expect(shown.task.notices).toHaveLength(1)
+        expect(shown.task.notices).not.toContainEqual(expect.objectContaining({ reason: 'No reason was supplied for this change' }))
         expect(explainedTask.notices ?? []).toEqual([])
         expect(explainedTaskRetry.notices ?? []).toEqual([])
         expect(explainedTaskRetry.task).toBe(explainedTask.task)
