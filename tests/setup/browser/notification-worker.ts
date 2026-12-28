@@ -50,15 +50,10 @@ export async function dispatchNotificationPush({
         )
         const pending: Promise<unknown>[] = []
 
-        // eslint-disable-next-line othrys/object-params -- ExtendableEvent owns the waitUntil argument.
-        const waitUntil: ExtendableEvent['waitUntil'] = work => {
-          pending.push(work)
-        }
-
         Object.defineProperty(
           event,
           'waitUntil',
-          { value: waitUntil },
+          { value: pending.push.bind(pending) },
         )
         self.dispatchEvent(event)
         await Promise.all(pending)
@@ -201,15 +196,10 @@ export async function clickWorkerNotification({
         )
         const pending: Promise<unknown>[] = []
 
-        // eslint-disable-next-line othrys/object-params -- ExtendableEvent owns the waitUntil argument.
-        const waitUntil: ExtendableEvent['waitUntil'] = work => {
-          pending.push(work)
-        }
-
         Object.defineProperty(
           event,
           'waitUntil',
-          { value: waitUntil },
+          { value: pending.push.bind(pending) },
         )
         self.dispatchEvent(event)
         await Promise.all(pending)
