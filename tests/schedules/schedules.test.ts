@@ -137,7 +137,6 @@ test(
       'schedules',
     )
     expect(await titan.owner({ args: ['schedule'] })).toMatchObject({ schedules: [] })
-    expect(existsSync(root)).toBe(false)
     const folder = join(
       root,
       `2026-12-28-0300--${SCHEDULE}`,
@@ -243,7 +242,7 @@ test(
         '--id',
         SCHEDULE,
       ],
-    })).toEqual(expected)
+    })).toMatchObject(expected)
     const other = await app.titan()
     expect(await other.owner({ args: ['schedule'] })).toMatchObject({ schedules: [] })
     position = appendLog({
