@@ -1,6 +1,6 @@
 ## New
 
-- **Workspace nights.** Save night rules and a wake time with `othrys hypnos`; Titans and workers receive those instructions during the saved night.
+Nothing.
 
 ## Improved
 
@@ -16,8 +16,8 @@ Nothing.
 
 ## For agents
 
-- Use `othrys hypnos` to read, start or end a workspace night. Rules stay in their own Markdown file; `--note` applies only tonight. This first server part does not yet keep the computer awake or hold notifications.
+Nothing.
 
 ## Internal
 
-Nothing.
+- **Hypnos foundation.** Save workspace nights, version their rules and wake time, recover damaged history and deliver current instructions through the existing agent queues.
