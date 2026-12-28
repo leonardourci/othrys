@@ -42,6 +42,7 @@ jobs:
           PROOF_MEDIA: ${{ runner.temp }}/films-media
         run: |
           mkdir -p "$PROOF_MEDIA"
+          node -e 'require("node:fs").writeFileSync(".films-proof.json", JSON.stringify({phase:process.env.PHASE,path:process.env.PROOF_MEDIA}))'
           status=0
           pnpm exec vitest run tests/changelog/whats-new.browser.test.ts --reporter=json --outputFile="$PROOF_MEDIA/results.json" > "$PROOF_MEDIA/tests.log" 2>&1 || status=$?
           cat "$PROOF_MEDIA/tests.log"
