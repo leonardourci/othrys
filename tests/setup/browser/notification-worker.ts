@@ -90,7 +90,7 @@ export async function clickWorkerNotification({
 
       // eslint-disable-next-line othrys/object-params -- Clients owns the openWindow URL argument.
       const openWindow: Clients['openWindow'] = async url => {
-        opened.push(url)
+        opened.push(String(url))
 
         return null
       }

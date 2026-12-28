@@ -58,7 +58,7 @@ test(
         port: othrys.port(),
       }),
     })
-    await page.goto('https://othrys.example/settings/access/')
+    await page.goto(`https://othrys.example/titan/${titan.id}/settings/access/`)
     const toggle = page.getByRole(
       'switch',
       { name: 'Notifications on this device' },
@@ -206,7 +206,7 @@ test(
         denied: true,
       }),
     })
-    await page.goto('https://othrys.example/settings/access/')
+    await page.goto(`https://othrys.example/titan/${titan.id}/settings/access/`)
     const toggle = page.getByRole(
       'switch',
       { name: 'Notifications on this device' },
@@ -433,7 +433,7 @@ test(
         shared: true,
       }),
     })
-    await page.goto('https://othrys.example/settings/access/')
+    await page.goto(`https://othrys.example/titan/${titan.id}/settings/access/`)
     const toggle = page.getByRole(
       'switch',
       { name: 'Notifications on this device' },
@@ -452,7 +452,7 @@ test(
       port: othrys.port(),
       shared: true,
     })
-    await second.goto('https://othrys.example/settings/access/')
+    await second.goto(`https://othrys.example/titan/${titan.id}/settings/access/`)
     const other = second.getByRole(
       'switch',
       { name: 'Notifications on this device' },
@@ -591,7 +591,7 @@ test(
         failRegistration: true,
       }),
     })
-    await page.goto('https://othrys.example/settings/access/')
+    await page.goto(`https://othrys.example/titan/${titan.id}/settings/access/`)
     const lines = () => logFiles().flatMap(file => readFileSync(
       file.path,
       'utf8',
@@ -668,7 +668,7 @@ test(
         loseRemove: true,
       }),
     })
-    await page.goto('https://othrys.example/settings/access/')
+    await page.goto(`https://othrys.example/titan/${titan.id}/settings/access/`)
     const toggle = page.getByRole(
       'switch',
       { name: 'Notifications on this device' },
