@@ -414,9 +414,9 @@ test.each([
     })
 
     const upstream = await vi.importActual<typeof import('web-push')>('web-push')
-    // eslint-disable-next-line othrys/object-params -- Web Push owns the positional subscription and payload.
-    push.send.mockImplementation(async (...args: unknown[]) => {
-      const payload = JSON.parse(String(args[1]))
+    const sendCalls: unknown[][] = push.send.mock.calls
+    push.send.mockImplementation(async () => {
+      const payload = JSON.parse(String(sendCalls.at(-1)![1]))
       const thisTest = payload.notification.navigate.includes(`/titan/${titan.id}/`)
 
       if (thisTest && outcome === 'offline') {
@@ -451,6 +451,10 @@ test.each([
     })
 
     await button.click()
+    await until({
+      what: 'test notice queued',
+      check: () => notificationInbox({ titanId: titan.id }).length === 1,
+    })
     const notice = notificationInbox({ titanId: titan.id })[0]!
     await deliverNotifications({
       titanId: titan.id,
