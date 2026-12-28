@@ -634,7 +634,7 @@ test(
   <button onclick="window.othrys.queueChoice({key:'paint',text:'Blue',task:'forged',drawing:'forged',version:99})">Blue</button>
   <button onclick="window.othrys.queueChoice({key:'paint',text:'Green'})">Green</button>
   <button onclick="window.othrys.queueChoice({key:'paint',text:''})">Clear</button>
-  <button onclick="window.lavish.queuePrompt('Legacy choice')">Old choice</button>
+  <button onclick="window.lavish.queuePrompt('Legacy choice')">Old choice</button><button onclick="window.lavish.queuePrompt('Another legacy choice')">Old other</button>
   <button onclick="document.querySelector('output').textContent=String(window.lavish.snapshot)">Inspect old API</button><output></output>`,
     })
     const page = await openTitan({
@@ -695,6 +695,21 @@ test(
       },
     ).click()
     await expect.poll(() => field.textContent()).toBe(`\nMy words\nLimits of an account · version 1 · task ${id}: Legacy choice`)
+    await inside.getByRole(
+      'button',
+      {
+        name: 'Old other',
+        exact: true,
+      },
+    ).click()
+    await inside.getByRole(
+      'button',
+      {
+        name: 'Old choice',
+        exact: true,
+      },
+    ).click()
+    await expect.poll(() => field.textContent()).toBe(`\nMy words\nLimits of an account · version 1 · task ${id}: Legacy choice\nLimits of an account · version 1 · task ${id}: Another legacy choice`)
     await inside.getByRole(
       'button',
       {
