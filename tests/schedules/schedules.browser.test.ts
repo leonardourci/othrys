@@ -800,7 +800,7 @@ test(
       ).isVisible(),
     })
     await list.getByRole(
-      'searchbox',
+      'combobox',
       {
         name: 'Search schedules',
         exact: true,
@@ -817,6 +817,7 @@ test(
       'Water the plants',
       { exact: true },
     ).isVisible()).toBe(true)
+    await page.keyboard.press('Escape')
     await page.keyboard.press('Escape')
     await page.keyboard.press('ControlOrMeta+KeyS')
     await page.mouse.move(
