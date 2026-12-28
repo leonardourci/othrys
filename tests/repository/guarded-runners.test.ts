@@ -404,7 +404,7 @@ test.runIf(process.platform === 'darwin')(
     const first = await health()
     expect(first.titans).toContain(ready.titan)
     const page = await openPage({
-      port: Number(new URL(root).port),
+      port: Number(new URL(ready.url).port),
       titanId: ready.titan,
       token: readFileSync(
         join(

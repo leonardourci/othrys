@@ -254,7 +254,6 @@ export async function forward({ argv }: { argv: string[] }): Promise<void> {
 
         return
       } catch (error) {
-        // Only a connection that never opened is safe to retry: a later failure may follow execution.
         const code = (error as NodeJS.ErrnoException).code
         const neverConnected = code === 'ECONNREFUSED'
           || (server.httpSocket !== undefined && code === 'ENOENT')
