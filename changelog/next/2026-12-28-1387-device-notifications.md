@@ -21,3 +21,5 @@ Nothing.
 ## Internal
 
 - **Device notification service.** A shared sender saves explicit notices, enabled devices and delivery attempts for the browser and Android integrations.
+
+- **Notice timing.** One display rule applies the five-minute lateness threshold on the receiving device and keeps Hypnos's morning mark separate.
