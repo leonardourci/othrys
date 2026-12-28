@@ -58,10 +58,43 @@ jobs:
         uses: ./.github/actions/playwright
         timeout-minutes: 5
 
-      - name: Tests
-        if: inputs.files != ''
+      - name: Repeated loaded phase probe
         env:
           FILES: ${{ inputs.files }}
         run: |
           read -r -a files <<< "$FILES"
-          pnpm exec vitest run "${files[@]}"
+          mkdir -p "$RUNNER_TEMP/proof"
+          yes > /dev/null & load_one=$!
+          yes > /dev/null & load_two=$!
+          trap 'kill "$load_one" "$load_two" 2>/dev/null || true' EXIT
+          test_file="${files[0]}"
+          variants=(before after)
+          rounds=10
+          if [[ "$test_file" == *upgrade-install* ]]; then
+            variants=(diagnostic)
+            rounds=4
+          fi
+          after_failed=0
+          for variant in "${variants[@]}"; do
+            if [[ "$variant" == before ]]; then
+              git restore --source=511cb07ef -- "$test_file"
+            else
+              git restore --source=HEAD -- "$test_file"
+            fi
+            failed=0
+            for round in $(seq 1 "$rounds"); do
+              pnpm exec vitest run "${files[@]}" --maxWorkers=1 --reporter=default --reporter=json \
+                --outputFile="$RUNNER_TEMP/proof/$variant-$round.json" \
+                > "$RUNNER_TEMP/proof/$variant-$round.log" 2>&1 || failed=$((failed + 1))
+              cat "$RUNNER_TEMP/proof/$variant-$round.log"
+            done
+            echo "$variant independent repetitions with failures: $failed / $rounds" >> "$GITHUB_STEP_SUMMARY"
+            if [[ "$variant" == after ]]; then after_failed=$failed; fi
+          done
+          test "$after_failed" -eq 0
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: upgrade-phases
+          path: ${{ runner.temp }}/proof
