@@ -81,4 +81,4 @@ export function clearTitanRestartNotice({
 export const restartNoticeText = ({ at }: { at: string }) => `Othrys restarted at ${at.slice(
   11,
   16,
-)} UTC for an upgrade and stopped your background jobs; restart any that should still be running (for example your Lavish poll), otherwise do nothing.`
+)} UTC for an upgrade and stopped your background jobs; restart any that should still be running (for example a foreground listener), otherwise do nothing.`

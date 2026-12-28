@@ -356,7 +356,7 @@ const RULES: Rule[] = [
   {
     icon: 'wait',
     tool: /^(Monitor|ScheduleWakeup|Sleep|TaskOutput|sleep|wait|write_stdin)$/,
-    shell: /^(sleep|wait)\b|^lavish-axi poll\b|^(gh|gh-axi) run watch\b/,
+    shell: /^(sleep|wait)\b|^(gh|gh-axi) run watch\b/,
     say: () => 'Waiting',
   },
   {
