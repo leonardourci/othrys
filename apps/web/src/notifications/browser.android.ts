@@ -50,6 +50,8 @@ let enrolledSubscription = ''
 let acceptedOpen: string | undefined
 let refreshing = false
 
+function retryOnNextRestore() {}
+
 function openPending({ state }: { state: Snapshot }) {
   const target = state.pending
 
@@ -131,9 +133,7 @@ function bridge() {
     }
 
     if (response.type === 'changed') {
-      nativeChanged().catch(() => {
-        // Enrollment retries through the existing connection/focus restoration.
-      })
+      nativeChanged().catch(retryOnNextRestore)
 
       return
     }
@@ -466,7 +466,7 @@ export async function clearReadNotifications({ ids }: { ids: string[] }) {
 
 export function onNotificationOpen({ open }: { open({ url }: { url: string }): void }) {
   opens.add(open)
-  request({ action: 'status' }).catch(() => {})
+  request({ action: 'status' }).catch(retryOnNextRestore)
 
   return () => {
     opens.delete(open)

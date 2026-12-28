@@ -38,7 +38,7 @@ test(
       failure: '',
     }
     const host = {
-    // eslint-disable-next-line othrys/object-params -- MessageEvent owns this callback signature.
+      // eslint-disable-next-line othrys/object-params -- MessageEvent owns this callback signature.
       onmessage: null as ((event: MessageEvent<string>) => void) | null,
       // eslint-disable-next-line othrys/object-params -- WebMessageListener owns the postMessage argument.
       postMessage(text: string) {
