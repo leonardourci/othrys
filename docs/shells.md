@@ -78,6 +78,8 @@ The bundled connection page and server page target Chromium 111 and newer, as de
 
 `pnpm shell:android --trial --tests` writes `othrys-notifications-trial.apk` beside the debug APK. It uses application ID `app.othrys.mobile.notificationstrial` and label “Othrys Notifications”, with its own app data and subscriptions. It installs beside the normal app, never checks the normal app's updater and refuses `--publish`. Without `--trial`, the normal application's ID and output name stay the same. Native receiving lives in the shell's `notifications/` feature; [device notifications](notifications.md) explains its shared Settings switch, HTTPS and Play Services requirements.
 
+Set `OTHRYS_ANDROID_TRIAL_SERVER=https://preview.example/` on a trial build to prefill its first connection page. The address must use HTTPS and have no credentials, query or fragment. Nothing connects or saves until the person presses Connect. This variable is refused without `--trial`; normal builds never embed it. The address is part of the APK, so use a preview address that is safe to share with its recipients.
+
 ## Development
 
 `apps/web/src/shell/` and `apps/web/shell.html` contain the shared connection page. The existing `apps/web/` interface stays on the server. `apps/desktop/` contains Electron hosting and `apps/mobile/` contains Capacitor configuration and the generated Android project, with host navigation in `MainActivity.java`. App-owned dialogs, hints and validation messages use Othrys components. Browser and OS file access, installation permissions and standard editing menus remain native. No Capacitor sharing or clipboard plugins are installed, and notification receiving is the shell's own `notifications/` code. iOS is not generated.
