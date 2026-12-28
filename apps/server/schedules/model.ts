@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { HARNESSES } from '#agents/providers.ts'
 
+export const HOUR_MS = 60 * 60_000
 const MINUTE_PRECISION = -1
 const moment = z.iso.datetime({ offset: true })
 const localTime = z.iso.time({ precision: MINUTE_PRECISION })
@@ -27,9 +28,16 @@ const when = z.discriminatedUnion(
     z.object({
       kind: z.literal('interval'),
       firstAt: moment,
-      hours: z.number().positive()
-        .finite(),
-    }),
+      hours: z.number().int()
+        .min(1)
+        .max(Number.MAX_SAFE_INTEGER),
+    }).refine(
+      ({
+        firstAt,
+        hours,
+      }) => Number.isFinite(new Date(Date.parse(firstAt) + hours * HOUR_MS).getTime()),
+      { message: 'The next interval must fit a supported date' },
+    ),
     z.object({
       kind: z.literal('daily'),
       firstDate: z.iso.date(),
@@ -64,20 +72,25 @@ const action = z.discriminatedUnion(
     }),
   ],
 )
-const schedule = z.object({
+export const scheduleSchema = z.object({
   id: z.uuid(),
   title: z.string().min(1),
   titanId: z.string().min(1),
   enabled: z.boolean(),
+  generation: z.uuid().optional(),
+  activeFrom: moment.optional(),
   when,
   action,
 })
-const run = z.object({
+export const scheduleRunSchema = z.object({
+  request: scheduleSchema.optional(),
   id: z.uuid(),
   scheduleId: z.uuid(),
   dueAt: moment,
   recordedAt: moment,
   late: z.boolean(),
+  generation: z.uuid().optional(),
+  localDate: z.iso.date().optional(),
   taskId: z.string().min(1)
     .optional(),
   notification: z.enum([
@@ -99,7 +112,7 @@ export const scheduleChange = z.discriminatedUnion(
   [
     z.object({
       t: z.literal('schedule.saved'),
-      schedule,
+      schedule: scheduleSchema,
     }),
     z.object({
       t: z.literal('schedule.deleted'),
@@ -107,19 +120,20 @@ export const scheduleChange = z.discriminatedUnion(
     }),
     z.object({
       t: z.literal('schedule.run'),
-      run,
+      run: scheduleRunSchema,
     }),
   ],
 )
 
-type Schedule = z.infer<typeof schedule>
-type ScheduleRun = z.infer<typeof run>
+export type Schedule = z.infer<typeof scheduleSchema>
+export type ScheduleRun = z.infer<typeof scheduleRunSchema>
 export type ScheduleChange = z.infer<typeof scheduleChange>
 
 export interface ScheduleState {
   schedule?: Schedule
   deleted: boolean
   runs: ScheduleRun[]
+  activeRun?: ScheduleRun
 }
 
 export function reduceSchedule({
@@ -143,20 +157,27 @@ export function reduceSchedule({
       }
     case 'schedule.run': {
       const existing = state.runs.some(saved => saved.id === change.run.id)
+      const updated = state.runs.map(saved => saved.id === change.run.id ? change.run : saved)
+      const runs = existing ? updated : [
+        ...state.runs,
+        change.run,
+      ]
+      const active = change.run.taskId && [
+        'pending',
+        'started',
+      ].includes(change.run.status)
+      let activeRun = state.activeRun
 
-      if (!existing) {
-        return {
-          ...state,
-          runs: [
-            ...state.runs,
-            change.run,
-          ],
-        }
+      if (active) {
+        activeRun = change.run
+      } else if (activeRun?.id === change.run.id) {
+        activeRun = undefined
       }
 
       return {
         ...state,
-        runs: state.runs.map(saved => saved.id === change.run.id ? change.run : saved),
+        runs,
+        activeRun,
       }
     }
   }

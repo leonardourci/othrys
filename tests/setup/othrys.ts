@@ -1,3 +1,4 @@
+import type { ReminderScheduler } from '#tasks/reminder-scheduler.ts'
 import { spawn } from 'node:child_process'
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -338,6 +339,7 @@ else console.log(JSON.stringify({ schemaVersion: 5, providers: [{ provider, stat
 }
 
 export interface OthrysOptions {
+  reminderScheduler?: ReminderScheduler
   compactionDelay?: number
   queueDelay?: number
   codexConfig?: Record<string, unknown>
@@ -361,6 +363,7 @@ export type Othrys = Awaited<ReturnType<typeof startOthrys>>
 
 // Starts the server once for a test file; it stops when the file ends.
 export async function startOthrys({
+  reminderScheduler,
   compactionDelay,
   queueDelay,
   codexConfig,
@@ -416,6 +419,7 @@ export async function startOthrys({
       spawnCodex: codex.spawnCodex,
       spawnPi: pi.spawnPi,
       wakeDelay: 50,
+      reminderScheduler,
       // Retries wait longer than a test file, so only the owner's messages try a failed start again.
       retryDelays: [600_000],
       followDelay,
