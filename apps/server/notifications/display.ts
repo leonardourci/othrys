@@ -1,4 +1,4 @@
-const NOTIFICATION_LATE_AFTER_MS = 5 * 60 * 1000
+import policy from './display-policy.json' with { type: 'json' }
 
 export function notificationTiming({
   dueAt,
@@ -14,7 +14,7 @@ export function notificationTiming({
   timeZone?: string
 }): string | undefined {
   if (heldUntil) {
-    return 'Waited for the morning'
+    return policy.heldLabel
   }
 
   if (!dueAt) {
@@ -23,7 +23,7 @@ export function notificationTiming({
 
   const due = Date.parse(dueAt)
 
-  if (!Number.isFinite(due) || now - due < NOTIFICATION_LATE_AFTER_MS) {
+  if (!Number.isFinite(due) || now - due < policy.lateAfterMs) {
     return undefined
   }
 
@@ -48,7 +48,7 @@ export function notificationTiming({
   ).format(due)
 
   if (calendar.format(due) === calendar.format(now)) {
-    return `Late, due ${time}`
+    return `${policy.latePrefix}${time}`
   }
 
   const date = new Intl.DateTimeFormat(
@@ -61,5 +61,5 @@ export function notificationTiming({
     },
   ).format(due)
 
-  return `Late, due ${date} ${time}`
+  return `${policy.latePrefix}${date} ${time}`
 }
