@@ -40,6 +40,25 @@ const hypnos = ({
   ],
 })
 
+async function waitForHypnosEntry({ page }: { page: Awaited<ReturnType<typeof openTitan>> }) {
+  await page.getByRole(
+    'button',
+    {
+      name: 'Settings',
+      exact: true,
+    },
+  ).waitFor()
+  const entry = page.getByRole(
+    'button',
+    {
+      name: 'Hypnos',
+      exact: true,
+    },
+  )
+  await entry.waitFor()
+  expect(await entry.count()).toBe(1)
+}
+
 async function workspace({ name }: { name: string }) {
   const titan = await app.titan()
   await titan.owner({
@@ -140,27 +159,7 @@ test(
       reducedMotion: true,
       timezone: 'Asia/Tokyo',
     })
-    await page.getByRole(
-      'button',
-      {
-        name: 'Settings',
-        exact: true,
-      },
-    ).waitFor()
-    await page.getByRole(
-      'button',
-      {
-        name: 'Hypnos',
-        exact: true,
-      },
-    ).waitFor()
-    expect(await page.getByRole(
-      'button',
-      {
-        name: 'Hypnos',
-        exact: true,
-      },
-    ).count()).toBe(1)
+    await waitForHypnosEntry({ page })
     await page.getByRole(
       'button',
       {
@@ -399,27 +398,7 @@ test(
       engine: 'chromium',
       reducedMotion: true,
     })
-    await page.getByRole(
-      'button',
-      {
-        name: 'Settings',
-        exact: true,
-      },
-    ).waitFor()
-    await page.getByRole(
-      'button',
-      {
-        name: 'Hypnos',
-        exact: true,
-      },
-    ).waitFor()
-    expect(await page.getByRole(
-      'button',
-      {
-        name: 'Hypnos',
-        exact: true,
-      },
-    ).count()).toBe(1)
+    await waitForHypnosEntry({ page })
     await page.getByRole(
       'button',
       {
@@ -489,27 +468,7 @@ test(
       },
       touch: true,
     })
-    await page.getByRole(
-      'button',
-      {
-        name: 'Settings',
-        exact: true,
-      },
-    ).waitFor()
-    await page.getByRole(
-      'button',
-      {
-        name: 'Hypnos',
-        exact: true,
-      },
-    ).waitFor()
-    expect(await page.getByRole(
-      'button',
-      {
-        name: 'Hypnos',
-        exact: true,
-      },
-    ).count()).toBe(1)
+    await waitForHypnosEntry({ page })
     await page.getByRole(
       'button',
       {
@@ -652,27 +611,7 @@ test(
         },
       ),
     })
-    await page.getByRole(
-      'button',
-      {
-        name: 'Settings',
-        exact: true,
-      },
-    ).waitFor()
-    await page.getByRole(
-      'button',
-      {
-        name: 'Hypnos',
-        exact: true,
-      },
-    ).waitFor()
-    expect(await page.getByRole(
-      'button',
-      {
-        name: 'Hypnos',
-        exact: true,
-      },
-    ).count()).toBe(1)
+    await waitForHypnosEntry({ page })
     await page.getByRole(
       'button',
       {

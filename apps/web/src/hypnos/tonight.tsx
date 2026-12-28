@@ -178,7 +178,8 @@ export function Tonight({
               placeholder="For this night"
               value={note}
               change={({ text }) => {
-                noteFocused.current = true; setNote(text)
+                noteFocused.current = true
+                setNote(text)
               }}
               onBlur={commitNote}
             />

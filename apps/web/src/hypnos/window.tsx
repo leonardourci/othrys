@@ -47,7 +47,7 @@ export function HypnosWindow({
         const snapshot = resource.snapshot()
 
         if (snapshot.error) {
-          showTonight()
+          showTonight({ request: opened.request })
 
           return
         }
@@ -56,7 +56,7 @@ export function HypnosWindow({
         const canStart = page?.available && !page.night && page.rules.trim() && page.suggestedWakeAt
 
         if (!canStart) {
-          showTonight()
+          showTonight({ request: opened.request })
 
           return
         }

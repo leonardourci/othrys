@@ -167,7 +167,8 @@ export function WakeFields({
     date: string
     time: string
   }) => {
-    setError(''); update({
+    setError('')
+    update({
       date: nextDate,
       time: nextTime,
     })
