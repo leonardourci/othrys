@@ -371,7 +371,7 @@ test(
     release()
     await until({
       what: 'the known worker to become idle before replacement',
-      check: async () => (await titan.task({ key: task })).sessionActivity === 'finished',
+      check: async () => (await titan.task({ key: task })).activity === 'finished',
     })
     const replacement = app.claude.plan({
       titan: titan.id,
