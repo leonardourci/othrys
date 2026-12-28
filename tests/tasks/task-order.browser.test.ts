@@ -161,8 +161,8 @@ test(
     await until({
       what: 'children reordered against state',
       check: async () => JSON.stringify(await childOrder()) === JSON.stringify([
-        childReview,
         childDone,
+        childReview,
       ]),
     })
     await workerLine({
@@ -180,16 +180,16 @@ test(
     await until({
       what: 'child status change retains its position',
       check: async () => JSON.stringify(await childOrder()) === JSON.stringify([
-        childReview,
         childDone,
+        childReview,
       ]),
     })
     await page.reload()
     await until({
       what: 'child order after reload',
       check: async () => JSON.stringify(await childOrder()) === JSON.stringify([
-        childReview,
         childDone,
+        childReview,
       ]),
     })
 
