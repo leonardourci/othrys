@@ -1,6 +1,6 @@
 ## New
 
-**Schedules by the clock.** Save reminders or workers that run once, hourly, daily or on chosen weekdays. They keep running with every window closed.
+- **Schedules by the clock.** Save reminders or workers that run once, hourly, daily or on chosen weekdays. They keep running with every window closed.
 
 ## Improved
 
@@ -16,7 +16,7 @@ Nothing.
 
 ## For agents
 
-Use `othrys schedule --id <uuid> --save '<json>'`, `--enabled on|off`, `--move-to <titan>` and `--delete`. Lists show 50 runs; `--before <run-uuid>` loads older ones. See docs/othrys.md for definitions.
+- Use `othrys schedule --id <uuid> --save '<json>'`, `--enabled on|off`, `--move-to <titan>` and `--delete`. Lists show 50 runs; `--before <run-uuid>` loads older ones. See docs/othrys.md for definitions.
 
 ## Internal
 
