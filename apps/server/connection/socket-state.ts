@@ -18,6 +18,7 @@ export interface TitanPage extends TitanDispatchPage {
 }
 
 export interface HomePage {
+  notifications?: import('#notifications/model.ts').NotificationPage
   titans: TitanSummary[]
   settings: {
     settings: PageSettings
