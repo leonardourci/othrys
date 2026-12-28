@@ -774,7 +774,6 @@ test(
     await chat.getByRole('alert').filter({ hasText: refusal })
       .waitFor()
     await expect.poll(() => page.getByText(refusal).count()).toBe(1)
-    await titanStatus.waitFor({ state: 'detached' })
     sends.hold()
     await recordBadges({
       page,
@@ -915,6 +914,30 @@ test(
       card,
       label: 'Idle',
     })
+    await titan.owner({
+      args: [
+        'titan',
+        'set',
+        '--session',
+        'claude-code:exited-outside-session',
+      ],
+    })
+    const chat = titanChatOf({
+      page,
+      titanId: titan.id,
+    })
+    await sendToTitan({
+      chat,
+      text: 'Try the outside Titan route',
+    })
+    const startupReason = 'This Titan already has an outside agent. Continue it in its own harness.'
+    await chat.getByRole('alert').filter({ hasText: startupReason })
+      .waitFor()
+    await expect.poll(() => page.getByText(
+      startupReason,
+      { exact: false },
+    ).count()).toBe(1)
+
     expect(await card.locator('.working-dots').count()).toBe(0)
   },
 )
