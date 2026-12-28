@@ -508,7 +508,7 @@ test(
     ))
     const html = await opened.text()
     expect(html).toContain('Plain words')
-    expect(html).toContain('data:image/png;base64,')
+    expect(html).toMatch(/data:image\/png;name=[a-f0-9]+;base64,/)
     page.close()
   },
 )

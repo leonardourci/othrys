@@ -613,12 +613,13 @@ test(
     )
       .waitFor()
     await expect.poll(() => inside.getByAltText('Responsive only').evaluate(image => (image as HTMLImageElement).naturalWidth)).toBe(1)
+    await expect.poll(() => inside.getByAltText('Identical candidates').evaluate(image => (image as HTMLImageElement).naturalWidth)).toBe(1)
     expect(await inside.getByText(
       'Origin',
       { exact: true },
     ).evaluate(element => getComputedStyle(element).backgroundImage)).not.toContain('data:')
     expect(await inside.getByAltText('Packed image').evaluate(image => (image as HTMLImageElement).naturalWidth)).toBe(1)
-    expect(await inside.locator('audio').getAttribute('src')).toMatch(/^data:audio\/wav;base64,/)
+    expect(await inside.locator('audio').getAttribute('src')).toMatch(/^data:audio\/wav;name=[a-f0-9]+;base64,/)
   },
 )
 

@@ -1,5 +1,7 @@
+import { createHash } from 'node:crypto'
 import { readFileSync, realpathSync, statSync } from 'node:fs'
 import { dirname, extname, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { within } from '#store/paths.ts'
 
 const ADDRESS_SCHEME = /^(?:[a-z][\w+.-]*:|\/\/|#)/i
@@ -104,5 +106,12 @@ export function embeddedResource({
   const fragment = address.includes('#') ? `#${address.split('#').slice(1)
     .join('#')}` : ''
 
-  return `data:${mediaType};base64,${readFileSync(path).toString('base64')}${fragment}`
+  // Distinct source URLs must retain distinct srcset density candidates.
+  const identity = createHash('sha256').update(new URL(
+    address,
+    pathToFileURL(from),
+  ).href)
+    .digest('hex')
+
+  return `data:${mediaType};name=${identity};base64,${readFileSync(path).toString('base64')}${fragment}`
 }
