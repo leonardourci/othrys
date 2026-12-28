@@ -29,6 +29,18 @@ const NESTED_TASK_COMMANDS = new Map<string, Options>([
 
 const COMMAND_OPTIONS = new Map<string, Options>([
   [
+    'notify',
+    {
+      titan: { type: 'string' },
+      id: { type: 'string' },
+      title: { type: 'string' },
+      body: { type: 'string' },
+      task: { type: 'string' },
+      schedule: { type: 'string' },
+      actor: { type: 'string' },
+    },
+  ],
+  [
     'link',
     LINK_OPTIONS,
   ],
@@ -117,7 +129,7 @@ function targetOf({
     return words[0]
   }
 
-  if (name === 'drawing') {
+  if (name === 'drawing' || name === 'notify') {
     if (typeof values.task === 'string') {
       return values.task
     }

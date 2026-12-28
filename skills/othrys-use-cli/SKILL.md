@@ -10,6 +10,7 @@ metadata:
 
 Use `othrys --help` for syntax. Pass your assigned `--titan <id>` on actions.
 
+- `othrys notify --id <uuid> --title "<title>" --body "<text>" --task <task>` explicitly requests a device notification; use `--schedule <id>` instead for a schedule. A worker's task is the default target. Reuse the UUID and identical content when retrying. The receipt means saved, not displayed. Agent notices respect their polis's Hypnos hold; user-set reminders bypass it. `needs-you` never sends a device notification by itself. Device enrollment is a separate opt-in.
 - `othrys usage` lists each account: how much is left, its plan windows and resets, and when it runs out at this pace; it reuses a reading up to 5 minutes old, `--kept` shows the last readings without reading any, and `--refresh` reads every account now. `--period today|week|month` adds what was spent in tokens by Titan, project and account since the period began (a week starts on Sunday), read from the spend ledger.
 - `othrys schedule` lists the current Titan’s saved schedules and runs; `--id <schedule-id>` reads one from its journal.
 - `othrys github` lists the open issues and pull requests of your task's project, with review state; `--project <name>` names another one. It reuses what Othrys read in the last 5 minutes, so use it instead of listing them with `gh`.
