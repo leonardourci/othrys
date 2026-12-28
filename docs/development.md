@@ -478,3 +478,7 @@ The Debian desktop proof workflow builds both Linux installers and checks packag
 ### Release film posters
 
 A release's introductory linked image supplies its YouTube film to What's new. Put a self-contained SVG poster in `changelog/posters/VIDEO_ID.svg` before shipping the notes, with any raster picture embedded as a data URL. The build and upgrade preview carry the poster inside the changelog data, so both stable and canary show it without an external request, including before an upgrade. A missing poster hides the film tile; the notes remain readable. Pressing the picture opens YouTube through the host's external-link handling.
+
+### Browser screenshots from CI
+
+Feature browser tests may save synthetic screenshots under the scratch home’s `screenshots/` folder. The Tests workflow keeps them in `browser-screenshots-<part>` artifacts for three days, including failures. Download and inspect them before hosting selected pictures on the `pr-media` branch; keep private data and media out of the feature diff.
