@@ -18,6 +18,7 @@ const REFUSED_IN_PLACE = new Set([
   'machine',
   'machines',
   'usage',
+  'notifications',
 ])
 
 export function createConnectionRequests({

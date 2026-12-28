@@ -698,7 +698,16 @@ test(
       window,
       'notificationTest',
     ) as { subscribed(): boolean }).subscribed())).toBe(false)
-    await page.reload()
+    await page.getByRole(
+      'button',
+      {
+        name: 'Close Settings',
+        exact: true,
+      },
+    ).click()
+    await page.locator(`[data-titan-workspace="${titan.id}"][data-active=true]`).waitFor({ state: 'visible' })
+    expect(await page.getByRole('alert').count()).toBe(0)
+    await page.goto(`https://othrys.example/titan/${titan.id}/settings/access/`)
     expect(await toggle.getAttribute('aria-checked')).toBe('false')
   },
 )
