@@ -1,0 +1,130 @@
+// Runs for: apps/server/hypnos, apps/web/src/hypnos
+import { expect, test } from 'vitest'
+import { skyTime } from '#hypnos/sky-time.ts'
+import { zoneCoordinates, readSkyCoordinates } from '#hypnos/sky-zone.ts'
+
+const NEW_YORK = '+404251-0740023'
+const ZONE_TABLE = `# tzdb timezone descriptions\nUS\t${NEW_YORK}\tAmerica/New_York\tEastern (most areas)\nBR\t-2332-04637\tAmerica/Sao_Paulo\n`
+
+test(
+  'use the computer zone table coordinates, including signed seconds, without a city table',
+  () => {
+    const city = zoneCoordinates({
+      text: ZONE_TABLE,
+      timeZone: 'America/New_York',
+    })!
+    expect(city.latitude).toBeCloseTo(40 + 42 / 60 + 51 / 3600)
+    expect(city.longitude).toBeCloseTo(-(74 + 23 / 3600))
+    expect(zoneCoordinates({
+      text: ZONE_TABLE,
+      timeZone: 'America/Sao_Paulo',
+    })).toEqual({
+      latitude: -(23 + 32 / 60),
+      longitude: -(46 + 37 / 60),
+    })
+    expect(zoneCoordinates({
+      text: ZONE_TABLE,
+      timeZone: 'America/Unknown',
+    })).toBeUndefined()
+    expect(zoneCoordinates({
+      text: 'XX\t+9160-18100\tUnknown',
+      timeZone: 'Unknown',
+    })).toBeUndefined()
+  },
+)
+
+test(
+  'solar daylight follows the zone city and season, and the sun moves within it',
+  () => {
+    const coordinates = zoneCoordinates({
+      text: ZONE_TABLE,
+      timeZone: 'America/New_York',
+    })!
+    const morning = skyTime({
+      at: Date.parse('2026-06-21T13:00:00Z'),
+      timeZone: 'America/New_York',
+      coordinates,
+    })
+    const afternoon = skyTime({
+      at: Date.parse('2026-06-21T20:00:00Z'),
+      timeZone: 'America/New_York',
+      coordinates,
+    })
+    expect(morning.phase).toBe('day')
+    expect(afternoon.progress).toBeGreaterThan(morning.progress)
+    expect(morning.sunrise).toBeGreaterThan(Date.parse('2026-06-21T09:15:00Z'))
+    expect(morning.sunrise).toBeLessThan(Date.parse('2026-06-21T09:35:00Z'))
+    expect(morning.sunset).toBeGreaterThan(Date.parse('2026-06-22T00:20:00Z'))
+    expect(morning.sunset).toBeLessThan(Date.parse('2026-06-22T00:40:00Z'))
+    const winter = skyTime({
+      at: Date.parse('2026-12-21T17:00:00Z'),
+      timeZone: 'America/New_York',
+      coordinates,
+    })
+    expect(winter.sunset! - winter.sunrise!).toBeLessThan(morning.sunset! - morning.sunrise!)
+    expect(skyTime({
+      at: morning.sunrise!,
+      timeZone: 'America/New_York',
+      coordinates,
+    }).phase).toBe('sunrise')
+    expect(skyTime({
+      at: morning.sunset!,
+      timeZone: 'America/New_York',
+      coordinates,
+    }).phase).toBe('sunset')
+  },
+)
+
+test(
+  'missing zone data uses local fixed times across daylight saving instead of a UTC timer',
+  () => {
+    expect(readSkyCoordinates({
+      timeZone: 'America/New_York',
+      file: '/not-a-real-zone-folder/zone.tab',
+    })).toBeUndefined()
+    const before = skyTime({
+      at: Date.parse('2026-03-07T12:00:00Z'),
+      timeZone: 'America/New_York',
+    })
+    const after = skyTime({
+      at: Date.parse('2026-03-08T12:00:00Z'),
+      timeZone: 'America/New_York',
+    })
+    expect(before.source).toBe('fixed')
+    expect(before.sunrise).toBe(Date.parse('2026-03-07T11:00:00Z'))
+    expect(after.sunrise).toBe(Date.parse('2026-03-08T10:00:00Z'))
+    const night = skyTime({
+      at: Date.parse('2026-03-08T08:00:00Z'),
+      timeZone: 'America/New_York',
+    })
+    expect(night.body).toBe('moon')
+    expect(night.progress).toBeGreaterThan(0)
+    expect(night.progress).toBeLessThan(1)
+  },
+)
+
+test(
+  'polar daylight and darkness remain finite, without inventing a sunrise',
+  () => {
+    const coordinates = {
+      latitude: 78.22,
+      longitude: 15.65,
+    }
+    const summer = skyTime({
+      at: Date.parse('2026-06-21T12:00:00Z'),
+      timeZone: 'Arctic/Longyearbyen',
+      coordinates,
+    })
+    const winter = skyTime({
+      at: Date.parse('2026-12-21T12:00:00Z'),
+      timeZone: 'Arctic/Longyearbyen',
+      coordinates,
+    })
+    expect(summer.body).toBe('sun')
+    expect(winter.body).toBe('moon')
+    expect(summer.sunrise).toBeUndefined()
+    expect(winter.sunset).toBeUndefined()
+    expect(Number.isFinite(summer.progress)).toBe(true)
+    expect(Number.isFinite(winter.progress)).toBe(true)
+  },
+)
