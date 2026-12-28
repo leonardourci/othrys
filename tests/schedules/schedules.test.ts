@@ -14,7 +14,6 @@ import { loadTitan } from '#store/store.ts'
 import { readNotifications } from '#notifications/files.ts'
 import { workerLine } from '../setup/worker-log.ts'
 import type { SchedulePage } from '#schedules/schedules.service.ts'
-import { schedulesChanged } from '#schedules/changes.ts'
 import { useFakeClock } from '../setup/clock.ts'
 
 const SCHEDULE = '11111111-1111-4111-8111-111111111111'
@@ -2001,8 +2000,6 @@ test(
       })
     }
 
-    schedulesChanged()
-    await titan.owner({ args: ['schedule'] })
     let snapshot: SchedulePage | undefined
     const page = await openPage({
       port: app.port(),
@@ -2063,5 +2060,65 @@ test(
       kind: 'worker',
       instructions,
     })
+  },
+)
+
+test(
+  'Recent picks the five latest recordedAt among all cached runs when the clock moved back',
+  async () => {
+    const titan = await app.titan()
+    const id = randomUUID()
+    await save({
+      titan,
+      id,
+      enabled: false,
+      when: {
+        kind: 'interval',
+        firstAt: CLOCK_AT,
+        hours: 1,
+      },
+    })
+    const item = saved({ id })
+    const offsets = [
+      10,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+    ]
+    const runs = offsets.map(offset => ({
+      id: randomUUID(),
+      scheduleId: id,
+      dueAt: CLOCK_AT,
+      recordedAt: new Date(now + offset * 1000).toISOString(),
+      late: false,
+      status: 'due' as const,
+      notification: 'queued' as const,
+    }))
+    appendLog({
+      path: join(
+        item.folder,
+        'schedule.log',
+      ),
+      after: item.position,
+      entries: runs.map(run => ({
+        t: 'schedule.run',
+        run,
+        by: 'daemon',
+        at: CLOCK_AT,
+        id: randomUUID(),
+      })),
+    })
+    const receipt = await titan.owner({ args: ['schedule'] })
+    expect(receipt.recent.map((run: { id: string }) => run.id)).toEqual([
+      runs[0]!,
+      runs[6]!,
+      runs[5]!,
+      runs[4]!,
+      runs[3]!,
+    ].map(run => run.id))
+    expect(receipt.schedules[0].runs.map((run: { id: string }) => run.id)).toEqual([runs[6]!.id])
   },
 )
