@@ -10,6 +10,7 @@ metadata:
 
 Use `othrys --help` for syntax. Pass your assigned `--titan <id>` on actions.
 
+- `othrys hypnos` reads this workspace's current/previous night and its Markdown rules file. `--rules '<text>'` edits that file; `--start --wake-at <ISO-with-timezone> [--note '<tonight-only instructions>']` starts from saved rules; `--end` wakes the workspace. `--apply-rules` applies an edited file to the active night, and `--note` replaces its override. Reuse `--event-id` for night action retries; it is refused for plain `--rules` file edits. Night instructions are supplied only during an active night, above ordinary memory, without new authority. This server foundation does not yet keep the computer awake or hold notifications. See [Hypnos](../../docs/hypnos.md).
 - `othrys usage` lists each account: how much is left, its plan windows and resets, and when it runs out at this pace; it reuses a reading up to 5 minutes old, `--kept` shows the last readings without reading any, and `--refresh` reads every account now. `--period today|week|month` adds what was spent in tokens by Titan, project and account since the period began (a week starts on Sunday), read from the spend ledger.
 - `othrys github` lists the open issues and pull requests of your task's project, with review state; `--project <name>` names another one. It reuses what Othrys read in the last 5 minutes, so use it instead of listing them with `gh`.
 - `othrys clean` lists what closed tasks left on disk, what may go and why the rest stays; `--task <task>` names one. It deletes nothing.
