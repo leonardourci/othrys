@@ -1,13 +1,14 @@
 import { execFile, spawn } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { parse } from 'yaml'
 import { promisify } from 'node:util'
 import { othrysHome } from '#store/paths.ts'
-import { until } from './until.ts'
+import { until, WAIT_MS } from './until.ts'
 
 const exec = promisify(execFile)
 const BASELINE = 'b408c9f20'
-const BASELINE_TIMEOUT_MS = 600_000
+const BASELINE_TIMEOUT_MS = 45_000
 let baseline: Promise<string> | undefined
 
 function baselineCli(): Promise<string> {
@@ -17,6 +18,26 @@ function baselineCli(): Promise<string> {
       '..',
       '..',
     )
+    const pnpm = process.env.OTHRYS_TEST_PNPM
+
+    if (!pnpm) {
+      throw new Error('The baseline build needs the original pnpm executable')
+    }
+
+    const modules = parse(readFileSync(
+      join(
+        root,
+        'node_modules',
+        '.modules.yaml',
+      ),
+      'utf8',
+    )) as { storeDir: string }
+    const env = {
+      ...process.env,
+      CI: 'true',
+      pnpm_config_store_dir: modules.storeDir,
+      PATH: `${dirname(pnpm)}:${process.env.PATH}`,
+    }
     const folder = join(
       process.env.TMPDIR!,
       'hypnos-baseline',
@@ -37,7 +58,10 @@ function baselineCli(): Promise<string> {
         archive,
         BASELINE,
       ],
-      { cwd: root },
+      {
+        cwd: root,
+        timeout: WAIT_MS,
+      },
     )
     await exec(
       'tar',
@@ -47,9 +71,10 @@ function baselineCli(): Promise<string> {
         '-C',
         folder,
       ],
+      { timeout: WAIT_MS },
     )
     await exec(
-      'pnpm',
+      pnpm,
       [
         'install',
         '--frozen-lockfile',
@@ -59,10 +84,7 @@ function baselineCli(): Promise<string> {
       {
         cwd: folder,
         timeout: BASELINE_TIMEOUT_MS,
-        env: {
-          ...process.env,
-          CI: 'true',
-        },
+        env,
       },
     )
     const hook = join(
@@ -86,7 +108,7 @@ function baselineCli(): Promise<string> {
     }
 
     await exec(
-      'pnpm',
+      pnpm,
       [
         'run',
         'build',
@@ -94,10 +116,7 @@ function baselineCli(): Promise<string> {
       {
         cwd: folder,
         timeout: BASELINE_TIMEOUT_MS,
-        env: {
-          ...process.env,
-          CI: 'true',
-        },
+        env,
         maxBuffer: 8 * 1024 * 1024,
       },
     )
@@ -154,7 +173,8 @@ export async function runBaselineServer({ titanId }: { titanId: string }): Promi
     child.once(
       'exit',
       () => {
-        exited = true; resolve()
+        exited = true
+        resolve()
       },
     )
   })
@@ -191,7 +211,10 @@ export async function runBaselineServer({ titanId }: { titanId: string }): Promi
         titanId,
         '--json',
       ],
-      { env },
+      {
+        env,
+        timeout: WAIT_MS,
+      },
     )
     const folders = JSON.parse(readFileSync(
       join(
@@ -206,6 +229,18 @@ export async function runBaselineServer({ titanId }: { titanId: string }): Promi
     }
   } finally {
     child.kill('SIGTERM')
-    await stopped
+
+    try {
+      await until({
+        what: 'the baseline server to stop',
+        check: () => exited,
+      })
+    } finally {
+      if (!exited) {
+        child.kill('SIGKILL')
+      }
+
+      await stopped
+    }
   }
 }
