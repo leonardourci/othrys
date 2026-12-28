@@ -47,19 +47,23 @@ export const notifyCommand = defineCommand({
     input,
     titanId,
   }) => {
+    if (input.schedule) {
+      return notify({
+        titanId,
+        id: input.id,
+        title: input.title,
+        body: input.body,
+        source: 'agent',
+        target: {
+          kind: 'schedule',
+          id: input.schedule,
+        },
+      })
+    }
+
     const task = input.task ?? workerIdentity({ actor: input.actor })?.task
 
-    const target = input.schedule
-      ? {
-        kind: 'schedule' as const,
-        id: input.schedule,
-      }
-      : task ? {
-        kind: 'task' as const,
-        id: task,
-      } : undefined
-
-    if (!target) {
+    if (!task) {
       throw new UsageError({
         message: 'no notification target',
         fix: 'add --task or --schedule',
@@ -72,7 +76,10 @@ export const notifyCommand = defineCommand({
       title: input.title,
       body: input.body,
       source: 'agent',
-      target,
+      target: {
+        kind: 'task',
+        id: task,
+      },
     })
   },
 })
