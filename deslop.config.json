@@ -44,7 +44,13 @@
         "tests/repository/guarded-runners.test.ts",
         "tests/setup/fixtures/codex-agent.mjs",
         "tests/setup/fixtures/agents/codex.json",
-        "tests/setup/fixtures/ineffective-runner-guard.mjs"
+        "tests/setup/fixtures/ineffective-runner-guard.mjs",
+        "apps/server/setup/check.ts",
+        "apps/server/setup/desktop.ts",
+        "apps/server/upgrade/restart.ts",
+        "tests/connection/http-socket.test.ts",
+        "tests/runner/runner-sockets.test.ts",
+        "tests/repository/guarded-copy.test.ts"
       ],
       "commands": [
         "format"
