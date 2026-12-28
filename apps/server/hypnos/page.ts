@@ -78,6 +78,7 @@ export function nightPage({
       .digest('hex'),
     night: night && !night.endedAt ? night : null,
     lastNight: night ?? null,
+    unopenedNight: null as string | null,
     ...facts,
     suggestedWakeTime: suggestedWakeTime || null,
     timeZone,

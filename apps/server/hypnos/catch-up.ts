@@ -11,6 +11,7 @@ import type { TitanEvent } from '#store/model.ts'
 import type { NightRecord } from './records.ts'
 import { readRecords, recordGaps } from './records.ts'
 import { nightRecipients } from './steering.ts'
+import { readOpened } from './opened.ts'
 import type { SavedNight } from './model.ts'
 
 interface WorkedTask {
@@ -228,6 +229,8 @@ export async function nightCatchUp({
     return {
       ...subject,
       title,
+      ownerTitanId: owner ?? null,
+      taskKey: card?.key ?? taskId,
       link: taskId === TITAN_CARD ? reference({
         kind: 'titan',
         value: titanId,
@@ -260,11 +263,22 @@ export async function nightCatchUp({
     }),
   }))
 
+  const opened = readOpened({ night })
+
   return {
     night: night.id,
+    details: night,
+    openedAt: opened.openedAt,
+    history: saved.events,
+    records: history.records,
     range,
     recordState: history.recordState,
-    warnings: [...new Set(warnings)],
+    warnings: [
+      ...new Set([
+        ...warnings,
+        ...opened.warnings,
+      ]),
+    ],
     decisions,
     done: rows.filter(row => row.done),
     open: rows.filter(row => row.result !== null && !row.done),
