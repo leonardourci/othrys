@@ -350,7 +350,10 @@ async function startTrial({ copy }: { copy: string }) {
   })
 
   const root = new URL(ready.url).origin
-  const health = async () => await (await fetch(`${root}/health`)).json() as {
+  const health = async () => await (await fetch(
+    `${root}/health`,
+    { headers: { connection: 'close' } },
+  )).json() as {
     pid: number
     titans: string[]
     midTurn: boolean
@@ -744,7 +747,14 @@ else writeFileSync(process.env.OTHRYS_HOME + '/server-ran', 'unsafe')
         timeout: COMMAND_TIMEOUT_MS,
       },
     )
-    expect(result.status).not.toBe(0)
+    onTestFailed(() => console.error(JSON.stringify({
+      status: result.status,
+      signal: result.signal,
+      stdout: result.stdout,
+      stderr: result.stderr,
+    })))
+    expect(result.status).toBe(1)
+    expect(result.signal).toBe(null)
     expect(result.stderr).toContain('guard refused startup: late-outside-listener returned OK')
     expect(existsSync(join(
       copy,
