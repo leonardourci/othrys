@@ -1438,7 +1438,7 @@ test(
       ],
     })).toMatchObject({
       code: 'VALIDATION_ERROR',
-      message: expect.stringContaining('future'),
+      error: expect.stringContaining('future'),
     })
     expect(readSchedules().some(item => item.id === once)).toBe(false)
     await save({
@@ -1475,7 +1475,7 @@ test(
       ],
     })).toMatchObject({
       code: 'VALIDATION_ERROR',
-      message: expect.stringContaining('future'),
+      error: expect.stringContaining('future'),
     })
   },
 )
