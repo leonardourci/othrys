@@ -84,6 +84,20 @@ export function ScheduleEditor({
     at: instant,
     timezone,
   })
+  let savedText = ''
+
+  if (original?.action.kind === 'worker') {
+    savedText = original.action.instructions
+  } else if (original) {
+    savedText = original.action.text
+  }
+
+  let savedRepeat: string = when?.kind ?? 'once'
+
+  if (when?.kind === 'interval' && when.hours === 1) {
+    savedRepeat = 'hourly'
+  }
+
   const [
     title,
     setTitle,
@@ -95,11 +109,11 @@ export function ScheduleEditor({
   const [
     text,
     setText,
-  ] = useState(() => original?.action.kind === 'worker' ? original.action.instructions : original?.action.text ?? '')
+  ] = useState(savedText)
   const [
     repeat,
     setRepeat,
-  ] = useState(() => when?.kind === 'interval' && when.hours === 1 ? 'hourly' : when?.kind ?? 'once')
+  ] = useState(savedRepeat)
   const [
     date,
     setDate,
