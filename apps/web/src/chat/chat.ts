@@ -1,5 +1,5 @@
 import { NOTE_METADATA, NOTE_REPLY_HINT, noteLink } from '#chat/note-reference.ts'
-import { COMMENT_HEADING, COMMENTS_HEADING, drawingSection, MESSAGE_REFERENCE, MESSAGE_SECTION, sentComments, type SentPlace } from '#chat/comment-message.ts'
+import { COMMENT_HEADING, COMMENTS_HEADING, drawingSection, MESSAGE_SECTION, sentComments, type SentPlace } from '#chat/comment-message.ts'
 import { messageLookupCommand } from '#chat/message-reference.ts'
 import { taskMention } from '#chat/mentions.ts'
 import type { TitanStatus } from '#titan/model.ts'
@@ -11,6 +11,7 @@ export type { DraftComment as ChatComment } from '#chat/drafts/model.ts'
 import type { DraftComment as ChatComment } from '#chat/drafts/model.ts'
 
 const SHORT_QUOTE_WORDS = 3
+const MESSAGE_REFERENCE = 'Message reference: '
 const SURROUNDING_MESSAGES = 'Read surrounding messages: '
 const COMMENT_PREVIEW = 48
 
@@ -149,8 +150,13 @@ const quotedComment = ({
   const metadata = {
     id: comment.id,
     name: comment.drawing?.name,
-    block: comment.block,
-    offset: comment.offset,
+    source: {
+      messageId: comment.messageId,
+      reference: comment.reference,
+      at: comment.at,
+      block: comment.block,
+      offset: comment.offset,
+    },
   }
 
   return `${COMMENT_HEADING}${number}\n${NOTE_METADATA}${JSON.stringify(metadata)}\n${noteLink(comment)}\n${quoted}\n\n${words}`
