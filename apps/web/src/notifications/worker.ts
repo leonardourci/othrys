@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 import { notificationTiming } from '#notifications/display.ts'
-import { NOTIFICATION_OPEN_MESSAGE, NOTIFICATION_OPEN_TIMEOUT_MS, NOTIFICATION_READ_MESSAGE, notificationPagePath } from '#notifications/browser-contract.ts'
-import { notificationSeen, rememberNotification } from './markers.ts'
+import { NOTIFICATION_CHECK_MESSAGE, NOTIFICATION_SHOWN_MESSAGE, NOTIFICATION_OPEN_MESSAGE, NOTIFICATION_OPEN_TIMEOUT_MS, NOTIFICATION_READ_MESSAGE, notificationPagePath } from '#notifications/browser-contract.ts'
+import { notificationSeen, notificationShown, rememberNotification } from './markers.ts'
 
 const worker = self as unknown as ServiceWorkerGlobalScope
 const pending = new Map<string, Promise<void>>()
@@ -129,9 +129,26 @@ async function pushNotice({ value }: { value: unknown }) {
         await rememberNotification({
           id,
           now: Date.now(),
+          shown: true,
         })
       } catch {
         console.warn('Notification duplicate protection could not be saved')
+      }
+
+      const pages = await worker.clients.matchAll({
+        type: 'window',
+        includeUncontrolled: true,
+      }).catch(() => {
+        console.warn('Notification arrival could not reach open pages')
+
+        return []
+      })
+
+      for (const page of pages) {
+        page.postMessage({
+          type: NOTIFICATION_SHOWN_MESSAGE,
+          id,
+        })
       }
     },
   })
@@ -296,6 +313,18 @@ worker.addEventListener(
 worker.addEventListener(
   'message',
   event => {
+    if (event.data?.type === NOTIFICATION_CHECK_MESSAGE && typeof event.data.id === 'string' && event.data.id.length <= 200 && event.ports[0]) {
+      event.waitUntil(notificationShown({ id: event.data.id }).then(shown => {
+        event.ports[0]!.postMessage({ shown })
+      })
+        .catch(() => {
+          event.ports[0]!.postMessage({})
+          console.warn('Notification arrival could not be read')
+        }))
+
+      return
+    }
+
     if (event.data?.type !== NOTIFICATION_READ_MESSAGE || !Array.isArray(event.data.ids)) {
       return
     }

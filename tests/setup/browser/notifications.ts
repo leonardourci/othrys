@@ -11,6 +11,8 @@ export async function browserNotifications({
   failRegistration = false,
   loseRemove = false,
   uncertainOpen = false,
+  failArrival = false,
+  failStatus = false,
 }: {
   page: Page
   port: number
@@ -19,6 +21,8 @@ export async function browserNotifications({
   failRegistration?: boolean
   loseRemove?: boolean
   uncertainOpen?: boolean
+  failArrival?: boolean
+  failStatus?: boolean
 }) {
   const sockets = new Set<WebSocket>()
   onTestFinished(() => {
@@ -44,6 +48,18 @@ export async function browserNotifications({
       sockets.add(socket)
       route.onMessage(message => {
         const request = JSON.parse(String(message))
+
+        if (failStatus && request.name === 'notifications' && request.args?.[0] === 'test-status') {
+          route.send(JSON.stringify({
+            type: 'error',
+            id: request.id,
+            scope: request.scope,
+            code: 'TIMEOUT',
+            error: 'Example unavailable status',
+          }))
+
+          return
+        }
 
         if (uncertainOpen && request.name === 'notifications' && request.args?.[0] === 'open') {
           uncertainOpen = false
@@ -102,6 +118,7 @@ export async function browserNotifications({
       denied,
       shared,
       failRegistration,
+      failArrival,
     }) => {
       if (failRegistration) {
         localStorage.setItem(
@@ -119,7 +136,6 @@ export async function browserNotifications({
       let applicationServerKey: ArrayBuffer | null = null
       let requests = 0
       let gesture = false
-      let releaseUnsubscribe = () => {}
       let holdUnsubscribe = false
       let unsubscribePending = false
       const registeredNow = () => shared ? localStorage.getItem('notification-test-worker') === 'true' : registered
@@ -154,12 +170,50 @@ export async function browserNotifications({
           },
         }),
         unsubscribe: async () => {
-          if (holdUnsubscribe) {
+          if (shared ? localStorage.getItem('notification-test-hold-unsubscribe') === 'true' : holdUnsubscribe) {
             unsubscribePending = true
+
+            if (shared) {
+              localStorage.setItem(
+                'notification-test-unsubscribe-pending',
+                'true',
+              )
+            }
+
             await new Promise<void>(resolve => {
-              releaseUnsubscribe = resolve
+              const released = () => {
+                const held = shared ? localStorage.getItem('notification-test-hold-unsubscribe') === 'true' : holdUnsubscribe
+
+                if (held) {
+                  return
+                }
+
+                removeEventListener(
+                  'storage',
+                  released,
+                )
+                removeEventListener(
+                  'notification-test-release',
+                  released,
+                )
+                resolve()
+              }
+
+              addEventListener(
+                'storage',
+                released,
+              )
+              addEventListener(
+                'notification-test-release',
+                released,
+              )
+              released()
             })
             unsubscribePending = false
+
+            if (shared) {
+              localStorage.removeItem('notification-test-unsubscribe-pending')
+            }
           }
 
           subscribed = false
@@ -177,8 +231,22 @@ export async function browserNotifications({
       const registration = {
         active: {
           state: 'activated',
-          // eslint-disable-next-line othrys/object-params -- ServiceWorker owns the postMessage argument.
-          postMessage: (value: unknown) => {
+
+          scriptURL: 'https://othrys.example/notifications-worker.js',
+          // eslint-disable-next-line othrys/object-params -- ServiceWorker owns the positional transfer list.
+          postMessage: (
+            value: unknown,
+            ports?: Transferable[],
+          ) => {
+            const message = value as {
+              type?: string
+              id?: string
+            }
+
+            if (message.type === 'othrys:notification-check') {
+              (ports?.[0] as MessagePort | undefined)?.postMessage(failArrival ? {} : { shown: localStorage.getItem(`notification-test-shown:${message.id}`) === 'true' })
+            }
+
             if (unreadableId && JSON.stringify(value).includes(unreadableId)) {
               throw new DOMException(
                 'Private subscription error',
@@ -283,10 +351,40 @@ export async function browserNotifications({
           subscribed: subscribedNow,
           holdUnsubscribe: () => {
             holdUnsubscribe = true
+
+            if (shared) {
+              localStorage.setItem(
+                'notification-test-hold-unsubscribe',
+                'true',
+              )
+            }
           },
-          unsubscribePending: () => unsubscribePending,
+          unsubscribePending: () => shared ? localStorage.getItem('notification-test-unsubscribe-pending') === 'true' : unsubscribePending,
           releaseUnsubscribe: () => {
-            holdUnsubscribe = false; releaseUnsubscribe()
+            holdUnsubscribe = false
+            localStorage.removeItem('notification-test-hold-unsubscribe')
+            dispatchEvent(new Event('notification-test-release'))
+          },
+          shown: ({ id }: { id: string }) => {
+            localStorage.setItem(
+              `notification-test-shown:${id}`,
+              'true',
+            )
+            const event = new MessageEvent(
+              'message',
+              {
+                data: {
+                  type: 'othrys:notification-shown',
+                  id,
+                },
+              },
+            )
+            Object.defineProperty(
+              event,
+              'source',
+              { value: registration.active },
+            )
+            events.dispatchEvent(event)
           },
           messages,
         },
@@ -297,6 +395,7 @@ export async function browserNotifications({
       denied,
       shared,
       failRegistration,
+      failArrival,
     },
   )
 }

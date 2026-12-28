@@ -1,9 +1,10 @@
 import { z } from 'zod'
-import { NOTIFICATION_OPEN_MESSAGE, NOTIFICATION_READ_MESSAGE, NOTIFICATION_WORKER_PATH, notificationPagePath } from '#notifications/browser-contract.ts'
+import { NOTIFICATION_CHECK_MESSAGE, NOTIFICATION_SHOWN_MESSAGE, NOTIFICATION_OPEN_MESSAGE, NOTIFICATION_READ_MESSAGE, NOTIFICATION_WORKER_PATH, notificationPagePath } from '#notifications/browser-contract.ts'
 import type { Command } from '#web-connection/connection.ts'
 import { notificationPlatformHelp } from '#web-shared/platform.ts'
 
 const ACTIVATION_TIMEOUT_MS = 10_000
+const ARRIVAL_QUERY_TIMEOUT_MS = 1000
 const DEVICE_LOCK = 'othrys-device-notifications'
 const DEVICE_CHANGED = 'othrys:notification-device'
 const uuid = z.uuid()
@@ -396,7 +397,17 @@ export async function sendTestNotification({
     throw new Error('Enable notifications on this device first.')
   }
 
-  return command({
+  const test = {
+    id,
+    deviceId: saved.id,
+    started: Date.now(),
+    arrived: false,
+  }
+  localStorage.setItem(
+    testKey(),
+    JSON.stringify(test),
+  )
+  await command({
     name: 'notifications',
     args: [
       'test',
@@ -404,6 +415,8 @@ export async function sendTestNotification({
       saved.id,
     ],
   })
+
+  return test
 }
 
 export async function clearReadNotifications({ ids }: { ids: string[] }) {
@@ -492,4 +505,113 @@ export async function restoreNotifications({ command }: { command: Command }) {
     saved,
     permission: Promise.resolve('granted'),
   })
+}
+
+const testKey = () => `${preferenceKey()}:test`
+const testSchema = z.object({
+  id: z.uuid(),
+  deviceId: z.uuid(),
+  started: z.number(),
+  arrived: z.boolean(),
+})
+type NotificationTest = z.infer<typeof testSchema>
+
+export function savedNotificationTest(): NotificationTest | undefined {
+  try {
+    return testSchema.parse(JSON.parse(localStorage.getItem(testKey()) ?? 'null'))
+  } catch {
+    return undefined
+  }
+}
+
+export function rememberTestArrival({ id }: { id: string }): NotificationTest | undefined {
+  const test = savedNotificationTest()
+
+  if (!test || test.id !== id) {
+    return undefined
+  }
+
+  const arrived = {
+    ...test,
+    arrived: true,
+  }
+  localStorage.setItem(
+    testKey(),
+    JSON.stringify(arrived),
+  )
+
+  return arrived
+}
+
+export function onTestNotificationShown({ shown }: { shown({ id }: { id: string }): void }) {
+  if (!('serviceWorker' in navigator)) {
+    return () => {}
+  }
+
+  const receive = (event: MessageEvent) => {
+    const source = event.source as ServiceWorker | null
+
+    const isShownMessage = event.data?.type === NOTIFICATION_SHOWN_MESSAGE
+    const valid = isShownMessage && uuid.safeParse(event.data.id).success
+
+    if (!valid || !source?.scriptURL) {
+      return
+    }
+
+    const script = new URL(source.scriptURL)
+
+    if (script.origin === location.origin && script.pathname === NOTIFICATION_WORKER_PATH) {
+      shown({ id: event.data.id })
+    }
+  }
+
+  navigator.serviceWorker.addEventListener(
+    'message',
+    receive,
+  )
+
+  return () => navigator.serviceWorker.removeEventListener(
+    'message',
+    receive,
+  )
+}
+
+export async function testNotificationShown({ id }: { id: string }): Promise<boolean | undefined> {
+  if (!('serviceWorker' in navigator)) {
+    return undefined
+  }
+
+  const registration = await navigator.serviceWorker.getRegistration(NOTIFICATION_WORKER_PATH)
+
+  if (!registration?.active) {
+    return undefined
+  }
+
+  return new Promise(resolve => {
+    const channel = new MessageChannel()
+
+    const finish = ({ shown }: { shown?: boolean }) => {
+      clearTimeout(timer)
+      channel.port1.close()
+      channel.port2.close()
+      resolve(shown)
+    }
+
+    const timer = setTimeout(
+      () => finish({}),
+      ARRIVAL_QUERY_TIMEOUT_MS,
+    )
+    channel.port1.onmessage = event => finish({ shown: typeof event.data?.shown === 'boolean' ? event.data.shown : undefined })
+    registration.active!.postMessage(
+      {
+        type: NOTIFICATION_CHECK_MESSAGE,
+        id,
+      },
+      [channel.port2],
+    )
+  })
+}
+
+export function clearNotificationTest() {
+  localStorage.removeItem(testKey())
 }
