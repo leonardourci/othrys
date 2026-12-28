@@ -3801,7 +3801,7 @@ test(
         args: ['--end'],
       })
     })
-    await app.restart()
+    await app.restart({ restored: titan })
     const first = await hypnos({ titan })
     clock.set({ at: '2030-12-27T22:10:00.000Z' })
     const second = await hypnos({ titan })
