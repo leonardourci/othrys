@@ -3588,10 +3588,12 @@ test.each([
             return {
               card: getComputedStyle(element).backgroundColor,
               chat: background,
+              actions: getComputedStyle(element.querySelector('.card-actions-trigger')!).backgroundColor,
               fade: getComputedStyle(fade).backgroundImage,
             }
           })
           expect(grounds.card).toBe(grounds.chat)
+          expect(grounds.actions).toBe(grounds.card)
           expect(grounds.fade).toContain(grounds.chat)
           expect(grounds.chat).not.toBe('rgba(0, 0, 0, 0)')
         }
