@@ -1,3 +1,4 @@
+import { NotificationSettings } from '#web-notifications/settings.tsx'
 import { VoiceSettingsEditor } from './voice.tsx'
 import type { MemoryFile } from '#memory/files.ts'
 import { poleisHaveName, PoleisSettings } from '#web-poleis/poleis-settings.tsx'
@@ -322,6 +323,8 @@ export function SettingControl({
   })
 
   switch (entry.id) {
+    case 'notifications':
+      return <NotificationSettings command={command} connected={connected} />
     case 'voice':
       return <VoiceSettingsEditor key={`${settings.voice.serverUrl}:${settings.voice.model}`} value={settings.voice} save={save} />
 

@@ -99,6 +99,7 @@ export type ServerMessage = (ServerPayload | HomeMessage | {
 }
 
 export interface TitanClient {
+  readonly origin?: string
   readonly bufferedAmount: number
   readonly readyState: number
   readonly OPEN: number

@@ -3,6 +3,7 @@ import { createECDH, createHash, randomUUID } from 'node:crypto'
 import { readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
+import { TITAN_CARD } from '#titan/identity.ts'
 import { notificationTiming } from '#notifications/display.ts'
 import { deliverNotifications, notificationDeadline } from '#notifications/delivery.ts'
 import { MAX_ATTEMPTS, NOTICE_TTL_MS } from '#notifications/model.ts'
@@ -11,6 +12,9 @@ import { othrysHome } from '#store/storage.ts'
 import { nightWorkspace } from '#hypnos/workspace.ts'
 import { readNotifications } from '#notifications/files.ts'
 import { notify, notificationKey, saveNotificationDevice, removeNotificationDevice, notificationInbox, readNotification, holdAgentNotifications } from '#notifications/notifications.service.ts'
+import { openHomePage } from '../setup/home-page.ts'
+import { openPage } from '../setup/page-socket.ts'
+import { editSettings } from '../setup/settings-file.ts'
 import { useFakeClock } from '../setup/clock.ts'
 import { startOthrys, until, othrys as rawOthrys, type Othrys } from '../setup/othrys.ts'
 
@@ -249,6 +253,7 @@ test(
         dueAt: request.dueAt,
       },
     })
+    expect(call?.notice).not.toHaveProperty('web_push')
     const address = `https://othrys.example/titan/${titan.id}/?notification=${request.id}`
     expect(call?.notice.notification.navigate).toBe(address)
     expect(call?.device).toEqual(device.subscription)
@@ -1102,6 +1107,261 @@ test(
       locale: 'en-GB',
       timeZone: 'America/Sao_Paulo',
     })).toBe('Late, due 20:59')
+  },
+)
+
+test(
+  'Edge subscriptions accept only notify.windows.com and its real subdomains',
+  async () => {
+    const titan = await othrys.titan()
+    const device = enroll({ titanId: titan.id })
+
+    for (const host of [
+      'notify.windows.com',
+      'wns2-db5p.notify.windows.com',
+    ]) {
+      expect(saveNotificationDevice({
+        ...device,
+        subscription: {
+          ...device.subscription,
+          endpoint: `https://${host}/w/?token=made-up`,
+        },
+      })).toEqual({ id: device.id })
+    }
+
+    for (const host of [
+      'evilnotify.windows.com',
+      'notify.windows.com.evil.example',
+    ]) {
+      expect(() => saveNotificationDevice({
+        ...device,
+        subscription: {
+          ...device.subscription,
+          endpoint: `https://${host}/w/`,
+        },
+      })).toThrow(/supported browser/)
+    }
+  },
+)
+
+test(
+  'the authenticated page enrolls its own origin and queues a test only for this device',
+  async () => {
+    const titan = await othrys.titan()
+    editSettings({
+      change: ({ document }) => {
+        document.global.allowedHosts = ['othrys.example']
+      },
+    })
+    await until({
+      what: 'notification page origin allowed',
+      check: async () => (await fetch(
+        `http://127.0.0.1:${othrys.port()}/`,
+        { headers: { origin: 'https://othrys.example' } },
+      )).ok,
+    })
+    const page = await openPage({
+      port: othrys.port(),
+      titanId: titan.id,
+      origin: 'https://othrys.example',
+    })
+    onTestFinished(() => {
+      page.close()
+    })
+    const device = enroll({ titanId: titan.id })
+    const another = enroll({ titanId: titan.id })
+    const input = {
+      id: device.id,
+      subscription: {
+        ...device.subscription,
+        expirationTime: null,
+      },
+    }
+    expect(await page.send({
+      name: 'notifications',
+      args: [
+        'enroll',
+        JSON.stringify(input),
+      ],
+    })).toMatchObject({
+      type: 'receipt',
+      device: device.id,
+    })
+    const id = randomUUID()
+    const args = [
+      'test',
+      id,
+      device.id,
+    ]
+    expect(await page.send({
+      name: 'notifications',
+      args,
+    })).toMatchObject({
+      type: 'receipt',
+      id: expect.any(String),
+      notice: id,
+    })
+    await until({
+      what: 'device test accepted',
+      check: () => accepted({
+        titanId: titan.id,
+        id,
+        device: device.id,
+      }),
+    })
+    expect(record({
+      titanId: titan.id,
+      id,
+    })?.deliveries[another.id]).toBeUndefined()
+    const before = sent().filter(item => item.notice.notification.data.id === id).length
+    await page.send({
+      name: 'notifications',
+      args,
+    })
+    expect(sent().filter(item => item.notice.notification.data.id === id)).toHaveLength(before)
+    expect(await page.send({
+      name: 'notifications',
+      args: [
+        'open',
+        id,
+      ],
+    })).toMatchObject({
+      type: 'receipt',
+      target: {
+        kind: 'task',
+        id: TITAN_CARD,
+      },
+    })
+    expect(await page.send({
+      name: 'notifications',
+      args: [
+        'test',
+        id,
+        another.id,
+      ],
+    })).toMatchObject({
+      type: 'error',
+      code: 'VALIDATION_ERROR',
+    })
+    expect(await page.send({
+      name: 'notifications',
+      args: [
+        'enroll',
+        JSON.stringify({
+          ...input,
+          origin: 'https://other.example',
+        }),
+      ],
+    })).toMatchObject({
+      type: 'error',
+      code: 'VALIDATION_ERROR',
+    })
+  },
+)
+
+test(
+  'a moved notification task opens its current Titan and a missing task is read with a plain unavailable result',
+  async () => {
+    const titan = await othrys.titan()
+    const other = await othrys.titan()
+    const created = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Example task',
+        '--key',
+        'notice-move',
+      ],
+    })
+    const task = created.card.id as string
+    const request = {
+      ...notice({ titanId: titan.id }),
+      target: {
+        kind: 'task' as const,
+        id: task,
+      },
+    }
+    await notify(request)
+    await titan.owner({
+      args: [
+        'task',
+        'move',
+        task,
+        '--to-titan',
+        other.id,
+      ],
+    })
+    expect(readNotification({
+      titanId: titan.id,
+      id: request.id,
+    })).toMatchObject({
+      titanId: other.id,
+      target: {
+        kind: 'task',
+        id: task,
+      },
+      missing: false,
+    })
+    const missing = {
+      ...notice({ titanId: other.id }),
+      target: {
+        kind: 'task' as const,
+        id: task,
+      },
+    }
+    await notify(missing)
+    const path = join(
+      othrysHome(),
+      'notifications',
+      'state.json',
+    )
+    const state = JSON.parse(readFileSync(
+      path,
+      'utf8',
+    ))
+    state.notices[missing.id].target.id = 'no-longer-present'
+    writeFileSync(
+      path,
+      JSON.stringify(state),
+      { mode: 0o600 },
+    )
+    expect(readNotification({
+      titanId: other.id,
+      id: missing.id,
+    })).toMatchObject({ missing: true })
+    const read = notificationInbox({ titanId: other.id }).find(item => item.id === missing.id)
+    expect(read?.readAt).toBeTruthy()
+  },
+)
+
+test(
+  'an expired push subscription is removed from an already open home projection',
+  async () => {
+    const upstream = await vi.importActual<typeof import('web-push')>('web-push')
+    const titan = await othrys.titan()
+    const device = enroll({ titanId: titan.id })
+    const page = await openHomePage({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    onTestFinished(() => {
+      page.close()
+    })
+    expect(page.read().home.notifications?.devices).toContain(device.id)
+    push.send.mockRejectedValueOnce(new upstream.WebPushError(
+      'Gone',
+      410,
+      {},
+      '',
+      device.subscription.endpoint,
+    ))
+    await notify(notice({ titanId: titan.id }))
+    await until({
+      what: 'expired subscription leaves the live device list',
+      check: () => !page.read().home.notifications?.devices.includes(device.id),
+    })
   },
 )
 
