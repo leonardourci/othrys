@@ -87,6 +87,15 @@ export async function openTitan({
   })
   contexts.add(context)
   const page = await context.newPage()
+
+  if (engine === 'chrome') {
+    const cdp = await context.newCDPSession(page)
+    await cdp.send(
+      'Emulation.setCPUThrottlingRate',
+      { rate: 6 },
+    )
+  }
+
   await beforeLoad?.({ page })
   await page.goto(`http://127.0.0.1:${port}/titan/${titanId}/`)
 
