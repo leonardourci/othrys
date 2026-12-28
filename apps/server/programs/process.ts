@@ -4,10 +4,10 @@ import { createReadStream, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { log } from '#diagnostics/diagnostics.ts'
+import { programAddress } from '#store/local-socket.ts'
 import { canonical } from '#store/paths.ts'
 import { processOwner, processStart } from '#store/process-identity.ts'
 import { othrysHome, privateDir, replaceFile } from '#store/storage.ts'
-import { programAddress } from '#store/local-socket.ts'
 
 const START_TIMEOUT_MS = 20_000
 const LISTEN_TIMEOUT_MS = 5000

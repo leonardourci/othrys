@@ -1,4 +1,5 @@
 import { timingSafeEqual } from 'node:crypto'
+import { once } from 'node:events'
 import { createServer, type AddressInfo } from 'node:net'
 import type { Provider } from '#agents/provider.ts'
 import type { ProviderId } from '#agents/providers.ts'
@@ -66,9 +67,9 @@ export async function serveRunner({
   }
 
   waitForOthrys()
-  const server = createServer(socket => {
+  const server = createServer(incoming => {
     const link = openLink({
-      socket,
+      socket: incoming,
       onFrame: ({ frame }) => {
         if (link === othrys) {
           sessions.receive({ frame: frame as ToRunner })
@@ -155,13 +156,12 @@ export async function serveRunner({
         link.close()
       }
 
-      await new Promise<void>((
-        resolve,
-        reject,
-      ) => server.close(
-        // eslint-disable-next-line othrys/object-params -- Node owns the server-close callback signature.
-        error => error ? reject(error) : resolve(),
-      ))
+      const closed = once(
+        server,
+        'close',
+      )
+      server.close()
+      await closed
     },
   }
 }

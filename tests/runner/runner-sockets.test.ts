@@ -2,13 +2,14 @@
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync } from 'node:fs'
 import { connect } from 'node:net'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, onTestFinished, test } from 'vitest'
 import { localToken } from '#app/server-state.ts'
 import { PROTOCOL } from '#runner/frames.ts'
 import { openLink } from '#runner/link.ts'
 import { othrysHome } from '#store/paths.ts'
-import { programAddress } from '#store/local-socket.ts'
+import { localSocket, programAddress } from '#store/local-socket.ts'
 import { until } from '../setup/othrys.ts'
 
 test(
@@ -18,6 +19,40 @@ test(
       host: '127.0.0.1',
       port: 80,
     })
+  },
+)
+
+test(
+  'a local socket path must be absolute, inside the home and short enough for macOS',
+  () => {
+    const home = othrysHome()
+    mkdirSync(
+      home,
+      { recursive: true },
+    )
+
+    expect(() => localSocket({ path: 'runner.sock' })).toThrow('absolute')
+    expect(() => localSocket({
+      path: join(
+        tmpdir(),
+        'outside-home.sock',
+      ),
+    })).toThrow('inside the Othrys home')
+    expect(() => localSocket({
+      path: join(
+        home,
+        `${'long-'.repeat(30)}.sock`,
+      ),
+    })).toThrow('100 bytes')
+    expect(localSocket({
+      path: join(
+        home,
+        'inside.sock',
+      ),
+    })).toBe(join(
+      home,
+      'inside.sock',
+    ))
   },
 )
 
