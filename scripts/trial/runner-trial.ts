@@ -199,10 +199,11 @@ export async function serveRunnerTrial({
       0o600,
     ))
     leased = true
-    outside = mkdtempSync(join(
+    const probeFolder = mkdtempSync(join(
       dirname(copy),
       'trial-probes-',
     ))
+    outside = probeFolder
     front.listen({
       host: '127.0.0.1',
       port: 0,
@@ -316,7 +317,7 @@ export async function serveRunnerTrial({
           probes.add(tcp)
           probes.add(unix)
           const path = join(
-            outside,
+            probeFolder,
             `${message.id}.sock`,
           )
           tcp.listen({
