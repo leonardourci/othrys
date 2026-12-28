@@ -330,7 +330,6 @@ export default tseslint.config(
         {
           patterns: [
             ICON_IMPORT,
-            PUSH_IMPORT,
           ],
         },
       ],
@@ -565,7 +564,6 @@ export default tseslint.config(
               message: USE_ALIASES,
             },
             ICON_IMPORT,
-            PUSH_IMPORT,
           ],
         },
       ],
@@ -587,7 +585,6 @@ export default tseslint.config(
               message: USE_ALIASES,
             },
             OTHRYS_STATE_IMPORT,
-            PUSH_IMPORT,
           ],
         },
       ],
