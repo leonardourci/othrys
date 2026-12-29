@@ -2092,6 +2092,126 @@ test(
 )
 
 test(
+  'browser Back closes preferences, cancels a pending start and keeps an unfinished edit',
+  async () => {
+    const titan = await app.titan()
+    const rule = 'Keep a local copy'
+    const savedRules = `${rule}\n`
+    const nextRule = 'Keep the confirmation record'
+    const nextRules = `${savedRules}${nextRule}\n`
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--rules',
+        savedRules,
+      ],
+    })
+    let holdNextRead = false
+    let readId: string | undefined
+    let releaseVerification: (() => void) | undefined
+    let starts = 0
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      beforeLoad: ({ page }) => page.routeWebSocket(
+        /\/ws(\?|$)/,
+        socket => {
+          const server = socket.connectToServer()
+          socket.onMessage(message => {
+            const request = JSON.parse(String(message)) as PageRequest & { id: string }
+
+            if (request.name === 'hypnos' && request.args?.includes('--start')) {
+              starts++
+            }
+
+            if (holdNextRead && request.name === 'hypnos' && request.args?.length === 0) {
+              holdNextRead = false
+              readId = request.id
+            }
+
+            server.send(message)
+          })
+          server.onMessage(message => {
+            const receipt = JSON.parse(String(message)) as {
+              type?: string
+              id?: string
+            }
+
+            if (receipt.type === 'receipt' && receipt.id === readId && !releaseVerification) {
+              releaseVerification = () => socket.send(message)
+            } else {
+              socket.send(message)
+            }
+          })
+        },
+      ),
+    })
+    await page.getByRole(
+      'button',
+      {
+        name: 'Settings',
+        exact: true,
+      },
+    ).click()
+    const sections = page.getByRole(
+      'navigation',
+      { name: 'Settings sections' },
+    )
+    await sections.waitFor()
+    await moon({ page }).click()
+    const dialog = page.getByRole('dialog')
+    const savedChip = dialog.getByRole(
+      'button',
+      { name: `Edit ${rule}` },
+    )
+    await savedChip.waitFor()
+    holdNextRead = true
+    await startButton({ page }).click()
+    await until({
+      what: 'the held response to the confirmation read',
+      check: () => releaseVerification,
+    })
+    await page.goBack()
+    await dialog.waitFor({ state: 'detached' })
+    await sections.waitFor()
+
+    await moon({ page }).click()
+    await savedChip.waitFor()
+    releaseVerification!()
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--rules',
+        nextRules,
+      ],
+    })
+    const refreshed = dialog.getByRole(
+      'button',
+      { name: `Edit ${nextRule}` },
+    )
+    await until({
+      what: 'the reopened window to receive the next preferences read or send a late start',
+      check: async () => starts > 0 || await refreshed.isVisible(),
+    })
+    expect(starts).toBe(0)
+
+    const field = await addPreference({ page })
+    await field.fill('Keep the unfinished edit')
+    await page.goBack()
+    await dialog.waitFor({ state: 'detached' })
+    await sections.waitFor()
+    await moon({ page }).click()
+    await field.waitFor()
+    expect(await field.innerText()).toBe('Keep the unfinished edit')
+    expect(starts).toBe(0)
+    expect(await titan.owner({ args: ['hypnos'] })).toMatchObject({
+      active: false,
+      rules: nextRules,
+    })
+  },
+)
+
+test(
   'the sky heading opens this Titan’s preferences without ending Away',
   async () => {
     const titan = await app.titan()
