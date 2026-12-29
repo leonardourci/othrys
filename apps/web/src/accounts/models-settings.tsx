@@ -44,7 +44,6 @@ export function ModelsSettings({
       <section className={SECTION} aria-label="Routine helper">
         <HelperRow
           helper={sharedHelper ?? settings.helper}
-          onlyList={sharedHelper !== undefined}
           effective={effective}
           command={command}
           connected={connected}

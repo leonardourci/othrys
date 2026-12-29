@@ -294,7 +294,7 @@ const windows = existsSync(join(folder, 'windows')) ? JSON.parse(readFileSync(jo
 const reading = { scope: 'all_models', status: 'known', effectivePercentRemaining: remaining }
 const effectiveAvailability = remaining === undefined ? [] : [reading]
 if (existsSync(join(folder, 'unknown'))) effectiveAvailability.push({ scope: 'all_models', status: 'unknown' })
-if (process.argv.includes('models')) console.log('{}')
+if (process.argv.includes('models')) console.log(existsSync(join(folder, 'models.json')) ? readFileSync(join(folder, 'models.json'), 'utf8') : '{}')
 else console.log(JSON.stringify({ schemaVersion: 5, providers: [{ provider, state: { status: 'fresh', stale: existsSync(join(folder, 'stale')) }, quotaSemantics: { status: 'known', effectiveAvailability }, windows }] }))
 `,
   )

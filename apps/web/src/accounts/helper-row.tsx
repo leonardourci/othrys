@@ -1,14 +1,13 @@
 import type { Command } from '#web-connection/connection.ts'
 import type { Candidate, EffectiveDispatch } from '#accounts/dispatch-config.ts'
-import type { HelperModels, HelperSetting } from '#settings/model.ts'
-import { accountLabel } from '#accounts/account-choice.ts'
+import { listedModels } from '#accounts/levels.ts'
+import type { HelperSetting } from '#settings/model.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Chip, ChipList } from '#web-shared/ui/chip.tsx'
-import { providerFor } from './account-model-picker.tsx'
 import { HelperEffortPicker } from './effort-picker.tsx'
-import { AddModelChip } from './level-row.tsx'
-import { shortModel } from './model-chip.tsx'
-import { runOrder } from './run-order.ts'
+import { AddModelChip, ModelChip, modelLine, shortModel } from './model-chip.tsx'
+
+const DEFAULT_EFFORT = 'medium'
 
 const helperModels = ({ helper }: { helper: HelperSetting }): Candidate[] => {
   if (typeof helper !== 'object') {
@@ -18,75 +17,29 @@ const helperModels = ({ helper }: { helper: HelperSetting }): Candidate[] => {
   return 'models' in helper ? helper.models : [helper]
 }
 
-function HelperChip({
-  model,
-  effective,
-  remove,
-}: {
-  model: Candidate
-  effective?: EffectiveDispatch
-  remove(): void
-}) {
-  const provider = providerFor({ harness: model.harness })
-  const account = runOrder({
-    effective,
-    candidate: model,
-  })[0]
-
-  const name = shortModel({ model: model.model })
-
-  return (
-    <Chip
-      icon={provider.icon}
-      remove={{
-        label: `Remove ${name} from the routine helper`,
-        run: remove,
-      }}
-    >
-      <span className="truncate">{name}</span>
-      {account && (
-        <span className="truncate text-muted">{accountLabel({
-          name: account,
-          account: effective?.accounts[account],
-        })}
-        </span>
-      )}
-    </Chip>
-  )
-}
-
 export function HelperRow({
   helper,
-  onlyList,
   effective,
   command,
   connected,
   save,
 }: {
   helper: HelperSetting
-  onlyList: boolean
   effective?: EffectiveDispatch
   command: Command
   connected: boolean
   save({ helper }: { helper: HelperSetting }): void
 }) {
   const models = helperModels({ helper })
-  const list: HelperModels | undefined = typeof helper === 'object' && 'models' in helper
-    ? helper
-    : undefined
-  const effort = list ? list.effort : models[0]?.effort
+  const effort = typeof helper === 'object' ? helper.effort : undefined
   const automatic = helper === 'auto' ? 'Automatic' : 'Off'
 
-  const keep = ({ kept }: { kept: Candidate[] }): HelperSetting => {
-    if (!kept.length) {
-      return 'auto'
-    }
-
-    return onlyList || list || kept.length > 1 ? {
-      effort: effort ?? 'medium',
-      models: kept,
-    } : kept[0]!
-  }
+  const saveModels = ({ kept }: { kept: Candidate[] }) => save({
+    helper: kept.length ? {
+      effort: effort ?? DEFAULT_EFFORT,
+      models: listedModels({ models: kept.map(candidate => modelLine({ candidate })) }),
+    } : 'auto',
+  })
 
   return (
     <div className="helper-row flex flex-col gap-1.5" data-level="helper">
@@ -101,49 +54,53 @@ export function HelperRow({
             effort={effort}
             models={models}
             change={({ effort: next }) => save({
-              helper: list ? {
-                ...list,
-                effort: next,
-              } : {
-                ...models[0]!,
+              helper: {
+                ...helper as Exclude<HelperSetting, string>,
                 effort: next,
               },
             })}
           />
         )}
       </span>
-      <span className="text-meta text-muted">Runs Titan’s routine wakes on a cheaper model.</span>
+      <span className="text-meta text-muted">Runs Titan’s routine wakes on a cheaper model, the one here with the most quota left.</span>
       <ChipList aria-label="Routine helper model">
         {models.length ? models.map((
           model,
           index,
         ) => (
-          <HelperChip
+          <ModelChip
             key={`${model.harness}:${model.model ?? ''}:${model.account ?? ''}`}
-            model={model}
+            candidate={model}
             effective={effective}
-            remove={() => save({
-              helper: keep({
-                kept: models.filter((
-                  _,
-                  other,
-                ) => other !== index),
-              }),
+            command={command}
+            connected={connected}
+            change={({ next }) => saveModels({
+              kept: models.with(
+                index,
+                next,
+              ),
             })}
+            remove={{
+              label: `Remove ${shortModel({ model: model.model })} from the routine helper`,
+              run: () => saveModels({
+                kept: models.toSpliced(
+                  index,
+                  1,
+                ),
+              }),
+            }}
           />
         )) : <Chip look="empty">{automatic}</Chip>}
         <AddModelChip
           effective={effective}
           command={command}
           connected={connected}
-          label="Choose the routine helper’s model"
-          add={({ candidate }) => save({
-            helper: keep({
-              kept: [
-                ...(list ? models : []),
-                candidate,
-              ],
-            }),
+          label="Add a model to the routine helper"
+          add={({ candidate }) => saveModels({
+            kept: [
+              ...models,
+              candidate,
+            ],
           })}
         />
       </ChipList>

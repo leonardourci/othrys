@@ -311,21 +311,22 @@ function checkCandidates({
       harness,
       candidate.account ?? null,
     ])
+    const accountCounts = noun === 'candidate' || harness === 'agent'
 
-    if (seen.has(pair)) {
+    if (noun === 'candidate' && seen.has(pair)) {
       error({
         segments: [
           ...at,
           'account',
         ],
-        problem: `${harness} / ${candidate.account ?? 'automatic account'} is already used in this ${noun === 'model' ? 'level' : 'rule'}; choose another account or remove this ${noun}`,
+        problem: `${harness} / ${candidate.account ?? 'automatic account'} is already used in this rule; choose another account or remove this candidate`,
         readable: true,
       })
     }
 
     seen.add(pair)
 
-    if (candidate.account !== undefined) {
+    if (accountCounts && candidate.account !== undefined) {
       const name = candidate.account
       const validName = typeof name === 'string' && NAME.test(name)
       const problem = validName && accounts ? accountProblem({

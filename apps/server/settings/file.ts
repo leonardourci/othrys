@@ -17,6 +17,7 @@ import { DEFAULT_SETTINGS, MAX_LOG_DAYS, MAX_LOG_MB } from './settings.ts'
 import { SETTINGS_SCHEMA } from './schema.ts'
 import { schemaFile } from './schema-file.ts'
 import { issuesText, schemaIssues, type SettingIssue } from './schema-check.ts'
+import { withListedModels } from '#accounts/levels.ts'
 import { normalizeHelper } from './patch.ts'
 import { movePoleisToTitans, withTitanLimits } from './poleis-move.ts'
 import { TITAN_SETTING_KEYS, type HelperSetting, type Settings } from './model.ts'
@@ -240,6 +241,26 @@ function acrossSectionIssues({ document }: { document: SettingsDocument }): Sett
   return issues
 }
 
+function withoutListedAccounts({ dispatch }: { dispatch: TitanDispatch }): TitanDispatch {
+  const complete = { ...dispatch }
+
+  if (dispatch.levels) {
+    complete.levels = Object.fromEntries(Object.entries(dispatch.levels).map(([
+      name,
+      level,
+    ]) => [
+      name,
+      withListedModels({ list: level }),
+    ]))
+  }
+
+  if (typeof dispatch.helper === 'object') {
+    complete.helper = withListedModels({ list: dispatch.helper })
+  }
+
+  return complete
+}
+
 function completeDocument({ value }: { value: unknown }): SettingsDocument {
   const limited = withTitanLimits({
     document: value as Partial<SettingsDocument> & { $schema?: string },
@@ -286,7 +307,7 @@ function completeDocument({ value }: { value: unknown }): SettingsDocument {
   }
 
   if (input.dispatch !== undefined || input.accounts !== undefined) {
-    document.dispatch = input.dispatch ?? {} as TitanDispatch
+    document.dispatch = withoutListedAccounts({ dispatch: input.dispatch ?? {} })
     document.accounts = input.accounts ?? {}
   }
 

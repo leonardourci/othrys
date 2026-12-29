@@ -10,6 +10,7 @@ import type { Blocker } from '#tasks/holds.ts'
 import { startSettled } from '#accounts/account-room.ts'
 import { dispatchTask, ruleCandidates, startCandidates, type DispatchChoice, type Override } from '#accounts/dispatch.ts'
 import { modelIds, type ModelOption } from '#agents/provider.ts'
+import { harnessAccounts } from '#accounts/account-choice.ts'
 import { effectiveDispatch } from '#accounts/dispatch-config.ts'
 import { randomUUID } from 'node:crypto'
 import type { TitanState } from '#store/model.ts'
@@ -31,7 +32,7 @@ import { beginStart } from './running-starts.ts'
 import { namedProjectCommand, startCommand } from './start-command.ts'
 import { decideQueue } from './queue-decisions.ts'
 import { sendReply } from '#messages/reply.ts'
-import { startLimit } from '#titan/limit.ts'
+import { startLimit, type TitanLimit } from '#titan/limit.ts'
 import { flagGiven } from './cli.ts'
 
 const VIAS = [
@@ -190,22 +191,46 @@ export function freeTask({
 async function hostedOffers({
   titanId,
   harnesses,
+  limit,
 }: {
   titanId: string
   harnesses: Harness[]
+  limit: TitanLimit
 }): Promise<Partial<Record<Harness, string[]>>> {
   const offers: Partial<Record<Harness, string[]>> = {}
+  const effective = {
+    ...effectiveDispatch(),
+    limit,
+  }
+  const catalogs = [...new Set(harnesses)].flatMap(harness => {
+    const names = harness === 'agent' ? [] : harnessAccounts({
+      effective,
+      harness,
+    })
 
-  await Promise.all([...new Set(harnesses)].map(async harness => {
+    return (names.length ? names : [undefined]).map(account => ({
+      harness,
+      account,
+    }))
+  })
+
+  await Promise.all(catalogs.map(async ({
+    harness,
+    account,
+  }) => {
     try {
       const { models } = await askHost({
         titanId,
         body: {
           action: 'models',
           harness,
+          account,
         },
       }) as { models: ModelOption[] }
-      offers[harness] = modelIds({ models })
+      offers[harness] = [
+        ...offers[harness] ?? [],
+        ...modelIds({ models }),
+      ]
     } catch (error) {
       if (error instanceof TitanError && error.code === 'NOT_RUNNING') {
         throw error
@@ -621,17 +646,18 @@ export async function startTask({
 
       const named = list.filter(c => (!harness || c.harness === harness)
         && (override?.model || c.model))
-      const offers = await hostedOffers({
-        titanId,
-        harnesses: named.map(c => c.harness),
-      })
-
       const limit = startLimit({
         replacement,
         titanId,
         state: loadTitan({ titanId }).state,
         card,
         folder: canonical({ path: given }),
+      })
+
+      const offers = await hostedOffers({
+        titanId,
+        harnesses: named.map(c => c.harness),
+        limit,
       })
 
       dispatch = await dispatchTask({

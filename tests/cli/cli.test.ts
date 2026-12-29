@@ -570,14 +570,14 @@ describe(
           description: expect.stringContaining('well-defined implementation'),
           effort: 'max',
           models: [
-            expect.stringMatching(/^1\. codex\/harness default model on the Titan's account with the most quota; takes \w.*; codex: max not offered, uses xhigh$/),
-            '2. claude/claude-opus-5-5 on the Titan\'s account with the most quota; takes low, medium, high, xhigh, max',
+            expect.stringMatching(/^codex\/harness default model; takes \w.*; codex: max not offered, uses xhigh$/),
+            'claude/claude-opus-5-5; takes low, medium, high, xhigh, max',
           ],
           efforts: [
             'xhigh',
             'max',
           ],
-          starts: '2. claude-opus-5-5 on claude:test, effort max',
+          starts: 'claude-opus-5-5 on claude:test, effort max',
           skipped: [expect.stringMatching(/^codex: no account of Titan /)],
         })
         expect(levels.premium).toMatchObject({
@@ -585,20 +585,20 @@ describe(
           effort: 'xhigh',
           'models from': 'Othrys defaults',
           models: [
-            expect.stringMatching(/^1\. claude\/fable on the Titan's account with the most quota; takes /),
-            expect.stringMatching(/^2\. codex\/gpt-6.3-astra on the Titan's account with the most quota; takes /),
+            expect.stringMatching(/^claude\/fable; takes /),
+            expect.stringMatching(/^codex\/gpt-6.3-astra; takes /),
           ],
           efforts: [
             'xhigh',
             'xhigh',
           ],
-          starts: '1. fable on claude:test, effort xhigh',
+          starts: 'fable on claude:test, effort xhigh',
         })
         expect(levels.medium).not.toHaveProperty('models from')
 
         const plain = await run({ args: ['dispatch'] })
         expect(plain.status).toBe(0)
-        expect(plain.stdout).toContain('starts: 2. claude-opus-5-5 on claude:test, effort max')
+        expect(plain.stdout).toContain('starts: claude-opus-5-5 on claude:test, effort max')
         expect(plain.stdout).toContain('Run `othrys dispatch --level <level>` for one level\'s pick and why')
 
         const shownMedium = () => app.home().scopes[titan.id]?.starts?.find(row => row.level === 'medium')
