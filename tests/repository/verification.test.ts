@@ -472,15 +472,24 @@ const notesScript = workflow.jobs.scope.steps.find((step: { id?: string }) => st
 test(
   'every configured CI check names a workflow job',
   () => {
-    const vitals = readWorkflow({ file: 'vitals.yml' }).jobs.checks
+    const matrixJobs: {
+      name: string
+      strategy: { matrix: { runner: string[] } }
+    }[] = [
+      readWorkflow({ file: 'vitals.yml' }).jobs.checks,
+      workflow.jobs['hook-checks'],
+    ]
     const jobNames = [
       ...Object.values<{ name: string }>(workflow.jobs).map(job => job.name),
       readWorkflow({ file: 'android.yml' }).jobs.debug.name,
       readWorkflow({ file: 'guarded-runner.yml' }).jobs.check.name,
-      ...vitals.strategy.matrix.runner.map((runner: string) => vitals.name.replace(
+      ...matrixJobs.flatMap(({
+        name,
+        strategy,
+      }) => strategy.matrix.runner.map(runner => name.replace(
         '${{ matrix.runner }}',
         runner,
-      )),
+      ))),
     ]
 
     for (const kind of config.kinds) {
@@ -735,13 +744,20 @@ test.each([
     status: 0,
   },
   {
-    name: 'a push of only release notes after a green run',
+    name: 'a push of only release notes after a green run of voice and hook changes',
     paths: [
       'apps/voice-server/src/service.rs',
       'apps/hook/src/main.rs',
     ],
     onlyNotes: true,
-    output: 'tests=all\nvoice=false\nhooks=false\n',
+    output: 'tests=all\nvoice=false\nhooks=true\n',
+    status: 0,
+  },
+  {
+    name: 'a push of only release notes after a green run of docs changes',
+    paths: ['docs/testing.md'],
+    onlyNotes: true,
+    output: 'tests=none\nvoice=false\nhooks=false\n',
     status: 0,
   },
 ])(

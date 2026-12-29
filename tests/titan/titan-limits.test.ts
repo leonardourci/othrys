@@ -869,7 +869,7 @@ test(
       'backups',
       'before-titans.json',
     )
-    const theirNightRules = join(
+    const theirAwayPreferences = join(
       process.env.OTHRYS_HOME!,
       'hypnos',
       titan.id,
@@ -878,7 +878,7 @@ test(
 
     for (const file of [
       copyOfAllMemories,
-      theirNightRules,
+      theirAwayPreferences,
     ]) {
       mkdirSync(
         dirname(file),
