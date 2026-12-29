@@ -169,6 +169,34 @@ const chipText = async ({
   }).innerText(),
 })
 
+const nameOf = ({ id }: { id: string }) =>
+  app.home().titans.find(titan => titan.id === id)!.name
+
+// How often the page sent a schedule command with this flag.
+async function countSent({
+  page,
+  flag,
+}: {
+  page: Page
+  flag: string
+}) {
+  let count = 0
+  await page.routeWebSocket(
+    /\/ws(\?|$)/,
+    socket => {
+      const server = socket.connectToServer()
+      socket.onMessage(message => {
+        const sent = JSON.parse(String(message))
+        count += sent.name === 'schedule' && sent.args?.includes(flag) ? 1 : 0
+        server.send(message)
+      })
+      server.onMessage(message => socket.send(message))
+    },
+  )
+
+  return () => count
+}
+
 function computerZone() {
   onTestFinished(() => {
     vi.unstubAllEnvs()
@@ -414,8 +442,6 @@ test(
     }).click()
     const names = await form.getByRole('option').allInnerTexts()
     expect(names[0]).toBe('New worker')
-    const nameOf = ({ id }: { id: string }) =>
-      app.home().titans.find(titan => titan.id === id)!.name
     await option({
       within: form,
       name: nameOf(other),
@@ -814,23 +840,15 @@ test(
       },
     })
     clock.set({ at: '2027-01-01T14:00:00.000Z' })
-    let saves = 0
+    let saves = () => 0
     const page = await openSchedules({
       titan,
       at: '2027-01-01T14:00:00.000Z',
       beforeLoad: async ({ page }) => {
-        await page.routeWebSocket(
-          /\/ws(\?|$)/,
-          socket => {
-            const server = socket.connectToServer()
-            socket.onMessage(message => {
-              const sent = JSON.parse(String(message))
-              saves += sent.name === 'schedule' && sent.args?.includes('--save') ? 1 : 0
-              server.send(message)
-            })
-            server.onMessage(message => socket.send(message))
-          },
-        )
+        saves = await countSent({
+          page,
+          flag: '--save',
+        })
       },
     })
     await button({
@@ -860,11 +878,432 @@ test(
       page,
       count: 2,
     })
-    expect(saves).toBe(0)
+    expect(saves()).toBe(0)
     expect(await page.getByRole('alert').count()).toBe(0)
     expect(saved({ id }).schedule?.when).toEqual({
       kind: 'once',
       at: '2027-01-01T13:00:00.000Z',
+    })
+  },
+)
+
+test(
+  'an edit is kept by leaving at once, beside what changed elsewhere, and never brings a deleted entry back',
+  async () => {
+    const titan = await app.titan()
+    const kept = await seed({
+      titan,
+      title: 'Kept message',
+    })
+    const id = await seed({
+      titan,
+      title: 'Read it all',
+    })
+    const page = await openSchedules({ titan })
+    const open = dialog({ page })
+    const text = field({
+      within: open,
+      name: /^Message /,
+    })
+    await button({
+      within: page,
+      name: 'Read it all',
+    }).click()
+    await text.fill('Read the first half')
+    await titan.owner({
+      args: [
+        'schedule',
+        '--id',
+        id,
+        '--save',
+        JSON.stringify({
+          title: 'Read it all',
+          enabled: true,
+          action: {
+            kind: 'reminder',
+            text: 'Read it all',
+          },
+          when: {
+            ...DAILY,
+            time: '10:30',
+          },
+        }),
+      ],
+    })
+    await until({
+      what: 'the time changed elsewhere',
+      check: async () => await chipText({
+        within: open,
+        name: /^Days and time/,
+      }) === 'day 10:30 AM',
+    })
+    await page.keyboard.press('Escape')
+    const both = await until({
+      what: 'the text kept by leaving, and the name that follows it',
+      check: () => titled({ title: 'Read the first half' }),
+    })
+    expect(both).toMatchObject({
+      id,
+      action: { text: 'Read the first half' },
+      when: { time: '10:30' },
+    })
+    await page.keyboard.press('Alt+KeyK')
+    await text.fill('Typed too late')
+    await titan.owner({
+      args: [
+        'schedule',
+        '--id',
+        id,
+        '--delete',
+      ],
+    })
+    await row({
+      page,
+      id: kept,
+    }).getByRole('switch')
+      .click()
+    await until({
+      what: 'a later command answered',
+      check: () => saved({ id: kept }).schedule?.enabled === false,
+    })
+    expect(saved({ id }).deleted).toBe(true)
+  },
+)
+
+test(
+  'typed hours and a typed time are saved once, when their panel closes, and a new repeat keeps the time and starts today',
+  async () => {
+    computerZone()
+    useFakeClock({
+      now: AT,
+      dateOnly: true,
+    })
+    const titan = await app.titan()
+    const id = await seed({
+      titan,
+      title: 'Far away message',
+      when: {
+        kind: 'once',
+        at: '2050-03-01T20:00:00.000Z',
+      },
+    })
+    let saves = () => 0
+    const page = await openSchedules({
+      titan,
+      at: AT,
+      beforeLoad: async ({ page }) => {
+        saves = await countSent({
+          page,
+          flag: '--save',
+        })
+      },
+    })
+    const open = dialog({ page })
+    await button({
+      within: page,
+      name: 'Far away message',
+    }).click()
+
+    const typeAndClose = async ({
+      chip,
+      name,
+      values,
+    }: {
+      chip: RegExp
+      name: string
+      values: string[]
+    }) => {
+      const before = saves()
+      await button({
+        within: open,
+        name: chip,
+      }).click()
+
+      for (const value of values) {
+        await field({
+          within: open,
+          name,
+        }).fill(value)
+        await nextFrames({
+          page,
+          count: 2,
+        })
+      }
+
+      expect(saves()).toBe(before)
+      await page.keyboard.press('Escape')
+      await until({
+        what: `${name} saved`,
+        check: () => saves() > before,
+      })
+      expect(saves()).toBe(before + 1)
+    }
+
+    await typeAndClose({
+      chip: /^Repeat/,
+      name: 'Hours between runs',
+      values: [
+        '1',
+        '12',
+      ],
+    })
+    await until({
+      what: 'every 12 hours from today at the same time',
+      check: () => JSON.stringify(saved({ id }).schedule?.when) === JSON.stringify({
+        kind: 'interval',
+        firstAt: '2027-01-01T20:00:00.000Z',
+        hours: 12,
+      }),
+    })
+    await typeAndClose({
+      chip: /^First run/,
+      name: `Time in ${ZONE}`,
+      values: [
+        '4:00 PM',
+        '5:00 PM',
+      ],
+    })
+    await button({
+      within: open,
+      name: /^Repeat/,
+    }).click()
+    await option({
+      within: open,
+      name: 'Every chosen day',
+    }).click()
+    await until({
+      what: 'every day at the typed time',
+      check: () => saved({ id }).schedule?.when.kind === 'daily',
+    })
+    expect(saved({ id }).schedule?.when).toEqual({
+      kind: 'daily',
+      firstDate: '2027-01-01',
+      time: '17:00',
+    })
+  },
+)
+
+test(
+  'a worker becomes a message for another Titan in one save, and a message a worker once it has a project',
+  async () => {
+    const titan = await app.titan()
+    const other = await app.titan()
+    const project = titan.folder({ name: 'Atlas' })
+
+    for (const folder of [
+      project,
+      titan.folder({ name: 'Borea' }),
+    ]) {
+      await titan.owner({
+        args: [
+          'project',
+          'add',
+          folder,
+        ],
+      })
+    }
+
+    const id = await seed({
+      titan,
+      title: 'Weekly look',
+      action: {
+        kind: 'worker',
+        instructions: 'Read it all',
+        project,
+        level: 'medium',
+      },
+    })
+    let saves = () => 0
+    const page = await openSchedules({
+      titan,
+      beforeLoad: async ({ page }) => {
+        saves = await countSent({
+          page,
+          flag: '--save',
+        })
+      },
+    })
+    const open = dialog({ page })
+    const title = field({
+      within: open,
+      name: 'Title',
+    })
+
+    const giveTo = async ({ name }: { name: string }) => {
+      await button({
+        within: open,
+        name: /^Who gets it/,
+      }).click()
+      await option({
+        within: open,
+        name,
+      }).click()
+    }
+
+    await button({
+      within: page,
+      name: 'Weekly look',
+    }).click()
+    await giveTo({ name: nameOf(other) })
+    await until({
+      what: 'the message with the other Titan',
+      check: () => saved({ id }).schedule?.titanId === other.id,
+    })
+    expect(saved({ id }).schedule?.action).toEqual({
+      kind: 'reminder',
+      text: 'Read it all',
+    })
+    expect(saves()).toBe(1)
+    await title.fill('Moved look')
+    await page.keyboard.press('Tab')
+    await until({
+      what: 'the open editor saving with the other Titan',
+      check: () => titled({ title: 'Moved look' })?.titanId === other.id,
+    })
+    await giveTo({ name: nameOf(titan) })
+    await until({
+      what: 'the message back with this Titan',
+      check: () => saved({ id }).schedule?.titanId === titan.id,
+    })
+    await giveTo({ name: 'New worker' })
+    await button({
+      within: open,
+      name: 'Project: Choose a project',
+    }).click()
+    await option({
+      within: open,
+      name: 'Atlas',
+    }).click()
+    await until({
+      what: 'the worker with its project',
+      check: () => saved({ id }).schedule?.action.kind === 'worker',
+    })
+    expect(titled({ title: 'Moved look' })?.action).toMatchObject({
+      instructions: 'Read it all',
+      project,
+    })
+    expect(saves()).toBe(4)
+    expect(await open.getByRole('alert').count()).toBe(0)
+  },
+)
+
+test(
+  'an image still loading holds the text back, which is saved once the upload ends',
+  async () => {
+    const titan = await app.titan()
+    const id = await seed({ titan })
+    const upload = Promise.withResolvers<void>()
+    let saves = () => 0
+    const page = await openSchedules({
+      titan,
+      beforeLoad: async ({ page }) => {
+        saves = await countSent({
+          page,
+          flag: '--save',
+        })
+        await page.route(
+          '**/attachments',
+          async route => {
+            await upload.promise
+            await route.fulfill({
+              status: 507,
+              json: { error: 'No space left for the image.' },
+            })
+          },
+        )
+      },
+    })
+    const open = dialog({ page })
+    const text = field({
+      within: open,
+      name: /^Message /,
+    })
+    await button({
+      within: page,
+      name: 'Review the guide',
+    }).click()
+    await text.fill('Look at this ')
+    await text.evaluate(field => {
+      const clipboardData = new DataTransfer()
+      clipboardData.items.add(new File(
+        ['image'],
+        'shot.png',
+        { type: 'image/png' },
+      ))
+      field.dispatchEvent(new ClipboardEvent(
+        'paste',
+        {
+          bubbles: true,
+          cancelable: true,
+          clipboardData,
+        },
+      ))
+    })
+    await text.locator('[data-source*="/pending-image/"]').waitFor()
+    await field({
+      within: open,
+      name: 'Title',
+    }).focus()
+    await nextFrames({
+      page,
+      count: 2,
+    })
+    expect(saves()).toBe(0)
+    upload.resolve()
+    await until({
+      what: 'one save after the upload',
+      check: () => saves() === 1,
+    })
+    await until({
+      what: 'the settled text on disk',
+      check: () => {
+        const action = saved({ id }).schedule?.action
+
+        return action?.kind === 'reminder' && action.text.trim() === 'Look at this'
+      },
+    })
+  },
+)
+
+test(
+  'a run that another Titan started opens its task there',
+  async () => {
+    const titan = await app.titan()
+    const other = await app.titan()
+    const id = await seed({ titan: other })
+    await other.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'scheduled-elsewhere',
+        '--title',
+        'Scheduled elsewhere',
+        '--brief',
+        'Synthetic task.',
+      ],
+    })
+    const made = await other.task({ key: 'scheduled-elsewhere' })
+    addRun({
+      id,
+      status: 'skipped',
+      taskId: made.id,
+      detail: 'Previous run still needs you',
+    })
+    const page = await openSchedules({ titan })
+    await button({
+      within: page,
+      name: 'Review the guide',
+    }).click()
+    await button({
+      within: page.locator('[data-run-id]').first(),
+      name: /Open task/,
+    }).click()
+    await until({
+      what: 'the task open with its own Titan',
+      check: async () => page.url().includes(`/titan/${other.id}/`)
+        && await page.locator(`[data-titan-workspace="${other.id}"] [data-task="${made.id}"][data-tab]`).count() > 0,
     })
   },
 )
@@ -1084,7 +1523,7 @@ test(
     ).click()
     await option({
       within: page,
-      name: app.home().titans.find(({ id }) => id === titan.id)!.name,
+      name: nameOf(titan),
     }).click()
     await until({
       what: 'the rescued message with its new Titan',
@@ -1135,24 +1574,16 @@ test(
       })
     }
 
-    let reads = 0
+    let reads = () => 0
     const page = await openTitan({
       port: app.port(),
       titanId: titan.id,
       reducedMotion: true,
       beforeLoad: async ({ page }) => {
-        await page.routeWebSocket(
-          /\/ws(\?|$)/,
-          socket => {
-            const server = socket.connectToServer()
-            socket.onMessage(message => {
-              const sent = JSON.parse(String(message))
-              reads += sent.name === 'schedule' && sent.args?.includes('--before') ? 1 : 0
-              server.send(message)
-            })
-            server.onMessage(message => socket.send(message))
-          },
-        )
+        reads = await countSent({
+          page,
+          flag: '--before',
+        })
       },
     })
     await button({
@@ -1163,7 +1594,7 @@ test(
       page,
       id,
     }).waitFor()
-    expect(reads).toBe(0)
+    expect(reads()).toBe(0)
     await page.goto(`http://127.0.0.1:${app.port()}/titan/${titan.id}/?schedule=${id}`)
     const runs = page.locator('[data-run-id]')
     await until({

@@ -27,7 +27,7 @@ export const scheduleCommand = defineCommand({
     },
     save: {
       type: 'string',
-      description: 'A JSON definition with title, enabled, when and action. Supply --id. A full save of a one-time entry needs a future moment; creation, retiming and switching on exclude earlier occurrences.',
+      description: 'A JSON definition with title, enabled, when and action; titanId moves it to that Titan. Supply --id. A full save of a one-time entry needs a future moment; creation, retiming and switching on exclude earlier occurrences.',
     },
     enabled: {
       type: 'choice',
@@ -217,9 +217,9 @@ export const scheduleCommand = defineCommand({
 
       saveSchedule({
         input: {
+          titanId: prior?.schedule?.titanId ?? titanId,
           ...definition,
           id: input.id,
-          titanId: prior?.schedule?.titanId ?? titanId,
         },
         actor,
         now,

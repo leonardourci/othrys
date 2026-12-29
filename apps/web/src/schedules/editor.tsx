@@ -8,6 +8,7 @@ import { ComposerAdd } from '#web-chat/composer-add.tsx'
 import { ComposerField, type ComposerFieldHandle } from '#web-chat/composer-field.tsx'
 import { ComposerBar, ComposerFrame } from '#web-chat/composer-ui.tsx'
 import { useFieldVoice } from '#web-chat/composer-voice.ts'
+import { hasPendingImage } from '#web-chat/draft.ts'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
 import { ChipButton, ChipList } from '#web-shared/ui/chip.tsx'
 import { Choices } from '#web-shared/ui/add-menu.tsx'
@@ -15,6 +16,7 @@ import { ChipOptions, ChipPicker } from '#web-shared/ui/chip-picker.tsx'
 import { Input } from '#web-shared/ui/controls.tsx'
 import { ErrorBanner } from '#web-shared/ui/status-message.tsx'
 import { nextWholeHour, wallPassed } from '#web-shared/time.ts'
+import { useLeave } from '#web-shared/use-leave.ts'
 import { VoiceControl } from '#web-voice/voice-control.tsx'
 import { AgentChip, type AgentChoice } from './agent-chip.tsx'
 import { draftOf, previewOf, WhenChips, type WhenDraft } from './when-chips.tsx'
@@ -44,6 +46,20 @@ interface Work extends AgentChoice {
   project: string
 }
 
+// What the owner changed and no save has taken yet.
+interface Changes {
+  work: Partial<Work>
+  when?: WhenDraft
+}
+
+const titleOf = ({
+  title,
+  text,
+}: Pick<Work, 'title' | 'text'>) => title.trim() || text.trim().split('\n')[0]!.slice(
+  0,
+  TITLE_LENGTH,
+).trim()
+
 function workOf({
   schedule,
   titan,
@@ -71,27 +87,26 @@ function workOf({
     return fresh
   }
 
-  const {
-    action,
-    title,
-  } = schedule
+  const { action } = schedule
+  const text = action.kind === 'reminder' ? action.text : action.instructions
+  const named = schedule.title !== titleOf({
+    title: '',
+    text,
+  })
   const saved = {
     ...fresh,
     titanId: schedule.titanId,
-    title,
+    title: named ? schedule.title : '',
+    text,
     kind: action.kind,
   }
 
   if (action.kind === 'reminder') {
-    return {
-      ...saved,
-      text: action.text,
-    }
+    return saved
   }
 
   return {
     ...saved,
-    text: action.instructions,
     project: action.project ?? NO_PROJECT,
     level: action.level,
     agent: action.agent,
@@ -114,14 +129,6 @@ function actionOf({ work }: { work: Work }): Schedule['action'] {
     ...work.agent ? { agent: work.agent } : {},
   }
 }
-
-const titleOf = ({
-  title,
-  text,
-}: Pick<Work, 'title' | 'text'>) => title.trim() || text.trim().split('\n')[0]!.slice(
-  0,
-  TITLE_LENGTH,
-)
 
 export function BackToSchedules({ back }: { back(): void }) {
   return <IconButton icon="arrow_left" label={`Back to ${SCHEDULES_LABEL}`} onClick={back} />
@@ -319,39 +326,19 @@ export function ScheduleEditor({
 }) {
   const original = entry?.schedule
   const [
-    work,
-    setWork,
-  ] = useState(() => workOf({
-    schedule: original,
-    titan: titans.find(titan => titan.id === titanId),
-    titanId,
-  }))
-  const [
-    when,
-    setWhen,
-  ] = useState(() => draftOf({
-    when: original?.when,
+    start,
+    setStart,
+  ] = useState(() => nextWholeHour({
+    now: Date.now(),
     timezone,
-    start: nextWholeHour({
-      now: Date.now(),
-      timezone,
-    }),
   }))
   const [
-    retimed,
-    setRetimed,
-  ] = useState(!original)
-  const [
-    chosen,
-    setChosen,
-  ] = useState(false)
+    changes,
+    setChanges,
+  ] = useState<Changes>({ work: {} })
   const [
     passed,
     setPassed,
-  ] = useState(false)
-  const [
-    dirty,
-    setDirty,
   ] = useState(false)
   const [
     preview,
@@ -361,12 +348,66 @@ export function ScheduleEditor({
     when?: Schedule['when']
     error?: string
   }>()
+  const held = useRef(changes)
+  const latest = useRef(original)
+  latest.current = original
+  const placing = useRef<{
+    draft: string
+    when: Promise<Schedule['when']>
+  }>(undefined)
+  const saving = useRef<Promise<boolean>>(undefined)
+  const turns = useRef(0)
+
+  const workWith = ({ changed }: { changed: Partial<Work> }): Work => ({
+    ...workOf({
+      schedule: latest.current,
+      titan: titans.find(titan => titan.id === titanId),
+      titanId,
+    }),
+    ...changed,
+  })
+
+  const work = workWith({ changed: changes.work })
+  const when = changes.when ?? draftOf({
+    when: original?.when,
+    timezone,
+    start,
+  })
   const draft = JSON.stringify(previewOf({ draft: when }))
   const resolved = preview?.draft === draft ? preview : undefined
-  const timing = retimed ? resolved?.when : original?.when
+  const retimed = !original || !!changes.when
+  const timing = retimed ? resolved?.when : original.when
   const problem = passed ? PASSED_TIME : retimed && resolved?.error
-  const placed = !!original || work.kind === 'reminder' || !!work.project
-  const filled = !!work.text.trim() && placed
+
+  const complete = ({ work }: { work: Work }) => {
+    const savedWithoutProject = original?.action.kind === 'worker' && !original.action.project
+    const placed = work.kind === 'reminder' || !!work.project || savedWithoutProject
+
+    return placed && !!work.text.trim() && !hasPendingImage(work)
+  }
+
+  const place = ({ draft }: { draft: string }) => {
+    if (placing.current?.draft !== draft) {
+      placing.current = {
+        draft,
+        when: command({
+          name: 'schedule',
+          args: [
+            '--preview',
+            draft,
+          ],
+        }).then(
+          receipt => receipt.when as Schedule['when'],
+          failure => {
+            placing.current = undefined
+            throw failure
+          },
+        ),
+      }
+    }
+
+    return placing.current.when
+  }
 
   useEffect(
     () => {
@@ -390,14 +431,8 @@ export function ScheduleEditor({
         }
       }
 
-      void command({
-        name: 'schedule',
-        args: [
-          '--preview',
-          draft,
-        ],
-      }).then(
-        receipt => show({ result: { when: receipt.when as Schedule['when'] } }),
+      void place({ draft }).then(
+        when => show({ result: { when } }),
         failure => show({ result: { error: (failure as Error).message } }),
       )
 
@@ -415,28 +450,25 @@ export function ScheduleEditor({
     () => {
       const watch = () => {
         const now = Date.now()
-        const placed = resolved?.when?.kind === 'once' ? Date.parse(resolved.when.at) : undefined
-        const past = placed === undefined ? wallPassed({
+        const at = resolved?.when?.kind === 'once' ? Date.parse(resolved.when.at) : undefined
+        const past = at === undefined ? wallPassed({
           date: when.date,
           time: when.time,
           now,
           timezone,
-        }) : placed <= now
+        }) : at <= now
         const over = when.repeat === 'once' && past
 
-        if (over && !original && !chosen) {
-          setWhen(current => ({
-            ...current,
-            ...nextWholeHour({
-              now,
-              timezone,
-            }),
+        if (over && !original && !changes.when) {
+          setStart(nextWholeHour({
+            now,
+            timezone,
           }))
 
           return
         }
 
-        setPassed(over && chosen)
+        setPassed(over && !!changes.when)
       }
 
       watch()
@@ -448,82 +480,124 @@ export function ScheduleEditor({
       return () => clearInterval(timer)
     },
     [
-      when,
+      draft,
       resolved,
       timezone,
       original,
-      chosen,
+      changes.when,
     ],
   )
 
+  const hold = ({ next }: { next: Changes }) => {
+    held.current = next
+    setChanges(next)
+  }
+
+  // Lets go of what a save took, so a field changed since then stays the owner's.
+  const settle = ({ sent }: { sent: Changes }) => {
+    const {
+      work,
+      when,
+    } = held.current
+    const kept = Object.entries(work).filter(([
+      name,
+      value,
+    ]) => value !== sent.work[name as keyof Work])
+    hold({
+      next: {
+        work: Object.fromEntries(kept),
+        when: when === sent.when ? undefined : when,
+      },
+    })
+  }
+
+  // The newest call wins, and saves reach the server one after another.
   const persist = async () => {
-    if (!timing || passed || !filled) {
+    const sent = held.current
+    turns.current += 1
+    const turn = turns.current
+    const drafted = sent.when ? JSON.stringify(previewOf({ draft: sent.when })) : draft
+    const retimed = sent.when || !original
+    const placed = retimed ? await place({ draft: drafted }).catch(() => undefined) : original.when
+    const taken = await saving.current
+    const before = latest.current
+    const created = taken && !before
+    const open = held.current.when || Object.keys(held.current.work).length
+    const late = retimed && placed?.kind === 'once' && Date.parse(placed.at) <= Date.now()
+    const work = workWith({ changed: sent.work })
+    const stands = turn === turns.current && open && !created
+
+    if (!stands || !placed || late || !complete({ work })) {
       return
     }
 
     const schedule: Schedule = {
-      ...original,
+      ...before,
       id,
       titanId: work.titanId,
-      enabled: original?.enabled ?? true,
+      enabled: before?.enabled ?? true,
       title: titleOf(work),
-      when: timing,
+      when: retimed || !before ? placed : before.when,
       action: actionOf({ work }),
     }
 
-    if (original && sameDefinition({
-      left: original,
+    const unchanged = before && sameDefinition({
+      left: before,
       right: schedule,
-    })) {
-      return
+    })
+
+    if (!unchanged) {
+      saving.current = save({ schedule }).then(
+        () => true,
+        () => false,
+      )
     }
 
-    const accepted = await save({ schedule }).then(
-      () => true,
-      () => false,
-    )
-
-    if (accepted) {
-      setChosen(false)
+    if (unchanged || await saving.current) {
+      settle({ sent })
     }
   }
 
-  // A saved entry keeps every finished edit by itself, once the server has placed its time.
-  useEffect(
-    () => {
-      if (!original || !dirty || !timing && !problem) {
-        return
-      }
-
-      setDirty(false)
+  const commit = () => {
+    if (latest.current) {
       void persist()
-    },
-    [
-      dirty,
-      timing,
-      problem,
-    ],
-  )
+    }
+  }
 
-  const commit = () => setDirty(true)
+  const type = ({ patch }: { patch: Partial<Work> }) => {
+    const { work } = held.current
+    const uploading = hasPendingImage({ text: work.text ?? '' })
+    hold({
+      next: {
+        ...held.current,
+        work: {
+          ...work,
+          ...patch,
+        },
+      },
+    })
+
+    if (uploading && !hasPendingImage({ text: held.current.work.text ?? '' })) {
+      commit()
+    }
+  }
 
   const choose = ({ patch }: { patch: Partial<Work> }) => {
-    setWork(current => ({
-      ...current,
-      ...patch,
-    }))
+    type({ patch })
     commit()
   }
 
-  const retime = ({ patch }: { patch: Partial<WhenDraft> }) => {
-    setWhen(current => ({
-      ...current,
-      ...patch,
-    }))
-    setChosen(true)
-    setRetimed(true)
-    commit()
-  }
+  const retime = ({ patch }: { patch: Partial<WhenDraft> }) => hold({
+    next: {
+      ...held.current,
+      when: {
+        ...held.current.when ?? when,
+        ...patch,
+      },
+    },
+  })
+
+  useLeave({ run: commit })
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto p-4">
@@ -536,19 +610,21 @@ export function ScheduleEditor({
       <WorkText
         work={work}
         titan={titans.find(titan => titan.id === work.titanId)}
-        change={({ patch }) => setWork(current => ({
-          ...current,
-          ...patch,
-        }))}
+        change={type}
         commit={commit}
       />
       <ChipList>
-        <WhenChips draft={when} timezone={timezone} change={retime} />
+        <WhenChips
+          draft={when}
+          timezone={timezone}
+          change={retime}
+          commit={commit}
+        />
         {!original && (
           <ChipButton
             look="primary"
             className="ml-auto"
-            disabled={!timing || !filled || passed}
+            disabled={!timing || !complete({ work }) || passed}
             onClick={() => void persist()}
           >Create
           </ChipButton>
