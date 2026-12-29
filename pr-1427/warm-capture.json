@@ -1,0 +1,82 @@
+[
+  {
+    "picture": "warm-sunrise-390-light.png",
+    "state": "{\"phase\":\"sunrise\",\"overflow\":false,\"sun\":{\"x\":8,\"y\":694,\"width\":48,\"height\":48,\"top\":694,\"right\":56,\"bottom\":742,\"left\":8},\"water\":{\"x\":0,\"y\":704,\"width\":390,\"height\":140,\"top\":704,\"right\":390,\"bottom\":844,\"left\":0},\"animations\":0}\n",
+    "saved": true
+  },
+  {
+    "picture": "warm-sunrise-390-dark.png",
+    "state": "{\"phase\":\"sunrise\",\"overflow\":false,\"sun\":{\"x\":8,\"y\":694,\"width\":48,\"height\":48,\"top\":694,\"right\":56,\"bottom\":742,\"left\":8},\"water\":{\"x\":0,\"y\":704,\"width\":390,\"height\":140,\"top\":704,\"right\":390,\"bottom\":844,\"left\":0},\"animations\":0}\n",
+    "saved": true
+  },
+  {
+    "picture": "warm-sunrise-1440-light.png",
+    "state": "{\"phase\":\"sunrise\",\"overflow\":false,\"sun\":{\"x\":36,\"y\":738,\"width\":72,\"height\":72,\"top\":738,\"right\":108,\"bottom\":810,\"left\":36},\"water\":{\"x\":0,\"y\":760,\"width\":1440,\"height\":140,\"top\":760,\"right\":1440,\"bottom\":900,\"left\":0},\"animations\":0}\n",
+    "saved": true
+  },
+  {
+    "picture": "warm-sunrise-1440-dark.png",
+    "state": "{\"phase\":\"sunrise\",\"overflow\":false,\"sun\":{\"x\":36,\"y\":738,\"width\":72,\"height\":72,\"top\":738,\"right\":108,\"bottom\":810,\"left\":36},\"water\":{\"x\":0,\"y\":760,\"width\":1440,\"height\":140,\"top\":760,\"right\":1440,\"bottom\":900,\"left\":0},\"animations\":0}\n",
+    "saved": true
+  },
+  {
+    "picture": "warm-day-390-light.png",
+    "state": "{\"phase\":\"day\",\"overflow\":false,\"sun\":{\"x\":164.484375,\"y\":182,\"width\":48,\"height\":48,\"top\":182,\"right\":212.484375,\"bottom\":230,\"left\":164.484375},\"water\":{\"x\":0,\"y\":704,\"width\":390,\"height\":140,\"top\":704,\"right\":390,\"bottom\":844,\"left\":0},\"animations\":0}\n",
+    "saved": true
+  },
+  {
+    "picture": "warm-day-390-dark.png",
+    "state": "{\"phase\":\"day\",\"overflow\":false,\"sun\":{\"x\":164.484375,\"y\":182,\"width\":48,\"height\":48,\"top\":182,\"right\":212.484375,\"bottom\":230,\"left\":164.484375},\"water\":{\"x\":0,\"y\":704,\"width\":390,\"height\":140,\"top\":704,\"right\":390,\"bottom\":844,\"left\":0},\"animations\":0}\n",
+    "saved": true
+  },
+  {
+    "picture": "warm-day-1440-light.png",
+    "state": "{\"phase\":\"day\",\"overflow\":false,\"sun\":{\"x\":659.96875,\"y\":182,\"width\":72,\"height\":72,\"top\":182,\"right\":731.96875,\"bottom\":254,\"left\":659.96875},\"water\":{\"x\":0,\"y\":760,\"width\":1440,\"height\":140,\"top\":760,\"right\":1440,\"bottom\":900,\"left\":0},\"animations\":0}\n",
+    "saved": true
+  },
+  {
+    "picture": "warm-day-1440-dark.png",
+    "state": "{\"phase\":\"day\",\"overflow\":false,\"sun\":{\"x\":659.96875,\"y\":182,\"width\":72,\"height\":72,\"top\":182,\"right\":731.96875,\"bottom\":254,\"left\":659.96875},\"water\":{\"x\":0,\"y\":760,\"width\":1440,\"height\":140,\"top\":760,\"right\":1440,\"bottom\":900,\"left\":0},\"animations\":0}\n",
+    "saved": true
+  },
+  {
+    "picture": "warm-sunset-390-light.png",
+    "state": "{\"phase\":\"sunset\",\"overflow\":false,\"sun\":{\"x\":334,\"y\":694,\"width\":48,\"height\":48,\"top\":694,\"right\":382,\"bottom\":742,\"left\":334},\"water\":{\"x\":0,\"y\":704,\"width\":390,\"height\":140,\"top\":704,\"right\":390,\"bottom\":844,\"left\":0},\"animations\":0}\n",
+    "saved": true
+  },
+  {
+    "picture": "warm-sunset-390-dark.png",
+    "state": "{\"phase\":\"sunset\",\"overflow\":false,\"sun\":{\"x\":334,\"y\":694,\"width\":48,\"height\":48,\"top\":694,\"right\":382,\"bottom\":742,\"left\":334},\"water\":{\"x\":0,\"y\":704,\"width\":390,\"height\":140,\"top\":704,\"right\":390,\"bottom\":844,\"left\":0},\"animations\":0}\n",
+    "saved": true
+  },
+  {
+    "picture": "warm-sunset-1440-light.png",
+    "state": "{\"phase\":\"sunset\",\"overflow\":false,\"sun\":{\"x\":1332,\"y\":738,\"width\":72,\"height\":72,\"top\":738,\"right\":1404,\"bottom\":810,\"left\":1332},\"water\":{\"x\":0,\"y\":760,\"width\":1440,\"height\":140,\"top\":760,\"right\":1440,\"bottom\":900,\"left\":0},\"animations\":0}\n",
+    "saved": true
+  },
+  {
+    "picture": "warm-sunset-1440-dark.png",
+    "state": "{\"phase\":\"sunset\",\"overflow\":false,\"sun\":{\"x\":1332,\"y\":738,\"width\":72,\"height\":72,\"top\":738,\"right\":1404,\"bottom\":810,\"left\":1332},\"water\":{\"x\":0,\"y\":760,\"width\":1440,\"height\":140,\"top\":760,\"right\":1440,\"bottom\":900,\"left\":0},\"animations\":0}\n",
+    "saved": true
+  },
+  {
+    "picture": "warm-night-390-light.png",
+    "state": "{\"phase\":\"night\",\"overflow\":false,\"sun\":{\"x\":159.703125,\"y\":184.60047912597656,\"width\":48,\"height\":48,\"top\":184.60047912597656,\"right\":207.703125,\"bottom\":232.60047912597656,\"left\":159.703125},\"water\":{\"x\":0,\"y\":704,\"width\":390,\"height\":140,\"top\":704,\"right\":390,\"bottom\":844,\"left\":0},\"animations\":0}\n",
+    "saved": true
+  },
+  {
+    "picture": "warm-night-390-dark.png",
+    "state": "{\"phase\":\"night\",\"overflow\":false,\"sun\":{\"x\":159.703125,\"y\":184.60047912597656,\"width\":48,\"height\":48,\"top\":184.60047912597656,\"right\":207.703125,\"bottom\":232.60047912597656,\"left\":159.703125},\"water\":{\"x\":0,\"y\":704,\"width\":390,\"height\":140,\"top\":704,\"right\":390,\"bottom\":844,\"left\":0},\"animations\":0}\n",
+    "saved": true
+  },
+  {
+    "picture": "warm-night-1440-light.png",
+    "state": "{\"phase\":\"night\",\"overflow\":false,\"sun\":{\"x\":642.328125,\"y\":135.90072631835938,\"width\":72,\"height\":72,\"top\":135.90072631835938,\"right\":714.328125,\"bottom\":207.90072631835938,\"left\":642.328125},\"water\":{\"x\":0,\"y\":760,\"width\":1440,\"height\":140,\"top\":760,\"right\":1440,\"bottom\":900,\"left\":0},\"animations\":0}\n",
+    "saved": true
+  },
+  {
+    "picture": "warm-night-1440-dark.png",
+    "state": "{\"phase\":\"night\",\"overflow\":false,\"sun\":{\"x\":642.328125,\"y\":135.90072631835938,\"width\":72,\"height\":72,\"top\":135.90072631835938,\"right\":714.328125,\"bottom\":207.90072631835938,\"left\":642.328125},\"water\":{\"x\":0,\"y\":760,\"width\":1440,\"height\":140,\"top\":760,\"right\":1440,\"bottom\":900,\"left\":0},\"animations\":0}\n",
+    "saved": true
+  }
+]
