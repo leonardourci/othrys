@@ -1,8 +1,10 @@
 import { HOUR_MS, type Schedule, type ScheduleRun } from './model.ts'
 
 const MINUTE_MS = 60_000
+const DAY_HOURS = 24
 const WEEK_DAYS = 7
 const CLOCK_GAP_MINUTES = 48 * 60
+const CLOCK_LENGTH = 'HH:MM'.length
 
 export function computerTimezone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -18,6 +20,29 @@ export function localDate({ at }: { at: number }): string {
     2,
     '0',
   )}`
+}
+
+export function localClock({ at }: { at: number }): string {
+  return new Date(at).toTimeString()
+    .slice(
+      0,
+      CLOCK_LENGTH,
+    )
+}
+
+// Schedules saved with 24 hours between two runs, which can no longer be chosen, run every day at that time.
+export function everyDayInstead({ when }: { when: Schedule['when'] }): Schedule['when'] {
+  if (when.kind !== 'interval' || when.hours !== DAY_HOURS) {
+    return when
+  }
+
+  const first = Date.parse(when.firstAt)
+
+  return {
+    kind: 'daily',
+    firstDate: localDate({ at: first }),
+    time: localClock({ at: first }),
+  }
 }
 
 export function dayAfter({

@@ -1304,7 +1304,7 @@ test(
 )
 
 test(
-  'more than a day in hours is refused for a new time, while an entry saved with more keeps running and can be edited',
+  'a day in hours or more is refused for a new time, while an entry saved with more keeps running and can be edited',
   async () => {
     const titan = await app.titan()
     const id = randomUUID()
@@ -1322,18 +1322,18 @@ test(
         JSON.stringify({
           title: 'Too rare',
           enabled: true,
-          when: interval({ hours: 25 }),
+          when: interval({ hours: 24 }),
           action: {
             kind: 'reminder',
             text: 'Read',
           },
         }),
       ],
-    })).toMatchObject({ error: expect.stringContaining('24 hours') })
+    })).toMatchObject({ error: expect.stringContaining('23 hours') })
     await save({
       titan,
       id,
-      when: interval({ hours: 24 }),
+      when: interval({ hours: 23 }),
     })
     recordSchedule({
       saved: saved({ id }),
@@ -1359,6 +1359,89 @@ test(
     })
     advance({ at: '2027-01-01T01:00:00.000Z' })
     expect(await latest({ id })).toMatchObject({ status: 'due' })
+  },
+)
+
+test(
+  'an entry saved with 24 hours runs every day at that time, once for the day it already ran, and stays so when renamed',
+  async () => {
+    vi.stubEnv(
+      'TZ',
+      'America/New_York',
+    )
+    const titan = await app.titan()
+    const id = randomUUID()
+    const firstAt = '2027-01-01T14:30:00.000Z'
+    await save({
+      titan,
+      id,
+      when: {
+        kind: 'interval',
+        firstAt,
+        hours: 23,
+      },
+    })
+    recordSchedule({
+      saved: saved({ id }),
+      actor: 'cli',
+      now,
+      change: {
+        t: 'schedule.saved',
+        schedule: {
+          ...saved({ id }).schedule!,
+          when: {
+            kind: 'interval',
+            firstAt,
+            hours: 24,
+          },
+        },
+      },
+    })
+    recordSchedule({
+      saved: saved({ id }),
+      actor: 'othrys',
+      now,
+      change: {
+        t: 'schedule.run',
+        run: {
+          id: randomUUID(),
+          scheduleId: id,
+          generation: saved({ id }).schedule!.generation,
+          dueAt: firstAt,
+          recordedAt: firstAt,
+          late: false,
+          status: 'due',
+        },
+      },
+    })
+    const everyDay = {
+      kind: 'daily',
+      firstDate: '2027-01-01',
+      time: '09:30',
+    }
+    expect(saved({ id }).schedule?.when).toEqual(everyDay)
+    await titan.owner({
+      args: [
+        'schedule',
+        '--id',
+        id,
+        '--change',
+        JSON.stringify({ title: 'Renamed' }),
+      ],
+    })
+    expect(saved({ id }).schedule).toMatchObject({
+      title: 'Renamed',
+      when: everyDay,
+    })
+    advance({ at: '2027-01-01T15:00:00.000Z' })
+    advance({ at: '2027-01-02T14:30:00.000Z' })
+    expect(await latest({
+      id,
+      count: 2,
+    })).toMatchObject({
+      dueAt: '2027-01-02T14:30:00.000Z',
+      status: 'due',
+    })
   },
 )
 
@@ -2078,7 +2161,7 @@ test(
       when: {
         kind: 'interval',
         firstAt: '2027-01-01T01:00:00.000Z',
-        hours: 24,
+        hours: 23,
       },
       action: {
         kind: 'worker',
@@ -2123,7 +2206,7 @@ test(
     expect(text.split('\n')[1]).toBe('  "title": "Check the folder guide",')
     expect(Object.keys(file).at(-1)).toBe('technical')
     expect(file).toMatchObject({
-      nextRun: '2027-01-02T01:00:00.000Z',
+      nextRun: '2027-01-02T00:00:00.000Z',
       action: { instructions },
       runs: [
         {
@@ -2153,7 +2236,7 @@ test.for([
       when: {
         kind: 'interval',
         firstAt: '2027-01-01T01:00:00.000Z',
-        hours: 24,
+        hours: 23,
       },
       action: {
         kind: 'worker',

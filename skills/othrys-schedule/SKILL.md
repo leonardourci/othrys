@@ -18,7 +18,7 @@ Othrys keeps the time, also while no agent runs, the computer sleeps or Othrys r
    - `{ "kind": "once", "at": "2027-01-04T09:00:00-03:00" }`
    - `{ "kind": "daily", "firstDate": "2027-01-04", "time": "09:00" }`
    - `{ "kind": "weekdays", "firstDate": "2027-01-04", "time": "09:00", "days": [1, 2, 3, 4, 5], "also": [{ "days": [6], "time": "11:00" }] }`, Sunday is 0
-   - `{ "kind": "interval", "firstAt": "2027-01-04T09:00:00-03:00", "hours": 6 }`, 1 to 24 hours
+   - `{ "kind": "interval", "firstAt": "2027-01-04T09:00:00-03:00", "hours": 6 }`, 1 to 23 hours
 4. Save it under a new UUID, and reuse that UUID when you retry: `othrys schedule --id <uuid> --save '{ "title": "...", "enabled": true, "when": { ... }, "action": { ... } }'`. The answer names the next run; tell whoever asked.
 
 Change one with `--id <uuid> --change '{ "when": { ... } }'`, naming only what changes; `--enabled off` pauses it and `--delete` removes it. `--id <uuid>` shows one with its instructions and runs.
