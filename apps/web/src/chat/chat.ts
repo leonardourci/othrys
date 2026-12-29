@@ -211,7 +211,8 @@ export function groupComments({ comments }: { comments: ChatComment[] }) {
   const replies = new Map<string, ChatComment[]>()
 
   for (const comment of orderedComments({ comments })) {
-    const reply = comment.messageId
+    // Notes on one drawing can come from several summary revisions, and a sent section names only one.
+    const reply = comment.drawing ? `${comment.messageId}:${comment.reference ?? ''}` : comment.messageId
     const group = replies.get(reply) ?? []
     group.push(comment); replies.set(
       reply,
