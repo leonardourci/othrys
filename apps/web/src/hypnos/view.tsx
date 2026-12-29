@@ -64,9 +64,12 @@ export function useHypnosPresentation({
 
   const titanId = connection.navigation.titanId
   const onTitanPage = connection.navigation.page === 'titan'
-  // Only navigation runs this: opening from Settings sets the Titan before its page is shown.
+
+  const closeRulesAfterNavigatingAway = () =>
+    setRulesTitan(current => onTitanPage && current === titanId ? current : undefined)
+
   useEffect(
-    () => setRulesTitan(current => onTitanPage && current === titanId ? current : undefined),
+    closeRulesAfterNavigatingAway,
     [
       titanId,
       onTitanPage,
