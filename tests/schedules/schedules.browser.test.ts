@@ -2184,8 +2184,8 @@ test(
     expect(await shown()).toEqual([
       sooner,
       later,
-      off,
       missed,
+      off,
     ])
     expect(plain({
       text: await row({

@@ -59,6 +59,7 @@ const VIEWS = [
     label: <ViewName icon="log-days" name="History" />,
   },
 ]
+const UNREADABLE = 'Unreadable schedule'
 const ONLY_ONCE = [
   'It can’t be switched on again: it was set to run only once.',
   'To use it again, open it and change when it runs.',
@@ -85,6 +86,8 @@ const rank = ({
   return entry.schedule?.enabled === false ? 1 : 0
 }
 
+const titleOf = ({ entry }: ListedSchedule) => entry.schedule?.title ?? UNREADABLE
+
 const nextAt = ({ entry: { nextRun } }: ListedSchedule) =>
   nextRun ? Date.parse(nextRun) : Number.MAX_SAFE_INTEGER
 
@@ -105,7 +108,7 @@ function ordered({
   return rows.sort((
     a,
     b,
-  ) => rank(a) - rank(b) || nextAt(a) - nextAt(b))
+  ) => rank(a) - rank(b) || nextAt(a) - nextAt(b) || titleOf(a).localeCompare(titleOf(b)))
 }
 
 function ScheduleSwitch({
@@ -161,7 +164,7 @@ function ScheduleBlock({
   remove(): void
 } & ReturnType<ReturnType<typeof useListSearch>['row']>) {
   const { schedule } = entry
-  const title = schedule?.title ?? 'Unreadable schedule'
+  const title = schedule?.title ?? UNREADABLE
   const titan = titans.find(titan => titan.id === schedule?.titanId)
   const project = projectName({
     entry,
