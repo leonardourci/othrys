@@ -257,3 +257,33 @@ export async function holdSends({ page }: { page: Page }): Promise<() => Promise
 
   return () => page.evaluate(() => (window as unknown as { letGo(): void }).letGo())
 }
+
+// What takes a press beside the card, in steps small enough to meet a line that resizes something.
+export const pressableAround = ({
+  page,
+  id,
+}: {
+  page: Page
+  id: string
+}): Promise<string[]> => page.evaluate(
+  id => {
+    const card = document.querySelector(`[data-floating-card="${id}"]`)!
+    const found = new Set<string>()
+
+    for (let x = 1; x < innerWidth; x += 4) {
+      for (let y = 1; y < innerHeight; y += 40) {
+        const top = document.elementFromPoint(
+          x,
+          y,
+        )
+
+        if (top && !card.contains(top)) {
+          found.add(top.getAttribute('aria-label') ?? top.className.toString())
+        }
+      }
+    }
+
+    return [...found]
+  },
+  id,
+)

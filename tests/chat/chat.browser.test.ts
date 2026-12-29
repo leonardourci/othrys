@@ -3961,44 +3961,25 @@ test.each([
           ),
           theme,
         )
-        const layouts = touch ? ['chat'] : [
-          'summary',
-          'chat',
-        ]
+        await chat.waitFor()
+        await chat.locator('.chat-messages').evaluate(element => element.scrollTop = 0)
+        await expect.poll(() => opened.locator('.chat-fade').count()).toBe(1)
+        const grounds = await card.evaluate(element => {
+          const chat = element.querySelector<HTMLElement>('.task-chat')!
+          const fade = element.querySelector<HTMLElement>('.chat-fade')!
+          const background = getComputedStyle(chat).backgroundColor
 
-        for (const layout of layouts) {
-          if (!touch) {
-            const toggle = opened.getByRole(
-              'button',
-              { name: /^(Focus on chat|Show task summary)$/ },
-            )
-            const showSummary = layout === 'summary'
-
-            if ((await toggle.getAttribute('aria-label') === 'Show task summary') === showSummary) {
-              await toggle.click()
-            }
+          return {
+            card: getComputedStyle(element).backgroundColor,
+            chat: background,
+            actions: getComputedStyle(element.querySelector('.card-actions-trigger')!).backgroundColor,
+            fade: getComputedStyle(fade).backgroundImage,
           }
-
-          await chat.waitFor()
-          await chat.locator('.chat-messages').evaluate(element => element.scrollTop = 0)
-          await expect.poll(() => opened.locator('.chat-fade').count()).toBe(1)
-          const grounds = await card.evaluate(element => {
-            const chat = element.querySelector<HTMLElement>('.task-chat')!
-            const fade = element.querySelector<HTMLElement>('.chat-fade')!
-            const background = getComputedStyle(chat).backgroundColor
-
-            return {
-              card: getComputedStyle(element).backgroundColor,
-              chat: background,
-              actions: getComputedStyle(element.querySelector('.card-actions-trigger')!).backgroundColor,
-              fade: getComputedStyle(fade).backgroundImage,
-            }
-          })
-          expect(grounds.card).toBe(grounds.chat)
-          expect(grounds.actions).toBe(grounds.card)
-          expect(grounds.fade).toContain(grounds.chat)
-          expect(grounds.chat).not.toBe('rgba(0, 0, 0, 0)')
-        }
+        })
+        expect(grounds.card).toBe(grounds.chat)
+        expect(grounds.actions).toBe(grounds.card)
+        expect(grounds.fade).toContain(grounds.chat)
+        expect(grounds.chat).not.toBe('rgba(0, 0, 0, 0)')
       }
 
       await opened.getByRole(

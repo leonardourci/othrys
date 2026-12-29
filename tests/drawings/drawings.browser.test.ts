@@ -1,5 +1,5 @@
 // Runs for: apps/server/drawings, apps/server/chat, apps/server/connection, apps/web/src/drawings, apps/web/src/chat, apps/web/src/tasks
-// Holds: a page shown again becomes the next version of a drawing and every version keeps its address, an address opens one version and never holds the token, one press on a task in Titan's message opens it with its drawing on a computer and a phone while the drawing is news, an open drawing hides every other card and closes none of them, notes on a drawing go with one Send and wake its worker, a drawing cannot reach Othrys, a mark shows only while its place is on screen and a press on its comment's top line, never on its text, microphone or cross, brings that place back, a choice in a page is a comment on its question that a newer pick replaces and only the owner sends, and the composer shortcut in a drawing goes to its task.
+// Holds: a page shown again becomes the next version of a drawing and every version keeps its address, an address opens one version and never holds the token, one press on a task in Titan's message opens it with its drawing on a computer and a phone while the drawing is news, nothing around an open drawing takes a press and the cards it covers stay open, notes on a drawing go with one Send and wake its worker, a drawing cannot reach Othrys, a mark shows only while its place is on screen and a press on its comment's top line, never on its text, microphone or cross, brings that place back, a choice in a page is a comment on its question that a newer pick replaces and only the owner sends, and the composer shortcut in a drawing goes to its task.
 import { globSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,7 +11,7 @@ import { drawingPageFiles } from '../setup/drawing-page.ts'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { commentReply } from '#web-chat/chat.ts'
 import { appendRecords } from '../setup/transcripts.ts'
-import { nextFrames, openShadows, openTitan, takesPresses } from '../setup/browser/page.ts'
+import { nextFrames, openShadows, openTitan, pressableAround, takesPresses } from '../setup/browser/page.ts'
 
 let othrys: Othrys
 
@@ -32,6 +32,10 @@ const ROOM_FOR_TWO_CARDS = {
   height: 900,
 }
 const ROWS_FILL_THE_WINDOW = 3000
+const NARROW_TITAN = {
+  titanWidth: 400,
+  rowsWidth: 400,
+}
 const PRESS = 'What is waiting for me?'
 
 async function taskWithDrawing({
@@ -279,7 +283,7 @@ const openFromRow = async ({
 test.for([
   {
     name: 'computer',
-    viewport: COMPUTER,
+    viewport: ROOM_FOR_TWO_CARDS,
     touch: false,
   },
   {
@@ -288,7 +292,7 @@ test.for([
     touch: true,
   },
 ])(
-  '$name: an open drawing shows only its own task, and the task open in another Titan is there again afterwards',
+  '$name: nothing around an open drawing takes a press, and the task open in another Titan is there again afterwards',
   async ({
     viewport,
     touch,
@@ -298,6 +302,21 @@ test.for([
       id,
     } = await taskWithDrawing({ body: '<h1>A, B or C</h1>' })
     const other = await othrys.titan()
+
+    for (const { owner } of [
+      titan,
+      other,
+    ]) {
+      await owner({
+        args: [
+          'view',
+          'set',
+          '--json',
+          JSON.stringify(NARROW_TITAN),
+        ],
+      })
+    }
+
     const shelf = await newTask({
       titan: other,
       title: 'Sort the shelf',
@@ -325,7 +344,10 @@ test.for([
       id,
     })
     const { view } = await openDrawing({ page })
-    await expect.poll(() => otherCard.isVisible()).toBe(false)
+    expect(await pressableAround({
+      page,
+      id,
+    })).toEqual([])
 
     if (touch) {
       await view.getByRole(
@@ -368,7 +390,7 @@ test.for([
 )
 
 test(
-  'with a drawing open in two Titans, the one opened last shows and Escape closes only that one',
+  'a drawing opened in another Titan takes the place of the open one, and Escape leaves both cards open',
   async () => {
     const first = await taskWithDrawing({ body: '<h1>First</h1>' })
     const second = await taskWithDrawing({ body: '<h1>Second</h1>' })
@@ -408,25 +430,30 @@ test(
     )
       .click()
     await drawingIn(first).waitFor()
-    await expect.poll(() => drawingIn(second).isVisible()).toBe(false)
+    await drawingIn(second).waitFor({ state: 'detached' })
 
     await page.keyboard.press('Escape')
     await drawingIn(first).waitFor({ state: 'detached' })
-    await drawingIn(second).waitFor()
+
+    for (const { id } of [
+      first,
+      second,
+    ]) {
+      expect(await floatingCard({
+        page,
+        id,
+      }).isVisible()).toBe(true)
+    }
   },
 )
 
 test(
-  'an open drawing hides the card beside it in its own Titan, and a task opened from its chat still shows',
+  'a task opened from the chat of a drawing closes the drawing and takes a press',
   async () => {
     const {
       titan,
       id,
     } = await taskWithDrawing({ body: '<h1>A, B or C</h1>' })
-    const shelf = await newTask({
-      titan,
-      title: 'Sort the shelf',
-    })
     const lamp = await newTask({
       titan,
       title: 'Fix the lamp',
@@ -455,11 +482,6 @@ test(
       titanId: titan.id,
       viewport: ROOM_FOR_TWO_CARDS,
     })
-    await openFromRow({
-      page,
-      title: 'Sort the shelf',
-      id: shelf,
-    })
     await pressInChat({
       page,
       id,
@@ -472,12 +494,7 @@ test(
       { name: 'Open drawing Limits of an account' },
     )
       .click()
-    await openDrawing({ page })
-    await expect.poll(() => floatingCard({
-      page,
-      id: shelf,
-    }).isVisible()).toBe(false)
-
+    const { view } = await openDrawing({ page })
     await floatingCard({
       page,
       id,
@@ -491,6 +508,7 @@ test(
       { name: 'Message worker' },
     )
       .click()
+    expect(await view.count()).toBe(0)
   },
 )
 
@@ -664,13 +682,7 @@ test(
     })
     const { inside } = await openDrawing({ page })
     await inside.getByText('Still here').waitFor()
-    await page.getByRole(
-      'button',
-      {
-        name: 'Settings',
-        exact: true,
-      },
-    ).click()
+    await page.keyboard.press('ControlOrMeta+,')
     const back = page.getByRole(
       'button',
       { name: 'Close Settings' },
