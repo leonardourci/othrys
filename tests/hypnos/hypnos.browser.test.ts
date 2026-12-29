@@ -1,4 +1,4 @@
-// Runs for: apps/server/hypnos, apps/server/app, apps/server/connection, apps/server/cli/commands/hypnos.ts, apps/web/src/hypnos, apps/web/src/chat, apps/web/src/app, apps/web/src/connection, apps/web/src/preferences, apps/web/src/titan, apps/web/src/drawings, apps/web/src/shared/card-sizing.ts, apps/web/src/tasks/task-navigation.ts
+// Runs for: apps/server/hypnos, apps/server/app, apps/server/connection, apps/server/cli/commands/hypnos.ts, apps/web/src/hypnos, apps/web/src/chat, apps/web/src/app, apps/web/src/connection, apps/web/src/preferences, apps/web/src/titan, apps/web/src/drawings, apps/web/src/shared, apps/web/src/tasks
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { saveNotificationDevice, removeNotificationDevice, testNotification } from '#notifications/notifications.service.ts'
@@ -1795,7 +1795,7 @@ test(
       ],
     })
     await summary.getByText('Activity is ahead of the summary.').waitFor()
-    await summary.getByText(/Delivered to the owner/).waitFor()
+    const delivered = await summary.getByText(/Delivered to the owner/).elementHandle()
     await reply.getByText(/Still checking/).waitFor()
     await titan.owner({
       args: [
@@ -1807,6 +1807,7 @@ test(
       ],
     })
     await summary.getByText('Kept one layout').waitFor()
+    expect(await delivered!.evaluate(element => element.isConnected)).toBe(true)
     await summary.getByText(/Missing .*basis/).waitFor()
     await summary.getByText('Decision details').click()
     await summary.getByText('The existing examples fit').waitFor()
@@ -2030,6 +2031,144 @@ test(
     await link.tap()
     await summary.getByText(latest).waitFor()
     expect(await original!.evaluate(element => element.isConnected)).toBe(true)
+    expect((await titan.owner({ args: ['hypnos'] })).active).toBe(true)
+  },
+)
+
+test(
+  'pressing Remove comment keeps the note focused and its wording in place until the click completes',
+  async () => {
+    const titan = await app.titan()
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--start',
+      ],
+    })
+    const quote = 'Keep the published order'
+    await writeSummary({
+      titan,
+      body: quote,
+    })
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+    })
+    await page.getByRole(
+      'button',
+      {
+        name: 'Summary',
+        exact: true,
+      },
+    ).click()
+    const summary = summaryView({ page })
+    const paragraph = summary.getByText(
+      quote,
+      { exact: true },
+    )
+    await paragraph.click()
+    await paragraph.evaluate(element => getSelection()?.selectAllChildren(element))
+    await page.getByRole(
+      'button',
+      {
+        name: 'Comment on selection',
+        exact: true,
+      },
+    ).click()
+    const editor = summary.getByRole(
+      'textbox',
+      { name: 'Comment on selected text' },
+    )
+    await expect.poll(() => isFocused({ field: editor })).toBe(true)
+    await page.keyboard.type('Please keep it.')
+    const next = 'The summary has moved on.'
+    await writeSummary({
+      titan,
+      body: next,
+    })
+    const pending = summary.getByText('A newer summary will appear when you leave this comment.')
+    await pending.waitFor()
+
+    await summary.getByRole(
+      'button',
+      { name: 'Remove comment' },
+    ).hover()
+    await page.mouse.down()
+    await nextFrames({
+      page,
+      count: SETTLING_FRAMES,
+    })
+    expect(await isFocused({ field: editor })).toBe(true)
+    expect(await pending.isVisible()).toBe(true)
+    expect(await summary.getByText(next).count()).toBe(0)
+
+    await page.mouse.up()
+    await editor.waitFor({ state: 'detached' })
+    await summary.getByText(next).waitFor()
+    expect(await pending.count()).toBe(0)
+  },
+)
+
+test(
+  'Show in chat opens an ordinary chat comment from the sky without ending Away',
+  async () => {
+    const titan = await app.titan()
+    const question = 'Which format?'
+    const answer = 'Use the CSV export.'
+    app.claude.plan({
+      titan: titan.id,
+      text: question,
+      reply: answer,
+    })
+    await titan.chat({ text: question })
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+    })
+    const chat = page.locator('[data-titan-workspace][data-active=true]').getByRole(
+      'region',
+      { name: 'Titan conversation' },
+    )
+    const paragraph = chat.getByText(
+      answer,
+      { exact: true },
+    )
+    await paragraph.click()
+    await paragraph.evaluate(element => getSelection()?.selectAllChildren(element))
+    await page.getByRole(
+      'button',
+      {
+        name: 'Comment on selection',
+        exact: true,
+      },
+    ).click()
+    const editor = chat.getByRole(
+      'textbox',
+      { name: 'Comment on selected text' },
+    )
+    await editor.fill('Include the header row.')
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--start',
+      ],
+    })
+    const sky = page.locator('[data-hypnos-composer]')
+    await sky.locator('.hypnos-composer-trigger').click()
+    await chat.waitFor({ state: 'hidden' })
+    await sky.getByRole(
+      'button',
+      {
+        name: 'Comments · 1',
+        exact: true,
+      },
+    ).click()
+    await page.getByRole('dialog').getByRole(
+      'button',
+      { name: 'Show in chat' },
+    ).click()
+    await chat.waitFor()
+    await expect.poll(() => isFocused({ field: editor })).toBe(true)
     expect((await titan.owner({ args: ['hypnos'] })).active).toBe(true)
   },
 )

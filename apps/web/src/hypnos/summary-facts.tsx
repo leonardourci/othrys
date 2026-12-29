@@ -68,6 +68,14 @@ function RecordLine({ item }: { item: HypnosFact | HypnosReport }) {
   )
 }
 
+const recordKey = ({ item }: { item: HypnosFact | HypnosReport }) => 'id' in item ? item.id : JSON.stringify([
+  item.at,
+  item.taskId,
+  item.kind,
+  item.text,
+  item.url,
+])
+
 export function SummaryFacts({ receipt }: { receipt: HypnosSummaryReceipt }) {
   const items = [
     ...receipt.facts,
@@ -82,10 +90,7 @@ export function SummaryFacts({ receipt }: { receipt: HypnosSummaryReceipt }) {
       <h2 className="mb-2 text-pane font-medium">Activity</h2>
       {!items.length && <p className="text-muted">No activity recorded for this period.</p>}
       <ol>
-        {items.map((
-          item,
-          index,
-        ) => <RecordLine key={'id' in item ? item.id : `${item.at}:${index}`} item={item} />)}
+        {items.map(item => <RecordLine key={recordKey({ item })} item={item} />)}
       </ol>
     </section>
   )

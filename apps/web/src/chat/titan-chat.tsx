@@ -572,7 +572,7 @@ export const TitanChat = memo(function TitanChat({
                 return 'handled' as const
               }
 
-              if (summaryShown) {
+              if (showingHypnos) {
                 showChat()
               }
 
