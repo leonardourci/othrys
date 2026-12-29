@@ -214,6 +214,10 @@ export function optimisticState({
         titan: {
           ...config.titan,
           agent,
+          oneOffs: [
+            ...config.titan.oneOffs ?? [],
+            ...agent.account ? [agent.account] : [],
+          ],
         },
       },
     }

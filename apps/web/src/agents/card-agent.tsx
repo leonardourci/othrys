@@ -1,12 +1,21 @@
+import { useEffect } from 'react'
 import { ComposerSettings } from '#web-chat/composer-ui.tsx'
 import { useSessionView, sessionViewKey } from '#web-app/session-view.ts'
 import type { Card } from '#tasks/model.ts'
 import type { AgentConfig } from '#workers/model.ts'
-import { DEFAULT_HARNESS, harnessOf } from '#agents/providers.ts'
+import { DEFAULT_HARNESS } from '#agents/providers.ts'
+import { workerAgent } from '#titan/agent-to-run.ts'
 import type { Command } from '#web-connection/connection.ts'
 import { Select } from '#web-shared/ui/controls.tsx'
 import { AgentPickers } from './agent-pickers.tsx'
 import { useTitanDispatch } from '#web-accounts/heads-dispatch.ts'
+
+const PICK_FIELDS = [
+  'harness',
+  'account',
+  'model',
+  'effort',
+] as const
 
 export interface RepositoryOption {
   value: string
@@ -60,14 +69,26 @@ export function useCardAgent({
     }),
     initial,
   })
-  const attached: AgentConfig | undefined = card?.agent && {
-    harness: harnessOf({ provider: card.agent.provider }),
-    account: card.agent.account,
-    model: card.settings?.model,
-    effort: card.settings?.effort,
-  }
+  const present = card && effective && workerAgent({
+    card,
+    effective,
+  })
+  const pickArrived = chosen !== undefined && present !== undefined && PICK_FIELDS.every(field =>
+    chosen[field] === undefined || chosen[field] === present[field])
+  // From here on the worker itself says what runs, also after someone else moves it.
+  useEffect(
+    () => {
+      if (pickArrived) {
+        choose(undefined)
+      }
+    },
+    [
+      choose,
+      pickArrived,
+    ],
+  )
   const fallback = effective?.dispatch.default?.[0] ?? { harness: DEFAULT_HARNESS }
-  const agent = chosen ?? attached ?? fallback
+  const agent = chosen ?? present ?? fallback
   const outside = !!card?.agent && card.agent.host !== 'othrys'
   const settings = (
     <ComposerSettings>
