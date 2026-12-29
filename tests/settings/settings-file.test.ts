@@ -1058,6 +1058,69 @@ test(
 )
 
 test(
+  'a level a newer Othrys saved with two models of one agent and no accounts is read, while saving one is still refused',
+  async () => {
+    const titan = await othrys.titan()
+    const original = savedSettings().dispatch
+    onTestFinished(() => editSettings({
+      change: ({ document }) => {
+        document.dispatch = original
+      },
+    }))
+    const twoOfOneAgent = {
+      effort: 'high',
+      models: [
+        {
+          harness: 'claude' as const,
+          model: 'claude-opus-5-5',
+        },
+        {
+          harness: 'claude' as const,
+          model: 'claude-sonnet-5-5',
+        },
+      ],
+    }
+    editSettings({
+      change: ({ document }) => {
+        document.dispatch.levels = {
+          ...document.dispatch.levels,
+          hard: twoOfOneAgent,
+        }
+      },
+    })
+    const { issue } = await titan.owner({
+      args: [
+        'settings',
+        'show',
+      ],
+    })
+    expect(issue).toBeUndefined()
+    const { pick } = await titan.owner({
+      args: [
+        'dispatch',
+        '--level',
+        'hard',
+      ],
+    })
+    expect(pick).toContain('claude-opus-5-5')
+
+    const refused = await operation({
+      env: process.env,
+      args: [
+        ...await applyLevels({
+          titan,
+          levels: { medium: twoOfOneAgent },
+        }),
+        '--titan',
+        titan.id,
+      ],
+    })
+    expect(refused.status).not.toBe(0)
+    expect(JSON.stringify(parsed(refused).errors)).toContain('is already used in this level')
+  },
+)
+
+test(
   'a Titan takes registered accounts, and a wrong entry says what to use instead',
   async () => {
     const titan = await othrys.titan()
