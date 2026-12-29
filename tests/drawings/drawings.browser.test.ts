@@ -11,7 +11,7 @@ import { drawingPageFiles } from '../setup/drawing-page.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { commentReply } from '#web-chat/chat.ts'
 import { appendRecords } from '../setup/transcripts.ts'
-import { nextFrames, openTitan } from '../setup/browser/page.ts'
+import { nextFrames, openShadows, openTitan } from '../setup/browser/page.ts'
 
 let othrys: Othrys
 
@@ -28,19 +28,6 @@ const PHONE = {
   height: 844,
 }
 const PRESS = 'What is waiting for me?'
-
-async function openShadows({ page }: { page: Page }) {
-  await page.addInitScript(() => {
-    const attach = Element.prototype.attachShadow
-
-    Element.prototype.attachShadow = function () {
-      return attach.call(
-        this,
-        { mode: 'open' },
-      )
-    }
-  })
-}
 
 async function taskWithDrawing({
   body,

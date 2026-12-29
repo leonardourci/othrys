@@ -20,7 +20,7 @@ const rowTopInContent = ({
 const remainingBelow = ({ element }: { element: HTMLElement }) =>
   element.scrollHeight - element.clientHeight - element.scrollTop
 
-export function useChatScroll() {
+export function useChatScroll({ followLatest = true }: { followLatest?: boolean } = {}) {
   const scroller = useRef<HTMLDivElement>(null)
   const content = useRef<HTMLDivElement>(null)
   const [
@@ -123,7 +123,7 @@ export function useChatScroll() {
   const keepPlace = () => {
     const element = scroller.current
 
-    if (!element?.getClientRects().length) {
+    if (!followLatest || !element?.getClientRects().length) {
       return
     }
 
@@ -161,6 +161,13 @@ export function useChatScroll() {
       let appliedWidth = 0
 
       const fit = () => {
+        if (!element.getClientRects().length) {
+          appliedGutter = ''
+          appliedWidth = 0
+
+          return
+        }
+
         const frame = element.closest<HTMLElement>('.chat-frame')
         const gutterSide = `${(element.offsetWidth - element.clientWidth) / 2}px`
 
@@ -265,7 +272,7 @@ export function useChatScroll() {
   return {
     scroller,
     content,
-    reading,
+    reading: followLatest && reading,
     handlers,
     toEnd() {
       follow.resume()

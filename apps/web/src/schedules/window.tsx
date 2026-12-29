@@ -9,6 +9,7 @@ import { TITAN_MARK } from '#titan/titan-names.ts'
 import { SCHEDULE_NAME, SCHEDULES_LABEL, TITAN_REMOVED } from '#schedules/names.ts'
 import { filterRows, prepareRow } from '#chat/suggestion-matches.ts'
 import { shortcutLabel, useShortcut } from '#web-shared/shortcuts.ts'
+import { localFields, type WallMoment } from '#web-shared/time.ts'
 import { Button, Select, Switch } from '#web-shared/ui/controls.tsx'
 import { ChipButton } from '#web-shared/ui/chip.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
@@ -328,6 +329,20 @@ export function Schedules({
     place,
     setPlace,
   ] = useState<CalendarPlace>({ span: 'week' })
+  const [
+    begin,
+    setBegin,
+  ] = useState<WallMoment>()
+  const [
+    lit,
+    setLit,
+  ] = useState<string>()
+  const [
+    near,
+    setNear,
+  ] = useState<WallMoment>()
+  const openDraft = useRef(draftId)
+  openDraft.current = draftId
   const showsDeleted = filters.includes(DELETED)
   const filterButton = useRef<HTMLButtonElement>(null)
   const search = useListSearch()
@@ -425,15 +440,47 @@ export function Schedules({
   const look = ({ at }: { at: string }) => {
     if (at !== view) {
       setView(at)
+      setNear(undefined)
       search.type({ query: '' })
     }
   }
 
   const select = ({ id }: { id?: string }) => {
+    setLit(undefined)
     setSelected(id)
     setDraftId(undefined)
     setMissing('')
     setError('')
+  }
+
+  const createAt = ({ start }: { start?: WallMoment }) => {
+    setBegin(start)
+    setLit(undefined)
+    setNear(near => start ?? near)
+    setDraftId(crypto.randomUUID())
+  }
+
+  const showNew = ({
+    id,
+    nextRun,
+  }: {
+    id: string
+    nextRun?: unknown
+  }) => {
+    if (view !== CALENDAR || typeof nextRun !== 'string' || !timezone) {
+      return
+    }
+
+    const first = localFields({
+      at: nextRun,
+      timezone,
+    })
+    setPlace(({ span }) => ({
+      span,
+      date: first.date,
+    }))
+    setNear(first)
+    setLit(id)
   }
 
   const back = () => {
@@ -522,7 +569,7 @@ export function Schedules({
     }
 
     try {
-      await mutate({
+      const receipt = await mutate({
         owner,
         args: [
           before ? '--change' : '--save',
@@ -536,6 +583,13 @@ export function Schedules({
           schedule,
         },
       })
+
+      if (!before && openDraft.current === id) {
+        showNew({
+          id,
+          nextRun: receipt.nextRun,
+        })
+      }
     } catch (failure) {
       setMoving(undefined)
       throw failure
@@ -545,6 +599,7 @@ export function Schedules({
   }
 
   const close = () => {
+    setLit(undefined)
     setMissing('')
     setDraftId(undefined)
     hide()
@@ -611,6 +666,7 @@ export function Schedules({
         titanId={titanId}
         titans={titans}
         timezone={timezone}
+        begin={begin}
         command={command}
         save={({ fields }) => save({
           id: draftId,
@@ -680,8 +736,24 @@ export function Schedules({
         connected={connected}
         changes={entries}
         place={place}
-        go={({ place }) => setPlace(place)}
-        open={select}
+        near={near}
+        lit={lit}
+        go={({ place }) => {
+          setLit(undefined)
+          setNear(undefined)
+          setPlace(place)
+        }}
+        create={createAt}
+        open={({
+          id,
+          at,
+        }) => {
+          setNear(localFields({
+            at,
+            timezone,
+          }))
+          select({ id })
+        }}
         openTask={task}
       />
     )
@@ -735,7 +807,7 @@ export function Schedules({
   const inside = !!draftId || !!entry
   const actions = (
     <>
-      {!inside && <ChipButton icon="plus" disabled={!loaded || !connected} onClick={() => setDraftId(crypto.randomUUID())}>New</ChipButton>}
+      {!inside && <ChipButton icon="plus" disabled={!loaded || !connected} onClick={() => createAt({})}>New</ChipButton>}
       {entry && <ScheduleSwitch entry={entry} toggle={() => toggle({ entry })} />}
       {entry && (
         <IconButton

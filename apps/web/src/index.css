@@ -422,6 +422,7 @@ kbd {
 @theme inline {
   --spacing-workspace-label: 18ch;
   --color-usage-fill: color-mix(in srgb, var(--usage-tone, var(--color-surface)) 72%, var(--color-surface));
+  --animate-lit-up: lit-up var(--transition-duration-highlight) var(--ease-task-highlight);
   --animate-comment-jump: comment-jump var(--comment-jump-duration) var(--ease-ui) both;
   --color-attachment-comments: color-mix(in srgb, var(--color-gold) 8%, transparent);
   --color-update-titan: color-mix(in srgb, var(--color-teal) 12%, var(--color-surface));
@@ -477,6 +478,7 @@ kbd {
 
 @keyframes chat-fade-in { from { opacity: 0; } to { opacity: 1; } }
 
+@keyframes lit-up { from { background-color: var(--comment-jump-highlight); } }
 @keyframes comment-jump { 0% { opacity: .2; } 15% { opacity: 1; } 32% { opacity: .5; } 65% { opacity: .5; } 100% { opacity: 0; } }
 
 :where(:not(.thread)) { scrollbar-width: none; }

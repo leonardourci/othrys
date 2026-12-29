@@ -767,7 +767,7 @@ export function App() {
       }
 
       if (!phoneLayout({ width: innerWidth })) {
-        group?.querySelector<HTMLElement>('.titan-chat .composer-text')?.focus({ preventScroll: true })
+        group?.querySelector<HTMLElement>('.titan-chat .composer .composer-text')?.focus({ preventScroll: true })
       }
 
       alignment.current?.abort()

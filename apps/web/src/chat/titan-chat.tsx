@@ -1,3 +1,6 @@
+import { HypnosSummary } from '#web-hypnos/summary.tsx'
+import { summaryTarget } from '#web-hypnos/summary-reference.ts'
+import { DrawingNotes } from '#web-drawings/drawing-notes.tsx'
 import { useHypnosView } from '#web-hypnos/view.tsx'
 import { SkyScene } from '#web-hypnos/sky-scene.tsx'
 import { SkyComposer } from '#web-hypnos/sky-composer.tsx'
@@ -82,6 +85,7 @@ export const TitanChat = memo(function TitanChat({
   projectRequested,
   hasProject,
   openTask,
+  showChat,
   action,
   taskActions,
   pendingTurn,
@@ -110,13 +114,20 @@ export const TitanChat = memo(function TitanChat({
   command: Command
   connected: boolean
   openTask({ id }: { id: string }): void
+  showChat(): void
   notify({ text }: { text: string }): void
   view: ViewPreferences
   save({ patch }: { patch: unknown }): Promise<boolean>
   drafts: ChatDrafts
 }) {
   const hypnos = useHypnosView()
-  const skyShown = hypnos.shown && hypnos.titanId === titanId
+  const showingHypnos = hypnos.shown && hypnos.titanId === titanId
+  const skyShown = showingHypnos && !hypnos.summary
+  const summaryShown = showingHypnos && !!hypnos.summary
+  const [
+    focusComment,
+    setFocusComment,
+  ] = useState<string>()
   const {
     comments,
   } = useDraftSnapshot({ drafts })
@@ -320,6 +331,10 @@ export const TitanChat = memo(function TitanChat({
       })
     }
 
+    if (summaryShown) {
+      showChat()
+    }
+
     const id = args[2] ?? crypto.randomUUID()
     const queued = repliesQueued({ args })
 
@@ -415,11 +430,25 @@ export const TitanChat = memo(function TitanChat({
     [titanId],
   )
   const growth = width === null ? 'grow' : 'grow-0'
+  const sharedMessages = {
+    lookup,
+    notify,
+    taskReferences: references,
+    comments,
+    drafts,
+    quote: ({ text }: { text: string }) => setDraft({
+      text: quoteInto({
+        draft: drafts.read().text,
+        text,
+      }),
+    }),
+  }
 
   return (
     <aside
       className={`titan-chat relative flex min-h-0 flex-col overflow-visible max-phone:w-screen! max-phone:basis-auto! ${growth} ${CHAT_FRAME}`}
       data-hypnos-chat={skyShown || undefined}
+      data-hypnos-summary={summaryShown || undefined}
       aria-label="Titan’s chat"
       style={runtimeStyle({
         width: width ?? view.titanWidth,
@@ -434,11 +463,27 @@ export const TitanChat = memo(function TitanChat({
           tasks={hypnos.tasks}
           returning={hypnos.returning}
           returnFromAway={() => hypnos.switchMode({ enabled: false })}
+          openSummary={() => hypnos.openSummary({ titanId })}
           openTask={hypnos.openTask}
           openRules={() => hypnos.openRules({ titanId })}
         />
       )}
-      <div className="hypnos-conversation" hidden={skyShown}>
+      {summaryShown && (
+        <HypnosSummary
+          place={place}
+          connected={connected}
+          command={command}
+          readTraces={readTraces}
+          focusComment={focusComment}
+          clearFocus={() => setFocusComment(undefined)}
+          showChat={showChat}
+          messages={{
+            ...sharedMessages,
+            assistantLabel: identity?.name || config.name || 'Titan',
+          }}
+        />
+      )}
+      <div className="hypnos-conversation" hidden={showingHypnos}>
         {down && (
           <TitanHead
             name={identity?.name ?? config.name}
@@ -470,19 +515,9 @@ export const TitanChat = memo(function TitanChat({
             timings: chat.timings,
             inline,
             entries,
-            lookup,
+            ...sharedMessages,
             assistantLabel: 'Titan',
-            notify,
             openTask,
-            taskReferences: references,
-            comments,
-            drafts,
-            quote: ({ text }) => setDraft({
-              text: quoteInto({
-                draft: drafts.read().text,
-                text,
-              }),
-            }),
             toolDetails: view.toolDetails,
             thinkingDetails: view.thinkingDetails,
             retry,
@@ -512,7 +547,11 @@ export const TitanChat = memo(function TitanChat({
           />
         </ChatConversation>
       </div>
-      <SkyComposer active={skyShown} titan={identity?.name ?? config.name}>
+      <SkyComposer
+        active={skyShown}
+        titan={identity?.name ?? config.name}
+        notes={<DrawingNotes drafts={drafts} />}
+      >
         {({ close }) => (
           <Composer
             close={close}
@@ -520,7 +559,25 @@ export const TitanChat = memo(function TitanChat({
             showFocusShortcut
             titanId={titanId}
             storageIdentity={storageIdentity}
-            loadComment={thread.loadComment}
+            loadComment={async ({ comment }) => {
+              const target = summaryTarget(comment)
+
+              if (target) {
+                setFocusComment(comment.id)
+                hypnos.openSummary({
+                  titanId,
+                  period: target.period,
+                })
+
+                return 'handled' as const
+              }
+
+              if (showingHypnos) {
+                showChat()
+              }
+
+              await thread.loadComment({ comment })
+            }}
             compacting={Boolean(compacting)}
             card={TITAN_CARD}
             title="Titan"
@@ -544,7 +601,7 @@ export const TitanChat = memo(function TitanChat({
           />
         )}
       </SkyComposer>
-      {!skyShown && (
+      {!showingHypnos && (
         <WidthLine
           label="Resize Titan panel"
           field="titanWidth"

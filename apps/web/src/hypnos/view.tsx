@@ -1,4 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { summaryPath } from './summary-reference.ts'
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { useTitan } from '#web-connection/connection.ts'
 import { useKept, useStableActions } from '#web-shared/stable.ts'
 import { openWorkspaceTarget } from '#web-app/workspace-target.ts'
@@ -32,10 +33,6 @@ export function useHypnosPresentation({
       }
     },
     [enabled],
-  )
-  const close = useCallback(
-    () => setShown(false),
-    [],
   )
   const [
     rulesTitan,
@@ -75,6 +72,44 @@ export function useHypnosPresentation({
       onTitanPage,
     ],
   )
+  const summary = onTitanPage ? new URLSearchParams(connection.navigation.search).get('hypnos') : null
+  const pendingReturn = useRef<symbol>(undefined)
+  useLayoutEffect(
+    () => () => {
+      pendingReturn.current = undefined
+    },
+    [
+      titanId,
+      connection.navigation.page,
+      connection.navigation.search,
+    ],
+  )
+
+  const openSummary = ({
+    titanId,
+    period,
+  }: {
+    titanId: string
+    period?: string
+  }) => {
+    void connection.navigate({
+      url: summaryPath({
+        titanId,
+        period,
+      }),
+    })
+      .catch((error: Error) => notify({ text: error.message }))
+  }
+
+  const closeSummary = () => {
+    if (summary && location.search === connection.navigation.search) {
+      void connection.navigate({
+        url: location.pathname,
+        replace: true,
+      })
+        .catch((error: Error) => notify({ text: error.message }))
+    }
+  }
 
   const showTitanPage = ({ id }: { id: string }) => {
     if (onTitanPage && id === titanId) {
@@ -87,6 +122,7 @@ export function useHypnosPresentation({
 
   const open = () => {
     setShown(true)
+    closeSummary()
     showTitanPage({ id: titanId })
   }
 
@@ -99,6 +135,13 @@ export function useHypnosPresentation({
   const actions = useStableActions({
     actions: {
       open,
+      openSummary,
+      close: () => {
+        pendingReturn.current = undefined
+        setShown(false)
+        closeSummary()
+      },
+      commandFor: connection.commandFor,
       openRules: ({ titanId }: { titanId: string }) => {
         setRulesTitan(titanId)
         showTitanPage({ id: titanId })
@@ -113,6 +156,9 @@ export function useHypnosPresentation({
         }
 
         setRulesTitan(undefined)
+        const intent = Symbol()
+        pendingReturn.current = intent
+        const origin = location.href
 
         if (next) {
           open()
@@ -121,9 +167,17 @@ export function useHypnosPresentation({
         void changeHypnos({
           command: connection.command,
           enabled: next,
-        }).catch((error: Error) => notify({ text: error.message }))
+        }).then(period => {
+          if (period && pendingReturn.current === intent && origin === location.href) {
+            openSummary({
+              titanId,
+              period: period.id,
+            })
+          }
+        })
+          .catch((error: Error) => notify({ text: error.message }))
       },
-      openTask: ({ task }: { task: SkyTask }) => {
+      openTask: ({ task }: { task: Pick<SkyTask, 'id' | 'titanId'> }) => {
         setShown(false)
         void openWorkspaceTarget({
           navigate: connection.navigate,
@@ -140,20 +194,23 @@ export function useHypnosPresentation({
   const error = message === dismissedError ? '' : message
   const supported = view !== null
 
+  const workspaces = summary ? connection.workspaces : undefined
+
   return useMemo(
     () => ({
       titanId,
       rulesTitan,
       supported,
       enabled,
-      shown: enabled && shown && onTitanPage,
+      shown: !!summary || enabled && shown && onTitanPage,
+      summary,
+      workspaces,
       appearance,
       since,
       timeZone,
       tasks: running,
       error,
       returning,
-      close,
       ...actions,
     }),
     [
@@ -169,7 +226,8 @@ export function useHypnosPresentation({
       running,
       error,
       returning,
-      close,
+      summary,
+      workspaces,
       actions,
     ],
   )
@@ -177,6 +235,35 @@ export function useHypnosPresentation({
 
 type HypnosView = ReturnType<typeof useHypnosPresentation>
 export const HypnosViewContext = createContext<HypnosView | null>(null)
+
+export function SummaryLink({
+  destination,
+  children,
+}: {
+  destination: {
+    titanId: string
+    period: string
+  }
+  children: ReactNode
+}) {
+  const view = useContext(HypnosViewContext)
+
+  return (
+    <a
+      href={summaryPath(destination)}
+      onClick={event => {
+        const modified = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey
+
+        if (view && !modified && !event.defaultPrevented && event.button === 0) {
+          event.preventDefault()
+          view.openSummary(destination)
+        }
+      }}
+    >
+      {children}
+    </a>
+  )
+}
 
 export const useHypnosView = () => {
   const view = useContext(HypnosViewContext)

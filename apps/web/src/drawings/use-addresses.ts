@@ -8,7 +8,7 @@ interface Addresses {
   addresses: string[]
 }
 
-export function useDrawingAddresses({
+export function useDrawingPages({
   card,
   titanId,
   command,
@@ -20,16 +20,13 @@ export function useDrawingAddresses({
   command: Command
   connected: boolean
   wanted: boolean
-}): ({
-  name,
-  version,
-}: {
-  name: string
-  version: number
-}) => string | undefined {
+}) {
   const drawings = card.drawings ?? []
   const versions = drawings.map(drawing => `${drawing.name}:${drawing.versions.length}`).join(',')
-  const { value } = useCachedList<Addresses[]>({
+  const {
+    value,
+    error,
+  } = useCachedList<Addresses[]>({
     key: installationScope({ resource: `drawings:${titanId}:${card.id}:${versions}` }),
     connected: connected && wanted && drawings.length > 0,
     open: false,
@@ -42,8 +39,16 @@ export function useDrawingAddresses({
     })).drawings as Addresses[],
   })
 
-  return ({
-    name,
-    version,
-  }) => value?.find(drawing => drawing.name === name)?.addresses[version - 1]
+  return {
+    error,
+    loaded: value !== undefined,
+    address: ({
+      name,
+      version,
+    }: {
+      name: string
+      version: number
+    }) =>
+      value?.find(drawing => drawing.name === name)?.addresses[version - 1],
+  }
 }

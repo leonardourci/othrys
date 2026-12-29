@@ -1,3 +1,5 @@
+import { summaryDestination } from '#web-hypnos/summary-reference.ts'
+import { SummaryLink } from '#web-hypnos/view.tsx'
 import { NoteReference } from './note-reference.tsx'
 import { noteId } from '#chat/note-reference.ts'
 import { Prose, ProseCode } from './prose.tsx'
@@ -364,6 +366,12 @@ const inline = ({
               </TaskReference>
             </Sourced>
           )
+        }
+
+        const destination = summaryDestination({ href: token.href })
+
+        if (destination) {
+          return <SummaryLink key={i} destination={destination}>{children}</SummaryLink>
         }
 
         const href = markdownHref({ href: token.href })

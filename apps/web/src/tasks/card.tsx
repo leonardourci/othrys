@@ -44,7 +44,7 @@ import { DrawingTile } from '#web-drawings/drawing-tile.tsx'
 import { DrawingView } from '#web-drawings/drawing-view.tsx'
 import { drawingShown, useOpenDrawing } from '#web-drawings/open-drawing.ts'
 import { ShowPlaceContext } from '#web-drawings/show-place.ts'
-import { useDrawingAddresses } from '#web-drawings/use-addresses.ts'
+import { useDrawingPages } from '#web-drawings/use-addresses.ts'
 import { TaskTotals } from './task-totals.tsx'
 import { KeptCopy, SavedWork } from './kept-copy.tsx'
 import { CardState } from './card-state.tsx'
@@ -336,7 +336,7 @@ export const TitanCard = memo(function TitanCard({
       setOpenDrawing,
     ],
   )
-  const drawingAddress = useDrawingAddresses({
+  const { address: drawingAddress } = useDrawingPages({
     card,
     titanId,
     command,
