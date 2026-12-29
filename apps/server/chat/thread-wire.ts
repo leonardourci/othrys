@@ -72,7 +72,7 @@ function collapseTools({ entries }: { entries: ThreadEntry[] }): ThreadEntry[] {
       continued: undefined,
     }
     const key = threadToolCallKey({ entry })
-    const answered = entry.role === 'tool' && entry.call ? calls.get(key) : undefined
+    const answered = entry.call ? calls.get(key) : undefined
 
     if (answered) {
       answered.results.push(id)

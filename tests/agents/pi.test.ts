@@ -1,5 +1,5 @@
 // Runs for: apps/server/accounts, apps/server/agents, apps/server/memory, apps/server/messages, apps/server/titan, apps/server/workers
-import { globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
@@ -679,11 +679,22 @@ test(
           name: 'thread',
           args: ['$titan'],
         }) as {
-          thread: { conversation: { entries: { text: string }[] } }
+          thread: {
+            conversation: {
+              entries: {
+                kind: string
+                text: string
+                refusals?: number
+              }[]
+            }
+          }
         }
 
         return thread.conversation.entries
       }
+
+      const agentChanges = async () => (await conversation()).filter(entry => entry.kind === 'divider')
+        .map(entry => entry.text)
 
       await sendToTitan({
         titan,
@@ -694,7 +705,8 @@ test(
         check: async () => (await conversation()).some(entry => entry.text.includes('Synthetic Pi provider failure'))
           && othrys.home().scopes[titan.id]?.queue?.chat?.working === false,
       })
-      expect((await conversation()).filter(entry => entry.text.includes('Synthetic Pi provider failure'))).toHaveLength(1)
+      expect((await conversation()).filter(entry => entry.text.includes('Synthetic Pi provider failure')))
+        .toEqual([expect.objectContaining({ refusals: 1 })])
 
       expect((await page.send({
         name: 'titan-agent',
@@ -706,6 +718,7 @@ test(
           }),
         ],
       })).type).toBe('receipt')
+      expect(await agentChanges()).toEqual([])
       await sendToTitan({
         titan,
         text: 'continue with the other Pi model',
@@ -744,6 +757,15 @@ test(
       )
       expect(carried).toContain('remember the codename Bluebird')
       expect(carried).toContain('Pi: done 1')
+      const [
+        settingsChange,
+        agentChange,
+        ...others
+      ] = await agentChanges()
+      expect(settingsChange).toBe('default model → fake/deep · effort default → low')
+      expect(agentChange).toMatch(/^Pi → Claude Code · pi:test → claude:test · fake\/deep → /)
+      expect(others).toEqual([])
+      expect((await conversation()).filter(entry => entry.text === 'remember the codename Bluebird')).toHaveLength(1)
 
       await choose({ harness: 'pi' })
       await sendToTitan({
@@ -778,6 +800,106 @@ test(
         ],
       })
       expect((await conversation()).filter(entry => entry.text.includes('Synthetic Pi provider failure'))).toHaveLength(1)
+    } finally {
+      page.close()
+    }
+  },
+)
+
+test(
+  'tool work an older Othrys copied into a Pi session as text stays in the saved chat and out of the shown one',
+  async () => {
+    const titan = await othrys.titan()
+    const page = await titan.page()
+    const ownWords = '[tool result: these are my own words]'
+    const copies = [
+      {
+        role: 'assistant',
+        text: '[tool call exec: {"command":"cat notes.md"}]',
+      },
+      {
+        role: 'user',
+        text: '[tool result: the notes]',
+      },
+      {
+        role: 'assistant',
+        text: 'The notes are short.',
+      },
+    ]
+
+    try {
+      await page.send({
+        name: 'titan-agent',
+        args: [JSON.stringify({ harness: 'pi' })],
+      })
+      await sendToTitan({
+        titan,
+        text: ownWords,
+      })
+      const session = await until({
+        what: 'Titan answers on Pi',
+        check: () => othrys.pi.sessions.find(session => session.env.OTHRYS_TITAN === titan.id
+          && session.answered === 1),
+      })
+      const [path] = globSync(`${session.env.PI_CODING_AGENT_DIR}/sessions/**/*${session.id}*.jsonl`)
+      const { timestamp } = JSON.parse(readFileSync(
+        path!,
+        'utf8',
+      ).trim()
+        .split('\n')
+        .at(-1)!)
+      appendFileSync(
+        path!,
+        copies.map((
+          {
+            role,
+            text,
+          },
+          index,
+        ) => `${JSON.stringify({
+          type: 'message',
+          id: `copied-${index}`,
+          parentId: null,
+          timestamp,
+          message: {
+            role,
+            content: [
+              {
+                type: 'text',
+                text,
+              },
+            ],
+            api: 'imported',
+            stopReason: 'stop',
+          },
+        })}\n`).join(''),
+      )
+
+      const shown = await until({
+        what: 'the copied reply in the chat',
+        check: async () => {
+          const { thread } = await page.send({
+            name: 'thread',
+            args: ['$titan'],
+          }) as {
+            thread: { conversation: { entries: { text: string }[] } }
+          }
+          const texts = thread.conversation.entries.map(entry => entry.text)
+
+          return texts.includes('The notes are short.') && texts
+        },
+      })
+      expect(shown).toContain(ownWords)
+      expect(shown).not.toContain(copies[0]!.text)
+      expect(shown).not.toContain(copies[1]!.text)
+
+      const { lines } = await titan.owner({
+        args: [
+          'titan',
+          'chat',
+        ],
+      }) as { lines: string[] }
+      expect(lines.join('\n')).toContain('[tool call exec:')
     } finally {
       page.close()
     }
@@ -980,6 +1102,15 @@ test(
         check: () => worker.answered === 2,
       })
       expect((await chat()).entries).toContainEqual(expect.objectContaining({ text: 'Pi: done 2' }))
+      expect((await chat()).entries.filter(entry => entry.kind === 'tool')).toEqual([
+        expect.objectContaining({
+          summary: expect.objectContaining({
+            tool: 'bash',
+            command: 'echo synthetic',
+          }),
+          results: [expect.any(String)],
+        }),
+      ])
       await titan.owner({
         args: [
           'task',

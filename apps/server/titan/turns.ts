@@ -16,6 +16,7 @@ import { titanDeliveryId } from '#messages/received.ts'
 import { pendingNotices } from './notices.ts'
 import { heldForOwner, pendingWakeItems, wakeItemDue } from './wake-items.ts'
 import { contextNoteBlock, turnNotes, contextReportStatus, isUpdate, type ContextNote } from './context-notes.ts'
+import { agentChangeText } from './agent-change-text.ts'
 import { agentLastUsed, agentSettings, choosesFirstAgent, sameAgent, runsDifferently, startsFromSummary, titanAgent } from './agent-choice.ts'
 import { compactionContext } from '#chat/history.ts'
 import { heldInscribeCompact, INSCRIBE_ASK, inscribeAskId, inscribeCompactCommand, inscribeOutcome } from '#memory/inscribe-compact.ts'
@@ -61,7 +62,7 @@ import { firstSignInsRead } from '#accounts/first-agents.ts'
 import { requireAccount, titanDispatch } from '#accounts/titan-dispatch.ts'
 import { markQuotaWaiting } from '#accounts/quota-observation.ts'
 import { accountEnvironment } from '#accounts/dispatch.ts'
-import { loginFolder } from '#accounts/dispatch-config.ts'
+import { effectiveDispatch, loginFolder } from '#accounts/dispatch-config.ts'
 import { TITAN_TURN_POLL_MS, sameChosenSettings } from '#workers/host.ts'
 import { decideSessionFacts } from '#workers/session-facts.ts'
 import { followAccountList } from './agent-loan.ts'
@@ -1113,6 +1114,35 @@ export function createTitanTurns({
                   },
                 }),
               })
+
+              const changed = lastSaved && agentChangeText({
+                before: lastSaved,
+                after: requestedAgent,
+                accounts: effectiveDispatch().accounts,
+              })
+
+              if (changed) {
+                applyDecision({
+                  writer,
+                  decision: titanEvent({
+                    state: writer.state,
+                    cardId: TITAN_CARD,
+                    meta: {
+                      at: meta.at,
+                      actor: 'othrys',
+                    },
+                    change: {
+                      type: 'titan.message',
+                      data: {
+                        action: 'send',
+                        kind: 'divider',
+                        text: changed,
+                        titan: current.titan.id,
+                      },
+                    },
+                  }),
+                })
+              }
             }
 
             return writer.state.cards[TITAN_CARD] as Card & { agent: AgentRef }
@@ -1124,14 +1154,21 @@ export function createTitanTurns({
         })
         prepared = undefined
 
-        if (switched) {
-          const exceptions = switched.carried && switched.skipped.length ? `, except ${switched.skipped.join(', ')}` : ''
+        if (switched?.carried && switched.skipped.length) {
+          log({
+            operation: 'titan.carry-skipped',
+            titanId,
+            sessionId: sessionId({ agent: ref }),
+            status: switched.skipped.join(', '),
+          })
+        }
+
+        if (switched && !switched.carried) {
           await titanNotice({
             titanId,
             id: `switch:${id}`,
             at: at(),
-            text: switched.carried ? `Carried the previous agent's conversation into the new session${exceptions}.`
-              : `Could not carry the previous agent's conversation: ${switched.reason}. Starting fresh with available context.`,
+            text: `Could not carry the previous agent's conversation: ${switched.reason}. Starting fresh with available context.`,
           })
         }
 

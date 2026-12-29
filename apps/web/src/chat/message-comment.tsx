@@ -59,6 +59,7 @@ export function MessageComment({
   release,
   finish = () => focusChatComposer({ from: document.activeElement }),
   show,
+  showLabel = 'Show in chat',
 }: {
   drafts: ChatDrafts
   comment: ChatComment
@@ -68,6 +69,7 @@ export function MessageComment({
   release?(): void
   finish?(): void
   show?(): void
+  showLabel?: string
 }) {
   const field = useRef<ComposerFieldHandle>(null)
   const card = useRef<HTMLDivElement>(null)
@@ -160,8 +162,8 @@ export function MessageComment({
             size="small"
             icon="external"
             iconSize={ICON_SIZE.inline}
-            label="Show in chat"
-            title="Show in chat"
+            label={showLabel}
+            title={showLabel}
             onClick={show}
           />
         )}

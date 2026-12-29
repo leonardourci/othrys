@@ -574,10 +574,7 @@ export function piProvider({ spawnPi = spawnPiDefault }: { spawnPi?: SpawnPi } =
                   event: {
                     type: 'text',
                     id: completedId,
-                    text: [
-                      assistantText({ message }),
-                      failed,
-                    ].filter(Boolean).join('\n'),
+                    text: assistantText({ message }),
                   },
                 })
                 assistantId = undefined

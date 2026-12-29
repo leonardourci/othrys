@@ -33,6 +33,11 @@ const SHORTCUTS = {
     key: 't',
     modifier: 'option',
   },
+  // KEEP: A drawing has its own listener for these keys, in apps/server/drawings/frame.ts.
+  'drawing-comment': {
+    key: 'c',
+    modifier: 'option',
+  },
   'other-send': {
     key: 'enter',
     modifier: 'command',

@@ -24,6 +24,7 @@ interface ChatSource {
   block?: number
   call?: string
   final?: boolean
+  refusals?: number
 }
 
 export interface ChatInput {
