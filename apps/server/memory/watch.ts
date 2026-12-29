@@ -1,9 +1,9 @@
 import { background } from '#app/background.ts'
-import { watchPath } from '#store/watch.ts'
+import { pollPath, watchPath, type PathWatch } from '#store/watch.ts'
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { othrysHome } from '#store/paths.ts'
-import { memoryDir, memoryFiles, type MemoryFile } from './files.ts'
+import { memoryDir, memoryFiles, memoryPath, type MemoryFile } from './files.ts'
 
 const MEMORY_SETTLE_MS = 100
 
@@ -65,6 +65,7 @@ function memoryFolders({ root }: { root: string }): string[] {
 export function watchMemory({ interval }: { interval: number }) {
   let files = memoryFiles()
   let settling: ReturnType<typeof setTimeout> | undefined
+  const polls = new Map<string, PathWatch>()
 
   const refresh = () => {
     const next = memoryFiles()
@@ -78,6 +79,7 @@ export function watchMemory({ interval }: { interval: number }) {
     }
 
     files = next
+    pollKnownFiles()
 
     for (const listener of [...listeners]) {
       background({
@@ -97,6 +99,34 @@ export function watchMemory({ interval }: { interval: number }) {
       MEMORY_SETTLE_MS,
     )
     settling.unref()
+  }
+
+  // KEEP: macOS restarts the folder watches of a process when one opens, and never reports what changed meanwhile.
+  const pollKnownFiles = () => {
+    const known = new Set(files.map(({ file }) => file))
+
+    for (const [
+      file,
+      poll,
+    ] of polls) {
+      if (!known.has(file)) {
+        poll.close()
+        polls.delete(file)
+      }
+    }
+
+    for (const file of known) {
+      if (!polls.has(file)) {
+        polls.set(
+          file,
+          pollPath({
+            path: memoryPath({ file }),
+            changed: settle,
+            interval,
+          }),
+        )
+      }
+    }
   }
 
   const roots = [
@@ -155,6 +185,7 @@ export function watchMemory({ interval }: { interval: number }) {
     })),
   ]
   watchFolders()
+  pollKnownFiles()
 
   return {
     files: () => files,
@@ -168,6 +199,10 @@ export function watchMemory({ interval }: { interval: number }) {
 
       for (const watcher of folders.values()) {
         watcher.close()
+      }
+
+      for (const poll of polls.values()) {
+        poll.close()
       }
     },
   }
