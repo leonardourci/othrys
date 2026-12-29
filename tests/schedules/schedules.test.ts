@@ -780,6 +780,10 @@ test(
         at: '2027-01-01T03:00:00.000Z',
       },
     })
+    await until({
+      what: 'the timer to wait for the schedule',
+      check: () => [...timers].some(timer => timer.at === Date.parse('2027-01-01T03:00:00.000Z')),
+    })
     now = Date.parse('2027-01-01T03:10:00.000Z')
     date.set({ at: '2027-01-01T03:10:00.000Z' })
     expect(await latest({ id })).toMatchObject({
