@@ -5,7 +5,7 @@ import { transcriptPath } from './claude.ts'
 import { filterSupportedEntries, fitConversation } from './conversation-fit.ts'
 import { CARRIED_RECORD } from './conversation.ts'
 import type { ConversationBlock, ConversationEntry } from './conversation.ts'
-import { conversationTurns, SKIPPED_TOOLS, toolArguments } from './conversation-turns.ts'
+import { pairedConversationTurns, SKIPPED_TOOLS, toolArguments } from './conversation-turns.ts'
 
 function apiBlock({ block }: { block: ConversationBlock }): Record<string, unknown> | [] {
   switch (block.type) {
@@ -72,7 +72,7 @@ export function writeClaudeSession({
     budget,
   })
   let parent: string | null = null
-  const grouped = conversationTurns({ entries: fitted })
+  const grouped = pairedConversationTurns({ entries: fitted })
 
   if (grouped.dropped) {
     skipped.add(SKIPPED_TOOLS)

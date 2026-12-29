@@ -20,13 +20,13 @@ const readers: TranscriptReader[] = [
 const isCarried = ({ record }: { record: unknown }) => typeof record === 'object' && record !== null
   && Object.keys(CARRIED_RECORD).every(mark => mark in record)
 
-const NOTHING_SAID = {
+const nothingSaid = () => ({
   messages: [],
   traces: [],
   calls: [],
   results: [],
   notes: [],
-}
+})
 
 export function readTranscriptRecord({
   record,
@@ -45,7 +45,7 @@ export function readTranscriptRecord({
         role: parsed.role,
         at: parsed.at,
         digest: parsed.digest,
-        ...NOTHING_SAID,
+        ...nothingSaid(),
       }
     }
 
@@ -57,7 +57,7 @@ export function readTranscriptRecord({
   // The same role a Claude record without a type gets; no reader matches it.
   return {
     role: 'undefined',
-    ...NOTHING_SAID,
+    ...nothingSaid(),
   }
 }
 

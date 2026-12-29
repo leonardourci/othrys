@@ -23,7 +23,6 @@ function messageInJson({ text }: { text: string }): string | undefined {
   }
 }
 
-// One line for the chat: the first sentence of an answer in JSON, else the first line as it is.
 export function refusalSummary({ text }: { text: string }): string {
   const message = messageInJson({ text })
   const [summary = ''] = message === undefined ? text.trim().split('\n') : message.trim().split(/(?<=[.!?])\s/)

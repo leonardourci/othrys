@@ -21,7 +21,6 @@ const describe = ({
 
 const EFFORT = 3
 
-// The chat's line for a message that runs with another agent, account, model or effort than the one before it.
 export function agentChangeText({
   before,
   after,

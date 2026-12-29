@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 import { filterSupportedEntries, fitConversation } from './conversation-fit.ts'
 import { CARRIED_RECORD } from './conversation.ts'
 import type { ConversationBlock, ConversationEntry } from './conversation.ts'
-import { conversationTurns, SKIPPED_TOOLS, toolArguments } from './conversation-turns.ts'
+import { pairedConversationTurns, SKIPPED_TOOLS, toolArguments } from './conversation-turns.ts'
 
 type Message = Record<string, unknown> & { role: 'user' | 'assistant' | 'toolResult' }
 
@@ -20,8 +20,7 @@ const sessionFolder = ({ cwd }: { cwd: string }) => `--${cwd.replace(
 
 const TOOL_NAME_LENGTH = 64
 
-// Every model provider behind Pi takes these characters in a tool's name.
-const toolName = ({ tool }: { tool: string }) => tool.replace(
+const providerSafeToolName = ({ tool }: { tool: string }) => tool.replace(
   /[^\w-]/g,
   '_',
 ).slice(
@@ -65,7 +64,7 @@ function contentOf({
       return []
     }
 
-    // Pi keeps an image's bytes, never its address.
+    // KEEP: Pi keeps an image's bytes, never its address.
     if (!block.data) {
       skipped.add('linked images')
 
@@ -93,7 +92,7 @@ function assistantMessage({
     {
       type: 'toolCall',
       id: block.id,
-      name: toolName({ tool: block.tool }),
+      name: providerSafeToolName({ tool: block.tool }),
       arguments: toolArguments({ input: block.input }),
     },
   ] : [])
@@ -173,7 +172,7 @@ export function writePiSession({
   const {
     turns,
     dropped,
-  } = conversationTurns({
+  } = pairedConversationTurns({
     entries: fitConversation({
       context: carried,
       budget,
@@ -188,7 +187,7 @@ export function writePiSession({
     .flatMap(block => block.type === 'tool_call' ? [
       [
         block.id,
-        toolName({ tool: block.tool }),
+        providerSafeToolName({ tool: block.tool }),
       ] as const,
     ] : []))
   const stamp = new Date().toISOString()

@@ -72,8 +72,7 @@ function groupParallelTools({ turns }: { turns: ConversationTurn[] }) {
   return merged
 }
 
-// Alternating turns in which every tool call is answered by the turn right after it, as Claude Code and Pi require.
-export function conversationTurns({ entries }: { entries: ConversationEntry[] }): {
+export function pairedConversationTurns({ entries }: { entries: ConversationEntry[] }): {
   turns: ConversationTurn[]
   dropped: boolean
 } {

@@ -93,7 +93,7 @@ export interface ThreadEntry {
   output?: string
   summary?: ToolCall
   results?: string[]
-  // How often in a row the provider refused the request; the text is its last answer.
+  // KEEP: How often in a row the provider refused the request; the text is its last answer.
   refusals?: number
 }
 export interface ThreadPage {
