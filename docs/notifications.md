@@ -34,21 +34,7 @@ othrys notify --id <uuid> --title "Ready to try" --body "Open the trial on this 
 
 A worker's own task is the default. Use `--schedule <id>` to target a schedule. The command always records an agent notification; it has no option to pretend to be a user-set reminder. Reuse the UUID and content after an uncertain answer. A changed request with the same ID is refused. The receipt says `queued` or `held`, meaning saved rather than displayed. With no enabled devices at request time, the notice stays in the Othrys inbox; enrolling a device does not deliver older notices to it.
 
-Schedules import `notify` from `#notifications/notifications.service.ts`:
-
-```ts
-await notify({
-  titanId,
-  id: occurrenceNotificationId,
-  title,
-  body,
-  source: 'reminder',
-  target: { kind: 'schedule', id: scheduleId },
-  dueAt: originalDueAt,
-})
-```
-
-`id` is a stable UUID. `dueAt` is an optional ISO timestamp; reminders supply their original due time. Targets are typed task or schedule IDs, never arbitrary URLs. Task targets must belong to the sending Titan. The target and notification ID travel in the encrypted payload. The browser/native integration uses the notification ID to acknowledge reading and open the saved target after authentication. Receipt status never claims an OS displayed or a person read a notice.
+`id` is a stable UUID. `dueAt` is an optional ISO timestamp for the moment a notice was due. Targets are typed task or schedule IDs, never arbitrary URLs. Task targets must belong to the sending Titan. The target and notification ID travel in the encrypted payload. The browser/native integration uses the notification ID to acknowledge reading and open the saved target after authentication. Receipt status never claims an OS displayed or a person read a notice.
 
 The sender preserves reminder due times without adding display labels. Agent payloads have no due time. The receiving service worker, native Android receiver or Mac display uses `notificationTiming` in `apps/server/notifications/display.ts` with its own clock: below five minutes after due time it adds nothing; from five minutes it adds “Late, due 09:00”, including the due date when it was another day on that device. This covers push-provider or offline-phone delays as well as server downtime. A schedule’s own “started late” record is separate.
 
