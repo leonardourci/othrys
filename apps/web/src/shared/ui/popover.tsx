@@ -2,6 +2,7 @@ import { createPortal } from 'react-dom'
 import { useAnchoredPanel } from './use-anchored-panel.ts'
 import { DisclosureChevron } from './disclosure-chevron.tsx'
 import { FloatingPanel } from './floating-panel.tsx'
+import { modalHost } from './modal-host.ts'
 import { useId, useLayoutEffect, useRef, useState, type ComponentProps, type ComponentType, type ReactNode, type RefObject } from 'react'
 import { Button } from './controls.tsx'
 
@@ -167,7 +168,7 @@ export function Popover({
       </Trigger>
       {content && (inline ? createPortal(
         content,
-        document.body,
+        modalHost({ from: root.current }),
       ) : content)}
     </Root>
   )
