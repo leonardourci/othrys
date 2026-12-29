@@ -2,6 +2,13 @@ import { compactCommand } from '#agents/compact-command.ts'
 import type { HostedInput, InputReceipt } from '#agents/provider.ts'
 import type { MainAnswers } from '#workers/session-seam.ts'
 
+interface Way {
+  input: HostedInput
+  // Missing while the input still waits for its context, so the agent cannot have it yet.
+  sent?: PromiseWithResolvers<void>
+  stopped?: true
+}
+
 export function sessionInputs({
   main,
   refused,
@@ -10,9 +17,8 @@ export function sessionInputs({
   refused({ input }: { input: HostedInput }): void
 }) {
   let source: AsyncIterator<HostedInput> | undefined
-  let stops = 0
   let unsentContext: string | undefined
-  const onTheWay = new Map<string, PromiseWithResolvers<void> | undefined>()
+  const onTheWay = new Map<string, Way>()
 
   const keepContext = ({ context }: { context?: string }) => {
     unsentContext = [
@@ -47,10 +53,10 @@ export function sessionInputs({
         const input = taken.value
         const takesContext = main?.answers({ kind: 'context' }) && !compactCommand({ text: input.text })
         const contextSource = takesContext ? main : undefined
-        const stopsBefore = stops
+        const way: Way = { input }
         onTheWay.set(
           input.id,
-          undefined,
+          way,
         )
 
         if (contextSource) {
@@ -62,37 +68,37 @@ export function sessionInputs({
           }
         }
 
-        if (stopsBefore === stops) {
-          onTheWay.set(
-            input.id,
-            Promise.withResolvers(),
-          )
-
-          return contextSource ? {
-            ...input,
-            context: takeContext(),
-          } : input
+        if (way.stopped) {
+          continue
         }
 
-        onTheWay.delete(input.id)
-        refused({ input })
+        way.sent = Promise.withResolvers()
+
+        return contextSource ? {
+          ...input,
+          context: takeContext(),
+        } : input
       }
     },
     reported({ receipt }: { receipt: InputReceipt }) {
-      onTheWay.get(receipt.inputId)?.resolve()
+      onTheWay.get(receipt.inputId)?.sent?.resolve()
       onTheWay.delete(receipt.inputId)
       keepContext({ context: receipt.context })
     },
     ids: () => [...onTheWay.keys()],
     async beforeInterrupt({ cancelQueued }: { cancelQueued: boolean }) {
       if (cancelQueued) {
-        stops += 1
+        for (const way of [...onTheWay.values()].filter(({ sent }) => !sent)) {
+          way.stopped = true
+          onTheWay.delete(way.input.id)
+          refused(way)
+        }
       }
 
-      await Promise.all([...onTheWay.values()].map(sent => sent?.promise))
+      await Promise.all([...onTheWay.values()].map(({ sent }) => sent?.promise))
     },
     end() {
-      for (const sent of onTheWay.values()) {
+      for (const { sent } of onTheWay.values()) {
         sent?.resolve()
       }
 
