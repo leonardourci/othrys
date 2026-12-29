@@ -1,7 +1,7 @@
 import { knownCards } from '#tasks/select.ts'
 import { revealComment } from '#web-chat/comment-reveal.ts'
 import { useLayoutEffect, useMemo, useState, type ComponentProps } from 'react'
-import type { HypnosSummaryReceipt } from '#hypnos/page.ts'
+import type { HypnosSummary as SavedSummary, HypnosSummaryReceipt } from '#hypnos/page.ts'
 import { ChatConversation } from '#web-chat/conversation-view.tsx'
 import { useChatScroll } from '#web-chat/chat-scroll.ts'
 import { TaskReferencesProvider } from '#web-tasks/task-reference.tsx'
@@ -26,7 +26,13 @@ type SummaryProps = Pick<Conversation, 'place' | 'command' | 'connected' | 'read
   messages: Pick<Conversation['messages'], 'drafts' | 'comments' | 'lookup' | 'notify' | 'quote' | 'taskReferences' | 'assistantLabel'>
 }
 
-function SummaryHeading({ receipt }: { receipt: HypnosSummaryReceipt }) {
+function SummaryHeading({
+  receipt,
+  newer,
+}: {
+  receipt: HypnosSummaryReceipt
+  newer: boolean
+}) {
   const {
     summary,
     period,
@@ -41,6 +47,7 @@ function SummaryHeading({ receipt }: { receipt: HypnosSummaryReceipt }) {
       <p className="text-ui text-muted">{periodLabel({ period })}</p>
       <div role="status" className="flex flex-wrap items-baseline gap-x-2 text-meta text-muted">
         <span>{status}</span>
+        {newer && <span className="text-gold">A newer summary will appear when you leave this comment.</span>}
         {behind && <span className="text-gold">Activity is ahead of the summary.</span>}
       </div>
       {receipt.warnings.map(warning => <ErrorBanner key={warning} role="alert">{warning}</ErrorBanner>)}
@@ -172,11 +179,20 @@ function PeriodConversation({
     }
   }
 
-  const summary = value?.summary
-  const revision = summary?.revision ?? 0
+  const [
+    editing,
+    setEditing,
+  ] = useState<{
+    id: string
+    summary: SavedSummary
+  }>()
+  const saved = value?.summary
+  const focused = editing && messages.comments.some(comment => comment.id === editing.id)
+  const summary = focused ? editing.summary : saved
+  const newer = !!saved && saved.revision !== summary?.revision
   const reference = summaryReference({
     period,
-    revision,
+    revision: summary?.revision ?? 0,
   })
   const entries: Conversation['messages']['entries'] = summary ? [
     {
@@ -189,7 +205,7 @@ function PeriodConversation({
       at: summary.at,
     },
   ] : []
-  const drawings = summary?.drawings ?? value?.drawings ?? []
+  const drawings = saved?.drawings ?? value?.drawings ?? []
 
   return (
     <ChatConversation
@@ -198,10 +214,14 @@ function PeriodConversation({
       loadingEarlier={false}
       scroll={scroll}
       error={error}
-      notice={value ? <SummaryHeading receipt={value} /> : !error && <p role="status">Reading summary…</p>}
+      notice={value ? <SummaryHeading receipt={value} newer={newer} /> : !error && <p role="status">Reading summary…</p>}
       messages={{
         ...messages,
         entries,
+        onCommentFocus: ({ id }) => setEditing(id && summary ? {
+          id,
+          summary,
+        } : undefined),
         timings: new Map(),
         taskReferences: references,
         openTask,
@@ -215,7 +235,7 @@ function PeriodConversation({
             owner={owners.get(pin.taskId)}
             drafts={messages.drafts}
             period={period}
-            revision={revision}
+            revision={saved?.revision ?? 0}
           />
         ))}
         {value && <SummaryFacts receipt={value} />}
