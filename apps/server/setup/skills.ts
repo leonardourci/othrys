@@ -404,7 +404,24 @@ function ownedLegacyCliLinks({
   }).filter(link => link.owned)
 }
 
-export function refreshRenamedSkills({
+// Whoever has the skills gets one that a later version ships.
+function linkNewSkills({ ...location }: SkillLocation) {
+  const links = skillLinks(location)
+  const folders = links.filter(link => link.name === CLI_SKILL && link.status === 'ready')
+    .map(link => dirname(link.path))
+
+  for (const link of links) {
+    if (link.status === 'missing' && folders.includes(dirname(link.path))) {
+      symlinkSync(
+        link.source,
+        link.path,
+        'dir',
+      )
+    }
+  }
+}
+
+export function refreshSkillLinks({
   userHome,
   claudeConfigDir,
 }: SkillLocation = {}) {
@@ -444,6 +461,11 @@ export function refreshRenamedSkills({
       )
     }
   }
+
+  linkNewSkills({
+    userHome,
+    claudeConfigDir,
+  })
 }
 
 export function skillStatus({
