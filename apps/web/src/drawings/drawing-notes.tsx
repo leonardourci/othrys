@@ -11,10 +11,8 @@ import { useWorkspaceViewport } from '#web-app/workspace-viewport.tsx'
 const drawingReply = ({
   name,
   version,
-}: {
-  name: string
-  version: number
-}) => `drawing:${name}:${version}`
+  reference,
+}: ShownDrawing) => `drawing:${name}:${version}${reference ? `:${reference}` : ''}`
 
 export function numberedPlaces({ comments }: { comments: ChatComment[] }) {
   return orderedComments({ comments: comments.filter(({ drawing }) => drawing) }).map((
@@ -27,6 +25,7 @@ export function numberedPlaces({ comments }: { comments: ChatComment[] }) {
 }
 
 interface ShownDrawing {
+  reference?: string
   name: string
   title: string
   version: number
@@ -56,16 +55,21 @@ function putComment({
     -1,
     ...others.filter(({ drawing: marked }) => marked).map(({ offset }) => offset),
   )
+  const {
+    reference,
+    ...identity
+  } = drawing
   const comment: ChatComment = {
     id: crypto.randomUUID(),
     block: 0,
     offset: last + 1,
     ...known,
     messageId: drawingReply(drawing),
+    reference,
     quote: words,
     text,
     drawing: {
-      ...drawing,
+      ...identity,
       ...where,
       choice,
     },
@@ -134,8 +138,11 @@ export function markChoice({
   drawing: ShownDrawing
   choice: Choice
 }): void {
-  const known = drafts.read().comments.find(({ drawing: marked }) => marked?.name === drawing.name
-    && marked.choice?.key === key)
+  const known = drafts.read().comments.find(({
+    drawing: marked,
+    reference,
+  }) => marked?.name === drawing.name
+    && reference === drawing.reference && marked.choice?.key === key)
   const text = replaceChoiceKeepingWords({
     written: known?.text ?? '',
     before: known?.drawing?.choice?.text,
@@ -213,7 +220,7 @@ export function DrawingNotes({ drafts }: { drafts: ChatDrafts }) {
           drafts={drafts}
           number={number}
           remove={() => remove({ id: comment.id })}
-          show={() => show({ id: comment.id })}
+          show={showPlace ? () => show({ id: comment.id }) : undefined}
           showLabel="Show in the drawing"
         />
       ))}
