@@ -8,7 +8,7 @@ Nothing.
 
 ## Fixed
 
-- **Your settings edits count.** On a Mac, an edit you save in `settings.json` is no longer ignored when Othrys is busy at that moment.
+- **Settings edits apply at once.** On a Mac, an edit you save in `settings.json` while Othrys is busy no longer takes up to a minute to apply.
 
 ## Upgrade notes
 
