@@ -176,6 +176,35 @@ test(
 )
 
 test(
+  'a zone across the date line from its longitude keeps its own night and noon',
+  () => {
+    const coordinates = zoneCoordinates({
+      text: 'TO\t-210800-1751200\tPacific/Tongatapu\n',
+      timeZone: 'Pacific/Tongatapu',
+    })!
+    const night = skyTime({
+      at: Date.parse('2026-06-20T13:00:00Z'),
+      timeZone: 'Pacific/Tongatapu',
+      coordinates,
+    })
+    const noon = skyTime({
+      at: Date.parse('2026-06-20T23:00:00Z'),
+      timeZone: 'Pacific/Tongatapu',
+      coordinates,
+    })
+
+    expect(night.phase).toBe('night')
+    expect(night.body).toBe('moon')
+    expect(night.sunrise).toBeGreaterThan(Date.parse('2026-06-20T18:00:00Z'))
+    expect(night.sunrise).toBeLessThan(Date.parse('2026-06-20T18:40:00Z'))
+    expect(noon.phase).toBe('day')
+    expect(noon.body).toBe('sun')
+    expect(noon.progress).toBeGreaterThan(0.4)
+    expect(noon.progress).toBeLessThan(0.6)
+  },
+)
+
+test(
   'polar daylight and darkness remain finite, without inventing a sunrise',
   () => {
     const coordinates = {

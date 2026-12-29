@@ -1,14 +1,12 @@
-import { useLayoutEffect, type ReactNode } from 'react'
+import { useLayoutEffect } from 'react'
 import type { SkyTime } from '#hypnos/sky-time.ts'
 
-export function SkyAppearance({
+export function useSkyAppearance({
   active,
   appearance,
-  children,
 }: {
   active: boolean
   appearance?: SkyTime
-  children: ReactNode
 }) {
   useLayoutEffect(
     () => {
@@ -28,6 +26,4 @@ export function SkyAppearance({
       appearance?.phase,
     ],
   )
-
-  return <div className="hypnos-appearance" data-sky={active ? appearance?.phase : undefined}>{children}</div>
 }

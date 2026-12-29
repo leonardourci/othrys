@@ -77,15 +77,11 @@ export function receiveHypnos({ home }: { home: Pick<HomePage, 'hypnos'> }) {
 
 export function useHypnos() {
   const resource = resourceFor()
-  const snapshot = useSyncExternalStore(
+
+  return useSyncExternalStore(
     resource.subscribe,
     resource.snapshot,
   )
-
-  return {
-    resource,
-    ...snapshot,
-  }
 }
 
 export function changeHypnos({

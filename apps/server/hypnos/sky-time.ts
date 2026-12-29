@@ -117,10 +117,26 @@ function daylight({
     }
   }
 
-  return noaaDaylight({
+  const solar = noaaDaylight({
     date,
     coordinates,
   })
+
+  if (solar.kind !== 'cycle') {
+    return solar
+  }
+
+  const noon = calendar({
+    at: (solar.sunrise + solar.sunset) / 2,
+    timeZone,
+  })
+  const dateShift = date - noon.date
+
+  return {
+    kind: 'cycle',
+    sunrise: solar.sunrise + dateShift,
+    sunset: solar.sunset + dateShift,
+  }
 }
 
 function noaaDaylight({

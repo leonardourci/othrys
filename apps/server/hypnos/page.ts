@@ -6,7 +6,6 @@ type HypnosPage = HypnosMode & {
   epoch: string
   revision: number
   timeZone: string
-  coordinates?: SkyCoordinates
   keepAwake: {
     state: 'inactive' | 'starting' | 'active' | 'unavailable' | 'failed'
     reason?: string

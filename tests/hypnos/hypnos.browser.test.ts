@@ -377,14 +377,74 @@ test(
       ],
     })
     held!.release()
-    await page.getByText(
-      'Hypnos changed before this action arrived',
-      { exact: true },
-    ).first()
-      .waitFor()
+    const refusal = page.getByRole('alert').filter({ hasText: 'Hypnos changed before this action arrived' })
+    await refusal.waitFor()
+    await refusal.getByRole(
+      'button',
+      {
+        name: 'Dismiss',
+        exact: true,
+      },
+    ).click()
+    await refusal.waitFor({ state: 'detached' })
     const saved = await titan.owner({ args: ['hypnos'] })
     expect(saved.active).toBe(true)
     expect(saved.period.id).toBe(next.period.id)
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--end',
+      ],
+    })
+  },
+)
+
+test(
+  'project actions in the Titan menu open the workspace from the sky without ending Away',
+  async () => {
+    const titan = await app.titan()
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--start',
+      ],
+    })
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+    })
+    const sky = page.getByRole(
+      'region',
+      {
+        name: 'Hypnos',
+        exact: true,
+      },
+    )
+
+    const choose = async ({ name }: { name: string | RegExp }) => {
+      await sky.waitFor()
+      await page.getByRole(
+        'navigation',
+        { name: 'Titan navigation' },
+      ).locator('[aria-current="page"]')
+        .click({ button: 'right' })
+      await page.getByRole(
+        'menuitem',
+        { name },
+      ).click()
+      await sky.waitFor({ state: 'hidden' })
+    }
+
+    await choose({ name: /^Ideas\b/ })
+    await page.getByRole(
+      'button',
+      {
+        name: 'Open Hypnos',
+        exact: true,
+      },
+    ).click()
+    await choose({ name: 'Add project' })
+    expect((await titan.owner({ args: ['hypnos'] })).active).toBe(true)
     await titan.owner({
       args: [
         'hypnos',

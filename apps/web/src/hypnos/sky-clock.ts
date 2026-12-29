@@ -37,6 +37,7 @@ export function useSkyClock({
     () => {
       if (!active) {
         setReading(null)
+        setError('')
 
         return
       }
@@ -128,6 +129,6 @@ export function useSkyClock({
   return {
     appearance,
     timeZone: reading?.clock.timeZone,
-    error: active ? error : '',
+    error,
   }
 }

@@ -218,10 +218,7 @@ test(
       logPath(),
       'utf8',
     )
-    await app.restart({
-      ...runtime,
-      restored: titan,
-    })
+    await app.restart({ restored: titan })
     const restored = await titan.owner({ args: ['hypnos'] })
     expect(restored.active).toBe(true)
     expect(restored.period.id).toBe(started.period.id)
@@ -237,10 +234,7 @@ test(
         '--end',
       ],
     })
-    await app.restart({
-      ...runtime,
-      restored: titan,
-    })
+    await app.restart({ restored: titan })
     expect((await titan.owner({ args: ['hypnos'] })).active).toBe(false)
     expect(readFileSync(
       oldFile,

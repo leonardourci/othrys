@@ -1,4 +1,4 @@
-.hypnos-scene, .hypnos-appearance[data-sky], html:root[data-hypnos-sky] {
+.hypnos-scene, html:root[data-hypnos-sky] {
   --hypnos-sky: var(--color-hypnos-night-sky);
   --hypnos-ink: var(--color-hypnos-night-ink);
   --hypnos-muted: var(--color-hypnos-night-muted);
@@ -21,7 +21,7 @@
   background: var(--hypnos-sky);
   color: var(--hypnos-ink);
 }
-.hypnos-scene[data-sky="sunrise"], .hypnos-appearance[data-sky="sunrise"], html:root[data-hypnos-sky="sunrise"] {
+.hypnos-scene[data-sky="sunrise"], html:root[data-hypnos-sky="sunrise"] {
   --hypnos-sky: var(--color-hypnos-sunrise-sky);
   --hypnos-muted: var(--color-hypnos-sunrise-muted);
   --hypnos-ink: var(--color-hypnos-sunrise-ink);
@@ -31,7 +31,7 @@
   --hypnos-water-middle: var(--color-hypnos-sunrise-water-middle);
   --hypnos-water-front: var(--color-hypnos-sunrise-water-front);
 }
-.hypnos-scene[data-sky="sunset"], .hypnos-appearance[data-sky="sunset"], html:root[data-hypnos-sky="sunset"] {
+.hypnos-scene[data-sky="sunset"], html:root[data-hypnos-sky="sunset"] {
   --hypnos-sky: var(--color-hypnos-sunset-sky);
   --hypnos-ink: var(--color-hypnos-sunset-ink);
   --hypnos-muted: var(--color-hypnos-sunset-muted);
@@ -40,7 +40,7 @@
   --hypnos-water-middle: var(--color-hypnos-sunset-water-middle);
   --hypnos-water-front: var(--color-hypnos-sunset-water-front);
 }
-.hypnos-scene[data-sky="day"], .hypnos-appearance[data-sky="day"], html:root[data-hypnos-sky="day"] {
+.hypnos-scene[data-sky="day"], html:root[data-hypnos-sky="day"] {
   --hypnos-sky: var(--color-hypnos-day-sky);
   --hypnos-ink: var(--color-hypnos-day-ink);
   --hypnos-accent: var(--color-hypnos-accent-dark);
@@ -80,13 +80,12 @@
   .hypnos-task-button.button:hover { background: var(--color-hypnos-star-wash); }
 }
 @media (width < 900px) {
-  .hypnos-scene { --hypnos-orbit-top: var(--spacing-hypnos-orbit-phone); --hypnos-header: var(--spacing-hypnos-header-phone); }
+  .hypnos-scene { --hypnos-body-size: --spacing(12); --hypnos-orbit-top: var(--spacing-hypnos-orbit-phone); --hypnos-header: var(--spacing-hypnos-header-phone); }
   .hypnos-sky-heading { padding: --spacing(5.5) --spacing(5.5) 0; }
   .hypnos-task-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(--spacing(16), 1fr); gap: --spacing(1) --spacing(2.5); padding: 0 --spacing(14) --spacing(24); }
   .hypnos-task-button.button { gap: --spacing(1); padding: --spacing(1.5); }
   .hypnos-task-point { margin: --spacing(1.25); }
   .hypnos-clouds { left: 8%; width: 84%; height: --spacing(6); }
-  .hypnos-scene { --hypnos-body-size: --spacing(12); }
 }
 @media (width < 900px) and (height < 730px) {
   .hypnos-sky-heading { padding-top: --spacing(3.5); }
@@ -96,8 +95,7 @@
   .hypnos-task-button.button { gap: --spacing(.5); }
 }
 
-.hypnos-appearance { display: contents; }
-.hypnos-appearance[data-sky], html:root[data-hypnos-sky] {
+html:root[data-hypnos-sky] {
   --color-background: var(--hypnos-sky);
   --color-surface: var(--hypnos-sky);
   --color-composer: var(--hypnos-sky);
@@ -120,7 +118,7 @@
 .hypnos-conversation[hidden], .hypnos-composer-content[hidden] { display: none; }
 .hypnos-composer:not([data-hypnos-composer]), .hypnos-composer:not([data-hypnos-composer]) > .hypnos-composer-content { display: contents; }
 .hypnos-away-label { display: flex; align-items: center; gap: --spacing(1.25); }
-.titan-chat[data-hypnos-chat] { position: relative; width: 100% !important; min-width: 0 !important; flex-basis: auto !important; }
+.titan-chat[data-hypnos-chat] { width: 100% !important; min-width: 0 !important; flex-basis: auto !important; }
 .titan-chat[data-hypnos-chat] > .hypnos-scene { flex: 1; }
 .titan-chat[data-hypnos-chat] > .hypnos-composer { position: absolute; z-index: 1; bottom: 0; width: min(var(--spacing-hypnos-composer), 100%); align-self: center; padding: --spacing(4) --spacing(6) --spacing(5); }
 .titan-chat[data-hypnos-chat] .hypnos-task-grid { padding-bottom: var(--spacing-hypnos-water); }

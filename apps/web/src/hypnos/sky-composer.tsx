@@ -6,11 +6,11 @@ import { composing } from '#web-shared/ime.ts'
 
 export function SkyComposer({
   titan,
-  active = true,
+  active,
   children,
 }: {
   titan: string
-  active?: boolean
+  active: boolean
   children({ close }: { close?: () => void }): ReactNode
 }) {
   const [

@@ -1,9 +1,11 @@
 import { log } from '#diagnostics/diagnostics.ts'
 import { randomUUID } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import { othrysHome } from '#store/paths.ts'
 import type { Meta } from '#cli/command-meta.ts'
 import { UsageError } from '#cli/define-command.ts'
 import { background } from '#app/background.ts'
+import { computerTimezone } from '#schedules/timing.ts'
 import { readSettingsFile } from '#settings/file.ts'
 import { createKeepAwake, type KeepAwakeHost } from './keep-awake.ts'
 import { appendMode, modeFile, readMode, readRules, rulesFile, saveRules, replaceDamagedMode, syncMode } from './files.ts'
@@ -71,8 +73,6 @@ export async function createHypnos({
   const home = othrysHome()
   const epoch = randomUUID()
   let revision = 0
-  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
-  const coordinates = readSkyCoordinates({ timeZone })
   const listeners = new Set<() => void>()
 
   const changed = () => {
@@ -187,8 +187,8 @@ export async function createHypnos({
   }
 
   const preferenceFailures = new Map<string, string>()
-  let clockTimeZone = timeZone
-  let clockCoordinates = coordinates
+  let clockTimeZone = computerTimezone()
+  let clockCoordinates = readSkyCoordinates({ timeZone: clockTimeZone })
 
   const preferences = ({ titanId }: { titanId: string }) => {
     try {
@@ -263,15 +263,14 @@ export async function createHypnos({
       epoch,
       revision,
       ...mode,
-      timeZone,
-      coordinates,
+      timeZone: computerTimezone(),
       keepAwake: protection.state(),
     }
   const service: HypnosService = {
     invalidate: flushNotices,
     pages: page,
     clock: () => {
-      const currentZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+      const currentZone = computerTimezone()
 
       if (currentZone !== clockTimeZone) {
         clockCoordinates = readSkyCoordinates({ timeZone: currentZone })
@@ -407,10 +406,10 @@ export async function createHypnos({
             throw error
           }
 
-          const modeChanged = next.active !== mode.active
-          const periodChanged = next.period?.id !== mode.period?.id
-          const endingChanged = next.period?.endedAt !== mode.period?.endedAt
-          const visibleChange = unreadable || modeChanged || periodChanged || endingChanged
+          const visibleChange = unreadable || !isDeepStrictEqual(
+            next,
+            mode,
+          )
           events = [
             ...previousEvents,
             event,
@@ -445,8 +444,10 @@ export async function createHypnos({
         return
       }
 
+      changes = changes.then(() => {
+        closed = true
+      })
       await changes
-      closed = true
       await protection.close()
       await Promise.all(pendingNotices.values())
 

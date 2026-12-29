@@ -11,17 +11,14 @@ const NO_TASKS: SkyTask[] = []
 
 export function useHypnosPresentation({
   connection,
-  navigate,
   notify,
 }: {
   connection: Connection
-  navigate: Connection['navigate']
   notify({ text }: { text: string }): void
 }) {
   const {
     view,
     intents,
-    error,
   } = useHypnos()
   const enabled = !!view?.available && view.active
   const [
@@ -73,7 +70,7 @@ export function useHypnosPresentation({
       openTask: ({ task }: { task: SkyTask }) => {
         setShown(false)
         void openWorkspaceTarget({
-          navigate,
+          navigate: connection.navigate,
           target: {
             titan: task.titanId,
             id: task.id,
@@ -86,7 +83,7 @@ export function useHypnosPresentation({
   const titanId = connection.navigation.titanId
   const onTitanPage = connection.navigation.page === 'titan'
   const since = view?.available ? view.period?.startedAt ?? '' : ''
-  const message = error || clock.error || (view && !view.available ? view.error : '')
+  const message = clock.error || (view && !view.available ? view.error : '')
   const supported = view !== null
   const returning = intents.some(intent => ![
     'accepted',
@@ -128,7 +125,7 @@ export function useHypnosPresentation({
   )
 }
 
-export type HypnosView = ReturnType<typeof useHypnosPresentation>
+type HypnosView = ReturnType<typeof useHypnosPresentation>
 export const HypnosViewContext = createContext<HypnosView | null>(null)
 
 export const useHypnosView = () => {
