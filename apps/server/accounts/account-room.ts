@@ -137,6 +137,7 @@ export function quotaPriority({
 }
 
 interface QuotaRank {
+  exhausted?: boolean
   priority?: number
   projectedExhaustion: boolean
   agents: number
@@ -149,6 +150,12 @@ export function compareQuota({
   left: QuotaRank
   right: QuotaRank
 }): number {
+  const exhaustion = Number(Boolean(left.exhausted)) - Number(Boolean(right.exhausted))
+
+  if (exhaustion) {
+    return exhaustion
+  }
+
   const { priority: leftPriority } = left
   const { priority: rightPriority } = right
 

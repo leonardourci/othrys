@@ -645,7 +645,10 @@ test(
           ...named,
         ],
       })
-      expect(pick).toBe(`${only.name} opus effort medium`)
+      expect(
+        pick,
+        JSON.stringify(named),
+      ).toBe(`${only.name} opus effort medium`)
     }
   },
 )

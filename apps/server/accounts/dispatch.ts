@@ -592,6 +592,7 @@ async function chooseCandidate({
 
   const choices: {
     choice: Omit<DispatchChoice, 'reason'>
+    exhausted: boolean
     priority?: number
     projectedExhaustion: boolean
     agents: number
@@ -896,6 +897,7 @@ async function chooseCandidate({
 
       choices.push({
         choice,
+        exhausted: out,
         priority,
         projectedExhaustion,
         agents,
