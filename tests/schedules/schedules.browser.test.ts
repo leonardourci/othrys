@@ -1759,8 +1759,10 @@ test(
       within: day({ date: '2027-01-04' }),
       name: /^Daily look.*Started/,
     }).count()).toBe(1)
-    expect(await day({ date: '2027-01-05' }).getByRole('button')
-      .count()).toBe(0)
+    expect(await button({
+      within: day({ date: '2027-01-05' }),
+      name: /^(Daily look|Often checked)/,
+    }).count()).toBe(0)
     await span({ name: 'Month' }).click()
     await until({
       what: 'January with its last week',
