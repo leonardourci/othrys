@@ -7,6 +7,7 @@ import { Button } from './controls.tsx'
 
 export function Popover({
   label,
+  tooltip = true,
   as: Trigger = Button,
   trigger,
   chevronSize,
@@ -22,6 +23,8 @@ export function Popover({
   defaultOpen = false,
 }: {
   label: string
+  // Off when the trigger already shows its whole name.
+  tooltip?: boolean
   as?: ComponentType<ComponentProps<typeof Button>>
   trigger?: ReactNode
   chevronSize?: number
@@ -154,7 +157,7 @@ export function Popover({
         aria-invalid={invalid || undefined}
         aria-describedby={describedBy}
         disabled={disabled}
-        title={label}
+        title={tooltip ? label : undefined}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
