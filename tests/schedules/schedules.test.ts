@@ -1505,6 +1505,18 @@ test(
         '--days',
         '3',
       ],
+      [
+        '--from',
+        '2027-01-04',
+        '--deleted',
+      ],
+      [
+        '--from',
+        '2027-01-04',
+        '--id',
+        daily,
+        '--delete',
+      ],
     ]) {
       expect(await titan.ownerRefused({
         args: [
