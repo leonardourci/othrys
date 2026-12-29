@@ -1,3 +1,5 @@
+import { shellArgument } from '#chat/message-reference.ts'
+
 const SUMMARY_REFERENCE = /^hypnos:([\da-f-]{36}):(\d+)(?::(.+))?$/i
 const SUMMARY_LINK = /^\/titan\/([\w.-]+)\/\?hypnos=([\da-f-]{36})$/i
 
@@ -67,10 +69,7 @@ export function summaryComment({
     period,
   })
   const label = revision ? 'Hypnos summary' : 'Hypnos activity'
-  const command = `othrys hypnos --summary --period ${period} --titan '${titanId.replaceAll(
-    "'",
-    "'\\''",
-  )}'`
+  const command = `othrys hypnos --summary --period ${period} --titan ${shellArgument({ value: titanId })}`
 
   return {
     link: `[${label}](${path})`,
