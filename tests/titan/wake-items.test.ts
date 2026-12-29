@@ -24,7 +24,7 @@ const {
 
 beforeAll(async () => {
   app = await startOthrys({
-    stallDelay: 1000,
+    stallCheckDelay: 250,
     stallNow,
   })
 })

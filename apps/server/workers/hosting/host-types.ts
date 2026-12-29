@@ -256,6 +256,7 @@ export interface Live {
   replaced?: boolean
   // When its latest message went in, so a turn that has not written yet is not read as quiet.
   sentAt?: number
+  heardAt?: number
   // A setting this process could not take: it is replaced once its turn is over.
   stale?: boolean
   refused?: boolean
@@ -265,7 +266,7 @@ export interface Live {
   stopping?: boolean
   turnHasOwnerInput?: boolean
   idle?: ReturnType<typeof setTimeout>
-  thinking: Set<string>
+  thinking: Map<string, number>
   // The tool calls running now, by id, with when each started.
   tools: Map<string, number>
   toolNames: Map<string, string>
