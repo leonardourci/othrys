@@ -1,4 +1,4 @@
-// Runs for: apps/server/schedules, apps/server/cli/commands/schedule.ts, apps/server/store/log.ts, apps/server/connection/page-command.ts, apps/server/app/server-tick.ts
+// Runs for: apps/server/schedules, apps/server/tasks/reminder-scheduler.ts, apps/server/app/clock-jump.ts, apps/server/cli/commands/schedule.ts, apps/server/store/log.ts, apps/server/connection/page-command.ts, apps/server/app/server-tick.ts
 import { appendFileSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -8,6 +8,7 @@ import { othrysHome, privateDir } from '#store/storage.ts'
 import { startOthrys, openPage, operation, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { readSchedules } from '#schedules/read.ts'
 import { createScheduleClock, startScheduledWorker } from '#schedules/clock.ts'
+import { systemReminderScheduler } from '#tasks/reminder-scheduler.ts'
 import { recordSchedule, deleteSchedule } from '#schedules/files.ts'
 import { TitanError } from '#store/errors.ts'
 import { loadTitan } from '#store/store.ts'
@@ -39,10 +40,7 @@ const clock = {
     fire(): void
   }) => {
     const timer = {
-      at: Math.min(
-        at,
-        now + 60_000,
-      ),
+      at,
       fire,
     }
     timers.add(timer)
@@ -113,7 +111,10 @@ const save = ({
 })
 
 beforeAll(async () => {
-  app = await startOthrys({ reminderScheduler: clock })
+  app = await startOthrys({
+    reminderScheduler: clock,
+    clockCheckMs: 100,
+  })
   const titan = await app.titan()
   const root = join(
     othrysHome(),
@@ -712,6 +713,149 @@ test(
     advance({ at: '2027-01-02T10:30:00.000Z' })
     await app.restart({ restored: titan })
     expect(saved({ id }).runs).toHaveLength(2)
+  },
+)
+
+test.for([
+  {
+    what: 'an hour',
+    wait: HOUR,
+  },
+  {
+    what: 'ninety days',
+    wait: 90 * 24 * HOUR,
+  },
+])(
+  'a moment $what away is waited for with one timer that fires at that moment and never before',
+  ({ wait }) => {
+    vi.useRealTimers()
+    const time = useFakeClock({ now: CLOCK_AT })
+    let fired = 0
+    systemReminderScheduler.schedule({
+      at: Date.parse(CLOCK_AT) + wait,
+      fire: () => {
+        fired++
+      },
+    })
+    expect(vi.getTimerCount()).toBe(1)
+    time.advance({ ms: wait - 1 })
+    expect(fired).toBe(0)
+    expect(vi.getTimerCount()).toBe(1)
+    time.advance({ ms: 1 })
+    expect(fired).toBe(1)
+    expect(vi.getTimerCount()).toBe(0)
+  },
+)
+
+test(
+  'cancelling a distant moment stops every later part of its wait',
+  () => {
+    vi.useRealTimers()
+    const time = useFakeClock({ now: CLOCK_AT })
+    const wait = 90 * 24 * HOUR
+    let fired = 0
+    const cancel = systemReminderScheduler.schedule({
+      at: Date.parse(CLOCK_AT) + wait,
+      fire: () => {
+        fired++
+      },
+    })
+    time.advance({ ms: wait / 2 })
+    cancel()
+    time.advance({ ms: wait })
+    expect(fired).toBe(0)
+  },
+)
+
+test(
+  'a computer clock set forward runs what became due though no timer fired',
+  async () => {
+    const titan = await app.titan()
+    const id = randomUUID()
+    await save({
+      titan,
+      id,
+      when: {
+        kind: 'once',
+        at: '2027-01-01T03:00:00.000Z',
+      },
+    })
+    now = Date.parse('2027-01-01T03:10:00.000Z')
+    date.set({ at: '2027-01-01T03:10:00.000Z' })
+    expect(await latest({ id })).toMatchObject({
+      dueAt: '2027-01-01T03:00:00.000Z',
+      status: 'due',
+      late: true,
+    })
+  },
+)
+
+test(
+  'schedules due at the same moment all run while one of their starts hangs',
+  async () => {
+    const titan = await app.titan()
+    const at = '2027-01-01T01:00:00.000Z'
+    const ids = [
+      randomUUID(),
+      randomUUID(),
+      randomUUID(),
+    ]
+
+    for (const id of ids) {
+      await save({
+        titan,
+        id,
+        when: {
+          kind: 'once',
+          at,
+        },
+        action: {
+          kind: 'worker',
+          instructions: 'Read the guide',
+          level: 'simple',
+        },
+      })
+    }
+
+    const hanging = Promise.withResolvers<void>()
+    const statuses = () => ids.map(id => saved({ id }).runs.at(-1)?.status)
+    let whileHanging: ReturnType<typeof statuses> = []
+    await app.restart({
+      restored: titan,
+      whileStopped: async () => {
+        now = Date.parse(at)
+        date.set({ at })
+        const scheduled = createScheduleClock({
+          titanId: titan.id,
+          now: () => now,
+          changed: () => {},
+          closed: () => false,
+          startWorker: async ({ schedule }) => {
+            if (schedule.id === ids[0]) {
+              await hanging.promise
+            }
+          },
+        })
+        await scheduled.check()
+        await until({
+          what: 'the other two workers to start',
+          check: () => statuses().filter(status => status === 'started').length === 2,
+        })
+        whileHanging = statuses()
+        hanging.resolve()
+        await scheduled.running()
+      },
+    })
+    expect(whileHanging).toEqual([
+      'pending',
+      'started',
+      'started',
+    ])
+    expect(statuses()).toEqual([
+      'started',
+      'started',
+      'started',
+    ])
   },
 )
 
