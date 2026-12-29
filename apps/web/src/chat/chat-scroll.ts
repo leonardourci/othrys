@@ -115,7 +115,7 @@ export function useChatScroll() {
   const keepPlace = () => {
     const element = scroller.current
 
-    if (!element?.getClientRects().length) {
+    if (!element) {
       return
     }
 
