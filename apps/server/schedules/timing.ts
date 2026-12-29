@@ -20,7 +20,7 @@ export function localDate({ at }: { at: number }): string {
   )}`
 }
 
-function dayAfter({
+export function dayAfter({
   date,
   days,
 }: {
