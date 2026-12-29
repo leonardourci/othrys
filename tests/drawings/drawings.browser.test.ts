@@ -1,6 +1,6 @@
 // Runs for: apps/server/drawings, apps/server/chat, apps/server/connection, apps/web/src/drawings, apps/web/src/chat, apps/web/src/tasks
-// Holds: a page shown again becomes the next version of a drawing and every version keeps its address, an address opens one version and never holds the token, one press on a task in Titan's message opens it with its drawing on a computer and a phone while the drawing is news, notes on a drawing go with one Send and wake its worker, a drawing cannot reach Othrys, and a drawing choice tag survives reloads, replacement, refusal and the queue and is sent only by the owner.
-import { globSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+// Holds: a page shown again becomes the next version of a drawing and every version keeps its address, an address opens one version and never holds the token, one press on a task in Titan's message opens it with its drawing on a computer and a phone while the drawing is news, notes on a drawing go with one Send and wake its worker, a drawing cannot reach Othrys, a mark shows only while its place is on screen and a press on its comment brings that place back, and a choice in a page is a comment on its question that a newer pick replaces and only the owner sends.
+import { globSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
@@ -28,6 +28,11 @@ const PHONE = {
   height: 844,
 }
 const PRESS = 'What is waiting for me?'
+// The marks stand in a closed shadow root; a page that opens every root lets a test read them.
+const OPEN_SHADOWS = `<script>{
+  const attach = Element.prototype.attachShadow
+  Element.prototype.attachShadow = function () { return attach.call(this, { mode: 'open' }) }
+}</script>`
 
 async function taskWithDrawing({
   body,
@@ -670,29 +675,263 @@ test.for([
     touch: true,
   },
 ])(
-  '$name: drawing choice tags survive reloads, replace across versions and send only on the owner’s press',
+  '$name: a mark leaves with its place, and a press on its comment, unsent or sent, brings back the page as it was',
   async ({
     viewport,
     touch,
   }) => {
-    const body = `<h1>Choices</h1><button onclick="window.othrys.queueChoice({key:'unknown',text:''})">Unknown clear</button>
-<button onclick="window.othrys.queueChoice({key:'paint',text:'Blue',task:'forged',drawing:'forged',version:99})">Blue</button>
-<button onclick="window.othrys.queueChoice({key:'other',text:'Blue'})">Other blue</button>
-<button onclick="window.othrys.queueChoice({key:'other',text:'Green'})">Other green</button>
-<button onclick="window.othrys.queueChoice({key:'other',text:''})">Other clear</button>
-<button onclick="window.othrys.queueChoice({key:'paint',text:'Green'})">Green</button>
-<button onclick="window.othrys.queueChoice({key:'paint',text:''})">Clear</button>
-<button onclick="window.othrys.queueChoice({key:'a'.repeat(199)+'😀',text:'Boundary'})">Boundary</button>
-<button onclick="window.othrys.queueChoice({key:String.fromCharCode(0xD800),text:'Malformed'})">Malformed</button>
-<button onclick="window.lavish.queuePrompt('Legacy choice')">Old choice</button><button onclick="window.lavish.queuePrompt('Another legacy choice')">Old other</button>
-<button onclick="document.querySelector('output').textContent=String(window.lavish.snapshot)">Inspect old API</button><output></output>`
+    const {
+      titan,
+      id,
+      worker,
+    } = await taskWithDrawing({
+      body: `${OPEN_SHADOWS}<button id="schedules" data-line="Runs at noon">Schedules</button><button id="hypnos" data-line="Away since noon">Hypnos</button>
+<main></main><button id="new" onclick="document.querySelector('dialog').showModal()">New schedule</button>
+<dialog><h2>A schedule</h2><label>Name <input id="name"></label><p>Every day</p><button onclick="this.closest('dialog').close()">Cancel</button></dialog>
+<script>for (const tab of document.querySelectorAll('[data-line]')) tab.onclick = () => {
+  document.querySelector('main').innerHTML = '<h1>' + tab.textContent + '</h1><p>' + tab.dataset.line + '</p>'
+}</script>`,
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport,
+      touch,
+    })
+    await pressInChat({
+      page,
+      id,
+    })
+    const {
+      view,
+      inside,
+    } = openDrawing({ page })
+    const card = page.locator(`[data-floating-card="${id}"]`)
+    const marks = () => inside.locator('[popover=manual] b').allTextContents()
+
+    const press = ({ name }: { name: string }) => inside.getByRole(
+      'button',
+      {
+        name,
+        exact: true,
+      },
+    ).click()
+
+    const switchTo = async ({ mode }: { mode: 'Play' | 'Comment' }) => {
+      const choice = view.getByRole(
+        'radio',
+        { name: mode },
+      )
+
+      if (touch) {
+        await choice.click()
+      } else {
+        await page.keyboard.press('Alt+KeyC')
+      }
+
+      await expect.poll(() => choice.getAttribute('aria-checked')).toBe('true')
+    }
+
+    const openChat = async () => {
+      if (touch) {
+        await view.getByRole(
+          'button',
+          {
+            name: 'Chat',
+            exact: true,
+          },
+        ).click()
+      }
+    }
+
+    const comment = async ({
+      place,
+      words,
+    }: {
+      place: string
+      words: string
+    }) => {
+      await switchTo({ mode: 'Comment' })
+      await inside.getByText(place).click()
+      await card.locator('.comment-card').filter({ hasText: place })
+        .locator('.composer-text')
+        .fill(words)
+
+      if (touch) {
+        await card.getByRole(
+          'button',
+          { name: 'Close chat' },
+        ).click()
+      }
+
+      await switchTo({ mode: 'Play' })
+    }
+
+    const pressComment = async ({ number }: { number: number }) => {
+      await openChat()
+      const written = card.locator(`[data-comment-number="${number}"]`)
+      await written.locator('.composer-text').click()
+
+      if (touch) {
+        await written.getByRole(
+          'button',
+          { name: 'Show in the drawing' },
+        ).click()
+      }
+    }
+
+    await press({ name: 'Schedules' })
+    await comment({
+      place: 'Runs at noon',
+      words: 'Later',
+    })
+    await expect.poll(marks).toEqual(['1'])
+    await press({ name: 'Hypnos' })
+    await inside.getByText('Away since noon').waitFor()
+    await expect.poll(marks).toEqual([])
+
+    await press({ name: 'New schedule' })
+    await inside.getByLabel('Name').fill('Daily')
+    await comment({
+      place: 'Every day',
+      words: 'Also weekly',
+    })
+    await expect.poll(marks).toEqual(['2'])
+    await press({ name: 'Cancel' })
+    await expect.poll(marks).toEqual([])
+
+    await pressComment({ number: 1 })
+    await inside.getByText('Runs at noon').waitFor()
+    await expect.poll(marks).toEqual(['1'])
+    await pressComment({ number: 2 })
+    await inside.getByText('Every day').waitFor()
+    await expect.poll(marks).toEqual(['2'])
+    expect(await inside.getByLabel('Name').inputValue()).toBe('Daily')
+
+    await openChat()
+    await card.getByRole(
+      'button',
+      { name: 'Send to worker' },
+    ).click()
+    await until({
+      what: 'the worker to hear where each comment sits and what led there',
+      check: () => worker.received.some(text => text.includes('After pressing or filling in ["#schedules"]:\n- 1: "body > main > p"\n  In "main “Schedules” › p"')
+        && text.includes('After pressing or filling in ["#schedules","#hypnos","#new",["#name","Daily"]]:\n- 2: "body > dialog > p"\n  In "dialog “A schedule” › p"')),
+    })
+    await card.getByRole(
+      'button',
+      { name: 'Show Runs at noon in the drawing' },
+    ).click()
+    await inside.getByText('Runs at noon').waitFor()
+    await openChat()
+    await card.getByRole(
+      'button',
+      { name: 'Show Every day in the drawing' },
+    ).click()
+    await inside.getByText('Every day').waitFor()
+  },
+)
+
+test(
+  'a comment whose place does not come back says so',
+  async () => {
+    const {
+      titan,
+      id,
+    } = await taskWithDrawing({
+      body: `<p id="code"></p><button onclick="document.querySelector('#code').remove()">Forget</button>
+<script>document.querySelector('#code').textContent = 'Code ' + String.fromCharCode(...crypto.getRandomValues(new Uint8Array(20)).map(byte => 97 + byte % 26))</script>`,
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    await pressInChat({
+      page,
+      id,
+    })
+    const { inside } = openDrawing({ page })
+    const card = page.locator(`[data-floating-card="${id}"]`)
+    await inside.getByText('Code').waitFor()
+    await page.keyboard.press('Alt+KeyC')
+    await inside.getByText('Code').click()
+    const written = card.locator('.comment-card .composer-text')
+    await written.fill('Keep this one')
+    await page.keyboard.press('Alt+KeyC')
+    await inside.getByRole(
+      'button',
+      { name: 'Forget' },
+    ).click()
+    await written.click()
+    await page.getByText('This part of the drawing did not open again').waitFor()
+    expect(await written.innerText()).toBe('Keep this one')
+  },
+)
+
+test.for([
+  {
+    name: 'computer',
+    viewport: COMPUTER,
+    touch: false,
+  },
+  {
+    name: 'phone',
+    viewport: PHONE,
+    touch: true,
+  },
+])(
+  '$name: a choice is a comment on its question, survives a reload, is replaced across versions without losing the owner’s words, and is sent only on their press',
+  async ({
+    viewport,
+    touch,
+  }) => {
+    const pick = ({
+      name,
+      key,
+      text,
+    }: {
+      name: string
+      key: string
+      text: string
+    }) => `<button onclick="this.parentElement.innerHTML += ''; window.othrys.queueChoice({ key: ${key}, text: '${text}', task: 'forged', version: 99 })">${name}</button>`
+    const body = `<h1>Choices</h1><section><b>Which <em>paint</em>?</b><div>${pick({
+      name: 'Blue',
+      key: "'paint'",
+      text: 'Blue',
+    })}${pick({
+      name: 'Green',
+      key: "'paint'",
+      text: 'Green',
+    })}${pick({
+      name: 'No paint',
+      key: "'paint'",
+      text: '',
+    })}</div></section>
+<p>Which floor?</p><div>${pick({
+  name: 'Wood',
+  key: "'floor'",
+  text: 'Wood',
+})}${pick({
+  name: 'No floor',
+  key: "'floor'",
+  text: '',
+})}</div>
+<p>Odd keys</p><div>${pick({
+  name: 'Long key',
+  key: "'a'.repeat(199) + '😀 cut'",
+  text: 'Long',
+})}${pick({
+  name: 'Broken key',
+  key: 'String.fromCharCode(0xD800)',
+  text: 'Broken',
+})}</div>
+<p>From before</p><button onclick="window.lavish.queuePrompt('Old call')">Old call</button>`
     const {
       titan,
       id,
       worker,
       show,
     } = await taskWithDrawing({ body })
-    await show({ body: body + '<p>Second revision</p>' })
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
@@ -709,15 +948,31 @@ test.for([
     } = openDrawing({ page })
     const card = page.locator(`[data-floating-card="${id}"]`)
     const field = card.locator('.composer .composer-text').last()
-    const labels = field.locator('[data-choice-label]')
+    const comments = card.locator('.comment-card')
+
+    const answers = async () => Promise.all((await comments.all()).map(async comment => [
+      await comment.locator('.comment-quote').textContent(),
+      await comment.locator('.composer-text').textContent(),
+    ]))
+
+    const openChat = async () => {
+      const chat = view.getByRole(
+        'button',
+        {
+          name: 'Chat',
+          exact: true,
+        },
+      )
+
+      if (touch && await chat.isVisible() && !(await field.isVisible())) {
+        await chat.click()
+      }
+    }
 
     const hideChat = async () => {
       const close = card.getByRole(
         'button',
-        {
-          name: 'Close chat',
-          exact: true,
-        },
+        { name: 'Close chat' },
       )
 
       if (await close.isVisible()) {
@@ -725,7 +980,7 @@ test.for([
       }
     }
 
-    const pick = async ({ name }: { name: string }) => {
+    const choose = async ({ name }: { name: string }) => {
       await hideChat()
       await inside.getByRole(
         'button',
@@ -740,48 +995,41 @@ test.for([
       'heading',
       { name: 'Choices' },
     ).waitFor()
-
-    if (touch) {
-      await view.getByRole(
-        'button',
-        {
-          name: 'Chat',
-          exact: true,
-        },
-      ).click()
-    }
-
+    await openChat()
     await field.fill('My words')
-    await pick({ name: 'Unknown clear' })
-
-    if (touch) {
-      await view.getByRole(
-        'button',
-        {
-          name: 'Chat',
-          exact: true,
-        },
-      ).click()
-    }
-
-    await expect.poll(() => field.innerText()).toBe('My words')
-    await pick({ name: 'Blue' })
-    await expect.poll(() => labels.allTextContents()).toEqual(['Blue · Limits of an account · v2'])
-    await pick({ name: 'Other blue' })
-    await expect.poll(() => labels.allTextContents()).toEqual([
-      'Blue · Limits of an account · v2',
-      'Blue · Limits of an account · v2',
+    await choose({ name: 'No paint' })
+    await choose({ name: 'Blue' })
+    await expect.poll(answers).toEqual([
+      [
+        'Which paint?',
+        'Blue',
+      ],
     ])
-    await pick({ name: 'Other green' })
-    await expect.poll(() => labels.allTextContents()).toEqual([
-      'Blue · Limits of an account · v2',
-      'Green · Limits of an account · v2',
+    await choose({ name: 'Wood' })
+    await expect.poll(answers).toEqual([
+      [
+        'Which paint?',
+        'Blue',
+      ],
+      [
+        'Which floor?',
+        'Wood',
+      ],
     ])
-    await pick({ name: 'Other clear' })
-    await expect.poll(() => labels.count()).toBe(1)
+    expect(await field.innerText()).toBe('My words')
+
+    await openChat()
+    const paint = comments.first().locator('.composer-text')
+    await paint.fill('Blue, but darker')
+    await choose({ name: 'Green' })
+    await expect.poll(async () => (await answers())[0]).toEqual([
+      'Which paint?',
+      'Green, but darker',
+    ])
     await until({
-      what: 'choice draft to be durable',
-      check: () => readDrafts({ titanId: titan.id })[id]?.text.includes(`othrys-choice:${id}/limits/2/paint`) === true,
+      what: 'the choices to be saved',
+      check: () => readDrafts({ titanId: titan.id })[id]?.comments
+        .some(comment => comment.text === 'Green, but darker') === true,
     })
     await page.reload()
     await card.waitFor()
@@ -793,365 +1041,102 @@ test.for([
       ).click()
     }
 
-    if (touch) {
-      await view.getByRole(
-        'button',
-        {
-          name: 'Chat',
-          exact: true,
-        },
-      ).click()
-    }
+    await openChat()
+    await expect.poll(answers).toEqual([
+      [
+        'Which paint?',
+        'Green, but darker',
+      ],
+      [
+        'Which floor?',
+        'Wood',
+      ],
+    ])
 
-    await expect.poll(() => labels.allTextContents()).toEqual(['Blue · Limits of an account · v2'])
+    await show({ body: `${body}<p>Second revision</p>` })
     await hideChat()
     await view.getByRole(
       'button',
-      { name: 'Close drawing' },
-    ).click()
+      { name: 'Show version 2' },
+    ).first()
+      .click()
+    await inside.getByText('Second revision').waitFor()
+    await choose({ name: 'Blue' })
+    await choose({ name: 'No floor' })
+    await expect.poll(answers).toEqual([
+      [
+        'Which paint?',
+        'Blue, but darker',
+      ],
+    ])
+    await choose({ name: 'Long key' })
+    await choose({ name: 'Broken key' })
+    await choose({ name: 'Old call' })
+    await until({
+      what: 'every key to be saved whole',
+      check: () => {
+        const keys = readDrafts({ titanId: titan.id })[id]?.comments
+          .map(({ drawing }) => drawing?.choice?.key)
+
+        return JSON.stringify(keys) === JSON.stringify([
+          'paint',
+          `${'a'.repeat(199)}😀`,
+          '\uFFFD',
+          'legacy:0',
+        ])
+      },
+    })
+    expect(worker.received.some(text => text.includes('but darker'))).toBe(false)
+
+    await openChat()
     await card.getByRole(
       'button',
-      { name: 'Open drawing Limits of an account' },
+      { name: 'Send to worker' },
     ).click()
-    await show({ body: body + '<p>Third revision</p>' })
-    await inside.getByText(
-      'Third revision',
-      { exact: true },
-    ).waitFor()
-    await pick({ name: 'Green' })
-    await expect.poll(() => labels.allTextContents()).toEqual(['Green · Limits of an account · v3'])
-    expect(await field.innerText()).toContain('My words')
-    expect(await field.innerText()).not.toContain(id)
-    expect(await field.innerText()).not.toContain('forged')
-    expect(worker.received.some(text => text.includes('othrys-choice:'))).toBe(false)
-    await field.getByRole(
-      'button',
-      {
-        name: 'Remove choice Green · Limits of an account · v3',
-        exact: true,
-      },
-    ).click()
-    await expect.poll(() => labels.count()).toBe(0)
-    await pick({ name: 'Blue' })
-    await pick({ name: 'Clear' })
-    await expect.poll(() => labels.count()).toBe(0)
-    await pick({ name: 'Old choice' })
-    await pick({ name: 'Old other' })
-    await pick({ name: 'Old choice' })
-    await expect.poll(() => labels.allTextContents()).toEqual([
-      'Legacy choice · Limits of an account · v3',
-      'Another legacy choice · Limits of an account · v3',
-    ])
-    await pick({ name: 'Inspect old API' })
-    await inside.locator('output').getByText('undefined')
-      .waitFor()
-
-    if (touch) {
-      await view.getByRole(
-        'button',
-        {
-          name: 'Chat',
-          exact: true,
-        },
-      ).click()
-    }
-
-    if (touch) {
-      await card.getByRole(
-        'button',
-        {
-          name: 'Send to worker',
-          exact: true,
-        },
-      ).click()
-    } else {
-      await field.press('ControlOrMeta+Enter')
-    }
-
     await until({
-      what: 'owner-sent choices to reach worker',
-      check: () => worker.received.some(text => text.includes(`othrys-choice:${id}/limits/3/`) && text.includes('Legacy choice · Limits of an account · v3')),
+      what: 'the worker to receive the choices',
+      check: () => worker.received.some(text => text.includes('Comments on your drawing "Limits of an account", version 2')
+        && text.includes('> Which paint?\n\nBlue, but darker')
+        && text.includes('> From before\n\nOld call')
+        && text.includes('My words')
+        && !text.includes('forged')),
     })
-    await expect.poll(() => labels.count()).toBe(0)
-    await card.locator('.task-chat [data-choice-label]').filter({ hasText: /^Legacy choice · Limits of an account · v3$/ })
-      .waitFor()
-    await pick({ name: 'Blue' })
-    await expect.poll(() => labels.allTextContents()).toEqual(['Blue · Limits of an account · v3'])
-    await pick({ name: 'Boundary' })
-    await pick({ name: 'Malformed' })
-    await expect.poll(() => labels.allTextContents()).toEqual([
-      'Blue · Limits of an account · v3',
-      'Boundary · Limits of an account · v3',
-      'Malformed · Limits of an account · v3',
-    ])
-    await until({
-      what: 'Unicode choice keys saved without broken surrogates',
-      check: () => {
-        const text = readDrafts({ titanId: titan.id })[id]?.text ?? ''
-
-        return text.includes('%F0%9F%98%80') && text.includes('/%EF%BF%BD)')
-      },
-    })
+    await expect.poll(() => comments.count()).toBe(0)
   },
 )
 
 test(
-  'choice tags use the existing refusal recovery, retry and editable queue text',
+  'a choice sent as a tag before choices were comments still shows its words',
   async () => {
     const {
       titan,
       id,
-      worker,
-      taskFolder,
-    } = await taskWithDrawing({
-      harness: 'codex',
-      body: '<button onclick="window.othrys.queueChoice({key:\'billing\',text:\'Monthly &amp;copy; $choice-check\'})">Monthly</button>',
-    })
-    const skill = join(
-      taskFolder,
-      '.agents',
-      'skills',
-      'choice-check',
-    )
-    mkdirSync(
-      skill,
-      { recursive: true },
-    )
-    writeFileSync(
-      join(
-        skill,
-        'SKILL.md',
-      ),
-      '---\nname: choice-check\ndescription: Check a drawing choice\n---\nCheck the choice.',
-    )
-    let refuse = true
-    const attempts: string[] = []
-    const page = await openTitan({
-      port: othrys.port(),
-      titanId: titan.id,
-      beforeLoad: ({ page }) => page.routeWebSocket(
-        /\/ws(\?|$)/,
-        socket => {
-          const server = socket.connectToServer()
-          socket.onMessage(message => {
-            const {
-              id: request,
-              scope,
-              name,
-              args,
-            } = JSON.parse(String(message)) as {
-              id?: string
-              scope?: string
-              name?: string
-              args?: string[]
-            }
-
-            if (name === 'task' && args?.[0] === 'send' && args.some(arg => arg.includes('othrys-choice:'))) {
-              attempts.push(args[args.indexOf('--event-id') + 1]!)
-
-              if (refuse) {
-                socket.send(JSON.stringify({
-                  type: 'error',
-                  scope,
-                  id: request,
-                  code: 'CONFLICT',
-                  error: 'This message cannot be delivered',
-                  saved: false,
-                }))
-
-                return
-              }
-            }
-
-            server.send(message)
-          })
-        },
-      ),
-    })
-    await pressInChat({
-      page,
-      id,
-    })
-    const { inside } = openDrawing({ page })
-    const card = page.locator(`[data-floating-card="${id}"]`)
-    const field = card.locator('.composer .composer-text').last()
-    const labels = field.locator('[data-choice-label]')
-    await inside.getByRole(
-      'button',
-      {
-        name: 'Monthly',
-        exact: true,
-      },
-    ).click()
-    await expect.poll(() => labels.allTextContents()).toEqual(['Monthly &copy; $choice-check · Limits of an account · v1'])
-    await field.press('Enter')
-    const row = card.locator('.message-row').filter({ has: page.locator('[data-choice-label]').filter({ hasText: 'Monthly &copy; $choice-check · Limits of an account · v1' }) })
-      .last()
-    await row.getByRole(
-      'button',
-      {
-        name: 'Retry',
-        exact: true,
-      },
-    ).waitFor()
-    await page.reload()
-    await row.getByRole(
-      'button',
-      {
-        name: 'Retry',
-        exact: true,
-      },
-    ).waitFor()
-    await row.getByRole(
-      'button',
-      {
-        name: 'Remove message',
-        exact: true,
-      },
-    ).click()
-    await row.waitFor({ state: 'detached' })
-    await expect.poll(() => labels.allTextContents()).toEqual(['Monthly &copy; $choice-check · Limits of an account · v1'])
-    await field.press('Enter')
-    await row.getByRole(
-      'button',
-      {
-        name: 'Retry',
-        exact: true,
-      },
-    ).waitFor()
-    refuse = false
-    await row.getByRole(
-      'button',
-      {
-        name: 'Retry',
-        exact: true,
-      },
-    ).click()
-    await until({
-      what: 'one choice after refusal recovery and retry',
-      check: () => worker.received.filter(text => text.includes('othrys-choice:')).length === 1,
-    })
-    expect(attempts).toHaveLength(3)
-    expect(attempts[1]).toBe(attempts[2])
-    const busy = othrys.codex.plan({
-      titan: titan.id,
-      hold: true,
-    })
-    onTestFinished(() => busy.release())
+    } = await taskWithDrawing({ body: '<h1>Prices</h1>' })
     await titan.owner({
       args: [
         'task',
         'send',
         'limits',
         '--harness',
-        'codex',
+        'claude',
         '--text',
-        'A long drawing turn',
+        `[@Monthly · Limits of an account · v1](othrys-choice:${id}/limits/1/billing)`,
       ],
     })
-    await until({
-      what: 'worker turn held for queue edit',
-      check: () => worker.received.some(text => text.includes('A long drawing turn')),
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
     })
-
-    if (!(await inside.getByRole(
-      'button',
-      {
-        name: 'Monthly',
-        exact: true,
-      },
-    ).isVisible())) {
-      await card.getByRole(
-        'button',
-        { name: 'Open drawing Limits of an account' },
-      ).click()
-    }
-
-    await inside.getByRole(
-      'button',
-      {
-        name: 'Monthly',
-        exact: true,
-      },
-    ).click()
-    await card.getByRole(
-      'button',
-      {
-        name: 'More ways to send',
-        exact: true,
-      },
-    ).click()
-    await page.getByRole(
-      'menu',
-      { name: 'Ways to send' },
-    ).getByRole(
-      'button',
-      { name: /^Queue/ },
-    )
-      .click()
-    const queued = card.getByRole(
-      'list',
-      {
-        name: 'Queued messages',
-        exact: true,
-      },
-    )
-    await queued.getByRole(
-      'button',
-      { name: /Monthly/ },
-    ).waitFor()
-    expect(await queued.innerText()).toContain('Monthly &copy; $choice-check')
-    expect(worker.received.filter(text => text.includes('othrys-choice:'))).toHaveLength(1)
-    await queued.locator('[data-queue-message]').click()
-    const editor = card.getByRole(
-      'textbox',
-      {
-        name: 'Edit queued message',
-        exact: true,
-      },
-    )
-    await editor.locator('[data-choice-label]').waitFor()
-    await editor.press('ControlOrMeta+End')
-    await page.keyboard.type(' Keep this choice')
-    await editor.press('Enter')
-    await queued.getByRole(
-      'button',
-      { name: /Keep this choice/ },
-    ).waitFor()
-    await card.getByRole(
-      'button',
-      {
-        name: 'Remove queued message',
-        exact: true,
-      },
-    ).click()
-    await expect.poll(() => labels.allTextContents()).toEqual(['Monthly &copy; $choice-check · Limits of an account · v1'])
-    expect(await field.innerText()).toContain('Keep this choice')
-    await card.getByRole(
-      'button',
-      {
-        name: 'More ways to send',
-        exact: true,
-      },
-    ).click()
-    await page.getByRole(
-      'menu',
-      { name: 'Ways to send' },
-    ).getByRole(
-      'button',
-      { name: /^Queue/ },
-    )
-      .click()
-    await queued.getByRole(
-      'button',
-      { name: /Keep this choice/ },
-    ).waitFor()
-    busy.release()
-    await until({
-      what: 'edited queued choice to reach worker',
-      check: () => worker.received.some(text => text.includes('othrys-choice:') && text.includes('Keep this choice')),
+    await pressInChat({
+      page,
+      id,
     })
-    expect(worker.received.filter(text => text.includes('othrys-choice:'))).toHaveLength(2)
+    await page.locator(`[data-floating-card="${id}"] .task-chat [data-choice-label]`)
+      .getByText(
+        'Monthly · Limits of an account · v1',
+        { exact: true },
+      )
+      .waitFor()
   },
 )
 
