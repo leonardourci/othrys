@@ -15,6 +15,7 @@ import { TitanError } from '#store/errors.ts'
 import { loadTitan } from '#store/store.ts'
 import { readNotifications } from '#notifications/files.ts'
 import { readEvents } from '#store/event-log.ts'
+import { flushLogs } from '#diagnostics/diagnostics.ts'
 import { workerLine } from '../setup/worker-log.ts'
 import type { SchedulePage } from '#schedules/schedules.service.ts'
 import type { Schedule } from '#schedules/model.ts'
@@ -513,6 +514,7 @@ test(
       othrysHome(),
       'logs',
     )
+    await flushLogs()
     const diagnostics = readdirSync(logs).filter(name => name.endsWith('.jsonl'))
       .flatMap(name => readFileSync(
         join(
