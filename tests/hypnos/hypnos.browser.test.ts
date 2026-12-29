@@ -3789,6 +3789,7 @@ test(
 test(
   'discussing a task and switching Titans keep typing in the message field and leave a drawing note alone when the header overflows',
   async () => {
+    console.info('overflow discussion step 3: const overflow = await Promise.all(Array.from(')
     const overflow = await Promise.all(Array.from(
       { length: OVERFLOW_TITANS },
       () => app.titan(),
@@ -3805,8 +3806,11 @@ test(
       }
     })
     const key = 'discussed-proposal'
+    console.info('overflow discussion step 19: const { titan } = await saveProposal({ key })')
     const { titan } = await saveProposal({ key })
+    console.info('overflow discussion step 20: const other = await app.titan()')
     const other = await app.titan()
+    console.info('overflow discussion step 21: await titan.owner({')
     await titan.owner({
       args: [
         'titan',
@@ -3815,6 +3819,7 @@ test(
         'Proposal owner',
       ],
     })
+    console.info('overflow discussion step 29: await other.owner({')
     await other.owner({
       args: [
         'titan',
@@ -3823,12 +3828,14 @@ test(
         'Other Titan',
       ],
     })
+    console.info('overflow discussion step 37: await titan.owner({')
     await titan.owner({
       args: [
         'hypnos',
         '--end',
       ],
     })
+    console.info('overflow discussion step 43: const page = await openTitan({')
     const page = await openTitan({
       port: app.port(),
       titanId: titan.id,
@@ -3837,12 +3844,15 @@ test(
         height: 900,
       },
     })
+    console.info('overflow discussion step 51: await chooseTitanMenu({ page })')
     await chooseTitanMenu({ page })
     const note = 'Keep the drawing note.'
+    console.info('overflow discussion step 53: await annotateProposal({')
     await annotateProposal({
       page,
       note,
     })
+    console.info('overflow discussion step 57: await page.getByRole(')
     await page.getByRole(
       'button',
       {
@@ -3850,11 +3860,13 @@ test(
         exact: true,
       },
     ).click()
+    console.info('overflow discussion step 64: await expect.poll(() => new URL(page.url()).searchParams.has(hypnos)).toBe(false)')
     await expect.poll(() => new URL(page.url()).searchParams.has('hypnos')).toBe(false)
 
     const chat = page.locator(`[data-titan-workspace="${titan.id}"] .titan-chat`)
     const composer = chat.locator('.composer .composer-text')
     const waiting = chat.locator('.comment-card .composer-text')
+    console.info('overflow discussion step 69: await page.locator(.oracle-trigger).click()')
     await page.locator('.oracle-trigger').click()
     const oracle = page.getByRole(
       'dialog',
@@ -3864,26 +3876,36 @@ test(
       'combobox',
       { name: 'Oracle' },
     )
+    console.info('overflow discussion step 78: await search.fill(key)')
     await search.fill(key)
+    console.info('overflow discussion step 79: await oracle.getByRole(option).first()')
     await oracle.getByRole('option').first()
       .filter({ hasText: `Task ${key}` })
       .waitFor()
+    console.info('overflow discussion step 82: await search.press(ControlOrMeta+Enter)')
     await search.press('ControlOrMeta+Enter')
+    console.info('overflow discussion step 83: await expect.poll(() => composer.innerText()).toContain(Task ${key})')
     await expect.poll(() => composer.innerText()).toContain(`Task ${key}`)
+    console.info('overflow discussion step 84: await nextFrames({')
     await nextFrames({
       page,
       count: 1,
     })
+    console.info('overflow discussion step 88: await expect.poll(() => isFocused({ field: composer })).toBe(true)')
     await expect.poll(() => isFocused({ field: composer })).toBe(true)
     const discussed = 'Which part comes first?'
+    console.info('overflow discussion step 90: await page.keyboard.type(discussed)')
     await page.keyboard.type(discussed)
+    console.info('overflow discussion step 91: await expect.poll(() => composer.innerText()).toContain(discussed)')
     await expect.poll(() => composer.innerText()).toContain(discussed)
+    console.info('overflow discussion step 92: expect(await waiting.innerText()).toBe(note)')
     expect(await waiting.innerText()).toBe(note)
 
     const navigation = page.getByRole(
       'navigation',
       { name: 'Titan navigation' },
     )
+    console.info('overflow discussion step 98: await navigation.getByRole(')
     await navigation.getByRole(
       'button',
       { name: /more Titans/ },
@@ -3895,13 +3917,16 @@ test(
         exact: true,
       },
     )
+    console.info('overflow discussion step 109: expect(await otherChip.count()).toBe(0)')
     expect(await otherChip.count()).toBe(0)
     const openNavigation = navigation.locator('[aria-current="page"]')
     const sheet = page.getByRole(
       'dialog',
       { name: 'Navigation' },
     )
+    console.info('overflow discussion step 115: await openNavigation.click()')
     await openNavigation.click()
+    console.info('overflow discussion step 116: await sheet.getByRole(')
     await sheet.getByRole(
       'button',
       {
@@ -3909,8 +3934,11 @@ test(
         exact: true,
       },
     ).click()
+    console.info('overflow discussion step 123: await page.locator([data-titan-workspace="${other.id}"][data-active=true]).waitFor()')
     await page.locator(`[data-titan-workspace="${other.id}"][data-active=true]`).waitFor()
+    console.info('overflow discussion step 124: await openNavigation.click()')
     await openNavigation.click()
+    console.info('overflow discussion step 125: await sheet.getByRole(')
     await sheet.getByRole(
       'button',
       {
@@ -3918,12 +3946,18 @@ test(
         exact: true,
       },
     ).click()
+    console.info('overflow discussion step 132: await page.locator([data-titan-workspace="${titan.id}"][data-active=true]).waitFor()')
     await page.locator(`[data-titan-workspace="${titan.id}"][data-active=true]`).waitFor()
+    console.info('overflow discussion step 133: await expect.poll(() => isFocused({ field: composer })).toBe(true)')
     await expect.poll(() => isFocused({ field: composer })).toBe(true)
     const followUp = 'How should I review it?'
+    console.info('overflow discussion step 135: await page.keyboard.type(followUp)')
     await page.keyboard.type(followUp)
+    console.info('overflow discussion step 136: await expect.poll(() => composer.innerText()).toContain(followUp)')
     await expect.poll(() => composer.innerText()).toContain(followUp)
+    console.info('overflow discussion step 137: expect(await composer.innerText()).toContain(discussed)')
     expect(await composer.innerText()).toContain(discussed)
+    console.info('overflow discussion step 138: expect(await waiting.innerText()).toBe(note)')
     expect(await waiting.innerText()).toBe(note)
   },
 )
