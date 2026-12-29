@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { TitanSummary } from '#connection/server-titans.ts'
 import type { Schedule } from '#schedules/model.ts'
 import type { ScheduleView } from '#schedules/schedules.service.ts'
@@ -149,7 +149,13 @@ export function Schedules({
   hide(): void
   projects?: TitanProject[]
   titans: TitanSummary[]
-  openTask({ id }: { id: string }): unknown
+  openTask({
+    titan,
+    id,
+  }: {
+    titan: string
+    id: string
+  }): unknown
 }) {
   const titans: ScheduleTitan[] = summaries.map(titan => ({
     ...titan,
@@ -162,10 +168,23 @@ export function Schedules({
     connected,
   })
   const {
-    entries,
     loaded,
     timezone,
   } = schedules
+  // Between two Titans an entry is on neither page, and its editor must stay open.
+  const [
+    moving,
+    setMoving,
+  ] = useState<ScheduleView>()
+  const arrived = !!moving && schedules.entries.some(row => row.id === moving.id
+    && row.schedule?.titanId === moving.schedule?.titanId)
+  const between = moving && !schedules.entries.some(row => row.id === moving.id)
+  const entries = between ? [
+    ...schedules.entries,
+    moving,
+  ] : schedules.entries
+  const known = useRef(entries)
+  known.current = entries
   const command = commandFor({ id: titanId })
   const [
     selected,
@@ -198,6 +217,7 @@ export function Schedules({
   const past = filters.includes(PAST)
   const search = useListSearch()
   const entry = entries.find(row => row.id === selected)
+
   const ownerOf = ({ entry }: { entry?: ScheduleView }) => {
     const titanRemoved = entry?.issue === TITAN_REMOVED
 
@@ -247,20 +267,34 @@ export function Schedules({
   )
   useEffect(
     () => {
+      if (arrived) {
+        setMoving(undefined)
+      }
+    },
+    [arrived],
+  )
+  useEffect(
+    () => {
       if (!past || !connected) {
         return
       }
 
       let current = true
-      void Promise.all(summaries.map(titan => commandFor({ id: titan.id })({
-        name: 'schedule',
-        args: ['--deleted'],
-      }))).then(receipts => {
-        if (current) {
-          setDeleted(receipts.flatMap(receipt => receipt.deleted as ScheduleView[]))
-        }
-      })
-        .catch((failure: Error) => setError(failure.message))
+
+      for (const { id } of summaries) {
+        void commandFor({ id })({
+          name: 'schedule',
+          args: ['--deleted'],
+        }).then(receipt => {
+          if (current) {
+            setDeleted(shown => [
+              ...shown.filter(entry => entry.schedule?.titanId !== id),
+              ...receipt.deleted as ScheduleView[],
+            ])
+          }
+        })
+          .catch((failure: Error) => setError(failure.message))
+      }
 
       return () => {
         current = false
@@ -325,26 +359,48 @@ export function Schedules({
   })
 
   const save = async ({ schedule }: { schedule: Schedule }) => {
-    if (entry && schedule.titanId !== owner) {
-      await move({
-        entry,
-        to: schedule.titanId,
+    const {
+      id,
+      titanId,
+    } = schedule
+    const created = id === draftId
+    const before = known.current.find(row => row.id === id)
+
+    if (!created && !before) {
+      return
+    }
+
+    const owner = before ? ownerOf({ entry: before }) : titanId
+    const moves = owner !== titanId
+
+    if (before && moves) {
+      setMoving({
+        ...before,
+        schedule,
       })
     }
 
-    await mutate({
-      owner: schedule.titanId,
-      args: [
-        '--save',
-        JSON.stringify(schedule),
-      ],
-      patch: {
-        id: schedule.id,
-        schedule,
-      },
-    })
+    try {
+      await mutate({
+        owner,
+        args: [
+          '--save',
+          JSON.stringify(schedule),
+        ],
+        patch: moves ? {
+          id,
+          deleted: true,
+        } : {
+          id,
+          schedule,
+        },
+      })
+    } catch (failure) {
+      setMoving(undefined)
+      throw failure
+    }
 
-    if (schedule.id === draftId) {
+    if (created) {
       select({})
     }
   }
@@ -356,7 +412,10 @@ export function Schedules({
 
   const task = ({ id }: { id: string }) => {
     close()
-    openTask({ id })
+    openTask({
+      titan: owner,
+      id,
+    })
   }
 
   const listed = [
