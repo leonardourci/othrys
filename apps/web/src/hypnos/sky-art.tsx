@@ -27,6 +27,7 @@ export const PaperWater = memo(function PaperWater() {
           <path d="M2 4h1m8-2h1M5 12h1m10 2h1" className="hypnos-grain" />
         </pattern>
       </defs>
+      <path d="M0 16 260 12 560 18 780 13 1000 17V160H0Z" className="hypnos-horizon" />
       <path d="M0 38 190 34 410 40 670 35 850 39 1000 36V160H0Z" className="hypnos-water-back" />
       <path d="m0 38 190-4 220 6-216 1Zm670-3 180 4 150-3-148 8Z" className="hypnos-fold-light" />
       <path d="M0 76 220 81 490 75 730 82 1000 77V160H0Z" className="hypnos-paper-shadow" />
@@ -101,8 +102,25 @@ export const PaperClouds = memo(function PaperClouds() {
 export function PaperCelestial({ appearance }: { appearance: SkyTime }) {
   const motion = useMotionDuration()
   const progress = motion === 0 ? 0.5 : appearance.progress
-  const left = `${ORBIT_LEFT + progress * ORBIT_WIDTH}%`
-  const dip = `${Math.abs(progress - 0.5) * ORBIT_DEPTH}%`
+  const sun = appearance.body === 'sun'
+  const edge = 5
+  const span = 90
+  const climb = .25
+  const dip = progress < climb ? 1 - progress / climb : Math.max(
+    0,
+    (progress - (1 - climb)) / climb,
+  )
+  const across = Math.max(
+    0,
+    Math.min(
+      1,
+      (progress - climb) / (1 - 2 * climb),
+    ),
+  )
+  const horizontal = sun ? edge + across * span : ORBIT_LEFT + progress * ORBIT_WIDTH
+  const left = sun ? `clamp(calc(var(--hypnos-body-size) / 2 + var(--spacing) * 2), ${horizontal}%, calc(100% - var(--hypnos-body-size) / 2 - var(--spacing) * 2))` : `${horizontal}%`
+  const top = sun ? `calc(var(--hypnos-orbit-top) + ${dip} * (100% - var(--spacing-hypnos-water) - var(--hypnos-body-size) / 2 + var(--spacing) * 3.5 - var(--hypnos-orbit-top)))` : undefined
+  const transform = sun ? 'translateX(-50%)' : `translate(-50%, ${Math.abs(progress - .5) * ORBIT_DEPTH}%)`
 
   return (
     <svg
@@ -111,7 +129,8 @@ export function PaperCelestial({ appearance }: { appearance: SkyTime }) {
       aria-hidden="true"
       style={runtimeStyle({
         left,
-        transform: `translate(-50%, ${dip})`,
+        top,
+        transform,
       })}
     >
       {appearance.body === 'sun' ? (
