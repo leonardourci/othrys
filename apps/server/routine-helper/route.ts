@@ -1,7 +1,7 @@
 import { waitingOnOwner } from '#tasks/worker-wait.ts'
 import { titanAgent } from '#titan/agent-choice.ts'
 import { existsSync } from 'node:fs'
-import { accountStanding, agentsOnAccounts, quotaScopes, sparesRoom, usedUp } from '#accounts/account-room.ts'
+import { accountStanding, agentsOnAccounts, compareQuota, quotaScopes, usedUp } from '#accounts/account-room.ts'
 import { sameModel } from '#accounts/levels.ts'
 import { titanDispatch } from '#accounts/titan-dispatch.ts'
 import { loginFolder, type EffectiveDispatch } from '#accounts/dispatch-config.ts'
@@ -110,15 +110,18 @@ function modelWithMostRoom({
         candidate: model,
         reading,
       })
+      const working = agents.get(name) ?? 0
       const {
         room,
-        perAgent,
+        priority,
         keepsRoom,
+        sparesRoom,
+        projectedExhaustion,
       } = accountStanding({
         name,
         scopes,
         windows: reading.windows,
-        agents: agents.get(name) ?? 0,
+        agents: working,
         limit: effective.limit,
       })
       const waits = accountWait({
@@ -130,7 +133,7 @@ function modelWithMostRoom({
       const hasQuota = !usedUp({
         room,
         scopes,
-      }) && (!keepsRoom || sparesRoom({ perAgent }))
+      }) && (!keepsRoom || sparesRoom)
 
       return [
         {
@@ -140,7 +143,9 @@ function modelWithMostRoom({
           },
           canAnswer,
           isFree: canAnswer && hasQuota,
-          perAgent: perAgent ?? -Infinity,
+          priority,
+          agents: working,
+          projectedExhaustion,
         },
       ]
     })
@@ -157,7 +162,10 @@ function modelWithMostRoom({
     right,
   ) => Number(right.isFree) - Number(left.isFree)
     || Number(right.canAnswer) - Number(left.canAnswer)
-    || right.perAgent - left.perAgent || 0)
+    || compareQuota({
+      left,
+      right,
+    }))
 
   return (runningStays ?? best)?.model
 }

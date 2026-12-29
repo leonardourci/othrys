@@ -16,7 +16,7 @@ const MINUTES_PER_HOUR = 60
 interface Room {
   window: string
   left: number
-  pace: number
+  timeLeft: number
 }
 
 function roomIn({ window }: { window: QuotaWindow }): Room | undefined {
@@ -34,7 +34,7 @@ function roomIn({ window }: { window: QuotaWindow }): Room | undefined {
   return {
     window: window.label,
     left,
-    pace: left / Math.max(
+    timeLeft: Math.max(
       timeLeft,
       SHORTEST_TIME_LEFT,
     ),
@@ -110,30 +110,63 @@ export function tightestRoom({
   return rooms.toSorted((
     a,
     b,
-  ) => a.pace - b.pace)[0]
+  ) => a.left / a.timeLeft - b.left / b.timeLeft)[0]
 }
 
-export function roomPerAgent({
-  room,
+export function quotaPriority({
+  scopes,
   agents,
-  keepsRoom,
 }: {
-  room?: Room
+  scopes: EffectiveQuota[]
   agents: number
-  keepsRoom: boolean
 }): number | undefined {
-  if (!room) {
+  const scores = scopes.flatMap(({ selection }) => {
+    const score = selection?.spendPriority
+    const scored = selection?.status === 'known' && typeof score === 'number' && Number.isFinite(score)
+
+    return scored ? [score] : []
+  })
+
+  if (!scores.length) {
     return undefined
   }
 
-  const free = keepsRoom ? room.pace - EVEN_PACE : room.pace
+  const score = Math.min(...scores)
 
-  return free / (agents + 1)
+  return score < 0 ? score * (agents + 1) : score / (agents + 1)
 }
 
-// ponytail: every agent counts as an even pace, whatever its model or plan; measure each agent's use if visitors turn out to cost far more or less.
-export const sparesRoom = ({ perAgent }: { perAgent?: number }): boolean =>
-  perAgent !== undefined && perAgent >= EVEN_PACE
+interface QuotaRank {
+  exhausted?: boolean
+  priority?: number
+  projectedExhaustion: boolean
+  agents: number
+}
+
+export function compareQuota({
+  left,
+  right,
+}: {
+  left: QuotaRank
+  right: QuotaRank
+}): number {
+  const exhaustion = Number(Boolean(left.exhausted)) - Number(Boolean(right.exhausted))
+
+  if (exhaustion) {
+    return exhaustion
+  }
+
+  const { priority: leftPriority } = left
+  const { priority: rightPriority } = right
+
+  if (leftPriority === undefined || rightPriority === undefined) {
+    return Number(rightPriority !== undefined) - Number(leftPriority !== undefined)
+  }
+
+  return Number(left.projectedExhaustion) - Number(right.projectedExhaustion)
+    || rightPriority - leftPriority
+    || left.agents - right.agents
+}
 
 function ageText({ readAt }: { readAt: string }): string {
   const minutes = Math.max(
@@ -181,7 +214,10 @@ export function accountStanding({
   limit?: TitanLimit
 }): {
   room?: Room
-  perAgent?: number
+  priority?: number
+  projectedExhaustion: boolean
+  agents: number
+  sparesRoom: boolean
   keepsRoom?: string
   words: string
 } {
@@ -206,11 +242,13 @@ export function accountStanding({
 
   return {
     room,
-    perAgent: roomPerAgent({
-      room,
+    agents,
+    priority: quotaPriority({
+      scopes,
       agents,
-      keepsRoom: keepsRoom !== undefined,
     }),
+    projectedExhaustion: scopes.some(scope => scope.runway?.status === 'projected_exhaustion'),
+    sparesRoom: room !== undefined && room.left >= room.timeLeft * (EVEN_PACE + agents + 1),
     keepsRoom,
     words,
   }

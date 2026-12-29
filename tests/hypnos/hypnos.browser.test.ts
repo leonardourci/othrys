@@ -22,6 +22,7 @@ vi.mock(
   }),
 )
 
+const OVERFLOW_TITANS = 12
 const PREFERENCE_TIMEOUT_MS = 60_000
 const HEARTBEAT_MS = 3_000
 const SAVED_TURNS = 8
@@ -3789,8 +3790,24 @@ test(
 )
 
 test(
-  'discussing a task and switching Titans keep typing in the message field and leave a drawing note alone',
+  'discussing a task and switching Titans keep typing in the message field and leave a drawing note alone when the header overflows',
   async () => {
+    const overflow = await Promise.all(Array.from(
+      { length: OVERFLOW_TITANS },
+      () => app.titan(),
+    ))
+    onTestFinished(async () => {
+      for (const titan of overflow) {
+        await titan.owner({
+          args: [
+            'titan',
+            'remove',
+            titan.id,
+          ],
+        })
+      }
+    })
+    const searches: string[] = []
     const key = 'discussed-proposal'
     const { titan } = await saveProposal({ key })
     const other = await app.titan()
@@ -3819,6 +3836,25 @@ test(
     const page = await openTitan({
       port: app.port(),
       titanId: titan.id,
+      beforeLoad: ({ page }) => page.routeWebSocket(
+        /\/ws(\?|$)/,
+        socket => {
+          const server = socket.connectToServer()
+          socket.onMessage(message => {
+            const request = JSON.parse(String(message)) as PageRequest
+
+            if (request.name === 'oracle' && request.args?.[0]) {
+              searches.push(request.args[0])
+            }
+
+            server.send(message)
+          })
+        },
+      ),
+      viewport: {
+        width: 900,
+        height: 900,
+      },
     })
     await chooseTitanMenu({ page })
     const note = 'Keep the drawing note.'
@@ -3847,7 +3883,9 @@ test(
       'combobox',
       { name: 'Oracle' },
     )
-    await search.fill(key)
+    await search.fill('titan:Proposal')
+    await oracle.getByRole('option').filter({ hasText: 'Proposal owner' })
+      .click()
     await oracle.getByRole('option').first()
       .filter({ hasText: `Task ${key}` })
       .waitFor()
@@ -3862,6 +3900,7 @@ test(
     await page.keyboard.type(discussed)
     await expect.poll(() => composer.innerText()).toContain(discussed)
     expect(await waiting.innerText()).toBe(note)
+    expect(searches).toEqual([])
 
     const navigation = page.getByRole(
       'navigation',
@@ -3869,12 +3908,37 @@ test(
     )
     await navigation.getByRole(
       'button',
-      { name: 'Other Titan' },
+      { name: /more Titans/ },
+    ).waitFor()
+    const otherChip = navigation.getByRole(
+      'button',
+      {
+        name: 'Other Titan',
+        exact: true,
+      },
+    )
+    expect(await otherChip.count()).toBe(0)
+    const openNavigation = navigation.locator('[aria-current="page"]')
+    const sheet = page.getByRole(
+      'dialog',
+      { name: 'Navigation' },
+    )
+    await openNavigation.click()
+    await sheet.getByRole(
+      'button',
+      {
+        name: 'Other Titan',
+        exact: true,
+      },
     ).click()
     await page.locator(`[data-titan-workspace="${other.id}"][data-active=true]`).waitFor()
-    await navigation.getByRole(
+    await openNavigation.click()
+    await sheet.getByRole(
       'button',
-      { name: 'Proposal owner' },
+      {
+        name: 'Proposal owner',
+        exact: true,
+      },
     ).click()
     await page.locator(`[data-titan-workspace="${titan.id}"][data-active=true]`).waitFor()
     await expect.poll(() => isFocused({ field: composer })).toBe(true)

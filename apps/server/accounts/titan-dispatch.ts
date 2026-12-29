@@ -1,10 +1,10 @@
 import type { TitanState } from '#store/model.ts'
-import { onlyAccountOf, outsideTitan, titanLimit, type TitanLimit } from '#titan/limit.ts'
+import { outsideTitan, titanLimit, type TitanLimit } from '#titan/limit.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { AgentRef } from '#workers/model.ts'
 import { DEFAULT_TITAN } from '#store/home-migration.ts'
 import { harnessAccount, runsOwnLogin } from './account-choice.ts'
-import { roomPerAgent, tightestRoom } from './account-room.ts'
+import { accountStanding, agentsOnAccounts, compareQuota } from './account-room.ts'
 import { effectiveDispatch, loginFolder, onTemplate, type Account, type Candidate, type EffectiveDispatch, type Harness, type TitanDispatch } from './dispatch-config.ts'
 import { fallbackAccount, HARNESSES, harnessOf } from '#agents/providers.ts'
 import { keptReading } from './quota-store.ts'
@@ -18,6 +18,7 @@ function byRoom({
   accounts: Record<string, Account>
   limit: TitanLimit
 }): string[] {
+  const agents = agentsOnAccounts()
   const rooms = new Map(names.map(name => {
     const account = accounts[name]!
     const kept = keptReading({
@@ -28,16 +29,12 @@ function byRoom({
 
     return [
       name,
-      roomPerAgent({
-        room: kept && tightestRoom({
-          scopes: [kept.effective],
-          windows: kept.windows,
-        }),
-        agents: 0,
-        keepsRoom: onlyAccountOf({
-          limit,
-          account: name,
-        }) !== undefined,
+      accountStanding({
+        name,
+        scopes: kept ? [kept.effective] : [],
+        windows: kept?.windows,
+        agents: agents.get(name) ?? 0,
+        limit,
       }),
     ]
   }))
@@ -45,7 +42,18 @@ function byRoom({
   return names.toSorted((
     left,
     right,
-  ) => (rooms.get(right) ?? -Infinity) - (rooms.get(left) ?? -Infinity) || 0)
+  ) => {
+    const a = rooms.get(left)!
+    const b = rooms.get(right)!
+    const reservedA = Boolean(a.keepsRoom && !a.sparesRoom)
+    const reservedB = Boolean(b.keepsRoom && !b.sparesRoom)
+
+    return Number(reservedA) - Number(reservedB)
+      || compareQuota({
+        left: a,
+        right: b,
+      })
+  })
 }
 
 export function limitedDispatch({

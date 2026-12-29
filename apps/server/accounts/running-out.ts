@@ -8,7 +8,7 @@ import type { Card } from '#tasks/model.ts'
 import { decideChatLine } from '#chat/chat-line.ts'
 import { keptUsages, readAccount, USAGE_MS, type AccountUsage, type QuotaWindow } from './usage.service.ts'
 import { accountOut, accountsOut, noteRoom } from './account-waits.ts'
-import { accountStanding, agentsOnAccounts, sparesRoom } from './account-room.ts'
+import { accountStanding, agentsOnAccounts, compareQuota } from './account-room.ts'
 import { countAgentUse } from './agent-use.ts'
 import { effectiveDispatch, loginFolder } from './dispatch-config.ts'
 import { quotaResetTime, RUNS_OUT_ID_PREFIX, windowWords } from './quota-state.ts'
@@ -80,7 +80,9 @@ interface OtherAccount {
   name: string
   harness: string
   words: string
-  perAgent: number
+  priority: number
+  projectedExhaustion: boolean
+  agents: number
 }
 
 async function roomElsewhere({
@@ -108,27 +110,33 @@ async function roomElsewhere({
       return []
     }
 
+    const working = agents.get(usage.name) ?? 0
+
     const {
       room,
-      perAgent,
+      priority,
+      projectedExhaustion,
       keepsRoom,
+      sparesRoom,
       words,
     } = accountStanding({
       name: usage.name,
       scopes: [effective],
       windows: usage.reading?.windows,
-      agents: agents.get(usage.name) ?? 0,
+      agents: working,
       limit,
     })
-    const mayVisit = !keepsRoom || sparesRoom({ perAgent })
+    const mayVisit = !keepsRoom || sparesRoom
     const hasRoom = room !== undefined && room.left > 0 && mayVisit
 
-    return hasRoom && perAgent !== undefined ? [
+    return hasRoom && priority !== undefined ? [
       {
         name: usage.name,
         harness: usage.provider,
         words,
-        perAgent,
+        priority,
+        projectedExhaustion,
+        agents: working,
       },
     ] : []
   })
@@ -136,7 +144,10 @@ async function roomElsewhere({
   return found.toSorted((
     a,
     b,
-  ) => b.perAgent - a.perAgent)
+  ) => compareQuota({
+    left: a,
+    right: b,
+  }))
 }
 
 function moveWords({
