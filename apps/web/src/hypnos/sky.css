@@ -63,7 +63,7 @@
 .hypnos-sky-heading h1 { display: flex; align-items: center; gap: --spacing(2); font-size: var(--text-workspace); font-weight: 500; }
 .hypnos-sky-heading p { margin-top: --spacing(1.25); color: var(--hypnos-muted); font-size: var(--text-meta); }
 .hypnos-return.button { border-color: var(--color-line); color: var(--hypnos-ink); background: transparent; font-size: var(--text-meta); }
-.hypnos-task-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: minmax(--spacing(20), 1fr); min-height: 0; flex: 1; overflow-y: auto; gap: --spacing(4) --spacing(6); margin: 0; padding: 0 8% --spacing(8); list-style: none; }
+.hypnos-task-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: minmax(--spacing(20), 1fr); min-height: 0; flex: 1; overflow-y: auto; gap: --spacing(4) --spacing(6); margin: 0; padding: 0 8% var(--spacing-hypnos-water); list-style: none; }
 .hypnos-task { display: flex; min-width: 0; align-items: center; justify-content: center; }
 .hypnos-task-button.button { width: 100%; max-width: --spacing(55); min-width: 0; flex-direction: column; gap: --spacing(1.75); border: 0; padding: --spacing(3); color: var(--hypnos-ink); background: transparent; }
 .hypnos-task-title { overflow-wrap: anywhere; font-size: var(--text-ui); font-weight: 500; text-align: center; }
@@ -92,7 +92,7 @@
 @media (width < 900px) {
   .hypnos-scene { --hypnos-body-size: --spacing(12); --hypnos-orbit-top: var(--spacing-hypnos-orbit-phone); --hypnos-header: var(--spacing-hypnos-header-phone); }
   .hypnos-sky-heading { padding: --spacing(5.5) --spacing(5.5) 0; }
-  .hypnos-task-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(--spacing(16), 1fr); gap: --spacing(1) --spacing(2.5); padding: 0 --spacing(14) --spacing(24); }
+  .hypnos-task-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(--spacing(16), 1fr); gap: --spacing(1) --spacing(2.5); padding: 0 --spacing(14) var(--spacing-hypnos-water); }
   .hypnos-task-button.button { gap: --spacing(1); padding: --spacing(1.5); }
   .hypnos-task-point { margin: --spacing(1.25); }
   .hypnos-clouds { left: 8%; width: 84%; height: --spacing(6); }
@@ -143,7 +143,6 @@ html:root[data-hypnos-sky] {
 .titan-chat[data-hypnos-chat] { width: 100% !important; min-width: 0 !important; flex-basis: auto !important; }
 .titan-chat[data-hypnos-chat] > .hypnos-scene { flex: 1; }
 .titan-chat[data-hypnos-chat] > .hypnos-composer { position: absolute; z-index: 1; bottom: 0; width: min(var(--spacing-hypnos-composer), 100%); align-self: center; padding: --spacing(4) --spacing(6) --spacing(5); }
-.titan-chat[data-hypnos-chat] .hypnos-task-grid { padding-bottom: var(--spacing-hypnos-water); }
 .workspace-axis[data-hypnos-view] { width: 100%; overflow: hidden; }
 .workspace-axis[data-hypnos-view] .workspace-track { width: 100%; }
 .workspace-axis[data-hypnos-view] .titan-workspace:not([data-hypnos-view]) { display: none; }
