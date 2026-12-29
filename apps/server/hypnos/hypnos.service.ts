@@ -10,7 +10,8 @@ import { readSettingsFile } from '#settings/file.ts'
 import { TitanError } from '#store/errors.ts'
 import { createKeepAwake, type KeepAwakeHost } from './keep-awake.ts'
 import { appendMode, modeFile, readMode, readRules, rulesFile, saveRules, replaceDamagedMode, syncMode } from './files.ts'
-import { foldMode } from './reduce.ts'
+import { saveReport, type ReportInput } from './records.ts'
+import { foldMode, modeHistory } from './reduce.ts'
 import { queueModeNotice } from './steering.ts'
 import { HYPNOS_FIXED_RULES } from './rules.ts'
 import { readSkyCoordinates } from './sky-zone.ts'
@@ -32,6 +33,7 @@ interface HypnosService {
   subscribe({ changed }: { changed(): void }): () => void
   context({ titanId }: { titanId: string }): string
   read({ titanId }: { titanId: string }): ModeReceipt
+  report({ ...input }: ReportInput): Promise<ReturnType<typeof saveReport>>
   change({
     titanId,
     meta,
@@ -272,6 +274,32 @@ export async function createHypnos({
       timeZone: computerTimezone(),
       keepAwake: protection.state(),
     }
+
+  const periods = () => {
+    if (unreadable || needsSync) {
+      throw new TitanError({
+        code: 'VALIDATION_ERROR',
+        message: 'The saved Hypnos switch could not be read. Restore the switch before using its periods.',
+      })
+    }
+
+    return modeHistory({ events }).periods
+  }
+
+  const selectedPeriod = ({ periodId }: { periodId?: string }) => {
+    const history = periods()
+    const period = periodId === undefined ? mode.period : history.get(periodId)
+
+    if (!period) {
+      throw new TitanError({
+        code: 'NOT_FOUND',
+        message: periodId ? `Unknown Hypnos period ${periodId}` : 'No Hypnos period has started yet',
+      })
+    }
+
+    return period
+  }
+
   const service: HypnosService = {
     flushNotices,
     pages: page,
@@ -312,6 +340,27 @@ export async function createHypnos({
       ...page(),
       rulesFile: rulesFile({ titanId }),
       ...preferences({ titanId }),
+    }),
+    report: ({ ...input }) => serialize({
+      run: () => {
+        const period = selectedPeriod(input)
+        const saved = preferences(input)
+        const receipt = saveReport({
+          ...input,
+          period,
+          preferences: saved.rulesError ? null : saved.rules,
+        })
+
+        if (saved.rulesError) {
+          receipt.warnings.push(saved.rulesError)
+        }
+
+        if (!receipt.duplicate) {
+          changed()
+        }
+
+        return receipt
+      },
     }),
     change: ({
       titanId,

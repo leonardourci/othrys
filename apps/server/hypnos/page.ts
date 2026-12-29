@@ -23,3 +23,6 @@ export interface HypnosClock {
   timeZone: string
   coordinates?: SkyCoordinates
 }
+
+export type { HypnosPeriod } from './model.ts'
+export type { HypnosReport } from './records.ts'

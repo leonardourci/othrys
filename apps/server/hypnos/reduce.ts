@@ -1,6 +1,10 @@
 import type { HypnosMode, HypnosPeriod, ModeEvent } from './model.ts'
 
 export function foldMode({ events }: { events: readonly ModeEvent[] }): HypnosMode {
+  return modeHistory({ events }).mode
+}
+
+export function modeHistory({ events }: { events: readonly ModeEvent[] }) {
   const periods = new Map<string, HypnosPeriod>()
   const seen = new Set<string>()
   let mode: HypnosMode = {
@@ -64,5 +68,8 @@ export function foldMode({ events }: { events: readonly ModeEvent[] }): HypnosMo
     }
   }
 
-  return mode
+  return {
+    mode,
+    periods,
+  }
 }
