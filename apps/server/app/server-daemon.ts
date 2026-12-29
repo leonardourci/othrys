@@ -1628,7 +1628,7 @@ export async function startServer({
     if (revision !== appliedRevision) {
       appliedRevision = revision
       openedNativeHome()?.applySettings()
-      hypnos.invalidate()
+      hypnos.flushNotices()
       allowedHosts = settings.allowedHosts
       serverLogs.apply({ settings })
       served.forEach(m => m.settings())

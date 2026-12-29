@@ -148,4 +148,4 @@ Schedules live in `schedules/<YYYY-MM-DD>-<HHMM>--<uuid>/`: `schedule.log` holds
 
 [Hypnos](hypnos.md) saves its global on/off transitions in `hypnos/mode.log`, the sole authority for period IDs and start/end times. There is no wake moment or expiry, and no per-Titan lifecycle copy. A serial writer acknowledges only durable appends; stable action IDs reject changed on/off content. Deterministic start/end notice IDs use the existing Titan wake queue and need no feature receipt journal.
 
-`hypnos/<titan>/rules.md` holds the Titan’s short preference list, one line per rule, read only while active. Fixed critical rules live in code. Per-Titan period files appear only when there is something to write. Old unreleased timed-night files remain untouched and are not read by the global mode service.
+`hypnos/<titan>/rules.md` holds the Titan’s short preference list, one line per rule, read only while active. Fixed critical rules live in code. Old unreleased timed-night files remain untouched and are not read by the global mode service.

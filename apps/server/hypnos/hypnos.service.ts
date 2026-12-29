@@ -25,7 +25,7 @@ type ModeReceipt = HypnosPageState & {
   recoveredFile?: string
 }
 interface HypnosService {
-  invalidate(): void
+  flushNotices(): void
   pages(): HypnosPageState
   clock(): HypnosClock
   subscribe({ changed }: { changed(): void }): () => void
@@ -270,7 +270,7 @@ export async function createHypnos({
       keepAwake: protection.state(),
     }
   const service: HypnosService = {
-    invalidate: flushNotices,
+    flushNotices,
     pages: page,
     clock: () => {
       const currentZone = computerTimezone()

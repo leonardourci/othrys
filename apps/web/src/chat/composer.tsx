@@ -410,7 +410,7 @@ export function Composer({
       )}
       {close ? (
         <IconButton
-          className="composer-tall absolute top-1 right-1 z-1"
+          className="absolute top-1 right-1 z-1"
           label="Close composer"
           icon="close"
           size="compact"
