@@ -1,7 +1,7 @@
 // Runs for: apps/server/chat, apps/server/messages, apps/server/titan, apps/server/preferences, apps/server/settings, apps/web/src/settings, scripts/settings-schema, settings.schema.json
 // Holds: `settings.json` as the truth for every setting: hand edits applied and recorded, an invalid edit kept out until fixed, each Titan's own helper and recheck interval, Titan names and projects, dispatch and accounts, the one-time move from older homes, `settings.schema.json` matching the code and refusing an edit at its key, export and restore with its dry run and version line, and `setup check` naming unlinked memory files, columns and GitHub repositories.
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { logsDir } from '#diagnostics/diagnostics.ts'
 import { logDay } from '#diagnostics/log-line.ts'
@@ -17,6 +17,7 @@ import { useFakeClock } from '../setup/clock.ts'
 import { operation, parsed, startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { appendOldCardProject, appendOldProject, appendOldView } from '../setup/old-home.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
+import { quietNativeWatch } from '../setup/watch.ts'
 
 const DAY_MS = 24 * 60 * 60_000
 let othrys: Othrys
@@ -380,6 +381,9 @@ test(
     })
     const recorded = changeLines().length
     const started = othrys.claude.sessions.length
+    // macOS can lose the report of a changed file, so Othrys has to see the corrected one by itself.
+    onTestFinished(() => othrys.restart())
+    quietNativeWatch({ root: dirname(settingsPath()) })
     await othrys.restart({
       restored: titan,
       whileStopped: () => writeFileSync(
