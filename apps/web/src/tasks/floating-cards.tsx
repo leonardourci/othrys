@@ -357,7 +357,11 @@ function useModal({
   return dialog
 }
 
-export function FloatingCard(card: {
+export function FloatingCard({
+  id,
+  title,
+  ...card
+}: {
   id: string
   title: string
   drawing?: ReactNode
@@ -369,7 +373,7 @@ export function FloatingCard(card: {
   const layer = useContext(Layer)
 
   return layer && createPortal(
-    <OpenCard {...card} />,
+    <OpenCard {...card} id={id} title={title} />,
     layer,
   )
 }
