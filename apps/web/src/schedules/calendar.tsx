@@ -222,7 +222,7 @@ function CalendarItem({
         aria-label={label}
         disabled={deleted && !taskId}
         data-run={run ? run.status : 'expected'}
-        className={`w-full min-w-0 justify-start gap-1.25 border-line px-1.5 py-0.5 text-left text-meta ${run ? `bg-transparent ${runTone({ run })}` : 'bg-raised'} ${span === 'week' ? 'flex-wrap max-phone:flex-nowrap' : ''} ${span === 'month' ? 'max-phone:hidden' : ''}`}
+        className={`w-full min-w-0 justify-start gap-1.25 border-line px-1.5 py-0.5 text-left text-meta ${run ? `bg-transparent ${runTone({ run })}` : 'bg-raised'} ${span === 'week' ? 'flex-wrap max-phone:flex-nowrap' : ''} ${span === 'month' ? 'min-h-0 max-phone:hidden' : ''}`}
         onClick={event => {
           event.stopPropagation()
 
@@ -446,9 +446,10 @@ export function ScheduleCalendar({
             index,
           ) => {
             const all = gathered({ items: byDay.get(day) ?? [] })
-            const shown = span === 'month' ? all.slice(
+            const crowded = span === 'month' && all.length > SHOWN_IN_MONTH
+            const shown = crowded ? all.slice(
               0,
-              SHOWN_IN_MONTH,
+              SHOWN_IN_MONTH - 1,
             ) : all
             const outside = span === 'month' && day.slice(
               0,
@@ -463,7 +464,7 @@ export function ScheduleCalendar({
                 key={day}
                 role="group"
                 aria-label={day}
-                className={`flex min-h-18 min-w-0 cursor-pointer flex-col gap-1 border-r border-b border-line p-1.25 hover:bg-hover nth-[7n]:border-r-0 ${span === 'week' ? 'max-phone:min-h-0 max-phone:border-r-0 max-phone:px-4' : 'max-phone:items-center'} ${outside ? 'opacity-55' : ''}`}
+                className={`flex min-h-18 min-w-0 cursor-pointer flex-col gap-0.5 border-r border-b border-line p-1.25 hover:bg-hover nth-[7n]:border-r-0 ${span === 'week' ? 'max-phone:min-h-0 max-phone:border-r-0 max-phone:px-4' : 'max-phone:items-center'} ${outside ? 'opacity-55' : ''}`}
                 onClick={() => {
                   setDate(day)
                   showDay()
