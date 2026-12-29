@@ -236,7 +236,8 @@ function TitanSegment({
   const stopped = current && actions.stopped
   const name = stopped ? `${titanTitle(titan)}, stopped` : titanTitle(titan)
   const label = navigation ? `${name}: open navigation` : name
-  const height = navigation ? EXPANDED_TOUCH_TARGET : 'h-full'
+  const overPadding = named ? '' : '-mx-2'
+  const height = navigation ? `${EXPANDED_TOUCH_TARGET} ${overPadding}` : 'h-full'
   const openMenu = ({
     at,
     opener,
