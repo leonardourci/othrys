@@ -3,7 +3,7 @@ import { watchPath } from '#store/watch.ts'
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { othrysHome } from '#store/paths.ts'
-import { isNightRules, memoryDir, memoryFiles, type MemoryFile } from './files.ts'
+import { memoryDir, memoryFiles, type MemoryFile } from './files.ts'
 
 const MEMORY_SETTLE_MS = 100
 
@@ -63,11 +63,11 @@ function memoryFolders({ root }: { root: string }): string[] {
 }
 
 export function watchMemory({ interval }: { interval: number }) {
-  let files = memoryFiles({ includeNight: true })
+  let files = memoryFiles()
   let settling: ReturnType<typeof setTimeout> | undefined
 
   const refresh = () => {
-    const next = memoryFiles({ includeNight: true })
+    const next = memoryFiles()
     const touched = changedFiles({
       before: files,
       after: next,
@@ -129,7 +129,7 @@ export function watchMemory({ interval }: { interval: number }) {
             path,
             interval,
             changed: ({ filename }) => {
-              if (!filename || filename === 'memory.md' || filename === 'hypnos.md') {
+              if (!filename || filename === 'memory.md') {
                 settle()
               }
             },
@@ -157,7 +157,7 @@ export function watchMemory({ interval }: { interval: number }) {
   watchFolders()
 
   return {
-    files: () => files.filter(({ file }) => !isNightRules({ file })),
+    files: () => files,
     refresh,
     close() {
       clearTimeout(settling)
