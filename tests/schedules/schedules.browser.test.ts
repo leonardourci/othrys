@@ -406,6 +406,10 @@ test(
       within: form,
       name: /^Days and time/,
     }).allInnerTexts()
+    expect(await chipText({
+      within: form,
+      name: /^Repeat/,
+    })).toBe('Every chosen day')
     expect(chips.map(text => plain({ text }))).toEqual([
       'Mon–Fri 9:30 AM',
       'Sun, Sat 11:00 AM',
@@ -860,7 +864,7 @@ test(
       check: async () => await page.locator('[data-pending]').count() === 0 && await chipText({
         within: page,
         name: /^Days and time/,
-      }) === 'day 9:15 AM',
+      }) === '9:15 AM',
     })
     expect(saved({ id }).schedule?.when).toMatchObject({
       kind: 'daily',
@@ -977,7 +981,7 @@ test(
       check: async () => await chipText({
         within: open,
         name: /^Days and time/,
-      }) === 'day 10:30 AM',
+      }) === '10:30 AM',
     })
     await page.keyboard.press('Escape')
     const both = await until({
@@ -2004,7 +2008,11 @@ test(
     expect(await chipText({
       within: page,
       name: /^Days and time/,
-    })).toBe('day 9:00 AM')
+    })).toBe('9:00 AM')
+    expect(await chipText({
+      within: page,
+      name: /^Repeat/,
+    })).toBe('Every day')
     await button({
       within: page,
       name: 'Back to Schedules',
@@ -2418,6 +2426,7 @@ test(
       name: 'Filter, 6 active',
     })
     expect(plain({ text: await filter.innerText() })).toBe('Filter 6')
+    expect(await phone.getByRole('tooltip').count()).toBe(0)
     await filter.click()
     await button({
       within: phone.locator('.popover-panel'),

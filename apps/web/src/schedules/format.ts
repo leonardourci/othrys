@@ -29,7 +29,7 @@ const shortDay = ({ day }: { day: number }) => WEEKDAYS[day]!.slice(
 
 export function daysText({ days }: { days: number[] }): string {
   switch (days.join('')) {
-    case DAY_SETS.every: return 'day'
+    case DAY_SETS.every: return 'Every day'
     case DAY_SETS.working: return `${shortDay({ day: 1 })}–${shortDay({ day: 5 })}`
     default: return days.map(day => shortDay({ day })).join(', ')
   }
@@ -48,7 +48,7 @@ export function repeatText({ when }: { when: Schedule['when'] }) {
     ].map(({
       days,
       time,
-    }) => `${days.length === WEEKDAYS.length ? 'Every day' : daysText({ days })} ${formatClockTime({ time })}`).join(' · ')
+    }) => `${daysText({ days })} ${formatClockTime({ time })}`).join(' · ')
   }
 }
 

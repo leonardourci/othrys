@@ -16,12 +16,16 @@ const EVERY_DAY = WEEKDAYS.map((
 ) => day)
 const ADDED_TIME = '11:00'
 const USUAL_HOURS = '6'
-const LONGER = `For more than ${MOST_HOURS} hours, use “Every chosen day”. With all days chosen, it runs once a day.`
+const CHOSEN_DAYS = 'Every chosen day'
+const LONGER = `For more than ${MOST_HOURS} hours, use “${CHOSEN_DAYS}”. With all days chosen, it runs once a day.`
 
 interface Slot {
   days: number[]
   time: string
 }
+
+const everyDay = ({ slots }: { slots: Slot[] }) =>
+  slots.length === 1 && slots[0]!.days.length === WEEKDAYS.length
 
 export interface WhenDraft {
   repeat: 'once' | 'days' | 'interval'
@@ -178,9 +182,8 @@ export function previewOf({ draft }: { draft: WhenDraft }) {
     first,
     ...also
   ] = slots
-  const everyDay = !also.length && first!.days.length === WEEKDAYS.length
 
-  if (everyDay) {
+  if (everyDay({ slots })) {
     return {
       kind: 'daily',
       date,
@@ -226,7 +229,7 @@ function RepeatChip({
   })
   const texts = {
     once: 'Once',
-    days: 'Every',
+    days: everyDay({ slots: draft.slots }) ? daysText({ days: EVERY_DAY }) : CHOSEN_DAYS,
     interval: intervalText({ hours }),
   }
 
@@ -249,7 +252,7 @@ function RepeatChip({
               },
               {
                 value: 'days',
-                label: 'Every chosen day',
+                label: CHOSEN_DAYS,
               },
             ]}
             choose={({ value }) => {
@@ -298,6 +301,7 @@ function RepeatChip({
 
 function SlotChip({
   slot,
+  text,
   timezone,
   defaultOpen,
   change,
@@ -305,6 +309,7 @@ function SlotChip({
   remove,
 }: {
   slot: Slot
+  text: string
   timezone: string
   defaultOpen: boolean
   change({ slot }: { slot: Slot }): void
@@ -324,7 +329,7 @@ function SlotChip({
     <ChipPicker
       label="Days and time"
       icon="calendar"
-      text={`${daysText({ days: slot.days })} ${formatClockTime({ time: slot.time })}`}
+      text={text}
       remove={remove}
       closed={commit}
       defaultOpen={defaultOpen}
@@ -453,6 +458,7 @@ export function WhenChips({
           key={index ? index : `first:${daysAsked}`}
           defaultOpen={!index && !!daysAsked}
           slot={slot}
+          text={everyDay({ slots }) ? formatClockTime(slot) : `${daysText(slot)} ${formatClockTime(slot)}`}
           timezone={timezone}
           change={({ slot }) => change({
             patch: {
