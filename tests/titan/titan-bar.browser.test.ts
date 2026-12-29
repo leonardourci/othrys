@@ -633,3 +633,24 @@ test(
     })
   },
 )
+
+test(
+  'with more Titans than the page can fold one render at a time, the bar still fits and the page stays up',
+  async () => {
+    await Promise.all(Array.from(
+      { length: 56 },
+      () => othrys.titan(),
+    ))
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: poseidon.id,
+      viewport: PHONE,
+      touch: true,
+    })
+    await button({
+      within: titanBar({ page }),
+      name: /^5\d more Titans, 1 waiting for you$/,
+    }).waitFor()
+    await fitsWithoutScrolling({ page })
+  },
+)

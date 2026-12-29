@@ -101,14 +101,21 @@ function useFitLevel({
     setWidth,
   ] = useState(0)
   const key = `${width}|${content}`
+  const unmeasured = {
+    key,
+    level: 0,
+    fewest: 0,
+    enough: most,
+  }
   const [
     fit,
     setFit,
-  ] = useState({
-    key,
-    level: 0,
-  })
-  const level = fit.key === key ? fit.level : 0
+  ] = useState(unmeasured)
+  const {
+    level,
+    fewest,
+    enough,
+  } = fit.key === key ? fit : unmeasured
 
   useLayoutEffect(
     () => {
@@ -129,19 +136,28 @@ function useFitLevel({
   useLayoutEffect(
     () => {
       const element = ref.current
-      const overflows = !!element && element.scrollWidth > element.clientWidth
 
-      if (overflows && level < most) {
-        setFit({
-          key,
-          level: level + 1,
-        })
+      if (!element || fewest >= enough) {
+        return
       }
+
+      const overflows = element.scrollWidth > element.clientWidth
+      const low = overflows ? level + 1 : fewest
+      const high = overflows ? enough : level
+
+      // KEEP: halves the range, because React stops after 50 updates in a row and one level per render passes that.
+      setFit({
+        key,
+        level: low < high ? Math.floor((low + high) / 2) : high,
+        fewest: low,
+        enough: high,
+      })
     },
     [
       key,
       level,
-      most,
+      fewest,
+      enough,
     ],
   )
 
