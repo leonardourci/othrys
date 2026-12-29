@@ -3,7 +3,9 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { onTestFinished, vi } from 'vitest'
 import type { SettingsDocument } from '#settings/file.ts'
+import { othrysHome } from '#store/paths.ts'
 import type { Othrys } from './othrys.ts'
+import { removeScratch } from './scratch.ts'
 import { editSettings } from './settings-file.ts'
 
 type AgentPrograms = Partial<Record<'claude' | 'codex' | 'pi', string>>
@@ -121,21 +123,29 @@ export async function restartUnsavedHomeWithOnly({
     vi.unstubAllEnvs()
   })
   await othrys.restart({
-    whileStopped: () => editSettings({
-      change: ({ document }) => {
-        Object.assign(
-          document,
-          {
-            dispatch: undefined,
-            accounts: undefined,
-          },
-        )
-        document.global.agents = commands ?? {}
+    whileStopped: () => {
+      removeScratch({
+        path: join(
+          othrysHome(),
+          'harness-models.json',
+        ),
+      })
+      editSettings({
+        change: ({ document }) => {
+          Object.assign(
+            document,
+            {
+              dispatch: undefined,
+              accounts: undefined,
+            },
+          )
+          document.global.agents = commands ?? {}
 
-        for (const titan of Object.values(document.titans)) {
-          delete titan.accounts
-        }
-      },
-    }),
+          for (const titan of Object.values(document.titans)) {
+            delete titan.accounts
+          }
+        },
+      })
+    },
   })
 }

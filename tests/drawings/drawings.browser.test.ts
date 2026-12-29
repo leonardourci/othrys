@@ -4,7 +4,7 @@ import { globSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
-import type { Page } from 'playwright-core'
+import type { FrameLocator, Page } from 'playwright-core'
 import { loadTitan } from '#store/store.ts'
 import { readDrafts } from '#chat/drafts/files.ts'
 import { drawingPageFiles } from '../setup/drawing-page.ts'
@@ -28,10 +28,19 @@ const PHONE = {
   height: 844,
 }
 const PRESS = 'What is waiting for me?'
-const OPEN_SHADOWS = `<script>{
-  const attach = Element.prototype.attachShadow
-  Element.prototype.attachShadow = function () { return attach.call(this, { mode: 'open' }) }
-}</script>`
+
+async function openShadows({ page }: { page: Page }) {
+  await page.addInitScript(() => {
+    const attach = Element.prototype.attachShadow
+
+    Element.prototype.attachShadow = function () {
+      return attach.call(
+        this,
+        { mode: 'open' },
+      )
+    }
+  })
+}
 
 async function taskWithDrawing({
   body,
@@ -114,7 +123,17 @@ const pressInChat = async ({
 }) => page.locator(`[data-titan-workspace][data-active=true] .titan-chat [data-task-ref="${id}"]`).last()
   .click()
 
-const openDrawing = ({ page }: { page: Page }) => {
+// The page inside takes its mode from a message, a moment after the control outside shows it.
+const pageIsIn = ({
+  inside,
+  mode,
+}: {
+  inside: FrameLocator
+  mode: 'Play' | 'Comment'
+}) => expect.poll(() => inside.locator('html').evaluate(root => root.style.cursor))
+  .toBe(mode === 'Comment' ? 'crosshair' : '')
+
+const drawingOf = ({ page }: { page: Page }) => {
   const view = page.getByRole(
     'region',
     { name: 'Drawing Limits of an account' },
@@ -124,6 +143,29 @@ const openDrawing = ({ page }: { page: Page }) => {
     view,
     inside: view.locator('iframe').contentFrame(),
   }
+}
+
+// For a moment after a frame loads, Chrome still gives a press on it to the page outside.
+const takesPresses = ({ inside }: { inside: FrameLocator }) => {
+  const root = inside.locator('html')
+
+  return expect.poll(async () => {
+    await root.hover({
+      position: {
+        x: 1,
+        y: 1,
+      },
+    })
+
+    return root.evaluate(element => element.matches(':hover'))
+  }).toBe(true)
+}
+
+const openDrawing = async ({ page }: { page: Page }) => {
+  const drawing = drawingOf({ page })
+  await takesPresses(drawing)
+
+  return drawing
 }
 
 test.for([
@@ -160,7 +202,7 @@ test.for([
     const {
       view,
       inside,
-    } = openDrawing({ page })
+    } = await openDrawing({ page })
     await inside.getByRole(
       'heading',
       { name: 'A, B or C' },
@@ -214,7 +256,7 @@ test(
     const {
       view,
       inside,
-    } = openDrawing({ page })
+    } = drawingOf({ page })
     const card = page.locator(`[data-floating-card="${id}"]`)
     const tile = card.getByRole(
       'button',
@@ -322,7 +364,7 @@ test(
     const {
       view,
       inside,
-    } = openDrawing({ page })
+    } = await openDrawing({ page })
     const place = () => inside.locator('body').evaluate(() => scrollY)
     await inside.getByText('First').waitFor()
     await inside.locator('body').evaluate(() => scrollTo(
@@ -367,7 +409,7 @@ test(
       page,
       id,
     })
-    const { inside } = openDrawing({ page })
+    const { inside } = await openDrawing({ page })
     await inside.getByText('Still here').waitFor()
     await page.getByRole(
       'button',
@@ -434,7 +476,7 @@ test.for([
     const {
       view,
       inside,
-    } = openDrawing({ page })
+    } = await openDrawing({ page })
     const card = page.locator(`[data-floating-card="${id}"]`)
     await inside.getByText('First').waitFor()
     await view.getByRole(
@@ -539,7 +581,7 @@ test(
       page,
       id,
     })
-    const { inside } = openDrawing({ page })
+    const { inside } = await openDrawing({ page })
     await inside.getByText('Othrys stayed closed').waitFor()
     await inside.getByText('the server stayed closed').waitFor()
 
@@ -684,7 +726,7 @@ test.for([
       id,
       worker,
     } = await taskWithDrawing({
-      body: `${OPEN_SHADOWS}<button id="schedules" data-line="Runs at noon">Schedules</button><button id="hypnos" data-line="Away since noon">Hypnos</button> <a href="mailto:nobody@example.test" onclick="event.preventDefault()">Write to us</a>
+      body: `<button id="schedules" data-line="Runs at noon">Schedules</button><button id="hypnos" data-line="Away since noon">Hypnos</button> <a href="mailto:nobody@example.test" onclick="event.preventDefault()">Write to us</a>
 <main></main><button id="new" onclick="document.querySelector('dialog').showModal()">New schedule</button>
 <dialog><h2>A schedule</h2><label>Name <input id="name"></label><p>Every day</p><button onclick="this.closest('dialog').close()">Cancel</button></dialog>
 <script>for (const tab of document.querySelectorAll('[data-line]')) tab.onclick = () => {
@@ -694,6 +736,7 @@ test.for([
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
+      beforeLoad: openShadows,
       viewport,
       touch,
     })
@@ -704,7 +747,7 @@ test.for([
     const {
       view,
       inside,
-    } = openDrawing({ page })
+    } = await openDrawing({ page })
     const card = page.locator(`[data-floating-card="${id}"]`)
     const marks = () => inside.locator('[popover=manual] b').allTextContents()
 
@@ -729,6 +772,10 @@ test.for([
       }
 
       await expect.poll(() => choice.getAttribute('aria-checked')).toBe('true')
+      await pageIsIn({
+        inside,
+        mode,
+      })
     }
 
     const openChat = async () => {
@@ -806,7 +853,7 @@ test.for([
     await pressComment({ number: 2 })
     await inside.getByText('Every day').waitFor()
     await expect.poll(marks).toEqual(['2'])
-    expect(await inside.getByLabel('Name').inputValue()).toBe('Daily')
+    await expect.poll(() => inside.getByLabel('Name').inputValue()).toBe('Daily')
 
     await openChat()
     await card.getByRole(
@@ -850,14 +897,22 @@ test(
       page,
       id,
     })
-    const { inside } = openDrawing({ page })
+    const { inside } = await openDrawing({ page })
     const card = page.locator(`[data-floating-card="${id}"]`)
     await inside.getByText('Code').waitFor()
     await page.keyboard.press('Alt+KeyC')
+    await pageIsIn({
+      inside,
+      mode: 'Comment',
+    })
     await inside.getByText('Code').click()
     const written = card.locator('.comment-card .composer-text')
     await written.fill('Keep this one')
     await page.keyboard.press('Alt+KeyC')
+    await pageIsIn({
+      inside,
+      mode: 'Play',
+    })
     await inside.getByRole(
       'button',
       { name: 'Forget' },
@@ -865,6 +920,86 @@ test(
     await written.click()
     await page.getByText('This part of the drawing did not open again').waitFor()
     expect(await written.innerText()).toBe('Keep this one')
+  },
+)
+
+test(
+  'a comment pressed while an earlier one is still on its way to its place is the one that shows',
+  async () => {
+    const {
+      titan,
+      id,
+    } = await taskWithDrawing({
+      body: `<button id="schedules">Schedules</button><main></main><button id="new" onclick="document.querySelector('dialog').showModal()">New schedule</button>
+<dialog><p>Every day</p></dialog>
+<script>document.querySelector('#schedules').onclick = () => {
+  document.querySelector('main').innerHTML = '<p>Opening</p>'
+  window.finishOpening = () => { document.querySelector('main').innerHTML = '<p>Runs at noon</p>' }
+}</script>`,
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    await pressInChat({
+      page,
+      id,
+    })
+    const { inside } = await openDrawing({ page })
+    const comments = page.locator(`[data-floating-card="${id}"] .comment-card`)
+    const written = ({ place }: { place: string }) => comments.filter({ hasText: place }).locator('.composer-text')
+    const finishOpening = () => inside.locator('html').evaluate(() => (window as unknown as { finishOpening(): void }).finishOpening())
+
+    const comment = async ({ place }: { place: string }) => {
+      await page.keyboard.press('Alt+KeyC')
+      await pageIsIn({
+        inside,
+        mode: 'Comment',
+      })
+      await inside.getByText(place).click()
+      await written({ place }).fill('Later')
+      await page.keyboard.press('Alt+KeyC')
+      await pageIsIn({
+        inside,
+        mode: 'Play',
+      })
+    }
+
+    await inside.getByRole(
+      'button',
+      { name: 'Schedules' },
+    ).click()
+    await finishOpening()
+    await comment({ place: 'Runs at noon' })
+    await inside.getByRole(
+      'button',
+      { name: 'New schedule' },
+    ).click()
+    await comment({ place: 'Every day' })
+
+    await written({ place: 'Runs at noon' }).click()
+    await inside.getByText('Opening').waitFor()
+    const address = (await inside.owner().getAttribute('src'))!
+    const freshPage = Promise.withResolvers<() => void>()
+    await page.route(
+      url => url.href.endsWith(address),
+      route => freshPage.resolve(() => void route.continue()),
+    )
+    const answered = page.evaluate(() => new Promise<void>(resolve => {
+      addEventListener(
+        'message',
+        ({ data }) => {
+          if (data?.othrysRevealed !== undefined) {
+            resolve()
+          }
+        },
+      )
+    }))
+    await written({ place: 'Every day' }).click()
+    const letFreshPageLoad = await freshPage.promise
+    await answered
+    letFreshPageLoad()
+    await inside.getByText('Every day').waitFor()
   },
 )
 
@@ -945,7 +1080,7 @@ test.for([
     const {
       inside,
       view,
-    } = openDrawing({ page })
+    } = await openDrawing({ page })
     const card = page.locator(`[data-floating-card="${id}"]`)
     const field = card.locator('.composer .composer-text').last()
     const comments = card.locator('.comment-card')
@@ -1061,6 +1196,7 @@ test.for([
     ).first()
       .click()
     await inside.getByText('Second revision').waitFor()
+    await takesPresses({ inside })
     await choose({ name: 'Blue' })
     await choose({ name: 'No floor' })
     await expect.poll(answers).toEqual([
@@ -1102,6 +1238,29 @@ test.for([
         && !text.includes('forged')),
     })
     await expect.poll(() => comments.count()).toBe(0)
+  },
+)
+
+test(
+  'a choice pressed while the rest of its page is still on the way becomes a comment',
+  async () => {
+    const {
+      titan,
+      id,
+    } = await taskWithDrawing({
+      body: `<p>Which paint?</p><button onclick="window.othrys.queueChoice({ key: 'paint', text: 'Blue' })">Blue</button>
+<script>document.querySelector('button').click()</script><p>The rest</p>`,
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    await pressInChat({
+      page,
+      id,
+    })
+    const words = page.locator(`[data-floating-card="${id}"] .comment-card .composer-text`)
+    await expect.poll(() => words.allTextContents()).toEqual(['Blue'])
   },
 )
 
@@ -1188,7 +1347,7 @@ test(
     const {
       view,
       inside,
-    } = openDrawing({ page })
+    } = await openDrawing({ page })
     const card = page.locator(`[data-floating-card="${id}"]`)
     await inside.getByText(
       '$12',
@@ -1412,7 +1571,7 @@ test(
     const {
       view,
       inside,
-    } = openDrawing({ page })
+    } = await openDrawing({ page })
     await inside.getByRole(
       'heading',
       { name: 'A drawing stays open' },

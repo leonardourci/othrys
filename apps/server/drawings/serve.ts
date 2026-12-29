@@ -3,6 +3,9 @@ import { reply } from '#connection/server-http.ts'
 import { othrysHome } from '#store/storage.ts'
 import { IN_THE_PAGE } from './frame.ts'
 import { opensDrawing, readDrawing, type DrawingPlace } from './files.ts'
+import { doctypeOf } from './page-html.ts'
+
+const DOCTYPE_WITHIN_BYTES = 4096
 
 export const NO_NETWORK = [
   "default-src 'none'",
@@ -40,8 +43,21 @@ export function serveLockedIn({
       'cache-control': cache,
     },
   )
-  res.write(html)
-  res.end(IN_THE_PAGE)
+  const page = typeof html === 'string' ? Buffer.from(html) : html
+  const doctype = doctypeOf({
+    html: page.toString(
+      'utf8',
+      0,
+      DOCTYPE_WITHIN_BYTES,
+    ),
+  })
+  const start = Buffer.byteLength(doctype)
+  res.write(page.subarray(
+    0,
+    start,
+  ))
+  res.write(IN_THE_PAGE)
+  res.end(page.subarray(start))
 }
 
 export function serveDrawing({

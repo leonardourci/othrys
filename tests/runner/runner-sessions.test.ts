@@ -26,7 +26,13 @@ const message = ({
   images: [],
 })
 
-async function openSession({ send }: { send: AgentDriver['send'] }) {
+async function openSession({
+  send,
+  main,
+}: {
+  send: AgentDriver['send']
+  main?: ReturnType<typeof mainAnswers>
+}) {
   const stops = new Set<({ end }: { end: AgentEnd }) => void>()
   const provider: Provider = {
     models: async () => [],
@@ -73,6 +79,7 @@ async function openSession({ send }: { send: AgentDriver['send'] }) {
       settings: {},
       env: {},
       signal: new AbortController().signal,
+      main,
     },
   })
   onTestFinished(() => session.close())
@@ -120,6 +127,71 @@ test(
       what: 'the message to stop',
       check: () => endings[0],
     })).toMatch(/^(stopped|interrupted)$/)
+  },
+)
+
+test(
+  'Stop refuses a message at once whose context is still being read, and the agent never gets it',
+  async () => {
+    const heard: string[] = []
+    const memory = Promise.withResolvers<string>()
+    const reading = Promise.withResolvers<void>()
+    const next = Promise.withResolvers<void>()
+    const session = await openSession({
+      send: async ({
+        accepted,
+        input,
+      }) => {
+        heard.push(input.id)
+        accepted()
+
+        return { status: 'completed' }
+      },
+      main: mainAnswers({
+        context: () => {
+          reading.resolve()
+
+          return memory.promise
+        },
+      }),
+    })
+    const refused: string[] = []
+
+    const input = async function* () {
+      yield message({
+        id: 'stopped',
+        text: 'Do not run this',
+      })
+      await next.promise
+      yield message({
+        id: 'after',
+        text: 'Go on',
+      })
+    }
+
+    const read = async () => {
+      for await (const event of session.run({ input: input() })) {
+        if (typeof event === 'object' && event.type === 'input' && event.receipt.stopped) {
+          refused.push(event.receipt.inputId)
+        }
+      }
+    }
+
+    void read()
+    await reading.promise
+    await session.interrupt({ cancelQueued: true })
+    await until({
+      what: 'the message to be refused before its context is there',
+      check: () => refused.includes('stopped'),
+    })
+    memory.resolve('Saved memory')
+    next.resolve()
+    await until({
+      what: 'the next message to reach the agent',
+      check: () => heard.includes('after'),
+    })
+    expect(heard).toEqual(['after'])
+    expect(refused).toEqual(['stopped'])
   },
 )
 
