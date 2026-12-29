@@ -82,7 +82,6 @@ export type ProviderId = (typeof PROVIDERS)[Harness]['provider']
 export const HARNESSES = Object.keys(PROVIDERS) as Harness[]
 export const supportsRoutineHelper = ({ harness }: { harness: Harness }) =>
   'routineHelper' in PROVIDERS[harness]
-// Whether its agent keeps reporting while the model thinks, so that silence means nothing is running.
 export const showsThinking = ({ provider }: { provider?: string }) =>
   Object.values(PROVIDERS).some(known => known.provider === provider && 'showsThinking' in known)
 export const DEFAULT_HARNESS: Harness = 'claude'

@@ -804,14 +804,13 @@ export function claudeProvider({
                   id: `${messageId}:${event.index}`,
                   running: true,
                 }
-              } else if (event.type === 'content_block_delta' && thinking.has(event.index)) {
-                if (Date.now() - thinkingShownAt >= THINKING_SIGNAL_MS) {
-                  thinkingShownAt = Date.now()
-                  yield {
-                    type: 'thinking' as const,
-                    id: `${messageId}:${event.index}`,
-                    running: true,
-                  }
+              } else if (event.type === 'content_block_delta' && thinking.has(event.index)
+                && Date.now() - thinkingShownAt >= THINKING_SIGNAL_MS) {
+                thinkingShownAt = Date.now()
+                yield {
+                  type: 'thinking' as const,
+                  id: `${messageId}:${event.index}`,
+                  running: true,
                 }
               } else if (event.type === 'content_block_stop' && thinking.delete(event.index)) {
                 yield {

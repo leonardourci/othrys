@@ -1552,7 +1552,7 @@ const startHeld = async ({
     folder,
     task: task.id,
     quiet,
-    // Titan may hear one open alarm twice; a second alarm would name a longer silence.
+    // KEEP: Titan may hear one open alarm twice; a second alarm would name a longer silence.
     alarms: ({ main }: { main: { received: string[] } }) => new Set(main.received
       .flatMap(message => message.split(quiet).slice(1))
       .map(rest => /^ for \d+ s/.exec(rest)?.[0])).size,
@@ -1688,7 +1688,7 @@ test(
       main,
     } = await watchedTitan()
     const clock = useFakeClock({ dateOnly: true })
-    // The folder's real file times must lie before the thinking step.
+    // KEEP: The folder's real file times must lie before the thinking step.
     clock.advance({ ms: MINUTE })
     const { task } = await startHeld({
       titan,
@@ -1708,7 +1708,6 @@ test(
 
     expect(alarms()).toBe(0)
 
-    // The step may have started one round late.
     for (let round = 0; round < 3; round++) {
       clock.advance({ ms: 3 * MINUTE })
       await observeStallChecks({ titan })

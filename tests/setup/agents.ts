@@ -80,7 +80,6 @@ interface TurnPlan {
   splitReply?: boolean
   partial?: string
   hold?: boolean
-  // Claude and Pi think until the turn's release and stream it while this answers true.
   thinks?(): boolean
   refusalReason?: string
   // Claude reports a compaction that lasts until the turn's release, as /compact does; with compactTo it finishes at once.

@@ -34,7 +34,6 @@ const NO_CHECKS_AFTER_MS = 10 * MINUTE_MS
 const CHECK_MS = 15_000
 const STOPPED_MS = 30_000
 const QUIET_MS = 4 * MINUTE_MS
-// Without a signal while the model thinks, the longest silence that ended well was 7 minutes (26 to 28 December 2026).
 const QUIET_WITHOUT_SIGNAL_MS = 15 * MINUTE_MS
 const MAX_WRITE_SCAN_ENTRIES = 2000
 const UNSCANNED_NAMES = new Set([
@@ -375,17 +374,21 @@ export function createStallChecks({
       })
     }
 
-    const thinkingSince = Math.min(...entry.thinking.values())
-    const thinkingFor = now - thinkingSince
+    const thinkingStarts = [...entry.thinking.values()]
 
-    if (thinkingFor >= busyDelay) {
-      return quietStall({
-        card,
-        id: `stall:${card.id}:thinking:${thinkingSince}`,
-        since: thinkingSince,
-        now,
-        detail: `the worker has been in one thinking step for ${Math.round(thinkingFor / 1000)} s`,
-      })
+    if (thinkingStarts.length) {
+      const thinkingSince = Math.min(...thinkingStarts)
+      const thinkingFor = now - thinkingSince
+
+      if (thinkingFor >= busyDelay) {
+        return quietStall({
+          card,
+          id: `stall:${card.id}:thinking:${thinkingSince}`,
+          since: thinkingSince,
+          now,
+          detail: `the worker has been in one thinking step for ${Math.round(thinkingFor / 1000)} s`,
+        })
+      }
     }
 
     const agent = state.sessions?.[key]
