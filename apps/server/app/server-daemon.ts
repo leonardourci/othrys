@@ -1,3 +1,4 @@
+import { watchTaskRuns } from '#tasks/state-lines.ts'
 import { schedulesChanged, watchSchedules } from '#schedules/changes.ts'
 import { createClockJumpCheck } from './clock-jump.ts'
 import { notificationPage, onNotificationPageChange } from '#notifications/notifications.service.ts'
@@ -1310,6 +1311,7 @@ export async function startServer({
         url: `http://127.0.0.1:${bound}/titan/${id}/`,
         open,
         titansChanged,
+        factsChanged: hypnos.factsChanged,
         options: {
           ...options,
           runner: () => usesRunnerOnceSettingsAreRead() ? runner : undefined,
@@ -1698,10 +1700,17 @@ export async function startServer({
       }
     },
   })
-  const scheduleChanges = new AbortController()
+  const factChanges = new AbortController()
+  watchTaskRuns({
+    changed: hypnos.factsChanged,
+    closing: factChanges.signal,
+  })
   watchSchedules({
-    changed: titansChanged,
-    closing: scheduleChanges.signal,
+    changed: () => {
+      titansChanged()
+      hypnos.factsChanged({})
+    },
+    closing: factChanges.signal,
   })
   const stopHeat = onHeatChange({
     changed: () => {
@@ -1794,7 +1803,7 @@ export async function startServer({
     stopAccounts()
     stopRunningOut()
     stopHeat()
-    scheduleChanges.abort()
+    factChanges.abort()
     clearInterval(heat)
     clearInterval(clockCheck)
     clearInterval(accountCheck)

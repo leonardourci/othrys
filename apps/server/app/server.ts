@@ -1,6 +1,6 @@
 import { schedulePage } from '#schedules/schedules.service.ts'
 import { migrateTaskOrder } from '#tasks/order-migration.ts'
-import type { TitanState } from '#store/model.ts'
+import type { TitanEvent, TitanState } from '#store/model.ts'
 import { startupPhase } from '#diagnostics/startup.ts'
 import { isSavedStateOutput } from '#tasks/card-files.ts'
 import { draftsDir, readDrafts } from '#chat/drafts/files.ts'
@@ -95,12 +95,20 @@ export async function mountOwnedTitan({
   options,
   open,
   titansChanged,
+  factsChanged,
 }: {
   titanId: string
   url: string
   options: TitanMountOptions
   open({ id }: { id: string }): Promise<string>
   titansChanged(): void
+  factsChanged({
+    titanId,
+    events,
+  }: {
+    titanId: string
+    events: readonly TitanEvent[]
+  }): void
 }): Promise<MountedTitan> {
   const {
     catalogLocations,
@@ -394,6 +402,10 @@ export async function mountOwnedTitan({
       }
 
       titansChanged()
+      factsChanged({
+        titanId,
+        events: read,
+      })
 
       reconcileWatchers()
     }
