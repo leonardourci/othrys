@@ -1,5 +1,4 @@
 import type { EventBase } from '#store/events.ts'
-import type { AgentConfig } from '#workers/model.ts'
 
 export interface Compaction {
   id: string
@@ -21,7 +20,6 @@ export interface CompactInput {
   route: 'titan' | 'steering' | 'direct'
   accepted?: boolean
   carried?: string[]
-  agent?: AgentConfig
   at: string
 }
 

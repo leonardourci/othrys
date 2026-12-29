@@ -17,6 +17,7 @@ import { startTask } from '#workers/start.ts'
 import { log } from '#diagnostics/diagnostics.ts'
 import { readSchedules, type SavedSchedule } from './read.ts'
 import { recordSchedule } from './files.ts'
+import { runRequest } from './run-folders.ts'
 import { notifyScheduledReminder, scheduleUnavailable } from './schedules.service.ts'
 import { scheduleTiming } from './timing.ts'
 import type { Schedule, ScheduleRun } from './model.ts'
@@ -159,11 +160,20 @@ export function createScheduleClock({
       return false
     }
 
-    return expired({
+    if (expired({
       schedule,
       run: pending,
-    }) || mayStart({
-      schedule: pending?.request ?? schedule,
+    })) {
+      return true
+    }
+
+    const request = pending && runRequest({
+      folder: saved.folder,
+      run: pending,
+    })
+
+    return mayStart({
+      schedule: request ?? schedule,
       run: pending,
     })
   }
@@ -260,9 +270,16 @@ export function createScheduleClock({
       }
     }
 
-    try {
-      const request = run.request ?? schedule
+    const request = runRequest({
+      folder: saved.folder,
+      run,
+    }) ?? schedule
+    run = {
+      ...run,
+      request,
+    }
 
+    try {
       if (closed() || !mayStart({
         schedule: request,
         run,
@@ -302,7 +319,7 @@ export function createScheduleClock({
         attempted.delete(run.id)
 
         if (mayStart({
-          schedule: run.request ?? schedule,
+          schedule: request,
           run,
         })) {
           deferred.set(

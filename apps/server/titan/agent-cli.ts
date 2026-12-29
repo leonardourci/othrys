@@ -10,7 +10,8 @@ import { ownerAsk } from '#tasks/owner-ask.ts'
 import { untilTime } from '#tasks/worker-wait.ts'
 import { workerIdentity } from '#workers/worker-identity.ts'
 import { localAgentName, ownerActor } from './actors.ts'
-import { chooseTitanAgent, endLoanNow, presentAgent } from './agent-loan.ts'
+import { titanAgent } from './agent-choice.ts'
+import { chooseTitanAgent, endLoanNow } from './agent-loan.ts'
 import type { TitanAgentLoan } from './model.ts'
 
 const CHOICE_FLAGS = [
@@ -51,7 +52,7 @@ function shownAgent({ titanId }: { titanId: string }): Output {
   const loan = state.config?.titan.loan
 
   return {
-    agent: presentAgent({ state }),
+    agent: titanAgent({ state }),
     ...(loan ? {
       until: loan.until,
       earlier: loan.earlier,
@@ -192,18 +193,15 @@ export async function titanAgentAction({ args }: { args: string[] }): Promise<Ou
     values,
     change,
   })
-  const present = presentAgent({ state })
   const accountHarness = choice.account && effectiveDispatch().accounts[choice.account]?.provider
-  const harness = choice.harness ?? accountHarness ?? present.harness
-  const chosen = candidates({
+  const [pick] = candidates({
     value: [
       {
-        ...(harness === present.harness ? present : {}),
-        harness,
+        harness: accountHarness ?? titanAgent({ state }).harness,
         ...choice,
       },
     ],
-  })[0]!
+  })
   const loan: Pick<TitanAgentLoan, 'until' | 'ask'> = {}
 
   if (until) {
@@ -216,7 +214,7 @@ export async function titanAgentAction({ args }: { args: string[] }): Promise<Ou
 
   await chooseTitanAgent({
     titanId,
-    chosen,
+    pick: pick!,
     meta: change,
     loan: until || ask ? loan : undefined,
   })

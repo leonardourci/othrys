@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { log } from '#diagnostics/diagnostics.ts'
+import { THINKING_SIGNAL_MS } from './provider.ts'
 import type { ModelOption, Provider, HostedInput } from './provider.ts'
 import { agentSession, type AgentEnd } from './agent-session.ts'
 import type { NativeEvent } from './native-session.ts'
@@ -478,6 +479,7 @@ export function piProvider({ spawnPi = spawnPiDefault }: { spawnPi?: SpawnPi } =
         // KEEP: Only an interrupt that cancels queued inputs refuses a steering input waiting for its snapshot.
         let cancelGeneration = 0
         const thinking = new Set<string>()
+        let thinkingShownAt = 0
 
         if (main?.answers({ kind: 'context' })) {
           await main.ask({
@@ -529,8 +531,9 @@ export function piProvider({ spawnPi = spawnPiDefault }: { spawnPi?: SpawnPi } =
                   },
                 })
               } else if (update.type === 'thinking_start' || update.type === 'thinking_delta') {
-                if (!thinking.has(block)) {
+                if (!thinking.has(block) || Date.now() - thinkingShownAt >= THINKING_SIGNAL_MS) {
                   thinking.add(block)
+                  thinkingShownAt = Date.now()
                   publish({
                     event: {
                       type: 'thinking',
