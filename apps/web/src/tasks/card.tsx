@@ -296,7 +296,13 @@ export const TitanCard = memo(function TitanCard({
     [asked],
   )
   const showPlace = useCallback(
-    ({ place }: { place: SentPlace }) => {
+    ({
+      place,
+      words,
+    }: {
+      place: SentPlace
+      words: string
+    }) => {
       const matches = card.drawings?.filter(({
         name,
         title,
@@ -318,7 +324,9 @@ export const TitanCard = memo(function TitanCard({
         version: marked.versions.at(-1)?.number === place.version ? undefined : place.version,
         place: {
           selector: place.selector,
-          at: performance.now(),
+          words,
+          steps: place.steps,
+          pressedAt: performance.now(),
         },
       })
     },
@@ -1006,9 +1014,13 @@ export const TitanCard = memo(function TitanCard({
               }}
               showNote={({ note }) => {
                 if (note.drawing) {
-                  showPlace({ place: note.drawing })
+                  showPlace({
+                    place: note.drawing,
+                    words: note.quote,
+                  })
                 }
               }}
+              lost={() => notify({ text: 'This part of the drawing did not open again' })}
               seen={({ version }) => {
                 command({
                   name: 'drawings',

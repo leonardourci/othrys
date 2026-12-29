@@ -21,6 +21,6 @@ Othrys keeps the time, also while no agent runs, the computer sleeps or Othrys r
    - `{ "kind": "interval", "firstAt": "2027-01-04T09:00:00-03:00", "hours": 6 }`, 1 to 24 hours
 4. Save it under a new UUID, and reuse that UUID when you retry: `othrys schedule --id <uuid> --save '{ "title": "...", "enabled": true, "when": { ... }, "action": { ... } }'`. The answer names the next run; tell whoever asked.
 
-Change it by saving the whole definition again, or with `--enabled off` and `--delete`. `--id <uuid>` shows one with its instructions and runs.
+Change one with `--id <uuid> --change '{ "when": { ... } }'`, naming only what changes; `--enabled off` pauses it and `--delete` removes it. `--id <uuid>` shows one with its instructions and runs.
 
 Waiting for something to finish is no schedule. A worker writes `waiting: <what> [until <time>]` in its `worker.log`, and Othrys wakes it.

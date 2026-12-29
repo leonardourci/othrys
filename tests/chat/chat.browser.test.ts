@@ -677,6 +677,137 @@ test.each([
 )
 
 test(
+  'tools with lowercase names, as Pi has them, read as the work they do',
+  async () => {
+    const titan = await othrys.titan()
+    await setFocusMode({
+      titan,
+      on: false,
+    })
+
+    try {
+      const session = await titan.chat({ text: 'Check the export' })
+      await until({
+        what: 'Titan to finish its first reply',
+        check: () => session.answered === session.received.length,
+      })
+      const calls = [
+        {
+          name: 'bash',
+          input: { command: 'git status --short' },
+        },
+        {
+          name: 'read',
+          input: { path: '/shop/export.md' },
+        },
+        {
+          name: 'edit',
+          input: { path: '/shop/export.ts' },
+        },
+      ]
+      await appendRecords({
+        session,
+        records: calls.flatMap((
+          call,
+          index,
+        ) => [
+          {
+            type: 'assistant' as const,
+            content: [
+              {
+                type: 'tool_use',
+                id: `toolu_lowercase_${index}`,
+                ...call,
+              },
+            ],
+          },
+          {
+            type: 'user' as const,
+            content: [
+              {
+                type: 'tool_result',
+                tool_use_id: `toolu_lowercase_${index}`,
+                content: 'ok',
+              },
+            ],
+          },
+        ]),
+      })
+      const page = await openTitan({
+        port: othrys.port(),
+        titanId: titan.id,
+      })
+      const conversation = page.locator(`[data-titan-workspace="${titan.id}"]`).getByRole(
+        'region',
+        { name: 'Titan conversation' },
+      )
+      await expect.poll(() => conversation.locator('.trace-label').allTextContents()).toEqual([
+        'Checking changes',
+        'Reading export.md',
+        'Editing export.ts',
+      ])
+    } finally {
+      await setFocusMode({
+        titan,
+        on: true,
+      })
+    }
+  },
+)
+
+test(
+  'a provider\'s refusal shows as one row that counts repeats and opens to the whole answer',
+  async () => {
+    const titan = await othrys.titan()
+    const session = await titan.chat({ text: 'Check the export' })
+    await until({
+      what: 'Titan to finish its first reply',
+      check: () => session.answered === session.received.length,
+    })
+    const answer = ({ request }: { request: string }) => `API Error: 400 ${JSON.stringify({
+      type: 'error',
+      error: { message: 'The credit balance is too low. Buy credits first.' },
+      request_id: request,
+    })}`
+    await appendRecords({
+      session,
+      records: [
+        'req_first',
+        'req_second',
+      ].map(request => ({
+        type: 'assistant' as const,
+        content: [
+          {
+            type: 'text',
+            text: answer({ request }),
+          },
+        ],
+        message: {
+          model: '<synthetic>',
+          stop_reason: 'stop_sequence',
+        },
+        fields: { isApiErrorMessage: true },
+      })),
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    const conversation = page.locator(`[data-titan-workspace="${titan.id}"]`).getByRole(
+      'region',
+      { name: 'Titan conversation' },
+    )
+    const refusal = conversation.locator('details').filter({ hasText: 'credit balance' })
+    const row = refusal.locator('summary')
+    await expect.poll(() => row.allTextContents()).toEqual([expect.stringMatching(/^The credit balance is too low · 2 times · \d/)])
+    const whole = refusal.getByText(answer({ request: 'req_second' }))
+    expect(await whole.isVisible()).toBe(false)
+    await row.click()
+    await whole.waitFor()
+  },
+)
+
+test(
   'send and legacy reply traces link to the task',
   async () => {
     const titan = await othrys.titan()

@@ -172,14 +172,17 @@ const chipText = async ({
 const nameOf = ({ id }: { id: string }) =>
   app.home().titans.find(titan => titan.id === id)!.name
 
-// How often the page sent a schedule command with this flag.
+// How often the page sent a schedule command with this flag; its answers wait for `answered`.
 async function countSent({
   page,
   flag,
+  answered,
 }: {
   page: Page
   flag: string
+  answered?: Promise<void>
 }) {
+  const asked = new Set<string>()
   let count = 0
   await page.routeWebSocket(
     /\/ws(\?|$)/,
@@ -187,10 +190,23 @@ async function countSent({
       const server = socket.connectToServer()
       socket.onMessage(message => {
         const sent = JSON.parse(String(message))
-        count += sent.name === 'schedule' && sent.args?.includes(flag) ? 1 : 0
+
+        if (sent.name === 'schedule' && sent.args?.includes(flag)) {
+          count++
+          asked.add(sent.id)
+        }
+
         server.send(message)
       })
-      server.onMessage(message => socket.send(message))
+      server.onMessage(async message => {
+        const received = JSON.parse(String(message))
+
+        if (received.type === 'receipt' && asked.has(received.id)) {
+          await answered
+        }
+
+        socket.send(message)
+      })
     },
   )
 
@@ -730,7 +746,7 @@ test(
             socket.onMessage(message => {
               const sent = JSON.parse(String(message))
 
-              if (losesNext && sent.name === 'schedule' && sent.args?.includes('--save')) {
+              if (losesNext && sent.name === 'schedule' && sent.args?.includes('--change')) {
                 lost = sent.id
                 losesNext = false
               }
@@ -847,7 +863,7 @@ test(
       beforeLoad: async ({ page }) => {
         saves = await countSent({
           page,
-          flag: '--save',
+          flag: '--change',
         })
       },
     })
@@ -948,6 +964,31 @@ test(
       when: { time: '10:30' },
     })
     await page.keyboard.press('Alt+KeyK')
+
+    for (const words of [
+      'Written elsewhere',
+      'Written elsewhere again',
+    ]) {
+      await titan.owner({
+        args: [
+          'schedule',
+          '--id',
+          id,
+          '--change',
+          JSON.stringify({
+            action: {
+              kind: 'reminder',
+              text: words,
+            },
+          }),
+        ],
+      })
+      await until({
+        what: `the open form showing “${words}”`,
+        check: async () => await text.textContent() === words,
+      })
+    }
+
     await text.fill('Typed too late')
     await titan.owner({
       args: [
@@ -994,7 +1035,7 @@ test(
       beforeLoad: async ({ page }) => {
         saves = await countSent({
           page,
-          flag: '--save',
+          flag: '--change',
         })
       },
     })
@@ -1054,6 +1095,31 @@ test(
         firstAt: '2027-01-01T20:00:00.000Z',
         hours: 12,
       }),
+    })
+    await button({
+      within: open,
+      name: /^Repeat/,
+    }).click()
+    await field({
+      within: open,
+      name: 'Hours between runs',
+    }).fill('')
+    await page.keyboard.press('Escape')
+    await open.getByRole('alert').waitFor()
+    await field({
+      within: open,
+      name: /^Message /,
+    }).fill('Kept beside a time that cannot be')
+    await page.keyboard.press('Tab')
+    await until({
+      what: 'the text saved while the time is refused',
+      check: () => JSON.stringify(saved({ id }).schedule?.action).includes('Kept beside'),
+    })
+    expect(saved({ id }).schedule?.when).toMatchObject({ hours: 12 })
+    await typeAndClose({
+      chip: /^Repeat/,
+      name: 'Hours between runs',
+      values: ['11'],
     })
     await typeAndClose({
       chip: /^First run/,
@@ -1119,7 +1185,7 @@ test(
       beforeLoad: async ({ page }) => {
         saves = await countSent({
           page,
-          flag: '--save',
+          flag: '--change',
         })
       },
     })
@@ -1199,7 +1265,7 @@ test(
       beforeLoad: async ({ page }) => {
         saves = await countSent({
           page,
-          flag: '--save',
+          flag: '--change',
         })
         await page.route(
           '**/attachments',
@@ -1249,6 +1315,14 @@ test(
       count: 2,
     })
     expect(saves()).toBe(0)
+    await button({
+      within: open,
+      name: /^Days and time/,
+    }).click()
+    await open.getByRole(
+      'textbox',
+      { name: /^Time in/ },
+    ).fill('1:00 AM')
     upload.resolve()
     await until({
       what: 'one save after the upload',
@@ -1261,6 +1335,80 @@ test(
 
         return action?.kind === 'reminder' && action.text.trim() === 'Look at this'
       },
+    })
+    expect(saved({ id }).schedule?.when).toMatchObject({ time: '09:00' })
+    await page.keyboard.press('Escape')
+    await until({
+      what: 'the typed time saved with its panel closed',
+      check: () => JSON.stringify(saved({ id }).schedule?.when).includes('01:00'),
+    })
+  },
+)
+
+test(
+  'a late answer to Create leaves the next draft open',
+  async () => {
+    const titan = await app.titan()
+    const answer = Promise.withResolvers<void>()
+    const page = await openSchedules({
+      titan,
+      beforeLoad: async ({ page }) => {
+        await countSent({
+          page,
+          flag: '--save',
+          answered: answer.promise,
+        })
+      },
+    })
+    const form = dialog({
+      page,
+      name: 'New schedule',
+    })
+    const text = field({
+      within: form,
+      name: /^Message /,
+    })
+    const create = button({
+      within: form,
+      name: 'Create',
+    })
+    await button({
+      within: page,
+      name: 'New',
+    }).click()
+    await text.fill('First of two')
+    await until({
+      what: 'the first ready',
+      check: () => create.isEnabled(),
+    })
+    await create.click()
+    await until({
+      what: 'the first saved',
+      check: () => titled({ title: 'First of two' }),
+    })
+    await button({
+      within: form,
+      name: 'Back to Schedules',
+    }).click()
+    await button({
+      within: page,
+      name: 'New',
+    }).click()
+    await text.fill('Second of two')
+    answer.resolve()
+    await until({
+      what: 'the first settled',
+      check: async () => await page.locator('[data-pending]').count() === 0,
+    })
+    expect(await text.textContent()).toBe('Second of two')
+    await until({
+      what: 'the second ready',
+      check: () => create.isEnabled(),
+    })
+    await create.click()
+    await until({
+      what: 'both saved',
+      check: () => titled({ title: 'Second of two' }) && titled({ title: 'First of two' }),
     })
   },
 )
@@ -1759,8 +1907,10 @@ test(
       within: day({ date: '2027-01-04' }),
       name: /^Daily look.*Started/,
     }).count()).toBe(1)
-    expect(await day({ date: '2027-01-05' }).getByRole('button')
-      .count()).toBe(0)
+    expect(await button({
+      within: day({ date: '2027-01-05' }),
+      name: /^(Daily look|Often checked)/,
+    }).count()).toBe(0)
     await span({ name: 'Month' }).click()
     await until({
       what: 'January with its last week',

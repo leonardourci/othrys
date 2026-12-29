@@ -1654,6 +1654,13 @@ export const readClaudeTranscript: TranscriptReader = ({
         block: blockOffset + block,
       })),
     })
+
+    if (entry.isApiErrorMessage === true) {
+      parsed.messages = parsed.messages.map(message => ({
+        ...message,
+        refused: true,
+      }))
+    }
   }
 
   for (const [
