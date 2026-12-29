@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import type { HypnosDrawing } from '#hypnos/page.ts'
-import { knownCards } from '#tasks/select.ts'
 import type { Card } from '#tasks/model.ts'
 import { useDraftSnapshot, type ChatDrafts } from '#web-chat/chat-drafts.ts'
 import { DrawingBar, shownScheme, type Base } from '#web-drawings/drawing-bar.tsx'
@@ -19,6 +18,12 @@ interface PinnedDrawing {
   drafts: ChatDrafts
 }
 
+export interface DrawingOwner {
+  card: Card
+  titanId: string
+  connected: boolean
+}
+
 function DrawingFrame({
   pin,
   reference,
@@ -26,11 +31,7 @@ function DrawingFrame({
   card,
   titanId,
   connected,
-}: PinnedDrawing & {
-  card: Card
-  titanId: string
-  connected: boolean
-}) {
+}: PinnedDrawing & DrawingOwner) {
   const view = useHypnosView()
   const pages = useDrawingPages({
     card,
@@ -136,13 +137,10 @@ function DrawingFrame({
 
 export function SummaryDrawing({
   pin,
+  owner,
   ...props
-}: PinnedDrawing) {
-  const view = useHypnosView()
-  const owner = view.workspaces?.find(workspace =>
-    knownCards({ state: workspace.state })[pin.taskId])
-  const card = owner && knownCards({ state: owner.state })[pin.taskId]
-  const drawing = card?.drawings?.find(item => item.name === pin.name)
+}: PinnedDrawing & { owner?: DrawingOwner }) {
+  const drawing = owner?.card.drawings?.find(item => item.name === pin.name)
   const saved = drawing?.versions.some(version =>
     version.number === pin.number && version.digest === pin.digest)
 
@@ -153,16 +151,8 @@ export function SummaryDrawing({
         <h2 className="font-medium">{pin.title}</h2>
         <span className="text-meta text-muted">Version {pin.number}</span>
       </div>
-      {owner && card && saved
-        ? (
-          <DrawingFrame
-            {...props}
-            pin={pin}
-            card={card}
-            titanId={owner.navigation.titanId}
-            connected={owner.connected}
-          />
-        )
+      {owner && saved
+        ? <DrawingFrame {...props} {...owner} pin={pin} />
         : <p role="status" className="text-meta text-muted">This saved drawing version is unavailable.</p>}
     </section>
   )

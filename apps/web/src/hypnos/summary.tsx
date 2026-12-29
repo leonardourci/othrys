@@ -13,7 +13,7 @@ import { ErrorBanner } from '#web-shared/ui/status-message.tsx'
 import { clock } from '#web-shared/time.ts'
 import { periodLabel, SummaryHistory } from './history.tsx'
 import { useHypnos } from './resource.ts'
-import { SummaryDrawing } from './summary-drawing.tsx'
+import { SummaryDrawing, type DrawingOwner } from './summary-drawing.tsx'
 import { SummaryFacts } from './summary-facts.tsx'
 import { usePeriodRead } from './summary-read.ts'
 import { summaryReference } from './summary-reference.ts'
@@ -104,29 +104,42 @@ function PeriodConversation({
   } = useMemo(
     () => {
       const references = { ...messages.taskReferences }
-      const owners = new Map<string, string>()
+      const owners = new Map<string, DrawingOwner>()
       const now = Date.now()
 
       for (const workspace of view.workspaces ?? []) {
-        const id = workspace.navigation.titanId
+        const titanId = workspace.navigation.titanId
+        const {
+          state,
+          connected,
+          actions,
+        } = workspace
+        const labels = titanId === view.titanId ? messages.taskReferences : taskReferences({
+          state,
+          actions,
+          connected,
+          hours,
+          now,
+        })
 
-        if (id !== view.titanId) {
-          Object.assign(
-            references,
-            taskReferences({
-              state: workspace.state,
-              actions: workspace.actions,
-              connected: workspace.connected,
-              hours,
-              now,
-            }),
-          )
-        }
+        for (const card of Object.values(knownCards({ state }))) {
+          if (!state.cards[card.id] && owners.has(card.id)) {
+            continue
+          }
 
-        for (const task of Object.keys(knownCards({ state: workspace.state }))) {
+          const label = labels?.[card.id]
+
+          if (label) {
+            references[card.id] = label
+          }
+
           owners.set(
-            task,
-            id,
+            card.id,
+            {
+              card,
+              titanId,
+              connected,
+            },
           )
         }
       }
@@ -145,7 +158,7 @@ function PeriodConversation({
   )
 
   const openTask = ({ id }: { id: string }) => {
-    const titanId = owners.get(id)
+    const titanId = owners.get(id)?.titanId
 
     if (titanId) {
       view.openTask({
@@ -199,6 +212,7 @@ function PeriodConversation({
           <SummaryDrawing
             key={`${pin.taskId}:${pin.name}:${pin.number}`}
             pin={pin}
+            owner={owners.get(pin.taskId)}
             drafts={messages.drafts}
             reference={summaryReference({
               period,
