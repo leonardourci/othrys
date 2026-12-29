@@ -1,6 +1,7 @@
 // Runs for: apps/server/tasks, apps/web/src/tasks
 import { beforeAll, expect, test } from 'vitest'
 import { loadTitan } from '#store/store.ts'
+import { shownTasks } from '#tasks/order.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { workerLine } from '../setup/worker-log.ts'
 import { openTitan } from '../setup/browser/page.ts'
@@ -71,6 +72,25 @@ test(
       { selector },
     )
     const order = () => taskIds({ selector: `${columnSelector} [data-task]:not([data-parent])` })
+    // The page shows a drop at once, but a reload loses what it has not sent yet.
+    const placeSaved = () => until({
+      what: 'the dropped task to be saved in its place',
+      check: () => {
+        const { state } = loadTitan({ titanId: titan.id })
+        const roots = Object.values(state.cards)
+          .filter(card => ids.includes(card.id) && !card.parentId)
+        const saved = shownTasks({
+          state,
+          cards: roots,
+        }).map(card => card.id)
+
+        return JSON.stringify(saved) === JSON.stringify([
+          ids[0],
+          ids[2],
+          ids[1],
+        ])
+      },
+    })
     await until({
       what: 'a list nobody dragged in state order',
       check: async () => JSON.stringify(await order()) === JSON.stringify(ids),
@@ -107,6 +127,7 @@ test(
       ]),
     })
     await page.mouse.up()
+    await placeSaved()
 
     for (const key of [
       'child-review',
@@ -266,6 +287,7 @@ test(
         ids[1],
       ]),
     })
+    await placeSaved()
     await page.reload()
     await until({
       what: 'outdent order persisted',
