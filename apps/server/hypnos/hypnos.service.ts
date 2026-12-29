@@ -11,12 +11,12 @@ import { TitanError } from '#store/errors.ts'
 import { createKeepAwake, type KeepAwakeHost } from './keep-awake.ts'
 import { appendMode, modeFile, readMode, readRules, rulesFile, saveRules, replaceDamagedMode, syncMode } from './files.ts'
 import { summaryReceipt, summaryHistory, writeSummary, type SummaryInput } from './summary.ts'
-import { saveReport, type ReportInput } from './records.ts'
+import { readRecords, saveReport, type ReportInput } from './records.ts'
 import { foldMode, modeHistory } from './reduce.ts'
 import { changesSummary } from './facts.ts'
 import type { TitanEvent } from '#store/model.ts'
 import type { PeriodLocation } from './paths.ts'
-import { queueModeNotice, recoverSteering, summaryInstructions, reportingInstructions } from './steering.ts'
+import { queueModeNotice, recoverSteering, summaryInstructions, reportingInstructions, type SummaryRequest } from './steering.ts'
 import { HYPNOS_FIXED_RULES } from './rules.ts'
 import { readSkyCoordinates } from './sky-zone.ts'
 import type { ModeEvent, HypnosMode } from './model.ts'
@@ -180,7 +180,7 @@ export async function createHypnos({
   let readDuringFill = false
   const sources = new Map<string, string>()
   const scheduled = new Set<string>()
-  const failed = new Map<string, PeriodLocation>()
+  const failed = new Map<string, SummaryRequest>()
 
   const steer = async ({
     titanId,
@@ -222,11 +222,13 @@ export async function createHypnos({
     )
   }
 
-  const requestSummary = ({
-    titanId,
-    period,
-  }: PeriodLocation) => {
-    const key = `${period.id}:${titanId}:${period.endedAt ?? ''}`
+  const requestSummary = ({ ...request }: SummaryRequest) => {
+    const {
+      titanId,
+      period,
+      reportsSince,
+    } = request
+    const key = `${period.id}:${titanId}:${period.endedAt ?? ''}:${reportsSince ?? ''}`
 
     if (!available() || scheduled.has(key)) {
       return
@@ -254,19 +256,21 @@ export async function createHypnos({
               return
             }
 
-            await steer({
-              titanId,
-              period,
-            })
+            if (reportsSince) {
+              const last = readRecords(request).records.at(-1)
+
+              if (!last || last.at < reportsSince) {
+                return
+              }
+            }
+
+            await steer(request)
           },
         })
       },
       retry: () => failed.set(
         key,
-        {
-          titanId,
-          period,
-        },
+        request,
       ),
     })
   }

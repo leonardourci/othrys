@@ -6,8 +6,10 @@ import { TITAN_CARD } from '#titan/identity.ts'
 import { queueUpdates } from '#titan/queue-updates.ts'
 import { UPDATE_VERSION_MARK } from '#titan/wake-items.ts'
 import type { HypnosPeriod } from './model.ts'
-import { readRecords, recordsPath } from './records.ts'
+import { recordsPath } from './records.ts'
 import type { PeriodLocation } from './paths.ts'
+
+export type SummaryRequest = PeriodLocation & { reportsSince?: string }
 
 function noticeId({
   titanId,
@@ -26,7 +28,7 @@ export function recoverSteering({
   titanId: string
   periods: Iterable<HypnosPeriod>
   finalNotice({ ...location }: PeriodLocation): void
-  requestSummary({ ...location }: PeriodLocation): void
+  requestSummary({ ...request }: SummaryRequest): void
 }) {
   if (!titanExists({ titanId })) {
     return
@@ -61,11 +63,10 @@ export function recoverSteering({
     if (started && !ended) {
       finalNotice(location)
     } else if (existsSync(recordsPath(location))) {
-      const last = readRecords(location).records.at(-1)
-
-      if (last && (!ended || last.at >= period.endedAt)) {
-        requestSummary(location)
-      }
+      requestSummary({
+        ...location,
+        reportsSince: ended ? period.endedAt : period.startedAt,
+      })
     }
   }
 }
