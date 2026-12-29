@@ -1,15 +1,37 @@
 // Runs for: apps/server/hypnos, apps/server/app, apps/server/connection, apps/server/cli/commands/hypnos.ts, apps/web/src/hypnos, apps/web/src/chat, apps/web/src/app, apps/web/src/connection
-import { TITAN_CARD } from '#titan/identity.ts'
-import { beforeAll, expect, test } from 'vitest'
-import { randomUUID } from 'node:crypto'
+import { saveNotificationDevice, removeNotificationDevice, testNotification } from '#notifications/notifications.service.ts'
+import { beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
+import { createECDH, randomUUID } from 'node:crypto'
 import { useFakeClock } from '../setup/clock.ts'
 import { fakeInhibitor } from '../setup/fake-inhibitor.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { openTitan, placeWindow } from '../setup/browser/page.ts'
 
+vi.mock(
+  'web-push',
+  async () => ({
+    ...await vi.importActual<typeof import('web-push')>('web-push'),
+    sendNotification: vi.fn(async () => ({
+      statusCode: 201,
+      headers: {},
+      body: '',
+    })),
+  }),
+)
+
 let app: Othrys
+let control: Awaited<ReturnType<Othrys['titan']>>
 beforeAll(async () => {
   app = await startOthrys({ hypnosKeepAwake: fakeInhibitor().options })
+  control = await app.titan()
+})
+beforeEach(async () => {
+  await control.owner({
+    args: [
+      'hypnos',
+      '--end',
+    ],
+  })
 })
 
 test(
@@ -153,6 +175,11 @@ test(
 test(
   'the sky fits phone and desktop, follows local solar time and stops its minute clock while hidden',
   async () => {
+    vi.stubEnv(
+      'TZ',
+      'UTC',
+    )
+    onTestFinished(() => vi.unstubAllEnvs())
     let clockFails = false
     const noon = new Date(
       2030,
@@ -243,7 +270,7 @@ test(
       front: false,
     })
     serverClock.set({ at: new Date(Date.parse(noon) + 120_000).toISOString() })
-    await page.clock.runFor(120_000)
+    await page.clock.fastForward(120_000)
     expect(await body.getAttribute('style')).toBe(first)
     await placeWindow({
       page,
@@ -257,17 +284,22 @@ test(
     const synced = await body.getAttribute('style')
     clockFails = true
     serverClock.set({ at: new Date(Date.parse(noon) - 12 * 60 * 60_000).toISOString() })
-    await page.clock.runFor(60_000)
+    await page.clock.fastForward(60_000)
     await until({
       what: 'failed clock reads to retain the host phase and advance monotonically',
       check: async () => await body.getAttribute('style') !== synced,
     })
     expect(await sky.getAttribute('data-sky')).toBe('day')
     clockFails = false
-    serverClock.set({ at: new Date(Date.parse(noon) + 180_000).toISOString() })
+    serverClock.set({ at: new Date(Date.parse(noon) + 12 * 60 * 60_000).toISOString() })
     await page.emulateMedia({ reducedMotion: 'reduce' })
+    await until({
+      what: 'the reduced-motion picture to use the real current night',
+      check: async () => await sky.getAttribute('data-sky') === 'night',
+    })
     const still = await body.getAttribute('style')
-    await page.clock.runFor(120_000)
+    serverClock.set({ at: new Date(Date.parse(noon) + 18 * 60 * 60_000).toISOString() })
+    await page.clock.fastForward(120_000)
     expect(await body.getAttribute('style')).toBe(still)
     expect(await sky.evaluate(element => element.getAnimations({ subtree: true }).filter(animation => animation.playState === 'running').length)).toBe(0)
     await titan.owner({
@@ -426,18 +458,33 @@ test(
     ).count()).toBe(0)
     expect((await titan.owner({ args: ['hypnos'] })).active).toBe(true)
     const titanNotice = randomUUID()
-    await titan.owner({
-      args: [
-        'notify',
-        '--id',
-        titanNotice,
-        '--title',
-        'Synthetic Titan update',
-        '--body',
-        'Open Titan chat',
-        '--task',
-        TITAN_CARD,
-      ],
+    const deviceId = randomUUID()
+    const receiver = createECDH('prime256v1')
+    receiver.generateKeys()
+    saveNotificationDevice({
+      titanId: titan.id,
+      id: deviceId,
+      origin: 'https://othrys.example',
+      subscription: {
+        endpoint: `https://fcm.googleapis.com/wp/${deviceId}`,
+        keys: {
+          p256dh: receiver.getPublicKey().toString('base64url'),
+          auth: 'nYnLFqhbGgGvQAYJ3iAKxQ',
+        },
+      },
+    })
+    onTestFinished(() => removeNotificationDevice({
+      titanId: titan.id,
+      id: deviceId,
+    }))
+    testNotification({
+      titanId: titan.id,
+      id: titanNotice,
+      deviceId,
+    })
+    removeNotificationDevice({
+      titanId: titan.id,
+      id: deviceId,
     })
     await page.getByRole(
       'button',

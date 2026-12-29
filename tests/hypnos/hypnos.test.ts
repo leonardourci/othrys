@@ -7,7 +7,7 @@ import { syncBuiltinESMExports } from 'node:module'
 import { runningSkyTasks } from '#web-hypnos/sky-tasks.ts'
 import fs, { rmSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { beforeAll, expect, test, onTestFinished, vi } from 'vitest'
+import { beforeAll, beforeEach, expect, test, onTestFinished, vi } from 'vitest'
 import { othrysHome } from '#store/paths.ts'
 import { loadTitan } from '#store/store.ts'
 import { hypnos } from '#hypnos/hypnos.service.ts'
@@ -18,6 +18,7 @@ import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 const INHIBITOR_PROCESS_TIMEOUT_MS = 30_000
 
 let app: Othrys
+let control: Awaited<ReturnType<Othrys['titan']>>
 const inhibitor = fakeInhibitor()
 let monotonicNow = 0
 const runtime = {
@@ -39,7 +40,18 @@ const events = () => readFileSync(
   .split('\n')
   .map(line => JSON.parse(line))
 
-beforeAll(async () => app = await startOthrys(runtime))
+beforeAll(async () => {
+  app = await startOthrys(runtime)
+  control = await app.titan()
+})
+beforeEach(async () => {
+  await control.owner({
+    args: [
+      'hypnos',
+      '--end',
+    ],
+  })
+})
 
 test(
   'one untimed switch applies to every Titan and creates no per-Titan period files',
@@ -398,17 +410,9 @@ test(
       ],
     })
     expect(restored.active).toBe(true)
-    const files = readdirSync(join(
-      othrysHome(),
-      'hypnos',
-    )).filter(name => name.startsWith('mode.log.unreadable-'))
-    expect(files).toHaveLength(1)
+    expect(restored.recoveredFile).toContain('mode.log.unreadable-')
     expect(readFileSync(
-      join(
-        othrysHome(),
-        'hypnos',
-        files[0]!,
-      ),
+      restored.recoveredFile,
       'utf8',
     )).toBe(damaged)
     await titan.owner({
@@ -424,6 +428,7 @@ test(
   'an exited inhibitor is retried on a later tick at most once a minute, never by a read',
   async () => {
     const titan = await app.titan()
+    const recordedBefore = inhibitor.records().length
     await titan.owner({
       args: [
         'hypnos',
@@ -438,7 +443,13 @@ test(
         return page.available && page.keepAwake.state === 'active'
       },
     })
-    const child = inhibitor.records().findLast(record => record.event === 'started')!
+    await until({
+      what: 'the current inhibitor to record its startup',
+      check: () => inhibitor.records().slice(recordedBefore)
+        .some(record => record.event === 'started'),
+    })
+    const child = inhibitor.records().slice(recordedBefore)
+      .find(record => record.event === 'started')!
     const count = inhibitor.records().filter(record => record.event === 'started').length
     process.kill(
       child.pid,
