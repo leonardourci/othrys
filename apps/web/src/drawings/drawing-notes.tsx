@@ -1,12 +1,9 @@
-import { useContext, useEffect, useEffectEvent } from 'react'
-import { COMMENT_FOCUS } from '#web-chat/comment-motion.ts'
+import { useContext } from 'react'
 import { useDraftSnapshot, type ChatDrafts } from '#web-chat/chat-drafts.ts'
 import { commentUpdates, orderedComments, sendableComment, type ChatComment } from '#web-chat/chat.ts'
 import { MessageComment } from '#web-chat/message-comment.tsx'
 import type { Choice, Mark, Place } from './drawing-page.tsx'
 import { ShowPlaceContext } from './show-place.ts'
-import { phoneLayout } from '#web-shared/card-sizing.ts'
-import { useWorkspaceViewport } from '#web-app/workspace-viewport.tsx'
 
 export const drawingReply = ({
   name,
@@ -199,42 +196,11 @@ export function markChoice({
 export function DrawingNotes({ drafts }: { drafts: ChatDrafts }) {
   const { comments } = useDraftSnapshot({ drafts })
   const showPlace = useContext(ShowPlaceContext)
-  const chatBesideDrawing = !phoneLayout({ width: useWorkspaceViewport().width })
   const places = numberedPlaces({ comments })
   const { remove } = commentUpdates({
     read: () => drafts.read().comments,
     write: drafts.setComments,
   })
-
-  const show = ({ id }: { id: string }) => {
-    const comment = drafts.read().comments.find(comment => comment.id === id)
-
-    if (comment?.drawing) {
-      showPlace?.({
-        place: comment.drawing,
-        words: comment.quote,
-      })
-    }
-  }
-
-  const showWhenChatBesideDrawing = useEffectEvent(({ detail }: CustomEvent<string>) => {
-    if (chatBesideDrawing) {
-      show({ id: detail })
-    }
-  })
-  useEffect(
-    () => {
-      const controller = new AbortController()
-      document.addEventListener(
-        COMMENT_FOCUS,
-        event => showWhenChatBesideDrawing(event as CustomEvent<string>),
-        { signal: controller.signal },
-      )
-
-      return () => controller.abort()
-    },
-    [],
-  )
 
   return places.length > 0 && (
     <div role="group" aria-label="Comments on the drawing" className="mx-(--chat-inset) flex max-h-1/2 flex-col gap-1.5 overflow-auto py-1.5 [&_.comment-card]:m-0">
@@ -248,7 +214,10 @@ export function DrawingNotes({ drafts }: { drafts: ChatDrafts }) {
           drafts={drafts}
           number={number}
           remove={() => remove({ id: comment.id })}
-          show={showPlace ? () => show({ id: comment.id }) : undefined}
+          show={showPlace && (() => showPlace({
+            place: comment.drawing!,
+            words: comment.quote,
+          }))}
           showIn="the drawing"
         />
       ))}
