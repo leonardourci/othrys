@@ -96,7 +96,13 @@ fn refusal(payload: &[u8], agent: &Agent) -> Option<String> {
     let nothing = Titan::default();
     let own = settings.titans.get(&agent.titan).unwrap_or(&nothing);
     let mut own_folders = real_folders(own, user);
-    own_folders.extend(agent.folder_owner_let_in.clone().into_iter().flat_map(with_real_path));
+    own_folders.extend(
+        agent
+            .folder_owner_let_in
+            .clone()
+            .into_iter()
+            .flat_map(with_real_path),
+    );
     let foreign: Vec<(&String, PathBuf)> = settings
         .titans
         .iter()
