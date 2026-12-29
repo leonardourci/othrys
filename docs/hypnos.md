@@ -27,7 +27,6 @@ A failed write or sync makes the mode uncertain until the saved journal is read 
 
 On a Mac, an active period owns one `caffeinate -i -w <server-pid>` child. It prevents idle system sleep, allows the display to sleep and exits with its server. Ending the mode or closing the server releases only that child. Failed protection is retried by a later regular tick, at most once a minute. Unsupported systems report that protection is unavailable and keep the mode running. Battery exhaustion, a closed lid or forced sleep can still interrupt work.
 
-
 ## Reporting decisions and results
 
 ```sh

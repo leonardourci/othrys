@@ -248,11 +248,21 @@ export async function createHypnos({
         return serialize({
           run: async () => {
             scheduled.delete(key)
+
+            if (!available()) {
+              failed.set(
+                key,
+                request,
+              )
+
+              return
+            }
+
             failed.delete(key)
 
-            if (!available() || (period.endedAt
+            if (period.endedAt
               ? !periods().has(period.id)
-              : !mode.active || mode.period.id !== period.id)) {
+              : !mode.active || mode.period.id !== period.id) {
               return
             }
 
@@ -421,6 +431,7 @@ export async function createHypnos({
     unreadable = false
     needsSync = false
     changed()
+    service.factsChanged({})
   }
 
   const page = (): HypnosPageState => unreadable || needsSync
@@ -763,8 +774,8 @@ export async function createHypnos({
         await protection.retry()
         flushNotices()
 
-        for (const location of failed.values()) {
-          requestSummary(location)
+        for (const request of failed.values()) {
+          requestSummary(request)
         }
       },
     }),

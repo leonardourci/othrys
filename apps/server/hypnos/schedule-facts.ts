@@ -1,7 +1,9 @@
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
+import { z } from 'zod'
 import { readSchedules, type SavedSchedule } from '#schedules/read.ts'
 import { scheduleChange, type Schedule, type ScheduleRun } from '#schedules/model.ts'
+import { TitanError } from '#store/errors.ts'
 import { readLog } from '#store/log.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import type { HypnosFact } from './page.ts'
@@ -90,6 +92,19 @@ function changesOf({ saved }: { saved: SavedSchedule }) {
   return changes
 }
 
+// Schedules load from a snapshot, so damage in older log lines first shows here.
+function readableChanges({ saved }: { saved: SavedSchedule }) {
+  try {
+    return changesOf({ saved })
+  } catch (error) {
+    if (error instanceof TitanError || error instanceof z.ZodError) {
+      return undefined
+    }
+
+    throw error
+  }
+}
+
 export function scheduleFacts({
   titanId,
   period,
@@ -98,12 +113,14 @@ export function scheduleFacts({
   const facts: HypnosFact[] = []
 
   for (const saved of readSchedules({ deleted: true })) {
-    if (saved.issue) {
+    const changes = saved.issue ? undefined : readableChanges({ saved })
+
+    if (!changes) {
       warnings.push(`Schedule history ${saved.id} could not be read.`)
       continue
     }
 
-    for (const change of changesOf({ saved })) {
+    for (const change of changes) {
       if (change.titanId === titanId && change.at >= period.startedAt
         && (!period.endedAt || change.at <= period.endedAt)) {
         facts.push(change)

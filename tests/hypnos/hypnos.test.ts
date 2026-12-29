@@ -604,6 +604,22 @@ test(
       ),
     })
     expect((await titan.owner({ args: ['hypnos'] })).available).toBe(false)
+
+    for (const use of [
+      ['--summary'],
+      [
+        '--result',
+        'Checked',
+      ],
+    ]) {
+      expect((await titan.ownerRefused({
+        args: [
+          'hypnos',
+          ...use,
+        ],
+      })).code).toBe('VALIDATION_ERROR')
+    }
+
     const restored = await titan.owner({
       args: [
         'hypnos',
@@ -1555,6 +1571,19 @@ test(
       added.record,
     ])
     expect(readdirSync(dirname(folder)).some(entry => entry.includes(next.period.id))).toBe(false)
+    const history = await titan.owner({
+      args: [
+        'hypnos',
+        '--history',
+      ],
+    })
+    expect(history.periods.slice(
+      0,
+      2,
+    )).toMatchObject([
+      { period: { id: next.period.id } },
+      { period: { id: period.id } },
+    ])
     await titan.ownerRefused({
       args: [
         'hypnos',
@@ -3013,6 +3042,132 @@ test(
       { text: expect.stringContaining('pending') },
       { text: expect.stringContaining('failed') },
     ])
+    await switchAway({
+      titan,
+      active: false,
+    })
+  },
+)
+
+test(
+  'damage in older schedule history leaves the summary readable with a warning',
+  async () => {
+    const titan = await app.titan()
+    await titan.owner({ args: ['pause'] })
+    const id = randomUUID()
+    await titan.owner({
+      args: [
+        'schedule',
+        '--id',
+        id,
+        '--save',
+        JSON.stringify({
+          enabled: true,
+          title: 'Damaged reminder',
+          when: {
+            kind: 'once',
+            at: '2099-01-01T00:00:00.000Z',
+          },
+          action: {
+            kind: 'reminder',
+            text: 'Read export',
+          },
+        }),
+      ],
+    })
+    await switchAway({
+      titan,
+      active: true,
+    })
+    const path = join(
+      scheduleById({ id }).folder,
+      'schedule.log',
+    )
+    const original = readFileSync(
+      path,
+      'utf8',
+    )
+    onTestFinished(() => writeFileSync(
+      path,
+      original,
+    ))
+    writeFileSync(
+      path,
+      `x${original.slice(1)}`,
+    )
+    expect(scheduleById({ id }).issue).toBeUndefined()
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--result',
+        'Export checked',
+      ],
+    })
+    const read = await readAway({ titan })
+    expect(read.warnings).toContainEqual(expect.stringContaining(id))
+    expect(read.reports).toMatchObject([{ summary: 'Export checked' }])
+    await switchAway({
+      titan,
+      active: false,
+    })
+  },
+)
+
+test(
+  'a fact saved while the switch is uncertain requests its summary once the switch is confirmed',
+  async () => {
+    const titan = await app.titan()
+    await titan.owner({ args: ['pause'] })
+    const { card: { id: task } } = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Export during recovery',
+      ],
+    })
+    const start = [
+      'hypnos',
+      '--start',
+      '--event-id',
+      'uncertain-facts',
+    ]
+    const { period } = await titan.owner({ args: start })
+    await until({
+      what: 'the start notice',
+      check: () => Object.hasOwn(
+        loadTitan({ titanId: titan.id }).state.eventIds,
+        `hypnos:${period.id}:on:${titan.id}`,
+      ),
+    })
+    const pending = () => pendingSummaries({
+      titan,
+      period: period.id,
+    })
+    const restore = failDirectorySync({ dir: logPath() })
+    await titan.ownerRefused({ args: start })
+    expect(hypnos().pages().available).toBe(false)
+    await titan.owner({
+      args: [
+        'link',
+        task,
+        '--url',
+        'https://github.com/o/native/pull/85',
+        '--state',
+        'merged',
+        '--title',
+        'Export merged',
+      ],
+    })
+    await backgroundStarted()
+    expect(pending()).toEqual([])
+    restore()
+    await hypnos().checkDue()
+    await until({
+      what: 'the update for the fact saved during the uncertain switch',
+      check: () => pending().length === 1,
+    })
     await switchAway({
       titan,
       active: false,

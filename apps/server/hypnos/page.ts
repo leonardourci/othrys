@@ -25,9 +25,6 @@ export interface HypnosClock {
   coordinates?: SkyCoordinates
 }
 
-export type { HypnosPeriod } from './model.ts'
-export type { HypnosReport } from './records.ts'
-
 export interface HypnosDrawing {
   titanId: string
   taskId: string
