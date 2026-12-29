@@ -2,6 +2,7 @@
 import { saveNotificationDevice, removeNotificationDevice, testNotification } from '#notifications/notifications.service.ts'
 import { beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { createECDH, randomUUID } from 'node:crypto'
+import { writeFileSync } from 'node:fs'
 import { useFakeClock } from '../setup/clock.ts'
 import { fakeInhibitor } from '../setup/fake-inhibitor.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
@@ -76,6 +77,46 @@ const holdFirstPreferenceWrite = ({
     })
   },
 )
+
+const moon = ({ page }: { page: Page }) => page.getByRole(
+  'button',
+  {
+    name: 'Hypnos',
+    exact: true,
+  },
+)
+
+const startButton = ({ page }: { page: Page }) => page.getByRole('dialog').getByRole(
+  'button',
+  {
+    name: 'Start Hypnos',
+    exact: true,
+  },
+)
+
+const addPreference = async ({ page }: { page: Page }) => {
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole(
+    'button',
+    {
+      name: 'Add preference',
+      exact: true,
+    },
+  ).click()
+
+  return dialog.getByRole(
+    'textbox',
+    {
+      name: 'Preference',
+      exact: true,
+    },
+  )
+}
+
+const startHypnos = async ({ page }: { page: Page }) => {
+  await moon({ page }).click()
+  await startButton({ page }).click()
+}
 
 const openPreferences = async ({ page }: { page: Page }) => {
   await page.getByRole(
@@ -154,6 +195,7 @@ test(
       what: 'the held preference write',
       check: () => held.release,
     })
+    expect(await startButton({ page }).isEnabled()).toBe(false)
     expect((await titan.owner({ args: ['hypnos'] })).rules).not.toContain('Release when checks pass')
     held.release!()
     await until({
@@ -276,6 +318,7 @@ test(
     await waiting.waitFor()
     await field.press('Enter')
     expect(await waiting.count()).toBe(1)
+    expect(await startButton({ page }).isEnabled()).toBe(false)
     upload.resolve()
     await waiting.waitFor({ state: 'detached' })
     await field.press('Enter')
@@ -552,6 +595,7 @@ test(
       check: async () => !(await merge.isEnabled()),
     })
     expect(await releaseChoice.isEnabled()).toBe(false)
+    expect(await startButton({ page }).isEnabled()).toBe(false)
     expect(await dialog.getByRole(
       'button',
       {
@@ -577,7 +621,251 @@ test(
 )
 
 test(
-  'the moon starts global Away, the native composer keeps its editor and messages do not end it',
+  'Start Hypnos waits for the visible preference and a conflict keeps Away off until the owner retries',
+  async () => {
+    const titan = await app.titan()
+    const held: HeldWrite = {}
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      beforeLoad: ({ page }) => holdFirstPreferenceWrite({
+        page,
+        held,
+      }),
+    })
+    await moon({ page }).click()
+    const dialog = page.getByRole('dialog')
+    const start = startButton({ page })
+    const field = await addPreference({ page })
+    await field.fill('Ask before publishing')
+    await start.click()
+    await until({
+      what: 'the preference sent by Start Hypnos',
+      check: () => held.release,
+    })
+    expect(await start.isEnabled()).toBe(false)
+    expect((await titan.owner({ args: ['hypnos'] })).active).toBe(false)
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--rules',
+        'Keep the changelog current\n',
+      ],
+    })
+    held.release!()
+    await dialog.getByRole('alert').filter({ hasText: 'preferences changed' })
+      .waitFor()
+    await field.waitFor()
+    expect(await field.innerText()).toBe('Ask before publishing')
+    expect((await titan.owner({ args: ['hypnos'] })).active).toBe(false)
+    await start.click()
+    await dialog.waitFor({ state: 'detached' })
+    await until({
+      what: 'the retried preference saved before Away starts',
+      check: async () => {
+        const saved = await titan.owner({ args: ['hypnos'] })
+
+        return saved.active && saved.rules === 'Keep the changelog current\nAsk before publishing\n'
+      },
+    })
+  },
+)
+
+test(
+  'closing preferences during a save cancels the start and keeps the edit',
+  async () => {
+    const titan = await app.titan()
+    const held: HeldWrite = {}
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      beforeLoad: ({ page }) => holdFirstPreferenceWrite({
+        page,
+        held,
+      }),
+    })
+    await openPreferences({ page })
+    const dialog = page.getByRole('dialog')
+    const field = await addPreference({ page })
+    await field.fill('Keep a local copy')
+    await startButton({ page }).click()
+    await until({
+      what: 'the held preference write',
+      check: () => held.release,
+    })
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'detached' })
+    held.release!()
+    await until({
+      what: 'the preference saved after closing',
+      check: async () => (await titan.owner({ args: ['hypnos'] })).rules === 'Keep a local copy\n',
+    })
+    await moon({ page }).click()
+    await dialog.getByRole(
+      'button',
+      { name: 'Edit Keep a local copy' },
+    ).waitFor()
+    expect((await titan.owner({ args: ['hypnos'] })).active).toBe(false)
+  },
+)
+
+test(
+  'repeated confirmation sends one start and retry after refusal keeps its event through reconnect',
+  async () => {
+    const titan = await app.titan()
+    let release: (() => void) | undefined
+    const attempts: string[][] = []
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      beforeLoad: ({ page }) => page.routeWebSocket(
+        /\/ws(\?|$)/,
+        socket => {
+          const server = socket.connectToServer()
+          socket.onMessage(message => {
+            const request = JSON.parse(String(message)) as PageRequest
+
+            if (request.name === 'hypnos' && request.args?.includes('--start')) {
+              attempts.push(request.args)
+
+              if (!release) {
+                release = () => server.send(message)
+
+                return
+              }
+
+              if (attempts.length === 2) {
+                void socket.close()
+
+                return
+              }
+            }
+
+            server.send(message)
+          })
+        },
+      ),
+    })
+    await moon({ page }).click()
+    const start = startButton({ page })
+    await start.dblclick()
+    await until({
+      what: 'the held start',
+      check: () => release,
+    })
+    const sky = page.getByRole(
+      'region',
+      {
+        name: 'Hypnos',
+        exact: true,
+      },
+    )
+    await sky.getByRole(
+      'button',
+      { name: 'Checking…' },
+    ).waitFor()
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--start',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--end',
+      ],
+    })
+    release!()
+    await page.getByRole('alert').filter({ hasText: 'Hypnos changed before this action arrived' })
+      .waitFor()
+    await sky.waitFor({ state: 'hidden' })
+    expect(attempts).toHaveLength(1)
+    await startHypnos({ page })
+    await sky.getByRole(
+      'button',
+      { name: 'I’m back' },
+    ).waitFor()
+    expect(attempts).toHaveLength(3)
+    expect(attempts[2]).toEqual(attempts[1])
+    expect((await titan.owner({ args: ['hypnos'] })).active).toBe(true)
+  },
+)
+
+test(
+  'the phone moon shows the selected rules and asks again if the file changes before confirmation',
+  async () => {
+    const titan = await app.titan()
+    const saved = await titan.owner({
+      args: [
+        'hypnos',
+        '--rules',
+        'Ask before publishing\n',
+      ],
+    })
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      viewport: {
+        width: 390,
+        height: 844,
+      },
+      touch: true,
+    })
+    await moon({ page }).tap()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByText(
+      'Never spend real money',
+      { exact: true },
+    ).waitFor()
+    await dialog.getByText(
+      'Never delete real data',
+      { exact: true },
+    ).waitFor()
+    await dialog.getByRole(
+      'button',
+      { name: 'Edit Ask before publishing' },
+    ).waitFor()
+    expect((await titan.owner({ args: ['hypnos'] })).active).toBe(false)
+    writeFileSync(
+      saved.rulesFile,
+      'Ask before merging\n',
+    )
+    const start = startButton({ page })
+    await start.tap()
+    await dialog.getByRole(
+      'button',
+      { name: 'Edit Ask before merging' },
+    ).waitFor()
+    await dialog.getByRole('alert').waitFor()
+    expect((await titan.owner({ args: ['hypnos'] })).active).toBe(false)
+    await start.tap()
+    await dialog.waitFor({ state: 'detached' })
+    await until({
+      what: 'confirmed phone start',
+      check: async () => (await titan.owner({ args: ['hypnos'] })).active,
+    })
+    const other = await app.titan()
+    await page.goto(`http://127.0.0.1:${app.port()}/titan/${other.id}/`)
+    await page.getByRole(
+      'button',
+      { name: 'Hypnos preferences' },
+    ).tap()
+    expect(await start.count()).toBe(0)
+    await dialog.getByRole(
+      'button',
+      { name: 'I’m back' },
+    ).tap()
+    await dialog.waitFor({ state: 'detached' })
+    await until({
+      what: 'Away to end for the first Titan',
+      check: async () => !(await titan.owner({ args: ['hypnos'] })).active,
+    })
+  },
+)
+
+test(
+  'the moon opens preferences, Start Hypnos keeps the native composer and messages do not end Away',
   async () => {
     const titan = await app.titan()
     const work = app.claude.plan({
@@ -628,13 +916,23 @@ test(
         titanId: titan.id,
         reducedMotion: true,
       })
-      await page.getByRole(
-        'button',
-        {
-          name: 'Hypnos',
-          exact: true,
-        },
-      ).click()
+      const editor = page.locator('[data-titan-workspace][data-active=true] .titan-chat .composer-text')
+      await editor.fill('A thought while away')
+      const original = await editor.elementHandle()
+      await moon({ page }).click()
+      const dialog = page.getByRole('dialog')
+      const search = dialog.getByRole(
+        'combobox',
+        { name: 'Search preferences' },
+      )
+      await search.fill('Merge')
+      await search.press('Enter')
+      await search.press('Escape')
+      await page.keyboard.press('Escape')
+      await dialog.waitFor({ state: 'detached' })
+      expect((await titan.owner({ args: ['hypnos'] })).active).toBe(false)
+      expect(await editor.innerText()).toBe('A thought while away')
+      await startHypnos({ page })
       const sky = page.getByRole(
         'region',
         {
@@ -655,8 +953,7 @@ test(
       expect(active.active).toBe(true)
       await page.locator('[data-hypnos-composer] .hypnos-composer-trigger').click()
       const field = page.locator('[data-hypnos-composer] .composer-text')
-      await field.fill('A thought while away')
-      const original = await field.elementHandle()
+      expect(await field.innerText()).toBe('A thought while away')
       const closeComposer = page.getByRole(
         'button',
         {
@@ -804,13 +1101,7 @@ test(
     expect(reading.index).toBeGreaterThan(0)
     expect(reading.id).toBeTruthy()
 
-    await page.getByRole(
-      'button',
-      {
-        name: 'Hypnos',
-        exact: true,
-      },
-    ).click()
+    await startHypnos({ page })
     const sky = page.getByRole(
       'region',
       {
@@ -896,13 +1187,7 @@ test(
     await chat.waitFor()
     await expect.poll(composerPlace).toEqual(inOrdinaryChat)
 
-    await page.getByRole(
-      'button',
-      {
-        name: 'Hypnos',
-        exact: true,
-      },
-    ).click()
+    await startHypnos({ page })
     const sky = page.getByRole(
       'region',
       {
@@ -1275,15 +1560,9 @@ test(
 )
 
 test(
-  'the moon returns from Settings to the sky without ending Away',
+  'the moon opens preferences from Settings when off and returns to the sky when on',
   async () => {
     const titan = await app.titan()
-    await titan.owner({
-      args: [
-        'hypnos',
-        '--start',
-      ],
-    })
     const page = await openTitan({
       port: app.port(),
       titanId: titan.id,
@@ -1295,7 +1574,6 @@ test(
         exact: true,
       },
     )
-    await sky.waitFor()
     await page.getByRole(
       'button',
       {
@@ -1307,6 +1585,30 @@ test(
       'navigation',
       { name: 'Settings sections' },
     )
+    await sections.waitFor()
+    await moon({ page }).click()
+    const field = await addPreference({ page })
+    await field.fill('Keep the guide current')
+    await field.press('Enter')
+    await until({
+      what: 'Enter to save the preference',
+      check: async () => (await titan.owner({ args: ['hypnos'] })).rules === 'Keep the guide current\n',
+    })
+    expect((await titan.owner({ args: ['hypnos'] })).active).toBe(false)
+    const start = startButton({ page })
+    await until({
+      what: 'Start available after saving',
+      check: () => start.isEnabled(),
+    })
+    await start.press('Enter')
+    await sky.waitFor()
+    await page.getByRole(
+      'button',
+      {
+        name: 'Settings',
+        exact: true,
+      },
+    ).click()
     await sections.waitFor()
     await page.getByRole(
       'button',
