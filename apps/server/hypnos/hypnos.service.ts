@@ -7,7 +7,6 @@ import { UsageError } from '#cli/define-command.ts'
 import { background } from '#app/background.ts'
 import { computerTimezone } from '#schedules/timing.ts'
 import { readSettingsFile } from '#settings/file.ts'
-import { TitanError } from '#store/errors.ts'
 import { createKeepAwake, type KeepAwakeHost } from './keep-awake.ts'
 import { appendMode, modeFile, readMode, readRules, rulesFile, saveRules, replaceDamagedMode, syncMode } from './files.ts'
 import { foldMode } from './reduce.ts'
@@ -327,12 +326,12 @@ export async function createHypnos({
             const current = readRules({ titanId })
 
             if (current !== expectedRules && current !== rules) {
-              throw new TitanError({
-                code: 'REVISION_CONFLICT',
-                message: 'These Hypnos preferences changed while you were editing',
-                help: ['Read the latest preferences and try the change again.'],
-              })
+              return service.read({ titanId })
             }
+          }
+
+          if (expectedRules !== undefined && readRules({ titanId }) === rules) {
+            return service.read({ titanId })
           }
 
           try {
