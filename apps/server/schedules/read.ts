@@ -5,30 +5,41 @@ import { readLog, type LogPosition } from '#store/log.ts'
 import { othrysHome, replaceFile } from '#store/storage.ts'
 import { TitanError } from '#store/errors.ts'
 import { log } from '#diagnostics/diagnostics.ts'
-import { reduceSchedule, summarizeScheduleRun, scheduleChange, scheduleSchema, scheduleRunSchema, type ScheduleChange, type ScheduleState } from './model.ts'
+import { reduceSchedule, summarizeScheduleRun, scheduleChange, scheduleSchema, scheduleRunSchema, type ScheduleChange, type ScheduleRun, type ScheduleState } from './model.ts'
+import { scheduleTiming } from './timing.ts'
 
 const SCHEDULE_FOLDER = /^\d{4}-\d{2}-\d{2}-\d{4}--([0-9a-f-]{36})$/
 export const RECENT_RUNS = 50
+const SNAPSHOT_VERSION = 4
 const empty = (): ScheduleState => ({
   deleted: false,
   runs: [],
 })
-const snapshotSchema = z.object({
-  version: z.literal(3),
-  position: z.object({
-    bytes: z.number().int()
-      .nonnegative(),
-    n: z.number().int()
-      .nonnegative(),
-  }),
-  identity: z.object({
-    dev: z.number(),
-    ino: z.number(),
-  }),
-  schedule: scheduleSchema.optional(),
+const snapshotSchema = scheduleSchema.omit({
+  id: true,
+  generation: true,
+  activeFrom: true,
+}).extend({
   deleted: z.boolean(),
   runs: z.array(scheduleRunSchema).max(RECENT_RUNS),
-  activeRun: scheduleRunSchema.optional(),
+  technical: scheduleSchema.pick({
+    id: true,
+    generation: true,
+    activeFrom: true,
+  }).extend({
+    version: z.literal(SNAPSHOT_VERSION),
+    position: z.object({
+      bytes: z.number().int()
+        .nonnegative(),
+      n: z.number().int()
+        .nonnegative(),
+    }),
+    identity: z.object({
+      dev: z.number(),
+      ino: z.number(),
+    }),
+    activeRun: scheduleRunSchema.optional(),
+  }),
 })
 
 export interface SavedSchedule extends ScheduleState {
@@ -63,22 +74,67 @@ const snapshotPath = ({ folder }: { folder: string }) => join(
   'schedule.json',
 )
 
-export function saveScheduleSnapshot({ saved }: { saved: SavedSchedule }): void {
+// A pending run from before run folders holds its request nowhere else.
+const snapshotRun = ({ run }: { run: ScheduleRun }) => run.status === 'pending' ? run : summarizeScheduleRun({ run })
+
+export function saveScheduleSnapshot({
+  saved,
+  now,
+}: {
+  saved: SavedSchedule
+  now: number
+}): void {
+  const { schedule } = saved
+
+  if (!schedule) {
+    return
+  }
+
+  const {
+    id,
+    generation,
+    activeFrom,
+    title,
+    titanId,
+    enabled,
+    when,
+    action,
+  } = schedule
   const file = statSync(logPath(saved))
-  replaceFile({
-    path: snapshotPath(saved),
-    text: `${JSON.stringify({
-      version: 3,
+  const timing = enabled && !saved.deleted ? scheduleTiming({
+    schedule,
+    runs: saved.runs,
+    now,
+  }) : {}
+  const contents = {
+    title,
+    titanId,
+    enabled,
+    deleted: saved.deleted,
+    when,
+    nextRun: timing.due?.at ?? timing.next?.at,
+    action,
+    runs: saved.runs.map(run => snapshotRun({ run })).reverse(),
+    technical: {
+      version: SNAPSHOT_VERSION,
+      id,
+      generation,
+      activeFrom,
       position: saved.position,
       identity: {
         dev: file.dev,
         ino: file.ino,
       },
-      ...saved.schedule ? { schedule: saved.schedule } : {},
-      deleted: saved.deleted,
-      ...saved.activeRun ? { activeRun: saved.activeRun } : {},
-      runs: saved.runs,
-    })}\n`,
+      activeRun: saved.activeRun && snapshotRun({ run: saved.activeRun }),
+    },
+  }
+  replaceFile({
+    path: snapshotPath(saved),
+    text: `${JSON.stringify(
+      contents,
+      null,
+      2,
+    )}\n`,
   })
   known.delete(saved.folder)
 }
@@ -104,20 +160,38 @@ function snapshot({
       'utf8',
     )))
 
-    if (!parsed.success || parsed.data.schedule?.id !== id) {
+    if (!parsed.success || parsed.data.technical.id !== id) {
       return fallback
     }
 
     const file = statSync(logPath({ folder }))
-    const saved = parsed.data
+    const {
+      deleted,
+      runs,
+      technical,
+      ...definition
+    } = parsed.data
+    const {
+      position,
+      identity,
+      activeRun,
+    } = technical
+    const sameFile = identity.dev === file.dev && identity.ino === file.ino
 
-    const sameFile = saved.identity.dev === file.dev && saved.identity.ino === file.ino
-
-    if (!sameFile || saved.position.bytes > file.size) {
+    if (!sameFile || position.bytes > file.size) {
       return fallback
     }
 
-    return saved
+    return {
+      position,
+      deleted,
+      activeRun,
+      runs: runs.reverse(),
+      schedule: scheduleSchema.parse({
+        ...definition,
+        ...technical,
+      }),
+    }
   } catch (error) {
     if (error instanceof SyntaxError || (error as NodeJS.ErrnoException).code === 'ENOENT') {
       return fallback
@@ -219,7 +293,10 @@ export function readScheduleFolder({
       folder,
       position,
     }
-    saveScheduleSnapshot({ saved })
+    saveScheduleSnapshot({
+      saved,
+      now: Date.now(),
+    })
     known.set(
       folder,
       {

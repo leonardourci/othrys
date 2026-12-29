@@ -4,6 +4,7 @@ import { Button, type Option } from '#web-shared/ui/controls.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { MenuOption } from '#web-shared/ui/menu-option.tsx'
 import {
+  AccountModelLabel,
   accountName,
   MenuHead,
   providerFor,
@@ -384,12 +385,13 @@ export function AgentSettingsMenu({
   const provider = providerFor({ harness: selection.agent.harness })
   const effort = choices.find(choice => choice.field === 'effort')
   const fastText = fast && `Fast ${fast.on ? 'on' : 'off'}`
-  const agentName = selection.agent.harness === 'agent' ? accountName({
+  const account = accountName({
     account: selection.account,
     effective: selection.effective,
-  }) : provider.label
+  })
   const summary = [
-    agentName,
+    selection.agent.harness === 'agent' ? undefined : provider.label,
+    account,
     modelLabel,
     ...choices.map(choice => `${choice.title} ${valueLabel({ choice })}`),
     fastText,
@@ -404,7 +406,7 @@ export function AgentSettingsMenu({
       trigger={(
         <>
           <Icon name={provider.icon} size={iconSize} />
-          <span className="agent-settings-model min-w-0 flex-1 truncate">{modelLabel}</span>
+          <span className="min-w-0 flex-1"><AccountModelLabel model={modelLabel} account={account} /></span>
           {effort && (
             <Icon
               name={choiceIcon({ choice: effort })}

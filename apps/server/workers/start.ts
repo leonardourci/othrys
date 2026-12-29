@@ -19,7 +19,7 @@ import { TITAN_CARD } from '#titan/identity.ts'
 import { TitanError } from '#store/errors.ts'
 import type { Card } from '#tasks/model.ts'
 import { taskFolder } from '#projects/copy-create.ts'
-import { HARNESSES, type Harness } from '#agents/providers.ts'
+import { harnessOf, HARNESSES, type Harness } from '#agents/providers.ts'
 import { canonical } from '#store/paths.ts'
 import { askHost } from '#app/server-state.ts'
 import { loadTitan } from '#store/store.ts'
@@ -31,7 +31,7 @@ import { beginStart } from './running-starts.ts'
 import { namedProjectCommand, startCommand } from './start-command.ts'
 import { decideQueue } from './queue-decisions.ts'
 import { sendReply } from '#messages/reply.ts'
-import { taskLimit } from '#titan/limit.ts'
+import { startLimit } from '#titan/limit.ts'
 import { flagGiven } from './cli.ts'
 
 const VIAS = [
@@ -499,6 +499,18 @@ export async function startTask({
   if (worker && leavesSpentAccount) {
     replacement = worker
     given ??= card.folder
+
+    const provider = override?.account && effectiveDispatch().accounts[override.account]?.provider
+    const movesOnlyAccount = !level && provider === harnessOf({ provider: card.agent!.provider })
+
+    if (movesOnlyAccount) {
+      override = {
+        model: card.settings?.model,
+        effort: card.settings?.effort,
+        ...override,
+      }
+    }
+
     prompt = [
       previousSessionNote({
         titanId,
@@ -614,7 +626,8 @@ export async function startTask({
         harnesses: named.map(c => c.harness),
       })
 
-      const limit = taskLimit({
+      const limit = startLimit({
+        replacement,
         titanId,
         state: loadTitan({ titanId }).state,
         card,

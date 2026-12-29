@@ -5,7 +5,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { basename, dirname, join } from 'node:path'
 import { loadTitan } from '#store/store.ts'
 import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
-import { memoryDir, memoryPath, readMemory, saveMemory } from '#memory/files.ts'
+import { memoryDir, memoryPath, nightRulesFile, readMemory, saveMemory } from '#memory/files.ts'
 import { settingsPath } from '#settings/file.ts'
 import { othrys as runOthrys, startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { answerQuota, forgetQuota } from '../setup/quota.ts'
@@ -40,6 +40,20 @@ const answer = ({
     login,
     'answer.json',
   )))
+}
+
+const shellRuleTakes = ({
+  rule,
+  command,
+}: {
+  rule: string
+  command: string
+}) => {
+  const [
+    , pattern,
+  ] = /^Bash\((.*)\)$/.exec(rule) ?? []
+
+  return pattern?.split('*').every(part => command.includes(part)) ?? false
 }
 
 beforeAll(async () => {
@@ -517,39 +531,57 @@ test(
 )
 
 test(
-  'Titan runs on an account it has: a switch to another is refused, and an account it lost moves it with one message',
+  'the owner’s last act decides Titan’s account: a pick outside the list stays through other changes, and taking the account off moves Titan once',
   async () => {
+    const listed = ({ accounts }: { accounts: string[] }) => editSettings({
+      change: ({ document }) => {
+        document.titans[titan.id]!.accounts = accounts
+      },
+    })
+    const loginOf = async ({ text }: { text: string }) =>
+      (await titan.chat({ text })).env.CLAUDE_CONFIG_DIR
+    const moves = () => titanMessages()
+      .filter(text => text.includes('was taken off its accounts'))
+    expect(await loginOf({ text: 'start at home' })).toBe(personalLogin)
     const page = await titan.page()
-    const choose = ({ account }: { account: string }) => page.send({
+    const picked = await page.send({
       name: 'titan-agent',
       args: [
         JSON.stringify({
           harness: 'claude',
-          account,
+          account: 'claude:work',
         }),
       ],
     })
-    const refused = await choose({ account: 'claude:work' })
-    expect(refused.type).toBe('error')
-    expect(JSON.stringify(refused)).toContain('account claude:work is not one of Titan Hestia’s')
-    expect((await choose({ account: 'claude:test' })).type).toBe('receipt')
     page.close()
-    expect((await titan.chat({ text: 'start at home' })).env.CLAUDE_CONFIG_DIR).toBe(personalLogin)
-
-    editSettings({
-      change: ({ document }) => {
-        document.titans[titan.id]!.accounts = ['claude:work']
-      },
+    expect(picked.type).toBe('receipt')
+    expect(await loginOf({ text: 'now at work' })).toBe(workLogin)
+    listed({ accounts: ['claude:test'] })
+    expect(await loginOf({ text: 'still at work' })).toBe(workLogin)
+    listed({
+      accounts: [
+        'claude:test',
+        'claude:work',
+      ],
     })
-    expect((await titan.chat({ text: 'now at work' })).env.CLAUDE_CONFIG_DIR).toBe(workLogin)
-    await titan.chat({ text: 'still at work' })
-    expect(titanMessages().filter(text => text.startsWith('Titan runs on')))
-      .toEqual(['Titan runs on claude:work, because claude:test is not one of Hestia’s accounts'])
+    expect(await loginOf({ text: 'at work, now listed' })).toBe(workLogin)
+    expect(moves()).toEqual([])
+
+    listed({ accounts: ['claude:test'] })
+    expect(await loginOf({ text: 'back home' })).toBe(personalLogin)
+    listed({
+      accounts: [
+        'claude:work',
+        'claude:test',
+      ],
+    })
+    expect(await loginOf({ text: 'still at home' })).toBe(personalLogin)
+    expect(moves()).toEqual([expect.stringMatching(/^Titan goes on with claude:test.*, because claude:work was taken off its accounts$/)])
   },
 )
 
 test(
-  'a worker whose account left its Titan does not start again after a restart, while a one-off keeps working',
+  'a worker whose account was taken off its Titan goes on with one that is left at its next message, while a one-off stays',
   async () => {
     const start = async ({
       key,
@@ -623,13 +655,20 @@ test(
       }) => env.CLAUDE_CONFIG_DIR === workLogin
         && received.some(text => text.includes('one more thing'))),
     })
-    const { id } = await titan.task({ key: 'listed' })
     await until({
-      what: 'the refused follow-up to say why',
-      check: () => JSON.stringify(loadTitan({ titanId: titan.id }).state.cards[id]?.replies)
-        .includes('account claude:test of this worker is not one of Titan Hestia’s'),
+      what: 'the worker to go on with the only account left',
+      check: () => othrys.codex.sessions.some(({
+        cwd,
+        received,
+      }) => cwd === listed && received.some(text => text.includes('one more thing'))),
     })
+    const { id } = await titan.task({ key: 'listed' })
     expect(started({ cwd: listed })).toHaveLength(before)
+    await until({
+      what: 'the task’s chat to say why',
+      check: () => loadTitan({ titanId: titan.id }).state.titanMessages
+        ?.some(message => message.task === id && message.text === 'The worker goes on with codex:test, because claude:test was taken off its accounts'),
+    })
   },
 )
 
@@ -690,13 +729,22 @@ test(
       tool?: string
       input: Record<string, string>
     }) => {
-      const [handler] = groups.find(group => group.matcher.split('|').includes(tool))!.hooks
+      const handler = groups.find(group => group.matcher.split('|').includes(tool))!.hooks
+        .find(({ if: rule }) => tool !== 'Bash' || shellRuleTakes({
+          rule: rule!,
+          command: input.command!,
+        }))
+
+      if (!handler) {
+        return ''
+      }
+
       const {
         error,
         stdout,
       } = spawnSync(
-        handler!.command,
-        handler!.args,
+        handler.command,
+        handler.args,
         {
           encoding: 'utf8',
           env: worker.env,
@@ -812,6 +860,40 @@ test(
         tool: 'Edit',
         input: { file_path: memory },
       })).toBe('')
+    }
+
+    const copyOfAllMemories = join(
+      process.env.OTHRYS_HOME!,
+      'backups',
+      'before-titans.json',
+    )
+    const theirNightRules = memoryPath({ file: nightRulesFile({ titanId: titan.id }) })
+
+    for (const file of [
+      copyOfAllMemories,
+      theirNightRules,
+    ]) {
+      mkdirSync(
+        dirname(file),
+        { recursive: true },
+      )
+      writeFileSync(
+        file,
+        '{}',
+      )
+      onTestFinished(() => rmSync(file))
+      const read = {
+        tool: 'Bash',
+        input: { command: `cat ${file}` },
+      }
+      expect(
+        answer(read),
+        file,
+      ).toMatchObject({ permissionDecision: 'deny' })
+      expect(
+        answer(read),
+        file,
+      ).toBe('')
     }
 
     const refused = answer({ input: { file_path: theirs } })

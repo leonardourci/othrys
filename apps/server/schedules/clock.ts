@@ -1,4 +1,4 @@
-import { queueScheduleNotices } from './notices.ts'
+import { queueScheduleNotices, sendScheduledMessage } from './notices.ts'
 import { PREVIOUS_RUN_NEEDS_OWNER } from './names.ts'
 import { TitanError } from '#store/errors.ts'
 import { indexedTaskOwner } from '#store/task-index.ts'
@@ -17,7 +17,8 @@ import { startTask } from '#workers/start.ts'
 import { log } from '#diagnostics/diagnostics.ts'
 import { readSchedules, type SavedSchedule } from './read.ts'
 import { recordSchedule } from './files.ts'
-import { notifyScheduledReminder, scheduleUnavailable } from './schedules.service.ts'
+import { runRequest } from './run-folders.ts'
+import { scheduleUnavailable } from './schedules.service.ts'
 import { scheduleTiming } from './timing.ts'
 import type { Schedule, ScheduleRun } from './model.ts'
 
@@ -159,11 +160,20 @@ export function createScheduleClock({
       return false
     }
 
-    return expired({
+    if (expired({
       schedule,
       run: pending,
-    }) || mayStart({
-      schedule: pending?.request ?? schedule,
+    })) {
+      return true
+    }
+
+    const request = pending && runRequest({
+      folder: saved.folder,
+      run: pending,
+    })
+
+    return mayStart({
+      schedule: request ?? schedule,
       run: pending,
     })
   }
@@ -260,9 +270,16 @@ export function createScheduleClock({
       }
     }
 
-    try {
-      const request = run.request ?? schedule
+    const request = runRequest({
+      folder: saved.folder,
+      run,
+    }) ?? schedule
+    run = {
+      ...run,
+      request,
+    }
 
+    try {
       if (closed() || !mayStart({
         schedule: request,
         run,
@@ -274,18 +291,14 @@ export function createScheduleClock({
       attempted.add(run.id)
 
       if (request.action.kind === 'reminder') {
-        const receipt = await notifyScheduledReminder({
-          titanId: request.titanId,
-          id: run.id,
-          title: request.title,
-          body: request.action.text,
-          scheduleId: request.id,
-          dueAt: run.dueAt,
+        await sendScheduledMessage({
+          schedule: request,
+          text: request.action.text,
+          run,
         })
         run = {
           ...run,
           status: 'due',
-          notification: receipt.status,
         }
       } else {
         await startWorker({
@@ -302,7 +315,7 @@ export function createScheduleClock({
         attempted.delete(run.id)
 
         if (mayStart({
-          schedule: run.request ?? schedule,
+          schedule: request,
           run,
         })) {
           deferred.set(

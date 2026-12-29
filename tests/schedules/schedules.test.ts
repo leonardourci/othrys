@@ -1,4 +1,4 @@
-// Runs for: apps/server/schedules, apps/server/cli/commands/schedule.ts, apps/server/store/log.ts, apps/server/connection/page-command.ts, apps/server/app/server-tick.ts
+// Runs for: apps/server/schedules, apps/server/tasks/reminder-scheduler.ts, apps/server/app/clock-jump.ts, apps/server/cli/commands/schedule.ts, apps/server/store/log.ts, apps/server/connection/page-command.ts, apps/server/app/server-tick.ts
 import { appendFileSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -8,10 +8,13 @@ import { othrysHome, privateDir } from '#store/storage.ts'
 import { startOthrys, openPage, operation, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { readSchedules } from '#schedules/read.ts'
 import { createScheduleClock, startScheduledWorker } from '#schedules/clock.ts'
+import { systemReminderScheduler } from '#tasks/reminder-scheduler.ts'
 import { recordSchedule, deleteSchedule } from '#schedules/files.ts'
+import { watchSchedules } from '#schedules/changes.ts'
 import { TitanError } from '#store/errors.ts'
 import { loadTitan } from '#store/store.ts'
 import { readNotifications } from '#notifications/files.ts'
+import { readEvents } from '#store/event-log.ts'
 import { workerLine } from '../setup/worker-log.ts'
 import type { SchedulePage } from '#schedules/schedules.service.ts'
 import { useFakeClock } from '../setup/clock.ts'
@@ -39,10 +42,7 @@ const clock = {
     fire(): void
   }) => {
     const timer = {
-      at: Math.min(
-        at,
-        now + 60_000,
-      ),
+      at,
       fire,
     }
     timers.add(timer)
@@ -113,7 +113,10 @@ const save = ({
 })
 
 beforeAll(async () => {
-  app = await startOthrys({ reminderScheduler: clock })
+  app = await startOthrys({
+    reminderScheduler: clock,
+    clockCheckMs: 100,
+  })
   const titan = await app.titan()
   const root = join(
     othrysHome(),
@@ -434,7 +437,7 @@ test(
       'utf8',
     ))
     expect(cache.runs).toHaveLength(50)
-    expect(cache.position).toEqual(position)
+    expect(cache.technical.position).toEqual(position)
     await app.restart({ restored: titan })
     const older = await titan.owner({
       args: [
@@ -605,8 +608,18 @@ test(
   },
 )
 
+const messages = ({
+  titan,
+  schedule,
+}: {
+  titan: Titan
+  schedule: string
+}) => readEvents({ titanId: titan.id }).flatMap(event => event.type === 'titan.wakes-observed'
+  ? event.data.items.filter(item => item.reason.kind === 'reminder due'
+    && item.reason.detail?.includes(schedule)) : [])
+
 test(
-  'reminders catch up once, keep their notification ID across restart, ring through pauses and retain failures',
+  'a message reaches its Titan once, also after a restart in the middle and while Titan is paused',
   async () => {
     const titan = await app.titan()
     const id = randomUUID()
@@ -626,26 +639,24 @@ test(
       dueAt: '2027-01-01T04:00:00.000Z',
       late: true,
       status: 'due',
-      notification: 'queued',
     })
-    const notifications = () => readNotifications()!.notices
-    expect(notifications()[first.id]).toMatchObject({
-      source: 'reminder',
-      target: {
-        kind: 'schedule',
-        id,
-      },
-      dueAt: first.dueAt,
-    })
+    expect(messages({
+      titan,
+      schedule: id,
+    })).toEqual([
+      expect.objectContaining({
+        mainOnly: true,
+        reason: {
+          kind: 'reminder due',
+          detail: expect.stringMatching(/^Read the guide\n.*late, due 2027-01-01T04:00:00/),
+        },
+      }),
+    ])
+    expect(readNotifications()?.notices[first.id]).toBeUndefined()
     await app.restart({
       restored: titan,
       whileStopped: async () => {
         const item = saved({ id })
-        const {
-          notification,
-          ...pending
-        } = first
-        expect(notification).toBe('queued')
         appendLog({
           path: join(
             item.folder,
@@ -656,7 +667,7 @@ test(
             {
               t: 'schedule.run',
               run: {
-                ...pending,
+                ...first,
                 status: 'pending',
               },
               by: 'daemon',
@@ -668,26 +679,10 @@ test(
       },
     })
     expect((await latest({ id })).id).toBe(first.id)
-    const matching = Object.values(notifications()).filter(notice => notice.target.id === id)
-    expect(matching).toHaveLength(1)
-    const failed = randomUUID()
-    await save({
+    expect(messages({
       titan,
-      id: failed,
-      when: {
-        kind: 'once',
-        at: '2027-01-01T04:31:00.000Z',
-      },
-      action: {
-        kind: 'reminder',
-        text: 'x'.repeat(1001),
-      },
-    })
-    advance({ at: '2027-01-01T04:31:00.000Z' })
-    expect(await latest({ id: failed })).toMatchObject({
-      status: 'failed',
-      detail: expect.any(String),
-    })
+      schedule: id,
+    })).toHaveLength(1)
     await titan.owner({ args: ['pause'] })
     advance({ at: '2027-01-01T10:30:00.000Z' })
     expect(await latest({
@@ -698,8 +693,11 @@ test(
       late: true,
       dueAt: '2027-01-01T10:00:00.000Z',
     })
+    expect(messages({
+      titan,
+      schedule: id,
+    })).toHaveLength(2)
     await titan.owner({ args: ['resume'] })
-    expect(saved({ id: failed }).runs).toHaveLength(1)
     await titan.owner({
       args: [
         'schedule',
@@ -712,6 +710,199 @@ test(
     advance({ at: '2027-01-02T10:30:00.000Z' })
     await app.restart({ restored: titan })
     expect(saved({ id }).runs).toHaveLength(2)
+  },
+)
+
+test.for([
+  {
+    what: 'an hour',
+    wait: HOUR,
+  },
+  {
+    what: 'ninety days',
+    wait: 90 * 24 * HOUR,
+  },
+])(
+  'a moment $what away is waited for with one timer that fires at that moment and never before',
+  ({ wait }) => {
+    vi.useRealTimers()
+    const time = useFakeClock({ now: CLOCK_AT })
+    let fired = 0
+    systemReminderScheduler.schedule({
+      at: Date.parse(CLOCK_AT) + wait,
+      fire: () => {
+        fired++
+      },
+    })
+    expect(vi.getTimerCount()).toBe(1)
+    time.advance({ ms: wait - 1 })
+    expect(fired).toBe(0)
+    expect(vi.getTimerCount()).toBe(1)
+    time.advance({ ms: 1 })
+    expect(fired).toBe(1)
+    expect(vi.getTimerCount()).toBe(0)
+  },
+)
+
+test(
+  'cancelling a distant moment stops every later part of its wait',
+  () => {
+    vi.useRealTimers()
+    const time = useFakeClock({ now: CLOCK_AT })
+    const wait = 90 * 24 * HOUR
+    let fired = 0
+    const cancel = systemReminderScheduler.schedule({
+      at: Date.parse(CLOCK_AT) + wait,
+      fire: () => {
+        fired++
+      },
+    })
+    time.advance({ ms: wait / 2 })
+    cancel()
+    time.advance({ ms: wait })
+    expect(fired).toBe(0)
+  },
+)
+
+test(
+  'a computer clock that was set makes every Titan work out its schedules again',
+  async () => {
+    const closing = new AbortController()
+    onTestFinished(() => closing.abort())
+    let workedOut = 0
+    watchSchedules({
+      changed: () => {
+        workedOut++
+      },
+      closing: closing.signal,
+    })
+    date.set({ at: '2027-01-01T03:10:00.000Z' })
+    await until({
+      what: 'the set clock to be noticed',
+      check: () => workedOut > 0,
+    })
+  },
+)
+
+test(
+  'a run log that cannot be read holds back no other schedule',
+  async () => {
+    const titan = await app.titan()
+    const broken = randomUUID()
+    const healthy = randomUUID()
+
+    for (const id of [
+      broken,
+      healthy,
+    ]) {
+      await save({
+        titan,
+        id,
+        when: {
+          kind: 'once',
+          at: id === broken ? '2027-01-01T09:00:00.000Z' : '2027-01-01T01:00:00.000Z',
+        },
+      })
+    }
+
+    recordSchedule({
+      saved: saved({ id: broken }),
+      actor: 'othrys',
+      now,
+      change: {
+        t: 'schedule.run',
+        run: {
+          id: RUN,
+          scheduleId: broken,
+          dueAt: CLOCK_AT,
+          recordedAt: CLOCK_AT,
+          late: false,
+          status: 'failed',
+          detail: 'No account was free',
+        },
+      },
+    })
+    writeFileSync(
+      join(
+        saved({ id: broken }).folder,
+        'runs',
+        `2027-01-01-0000--${RUN}`,
+        'run.log',
+      ),
+      '{"n":1,"v":999,"t":"later","at":"2027-01-01T00:00:00.000Z","by":"daemon","id":"later"}\n',
+    )
+    advance({ at: '2027-01-01T01:00:00.000Z' })
+    expect(await latest({ id: healthy })).toMatchObject({ status: 'due' })
+    expect(saved({ id: broken }).runs[0]).not.toHaveProperty('noticeQueued')
+  },
+)
+
+test(
+  'schedules due at the same moment all run while one of their starts hangs',
+  async () => {
+    const titan = await app.titan()
+    const at = '2027-01-01T01:00:00.000Z'
+    const ids = [
+      randomUUID(),
+      randomUUID(),
+      randomUUID(),
+    ]
+
+    for (const id of ids) {
+      await save({
+        titan,
+        id,
+        when: {
+          kind: 'once',
+          at,
+        },
+        action: {
+          kind: 'worker',
+          instructions: 'Read the guide',
+          level: 'simple',
+        },
+      })
+    }
+
+    const hanging = Promise.withResolvers<void>()
+    const statuses = () => ids.map(id => saved({ id }).runs.at(-1)?.status)
+    let whileHanging: ReturnType<typeof statuses> = []
+    await app.restart({
+      restored: titan,
+      whileStopped: async () => {
+        now = Date.parse(at)
+        date.set({ at })
+        const scheduled = createScheduleClock({
+          titanId: titan.id,
+          now: () => now,
+          changed: () => {},
+          closed: () => false,
+          startWorker: async ({ schedule }) => {
+            if (schedule.id === ids[0]) {
+              await hanging.promise
+            }
+          },
+        })
+        await scheduled.check()
+        await until({
+          what: 'the other two workers to start',
+          check: () => statuses().filter(status => status === 'started').length === 2,
+        })
+        whileHanging = statuses()
+        hanging.resolve()
+        await scheduled.running()
+      },
+    })
+    expect(whileHanging).toEqual([
+      'pending',
+      'started',
+      'started',
+    ])
+    expect(statuses()).toEqual([
+      'started',
+      'started',
+      'started',
+    ])
   },
 )
 
@@ -1124,6 +1315,176 @@ test(
 )
 
 test(
+  'each run has a folder with its instructions, the journal keeps a short line and schedule.json reads as a file',
+  async () => {
+    const titan = await app.titan()
+    const id = randomUUID()
+    const instructions = 'Read the folder guide and list what is missing'
+    await save({
+      titan,
+      id,
+      title: 'Check the folder guide',
+      when: {
+        kind: 'interval',
+        firstAt: '2027-01-01T01:00:00.000Z',
+        hours: 24,
+      },
+      action: {
+        kind: 'worker',
+        instructions,
+        level: 'simple',
+      },
+    })
+    advance({ at: '2027-01-01T01:00:00.000Z' })
+    const run = await latest({ id })
+    const { folder } = saved({ id })
+    const lines = ({ path }: { path: string }) => readFileSync(
+      join(
+        folder,
+        path,
+      ),
+      'utf8',
+    ).trim()
+      .split('\n')
+      .map(line => JSON.parse(line))
+    const history = lines({ path: `runs/2027-01-01-0100--${run.id}/run.log` })
+    expect(history.map(line => line.run.status)).toEqual([
+      'pending',
+      'started',
+    ])
+    expect(history[0].run.request.action.instructions).toBe(instructions)
+    expect(history[1].run).not.toHaveProperty('request')
+    expect(history[1].run.taskId).toBe(run.taskId)
+    const journal = lines({ path: 'schedule.log' }).filter(line => line.t === 'schedule.run')
+    expect(journal.map(line => line.run.status)).toEqual([
+      'pending',
+      'started',
+    ])
+    expect(JSON.stringify(journal)).not.toContain(instructions)
+    const text = readFileSync(
+      join(
+        folder,
+        'schedule.json',
+      ),
+      'utf8',
+    )
+    const file = JSON.parse(text)
+    expect(text.split('\n')[1]).toBe('  "title": "Check the folder guide",')
+    expect(Object.keys(file).at(-1)).toBe('technical')
+    expect(file).toMatchObject({
+      nextRun: '2027-01-02T01:00:00.000Z',
+      action: { instructions },
+      runs: [
+        {
+          id: run.id,
+          status: 'started',
+          taskId: run.taskId,
+        },
+      ],
+    })
+  },
+)
+
+test.for([
+  { place: 'its run folder' },
+  { place: 'a journal from before run folders' },
+])(
+  'a run that waited across a restart keeps the instructions from $place, not later ones',
+  async ({ place }) => {
+    const titan = await app.titan()
+    const id = randomUUID()
+    const runId = randomUUID()
+    const first = 'Read the first edition'
+    await titan.owner({ args: ['pause'] })
+    await save({
+      titan,
+      id,
+      when: {
+        kind: 'interval',
+        firstAt: '2027-01-01T01:00:00.000Z',
+        hours: 24,
+      },
+      action: {
+        kind: 'worker',
+        instructions: first,
+        level: 'simple',
+      },
+    })
+    await app.restart({
+      restored: titan,
+      whileStopped: async () => {
+        const item = saved({ id })
+        const schedule = item.schedule!
+        const run = {
+          id: runId,
+          scheduleId: id,
+          dueAt: '2027-01-01T01:00:00.000Z',
+          recordedAt: '2027-01-01T01:00:00.000Z',
+          late: false,
+          status: 'pending' as const,
+          taskId: `task-${randomUUID()}`,
+          request: schedule,
+          generation: schedule.generation,
+        }
+        now = Date.parse(run.dueAt)
+        date.set({ at: run.dueAt })
+
+        if (place === 'its run folder') {
+          recordSchedule({
+            saved: item,
+            actor: 'othrys',
+            now,
+            change: {
+              t: 'schedule.run',
+              run,
+            },
+          })
+        } else {
+          appendLog({
+            path: join(
+              item.folder,
+              'schedule.log',
+            ),
+            after: item.position,
+            entries: [
+              {
+                t: 'schedule.run',
+                run,
+                by: 'daemon',
+                at: run.recordedAt,
+                id: randomUUID(),
+              },
+            ],
+          })
+        }
+
+        recordSchedule({
+          saved: saved({ id }),
+          actor: 'cli',
+          now,
+          change: {
+            t: 'schedule.saved',
+            schedule: {
+              ...schedule,
+              action: {
+                kind: 'worker',
+                instructions: 'Read the second edition',
+                level: 'simple',
+              },
+            },
+          },
+        })
+      },
+    })
+    await titan.owner({ args: ['resume'] })
+    const run = await latest({ id })
+    expect(run.id).toBe(runId)
+    const card = loadTitan({ titanId: titan.id }).state.cards[run.taskId!]!
+    expect(card.brief).toBe(first)
+  },
+)
+
+test(
   'pending worker runs use the task pause and make no start attempts until Resume',
   async () => {
     const titan = await app.titan()
@@ -1482,7 +1843,7 @@ test(
 )
 
 test(
-  'reminders ring during Titan and project pauses while scheduled workers wait',
+  'messages to a Titan are queued during Titan and project pauses while scheduled workers wait',
   async () => {
     const titan = await app.titan()
     const folder = titan.folder({ name: 'clock-project-pause' })
@@ -1524,10 +1885,11 @@ test(
       },
     })
     advance({ at: '2027-01-01T00:05:00.000Z' })
-    expect(await latest({ id: reminder })).toMatchObject({
-      status: 'due',
-      notification: 'queued',
-    })
+    expect(await latest({ id: reminder })).toMatchObject({ status: 'due' })
+    expect(messages({
+      titan,
+      schedule: reminder,
+    })).toHaveLength(1)
     expect(saved({ id: worker }).runs).toHaveLength(0)
     await titan.owner({ args: ['resume'] })
     expect(saved({ id: worker }).runs).toHaveLength(0)

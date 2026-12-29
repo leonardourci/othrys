@@ -10,13 +10,16 @@ import { TITAN_CARD } from './identity.ts'
 import { sessionId } from '#workers/session-attachments.ts'
 import { sessionFolder } from '#workers/session-folder.ts'
 import { hostedTitan } from './titan.ts'
+import { queueUpdates } from './queue-updates.ts'
+import { applyDecision } from '#store/decision.ts'
 import { background } from '#app/background.ts'
 import { loadTitan } from '#store/store.ts'
 import { withWriter } from '#store/writer.ts'
 import { seenAt } from '#workers/presence.ts'
 import type { Live } from '#workers/hosting/host-types.ts'
 import type { WakeReason } from './wake-reasons.ts'
-import { agentActivity, REFUSED_TURN } from '#workers/activity.ts'
+import { showsThinking } from '#agents/providers.ts'
+import { agentActivity, REFUSED_TURN, stoppedOnRequest } from '#workers/activity.ts'
 import { readSettings, titanHidden } from '#settings/store.ts'
 import { taskDone } from '#tasks/select.ts'
 import { checksGreen, pendingChecks, ranChecks, readyForReview } from '#tasks/delivery/model.ts'
@@ -30,6 +33,10 @@ const PENDING_CHECKS_RECHECK_MS = 20 * MINUTE_MS
 const RUNNING_CHECKS_STALL_MS = 45 * MINUTE_MS
 const UNSTARTED_CHECKS_STALL_MS = 180 * MINUTE_MS
 const NO_CHECKS_AFTER_MS = 10 * MINUTE_MS
+const CHECK_MS = 15_000
+const STOPPED_MS = 30_000
+const QUIET_MS = 4 * MINUTE_MS
+const QUIET_WITHOUT_SIGNAL_MS = 15 * MINUTE_MS
 const MAX_WRITE_SCAN_ENTRIES = 2000
 const UNSCANNED_NAMES = new Set([
   '.git',
@@ -158,7 +165,7 @@ function neverChecked({
 
 export function createStallChecks({
   titanId,
-  stallDelay,
+  stallCheckDelay = CHECK_MS,
   busyDelay,
   now:clock=Date.now,
   live,
@@ -166,7 +173,7 @@ export function createStallChecks({
   armWake,
 }: {
   titanId:string
-  stallDelay:number
+  stallCheckDelay?:number
   busyDelay:number
   now?():number
   live:Map<string,Live>
@@ -369,13 +376,33 @@ export function createStallChecks({
       })
     }
 
+    const thinkingStarts = [...entry.thinking.values()]
+
+    if (thinkingStarts.length) {
+      const thinkingSince = Math.min(...thinkingStarts)
+      const thinkingFor = now - thinkingSince
+
+      if (thinkingFor >= busyDelay) {
+        return quietStall({
+          card,
+          id: `stall:${card.id}:thinking:${thinkingSince}`,
+          since: thinkingSince,
+          now,
+          detail: `the worker has been in one thinking step for ${Math.round(thinkingFor / 1000)} s`,
+        })
+      }
+    }
+
     const agent = state.sessions?.[key]
     const seen = Math.max(
       agent ? seenAt({ session: agent }) : 0,
       entry.sentAt ?? 0,
+      entry.heardAt ?? 0,
     )
+    const signalsWork = showsThinking({ provider: card.agent.provider })
+    const quietLimit = signalsWork ? QUIET_MS : QUIET_WITHOUT_SIGNAL_MS
 
-    if (!seen || now - seen < stallDelay) {
+    if (!seen || now - seen < quietLimit) {
       return []
     }
 
@@ -451,7 +478,9 @@ export function createStallChecks({
 
     const seen = Date.parse(card.turnEndedAt ?? card.turnStartedAt ?? card.launch?.at ?? card.createdAt ?? '')
 
-    if (!seen || now - seen < stallDelay) {
+    const stoppedLimit = stoppedOnRequest({ card }) ? QUIET_MS : STOPPED_MS
+
+    if (!seen || now - seen < stoppedLimit) {
       return []
     }
 
@@ -629,31 +658,28 @@ export function createStallChecks({
               continue
             }
 
-            writer.append({
-              event:{
-                v:1,
-                seq:writer.state.seq+1,
-                id:randomUUID(),
-                at:new Date(now).toISOString(),
-                actor:'othrys',
-                cardId:TITAN_CARD,
-                type:'titan.wakes-observed',
-                data:{
-                  checked:[card.id],
-                  items:items.map(item => ({
-                    card:card.id,
-                    episode:item.id,
-                    reason:{
-                      card:card.id,
-                      kind:item.kind,
-                      detail:item.detail,
-                      ...(item.pullRequestUrl ? {pullRequestUrl:item.pullRequestUrl} : {}),
-                    },
-                    checkOnce:item.kind==='wait recheck',
-                    mainOnly:item.mainOnly,
-                  })),
+            applyDecision({
+              writer,
+              decision: queueUpdates({
+                state: writer.state,
+                meta: {
+                  id: randomUUID(),
+                  at: new Date(now).toISOString(),
                 },
-              },
+                checked: [card.id],
+                items: items.map(item => ({
+                  card: card.id,
+                  episode: item.id,
+                  reason: {
+                    card: card.id,
+                    kind: item.kind,
+                    detail: item.detail,
+                    ...(item.pullRequestUrl ? { pullRequestUrl: item.pullRequestUrl } : {}),
+                  },
+                  checkOnce: item.kind === 'wait recheck',
+                  mainOnly: item.mainOnly,
+                })),
+              }),
             })
           }
         },
@@ -668,10 +694,7 @@ export function createStallChecks({
       name: 'worker stall check',
       run: checkStalls,
     }),
-    Math.min(
-      stallDelay / 4,
-      15_000,
-    ),
+    stallCheckDelay,
   )
   stallTimer.unref()
 

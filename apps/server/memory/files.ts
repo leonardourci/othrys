@@ -5,7 +5,7 @@ import { TitanError } from '#store/errors.ts'
 import { TITAN_ID } from '#titan/identity.ts'
 import { COMPONENT, projectFolderName } from '#store/task-index.ts'
 import type { TitanProject } from '#projects/model.ts'
-import { OWNER_FILE } from './names.ts'
+import { NIGHT_RULES, OWNER_FILE } from './names.ts'
 
 export const memoryDir = () => join(
   othrysHome(),
@@ -17,7 +17,6 @@ export const titanFile = ({ titanId }: { titanId: string }) => `titans/${titanId
 export const titanArchiveFile = ({ titanId }: { titanId: string }) => `archive/titans/${titanId}.md`
 export const nightRulesFile = ({ titanId }: { titanId: string }) => `titans/${titanId}/${NIGHT_RULES}`
 
-const NIGHT_RULES = 'hypnos.md'
 const NIGHT_RULES_PATH = /^titans\/[^/]+\/hypnos\.md$/
 export const isNightRules = ({ file }: { file: string }) => NIGHT_RULES_PATH.test(file)
 

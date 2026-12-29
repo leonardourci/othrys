@@ -1,5 +1,5 @@
 import { commentsOnDrawing } from '#chat/comment-message.ts'
-import { mayRun, runBlocker } from '#pauses/gate.ts'
+import { mayRun } from '#pauses/gate.ts'
 import { changePause } from '#pauses/change.ts'
 import { inform } from '#cli/command-notices.ts'
 import { randomUUID } from 'node:crypto'
@@ -17,7 +17,7 @@ import { previousSessionNote } from './worker-brief.ts'
 import { TitanError } from '#store/errors.ts'
 import { findCard } from '#tasks/push-rules.ts'
 import type { Card } from '#tasks/model.ts'
-import { accountProblem, candidateIssues, effortProblem } from '#accounts/dispatch-check.ts'
+import { candidateIssues, effortProblem } from '#accounts/dispatch-check.ts'
 import { handedTo, waitingCardInput, type AgentConfig, type Reply } from './model.ts'
 import { harnessOf } from '#agents/providers.ts'
 import { decideReply, moveWaitingInputs } from '#messages/reply-rules.ts'
@@ -27,149 +27,41 @@ import { startTask } from './start.ts'
 import { sessionCommand } from './session-seam.ts'
 import { wasInterrupted } from './activity.ts'
 import { quietlyTryAccount, tryAccount } from '#accounts/account-waits.ts'
-import { requireAccountOfTitan, taskLimit } from '#titan/limit.ts'
+import { decideChatLine } from '#chat/chat-line.ts'
+import { accountLeftText, accountTakenFrom, inputAgent, nextWorker, withPick } from '#titan/agent-to-run.ts'
+import { allowsAccount, requireAccountOfTitan } from '#titan/limit.ts'
 import { harnessAccount } from '#accounts/account-choice.ts'
-import { limitedDispatch, requireAccount } from '#accounts/titan-dispatch.ts'
-import { effectiveDispatch } from '#accounts/dispatch-config.ts'
+import { requireAccount, titanDispatch } from '#accounts/titan-dispatch.ts'
+import type { EffectiveDispatch } from '#accounts/dispatch-config.ts'
 import { holdCardQueue, nextCardBatch, readyCardBatch } from '#messages/queue/message-queue.service.ts'
 
-const cardDispatch = ({
-  titanId,
-  state,
-  card,
-}: {
-  titanId: string
-  state: TitanState
-  card: Card
-}) => limitedDispatch({
-  limit: taskLimit({
-    titanId,
-    state,
-    card,
-    folder: card.agent?.cwd,
-  }),
-  running: card.agent?.account,
-})
-
-function requireAccountForSwitch({
-  titanId,
-  state,
+const inputAccount = ({
   card,
   agent,
+  effective,
 }: {
-  titanId: string
-  state: TitanState
   card: Card
   agent: AgentConfig
-}): void {
-  const switches = agentChange({
-    card,
-    agent,
-  }) === 'session'
+  effective: EffectiveDispatch
+}) => {
+  const staysAttached = card.agent && harnessOf({ provider: card.agent.provider }) === agent.harness
 
-  if (!switches) {
-    return
-  }
-
-  const registered = agent.account && effectiveDispatch().accounts[agent.account]
-
-  if (agent.account) {
-    if (registered) {
-      requireAccountOfTitan({
-        limit: taskLimit({
-          titanId,
-          state,
-          card,
-          folder: card.agent?.cwd,
-        }),
-        account: agent.account,
-      })
-    }
-
-    return
-  }
-
-  requireAccount({
-    effective: cardDispatch({
-      titanId,
-      state,
-      card,
-    }),
+  return agent.account ?? (staysAttached ? card.agent?.account : harnessAccount({
+    effective,
     harness: agent.harness,
-  })
+  }))
 }
 
-function inputAccount({
-  titanId,
-  agent,
-  card,
-}: {
-  titanId: string
-  agent: AgentConfig
-  card?: Card
-}) {
-  if (agent.account !== undefined) {
-    return agent.account
-  }
-
-  if (card?.agent && harnessOf({ provider: card.agent.provider }) === agent.harness) {
-    return card.agent.account
-  }
-
-  return harnessAccount({
-    effective: card ? cardDispatch({
-      titanId,
-      state: loadTitan({ titanId }).state,
-      card,
-    }) : effectiveDispatch(),
-    harness: agent.harness,
-  })
-}
-
-function leavesSpentAccount({
-  titanId,
-  state,
-  card,
-  from,
-  to,
-}: {
-  titanId: string
-  state: TitanState
-  card: Card
-  from: AgentConfig
-  to: AgentConfig
-}): boolean {
-  const spent = ({ agent }: { agent: AgentConfig }) => runBlocker({
-    state,
-    card,
-    account: inputAccount({
-      titanId,
-      agent,
-      card,
-    }),
-    model: agent.model,
-  })?.account !== undefined
-
-  return spent({ agent: from }) && !spent({ agent: to })
-}
+const sentByOwner = ({ actor }: { actor: string }): boolean =>
+  !agentRequest() && ownerActor({ actor }) && !actor.startsWith('agent:')
 
 export function validateCardInput({
   text,
   agent,
-  actor,
 }: {
   text: string
   agent: AgentConfig
-  actor: string
 }) {
-  if (!ownerActor({ actor })) {
-    inform({
-      audience: 'agent',
-      reason: 'Message sent from a card by an agent',
-      clear: 'othrys send --task <task> --text "<message>"',
-    })
-  }
-
   const issues = candidateIssues({ value: [agent] })
 
   if (!text.trim() || issues.length) {
@@ -184,20 +76,22 @@ export async function queueCardInput({
   titanId,
   task,
   text,
-  agent,
+  pick,
+  once = false,
   meta,
   afterTurn = false,
-  replaceWaitingAgent = false,
 }: {
   titanId: string
   task: string
   text: string
-  agent: AgentConfig
+  pick: AgentConfig
+  once?: boolean
   meta: Meta
   afterTurn?: boolean
-  replaceWaitingAgent?: boolean
 }) {
-  if (afterTurn && (agentRequest() || !ownerActor({ actor: meta.actor }) || meta.actor.startsWith('agent:'))) {
+  const byOwner = sentByOwner({ actor: meta.actor })
+
+  if (afterTurn && !byOwner) {
     throw new TitanError({
       code: 'VALIDATION_ERROR',
       message: '--queue is for the owner\'s own messages to a task',
@@ -206,8 +100,7 @@ export async function queueCardInput({
 
   validateCardInput({
     text,
-    agent,
-    actor: meta.actor,
+    agent: pick,
   })
 
   const id = meta.id ?? randomUUID()
@@ -238,43 +131,54 @@ export async function queueCardInput({
         }
       }
 
-      if (replaceWaitingAgent) {
-        const accountIssue = agent.account && accountProblem({
-          name: agent.account,
-          harness: agent.harness,
-          accounts: effectiveDispatch().accounts,
-        })
-
-        if (accountIssue) {
-          throw new TitanError({
-            code: 'NO_ACCOUNTS',
-            message: accountIssue,
-          })
-        }
-
-        const effortIssue = agent.effort && effortProblem({
-          harness: agent.harness,
-          model: agent.model,
-          effort: agent.effort,
-        })
-
-        if (effortIssue) {
-          throw new TitanError({
-            code: 'VALIDATION_ERROR',
-            message: effortIssue,
-          })
-        }
-      }
-
       requireCardInputTarget({ card })
-      requireAccountForSwitch({
-        titanId,
-        state: writer.state,
+      const effective = titanDispatch({ state: writer.state })
+      const present = nextWorker({
+        card,
+        effective,
+      })
+      const agent = withPick({
+        present: present?.agent,
+        pick,
+      })
+      const keepsAccount = present !== undefined && agent.account === present.agent.account
+      const change = agentChange({
         card,
         agent,
+        effective,
       })
 
-      if (card.pause && !afterTurn && !agentRequest() && ownerActor({ actor: meta.actor }) && !meta.actor.startsWith('agent:')) {
+      const effortIssue = change !== 'none' && agent.effort && effortProblem({
+        harness: agent.harness,
+        model: agent.model,
+        effort: agent.effort,
+      })
+
+      if (effortIssue) {
+        throw new TitanError({
+          code: 'VALIDATION_ERROR',
+          message: effortIssue,
+        })
+      }
+
+      if (change === 'session') {
+        requireAccount({
+          effective,
+          harness: agent.harness,
+          prefer: agent.account,
+        })
+      }
+
+      const chosenByAgent = !byOwner && !once && !keepsAccount
+
+      if (agent.account && chosenByAgent) {
+        requireAccountOfTitan({
+          limit: effective.limit!,
+          account: agent.account,
+        })
+      }
+
+      if (card.pause && !afterTurn && byOwner) {
         changePause({
           writer,
           scope: { task: card.id },
@@ -286,29 +190,21 @@ export async function queueCardInput({
         })
       }
 
-      const waitingAgent = startingAgent({ card })
-      const leavesAccount = !!waitingAgent && leavesSpentAccount({
-        titanId,
-        state: writer.state,
-        card,
-        from: waitingAgent,
-        to: agent,
+      const isOutside = agent.account !== undefined && !allowsAccount({
+        limit: effective.limit,
+        account: agent.account,
       })
+      const isOneOff = isOutside && (!keepsAccount || present.once)
 
-      const movesWaiting = replaceWaitingAgent || leavesAccount
-
-      if (movesWaiting) {
-        moveWaitingInputs({
-          writer,
-          card: card.id,
-          agent,
-          meta,
-        })
-      }
-
+      moveWaitingInputs({
+        writer,
+        card: card.id,
+        agent,
+        once: isOneOff || undefined,
+        meta,
+      })
       const answersTitan = card.needsYou?.audience === 'owner' && ownerActor({ actor: meta.actor })
         && commentsOnDrawing({ text })
-      const selectedAgent = movesWaiting ? agent : waitingAgent ?? agent
       applyDecision({
         writer,
         decision: decideReply({
@@ -320,7 +216,8 @@ export async function queueCardInput({
             route: 'othrys',
             text,
             worker: {
-              agent: selectedAgent,
+              agent,
+              ...(isOneOff ? { once: true } : {}),
               ...(afterTurn ? { afterTurn } : {}),
             },
             ...(answersTitan ? { answersTitan } : {}),
@@ -341,11 +238,11 @@ export async function queueCardInput({
       if (asked) {
         tryAccount({
           account: inputAccount({
-            titanId,
-            agent: selectedAgent,
             card,
+            agent,
+            effective,
           }),
-          model: selectedAgent?.model ?? card.settings?.model,
+          model: agent.model,
           titanId,
           task: card.id,
           inputs: [id],
@@ -355,14 +252,11 @@ export async function queueCardInput({
       return {
         task: card.id,
         reply: id,
-        state: 'queued',
+        state: 'queued' as const,
       }
     },
   })
 }
-
-const startingAgent = ({ card }: { card: Card }) =>
-  card.replies?.find(reply => waitingCardInput({ reply }))?.worker?.agent
 
 function requireCardInputTarget({ card }: { card: Card }) {
   if (card.id === TITAN_CARD) {
@@ -401,11 +295,16 @@ function requireCardInputTarget({ card }: { card: Card }) {
 function agentChange({
   card,
   agent,
+  effective,
 }: {
   card: Card
   agent: AgentConfig
+  effective: EffectiveDispatch
 }) {
-  if (!card.agent) {
+  if (!card.agent || accountTakenFrom({
+    card,
+    effective,
+  })) {
     return 'session'
   }
 
@@ -494,11 +393,11 @@ export function createCardInputs({
             route: 'othrys',
             detail,
             worker: session ? handedTo({
-              worker: reply.worker!,
+              worker: current.worker!,
               session,
               at,
             }) : {
-              ...reply.worker!,
+              ...current.worker!,
               session,
             },
           },
@@ -513,6 +412,42 @@ export function createCardInputs({
     },
   })
 
+  const sayAccountLeft = async ({
+    card,
+    agent,
+    effective,
+  }: {
+    card: Card
+    agent: AgentConfig
+    effective: EffectiveDispatch
+  }) => {
+    const left = accountTakenFrom({
+      card,
+      effective,
+    })
+
+    if (!left || left === agent.account) {
+      return
+    }
+
+    await withWriter({
+      titanId,
+      fn: ({ writer }) => applyDecision({
+        writer,
+        decision: decideChatLine({
+          state: writer.state,
+          id: `account-left:${sessionId({ agent: card.agent! })}`,
+          task: card.id,
+          text: accountLeftText({
+            who: 'The worker',
+            account: agent.account ?? agent.harness,
+            left,
+          }),
+        }),
+      }),
+    })
+  }
+
   const deliver = async ({
     card,
     reply,
@@ -522,25 +457,33 @@ export function createCardInputs({
   }) => {
     let failed = false
 
+    const effective = titanDispatch({ state: loadTitan({ titanId }).state })
+    const agent = inputAgent({
+      card,
+      worker: reply.worker!,
+      effective,
+    })
+    const account = inputAccount({
+      card,
+      agent,
+      effective,
+    })
+
     try {
       if (!mayRun({
         state: loadTitan({ titanId }).state,
         card,
-        account: inputAccount({
-          titanId,
-          agent: reply.worker!.agent,
-          card,
-        }),
-        model: reply.worker!.agent?.model,
+        account,
+        model: agent.model,
       })) {
         return
       }
 
-      const { agent } = reply.worker!
       const current = card.agent
       const change = agentChange({
         card,
         agent,
+        effective,
       })
 
       const running = current && live.get(sessionId({ agent: current }))
@@ -577,6 +520,7 @@ export function createCardInputs({
           via: 'othrys',
           harness: targetHarness,
           override,
+          once: reply.worker!.once,
           replacement: previous,
           folder: previous ? card.folder : undefined,
           inputId: reply.id,
@@ -601,6 +545,12 @@ export function createCardInputs({
             reply,
             state: 'failed',
             detail: String(started.blocker),
+          })
+        } else {
+          await sayAccountLeft({
+            card,
+            agent,
+            effective,
           })
         }
       } else {
@@ -654,12 +604,8 @@ export function createCardInputs({
       const paused = !mayRun({
         state,
         card: state.cards[card.id],
-        account: inputAccount({
-          titanId,
-          agent: reply.worker!.agent,
-          card: state.cards[card.id],
-        }),
-        model: reply.worker!.agent?.model,
+        account,
+        model: agent.model,
       })
       await record({
         card,
@@ -686,17 +632,34 @@ export function createCardInputs({
 
   const deliverBatch = async ({ card: id }: { card: string }) => {
     try {
-      const card = loadTitan({ titanId }).state.cards[id]
+      const { state } = loadTitan({ titanId })
+      const effective = titanDispatch({ state })
+      const card = state.cards[id]
       const first = card && nextCardBatch({ card })?.[0]
+      const changesAgent = ({
+        card,
+        reply,
+      }: {
+        card: Card
+        reply: Reply
+      }) => agentChange({
+        card,
+        agent: inputAgent({
+          card,
+          worker: reply.worker!,
+          effective,
+        }),
+        effective,
+      }) !== 'none'
 
       if (!card || !first) {
         return
       }
 
-      if (!card.agent || agentChange({
+      if (!card.agent || changesAgent({
         card,
-        agent: first.worker!.agent,
-      }) !== 'none') {
+        reply: first,
+      })) {
         await deliver({
           card,
           reply: first,
@@ -711,10 +674,10 @@ export function createCardInputs({
         fn: ({ writer }) => {
           const current = writer.state.cards[id]
           const candidates = current ? nextCardBatch({ card: current }) ?? [] : []
-          const differentAgent = current ? candidates.findIndex(reply => agentChange({
+          const differentAgent = current ? candidates.findIndex(reply => changesAgent({
             card: current,
-            agent: reply.worker!.agent,
-          }) !== 'none') : 0
+            reply,
+          })) : 0
           const batch = differentAgent < 0 ? candidates : candidates.slice(
             0,
             differentAgent,
@@ -824,13 +787,18 @@ export function createCardInputs({
       }
 
       const next = reply ?? queued
-      const account = inputAccount({
-        titanId,
-        agent: next.worker!.agent,
+      const effective = titanDispatch({ state })
+      const agent = inputAgent({
         card,
+        worker: next.worker!,
+        effective,
       })
-
-      const model = next.worker!.agent?.model
+      const account = inputAccount({
+        card,
+        agent,
+        effective,
+      })
+      const { model } = agent
       const runs = mayRun({
         state,
         card,

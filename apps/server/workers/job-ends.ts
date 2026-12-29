@@ -59,13 +59,13 @@ async function tmuxSessions(): Promise<TmuxSession[] | undefined> {
 
 export function createJobEndChecks({
   titanId,
-  stallDelay,
+  stallCheckDelay = CHECK_MS,
   live,
   closing,
   send,
 }: {
   titanId: string
-  stallDelay: number
+  stallCheckDelay?: number
   live: Map<string, Live>
   closing(): boolean
   send: Host['send']
@@ -179,10 +179,7 @@ export function createJobEndChecks({
       context: { titanId },
       run: check,
     }),
-    Math.min(
-      stallDelay / 4,
-      CHECK_MS,
-    ),
+    stallCheckDelay,
   )
   timer.unref()
 

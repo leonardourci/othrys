@@ -462,7 +462,7 @@ test(
     await reminder.getByRole(
       'textbox',
       {
-        name: 'Remind me to…',
+        name: 'Message to the Titan',
         exact: true,
       },
     ).fill('Review the result')
@@ -508,7 +508,7 @@ test(
     expect(await reminder.getByRole(
       'textbox',
       {
-        name: 'Remind me to…',
+        name: 'Message to the Titan',
         exact: true,
       },
     ).textContent()).toBe('Review the result')
@@ -871,7 +871,7 @@ test(
     const reminderText = form.getByRole(
       'textbox',
       {
-        name: 'Remind me to…',
+        name: 'Message to the Titan',
         exact: true,
       },
     )
@@ -1220,7 +1220,7 @@ test(
     const title = form.getByRole(
       'textbox',
       {
-        name: 'Remind me to…',
+        name: 'Message to the Titan',
         exact: true,
       },
     )
@@ -1606,7 +1606,7 @@ test(
     ).count()).toBe(1)
     expect(await entry.getByRole(
       'textbox',
-      { name: 'Remind me to…' },
+      { name: 'Message to the Titan' },
     ).count()).toBe(0)
     await entry.getByRole(
       'button',

@@ -5,6 +5,7 @@ import { TitanError } from '#store/errors.ts'
 import { deleteSchedule, saveSchedule, scheduleById } from '#schedules/files.ts'
 import { schedulePage, scheduleView, scheduleVisible } from '#schedules/schedules.service.ts'
 import { readSchedules, scheduleRunPage } from '#schedules/read.ts'
+import { tellScheduleChange } from '#schedules/notices.ts'
 import { SCHEDULE_NAME } from '#schedules/names.ts'
 
 export const scheduleCommand = defineCommand({
@@ -72,7 +73,7 @@ export const scheduleCommand = defineCommand({
       })
     }
   },
-  run: ({
+  run: async ({
     input,
     titanId,
   }) => {
@@ -116,9 +117,16 @@ export const scheduleCommand = defineCommand({
       })
     }
 
+    const before = prior?.deleted ? undefined : prior?.schedule
+
     if (input.delete) {
       deleteSchedule({
         id: input.id,
+        actor,
+        now,
+      })
+      await tellScheduleChange({
+        before,
         actor,
         now,
       })
@@ -194,6 +202,15 @@ export const scheduleCommand = defineCommand({
     }
 
     const wrote = input.save !== undefined || input.enabled !== undefined || input['move-to'] !== undefined
+
+    if (wrote) {
+      await tellScheduleChange({
+        before,
+        after: saved.schedule,
+        actor,
+        now,
+      })
+    }
 
     if (!wrote && !saved.issue) {
       return {
