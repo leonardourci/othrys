@@ -18,7 +18,6 @@ const STEPS: Record<string, number> = {
   ArrowDown: 1,
 }
 
-// A radio group drawn as joined buttons, or as chips of their own; ← → move to the next option and choose it.
 export function Segmented({
   label,
   value,

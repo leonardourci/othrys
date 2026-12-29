@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
-import { scheduleCalendar } from '#schedules/calendar.ts'
+import { MOST_DAYS, scheduleCalendar } from '#schedules/calendar.ts'
 import { previewSchedule } from '#schedules/preview.ts'
 import { defineCommand, UsageError } from '#cli/define-command.ts'
 import { requestEnv } from '#cli/request-context.ts'
@@ -11,8 +11,6 @@ import { readSchedules, scheduleRunPage } from '#schedules/read.ts'
 import { tellScheduleChange } from '#schedules/notices.ts'
 import type { Schedule } from '#schedules/model.ts'
 import { SCHEDULE_NAME } from '#schedules/names.ts'
-
-const MOST_DAYS = 42
 
 function jsonObject({ text }: { text: string }): object {
   let value: unknown
@@ -121,6 +119,13 @@ export const scheduleCommand = defineCommand({
       throw new UsageError({
         message: 'unknown span of days',
         fix: `use --from YYYY-MM-DD with --days 1 to ${MOST_DAYS}`,
+      })
+    }
+
+    if (dated && (actions.length || input.id || input.deleted)) {
+      throw new UsageError({
+        message: 'a span of days only reads',
+        fix: 'use --from and --days without an ID, --deleted or another action',
       })
     }
 

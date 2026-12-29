@@ -19,7 +19,6 @@ type CalendarSpan = 'day' | 'week' | 'month'
 
 export interface CalendarPlace {
   span: CalendarSpan
-  // Without a date it follows today.
   date?: string
 }
 
@@ -58,8 +57,7 @@ type OpenTask = ({
 interface Item extends CalendarRun {
   entry: ScheduleView
   deleted: boolean
-  // How often it runs that day, when it is shown once for the day.
-  times: number
+  runsThatDay: number
 }
 
 const noon = ({ date }: { date: string }) => new Date(`${date}T12:00:00Z`)
@@ -191,7 +189,7 @@ function gathered({ items }: { items: Item[] }): Item[] {
     const first = seen.get(item.entry.id)
 
     if (interval && first) {
-      first.times++
+      first.runsThatDay++
     } else {
       kept.push(item)
 
@@ -226,7 +224,7 @@ function CalendarItem({
     entry,
     run,
     at,
-    times,
+    runsThatDay,
     deleted,
   } = item
   const { schedule } = entry
@@ -237,7 +235,7 @@ function CalendarItem({
 
   const titan = titans.find(titan => titan.id === schedule.titanId)
   const icon = schedule.action.kind === 'worker' ? 'agent' : titan?.icon ?? 'titan'
-  const time = times > 1 ? repeatText({ when: schedule.when }) : clock({
+  const time = runsThatDay > 1 ? repeatText({ when: schedule.when }) : clock({
     at,
     timezone,
   })
@@ -321,7 +319,7 @@ export function ScheduleCalendar({
     span,
     date,
   })
-  const [from] = days
+  const from = days[0] ?? date
   const titanIds = titans.map(titan => titan.id)
 
   useEffect(
@@ -338,7 +336,7 @@ export function ScheduleCalendar({
             name: 'schedule',
             args: [
               '--from',
-              from!,
+              from,
               '--days',
               String(days.length),
             ],
@@ -377,12 +375,11 @@ export function ScheduleCalendar({
   )
 
   const byDay = new Map<string, Item[]>()
-  // An entry whose Titan was removed comes with each Titan.
-  const listed = new Map(titanIds.flatMap(id => entries[id] ?? []).map(item => [
+  const oneOfEachEntry = new Map(titanIds.flatMap(id => entries[id] ?? []).map(item => [
     item.entry.id,
     item,
   ]))
-  const items = [...listed.values()].filter(({
+  const items = [...oneOfEachEntry.values()].filter(({
     entry,
     deleted,
   }) => (!deleted || filters.includes(PAST)) && passes({
@@ -397,7 +394,7 @@ export function ScheduleCalendar({
     ...run,
     entry,
     deleted,
-    times: 1,
+    runsThatDay: 1,
   })))
     .sort((
       left,
