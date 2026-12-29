@@ -179,7 +179,9 @@ test(
       'TZ',
       'UTC',
     )
-    onTestFinished(() => vi.unstubAllEnvs())
+    onTestFinished(() => {
+      vi.unstubAllEnvs()
+    })
     let clockFails = false
     const noon = new Date(
       2030,
