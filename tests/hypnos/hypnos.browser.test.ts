@@ -22,6 +22,7 @@ vi.mock(
   }),
 )
 
+const OVERFLOW_TITANS = 12
 const PREFERENCE_TIMEOUT_MS = 60_000
 const HEARTBEAT_MS = 3_000
 const SAVED_TURNS = 8
@@ -3786,20 +3787,26 @@ test(
 )
 
 test(
-  'discussing a task and switching Titans keep typing in the message field and leave a drawing note alone',
+  'discussing a task and switching Titans keep typing in the message field and leave a drawing note alone when the header overflows',
   async () => {
+    const overflow = await Promise.all(Array.from(
+      { length: OVERFLOW_TITANS },
+      () => app.titan(),
+    ))
+    onTestFinished(async () => {
+      for (const titan of overflow) {
+        await titan.owner({
+          args: [
+            'titan',
+            'remove',
+            titan.id,
+          ],
+        })
+      }
+    })
     const key = 'discussed-proposal'
-    console.info(
-      'discussion action 4: const { titan } = await saveProposal({ key })',
-    )
     const { titan } = await saveProposal({ key })
-    console.info(
-      'discussion action 5: const other = await app.titan()',
-    )
     const other = await app.titan()
-    console.info(
-      'discussion action 6: await titan.owner({',
-    )
     await titan.owner({
       args: [
         'titan',
@@ -3808,9 +3815,6 @@ test(
         'Proposal owner',
       ],
     })
-    console.info(
-      'discussion action 14: await other.owner({',
-    )
     await other.owner({
       args: [
         'titan',
@@ -3819,56 +3823,26 @@ test(
         'Other Titan',
       ],
     })
-    console.info(
-      'discussion action 22: await titan.owner({',
-    )
     await titan.owner({
       args: [
         'hypnos',
         '--end',
       ],
     })
-    console.info(
-      'discussion action 28: const page = await openTitan({',
-    )
     const page = await openTitan({
       port: app.port(),
       titanId: titan.id,
-      beforeLoad: async ({ page }) => {
-        console.info('discussion navigation: page created')
-        page.on(
-          'domcontentloaded',
-          () => console.info('discussion navigation: DOM ready'),
-        )
-        page.on(
-          'load',
-          () => console.info('discussion navigation: load complete'),
-        )
-        page.on(
-          'requestfinished',
-          request => console.info(
-            'discussion navigation: resource complete',
-            new URL(request.url()).pathname,
-            request.timing(),
-          ),
-        )
+      viewport: {
+        width: 900,
+        height: 900,
       },
     })
-    console.info(
-      'discussion action 32: await chooseTitanMenu({ page })',
-    )
     await chooseTitanMenu({ page })
     const note = 'Keep the drawing note.'
-    console.info(
-      'discussion action 34: await annotateProposal({',
-    )
     await annotateProposal({
       page,
       note,
     })
-    console.info(
-      'discussion action 38: await page.getByRole(',
-    )
     await page.getByRole(
       'button',
       {
@@ -3876,17 +3850,11 @@ test(
         exact: true,
       },
     ).click()
-    console.info(
-      'discussion action 45: await expect.poll(() => new URL(page.url()).searchParams.has(hypnos)).toBe(false)',
-    )
     await expect.poll(() => new URL(page.url()).searchParams.has('hypnos')).toBe(false)
 
     const chat = page.locator(`[data-titan-workspace="${titan.id}"] .titan-chat`)
     const composer = chat.locator('.composer .composer-text')
     const waiting = chat.locator('.comment-card .composer-text')
-    console.info(
-      'discussion action 50: await page.locator(.oracle-trigger).click()',
-    )
     await page.locator('.oracle-trigger').click()
     const oracle = page.getByRole(
       'dialog',
@@ -3896,42 +3864,19 @@ test(
       'combobox',
       { name: 'Oracle' },
     )
-    console.info(
-      'discussion action 59: await search.fill(key)',
-    )
     await search.fill(key)
-    console.info(
-      'discussion action 60: await expect.poll(() => oracle.getByRole(option).first()',
-    )
-    await expect.poll(() => oracle.getByRole('option').first()
-      .textContent()).toContain(`Task ${key}`)
-    console.info(
-      'discussion action 62: await search.press(ControlOrMeta+Enter)',
-    )
+    await oracle.getByRole('option').first()
+      .filter({ hasText: `Task ${key}` })
+      .waitFor()
     await search.press('ControlOrMeta+Enter')
-    console.info(
-      'discussion action 63: await expect.poll(() => composer.innerText()).toContain(Task ${key})',
-    )
     await expect.poll(() => composer.innerText()).toContain(`Task ${key}`)
-    console.info(
-      'discussion action 64: await nextFrames({',
-    )
     await nextFrames({
       page,
       count: 1,
     })
-    console.info(
-      'discussion action 68: await expect.poll(() => isFocused({ field: composer })).toBe(true)',
-    )
     await expect.poll(() => isFocused({ field: composer })).toBe(true)
     const discussed = 'Which part comes first?'
-    console.info(
-      'discussion action 70: await page.keyboard.type(discussed)',
-    )
     await page.keyboard.type(discussed)
-    console.info(
-      'discussion action 71: await expect.poll(() => composer.innerText()).toContain(discussed)',
-    )
     await expect.poll(() => composer.innerText()).toContain(discussed)
     expect(await waiting.innerText()).toBe(note)
 
@@ -3939,40 +3884,44 @@ test(
       'navigation',
       { name: 'Titan navigation' },
     )
-    console.info(
-      'discussion action 78: await navigation.getByRole(',
-    )
     await navigation.getByRole(
       'button',
-      { name: 'Other Titan' },
-    ).click()
-    console.info(
-      'discussion action 82: await page.locator([data-titan-workspace="${other.id}"][data-active=true]).waitFor()',
+      { name: /more Titans/ },
+    ).waitFor()
+    const otherChip = navigation.getByRole(
+      'button',
+      {
+        name: 'Other Titan',
+        exact: true,
+      },
     )
+    expect(await otherChip.count()).toBe(0)
+    const openNavigation = navigation.locator('[aria-current="page"]')
+    const sheet = page.getByRole(
+      'dialog',
+      { name: 'Navigation' },
+    )
+    await openNavigation.click()
+    await sheet.getByRole(
+      'button',
+      {
+        name: 'Other Titan',
+        exact: true,
+      },
+    ).click()
     await page.locator(`[data-titan-workspace="${other.id}"][data-active=true]`).waitFor()
-    console.info(
-      'discussion action 83: await navigation.getByRole(',
-    )
-    await navigation.getByRole(
+    await openNavigation.click()
+    await sheet.getByRole(
       'button',
-      { name: 'Proposal owner' },
+      {
+        name: 'Proposal owner',
+        exact: true,
+      },
     ).click()
-    console.info(
-      'discussion action 87: await page.locator([data-titan-workspace="${titan.id}"][data-active=true]).waitFor()',
-    )
     await page.locator(`[data-titan-workspace="${titan.id}"][data-active=true]`).waitFor()
-    console.info(
-      'discussion action 88: await expect.poll(() => isFocused({ field: composer })).toBe(true)',
-    )
     await expect.poll(() => isFocused({ field: composer })).toBe(true)
     const followUp = 'How should I review it?'
-    console.info(
-      'discussion action 90: await page.keyboard.type(followUp)',
-    )
     await page.keyboard.type(followUp)
-    console.info(
-      'discussion action 91: await expect.poll(() => composer.innerText()).toContain(followUp)',
-    )
     await expect.poll(() => composer.innerText()).toContain(followUp)
     expect(await composer.innerText()).toContain(discussed)
     expect(await waiting.innerText()).toBe(note)
