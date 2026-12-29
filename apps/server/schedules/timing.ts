@@ -1,8 +1,10 @@
 import { HOUR_MS, type Schedule, type ScheduleRun } from './model.ts'
 
 const MINUTE_MS = 60_000
+const DAY_HOURS = 24
 const WEEK_DAYS = 7
 const CLOCK_GAP_MINUTES = 48 * 60
+const CLOCK_LENGTH = 'HH:MM'.length
 
 export function computerTimezone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -18,6 +20,54 @@ export function localDate({ at }: { at: number }): string {
     2,
     '0',
   )}`
+}
+
+export function localClock({ at }: { at: number }): string {
+  return new Date(at).toTimeString()
+    .slice(
+      0,
+      CLOCK_LENGTH,
+    )
+}
+
+export function everyDayInstead({
+  schedule,
+  runs,
+}: {
+  schedule: Schedule
+  runs: ScheduleRun[]
+}): Schedule {
+  const {
+    when,
+    activeFrom,
+    generation,
+  } = schedule
+
+  if (when.kind !== 'interval' || when.hours !== DAY_HOURS) {
+    return schedule
+  }
+
+  const first = Date.parse(when.firstAt)
+  const last = runs.filter(run => run.generation === generation).at(-1)
+  const daily: Schedule = {
+    ...schedule,
+    when: {
+      kind: 'daily',
+      firstDate: localDate({ at: first }),
+      time: last?.localTime ?? localClock({ at: last ? Date.parse(last.dueAt) : first }),
+    },
+  }
+  const startsAtFirst = activeFrom && Date.parse(activeFrom) <= first
+  const firstWholeMinute = first - first % MINUTE_MS
+
+  if (startsAtFirst) {
+    daily.activeFrom = new Date(Math.min(
+      Date.parse(activeFrom),
+      firstWholeMinute,
+    )).toISOString()
+  }
+
+  return daily
 }
 
 export function dayAfter({

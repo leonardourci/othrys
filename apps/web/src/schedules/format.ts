@@ -1,17 +1,14 @@
 import type { Schedule } from '#schedules/model.ts'
+import type { ScheduleView } from '#schedules/schedules.service.ts'
 import { calendarDay, clock, formatClockTime, WEEKDAYS } from '#web-shared/time.ts'
 
 export function scheduleMoment({
   at,
   timezone,
 }: {
-  at?: string
+  at: string
   timezone: string
 }) {
-  if (!at) {
-    return 'No next run'
-  }
-
   return `${calendarDay({
     at,
     timezone,
@@ -32,7 +29,7 @@ const shortDay = ({ day }: { day: number }) => WEEKDAYS[day]!.slice(
 
 export function daysText({ days }: { days: number[] }): string {
   switch (days.join('')) {
-    case DAY_SETS.every: return 'day'
+    case DAY_SETS.every: return 'Every day'
     case DAY_SETS.working: return `${shortDay({ day: 1 })}–${shortDay({ day: 5 })}`
     default: return days.map(day => shortDay({ day })).join(', ')
   }
@@ -51,6 +48,59 @@ export function repeatText({ when }: { when: Schedule['when'] }) {
     ].map(({
       days,
       time,
-    }) => `${days.length === WEEKDAYS.length ? 'Every day' : daysText({ days })} ${formatClockTime({ time })}`).join(' · ')
+    }) => `${daysText({ days })} ${formatClockTime({ time })}`).join(' · ')
   }
+}
+
+export function hasRun({ entry }: { entry: ScheduleView }): boolean {
+  const { schedule } = entry
+  const [last] = entry.runs
+
+  return schedule?.when.kind === 'once' && !!last && last.status !== 'pending'
+    && Date.parse(last.dueAt) >= Date.parse(schedule.when.at)
+}
+
+export function whenText({
+  entry,
+  when,
+}: {
+  entry: ScheduleView
+  when: Schedule['when']
+}): string {
+  const {
+    nextRun,
+    timezone,
+  } = entry
+
+  if (when.kind === 'once') {
+    const moment = scheduleMoment({
+      at: when.at,
+      timezone,
+    })
+
+    if (hasRun({ entry })) {
+      return `Ran ${moment}`
+    }
+
+    const waitsToStart = entry.runs[0]?.status === 'pending'
+    const missed = !nextRun && !waitsToStart && Date.parse(when.at) <= Date.now()
+
+    return missed ? `Missed ${moment}` : moment
+  }
+
+  const rhythm = repeatText({ when })
+
+  if (when.kind !== 'interval' || !nextRun) {
+    return rhythm
+  }
+
+  const day = calendarDay({
+    at: nextRun,
+    timezone,
+  })
+
+  return `${rhythm}, next ${day === 'today' ? '' : `${day} `}at ${clock({
+    at: nextRun,
+    timezone,
+  })}`
 }

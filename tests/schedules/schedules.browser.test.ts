@@ -5,6 +5,7 @@ import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { nextFrames, openTitan } from '../setup/browser/page.ts'
 import { useFakeClock } from '../setup/clock.ts'
+import { workerLine } from '../setup/worker-log.ts'
 import { deleteSchedule, recordSchedule } from '#schedules/files.ts'
 import { readSchedules } from '#schedules/read.ts'
 import type { Schedule, ScheduleRun } from '#schedules/model.ts'
@@ -16,6 +17,8 @@ const DAILY: Schedule['when'] = {
   firstDate: '2050-01-01',
   time: '09:00',
 }
+const FRAMES_PAST_A_LEFT_TOOLTIP = 30
+const HOURS_FIELD = 'Hours between runs, 23 at most'
 let app: Othrys
 
 beforeAll(async () => {
@@ -83,6 +86,7 @@ function addRun({
       run: {
         id: randomUUID(),
         scheduleId: id,
+        generation: saved({ id }).schedule?.generation,
         dueAt: AT,
         recordedAt: at,
         late: false,
@@ -168,6 +172,27 @@ const chipText = async ({
     name,
   }).innerText(),
 })
+
+const view = ({
+  page,
+  name,
+}: {
+  page: Page
+  name: 'List' | 'Calendar' | 'History'
+}) => page.getByRole(
+  'tab',
+  {
+    name,
+    exact: true,
+  },
+)
+const run = ({
+  page,
+  text,
+}: {
+  page: Page
+  text: string
+}) => page.locator('[data-run-id]').filter({ hasText: text })
 
 const nameOf = ({ id }: { id: string }) =>
   app.home().titans.find(titan => titan.id === id)!.name
@@ -334,20 +359,24 @@ test(
     }).click()
     await field({
       within: form,
-      name: 'Hours between runs',
+      name: HOURS_FIELD,
     }).fill('100')
     expect(await field({
       within: form,
-      name: 'Hours between runs',
-    }).inputValue()).toBe('24')
+      name: HOURS_FIELD,
+    }).inputValue()).toBe('23')
     await option({
       within: form,
       name: 'Every chosen day',
     }).click()
-    await button({
-      within: form,
-      name: /^Days and time/,
-    }).click()
+    expect(await form.getByRole(
+      'listbox',
+      { name: 'Days' },
+    ).getByRole(
+      'option',
+      { selected: true },
+    )
+      .count()).toBe(7)
 
     for (const day of [
       'Sunday',
@@ -378,6 +407,14 @@ test(
       within: form,
       name: /^Days and time/,
     }).allInnerTexts()
+    expect(await form.getByRole(
+      'listbox',
+      { name: 'Days' },
+    ).count()).toBe(0)
+    expect(await chipText({
+      within: form,
+      name: /^Repeat/,
+    })).toBe('Every chosen day')
     expect(chips.map(text => plain({ text }))).toEqual([
       'Mon–Fri 9:30 AM',
       'Sun, Sat 11:00 AM',
@@ -434,7 +471,7 @@ test(
 )
 
 test(
-  'a message goes to another Titan, moves to this one, is switched off and deleted on its row and stays under Finished and deleted',
+  'a message goes to another Titan, moves to this one, is switched off and deleted on its block and comes back with Show deleted',
   async () => {
     const titan = await app.titan()
     const other = await app.titan()
@@ -536,21 +573,22 @@ test(
       within: page,
       name: 'Filter',
     }).click()
-    await option({
-      within: page,
-      name: 'Finished and deleted',
-    }).click()
+    await page.getByRole(
+      'switch',
+      { name: 'Show deleted' },
+    ).click()
     await until({
       what: 'the deleted message found again',
       check: async () => await row({
         page,
         id,
-      }).getByText(
-        'Deleted',
-        { exact: true },
-      )
+      }).getByText(/^Deleted · /)
         .count() === 1,
     })
+    await button({
+      within: page,
+      name: 'Titan: all',
+    }).click()
     await option({
       within: page,
       name: nameOf(other),
@@ -564,7 +602,10 @@ test(
     })
     await page.keyboard.press('Escape')
     await button({
-      within: page,
+      within: page.getByRole(
+        'group',
+        { name: 'Active filters' },
+      ),
       name: `Remove the filter ${nameOf(other)}`,
     }).click()
     await row({
@@ -828,7 +869,7 @@ test(
       check: async () => await page.locator('[data-pending]').count() === 0 && await chipText({
         within: page,
         name: /^Days and time/,
-      }) === 'day 9:15 AM',
+      }) === '9:15 AM',
     })
     expect(saved({ id }).schedule?.when).toMatchObject({
       kind: 'daily',
@@ -866,15 +907,10 @@ test(
         })
       },
     })
-    await button({
-      within: page,
-      name: 'Filter',
+    await view({
+      page,
+      name: 'History',
     }).click()
-    await option({
-      within: page,
-      name: 'Finished and deleted',
-    }).click()
-    await page.keyboard.press('Escape')
     await button({
       within: page,
       name: 'Past message',
@@ -950,7 +986,7 @@ test(
       check: async () => await chipText({
         within: open,
         name: /^Days and time/,
-      }) === 'day 10:30 AM',
+      }) === '10:30 AM',
     })
     await page.keyboard.press('Escape')
     const both = await until({
@@ -1081,7 +1117,7 @@ test(
 
     await typeAndClose({
       chip: /^Repeat/,
-      name: 'Hours between runs',
+      name: HOURS_FIELD,
       values: [
         '1',
         '12',
@@ -1101,7 +1137,7 @@ test(
     }).click()
     await field({
       within: open,
-      name: 'Hours between runs',
+      name: HOURS_FIELD,
     }).fill('')
     await page.keyboard.press('Escape')
     await open.getByRole('alert').waitFor()
@@ -1117,7 +1153,7 @@ test(
     expect(saved({ id }).schedule?.when).toMatchObject({ hours: 12 })
     await typeAndClose({
       chip: /^Repeat/,
-      name: 'Hours between runs',
+      name: HOURS_FIELD,
       values: ['11'],
     })
     await typeAndClose({
@@ -1438,18 +1474,17 @@ test(
     const made = await other.task({ key: 'scheduled-elsewhere' })
     addRun({
       id,
-      status: 'skipped',
+      status: 'started',
       taskId: made.id,
-      detail: 'Previous run still needs you',
     })
     const page = await openSchedules({ titan })
     await button({
       within: page,
       name: 'Review the guide',
     }).click()
-    await button({
-      within: page.locator('[data-run-id]').first(),
-      name: /Open task/,
+    await run({
+      page,
+      text: 'Not started',
     }).click()
     await until({
       what: 'the task open with its own Titan',
@@ -1699,7 +1734,7 @@ test(
 )
 
 test(
-  'an entry link opens its schedule with the next run and the last five, more on demand, and a run opens its task',
+  'an entry link opens its schedule with the last five runs, more on demand, and a run opens its task',
   async () => {
     const titan = await app.titan()
     const id = await seed({ titan })
@@ -1753,28 +1788,16 @@ test(
       check: async () => await runs.count() === 5,
     })
     expect(new URL(page.url()).searchParams.has('schedule')).toBe(false)
-    expect(await page.getByRole(
-      'region',
-      {
-        name: 'Runs',
-        exact: true,
-      },
-    ).getByText(
-      'Next',
-      { exact: true },
-    )
-      .count()).toBe(1)
     addRun({
       id,
       index: 60,
-      status: 'skipped',
+      status: 'started',
       late: true,
       taskId: made.id,
-      detail: 'Previous run still needs you',
     })
     await until({
       what: 'a run arriving live on top',
-      check: async () => (await runs.first().innerText()).includes('Previous run still needs you'),
+      check: async () => plain({ text: await runs.first().innerText() }).includes(', late Not started'),
     })
     expect(await runs.count()).toBe(5)
     await button({
@@ -1790,10 +1813,7 @@ test(
         return await runs.count() === 55
       },
     })
-    await button({
-      within: runs.first(),
-      name: /Open task/,
-    }).click()
+    await runs.first().click()
     await until({
       what: 'the task of the run',
       check: async () => await page.locator(`[data-task="${made.id}"][data-tab]`).count() > 0,
@@ -1862,13 +1882,6 @@ test(
       titan,
       at: '2027-01-05T15:00:00.000Z',
     })
-    const tab = ({ name }: { name: string }) => page.getByRole(
-      'tab',
-      {
-        name,
-        exact: true,
-      },
-    )
     const day = ({ date }: { date: string }) => page.getByRole(
       'group',
       {
@@ -1883,8 +1896,14 @@ test(
         exact: true,
       },
     )
-    expect(await tab({ name: 'List' }).getAttribute('aria-selected')).toBe('true')
-    await tab({ name: 'Calendar' }).click()
+    expect(await view({
+      page,
+      name: 'List',
+    }).getAttribute('aria-selected')).toBe('true')
+    await view({
+      page,
+      name: 'Calendar',
+    }).click()
     await until({
       what: 'the week with a coming run',
       check: async () => await button({
@@ -1941,13 +1960,19 @@ test(
       within: page,
       name: 'Today',
     }).click()
+    const grid = day({ date: '2027-01-06' })
+    const before = await grid.boundingBox()
     await button({
       within: page,
       name: 'Filter',
     }).click()
+    await button({
+      within: page,
+      name: 'Titan: all',
+    }).click()
     await option({
       within: page,
-      name: app.home().titans.find(({ id }) => id === titan.id)!.name,
+      name: nameOf(titan),
     }).click()
     await page.keyboard.press('Escape')
     await until({
@@ -1960,6 +1985,7 @@ test(
         name: /^Daily look/,
       }).count() === 1,
     })
+    expect(await grid.boundingBox()).toEqual(before)
     await day({ date: '2027-01-06' }).click({
       position: {
         x: 5,
@@ -1987,12 +2013,19 @@ test(
     expect(await chipText({
       within: page,
       name: /^Days and time/,
-    })).toBe('day 9:00 AM')
+    })).toBe('9:00 AM')
+    expect(await chipText({
+      within: page,
+      name: /^Repeat/,
+    })).toBe('Every day')
     await button({
       within: page,
       name: 'Back to Schedules',
     }).click()
-    expect(await tab({ name: 'Calendar' }).getAttribute('aria-selected')).toBe('true')
+    expect(await view({
+      page,
+      name: 'Calendar',
+    }).getAttribute('aria-selected')).toBe('true')
     expect(await span({ name: 'Day' }).getAttribute('aria-checked')).toBe('true')
     expect(await page.getByRole(
       'heading',
@@ -2013,6 +2046,596 @@ test(
     await until({
       what: 'the task of the past run',
       check: async () => await page.locator(`[data-task="${made.id}"][data-tab]`).count() > 0,
+    })
+  },
+)
+
+test(
+  'blocks that are on come first by their next run, and a one-time schedule that ran waits in History until its time changes',
+  async () => {
+    computerZone()
+    const clock = useFakeClock({
+      now: AT,
+      dateOnly: true,
+    })
+    const titan = await app.titan()
+    const later = await seed({
+      titan,
+      title: 'Later message',
+      when: {
+        kind: 'once',
+        at: '2027-01-03T15:00:00.000Z',
+      },
+    })
+    const off = await seed({
+      titan,
+      title: 'Resting message',
+      when: {
+        kind: 'interval',
+        firstAt: '2027-01-01T13:00:00.000Z',
+        hours: 6,
+      },
+    })
+    const sooner = await seed({
+      titan,
+      title: 'Sooner message',
+      when: {
+        kind: 'interval',
+        firstAt: '2027-01-02T13:00:00.000Z',
+        hours: 6,
+      },
+    })
+    await titan.owner({
+      args: [
+        'schedule',
+        '--id',
+        off,
+        '--enabled',
+        'off',
+      ],
+    })
+    const older = await seed({
+      titan,
+      title: 'Older look back',
+      when: {
+        kind: 'once',
+        at: '2027-01-01T13:00:00.000Z',
+      },
+    })
+    const newer = await seed({
+      titan,
+      title: 'Newer look back',
+      when: {
+        kind: 'once',
+        at: '2027-01-01T14:00:00.000Z',
+      },
+    })
+
+    for (const {
+      id,
+      dueAt,
+    } of [
+        {
+          id: older,
+          dueAt: '2027-01-01T13:00:00.000Z',
+        },
+        {
+          id: newer,
+          dueAt: '2027-01-01T14:00:00.000Z',
+        },
+      ]) {
+      addRun({
+        id,
+        dueAt,
+      })
+    }
+
+    await titan.owner({
+      args: [
+        'schedule',
+        '--id',
+        newer,
+        '--enabled',
+        'off',
+      ],
+    })
+    const missed = await seed({
+      titan,
+      title: 'Unheard message',
+      when: {
+        kind: 'once',
+        at: '2027-01-01T16:00:00.000Z',
+      },
+    })
+    await titan.owner({
+      args: [
+        'schedule',
+        '--id',
+        missed,
+        '--enabled',
+        'off',
+      ],
+    })
+    const now = '2027-01-01T20:00:00.000Z'
+    clock.set({ at: now })
+    const page = await openSchedules({
+      titan,
+      at: now,
+    })
+    const own: string[] = [
+      later,
+      off,
+      sooner,
+      older,
+      newer,
+      missed,
+    ]
+
+    const shown = async () => {
+      const ids = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('article[data-schedule-id]')]
+        .map(block => block.dataset.scheduleId!))
+
+      return ids.filter(id => own.includes(id))
+    }
+
+    await row({
+      page,
+      id: sooner,
+    }).waitFor()
+    expect(await shown()).toEqual([
+      sooner,
+      later,
+      off,
+      missed,
+    ])
+    expect(plain({
+      text: await row({
+        page,
+        id: missed,
+      }).innerText(),
+    })).toContain('Missed today at 11:00 AM')
+    await row({
+      page,
+      id: missed,
+    }).getByRole('switch')
+      .click()
+    await until({
+      what: 'the missed schedule switched on',
+      check: () => saved({ id: missed }).schedule?.enabled,
+    })
+    await until({
+      what: 'its missed time still named',
+      check: async () => await page.locator('[data-pending]').count() === 0 && plain({
+        text: await row({
+          page,
+          id: missed,
+        }).innerText(),
+      }).includes('Missed today at 11:00 AM'),
+    })
+    expect(await shown()).toEqual([
+      sooner,
+      later,
+      missed,
+      off,
+    ])
+    expect(plain({
+      text: await row({
+        page,
+        id: sooner,
+      }).innerText(),
+    })).toContain('Every 6 hours, next tomorrow at 8:00 AM')
+    await row({
+      page,
+      id: sooner,
+    }).getByRole('switch')
+      .click()
+    await until({
+      what: 'the switched-off block below the one still on',
+      check: async () => (await shown())[0] === later,
+    })
+    await view({
+      page,
+      name: 'History',
+    }).click()
+    await until({
+      what: 'what ran, newest first',
+      check: async () => (await shown()).join() === [
+        newer,
+        older,
+      ].join(),
+    })
+    const spent = row({
+      page,
+      id: newer,
+    }).getByRole('switch')
+    expect(await spent.getAttribute('aria-checked')).toBe('false')
+    await spent.hover()
+    await page.getByRole('tooltip').filter({ hasText: 'set to run only once' })
+      .waitFor()
+    await spent.click({ force: true })
+    await button({
+      within: page,
+      name: 'Newer look back',
+    }).click()
+    await button({
+      within: page,
+      name: /^Repeat/,
+    }).click()
+    await option({
+      within: page,
+      name: 'Every chosen day',
+    }).click()
+    await page.keyboard.press('Escape')
+    await until({
+      what: 'the schedule running again every day',
+      check: () => saved({ id: newer }).schedule?.enabled
+        && saved({ id: newer }).schedule?.when.kind === 'daily',
+    })
+    await button({
+      within: page,
+      name: 'Back to Schedules',
+    }).click()
+    await until({
+      what: 'the schedule back in the list',
+      check: async () => await view({
+        page,
+        name: 'List',
+      }).getAttribute('aria-selected') === 'true' && (await shown()).includes(newer),
+    })
+  },
+)
+
+test(
+  'on a phone a press says why a schedule that ran stays off, and why no more than 23 hours can be chosen',
+  async () => {
+    computerZone()
+    const clock = useFakeClock({
+      now: AT,
+      dateOnly: true,
+    })
+    const titan = await app.titan()
+    const id = await seed({
+      titan,
+      title: 'Past message',
+      when: {
+        kind: 'once',
+        at: '2027-01-01T13:00:00.000Z',
+      },
+    })
+    addRun({
+      id,
+      dueAt: '2027-01-01T13:00:00.000Z',
+    })
+    const now = '2027-01-01T14:00:00.000Z'
+    clock.set({ at: now })
+    const page = await openSchedules({
+      titan,
+      at: now,
+      viewport: {
+        width: 390,
+        height: 844,
+      },
+      touch: true,
+    })
+    await view({
+      page,
+      name: 'History',
+    }).tap()
+    await row({
+      page,
+      id,
+    }).getByRole('switch')
+      .tap({ force: true })
+    const words = page.getByRole('tooltip')
+    await words.filter({ hasText: 'open it and change when it runs' }).waitFor()
+    await nextFrames({
+      page,
+      count: FRAMES_PAST_A_LEFT_TOOLTIP,
+    })
+    expect(await words.count()).toBe(1)
+    await view({
+      page,
+      name: 'History',
+    }).tap()
+    await until({
+      what: 'the words gone after a press elsewhere',
+      check: async () => await words.count() === 0,
+    })
+    await button({
+      within: page,
+      name: 'Past message',
+    }).tap()
+    await button({
+      within: page,
+      name: /^Repeat/,
+    }).tap()
+    await button({
+      within: page,
+      name: 'More than 23 hours',
+    }).tap()
+    await words.filter({ hasText: 'use “Every chosen day”' }).waitFor()
+    expect(await chipText({
+      within: page,
+      name: /^Repeat/,
+    })).toBe('Once')
+    await field({
+      within: page,
+      name: HOURS_FIELD,
+    }).fill('5')
+    await page.keyboard.press('Enter')
+    await until({
+      what: 'the panel closed with its hours',
+      check: async () => await chipText({
+        within: page,
+        name: /^Repeat/,
+      }) === 'Every 5 hours' && await page.locator('.popover-panel').count() === 0,
+    })
+    await nextFrames({
+      page,
+      count: 2,
+    })
+    expect(await words.count()).toBe(0)
+  },
+)
+
+test(
+  'several projects are found by search, stand beside the tabs as far as they fit and are cleared together',
+  async () => {
+    const titan = await app.titan()
+    const names = [
+      'filter-amalthea',
+      'filter-callirrhoe',
+      'filter-erinome',
+      'filter-euporie',
+      'filter-hermippe',
+      'filter-megaclite',
+      'filter-taygete',
+    ]
+    const ids: string[] = []
+
+    for (const name of names) {
+      const project = titan.folder({ name })
+      await titan.owner({
+        args: [
+          'project',
+          'add',
+          project,
+        ],
+      })
+      ids.push(await seed({
+        titan,
+        title: `Look at ${name}`,
+        action: {
+          kind: 'worker',
+          instructions: 'Read it all',
+          project,
+          level: 'medium',
+        },
+      }))
+    }
+
+    const choose = async ({ page }: { page: Page }) => {
+      await button({
+        within: page,
+        name: 'Filter',
+      }).click()
+      await button({
+        within: page,
+        name: 'Project: all',
+      }).click()
+
+      for (const name of names.slice(1)) {
+        await page.getByRole(
+          'combobox',
+          {
+            name: 'Search projects',
+            exact: true,
+          },
+        ).fill(name.slice(
+          0,
+          -1,
+        ))
+        await option({
+          within: page,
+          name,
+        }).click()
+      }
+
+      await page.keyboard.press('Escape')
+      await page.keyboard.press('Escape')
+      await until({
+        what: 'only the schedules of the chosen projects',
+        check: async () => await row({
+          page,
+          id: ids[0]!,
+        }).count() === 0 && await row({
+          page,
+          id: ids[1]!,
+        }).count() === 1,
+      })
+    }
+
+    const page = await openSchedules({ titan })
+    const search = page.getByRole(
+      'combobox',
+      {
+        name: 'Search schedules',
+        exact: true,
+      },
+    )
+    const before = await search.boundingBox()
+    await choose({ page })
+    expect(await search.boundingBox()).toEqual(before)
+    const active = page.getByRole(
+      'group',
+      { name: 'Active filters' },
+    )
+    const more = button({
+      within: active,
+      name: /more filters$/,
+    })
+    const crosses = await active.locator('span:not([inert]) > button').count()
+    expect(await more.innerText()).toBe(`+${names.length - 1 - crosses}`)
+    expect(crosses).toBeGreaterThan(0)
+    await more.click()
+    await button({
+      within: page.locator('.popover-panel'),
+      name: 'Remove the filter filter-taygete',
+    }).click()
+    await page.keyboard.press('Escape')
+    expect(await dialog({ page }).isVisible()).toBe(true)
+    expect(await page.getByRole('tooltip').count()).toBe(0)
+    await until({
+      what: 'the schedule of the removed project gone',
+      check: async () => await row({
+        page,
+        id: ids.at(-1)!,
+      }).count() === 0,
+    })
+    await button({
+      within: active,
+      name: 'Clear all',
+    }).click()
+    await row({
+      page,
+      id: ids[0]!,
+    }).waitFor()
+    expect(await active.count()).toBe(0)
+
+    const phone = await openSchedules({
+      titan,
+      viewport: {
+        width: 390,
+        height: 844,
+      },
+      touch: true,
+    })
+    await choose({ page: phone })
+    const filter = button({
+      within: phone,
+      name: 'Filter, 6 active',
+    })
+    expect(plain({ text: await filter.innerText() })).toBe('Filter 6')
+    await filter.click()
+    await button({
+      within: phone.locator('.popover-panel'),
+      name: 'Clear all',
+    }).click()
+    await row({
+      page: phone,
+      id: ids[0]!,
+    }).waitFor()
+  },
+)
+
+test(
+  'a run says what came of it: the state and last report of its task, the reason it failed, or who got the message',
+  async () => {
+    const titan = await app.titan()
+    const other = await app.titan()
+    const id = await seed({
+      titan,
+      title: 'Weekly look',
+      action: {
+        kind: 'worker',
+        instructions: 'Read it all',
+        level: 'medium',
+      },
+    })
+    const message = await seed({
+      titan: other,
+      title: 'Ask about the papers',
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--key',
+        'weekly-look',
+        '--title',
+        'Weekly look',
+        '--brief',
+        'Synthetic task.',
+      ],
+    })
+    const made = await workerLine({
+      titan,
+      key: 'weekly-look',
+      line: 'done: Three pull requests wait for you.',
+    })
+    await titan.owner({
+      args: [
+        'outcome',
+        'weekly-look',
+        'done',
+      ],
+    })
+    addRun({
+      id,
+      status: 'started',
+      taskId: made.id,
+    })
+    addRun({
+      id,
+      index: 1,
+      status: 'failed',
+      taskId: made.id,
+      detail: 'No account was free.',
+    })
+    addRun({ id: message })
+    const page = await openSchedules({ titan })
+    await row({
+      page,
+      id,
+    }).getByText(
+      'Last run failed',
+      { exact: true },
+    )
+      .waitFor()
+    await button({
+      within: dialog({ page }),
+      name: 'Weekly look',
+    }).click()
+    const runs = page.getByRole(
+      'region',
+      {
+        name: 'Last runs',
+        exact: true,
+      },
+    )
+    await until({
+      what: 'the task of the first run with its last report',
+      check: async () => plain({
+        text: await run({
+          page,
+          text: 'Three pull requests wait for you.',
+        }).innerText(),
+      }).includes('Done'),
+    })
+    expect(plain({
+      text: await run({
+        page,
+        text: 'No account was free.',
+      }).innerText(),
+    })).toContain('Failed')
+    expect(await runs.getByRole('button').count()).toBe(1)
+    await button({
+      within: page,
+      name: 'Back to Schedules',
+    }).click()
+    await button({
+      within: page,
+      name: 'Ask about the papers',
+    }).click()
+    await run({
+      page,
+      text: `${nameOf(other)} got the message`,
+    }).click()
+    await until({
+      what: 'the chat of the Titan that got it',
+      check: async () => page.url().includes(`/titan/${other.id}/`)
+        && await dialog({ page }).count() === 0,
     })
   },
 )

@@ -655,6 +655,10 @@ export function TitanView({
         selectProject({ path: target.path })
       }
 
+      if (target.chat) {
+        showChat()
+      }
+
       if (target.id) {
         if (target.discuss) {
           discussTaskById({ id: target.id })
@@ -1287,7 +1291,12 @@ export function TitanView({
           hide={() => setSchedulesShown(false)}
           projects={state.projects}
           titans={navigation.titans}
+          workspaces={titan.workspaces}
           openTask={oracleTarget}
+          openChat={({ id }) => oracleTarget({
+            titan: id,
+            chat: true,
+          })}
         />
         {stopQuestion}
         {addsProject && (

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import type { CalendarRun, ScheduleCalendar as CalendarEntries } from '#schedules/calendar.ts'
 import type { ScheduleView } from '#schedules/schedules.service.ts'
 import type { Command } from '#web-connection/connection.ts'
@@ -11,9 +11,9 @@ import { ErrorBanner } from '#web-shared/ui/status-message.tsx'
 import { Tooltip } from '#web-shared/ui/tooltip.tsx'
 import { clock, dayName, formatClockTime, localFields, WEEKDAYS } from '#web-shared/time.ts'
 import type { ScheduleTitan } from './editor.tsx'
-import { passes, PAST } from './filters.tsx'
+import { DELETED, passes } from './filters.tsx'
 import { repeatText } from './format.ts'
-import { runLabel, runTone } from './runs.tsx'
+import { runLabel, runTone, type OpenTask } from './runs.tsx'
 
 type CalendarSpan = 'day' | 'week' | 'month'
 
@@ -45,14 +45,6 @@ const DAY_MS = 24 * 60 * 60_000
 const HOURS = 24
 const SHOWN_IN_MONTH = 3
 const DOTS = 4
-
-type OpenTask = ({
-  id,
-  titan,
-}: {
-  id: string
-  titan: string
-}) => void
 
 interface Item extends CalendarRun {
   entry: ScheduleView
@@ -239,7 +231,10 @@ function CalendarItem({
     at,
     timezone,
   })
-  const outcome = run && runLabel({ run })
+  const outcome = run && runLabel({
+    run,
+    titanName: titan?.name ?? schedule.titanId,
+  })
   const label = [
     schedule.title,
     time,
@@ -278,6 +273,7 @@ function CalendarItem({
 export function ScheduleCalendar({
   titans,
   filters,
+  filter,
   timezone,
   commandFor,
   connected,
@@ -289,6 +285,7 @@ export function ScheduleCalendar({
 }: {
   titans: ScheduleTitan[]
   filters: string[]
+  filter: ReactNode
   timezone: string
   commandFor({ id }: { id: string }): Command
   connected: boolean
@@ -382,7 +379,7 @@ export function ScheduleCalendar({
   const items = [...oneOfEachEntry.values()].filter(({
     entry,
     deleted,
-  }) => (!deleted || filters.includes(PAST)) && passes({
+  }) => (!deleted || filters.includes(DELETED)) && passes({
     entry,
     filters,
     titans,
@@ -472,6 +469,7 @@ export function ScheduleCalendar({
               },
             })}
           />
+          <span className="max-phone:ml-auto">{filter}</span>
         </span>
       </div>
       {error && <div className="px-4 pt-2"><ErrorBanner role="alert">{error}</ErrorBanner></div>}

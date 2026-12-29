@@ -6,7 +6,7 @@ import { othrysHome, replaceFile } from '#store/storage.ts'
 import { TitanError } from '#store/errors.ts'
 import { log } from '#diagnostics/diagnostics.ts'
 import { reduceSchedule, summarizeScheduleRun, scheduleChange, scheduleSchema, scheduleRunSchema, type ScheduleChange, type ScheduleRun, type ScheduleState } from './model.ts'
-import { scheduleTiming } from './timing.ts'
+import { everyDayInstead, scheduleTiming } from './timing.ts'
 
 const SCHEDULE_FOLDER = /^\d{4}-\d{2}-\d{2}-\d{4}--([0-9a-f-]{36})$/
 export const RECENT_RUNS = 50
@@ -289,6 +289,10 @@ export function readScheduleFolder({
 
     const saved = {
       ...state,
+      schedule: everyDayInstead({
+        schedule: state.schedule,
+        runs: state.runs,
+      }),
       id,
       folder,
       position,

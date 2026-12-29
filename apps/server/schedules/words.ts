@@ -1,6 +1,6 @@
 import type { Schedule } from './model.ts'
 import type { ScheduleView } from './schedules.service.ts'
-import { localDate } from './timing.ts'
+import { localClock, localDate } from './timing.ts'
 
 const DAYS = [
   'Sun',
@@ -11,15 +11,6 @@ const DAYS = [
   'Fri',
   'Sat',
 ]
-const CLOCK_LENGTH = 'HH:MM'.length
-
-function localClock({ at }: { at: number }): string {
-  return new Date(at).toTimeString()
-    .slice(
-      0,
-      CLOCK_LENGTH,
-    )
-}
 
 const momentWords = ({ at }: { at: string }) => {
   const moment = Date.parse(at)
