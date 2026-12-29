@@ -1,8 +1,16 @@
+import { stepsFrom, type Step } from '#drawings/steps.ts'
+
 interface DrawingPlace {
   name: string
   title: string
   version: number
   selector: string
+  inside?: string
+  steps?: Step[]
+  choice?: {
+    key: string
+    text: string
+  }
 }
 
 export interface DraftComment {
@@ -72,7 +80,13 @@ export function draftComment({ value }: { value: unknown }): DraftComment | unde
     drawing.name,
     drawing.title,
     drawing.selector,
-  ].every(text => typeof text === 'string') && Number.isSafeInteger(drawing.version))
+  ].every(text => typeof text === 'string') && Number.isSafeInteger(drawing.version)
+    && (drawing.inside === undefined || typeof drawing.inside === 'string')
+    && (drawing.steps === undefined || !!stepsFrom({ value: drawing.steps }))
+    && (drawing.choice === undefined || !!drawing.choice && [
+      drawing.choice.key,
+      drawing.choice.text,
+    ].every(text => typeof text === 'string')))
   const validImages = comment.images === undefined
     || (Array.isArray(comment.images) && comment.images.every(path => typeof path === 'string'))
 

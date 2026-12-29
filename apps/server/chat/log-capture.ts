@@ -119,6 +119,33 @@ export function eventEntries({
     }) : [])
 }
 
+function copiesInEachSession({
+  messages,
+  transcript,
+}: {
+  messages: TitanMessage[]
+  transcript: ThreadEntry[]
+}): Set<ThreadEntry> {
+  const sessions = Map.groupBy(
+    transcript,
+    ({ session }) => session,
+  )
+  const copied = new Set<ThreadEntry>()
+
+  for (const sessionTranscript of sessions.values()) {
+    const { claimed } = messageCopies({
+      messages,
+      transcript: sessionTranscript,
+    })
+
+    for (const entry of claimed) {
+      copied.add(entry)
+    }
+  }
+
+  return copied
+}
+
 export function transcriptChat({
   entries,
   state,
@@ -149,7 +176,7 @@ export function transcriptChat({
     end: index.oldestFirst.length,
     transcript: joined,
   })
-  const { claimed: copied } = messageCopies({
+  const copied = copiesInEachSession({
     messages,
     transcript: joined,
   })
@@ -205,6 +232,7 @@ export function transcriptChat({
         block: entry.block,
         call: entry.call,
         final: entry.final,
+        refusals: entry.refusals,
       }
     }
 

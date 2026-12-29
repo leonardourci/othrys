@@ -1,9 +1,9 @@
-import { readdirSync, statSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { fieldsOf, listOf, onlyLacksChecks, readFields, textOf } from './json-fields.ts'
 import { questionsOf, type OpenQuestions } from './open-questions.ts'
+import { changedAt, namesIn } from './read-folder.ts'
 
 const RECORD_FILE = /^\d{4}-\d{2}-\d{2}-.+\.json$/
 const ENDINGS = [
@@ -112,37 +112,24 @@ export function readReviewRecord({ path }: { path: string }): ReviewRecord {
   }
 }
 
-function namesIn({ folder }: { folder: string }): string[] {
-  try {
-    return readdirSync(folder)
-  } catch (error) {
-    const { code } = error as NodeJS.ErrnoException
+async function recordFiles({ folder }: { folder: string }): Promise<string[]> {
+  const names = await namesIn({ folder })
 
-    if (code === 'ENOENT' || code === 'ENOTDIR') {
-      return []
-    }
-
-    throw error
-  }
+  return names
+    .filter(name => RECORD_FILE.test(name))
+    .map(name => join(
+      folder,
+      name,
+    ))
 }
 
-const recordFiles = ({ folder }: { folder: string }) => namesIn({ folder })
-  .filter(name => RECORD_FILE.test(name))
-  .map(name => join(
-    folder,
+async function branchFolders({ root }: { root: string }): Promise<string[]> {
+  const names = await namesIn({ folder: root })
+
+  return names.map(name => join(
+    root,
     name,
   ))
-
-const branchFolders = ({ root }: { root: string }) => namesIn({ folder: root }).map(name => join(
-  root,
-  name,
-))
-
-function changedAt({ path }: { path: string }): number {
-  return statSync(
-    path,
-    { throwIfNoEntry: false },
-  )?.mtimeMs ?? 0
 }
 
 export interface FinishedRecord extends ReviewRecord {
@@ -171,31 +158,45 @@ function finishedRecord({
   } : undefined
 }
 
-export function finishedRecords({
+async function knownRecord({
+  path,
+  known,
+}: {
+  path: string
+  known: KnownRecords
+}): Promise<FinishedRecord | undefined> {
+  const changed = await changedAt({ path }) ?? 0
+  const before = known.get(path)
+  const record = before?.changedAt === changed ? before.record : readReviewRecord({ path })
+  known.set(
+    path,
+    {
+      changedAt: changed,
+      record,
+    },
+  )
+
+  return finishedRecord({
+    record,
+    changed,
+  })
+}
+
+export async function finishedRecords({
   folder,
   known = new Map(),
 }: {
   folder: string
   known?: KnownRecords
-}): FinishedRecord[] {
-  return recordFiles({ folder }).flatMap(path => {
-    const changed = changedAt({ path })
-    const before = known.get(path)
-    const record = before?.changedAt === changed ? before.record : readReviewRecord({ path })
-    known.set(
-      path,
-      {
-        changedAt: changed,
-        record,
-      },
-    )
-    const finished = finishedRecord({
-      record,
-      changed,
-    })
+}): Promise<FinishedRecord[]> {
+  const paths = await recordFiles({ folder })
+  const records = await Promise.all(paths.map(path => knownRecord({
+    path,
+    known,
+  })))
 
-    return finished ? [finished] : []
-  })
+  return records
+    .filter(record => record !== undefined)
     .toSorted((
       a,
       b,
@@ -223,15 +224,16 @@ export async function newestRecord({
   repository,
 }: { repository: string }): Promise<FinishedRecord | undefined> {
   const folders = await newestFirst({
-    paths: branchFolders({ root: repositoryReviews({ repository }) }),
+    paths: await branchFolders({ root: repositoryReviews({ repository }) }),
   })
   const newestFolders = folders.slice(
     0,
     NEWEST_BRANCHES,
   )
-  const files = await newestFirst({
-    paths: newestFolders.flatMap(({ path }) => recordFiles({ folder: path })),
-  })
+  const filesByBranch = await Promise.all(
+    newestFolders.map(({ path }) => recordFiles({ folder: path })),
+  )
+  const files = await newestFirst({ paths: filesByBranch.flat() })
 
   for (const {
     path,

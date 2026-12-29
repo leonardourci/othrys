@@ -5,9 +5,10 @@ import { join } from 'node:path'
 import { assert, describe, expect, onTestFinished, test } from 'vitest'
 import { writeClaudeSession } from '#agents/claude-writer.ts'
 import { writeCodexSession } from '#agents/codex-writer.ts'
+import { writePiSession } from '#agents/pi-writer.ts'
 import { carryConversation } from '#agents/provider-switch.ts'
 import type { ConversationEntry } from '#agents/conversation.ts'
-import { readConversation } from '#agents/transcripts.ts'
+import { readConversation, readTranscriptRecord } from '#agents/transcripts.ts'
 
 const records = ({ name }: { name: string }) => readFileSync(
   new URL(
@@ -1557,5 +1558,247 @@ describe(
         ])
       },
     )
+  },
+)
+
+const CHECKED_FILES: ConversationEntry[] = [
+  {
+    kind: 'message',
+    role: 'user',
+    at: '2026-01-05T10:00:00.000Z',
+    blocks: [
+      {
+        type: 'text',
+        text: 'check both files',
+      },
+      {
+        type: 'image',
+        mediaType: 'image/png',
+        data: 'iVBORw0KGgo=',
+      },
+    ],
+  },
+  ...[
+    'a',
+    'b',
+  ].map((id): ConversationEntry => ({
+    kind: 'message',
+    role: 'assistant',
+    at: '2026-01-05T10:00:01.000Z',
+    blocks: [
+      {
+        type: 'tool_call',
+        id,
+        tool: 'container.exec',
+        input: `cat ${id}.txt`,
+      },
+    ],
+  })),
+  ...[
+    'a',
+    'b',
+  ].map((id): ConversationEntry => ({
+    kind: 'message',
+    role: 'user',
+    at: '2026-01-05T10:00:02.000Z',
+    blocks: [
+      {
+        type: 'tool_result',
+        id,
+        output: [
+          {
+            type: 'text',
+            text: `${id} is missing`,
+          },
+        ],
+        error: true,
+      },
+    ],
+  })),
+  {
+    kind: 'message',
+    role: 'assistant',
+    at: '2026-01-05T10:00:03.000Z',
+    blocks: [
+      {
+        type: 'text',
+        text: 'Both are missing.',
+      },
+    ],
+  },
+]
+
+const recordsWritten = ({
+  write,
+  context,
+}: {
+  write: typeof writePiSession
+  context: ConversationEntry[]
+}) => {
+  const folder = mkdtempSync(join(
+    tmpdir(),
+    'othrys-carried-',
+  ))
+  onTestFinished(() => rmSync(
+    folder,
+    {
+      recursive: true,
+      force: true,
+    },
+  ))
+  const result = write({
+    context,
+    budget: 100_000,
+    cwd: '/tmp/writer-cwd',
+    folder,
+  })
+  assert(result)
+
+  return {
+    ...result,
+    records: readFileSync(
+      result.path,
+      'utf8',
+    ).trim()
+      .split('\n')
+      .map(line => JSON.parse(line)),
+  }
+}
+
+test(
+  'a Pi session keeps tool calls, their results and images as Pi records them, never as text',
+  () => {
+    const { records } = recordsWritten({
+      write: writePiSession,
+      context: CHECKED_FILES,
+    })
+
+    expect(records.slice(1).map(({
+      timestamp,
+      message,
+    }) => ({
+      timestamp,
+      ...message,
+    }))).toMatchObject([
+      {
+        timestamp: Date.parse('2026-01-05T10:00:00.000Z'),
+        role: 'user',
+        content: [
+          { text: 'check both files' },
+          {
+            type: 'image',
+            data: 'iVBORw0KGgo=',
+            mimeType: 'image/png',
+          },
+        ],
+      },
+      {
+        role: 'assistant',
+        stopReason: 'toolUse',
+        content: [
+          {
+            type: 'toolCall',
+            id: 'a',
+            name: 'container_exec',
+            arguments: { input: 'cat a.txt' },
+          },
+          {
+            type: 'toolCall',
+            id: 'b',
+          },
+        ],
+      },
+      {
+        role: 'toolResult',
+        toolCallId: 'a',
+        toolName: 'container_exec',
+        content: [{ text: 'a is missing' }],
+        isError: true,
+      },
+      {
+        role: 'toolResult',
+        toolCallId: 'b',
+      },
+      {
+        role: 'assistant',
+        stopReason: 'stop',
+        content: [{ text: 'Both are missing.' }],
+      },
+    ])
+  },
+)
+
+test(
+  'a Pi session names a linked image it cannot carry and a call without its result',
+  () => {
+    const [
+      question,
+      call,
+    ] = CHECKED_FILES
+    const { skipped } = recordsWritten({
+      write: writePiSession,
+      context: [
+        question!,
+        call!,
+        {
+          kind: 'message',
+          role: 'user',
+          blocks: [
+            {
+              type: 'text',
+              text: 'and this one',
+            },
+            {
+              type: 'image',
+              url: 'https://example.org/image.png',
+            },
+          ],
+        },
+        CHECKED_FILES[3]!,
+      ],
+    })
+
+    expect(skipped.toSorted()).toEqual([
+      'linked images',
+      'tool calls without an adjacent result',
+    ])
+  },
+)
+
+test.each([
+  {
+    agent: 'Claude Code',
+    write: writeClaudeSession,
+  },
+  {
+    agent: 'Codex',
+    write: writeCodexSession,
+  },
+  {
+    agent: 'Pi',
+    write: writePiSession,
+  },
+])(
+  'what a switch copies into a $agent session is context for the agent and adds nothing to the chat',
+  ({ write }) => {
+    const { records } = recordsWritten({
+      write,
+      context: CHECKED_FILES,
+    })
+    const shown = records.map(record => readTranscriptRecord({ record }))
+      .flatMap(({
+        messages,
+        traces,
+        calls,
+        results,
+      }) => [
+        ...messages,
+        ...traces,
+        ...calls,
+        ...results,
+      ])
+
+    expect(shown).toEqual([])
+    expect(JSON.stringify(readConversation({ records }).context)).toContain('Both are missing.')
   },
 )
