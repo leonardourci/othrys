@@ -50,8 +50,7 @@ interface Work extends AgentChoice {
   project: string
 }
 
-// What the owner changed and no save has taken yet.
-interface Changes {
+interface UnsavedChanges {
   work: Partial<Work>
   when?: WhenDraft
 }
@@ -345,7 +344,7 @@ export function ScheduleEditor({
   const [
     changes,
     setChanges,
-  ] = useState<Changes>({ work: {} })
+  ] = useState<UnsavedChanges>({ work: {} })
   const [
     passed,
     setPassed,
@@ -509,13 +508,13 @@ export function ScheduleEditor({
     ],
   )
 
-  const hold = ({ next }: { next: Changes }) => {
+  const hold = ({ next }: { next: UnsavedChanges }) => {
     held.current = next
     setChanges(next)
   }
 
   // Lets go of what a save took, so a field changed since then stays the owner's.
-  const settle = ({ sent }: { sent: Changes }) => {
+  const settle = ({ sent }: { sent: UnsavedChanges }) => {
     const {
       work,
       when,
