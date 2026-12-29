@@ -1,6 +1,8 @@
 import { inform } from '#cli/command-notices.ts'
 import { ownerActor } from '#titan/actors.ts'
 import type { TitanState } from '#store/model.ts'
+import { titanIds } from '#store/home-migration.ts'
+import { loadTitan } from '#store/store.ts'
 import { TitanError } from '#store/errors.ts'
 import type { Card, OwnerAsk } from './model.ts'
 
@@ -28,10 +30,15 @@ export function ownerAsk({
   }
 
   if (message) {
-    const source = state.titanMessages?.find(entry => entry.id === message
-      && ownerActor({ actor: entry.actor }))
+    // The owner's word counts whichever Titan's chat holds it. Titans number their messages alike, so the ID alone names none.
+    const source = [
+      state,
+      ...titanIds().map(titanId => loadTitan({ titanId }).state),
+    ].flatMap(({ titanMessages = [] }) => titanMessages)
+      .find(entry => entry.id === message && ownerActor({ actor: entry.actor })
+        && entry.text.includes(text))
 
-    if (!source || !source.text.includes(text)) {
+    if (!source) {
       throw new TitanError({
         message: 'Quote the saved owner message exactly',
         field: 'message',
