@@ -91,7 +91,7 @@ export function sessionInputs({
         for (const way of [...onTheWay.values()].filter(({ sent }) => !sent)) {
           way.stopped = true
           onTheWay.delete(way.input.id)
-          refused(way)
+          refused({ input: way.input })
         }
       }
 
