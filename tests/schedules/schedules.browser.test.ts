@@ -493,7 +493,7 @@ test(
     })
     await button({
       within: page,
-      name: 'Schedules: Filter',
+      name: 'Filter',
     }).click()
     await option({
       within: page,

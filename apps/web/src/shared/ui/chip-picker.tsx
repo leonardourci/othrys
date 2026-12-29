@@ -76,7 +76,7 @@ export function ChipPicker({
   remove?(): void
   children({ close }: { close(): void }): ReactNode
 }) {
-  const name = `${label}: ${text}`
+  const name = label === text ? label : `${label}: ${text}`
   const trigger = (
     <>
       {icon && <Icon name={icon} size={ICON_SIZE.badge} />}
