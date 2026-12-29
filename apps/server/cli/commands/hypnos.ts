@@ -9,7 +9,7 @@ export const hypnosCommand = defineCommand({
   flags: {
     start: {
       type: 'boolean',
-      description: 'Turn Hypnos on for all Titans immediately. An active period keeps its ID and start time.',
+      description: 'Turn Hypnos on for all Titans immediately. An active period keeps its ID and start time. For a chat request, confirm the owner’s intent once first unless already explicit.',
     },
     end: {
       type: 'boolean',

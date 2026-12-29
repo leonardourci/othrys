@@ -1,6 +1,6 @@
 # Hypnos
 
-Hypnos is Away mode for the whole app, at any time of day. The moon starts it immediately. It stays on until I’m back or an explicit command turns it off. Messages to a Titan and running tasks continue as usual; neither ends Away mode.
+Hypnos is Away mode for the whole app, at any time of day. The moon starts it immediately. It stays on until I’m back or an explicit command turns it off. Messages to a Titan and running tasks continue as usual; neither ends Away mode. When asked in chat, Titan confirms once unless the message already confirms the intent.
 
 The sky follows the computer’s clock. Its sun or moon changes position at most once a minute while the page is visible; hidden pages stop that clock. Sunrise and sunset use the representative coordinates from the computer’s time zone in the system’s `zone.tab`, with fixed local 06:00 and 18:00 when unavailable. This uses no personal location. Reduced motion keeps the picture still. Only currently running tasks have named marks. Press one to open its ordinary task view; the moon returns to the sky. Titan navigation and the shared composer use the normal chat and message delivery.
 
