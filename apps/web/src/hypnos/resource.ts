@@ -84,7 +84,7 @@ export function useHypnos() {
   )
 }
 
-export function changeHypnos({
+export async function changeHypnos({
   command,
   enabled,
 }: {
@@ -121,7 +121,7 @@ export function changeHypnos({
   guarded.retain = command.retain
   guarded.titanId = command.titanId
 
-  return resource.write({
+  const receipt = await resource.write({
     command: guarded,
     name: 'hypnos',
     args,
@@ -133,4 +133,11 @@ export function changeHypnos({
     targets: ['mode'],
     serial: 'hypnos',
   })
+  const mode = receipt as unknown as HypnosPageState
+  const current = resource.snapshot().view
+
+  if (!enabled && mode.available && !mode.active && mode.period
+    && current?.available && !current.active && current.period?.id === mode.period.id) {
+    return mode.period
+  }
 }
