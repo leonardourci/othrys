@@ -1,7 +1,17 @@
 import { createECDH } from 'node:crypto'
 import { WebSocket } from 'ws'
-import type { Page } from 'playwright-core'
+import type { BrowserContext, Page } from 'playwright-core'
 import { onTestFinished } from 'vitest'
+
+interface PushState {
+  worker: boolean
+  p256dh: string
+  endpoint?: string
+  serverKey?: number[]
+}
+
+// A browser holds one push subscription for all its tabs, and each tab reads it as it is now.
+const sharedStates = new WeakMap<BrowserContext, PushState>()
 
 export async function browserNotifications({
   page,
@@ -15,6 +25,7 @@ export async function browserNotifications({
   failStatus = false,
   failTest,
   holdTest,
+  holdEnroll,
 }: {
   page: Page
   port: number
@@ -30,6 +41,7 @@ export async function browserNotifications({
     id?: string
     release?(): void
   }
+  holdEnroll?: { release?(): void }
 }) {
   const sockets = new Set<WebSocket>()
   onTestFinished(() => {
@@ -67,6 +79,13 @@ export async function browserNotifications({
             code: 'VALIDATION_ERROR',
             error: 'Example held test refused',
           }))
+
+          return
+        }
+
+        if (holdEnroll && request.name === 'notifications' && request.args?.[0] === 'enroll') {
+          holdEnroll.release = () => socket.send(message)
+          holdEnroll = undefined
 
           return
         }
@@ -150,9 +169,28 @@ export async function browserNotifications({
   )
   const receiver = createECDH('prime256v1')
   receiver.generateKeys()
+  const state: PushState = shared && sharedStates.get(page.context()) || {
+    worker: false,
+    p256dh: receiver.getPublicKey().toString('base64url'),
+  }
+
+  if (shared) {
+    sharedStates.set(
+      page.context(),
+      state,
+    )
+    await page.exposeFunction(
+      'sharedPush',
+      ({ change }: { change: Partial<PushState> }) => Object.assign(
+        state,
+        change,
+      ),
+    )
+  }
+
   await page.addInitScript(
     ({
-      p256dh,
+      state,
       denied,
       shared,
       failRegistration,
@@ -169,103 +207,60 @@ export async function browserNotifications({
       let unreadableId: string | undefined
       const storedPermission = localStorage.getItem('notification-test-permission')
       let permission: NotificationPermission = storedPermission === 'granted' || storedPermission === 'denied' ? storedPermission : 'default'
-      let subscribed = false
-      let registered = false
-      let applicationServerKey: ArrayBuffer | null = null
       let requests = 0
       let gesture = false
       let holdUnsubscribe = false
       let unsubscribePending = false
-      const registeredNow = () => shared ? localStorage.getItem('notification-test-worker') === 'true' : registered
-      const subscribedNow = () => shared ? localStorage.getItem('notification-test-subscribed') === 'true' : subscribed
-      const messages: unknown[] = []
-      const initialEndpoint = `https://fcm.googleapis.com/wp/${crypto.randomUUID()}`
-      const endpoint = () => shared ? localStorage.getItem('notification-test-endpoint') ?? initialEndpoint : initialEndpoint
+      let letUnsubscribe = () => {}
 
-      if (shared && !localStorage.getItem('notification-test-key')) {
-        localStorage.setItem(
-          'notification-test-key',
-          p256dh,
-        )
+      const push = async ({ change = {} }: { change?: Partial<PushState> } = {}) => {
+        if (!shared) {
+          return Object.assign(
+            state,
+            change,
+          )
+        }
+
+        const { sharedPush } = window as unknown as {
+          sharedPush({ change }: { change: Partial<PushState> }): Promise<PushState>
+        }
+
+        return sharedPush({ change })
       }
 
-      const subscription = {
-        get endpoint() {
-          return endpoint()
-        },
-        get options() {
-          return {
-            applicationServerKey: shared ? new Uint8Array(JSON.parse(localStorage.getItem('notification-test-server-key') ?? '[]')).buffer : applicationServerKey,
-            userVisibleOnly: true,
-          }
+      const messages: unknown[] = []
+      const subscriptionOf = ({
+        endpoint,
+        serverKey,
+        p256dh,
+      }: PushState) => endpoint ? {
+        endpoint,
+        options: {
+          applicationServerKey: new Uint8Array(serverKey!).buffer,
+          userVisibleOnly: true,
         },
         toJSON: () => ({
-          endpoint: endpoint(),
+          endpoint,
           expirationTime: null,
           keys: {
-            p256dh: shared ? localStorage.getItem('notification-test-key')! : p256dh,
+            p256dh,
             auth: 'nYnLFqhbGgGvQAYJ3iAKxQ',
           },
         }),
         unsubscribe: async () => {
-          if (shared ? localStorage.getItem('notification-test-hold-unsubscribe') === 'true' : holdUnsubscribe) {
+          if (holdUnsubscribe) {
             unsubscribePending = true
-
-            if (shared) {
-              localStorage.setItem(
-                'notification-test-unsubscribe-pending',
-                'true',
-              )
-            }
-
             await new Promise<void>(resolve => {
-              const released = () => {
-                const held = shared ? localStorage.getItem('notification-test-hold-unsubscribe') === 'true' : holdUnsubscribe
-
-                if (held) {
-                  return
-                }
-
-                removeEventListener(
-                  'storage',
-                  released,
-                )
-                removeEventListener(
-                  'notification-test-release',
-                  released,
-                )
-                resolve()
-              }
-
-              addEventListener(
-                'storage',
-                released,
-              )
-              addEventListener(
-                'notification-test-release',
-                released,
-              )
-              released()
+              letUnsubscribe = resolve
             })
             unsubscribePending = false
-
-            if (shared) {
-              localStorage.removeItem('notification-test-unsubscribe-pending')
-            }
           }
 
-          subscribed = false
-
-          if (shared) {
-            localStorage.setItem(
-              'notification-test-subscribed',
-              'false',
-            )
-          }
+          await push({ change: { endpoint: '' } })
 
           return true
         },
-      }
+      } : null
       const registration = {
         active: {
           state: 'activated',
@@ -295,27 +290,14 @@ export async function browserNotifications({
           },
         },
         pushManager: {
-          getSubscription: async () => subscribedNow() ? subscription : null,
-          subscribe: async ({ applicationServerKey: key }: PushSubscriptionOptionsInit) => {
-            applicationServerKey = new Uint8Array(key as ArrayBuffer).buffer
-            subscribed = true
-
-            if (shared) {
-              localStorage.setItem(
-                'notification-test-endpoint',
-                `https://fcm.googleapis.com/wp/${crypto.randomUUID()}`,
-              )
-              localStorage.setItem(
-                'notification-test-subscribed',
-                'true',
-              )
-              localStorage.setItem(
-                'notification-test-server-key',
-                JSON.stringify([...new Uint8Array(applicationServerKey!)]),
-              )
+          getSubscription: async () => subscriptionOf(await push()),
+          subscribe: async ({ applicationServerKey }: PushSubscriptionOptionsInit) => {
+            const change = {
+              endpoint: `https://fcm.googleapis.com/wp/${crypto.randomUUID()}`,
+              serverKey: [...new Uint8Array(applicationServerKey as ArrayBuffer)],
             }
 
-            return subscription
+            return subscriptionOf(await push({ change }))
           },
         },
       }
@@ -348,7 +330,7 @@ export async function browserNotifications({
         'serviceWorker',
         {
           value: {
-            getRegistration: async () => registeredNow() ? registration : undefined,
+            getRegistration: async () => (await push()).worker ? registration : undefined,
             register: async () => {
               if (registrationFails) {
                 throw new DOMException(
@@ -357,14 +339,7 @@ export async function browserNotifications({
                 )
               }
 
-              registered = true
-
-              if (shared) {
-                localStorage.setItem(
-                  'notification-test-worker',
-                  'true',
-                )
-              }
+              await push({ change: { worker: true } })
 
               return registration
             },
@@ -385,22 +360,14 @@ export async function browserNotifications({
           },
           permissionRequests: () => requests,
           permissionInGesture: () => gesture,
-          subscribed: subscribedNow,
+          subscribed: async () => Boolean((await push()).endpoint),
           holdUnsubscribe: () => {
             holdUnsubscribe = true
-
-            if (shared) {
-              localStorage.setItem(
-                'notification-test-hold-unsubscribe',
-                'true',
-              )
-            }
           },
-          unsubscribePending: () => shared ? localStorage.getItem('notification-test-unsubscribe-pending') === 'true' : unsubscribePending,
+          unsubscribePending: () => unsubscribePending,
           releaseUnsubscribe: () => {
             holdUnsubscribe = false
-            localStorage.removeItem('notification-test-hold-unsubscribe')
-            dispatchEvent(new Event('notification-test-release'))
+            letUnsubscribe()
           },
           shown: ({ id }: { id: string }) => {
             localStorage.setItem(
@@ -428,7 +395,7 @@ export async function browserNotifications({
       )
     },
     {
-      p256dh: receiver.getPublicKey().toString('base64url'),
+      state,
       denied,
       shared,
       failRegistration,
