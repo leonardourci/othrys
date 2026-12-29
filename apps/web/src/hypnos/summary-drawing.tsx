@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { HypnosDrawing } from '#hypnos/page.ts'
 import type { Card } from '#tasks/model.ts'
 import { useDraftSnapshot, type ChatDrafts } from '#web-chat/chat-drafts.ts'
+import { chatAround } from '#web-chat/composer-shortcut.ts'
 import { DrawingBar, shownScheme, type Base } from '#web-drawings/drawing-bar.tsx'
 import { DrawingPage, type Choice, type Place } from '#web-drawings/drawing-page.tsx'
 import { drawingMark, drawingReply, markChoice, markPlace, numberedPlaces } from '#web-drawings/drawing-notes.tsx'
@@ -82,9 +83,9 @@ function DrawingFrame({
       task: pin.taskId,
     }),
   }
-  const marks = numberedPlaces({ comments })
-    .filter(({ comment }) => comment.messageId === drawingReply(drawing))
-    .map(drawingMark)
+  const reply = drawingReply(drawing)
+  const places = numberedPlaces({ comments }).filter(({ comment }) => comment.messageId === reply)
+  const marks = places.map(drawingMark)
 
   const comment = ({ place }: { place: Place }) => {
     const id = markPlace({
@@ -107,6 +108,54 @@ function DrawingFrame({
 
   const commenting = base.mode === 'comment'
   const toggleComment = () => change({ base: { mode: commenting ? 'play' : 'comment' } })
+  const controls = useRef<HTMLDivElement>(null)
+  const press = useEffectEvent(({ event }: { event: KeyboardEvent }) => {
+    if (event.defaultPrevented || !matchesShortcut({
+      id: 'drawing-comment',
+      event,
+    })) {
+      return
+    }
+
+    const target = event.target
+
+    if (!(target instanceof Element) || !controls.current?.checkVisibility()) {
+      return
+    }
+
+    const note = target.closest<HTMLElement>('[data-comment-ref]')?.dataset.commentRef
+
+    if (!controls.current.contains(target) && !places.some(({ comment }) => comment.id === note)) {
+      return
+    }
+
+    event.preventDefault()
+
+    if (!event.repeat) {
+      toggleComment()
+    }
+  })
+  useEffect(
+    () => {
+      const chat = chatAround({ from: controls.current })
+
+      if (!(chat instanceof HTMLElement)) {
+        return
+      }
+
+      const keydown = (event: KeyboardEvent) => press({ event })
+      chat.addEventListener(
+        'keydown',
+        keydown,
+      )
+
+      return () => chat.removeEventListener(
+        'keydown',
+        keydown,
+      )
+    },
+    [address],
+  )
   const computer = phone ? 'w-drawing-computer' : 'w-full'
   const width = base.width === 'phone' ? 'w-drawing-phone max-w-full' : computer
 
@@ -118,23 +167,7 @@ function DrawingFrame({
 
   return (
     <>
-      <div
-        className="flex flex-wrap gap-2"
-        onKeyDown={event => {
-          if (!matchesShortcut({
-            id: 'drawing-comment',
-            event: event.nativeEvent,
-          })) {
-            return
-          }
-
-          event.preventDefault()
-
-          if (!event.repeat) {
-            toggleComment()
-          }
-        }}
-      >
+      <div ref={controls} className="flex flex-wrap gap-2">
         <DrawingBar base={base} change={change} />
       </div>
       <div className="flex overflow-x-auto rounded-lg border border-line bg-raised">
