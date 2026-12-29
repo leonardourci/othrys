@@ -436,7 +436,7 @@ test(
       'utf8',
     ))
     expect(cache.runs).toHaveLength(50)
-    expect(cache.position).toEqual(position)
+    expect(cache.technical.position).toEqual(position)
     await app.restart({ restored: titan })
     const older = await titan.owner({
       args: [
@@ -1262,6 +1262,176 @@ test(
       count: 2,
     })).toMatchObject({ status: 'skipped' })
     expect(saved({ id }).activeRun?.taskId).toBe(first.taskId)
+  },
+)
+
+test(
+  'each run has a folder with its instructions, the journal keeps a short line and schedule.json reads as a file',
+  async () => {
+    const titan = await app.titan()
+    const id = randomUUID()
+    const instructions = 'Read the folder guide and list what is missing'
+    await save({
+      titan,
+      id,
+      title: 'Check the folder guide',
+      when: {
+        kind: 'interval',
+        firstAt: '2027-01-01T01:00:00.000Z',
+        hours: 24,
+      },
+      action: {
+        kind: 'worker',
+        instructions,
+        level: 'simple',
+      },
+    })
+    advance({ at: '2027-01-01T01:00:00.000Z' })
+    const run = await latest({ id })
+    const { folder } = saved({ id })
+    const lines = ({ path }: { path: string }) => readFileSync(
+      join(
+        folder,
+        path,
+      ),
+      'utf8',
+    ).trim()
+      .split('\n')
+      .map(line => JSON.parse(line))
+    const history = lines({ path: `runs/2027-01-01-0100--${run.id}/run.log` })
+    expect(history.map(line => line.run.status)).toEqual([
+      'pending',
+      'started',
+    ])
+    expect(history[0].run.request.action.instructions).toBe(instructions)
+    expect(history[1].run).not.toHaveProperty('request')
+    expect(history[1].run.taskId).toBe(run.taskId)
+    const journal = lines({ path: 'schedule.log' }).filter(line => line.t === 'schedule.run')
+    expect(journal.map(line => line.run.status)).toEqual([
+      'pending',
+      'started',
+    ])
+    expect(JSON.stringify(journal)).not.toContain(instructions)
+    const text = readFileSync(
+      join(
+        folder,
+        'schedule.json',
+      ),
+      'utf8',
+    )
+    const file = JSON.parse(text)
+    expect(text.split('\n')[1]).toBe('  "title": "Check the folder guide",')
+    expect(Object.keys(file).at(-1)).toBe('technical')
+    expect(file).toMatchObject({
+      nextRun: '2027-01-02T01:00:00.000Z',
+      action: { instructions },
+      runs: [
+        {
+          id: run.id,
+          status: 'started',
+          taskId: run.taskId,
+        },
+      ],
+    })
+  },
+)
+
+test.for([
+  { place: 'its run folder' },
+  { place: 'a journal from before run folders' },
+])(
+  'a run that waited across a restart keeps the instructions from $place, not later ones',
+  async ({ place }) => {
+    const titan = await app.titan()
+    const id = randomUUID()
+    const runId = randomUUID()
+    const first = 'Read the first edition'
+    await titan.owner({ args: ['pause'] })
+    await save({
+      titan,
+      id,
+      when: {
+        kind: 'interval',
+        firstAt: '2027-01-01T01:00:00.000Z',
+        hours: 24,
+      },
+      action: {
+        kind: 'worker',
+        instructions: first,
+        level: 'simple',
+      },
+    })
+    await app.restart({
+      restored: titan,
+      whileStopped: async () => {
+        const item = saved({ id })
+        const schedule = item.schedule!
+        const run = {
+          id: runId,
+          scheduleId: id,
+          dueAt: '2027-01-01T01:00:00.000Z',
+          recordedAt: '2027-01-01T01:00:00.000Z',
+          late: false,
+          status: 'pending' as const,
+          taskId: `task-${randomUUID()}`,
+          request: schedule,
+          generation: schedule.generation,
+        }
+        now = Date.parse(run.dueAt)
+        date.set({ at: run.dueAt })
+
+        if (place === 'its run folder') {
+          recordSchedule({
+            saved: item,
+            actor: 'othrys',
+            now,
+            change: {
+              t: 'schedule.run',
+              run,
+            },
+          })
+        } else {
+          appendLog({
+            path: join(
+              item.folder,
+              'schedule.log',
+            ),
+            after: item.position,
+            entries: [
+              {
+                t: 'schedule.run',
+                run,
+                by: 'daemon',
+                at: run.recordedAt,
+                id: randomUUID(),
+              },
+            ],
+          })
+        }
+
+        recordSchedule({
+          saved: saved({ id }),
+          actor: 'cli',
+          now,
+          change: {
+            t: 'schedule.saved',
+            schedule: {
+              ...schedule,
+              action: {
+                kind: 'worker',
+                instructions: 'Read the second edition',
+                level: 'simple',
+              },
+            },
+          },
+        })
+      },
+    })
+    await titan.owner({ args: ['resume'] })
+    const run = await latest({ id })
+    expect(run.id).toBe(runId)
+    const card = loadTitan({ titanId: titan.id }).state.cards[run.taskId!]!
+    expect(card.brief).toBe(first)
   },
 )
 
