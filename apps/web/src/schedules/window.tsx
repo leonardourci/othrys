@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import type { TitanSummary } from '#connection/server-titans.ts'
 import type { Schedule } from '#schedules/model.ts'
 import type { ScheduleView } from '#schedules/schedules.service.ts'
 import type { TitanProject } from '#projects/model.ts'
@@ -6,130 +7,112 @@ import type { Command } from '#web-connection/connection.ts'
 import { SCHEDULE_NAME, SCHEDULES_LABEL, TITAN_REMOVED } from '#schedules/names.ts'
 import { filterRows, prepareRow } from '#chat/suggestion-matches.ts'
 import { shortcutLabel, useShortcut } from '#web-shared/shortcuts.ts'
-import { Button, Select } from '#web-shared/ui/controls.tsx'
+import { Button, Select, Switch } from '#web-shared/ui/controls.tsx'
+import { Chip, ChipButton, ChipList } from '#web-shared/ui/chip.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
-import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
 import { Dialog } from '#web-shared/ui/dialog.tsx'
 import { ConfirmDialog } from '#web-shared/ui/confirm-dialog.tsx'
-import { ContextMenu } from '#web-shared/ui/menu.tsx'
 import { ErrorBanner } from '#web-shared/ui/status-message.tsx'
 import { PendingStatus } from '#web-shared/ui/pending-status.tsx'
 import { SearchedList, useListSearch } from '#web-shared/ui/searched-list.tsx'
-import { BackToSchedules, ScheduleEditor } from './editor.tsx'
+import { AgentName } from './agent-chip.tsx'
+import { BackToSchedules, ScheduleEditor, type ScheduleTitan } from './editor.tsx'
+import { filterOptions, FilterPicker, FilterPills, passes, PAST, projectName } from './filters.tsx'
+import { repeatText, scheduleMoment } from './format.ts'
 import { useSchedules } from './resource.ts'
-import { runLabel, runTone, RunHistory, RunRow } from './runs.tsx'
-import { calendarDay } from '#web-shared/time.ts'
-import { TaskReference } from '#web-tasks/task-reference.tsx'
-import { repeatText } from './format.ts'
+import { runLabel, RunHistory, runTone } from './runs.tsx'
 
 function refusalShown() {}
 
-function ScheduleMenu({
+const finished = ({ entry }: { entry: ScheduleView }) => !entry.issue && !entry.nextRun
+  && entry.schedule?.when.kind === 'once' && !!entry.runs.length
+
+function NextRun({
   entry,
-  edit,
-  change,
-  remove,
+  deleted,
 }: {
   entry: ScheduleView
-  edit(): void
-  change(): void
-  remove(): void
+  deleted: boolean
 }) {
-  const [
-    open,
-    setOpen,
-  ] = useState(false)
-  const anchor = useRef<HTMLButtonElement>(null)
+  const [last] = entry.runs
+  const notable = last && (last.late || last.status === 'skipped' || last.status === 'failed')
+  let next = scheduleMoment({
+    at: entry.nextRun,
+    timezone: entry.timezone,
+  })
+
+  if (deleted) {
+    next = 'Deleted'
+  } else if (!entry.schedule?.enabled) {
+    next = 'Off'
+  } else if (finished({ entry })) {
+    next = 'Finished'
+  }
 
   return (
-    <>
-      <IconButton
-        ref={anchor}
-        label={`Actions for ${entry.schedule?.title ?? entry.id}`}
-        icon="more"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-      />
-      {open && (
-        <ContextMenu label="Schedule actions" anchor={anchor} close={() => setOpen(false)}>
-          {entry.schedule && <><Button role="menuitem" onClick={change}>{entry.schedule.enabled ? 'Turn off' : 'Turn on'}</Button><Button role="menuitem" onClick={edit}>Change</Button></>}
-          <Button role="menuitem" onClick={remove}>Delete</Button>
-        </ContextMenu>
-      )}
-    </>
+    <div className="flex flex-none flex-col items-end max-phone:col-start-1 max-phone:row-start-2 max-phone:flex-row max-phone:gap-2">
+      <p className="first-letter:uppercase">{next}</p>
+      {entry.issue && <span className="text-meta text-red">{entry.issue}</span>}
+      {!entry.issue && notable && <span className={`text-meta ${runTone({ run: last })}`}>{runLabel({ run: last })}</span>}
+    </div>
   )
 }
 
 function ScheduleRow({
   entry,
+  titans,
+  deleted,
   select,
   toggle,
   remove,
-  openTask,
 }: {
   entry: ScheduleView
-  openTask({ id }: { id: string }): void
+  titans: ScheduleTitan[]
+  deleted: boolean
   select(): void
   toggle(): void
   remove(): void
 }) {
-  const schedule = entry.schedule
-  const last = entry.runs[0]
-  const icon = schedule?.action.kind === 'worker' ? 'agent' : 'send'
-
-  const outcome = last && (last.late || last.status === 'skipped' || last.status === 'failed')
-  let next = 'No next run'
-
-  if (entry.nextRun) {
-    next = `Next ${calendarDay({
-      at: entry.nextRun,
-      timezone: entry.timezone,
-    })}`
-  }
-
-  const off = !schedule?.enabled
-
-  if (off) {
-    next = 'Off'
-  }
-
-  const tone = `text-meta ${runTone({ run: last })}`
-  let status = <p className="text-meta text-muted">{next}</p>
-
-  if (entry.issue) {
-    status = <p className="text-meta text-red">{entry.issue}</p>
-  } else if (outcome) {
-    status = (
-      <div className={tone}>
-        <p>{off && <span className="text-muted">Off · </span>}<span>{runLabel({ run: last })}</span></p>
-        {last.taskId && (
-          <TaskReference icon="agent" id={last.taskId} openTask={openTask}>Open task</TaskReference>
-        )}
-      </div>
-    )
-  }
+  const { schedule } = entry
+  const title = schedule?.title ?? 'Unreadable schedule'
+  const titan = titans.find(titan => titan.id === schedule?.titanId)
+  const project = projectName({
+    entry,
+    titans,
+  })
+  const text = schedule?.action.kind === 'worker' ? schedule.action.instructions : schedule?.action.text
+  const quiet = deleted || !schedule?.enabled || finished({ entry })
 
   return (
-    <article className="flex items-start gap-3 border-b border-line py-4 last:border-0" data-schedule-id={entry.id}>
-      <span className="pt-2 text-muted"><Icon name={icon} size={ICON_SIZE.toolbar} /></span>
-      <div className="min-w-0 flex-1 wrap-anywhere">
-        <Button className="max-w-full justify-start px-0 py-0 text-left font-medium" onClick={select}>{schedule?.title ?? 'Unreadable schedule'}</Button>
+    <article
+      className="grid cursor-pointer grid-cols-schedule-row items-center gap-3 px-4 py-3 hover:bg-hover max-phone:grid-cols-schedule-row-phone max-phone:gap-y-1"
+      data-schedule-id={entry.id}
+      onClick={select}
+    >
+      <div className={`min-w-0 ${quiet ? 'opacity-55' : ''}`}>
+        <Button className="min-h-0 max-w-full justify-start p-0 text-left font-medium enabled:hover:bg-transparent" onClick={select}><span className="truncate">{title}</span></Button>
+        {text !== title && <p className="truncate text-meta text-muted">{text}</p>}
         {schedule && (
-          <p className="text-meta text-muted">{repeatText({
-            when: schedule.when,
-            timezone: entry.timezone,
-          })}
-          </p>
+          <ChipList className="mt-1.5">
+            <Chip icon="repeat">{repeatText({ when: schedule.when })}</Chip>
+            {schedule.action.kind === 'reminder' && <Chip icon={titan?.icon ?? 'titan'}>{titan?.name ?? schedule.titanId}</Chip>}
+            {project && <Chip icon="project">{project}</Chip>}
+            {schedule.action.kind === 'worker' && <Chip><AgentName choice={schedule.action} /></Chip>}
+          </ChipList>
         )}
-        {status}
       </div>
-      <ScheduleMenu
-        entry={entry}
-        edit={select}
-        change={toggle}
-        remove={remove}
-      />
+      <NextRun entry={entry} deleted={deleted} />
+      <span className="contents" onClick={event => event.stopPropagation()}>
+        {schedule && !deleted ? (
+          <Switch
+            quiet
+            label={`${title} on`}
+            checked={schedule.enabled}
+            onChange={toggle}
+          />
+        ) : <span />}
+        {deleted ? <span /> : <IconButton icon="trash" label={`Delete ${title}`} onClick={remove} />}
+      </span>
     </article>
   )
 }
@@ -147,47 +130,70 @@ export function SchedulesButton({ open }: { open(): void }) {
 
 export function Schedules({
   titanId,
-  command,
+  commandFor,
   connected,
   active,
   shown,
   show,
   hide,
-  projects,
-  titans,
+  projects = [],
+  titans: summaries,
   openTask,
 }: {
   titanId: string
-  command: Command
+  commandFor({ id }: { id: string }): Command
   connected: boolean
   active: boolean
   shown: boolean
   show(): void
   hide(): void
   projects?: TitanProject[]
-  titans: {
+  titans: TitanSummary[]
+  openTask({
+    titan,
+    id,
+  }: {
+    titan: string
     id: string
-    name: string
-  }[]
-  openTask({ id }: { id: string }): unknown
+  }): unknown
 }) {
+  const titans: ScheduleTitan[] = summaries.map(titan => ({
+    ...titan,
+    projects: titan.id === titanId ? projects.filter(project => !project.detached) : titan.projects,
+  }))
   const schedules = useSchedules({
     titanId,
-    command,
+    titanIds: summaries.map(titan => titan.id),
+    commandFor,
     connected,
   })
+  const {
+    loaded,
+    timezone,
+  } = schedules
+  // Between two Titans an entry is on neither page, and its editor must stay open.
+  const [
+    moving,
+    setMoving,
+  ] = useState<ScheduleView>()
+  const arrived = !!moving && schedules.entries.some(row => row.id === moving.id
+    && row.schedule?.titanId === moving.schedule?.titanId)
+  const between = moving && !schedules.entries.some(row => row.id === moving.id)
+  const entries = between ? [
+    ...schedules.entries,
+    moving,
+  ] : schedules.entries
+  const known = useRef(entries)
+  known.current = entries
+  const command = commandFor({ id: titanId })
   const [
     selected,
     setSelected,
   ] = useState<string>()
   const [
-    creating,
-    setCreating,
-  ] = useState(false)
-  const [
     draftId,
     setDraftId,
-  ] = useState(() => crypto.randomUUID())
+  ] = useState<string>()
   const [
     missing,
     setMissing,
@@ -200,11 +206,25 @@ export function Schedules({
     deleting,
     setDeleting,
   ] = useState<ScheduleView>()
+  const [
+    filters,
+    setFilters,
+  ] = useState<string[]>([])
+  const [
+    deleted,
+    setDeleted,
+  ] = useState<ScheduleView[]>([])
+  const past = filters.includes(PAST)
   const search = useListSearch()
-  const page = schedules.view
-  const rows = page?.schedules ?? []
-  const entry = rows.find(row => row.id === selected)
-  const timezone = page?.timezone
+  const entry = entries.find(row => row.id === selected)
+
+  const ownerOf = ({ entry }: { entry?: ScheduleView }) => {
+    const titanRemoved = entry?.issue === TITAN_REMOVED
+
+    return titanRemoved || !entry?.schedule ? titanId : entry.schedule.titanId
+  }
+
+  const owner = ownerOf({ entry })
   const route = `${location.pathname}${location.search}`
 
   useShortcut({
@@ -214,7 +234,7 @@ export function Schedules({
   })
   useEffect(
     () => {
-      if (!active || !connected || !page) {
+      if (!active || !connected || !loaded) {
         return
       }
 
@@ -225,17 +245,11 @@ export function Schedules({
         return
       }
 
+      const listed = entries.some(row => row.id === id)
       show()
-      setCreating(false)
-
-      if (page.schedules.some(row => row.id === id)) {
-        setSelected(id)
-        setMissing('')
-      } else {
-        setSelected(undefined)
-        setMissing('This schedule is no longer available.')
-      }
-
+      setDraftId(undefined)
+      setSelected(listed ? id : undefined)
+      setMissing(listed ? '' : 'This schedule is no longer available.')
       url.searchParams.delete('schedule')
       history.replaceState(
         history.state,
@@ -247,42 +261,64 @@ export function Schedules({
       route,
       active,
       connected,
-      page,
+      loaded,
+      entries,
+    ],
+  )
+  useEffect(
+    () => {
+      if (arrived) {
+        setMoving(undefined)
+      }
+    },
+    [arrived],
+  )
+  useEffect(
+    () => {
+      if (!past || !connected) {
+        return
+      }
+
+      let current = true
+
+      for (const { id } of summaries) {
+        void commandFor({ id })({
+          name: 'schedule',
+          args: ['--deleted'],
+        }).then(receipt => {
+          if (current) {
+            setDeleted(shown => [
+              ...shown.filter(entry => entry.schedule?.titanId !== id),
+              ...receipt.deleted as ScheduleView[],
+            ])
+          }
+        })
+          .catch((failure: Error) => setError(failure.message))
+      }
+
+      return () => {
+        current = false
+      }
+    },
+    [
+      past,
+      connected,
+      entries.length,
     ],
   )
 
-  const select = ({ id }: { id: string }) => {
+  const select = ({ id }: { id?: string }) => {
     setSelected(id)
-    setCreating(false)
+    setDraftId(undefined)
     setMissing('')
     setError('')
   }
 
-  const back = () => {
-    setSelected(undefined)
-    setCreating(false)
-    setError('')
-  }
-
-  const mutate = async ({
-    args,
-    id,
-    patch,
-  }: {
-    args: string[]
-    id: string
-    patch: Parameters<typeof schedules.mutate>[0]['patch']
-  }) => {
+  const mutate = async ({ ...change }: Parameters<typeof schedules.mutate>[0]) => {
     try {
       setError('')
 
-      return await schedules.mutate({
-        args,
-        patch: {
-          ...patch,
-          id,
-        },
-      })
+      return await schedules.mutate(change)
     } catch (failure) {
       setError((failure as Error).message)
       throw failure
@@ -292,7 +328,7 @@ export function Schedules({
   const toggle = ({ entry }: { entry: ScheduleView }) => {
     const enabled = !entry.schedule?.enabled
     void mutate({
-      id: entry.id,
+      owner: ownerOf({ entry }),
       args: [
         '--enabled',
         enabled ? 'on' : 'off',
@@ -304,218 +340,281 @@ export function Schedules({
     }).catch(refusalShown)
   }
 
-  const save = async ({ schedule }: { schedule: Schedule }) => {
-    const saved = mutate({
-      id: schedule.id,
-      args: [
-        '--save',
-        JSON.stringify(schedule),
-      ],
-      patch: {
-        id: schedule.id,
-        schedule,
-      },
-    })
+  const move = ({
+    entry,
+    to,
+  }: {
+    entry: ScheduleView
+    to: string
+  }) => mutate({
+    owner: ownerOf({ entry }),
+    args: [
+      '--move-to',
+      to,
+    ],
+    patch: {
+      id: entry.id,
+      deleted: true,
+    },
+  })
 
-    if (creating) {
-      setCreating(false)
-      setSelected(schedule.id)
+  const save = async ({
+    id,
+    fields,
+  }: {
+    id: string
+    fields: Partial<Schedule>
+  }) => {
+    const before = known.current.find(row => row.id === id)
+
+    if (!before && id !== draftId) {
+      return
     }
 
-    const receipt = await saved
-    setDraftId(current => current === schedule.id ? crypto.randomUUID() : current)
+    const schedule = {
+      id,
+      ...before?.schedule,
+      ...fields,
+    } as Schedule
+    const owner = before ? ownerOf({ entry: before }) : schedule.titanId
+    const moves = owner !== schedule.titanId
 
-    return receipt
+    if (before && moves) {
+      setMoving({
+        ...before,
+        schedule,
+      })
+    }
+
+    try {
+      await mutate({
+        owner,
+        args: [
+          before ? '--change' : '--save',
+          JSON.stringify(fields),
+        ],
+        patch: moves ? {
+          id,
+          deleted: true,
+        } : {
+          id,
+          schedule,
+        },
+      })
+    } catch (failure) {
+      setMoving(undefined)
+      throw failure
+    }
+
+    setDraftId(open => open === id ? undefined : open)
   }
 
   const close = () => {
     setMissing('')
+    setDraftId(undefined)
     hide()
   }
 
   const task = ({ id }: { id: string }) => {
     close()
-    openTask({ id })
+    openTask({
+      titan: owner,
+      id,
+    })
   }
 
+  const listed = [
+    ...entries.filter(entry => past || !finished({ entry })).map(entry => ({
+      entry,
+      deleted: false,
+    })),
+    ...past ? deleted.map(entry => ({
+      entry,
+      deleted: true,
+    })) : [],
+  ].filter(({ entry }) => passes({
+    entry,
+    filters,
+    titans,
+  }))
   const matches = filterRows({
-    rows: rows.map(item => prepareRow({
+    rows: listed.map(row => prepareRow({
       item: {
-        ...item,
-        title: item.schedule?.title ?? item.id,
+        ...row,
+        title: row.entry.schedule?.title ?? row.entry.id,
       },
-      fallback: item.issue,
+      fallback: row.entry.issue,
     })),
     query: search.query,
-  })
-  const recent = page ? page.recent.map(run => ({
-    run,
-    title: rows.find(row => row.id === run.scheduleId)?.schedule?.title,
-    timezone: page.timezone,
-  })) : []
-  const draftSelected = selected === draftId
-  let editorId: string | undefined
-
-  if (creating || draftSelected) {
-    editorId = draftId
-  } else if (entry?.schedule && entry.issue !== TITAN_REMOVED) {
-    editorId = entry.id
-  }
-
-  let selectedTitle = entry?.schedule?.title ?? SCHEDULES_LABEL
-
-  if (creating || draftSelected && !entry) {
-    selectedTitle = `New ${SCHEDULE_NAME}`
-  }
-
-  const newEntry = () => {
-    setCreating(true)
-    setSelected(undefined)
-    setDraftId(crypto.randomUUID())
-    setError('')
-  }
+  }).map(match => match.row.item)
 
   let body: ReactNode
 
-  if (editorId && timezone) {
+  if (draftId && timezone) {
     body = (
       <ScheduleEditor
-        key={`${editorId}:${timezone}`}
-        id={editorId}
+        key={draftId}
+        id={draftId}
         titanId={titanId}
+        titans={titans}
+        timezone={timezone}
+        command={command}
+        save={({ fields }) => save({
+          id: draftId,
+          fields,
+        })}
+      />
+    )
+  } else if (entry?.schedule && entry.issue !== TITAN_REMOVED && timezone) {
+    body = (
+      <ScheduleEditor
+        key={`${entry.id}:${timezone}`}
+        id={entry.id}
+        titanId={owner}
+        titans={titans}
         timezone={timezone}
         entry={entry}
-        command={command}
-        projects={projects}
-        save={save}
-        back={back}
+        command={commandFor({ id: owner })}
+        save={({ fields }) => save({
+          id: entry.id,
+          fields,
+        })}
       >
-        {entry?.issue && <ErrorBanner role="alert">{entry.issue}</ErrorBanner>}
-        {entry && <RunHistory entry={entry} command={command} openTask={task} />}
+        {entry.issue && <ErrorBanner role="alert">{entry.issue}</ErrorBanner>}
+        <RunHistory entry={entry} command={commandFor({ id: owner })} openTask={task} />
       </ScheduleEditor>
     )
   } else if (entry) {
     body = (
-      <div className="min-h-0 flex-1 overflow-y-auto p-4"><BackToSchedules back={back} /><p className="py-3 text-red">{entry.issue}</p>
+      <div className="flex min-h-0 flex-1 flex-col items-start gap-3 overflow-y-auto p-4">
+        <p className="text-red">{entry.issue}</p>
         {entry.schedule && (
           <Select
             label="Move to Titan"
             value=""
-            options={[
-              {
-                value: '',
-                label: 'Move to Titan',
-              },
-              ...titans.map(titan => ({
-                value: titan.id,
-                label: titan.name,
-              })),
-            ]}
-            onChange={({ value }) => {
-              if (value) {
-                void mutate({
-                  id: entry.id,
-                  args: [
-                    '--move-to',
-                    value,
-                  ],
-                  patch: {
-                    id: entry.id,
-                    deleted: value !== titanId,
-                  },
-                }).then(back)
-                  .catch(refusalShown)
-              }
-            }}
+            options={titans.map(titan => ({
+              value: titan.id,
+              label: titan.name,
+              icon: titan.icon,
+            }))}
+            onChange={({ value }) => void move({
+              entry,
+              to: value,
+            }).then(() => select({}))
+              .catch(refusalShown)}
           />
         )}
-        <Button onClick={() => setDeleting(entry)}>Delete</Button>
       </div>
     )
   } else {
     body = (
-      <>
-        {missing && <p className="px-4 pt-2 text-muted">{missing}</p>}
-        <SearchedList
-          label={`Search ${SCHEDULES_LABEL.toLowerCase()}`}
-          search={search}
-          hits={matches.length}
-          open={({ index }) => {
-            const row = matches[index]
+      <SearchedList
+        label={`Search ${SCHEDULES_LABEL.toLowerCase()}`}
+        search={search}
+        hits={matches.length}
+        open={({ index }) => {
+          const row = matches[index]
 
-            if (row) {
-              select({ id: row.row.item.id })
-            }
-          }}
-        >
-          <div className="min-h-0 flex-1 overflow-y-auto px-4">
-            {!page && <p className="py-4 text-muted">Loading…</p>}
-            {page && !rows.length && <p className="py-4 text-muted">No schedules yet.</p>}
-            {matches.map((
-              match,
-              index,
-            ) => (
-              <div key={match.row.item.id} {...search.row({ index })}><ScheduleRow
-                entry={match.row.item}
-                openTask={task}
-                select={() => select({ id: match.row.item.id })}
-                toggle={() => toggle({ entry: match.row.item })}
-                remove={() => setDeleting(match.row.item)}
+          if (row && !row.deleted) {
+            select({ id: row.entry.id })
+          }
+        }}
+      >
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {missing && <p className="px-4 pt-3 text-muted">{missing}</p>}
+          {!loaded && <p className="p-4 text-muted">Loading…</p>}
+          {loaded && !listed.length && <p className="p-4 text-muted">{filters.length ? 'No schedules match.' : 'No schedules yet.'}</p>}
+          {matches.map((
+            {
+              entry,
+              deleted,
+            },
+            index,
+          ) => (
+            <div key={entry.id} className="border-b border-line last:border-0" {...search.row({ index })}>
+              <ScheduleRow
+                entry={entry}
+                titans={titans}
+                deleted={deleted}
+                select={() => deleted || select({ id: entry.id })}
+                toggle={() => toggle({ entry })}
+                remove={() => setDeleting(entry)}
               />
-              </div>
-            ))}
-            {!search.query && !!recent.length && (
-              <section aria-label="Recent runs" className="pt-4"><h3 className="text-meta text-muted">Recent</h3>{recent.map(({
-                run,
-                title,
-                timezone: runZone,
-              }) => (
-                <RunRow
-                  key={run.id}
-                  run={run}
-                  title={title}
-                  timezone={runZone}
-                  openTask={task}
-                />
-              ))}
-              </section>
-            )}
-          </div>
-        </SearchedList>
-        <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-line px-4 py-3"><span className="text-meta text-muted">Times in {timezone}</span><Button variant="primary" disabled={!page || !connected} onClick={newEntry}><Icon name="plus" size={ICON_SIZE.inline} />New</Button></footer>
-      </>
+            </div>
+          ))}
+        </div>
+      </SearchedList>
     )
   }
 
-  return (
+  if (!shown) {
+    return null
+  }
+
+  const inside = !!draftId || !!entry
+  const filtering = {
+    options: filterOptions({ titans }),
+    filters,
+    change: ({ filters }: { filters: string[] }) => setFilters(filters),
+  }
+  const actions = (
     <>
-      {shown && (
-        <Dialog title={selectedTitle} close={close} className="h-usage-window-height w-dialog overflow-hidden">
-          <PendingStatus intents={schedules.intents} />
-          {(error || schedules.error) && <div className="px-4 pt-2"><ErrorBanner role="alert">{error || schedules.error}</ErrorBanner></div>}
-          {body}
-          {deleting && (
-            <ConfirmDialog
-              title={`Delete ${deleting.schedule?.title ?? SCHEDULE_NAME}?`}
-              confirm="Delete"
-              close={() => setDeleting(undefined)}
-              onConfirm={() => {
-                const id = deleting.id
-                void mutate({
-                  id,
-                  args: ['--delete'],
-                  patch: {
-                    id,
-                    deleted: true,
-                  },
-                }).then(back)
-                  .catch(refusalShown)
-              }}
-            >Its saved run history stays on disk.
-            </ConfirmDialog>
-          )}
-        </Dialog>
+      {!inside && <FilterPicker {...filtering} />}
+      {!inside && <ChipButton icon="plus" disabled={!loaded || !connected} onClick={() => setDraftId(crypto.randomUUID())}>New</ChipButton>}
+      {entry?.schedule && (
+        <Switch
+          quiet
+          label={`${entry.schedule.title} on`}
+          checked={entry.schedule.enabled}
+          onChange={() => toggle({ entry })}
+        />
+      )}
+      {entry && (
+        <IconButton
+          size="small"
+          icon="trash"
+          label={`Delete ${entry.schedule?.title ?? SCHEDULE_NAME}`}
+          onClick={() => setDeleting(entry)}
+        />
       )}
     </>
+  )
+
+  return (
+    <Dialog
+      divider
+      title={draftId ? `New ${SCHEDULE_NAME}` : SCHEDULES_LABEL}
+      lead={inside && <BackToSchedules back={() => select({})} />}
+      actions={actions}
+      close={close}
+      className="h-usage-window-height w-dialog-wide overflow-hidden"
+    >
+      <PendingStatus intents={schedules.intents} />
+      {(error || schedules.error) && <div className="px-4 pt-2"><ErrorBanner role="alert">{error || schedules.error}</ErrorBanner></div>}
+      {!inside && <FilterPills {...filtering} />}
+      {body}
+      {deleting && (
+        <ConfirmDialog
+          title={`Delete ${deleting.schedule?.title ?? SCHEDULE_NAME}?`}
+          confirm="Delete"
+          close={() => setDeleting(undefined)}
+          onConfirm={() => {
+            void mutate({
+              owner: ownerOf({ entry: deleting }),
+              args: ['--delete'],
+              patch: {
+                id: deleting.id,
+                deleted: true,
+              },
+            }).then(() => {
+              setMoving(undefined)
+              select({})
+            })
+              .catch(refusalShown)
+          }}
+        >It stays under “Finished and deleted”, with its runs.
+        </ConfirmDialog>
+      )}
+    </Dialog>
   )
 }

@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ScheduleRunSummary } from '#schedules/model.ts'
-import { PREVIOUS_RUN_NEEDS_OWNER } from '#schedules/names.ts'
+import { needsOwner } from '#schedules/names.ts'
 import type { ScheduleView } from '#schedules/schedules.service.ts'
 import type { Command } from '#web-connection/connection.ts'
 import { TaskReference } from '#web-tasks/task-reference.tsx'
+import { ChipButton } from '#web-shared/ui/chip.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
 import { ErrorBanner } from '#web-shared/ui/status-message.tsx'
 import { scheduleMoment } from './format.ts'
+
+const LATEST_RUNS = 5
 
 export function runLabel({ run }: { run: ScheduleRunSummary }) {
   if (run.status === 'failed' || run.status === 'skipped') {
@@ -37,21 +40,19 @@ export function runTone({ run }: { run?: ScheduleRunSummary }) {
     return 'text-red'
   }
 
-  if (run?.status === 'skipped' && run.detail === PREVIOUS_RUN_NEEDS_OWNER) {
+  if (run?.status === 'skipped' && needsOwner(run)) {
     return 'text-gold'
   }
 
   return 'text-muted'
 }
 
-export function RunRow({
+function RunRow({
   run,
-  title,
   timezone,
   openTask,
 }: {
   run: ScheduleRunSummary
-  title?: string
   timezone: string
   openTask({ id }: { id: string }): void
 }) {
@@ -59,13 +60,12 @@ export function RunRow({
 
   return (
     <div className="flex items-start gap-3 border-b border-line py-2.5 last:border-0" data-run-id={run.id}>
-      <time className="shrink-0 text-meta text-muted" dateTime={run.dueAt}>{scheduleMoment({
+      <time className="inline-block shrink-0 text-meta text-muted first-letter:uppercase" dateTime={run.dueAt}>{scheduleMoment({
         at: run.dueAt,
         timezone,
       })}
       </time>
       <div className="min-w-0 flex-1 wrap-anywhere"><div className={tone}>{runLabel({ run })}</div>
-        {title && <div className="text-meta text-muted">{title}</div>}
         {run.late && (
           <div className="text-meta text-muted">Late · recorded {scheduleMoment({
             at: run.recordedAt,
@@ -103,6 +103,10 @@ export function RunHistory({
     error,
     setError,
   ] = useState('')
+  const [
+    full,
+    setFull,
+  ] = useState(false)
   const end = useRef<HTMLDivElement>(null)
   const loading = useRef(false)
 
@@ -135,9 +139,7 @@ export function RunHistory({
   } = history
   useEffect(
     () => {
-      const sentinel = end.current
-
-      if (!sentinel || !before || error) {
+      if (!before || error) {
         return
       }
 
@@ -203,7 +205,10 @@ export function RunHistory({
           void load()
         }
       })
-      observer.observe(sentinel)
+
+      if (end.current) {
+        observer.observe(end.current)
+      }
 
       if (!history.paged) {
         void load()
@@ -218,13 +223,29 @@ export function RunHistory({
       history.runs,
       history.paged,
       error,
+      full,
     ],
   )
 
+  const shown = full ? runs : runs.slice(
+    0,
+    LATEST_RUNS,
+  )
+  const more = !full && (runs.length > LATEST_RUNS || !!before && history.paged)
+
   return (
-    <section aria-label="Recent runs"><h3 className="text-meta text-muted">Recent</h3>
-      {!runs.length && <p className="py-2 text-muted">No runs yet.</p>}
-      {runs.map(run => (
+    <section aria-label="Runs" className="border-t border-line">
+      {entry.nextRun && (
+        <div className="flex items-start gap-3 border-b border-line py-2.5">
+          <time className="inline-block shrink-0 text-meta text-muted first-letter:uppercase" dateTime={entry.nextRun}>{scheduleMoment({
+            at: entry.nextRun,
+            timezone: entry.timezone,
+          })}
+          </time>
+          <span className="text-muted">Next</span>
+        </div>
+      )}
+      {shown.map(run => (
         <RunRow
           key={run.id}
           run={run}
@@ -232,7 +253,9 @@ export function RunHistory({
           openTask={openTask}
         />
       ))}
-      {before && <div ref={end} className="py-2 text-meta text-muted">{error ? <ErrorBanner role="alert">{error}<Button onClick={() => setError('')}>Try again</Button></ErrorBanner> : 'Loading older runs…'}</div>}
+      {error && <ErrorBanner role="alert">{error}<Button onClick={() => setError('')}>Try again</Button></ErrorBanner>}
+      {more && <ChipButton className="mt-3" onClick={() => setFull(true)}>See full history</ChipButton>}
+      {full && before && !error && <div ref={end} className="py-2 text-meta text-muted">Loading older runs…</div>}
     </section>
   )
 }

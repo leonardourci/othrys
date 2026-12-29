@@ -8,15 +8,14 @@ import { chatAround } from './composer-shortcut.ts'
 import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react'
 import type { ThreadPage } from '#chat/transcripts-read.ts'
 import { sendableRequest } from './project-request.ts'
-import { Button, NativeInput, ReadOnlyFields } from '#web-shared/ui/controls.tsx'
+import { ReadOnlyFields } from '#web-shared/ui/controls.tsx'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
-import { Popover } from '#web-shared/ui/popover.tsx'
 import { ComposerField, type ComposerFieldHandle } from './composer-field.tsx'
+import { ComposerAdd } from './composer-add.tsx'
 import { commentReply, sendableComment, type ChatComment } from './chat.ts'
 import type { Command } from '#web-connection/connection.ts'
 import { composing } from '#web-shared/ime.ts'
 import { CommentsDialog, CommentsPill } from './comments-dialog.tsx'
-import { fileBlock } from '#chat/attachments.ts'
 import { draftView, hasPendingImage } from './draft.ts'
 import { useTouch } from '#web-shared/screen.ts'
 import { ComposerExpand } from './composer-expand.tsx'
@@ -102,7 +101,7 @@ export function Composer({
   const touch = useTouch()
   const enter = useEnterWay()
   const field = useRef<ComposerFieldHandle>(null)
-  const form = useRef<HTMLFormElement>(null), files = useRef<HTMLInputElement>(null)
+  const form = useRef<HTMLFormElement>(null)
   const voice = useFieldVoice({
     field,
     scope: form,
@@ -422,103 +421,32 @@ export function Composer({
         corner={showShortcutHint && <ComposerShortcutHint drafts={drafts} />}
       />
       <ComposerBar>
-        <Popover
-          disabled={readOnly}
-          label="Add to message"
-          className="composer-add shrink-0 [&>.button]:size-(--spacing-composer-control) [&>.button]:min-h-(--spacing-composer-control) [&>.button]:justify-center [&>.button]:p-0 [&>.popover-panel]:w-max! [&>.popover-panel]:p-1.25! [&>.popover-panel>.button]:flex [&>.popover-panel>.button]:w-full [&>.popover-panel>.button]:justify-start [&>.popover-panel>.button]:gap-2 [&>.popover-panel>.button]:whitespace-nowrap"
-          trigger={<Icon name="paperclip" size={ICON_SIZE.toolbar} />}
-        >
-          {({ close }) => (
-            <>
-              <Button
-                onClick={() => {
-                  close(); files.current?.click()
-                }}
-              >
-                <Icon name="paperclip" size={ICON_SIZE.control} />Insert files or images
-              </Button>
-              <Button
-                onClick={() => {
-                  close(); field.current?.mention()
-                }}
-              >
-                <Icon name="mention" size={ICON_SIZE.control} />Mention
-              </Button>
-            </>
-          )}
-        </Popover>
-        <NativeInput
-          ref={files}
-          type="file"
-          multiple
-          hidden
-          aria-label="Insert files or images"
-          onChange={({ target }) => {
-            const chosen = [...(target.files ?? [])]
-            const images = chosen.filter(file => file.type.startsWith('image/'))
-            const selected = chosen.filter(file => !images.includes(file))
-            target.value = ''
+        <ComposerAdd
+          field={field}
+          insert={({ block }) => {
+            const before = drafts.read().text
+            const next = insertBlock({ block })
+            const args = [
+              card,
+              commentReply({
+                draft: next,
+                comments: drafts.read().comments,
+                titanId,
+                card,
+              }),
+              crypto.randomUUID(),
+            ]
 
-            if (images.length) {
-              field.current?.attach({ files: images })
+            if (commandBytes({
+              name: 'reply',
+              args,
+            }) > MAX_MESSAGE_BYTES) {
+              write({
+                text: before,
+                caret: draftView({ text: before }).display.length,
+              })
+              throw new Error('Files and draft exceed the 64 KiB message limit. Draft kept.')
             }
-
-            if (!selected.length) {
-              return
-            }
-
-            void (async () => {
-              try {
-                const contents = await Promise.all(selected.map(async file => {
-                  if (file.size > MAX_MESSAGE_BYTES) {
-                    throw new Error(`${file.name} exceeds the 64 KiB message limit.`)
-                  }
-
-                  const bytes = await file.arrayBuffer()
-                  const text = new TextDecoder(
-                    'utf-8',
-                    { fatal: true },
-                  ).decode(bytes)
-
-                  if (text.includes('\0')) {
-                    throw new Error(`${file.name} is not a UTF-8 text file.`)
-                  }
-
-                  return fileBlock({
-                    name: file.name,
-                    text,
-                  })
-                }))
-                const before = drafts.read().text
-                const next = insertBlock({ block: contents.join('\n\n') })
-                const text = commentReply({
-                  draft: next,
-                  comments: drafts.read().comments,
-                  titanId,
-                  card,
-                })
-                const id = crypto.randomUUID()
-                const name = 'reply'
-                const args = [
-                  card,
-                  text,
-                  id,
-                ]
-
-                if (commandBytes({
-                  name,
-                  args,
-                }) > MAX_MESSAGE_BYTES) {
-                  write({
-                    text: before,
-                    caret: draftView({ text: before }).display.length,
-                  })
-                  throw new Error('Files and draft exceed the 64 KiB message limit. Draft kept.')
-                }
-              } catch (error) {
-                notify({ text: error instanceof Error ? error.message : 'Could not read the selected files.' })
-              }
-            })()
           }}
         />
         {!recording && settings}

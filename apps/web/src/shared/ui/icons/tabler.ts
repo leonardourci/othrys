@@ -25,6 +25,7 @@ import {
   IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand, IconArrowsVertical,
   IconMoon, IconPalette, IconRefresh, IconSparkles, IconSun, IconTypography, IconUsers,
   IconDatabase, IconFileAnalytics, IconHistory, IconMathPi,
+  IconFilter2, IconRepeat,
 } from '@tabler/icons-react'
 
 // Interface icons: every Othrys control and status that is not an identity icon draws from Tabler.
@@ -43,6 +44,9 @@ export const TABLER_ICONS: Record<string, typeof IconRobot> = {
   thinking: IconBulb,
   parent: IconArrowFork,
   'task-card': IconCalendar,
+  calendar: IconCalendar,
+  filter: IconFilter2,
+  repeat: IconRepeat,
   link: IconLink,
   paperclip: IconPaperclip,
   grip: IconGripVertical,

@@ -1,6 +1,7 @@
 import { z } from 'zod'
-import { scheduleSchema, type Schedule } from './model.ts'
+import { scheduleSchema, weekdays, weekdayTimes, type Schedule } from './model.ts'
 import { computerTimezone, scheduleTiming, wallTime } from './timing.ts'
+import { MOST_HOURS } from './names.ts'
 import { TitanError } from '#store/errors.ts'
 
 const draft = z.object({
@@ -14,11 +15,10 @@ const draft = z.object({
   time: z.iso.time({ precision: -1 }),
   hours: z.number().int()
     .min(1)
+    .max(MOST_HOURS)
     .optional(),
-  days: z.array(z.number().int()
-    .min(0)
-    .max(6)).min(1)
-    .optional(),
+  days: weekdays.optional(),
+  also: weekdayTimes.optional(),
 })
 
 function whenOf({
@@ -28,6 +28,7 @@ function whenOf({
   time,
   hours,
   days,
+  also,
 }: {
   kind: z.infer<typeof draft>['kind']
   at: string
@@ -35,6 +36,7 @@ function whenOf({
   time: string
   hours?: number
   days?: number[]
+  also?: z.infer<typeof weekdayTimes>
 }): Schedule['when'] {
   switch (kind) {
     case 'once':
@@ -60,6 +62,7 @@ function whenOf({
         firstDate: date,
         time,
         days: days ?? [],
+        ...also ? { also } : {},
       }
   }
 }
@@ -76,7 +79,7 @@ export function previewSchedule({
   if (!parsed.success) {
     throw new TitanError({
       code: 'VALIDATION_ERROR',
-      message: 'Choose a valid date, time, whole-hour interval and weekdays',
+      message: `Choose a valid date and time, 1 to ${MOST_HOURS} whole hours, and weekdays`,
     })
   }
 
@@ -86,6 +89,7 @@ export function previewSchedule({
     time,
     hours,
     days,
+    also,
   } = parsed.data
   const at = new Date(wallTime({
     date,
@@ -98,6 +102,7 @@ export function previewSchedule({
     time,
     hours,
     days,
+    also,
   })
   const checked = scheduleSchema.shape.when.safeParse(when)
 

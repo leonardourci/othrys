@@ -18,7 +18,7 @@ export function useFieldVoice({
 }: {
   field: RefObject<ComposerFieldHandle | null>
   scope: RefObject<HTMLElement | null>
-  drafts: ChatDrafts
+  drafts?: Pick<ChatDrafts, 'flush'>
   read(): string
   change({ text }: { text: string }): void
   fallback?: boolean
@@ -61,7 +61,7 @@ export function useFieldVoice({
         from: spot.start,
         to: spot.end,
       }))
-      drafts.flush()
+      drafts?.flush()
     },
   })
   useVoiceShortcut({

@@ -8,6 +8,7 @@ const SHAPE = 'relative inline-flex h-chip min-h-0 max-w-full min-w-0 items-cent
 const LOOKS = {
   plain: 'border-line bg-raised text-ink',
   selected: 'border-gold-line bg-gold-wash text-ink',
+  primary: 'border-gold-fill bg-gold-fill font-medium text-gold-ink enabled:hover:brightness-108',
   empty: 'border-dashed border-line bg-transparent text-muted',
 }
 const TOUCH_CLASSES = 'touch:before:absolute touch:before:inset-x-0 touch:before:-inset-y-1.5'
