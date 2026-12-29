@@ -1,12 +1,14 @@
 // Runs for: apps/server/agents, apps/server/titan, apps/server/routine-helper, apps/server/settings
-// Holds: a server that reads the helper setting as Othrys does: `off` hands routine updates to the automatic helper, and a helper's models list runs its first model that can start, skipping one whose login folder is missing.
-import { mkdtempSync, rmSync } from 'node:fs'
+// Holds: a server that reads the helper setting as Othrys does: `off` hands routine updates to the automatic helper, and a helper's models list runs the model whose account has the most quota left, skipping one whose login folder is missing or signed out, and stays there while its conversation goes on.
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeAll, expect, onTestFinished, test } from 'vitest'
 import { loadTitan } from '#store/store.ts'
 import { editSettings, savedSettings } from '../setup/settings-file.ts'
 import { operation, parsed, startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
+import { loginClis } from '../setup/login-clis.ts'
+import { answerQuota, forgetQuota } from '../setup/quota.ts'
 import { workerLine } from '../setup/worker-log.ts'
 
 let othrys: Othrys
@@ -148,8 +150,9 @@ test.each([
 )
 
 test(
-  'a helper with models in order runs the first that can start, skipping one whose login folder is missing',
+  'a helper with several models runs the one whose account has the most quota left, whatever its place in the list and the account an older file names, and its conversation stays there',
   async () => {
+    loginClis()
     const titan = await othrys.titan()
     const root = mkdtempSync(join(
       tmpdir(),
@@ -165,12 +168,17 @@ test(
           provider: 'claude',
           folder: missing,
         }
+        document.accounts['claude:out'] = {
+          provider: 'claude',
+          folder: root,
+        }
       },
     })
     onTestFinished(() => {
       editSettings({
         change: ({ document }) => {
           delete document.accounts['claude:gone']
+          delete document.accounts['claude:out']
         },
       })
       rmSync(
@@ -181,6 +189,57 @@ test(
         },
       )
     })
+    const logins = {
+      claude: savedSettings().accounts['claude:test']!.folder,
+      codex: savedSettings().accounts['codex:test']!.folder,
+    }
+    answerQuota({
+      login: logins.claude,
+      answer: 'even',
+    })
+    answerQuota({
+      login: logins.codex,
+      answer: 'codex-week',
+    })
+    onTestFinished(async () => {
+      for (const login of Object.values(logins)) {
+        rmSync(
+          join(
+            login,
+            'answer.json',
+          ),
+          { force: true },
+        )
+      }
+
+      await forgetQuota()
+    })
+
+    const readQuota = async () => {
+      for (const harness of Object.keys(logins)) {
+        await titan.owner({
+          args: [
+            'dispatch',
+            '--prefer',
+            JSON.stringify({ harness }),
+          ],
+        })
+      }
+    }
+
+    answerQuota({
+      login: root,
+      answer: 'week-only',
+    })
+    await readQuota()
+    writeFileSync(
+      join(
+        root,
+        'signed-out',
+      ),
+      '',
+    )
+    await readQuota()
     await titan.owner({
       args: [
         'settings',
@@ -193,17 +252,11 @@ test(
               {
                 harness: 'claude',
                 model: 'claude-haiku-5-5',
-                account: 'claude:gone',
+                account: 'claude:test',
               },
               {
                 harness: 'codex',
                 model: 'gpt-6-luna',
-                account: 'codex:test',
-              },
-              {
-                harness: 'claude',
-                model: 'claude-haiku-5-5',
-                account: 'claude:test',
               },
             ],
           },
@@ -216,10 +269,31 @@ test(
       harness: 'codex',
     })
 
-    expect(helperSessions({
+    const [helper] = helperSessions({
       titan,
       harness: 'codex',
-    }).map(session => session.env.CODEX_HOME)).toContain(savedSettings().accounts['codex:test']!.folder)
+    })
+    expect(helper?.env.CODEX_HOME).toBe(logins.codex)
+    const batches = () => helperSessions({
+      titan,
+      harness: 'codex',
+    })
+
+    answerQuota({
+      login: logins.claude,
+      answer: 'week-only',
+    })
+    await readQuota()
+    await workerLine({
+      titan,
+      key: 'flaky',
+      line: 'blocked: The check is flaky again',
+    })
+    await until({
+      what: 'the running helper conversation to take the next update too',
+      check: () => batches().length > 1,
+    })
+    expect(batches().at(-1)!.id).toBe(helper!.id)
     expect(helperSessions({
       titan,
       harness: 'claude',
@@ -228,7 +302,7 @@ test(
 )
 
 test(
-  'a helper models list is refused for an unregistered account, an unknown effort or no models',
+  'a helper is refused for one agent on an unregistered account, and for a list with an unknown effort or no models',
   async () => {
     const titan = await othrys.titan()
     const set = ({ helper }: { helper: unknown }) => titan.ownerRefused({
@@ -242,13 +316,9 @@ test(
 
     expect(await set({
       helper: {
-        effort: 'low',
-        models: [
-          {
-            harness: 'codex',
-            account: 'codex:nobody',
-          },
-        ],
+        harness: 'codex',
+        model: 'gpt-6-luna',
+        account: 'codex:nobody',
       },
     })).toMatchObject({ error: expect.stringContaining('account codex:nobody is not registered for codex') })
     expect(await set({
@@ -472,39 +542,28 @@ test(
     expect(run.status).not.toBe(0)
     expect(JSON.stringify(parsed(run).errors)).toContain('needs an effort for all its models')
 
-    for (const helper of [
-      {
-        effort: 'low',
-        models: [],
-      },
-      {
-        effort: 'low',
-        models: [
-          {
-            harness: 'codex',
-            account: 'codex:nobody',
+    const empty = await operation({
+      env: process.env,
+      args: [
+        'rule',
+        'apply',
+        '--json',
+        JSON.stringify({
+          version: 1,
+          expected: { revision },
+          patch: {
+            helper: {
+              effort: 'low',
+              models: [],
+            },
           },
-        ],
-      },
-    ]) {
-      const result = await operation({
-        env: process.env,
-        args: [
-          'rule',
-          'apply',
-          '--json',
-          JSON.stringify({
-            version: 1,
-            expected: { revision },
-            patch: { helper },
-          }),
-          '--titan',
-          titan.id,
-        ],
-      })
-      expect(result.status).not.toBe(0)
-      expect(JSON.stringify(parsed(result).errors)).toContain(helper.models.length ? 'not a registered account' : 'needs at least one model')
-    }
+        }),
+        '--titan',
+        titan.id,
+      ],
+    })
+    expect(empty.status).not.toBe(0)
+    expect(JSON.stringify(parsed(empty).errors)).toContain('needs at least one model')
   },
 )
 
@@ -619,7 +678,6 @@ test(
       {
         harness: 'claude' as const,
         model: 'claude-haiku-5-5',
-        account: 'claude:test',
       },
       {
         harness: 'codex' as const,

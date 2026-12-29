@@ -1,7 +1,9 @@
 import { loadTitan } from '#store/store.ts'
 import { readableTitans } from '#store/home-migration.ts'
 import { onlyAccountOf, type TitanLimit } from '#titan/limit.ts'
-import type { EffectiveQuota, QuotaWindow } from './usage.service.ts'
+import type { EffectiveQuota, ModelQuota, QuotaWindow } from './usage.service.ts'
+import { ONE_MILLION } from './dispatch-check.ts'
+import type { Candidate } from './dispatch-config.ts'
 import { windowWords } from './quota-state.ts'
 
 const FULL_PERCENT = 100
@@ -37,6 +39,59 @@ function roomIn({ window }: { window: QuotaWindow }): Room | undefined {
       SHORTEST_TIME_LEFT,
     ),
   }
+}
+
+function nativeModel({
+  candidate,
+  rows,
+}: {
+  candidate: Candidate
+  rows?: ModelQuota[]
+}): ModelQuota | undefined {
+  const id = candidate.model?.replace(
+    ONE_MILLION,
+    '',
+  )
+
+  return rows?.find(row => row.id === id || (candidate.harness === 'claude' && id && [
+    'opus',
+    'sonnet',
+    'haiku',
+    'fable',
+  ].includes(id) && row.id.startsWith(`claude-${id}-`)))
+}
+
+function exhausted({ effective }: { effective: EffectiveQuota }): boolean {
+  return effective.runway?.status === 'exhausted_now' || (effective.status === 'known' && effective.effectivePercentRemaining !== undefined && effective.effectivePercentRemaining <= 0)
+}
+
+export const usedUp = ({
+  room,
+  scopes,
+}: {
+  room?: Room
+  scopes: EffectiveQuota[]
+}): boolean => room ? room.left <= 0 : scopes.some(effective => exhausted({ effective }))
+
+export function quotaScopes({
+  candidate,
+  reading,
+}: {
+  candidate: Candidate
+  reading: {
+    effective?: EffectiveQuota
+    models?: ModelQuota[]
+  }
+}): EffectiveQuota[] {
+  const row = nativeModel({
+    candidate,
+    rows: reading.models,
+  })
+
+  return [
+    reading.effective,
+    row?.state?.stale ? undefined : row?.effective,
+  ].filter((scope): scope is EffectiveQuota => Boolean(scope))
 }
 
 export function tightestRoom({

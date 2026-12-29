@@ -1,10 +1,11 @@
-import { allowsAccount } from '#titan/limit.ts'
 import { waitingOnOwner } from '#tasks/worker-wait.ts'
 import { titanAgent } from '#titan/agent-choice.ts'
 import { existsSync } from 'node:fs'
+import { accountStanding, agentsOnAccounts, quotaScopes, sparesRoom, usedUp } from '#accounts/account-room.ts'
+import { sameModel } from '#accounts/levels.ts'
 import { titanDispatch } from '#accounts/titan-dispatch.ts'
 import { loginFolder, type EffectiveDispatch } from '#accounts/dispatch-config.ts'
-import { fittedModels } from '#accounts/dispatch.ts'
+import { fittedModels, lastQuota } from '#accounts/dispatch.ts'
 import { harnessAccounts } from '#accounts/account-choice.ts'
 import { accountWait } from '#accounts/quota-state.ts'
 import type { TitanState } from '#store/model.ts'
@@ -72,65 +73,105 @@ function helperChoice({
   return keepOff ? undefined : 'auto'
 }
 
-function firstModel({
+function modelWithMostRoom({
   helper,
   state,
   effective,
+  running,
 }: {
   helper: HelperModels
   state: TitanState
   effective: EffectiveDispatch
+  running?: AgentConfig
 }): AgentConfig | undefined {
+  const agents = agentsOnAccounts()
   const ready = fittedModels({ list: helper }).flatMap(model => {
     if (!supportsRoutineHelper({ harness: model.harness })) {
       return []
     }
 
-    const chosen = model.account !== undefined && allowsAccount({
-      limit: effective.limit,
-      account: model.account,
-    }) ? [model.account] : []
-    const names = model.account === undefined ? harnessAccounts({
+    const names = harnessAccounts({
       effective,
       harness: model.harness,
-    }) : chosen
+    })
 
     return names.flatMap(name => {
-      const account = effective.accounts[name]
-      const present = account?.provider === model.harness
-        && existsSync(loginFolder({ account }))
+      const account = effective.accounts[name]!
 
-      return present ? [
+      if (!existsSync(loginFolder({ account }))) {
+        return []
+      }
+
+      const reading = lastQuota({
+        name,
+        account,
+      })
+      const scopes = quotaScopes({
+        candidate: model,
+        reading,
+      })
+      const {
+        room,
+        perAgent,
+        keepsRoom,
+      } = accountStanding({
+        name,
+        scopes,
+        windows: reading.windows,
+        agents: agents.get(name) ?? 0,
+        limit: effective.limit,
+      })
+      const waits = accountWait({
+        waits: state.accountWaits,
+        account: name,
+        model: model.model,
+      }) !== undefined
+      const canAnswer = !waits && reading.auth !== 'signed-out'
+      const hasQuota = !usedUp({
+        room,
+        scopes,
+      }) && (!keepsRoom || sparesRoom({ perAgent }))
+
+      return [
         {
           model: {
             ...model,
             account: name,
           },
-          name,
+          canAnswer,
+          isFree: canAnswer && hasQuota,
+          perAgent: perAgent ?? -Infinity,
         },
-      ] : []
+      ]
     })
   })
-  const free = ready.find(({
+  const runningStays = running && ready.find(({
     model,
-    name,
-  }) => !accountWait({
-    waits: state.accountWaits,
-    account: name,
-    model: model.model,
+    isFree,
+  }) => isFree && model.account === running.account && sameModel({
+    a: model,
+    b: running,
   }))
+  const [best] = ready.toSorted((
+    left,
+    right,
+  ) => Number(right.isFree) - Number(left.isFree)
+    || Number(right.canAnswer) - Number(left.canAnswer)
+    || right.perAgent - left.perAgent || 0)
 
-  return (free ?? ready[0])?.model
+  return (runningStays ?? best)?.model
 }
 
 export function helperAgent({
   state,
   effective = titanDispatch({ state }),
   keepOff,
+  running,
 }: {
   state: TitanState
   effective?: EffectiveDispatch
   keepOff?: boolean
+  running?: AgentConfig
 }): AgentConfig | undefined {
   const helper = helperChoice({
     state,
@@ -147,10 +188,11 @@ export function helperAgent({
   }
 
   if (helper !== 'auto') {
-    return firstModel({
+    return modelWithMostRoom({
       helper,
       state,
       effective,
+      running,
     })
   }
 

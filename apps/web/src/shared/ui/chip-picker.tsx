@@ -75,7 +75,6 @@ export function ChipPicker({
   icon,
   mark,
   text,
-  detail,
   look = 'plain',
   remove,
   closed,
@@ -86,7 +85,6 @@ export function ChipPicker({
   icon?: string
   mark?: ReactNode
   text: string
-  detail?: ReactNode
   look?: 'plain' | 'empty'
   remove?(): void
   closed?(): void
@@ -99,7 +97,6 @@ export function ChipPicker({
       {icon && <Icon name={icon} size={ICON_SIZE.badge} />}
       {mark}
       <span className="truncate">{text}</span>
-      {detail}
     </>
   )
 

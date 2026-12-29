@@ -1,4 +1,3 @@
-import { isDeepStrictEqual } from 'node:util'
 import { loadTitan } from '#store/store.ts'
 import { titanLimit, type TitanLimit } from '#titan/limit.ts'
 import { projectRepo } from '#projects/read.ts'
@@ -91,22 +90,20 @@ function startFlag({
 }
 
 function modelLine({
-  index,
   model,
   note,
 }: {
-  index: number
   model: Candidate
   note?: string
 }): string {
   const name = `${model.harness}/${model.model ?? 'harness default model'}`
-  const account = model.account ?? 'the Titan\'s account with the most quota'
+  const account = model.account ? ` on ${model.account}` : ''
   const efforts = modelEfforts({
     harness: model.harness,
     model: model.model,
   })
 
-  return `${index + 1}. ${name} on ${account}; takes ${efforts.join(', ') || 'no effort'}${note ? `; ${note}` : ''}`
+  return `${name}${account}; takes ${efforts.join(', ') || 'no effort'}${note ? `; ${note}` : ''}`
 }
 
 const limitLines = ({ limit }: { limit: TitanLimit }) => ({
@@ -157,11 +154,7 @@ async function levelRow({
     level,
     limit,
   })
-  const lines = models.map((
-    model,
-    index,
-  ) => modelLine({
-    index,
+  const lines = models.map(model => modelLine({
     model,
     note: levelEffort({
       dispatch,
@@ -183,10 +176,6 @@ async function levelRow({
     }
   }
 
-  const chosen = models.findIndex(model => isDeepStrictEqual(
-    model,
-    preview.candidate,
-  ))
   const record = dispatchRecord({ choice: preview })
 
   return {
@@ -195,7 +184,7 @@ async function levelRow({
     ...source,
     models: lines,
     efforts,
-    starts: `${chosen + 1}. ${record.model ?? 'harness default model'} on ${record.account}, effort ${record.effort ?? 'harness default'}`,
+    starts: `${record.model ?? 'harness default model'} on ${record.account}, effort ${record.effort ?? 'harness default'}`,
     why: preview.reason,
     ...record.skipped.length ? { skipped: record.skipped.map(item => `${item.who}: ${item.reason}`) } : {},
     ...record.warnings?.length ? { warnings: record.warnings } : {},

@@ -1,23 +1,12 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { DndContext, DragOverlay, MouseSensor, useDraggable, useDroppable, useSensor, useSensors, type CollisionDetection, type DragEndEvent, type DragOverEvent, type DragStartEvent } from '@dnd-kit/core'
-import type { Candidate } from '#accounts/dispatch-config.ts'
 import type { LevelName } from '#accounts/levels.ts'
 import { DRAG_AUTO_SCROLL, DragPreview, dragSnapshot } from '#web-shared/ui/drag-preview.tsx'
 import type { ChipPlace } from './use-levels.ts'
 
-export type ChipSource = { kind: 'model' } & ChipPlace | {
-  kind: 'account'
-  name: string
-}
-
-export interface ChipTarget {
-  level: LevelName
-  before?: Candidate
-}
-
 const ACTIVATION_DISTANCE = 6
 
-const visibleChipFirst: CollisionDetection = ({
+const levelUnderPointer: CollisionDetection = ({
   droppableContainers,
   pointerCoordinates,
 }) => {
@@ -29,31 +18,29 @@ const visibleChipFirst: CollisionDetection = ({
     pointerCoordinates.x,
     pointerCoordinates.y,
   )
-  const hits = droppableContainers
+
+  return droppableContainers
     .filter(({ node }) => node.current && underPointer.includes(node.current))
     .map(({ id }) => ({ id }))
-  const chip = hits.filter(hit => String(hit.id).startsWith('slot:'))
-
-  return chip.length ? chip : hits
 }
 
 const Over = createContext<string | undefined>(undefined)
 
 type Data = { data?: Record<string, unknown> }
 
-const sourceOf = ({ data }: Data) => data?.source as ChipSource | undefined
-const targetOf = ({ data }: Data) => data?.target as ChipTarget | undefined
+const sourceOf = ({ data }: Data) => data?.source as ChipPlace | undefined
+const levelOf = ({ data }: Data) => data?.level as LevelName | undefined
 
 export function ChipDragArea({
   drop,
   children,
 }: {
   drop({
-    source,
-    target,
+    chip,
+    to,
   }: {
-    source: ChipSource
-    target: ChipTarget
+    chip: ChipPlace
+    to: LevelName
   }): void
   children: ReactNode
 }) {
@@ -70,7 +57,7 @@ export function ChipDragArea({
     setOver,
   ] = useState<string>()
 
-  const source = useRef<ChipSource>(undefined)
+  const source = useRef<ChipPlace>(undefined)
   const dragging = snapshot !== undefined
 
   useEffect(
@@ -108,7 +95,7 @@ export function ChipDragArea({
     <DndContext
       sensors={sensors}
       autoScroll={DRAG_AUTO_SCROLL}
-      collisionDetection={visibleChipFirst}
+      collisionDetection={levelUnderPointer}
       onDragStart={({
         active,
         activatorEvent,
@@ -126,12 +113,12 @@ export function ChipDragArea({
       onDragCancel={end}
       onDragEnd={({ over: target }: DragEndEvent) => {
         end()
-        const landing = target && targetOf({ data: target.data.current })
+        const landing = target && levelOf({ data: target.data.current })
 
         if (source.current && landing) {
           drop({
-            source: source.current,
-            target: landing,
+            chip: source.current,
+            to: landing,
           })
         }
       }}
@@ -147,38 +134,30 @@ export function ChipDragArea({
 export function DraggableChip({
   id,
   source,
-  target,
-  disabled = false,
   children,
 }: {
   id: string
-  disabled?: boolean
-  source: ChipSource
-  target?: ChipTarget
+  source: ChipPlace
   children: ReactNode
 }) {
-  const over = useContext(Over)
   const drag = useDraggable({
-    id: `drag:${id}`,
+    id,
     data: { source },
-    disabled,
   })
-  const dropId = `slot:${id}`
-  const slot = useDroppable({
-    id: dropId,
-    data: { target },
-    disabled: disabled || !target,
-  })
-  const marked = over === dropId
 
   return (
     <span
       ref={drag.setNodeRef}
-      {...drag.listeners}
+      onMouseDown={event => {
+        const inOpenPicker = (event.target as Element).closest('.popover-panel')
+
+        if (!inOpenPicker) {
+          drag.listeners?.onMouseDown?.(event)
+        }
+      }}
       data-drag-chip=""
-      data-drop-before={marked || undefined}
-      className={`relative inline-flex max-w-full min-w-0 before:absolute before:top-0 before:bottom-0 before:-left-1 before:w-0.5 before:rounded-full before:bg-gold before:opacity-0 data-drop-before:before:opacity-100 ${disabled ? '' : 'cursor-grab'} ${drag.isDragging ? 'opacity-0' : ''}`}
-    ><span ref={slot.setNodeRef} className="inline-flex max-w-full min-w-0">{children}</span>
+      className={`inline-flex max-w-full min-w-0 cursor-grab ${drag.isDragging ? 'opacity-0' : ''}`}
+    >{children}
     </span>
   )
 }
@@ -194,7 +173,7 @@ export function DropLevel({
   const id = `level:${level}`
   const zone = useDroppable({
     id,
-    data: { target: { level } },
+    data: { level },
   })
 
   return (
