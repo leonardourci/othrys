@@ -979,10 +979,18 @@ test.for([
       return inside.locator('html').evaluate(() => (window as unknown as { timesSentToPlace: number }).timesSentToPlace)
     }
 
-    await comment.getByRole(
+    const microphone = comment.getByRole(
       'button',
       { name: 'Dictate comment' },
-    ).click()
+    )
+
+    // A mouse press swaps the button before its click arrives; the click of a key reaches the card around it.
+    if (touch) {
+      await microphone.click()
+    } else {
+      await microphone.press('Enter')
+    }
+
     expect(await timesSentToPlace()).toBe(0)
 
     await comment.getByRole(

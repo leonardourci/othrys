@@ -372,7 +372,8 @@ for (const engine of [
           'button',
           { name: 'the one-time cleanup runs' },
         )
-        const cut = () => commentQuote.evaluate(line => line.scrollWidth > line.clientWidth)
+        const cut = () => commentQuote.locator('.comment-quote')
+          .evaluate(words => words.scrollWidth > words.clientWidth)
 
         if (!layout.touch) {
           expect(await popupsOnHover({
