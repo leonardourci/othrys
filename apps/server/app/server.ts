@@ -801,7 +801,7 @@ export async function mountOwnedTitan({
       threadSubscriptions().forEach(map => map.clear())
       clearTimeout(feed.latestTimer)
       clearTimeout(tick.expiryTimer)
-      tick.cancelReminder()
+      tick.cancelLoan()
 
       for (const timer of threadTimers.values()) {
         clearTimeout(timer)
