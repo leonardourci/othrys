@@ -1,5 +1,5 @@
 // Runs for: apps/server/drawings, apps/server/chat, apps/server/connection, apps/web/src/drawings, apps/web/src/chat, apps/web/src/tasks
-// Holds: a page shown again becomes the next version of a drawing and every version keeps its address, an address opens one version and never holds the token, one press on a task in Titan's message opens it with its drawing on a computer and a phone while the drawing is news, notes on a drawing go with one Send and wake its worker, a drawing cannot reach Othrys, a mark shows only while its place is on screen and a press on its comment's top line, never on its microphone or cross, brings that place back, a choice in a page is a comment on its question that a newer pick replaces and only the owner sends, and the composer shortcut in a drawing goes to its task.
+// Holds: a page shown again becomes the next version of a drawing and every version keeps its address, an address opens one version and never holds the token, one press on a task in Titan's message opens it with its drawing on a computer and a phone while the drawing is news, an open drawing hides every other card and closes none of them, notes on a drawing go with one Send and wake its worker, a drawing cannot reach Othrys, a mark shows only while its place is on screen and a press on its comment's top line, never on its microphone or cross, brings that place back, a choice in a page is a comment on its question that a newer pick replaces and only the owner sends, and the composer shortcut in a drawing goes to its task.
 import { globSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,7 +8,7 @@ import type { FrameLocator, Page } from 'playwright-core'
 import { loadTitan } from '#store/store.ts'
 import { readDrafts } from '#chat/drafts/files.ts'
 import { drawingPageFiles } from '../setup/drawing-page.ts'
-import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
+import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { commentReply } from '#web-chat/chat.ts'
 import { appendRecords } from '../setup/transcripts.ts'
 import { nextFrames, openShadows, openTitan } from '../setup/browser/page.ts'
@@ -27,6 +27,11 @@ const PHONE = {
   width: 390,
   height: 844,
 }
+const ROOM_FOR_TWO_CARDS = {
+  width: 1900,
+  height: 900,
+}
+const ROWS_FILL_THE_WINDOW = 3000
 const PRESS = 'What is waiting for me?'
 
 async function taskWithDrawing({
@@ -225,6 +230,267 @@ test.for([
       'button',
       { name: 'Open drawing Limits of an account' },
     ).waitFor()
+  },
+)
+
+const newTask = async ({
+  titan,
+  title,
+}: {
+  titan: Titan
+  title: string
+}): Promise<string> => {
+  const key = title.toLowerCase().replaceAll(
+    ' ',
+    '-',
+  )
+  await titan.owner({
+    args: [
+      'task',
+      'create',
+      '--no-start',
+      '--key',
+      key,
+      '--title',
+      title,
+    ],
+  })
+
+  return (await titan.task({ key })).id
+}
+
+const floatingCard = ({
+  page,
+  id,
+}: {
+  page: Page
+  id: string
+}) => page.locator(`[data-floating-card="${id}"]`)
+
+const openFromRow = async ({
+  page,
+  title,
+  id,
+}: {
+  page: Page
+  title: string
+  id: string
+}) => {
+  await page.locator('[data-titan-workspace][data-active=true] [data-column] .card').filter({ hasText: title })
+    .click()
+  await floatingCard({
+    page,
+    id,
+  }).waitFor()
+}
+
+test.for([
+  {
+    name: 'computer',
+    viewport: COMPUTER,
+    touch: false,
+  },
+  {
+    name: 'phone',
+    viewport: PHONE,
+    touch: true,
+  },
+])(
+  '$name: an open drawing shows only its own task, and the task open in another Titan is there again afterwards',
+  async ({
+    viewport,
+    touch,
+  }) => {
+    const {
+      titan,
+      id,
+    } = await taskWithDrawing({ body: '<h1>A, B or C</h1>' })
+    const other = await othrys.titan()
+    const shelf = await newTask({
+      titan: other,
+      title: 'Sort the shelf',
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: other.id,
+      viewport,
+      touch,
+    })
+    await openFromRow({
+      page,
+      title: 'Sort the shelf',
+      id: shelf,
+    })
+    const otherCard = floatingCard({
+      page,
+      id: shelf,
+    })
+    const goTo = ({ titanId }: { titanId: string }) => page.goto(`http://127.0.0.1:${othrys.port()}/titan/${titanId}/`)
+
+    await goTo({ titanId: titan.id })
+    await pressInChat({
+      page,
+      id,
+    })
+    const { view } = await openDrawing({ page })
+    await expect.poll(() => otherCard.isVisible()).toBe(false)
+
+    if (touch) {
+      await view.getByRole(
+        'button',
+        { name: 'Chat' },
+      ).click()
+    }
+
+    await floatingCard({
+      page,
+      id,
+    }).getByRole(
+      'textbox',
+      { name: 'Message worker' },
+    )
+      .click()
+
+    if (touch) {
+      await floatingCard({
+        page,
+        id,
+      }).getByRole(
+        'button',
+        { name: 'Close chat' },
+      )
+        .click()
+    }
+
+    await view.getByRole(
+      'button',
+      { name: 'Close drawing' },
+    ).click()
+
+    if (touch) {
+      await goTo({ titanId: other.id })
+    }
+
+    await otherCard.waitFor()
+  },
+)
+
+test(
+  'with a drawing open in two Titans, the one opened last shows and Escape closes only that one',
+  async () => {
+    const first = await taskWithDrawing({ body: '<h1>First</h1>' })
+    const second = await taskWithDrawing({ body: '<h1>Second</h1>' })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: second.titan.id,
+      viewport: COMPUTER,
+    })
+    await pressInChat({
+      page,
+      id: second.id,
+    })
+    const drawingIn = ({ id }: { id: string }) => floatingCard({
+      page,
+      id,
+    }).getByRole(
+      'region',
+      { name: 'Drawing Limits of an account' },
+    )
+    await drawingIn(second).waitFor()
+
+    await page.goto(`http://127.0.0.1:${othrys.port()}/settings/titans/`)
+    await page.getByRole(
+      'region',
+      {
+        name: othrys.home().titans.find(({ id }) => id === first.titan.id)!.name,
+        exact: true,
+      },
+    ).getByRole(
+      'button',
+      { name: /^Documents/ },
+    )
+      .click()
+    await page.getByRole('dialog').getByRole(
+      'button',
+      { name: 'Limits of an account' },
+    )
+      .click()
+    await drawingIn(first).waitFor()
+    await expect.poll(() => drawingIn(second).isVisible()).toBe(false)
+
+    await page.keyboard.press('Escape')
+    await drawingIn(first).waitFor({ state: 'detached' })
+    await drawingIn(second).waitFor()
+  },
+)
+
+test(
+  'an open drawing hides the card beside it in its own Titan, and a task opened from its chat still shows',
+  async () => {
+    const {
+      titan,
+      id,
+    } = await taskWithDrawing({ body: '<h1>A, B or C</h1>' })
+    const shelf = await newTask({
+      titan,
+      title: 'Sort the shelf',
+    })
+    const lamp = await newTask({
+      titan,
+      title: 'Fix the lamp',
+    })
+    await titan.owner({
+      args: [
+        'view',
+        'set',
+        '--json',
+        JSON.stringify({ rowsWidth: ROWS_FILL_THE_WINDOW }),
+      ],
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'limits',
+        '--harness',
+        'claude',
+        '--text',
+        `After [@Fix the lamp](othrys-task:${lamp})`,
+      ],
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+      viewport: ROOM_FOR_TWO_CARDS,
+    })
+    await openFromRow({
+      page,
+      title: 'Sort the shelf',
+      id: shelf,
+    })
+    await pressInChat({
+      page,
+      id,
+    })
+    await openDrawing({ page })
+    await expect.poll(() => floatingCard({
+      page,
+      id: shelf,
+    }).isVisible()).toBe(false)
+
+    await floatingCard({
+      page,
+      id,
+    }).locator(`.task-chat [data-task-ref="${lamp}"]`)
+      .click()
+    await floatingCard({
+      page,
+      id: lamp,
+    }).getByRole(
+      'textbox',
+      { name: 'Message worker' },
+    )
+      .click()
   },
 )
 
