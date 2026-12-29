@@ -9,7 +9,7 @@ interface RulesState {
   rulesError?: string
 }
 
-type EditOutcome = 'saved' | CommandFailure['outcome']
+export type EditOutcome = 'saved' | CommandFailure['outcome']
 
 const resources = new Map<string, ReturnType<typeof createRules>>()
 

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { useTitan } from '#web-connection/connection.ts'
 import { HYPNOS_FIXED_RULES } from '#hypnos/rules.ts'
 import { filterRows, prepareRow } from '#chat/suggestion-matches.ts'
@@ -15,7 +15,7 @@ import { SearchedList, useListSearch } from '#web-shared/ui/searched-list.tsx'
 import { ErrorBanner } from '#web-shared/ui/status-message.tsx'
 import { PendingStatus } from '#web-shared/ui/pending-status.tsx'
 import { useHypnos } from './resource.ts'
-import { useHypnosRules } from './rules-resource.ts'
+import { type EditOutcome, useHypnosRules } from './rules-resource.ts'
 import { useHypnosView } from './view.tsx'
 
 const SUGGESTIONS = [
@@ -107,7 +107,9 @@ function RulesEditor({
   connection,
   draft,
   changeDraft,
-  restoreDraft,
+  search,
+  saving,
+  settleEdit,
   close,
 }: {
   titanId: string
@@ -115,7 +117,15 @@ function RulesEditor({
   connection: RulesConnection
   draft?: Draft
   changeDraft({ draft }: { draft?: Draft }): void
-  restoreDraft({ draft }: { draft: Draft }): void
+  search: ReturnType<typeof useListSearch>
+  saving: boolean
+  settleEdit({
+    write,
+    draft,
+  }: {
+    write: Promise<EditOutcome>
+    draft?: Draft
+  }): Promise<EditOutcome>
   close(): void
 }) {
   const view = useHypnosView()
@@ -127,7 +137,6 @@ function RulesEditor({
     revision: mode.view?.revision,
   })
   const finished = useRef<Draft>(undefined)
-  const search = useListSearch()
   const [
     checking,
     setChecking,
@@ -145,16 +154,6 @@ function RulesEditor({
     rows: choices.map(rule => prepareRow({ item: { title: rule } })),
     query: search.query,
   }).map(match => match.row.item.title)
-
-  const save = async ({ draft }: { draft: Draft }) => {
-    const outcome = await rules.edit(draft)
-
-    if (outcome === 'refused') {
-      restoreDraft({ draft })
-    }
-
-    return outcome
-  }
 
   const imageLoading = !!draft && hasPendingImage({ text: draft.text })
 
@@ -174,11 +173,14 @@ function RulesEditor({
       return
     }
 
-    return save({
-      draft: {
-        ...draft,
-        text,
-      },
+    const preference = {
+      ...draft,
+      text,
+    }
+
+    return settleEdit({
+      write: rules.edit(preference),
+      draft: preference,
     })
   }
 
@@ -199,6 +201,7 @@ function RulesEditor({
       const verified = await rules.verify({ saving: finish() })
 
       if (!verified) {
+        search.type({ query: '' })
         setStartError('Review the latest preferences before starting Hypnos.')
 
         return
@@ -217,7 +220,7 @@ function RulesEditor({
   const error = rules.error || startError
   const action = view.enabled ? 'I’m back' : 'Start Hypnos'
   const scope = checking ? 'Checking preferences…' : 'Away for all Titans'
-  const canStart = editable && !imageLoading && !rules.saving
+  const canStart = editable && !imageLoading && !rules.saving && !saving
   const disabled = view.returning || !connection.connected || (!view.enabled && !canStart)
 
   return (
@@ -243,6 +246,8 @@ function RulesEditor({
               const selected = rules.lines.includes(rule)
 
               if (SUGGESTIONS.includes(rule)) {
+                const change = selected ? { before: rule } : { text: rule }
+
                 return (
                   <ChipButton
                     key={rule}
@@ -250,7 +255,7 @@ function RulesEditor({
                     icon={selected ? 'check' : undefined}
                     aria-pressed={selected}
                     disabled={!editable}
-                    onClick={() => void rules.edit(selected ? { before: rule } : { text: rule })}
+                    onClick={() => void settleEdit({ write: rules.edit(change) })}
                   >{rule}
                   </ChipButton>
                 )
@@ -263,7 +268,7 @@ function RulesEditor({
                   icon="check"
                   remove={editable ? {
                     label: `Remove ${rule}`,
-                    run: () => void rules.edit({ before: rule }),
+                    run: () => void settleEdit({ write: rules.edit({ before: rule }) }),
                   } : undefined}
                 >
                   <ChipTrigger
@@ -330,8 +335,50 @@ export function HypnosRulesWindow({
     setDraft,
   ] = useState<Draft>()
 
-  if (view.rulesTitan !== titanId) {
+  const search = useListSearch()
+  const [
+    pendingEdits,
+    setPendingEdits,
+  ] = useState(0)
+  const open = view.rulesTitan === titanId
+
+  useEffect(
+    () => {
+      if (!open) {
+        search.type({ query: '' })
+      }
+    },
+    [open],
+  )
+
+  if (!open) {
     return null
+  }
+
+  const settleEdit = async ({
+    write,
+    draft: refused,
+  }: {
+    write: Promise<EditOutcome>
+    draft?: Draft
+  }) => {
+    setPendingEdits(count => count + 1)
+
+    try {
+      const outcome = await write
+
+      if (outcome === 'refused') {
+        search.type({ query: '' })
+
+        if (refused) {
+          setDraft(current => current && holdsNewText({ draft: current }) ? current : refused)
+        }
+      }
+
+      return outcome
+    } finally {
+      setPendingEdits(count => count - 1)
+    }
   }
 
   const identity = connection.navigation.titans.find(titan => titan.id === titanId)
@@ -344,8 +391,9 @@ export function HypnosRulesWindow({
       connection={connection}
       draft={draft}
       changeDraft={({ draft }) => setDraft(draft)}
-      restoreDraft={({ draft: refused }) => setDraft(current =>
-        current && holdsNewText({ draft: current }) ? current : refused)}
+      search={search}
+      saving={pendingEdits > 0}
+      settleEdit={settleEdit}
       close={view.closeRules}
     />
   )
