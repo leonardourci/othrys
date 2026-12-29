@@ -17,7 +17,6 @@ const DAILY: Schedule['when'] = {
   firstDate: '2050-01-01',
   time: '09:00',
 }
-// A tooltip that is left closes within 180 ms.
 const FRAMES_PAST_A_LEFT_TOOLTIP = 30
 const HOURS_FIELD = 'Hours between runs, 23 at most'
 let app: Othrys
