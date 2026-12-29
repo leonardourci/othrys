@@ -74,9 +74,8 @@ export function activityFacts({
     }
 
     const at = stretch.from < from ? period.startedAt : opened
-    const stopped = !stretch.open && stretch.to <= to
+    const stopped = !stretch.open
     const through = stopped ? new Date(stretch.to).toISOString() : period.endedAt
-    const startReason = stretch.from < from ? 'Already running when Away started' : timeline.get(`start:${opened}`)
     const stopReason = stopped && timeline.get(`stop:${through}`)
     let state = 'Running'
 
@@ -95,7 +94,6 @@ export function activityFacts({
       title: titles.get(task) ?? task,
       text: [
         state,
-        startReason,
         stopReason,
       ].filter(Boolean).join(' · '),
     })

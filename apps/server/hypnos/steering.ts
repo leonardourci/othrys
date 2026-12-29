@@ -152,7 +152,7 @@ export async function queueModeNotice({
           items: [
             {
               card: TITAN_CARD,
-              episode: version ? id : `${topic}${UPDATE_VERSION_MARK}${active ? 'start' : 'end'}`,
+              episode: active || version ? id : `${topic}${UPDATE_VERSION_MARK}end`,
               reason: {
                 kind: 'instruction unread',
                 detail,

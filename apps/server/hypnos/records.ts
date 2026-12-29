@@ -85,7 +85,6 @@ function taskOf({
 const fields = {
   decision: [
     'why',
-    'basis',
     'effect',
     'alternatives',
   ],

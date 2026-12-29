@@ -262,9 +262,9 @@ export function writeSummary({
     }
   }
 
-  const current = evidence(location)
+  evidence(location)
 
-  if (saves.length !== expectedRevision || current.source !== source) {
+  if (saves.length !== expectedRevision) {
     throw new TitanError({
       code: 'REVISION_CONFLICT',
       message: 'The Hypnos facts or summary have changed.',
@@ -281,7 +281,7 @@ export function writeSummary({
     actor,
     at: new Date().toISOString(),
     source,
-    drawings: current.drawings,
+    drawings: [],
     saves,
   }
   const encoded = JSON.stringify(meta).replaceAll(

@@ -16,7 +16,7 @@ import { foldMode, modeHistory } from './reduce.ts'
 import { changesSummary } from './facts.ts'
 import type { TitanEvent } from '#store/model.ts'
 import type { PeriodLocation } from './paths.ts'
-import { queueModeNotice, recoverSteering, summaryInstructions, reportingInstructions, type SummaryRequest } from './steering.ts'
+import { queueModeNotice, recoverSteering, summaryInstructions, type SummaryRequest } from './steering.ts'
 import { HYPNOS_FIXED_RULES } from './rules.ts'
 import { readSkyCoordinates } from './sky-zone.ts'
 import type { ModeEvent, HypnosMode } from './model.ts'
@@ -206,7 +206,7 @@ export async function createHypnos({
       const queued = await queueModeNotice({
         titanId,
         period,
-        version,
+        version: receipt.source,
         active: !period.endedAt,
         current: available,
       })
@@ -278,10 +278,6 @@ export async function createHypnos({
           },
         })
       },
-      retry: () => failed.set(
-        key,
-        request,
-      ),
     })
   }
 
@@ -431,7 +427,6 @@ export async function createHypnos({
     unreadable = false
     needsSync = false
     changed()
-    service.factsChanged({})
   }
 
   const page = (): HypnosPageState => unreadable || needsSync
@@ -451,13 +446,6 @@ export async function createHypnos({
     }
 
   const periods = () => {
-    if (unreadable || needsSync) {
-      throw new TitanError({
-        code: 'VALIDATION_ERROR',
-        message: 'The saved Hypnos switch could not be read. Restore the switch before using its periods.',
-      })
-    }
-
     return modeHistory({ events }).periods
   }
 
@@ -481,22 +469,12 @@ export async function createHypnos({
     factsChanged: ({
       titanId,
       events: updates,
-      at,
     }) => {
       if (!available() || updates && !changesSummary({ events: updates })) {
         return
       }
 
-      let period = mode.active ? mode.period : undefined
-
-      if (at && (!period || at < period.startedAt)) {
-        if (!mode.period || mode.period.endedAt && at > mode.period.endedAt) {
-          return
-        }
-
-        period = [...periods().values()].findLast(item =>
-          item.startedAt <= at && (!item.endedAt || at <= item.endedAt))
-      }
+      const period = mode.active ? mode.period : undefined
 
       if (!period) {
         return
@@ -557,10 +535,9 @@ export async function createHypnos({
 
       const saved = preferences({ titanId })
       const currentRules = saved.rules.trim()
-      const reporting = reportingInstructions(mode)
       const writing = summarize ? `\n${summaryInstructions(mode)}` : ''
 
-      return `<othrys-hypnos period="${mode.period.id}">\nHypnos is on for all Titans until explicitly turned off. Keep ongoing work going. Ordinary messages do not turn it off.\nFixed rules, which preferences cannot override:\n${HYPNOS_FIXED_RULES.join('\n')}\n${currentRules ? `Preferences for this Titan:\n${currentRules}\n` : ''}${saved.rulesError ? `${saved.rulesError}\n` : ''}${reporting}${writing}\n</othrys-hypnos>`
+      return `<othrys-hypnos period="${mode.period.id}">\nHypnos is on for all Titans until explicitly turned off. Keep ongoing work going. Ordinary messages do not turn it off.\nFixed rules, which preferences cannot override:\n${HYPNOS_FIXED_RULES.join('\n')}\n${currentRules ? `Preferences for this Titan:\n${currentRules}\n` : ''}${saved.rulesError ? `${saved.rulesError}\n` : ''}${writing}\n</othrys-hypnos>`
     },
     read: ({ titanId }: { titanId: string }) => ({
       ...page(),
