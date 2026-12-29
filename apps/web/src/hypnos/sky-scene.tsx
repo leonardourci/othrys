@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react'
 import type { SkyTime } from '#hypnos/sky-time.ts'
 import { Icon, ICON_SIZE } from '#web-shared/icons.tsx'
 import { Button } from '#web-shared/ui/controls.tsx'
@@ -30,21 +29,17 @@ export function SkyScene({
   since,
   timeZone,
   tasks,
-  composer,
   returning,
   returnFromAway,
   openTask,
-  openSummary,
 }: {
   appearance?: SkyTime
   since: string
   timeZone: string
   tasks: readonly SkyTask[]
-  composer: ReactNode
   returning: boolean
   returnFromAway(): void
   openTask({ task }: { task: SkyTask }): void
-  openSummary?(): void
 }) {
   const sinceTime = clock({
     at: since,
@@ -62,13 +57,11 @@ export function SkyScene({
           <h1><Icon name="hypnos-sign" size={ICON_SIZE.heading} />Hypnos</h1>
           <p>Since <time dateTime={since}>{sinceTime}</time></p>
           <p className="hypnos-away-label"><Icon name="hypnos-away" size={ICON_SIZE.control} />Away · All Titans</p>
-          {openSummary && <Button className="hypnos-summary-link" onClick={openSummary}><Icon name="summary" size={ICON_SIZE.badge} />Summary</Button>}
         </div>
         <Button className="hypnos-return" disabled={returning} onClick={returnFromAway}><Icon name="hypnos-back" size={ICON_SIZE.control} />{returning ? 'Checking…' : 'I’m back'}</Button>
       </header>
       {tasks.length ? <ul className="hypnos-task-grid" aria-label="Running tasks">{tasks.map(task => <TaskStar key={`${task.titanId}:${task.id}`} task={task} open={openTask} />)}</ul>
         : <p className="hypnos-empty">Nothing is running</p>}
-      <div className="hypnos-sky-composer">{composer}</div>
     </section>
   )
 }

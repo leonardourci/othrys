@@ -33,7 +33,13 @@ export function useSkyClock({
   ] = useState('')
   useEffect(
     () => {
-      if (!active || !shown) {
+      if (!active) {
+        setReading(null)
+
+        return
+      }
+
+      if (!shown) {
         return
       }
 

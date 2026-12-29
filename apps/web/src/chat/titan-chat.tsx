@@ -432,7 +432,6 @@ export const TitanChat = memo(function TitanChat({
           since={hypnos.since}
           timeZone={hypnos.timeZone}
           tasks={hypnos.tasks}
-          composer={null}
           returning={hypnos.returning}
           returnFromAway={() => hypnos.switchMode({ enabled: false })}
           openTask={hypnos.openTask}
