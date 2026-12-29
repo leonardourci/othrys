@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { FLOATING_CARDS, floatingCardsFitting, widestFloatingCard } from '#web-shared/card-sizing.ts'
 import { useCovered } from '#web-shared/covered.tsx'
 import { useBackdropPress } from '#web-shared/ui/backdrop-press.ts'
+import { useModalCard } from '#web-shared/ui/modal-card.ts'
 import { NewerVersionNotice } from '#web-shared/ui/newer-version-notice.tsx'
 import { Resize, type PanelSize } from '#web-shared/ui/resize.tsx'
 import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
@@ -185,9 +186,9 @@ export function FloatingCards({
       window.addEventListener(
         'keydown',
         (event: KeyboardEvent) => {
-          const modal = layer.querySelector(`${FLOATING_CARD}:modal`)
+          const closes = plainEscape({ event }) && !useModalCard.getState()
 
-          if (modal || !plainEscape({ event }) || !layer.querySelector(FLOATING_CARD)) {
+          if (!closes || !layer.querySelector(FLOATING_CARD)) {
             return
           }
 
@@ -292,7 +293,13 @@ const shellOf = ({
 }
 
 // The same element floats or is the modal, so its chat, its texts and a drawing stay as they are when that changes.
-function useModal({ modal }: { modal: boolean }) {
+function useModal({
+  modal,
+  inUse,
+}: {
+  modal: boolean
+  inUse: boolean
+}) {
   const dialog = useRef<HTMLDialogElement>(null)
   useLayoutEffect(
     () => {
@@ -303,7 +310,10 @@ function useModal({ modal }: { modal: boolean }) {
       }
 
       const focused = document.activeElement
+      // Closing gives the focus back to this card, which would put it in use again after another one was opened.
+      element.inert = !inUse
       element.close()
+      element.inert = false
 
       if (!modal) {
         element.setAttribute(
@@ -315,10 +325,31 @@ function useModal({ modal }: { modal: boolean }) {
       }
 
       element.showModal()
-      const inside = focused instanceof HTMLElement && element.contains(focused)
+
+      // After Settings, a window inside the card opens before the card does and would stay behind it.
+      for (const inner of element.querySelectorAll<HTMLDialogElement>('dialog:modal')) {
+        inner.close()
+        inner.showModal()
+      }
+
       // Left alone, the browser moves the focus to the first control inside.
-      const keeper = inside ? focused : element
-      keeper.focus({ preventScroll: true })
+      if (!element.querySelector('dialog:modal')) {
+        element.focus({ preventScroll: true })
+      }
+
+      if (focused instanceof HTMLElement && element.contains(focused)) {
+        focused.focus({ preventScroll: true })
+      }
+
+      useModalCard.setState(
+        element,
+        true,
+      )
+
+      return () => useModalCard.setState(
+        null,
+        true,
+      )
     },
     [modal],
   )
@@ -358,7 +389,11 @@ function OpenCard({
 }: ComponentProps<typeof FloatingCard>) {
   const covered = useCovered()
   const modal = !covered && (!!drawing || focused)
-  const dialog = useModal({ modal })
+  const inUse = useCardInUse({ id })
+  const dialog = useModal({
+    modal,
+    inUse,
+  })
   const backdropPress = useBackdropPress({ close: leave })
   const shell = shellOf({
     drawing: !!drawing,

@@ -13,7 +13,7 @@ export function useFieldVoice({
   drafts,
   read,
   change,
-  fallback = false,
+  composer = false,
   surface,
 }: {
   field: RefObject<ComposerFieldHandle | null>
@@ -21,7 +21,7 @@ export function useFieldVoice({
   drafts?: Pick<ChatDrafts, 'flush'>
   read(): string
   change({ text }: { text: string }): void
-  fallback?: boolean
+  composer?: boolean
   surface: 'message' | 'comment'
 }) {
   const readOnly = useContext(ReadOnlyFields)
@@ -66,7 +66,7 @@ export function useFieldVoice({
   })
   useVoiceShortcut({
     enabled: !readOnly,
-    fallback,
+    composer,
     voice,
     scope,
   })

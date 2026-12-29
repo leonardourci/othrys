@@ -1,7 +1,7 @@
 import { Schedules, SchedulesButton } from '#web-schedules/window.tsx'
 import { openDrawing } from '#web-drawings/open-drawing.ts'
 import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
-import { modalHost } from '#web-shared/ui/modal-host.ts'
+import { AboveModalCard } from '#web-shared/ui/modal-card.ts'
 import { showTitan } from '#web-titan/titan-in-view.ts'
 import { useSessionView, sessionViewKey } from './session-view.ts'
 import { useWorkspaceViewport } from './workspace-viewport.tsx'
@@ -13,7 +13,6 @@ import { ProfileSurface } from './profile-surface.tsx'
 import { FoldContent } from '#web-shared/ui/fold-content.tsx'
 import { StatusNotice, StatusMessage, ErrorBanner } from '#web-shared/ui/status-message.tsx'
 import { IconButton } from '#web-shared/ui/icon-button.tsx'
-import { createPortal } from 'react-dom'
 import { TITAN_MARK } from '#titan/titan-names.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { taskMention } from '#chat/mentions.ts'
@@ -660,6 +659,11 @@ export function TitanView({
       }
 
       if (target.chat) {
+        // A card that is no longer in use stops being the modal over the chat.
+        setPageView(view => ({
+          ...view,
+          selected: null,
+        }))
         showChat()
       }
 
@@ -1148,8 +1152,6 @@ export function TitanView({
     },
   })
 
-  const openModal = layer?.querySelector('[data-floating-card]:modal')
-
   const savedMessage = loaded ? 'Starting… Showing last saved data (read-only).' : 'Starting… No saved board is available yet.'
   const startingMessage = startWaitsFor ? `Starting… Waiting for ${startWaitsFor}.` : savedMessage
 
@@ -1334,11 +1336,12 @@ export function TitanView({
           data-titan={navigation.titanId}
           data-provisional={titan.creating || undefined}
         >
-          {(starting || offline) && active && createPortal(
-            <StatusMessage viewport role="status">
-              {starting ? startingMessage : 'Connection lost. Reconnecting automatically.'}
-            </StatusMessage>,
-            modalHost({ from: openModal }),
+          {(starting || offline) && active && (
+            <AboveModalCard>
+              <StatusMessage viewport role="status">
+                {starting ? startingMessage : 'Connection lost. Reconnecting automatically.'}
+              </StatusMessage>
+            </AboveModalCard>
           )}
           <div className="contents max-phone:sticky max-phone:left-0 max-phone:flex max-phone:w-screen max-phone:flex-col max-phone:gap-2 max-phone:empty:hidden">
             {!starting && !loaded && !offline && (
@@ -1528,16 +1531,17 @@ export function TitanView({
             </KeepWhileCovered>
           )}
         </FoldContent>
-        {notice && createPortal(
-          <StatusNotice role="status">
-            <span>{notice.text}</span>
-            <IconButton
-              label="Dismiss notification"
-              onClick={() => setNotice(null)}
-              icon="close"
-            />
-          </StatusNotice>,
-          modalHost({ from: openModal }),
+        {notice && (
+          <AboveModalCard>
+            <StatusNotice role="status">
+              <span>{notice.text}</span>
+              <IconButton
+                label="Dismiss notification"
+                onClick={() => setNotice(null)}
+                icon="close"
+              />
+            </StatusNotice>
+          </AboveModalCard>
         )}
       </div>
       <HypnosRulesWindow connection={titan} titanId={navigation.titanId} />

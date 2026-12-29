@@ -2,13 +2,14 @@ import { useEffect, useRef, type RefObject } from 'react'
 import type { Voice } from './voice-input.ts'
 import { isCapturing, isVoiceBusy, isVoiceError } from './voice-input.ts'
 import { useCovered } from '#web-shared/covered.tsx'
+import { useModalCard } from '#web-shared/ui/modal-card.ts'
 import { matchesShortcut, shortcutLabel } from '#web-shared/shortcuts.ts'
 
 type Control = {
   scope: RefObject<HTMLElement | null>
   enabled: boolean
   covered: boolean
-  fallback: boolean
+  composer: boolean
   hasPassage?: () => boolean
   voice: Voice
 }
@@ -26,18 +27,18 @@ function targetFor({ active }: { active: Element | null }) {
     return recording
   }
 
-  const available = registered.filter(({
-    enabled,
-    scope,
-  }) =>
-    enabled && scope.current && !scope.current.closest('[data-titan-workspace][data-active=false]'))
+  const modalCard = useModalCard.getState()
+  const reachable = ({ scope }: Control) => modalCard ? modalCard.contains(scope.current)
+    : !scope.current?.closest('[data-titan-workspace][data-active=false]')
+  const available = registered.filter(control =>
+    control.enabled && control.scope.current && reachable(control))
   const editing = active instanceof HTMLElement && active.isContentEditable
 
   return available.find(control => control.hasPassage?.())
     ?? available.find(control => editing && !control.hasPassage
       && control.scope.current?.contains(active))
-    ?? available.find(control => control.fallback
-      && control.scope.current?.closest('[data-titan-workspace][data-active=true]'))
+    ?? available.find(control => control.composer
+      && control.scope.current?.closest(modalCard ? '[data-floating-card]' : '.titan-chat'))
 }
 
 // eslint-disable-next-line othrys/object-params -- Event listener signature.
@@ -88,12 +89,12 @@ export function useVoiceShortcut({
   voice,
   scope,
   enabled: allowed = true,
-  fallback = false,
+  composer = false,
   hasPassage,
 }: {
   voice: Voice
   enabled?: boolean
-  fallback?: boolean
+  composer?: boolean
   hasPassage?(): boolean
   scope: RefObject<HTMLElement | null>
 }) {
@@ -103,12 +104,12 @@ export function useVoiceShortcut({
     scope,
     enabled,
     covered,
-    fallback,
+    composer,
     hasPassage,
     voice,
   })
   control.current.hasPassage = hasPassage
-  control.current.fallback = fallback
+  control.current.composer = composer
   control.current.enabled = enabled
   control.current.covered = covered
   control.current.scope = scope
