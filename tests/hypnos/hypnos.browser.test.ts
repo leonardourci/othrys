@@ -3834,6 +3834,25 @@ test(
     const page = await openTitan({
       port: app.port(),
       titanId: titan.id,
+      beforeLoad: async ({ page }) => {
+        console.info('discussion navigation: page created')
+        page.on(
+          'domcontentloaded',
+          () => console.info('discussion navigation: DOM ready'),
+        )
+        page.on(
+          'load',
+          () => console.info('discussion navigation: load complete'),
+        )
+        page.on(
+          'requestfinished',
+          request => console.info(
+            'discussion navigation: resource complete',
+            new URL(request.url()).pathname,
+            request.timing(),
+          ),
+        )
+      },
     })
     console.info(
       'discussion action 32: await chooseTitanMenu({ page })',
