@@ -1,872 +1,227 @@
-// Runs for: apps/server/cli, apps/web/src/shared, apps/web/src/memory, apps/server/hypnos, apps/server/memory, apps/server/machines, apps/server/connection, apps/server/schedules, apps/server/app, apps/web/src/hypnos, apps/web/src/app, apps/web/src/connection, apps/web/src/machines
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { beforeAll, expect, onTestFinished, test } from 'vitest'
-import { memoryPath, nightRulesFile } from '#memory/files.ts'
+// Runs for: apps/server/hypnos, apps/server/app, apps/server/connection, apps/server/cli/commands/hypnos.ts, apps/web/src/hypnos, apps/web/src/chat, apps/web/src/app, apps/web/src/connection
+import { beforeAll, expect, test } from 'vitest'
 import { fakeInhibitor } from '../setup/fake-inhibitor.ts'
-import { useFakeClock } from '../setup/clock.ts'
-import { fakeVitals } from '../setup/vitals.ts'
-import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
-import { openTitan } from '../setup/browser/page.ts'
+import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
+import { openTitan, placeWindow } from '../setup/browser/page.ts'
 
-const NOW = '2030-12-27T22:00:00.000Z'
-const WAKE = '2030-12-28T07:30:00.000Z'
-const RULES = 'Continue approved work. Keep evidence with each result. Leave unsettled product choices for morning.'
-const NOTE = 'Finish the guide first. Leave archive choices for morning.'
-const SCREENSHOTS = join(
-  process.env.TMPDIR!,
-  'screenshots',
-)
 let app: Othrys
-
 beforeAll(async () => {
   app = await startOthrys({ hypnosKeepAwake: fakeInhibitor().options })
-  mkdirSync(
-    SCREENSHOTS,
-    { recursive: true },
-  )
 })
-
-const hypnos = ({
-  titan,
-  args = [],
-}: {
-  titan: Titan
-  args?: string[]
-}) => titan.owner({
-  args: [
-    'hypnos',
-    ...args,
-  ],
-})
-
-async function waitForHypnosEntry({ page }: { page: Awaited<ReturnType<typeof openTitan>> }) {
-  await page.getByRole(
-    'button',
-    {
-      name: 'Settings',
-      exact: true,
-    },
-  ).waitFor()
-  const entry = page.getByRole(
-    'button',
-    {
-      name: 'Hypnos',
-      exact: true,
-    },
-  )
-  await entry.waitFor()
-  expect(await entry.count()).toBe(1)
-}
-
-async function captureTonight({
-  page,
-  scene,
-}: {
-  page: Awaited<ReturnType<typeof openTitan>>
-  scene: string
-}) {
-  for (const width of [
-    1440,
-    390,
-  ]) {
-    await page.setViewportSize({
-      width,
-      height: width === 390 ? 844 : 900,
-    })
-
-    for (const colorScheme of [
-      'light',
-      'dark',
-    ] as const) {
-      await page.emulateMedia({ colorScheme })
-      await page.screenshot({
-        path: join(
-          SCREENSHOTS,
-          `${scene}-${width}-${colorScheme}.png`,
-        ),
-      })
-      const fits = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
-      expect(fits).toBe(true)
-    }
-  }
-}
-
-function computerClock() {
-  const previousZone = process.env.TZ
-  process.env.TZ = 'UTC'
-  onTestFinished(() => {
-    if (previousZone === undefined) {
-      delete process.env.TZ
-    } else {
-      process.env.TZ = previousZone
-    }
-  })
-
-  return useFakeClock({
-    now: NOW,
-    dateOnly: true,
-  })
-}
 
 test(
-  'Tonight edits the saved night and shows actual protection in the computer timezone on desktop and phone',
+  'the moon starts global Away, the native composer keeps its editor and messages do not end it',
   async () => {
-    computerClock()
     const titan = await app.titan()
-    const vitals = await fakeVitals({
-      battery: {
-        percent: 63,
-        pluggedIn: false,
-      },
-    })
+    await titan.startTask({ key: 'guide' })
     await titan.owner({
       args: [
-        'settings',
-        'set',
-        '--json',
-        JSON.stringify({
-          machines: {
-            here: vitals.address,
-            others: [],
-          },
-        }),
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Quiet waiting task',
+        '--key',
+        'quiet',
       ],
     })
-    await hypnos({
-      titan,
-      args: [
-        '--rules',
-        RULES,
-      ],
+    const work = app.claude.plan({
+      titan: titan.id,
+      text: 'Keep the guide running',
+      reply: 'Guide checked.',
+      hold: true,
     })
-    await hypnos({
-      titan,
-      args: [
-        '--start',
-        '--wake-at',
-        WAKE,
-        '--note',
-        NOTE,
-      ],
-    })
-    onTestFinished(async () => {
-      await hypnos({
-        titan,
-        args: ['--end'],
+
+    try {
+      await titan.owner({
+        args: [
+          'reply',
+          'guide',
+          '--text',
+          'Keep the guide running',
+        ],
       })
-    })
-    const page = await openTitan({
-      port: app.port(),
-      titanId: titan.id,
-      engine: 'chromium',
-      reducedMotion: true,
-      timezone: 'Asia/Tokyo',
-      locale: 'en-GB',
-      recordVideo: { dir: SCREENSHOTS },
-    })
-    await waitForHypnosEntry({ page })
-    await page.getByRole(
-      'button',
-      {
-        name: 'Hypnos',
-        exact: true,
-      },
-    ).click()
-    const window = page.getByRole(
-      'dialog',
-      {
-        name: 'Tonight',
-        exact: true,
-      },
-    )
-    await window.waitFor()
-    await window.getByRole(
-      'group',
-      {
-        name: 'Wake · UTC',
-        exact: true,
-      },
-    ).waitFor()
-    await window.getByText(
-      'On battery · 63%',
-      { exact: true },
-    ).waitFor()
-    await window.getByText(
-      'Stays awake',
-      { exact: true },
-    ).waitFor()
-    const originalSize = await window.boundingBox()
-    expect(originalSize).not.toBeNull()
-
-    await captureTonight({
-      page,
-      scene: 'tonight',
-    })
-
-    await page.setViewportSize({
-      width: 1440,
-      height: 900,
-    })
-    await window.getByRole(
-      'textbox',
-      {
-        name: 'Tonight only',
-        exact: true,
-      },
-    ).fill('Keep the existing navigation.')
-    await window.getByRole(
-      'textbox',
-      {
-        name: 'Tonight only',
-        exact: true,
-      },
-    ).press('Tab')
-    await until({
-      what: 'the one-night note to be saved',
-      check: async () => (await hypnos({ titan })).night.note === 'Keep the existing navigation.',
-    })
-    await window.getByRole(
-      'textbox',
-      {
-        name: 'Night rules',
-        exact: true,
-      },
-    ).fill('Continue approved work. Keep the guide concise.')
-    await window.getByRole(
-      'textbox',
-      {
-        name: 'Night rules',
-        exact: true,
-      },
-    ).press('Tab')
-    await until({
-      what: 'the same Markdown rules file to be edited',
-      check: () => readFileSync(
-        memoryPath({ file: nightRulesFile({ titanId: titan.id }) }),
-        'utf8',
-      ) === 'Continue approved work. Keep the guide concise.',
-    })
-    expect((await hypnos({ titan })).night.rules).toBe(RULES)
-    await window.getByRole(
-      'button',
-      {
-        name: 'Use tonight',
-        exact: true,
-      },
-    ).click()
-    await until({
-      what: 'the explicit rule version to apply',
-      check: async () => (await hypnos({ titan })).night.rules === 'Continue approved work. Keep the guide concise.',
-    })
-    await window.getByRole(
-      'textbox',
-      {
-        name: 'Wake time',
-        exact: true,
-      },
-    ).fill('08:45')
-    await window.getByRole(
-      'textbox',
-      {
-        name: 'Wake time',
-        exact: true,
-      },
-    ).press('Enter')
-    await until({
-      what: 'the computer-local wake time to be saved',
-      check: async () => (await hypnos({ titan })).night.wakeAt === '2030-12-28T08:45:00.000Z',
-    })
-    const changed = await hypnos({ titan })
-    expect(changed.night.note).toBe('Keep the existing navigation.')
-    expect((await window.boundingBox())?.height).toBe(originalSize!.height)
-    const wakeTime = window.getByRole(
-      'textbox',
-      {
-        name: 'Wake time',
-        exact: true,
-      },
-    )
-    await wakeTime.fill('25:90')
-    await wakeTime.press('Enter')
-    await window.getByRole('alert').waitFor()
-    expect((await hypnos({ titan })).night.wakeAt).toBe('2030-12-28T08:45:00.000Z')
-    await wakeTime.fill('8:45')
-    await wakeTime.press('Enter')
-    await window.getByRole(
-      'button',
-      {
-        name: 'Good morning',
-        exact: true,
-      },
-    ).click()
-    await until({
-      what: 'the night to end from its window',
-      check: async () => (await hypnos({ titan })).night === null,
-    })
-    expect((await hypnos({ titan })).keepAwake.state).toBe('inactive')
-  },
-)
-
-test(
-  'complete remembered rules start immediately for that Titan alone, and its page sees the end without a refresh',
-  async () => {
-    computerClock()
-    const titan = await app.titan()
-    await hypnos({
-      titan,
-      args: [
-        '--rules',
-        RULES,
-      ],
-    })
-    await hypnos({
-      titan,
-      args: [
-        '--start',
-        '--wake-at',
-        WAKE,
-        '--note',
-        'This old one-night note must not repeat.',
-      ],
-    })
-    await hypnos({
-      titan,
-      args: ['--end'],
-    })
-    onTestFinished(async () => {
-      await hypnos({
-        titan,
-        args: ['--end'],
+      const page = await openTitan({
+        port: app.port(),
+        titanId: titan.id,
+        reducedMotion: true,
       })
-    })
-    const second = await app.titan()
-    const page = await openTitan({
-      port: app.port(),
-      titanId: titan.id,
-      engine: 'chromium',
-      reducedMotion: true,
-    })
-    const other = await openTitan({
-      port: app.port(),
-      titanId: second.id,
-      engine: 'chromium',
-      reducedMotion: true,
-    })
-    await waitForHypnosEntry({ page })
-    await page.getByRole(
-      'button',
-      {
-        name: 'Hypnos',
-        exact: true,
-      },
-    ).click()
-    await until({
-      what: 'saved rules to start without review',
-      check: async () => (await hypnos({ titan })).night !== null,
-    })
-    const started = await hypnos({ titan })
-    expect(started.night.rules).toBe(RULES)
-    expect(started.night.note).toBe('')
-    expect(started.night.wakeAt).toBe(WAKE)
-    expect(await page.getByRole('dialog').count()).toBe(0)
-    await until({
-      what: 'the page of the other Titan to know that no night is active there',
-      check: async () => (await other.getByRole(
+      await page.getByRole(
         'button',
         {
           name: 'Hypnos',
           exact: true,
         },
-      ).getAttribute('aria-pressed')) === 'false',
-    })
-    await hypnos({
-      titan,
-      args: ['--end'],
-    })
-    await until({
-      what: 'the button to see the ended night without reloading',
-      check: async () => (await page.getByRole(
-        'button',
+      ).click()
+      const sky = page.getByRole(
+        'region',
         {
           name: 'Hypnos',
           exact: true,
         },
-      ).getAttribute('aria-pressed')) === 'false',
-    })
+      )
+      await sky.waitFor()
+      await sky.getByRole(
+        'button',
+        { name: /Open task Task guide/ },
+      ).waitFor()
+      expect(await sky.getByRole(
+        'button',
+        { name: /Quiet waiting task/ },
+      ).count()).toBe(0)
+      const active = await titan.owner({ args: ['hypnos'] })
+      expect(active.active).toBe(true)
+      await page.locator('[data-hypnos-composer] .hypnos-composer-trigger').click()
+      const field = page.locator('[data-hypnos-composer] .composer-text')
+      await field.fill('A thought while away')
+      const original = await field.elementHandle()
+      await page.getByRole(
+        'button',
+        {
+          name: 'Close composer',
+          exact: true,
+        },
+      ).click()
+      await sky.getByRole(
+        'button',
+        { name: /Open task Task guide/ },
+      ).click()
+      await sky.waitFor({ state: 'hidden' })
+      expect(await original!.evaluate(element => element.isConnected)).toBe(true)
+      expect((await titan.owner({ args: ['hypnos'] })).active).toBe(true)
+      await page.getByRole(
+        'button',
+        {
+          name: 'Open Hypnos',
+          exact: true,
+        },
+      ).click()
+      await sky.waitFor()
+      await page.locator('[data-hypnos-composer] .hypnos-composer-trigger').click()
+      expect(await field.evaluate(
+        (
+          element,
+          before,
+        ) => element === before,
+        original,
+      )).toBe(true)
+      expect(await field.innerText()).toBe('A thought while away')
+      await field.press('Enter')
+      await until({
+        what: 'the normal Titan delivery',
+        check: () => app.claude.sessions.some(session => session.env.OTHRYS_ACTOR === 'titan'
+          && session.env.OTHRYS_TITAN === titan.id && session.received.some(text => text.includes('A thought while away'))),
+      })
+      expect((await titan.owner({ args: ['hypnos'] })).period.id).toBe(active.period.id)
+      await page.getByRole(
+        'button',
+        {
+          name: 'I’m back',
+          exact: true,
+        },
+      ).click()
+      await sky.waitFor({ state: 'hidden' })
+      await until({
+        what: 'the confirmed global end',
+        check: async () => !(await titan.owner({ args: ['hypnos'] })).active,
+      })
+      expect(await original!.evaluate(element => element.isConnected)).toBe(true)
+      expect(await page.locator('html').getAttribute('data-hypnos-sky')).toBe(null)
+    } finally {
+      work.release()
+      await titan.owner({
+        args: [
+          'hypnos',
+          '--end',
+        ],
+      })
+    }
   },
 )
 
 test(
-  'a first night asks for missing rules and wake time through the ordinary Tonight window',
+  'the sky fits phone and desktop, follows local solar time and stops its minute clock while hidden',
   async () => {
-    computerClock()
     const titan = await app.titan()
-    onTestFinished(async () => {
-      if ((await hypnos({ titan })).night) {
-        await hypnos({
-          titan,
-          args: ['--end'],
-        })
-      }
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--start',
+      ],
     })
     const page = await openTitan({
       port: app.port(),
       titanId: titan.id,
-      engine: 'chromium',
-      reducedMotion: true,
       viewport: {
         width: 390,
         height: 844,
       },
       touch: true,
-      locale: 'en-US',
+      beforeLoad: async ({ page }) => {
+        await page.clock.install({ time: new Date('2030-06-21T12:00:00Z') })
+      },
     })
-    await waitForHypnosEntry({ page })
-    await page.getByRole(
-      'button',
+    const sky = page.getByRole(
+      'region',
       {
         name: 'Hypnos',
         exact: true,
       },
-    ).click()
-    const window = page.getByRole(
-      'dialog',
-      {
-        name: 'Tonight',
-        exact: true,
-      },
     )
-    await window.waitFor()
-    expect(await window.getByRole(
-      'button',
-      {
-        name: 'Good night',
-        exact: true,
-      },
-    ).isEnabled()).toBe(false)
-    await captureTonight({
-      page,
-      scene: 'tonight-first-night',
-    })
-    await window.getByRole(
-      'textbox',
-      {
-        name: 'Night rules',
-        exact: true,
-      },
-    ).fill(RULES)
-    await window.getByRole(
-      'textbox',
-      {
-        name: 'Night rules',
-        exact: true,
-      },
-    ).press('Tab')
-    const clock = window.getByRole(
-      'textbox',
-      {
-        name: 'Wake time',
-        exact: true,
-      },
-    )
+    await sky.waitFor()
 
-    await clock.fill('23:30')
-    await clock.press('Enter')
-    expect(await clock.inputValue()).toBe('11:30 PM')
-    await window.getByText(
-      'today · UTC',
-      { exact: true },
-    ).waitFor()
-
-    for (const typed of [
-      '730',
-      '7:30',
-      '07:30',
+    for (const width of [
+      390,
+      1440,
     ]) {
-      await clock.fill(typed)
-      await clock.press('Enter')
-      expect(await clock.inputValue()).toBe('7:30 AM')
+      await page.setViewportSize({
+        width,
+        height: 900,
+      })
+
+      for (const colorScheme of [
+        'light',
+        'dark',
+      ] as const) {
+        await page.emulateMedia({ colorScheme })
+        const fits = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
+        expect(fits).toBe(true)
+        const empty = sky.getByText(
+          'Nothing is running',
+          { exact: true },
+        )
+        expect(await empty.isVisible()).toBe(true)
+      }
     }
 
-    await window.getByText(
-      'tomorrow · UTC',
-      { exact: true },
-    ).waitFor()
-    await until({
-      what: 'the saved rules to make Good night available',
-      check: async () => window.getByRole(
-        'button',
-        {
-          name: 'Good night',
-          exact: true,
-        },
-      ).isEnabled(),
-    })
-    await captureTonight({
+    const body = sky.locator('.hypnos-celestial')
+    const first = await body.getAttribute('style')
+    await placeWindow({
       page,
-      scene: 'tonight-good-night',
+      visible: false,
+      front: false,
     })
-    await window.getByRole(
-      'button',
-      {
-        name: 'Good night',
-        exact: true,
-      },
-    ).click()
+    await page.clock.runFor(120_000)
+    expect(await body.getAttribute('style')).toBe(first)
+    await placeWindow({
+      page,
+      visible: true,
+      front: true,
+    })
     await until({
-      what: 'the first saved night to start',
-      check: async () => (await hypnos({ titan })).night !== null,
+      what: 'the sky to catch up on return',
+      check: async () => await body.getAttribute('style') !== first,
     })
-    expect((await hypnos({ titan })).night.rules).toBe(RULES)
-    expect((await hypnos({ titan })).night.wakeAt).toBe(WAKE)
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-    const midnightPage = await openTitan({
-      port: app.port(),
-      titanId: titan.id,
-      engine: 'chromium',
-      reducedMotion: true,
-      locale: 'en-US-u-hc-h24',
-    })
-    await waitForHypnosEntry({ page: midnightPage })
-    await midnightPage.getByRole(
-      'button',
-      {
-        name: 'Hypnos',
-        exact: true,
-      },
-    ).click()
-    const midnightWindow = midnightPage.getByRole(
-      'dialog',
-      {
-        name: 'Tonight',
-        exact: true,
-      },
-    )
-    const midnight = midnightWindow.getByRole(
-      'textbox',
-      {
-        name: 'Wake time',
-        exact: true,
-      },
-    )
-    await midnight.fill('24:00')
-    await midnight.press('Enter')
-    await until({
-      what: 'the h24 midnight to mean the next computer midnight',
-      check: async () => (await hypnos({ titan })).night.wakeAt === '2030-12-28T00:00:00.000Z',
-    })
-    expect(await midnight.inputValue()).toBe('24:00')
-    await midnight.focus()
-    await midnight.press('Tab')
-    expect(await midnightWindow.getByRole('alert').count()).toBe(0)
-  },
-)
-
-test(
-  'Tonight preserves file conflicts and uncertain edits across remote changes',
-  async () => {
-    computerClock()
-    const titan = await app.titan()
-    await hypnos({
-      titan,
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    const still = await body.getAttribute('style')
+    await page.clock.runFor(120_000)
+    expect(await body.getAttribute('style')).toBe(still)
+    expect(await sky.evaluate(element => element.getAnimations({ subtree: true }).filter(animation => animation.playState === 'running').length)).toBe(0)
+    await titan.owner({
       args: [
-        '--rules',
-        RULES,
+        'hypnos',
+        '--end',
       ],
-    })
-    await hypnos({
-      titan,
-      args: [
-        '--start',
-        '--wake-at',
-        WAKE,
-      ],
-    })
-    onTestFinished(async () => {
-      await hypnos({
-        titan,
-        args: ['--end'],
-      })
-    })
-    let loseWake = false
-    let holdEnd = false
-    let holdWake = false
-    const wakeRetries: (() => void)[] = []
-    let holdRule = true
-    const wakeIds: string[] = []
-    const ruleSaves: (() => void)[] = []
-    const ends: (() => void)[] = []
-    const page = await openTitan({
-      port: app.port(),
-      titanId: titan.id,
-      engine: 'chromium',
-      reducedMotion: true,
-      locale: 'en-GB',
-      beforeLoad: ({ page }) => page.routeWebSocket(
-        /\/ws(\?|$)/,
-        socket => {
-          const server = socket.connectToServer()
-          socket.onMessage(message => {
-            const sent = JSON.parse(String(message)) as {
-              name?: string
-              args?: string[]
-            }
-            const args = sent.args ?? []
-
-            if (sent.name === 'hypnos' && args.includes('--wake-time')) {
-              wakeIds.push(args[args.indexOf('--event-id') + 1]!)
-
-              if (loseWake) {
-                loseWake = false
-                holdWake = true
-                void socket.close()
-
-                return
-              }
-
-              if (holdWake) {
-                wakeRetries.push(() => server.send(message))
-
-                return
-              }
-            }
-
-            if (holdEnd && sent.name === 'hypnos' && args.includes('--end')) {
-              ends.push(() => server.send(message))
-
-              return
-            }
-
-            if (holdRule && sent.name === 'memory' && args[0] === 'save' && args[2] === 'Keep my draft rules.') {
-              ruleSaves.push(() => server.send(message))
-
-              return
-            }
-
-            server.send(message)
-          })
-        },
-      ),
-    })
-    await waitForHypnosEntry({ page })
-    await page.getByRole(
-      'button',
-      {
-        name: 'Hypnos',
-        exact: true,
-      },
-    ).click()
-    const window = page.getByRole(
-      'dialog',
-      {
-        name: 'Tonight',
-        exact: true,
-      },
-    )
-    await window.waitFor()
-    const rulesFile = memoryPath({ file: nightRulesFile({ titanId: titan.id }) })
-    const rules = window.getByRole(
-      'textbox',
-      {
-        name: 'Night rules',
-        exact: true,
-      },
-    )
-    await rules.fill('Keep my draft rules.')
-    await rules.press('Tab')
-    const releaseRules = await until({
-      what: 'the draft rule save to wait at its network boundary',
-      check: () => ruleSaves.shift(),
-    })
-    writeFileSync(
-      rulesFile,
-      'A concurrent rule edit.',
-    )
-    await window.getByText(
-      'The rules changed elsewhere.',
-      { exact: true },
-    ).waitFor()
-    expect(await rules.innerText()).toBe('Keep my draft rules.')
-    holdRule = false
-    releaseRules()
-    await window.getByRole(
-      'button',
-      {
-        name: 'Keep mine',
-        exact: true,
-      },
-    ).click()
-    await until({
-      what: 'the explicit conflict choice to preserve the draft',
-      check: () => readFileSync(
-        rulesFile,
-        'utf8',
-      ) === 'Keep my draft rules.',
-    })
-    await window.getByRole(
-      'button',
-      {
-        name: 'Use tonight',
-        exact: true,
-      },
-    ).click()
-    await until({
-      what: 'the saved rules to apply explicitly',
-      check: async () => (await hypnos({ titan })).night.rules === 'Keep my draft rules.',
-    })
-    const time = window.getByRole(
-      'textbox',
-      {
-        name: 'Wake time',
-        exact: true,
-      },
-    )
-    holdWake = true
-    await time.fill('23:30')
-    await time.press('Enter')
-    const releaseClock = await until({
-      what: 'the clock edit to wait before its durable save',
-      check: () => wakeRetries.shift(),
-    })
-    await window.getByText(
-      'today · UTC',
-      { exact: true },
-    ).waitFor()
-    expect((await hypnos({ titan })).night.wakeAt).toBe(WAKE)
-    holdWake = false
-    releaseClock()
-    await until({
-      what: 'the same-day wake to be saved',
-      check: async () => (await hypnos({ titan })).night.wakeAt === '2030-12-27T23:30:00.000Z',
-    })
-    wakeIds.length = 0
-    const originalNight = (await hypnos({ titan })).night.id
-    loseWake = true
-    await time.fill('08:15')
-    await time.press('Enter')
-    await window.getByRole(
-      'button',
-      {
-        name: 'Check again',
-        exact: true,
-      },
-    ).waitFor()
-    expect(await window.getByRole(
-      'textbox',
-      {
-        name: 'Tonight only',
-        exact: true,
-      },
-    ).isEditable()).toBe(false)
-    writeFileSync(
-      rulesFile,
-      'A new saved rule while checking.',
-    )
-    await until({
-      what: 'the separate rules update to be visible during uncertainty',
-      check: async () => (await rules.innerText()) === 'A new saved rule while checking.',
-    })
-    expect(await window.getByRole(
-      'button',
-      {
-        name: 'Use tonight',
-        exact: true,
-      },
-    ).isDisabled()).toBe(true)
-    await hypnos({
-      titan,
-      args: ['--end'],
-    })
-    await hypnos({
-      titan,
-      args: [
-        '--start',
-        '--wake-at',
-        '2030-12-28T09:00:00.000Z',
-      ],
-    })
-    await window.getByRole(
-      'button',
-      {
-        name: 'Check again',
-        exact: true,
-      },
-    ).click()
-    const resumeWake = await until({
-      what: 'the durable wake retry to wait at its network boundary',
-      check: () => wakeRetries.shift(),
-    })
-    holdWake = false
-    resumeWake()
-    await window.getByText(/This Titan has a different night now/).waitFor()
-    expect(await page.getByRole('alert').filter({ hasText: 'This Titan has a different night now' })
-      .count()).toBe(1)
-    expect(wakeIds.length).toBeGreaterThanOrEqual(2)
-    expect(new Set(wakeIds).size).toBe(1)
-    const replacement = (await hypnos({ titan })).night
-    expect(replacement.id).not.toBe(originalNight)
-    expect(replacement.wakeAt).toBe('2030-12-28T09:00:00.000Z')
-    await hypnos({
-      titan,
-      args: [
-        '--wake-at',
-        '2030-12-28T10:00:00.000Z',
-      ],
-    })
-    await until({
-      what: 'the remote wake edit to reach the field',
-      check: async () => (await time.inputValue()) === '10:00',
-    })
-    await hypnos({
-      titan,
-      args: ['--end'],
-    })
-    await window.getByRole(
-      'button',
-      {
-        name: 'Good night',
-        exact: true,
-      },
-    ).click()
-    await until({
-      what: 'the displayed wake suggestion to start the new night',
-      check: async () => (await hypnos({ titan })).night?.wakeAt === '2030-12-28T10:00:00.000Z',
-    })
-    await page.getByRole(
-      'button',
-      {
-        name: 'Hypnos',
-        exact: true,
-      },
-    ).click()
-    await window.waitFor()
-    holdEnd = true
-    await window.getByRole(
-      'button',
-      {
-        name: 'Good morning',
-        exact: true,
-      },
-    ).click()
-    const releaseEnd = await until({
-      what: 'the end command to wait at the network boundary',
-      check: () => ends.shift(),
-    })
-    expect(await window.count()).toBe(0)
-    expect(await page.getByRole(
-      'button',
-      {
-        name: 'Hypnos',
-        exact: true,
-      },
-    ).getAttribute('aria-pressed')).toBe('false')
-    expect((await hypnos({ titan })).night).not.toBeNull()
-    holdEnd = false
-    releaseEnd()
-    await until({
-      what: 'the confirmed end to release the saved night',
-      check: async () => (await hypnos({ titan })).night === null,
     })
   },
 )
