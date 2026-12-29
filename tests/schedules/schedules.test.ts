@@ -1150,7 +1150,7 @@ test(
 )
 
 test(
-  'more than three days in hours is refused for a new time, while an entry saved with more keeps running and can be edited',
+  'more than a day in hours is refused for a new time, while an entry saved with more keeps running and can be edited',
   async () => {
     const titan = await app.titan()
     const id = randomUUID()
@@ -1168,18 +1168,18 @@ test(
         JSON.stringify({
           title: 'Too rare',
           enabled: true,
-          when: interval({ hours: 73 }),
+          when: interval({ hours: 25 }),
           action: {
             kind: 'reminder',
             text: 'Read',
           },
         }),
       ],
-    })).toMatchObject({ message: expect.stringContaining('72 hours') })
+    })).toMatchObject({ message: expect.stringContaining('24 hours') })
     await save({
       titan,
       id,
-      when: interval({ hours: 72 }),
+      when: interval({ hours: 24 }),
     })
     recordSchedule({
       saved: saved({ id }),

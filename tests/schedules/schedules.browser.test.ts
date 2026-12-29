@@ -296,7 +296,7 @@ test(
     expect(await field({
       within: form,
       name: 'Hours between runs',
-    }).inputValue()).toBe('72')
+    }).inputValue()).toBe('24')
     await option({
       within: form,
       name: 'Every chosen day',
