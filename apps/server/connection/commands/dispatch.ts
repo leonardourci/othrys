@@ -387,7 +387,7 @@ export function createServerCommands({
             titanId,
           })
         } else if (name === 'review') {
-          reviewCommand({
+          await reviewCommand({
             ws,
             id,
             args,

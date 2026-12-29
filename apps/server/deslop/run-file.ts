@@ -1,7 +1,7 @@
-import { readdirSync, statSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { fieldsOf, onlyLacksChecks, readFields, textOf } from './json-fields.ts'
 import { questionsOf, type OpenQuestions } from './open-questions.ts'
+import { changedAt, namesIn } from './read-folder.ts'
 
 const RUN_STATUSES = [
   'running',
@@ -75,62 +75,59 @@ export function readRun({
   }
 }
 
-function runFolders({ folder }: { folder: string }): string[] {
-  try {
-    return readdirSync(folder)
-  } catch (error) {
-    if ([
-      'ENOENT',
-      'ENOTDIR',
-    ].includes((error as NodeJS.ErrnoException).code ?? '')) {
-      return []
-    }
+async function knownRun({
+  path,
+  checkout,
+  known,
+}: {
+  path: string
+  checkout: string
+  known: KnownRuns
+}): Promise<DeslopRun | undefined> {
+  const changed = await changedAt({ path })
 
-    throw error
+  if (changed === undefined) {
+    return undefined
   }
+
+  const before = known.get(path)
+  const run = before?.changedAt === changed ? before.run : readRun({
+    path,
+    checkout,
+  })
+  known.set(
+    path,
+    {
+      changedAt: changed,
+      run,
+    },
+  )
+
+  return run
 }
 
-export function runsIn({
+export async function runsIn({
   checkout,
   known,
 }: {
   checkout: string
   known: KnownRuns
-}): DeslopRun[] {
+}): Promise<DeslopRun[]> {
   const folder = join(
     checkout,
     '.deslop',
     'runs',
   )
-
-  return runFolders({ folder }).flatMap(id => {
-    const path = join(
+  const ids = await namesIn({ folder })
+  const runs = await Promise.all(ids.map(id => knownRun({
+    path: join(
       folder,
       id,
       'run.json',
-    )
-    const changedAt = statSync(
-      path,
-      { throwIfNoEntry: false },
-    )?.mtimeMs
+    ),
+    checkout,
+    known,
+  })))
 
-    if (changedAt === undefined) {
-      return []
-    }
-
-    const before = known.get(path)
-    const run = before?.changedAt === changedAt ? before.run : readRun({
-      path,
-      checkout,
-    })
-    known.set(
-      path,
-      {
-        changedAt,
-        run,
-      },
-    )
-
-    return run ? [run] : []
-  })
+  return runs.filter(run => run !== undefined)
 }

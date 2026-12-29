@@ -6,7 +6,7 @@ import { runCli } from './run.ts'
 import { cliArguments } from './arguments.ts'
 import { log } from '#diagnostics/diagnostics.ts'
 import { commandTitan } from './cli-support.ts'
-import { IDENTITY, requestEnv, requestExitCode, requestInvocation, runForClient } from './request-context.ts'
+import { IDENTITY, requestEnv, requestErrorCode, requestExitCode, requestInvocation, runForClient } from './request-context.ts'
 
 type RunRequest = {
   argv: string[]
@@ -118,6 +118,7 @@ export async function runForRequest({
         titanId,
         taskId: env.OTHRYS_TASK,
         exitCode,
+        code: requestErrorCode(),
         bytes: Buffer.byteLength(stdout),
         ms: performance.now() - started,
       })
