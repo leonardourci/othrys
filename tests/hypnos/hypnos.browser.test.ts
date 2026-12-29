@@ -5,7 +5,7 @@ import { createECDH, randomUUID } from 'node:crypto'
 import { useFakeClock } from '../setup/clock.ts'
 import { fakeInhibitor } from '../setup/fake-inhibitor.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
-import { openTitan, placeWindow } from '../setup/browser/page.ts'
+import { nextFrames, openTitan, placeWindow } from '../setup/browser/page.ts'
 
 vi.mock(
   'web-push',
@@ -18,6 +18,10 @@ vi.mock(
     })),
   }),
 )
+
+const SAVED_TURNS = 8
+const READ_BACK_PX = 1500
+const SETTLING_FRAMES = 10
 
 let app: Othrys
 let control: Awaited<ReturnType<Othrys['titan']>>
@@ -191,6 +195,125 @@ test(
         ],
       })
     }
+  },
+)
+
+test(
+  'a reader scrolled back in the chat returns from the sky to the same message at the same place',
+  async () => {
+    const titan = await app.titan()
+
+    for (let turn = 1; turn <= SAVED_TURNS; turn++) {
+      const question = `Release question ${turn}`
+      app.claude.plan({
+        titan: titan.id,
+        match: ({ text }) => text.includes(question),
+        reply: `Answer ${turn}. ${'The release notes are drafted and the migration ran without errors. '.repeat(40)}`,
+      })
+      const session = await titan.chat({ text: question })
+      await until({
+        what: `Titan to finish answer ${turn}`,
+        check: () => session.answered === session.received.length,
+      })
+    }
+
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      reducedMotion: true,
+    })
+    const workspace = page.locator('[data-titan-workspace][data-active=true]')
+    const chat = workspace.getByRole(
+      'region',
+      {
+        name: 'Titan conversation',
+        exact: true,
+      },
+    )
+    await chat.getByText(`Answer ${SAVED_TURNS}.`).waitFor()
+    await nextFrames({
+      page,
+      count: SETTLING_FRAMES,
+    })
+    const editor = await workspace.locator('.titan-chat .composer-text').elementHandle()
+
+    const firstRowInView = () => chat.evaluate(element => {
+      const top = element.getBoundingClientRect().top
+      const rows = [...element.querySelectorAll<HTMLElement>('[data-entry-id]')]
+      const index = rows.findIndex(row => row.getBoundingClientRect().bottom > top)
+
+      return {
+        index,
+        id: rows[index]?.dataset.entryId,
+        top: rows[index]?.getBoundingClientRect().top ?? NaN,
+      }
+    })
+
+    await chat.hover()
+    await page.mouse.wheel(
+      0,
+      -READ_BACK_PX,
+    )
+    await workspace.getByRole(
+      'button',
+      { name: 'Jump to latest' },
+    ).waitFor()
+    await nextFrames({
+      page,
+      count: SETTLING_FRAMES,
+    })
+    const reading = await firstRowInView()
+    expect(reading.index).toBeGreaterThan(0)
+    expect(reading.id).toBeTruthy()
+
+    await page.getByRole(
+      'button',
+      {
+        name: 'Hypnos',
+        exact: true,
+      },
+    ).click()
+    const sky = page.getByRole(
+      'region',
+      {
+        name: 'Hypnos',
+        exact: true,
+      },
+    )
+    await sky.waitFor()
+    await chat.waitFor({ state: 'hidden' })
+    await nextFrames({
+      page,
+      count: SETTLING_FRAMES,
+    })
+    await sky.getByRole(
+      'button',
+      {
+        name: 'I’m back',
+        exact: true,
+      },
+    ).click()
+    await sky.waitFor({ state: 'hidden' })
+    await chat.waitFor()
+    await nextFrames({
+      page,
+      count: SETTLING_FRAMES,
+    })
+
+    const returned = await firstRowInView()
+    expect(returned.id).toBe(reading.id)
+    expect(Math.abs(returned.top - reading.top)).toBeLessThanOrEqual(1)
+    expect(await workspace.locator('.titan-chat .composer-text').evaluate(
+      (
+        element,
+        before,
+      ) => element === before,
+      editor,
+    )).toBe(true)
+    await until({
+      what: 'the confirmed global end',
+      check: async () => !(await titan.owner({ args: ['hypnos'] })).active,
+    })
   },
 )
 
