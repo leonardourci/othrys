@@ -1071,12 +1071,12 @@ test(
       effort: 'high',
       models: [
         {
-          harness: 'codex' as const,
-          model: 'gpt-6.1-sol',
+          harness: 'claude' as const,
+          model: 'claude-opus-5-5',
         },
         {
-          harness: 'codex' as const,
-          model: 'gpt-6-luna',
+          harness: 'claude' as const,
+          model: 'claude-sonnet-5-5',
         },
       ],
     }
@@ -1102,7 +1102,7 @@ test(
         'hard',
       ],
     })
-    expect(pick).toContain('gpt-6.1-sol')
+    expect(pick).toContain('claude-opus-5-5')
 
     const refused = await titan.ownerRefused({
       args: await applyLevels({
