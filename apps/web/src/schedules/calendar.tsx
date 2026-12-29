@@ -21,14 +21,17 @@ const SPANS = [
   {
     value: 'day',
     label: 'Day',
+    icon: 'rows',
   },
   {
     value: 'week',
     label: 'Week',
+    icon: 'columns',
   },
   {
     value: 'month',
     label: 'Month',
+    icon: 'grid',
   },
 ]
 
