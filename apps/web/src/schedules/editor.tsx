@@ -348,6 +348,11 @@ export function ScheduleEditor({
     when?: Schedule['when']
     error?: string
   }>()
+  // The defaults stay as the form opened, also when the Titan's projects change meanwhile.
+  const [fresh] = useState(() => workOf({
+    titan: titans.find(titan => titan.id === titanId),
+    titanId,
+  }))
   const held = useRef(changes)
   const latest = useRef(original)
   latest.current = original
@@ -359,11 +364,11 @@ export function ScheduleEditor({
   const turns = useRef(0)
 
   const workWith = ({ changed }: { changed: Partial<Work> }): Work => ({
-    ...workOf({
+    ...latest.current ? workOf({
       schedule: latest.current,
-      titan: titans.find(titan => titan.id === titanId),
+      titan: titans.find(titan => titan.id === latest.current?.titanId),
       titanId,
-    }),
+    }) : fresh,
     ...changed,
   })
 
