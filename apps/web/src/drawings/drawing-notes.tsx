@@ -3,18 +3,16 @@ import { COMMENT_FOCUS } from '#web-chat/comment-motion.ts'
 import { useDraftSnapshot, type ChatDrafts } from '#web-chat/chat-drafts.ts'
 import { commentUpdates, orderedComments, sendableComment, type ChatComment } from '#web-chat/chat.ts'
 import { MessageComment } from '#web-chat/message-comment.tsx'
-import type { Choice, Place } from './drawing-page.tsx'
+import type { Choice, Mark, Place } from './drawing-page.tsx'
 import { ShowPlaceContext } from './show-place.ts'
 import { phoneLayout } from '#web-shared/card-sizing.ts'
 import { useWorkspaceViewport } from '#web-app/workspace-viewport.tsx'
 
-const drawingReply = ({
+export const drawingReply = ({
   name,
   version,
-}: {
-  name: string
-  version: number
-}) => `drawing:${name}:${version}`
+  pinnedIn,
+}: ShownDrawing) => `drawing:${name}:${version}${pinnedIn ? `:${pinnedIn}` : ''}`
 
 export function numberedPlaces({ comments }: { comments: ChatComment[] }) {
   return orderedComments({ comments: comments.filter(({ drawing }) => drawing) }).map((
@@ -26,7 +24,23 @@ export function numberedPlaces({ comments }: { comments: ChatComment[] }) {
   }))
 }
 
+export function drawingMark({
+  comment,
+  number,
+}: {
+  comment: ChatComment
+  number: number
+}): Mark {
+  return {
+    selector: comment.drawing!.selector,
+    words: comment.quote,
+    number,
+  }
+}
+
 interface ShownDrawing {
+  pinnedIn?: string
+  reference?: string
   name: string
   title: string
   version: number
@@ -56,16 +70,26 @@ function putComment({
     -1,
     ...others.filter(({ drawing: marked }) => marked).map(({ offset }) => offset),
   )
+  const {
+    name,
+    title,
+    version,
+    reference,
+  } = drawing
+  const messageId = drawingReply(drawing)
   const comment: ChatComment = {
     id: crypto.randomUUID(),
     block: 0,
     offset: last + 1,
     ...known,
-    messageId: drawingReply(drawing),
+    reference: known?.messageId === messageId ? known.reference : reference,
+    messageId,
     quote: words,
     text,
     drawing: {
-      ...drawing,
+      name,
+      title,
+      version,
       ...where,
       choice,
     },
@@ -134,8 +158,19 @@ export function markChoice({
   drawing: ShownDrawing
   choice: Choice
 }): void {
-  const known = drafts.read().comments.find(({ drawing: marked }) => marked?.name === drawing.name
-    && marked.choice?.key === key)
+  const known = drafts.read().comments.find(({
+    drawing: marked,
+    messageId,
+  }) => {
+    if (marked?.choice?.key !== key || marked.name !== drawing.name) {
+      return false
+    }
+
+    return !drawing.pinnedIn || messageId === drawingReply({
+      ...drawing,
+      version: marked.version,
+    })
+  })
   const text = replaceChoiceKeepingWords({
     written: known?.text ?? '',
     before: known?.drawing?.choice?.text,
@@ -213,7 +248,7 @@ export function DrawingNotes({ drafts }: { drafts: ChatDrafts }) {
           drafts={drafts}
           number={number}
           remove={() => remove({ id: comment.id })}
-          show={() => show({ id: comment.id })}
+          show={showPlace ? () => show({ id: comment.id }) : undefined}
           showIn="the drawing"
         />
       ))}

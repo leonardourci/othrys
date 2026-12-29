@@ -75,6 +75,7 @@ export function MessageComment({
   drafts,
   remove,
   inline = false,
+  focus,
   release,
   finish = () => focusChatComposer({ from: document.activeElement }),
   show,
@@ -85,6 +86,7 @@ export function MessageComment({
   number: number
   remove(): void
   inline?: boolean
+  focus?(): void
   release?(): void
   finish?(): void
   show?(): void
@@ -142,10 +144,11 @@ export function MessageComment({
       data-comment-id={inline ? comment.id : undefined}
       data-comment-number={number}
       data-comment-ref={comment.id}
+      onFocus={focus}
       onMouseDown={event => {
         if (pressedIn({
           target: event.target,
-          part: '.comment-top-line',
+          part: '.comment-heading button',
         })) {
           event.preventDefault()
         }

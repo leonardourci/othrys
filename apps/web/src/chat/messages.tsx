@@ -135,6 +135,7 @@ interface RowComment {
 }
 interface MessageActions {
   removeMessage?({ entry }: { entry: ChatEntry }): void
+  focus?({ id }: { id: string | null }): void
   remove({ id }: { id: string }): void
   release({ id }: { id: string }): void
   retry?({
@@ -347,6 +348,7 @@ const MessageRow = memo(function MessageRow({
                       drafts={drafts}
                       number={number}
                       inline
+                      focus={() => actions.current.focus?.({ id: comment.id })}
                       remove={() => actions.current.remove({ id: comment.id })}
                       release={() => actions.current.release({ id: comment.id })}
                     />
@@ -438,6 +440,7 @@ export function Messages({
   lookup,
   comments,
   drafts,
+  onCommentFocus,
   quote,
   toolDetails = true,
   thinkingDetails = true,
@@ -480,6 +483,7 @@ export function Messages({
   lookup: OthrysLookup
   comments: ChatComment[]
   drafts: ChatDrafts
+  onCommentFocus?: MessageActions['focus']
   quote({ text }: { text: string }): void
 }) {
   const showPlace = useContext(ShowPlaceContext)
@@ -575,7 +579,11 @@ export function Messages({
 
   const handlers: MessageActions = {
     remove: removeAndKeepFocus,
-    release,
+    focus: onCommentFocus,
+    release: ({ id }) => {
+      onCommentFocus?.({ id: null })
+      release({ id })
+    },
     retry,
     removeMessage,
   }

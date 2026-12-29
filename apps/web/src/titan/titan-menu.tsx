@@ -5,6 +5,7 @@ import { Button } from '#web-shared/ui/controls.tsx'
 import { ContextMenu } from '#web-shared/ui/menu.tsx'
 import { WaitingCount } from '#web-shared/ui/waiting-count.tsx'
 import { titanTitle } from '#web-app/view.ts'
+import { useHypnosView } from '#web-hypnos/view.tsx'
 import { HypnosRulesMenuItem } from '#web-hypnos/rules-window.tsx'
 
 export interface TitanMenuPlace {
@@ -87,6 +88,8 @@ export function TitanMenu({
   changeIcon(): void
   children: ReactNode
 }) {
+  const hypnos = useHypnosView()
+
   return (
     <ContextMenu label={`${titanTitle(titan)} menu`} at={at} close={close}>
       <MenuTitle titan={titan} />
@@ -112,6 +115,16 @@ export function TitanMenu({
       </Button>
       <div className="border-t border-line" />
       <HypnosRulesMenuItem titanId={titan.id} />
+      <Button
+        role="menuitem"
+        tabIndex={-1}
+        variant="menu-choice"
+        className="w-full flex-none"
+        onClick={() => hypnos.openSummary({ titanId: titan.id })}
+      >
+        <Icon name="summary" size={ICON_SIZE.inline} />
+        <span>Hypnos summary</span>
+      </Button>
       {children}
     </ContextMenu>
   )

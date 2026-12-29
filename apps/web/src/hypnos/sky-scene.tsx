@@ -32,6 +32,7 @@ export function SkyScene({
   returnFromAway,
   openTask,
   openRules,
+  openSummary,
 }: {
   appearance?: SkyTime
   since: string
@@ -41,6 +42,7 @@ export function SkyScene({
   returnFromAway(): void
   openTask({ task }: { task: SkyTask }): void
   openRules(): void
+  openSummary(): void
 }) {
   const sinceTime = clock({
     at: since,
@@ -58,6 +60,7 @@ export function SkyScene({
           <h1><Button className="p-0 font-brand text-workspace" aria-label="Hypnos preferences" onClick={openRules}><Icon name="hypnos-sign" size={ICON_SIZE.heading} />Hypnos</Button></h1>
           <p>Since <time dateTime={since}>{sinceTime}</time></p>
           <p className="hypnos-away-label"><Icon name="hypnos-away" size={ICON_SIZE.control} />Away · All Titans</p>
+          <Button className="mt-1 px-0 text-meta" onClick={openSummary}>Summary<Icon name="chevron_right" size={ICON_SIZE.inline} /></Button>
         </div>
         <Button className="hypnos-return" disabled={returning} onClick={returnFromAway}><Icon name="hypnos-back" size={ICON_SIZE.control} />{returning ? 'Checking…' : 'I’m back'}</Button>
       </header>
