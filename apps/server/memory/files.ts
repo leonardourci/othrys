@@ -17,7 +17,7 @@ export const titanFile = ({ titanId }: { titanId: string }) => `titans/${titanId
 export const titanArchiveFile = ({ titanId }: { titanId: string }) => `archive/titans/${titanId}.md`
 export const nightRulesFile = ({ titanId }: { titanId: string }) => `titans/${titanId}/${NIGHT_RULES}`
 
-const NIGHT_RULES = 'hypnos.md'
+export const NIGHT_RULES = 'hypnos.md'
 const NIGHT_RULES_PATH = /^titans\/[^/]+\/hypnos\.md$/
 export const isNightRules = ({ file }: { file: string }) => NIGHT_RULES_PATH.test(file)
 

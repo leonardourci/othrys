@@ -5,7 +5,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { basename, dirname, join } from 'node:path'
 import { loadTitan } from '#store/store.ts'
 import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
-import { memoryDir, memoryPath, readMemory, saveMemory } from '#memory/files.ts'
+import { memoryDir, memoryPath, nightRulesFile, readMemory, saveMemory } from '#memory/files.ts'
 import { settingsPath } from '#settings/file.ts'
 import { othrys as runOthrys, startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
 import { answerQuota, forgetQuota } from '../setup/quota.ts'
@@ -40,6 +40,20 @@ const answer = ({
     login,
     'answer.json',
   )))
+}
+
+const shellRuleTakes = ({
+  rule,
+  command,
+}: {
+  rule: string
+  command: string
+}) => {
+  const [
+    , pattern,
+  ] = /^Bash\((.*)\)$/.exec(rule) ?? []
+
+  return pattern?.split('*').every(part => command.includes(part)) ?? false
 }
 
 beforeAll(async () => {
@@ -690,13 +704,22 @@ test(
       tool?: string
       input: Record<string, string>
     }) => {
-      const [handler] = groups.find(group => group.matcher.split('|').includes(tool))!.hooks
+      const handler = groups.find(group => group.matcher.split('|').includes(tool))!.hooks
+        .find(({ if: rule }) => tool !== 'Bash' || shellRuleTakes({
+          rule: rule!,
+          command: input.command!,
+        }))
+
+      if (!handler) {
+        return ''
+      }
+
       const {
         error,
         stdout,
       } = spawnSync(
-        handler!.command,
-        handler!.args,
+        handler.command,
+        handler.args,
         {
           encoding: 'utf8',
           env: worker.env,
@@ -812,6 +835,40 @@ test(
         tool: 'Edit',
         input: { file_path: memory },
       })).toBe('')
+    }
+
+    const copyOfAllMemories = join(
+      process.env.OTHRYS_HOME!,
+      'backups',
+      'before-titans.json',
+    )
+    const theirNightRules = memoryPath({ file: nightRulesFile({ titanId: titan.id }) })
+
+    for (const file of [
+      copyOfAllMemories,
+      theirNightRules,
+    ]) {
+      mkdirSync(
+        dirname(file),
+        { recursive: true },
+      )
+      writeFileSync(
+        file,
+        '{}',
+      )
+      onTestFinished(() => rmSync(file))
+      const read = {
+        tool: 'Bash',
+        input: { command: `cat ${file}` },
+      }
+      expect(
+        answer(read),
+        file,
+      ).toMatchObject({ permissionDecision: 'deny' })
+      expect(
+        answer(read),
+        file,
+      ).toBe('')
     }
 
     const refused = answer({ input: { file_path: theirs } })
