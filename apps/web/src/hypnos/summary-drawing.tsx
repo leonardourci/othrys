@@ -4,7 +4,7 @@ import type { Card } from '#tasks/model.ts'
 import { useDraftSnapshot, type ChatDrafts } from '#web-chat/chat-drafts.ts'
 import { DrawingBar, shownScheme, type Base } from '#web-drawings/drawing-bar.tsx'
 import { DrawingPage, type Choice, type Place } from '#web-drawings/drawing-page.tsx'
-import { drawingReply, markChoice, markPlace, numberedPlaces } from '#web-drawings/drawing-notes.tsx'
+import { drawingMark, drawingReply, markChoice, markPlace, numberedPlaces } from '#web-drawings/drawing-notes.tsx'
 import { useDrawingPages } from '#web-drawings/use-addresses.ts'
 import { phoneLayout } from '#web-shared/card-sizing.ts'
 import { useWorkspaceViewport } from '#web-app/workspace-viewport.tsx'
@@ -83,14 +83,7 @@ function DrawingFrame({
   }
   const marks = numberedPlaces({ comments })
     .filter(({ comment }) => comment.messageId === drawingReply(drawing))
-    .map(({
-      comment,
-      number,
-    }) => ({
-      selector: comment.drawing!.selector,
-      words: comment.quote,
-      number,
-    }))
+    .map(drawingMark)
 
   const comment = ({ place }: { place: Place }) => {
     const id = markPlace({
