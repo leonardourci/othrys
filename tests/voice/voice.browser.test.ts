@@ -10,6 +10,16 @@ import { focusFromPill, openTitan, outdatePage } from '../setup/browser/page.ts'
 import { nameAtFrontOfBar } from '../setup/browser/titans.ts'
 
 type MicrophoneTestWindow = Window & {
+  wake?: {
+    requests: number
+    releases: number
+    held: number
+    settle?: () => void
+    refuse?: () => void
+    hide(): Promise<void>
+    show(): void
+  }
+  recorder?: MediaRecorder
   microphone?: MediaStream
   voiceGain?: GainNode
   voiceCloses?: number
@@ -97,11 +107,12 @@ const stubMicrophone = ({
       const startRecorder = MediaRecorder.prototype.start
 
       MediaRecorder.prototype.start = function () {
+        state.recorder = this
         this.addEventListener(
           'dataavailable',
           event => {
             const { data } = event
-            const spoken = state.nothingSpoken ? data : new Blob([
+            const spoken = state.nothingSpoken ? new Blob([]) : new Blob([
               data,
               new Uint8Array(1000),
             ])
@@ -149,6 +160,110 @@ const stubMicrophone = ({
     },
   )
 }
+
+async function stubWakeLock({
+  page,
+  mode = 'supported',
+}: {
+  page: Page
+  mode?: 'supported' | 'missing' | 'refused' | 'delayed'
+}) {
+  await page.evaluate(
+    mode => {
+      const state = window as MicrophoneTestWindow
+      const locks: {
+        released: boolean
+        release(): Promise<void>
+      }[] = []
+      const wake = {
+        requests: 0,
+        releases: 0,
+        held: 0,
+        settle: undefined as (() => void) | undefined,
+        refuse: undefined as (() => void) | undefined,
+        hide: async () => {
+          Object.defineProperty(
+            document,
+            'visibilityState',
+            {
+              configurable: true,
+              value: 'hidden',
+            },
+          )
+          await Promise.all(locks.map(lock => lock.release()))
+          document.dispatchEvent(new Event('visibilitychange'))
+        },
+        show: () => {
+          Object.defineProperty(
+            document,
+            'visibilityState',
+            {
+              configurable: true,
+              value: 'visible',
+            },
+          )
+          document.dispatchEvent(new Event('visibilitychange'))
+        },
+      }
+      state.wake = wake
+      Object.defineProperty(
+        navigator,
+        'wakeLock',
+        {
+          configurable: true,
+          value: mode === 'missing' ? undefined : {
+            request: async (type: string) => {
+              if (type !== 'screen') {
+                throw new Error('Expected a screen wake lock')
+              }
+
+              wake.requests += 1
+
+              if (mode === 'refused') {
+                throw new DOMException(
+                  'Power policy',
+                  'NotAllowedError',
+                )
+              }
+
+              if (mode === 'delayed') {
+                await new Promise<void>((
+                  resolve,
+                  reject,
+                ) => {
+                  wake.settle = resolve
+                  wake.refuse = () => reject(new DOMException(
+                    'Page hidden',
+                    'NotAllowedError',
+                  ))
+                })
+              }
+
+              const lock = {
+                released: false,
+                release: async () => {
+                  if (!lock.released) {
+                    lock.released = true
+                    wake.releases += 1
+                    wake.held -= 1
+                  }
+                },
+              }
+              locks.push(lock)
+              wake.held += 1
+
+              return lock
+            },
+          },
+        },
+      )
+    },
+    mode,
+  )
+}
+
+const heldWakeLocks = ({ page }: { page: Page }) =>
+  page.evaluate(() => (window as MicrophoneTestWindow).wake?.held)
 
 const selectMessage = ({
   workspace,
@@ -243,6 +358,184 @@ async function openChat({
     ),
   }
 }
+
+test(
+  'dictation keeps the screen awake through pause and transcription, and reacquires it when visible',
+  async () => {
+    const {
+      page,
+      composer,
+      stop,
+    } = await openChat({ mock: false })
+    await stubWakeLock({ page })
+    const {
+      answer,
+      unanswered,
+    } = await holdClips({ page })
+    await composer.press('Alt+KeyT')
+    await stop.waitFor()
+    await expect.poll(() => heldWakeLocks({ page })).toBe(1)
+    await page.getByRole(
+      'button',
+      {
+        name: 'Pause recording',
+        exact: true,
+      },
+    ).click()
+    expect(await heldWakeLocks({ page })).toBe(1)
+    await page.evaluate(() => (window as MicrophoneTestWindow).wake!.hide())
+    expect(await heldWakeLocks({ page })).toBe(0)
+    await page.evaluate(() => (window as MicrophoneTestWindow).wake!.show())
+    await expect.poll(() => heldWakeLocks({ page })).toBe(1)
+    await stop.click()
+    await expect.poll(unanswered).toBe(1)
+    expect(await heldWakeLocks({ page })).toBe(1)
+    await answer({ transcript: { text: 'Kept awake' } })
+    await expect.poll(() => composer.textContent()).toBe('Kept awake')
+    await expect.poll(() => heldWakeLocks({ page })).toBe(0)
+  },
+)
+
+test.each([
+  'cancel',
+  'silence',
+  'recorder error',
+  'transcription error',
+])(
+  'dictation releases the screen wake lock on %s',
+  async exit => {
+    const {
+      page,
+      composer,
+      stop,
+      workspace,
+    } = await openChat({
+      mock: false,
+      touch: true,
+    })
+    await stubWakeLock({ page })
+    const { answer } = await holdClips({ page })
+    await composer.press('Alt+KeyT')
+    await stop.waitFor()
+    await expect.poll(() => heldWakeLocks({ page })).toBe(1)
+
+    if (exit === 'cancel') {
+      await workspace.getByRole(
+        'button',
+        {
+          name: 'Cancel',
+          exact: true,
+        },
+      ).click()
+    } else if (exit === 'recorder error') {
+      await page.evaluate(() => (window as MicrophoneTestWindow).recorder!.dispatchEvent(new Event('error')))
+    } else {
+      if (exit === 'silence') {
+        await page.evaluate(() => {
+          (window as MicrophoneTestWindow).nothingSpoken = true
+        })
+      }
+
+      await stop.click()
+
+      if (exit === 'transcription error') {
+        await answer({ transcript: {} })
+        await workspace.getByRole('alert').filter({ hasText: 'Couldn’t transcribe this recording.' })
+          .waitFor()
+      }
+    }
+
+    await expect.poll(() => heldWakeLocks({ page })).toBe(0)
+    expect(await composer.textContent()).toBe('')
+    expect(await microphoneOn({ page })).toBe(false)
+  },
+)
+
+test.each([
+  'missing',
+  'refused',
+] as const)(
+  'dictation still delivers text when wake lock is %s',
+  async mode => {
+    const {
+      page,
+      composer,
+      stop,
+    } = await openChat({})
+    await stubWakeLock({
+      page,
+      mode,
+    })
+    await composer.press('Alt+KeyT')
+    await stop.click()
+    await expect.poll(() => composer.textContent()).toBe(MOCKED)
+    expect(await heldWakeLocks({ page })).toBe(0)
+  },
+)
+
+test(
+  'returning to the page retries a wake lock that was still pending when hidden',
+  async () => {
+    const {
+      page,
+      composer,
+      stop,
+    } = await openChat({})
+    await stubWakeLock({
+      page,
+      mode: 'delayed',
+    })
+    await composer.press('Alt+KeyT')
+    await stop.waitFor()
+    const requested = () => page.evaluate(() => (window as MicrophoneTestWindow).wake!.requests)
+    await expect.poll(requested).toBe(1)
+    await page.evaluate(async () => {
+      const wake = (window as MicrophoneTestWindow).wake!
+      await wake.hide()
+      wake.show()
+      wake.refuse!()
+    })
+    await expect.poll(requested).toBe(2)
+    await page.evaluate(() => (window as MicrophoneTestWindow).wake!.settle!())
+    await expect.poll(() => heldWakeLocks({ page })).toBe(1)
+    await stop.click()
+    await expect.poll(() => composer.textContent()).toBe(MOCKED)
+    await expect.poll(() => heldWakeLocks({ page })).toBe(0)
+  },
+)
+
+test(
+  'a wake lock granted after cancellation is released and does not follow visibility changes',
+  async () => {
+    const {
+      page,
+      composer,
+      workspace,
+      stop,
+    } = await openChat({ touch: true })
+    await stubWakeLock({
+      page,
+      mode: 'delayed',
+    })
+    await composer.press('Alt+KeyT')
+    await stop.waitFor()
+    const requested = () => page.evaluate(() => (window as MicrophoneTestWindow).wake!.requests)
+    await expect.poll(requested).toBe(1)
+    await workspace.getByRole(
+      'button',
+      {
+        name: 'Cancel',
+        exact: true,
+      },
+    ).click()
+    await page.evaluate(() => (window as MicrophoneTestWindow).wake!.settle!())
+    const released = () => page.evaluate(() => (window as MicrophoneTestWindow).wake!.releases)
+    await expect.poll(released).toBe(1)
+    await page.evaluate(() => (window as MicrophoneTestWindow).wake!.show())
+    expect(await heldWakeLocks({ page })).toBe(0)
+    expect(await page.evaluate(() => (window as MicrophoneTestWindow).wake!.requests)).toBe(1)
+  },
+)
 
 test(
   'dictation goes in at the saved caret or over the selection, also after the field lost focus, never sends, and Option+T or Alt+T toggles it',
@@ -1616,6 +1909,7 @@ test(
       titan,
       page,
     } = await openChat({ mock: false })
+    await stubWakeLock({ page })
     const {
       warms,
       answer,
@@ -1696,7 +1990,9 @@ test(
         ).waitFor()
       }
 
+      await expect.poll(() => heldWakeLocks({ page })).toBe(1)
       await openOther()
+      await expect.poll(() => heldWakeLocks({ page })).toBe(0)
       await expect.poll(() => microphoneOn({ page })).toBe(false)
       await expect.poll(() => warms).toHaveLength(2)
       expect(warms).toEqual(takenAndReleased({ calls: warms }))
