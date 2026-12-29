@@ -1,4 +1,4 @@
-// Runs for: apps/server/hypnos, apps/server/app, apps/server/connection, apps/server/cli/commands/hypnos.ts, apps/web/src/hypnos, apps/web/src/chat, apps/web/src/app, apps/web/src/connection, apps/web/src/preferences, apps/web/src/titan, apps/web/src/drawings, apps/web/src/shared/card-sizing.ts
+// Runs for: apps/server/hypnos, apps/server/app, apps/server/connection, apps/server/cli/commands/hypnos.ts, apps/web/src/hypnos, apps/web/src/chat, apps/web/src/app, apps/web/src/connection, apps/web/src/preferences, apps/web/src/titan, apps/web/src/drawings, apps/web/src/shared/card-sizing.ts, apps/web/src/tasks/task-navigation.ts
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { saveNotificationDevice, removeNotificationDevice, testNotification } from '#notifications/notifications.service.ts'
@@ -8,7 +8,7 @@ import { useFakeClock } from '../setup/clock.ts'
 import { fakeInhibitor } from '../setup/fake-inhibitor.ts'
 import { startOthrys, until, type Othrys } from '../setup/othrys.ts'
 import { nextFrames, openTitan, placeWindow } from '../setup/browser/page.ts'
-import type { Page } from 'playwright-core'
+import type { Locator, Page } from 'playwright-core'
 
 vi.mock(
   'web-push',
@@ -2137,13 +2137,19 @@ test(
   },
 )
 
-async function saveProposal() {
+async function saveProposal({
+  key = 'saved-proposal',
+  below = '',
+}: {
+  key?: string
+  below?: string
+} = {}) {
   const titan = await app.titan()
   const {
     worker,
     folder,
-  } = await titan.startTask({ key: 'saved-proposal' })
-  const { id: task } = await titan.task({ key: 'saved-proposal' })
+  } = await titan.startTask({ key })
+  const { id: task } = await titan.task({ key })
   const file = join(
     folder,
     'proposal.html',
@@ -2158,7 +2164,7 @@ async function saveProposal() {
   }) => {
     writeFileSync(
       file,
-      `<!doctype html><title>Proposal</title><h1>${words}</h1>`,
+      `<!doctype html><title>Proposal</title><h1>${words}</h1>${below}`,
     )
 
     return owner.owner({
@@ -2184,7 +2190,7 @@ async function saveProposal() {
   })
   await writeSummary({
     titan,
-    body: `See [@Task saved-proposal](othrys-task:${task}).`,
+    body: `See [@Task ${key}](othrys-task:${task}).`,
   })
 
   return {
@@ -2422,6 +2428,238 @@ test(
     expect(received).not.toContain('First proposal')
     expect(received).not.toContain(`?hypnos=${period.id}`)
     expect((await titan.owner({ args: ['hypnos'] })).active).toBe(true)
+  },
+)
+
+const isFocused = ({ field }: { field: Locator }) =>
+  field.evaluate(element => element === document.activeElement)
+
+const openMarks = ({ page }: { page: Page }) => page.addInitScript(() => {
+  const attach = Element.prototype.attachShadow
+
+  Element.prototype.attachShadow = function () {
+    return attach.call(
+      this,
+      { mode: 'open' },
+    )
+  }
+})
+
+test(
+  'notes and choices stay on the same saved drawing when Titan rewrites the summary',
+  async () => {
+    const option = ({ text }: { text: string }) =>
+      `<button onclick="window.othrys.queueChoice({ key: 'layout', text: '${text}' })">${text}</button>`
+    const {
+      titan,
+      task,
+      period,
+    } = await saveProposal({
+      below: `<p>Which layout?</p>${option({ text: 'Grid' })}${option({ text: 'Rows' })}<p>Closing words</p>`,
+    })
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      beforeLoad: openMarks,
+    })
+    await page.getByRole(
+      'button',
+      {
+        name: 'Summary',
+        exact: true,
+      },
+    ).click()
+    const drawing = proposal({ page })
+    const inside = drawing.locator('iframe').contentFrame()
+    const notes = page.getByRole(
+      'group',
+      { name: 'Comments on the drawing' },
+    ).locator('.comment-card')
+    const written = () => notes.locator('.composer-text').allTextContents()
+    const marks = () => inside.locator('[popover=manual] b').allTextContents()
+
+    const switchTo = async ({ mode }: { mode: 'Play' | 'Comment' }) => {
+      await drawing.getByRole(
+        'radio',
+        { name: mode },
+      ).click()
+      await expect.poll(() => inside.locator('html').evaluate(root => root.style.cursor))
+        .toBe(mode === 'Comment' ? 'crosshair' : '')
+    }
+
+    const choose = ({ text }: { text: string }) => inside.getByRole(
+      'button',
+      {
+        name: text,
+        exact: true,
+      },
+    ).click()
+
+    const note = 'Keep this headline.'
+    await annotateProposal({
+      page,
+      note,
+    })
+    await switchTo({ mode: 'Play' })
+    await choose({ text: 'Grid' })
+    await expect.poll(written).toEqual([
+      note,
+      'Grid',
+    ])
+    await writeSummary({
+      titan,
+      body: 'The wording has changed.',
+    })
+    await summaryView({ page }).getByText('The wording has changed.')
+      .waitFor()
+    await expect.poll(marks).toEqual([
+      '1',
+      '2',
+    ])
+
+    await choose({ text: 'Rows' })
+    await expect.poll(written).toEqual([
+      note,
+      'Rows',
+    ])
+    await switchTo({ mode: 'Comment' })
+    await inside.getByText('First proposal').click()
+    await expect.poll(() => isFocused({ field: notes.first().locator('.composer-text') })).toBe(true)
+    expect(await written()).toEqual([
+      note,
+      'Rows',
+    ])
+
+    const later = 'Shorten the ending.'
+    await inside.getByText('Closing words').click()
+    await notes.filter({ hasText: 'Closing words' }).locator('.composer-text')
+      .fill(later)
+    await expect.poll(marks).toEqual([
+      '1',
+      '2',
+      '3',
+    ])
+    await page.getByRole(
+      'button',
+      {
+        name: 'Send reply',
+        exact: true,
+      },
+    ).click()
+    const received = await until({
+      what: 'Titan to receive the notes from both revisions',
+      check: () => app.claude.sessions.filter(session => session.env.OTHRYS_TITAN === titan.id && session.env.OTHRYS_ACTOR === 'titan')
+        .flatMap(session => session.received)
+        .find(text => text.includes(later)),
+    })
+    const [
+      original,
+      rewritten,
+    ] = received.split(`Hypnos reference: hypnos:${period.id}:2:${task}`)
+    expect(original).toContain(`Hypnos reference: hypnos:${period.id}:1:${task}`)
+    expect(original!.split(note)).toHaveLength(2)
+    expect(original).toContain('> Which layout?\n\nRows')
+    expect(rewritten).toContain(`> Closing words\n\n${later}`)
+    expect(rewritten).not.toContain(note)
+    expect(received).not.toContain('> Which layout?\n\nGrid')
+  },
+)
+
+test(
+  'discussing a task and switching Titans keep typing in the message field and leave a drawing note alone',
+  async () => {
+    const key = 'discussed-proposal'
+    const { titan } = await saveProposal({ key })
+    const other = await app.titan()
+    await titan.owner({
+      args: [
+        'titan',
+        'set',
+        '--name',
+        'Proposal owner',
+      ],
+    })
+    await other.owner({
+      args: [
+        'titan',
+        'set',
+        '--name',
+        'Other Titan',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--end',
+      ],
+    })
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+    })
+    await chooseTitanMenu({ page })
+    const note = 'Keep the drawing note.'
+    await annotateProposal({
+      page,
+      note,
+    })
+    await page.getByRole(
+      'button',
+      {
+        name: 'Titan chat',
+        exact: true,
+      },
+    ).click()
+    await expect.poll(() => new URL(page.url()).searchParams.has('hypnos')).toBe(false)
+
+    const chat = page.locator(`[data-titan-workspace="${titan.id}"] .titan-chat`)
+    const composer = chat.locator('.composer .composer-text')
+    const waiting = chat.locator('.comment-card .composer-text')
+    await page.locator('.oracle-trigger').click()
+    const oracle = page.getByRole(
+      'dialog',
+      { name: 'Oracle' },
+    )
+    const search = oracle.getByRole(
+      'combobox',
+      { name: 'Oracle' },
+    )
+    await search.fill(key)
+    await oracle.getByRole('option').first()
+      .filter({ hasText: `Task ${key}` })
+      .waitFor()
+    await search.press('ControlOrMeta+Enter')
+    await expect.poll(() => composer.innerText()).toContain(`Task ${key}`)
+    await nextFrames({
+      page,
+      count: 1,
+    })
+    await expect.poll(() => isFocused({ field: composer })).toBe(true)
+    const discussed = 'Which part comes first?'
+    await page.keyboard.type(discussed)
+    await expect.poll(() => composer.innerText()).toContain(discussed)
+    expect(await waiting.innerText()).toBe(note)
+
+    const navigation = page.getByRole(
+      'navigation',
+      { name: 'Titan navigation' },
+    )
+    await navigation.getByRole(
+      'button',
+      { name: 'Other Titan' },
+    ).click()
+    await page.locator(`[data-titan-workspace="${other.id}"][data-active=true]`).waitFor()
+    await navigation.getByRole(
+      'button',
+      { name: 'Proposal owner' },
+    ).click()
+    await page.locator(`[data-titan-workspace="${titan.id}"][data-active=true]`).waitFor()
+    await expect.poll(() => isFocused({ field: composer })).toBe(true)
+    const followUp = 'How should I review it?'
+    await page.keyboard.type(followUp)
+    await expect.poll(() => composer.innerText()).toContain(followUp)
+    expect(await composer.innerText()).toContain(discussed)
+    expect(await waiting.innerText()).toBe(note)
   },
 )
 
