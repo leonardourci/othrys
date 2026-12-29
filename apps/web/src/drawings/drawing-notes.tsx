@@ -32,87 +32,55 @@ interface ShownDrawing {
   version: number
 }
 
-const commentOn = ({
-  comments,
-  drawing,
-  place,
-}: {
-  comments: ChatComment[]
-  drawing: ShownDrawing
-  place: Place
-}) => comments.find(comment => comment.messageId === drawingReply(drawing)
-  && comment.drawing?.selector === place.selector && comment.quote === place.words)
-
-const placed = ({
-  drawing,
-  place,
-}: {
-  drawing: ShownDrawing
-  place: Place
-}) => {
-  const {
-    words,
-    ...where
-  } = place
-
-  return {
-    messageId: drawingReply(drawing),
-    quote: words,
-    drawing: {
-      ...drawing,
-      ...where,
-    },
-  }
-}
-
-function addComment({
+function putComment({
   drafts,
   drawing,
-  place,
+  place: {
+    words,
+    ...where
+  },
+  known,
   text = '',
   choice,
 }: {
   drafts: ChatDrafts
   drawing: ShownDrawing
   place: Place
+  known?: ChatComment
   text?: string
   choice?: Pick<Choice, 'key' | 'text'>
 }): string {
-  const id = crypto.randomUUID()
-  const kept = drafts.read().comments
-    .filter(comment => !comment.drawing || sendableComment({ comment }))
+  const others = drafts.read().comments.filter(comment => comment.id !== known?.id
+    && (!comment.drawing || sendableComment({ comment })))
   const last = Math.max(
     -1,
-    ...kept.filter(({ drawing: marked }) => marked).map(({ offset }) => offset),
+    ...others.filter(({ drawing: marked }) => marked).map(({ offset }) => offset),
   )
-  const {
-    drawing: where,
-    ...comment
-  } = placed({
-    drawing,
-    place,
-  })
+  const comment: ChatComment = {
+    id: crypto.randomUUID(),
+    block: 0,
+    offset: last + 1,
+    ...known,
+    messageId: drawingReply(drawing),
+    quote: words,
+    text,
+    drawing: {
+      ...drawing,
+      ...where,
+      choice,
+    },
+  }
   drafts.setComments({
     items: [
-      ...kept,
-      {
-        ...comment,
-        id,
-        block: 0,
-        offset: last + 1,
-        text,
-        drawing: {
-          ...where,
-          choice,
-        },
-      },
+      ...others,
+      comment,
     ],
   })
 
-  return id
+  return comment.id
 }
 
-export const markPlace = ({
+export function markPlace({
   drafts,
   drawing,
   place,
@@ -120,15 +88,16 @@ export const markPlace = ({
   drafts: ChatDrafts
   drawing: ShownDrawing
   place: Place
-}): string => commentOn({
-  comments: drafts.read().comments,
-  drawing,
-  place,
-})?.id ?? addComment({
-  drafts,
-  drawing,
-  place,
-})
+}): string {
+  const known = drafts.read().comments.find(comment => comment.messageId === drawingReply(drawing)
+    && comment.drawing?.selector === place.selector && comment.quote === place.words)
+
+  return known?.id ?? putComment({
+    drafts,
+    drawing,
+    place,
+  })
+}
 
 // What the owner wrote around the earlier choice stays.
 function withChoice({
@@ -166,52 +135,31 @@ export function markChoice({
   drawing: ShownDrawing
   choice: Choice
 }): void {
-  const { comments } = drafts.read()
-  const known = comments.find(({ drawing: marked }) => marked?.name === drawing.name
+  const known = drafts.read().comments.find(({ drawing: marked }) => marked?.name === drawing.name
     && marked.choice?.key === key)
-  const choice = chosen ? {
-    key,
-    text: chosen,
-  } : undefined
+  const text = withChoice({
+    written: known?.text ?? '',
+    before: known?.drawing?.choice?.text,
+    chosen,
+  })
 
-  if (!known) {
-    if (choice) {
-      addComment({
-        drafts,
-        drawing,
-        place,
+  if (known && !text && !known.images?.length) {
+    drafts.setComments({
+      items: drafts.read().comments.filter(comment => comment.id !== known.id),
+    })
+  } else if (known || text) {
+    putComment({
+      drafts,
+      drawing,
+      place,
+      known,
+      text,
+      choice: {
+        key,
         text: chosen,
-        choice,
-      })
-    }
-
-    return
+      },
+    })
   }
-
-  const {
-    drawing: where,
-    ...comment
-  } = placed({
-    drawing,
-    place,
-  })
-  const answered: ChatComment = {
-    ...known,
-    ...comment,
-    text: withChoice({
-      written: known.text,
-      before: known.drawing?.choice?.text,
-      chosen,
-    }),
-    drawing: {
-      ...where,
-      choice,
-    },
-  }
-  drafts.setComments({
-    items: comments.map(comment => comment === known ? answered : comment)
-      .filter(comment => comment !== answered || sendableComment({ comment })),
-  })
 }
 
 export function DrawingNotes({ drafts }: { drafts: ChatDrafts }) {
