@@ -136,6 +136,11 @@ export async function queueModeNotice({
         return true
       }
 
+      // KEEP: A start saved after an update would take its place; the saved start asks for the update again.
+      if (active && version && !toldOfStart) {
+        return false
+      }
+
       applyDecision({
         writer,
         decision: queueUpdates({
@@ -147,7 +152,7 @@ export async function queueModeNotice({
           items: [
             {
               card: TITAN_CARD,
-              episode: active || version ? id : `${topic}${UPDATE_VERSION_MARK}end`,
+              episode: version ? id : `${topic}${UPDATE_VERSION_MARK}${active ? 'start' : 'end'}`,
               reason: {
                 kind: 'instruction unread',
                 detail,

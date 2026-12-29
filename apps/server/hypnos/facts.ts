@@ -4,6 +4,7 @@ import { nativeHome } from '#store/native-home.ts'
 import { activityFacts } from './activity.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { ownerActor } from '#titan/actors.ts'
+import { completedOutcome } from '#tasks/delivery/model.ts'
 import type { HypnosDrawing, HypnosFact } from './page.ts'
 import type { PeriodLocation } from './paths.ts'
 import { scheduleFacts } from './schedule-facts.ts'
@@ -15,11 +16,25 @@ const eventTypes = [
   'card.outcome',
   'card.linked',
   'titan.message',
-  'titan.input-stopped',
   'task.drawing',
   'task.reminder',
   'task.reminder-due',
 ] satisfies TitanEvent['type'][]
+
+const waitTypes = [
+  'titan.message',
+  'titan.input-stopped',
+  'task.worker-line',
+  'task.steering.queued',
+  'card.replied',
+  'card.outcome',
+] satisfies TitanEvent['type'][]
+
+const LINES_WITHIN_A_WAIT = new Set([
+  'waiting',
+  'note',
+  'link',
+])
 
 type Description = Pick<HypnosFact, 'kind' | 'text' | 'url'>
 
@@ -152,9 +167,116 @@ function subject({ event }: { event: TitanEvent }) {
   return event.type === 'titan.message' ? event.data.task ?? TITAN_CARD : event.cardId
 }
 
+const workerInstruction = ({ event }: { event: TitanEvent }) => event.type === 'card.replied'
+  && event.data.state === 'queued' && Boolean(event.data.text) && !event.data.control
+
+const ownerReply = ({ event }: { event: TitanEvent }) => ownerActor({ actor: event.actor })
+  && (event.type === 'titan.message' && !event.data.toOwner || workerInstruction({ event }))
+
+interface OpenWait {
+  id: string
+  titanId: string
+  taskId: string
+  byWorker: boolean
+}
+
+function closesWait({
+  event,
+  titanId,
+  wait,
+}: {
+  event: TitanEvent
+  titanId: string
+  wait: OpenWait
+}): boolean {
+  if (event.type === 'titan.input-stopped') {
+    return !wait.byWorker && wait.titanId === titanId && event.data.messages.includes(wait.id)
+  }
+
+  if (wait.taskId !== subject({ event })) {
+    return false
+  }
+
+  switch (event.type) {
+    case 'titan.message':
+      return ownerReply({ event })
+    case 'card.replied':
+      return workerInstruction({ event }) && (wait.byWorker || event.data.answersTitan === true)
+    case 'task.steering.queued':
+      // A reply's steering comes just before the reply itself, which closes the wait.
+      return wait.byWorker && event.data.message.reply === undefined
+    case 'task.worker-line':
+      return wait.byWorker && !LINES_WITHIN_A_WAIT.has(event.data.code)
+    case 'card.outcome':
+      return completedOutcome({ outcome: event.data.after })
+    default:
+      return false
+  }
+}
+
+function waitAnswers({
+  titanId,
+  period,
+  titles,
+}: PeriodLocation & { titles: ReadonlyMap<string, string> }): HypnosFact[] {
+  const facts: HypnosFact[] = []
+  let open: OpenWait[] = []
+  // A moved task's earlier events are numbered when it arrives, so their times give the order.
+  const events = scanEventFacts({
+    titanId,
+    types: waitTypes,
+    atOrBefore: period.endedAt,
+  }).toSorted((
+    a,
+    b,
+  ) => a.at.localeCompare(b.at))
+
+  for (const event of events) {
+    const recordedTitan = event.titanId ?? titanId
+    const closed = open.filter(wait => closesWait({
+      event,
+      titanId: recordedTitan,
+      wait,
+    }))
+
+    if (closed.length) {
+      open = open.filter(wait => !closed.includes(wait))
+    }
+
+    const withdrawn = event.type === 'titan.input-stopped'
+    const inPeriod = event.at >= period.startedAt && recordedTitan === titanId
+
+    if (inPeriod && (withdrawn || ownerReply({ event }))) {
+      for (const taskId of new Set(closed.map(wait => wait.taskId))) {
+        facts.push({
+          titanId,
+          taskId,
+          title: titles.get(taskId) ?? taskId,
+          at: event.at,
+          kind: 'wait',
+          text: withdrawn ? 'Question withdrawn' : 'Owner answered',
+        })
+      }
+    }
+
+    const byWorker = event.type === 'task.worker-line' && event.data.code === 'needs-you'
+
+    if (byWorker || event.type === 'titan.message' && event.data.toOwner) {
+      open.push({
+        id: event.id,
+        titanId: recordedTitan,
+        taskId: subject({ event }),
+        byWorker,
+      })
+    }
+  }
+
+  return facts
+}
+
 export function changesSummary({ events }: { events: readonly TitanEvent[] }) {
   return events.some(event => {
-    if (event.type === 'titan.input-stopped' || event.type === 'titan.message' && ownerActor({ actor: event.actor })) {
+    if (event.type === 'titan.input-stopped' || ownerReply({ event })) {
       return true
     }
 
@@ -278,7 +400,6 @@ export function nativeFacts({
   })
   facts.push(...spans)
   const covered = new Set(spans.map(span => span.taskId))
-  const questions = new Map<string, string>()
   const events = scanEventFacts({
     titanId,
     types: eventTypes,
@@ -288,27 +409,6 @@ export function nativeFacts({
 
   for (const event of events) {
     if (event.titanId !== undefined && event.titanId !== titanId) {
-      continue
-    }
-
-    if (event.type === 'titan.input-stopped') {
-      for (const [
-        taskId,
-        message,
-      ] of questions) {
-        if (event.data.messages.includes(message)) {
-          questions.delete(taskId)
-          facts.push({
-            titanId,
-            taskId,
-            title: titles.get(taskId) ?? taskId,
-            at: event.at,
-            kind: 'wait',
-            text: 'Question withdrawn',
-          })
-        }
-      }
-
       continue
     }
 
@@ -323,24 +423,10 @@ export function nativeFacts({
       continue
     }
 
-    let detail = description({
+    const detail = description({
       event,
       startedAt: period.startedAt,
     })
-
-    if (event.type === 'titan.message') {
-      if (event.data.toOwner) {
-        questions.set(
-          taskId,
-          event.id,
-        )
-      } else if (ownerActor({ actor: event.actor }) && questions.delete(taskId)) {
-        detail = {
-          kind: 'wait',
-          text: 'Owner answered',
-        }
-      }
-    }
 
     if (!detail) {
       continue
@@ -376,10 +462,16 @@ export function nativeFacts({
     }
   }
 
-  facts.push(...scheduleFacts({
-    ...location,
-    warnings,
-  }))
+  facts.push(
+    ...waitAnswers({
+      ...location,
+      titles,
+    }),
+    ...scheduleFacts({
+      ...location,
+      warnings,
+    }),
+  )
   facts.sort((
     a,
     b,

@@ -2400,6 +2400,116 @@ const askOwner = ({
     text,
   ],
 })
+const withdrawQuestion = ({
+  titan,
+  message,
+}: {
+  titan: Titan
+  message: string
+}) => titan.owner({
+  args: [
+    'titan',
+    'cancel',
+    message,
+    '--actor',
+    'titan',
+  ],
+})
+const answerTitan = ({
+  titan,
+  task,
+}: {
+  titan: Titan
+  task: string
+}) => titan.owner({
+  args: [
+    'titan',
+    'send',
+    '--task',
+    task,
+    '--text',
+    'Continue',
+  ],
+})
+const instructWorker = ({
+  titan,
+  task,
+  text,
+  actor,
+}: {
+  titan: Titan
+  task: string
+  text: string
+  actor?: string
+}) => titan.owner({
+  args: [
+    'send',
+    '--task',
+    task,
+    '--text',
+    text,
+    ...(actor ? [
+      '--actor',
+      actor,
+    ] : []),
+  ],
+})
+const waitsIn = async ({ titan }: { titan: Titan }) =>
+  (await readAway({ titan })).facts.filter((fact: { kind: string }) => fact.kind === 'wait')
+
+test(
+  'a Titan paused through a whole period gets only the final summary request, not the start or an update it never read',
+  async () => {
+    const titan = await app.titan()
+    await titan.chat({ text: 'Keep checking the export.' })
+    await titan.owner({ args: ['pause'] })
+    const { period } = await switchAway({
+      titan,
+      active: true,
+    })
+    const notes = () => (loadTitan({ titanId: titan.id }).state.contextNotes ?? [])
+      .filter(note => note.episode?.startsWith(`hypnos:${period.id}:`))
+
+    const onlyNote = async ({ text }: { text: string }) => {
+      await until({
+        what: `the pending notice to say "${text}"`,
+        check: () => notes().some(note => note.text.includes(text)),
+      })
+      expect(notes()).toHaveLength(1)
+    }
+
+    await onlyNote({ text: 'Hypnos was turned on' })
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--result',
+        'Export checked',
+      ],
+    })
+    await onlyNote({ text: 'Update the summary' })
+    await switchAway({
+      titan,
+      active: false,
+    })
+    await onlyNote({ text: 'Write the final summary' })
+    const { eventIds } = loadTitan({ titanId: titan.id }).state
+    expect(eventIds).toHaveProperty([`hypnos:${period.id}:on:${titan.id}`])
+    expect(eventIds).toHaveProperty([`hypnos:${period.id}:off:${titan.id}`])
+    const inputs = () => app.claude.sessions.filter(session => session.env.OTHRYS_TITAN === titan.id && session.env.OTHRYS_ACTOR === 'titan')
+      .flatMap(session => session.received)
+    const before = inputs().length
+    await titan.owner({ args: ['resume'] })
+    await until({
+      what: 'the final summary request after the pause',
+      check: () => inputs().slice(before)
+        .some(text => text.includes('Write the final summary') && text.includes(period.id)),
+    })
+    const delivered = inputs().slice(before)
+      .join('\n')
+    expect(delivered).not.toContain('Hypnos was turned on')
+    expect(delivered).not.toContain('Update the summary')
+  },
+)
 
 test(
   'a repeated source after two saved titles gets one fresh update, retained while paused through restart',
@@ -2771,24 +2881,13 @@ test(
       task,
       text,
     })
-    const cancel = ({ message }: { message: string }) => titan.owner({
-      args: [
-        'titan',
-        'cancel',
-        message,
-        '--actor',
-        'titan',
-      ],
+    const cancel = ({ message }: { message: string }) => withdrawQuestion({
+      titan,
+      message,
     })
-    const reply = () => titan.owner({
-      args: [
-        'titan',
-        'send',
-        '--task',
-        task,
-        '--text',
-        'Continue',
-      ],
+    const reply = () => answerTitan({
+      titan,
+      task,
     })
     const first = await ask({ text: 'Proceed?' })
     const waiting = await readAway({ titan })
@@ -2818,6 +2917,197 @@ test(
     const ended = await readAway({ titan })
     await cancel({ message: last.message })
     expect((await readAway({ titan })).source).toBe(ended.source)
+  },
+)
+
+test(
+  'a question from before Away stays open when a later one on its task is withdrawn, until the owner answers that task',
+  async () => {
+    const titan = await app.titan()
+    const create = async ({ title }: { title: string }) => (await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        title,
+      ],
+    })).card.id as string
+    const task = await create({ title: 'Export choice' })
+    const unrelated = await create({ title: 'Separate cleanup' })
+    await askOwner({
+      titan,
+      task,
+      text: 'Which format?',
+    })
+    const later = await askOwner({
+      titan,
+      task,
+      text: 'Which folder?',
+    })
+    await switchAway({
+      titan,
+      active: true,
+    })
+    expect(await waitsIn({ titan })).toEqual([])
+    await withdrawQuestion({
+      titan,
+      message: later.message,
+    })
+    const withdrawn = {
+      taskId: task,
+      text: expect.stringMatching(/withdrawn/i),
+    }
+    expect(await waitsIn({ titan })).toMatchObject([withdrawn])
+    await answerTitan({
+      titan,
+      task: unrelated,
+    })
+    expect(await waitsIn({ titan })).toMatchObject([withdrawn])
+    await answerTitan({
+      titan,
+      task,
+    })
+    const resolved = [
+      withdrawn,
+      {
+        taskId: task,
+        titanId: titan.id,
+        text: expect.stringMatching(/answered/i),
+      },
+    ]
+    expect(await waitsIn({ titan })).toMatchObject(resolved)
+    await answerTitan({
+      titan,
+      task,
+    })
+    expect(await waitsIn({ titan })).toMatchObject(resolved)
+    await switchAway({
+      titan,
+      active: false,
+    })
+  },
+)
+
+test(
+  'only an owner reply to a waiting worker is an answer, also when the worker asked before Away',
+  async () => {
+    const titan = await app.titan()
+    await titan.startTask({ key: 'worker-question' })
+    const { id } = await titan.task({ key: 'worker-question' })
+    const say = ({ line }: { line: string }) => workerLine({
+      titan,
+      key: id,
+      line,
+    })
+    const send = ({
+      text,
+      actor,
+    }: {
+      text: string
+      actor?: string
+    }) => instructWorker({
+      titan,
+      task: id,
+      text,
+      actor,
+    })
+    const answered = {
+      taskId: id,
+      text: expect.stringMatching(/answered/i),
+    }
+    const asked = ({ text }: { text: string }) => ({
+      taskId: id,
+      text: expect.stringContaining(text),
+    })
+    await say({ line: 'needs-you: Which contract?' })
+    await switchAway({
+      titan,
+      active: true,
+    })
+    await say({ line: 'note: Independent work finished' })
+    expect(await waitsIn({ titan })).toEqual([])
+    await send({ text: 'Use the saved contract' })
+    expect(await waitsIn({ titan })).toMatchObject([answered])
+    await send({ text: 'Also check the dates' })
+    expect(await waitsIn({ titan })).toMatchObject([answered])
+    await say({ line: 'needs-you: Which region?' })
+    await send({
+      text: 'Use the default region',
+      actor: 'titan',
+    })
+    await send({ text: 'Keep the notes short' })
+    expect(await waitsIn({ titan })).toMatchObject([
+      answered,
+      asked({ text: 'Which region?' }),
+    ])
+    await say({ line: 'needs-you: Which date?' })
+    await switchAway({
+      titan,
+      active: false,
+    })
+    await send({ text: 'Use the first of the month' })
+    expect(await waitsIn({ titan })).toMatchObject([
+      answered,
+      asked({ text: 'Which region?' }),
+      asked({ text: 'Which date?' }),
+    ])
+  },
+)
+
+test(
+  'an answer after a move belongs to the Titan that holds the task, not the one that asked before Away',
+  async () => {
+    const titan = await app.titan()
+    const other = await app.titan()
+    const { card: { id: task } } = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Moved export',
+      ],
+    })
+    await askOwner({
+      titan,
+      task,
+      text: 'Which format?',
+    })
+    await titan.owner({
+      args: [
+        'task',
+        'move',
+        task,
+        '--to-titan',
+        other.id,
+      ],
+    })
+    await switchAway({
+      titan,
+      active: true,
+    })
+    await answerTitan({
+      titan: other,
+      task,
+    })
+    const answered = [
+      {
+        taskId: task,
+        titanId: other.id,
+        title: 'Moved export',
+        text: expect.stringMatching(/answered/i),
+      },
+    ]
+    expect(await waitsIn({ titan: other })).toMatchObject(answered)
+    expect(await waitsIn({ titan })).toEqual([])
+    await app.restart({ restored: other })
+    expect(await waitsIn({ titan: other })).toMatchObject(answered)
+    expect(await waitsIn({ titan })).toEqual([])
+    await switchAway({
+      titan,
+      active: false,
+    })
   },
 )
 
