@@ -10,9 +10,13 @@ import { readSettingsFile } from '#settings/file.ts'
 import { TitanError } from '#store/errors.ts'
 import { createKeepAwake, type KeepAwakeHost } from './keep-awake.ts'
 import { appendMode, modeFile, readMode, readRules, rulesFile, saveRules, replaceDamagedMode, syncMode } from './files.ts'
+import { summaryReceipt, summaryHistory, writeSummary, type SummaryInput } from './summary.ts'
 import { saveReport, type ReportInput } from './records.ts'
 import { foldMode, modeHistory } from './reduce.ts'
-import { queueModeNotice } from './steering.ts'
+import { changesSummary } from './facts.ts'
+import type { TitanEvent } from '#store/model.ts'
+import type { PeriodLocation } from './paths.ts'
+import { queueModeNotice, summaryInstructions, reportingInstructions } from './steering.ts'
 import { HYPNOS_FIXED_RULES } from './rules.ts'
 import { readSkyCoordinates } from './sky-zone.ts'
 import type { ModeEvent, HypnosMode } from './model.ts'
@@ -26,13 +30,34 @@ type ModeReceipt = HypnosPageState & {
   rulesError?: string
   recoveredFile?: string
 }
+interface ContextInput {
+  titanId: string
+  summarize?: boolean
+}
+
 interface HypnosService {
+  factsChanged({
+    titanId,
+    events,
+  }: {
+    titanId?: string
+    events?: readonly TitanEvent[]
+  }): void
   flushNotices(): void
   pages(): HypnosPageState
   clock(): HypnosClock
   subscribe({ changed }: { changed(): void }): () => void
-  context({ titanId }: { titanId: string }): string
+  context({ ...input }: ContextInput): string
   read({ titanId }: { titanId: string }): ModeReceipt
+  summary({
+    titanId,
+    periodId,
+  }: {
+    titanId: string
+    periodId?: string
+  }): ReturnType<typeof summaryReceipt>
+  history({ titanId }: { titanId: string }): ReturnType<typeof summaryHistory>
+  writeSummary({ ...input }: SummaryInput): Promise<ReturnType<typeof writeSummary>>
   report({ ...input }: ReportInput): Promise<ReturnType<typeof saveReport>>
   change({
     titanId,
@@ -53,8 +78,8 @@ interface HypnosService {
   close(): Promise<void>
 }
 
-export function hypnosContext({ titanId }: { titanId: string }): string {
-  return running.get(othrysHome())?.context({ titanId }) ?? ''
+export function hypnosContext({ ...input }: ContextInput): string {
+  return running.get(othrysHome())?.context(input) ?? ''
 }
 
 export function hypnos(): HypnosService {
@@ -146,6 +171,89 @@ export async function createHypnos({
     }
   }
 
+  const sources = new Map<string, string>()
+  const scheduled = new Set<string>()
+  const failed = new Map<string, PeriodLocation>()
+
+  const steer = async ({
+    titanId,
+    period,
+  }: PeriodLocation) => {
+    const key = `${period.id}:${titanId}`
+    const receipt = summaryReceipt({
+      titanId,
+      period,
+    })
+
+    if (sources.get(key) === receipt.source) {
+      return
+    }
+
+    if (receipt.behind) {
+      await queueModeNotice({
+        titanId,
+        period,
+        source: receipt.source,
+        active: !period.endedAt,
+        current: () => !closed && !unreadable && !needsSync,
+      })
+    }
+
+    if (sources.has(key) || receipt.behind) {
+      changed()
+    }
+
+    sources.set(
+      key,
+      receipt.source,
+    )
+  }
+
+  const requestSummary = ({
+    titanId,
+    period,
+  }: PeriodLocation) => {
+    const key = `${period.id}:${titanId}`
+
+    if (closed || scheduled.has(key)) {
+      return
+    }
+
+    scheduled.add(key)
+    background({
+      name: 'hypnos.steering',
+      context: { titanId },
+      run: () => {
+        if (closed) {
+          return
+        }
+
+        return serialize({
+          run: async () => {
+            scheduled.delete(key)
+            failed.delete(key)
+
+            if (!period.endedAt && (!mode.active || mode.period.id !== period.id)) {
+              return
+            }
+
+            await steer({
+              titanId,
+              period,
+            })
+          },
+        })
+      },
+      retry: () => failed.set(
+        key,
+        {
+          titanId,
+          period,
+        },
+      ),
+    })
+  }
+
   const flushNotices = () => {
     const period = mode.period
 
@@ -176,11 +284,21 @@ export async function createHypnos({
               period,
               active,
               titanId,
-              current: () => !closed && mode.period?.id === period.id && mode.active === active,
+              current: () => !closed && !unreadable && !needsSync
+                && (active
+                  ? mode.active && mode.period.id === period.id
+                  : periods().has(period.id)),
             })
 
             if (queued) {
               sentNotices.add(key)
+
+              if (active) {
+                requestSummary({
+                  titanId,
+                  period,
+                })
+              }
             }
           } finally {
             pendingNotices.delete(key)
@@ -303,6 +421,24 @@ export async function createHypnos({
   const service: HypnosService = {
     flushNotices,
     pages: page,
+    factsChanged: ({
+      titanId,
+      events: updates,
+    }) => {
+      if (closed || unreadable || needsSync || !mode.active
+        || updates && !changesSummary({ events: updates })) {
+        return
+      }
+
+      const recipients = titanId ? [titanId] : Object.keys(readSettingsFile().document.titans)
+
+      for (const id of recipients) {
+        requestSummary({
+          titanId: id,
+          period: mode.period,
+        })
+      }
+    },
     clock: () => {
       const currentZone = computerTimezone()
 
@@ -322,7 +458,10 @@ export async function createHypnos({
 
       return () => listeners.delete(changed)
     },
-    context: ({ titanId }: { titanId: string }): string => {
+    context: ({
+      titanId,
+      summarize,
+    }) => {
       if (unreadable || needsSync) {
         return '<othrys-hypnos>The saved Hypnos switch is unreadable. Do not assume its mode or invent preferences; report the saved-switch error.</othrys-hypnos>'
       }
@@ -333,13 +472,40 @@ export async function createHypnos({
 
       const saved = preferences({ titanId })
       const currentRules = saved.rules.trim()
+      const reporting = reportingInstructions(mode)
+      const writing = summarize ? `\n${summaryInstructions(mode)}` : ''
 
-      return `<othrys-hypnos period="${mode.period.id}">\nHypnos is on for all Titans until explicitly turned off. Keep ongoing work going. Ordinary messages do not turn it off.\nFixed rules, which preferences cannot override:\n${HYPNOS_FIXED_RULES.join('\n')}\n${currentRules ? `Preferences for this Titan:\n${currentRules}\n` : ''}${saved.rulesError ? `${saved.rulesError}\n` : ''}</othrys-hypnos>`
+      return `<othrys-hypnos period="${mode.period.id}">\nHypnos is on for all Titans until explicitly turned off. Keep ongoing work going. Ordinary messages do not turn it off.\nFixed rules, which preferences cannot override:\n${HYPNOS_FIXED_RULES.join('\n')}\n${currentRules ? `Preferences for this Titan:\n${currentRules}\n` : ''}${saved.rulesError ? `${saved.rulesError}\n` : ''}${reporting}${writing}\n</othrys-hypnos>`
     },
     read: ({ titanId }: { titanId: string }) => ({
       ...page(),
       rulesFile: rulesFile({ titanId }),
       ...preferences({ titanId }),
+    }),
+    summary: ({
+      titanId,
+      periodId,
+    }) => summaryReceipt({
+      titanId,
+      period: selectedPeriod({ periodId }),
+    }),
+    history: ({ titanId }) => summaryHistory({
+      titanId,
+      periods: [...periods().values()].reverse(),
+    }),
+    writeSummary: ({ ...input }) => serialize({
+      run: () => {
+        const receipt = writeSummary({
+          ...input,
+          period: selectedPeriod(input),
+        })
+
+        if (!receipt.duplicate) {
+          changed()
+        }
+
+        return receipt
+      },
     }),
     report: ({ ...input }) => serialize({
       run: () => {
@@ -358,6 +524,11 @@ export async function createHypnos({
         if (!receipt.duplicate) {
           changed()
         }
+
+        requestSummary({
+          titanId: input.titanId,
+          period,
+        })
 
         return receipt
       },
@@ -509,6 +680,10 @@ export async function createHypnos({
         await reconcileProtection()
         await protection.retry()
         flushNotices()
+
+        for (const location of failed.values()) {
+          requestSummary(location)
+        }
       },
     }),
     close: async () => {
