@@ -45,6 +45,16 @@ interface HeldWrite {
   release?(): void
 }
 
+interface PageRequest {
+  name?: string
+  args?: string[]
+}
+
+const EXPECTED_RULES = '--expected-rules='
+
+const writesPreferences = ({ request }: { request: PageRequest }) =>
+  request.name === 'hypnos' && !!request.args?.some(arg => arg.startsWith('--rules='))
+
 const holdFirstPreferenceWrite = ({
   page,
   held,
@@ -56,12 +66,9 @@ const holdFirstPreferenceWrite = ({
   socket => {
     const server = socket.connectToServer()
     socket.onMessage(message => {
-      const request = JSON.parse(String(message)) as {
-        name?: string
-        args?: string[]
-      }
+      const request = JSON.parse(String(message)) as PageRequest
 
-      if (!held.release && request.name === 'hypnos' && request.args?.includes('--rules')) {
+      if (!held.release && writesPreferences({ request })) {
         held.release = () => server.send(message)
       } else {
         server.send(message)
@@ -88,12 +95,11 @@ test(
   async () => {
     const titan = await app.titan()
     const other = await app.titan()
-    const original = 'Atlas: keep the current search results'
+    const bulletedRule = '- Atlas: keep the current search results'
     await titan.owner({
       args: [
         'hypnos',
-        '--rules',
-        `${original}\n`,
+        `--rules=${bulletedRule}\n`,
       ],
     })
     const held: HeldWrite = {}
@@ -121,8 +127,7 @@ test(
       { exact: true },
     ).waitFor()
     expect(await fixed.getByRole('button').count()).toBe(0)
-    // Not the first suggestion, so moving selected chips forward would change the order.
-    const suggestion = dialog.getByRole(
+    const suggestionAfterFirst = dialog.getByRole(
       'button',
       {
         name: 'Release when checks pass',
@@ -138,12 +143,12 @@ test(
     ).getByRole('button')
     await until({
       what: 'preferences to load',
-      check: () => suggestion.isEnabled(),
+      check: () => suggestionAfterFirst.isEnabled(),
     })
-    const control = await suggestion.elementHandle()
+    const control = await suggestionAfterFirst.elementHandle()
     const order = await chips.allTextContents()
-    await suggestion.click()
-    expect(await suggestion.getAttribute('aria-pressed')).toBe('true')
+    await suggestionAfterFirst.click()
+    expect(await suggestionAfterFirst.getAttribute('aria-pressed')).toBe('true')
     expect(await chips.allTextContents()).toEqual(order)
     await until({
       what: 'the held preference write',
@@ -156,7 +161,7 @@ test(
       check: async () => (await titan.owner({ args: ['hypnos'] })).rules.includes('Release when checks pass'),
     })
     expect(await chips.allTextContents()).toEqual(order)
-    expect(await suggestion.evaluate(
+    expect(await suggestionAfterFirst.evaluate(
       (
         element,
         before,
@@ -166,7 +171,7 @@ test(
     await dialog.getByRole(
       'button',
       {
-        name: `Edit ${original}`,
+        name: `Edit ${bulletedRule}`,
         exact: true,
       },
     ).click()
@@ -206,10 +211,78 @@ test(
     await openPreferences({ page })
     await until({
       what: 'the other Titan’s preferences to load',
-      check: () => suggestion.isEnabled(),
+      check: () => suggestionAfterFirst.isEnabled(),
     })
-    expect(await suggestion.getAttribute('aria-pressed')).toBe('false')
+    expect(await suggestionAfterFirst.getAttribute('aria-pressed')).toBe('false')
     expect((await other.owner({ args: ['hypnos'] })).rules).toBe('')
+  },
+)
+
+test(
+  'a preference waits for its image to load before it is saved',
+  async () => {
+    const titan = await app.titan()
+    const upload = Promise.withResolvers<void>()
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      beforeLoad: async ({ page }) => {
+        await page.route(
+          '**/attachments',
+          async route => {
+            await upload.promise
+            await route.fulfill({
+              status: 507,
+              json: { error: 'No space left for the image.' },
+            })
+          },
+        )
+      },
+    })
+    await openPreferences({ page })
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole(
+      'button',
+      {
+        name: 'Add preference',
+        exact: true,
+      },
+    ).click()
+    const field = dialog.getByRole(
+      'textbox',
+      {
+        name: 'Preference',
+        exact: true,
+      },
+    )
+    await field.fill('Match this chart ')
+    await field.evaluate(element => {
+      const clipboardData = new DataTransfer()
+      clipboardData.items.add(new File(
+        ['image'],
+        'chart.png',
+        { type: 'image/png' },
+      ))
+      element.dispatchEvent(new ClipboardEvent(
+        'paste',
+        {
+          bubbles: true,
+          cancelable: true,
+          clipboardData,
+        },
+      ))
+    })
+    const waiting = field.locator('[data-source*="/pending-image/"]')
+    await waiting.waitFor()
+    await field.press('Enter')
+    expect(await waiting.count()).toBe(1)
+    upload.resolve()
+    await waiting.waitFor({ state: 'detached' })
+    await field.press('Enter')
+    await until({
+      what: 'the preference to be saved without a placeholder',
+      check: async () => (await titan.owner({ args: ['hypnos'] })).rules === 'Match this chart\n',
+    })
   },
 )
 
@@ -299,16 +372,15 @@ test(
               socket.send(message)
             })
             socket.onMessage(message => {
-              const request = JSON.parse(String(message)) as {
-                name?: string
-                args?: string[]
+              const request = JSON.parse(String(message)) as PageRequest
+              const writes = writesPreferences({ request })
+
+              if (writes) {
+                const base = request.args!.find(arg => arg.startsWith(EXPECTED_RULES))!
+                sentBases.push(base.slice(EXPECTED_RULES.length))
               }
 
-              if (request.name === 'hypnos' && request.args?.includes('--rules')) {
-                sentBases.push(request.args[request.args.indexOf('--expected-rules') + 1]!)
-              }
-
-              if (!release && request.name === 'hypnos' && request.args?.includes('--rules')) {
+              if (!release && writes) {
                 release = () => server.send(message)
               } else {
                 server.send(message)
@@ -425,12 +497,9 @@ test(
               socket.send(message)
             })
             socket.onMessage(message => {
-              const request = JSON.parse(String(message)) as {
-                name?: string
-                args?: string[]
-              }
+              const request = JSON.parse(String(message)) as PageRequest
 
-              if (request.name === 'hypnos' && request.args?.includes('--rules')) {
+              if (writesPreferences({ request })) {
                 writes++
 
                 if (!release) {

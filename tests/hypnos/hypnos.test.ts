@@ -205,7 +205,7 @@ test(
         '--expected-rules',
         outside,
       ],
-    })).code).toBe('USAGE')
+    })).code).toBe('VALIDATION_ERROR')
     chmodSync(
       saved.rulesFile,
       0o000,
