@@ -19,6 +19,8 @@ import { flushLogs } from '#diagnostics/diagnostics.ts'
 import { applyDecision } from '#store/decision.ts'
 import { withWriter } from '#store/writer.ts'
 import { titanEvent } from '#titan/titan.ts'
+import type { TitanState } from '#store/model.ts'
+import { moveSavedBells } from '#schedules/saved-bells.ts'
 import { workerLine } from '../setup/worker-log.ts'
 import type { ScheduleCalendar } from '#schedules/calendar.ts'
 import type { SchedulePage } from '#schedules/schedules.service.ts'
@@ -1595,9 +1597,17 @@ test(
 )
 
 test(
-  'bells saved on cards by an older version become messages to their Titan once, and the cards keep none',
+  'every bell saved on a card by an older version becomes one message to its Titan with its own time and rhythm, also when one of them cannot move',
   async () => {
     const titan = await app.titan()
+    const stuck = {
+      key: 'stuck',
+      at: '2027-01-01T02:00:00.000Z',
+      repeat: {
+        everyMs: Number.MAX_SAFE_INTEGER,
+        until: 'task-done' as const,
+      },
+    }
     const bells = [
       {
         key: 'invoice',
@@ -1612,7 +1622,20 @@ test(
         at: '2026-12-30T00:00:00.000Z',
         when: {
           kind: 'once',
-          at: '2027-01-01T00:00:01.000Z',
+          at: '2026-12-30T00:00:00.000Z',
+        },
+      },
+      {
+        key: 'week',
+        at: '2026-12-29T12:00:00.000Z',
+        repeat: {
+          everyMs: 7 * 24 * HOUR,
+          until: 'worker-started' as const,
+        },
+        when: {
+          kind: 'interval',
+          firstAt: '2026-12-29T12:00:00.000Z',
+          hours: 168,
         },
       },
       {
@@ -1630,7 +1653,12 @@ test(
       },
     ]
 
-    for (const { key } of bells) {
+    const all = [
+      stuck,
+      ...bells,
+    ]
+
+    for (const { key } of all) {
       await titan.owner({
         args: [
           'task',
@@ -1644,7 +1672,8 @@ test(
       })
     }
 
-    const cards = await Promise.all(bells.map(({ key }) => titan.task({ key })))
+    const cards = await Promise.all(all.map(({ key }) => titan.task({ key })))
+    let older: TitanState
     await app.restart({
       restored: titan,
       whileStopped: () => withWriter({
@@ -1657,7 +1686,7 @@ test(
               at,
               repeat,
             },
-          ] of bells.entries()) {
+          ] of all.entries()) {
             applyDecision({
               writer,
               decision: titanEvent({
@@ -1679,6 +1708,8 @@ test(
               }),
             })
           }
+
+          older = structuredClone(writer.state)
         },
       }),
     })
@@ -1686,9 +1717,10 @@ test(
     const rung = () => Object.values(loadTitan({ titanId: titan.id }).state.cards)
       .filter(card => card.reminder)
     await until({
-      what: 'every bell to have moved',
-      check: () => moved().length === bells.length && rung().length === 0,
+      what: 'every bell but the stuck one to have moved',
+      check: () => moved().length === bells.length && rung().length === 1,
     })
+    expect(rung()[0]?.key).toBe('stuck')
 
     for (const {
       key,
@@ -1705,11 +1737,41 @@ test(
       })
     }
 
+    const idOf = ({ key }: { key: string }) => moved()
+      .find(({ schedule }) => schedule?.title === `Look after the ${key}`)!.id
+
+    for (const key of [
+      'overdue',
+      'week',
+    ]) {
+      expect(await latest({ id: idOf({ key }) })).toMatchObject({
+        status: 'due',
+        late: true,
+      })
+    }
+
+    const garden = idOf({ key: 'garden' })
+    await titan.owner({
+      args: [
+        'schedule',
+        '--id',
+        garden,
+        '--delete',
+      ],
+    })
+    await moveSavedBells({
+      titanId: titan.id,
+      state: older!,
+      now: Date.parse('2027-01-01T00:00:00.000Z'),
+    })
+    expect(moved()).toHaveLength(bells.length - 1)
     await app.restart({ restored: titan })
-    expect(moved()).toHaveLength(bells.length)
+    expect(moved()).toHaveLength(bells.length - 1)
     advance({ at: '2027-01-01T02:00:00.000Z' })
-    const invoice = moved().find(({ schedule }) => schedule?.title === 'Look after the invoice')!
-    expect(await latest({ id: invoice.id })).toMatchObject({ status: 'due' })
+    expect(await latest({ id: idOf({ key: 'invoice' }) })).toMatchObject({
+      status: 'due',
+      late: false,
+    })
   },
 )
 
