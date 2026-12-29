@@ -788,6 +788,64 @@ test(
 )
 
 test(
+  'a message that cannot be queued is recorded as failed and holds back no later run',
+  async () => {
+    const titan = await app.titan()
+    const id = randomUUID()
+    await save({
+      titan,
+      id,
+      when: {
+        kind: 'interval',
+        firstAt: '2027-01-01T01:00:00.000Z',
+        hours: 1,
+      },
+    })
+    await app.restart({
+      restored: titan,
+      whileStopped: () => {
+        const item = saved({ id })
+        const schedule = item.schedule!
+        recordSchedule({
+          saved: item,
+          actor: 'othrys',
+          now,
+          change: {
+            t: 'schedule.run',
+            run: {
+              id: RUN,
+              scheduleId: id,
+              dueAt: '2027-01-01T01:00:00.000Z',
+              recordedAt: '2027-01-01T01:00:00.000Z',
+              late: false,
+              status: 'pending',
+              generation: schedule.generation,
+              request: {
+                ...schedule,
+                titanId: 'removed-titan',
+              },
+            },
+          },
+        })
+      },
+    })
+    expect(await latest({ id })).toMatchObject({
+      id: RUN,
+      status: 'failed',
+      detail: expect.any(String),
+    })
+    advance({ at: '2027-01-01T02:00:00.000Z' })
+    expect(await latest({
+      id,
+      count: 2,
+    })).toMatchObject({
+      status: 'due',
+      dueAt: '2027-01-01T02:00:00.000Z',
+    })
+  },
+)
+
+test(
   'a run log that cannot be read holds back no other schedule',
   async () => {
     const titan = await app.titan()
