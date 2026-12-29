@@ -1,3 +1,4 @@
+import { isTouch } from '#web-shared/screen.ts'
 import { applyRuntimeStyle } from './runtime-style.ts'
 import { cloneElement, isValidElement, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type HTMLAttributes, type FocusEvent, type KeyboardEvent, type PointerEvent } from 'react'
 
@@ -401,8 +402,10 @@ export function Tooltip({
             child.props.onFocus?.(event)
             const focusedByKeyboard = event.currentTarget === event.target
               && event.currentTarget.matches(':focus-visible')
+            // Focus that comes back from a closed panel would leave the words standing where nothing hovers.
+            const staysOpen = isTouch() && !pressable
 
-            if (focusedByKeyboard) {
+            if (focusedByKeyboard && !staysOpen) {
               show(event)
             }
           },
