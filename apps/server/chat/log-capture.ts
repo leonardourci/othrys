@@ -119,6 +119,33 @@ export function eventEntries({
     }) : [])
 }
 
+function copiesInEachSession({
+  messages,
+  transcript,
+}: {
+  messages: TitanMessage[]
+  transcript: ThreadEntry[]
+}): Set<ThreadEntry> {
+  const sessions = Map.groupBy(
+    transcript,
+    ({ session }) => session,
+  )
+  const copied = new Set<ThreadEntry>()
+
+  for (const sessionTranscript of sessions.values()) {
+    const { claimed } = messageCopies({
+      messages,
+      transcript: sessionTranscript,
+    })
+
+    for (const entry of claimed) {
+      copied.add(entry)
+    }
+  }
+
+  return copied
+}
+
 export function transcriptChat({
   entries,
   state,
@@ -149,17 +176,10 @@ export function transcriptChat({
     end: index.oldestFirst.length,
     transcript: joined,
   })
-  // A switch to another agent can leave a copy of the same message in each session.
-  const sessions = Map.groupBy(
-    joined,
-    ({ session }) => session,
-  )
-  const copied = new Set([...sessions.values()].flatMap(transcript => [
-    ...messageCopies({
-      messages,
-      transcript,
-    }).claimed,
-  ]))
+  const copied = copiesInEachSession({
+    messages,
+    transcript: joined,
+  })
   const visible = joined.filter(entry => {
     if (entry.kind === 'tool' || entry.kind === 'message' && entry.role.startsWith('assistant')) {
       return true
