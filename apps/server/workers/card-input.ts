@@ -28,7 +28,7 @@ import { sessionCommand } from './session-seam.ts'
 import { wasInterrupted } from './activity.ts'
 import { quietlyTryAccount, tryAccount } from '#accounts/account-waits.ts'
 import { decideChatLine } from '#chat/chat-line.ts'
-import { accountLeftText, accountTakenFrom, inputAgent, withPick, workerAgent } from '#titan/agent-to-run.ts'
+import { accountLeftText, accountTakenFrom, inputAgent, nextWorker, withPick } from '#titan/agent-to-run.ts'
 import { allowsAccount, requireAccountOfTitan } from '#titan/limit.ts'
 import { harnessAccount } from '#accounts/account-choice.ts'
 import { requireAccount, titanDispatch } from '#accounts/titan-dispatch.ts'
@@ -37,15 +37,21 @@ import { holdCardQueue, nextCardBatch, readyCardBatch } from '#messages/queue/me
 
 // A harness picked without an account waits only while its first account does.
 const inputAccount = ({
+  card,
   agent,
   effective,
 }: {
+  card: Card
   agent: AgentConfig
   effective: EffectiveDispatch
-}) => agent.account ?? harnessAccount({
-  effective,
-  harness: agent.harness,
-})
+}) => {
+  const staysAttached = card.agent && harnessOf({ provider: card.agent.provider }) === agent.harness
+
+  return agent.account ?? (staysAttached ? card.agent?.account : harnessAccount({
+    effective,
+    harness: agent.harness,
+  }))
+}
 
 const sentByOwner = ({ actor }: { actor: string }): boolean =>
   !agentRequest() && ownerActor({ actor }) && !actor.startsWith('agent:')
@@ -128,13 +134,15 @@ export async function queueCardInput({
 
       requireCardInputTarget({ card })
       const effective = titanDispatch({ state: writer.state })
+      const present = nextWorker({
+        card,
+        effective,
+      })
       const agent = withPick({
-        present: workerAgent({
-          card,
-          effective,
-        }),
+        present: present?.agent,
         pick,
       })
+      const keepsAccount = present !== undefined && agent.account === present.agent.account
       const change = agentChange({
         card,
         agent,
@@ -162,9 +170,9 @@ export async function queueCardInput({
         })
       }
 
-      const chosenByAgent = !byOwner && !once
+      const chosenByAgent = !byOwner && !once && !keepsAccount
 
-      if (change === 'session' && agent.account && chosenByAgent) {
+      if (agent.account && chosenByAgent) {
         requireAccountOfTitan({
           limit: effective.limit!,
           account: agent.account,
@@ -183,10 +191,11 @@ export async function queueCardInput({
         })
       }
 
-      const isOneOff = agent.account !== undefined && !allowsAccount({
+      const isOutside = agent.account !== undefined && !allowsAccount({
         limit: effective.limit,
         account: agent.account,
       })
+      const isOneOff = isOutside && (!keepsAccount || present.once)
 
       moveWaitingInputs({
         writer,
@@ -230,6 +239,7 @@ export async function queueCardInput({
       if (asked) {
         tryAccount({
           account: inputAccount({
+            card,
             agent,
             effective,
           }),
@@ -385,11 +395,11 @@ export function createCardInputs({
             route: 'othrys',
             detail,
             worker: session ? handedTo({
-              worker: reply.worker!,
+              worker: current.worker!,
               session,
               at,
             }) : {
-              ...reply.worker!,
+              ...current.worker!,
               session,
             },
           },
@@ -451,10 +461,12 @@ export function createCardInputs({
 
     const effective = titanDispatch({ state: loadTitan({ titanId }).state })
     const agent = inputAgent({
+      card,
       worker: reply.worker!,
       effective,
     })
     const account = inputAccount({
+      card,
       agent,
       effective,
     })
@@ -635,6 +647,7 @@ export function createCardInputs({
       }) => agentChange({
         card,
         agent: inputAgent({
+          card,
           worker: reply.worker!,
           effective,
         }),
@@ -778,10 +791,12 @@ export function createCardInputs({
       const next = reply ?? queued
       const effective = titanDispatch({ state })
       const agent = inputAgent({
+        card,
         worker: next.worker!,
         effective,
       })
       const account = inputAccount({
+        card,
         agent,
         effective,
       })

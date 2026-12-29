@@ -52,6 +52,11 @@ function onAllowedAccount({
     account,
     harness,
   } = agent
+
+  if (effective.limit?.unread) {
+    return agent
+  }
+
   const allowed = account !== undefined && (oneOff || allowsAccount({
     limit: effective.limit,
     account,
@@ -133,43 +138,58 @@ export const accountLeftText = ({
   left: string
 }) => `${who} goes on with ${account}, because ${left} was taken off its accounts`
 
-function attachedAgent({
+// The agent for a worker's message. A start without an account takes the one with the most room, an adopted session has none on record, and a running turn is never cut for the list.
+export function inputAgent({
+  card,
+  worker,
+  effective,
+}: {
+  card: Card
+  worker: CardWorkerInput
+  effective: EffectiveDispatch
+}): AgentConfig {
+  const { account } = worker.agent
+  const working = (card.sessionActivity ?? card.activity) === 'working'
+  const joinsTurn = working && account === card.agent?.account
+
+  return account === undefined || joinsTurn ? worker.agent : onAllowedAccount({
+    agent: worker.agent,
+    oneOff: worker.once === true,
+    effective,
+  })
+}
+
+function attachedWorker({
   card,
   effective,
 }: {
   card: Card
   effective: EffectiveDispatch
-}): AgentConfig | undefined {
+}): CardWorkerInput | undefined {
   if (!card.agent) {
     return undefined
   }
 
   const record = card.launch?.record
-  const startedByList = record !== undefined && !('polis' in record) && !record.once
-
-  return onAllowedAccount({
+  const worker = {
     agent: {
       harness: harnessOf({ provider: card.agent.provider }),
       account: card.agent.account,
       model: card.settings?.model,
       effort: card.settings?.effort,
     },
-    oneOff: !startedByList,
-    effective,
-  })
-}
+    once: record === undefined || 'polis' in record || record.once === true,
+  }
 
-export const inputAgent = ({
-  worker,
-  effective,
-}: {
-  worker: CardWorkerInput
-  effective: EffectiveDispatch
-}): AgentConfig => onAllowedAccount({
-  agent: worker.agent,
-  oneOff: worker.once === true,
-  effective,
-})
+  return {
+    ...worker,
+    agent: inputAgent({
+      card,
+      worker,
+      effective,
+    }),
+  }
+}
 
 // The account a worker runs on that was taken off its Titan's list after its start.
 export function accountTakenFrom({
@@ -180,28 +200,32 @@ export function accountTakenFrom({
   effective: EffectiveDispatch
 }): string | undefined {
   const account = card.agent?.account
-  const allowed = attachedAgent({
+  const allowed = attachedWorker({
     card,
     effective,
-  })?.account
+  })?.agent.account
 
   return account === allowed ? undefined : account
 }
 
-// The agent that takes a worker's next message, for the server and the composer: the one its waiting messages are for, else the attached one.
-export function workerAgent({
+// What takes a worker's next message, for the server and the composer: the agent its waiting messages are for, else the attached one.
+export function nextWorker({
   card,
   effective,
 }: {
   card: Card
   effective: EffectiveDispatch
-}): AgentConfig | undefined {
+}): CardWorkerInput | undefined {
   const waiting = card.replies?.find(reply => waitingCardInput({ reply }))?.worker
 
-  return waiting ? inputAgent({
-    worker: waiting,
-    effective,
-  }) : attachedAgent({
+  return waiting ? {
+    agent: inputAgent({
+      card,
+      worker: waiting,
+      effective,
+    }),
+    once: waiting.once,
+  } : attachedWorker({
     card,
     effective,
   })

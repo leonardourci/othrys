@@ -2,7 +2,7 @@ import type { TitanState } from '#store/model.ts'
 import { join, relative } from 'node:path'
 import { sourceFolder } from '#projects/git-folder.ts'
 import { projectRepo } from '#projects/read.ts'
-import { readSettingsFile, type TitanSettings } from '#settings/file.ts'
+import { readSettingsFile, unreadSettings, type TitanSettings } from '#settings/file.ts'
 import { TitanError } from '#store/errors.ts'
 import { within } from '#store/paths.ts'
 import type { Card } from '#tasks/model.ts'
@@ -33,10 +33,14 @@ export function titanLimit({
 }): TitanLimit {
   const { titans } = readSettingsFile().document
   const own = titans[titanId]
-  const limit = {
+  const limit: TitanLimit = {
     titan: titanId,
     name: own?.name ?? titanId,
     accounts: own?.accounts,
+  }
+
+  if (unreadSettings()) {
+    limit.unread = true
   }
 
   if (!folder) {
@@ -104,6 +108,20 @@ export function taskLimit({
     titanId,
     folder: source ?? repository,
   })
+}
+
+// A task that has started goes on where it is when folders change.
+export function startLimit({
+  replacement,
+  ...task
+}: Parameters<typeof taskLimit>[0] & { replacement?: string }): TitanLimit {
+  const limit = taskLimit(task)
+
+  if (replacement) {
+    delete limit.foreign
+  }
+
+  return limit
 }
 
 export function onlyAccountOf({

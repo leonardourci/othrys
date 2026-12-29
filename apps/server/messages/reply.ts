@@ -15,7 +15,7 @@ import { deliver, routeName } from './reply-delivery.ts'
 import { TitanError } from '#store/errors.ts'
 import type { ReplyState } from '#workers/model.ts'
 import { queueCardInput } from '#workers/card-input.ts'
-import { accountTakenFrom, workerAgent } from '#titan/agent-to-run.ts'
+import { accountTakenFrom, nextWorker } from '#titan/agent-to-run.ts'
 import { titanDispatch } from '#accounts/titan-dispatch.ts'
 import { loadTitan } from '#store/store.ts'
 import { KEY_LABEL, inputReason, type Key } from '#agents/controls.ts'
@@ -78,8 +78,8 @@ function invalid({
 
 const NATIVE_COMMAND = /^\/[a-zA-Z][\w:-]*(?:\s|$)/
 
-// A worker whose account the owner took off the list goes on elsewhere with its next message; a running turn is never cut for it.
-async function sendToAllowedAccount({
+// A worker whose account the owner took off the list goes on elsewhere with its next message.
+export async function sendToAllowedAccount({
   titanId,
   request,
   meta,
@@ -93,13 +93,12 @@ async function sendToAllowedAccount({
     state,
     ref: request.card,
   })
-  const working = (card.sessionActivity ?? card.activity) === 'working'
   const controls = request.control || request.key || request.setting
     || NATIVE_COMMAND.test(request.text.trimStart())
   const forAnotherSession = request.expectedSession !== undefined
     && request.expectedSession !== card.sessionIds?.[0]
   const effective = titanDispatch({ state })
-  const moves = card.agent?.host === 'othrys' && !working && !controls && !forAnotherSession
+  const moves = card.agent?.host === 'othrys' && !controls && !forAnotherSession
     && accountTakenFrom({
       card,
       effective,
@@ -116,10 +115,10 @@ async function sendToAllowedAccount({
     titanId,
     task: card.id,
     text: request.text,
-    pick: workerAgent({
+    pick: nextWorker({
       card,
       effective,
-    })!,
+    })!.agent,
     meta: {
       ...meta,
       id: request.id,

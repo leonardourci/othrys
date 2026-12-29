@@ -17,6 +17,7 @@ import { stoppedOnRequest } from '#workers/activity.ts'
 import { changePause, recordPause } from './change.ts'
 import { workTakenUp } from './taken-up.ts'
 import { pendingSteering } from '#messages/steering.ts'
+import { sendToAllowedAccount } from '#messages/reply.ts'
 import { endAccountTry, quietlyTryAccount, quietTryDue, tryAccount } from '#accounts/account-waits.ts'
 import { OTHRYS_ACTOR, ownerActor, triesAtOnce } from '#titan/actors.ts'
 import { unreadSettings } from '#settings/file.ts'
@@ -339,13 +340,28 @@ export function createPauseControl({
         }
 
         try {
-          await host().send({
-            card: card.id,
-            actor: 'othrys',
-            text: steering ? '' : CONTINUE_STOPPED_WORK,
-            steering: steering?.id,
-            inputId,
+          const moved = await sendToAllowedAccount({
+            titanId,
+            request: {
+              card: card.id,
+              text: CONTINUE_STOPPED_WORK,
+              id: inputId,
+            },
+            meta: {
+              actor: 'othrys',
+              at: new Date().toISOString(),
+            },
           })
+
+          if (!moved) {
+            await host().send({
+              card: card.id,
+              actor: 'othrys',
+              text: steering ? '' : CONTINUE_STOPPED_WORK,
+              steering: steering?.id,
+              inputId,
+            })
+          }
         } catch (error) {
           notRestarted.push(await reportNotRestarted({
             card,

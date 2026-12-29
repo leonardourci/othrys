@@ -4,7 +4,7 @@ import { useSessionView, sessionViewKey } from '#web-app/session-view.ts'
 import type { Card } from '#tasks/model.ts'
 import type { AgentConfig } from '#workers/model.ts'
 import { DEFAULT_HARNESS } from '#agents/providers.ts'
-import { workerAgent } from '#titan/agent-to-run.ts'
+import { nextWorker } from '#titan/agent-to-run.ts'
 import type { Command } from '#web-connection/connection.ts'
 import { Select } from '#web-shared/ui/controls.tsx'
 import { AgentPickers } from './agent-pickers.tsx'
@@ -69,10 +69,10 @@ export function useCardAgent({
     }),
     initial,
   })
-  const present = card && effective && workerAgent({
+  const present = card && effective && nextWorker({
     card,
     effective,
-  })
+  })?.agent
   const pickArrived = chosen !== undefined && present !== undefined && PICK_FIELDS.every(field =>
     chosen[field] === undefined || chosen[field] === present[field])
   // From here on the worker itself says what runs, also after someone else moves it.

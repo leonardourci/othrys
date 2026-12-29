@@ -107,7 +107,10 @@ export function createHostedDelivery({
 
       if (state === 'failed' && reply.worker && (backInLine || paused)) {
         data.state = 'queued'
-        data.worker = { agent: reply.worker.agent }
+        data.worker = {
+          agent: reply.worker.agent,
+          once: reply.worker.once,
+        }
       }
 
       if (detail) {

@@ -31,7 +31,7 @@ import { beginStart } from './running-starts.ts'
 import { namedProjectCommand, startCommand } from './start-command.ts'
 import { decideQueue } from './queue-decisions.ts'
 import { sendReply } from '#messages/reply.ts'
-import { taskLimit } from '#titan/limit.ts'
+import { startLimit } from '#titan/limit.ts'
 import { flagGiven } from './cli.ts'
 
 const VIAS = [
@@ -626,7 +626,8 @@ export async function startTask({
         harnesses: named.map(c => c.harness),
       })
 
-      const limit = taskLimit({
+      const limit = startLimit({
+        replacement,
         titanId,
         state: loadTitan({ titanId }).state,
         card,
