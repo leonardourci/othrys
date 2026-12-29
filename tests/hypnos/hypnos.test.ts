@@ -889,6 +889,7 @@ test(
         check: () => inputs().slice(before)
           .some(text => text.includes('<othrys-hypnos period=')),
       })
+      expect(session.interrupts ?? 0).toBe(interrupts)
       expect(inputs().slice(before)
         .join('\n')).toContain('Ask before a release')
       expect(inputs().slice(before)
@@ -942,5 +943,66 @@ test(
     const started = inhibitor.records().find(record => record.pid === owned.child && record.event === 'started')!
     expect(started.watched).toBe(owned.owner)
     expect(started.watched).not.toBe(process.pid)
+  },
+)
+
+test(
+  'a written switch is synced before a retry acknowledges the same period',
+  async () => {
+    const titan = await app.titan()
+    const original = fs.fsyncSync
+
+    const failure = vi.spyOn(
+      fs,
+      'fsyncSync',
+    // eslint-disable-next-line othrys/object-params -- Node owns fsyncSync’s positional descriptor.
+    ).mockImplementation(fd => {
+      if (existsSync(logPath()) && fs.fstatSync(fd).ino === fs.statSync(logPath()).ino) {
+        throw Object.assign(
+          new Error('Synthetic journal sync failure'),
+          { code: 'EIO' },
+        )
+      }
+
+      original(fd)
+    })
+    syncBuiltinESMExports()
+
+    const restore = () => {
+      failure.mockRestore(); syncBuiltinESMExports()
+    }
+
+    onTestFinished(restore)
+    const args = [
+      'hypnos',
+      '--start',
+      '--event-id',
+      'uncertain-sync',
+    ]
+
+    try {
+      await titan.ownerRefused({ args })
+      const saved = events().find(event => event.id === 'uncertain-sync')!
+      expect(saved.periodId).toBeTruthy()
+      expect((await titan.owner({ args: ['hypnos'] })).available).toBe(false)
+      await titan.ownerRefused({ args })
+      expect(events().filter(event => event.id === 'uncertain-sync')).toHaveLength(1)
+      restore()
+      const accepted = await titan.owner({ args })
+      expect(accepted.active).toBe(true)
+      expect(accepted.period.id).toBe(saved.periodId)
+      await app.restart({ restored: titan })
+      const recovered = await titan.owner({ args: ['hypnos'] })
+      expect(recovered.period.id).toBe(saved.periodId)
+      expect(events().filter(event => event.id === 'uncertain-sync')).toHaveLength(1)
+    } finally {
+      restore()
+      await titan.owner({
+        args: [
+          'hypnos',
+          '--end',
+        ],
+      })
+    }
   },
 )

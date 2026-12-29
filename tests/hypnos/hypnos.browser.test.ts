@@ -153,6 +153,7 @@ test(
 test(
   'the sky fits phone and desktop, follows local solar time and stops its minute clock while hidden',
   async () => {
+    let clockFails = false
     const noon = new Date(
       2030,
       5,
@@ -180,6 +181,24 @@ test(
       touch: true,
       beforeLoad: async ({ page }) => {
         await page.clock.install({ time: new Date(Date.parse(noon) - 12 * 60 * 60_000) })
+        await page.routeWebSocket(
+          /\/ws(\?|$)/,
+          socket => {
+            const server = socket.connectToServer()
+            socket.onMessage(message => {
+              const request = JSON.parse(String(message))
+
+              if (clockFails && request.name === 'hypnos' && request.args?.includes('--clock')) {
+                server.send(JSON.stringify({
+                  ...request,
+                  args: ['--invalid-clock-read'],
+                }))
+              } else {
+                server.send(message)
+              }
+            })
+          },
+        )
       },
     })
     const sky = page.getByRole(
@@ -235,6 +254,17 @@ test(
       what: 'the sky to catch up on return',
       check: async () => await body.getAttribute('style') !== first,
     })
+    const synced = await body.getAttribute('style')
+    clockFails = true
+    serverClock.set({ at: new Date(Date.parse(noon) - 12 * 60 * 60_000).toISOString() })
+    await page.clock.runFor(60_000)
+    await until({
+      what: 'failed clock reads to retain the host phase and advance monotonically',
+      check: async () => await body.getAttribute('style') !== synced,
+    })
+    expect(await sky.getAttribute('data-sky')).toBe('day')
+    clockFails = false
+    serverClock.set({ at: new Date(Date.parse(noon) + 180_000).toISOString() })
     await page.emulateMedia({ reducedMotion: 'reduce' })
     const still = await body.getAttribute('style')
     await page.clock.runFor(120_000)
