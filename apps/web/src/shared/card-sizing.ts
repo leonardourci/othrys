@@ -10,14 +10,26 @@ const closedMinimumHeight = parseFloat(
 )
 const subtaskIndent = parseFloat(styles?.getPropertyValue('--spacing-subtask-indent') ?? '')
 const floatingWidth = parseFloat(styles?.getPropertyValue('--spacing-floating-card') ?? '')
-const phoneBreakpoint = parseFloat(styles?.getPropertyValue('--breakpoint-phone') ?? '')
+let phoneBreakpoint: number | undefined
 
 export const WORKSPACE_SIZING = {
   subtaskIndent: Number.isFinite(subtaskIndent) ? subtaskIndent : 26,
   cardGap: unit * 2,
 } as const
 
-export const phoneLayout = ({ width }: { width: number }) => width < phoneBreakpoint
+export function phoneLayout({ width }: { width: number }) {
+  if (phoneBreakpoint === undefined) {
+    const breakpoint = parseFloat(styles?.getPropertyValue('--breakpoint-phone') ?? '')
+
+    if (!Number.isFinite(breakpoint)) {
+      return false
+    }
+
+    phoneBreakpoint = breakpoint
+  }
+
+  return width < phoneBreakpoint
+}
 
 export const CARD_SIZING = {
   closed: {
