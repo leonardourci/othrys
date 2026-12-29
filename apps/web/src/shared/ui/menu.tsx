@@ -153,7 +153,7 @@ export function ContextMenu({
       // eslint-disable-next-line othrys/object-params -- React owns the div event signature.
       onKeyDown={event => {
         if (event.key === 'Escape') {
-          event.stopPropagation(); close()
+          event.preventDefault(); event.stopPropagation(); close()
         } else if (focusStep({
           panel: event.currentTarget,
           key: event.key,
