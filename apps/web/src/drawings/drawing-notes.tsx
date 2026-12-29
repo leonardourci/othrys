@@ -76,13 +76,14 @@ function putComment({
     version,
     reference,
   } = drawing
+  const messageId = drawingReply(drawing)
   const comment: ChatComment = {
     id: crypto.randomUUID(),
     block: 0,
     offset: last + 1,
-    reference,
     ...known,
-    messageId: drawingReply(drawing),
+    reference: known?.messageId === messageId ? known.reference : reference,
+    messageId,
     quote: words,
     text,
     drawing: {
@@ -160,8 +161,16 @@ export function markChoice({
   const known = drafts.read().comments.find(({
     drawing: marked,
     messageId,
-  }) => marked?.choice?.key === key
-    && (drawing.pinnedIn ? messageId === drawingReply(drawing) : marked.name === drawing.name))
+  }) => {
+    if (marked?.choice?.key !== key || marked.name !== drawing.name) {
+      return false
+    }
+
+    return !drawing.pinnedIn || messageId === drawingReply({
+      ...drawing,
+      version: marked.version,
+    })
+  })
   const text = replaceChoiceKeepingWords({
     written: known?.text ?? '',
     before: known?.drawing?.choice?.text,
