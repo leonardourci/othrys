@@ -82,7 +82,7 @@ export function whenText({
       return `Ran ${moment}`
     }
 
-    const timePassedWhileOff = !nextRun && Date.parse(when.at) <= Date.now()
+    const timePassedWhileOff = !nextRun && entry.schedule?.enabled === false && Date.parse(when.at) <= Date.now()
 
     return timePassedWhileOff ? `Missed ${moment}` : moment
   }
