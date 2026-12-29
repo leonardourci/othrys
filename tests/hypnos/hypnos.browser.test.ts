@@ -3788,6 +3788,7 @@ test(
 test(
   'discussing a task and switching Titans keep typing in the message field and leave a drawing note alone',
   async () => {
+    console.log('Hypnos discuss: setup')
     const key = 'discussed-proposal'
     const { titan } = await saveProposal({ key })
     const other = await app.titan()
@@ -3817,12 +3818,16 @@ test(
       port: app.port(),
       titanId: titan.id,
     })
+    // eslint-disable-next-line othrys/test-determinism -- temporary shorter diagnostic bound to expose the pending action.
+    page.setDefaultTimeout(10_000)
+    console.log('Hypnos discuss: summary')
     await chooseTitanMenu({ page })
     const note = 'Keep the drawing note.'
     await annotateProposal({
       page,
       note,
     })
+    console.log('Hypnos discuss: annotated')
     await page.getByRole(
       'button',
       {
@@ -3844,10 +3849,15 @@ test(
       'combobox',
       { name: 'Oracle' },
     )
+    console.log('Hypnos discuss: search')
     await search.fill(key)
     await oracle.getByRole('option').first()
       .filter({ hasText: `Task ${key}` })
       .waitFor()
+    console.log(
+      'Hypnos discuss: options',
+      await oracle.getByRole('option').allTextContents(),
+    )
     await search.press('ControlOrMeta+Enter')
     await expect.poll(() => composer.innerText()).toContain(`Task ${key}`)
     await nextFrames({
@@ -3860,6 +3870,7 @@ test(
     await expect.poll(() => composer.innerText()).toContain(discussed)
     expect(await waiting.innerText()).toBe(note)
 
+    console.log('Hypnos discuss: typed')
     const navigation = page.getByRole(
       'navigation',
       { name: 'Titan navigation' },
@@ -3875,6 +3886,7 @@ test(
     ).click()
     await page.locator(`[data-titan-workspace="${titan.id}"][data-active=true]`).waitFor()
     await expect.poll(() => isFocused({ field: composer })).toBe(true)
+    console.log('Hypnos discuss: returned')
     const followUp = 'How should I review it?'
     await page.keyboard.type(followUp)
     await expect.poll(() => composer.innerText()).toContain(followUp)
