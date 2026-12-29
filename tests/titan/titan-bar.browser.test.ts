@@ -209,6 +209,13 @@ test.each([
     extra: 0,
     label: /^\d+ more Titans, 1 waiting for you$/,
   },
+  {
+    screen: 'a phone with more Titans than one render each could fold',
+    viewport: PHONE,
+    touch: true,
+    extra: 56,
+    label: /^5\d more Titans, 1 waiting for you$/,
+  },
 ])(
   'on $screen the Titans that do not fit become one badge with their count and what waits in them, and it and the open Titan reach them',
   async ({
@@ -631,26 +638,5 @@ test(
       what: 'the keyboard move to put Artemis back after Poseidon',
       check: () => savedOrder({ titans: ours }).join() === 'Poseidon,Artemis',
     })
-  },
-)
-
-test(
-  'with more Titans than the page can fold one render at a time, the bar still fits and the page stays up',
-  async () => {
-    await Promise.all(Array.from(
-      { length: 56 },
-      () => othrys.titan(),
-    ))
-    const page = await openTitan({
-      port: othrys.port(),
-      titanId: poseidon.id,
-      viewport: PHONE,
-      touch: true,
-    })
-    await button({
-      within: titanBar({ page }),
-      name: /^5\d more Titans, 1 waiting for you$/,
-    }).waitFor()
-    await fitsWithoutScrolling({ page })
   },
 )
