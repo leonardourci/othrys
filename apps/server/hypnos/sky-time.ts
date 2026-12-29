@@ -3,7 +3,7 @@ const DAY_MS = 24 * 60 * MINUTE_MS
 const MINUTES_PER_DAY = 24 * 60
 const MINUTES_PER_DEGREE = 4
 const SOLAR_NOON_MINUTES = 12 * 60
-const TWILIGHT_MS = 0 * MINUTE_MS
+const TWILIGHT_MS = 30 * MINUTE_MS
 const SUNRISE_ZENITH = 90.833 * Math.PI / 180
 const FULL_CIRCLE = 2 * Math.PI
 
@@ -255,7 +255,11 @@ export function skyTime({
       ...base,
       phase: 'sunrise',
       body: 'sun',
-      progress: dayProgress,
+      progress: progress({
+        at,
+        start: sunrise - TWILIGHT_MS,
+        end: sunrise + TWILIGHT_MS,
+      }),
     }
   }
 
@@ -264,7 +268,11 @@ export function skyTime({
       ...base,
       phase: 'sunset',
       body: 'sun',
-      progress: dayProgress,
+      progress: progress({
+        at,
+        start: sunset - TWILIGHT_MS,
+        end: sunset + TWILIGHT_MS,
+      }),
     }
   }
 
