@@ -214,6 +214,10 @@ function checkWorkerScope({
     })
   }
 
+  if (name === 'hypnos' && (values.decision !== undefined || values.result !== undefined)) {
+    return
+  }
+
   const scope = workerScope({ name })
   const command = requestInvocation().name ?? name
 

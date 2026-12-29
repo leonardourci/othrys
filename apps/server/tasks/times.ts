@@ -339,7 +339,7 @@ export function fillRanDays({
   startOver: Promise<void>
   calmMs: number
   stopped(): boolean
-}): void {
+}): Promise<void> {
   forgetDays()
   somebodyWaits = false
   const missingFrom = turnsMayBeMissingFrom()
@@ -362,6 +362,8 @@ export function fillRanDays({
       error,
     }))
   firstFilling = missingFrom === undefined ? filled : undefined
+
+  return filled
 }
 
 function runningNow({ now }: { now: number }): (Stretch & { open: true })[] {

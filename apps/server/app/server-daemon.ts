@@ -1,3 +1,4 @@
+import { watchTaskRuns } from '#tasks/state-lines.ts'
 import { schedulesChanged, watchSchedules } from '#schedules/changes.ts'
 import { createClockJumpCheck } from './clock-jump.ts'
 import { notificationPage, onNotificationPageChange } from '#notifications/notifications.service.ts'
@@ -29,7 +30,7 @@ import { requestRestart } from '#upgrade/restart.ts'
 import { installedVersion, readBuildVersion, runningVersion } from '#cli/version.ts'
 import { recordStart } from '#changelog/last-start.ts'
 import { listenForRunners, type RunnerHub } from '#runner/hub.ts'
-import { openNativeHome, openedNativeHome } from '#store/native-home.ts'
+import { nativeHome, openNativeHome, openedNativeHome } from '#store/native-home.ts'
 import { trackChildren } from '#agents/children.ts'
 import { finishTitanRemoval } from '#titan/remove.ts'
 import { recoverOwnerCommands } from '#cli/confirmations.ts'
@@ -149,6 +150,40 @@ async function sayNoBackup({ error }: { error: Error }): Promise<void> {
       })
     }
   }
+}
+
+export function watchFactChanges({
+  changed,
+  titansChanged,
+  closing,
+}: {
+  changed({
+    titanId,
+    at,
+  }: {
+    titanId?: string
+    at?: string
+  }): void
+  titansChanged(): void
+  closing: AbortSignal
+}) {
+  const home = nativeHome()
+  watchTaskRuns({
+    home,
+    changed,
+    closing,
+  })
+  watchSchedules({
+    changed: () => {
+      if (othrysHome() !== home.path) {
+        return
+      }
+
+      titansChanged()
+      changed({})
+    },
+    closing,
+  })
 }
 
 export async function startServer({
@@ -1310,6 +1345,7 @@ export async function startServer({
         url: `http://127.0.0.1:${bound}/titan/${id}/`,
         open,
         titansChanged,
+        factsChanged: hypnos.factsChanged,
         options: {
           ...options,
           runner: () => usesRunnerOnceSettingsAreRead() ? runner : undefined,
@@ -1698,10 +1734,11 @@ export async function startServer({
       }
     },
   })
-  const scheduleChanges = new AbortController()
-  watchSchedules({
-    changed: titansChanged,
-    closing: scheduleChanges.signal,
+  const factChanges = new AbortController()
+  watchFactChanges({
+    changed: hypnos.factsChanged,
+    titansChanged,
+    closing: factChanges.signal,
   })
   const stopHeat = onHeatChange({
     changed: () => {
@@ -1794,7 +1831,7 @@ export async function startServer({
     stopAccounts()
     stopRunningOut()
     stopHeat()
-    scheduleChanges.abort()
+    factChanges.abort()
     clearInterval(heat)
     clearInterval(clockCheck)
     clearInterval(accountCheck)
@@ -1983,10 +2020,17 @@ export async function startServer({
   })
 
   const startOver = Promise.withResolvers<void>()
-  fillRanDays({
+  const taskDaysReady = fillRanDays({
     startOver: startOver.promise,
     calmMs: options.calmAfterStartMs ?? CALM_AFTER_START_MS,
     stopped: () => closed,
+  })
+  background({
+    name: 'hypnos.steering',
+    run: async () => {
+      await taskDaysReady
+      hypnos.activityFilled()
+    },
   })
 
   background({

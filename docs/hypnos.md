@@ -27,4 +27,30 @@ A failed write or sync makes the mode uncertain until the saved journal is read 
 
 On a Mac, an active period owns one `caffeinate -i -w <server-pid>` child. It prevents idle system sleep, allows the display to sleep and exits with its server. Ending the mode or closing the server releases only that child. Failed protection is retried by a later regular tick, at most once a minute. Unsupported systems report that protection is unavailable and keep the mode running. Battery exhaustion, a closed lid or forced sleep can still interrupt work.
 
-Decision records and continuously written per-Titan summaries follow in a separate change.
+## Reporting decisions and results
+
+```sh
+othrys hypnos --decision 'Keep the old export' --why 'The importer relies on it' --effect 'Existing uploads still work' --basis 'Owner message 42' --alternatives 'A new format would need a migration' --event-id export-choice
+othrys hypnos --result 'Import checked' --state done --proof 'CI run 82 passed' --task task-id --event-id import-check
+```
+
+A report belongs to the addressed Titan. It names the worker’s task by default, otherwise the Titan itself. Use `--task` with a local key or an existing task ID, even after a move. The default period is the active one or the latest ended one. Pass `--period <id>` for a late report or a retry against an older period. Each Titan’s `hypnos/<titan>/<YYYY-MM-DD>-<HHMM>--<period-id>/records.log` appears on its first report. It contains only decisions and results. State whether a decision follows the owner’s instruction with its reference or was the agent’s own choice. A result is `done` or `open`.
+
+Omitted details are saved and listed as gaps. Preferences capture the file at reporting time, without claiming the author read it. A missing file means no preferences and an unreadable one leaves the capture unknown. Reuse the report ID within its Titan and period for an exact retry. A changed report under that ID is refused. A damaged line stays in place and produces a warning. New reports get their own lines even after a torn tail.
+
+## Reading and writing summaries
+
+```sh
+othrys hypnos --summary --json
+othrys hypnos --history --json
+othrys hypnos --summary --period <id> --json
+othrys hypnos --write-summary '<Markdown>' --period <id> --source <cursor> --expected-revision <number> --event-id <stable-id>
+```
+
+The ordinary Titan writes one conversational message covering what changed, results and task drawings, choices for the owner, decisions with their basis and alternatives, and work still running. Workers report their own decisions and results. The active context carries the commands and the period ID. Meaningful changes share one pending update in the usual Titan queue. A busy Titan finishes its turn and a paused Titan waits for resume. Turning Away off requests a final summary through that same queue. Opening a summary or history never starts a turn.
+
+A summary read returns the saved `summary` with its author, time, revision, source and pinned drawing versions. Alongside it, `facts`, `reports`, `drawings` and `warnings` describe the evidence available now. `behind` says when the text has yet to catch up. An absent summary is null. An unreadable summary is null with a warning, and a write leaves the damaged file alone. History lists every global period newest first with the selected Titan’s summary metadata, including periods without a write. Before the first period, history is empty.
+
+Task turns, outcomes, merges, owner waits, schedule changes and runs come from their own saved records. Times and Titan identities follow those records through a move. Work already running when Away began is clipped to the period. Subsequent outcomes and drawing versions do not rewrite an ended period. An explicit late report can add evidence and the Titan can save updated wording against it. A missing report stays missing.
+
+The Titan uses the returned top-level `source` and the saved `summary.revision`, or zero for a first save. A stale source or revision refuses the write. Read again and revise against the new evidence with a new ID. An exact retry keeps its original revision even after newer saves. The Markdown and its metadata, including retry digests and the current drawing references, live together in `summary.md` beside `records.log`. The drawings themselves stay on their tasks. Only a small revision change is published to open pages, which load the selected summary on demand.

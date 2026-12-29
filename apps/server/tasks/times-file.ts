@@ -221,7 +221,7 @@ function readOpenTimes({
   }
 }
 
-function readTimes({
+export function readTimes({
   titan,
   task,
   dir,

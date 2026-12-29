@@ -54,7 +54,7 @@ export function readRules({ titanId }: { titanId: string }): string {
   return readText({ path: rulesFile({ titanId }) })
 }
 
-function readText({ path }: { path: string }): string {
+export function readText({ path }: { path: string }): string {
   try {
     return readFileSync(
       path,
