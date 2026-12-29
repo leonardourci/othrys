@@ -234,7 +234,7 @@ export const scheduleCommand = defineCommand({
 
     const edits = input.change !== undefined || input.enabled !== undefined || input['move-to'] !== undefined
 
-    if (edits) {
+    if (edits && !moved) {
       saveSchedule({
         input: {
           ...saved.schedule,

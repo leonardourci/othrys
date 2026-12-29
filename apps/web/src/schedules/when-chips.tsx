@@ -148,7 +148,6 @@ function repeating({
   }
 }
 
-// What the server's preview takes, in the computer's own date and time.
 export function previewOf({ draft }: { draft: WhenDraft }) {
   const {
     repeat,
