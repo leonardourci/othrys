@@ -9,6 +9,7 @@ import { windowWords } from './quota-state.ts'
 const FULL_PERCENT = 100
 const SHORTEST_TIME_LEFT = 0.01
 
+const EVEN_PACE = 1
 const MINUTE_MS = 60_000
 const MINUTES_PER_HOUR = 60
 
@@ -119,7 +120,12 @@ export function quotaPriority({
   scopes: EffectiveQuota[]
   agents: number
 }): number | undefined {
-  const scores = scopes.flatMap(scope => scope.selection?.status === 'known' && Number.isFinite(scope.selection.spendPriority) ? [scope.selection.spendPriority!] : [])
+  const scores = scopes.flatMap(({ selection }) => {
+    const score = selection?.spendPriority
+    const scored = selection?.status === 'known' && typeof score === 'number' && Number.isFinite(score)
+
+    return scored ? [score] : []
+  })
 
   if (!scores.length) {
     return undefined
@@ -230,7 +236,7 @@ export function accountStanding({
       agents,
     }),
     projectedExhaustion: scopes.some(scope => scope.runway?.status === 'projected_exhaustion'),
-    sparesRoom: room !== undefined && room.left >= room.timeLeft * (agents + 2),
+    sparesRoom: room !== undefined && room.left >= room.timeLeft * (EVEN_PACE + agents + 1),
     keepsRoom,
     words,
   }

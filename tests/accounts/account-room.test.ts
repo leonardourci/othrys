@@ -214,7 +214,6 @@ test(
       ],
     })
 
-    // 1.8074 and 1.1834 divided by agents + 1 split five starts three to two.
     const started = await Promise.all([
       'one',
       'two',
