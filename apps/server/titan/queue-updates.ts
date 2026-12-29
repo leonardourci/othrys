@@ -5,7 +5,7 @@ import { titanEvent } from './titan.ts'
 
 type Updates = Extract<TitanEvent, { type: 'titan.wakes-observed' }>['data']
 
-// The one way Othrys itself puts something in a Titan's updates.
+// KEEP: The one way Othrys itself puts something in a Titan's updates.
 export function queueUpdates({
   state,
   meta,
