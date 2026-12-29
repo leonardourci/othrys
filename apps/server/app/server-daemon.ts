@@ -23,7 +23,7 @@ import { othrysHome } from '#store/paths.ts'
 import { upgradeOldFormat } from '#store/format-backup.ts'
 import { titanNotice } from '#titan/settings-notice.ts'
 import { serveAndroidUpdate } from '#upgrade/android.ts'
-import { fillRanDays } from '#tasks/times.ts'
+import { daysFilled, fillRanDays } from '#tasks/times.ts'
 import { jsonCopyReusing } from '#store/json-copy.ts'
 import { ownsDesktopProcess } from '#setup/desktop.ts'
 import { requestRestart } from '#upgrade/restart.ts'
@@ -2002,6 +2002,13 @@ export async function startServer({
     startOver: startOver.promise,
     calmMs: options.calmAfterStartMs ?? CALM_AFTER_START_MS,
     stopped: () => closed,
+  })
+  background({
+    name: 'hypnos.steering',
+    run: async () => {
+      await daysFilled()
+      hypnos.activityFilled()
+    },
   })
 
   background({
