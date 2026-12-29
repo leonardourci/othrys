@@ -44,6 +44,7 @@ import {
 import type { OthrysLookup } from './othrys-action.ts'
 import { MessageText } from './streaming.tsx'
 import { progressRows } from './progress-rows.ts'
+import { RefusalRow } from './refusal-row.tsx'
 import { ProgressTrace, roleLabel } from './trace-row.tsx'
 import { TurnActionsFold,TurnFooter } from './turn-actions.tsx'
 import { applyRuntimeStyle } from '#web-shared/ui/runtime-style.ts'
@@ -160,7 +161,10 @@ function SentPlaceButton({
     <InlineButton
       className="mb-1 block border-l-2 border-gold-line pl-2.5 text-left text-muted hover:text-ink"
       aria-label={`Show ${quote} in the drawing`}
-      onClick={() => show({ place })}
+      onClick={() => show({
+        place,
+        words: quote,
+      })}
     >{quote}
     </InlineButton>
   ) : <RichText text={`> ${quote}`} />
@@ -241,7 +245,9 @@ const MessageRow = memo(function MessageRow({
   const retryMessage = canRetry && entry.unsent !== undefined && !entry.checking && !entry.sending
   const removeMessage = canRemove && removableMessage({ entry })
   const sentAt = entry.sent ?? entry.at
-  const replyMessage = entry.kind === 'message' && !ownMessage({ entry }) && !entry.continued
+  const replyMessage = entry.kind === 'message' && !ownMessage({ entry }) && !entry.continued && !entry.refusals
+  const refusal = entry.refusals
+    ? <RefusalRow entry={entry} refusals={entry.refusals} /> : undefined
   const [toolRow] = entry.kind === 'tool' ? progressRows({ notes: [entry] }) : []
   const sentComments = ownMessage({ entry }) ? commentReplySummary({ text: entry.text }) : undefined
 
@@ -292,7 +298,7 @@ const MessageRow = memo(function MessageRow({
         {hasTaskReferences && !hasInline && (
           <MessageTask entry={entry} />
         )}
-        {inline ?? (sentComments ? <SentCommentReply parts={sentComments.parts} /> : (
+        {refusal ?? inline ?? (sentComments ? <SentCommentReply parts={sentComments.parts} /> : (
           <ChatMessageText
             catalog={ownMessage({ entry }) ? catalog : undefined}
             colors={labelColors}
@@ -921,7 +927,10 @@ export function Messages({
         open={({ note }) => {
           const place = note.drawing
 
-          return place && showPlace ? () => showPlace({ place }) : undefined
+          return place && showPlace ? () => showPlace({
+            place,
+            words: note.quote,
+          }) : undefined
         }}
       >
         <div

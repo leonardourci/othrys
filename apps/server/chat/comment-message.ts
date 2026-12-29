@@ -1,3 +1,4 @@
+import { stepsFrom, type Step } from '#drawings/steps.ts'
 import { noteId, noteMetadata, type NoteSource } from './note-reference.ts'
 
 export const COMMENTS_HEADING = '## Comments on your reply from '
@@ -6,6 +7,8 @@ const DRAWING_HEADING = '## Comments on your drawing '
 // KEEP: The title and the places come from a page an agent wrote, so both stand as JSON strings and cannot end their line.
 const DRAWING_LINE = /^## Comments on your drawing ("(?:[^"\\]|\\.)*"), version (\d+)$/
 const PLACE_LINE = /^- (\d+): ("(?:[^"\\]|\\.)*")$/
+const STEPS_START = 'After pressing or filling in '
+const STEPS_END = ':'
 export const MESSAGE_REFERENCE = 'Message reference: '
 export const MESSAGE_SECTION = '## Message\n'
 const COMMENT_LINE = new RegExp(`^${COMMENT_HEADING}\\d+$`)
@@ -16,6 +19,7 @@ export interface SentPlace {
   title: string
   version: number
   selector?: string
+  steps?: Step[]
 }
 
 export interface SentComment {
@@ -27,21 +31,70 @@ export interface SentComment {
   drawing?: SentPlace
 }
 
-export const drawingSection = ({
+export function drawingSection({
   title,
   version,
-  selectors,
+  places,
 }: {
   title: string
   version: number
-  selectors: string[]
-}) => [
-  `${DRAWING_HEADING}${JSON.stringify(title)}, version ${version}`,
-  `Places in the page:\n${selectors.map((
-    selector,
+  places: {
+    selector: string
+    inside?: string
+    steps?: Step[]
+  }[]
+}): string {
+  const lines = ['Places in the page:']
+  let stepsAbove = '[]'
+
+  for (const [
     index,
-  ) => `- ${index + 1}: ${JSON.stringify(selector)}`).join('\n')}`,
-].join('\n\n')
+    {
+      selector,
+      inside,
+      steps = [],
+    },
+  ] of places.entries()) {
+    const stepsHere = JSON.stringify(steps)
+
+    if (stepsHere !== stepsAbove) {
+      lines.push(`${STEPS_START}${stepsHere}${STEPS_END}`)
+      stepsAbove = stepsHere
+    }
+
+    lines.push(`- ${index + 1}: ${JSON.stringify(selector)}`)
+
+    if (inside) {
+      lines.push(`  In ${JSON.stringify(inside)}`)
+    }
+  }
+
+  return [
+    `${DRAWING_HEADING}${JSON.stringify(title)}, version ${version}`,
+    lines.join('\n'),
+  ].join('\n\n')
+}
+
+function stepsIn({ line }: { line: string }): Step[] | undefined {
+  if (!line.startsWith(STEPS_START) || !line.endsWith(STEPS_END)) {
+    return
+  }
+
+  try {
+    return stepsFrom({
+      value: JSON.parse(line.slice(
+        STEPS_START.length,
+        -STEPS_END.length,
+      )),
+    })
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      return
+    }
+
+    throw error
+  }
+}
 
 export const commentsOnDrawing = ({ text }: { text: string }) =>
   text.split('\n').some(line => DRAWING_LINE.test(line))
@@ -92,7 +145,8 @@ function sentSections({ text }: { text: string }): {
   }[] = []
   let comment: typeof comments[number] | undefined
   let drawing: SentPlace | undefined
-  let places = new Map<string, string>()
+  let places = new Map<string, Pick<SentPlace, 'selector' | 'steps'>>()
+  let steps: Step[] = []
   let readyLink = false
   let source: Omit<NoteSource, 'block' | 'offset'> | undefined
 
@@ -116,6 +170,7 @@ function sentSections({ text }: { text: string }): {
       }
 
       places = new Map()
+      steps = []
       drawing = title === undefined ? undefined : {
         title: JSON.parse(title) as string,
         version: Number(version),
@@ -125,7 +180,7 @@ function sentSections({ text }: { text: string }): {
         lines: [],
         drawing: drawing && {
           ...drawing,
-          selector: places.get(line.slice(COMMENT_HEADING.length)),
+          ...places.get(line.slice(COMMENT_HEADING.length)),
         },
       }
       comments.push(comment)
@@ -169,6 +224,7 @@ function sentSections({ text }: { text: string }): {
         source.reference = line.slice(MESSAGE_REFERENCE.length)
       }
 
+      steps = stepsIn({ line }) ?? steps
       const [
         , number,
         selector,
@@ -177,7 +233,10 @@ function sentSections({ text }: { text: string }): {
       if (number && selector) {
         places.set(
           number,
-          JSON.parse(selector) as string,
+          {
+            selector: JSON.parse(selector) as string,
+            steps,
+          },
         )
       }
     }

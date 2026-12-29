@@ -14,7 +14,7 @@ export const roleLabel = ({
   assistantLabel?: string
 }) => role === 'assistant' ? assistantLabel : role === 'user' ? 'You' : role
 
-function TraceText({ ...props }: ComponentProps<'pre'>) {
+export function TraceText({ ...props }: ComponentProps<'pre'>) {
   return <pre {...props} className="trace-text m-0 mt-1.5 max-h-100 max-w-full overflow-auto rounded-lg border border-line bg-raised p-2.5 font-mono text-code leading-(--chat-line) font-normal wrap-anywhere whitespace-pre-wrap not-italic" />
 }
 

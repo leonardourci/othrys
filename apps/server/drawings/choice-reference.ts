@@ -1,6 +1,6 @@
-import { decodeValue, reference, referencePattern } from '#chat/mentions.ts'
+import { decodeValue, referencePattern } from '#chat/mentions.ts'
 
-export interface ChoiceSource {
+interface ChoiceSource {
   task: string
   name: string
   version: number
@@ -39,25 +39,4 @@ export function readChoice({ href }: { href: string }): ChoiceSource | undefined
     version,
     key,
   }
-}
-
-export function choiceReference({
-  source,
-  title,
-  text,
-}: {
-  source: ChoiceSource
-  title: string
-  text: string
-}): string {
-  return reference({
-    kind: 'choice',
-    value: [
-      source.task,
-      source.name,
-      String(source.version),
-      source.key,
-    ],
-    label: `${text} · ${title} · v${source.version}`,
-  })
 }

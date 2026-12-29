@@ -13,18 +13,29 @@ interface Patch {
 
 const resources = new Map<string, ReturnType<typeof createSchedules>>()
 
-export function sameDefinition({
-  left,
-  right,
+const DEFINITION = [
+  'title',
+  'enabled',
+  'titanId',
+  'when',
+  'action',
+] as const
+
+export function changedFields({
+  before,
+  after,
 }: {
-  left?: Schedule
-  right: Schedule
-}) {
-  return left?.title === right.title
-    && left.enabled === right.enabled
-    && left.titanId === right.titanId
-    && JSON.stringify(left.when) === JSON.stringify(right.when)
-    && JSON.stringify(left.action) === JSON.stringify(right.action)
+  before?: Schedule
+  after: Schedule
+}): Partial<Schedule> {
+  const same = ({ name }: { name: typeof DEFINITION[number] }) =>
+    JSON.stringify(before?.[name]) === JSON.stringify(after[name])
+  const changed = DEFINITION.filter(name => !same({ name }))
+
+  return Object.fromEntries(changed.map(name => [
+    name,
+    after[name],
+  ]))
 }
 
 function createSchedules({ titanId }: { titanId: string }) {
@@ -102,10 +113,12 @@ function createSchedules({ titanId }: { titanId: string }) {
         return row?.schedule?.enabled === patch.enabled
       }
 
-      return !!patch.schedule && sameDefinition({
-        left: row?.schedule,
-        right: patch.schedule,
+      const missing = patch.schedule && changedFields({
+        before: row?.schedule,
+        after: patch.schedule,
       })
+
+      return !!missing && !Object.keys(missing).length
     },
   })
 }

@@ -1,6 +1,5 @@
 import type { SavedNote } from '#chat/note-reference.ts'
 import { FollowingNotes } from './following-notes.tsx'
-import { setChoice } from './choice-draft.ts'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { Drawing } from '#drawings/model.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
@@ -10,10 +9,12 @@ import { ContextMenu } from '#web-shared/ui/menu.tsx'
 import { relativeTime } from '#web-tasks/brief.ts'
 import { focusElement } from '#web-shared/ui/focus.ts'
 import { plainEscape } from '#web-tasks/floating-cards.tsx'
+import { useCovered } from '#web-shared/covered.tsx'
+import { matchesShortcut } from '#web-shared/shortcuts.ts'
 import { openDrafts, type ChatDrafts } from '#web-chat/chat-drafts.ts'
 import { DrawingBar, shownScheme, type Base } from './drawing-bar.tsx'
-import { markPlace, numberedPlaces } from './drawing-notes.tsx'
-import { DrawingPage, type Mark, type Place } from './drawing-page.tsx'
+import { markChoice, markPlace, numberedPlaces } from './drawing-notes.tsx'
+import { DrawingPage, type Choice, type Mark, type Place, type ShownPlace } from './drawing-page.tsx'
 
 const NO_DRAFTS = () => () => {}
 
@@ -110,6 +111,7 @@ function useMarks({
       number,
     }) => ({
       selector: comment.drawing!.selector,
+      words: comment.quote,
       number,
     }))
 
@@ -132,16 +134,14 @@ export function DrawingView({
   seen,
   readFollowing,
   showNote,
+  lost,
   close,
 }: {
   titanId: string
   task: string
   drawing: Drawing
   version?: number
-  place?: {
-    selector: string
-    at: number
-  }
+  place?: ShownPlace
   address({ version }: { version: number }): string | undefined
   phone: boolean
   showVersion({ version }: { version?: number }): void
@@ -149,6 +149,7 @@ export function DrawingView({
   seen({ version }: { version: number }): void
   readFollowing({ version }: { version: number }): Promise<SavedNote[]>
   showNote({ note }: { note: SavedNote }): void
+  lost(): void
   close(): void
 }) {
   const [
@@ -178,11 +179,31 @@ export function DrawingView({
     ...current,
     ...next,
   }))
+  const commenting = base.mode === 'comment'
+  const toggleComment = () => change({ base: { mode: commenting ? 'play' : 'comment' } })
   const section = useRef<HTMLElement>(null)
-  const escape = useEffectEvent(({ event }: { event: KeyboardEvent }) => {
-    if (section.current?.checkVisibility() && plainEscape({ event })) {
+  const covered = useCovered()
+  const press = useEffectEvent(({ event }: { event: KeyboardEvent }) => {
+    if (!section.current?.checkVisibility()) {
+      return
+    }
+
+    if (plainEscape({ event })) {
       event.preventDefault()
       close()
+    }
+
+    const togglesComment = !covered && matchesShortcut({
+      id: 'drawing-comment',
+      event,
+    })
+
+    if (togglesComment) {
+      event.preventDefault()
+
+      if (!event.repeat) {
+        toggleComment()
+      }
     }
   })
   useEffect(
@@ -190,7 +211,7 @@ export function DrawingView({
       const controller = new AbortController()
       window.addEventListener(
         'keydown',
-        event => escape({ event }),
+        event => press({ event }),
         {
           capture: true,
           signal: controller.signal,
@@ -242,9 +263,14 @@ export function DrawingView({
     page.current = nextPage
   }
 
-  const commenting = base.mode === 'comment'
   const narrow = base.width === 'phone' && !phone
   const wide = base.width === 'computer' && phone
+
+  const shownDrawing = {
+    name: drawing.name,
+    title: drawing.title,
+    version: shown.number,
+  }
 
   const comment = ({ place }: { place: Place }) => {
     if (!drafts) {
@@ -253,43 +279,25 @@ export function DrawingView({
 
     const id = markPlace({
       drafts,
-      drawing: {
-        name: drawing.name,
-        title: drawing.title,
-        version: shown.number,
-      },
+      drawing: shownDrawing,
       place,
     })
     showChat()
     requestAnimationFrame(() => focusElement({ selector: `[data-floating-card="${CSS.escape(task)}"] [data-comment-ref="${id}"] .composer-text` }))
   }
 
-  const choice = ({
-    key,
-    text,
-  }: {
-    key: string
-    text: string
-  }) => {
-    if (!drafts || !key) {
+  const choose = ({ choice }: { choice: Choice }) => {
+    if (!drafts || !choice.key) {
       return
     }
 
-    drafts.setDraft({
-      text: setChoice({
-        draft: drafts.read().text,
-        source: {
-          task,
-          name: drawing.name,
-          version: shown.number,
-          key,
-        },
-        title: drawing.title,
-        text,
-      }),
+    markChoice({
+      drafts,
+      drawing: shownDrawing,
+      choice,
     })
 
-    if (text) {
+    if (choice.text) {
       showChat()
     }
   }
@@ -342,11 +350,12 @@ export function DrawingView({
             }}
             className={`h-full ${narrow ? 'w-drawing-phone border-x border-line' : ''} ${wide ? 'w-drawing-computer flex-none' : ''} ${narrow || wide ? '' : 'w-full'}`}
             coversBottom={phone}
-            shownPlace={place}
+            shownPlace={nextPage ? place : undefined}
             onPlace={comment}
-            onChoice={choice}
+            onChoice={choose}
+            onLost={lost}
             onEscape={close}
-            onToggle={() => change({ base: { mode: commenting ? 'play' : 'comment' } })}
+            onToggle={toggleComment}
           />
         )}
       </div>
