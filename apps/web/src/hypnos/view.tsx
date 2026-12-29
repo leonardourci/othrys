@@ -66,11 +66,6 @@ export function useHypnosPresentation({
 
   const open = () => {
     setShown(true)
-
-    if (!onTitanPage) {
-      void connection.navigate({ url: `/titan/${encodeURIComponent(titanId)}/` })
-        .catch((error: Error) => notify({ text: error.message }))
-    }
   }
 
   const actions = useStableActions({
@@ -88,7 +83,6 @@ export function useHypnosPresentation({
         }).catch((error: Error) => notify({ text: error.message }))
       },
       openTask: ({ task }: { task: SkyTask }) => {
-        setShown(false)
         void openWorkspaceTarget({
           navigate: connection.navigate,
           target: {

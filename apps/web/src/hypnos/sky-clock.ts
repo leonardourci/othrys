@@ -42,10 +42,6 @@ export function useSkyClock({
         return
       }
 
-      if (!shown) {
-        return
-      }
-
       let current = true
       let pending = false
 

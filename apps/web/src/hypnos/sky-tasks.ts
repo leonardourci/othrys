@@ -2,8 +2,6 @@ import type { useTitan } from '#web-connection/connection.ts'
 import type { TitanSummary } from '#connection/server-titans.ts'
 import { TITAN_CARD } from '#titan/identity.ts'
 import { TITAN_MARK } from '#titan/titan-names.ts'
-import { agentActivity } from '#workers/activity.ts'
-import { knownCards } from '#tasks/select.ts'
 import { observedStatus } from '#web-tasks/observed-status.ts'
 
 export interface SkyTask {
@@ -27,13 +25,9 @@ export function runningSkyTasks({
 
   for (const workspace of workspaces) {
     const identity = titans.find(titan => titan.id === workspace.navigation.titanId)
-    const cards = knownCards({ state: workspace.state })
 
     for (const card of Object.values(workspace.state.cards)) {
-      if (card.id === TITAN_CARD || agentActivity({
-        card,
-        cards,
-      }) !== 'working') {
+      if (card.id === TITAN_CARD || card.sessionActivity !== 'working') {
         continue
       }
 
