@@ -406,7 +406,7 @@ export function AgentSettingsMenu({
       trigger={(
         <>
           <Icon name={provider.icon} size={iconSize} />
-          <span className="agent-settings-model min-w-0 flex-1"><AccountModelLabel model={modelLabel} account={account} /></span>
+          <span className="min-w-0 flex-1"><AccountModelLabel model={modelLabel} account={account} /></span>
           {effort && (
             <Icon
               name={choiceIcon({ choice: effort })}
