@@ -27,6 +27,10 @@ export interface Choice {
   place: Place
 }
 
+interface Revealed extends Pick<ShownPlace, 'pressedAt'> {
+  shown: boolean
+}
+
 interface Base {
   scheme: Scheme
   commenting?: boolean
@@ -70,7 +74,7 @@ function saidByPage({ data }: { data: unknown }): {
   escape?: boolean
   toggle?: boolean
   placed?: boolean
-  revealed?: boolean
+  revealed?: Revealed
 } {
   if (typeof data !== 'object' || data === null) {
     return {}
@@ -91,7 +95,7 @@ function saidByPage({ data }: { data: unknown }): {
     othrysEscape?: unknown
     othrysToggle?: unknown
     othrysPlaced?: unknown
-    othrysRevealed?: unknown
+    othrysRevealed?: Partial<Record<keyof Revealed, unknown>>
   }
   const chosenAt = placeFrom({ value: choice?.place })
 
@@ -116,7 +120,10 @@ function saidByPage({ data }: { data: unknown }): {
     escape: escape === true,
     toggle: toggle === true,
     placed: placed === true,
-    revealed: typeof revealed === 'boolean' ? revealed : undefined,
+    revealed: typeof revealed?.pressedAt === 'number' && typeof revealed.shown === 'boolean' ? {
+      pressedAt: revealed.pressedAt,
+      shown: revealed.shown,
+    } : undefined,
   }
 }
 
@@ -222,10 +229,14 @@ export function DrawingPage({
       onPlaced?.()
     }
 
-    if (said.revealed !== undefined && unansweredReveal.current && loaded.current === address) {
+    // An earlier press can still be answered after a later one asked for another place.
+    const answersLastPress = said.revealed !== undefined
+      && said.revealed.pressedAt === unansweredReveal.current?.pressedAt
+
+    if (answersLastPress && loaded.current === address) {
       unansweredReveal.current = undefined
 
-      if (!said.revealed) {
+      if (!said.revealed?.shown) {
         onLost?.()
       }
     }

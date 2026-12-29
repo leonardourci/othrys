@@ -229,12 +229,12 @@ export const IN_THE_PAGE = `<script>
   const reveal = async place => {
     let shown = bringIntoView(place)
     // The page then loads fresh, and Othrys asks for the place again.
-    if (!shown && steps.length) return location.reload()
+    if (!shown && (steps.length || repeating)) return location.reload()
     if (!shown) {
       await repeat(place.steps ?? [])
       shown = await soon(() => bringIntoView(place))
     }
-    tell({ othrysRevealed: !!shown })
+    tell({ othrysRevealed: { pressedAt: place.pressedAt, shown: !!shown } })
     if (!shown || marks.some(mark => elementOf(mark) === shown)) return
     putOnTop()
     cover(near, shown)
