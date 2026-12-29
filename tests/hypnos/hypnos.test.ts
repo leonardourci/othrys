@@ -1,4 +1,4 @@
-// Runs for: apps/server/hypnos, apps/server/app, apps/server/cli, apps/server/memory, apps/server/titan, apps/server/workers
+// Runs for: apps/web/src/hypnos, apps/server/hypnos, apps/server/app, apps/server/cli, apps/server/memory, apps/server/titan, apps/server/workers
 import { flushLogs } from '#diagnostics/diagnostics.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
 import { execFile } from 'node:child_process'
@@ -946,10 +946,14 @@ test(
   },
 )
 
-test(
-  'a written switch is synced before a retry acknowledges the same period',
-  async () => {
+test.each([
+  { damaged: false },
+  { damaged: true },
+])(
+  'a failed sync keeps the written period or preserves invalid lifecycle data (damaged: $damaged)',
+  async ({ damaged }) => {
     const titan = await app.titan()
+    const actionId = `uncertain-sync-${damaged}`
     const original = fs.fsyncSync
 
     const failure = vi.spyOn(
@@ -977,16 +981,44 @@ test(
       'hypnos',
       '--start',
       '--event-id',
-      'uncertain-sync',
+      actionId,
     ]
 
     try {
       await titan.ownerRefused({ args })
-      const saved = events().find(event => event.id === 'uncertain-sync')!
+      const saved = events().find(event => event.id === actionId)!
       expect(saved.periodId).toBeTruthy()
       expect((await titan.owner({ args: ['hypnos'] })).available).toBe(false)
       await titan.ownerRefused({ args })
-      expect(events().filter(event => event.id === 'uncertain-sync')).toHaveLength(1)
+      expect(events().filter(event => event.id === actionId)).toHaveLength(1)
+
+      if (damaged) {
+        const invalid = `${JSON.stringify({
+          ...saved,
+          periodId: null,
+        })}\n`
+        writeFileSync(
+          logPath(),
+          invalid,
+        )
+        restore()
+        const repaired = await titan.owner({
+          args: [
+            'hypnos',
+            '--end',
+            '--event-id',
+            'repair-invalid-lifecycle',
+          ],
+        })
+        expect(repaired.active).toBe(false)
+        expect(readFileSync(
+          repaired.recoveredFile,
+          'utf8',
+        )).toBe(invalid)
+
+        return
+      }
+
       restore()
       const accepted = await titan.owner({ args })
       expect(accepted.active).toBe(true)
@@ -994,7 +1026,7 @@ test(
       await app.restart({ restored: titan })
       const recovered = await titan.owner({ args: ['hypnos'] })
       expect(recovered.period.id).toBe(saved.periodId)
-      expect(events().filter(event => event.id === 'uncertain-sync')).toHaveLength(1)
+      expect(events().filter(event => event.id === actionId)).toHaveLength(1)
     } finally {
       restore()
       await titan.owner({
