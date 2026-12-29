@@ -246,8 +246,9 @@ export function DrawingPage({
       onToggle?.()
     }
 
-    // A page can say this at any time, so it counts only while the owner is in the page.
-    if (said.composer && document.activeElement === frame.current) {
+    const ownerIsInPage = document.activeElement === frame.current
+
+    if (said.composer && ownerIsInPage) {
       onComposer?.()
     }
 

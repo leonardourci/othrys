@@ -146,9 +146,9 @@ export const IN_THE_PAGE = `<script>
       if (!event.repeat) tell({ othrysToggle: true })
       return
     }
-    // The same keys as 'focus-composer' there.
+    // The same keys as 'focus-composer' in apps/web/src/shared/shortcuts.ts.
     const command = APPLE_PLATFORM ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey
-    const focusesComposer = event.key.toLowerCase() === 'l' && command && !event.altKey && !event.shiftKey && !event.isComposing
+    const focusesComposer = event.key?.toLowerCase() === 'l' && command && !event.altKey && !event.shiftKey && !event.isComposing
     if (hasComposer && focusesComposer) {
       event.preventDefault()
       event.stopImmediatePropagation()
