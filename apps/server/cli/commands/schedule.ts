@@ -1,3 +1,5 @@
+import { z } from 'zod'
+import { scheduleCalendar } from '#schedules/calendar.ts'
 import { previewSchedule } from '#schedules/preview.ts'
 import { defineCommand, UsageError } from '#cli/define-command.ts'
 import { requestEnv } from '#cli/request-context.ts'
@@ -7,6 +9,8 @@ import { deletedSchedules, schedulePage, scheduleView, scheduleVisible } from '#
 import { readSchedules, scheduleRunPage } from '#schedules/read.ts'
 import { tellScheduleChange } from '#schedules/notices.ts'
 import { SCHEDULE_NAME } from '#schedules/names.ts'
+
+const MOST_DAYS = 42
 
 export const scheduleCommand = defineCommand({
   name: SCHEDULE_NAME,
@@ -41,6 +45,14 @@ export const scheduleCommand = defineCommand({
       type: 'boolean',
       description: 'List the deleted schedules, whose files stay.',
     },
+    from: {
+      type: 'string',
+      description: 'Show what ran and what is expected from this local date, YYYY-MM-DD; see --days.',
+    },
+    days: {
+      type: 'string',
+      description: 'How many days --from covers, 1 to 42. One without it.',
+    },
     'move-to': {
       type: 'string',
       description: 'Move this schedule to another Titan without moving its files.',
@@ -67,6 +79,19 @@ export const scheduleCommand = defineCommand({
       throw new UsageError({
         message: 'preview saves nothing',
         fix: 'use --preview without an ID or another action',
+      })
+    }
+
+    const dated = input.from !== undefined
+    const wrongDate = dated && !z.iso.date().safeParse(input.from).success
+    const days = Number(input.days ?? 1)
+    const wrongDays = input.days !== undefined && !dated
+      || !Number.isInteger(days) || days < 1 || days > MOST_DAYS
+
+    if (wrongDate || wrongDays) {
+      throw new UsageError({
+        message: 'unknown span of days',
+        fix: `use --from YYYY-MM-DD with --days 1 to ${MOST_DAYS}`,
       })
     }
 
@@ -100,6 +125,17 @@ export const scheduleCommand = defineCommand({
         input: definition,
         now,
       })
+    }
+
+    if (input.from !== undefined) {
+      return {
+        calendar: scheduleCalendar({
+          titanId,
+          from: input.from,
+          days: Number(input.days ?? 1),
+          now,
+        }),
+      }
     }
 
     if (input.deleted) {
