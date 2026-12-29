@@ -711,9 +711,18 @@ test.each([
   },
 )
 
-test(
-  'Start Hypnos waits for the visible preference and a conflict keeps Away off until the owner retries',
-  async () => {
+test.each([
+  {
+    pushedBeforeStart: false,
+    name: 'Start Hypnos waits for the visible preference and a conflict keeps Away off until the owner retries',
+  },
+  {
+    pushedBeforeStart: true,
+    name: 'Start Hypnos reveals a replacement pushed while editing the only filtered preference',
+  },
+])(
+  '$name',
+  async ({ pushedBeforeStart }) => {
     const titan = await app.titan()
     await titan.owner({
       args: [
@@ -726,10 +735,14 @@ test(
     const page = await openTitan({
       port: app.port(),
       titanId: titan.id,
-      beforeLoad: ({ page }) => holdFirstPreferenceWrite({
-        page,
-        held,
-      }),
+      beforeLoad: async ({ page }) => {
+        if (!pushedBeforeStart) {
+          await holdFirstPreferenceWrite({
+            page,
+            held,
+          })
+        }
+      },
     })
     await moon({ page }).click()
     const dialog = page.getByRole('dialog')
@@ -738,11 +751,13 @@ test(
       'combobox',
       { name: 'Search preferences' },
     )
-    await search.fill('weekly digest')
-    await dialog.getByRole(
+    const original = dialog.getByRole(
       'button',
       { name: 'Edit Publish the weekly digest' },
-    ).click()
+    )
+    await original.waitFor()
+    await search.fill('weekly digest')
+    await original.click()
     const field = dialog.getByRole(
       'textbox',
       {
@@ -751,13 +766,17 @@ test(
       },
     )
     await field.fill('Ask before publishing')
-    await start.click()
-    await until({
-      what: 'the preference sent by Start Hypnos',
-      check: () => held.release,
-    })
-    expect(await start.isEnabled()).toBe(false)
-    expect((await titan.owner({ args: ['hypnos'] })).active).toBe(false)
+
+    if (!pushedBeforeStart) {
+      await start.click()
+      await until({
+        what: 'the preference sent by Start Hypnos',
+        check: () => held.release,
+      })
+      expect(await start.isEnabled()).toBe(false)
+      expect((await titan.owner({ args: ['hypnos'] })).active).toBe(false)
+    }
+
     await titan.owner({
       args: [
         'hypnos',
@@ -765,8 +784,17 @@ test(
         'Keep the changelog current\n',
       ],
     })
-    held.release!()
-    await dialog.getByRole('alert').filter({ hasText: 'preferences changed' })
+
+    if (pushedBeforeStart) {
+      await original.waitFor({ state: 'detached' })
+      expect(await search.inputValue()).toBe('weekly digest')
+      await start.click()
+    } else {
+      held.release!()
+    }
+
+    const warning = pushedBeforeStart ? 'Review the latest preferences' : 'preferences changed'
+    await dialog.getByRole('alert').filter({ hasText: warning })
       .waitFor()
     await field.waitFor()
     expect(await field.innerText()).toBe('Ask before publishing')
@@ -774,7 +802,10 @@ test(
       'button',
       { name: 'Edit Keep the changelog current' },
     ).waitFor()
-    expect((await titan.owner({ args: ['hypnos'] })).active).toBe(false)
+    expect(await titan.owner({ args: ['hypnos'] })).toMatchObject({
+      active: false,
+      rules: 'Keep the changelog current\n',
+    })
     await start.click()
     await dialog.waitFor({ state: 'detached' })
     await until({
@@ -788,40 +819,133 @@ test(
   },
 )
 
-test(
-  'closing preferences during a save cancels the start and keeps the edit',
-  async () => {
+test.each([
+  { stage: 'a save' },
+  { stage: 'verification' },
+])(
+  'closing preferences during $stage cancels the start and keeps the edit',
+  async ({ stage }) => {
     const titan = await app.titan()
-    const held: HeldWrite = {}
+    const rule = 'Keep a local copy'
+    const savedRules = `${rule}\n`
+
+    if (stage === 'verification') {
+      await titan.owner({
+        args: [
+          'hypnos',
+          '--rules',
+          savedRules,
+        ],
+      })
+    }
+
+    let releaseWrite: (() => void) | undefined
+    let holdNextRead = false
+    let readId: string | undefined
+    let releaseVerification: (() => void) | undefined
+    let starts = 0
+    const nextRule = 'Keep the confirmation record'
+    const nextRules = `${savedRules}${nextRule}\n`
     const page = await openTitan({
       port: app.port(),
       titanId: titan.id,
-      beforeLoad: ({ page }) => holdFirstPreferenceWrite({
-        page,
-        held,
-      }),
+      beforeLoad: ({ page }) => page.routeWebSocket(
+        /\/ws(\?|$)/,
+        socket => {
+          const server = socket.connectToServer()
+          socket.onMessage(message => {
+            const request = JSON.parse(String(message)) as PageRequest & { id: string }
+
+            if (request.name === 'hypnos' && request.args?.includes('--start')) {
+              starts++
+            }
+
+            if (stage === 'a save' && !releaseWrite && writesPreferences({ request })) {
+              releaseWrite = () => server.send(message)
+
+              return
+            }
+
+            if (holdNextRead && request.name === 'hypnos' && request.args?.length === 0) {
+              holdNextRead = false
+              readId = request.id
+            }
+
+            server.send(message)
+          })
+          server.onMessage(message => {
+            const receipt = JSON.parse(String(message)) as {
+              type?: string
+              id?: string
+              rules?: string
+            }
+
+            if (receipt.type === 'receipt' && receipt.id === readId && receipt.rules === savedRules) {
+              releaseVerification = () => socket.send(message)
+
+              return
+            }
+
+            socket.send(message)
+          })
+        },
+      ),
     })
     await openPreferences({ page })
     const dialog = page.getByRole('dialog')
-    const field = await addPreference({ page })
-    await field.fill('Keep a local copy')
-    await startButton({ page }).click()
-    await until({
-      what: 'the held preference write',
-      check: () => held.release,
-    })
-    await page.keyboard.press('Escape')
-    await dialog.waitFor({ state: 'detached' })
-    held.release!()
-    await until({
-      what: 'the preference saved after closing',
-      check: async () => (await titan.owner({ args: ['hypnos'] })).rules === 'Keep a local copy\n',
-    })
-    await moon({ page }).click()
-    await dialog.getByRole(
+    const savedChip = dialog.getByRole(
       'button',
-      { name: 'Edit Keep a local copy' },
-    ).waitFor()
+      { name: `Edit ${rule}` },
+    )
+    const start = startButton({ page })
+
+    if (stage === 'a save') {
+      const field = await addPreference({ page })
+      await field.fill(rule)
+      await start.click()
+      await until({
+        what: 'the held preference write',
+        check: () => releaseWrite,
+      })
+      await page.keyboard.press('Escape')
+      await dialog.waitFor({ state: 'detached' })
+      holdNextRead = true
+      releaseWrite!()
+    } else {
+      await savedChip.waitFor()
+      holdNextRead = true
+      await start.click()
+    }
+
+    await until({
+      what: 'a matching response to the abandoned confirmation read',
+      check: () => releaseVerification,
+    })
+
+    if (stage === 'verification') {
+      await page.keyboard.press('Escape')
+      await dialog.waitFor({ state: 'detached' })
+    }
+
+    await moon({ page }).click()
+    await savedChip.waitFor()
+    releaseVerification!()
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--rules',
+        nextRules,
+      ],
+    })
+    const refreshed = dialog.getByRole(
+      'button',
+      { name: `Edit ${nextRule}` },
+    )
+    await until({
+      what: 'the reopened window to receive the next preferences read or send a late start',
+      check: async () => starts > 0 || await refreshed.isVisible(),
+    })
+    expect(starts).toBe(0)
     expect((await titan.owner({ args: ['hypnos'] })).active).toBe(false)
   },
 )
