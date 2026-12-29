@@ -1798,7 +1798,8 @@ test(
         '--history',
       ],
     })
-    expect(damagedHistory.periods.find((item: { period: { id: string } }) => item.period.id === period.id)).toMatchObject({
+    expect(damagedHistory.periods).toContainEqual({
+      period: expect.objectContaining({ id: period.id }),
       summary: null,
       warnings: [expect.stringContaining(period.id)],
     })
