@@ -1,4 +1,5 @@
-import { watchSchedules } from '#schedules/changes.ts'
+import { schedulesChanged, watchSchedules } from '#schedules/changes.ts'
+import { createClockJumpCheck } from './clock-jump.ts'
 import { notificationPage, onNotificationPageChange } from '#notifications/notifications.service.ts'
 import { TITAN_ID } from '#titan/identity.ts'
 import { listenWhileStarting } from '#connection/startup/http.ts'
@@ -164,6 +165,7 @@ export async function startServer({
   // How often the process line is written; tests shorten it.
   processLineMs?: number
   heatCheckMs?: number
+  clockCheckMs?: number
   accountCheckMs?: number
   calmAfterStartMs?: number
   upgradeCheckNow?(): number
@@ -1713,6 +1715,10 @@ export async function startServer({
     }),
     options.heatCheckMs ?? HEAT_CHECK_MS,
   ).unref()
+  const clockCheck = setInterval(
+    createClockJumpCheck({ jumped: schedulesChanged }),
+    options.clockCheckMs ?? RETRY_MS,
+  ).unref()
   const accountCheck = setInterval(
     () => background({
       name: 'accounts at work',
@@ -1787,6 +1793,7 @@ export async function startServer({
     stopHeat()
     scheduleChanges.abort()
     clearInterval(heat)
+    clearInterval(clockCheck)
     clearInterval(accountCheck)
     clearInterval(retry)
     clearInterval(upgradeTimer)
