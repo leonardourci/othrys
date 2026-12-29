@@ -16,6 +16,10 @@ export interface EffectiveQuota {
   status?: string
   effectivePercentRemaining?: number
   boundedBy?: string[]
+  selection?: {
+    status?: string
+    spendPriority?: number
+  }
   runway?: {
     status?: string
     projectedExhaustedAt?: string
