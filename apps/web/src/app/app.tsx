@@ -1,3 +1,5 @@
+import { HypnosViewContext, useHypnosPresentation } from '#web-hypnos/view.tsx'
+import { SkyAppearance } from '#web-hypnos/sky-appearance.tsx'
 import { useNotifications } from '#web-notifications/use-notifications.ts'
 import { DocumentWindow } from '#web-memory/document-window.tsx'
 import { UsageWindow } from '#web-accounts/usage-window.tsx'
@@ -107,6 +109,11 @@ export function App() {
     ({ text }: { text: string }) => setRootError(text),
     [],
   )
+  const hypnos = useHypnosPresentation({
+    connection: titan,
+    navigate: titan.navigate,
+    notify: rootNotify,
+  })
   useNotifications({
     connection: titan,
     notify: rootNotify,
@@ -699,6 +706,7 @@ export function App() {
       url: string
       replace?: boolean
     }) => {
+      hypnos.close()
       const destination = decodeURIComponent(new URL(
         url,
         location.href,
@@ -750,6 +758,7 @@ export function App() {
     [
       titan.commandFor,
       titan.navigate,
+      hypnos.close,
     ],
   )
 
@@ -770,79 +779,89 @@ export function App() {
   }
 
   return (
-    <MotionConfig
-      reducedMotion={duration === 0 ? 'always' : 'user'}
-      skipAnimations={duration === 0}
-      transition={{
-        duration: duration / 1000,
-        ease: MOTION_EASING,
-      }}
-    >
-      <ProfileSurface name="sortable">
-        <SortableWorkspace
-          root={axis}
-          move={({ preview }) => startTransition(() => setPreview(preview))}
-          drop={drop}
+    <HypnosViewContext value={hypnos}>
+      <SkyAppearance active={hypnos.enabled} appearance={hypnos.appearance}>
+        <MotionConfig
+          reducedMotion={duration === 0 ? 'always' : 'user'}
+          skipAnimations={duration === 0}
+          transition={{
+            duration: duration / 1000,
+            ease: MOTION_EASING,
+          }}
         >
-          <WorkspaceViewport axis={axis}>
-            <motion.div
-              onBeforeLayoutMeasure={() => anchor.current?.()}
-              ref={axis}
-              className="workspace-axis flex h-dvh snap-x snap-proximity items-stretch overflow-x-auto overflow-y-hidden overscroll-x-contain pt-topbar-height pb-safe-bottom has-[[data-resizing=true]]:snap-none data-[dragging]:cursor-grabbing data-[page=settings]:overflow-hidden max-phone:snap-none! max-phone:overflow-x-hidden [&[data-dragging]_*]:cursor-grabbing! [&[data-dragging]_*]:select-none!"
-              data-page={titan.navigation.page}
-              aria-label="Titans"
+          <ProfileSurface name="sortable">
+            <SortableWorkspace
+              root={axis}
+              move={({ preview }) => startTransition(() => setPreview(preview))}
+              drop={drop}
             >
-              <div ref={track} data-sort-surface="titan-axis" className={`workspace-track relative flex h-full w-max shrink-0 items-stretch keep-last-size ${covered ? 'content-kept' : ''}`}>
-                <SortGroup id="titan-axis" items={visibleWorkspaceIds}>
-                  {workspaces.map(workspace => (
-                    <ProfileSurface key={workspace.viewKey} name="workspace" titanId={workspace.navigation.titanId}>
-                      <WorkspaceInstance
-                        active={workspace.navigation.titanId === current}
-                        covered={covered}
-                        navigatePage={titan.navigate}
-                        navigate={navigate}
-                        edits={shownEdits}
-                        settings={settings}
-                        preview={preview?.titan === workspace.navigation.titanId ? preview : null}
-                        titan={workspaceConnection}
-                        workspace={workspace}
-                      />
-                    </ProfileSurface>
-                  ))}
-                </SortGroup>
-              </div>
-            </motion.div>
-          </WorkspaceViewport>
-        </SortableWorkspace>
-      </ProfileSurface>
-      {settingsPage.shown && (
-        <AppSettings
-          titan={titan}
-          page={settingsPage}
-          notify={rootNotify}
-          openCard={openCard}
-        />
-      )}
-      {rootError && (
-        <StatusNotice role="alert">{rootError}<IconButton
-          label="Dismiss"
-          onClick={() => setRootError('')}
-          icon="close"
-        />
-        </StatusNotice>
-      )}
-      <NewerVersionNotice />
-      <UsageWindow
-        command={titan.command}
-        connected={titan.connected}
-        commandFor={titan.commandFor}
-        openCard={openCard}
-      />
-      <DocumentWindow
-        commandFor={titan.commandFor}
-        connected={titan.connected}
-        notify={rootNotify}
-      />
-    </MotionConfig>
+              <WorkspaceViewport axis={axis}>
+                <motion.div
+                  onBeforeLayoutMeasure={() => anchor.current?.()}
+                  ref={axis}
+                  className="workspace-axis flex h-dvh snap-x snap-proximity items-stretch overflow-x-auto overflow-y-hidden overscroll-x-contain pt-topbar-height pb-safe-bottom has-[[data-resizing=true]]:snap-none data-[dragging]:cursor-grabbing data-[page=settings]:overflow-hidden max-phone:snap-none! max-phone:overflow-x-hidden [&[data-dragging]_*]:cursor-grabbing! [&[data-dragging]_*]:select-none!"
+                  data-hypnos-view={hypnos.shown || undefined}
+                  data-page={titan.navigation.page}
+                  aria-label="Titans"
+                >
+                  <div ref={track} data-sort-surface="titan-axis" className={`workspace-track relative flex h-full w-max shrink-0 items-stretch keep-last-size ${covered ? 'content-kept' : ''}`}>
+                    <SortGroup id="titan-axis" items={visibleWorkspaceIds}>
+                      {workspaces.map(workspace => (
+                        <ProfileSurface
+                          key={workspace.viewKey}
+                          name="workspace"
+                          titanId={workspace.navigation.titanId}
+                        >
+                          <WorkspaceInstance
+                            active={workspace.navigation.titanId === current}
+                            covered={covered}
+                            navigatePage={titan.navigate}
+                            navigate={navigate}
+                            edits={shownEdits}
+                            settings={settings}
+                            preview={preview?.titan === workspace.navigation.titanId
+                              ? preview : null}
+                            titan={workspaceConnection}
+                            workspace={workspace}
+                          />
+                        </ProfileSurface>
+                      ))}
+                    </SortGroup>
+                  </div>
+                </motion.div>
+              </WorkspaceViewport>
+            </SortableWorkspace>
+          </ProfileSurface>
+          {settingsPage.shown && (
+            <AppSettings
+              titan={titan}
+              page={settingsPage}
+              notify={rootNotify}
+              openCard={openCard}
+            />
+          )}
+          {rootError && (
+            <StatusNotice role="alert">{rootError}<IconButton
+              label="Dismiss"
+              onClick={() => setRootError('')}
+              icon="close"
+            />
+            </StatusNotice>
+          )}
+          <NewerVersionNotice />
+          <UsageWindow
+            command={titan.command}
+            connected={titan.connected}
+            commandFor={titan.commandFor}
+            openCard={openCard}
+          />
+          <DocumentWindow
+            commandFor={titan.commandFor}
+            connected={titan.connected}
+            notify={rootNotify}
+          />
+        </MotionConfig>
+      </SkyAppearance>
+    </HypnosViewContext>
   )
 }

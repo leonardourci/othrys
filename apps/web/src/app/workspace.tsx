@@ -21,7 +21,7 @@ import { pickView } from '#settings/settings.ts'
 import type { Card } from '#tasks/model.ts'
 import { useStartUpgrade } from '#web-upgrade/start-upgrade.ts'
 import { useChatDrafts } from '#web-chat/chat-drafts.ts'
-import { HypnosWindow } from '#web-hypnos/window.tsx'
+import { useHypnosView } from '#web-hypnos/view.tsx'
 import { TitanComposerSources } from '#web-chat/composer-sources.tsx'
 import { TitanChat } from '#web-chat/titan-chat.tsx'
 import { TitanLabel, type TitanIdentity } from '#web-titan/titan-title.tsx'
@@ -97,6 +97,8 @@ export function TitanView({
   preview: SortMove | null
   settings: Pick<ReturnType<typeof useSettingsPage>, 'open' | 'openSection' | 'close' | 'search'>
 }) {
+  const hypnosView = useHypnosView()
+  const skyShown = active && hypnosView.shown
   const {
     state,
     command,
@@ -423,8 +425,8 @@ export function TitanView({
         key: ({ item }) => item.id,
       }),
     })) : orderedColumns
-  const titanFolded = view.workspace.collapsed && !phone
-  const chatFolded = view.workspace.chatCollapsed && !phone
+  const titanFolded = view.workspace.collapsed && !phone && !skyShown
+  const chatFolded = view.workspace.chatCollapsed && !phone && !skyShown
   const requestedProject = columnRequest
     ? state.projects?.find(project => project.path === columnRequest.id)
     : undefined
@@ -1144,6 +1146,7 @@ export function TitanView({
       <div
         ref={setLayer}
         className={`app titan-workspace group/workspace flex h-full flex-none snap-start flex-col overflow-clip border-line text-ui leading-normal data-[collapsed=true]:w-10 data-[collapsed=true]:min-w-0 data-[collapsed=true]:border-r max-phone:w-max max-phone:max-w-none max-phone:min-w-screen max-phone:data-[active=false]:invisible max-phone:data-[active=false]:absolute max-phone:data-[active=false]:left-0 ${workspaceReady ? 'w-max max-w-screen' : 'w-screen'}`}
+        data-hypnos-view={skyShown || undefined}
         data-ui-surface="workspace"
         data-titan-workspace={navigation.titanId}
         data-active={active}
@@ -1157,7 +1160,7 @@ export function TitanView({
         <Panel
           shown={active}
           phone={phone}
-          hidden={nav.hidden}
+          hidden={skyShown ? false : nav.hidden}
           reveal={nav.toggle}
           titan={shownTitan}
           waiting={titanNeedsYou}
@@ -1510,12 +1513,6 @@ export function TitanView({
           document.body,
         )}
       </div>
-      <HypnosWindow
-        titanId={navigation.titanId}
-        command={command}
-        connected={connected}
-        notify={notify}
-      />
     </TitanComposerSources>
 
   )

@@ -6,10 +6,12 @@ import { composing } from '#web-shared/ime.ts'
 
 export function SkyComposer({
   titan,
+  active = true,
   children,
 }: {
   titan: string
-  children({ close }: { close(): void }): ReactNode
+  active?: boolean
+  children({ close }: { close?: () => void }): ReactNode
 }) {
   const [
     expanded,
@@ -29,7 +31,7 @@ export function SkyComposer({
         trigger.current?.focus({ preventScroll: true })
       }
 
-      if (!expanded) {
+      if (!active || !expanded) {
         return
       }
 
@@ -42,7 +44,10 @@ export function SkyComposer({
         })
       }
     },
-    [expanded],
+    [
+      active,
+      expanded,
+    ],
   )
 
   const close = () => setExpanded(false)
@@ -50,8 +55,9 @@ export function SkyComposer({
   return (
     <div
       className="hypnos-composer"
+      data-hypnos-composer={active || undefined}
       onKeyDown={event => {
-        if (expanded && event.key === 'Escape' && !composing({ event: event.nativeEvent }) && !event.defaultPrevented) {
+        if (active && expanded && event.key === 'Escape' && !composing({ event: event.nativeEvent }) && !event.defaultPrevented) {
           event.preventDefault()
           close()
         }
@@ -60,12 +66,12 @@ export function SkyComposer({
       <Button
         ref={trigger}
         className="hypnos-composer-trigger"
-        hidden={expanded}
+        hidden={!active || expanded}
         onClick={() => setExpanded(true)}
       >
         <Icon name="comments" size={ICON_SIZE.toolbar} /><span>Message {titan}…</span><Icon name="chevron_up" size={ICON_SIZE.badge} />
       </Button>
-      <div ref={content} hidden={!expanded}>{children({ close })}</div>
+      <div ref={content} className="hypnos-composer-content" hidden={active && !expanded}>{children({ close: active ? close : undefined })}</div>
     </div>
   )
 }
