@@ -353,13 +353,11 @@ export async function sendWorker({
   task,
   text,
   values,
-  replaceWaitingAgent,
 }: {
   titanId: string
   task: string
   text: string
   values: Record<string, string | boolean | undefined>
-  replaceWaitingAgent: boolean
 }) {
   const card = findCard({
     state: loadTitan({ titanId }).state,
@@ -384,15 +382,15 @@ export async function sendWorker({
     titanId,
     task,
     text,
-    agent: {
+    pick: {
       ...override,
       harness,
     },
+    once: values.once === true,
     meta: {
       ...m,
       id: values['idempotency-key'] as string | undefined,
     },
     afterTurn: values.queue === true,
-    replaceWaitingAgent,
   })
 }

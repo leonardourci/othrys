@@ -158,11 +158,9 @@ export function outsideTitan({
 export function requireAccountOfTitan({
   limit,
   account,
-  what = `account ${account}`,
 }: {
   limit: TitanLimit
   account: string
-  what?: string
 }): void {
   if (!allowsAccount({
     limit,
@@ -170,7 +168,7 @@ export function requireAccountOfTitan({
   })) {
     throw outsideTitan({
       limit,
-      what,
+      what: `account ${account}`,
     })
   }
 }
@@ -193,34 +191,5 @@ export function requireFolderOfTitan({ limit }: { limit: TitanLimit }): void {
       `Choose what fits what the owner asked: give the task to Titan ${owners}, or confirm with the owner and start this one task here with --account <name> --once`,
       `To let Titan ${limit.name} work there for good, add the folder to titans.${limit.titan}.folders in settings.json`,
     ],
-  })
-}
-
-export function requireWorkerAccount({
-  titanId,
-  state,
-  card,
-}: {
-  titanId: string
-  state: Pick<TitanState, 'projects'>
-  card: Card
-}): void {
-  const account = card.agent?.account
-  const record = card.launch?.record
-  const startedByTitan = record !== undefined && !('polis' in record) && !record.once
-
-  if (!account || !startedByTitan) {
-    return
-  }
-
-  requireAccountOfTitan({
-    limit: taskLimit({
-      titanId,
-      state,
-      card,
-      folder: card.agent?.cwd,
-    }),
-    account,
-    what: `account ${account} of this worker`,
   })
 }

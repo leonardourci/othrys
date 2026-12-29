@@ -14,6 +14,10 @@ import { decideReply } from './reply-rules.ts'
 import { deliver, routeName } from './reply-delivery.ts'
 import { TitanError } from '#store/errors.ts'
 import type { ReplyState } from '#workers/model.ts'
+import { queueCardInput } from '#workers/card-input.ts'
+import { accountTakenFrom, workerAgent } from '#titan/agent-to-run.ts'
+import { titanDispatch } from '#accounts/titan-dispatch.ts'
+import { loadTitan } from '#store/store.ts'
 import { KEY_LABEL, inputReason, type Key } from '#agents/controls.ts'
 import { replyRoute } from './reply-route.ts'
 import type { Delivery } from '#hooks/terminal.ts'
@@ -72,6 +76,64 @@ function invalid({
   })
 }
 
+const NATIVE_COMMAND = /^\/[a-zA-Z][\w:-]*(?:\s|$)/
+
+// A worker whose account the owner took off the list goes on elsewhere with its next message; a running turn is never cut for it.
+async function sendToAllowedAccount({
+  titanId,
+  request,
+  meta,
+}: {
+  titanId: string
+  request: ReplyRequest
+  meta: Meta
+}): Promise<ReplyReceipt | undefined> {
+  const { state } = loadTitan({ titanId })
+  const card = findCard({
+    state,
+    ref: request.card,
+  })
+  const working = (card.sessionActivity ?? card.activity) === 'working'
+  const controls = request.control || request.key || request.setting
+    || NATIVE_COMMAND.test(request.text.trimStart())
+  const forAnotherSession = request.expectedSession !== undefined
+    && request.expectedSession !== card.sessionIds?.[0]
+  const effective = titanDispatch({ state })
+  const moves = card.agent?.host === 'othrys' && !working && !controls && !forAnotherSession
+    && accountTakenFrom({
+      card,
+      effective,
+    }) !== undefined
+
+  if (!moves) {
+    return undefined
+  }
+
+  const {
+    reply,
+    state: receipt,
+  } = await queueCardInput({
+    titanId,
+    task: card.id,
+    text: request.text,
+    pick: workerAgent({
+      card,
+      effective,
+    })!,
+    meta: {
+      ...meta,
+      id: request.id,
+    },
+  })
+
+  return {
+    card: card.id,
+    reply,
+    state: receipt,
+    sent: false,
+  }
+}
+
 export async function sendReply({
   titanId,
   request,
@@ -88,6 +150,16 @@ export async function sendReply({
     actor: request.actor ?? 'cli',
     ...(request.reason ? { reason: request.reason } : {}),
   })
+
+  const moved = await sendToAllowedAccount({
+    titanId,
+    request,
+    meta: meta(),
+  })
+
+  if (moved) {
+    return moved
+  }
 
   const queued = await withWriter({
     titanId,
@@ -165,7 +237,7 @@ export async function sendReply({
         text: request.text,
         provider: card.agent?.provider,
       })
-      const nativeCommand = /^\/[a-zA-Z][\w:-]*(?:\s|$)/.test(entered.trimStart())
+      const nativeCommand = NATIVE_COMMAND.test(entered.trimStart())
       const control = Boolean(request.control || request.key || request.setting || nativeCommand)
       const text = entered
       const context = !request.control && !request.key

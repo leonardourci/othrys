@@ -19,7 +19,7 @@ import { TITAN_CARD } from '#titan/identity.ts'
 import { TitanError } from '#store/errors.ts'
 import type { Card } from '#tasks/model.ts'
 import { taskFolder } from '#projects/copy-create.ts'
-import { HARNESSES, type Harness } from '#agents/providers.ts'
+import { harnessOf, HARNESSES, type Harness } from '#agents/providers.ts'
 import { canonical } from '#store/paths.ts'
 import { askHost } from '#app/server-state.ts'
 import { loadTitan } from '#store/store.ts'
@@ -499,6 +499,18 @@ export async function startTask({
   if (worker && leavesSpentAccount) {
     replacement = worker
     given ??= card.folder
+
+    const provider = override?.account && effectiveDispatch().accounts[override.account]?.provider
+    const movesOnlyAccount = !level && provider === harnessOf({ provider: card.agent!.provider })
+
+    if (movesOnlyAccount) {
+      override = {
+        model: card.settings?.model,
+        effort: card.settings?.effort,
+        ...override,
+      }
+    }
+
     prompt = [
       previousSessionNote({
         titanId,
