@@ -685,7 +685,7 @@ test.for([
       id,
       worker,
     } = await taskWithDrawing({
-      body: `${OPEN_SHADOWS}<button id="schedules" data-line="Runs at noon">Schedules</button><button id="hypnos" data-line="Away since noon">Hypnos</button>
+      body: `${OPEN_SHADOWS}<button id="schedules" data-line="Runs at noon">Schedules</button><button id="hypnos" data-line="Away since noon">Hypnos</button> <a href="mailto:nobody@example.test" onclick="event.preventDefault()">Write to us</a>
 <main></main><button id="new" onclick="document.querySelector('dialog').showModal()">New schedule</button>
 <dialog><h2>A schedule</h2><label>Name <input id="name"></label><p>Every day</p><button onclick="this.closest('dialog').close()">Cancel</button></dialog>
 <script>for (const tab of document.querySelectorAll('[data-line]')) tab.onclick = () => {
@@ -780,6 +780,7 @@ test.for([
       }
     }
 
+    await inside.getByText('Write to us').click()
     await press({ name: 'Schedules' })
     await comment({
       place: 'Runs at noon',

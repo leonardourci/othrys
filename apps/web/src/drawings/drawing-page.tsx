@@ -159,6 +159,7 @@ export function DrawingPage({
   })
   const scrolled = scroll ?? ownScroll
   const loaded = useRef<string>(undefined)
+  const lastAsked = useRef<number>(undefined)
   // KEEP: Until the page says how it went, since it may load anew on the way to the place.
   const revealing = useRef<ShownPlace>(undefined)
 
@@ -256,9 +257,14 @@ export function DrawingPage({
 
   useEffect(
     () => {
+      if (!shownPlace || shownPlace.at === lastAsked.current) {
+        return
+      }
+
+      lastAsked.current = shownPlace.at
       revealing.current = shownPlace
 
-      if (shownPlace && loaded.current === address) {
+      if (loaded.current === address) {
         tell({ reveal: shownPlace })
       }
     },

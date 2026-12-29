@@ -172,7 +172,8 @@ export const IN_THE_PAGE = `<script>
     if (!byOwner(event)) return
     const control = event.target.closest('label')?.control
     const pressesItsControlNext = control && !control.contains(event.target)
-    if (!pressesItsControlNext) keep(pathTo(event.target).slice(0, ${LONGEST_SELECTOR}))
+    const leavesThePage = /^(https?|mailto|tel):/i.test(event.target.closest('a')?.getAttribute('href') ?? '')
+    if (!pressesItsControlNext && !leavesThePage) keep(pathTo(event.target).slice(0, ${LONGEST_SELECTOR}))
     asked = placeOf(questionOf(event.target))
   }, true)
   addEventListener('input', event => {

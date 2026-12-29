@@ -20,7 +20,7 @@ After pressing or filling in ["#new",["#name","Daily"]]:
   In "dialog “New schedule” › button#save"
 ```
 
-A string is a press on that element and a pair is a field with what was typed. The same list brings the page back when the owner opens a note: a drawing has no network and saves nothing, so a fresh page that gets the same presses shows the same state. Othrys repeats up to 30 of them and waits up to a second for each element. Dragging, hovering and keys without a press are not repeated, passwords and files are never recorded, and a page that shows something random or waits longer can end elsewhere. Give elements an `id` to keep the list short and steady.
+A string is a press on that element and a pair is a field with what was typed. The same list brings the page back when the owner opens a note: a drawing has no network and saves nothing, so a fresh page that gets the same presses shows the same state. Othrys repeats up to 30 of them and waits up to a second for each element. Dragging, hovering, keys without a press and links that leave the page are not repeated, passwords and files are never recorded, and a page that shows something random or waits longer can end elsewhere. Give elements an `id` to keep the list short and steady.
 
 ## Local assets
 
