@@ -92,8 +92,7 @@ function changesOf({ saved }: { saved: SavedSchedule }) {
   return changes
 }
 
-// Schedules load from a snapshot, so damage in older log lines first shows here.
-function readableChanges({ saved }: { saved: SavedSchedule }) {
+function changesUnlessOlderLinesAreDamaged({ saved }: { saved: SavedSchedule }) {
   try {
     return changesOf({ saved })
   } catch (error) {
@@ -113,7 +112,7 @@ export function scheduleFacts({
   const facts: HypnosFact[] = []
 
   for (const saved of readSchedules({ deleted: true })) {
-    const changes = saved.issue ? undefined : readableChanges({ saved })
+    const changes = saved.issue ? undefined : changesUnlessOlderLinesAreDamaged({ saved })
 
     if (!changes) {
       warnings.push(`Schedule history ${saved.id} could not be read.`)

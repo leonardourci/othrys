@@ -571,7 +571,9 @@ export async function createHypnos({
       titanId,
       periodId,
     }) => {
-      readDuringFill ||= filling
+      if (filling) {
+        readDuringFill = true
+      }
 
       return summaryReceipt({
         titanId,

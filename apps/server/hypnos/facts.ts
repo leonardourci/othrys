@@ -202,9 +202,11 @@ function closesWait({
       return ownerReply({ event })
     case 'card.replied':
       return workerInstruction({ event }) && (wait.byWorker || event.data.answersTitan === true)
-    case 'task.steering.queued':
-      // A reply's steering comes just before the reply itself, which closes the wait.
-      return wait.byWorker && event.data.message.reply === undefined
+    case 'task.steering.queued': {
+      const replyFollowsAndCloses = event.data.message.reply !== undefined
+
+      return wait.byWorker && !replyFollowsAndCloses
+    }
     case 'task.worker-line':
       return wait.byWorker && !LINES_WITHIN_A_WAIT.has(event.data.code)
     case 'card.outcome':
@@ -221,8 +223,7 @@ function waitAnswers({
 }: PeriodLocation & { titles: ReadonlyMap<string, string> }): HypnosFact[] {
   const facts: HypnosFact[] = []
   let open: OpenWait[] = []
-  // A moved task's earlier events are numbered when it arrives, so their times give the order.
-  const events = scanEventFacts({
+  const eventsInTimeOrderAcrossMoves = scanEventFacts({
     titanId,
     types: waitTypes,
     atOrBefore: period.endedAt,
@@ -231,7 +232,7 @@ function waitAnswers({
     b,
   ) => a.at.localeCompare(b.at))
 
-  for (const event of events) {
+  for (const event of eventsInTimeOrderAcrossMoves) {
     const recordedTitan = event.titanId ?? titanId
     const closed = open.filter(wait => closesWait({
       event,

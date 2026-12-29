@@ -335,6 +335,10 @@ export async function mountOwnedTitan({
         titanId,
         after: handledThrough,
       })
+      factsChanged({
+        titanId,
+        events: read,
+      })
 
       const live = heldTitan({ titanId })
 
@@ -402,10 +406,6 @@ export async function mountOwnedTitan({
       }
 
       titansChanged()
-      factsChanged({
-        titanId,
-        events: read,
-      })
 
       reconcileWatchers()
     }

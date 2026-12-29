@@ -109,8 +109,14 @@ export const hypnosCommand = defineCommand({
   check: ({ input }) => {
     const decision = input.decision !== undefined
     const result = input.result !== undefined
-
     const writing = input['write-summary'] !== undefined
+    const incompleteSave = [
+      input['write-summary'],
+      input.period,
+      input.source,
+      input['expected-revision'],
+      input['event-id'],
+    ].some(value => !value?.trim())
 
     if ([
       input.summary,
@@ -148,8 +154,7 @@ export const hypnosCommand = defineCommand({
       })
     }
 
-    if (writing && (!input['write-summary']?.trim() || !input.source || !input.period
-      || !input['event-id'] || input['expected-revision'] === undefined)) {
+    if (writing && incompleteSave) {
       throw new UsageError({
         message: 'A summary save needs Markdown, a period, a source, an expected revision and an event ID',
         fix: 'read --summary, then provide --write-summary, --period, --source, --expected-revision and --event-id',

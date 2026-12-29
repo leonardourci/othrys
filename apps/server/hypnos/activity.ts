@@ -60,17 +60,11 @@ export function activityFacts({
       timeline = new Map()
 
       for (const line of times?.changes ?? []) {
-        if (line.state === RUNNING) {
-          timeline.set(
-            `start:${line.at}`,
-            line.why,
-          )
-        } else {
-          timeline.set(
-            `stop:${line.at}`,
-            line.why,
-          )
-        }
+        const edge = line.state === RUNNING ? 'start' : 'stop'
+        timeline.set(
+          `${edge}:${line.at}`,
+          line.why,
+        )
       }
 
       changes.set(

@@ -1792,6 +1792,16 @@ test(
     const damaged = await read()
     expect(damaged.summary).toBeNull()
     expect(damaged.warnings.length).toBeGreaterThan(0)
+    const damagedHistory = await titan.owner({
+      args: [
+        'hypnos',
+        '--history',
+      ],
+    })
+    expect(damagedHistory.periods.find((item: { period: { id: string } }) => item.period.id === period.id)).toMatchObject({
+      summary: null,
+      warnings: [expect.stringContaining(period.id)],
+    })
     await titan.ownerRefused({ args: final })
     expect(readFileSync(
       path,
