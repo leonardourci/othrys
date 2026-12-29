@@ -1,7 +1,7 @@
 import type { HypnosMode } from './model.ts'
 import type { SkyCoordinates } from './sky-time.ts'
 
-export type HypnosPage = HypnosMode & {
+type HypnosPage = HypnosMode & {
   available: true
   epoch: string
   revision: number
