@@ -214,11 +214,8 @@ function PeriodConversation({
             pin={pin}
             owner={owners.get(pin.taskId)}
             drafts={messages.drafts}
-            reference={summaryReference({
-              period,
-              revision,
-              task: pin.taskId,
-            })}
+            period={period}
+            revision={revision}
           />
         ))}
         {value && <SummaryFacts receipt={value} />}

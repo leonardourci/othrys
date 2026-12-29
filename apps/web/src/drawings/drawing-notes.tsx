@@ -8,11 +8,11 @@ import { ShowPlaceContext } from './show-place.ts'
 import { phoneLayout } from '#web-shared/card-sizing.ts'
 import { useWorkspaceViewport } from '#web-app/workspace-viewport.tsx'
 
-const drawingReply = ({
+export const drawingReply = ({
   name,
   version,
-  reference,
-}: ShownDrawing) => `drawing:${name}:${version}${reference ? `:${reference}` : ''}`
+  scope,
+}: ShownDrawing) => `drawing:${name}:${version}${scope ? `:${scope}` : ''}`
 
 export function numberedPlaces({ comments }: { comments: ChatComment[] }) {
   return orderedComments({ comments: comments.filter(({ drawing }) => drawing) }).map((
@@ -25,6 +25,8 @@ export function numberedPlaces({ comments }: { comments: ChatComment[] }) {
 }
 
 interface ShownDrawing {
+  // Where a pinned version is shown outside its task. Its notes and choices stay with that version there.
+  scope?: string
   reference?: string
   name: string
   title: string
@@ -56,20 +58,24 @@ function putComment({
     ...others.filter(({ drawing: marked }) => marked).map(({ offset }) => offset),
   )
   const {
+    name,
+    title,
+    version,
     reference,
-    ...identity
   } = drawing
   const comment: ChatComment = {
     id: crypto.randomUUID(),
     block: 0,
     offset: last + 1,
+    reference,
     ...known,
     messageId: drawingReply(drawing),
-    reference,
     quote: words,
     text,
     drawing: {
-      ...identity,
+      name,
+      title,
+      version,
       ...where,
       choice,
     },
@@ -140,9 +146,9 @@ export function markChoice({
 }): void {
   const known = drafts.read().comments.find(({
     drawing: marked,
-    reference,
-  }) => marked?.name === drawing.name
-    && reference === drawing.reference && marked.choice?.key === key)
+    messageId,
+  }) => marked?.choice?.key === key
+    && (drawing.scope ? messageId === drawingReply(drawing) : marked.name === drawing.name))
   const text = replaceChoiceKeepingWords({
     written: known?.text ?? '',
     before: known?.drawing?.choice?.text,
