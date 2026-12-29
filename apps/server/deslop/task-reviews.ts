@@ -1,4 +1,4 @@
-import { readdirSync } from 'node:fs'
+import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { git } from '#projects/git.ts'
 import type { Card } from '#tasks/model.ts'
@@ -24,12 +24,14 @@ export const createReviewReader = (): ReviewReader => ({
   heads: new Map(),
 })
 
-function foldersIn({ path }: { path: string }): string[] {
+async function foldersIn({ path }: { path: string }): Promise<string[]> {
   try {
-    return readdirSync(
+    const entries = await readdir(
       path,
       { withFileTypes: true },
-    ).flatMap(entry => entry.isDirectory() ? [
+    )
+
+    return entries.flatMap(entry => entry.isDirectory() ? [
       join(
         path,
         entry.name,
@@ -44,32 +46,32 @@ function foldersIn({ path }: { path: string }): string[] {
   }
 }
 
-function runsOf({
+async function runsOf({
   card,
   known,
 }: {
   card: Card
   known: KnownRuns
-}): DeslopRun[] {
+}): Promise<DeslopRun[]> {
   const { copy } = card
   const branches = new Set([
     copy?.branch,
     ...(card.branches ?? []).map(({ branch }) => branch),
   ])
   // KEEP: a copy is used by one task after another, and the runs of the earlier ones stay in it.
-  const inCopy = copy?.state === 'active' ? runsIn({
+  const inCopy = copy?.state === 'active' ? await runsIn({
     checkout: copy.path,
     known,
-  }).filter(run => branches.has(run.branch)) : []
-  const inTempFolder = foldersIn({ path: tempFolderPath({ task: card.id }) })
-    .flatMap(checkout => runsIn({
-      checkout,
-      known,
-    }))
+  }) : []
+  const tempCheckouts = await foldersIn({ path: tempFolderPath({ task: card.id }) })
+  const inTempFolder = await Promise.all(tempCheckouts.map(checkout => runsIn({
+    checkout,
+    known,
+  })))
 
   return [
-    ...inCopy,
-    ...inTempFolder,
+    ...inCopy.filter(run => branches.has(run.branch)),
+    ...inTempFolder.flat(),
   ]
 }
 
@@ -237,7 +239,7 @@ export const reviewOfRecord = ({
   questions: record.questions,
 })
 
-function reviewFromRecordInHome({
+async function reviewFromRecordInHome({
   repository,
   branch,
   known,
@@ -245,8 +247,8 @@ function reviewFromRecordInHome({
   repository: string
   branch: string
   known: KnownRecords
-}): Review | undefined {
-  const [record] = finishedRecords({
+}): Promise<Review | undefined> {
+  const [record] = await finishedRecords({
     folder: reviewsFolder({
       repository,
       branch,
@@ -269,7 +271,7 @@ export async function taskReviews({
   reader: ReviewReader
 }): Promise<Review[]> {
   const runs = newestPerBranch({
-    runs: runsOf({
+    runs: await runsOf({
       card,
       known: reader.runs,
     }),
@@ -279,24 +281,23 @@ export async function taskReviews({
     run,
     reader,
   })))
-  const recorded = (card.branches ?? []).flatMap(({
+  const recorded = await Promise.all((card.branches ?? []).map(async ({
     repository: repo,
     branch,
   }) => {
     const repository = repositoryFolder({ repo })
     const hasRun = runs.some(run => run.repository === repository && run.branch === branch)
-    const review = hasRun ? undefined : reviewFromRecordInHome({
+
+    return hasRun ? undefined : reviewFromRecordInHome({
       repository,
       branch,
       known: reader.records,
     })
-
-    return review ? [review] : []
-  })
+  }))
 
   return [
     ...reviews,
-    ...recorded,
+    ...recorded.filter(review => review !== undefined),
   ].toSorted((
     a,
     b,

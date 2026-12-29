@@ -17,6 +17,12 @@ import { runLabel, runTone } from './runs.tsx'
 
 type CalendarSpan = 'day' | 'week' | 'month'
 
+export interface CalendarPlace {
+  span: CalendarSpan
+  // Without a date it follows today.
+  date?: string
+}
+
 const SPANS = [
   {
     value: 'day',
@@ -278,6 +284,8 @@ export function ScheduleCalendar({
   commandFor,
   connected,
   changes,
+  place,
+  go,
   open,
   openTask,
 }: {
@@ -288,6 +296,8 @@ export function ScheduleCalendar({
   connected: boolean
   // Read again when a schedule or its latest run changes.
   changes: ScheduleView[]
+  place: CalendarPlace
+  go({ place }: { place: CalendarPlace }): void
   open({ id }: { id: string }): void
   openTask: OpenTask
 }) {
@@ -295,14 +305,10 @@ export function ScheduleCalendar({
     at: new Date().toISOString(),
     timezone,
   }).date
-  const [
+  const {
     span,
-    setSpan,
-  ] = useState<CalendarSpan>('week')
-  const [
-    date,
-    setDate,
-  ] = useState(today)
+    date = today,
+  } = place
   const [
     entries,
     setEntries,
@@ -412,14 +418,19 @@ export function ScheduleCalendar({
     )
   }
 
-  const move = ({ by }: { by: -1 | 1 }) => setDate(shift({
-    date,
-    ...{
-      day: { days: by },
-      week: { days: by * WEEK },
-      month: { months: by },
-    }[span],
-  }))
+  const move = ({ by }: { by: -1 | 1 }) => go({
+    place: {
+      span,
+      date: shift({
+        date,
+        ...{
+          day: { days: by },
+          week: { days: by * WEEK },
+          month: { months: by },
+        }[span],
+      }),
+    },
+  })
   const drawn = ({ item }: { item: Item }) => (
     <CalendarItem
       key={`${item.entry.id}:${item.at}`}
@@ -450,14 +461,19 @@ export function ScheduleCalendar({
           timezone,
         })}
         </h3>
-        <ChipButton className="ml-2" onClick={() => setDate(today)}>Today</ChipButton>
+        <ChipButton className="ml-2" onClick={() => go({ place: { span } })}>Today</ChipButton>
         <span className="ml-auto flex items-center gap-2 max-phone:ml-0 max-phone:w-full">
           <Segmented
             chips
             label="Days shown"
             value={span}
             options={SPANS}
-            onChange={({ value }) => setSpan(value as CalendarSpan)}
+            onChange={({ value }) => go({
+              place: {
+                ...place,
+                span: value as CalendarSpan,
+              },
+            })}
           />
         </span>
       </div>
@@ -509,10 +525,12 @@ export function ScheduleCalendar({
                 role="group"
                 aria-label={day}
                 className={`flex min-h-18 min-w-0 cursor-pointer flex-col gap-0.5 border-r border-b border-line p-1.25 hover:bg-hover nth-[7n]:border-r-0 ${span === 'week' ? 'max-phone:min-h-0 max-phone:border-r-0 max-phone:px-4' : 'max-phone:items-center'} ${outside ? 'opacity-55' : ''}`}
-                onClick={() => {
-                  setDate(day)
-                  setSpan('day')
-                }}
+                onClick={() => go({
+                  place: {
+                    span: 'day',
+                    date: day,
+                  },
+                })}
               >
                 <span className="flex items-center gap-1.25 text-meta text-muted">
                   <span className={`inline-flex size-5.5 items-center justify-center rounded-full ${day === today ? 'bg-gold-fill text-gold-ink' : ''}`}>{Number(day.slice(8))}</span>

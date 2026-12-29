@@ -19,7 +19,7 @@ import { SearchedList, useListSearch } from '#web-shared/ui/searched-list.tsx'
 import { panelId, tabId, Tabs } from '#web-shared/ui/tabs.tsx'
 import { AgentName } from './agent-chip.tsx'
 import { BackToSchedules, ScheduleEditor, type ScheduleTitan } from './editor.tsx'
-import { ScheduleCalendar } from './calendar.tsx'
+import { ScheduleCalendar, type CalendarPlace } from './calendar.tsx'
 import { filterOptions, FilterPicker, FilterPills, passes, PAST, projectName } from './filters.tsx'
 import { repeatText, scheduleMoment } from './format.ts'
 import { useSchedules } from './resource.ts'
@@ -249,6 +249,10 @@ export function Schedules({
     view,
     setView,
   ] = useState(LIST)
+  const [
+    place,
+    setPlace,
+  ] = useState<CalendarPlace>({ span: 'week' })
   const past = filters.includes(PAST)
   const search = useListSearch()
   const entry = entries.find(row => row.id === selected)
@@ -549,18 +553,18 @@ export function Schedules({
     )
   } else if (view === CALENDAR && timezone) {
     body = (
-      <>
-        <ScheduleCalendar
-          titans={titans}
-          filters={filters}
-          timezone={timezone}
-          commandFor={commandFor}
-          connected={connected}
-          changes={entries}
-          open={select}
-          openTask={task}
-        />
-      </>
+      <ScheduleCalendar
+        titans={titans}
+        filters={filters}
+        timezone={timezone}
+        commandFor={commandFor}
+        connected={connected}
+        changes={entries}
+        place={place}
+        go={({ place }) => setPlace(place)}
+        open={select}
+        openTask={task}
+      />
     )
   } else {
     body = (

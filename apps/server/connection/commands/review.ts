@@ -2,7 +2,7 @@ import { reviewDetails } from '#deslop/review-details.ts'
 import { TitanError } from '#store/errors.ts'
 import type { CommandRequest } from './dispatch.ts'
 
-export function reviewCommand({
+export async function reviewCommand({
   ws,
   id,
   args,
@@ -25,7 +25,7 @@ export function reviewCommand({
     message: {
       type: 'receipt',
       id,
-      review: reviewDetails({
+      review: await reviewDetails({
         task,
         run,
       }),
