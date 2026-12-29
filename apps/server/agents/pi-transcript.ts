@@ -199,7 +199,7 @@ export const readPiTranscript: TranscriptReader = ({ record }) => {
       id: `${message.toolCallId}:result`,
       index: 0,
       kind: 'tool',
-      name: message.toolName,
+      name: undefined,
       detail: textContent({ value: message.content }),
       call: message.toolCallId,
     }))
