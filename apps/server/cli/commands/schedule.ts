@@ -180,7 +180,11 @@ export const scheduleCommand = defineCommand({
     }) : {}
 
     if (input.id === undefined) {
-      return input.full ? page() : scheduleList({
+      if (input.full) {
+        return page()
+      }
+
+      return scheduleList({
         titanId,
         now,
       })
