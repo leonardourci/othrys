@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { scheduleSchema, weekdays, weekdayTimes, type Schedule } from './model.ts'
 import { computerTimezone, scheduleTiming, wallTime } from './timing.ts'
+import { MOST_HOURS } from './names.ts'
 import { TitanError } from '#store/errors.ts'
 
 const draft = z.object({
@@ -14,6 +15,7 @@ const draft = z.object({
   time: z.iso.time({ precision: -1 }),
   hours: z.number().int()
     .min(1)
+    .max(MOST_HOURS)
     .optional(),
   days: weekdays.optional(),
   also: weekdayTimes.optional(),
@@ -77,7 +79,7 @@ export function previewSchedule({
   if (!parsed.success) {
     throw new TitanError({
       code: 'VALIDATION_ERROR',
-      message: 'Choose a valid date, time, whole-hour interval and weekdays',
+      message: `Choose a valid date and time, 1 to ${MOST_HOURS} whole hours, and weekdays`,
     })
   }
 
