@@ -1,6 +1,6 @@
 import type { Harness } from '#agents/providers.ts'
 import type { Card } from '#tasks/model.ts'
-import type { AgentConfig, AgentSettings, AgentRef } from '#workers/model.ts'
+import type { AgentSettings, AgentRef } from '#workers/model.ts'
 import type { AgentUsage, UsageReading, ModelOption, HostedSession } from '#agents/provider.ts'
 import type { DispatchChoice } from '#accounts/dispatch.ts'
 import type { TitanState } from '#store/model.ts'
@@ -75,7 +75,6 @@ export interface Host {
     actor: string
     id: string
     release?: boolean
-    selected?: AgentConfig
     // The owner's messages the text lists, which Titan takes with this input.
     carried?: string[]
     resumeSummary?: string

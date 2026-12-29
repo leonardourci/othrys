@@ -1,6 +1,6 @@
 import { allowsAccount } from '#titan/limit.ts'
 import { waitingOnOwner } from '#tasks/worker-wait.ts'
-import { titanCandidate } from '#titan/agent-choice.ts'
+import { titanAgent } from '#titan/agent-choice.ts'
 import { existsSync } from 'node:fs'
 import { titanDispatch } from '#accounts/titan-dispatch.ts'
 import { loginFolder, type EffectiveDispatch } from '#accounts/dispatch-config.ts'
@@ -154,10 +154,7 @@ export function helperAgent({
     })
   }
 
-  const { harness } = titanCandidate({
-    state,
-    dispatch: effective.dispatch,
-  })
+  const { harness } = titanAgent({ state })
 
   if (!supportsRoutineHelper({ harness })) {
     return undefined

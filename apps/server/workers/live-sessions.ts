@@ -1,4 +1,3 @@
-import { requireWorkerAccount } from '#titan/limit.ts'
 import { createWorkerMemoryContext } from '#memory/worker-context.ts'
 import { mayRun, requireNotPaused, workToResume } from '#pauses/gate.ts'
 import { workTakenUp } from '#pauses/taken-up.ts'
@@ -753,7 +752,6 @@ export function createLiveSessions({
                   route: card.id === TITAN_CARD ? 'titan' : 'direct',
                   accepted: card.id === TITAN_CARD,
                   carried: item.carried,
-                  agent: item.agent,
                 },
               })
               entry.carried.delete(inputId)
@@ -1902,14 +1900,6 @@ export function createLiveSessions({
     })
 
     const key = sessionId({ agent: card.agent })
-
-    if (!live.has(key)) {
-      requireWorkerAccount({
-        titanId,
-        state: loadTitan({ titanId }).state,
-        card,
-      })
-    }
 
     for (const [
       previousKey,

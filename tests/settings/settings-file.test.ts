@@ -341,6 +341,7 @@ test(
     const stopped = await othrys.titan()
     await stopped.owner({ args: ['pause'] })
     const titan = await othrys.titan()
+    const idle = await titan.startTask({ key: 'idle-meanwhile' })
     const folder = titan.folder({ name: 'cut-by-restart' })
     const turn = othrys.claude.plan({
       titan: titan.id,
@@ -440,6 +441,17 @@ test(
         'usable',
       ],
     })).code).toBe('PAUSED')
+    await titan.owner({
+      args: [
+        'task',
+        'send',
+        'idle-meanwhile',
+        '--harness',
+        'claude',
+        '--text',
+        'Sent while the file is wrong',
+      ],
+    })
     expect(othrys.claude.sessions).toHaveLength(started)
 
     writeFileSync(
@@ -452,6 +464,12 @@ test(
     await until({
       what: 'the cut worker to go on',
       check: () => heard({ text: 'continue the work that was stopped' }),
+    })
+    await until({
+      what: 'the worker to hear on its own account what was sent meanwhile',
+      check: () => othrys.claude.sessions.some(session => session.cwd === idle.folder
+        && session.env.CLAUDE_CONFIG_DIR === idle.worker.env.CLAUDE_CONFIG_DIR
+        && session.received.some(text => text.includes('Sent while the file is wrong'))),
     })
     await until({
       what: 'Titan to hear that work goes on',

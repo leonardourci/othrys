@@ -385,7 +385,6 @@ export function createCompactionControl({
                 id: input.id,
                 release: input.accepted,
                 carried: input.carried,
-                selected: input.agent,
               })
 
               while (allowed() && queuedTitan.has(input.id)) {
