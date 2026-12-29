@@ -324,6 +324,63 @@ test(
   },
 )
 
+test(
+  'only the shared home puts something in a Titan\'s updates or changes the list',
+  async () => {
+    const eslint = new ESLint()
+    const elsewhere = 'apps/server/schedules/notices.ts'
+    const cases = [
+      {
+        source: "writer.append({ event: { type: 'titan.wakes-observed', data } })",
+        filePath: elsewhere,
+        errors: 1,
+      },
+      {
+        source: 'state.contextNotes = [...notes, note]',
+        filePath: elsewhere,
+        errors: 1,
+      },
+      {
+        source: 'state.contextNotes.push(note)',
+        filePath: 'apps/server/messages/send-cli.ts',
+        errors: 1,
+      },
+      {
+        source: "const heard = event.type === 'titan.wakes-observed'",
+        filePath: elsewhere,
+        errors: 0,
+      },
+      {
+        source: 'const pending = state.contextNotes?.filter(note => note.report)',
+        filePath: elsewhere,
+        errors: 0,
+      },
+      {
+        source: "const change = { type: 'titan.wakes-observed', data }",
+        filePath: 'apps/server/titan/queue-updates.ts',
+        errors: 0,
+      },
+    ]
+
+    for (const {
+      source,
+      filePath,
+      errors,
+    } of cases) {
+      const results = await eslint.lintText(
+        source,
+        { filePath },
+      )
+      const rejected = results.flatMap(result => result.messages)
+        .filter(message => message.message.includes('one updates queue'))
+      expect(
+        rejected,
+        source,
+      ).toHaveLength(errors)
+    }
+  },
+)
+
 const REJECTED_IN_TESTS = [
   "rmSync(join(process.env.OTHRYS_HOME!, 'titans'), { recursive: true })",
   "rmSync(join(othrysHome(), 'usage'), { recursive: true, force: true })",
