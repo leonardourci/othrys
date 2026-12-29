@@ -52,7 +52,3 @@ export function useDrawingPages({
       value?.find(drawing => drawing.name === name)?.addresses[version - 1],
   }
 }
-
-export function useDrawingAddresses({ ...request }: Parameters<typeof useDrawingPages>[0]) {
-  return useDrawingPages(request).address
-}
