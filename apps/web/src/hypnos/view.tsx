@@ -33,10 +33,6 @@ export function useHypnosPresentation({
     },
     [enabled],
   )
-  const open = useCallback(
-    () => setShown(true),
-    [],
-  )
   const close = useCallback(
     () => setShown(false),
     [],
@@ -55,11 +51,24 @@ export function useHypnosPresentation({
     }) : NO_TASKS,
   })
 
+  const titanId = connection.navigation.titanId
+  const onTitanPage = connection.navigation.page === 'titan'
+
+  const open = () => {
+    setShown(true)
+
+    if (!onTitanPage) {
+      void connection.navigate({ url: `/titan/${encodeURIComponent(titanId)}/` })
+        .catch((error: Error) => notify({ text: error.message }))
+    }
+  }
+
   const actions = useStableActions({
     actions: {
+      open,
       switchMode: ({ enabled }: { enabled: boolean }) => {
         if (enabled) {
-          setShown(true)
+          open()
         }
 
         void changeHypnos({
@@ -80,8 +89,6 @@ export function useHypnosPresentation({
       },
     },
   })
-  const titanId = connection.navigation.titanId
-  const onTitanPage = connection.navigation.page === 'titan'
   const since = view?.available ? view.period?.startedAt ?? '' : ''
   const message = clock.error || (view && !view.available ? view.error : '')
   const supported = view !== null
@@ -102,7 +109,6 @@ export function useHypnosPresentation({
       tasks: running,
       error: message,
       returning,
-      open,
       close,
       ...actions,
     }),
@@ -118,7 +124,6 @@ export function useHypnosPresentation({
       running,
       message,
       returning,
-      open,
       close,
       actions,
     ],

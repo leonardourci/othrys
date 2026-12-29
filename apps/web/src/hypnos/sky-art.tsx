@@ -5,6 +5,9 @@ import { runtimeStyle } from '#web-shared/ui/runtime-style.ts'
 const ORBIT_LEFT = 24
 const ORBIT_WIDTH = 59
 const ORBIT_DEPTH = 50
+const SUN_LEFT = 5
+const SUN_WIDTH = 90
+const SUN_CLIMB = .25
 
 export const PaperWater = memo(function PaperWater() {
   const grain = useId()
@@ -101,21 +104,18 @@ export const PaperClouds = memo(function PaperClouds() {
 export function PaperCelestial({ appearance }: { appearance: SkyTime }) {
   const progress = appearance.progress
   const sun = appearance.body === 'sun'
-  const edge = 5
-  const span = 90
-  const climb = .25
-  const dip = progress < climb ? 1 - progress / climb : Math.max(
+  const dip = progress < SUN_CLIMB ? 1 - progress / SUN_CLIMB : Math.max(
     0,
-    (progress - (1 - climb)) / climb,
+    (progress - (1 - SUN_CLIMB)) / SUN_CLIMB,
   )
   const across = Math.max(
     0,
     Math.min(
       1,
-      (progress - climb) / (1 - 2 * climb),
+      (progress - SUN_CLIMB) / (1 - 2 * SUN_CLIMB),
     ),
   )
-  const horizontal = sun ? edge + across * span : ORBIT_LEFT + progress * ORBIT_WIDTH
+  const horizontal = sun ? SUN_LEFT + across * SUN_WIDTH : ORBIT_LEFT + progress * ORBIT_WIDTH
   const left = sun ? `clamp(calc(var(--hypnos-body-size) / 2 + var(--spacing) * 2), ${horizontal}%, calc(100% - var(--hypnos-body-size) / 2 - var(--spacing) * 2))` : `${horizontal}%`
   const top = sun ? `calc(var(--hypnos-orbit-top) + ${dip} * (100% - var(--spacing-hypnos-water) - var(--hypnos-body-size) / 2 + var(--spacing) * 3.5 - var(--hypnos-orbit-top)))` : undefined
   const transform = sun ? 'translateX(-50%)' : `translate(-50%, ${Math.abs(progress - .5) * ORBIT_DEPTH}%)`
@@ -131,7 +131,7 @@ export function PaperCelestial({ appearance }: { appearance: SkyTime }) {
         transform,
       })}
     >
-      {appearance.body === 'sun' ? (
+      {sun ? (
         <>
           <path d="m45 9 18 5 13 13 5 18-5 18-13 13-18 5-18-5-13-13-5-18 5-18 13-13Z" className="hypnos-sun-paper" />
           <path d="m45 9 0 36-31-18 13-13Z" className="hypnos-fold-light" />

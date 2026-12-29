@@ -39,6 +39,15 @@ export async function queueModeNotice({
         return true
       }
 
+      const toldOfStart = Object.hasOwn(
+        writer.state.eventIds,
+        `hypnos:${period.id}:on:${titanId}`,
+      )
+
+      if (!active && !toldOfStart) {
+        return true
+      }
+
       applyDecision({
         writer,
         decision: queueUpdates({

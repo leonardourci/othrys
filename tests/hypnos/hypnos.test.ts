@@ -2,6 +2,7 @@
 import { flushLogs } from '#diagnostics/diagnostics.ts'
 import { logFiles } from '#diagnostics/log-files.ts'
 import { execFile } from 'node:child_process'
+import { setImmediate as backgroundStarted } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import { syncBuiltinESMExports } from 'node:module'
 import { runningSkyTasks } from '#web-hypnos/sky-tasks.ts'
@@ -10,6 +11,7 @@ import { join } from 'node:path'
 import { beforeAll, beforeEach, expect, test, onTestFinished, vi } from 'vitest'
 import { othrysHome } from '#store/paths.ts'
 import { loadTitan } from '#store/store.ts'
+import { withWriter } from '#store/writer.ts'
 import { hypnos } from '#hypnos/hypnos.service.ts'
 import { fakeInhibitor } from '../setup/fake-inhibitor.ts'
 import { useFakeClock } from '../setup/clock.ts'
@@ -333,6 +335,20 @@ test(
         }),
       ),
     })
+    const newcomer = await app.titan()
+    await hypnos().checkDue()
+    await backgroundStarted()
+    const toldOfEnd = await withWriter({
+      titanId: newcomer.id,
+      fn: ({ writer }) => Object.hasOwn(
+        writer.state.eventIds,
+        noticeId({
+          titanId: newcomer.id,
+          state: 'off',
+        }),
+      ),
+    })
+    expect(toldOfEnd).toBe(false)
   },
 )
 

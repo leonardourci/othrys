@@ -491,6 +491,59 @@ test(
 )
 
 test(
+  'the moon returns from Settings to the sky without ending Away',
+  async () => {
+    const titan = await app.titan()
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--start',
+      ],
+    })
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+    })
+    const sky = page.getByRole(
+      'region',
+      {
+        name: 'Hypnos',
+        exact: true,
+      },
+    )
+    await sky.waitFor()
+    await page.getByRole(
+      'button',
+      {
+        name: 'Settings',
+        exact: true,
+      },
+    ).click()
+    const sections = page.getByRole(
+      'navigation',
+      { name: 'Settings sections' },
+    )
+    await sections.waitFor()
+    await page.getByRole(
+      'button',
+      {
+        name: 'Open Hypnos',
+        exact: true,
+      },
+    ).click()
+    await sections.waitFor({ state: 'detached' })
+    await sky.waitFor()
+    expect((await titan.owner({ args: ['hypnos'] })).active).toBe(true)
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--end',
+      ],
+    })
+  },
+)
+
+test(
   'a native task-notification target opens above the sky without ending Away',
   async () => {
     const titan = await app.titan()

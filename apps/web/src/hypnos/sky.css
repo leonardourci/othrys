@@ -101,10 +101,11 @@ html:root[data-hypnos-sky] {
   --color-composer: var(--hypnos-sky);
   --color-ink: var(--hypnos-ink);
   --color-muted: var(--hypnos-muted);
-  --color-subtle: var(--hypnos-muted);
+  --color-subtle: color-mix(in srgb, var(--hypnos-sky) 85%, var(--hypnos-ink));
   --color-slate: var(--hypnos-muted);
   --color-gold: var(--hypnos-accent);
   --color-gold-line: var(--hypnos-accent);
+  --color-gold-wash: color-mix(in srgb, var(--hypnos-sky) 88%, var(--hypnos-accent));
   --color-hover: color-mix(in srgb, var(--hypnos-sky) 94%, var(--hypnos-ink));
   --color-raised: color-mix(in srgb, var(--hypnos-sky) 94%, var(--hypnos-ink));
   --color-line: color-mix(in srgb, var(--hypnos-ink) 65%, transparent);
