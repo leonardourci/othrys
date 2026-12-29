@@ -205,6 +205,7 @@ export function transcriptChat({
         block: entry.block,
         call: entry.call,
         final: entry.final,
+        refusals: entry.refusals,
       }
     }
 

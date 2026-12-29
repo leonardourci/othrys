@@ -38,7 +38,7 @@ interface Rule {
   }: RuleInput): string
 }
 
-const SHELL_TOOLS = /^(Bash|exec_command|shell|local_shell|container\.exec)$/
+const SHELL_TOOLS = /^(Bash|exec_command|shell|local_shell|container\.exec)$/i
 // Bookkeeping, not work: these leave the label as it was.
 const HIDDEN_TOOLS = /^(ToolSearch|TodoWrite|Task(Create|Update|List|Get)|AskUserQuestion|EnterPlanMode|ExitPlanMode|update_plan|request_user_input\w*)$/
 const LEADING_CD = /^\s*cd\s+("[^"]*"|'[^']*'|\S+)\s*(&&|;)\s*/
@@ -453,13 +453,13 @@ const RULES: Rule[] = [
   },
   {
     icon: 'search',
-    tool: /^Glob$/,
+    tool: /^(Glob|find|ls)$/i,
     shell: /^(ls|tree)\b/,
     say: () => 'Looking at files',
   },
   {
     icon: 'search',
-    tool: /^Grep$/,
+    tool: /^Grep$/i,
     shell: /^(rg|grep|egrep|ag|ack|fd|find)\b/,
     say: ({
       call,
@@ -475,7 +475,7 @@ const RULES: Rule[] = [
   },
   {
     icon: 'edit',
-    tool: /^(Edit|MultiEdit|NotebookEdit|apply_patch)$/,
+    tool: /^(Edit|MultiEdit|NotebookEdit|apply_patch)$/i,
     shell: /^(sed|perl) .*-p?i\b/,
     say: ({
       call,
@@ -489,7 +489,7 @@ const RULES: Rule[] = [
   },
   {
     icon: 'edit',
-    tool: /^Write$/,
+    tool: /^Write$/i,
     say: ({
       call,
       shell,
@@ -502,7 +502,7 @@ const RULES: Rule[] = [
   },
   {
     icon: 'file',
-    tool: /^(Read|view_image)$/,
+    tool: /^(Read|view_image)$/i,
     shell: /^(cat|sed|head|tail|less|bat|nl|wc|jq)\b/,
     say: ({
       call,

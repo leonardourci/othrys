@@ -19,6 +19,7 @@ const NARROW_DESKTOP = {
   width: 900,
   height: 800,
 }
+const TOUCH_TARGET = 44
 const NAME_OUTSIDE_RANDOM_TITAN_NAMES = 'Agrotera'
 const FIRST_TITAN = 'default'
 let othrys: Othrys
@@ -209,6 +210,13 @@ test.each([
     extra: 0,
     label: /^\d+ more Titans, 1 waiting for you$/,
   },
+  {
+    screen: 'a phone with more Titans than one render each could fold',
+    viewport: PHONE,
+    touch: true,
+    extra: 56,
+    label: /^[56]\d more Titans, 1 waiting for you$/,
+  },
 ])(
   'on $screen the Titans that do not fit become one badge with their count and what waits in them, and it and the open Titan reach them',
   async ({
@@ -257,6 +265,7 @@ test.each([
       name: 'New Titan',
     }).waitFor()
     expect(await opener.getAttribute('aria-expanded')).toBe('false')
+    expect((await opener.boundingBox())!.height).toBeGreaterThanOrEqual(TOUCH_TARGET)
     await opener.click()
     await sheet.waitFor()
     expect(await opener.getAttribute('aria-expanded')).toBe('true')

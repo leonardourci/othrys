@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { filterSupportedEntries, fitConversation } from './conversation-fit.ts'
+import { CARRIED_RECORD } from './conversation.ts'
 import type { ConversationBlock, ConversationContent, ConversationEntry } from './conversation.ts'
 
 type Item = Record<string, unknown>
@@ -169,6 +170,7 @@ export function writeCodexSession({
       },
     },
     ...lines.map(payload => ({
+      ...CARRIED_RECORD,
       type: 'response_item',
       payload,
     })),

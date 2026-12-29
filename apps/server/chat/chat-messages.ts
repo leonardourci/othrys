@@ -103,6 +103,16 @@ export const injectedInstructions = ({
   provider?: string
 }) => provider === 'codex' && ownMessage({ entry }) && /^# AGENTS\.md instructions(?: for [^\n]*)?\s*(?:<INSTRUCTIONS>[\s\S]*<\/INSTRUCTIONS>\s*)?$/.test(entry.text.trim())
 
+// KEEP: Sessions carried to Pi before 2026-12-29 hold the earlier agent's tool calls and results as text.
+export const copiedToolText = ({
+  entry,
+  provider,
+}: {
+  entry: ThreadEntry
+  provider?: string
+}) => provider === 'pi' && entry.kind === 'message'
+  && /^\[tool (?:call \S+: |result: )[\s\S]*\]$/.test(entry.text.trim())
+
 export const normalizedMessageText = ({ text }: { text: string }) => text.trim().replace(
   /\s+/g,
   ' ',

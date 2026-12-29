@@ -3089,7 +3089,7 @@ test(
 )
 
 test(
-  'switching Titan from Codex to Claude resumes a Claude session that holds the Codex conversation and says so',
+  'switching Titan from Codex to Claude resumes a Claude session that holds the Codex conversation and marks the change',
   async () => {
     const titan = await othrys.titan()
     const page = await titan.page()
@@ -3139,8 +3139,9 @@ test(
     expect(written).toContain('remember the codename')
     expect(written).toContain('Noted: Bluebird.')
     await until({
-      what: 'the conversation carry notice',
-      check: () => loadTitan({ titanId: titan.id }).state.titanMessages?.some(message => message.text?.startsWith('Carried the previous agent')) ?? false,
+      what: 'the line that says Titan changed',
+      check: () => loadTitan({ titanId: titan.id }).state.titanMessages?.some(message => message.kind === 'divider'
+        && message.text.startsWith('Codex → Claude Code · codex:test → claude:test')) ?? false,
     })
     page.close()
   },
@@ -3233,7 +3234,7 @@ test.each([
 )
 
 test(
-  'switching Titan from Claude to Codex resumes a Codex thread that holds the Claude conversation and says so',
+  'switching Titan from Claude to Codex resumes a Codex thread that holds the Claude conversation and marks the change',
   async () => {
     const titan = await othrys.titan()
     const page = await titan.page()
@@ -3274,7 +3275,7 @@ test(
       'utf8',
     )).toContain('remember the codename')
     const messages = loadTitan({ titanId: titan.id }).state.titanMessages
-    expect(messages?.some(message => message.text?.startsWith('Carried the previous agent'))).toBe(true)
+    expect(messages?.filter(message => message.kind === 'divider').map(message => message.text)).toEqual([expect.stringMatching(/^Claude Code → Codex · claude:test → codex:test/)])
     page.close()
   },
 )

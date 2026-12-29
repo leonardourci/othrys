@@ -1,3 +1,4 @@
+import { shortcutLabel } from '#web-shared/shortcuts.ts'
 import { Segmented } from '#web-shared/ui/segmented.tsx'
 import type { Scheme } from './drawing-page.tsx'
 
@@ -20,6 +21,7 @@ const MODES = [
     value: 'comment',
     label: 'Comment',
     icon: 'comment',
+    hint: `Comment on or off ${shortcutLabel({ id: 'drawing-comment' })}`,
   },
 ]
 const WIDTHS = [

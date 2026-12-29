@@ -402,6 +402,7 @@ export interface TranscriptMessage {
   // Othrys wrote this input: it carried a worker header, as a worker's start prompt does.
   othrys?: boolean
   at?: string
+  refused?: true
   text: string
 }
 

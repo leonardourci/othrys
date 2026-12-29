@@ -20,13 +20,17 @@ import { useLeave } from '#web-shared/use-leave.ts'
 import { VoiceControl } from '#web-voice/voice-control.tsx'
 import { AgentChip, type AgentChoice } from './agent-chip.tsx'
 import { draftOf, previewOf, WhenChips, type WhenDraft } from './when-chips.tsx'
-import { sameDefinition } from './resource.ts'
+import { changedFields } from './resource.ts'
 
 const CLOCK_WATCH_MS = 1000
 const PASSED_TIME = 'That time has passed. Choose a later time.'
 const NEW_WORKER = 'worker'
 const NO_PROJECT = ''
 const TITLE_LENGTH = 80
+const WORDS = [
+  'title',
+  'text',
+]
 
 export interface ScheduleTitan {
   id: string
@@ -259,7 +263,11 @@ function WorkText({
     field,
     scope: frame,
     read: () => work.text,
-    change: ({ text }) => change({ patch: { text } }),
+    // Words that arrive after the form closed have no field left to save them.
+    change: ({ text }) => {
+      change({ patch: { text } })
+      commit()
+    },
     surface: 'message',
   })
   const label = work.kind === 'worker' ? 'What should the worker do?' : `Message ${titan?.name ?? 'Titan'}…`
@@ -291,7 +299,13 @@ function WorkText({
         label={label}
         placeholder={label}
         value={work.text}
-        change={({ text }) => change({ patch: { text } })}
+        change={({ text }) => {
+          const typed = text !== work.text
+
+          if (typed) {
+            change({ patch: { text } })
+          }
+        }}
         onBlur={commit}
       />
       <ComposerBar className="justify-end">
@@ -321,7 +335,8 @@ export function ScheduleEditor({
   titans: ScheduleTitan[]
   timezone: string
   command: Command
-  save({ schedule }: { schedule: Schedule }): Promise<unknown>
+  // Everything for a new schedule, only what differs for a saved one.
+  save({ fields }: { fields: Partial<Schedule> }): Promise<unknown>
   children?: ReactNode
 }) {
   const original = entry?.schedule
@@ -361,6 +376,12 @@ export function ScheduleEditor({
     when: Promise<Schedule['when']>
   }>(undefined)
   const saving = useRef<Promise<boolean>>(undefined)
+  const waitsForImage = useRef(false)
+  const timeDue = useRef(false)
+  const [
+    creating,
+    setCreating,
+  ] = useState(false)
   const turns = useRef(0)
 
   const workWith = ({ changed }: { changed: Partial<Work> }): Work => ({
@@ -507,7 +528,7 @@ export function ScheduleEditor({
     const kept = Object.entries(work).filter(([
       name,
       value,
-    ]) => value !== sent.work[name as keyof Work])
+    ]) => !(name in sent.work) || value !== sent.work[name as keyof Work])
     hold({
       next: {
         work: Object.fromEntries(kept),
@@ -517,49 +538,70 @@ export function ScheduleEditor({
   }
 
   // The newest call wins, and saves reach the server one after another.
-  const persist = async () => {
-    const sent = held.current
+  const persist = async ({ time = true } = {}) => {
+    const { work: changed } = held.current
+    timeDue.current ||= time
+    const chosen = timeDue.current ? held.current.when : undefined
     turns.current += 1
     const turn = turns.current
-    const drafted = sent.when ? JSON.stringify(previewOf({ draft: sent.when })) : draft
-    const retimed = sent.when || !original
-    const placed = retimed ? await place({ draft: drafted }).catch(() => undefined) : original.when
+    waitsForImage.current = hasPendingImage({ text: changed.text ?? '' })
+    const drafted = chosen ? JSON.stringify(previewOf({ draft: chosen })) : draft
+    const placed = chosen || !original
+      ? await place({ draft: drafted }).catch(() => undefined)
+      : undefined
     const taken = await saving.current
     const before = latest.current
+    const late = placed?.kind === 'once' && Date.parse(placed.at) <= Date.now()
+    const when = late ? undefined : placed
+    // The words do not wait for a project that is still to be chosen.
+    const words = Object.fromEntries(Object.entries(changed)
+      .filter(([name]) => WORDS.includes(name)))
+    const ready = [
+      changed,
+      ...before ? [words] : [],
+    ].find(changed => complete({ work: workWith({ changed }) }))
     const created = taken && !before
+    const nothing = before ? !ready && !when : !ready || !when
     const open = held.current.when || Object.keys(held.current.work).length
-    const late = retimed && placed?.kind === 'once' && Date.parse(placed.at) <= Date.now()
-    const work = workWith({ changed: sent.work })
-    const stands = turn === turns.current && open && !created
 
-    if (!stands || !placed || late || !complete({ work })) {
+    if (turn !== turns.current) {
       return
     }
 
-    const schedule: Schedule = {
-      ...before,
-      id,
-      titanId: work.titanId,
-      enabled: before?.enabled ?? true,
-      title: titleOf(work),
-      when: retimed || !before ? placed : before.when,
-      action: actionOf({ work }),
+    timeDue.current = false
+
+    if (created || nothing || !open) {
+      return
     }
 
-    const unchanged = before && sameDefinition({
-      left: before,
-      right: schedule,
+    const work = workWith({ changed: ready ?? {} })
+    const fields = changedFields({
+      before,
+      after: {
+        id,
+        titanId: work.titanId,
+        enabled: before?.enabled ?? true,
+        title: titleOf(work),
+        when: when ?? before!.when,
+        action: actionOf({ work }),
+      },
     })
+    const unchanged = !Object.keys(fields).length
 
     if (!unchanged) {
-      saving.current = save({ schedule }).then(
+      saving.current = save({ fields }).then(
         () => true,
         () => false,
       )
     }
 
     if (unchanged || await saving.current) {
-      settle({ sent })
+      settle({
+        sent: {
+          work: ready ?? {},
+          when: when && chosen,
+        },
+      })
     }
   }
 
@@ -582,8 +624,8 @@ export function ScheduleEditor({
       },
     })
 
-    if (uploading && !hasPendingImage({ text: held.current.work.text ?? '' })) {
-      commit()
+    if (uploading && waitsForImage.current && !hasPendingImage({ text: held.current.work.text ?? '' })) {
+      void persist({ time: false })
     }
   }
 
@@ -605,7 +647,7 @@ export function ScheduleEditor({
   useLeave({ run: commit })
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto p-4">
+    <div inert={creating} className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto p-4">
       <WorkChips
         work={work}
         titans={titans}
@@ -630,7 +672,10 @@ export function ScheduleEditor({
             look="primary"
             className="ml-auto"
             disabled={!timing || !complete({ work }) || passed}
-            onClick={() => void persist()}
+            onClick={() => {
+              setCreating(true)
+              void persist().finally(() => setCreating(false))
+            }}
           >Create
           </ChipButton>
         )}

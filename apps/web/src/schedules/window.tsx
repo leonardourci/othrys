@@ -393,20 +393,26 @@ export function Schedules({
     },
   })
 
-  const save = async ({ schedule }: { schedule: Schedule }) => {
-    const {
-      id,
-      titanId,
-    } = schedule
-    const created = id === draftId
+  const save = async ({
+    id,
+    fields,
+  }: {
+    id: string
+    fields: Partial<Schedule>
+  }) => {
     const before = known.current.find(row => row.id === id)
 
-    if (!created && !before) {
+    if (!before && id !== draftId) {
       return
     }
 
-    const owner = before ? ownerOf({ entry: before }) : titanId
-    const moves = owner !== titanId
+    const schedule = {
+      id,
+      ...before?.schedule,
+      ...fields,
+    } as Schedule
+    const owner = before ? ownerOf({ entry: before }) : schedule.titanId
+    const moves = owner !== schedule.titanId
 
     if (before && moves) {
       setMoving({
@@ -419,8 +425,8 @@ export function Schedules({
       await mutate({
         owner,
         args: [
-          '--save',
-          JSON.stringify(schedule),
+          before ? '--change' : '--save',
+          JSON.stringify(fields),
         ],
         patch: moves ? {
           id,
@@ -435,13 +441,12 @@ export function Schedules({
       throw failure
     }
 
-    if (created) {
-      select({})
-    }
+    setDraftId(open => open === id ? undefined : open)
   }
 
   const close = () => {
     setMissing('')
+    setDraftId(undefined)
     hide()
   }
 
@@ -495,7 +500,10 @@ export function Schedules({
         titans={titans}
         timezone={timezone}
         command={command}
-        save={save}
+        save={({ fields }) => save({
+          id: draftId,
+          fields,
+        })}
       />
     )
   } else if (entry?.schedule && entry.issue !== TITAN_REMOVED && timezone) {
@@ -508,7 +516,10 @@ export function Schedules({
         timezone={timezone}
         entry={entry}
         command={commandFor({ id: owner })}
-        save={save}
+        save={({ fields }) => save({
+          id: entry.id,
+          fields,
+        })}
       >
         {entry.issue && <ErrorBanner role="alert">{entry.issue}</ErrorBanner>}
         <RunHistory entry={entry} command={commandFor({ id: owner })} openTask={task} />
@@ -678,7 +689,10 @@ export function Schedules({
                 id: deleting.id,
                 deleted: true,
               },
-            }).then(() => select({}))
+            }).then(() => {
+              setMoving(undefined)
+              select({})
+            })
               .catch(refusalShown)
           }}
         >It stays under “Finished and deleted”, with its runs.

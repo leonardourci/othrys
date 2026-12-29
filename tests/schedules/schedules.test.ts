@@ -2363,6 +2363,60 @@ test(
 )
 
 test(
+  'a change keeps the fields it leaves out, may repeat a move, and is refused for a deleted or foreign schedule',
+  async () => {
+    const titan = await app.titan()
+    const other = await app.titan()
+    const id = randomUUID()
+    await save({
+      titan,
+      id,
+      when: {
+        kind: 'once',
+        at: CLOCK_AT,
+      },
+    })
+    const change = ({ fields }: { fields: object }) => [
+      'schedule',
+      '--id',
+      id,
+      '--change',
+      JSON.stringify(fields),
+    ]
+    const before = saved({ id }).schedule!
+    await titan.owner({ args: change({ fields: { title: 'Another name' } }) })
+    expect(saved({ id }).schedule).toEqual({
+      ...before,
+      title: 'Another name',
+    })
+    const moves = change({ fields: { titanId: other.id } })
+    await titan.owner({ args: moves })
+    await titan.owner({ args: moves })
+    expect(saved({ id }).schedule?.titanId).toBe(other.id)
+    expect(await titan.ownerRefused({
+      args: change({
+        fields: {
+          titanId: other.id,
+          title: 'Not mine to name',
+        },
+      }),
+    })).toMatchObject({ code: 'NOT_FOUND' })
+    await other.owner({
+      args: [
+        'schedule',
+        '--id',
+        id,
+        '--delete',
+      ],
+    })
+    expect(await other.ownerRefused({
+      args: change({ fields: { title: 'Too late' } }),
+    })).toMatchObject({ code: 'NOT_FOUND' })
+    expect(saved({ id }).deleted).toBe(true)
+  },
+)
+
+test(
   'a transient PAUSED start refusal schedules a quiet retry instead of another immediate attempt',
   async () => {
     const titan = await app.titan()

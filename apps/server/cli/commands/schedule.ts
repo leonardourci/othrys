@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import { scheduleCalendar } from '#schedules/calendar.ts'
 import { previewSchedule } from '#schedules/preview.ts'
@@ -8,9 +9,32 @@ import { deleteSchedule, saveSchedule, scheduleById } from '#schedules/files.ts'
 import { deletedSchedules, schedulePage, scheduleView, scheduleVisible } from '#schedules/schedules.service.ts'
 import { readSchedules, scheduleRunPage } from '#schedules/read.ts'
 import { tellScheduleChange } from '#schedules/notices.ts'
+import type { Schedule } from '#schedules/model.ts'
 import { SCHEDULE_NAME } from '#schedules/names.ts'
 
 const MOST_DAYS = 42
+
+function jsonObject({ text }: { text: string }): object {
+  let value: unknown
+
+  try {
+    value = JSON.parse(text)
+  } catch {
+    throw new UsageError({
+      message: 'invalid schedule JSON',
+      fix: 'supply one JSON object',
+    })
+  }
+
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new TitanError({
+      code: 'VALIDATION_ERROR',
+      message: 'The schedule must be a JSON object',
+    })
+  }
+
+  return value
+}
 
 export const scheduleCommand = defineCommand({
   name: SCHEDULE_NAME,
@@ -27,7 +51,11 @@ export const scheduleCommand = defineCommand({
     },
     save: {
       type: 'string',
-      description: 'A JSON definition with title, enabled, when and action; titanId moves it to that Titan. Supply --id. A full save of a one-time entry needs a future moment; creation, retiming and switching on exclude earlier occurrences.',
+      description: 'A JSON definition with title, enabled, when and action. Supply --id. A full save of a one-time entry needs a future moment; creation, retiming and switching on exclude earlier occurrences.',
+    },
+    change: {
+      type: 'string',
+      description: 'The changed fields of a saved schedule as JSON: title, enabled, when, action or titanId, which moves it. The others stay as saved.',
     },
     enabled: {
       type: 'choice',
@@ -69,6 +97,7 @@ export const scheduleCommand = defineCommand({
   check: ({ input }) => {
     const actions = [
       input.save !== undefined,
+      input.change !== undefined,
       input.enabled !== undefined,
       input.delete === true,
       input['move-to'] !== undefined,
@@ -98,7 +127,7 @@ export const scheduleCommand = defineCommand({
     if (actions.length > 1 || actions.length && !input.id) {
       throw new UsageError({
         message: 'choose one schedule action and its ID',
-        fix: 'use --id <uuid> with one of --save, --enabled, --delete, --move-to or --before',
+        fix: 'use --id <uuid> with one of --save, --change, --enabled, --delete, --move-to or --before',
       })
     }
   },
@@ -110,19 +139,8 @@ export const scheduleCommand = defineCommand({
     const actor = input.actor ?? requestEnv().OTHRYS_ACTOR ?? 'cli'
 
     if (input.preview !== undefined) {
-      let definition: unknown
-
-      try {
-        definition = JSON.parse(input.preview)
-      } catch {
-        throw new UsageError({
-          message: 'invalid preview JSON',
-          fix: 'supply kind, date and time as JSON',
-        })
-      }
-
       return previewSchedule({
-        input: definition,
+        input: jsonObject({ text: input.preview }),
         now,
       })
     }
@@ -154,9 +172,19 @@ export const scheduleCommand = defineCommand({
       })
     }
 
+    const change: Partial<Schedule> = jsonObject({ text: input.change ?? '{}' })
     const prior = readSchedules({ deleted: true }).find(saved => saved.id === input.id)
 
-    if (prior && !scheduleVisible({
+    // A move sent again after its answer was lost finds the schedule already with its new Titan.
+    const moved = change.titanId !== undefined && isDeepStrictEqual(
+      {
+        ...prior?.schedule,
+        ...change,
+      },
+      prior?.schedule,
+    )
+
+    if (prior && !moved && !scheduleVisible({
       saved: prior,
       titanId,
     })) {
@@ -191,29 +219,11 @@ export const scheduleCommand = defineCommand({
     }
 
     if (input.save !== undefined) {
-      let definition: unknown
-
-      try {
-        definition = JSON.parse(input.save)
-      } catch {
-        throw new UsageError({
-          message: 'invalid schedule JSON',
-          fix: 'supply a JSON object to --save',
-        })
-      }
-
-      if (!definition || typeof definition !== 'object' || Array.isArray(definition)) {
-        throw new TitanError({
-          code: 'VALIDATION_ERROR',
-          message: 'The schedule must be a JSON object',
-        })
-      }
-
       saveSchedule({
         input: {
-          titanId: prior?.schedule?.titanId ?? titanId,
-          ...definition,
+          ...jsonObject({ text: input.save }),
           id: input.id,
+          titanId: prior?.schedule?.titanId ?? titanId,
         },
         actor,
         now,
@@ -222,12 +232,16 @@ export const scheduleCommand = defineCommand({
 
     let saved = scheduleById({ id: input.id })
 
-    if (input.enabled !== undefined || input['move-to'] !== undefined) {
+    const edits = input.change !== undefined || input.enabled !== undefined || input['move-to'] !== undefined
+
+    if (edits) {
       saveSchedule({
         input: {
           ...saved.schedule,
-          enabled: input.enabled === undefined ? saved.schedule?.enabled : input.enabled === 'on',
-          titanId: input['move-to'] ?? saved.schedule?.titanId,
+          ...change,
+          ...input.enabled === undefined ? {} : { enabled: input.enabled === 'on' },
+          ...input['move-to'] === undefined ? {} : { titanId: input['move-to'] },
+          id: input.id,
         },
         actor,
         now,
@@ -250,7 +264,7 @@ export const scheduleCommand = defineCommand({
       })
     }
 
-    const wrote = input.save !== undefined || input.enabled !== undefined || input['move-to'] !== undefined
+    const wrote = input.save !== undefined || edits
 
     if (wrote) {
       await tellScheduleChange({
