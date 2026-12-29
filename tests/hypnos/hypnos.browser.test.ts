@@ -19,6 +19,8 @@ vi.mock(
   }),
 )
 
+const PREFERENCE_TIMEOUT_MS = 60_000
+const HEARTBEAT_MS = 3_000
 const SAVED_TURNS = 8
 const READ_BACK_PX = 1500
 const SETTLING_FRAMES = 10
@@ -37,6 +39,420 @@ beforeEach(async () => {
     ],
   })
 })
+
+test(
+  'preference chips update immediately, keep their controls and belong only to their Titan',
+  async () => {
+    const titan = await app.titan()
+    const other = await app.titan()
+    const original = 'Atlas: keep the current search results'
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--rules',
+        `${original}\n`,
+      ],
+    })
+    let release: (() => void) | undefined
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      beforeLoad: async ({ page }) => {
+        await page.routeWebSocket(
+          /\/ws(\?|$)/,
+          socket => {
+            const server = socket.connectToServer()
+            socket.onMessage(message => {
+              const request = JSON.parse(String(message)) as {
+                name?: string
+                args?: string[]
+              }
+
+              if (!release && request.name === 'hypnos' && request.args?.includes('--rules')) {
+                release = () => server.send(message)
+              } else {
+                server.send(message)
+              }
+            })
+          },
+        )
+      },
+    })
+
+    const openRules = async () => {
+      await page.getByRole(
+        'navigation',
+        { name: 'Titan navigation' },
+      )
+        .locator('[aria-current="page"]')
+        .click({ button: 'right' })
+      await page.getByRole(
+        'menuitem',
+        { name: 'Hypnos preferences' },
+      ).click()
+    }
+
+    await openRules()
+    const dialog = page.getByRole('dialog')
+    const fixed = dialog.getByRole(
+      'group',
+      { name: 'Fixed rules' },
+    )
+    await fixed.getByText(
+      'Never spend real money',
+      { exact: true },
+    ).waitFor()
+    await fixed.getByText(
+      'Never delete real data',
+      { exact: true },
+    ).waitFor()
+    expect(await fixed.getByRole('button').count()).toBe(0)
+    const merge = dialog.getByRole(
+      'button',
+      {
+        name: 'Merge when checks pass',
+        exact: true,
+      },
+    )
+    await until({
+      what: 'preferences to load',
+      check: () => merge.isEnabled(),
+    })
+    const control = await merge.elementHandle()
+    await merge.click()
+    expect(await merge.getAttribute('aria-pressed')).toBe('true')
+    await until({
+      what: 'the held preference write',
+      check: () => release,
+    })
+    expect((await titan.owner({ args: ['hypnos'] })).rules).not.toContain('Merge when checks pass')
+    release!()
+    await until({
+      what: 'the preference to be saved',
+      check: async () => (await titan.owner({ args: ['hypnos'] })).rules.includes('Merge when checks pass'),
+    })
+    expect(await merge.evaluate(
+      (
+        element,
+        before,
+      ) => element === before,
+      control,
+    )).toBe(true)
+    await dialog.getByRole(
+      'button',
+      {
+        name: `Edit ${original}`,
+        exact: true,
+      },
+    ).click()
+    const field = dialog.getByRole(
+      'textbox',
+      {
+        name: 'Preference',
+        exact: true,
+      },
+    )
+    await field.fill('Atlas: ask before changing search')
+    await field.press('Enter')
+    await until({
+      what: 'the inline edit',
+      check: async () => (await titan.owner({ args: ['hypnos'] })).rules.includes('Atlas: ask before changing search'),
+    })
+    await dialog.getByRole(
+      'button',
+      {
+        name: 'Remove Atlas: ask before changing search',
+        exact: true,
+      },
+    ).click()
+    await until({
+      what: 'the removed preference',
+      check: async () => !(await titan.owner({ args: ['hypnos'] })).rules.includes('Atlas:'),
+    })
+    await dialog.getByRole(
+      'button',
+      {
+        name: 'Close',
+        exact: true,
+      },
+    ).click()
+    expect((await titan.owner({ args: ['hypnos'] })).active).toBe(false)
+    await page.goto(`http://127.0.0.1:${app.port()}/titan/${other.id}/`)
+    await openRules()
+    expect(await page.getByRole('dialog').getByRole(
+      'button',
+      {
+        name: 'Merge when checks pass',
+        exact: true,
+      },
+    )
+      .getAttribute('aria-pressed')).toBe('false')
+    expect((await other.owner({ args: ['hypnos'] })).rules).toBe('')
+  },
+)
+
+test(
+  'a conflicting file edit survives and an unsaved preference returns when its window reopens',
+  async () => {
+    const titan = await app.titan()
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--rules',
+        'Keep the documentation current\n',
+      ],
+    })
+    let release: (() => void) | undefined
+    let observedOutside = false
+    const sentBases: string[] = []
+    const outside = 'Atlas: keep both export formats\n'
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      beforeLoad: async ({ page }) => {
+        await page.routeWebSocket(
+          /\/ws(\?|$)/,
+          socket => {
+            const server = socket.connectToServer()
+            server.onMessage(message => {
+              const receipt = JSON.parse(String(message)) as { rules?: string }
+
+              if (receipt.rules === outside) {
+                observedOutside = true
+              }
+
+              socket.send(message)
+            })
+            socket.onMessage(message => {
+              const request = JSON.parse(String(message)) as {
+                name?: string
+                args?: string[]
+              }
+
+              if (request.name === 'hypnos' && request.args?.includes('--rules')) {
+                sentBases.push(request.args[request.args.indexOf('--expected-rules') + 1]!)
+              }
+
+              if (!release && request.name === 'hypnos' && request.args?.includes('--rules')) {
+                release = () => server.send(message)
+              } else {
+                server.send(message)
+              }
+            })
+          },
+        )
+      },
+    })
+
+    const openRules = async () => {
+      await page.getByRole(
+        'navigation',
+        { name: 'Titan navigation' },
+      )
+        .locator('[aria-current="page"]')
+        .click({ button: 'right' })
+      await page.getByRole(
+        'menuitem',
+        { name: 'Hypnos preferences' },
+      ).click()
+    }
+
+    await openRules()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole(
+      'button',
+      {
+        name: 'Add preference',
+        exact: true,
+      },
+    ).click()
+    const field = dialog.getByRole(
+      'textbox',
+      {
+        name: 'Preference',
+        exact: true,
+      },
+    )
+    await field.fill('Keep an audit trail')
+    await field.press('Enter')
+    await until({
+      what: 'the delayed preference write',
+      check: () => release,
+    })
+    await dialog.getByRole(
+      'button',
+      {
+        name: 'Merge when checks pass',
+        exact: true,
+      },
+    ).click()
+    await dialog.getByRole(
+      'button',
+      {
+        name: 'Close',
+        exact: true,
+      },
+    ).click()
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--rules',
+        outside,
+      ],
+    })
+    await openRules()
+    await until({
+      what: 'the external preference read before queued writes resume',
+      check: () => observedOutside,
+    })
+    release!()
+    await dialog.getByRole('alert').filter({ hasText: 'preferences changed' })
+      .waitFor()
+    await until({
+      what: 'both queued preference attempts',
+      check: () => sentBases.length === 2,
+    })
+    expect(sentBases).toEqual([
+      'Keep the documentation current\n',
+      'Keep the documentation current\nKeep an audit trail\n',
+    ])
+    expect((await titan.owner({ args: ['hypnos'] })).rules).toBe(outside)
+    await until({
+      what: 'the preserved preference draft',
+      check: async () => await field.textContent() === 'Keep an audit trail',
+    })
+    await until({
+      what: 'the refused queued preview to disappear',
+      check: async () => await dialog.getByRole(
+        'button',
+        {
+          name: 'Merge when checks pass',
+          exact: true,
+        },
+      ).getAttribute('aria-pressed') === 'false',
+    })
+    await field.press('Enter')
+    await until({
+      what: 'both the file edit and the retried preference',
+      check: async () => (await titan.owner({ args: ['hypnos'] })).rules === `${outside}Keep an audit trail\n`,
+    })
+  },
+)
+
+test(
+  'an uncertain preference holds dependent edits until its saved outcome arrives',
+  async () => {
+    const titan = await app.titan()
+    let release: (() => void) | undefined
+    let writes = 0
+    let pongs = 0
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      beforeLoad: async ({ page }) => {
+        await page.clock.install()
+        await page.routeWebSocket(
+          /\/ws(\?|$)/,
+          socket => {
+            const server = socket.connectToServer()
+            server.onMessage(message => {
+              if (JSON.parse(String(message)).type === 'pong') {
+                pongs++
+              }
+
+              socket.send(message)
+            })
+            socket.onMessage(message => {
+              const request = JSON.parse(String(message)) as {
+                name?: string
+                args?: string[]
+              }
+
+              if (request.name === 'hypnos' && request.args?.includes('--rules')) {
+                writes++
+
+                if (!release) {
+                  release = () => server.send(message)
+
+                  return
+                }
+              }
+
+              server.send(message)
+            })
+          },
+        )
+      },
+    })
+    await page.getByRole(
+      'navigation',
+      { name: 'Titan navigation' },
+    )
+      .locator('[aria-current="page"]')
+      .click({ button: 'right' })
+    await page.getByRole(
+      'menuitem',
+      { name: 'Hypnos preferences' },
+    ).click()
+    const dialog = page.getByRole('dialog')
+    const merge = dialog.getByRole(
+      'button',
+      {
+        name: 'Merge when checks pass',
+        exact: true,
+      },
+    )
+    const releaseChoice = dialog.getByRole(
+      'button',
+      {
+        name: 'Release when checks pass',
+        exact: true,
+      },
+    )
+    await merge.click()
+    await until({
+      what: 'the held preference write',
+      check: () => release,
+    })
+    await releaseChoice.click()
+
+    for (let waited = 0; waited <= PREFERENCE_TIMEOUT_MS; waited += HEARTBEAT_MS) {
+      const answered = pongs
+      await page.clock.fastForward(HEARTBEAT_MS)
+      await until({
+        what: 'the heartbeat response during the preference delay',
+        check: () => pongs > answered,
+      })
+    }
+
+    await until({
+      what: 'the uncertain preference controls to freeze',
+      check: async () => !(await merge.isEnabled()),
+    })
+    expect(await releaseChoice.isEnabled()).toBe(false)
+    expect(await dialog.getByRole(
+      'button',
+      {
+        name: 'Add preference',
+        exact: true,
+      },
+    ).isEnabled()).toBe(false)
+    expect(writes).toBe(1)
+    expect((await titan.owner({ args: ['hypnos'] })).rules).toBe('')
+    release!()
+    await until({
+      what: 'the late preference save to resolve uncertainty',
+      check: () => merge.isEnabled(),
+    })
+    expect(await merge.getAttribute('aria-pressed')).toBe('true')
+    expect(await releaseChoice.getAttribute('aria-pressed')).toBe('false')
+    await merge.click()
+    await until({
+      what: 'the confirmed preference to be removed',
+      check: async () => (await titan.owner({ args: ['hypnos'] })).rules === '',
+    })
+  },
+)
 
 test(
   'the moon starts global Away, the native composer keeps its editor and messages do not end it',

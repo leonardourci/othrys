@@ -125,6 +125,117 @@ test(
 )
 
 test(
+  'preference edits keep another writer’s text, accept identical retries and survive restart per Titan',
+  async () => {
+    const titan = await app.titan()
+    const other = await app.titan()
+    const initial = await titan.owner({ args: ['hypnos'] })
+    const rules = 'Atlas: keep the current search results\n'
+    const args = [
+      'hypnos',
+      '--rules',
+      rules,
+      '--expected-rules',
+      initial.rules,
+    ]
+    const saved = await titan.owner({ args })
+    expect(saved.rules).toBe(rules)
+    expect((await titan.owner({ args })).rules).toBe(rules)
+    expect((await other.owner({ args: ['hypnos'] })).rules).toBe('')
+    const outside = 'Ask before a release\n'
+    writeFileSync(
+      saved.rulesFile,
+      outside,
+    )
+    const refused = await titan.ownerRefused({
+      args: [
+        'hypnos',
+        '--rules',
+        'Merge when checks pass\n',
+        '--expected-rules',
+        rules,
+      ],
+    })
+    expect(refused.code).toBe('REVISION_CONFLICT')
+    expect(readFileSync(
+      saved.rulesFile,
+      'utf8',
+    )).toBe(outside)
+    await app.restart({ restored: titan })
+    expect((await titan.owner({ args: ['hypnos'] })).rules).toBe(outside)
+    expect((await other.owner({ args: ['hypnos'] })).rules).toBe('')
+    expect((await titan.ownerRefused({
+      args: [
+        'hypnos',
+        '--expected-rules',
+        outside,
+      ],
+    })).code).toBe('USAGE')
+  },
+)
+
+test(
+  'a preference retry re-establishes durability after replacement succeeded but directory sync failed',
+  async () => {
+    const titan = await app.titan()
+    const initial = await titan.owner({ args: ['hypnos'] })
+    const folder = join(
+      othrysHome(),
+      'hypnos',
+      titan.id,
+    )
+    mkdirSync(
+      folder,
+      { recursive: true },
+    )
+    const original = fs.fsyncSync
+    const failure = vi.spyOn(
+      fs,
+      'fsyncSync',
+    )
+      // eslint-disable-next-line othrys/object-params -- Node owns fsyncSync’s positional descriptor.
+      .mockImplementation(fd => {
+        if (fs.fstatSync(fd).ino === fs.statSync(folder).ino) {
+          throw Object.assign(
+            new Error('Synthetic preference directory sync failure'),
+            { code: 'EIO' },
+          )
+        }
+
+        original(fd)
+      })
+    syncBuiltinESMExports()
+
+    const restore = () => {
+      failure.mockRestore(); syncBuiltinESMExports()
+    }
+
+    onTestFinished(restore)
+    const rules = 'Keep the documentation current\n'
+    const args = [
+      'hypnos',
+      '--rules',
+      rules,
+      '--expected-rules',
+      initial.rules,
+    ]
+
+    try {
+      await titan.ownerRefused({ args })
+      expect(readFileSync(
+        initial.rulesFile,
+        'utf8',
+      )).toBe(rules)
+      await titan.ownerRefused({ args })
+      restore()
+      expect((await titan.owner({ args })).rules).toBe(rules)
+    } finally {
+      restore()
+    }
+  },
+)
+
+test(
   'concurrent starts share a period and stable retries never turn the mode on again',
   async () => {
     const first = await app.titan()
