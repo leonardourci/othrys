@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
 import type { Schedule } from '#schedules/model.ts'
 import type { SchedulePage } from '#schedules/schedules.service.ts'
 import type { Command } from '#web-connection/connection.ts'
@@ -20,7 +20,9 @@ export function sameDefinition({
   left?: Schedule
   right: Schedule
 }) {
-  return left?.title === right.title && left.enabled === right.enabled
+  return left?.title === right.title
+    && left.enabled === right.enabled
+    && left.titanId === right.titanId
     && JSON.stringify(left.when) === JSON.stringify(right.when)
     && JSON.stringify(left.action) === JSON.stringify(right.action)
 }
@@ -132,44 +134,72 @@ export function receiveSchedules({
   schedulesResource({ titanId }).receive({ state: page })
 }
 
+// Every Titan's schedules in one list. An entry whose Titan is gone comes with each of them, so it is taken once.
 export function useSchedules({
   titanId,
-  command,
+  titanIds,
+  commandFor,
   connected,
 }: {
   titanId: string
-  command: Command
+  titanIds: string[]
+  commandFor({ id }: { id: string }): Command
   connected: boolean
 }) {
-  const resource = schedulesResource({ titanId })
-  const snapshot = useSyncExternalStore(
-    resource.subscribe,
-    resource.snapshot,
+  const key = titanIds.join(' ')
+  const read = () => titanIds.map(id => schedulesResource({ titanId: id }).snapshot())
+  const last = useRef(read())
+  const subscribe = useCallback(
+    // eslint-disable-next-line othrys/object-params -- React owns the subscription's signature.
+    (listener: () => void) => {
+      const stops = key.split(' ').map(id => schedulesResource({ titanId: id }).subscribe(listener))
+
+      return () => stops.forEach(stop => stop())
+    },
+    [key],
+  )
+  const snapshots = useSyncExternalStore(
+    subscribe,
+    () => {
+      const next = read()
+      const same = next.length === last.current.length && next.every((
+        snapshot,
+        index,
+      ) => snapshot === last.current[index])
+
+      if (!same) {
+        last.current = next
+      }
+
+      return last.current
+    },
   )
   useEffect(
     () => {
       if (connected) {
-        void resource.refresh({
-          command,
+        void schedulesResource({ titanId }).refresh({
+          command: commandFor({ id: titanId }),
           name: 'schedule',
           args: [],
         })
       }
     },
     [
-      resource,
-      command,
+      titanId,
+      commandFor,
       connected,
     ],
   )
   const mutate = ({
+    owner,
     patch,
     args,
   }: {
+    owner: string
     patch: Patch
     args: string[]
-  }) => resource.write({
-    command,
+  }) => schedulesResource({ titanId: owner }).write({
+    command: commandFor({ id: owner }),
     name: 'schedule',
     args: [
       '--id',
@@ -180,9 +210,17 @@ export function useSchedules({
     targets: [patch.id],
     serial: patch.id,
   })
+  const entries = new Map(snapshots.flatMap(({ view }) => view?.schedules ?? []).map(entry => [
+    entry.id,
+    entry,
+  ]))
 
   return {
-    ...snapshot,
+    loaded: snapshots.some(({ view }) => view),
+    timezone: snapshots.find(({ view }) => view)?.view?.timezone,
+    entries: [...entries.values()],
+    intents: snapshots.flatMap(({ intents }) => intents),
+    error: snapshots.find(({ error }) => error)?.error ?? '',
     mutate,
   }
 }

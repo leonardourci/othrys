@@ -1267,7 +1267,7 @@ export function TitanView({
         />
         <Schedules
           titanId={navigation.titanId}
-          command={command}
+          commandFor={titan.commandFor}
           connected={connected}
           active={active && !covered}
           shown={schedulesShown}

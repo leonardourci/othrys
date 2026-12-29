@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState, type ComponentProps } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { formatClockTime, parseClockTime, WEEKDAYS } from '#web-shared/time.ts'
 import { Button, Input } from './controls.tsx'
 import { IconButton } from './icon-button.tsx'
-import { Popover } from './popover.tsx'
 
 function isoDay({ day }: { day: Date }) {
   return day.toISOString().slice(
@@ -11,7 +10,7 @@ function isoDay({ day }: { day: Date }) {
   )
 }
 
-function Calendar({
+export function Calendar({
   value,
   change,
 }: {
@@ -93,51 +92,7 @@ function Calendar({
   )
 }
 
-function DateTrigger({ ...props }: ComponentProps<typeof Button>) {
-  return <Button {...props} variant="surface" className="h-9.5 px-2.25 py-1.75" />
-}
-
-export function DateField({
-  value,
-  timezone,
-  change,
-}: {
-  value: string
-  timezone: string
-  change({ value }: { value: string }): void
-}) {
-  const date = new Date(`${value}T12:00:00Z`)
-  const label = Number.isFinite(date.getTime()) ? date.toLocaleDateString(
-    undefined,
-    {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-      timeZone: 'UTC',
-    },
-  ) : 'Choose date'
-
-  return (
-    <Popover
-      label={`Date in ${timezone}`}
-      as={DateTrigger}
-      trigger={label}
-      below
-    >
-      {({ close }) => (
-        <Calendar
-          value={value}
-          change={({ value }) => {
-            change({ value })
-            close()
-          }}
-        />
-      )}
-    </Popover>
-  )
-}
-
-export function TimeField({
+function TimeField({
   value,
   timezone,
   change,
@@ -188,5 +143,96 @@ export function TimeField({
         }
       }}
     />
+  )
+}
+
+const QUARTER_MINUTES = 15
+const DAY_QUARTERS = 24 * 60 / QUARTER_MINUTES
+const twoDigits = ({ value }: { value: number }) => String(value).padStart(
+  2,
+  '0',
+)
+const QUARTERS = Array.from(
+  { length: DAY_QUARTERS },
+  (
+    _,
+    index,
+  ) => {
+    const minutes = index * QUARTER_MINUTES
+
+    return `${twoDigits({ value: Math.floor(minutes / 60) })}:${twoDigits({ value: minutes % 60 })}`
+  },
+)
+
+export function TimeList({
+  value,
+  timezone,
+  change,
+}: {
+  value: string
+  timezone: string
+  // done: picked from the list, not still being typed.
+  change({
+    value,
+    done,
+  }: {
+    value: string
+    done: boolean
+  }): void
+}) {
+  const list = useRef<HTMLDivElement>(null)
+  const times = QUARTERS.includes(value) || !value ? QUARTERS : [
+    ...QUARTERS,
+    value,
+  ].sort()
+
+  useLayoutEffect(
+    () => {
+      const element = list.current
+      const chosen = element?.querySelector<HTMLElement>('[aria-selected=true]')
+
+      if (element && chosen) {
+        element.scrollTop = chosen.offsetTop - (element.clientHeight - chosen.offsetHeight) / 2
+      }
+    },
+    [value],
+  )
+
+  return (
+    <div className="flex w-32 flex-col gap-1.25">
+      <TimeField
+        value={value}
+        timezone={timezone}
+        change={({ value }) => {
+          if (value) {
+            change({
+              value,
+              done: false,
+            })
+          }
+        }}
+      />
+      <div
+        ref={list}
+        role="listbox"
+        aria-label="Time"
+        className="relative h-52 overflow-y-auto overscroll-contain"
+      >
+        {times.map(time => (
+          <Button
+            key={time}
+            variant="menu-choice"
+            role="option"
+            aria-selected={time === value}
+            className="w-full tabular-nums enabled:hover:bg-hover aria-selected:bg-gold-wash"
+            onClick={() => change({
+              value: time,
+              done: true,
+            })}
+          >{formatClockTime({ time })}
+          </Button>
+        ))}
+      </div>
+    </div>
   )
 }
