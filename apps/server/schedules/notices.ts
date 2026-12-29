@@ -51,7 +51,7 @@ async function tellTitan({
           {
             card: TITAN_CARD,
             episode,
-            ...mainOnly ? { mainOnly } : {},
+            mainOnly,
             reason: {
               kind,
               detail: detail({ state: writer.state }),
@@ -127,7 +127,6 @@ function changeWord({
   return undefined
 }
 
-// A Titan hears of schedules somebody else made, so it can fold related work together.
 export async function tellScheduleChange({
   before,
   after,
@@ -141,7 +140,9 @@ export async function tellScheduleChange({
 }): Promise<void> {
   const schedule = after ?? before
 
-  if (!schedule || titanActor({ actor })) {
+  const madeByTitan = titanActor({ actor })
+
+  if (!schedule || madeByTitan) {
     return
   }
 
