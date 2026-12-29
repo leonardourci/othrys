@@ -319,6 +319,19 @@ test(
     await field.press('Enter')
     expect(await waiting.count()).toBe(1)
     expect(await startButton({ page }).isEnabled()).toBe(false)
+    await dialog.getByRole(
+      'combobox',
+      { name: 'Search preferences' },
+    ).fill('no matching preference')
+    await dialog.getByRole(
+      'button',
+      {
+        name: 'Merge when checks pass',
+        exact: true,
+      },
+    ).waitFor({ state: 'detached' })
+    expect(await waiting.count()).toBe(1)
+    expect(await startButton({ page }).isEnabled()).toBe(false)
     upload.resolve()
     await waiting.waitFor({ state: 'detached' })
     await field.press('Enter')
@@ -809,6 +822,93 @@ test(
       'button',
       { name: 'Edit Keep a local copy' },
     ).waitFor()
+    expect((await titan.owner({ args: ['hypnos'] })).active).toBe(false)
+  },
+)
+
+test(
+  'a check left behind by closing preferences keeps the search typed after reopening',
+  async () => {
+    const titan = await app.titan()
+    const saved = await titan.owner({
+      args: [
+        'hypnos',
+        '--rules',
+        'Publish the weekly digest\n',
+      ],
+    })
+    let holdsNextRead = false
+    let release: (() => void) | undefined
+    let readings = 0
+    const page = await openTitan({
+      port: app.port(),
+      titanId: titan.id,
+      beforeLoad: ({ page }) => page.routeWebSocket(
+        /\/ws(\?|$)/,
+        socket => {
+          const server = socket.connectToServer()
+          server.onMessage(message => {
+            const receipt = JSON.parse(String(message)) as { rules?: string }
+
+            if (receipt.rules !== undefined) {
+              readings++
+            }
+
+            socket.send(message)
+          })
+          socket.onMessage(message => {
+            const request = JSON.parse(String(message)) as PageRequest
+
+            if (holdsNextRead && request.name === 'hypnos' && request.args?.length === 0) {
+              holdsNextRead = false
+              release = () => server.send(message)
+            } else {
+              server.send(message)
+            }
+          })
+        },
+      ),
+    })
+    await moon({ page }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole(
+      'button',
+      { name: 'Edit Publish the weekly digest' },
+    ).waitFor()
+    holdsNextRead = true
+    await startButton({ page }).click()
+    await until({
+      what: 'the held check of the saved preferences',
+      check: () => release,
+    })
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'detached' })
+    const readBeforeReopening = readings
+    await moon({ page }).click()
+    await until({
+      what: 'the reopened window to read the preferences',
+      check: () => readings > readBeforeReopening,
+    })
+    const search = dialog.getByRole(
+      'combobox',
+      { name: 'Search preferences' },
+    )
+    await search.fill('changelog')
+    writeFileSync(
+      saved.rulesFile,
+      'Keep the changelog current\n',
+    )
+    release!()
+    await dialog.getByRole(
+      'button',
+      { name: 'Edit Keep the changelog current' },
+    ).waitFor()
+    await nextFrames({
+      page,
+      count: SETTLING_FRAMES,
+    })
+    expect(await search.inputValue()).toBe('changelog')
+    expect(await dialog.getByRole('alert').count()).toBe(0)
     expect((await titan.owner({ args: ['hypnos'] })).active).toBe(false)
   },
 )

@@ -154,6 +154,7 @@ function RulesEditor({
     rows: choices.map(rule => prepareRow({ item: { title: rule } })),
     query: search.query,
   }).map(match => match.row.item.title)
+  const hitsWithOpenDraft = draft ? matches.length + 1 : matches.length
 
   const imageLoading = !!draft && hasPendingImage({ text: draft.text })
 
@@ -200,6 +201,10 @@ function RulesEditor({
     try {
       const verified = await rules.verify({ saving: finish() })
 
+      if (!button.isConnected) {
+        return
+      }
+
       if (!verified) {
         search.type({ query: '' })
         setStartError('Review the latest preferences before starting Hypnos.')
@@ -207,9 +212,7 @@ function RulesEditor({
         return
       }
 
-      if (button.isConnected) {
-        view.switchMode({ enabled: true })
-      }
+      view.switchMode({ enabled: true })
     } catch (error) {
       setStartError(error instanceof Error ? error.message : String(error))
     } finally {
@@ -238,7 +241,7 @@ function RulesEditor({
         {HYPNOS_FIXED_RULES.map(rule => <p key={rule} className="flex items-center gap-2"><Icon name="warning" size={ICON_SIZE.inline} />{rule}</p>)}
       </div>
       {error && <div className="px-4 pt-3"><ErrorBanner role="alert">{error}</ErrorBanner></div>}
-      <SearchedList label="Search preferences" search={search} hits={matches.length}>
+      <SearchedList label="Search preferences" search={search} hits={hitsWithOpenDraft}>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
           {!rules.loaded && <p role="status" className="text-ui text-muted">Reading preferences…</p>}
           <ChipList role="group" aria-label="Preferences">
