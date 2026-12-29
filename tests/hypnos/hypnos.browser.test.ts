@@ -1932,7 +1932,10 @@ test(
     await dialog.getByText(comment).waitFor()
     await dialog.getByRole(
       'button',
-      { name: 'Show in chat' },
+      {
+        name: `Show ${quote} in the chat`,
+        exact: true,
+      },
     ).tap()
     await summary.getByText(
       quote,
@@ -1969,7 +1972,10 @@ test(
     await dialog.getByText(completed).waitFor()
     await dialog.getByRole(
       'button',
-      { name: 'Show in chat' },
+      {
+        name: `Show ${quote} in the chat`,
+        exact: true,
+      },
     ).tap()
     const changed = page.getByRole('status').filter({ hasText: 'Your original quote is saved in Comments.' })
     await changed.waitFor()
@@ -2165,7 +2171,10 @@ test(
     ).click()
     await page.getByRole('dialog').getByRole(
       'button',
-      { name: 'Show in chat' },
+      {
+        name: `Show ${answer} in the chat`,
+        exact: true,
+      },
     )
       .click()
     await chat.waitFor()
