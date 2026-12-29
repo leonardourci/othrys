@@ -3845,9 +3845,8 @@ test(
       { name: 'Oracle' },
     )
     await search.fill(key)
-    await oracle.getByRole('option').first()
-      .filter({ hasText: `Task ${key}` })
-      .waitFor()
+    await expect.poll(() => oracle.getByRole('option').first()
+      .textContent()).toContain(`Task ${key}`)
     await search.press('ControlOrMeta+Enter')
     await expect.poll(() => composer.innerText()).toContain(`Task ${key}`)
     await nextFrames({
