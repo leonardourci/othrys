@@ -65,7 +65,6 @@ export function ModelChip({
   return (
     <Chip
       className="model-chip"
-      look="plain"
       data-model={candidate.model}
       remove={remove}
     >
