@@ -1258,6 +1258,12 @@ export function TitanView({
               selected={page === 'settings' ? undefined : navigation.titanId}
               navigation={navigationSheet}
               open={({ titan: id }) => {
+                if (hypnosView.summary && id !== navigation.titanId) {
+                  hypnosView.openSummary({ titanId: id })
+
+                  return
+                }
+
                 navigate({ url: `/titan/${encodeURIComponent(id)}/` })
                   .catch((error: Error) => notify({ text: error.message }))
               }}
