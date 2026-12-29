@@ -1170,8 +1170,8 @@ test(
       count: SETTLING_FRAMES,
     })
     await taller.evaluate(row => {
-      const chat = row.closest('.chat-messages')!
-      chat.scrollTop = chat.scrollHeight
+      const messages = row.closest('.chat-messages')!
+      messages.scrollTop = messages.scrollHeight
       row.style.removeProperty('margin-bottom')
       document.dispatchEvent(new Event('selectionchange'))
     })
