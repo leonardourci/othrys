@@ -1367,11 +1367,13 @@ const saveWith24Hours = async ({
   id,
   firstAt,
   activeFrom,
+  ranAt,
 }: {
   titan: Titan
   id: string
   firstAt: string
   activeFrom: string
+  ranAt?: string
 }) => {
   await save({
     titan,
@@ -1382,6 +1384,27 @@ const saveWith24Hours = async ({
       hours: 23,
     },
   })
+
+  if (ranAt) {
+    recordSchedule({
+      saved: saved({ id }),
+      actor: 'othrys',
+      now,
+      change: {
+        t: 'schedule.run',
+        run: {
+          id: randomUUID(),
+          scheduleId: id,
+          generation: saved({ id }).schedule!.generation,
+          dueAt: ranAt,
+          recordedAt: ranAt,
+          late: false,
+          status: 'due',
+        },
+      },
+    })
+  }
+
   recordSchedule({
     saved: saved({ id }),
     actor: 'cli',
@@ -1416,23 +1439,7 @@ test(
       id,
       firstAt: '2026-07-01T04:30:00.000Z',
       activeFrom: '2026-07-01T04:00:00.000Z',
-    })
-    recordSchedule({
-      saved: saved({ id }),
-      actor: 'othrys',
-      now,
-      change: {
-        t: 'schedule.run',
-        run: {
-          id: randomUUID(),
-          scheduleId: id,
-          generation: saved({ id }).schedule!.generation,
-          dueAt: '2027-01-02T04:30:00.000Z',
-          recordedAt: '2027-01-02T04:30:00.000Z',
-          late: false,
-          status: 'due',
-        },
-      },
+      ranAt: '2027-01-02T04:30:00.000Z',
     })
     await titan.owner({
       args: [
