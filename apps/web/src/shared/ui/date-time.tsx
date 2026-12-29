@@ -62,7 +62,7 @@ export function Calendar({
   }
 
   return (
-    <div className="w-64 p-2">
+    <div className="w-64 p-2 max-phone:w-57 max-phone:px-1">
       <div className="flex items-center justify-between gap-2 pb-2">
         <IconButton icon="chevron_left" label="Previous month" onClick={() => move({ months: -1 })} />
         <span aria-live="polite">{heading}</span>
@@ -199,7 +199,7 @@ export function TimeList({
   )
 
   return (
-    <div className="flex w-32 flex-col gap-1.25">
+    <div className="flex w-32 flex-col gap-1.25 max-phone:w-24">
       <TimeField
         value={value}
         timezone={timezone}
