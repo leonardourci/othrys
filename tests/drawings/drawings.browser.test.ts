@@ -509,6 +509,20 @@ test(
     )
       .click()
     expect(await view.count()).toBe(0)
+
+    await floatingCard({
+      page,
+      id,
+    }).getByRole(
+      'textbox',
+      { name: 'Message worker' },
+    )
+      .click()
+    await nextFrames({
+      page,
+      count: 2,
+    })
+    expect(await view.count()).toBe(0)
   },
 )
 
