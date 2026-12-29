@@ -31,7 +31,6 @@ interface Editing {
 }
 
 interface SegmentActions {
-  surface: string
   open({ titan }: { titan: string }): void
   stop: ReactNode
   stopped: boolean
@@ -396,7 +395,6 @@ export function TitanBar({
   }
 
   const actions: SegmentActions = {
-    surface,
     open,
     stop,
     stopped,
