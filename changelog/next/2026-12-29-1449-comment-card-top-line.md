@@ -8,7 +8,7 @@ Nothing.
 
 ## Fixed
 
-- **Dictating keeps the drawing still.** Pressing the microphone on a comment no longer moves the drawing.
+- **Dictating keeps the drawing still.** Starting to dictate a comment with Enter or Space no longer moves the drawing.
 
 ## Upgrade notes
 
