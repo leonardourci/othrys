@@ -78,7 +78,6 @@ function invalid({
 
 const NATIVE_COMMAND = /^\/[a-zA-Z][\w:-]*(?:\s|$)/
 
-// A worker whose account the owner took off the list goes on elsewhere with its next message.
 export async function sendToAllowedAccount({
   titanId,
   request,

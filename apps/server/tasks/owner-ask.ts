@@ -30,11 +30,11 @@ export function ownerAsk({
   }
 
   if (message) {
-    // The owner's word counts whichever Titan's chat holds it. Titans number their messages alike, so the ID alone names none.
-    const source = [
+    const messagesOfEveryTitan = [
       state,
       ...titanIds().map(titanId => loadTitan({ titanId }).state),
     ].flatMap(({ titanMessages = [] }) => titanMessages)
+    const source = messagesOfEveryTitan
       .find(entry => entry.id === message && ownerActor({ actor: entry.actor })
         && entry.text.includes(text))
 

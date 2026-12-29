@@ -40,7 +40,7 @@ export function titanLimit({
   }
 
   if (unreadSettings()) {
-    limit.unread = true
+    limit.settingsUnreadSinceStart = true
   }
 
   if (!folder) {
@@ -110,7 +110,6 @@ export function taskLimit({
   })
 }
 
-// A task that has started goes on where it is when folders change.
 export function startLimit({
   replacement,
   ...task

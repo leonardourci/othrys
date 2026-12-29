@@ -98,7 +98,6 @@ function saveIdentity({
   }
 }
 
-// A pick without an account takes one Titan has, else any of that harness.
 function pickedAccount({
   state,
   agent,
@@ -213,7 +212,6 @@ export async function chooseTitanAgent({
   })
 }
 
-// The first saved rules would move a Titan that ran without any, so it keeps the agent it runs on.
 export function keepAgentsAtWork({
   before,
   after,
@@ -257,7 +255,6 @@ export function keepAgentsAtWork({
   })
 }
 
-// What the owner did last wins: an account taken off Titan's list after the pick moves Titan, with one line that says so.
 export function followAccountList({
   writer,
   titanId,

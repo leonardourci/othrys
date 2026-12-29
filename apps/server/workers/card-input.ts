@@ -35,7 +35,6 @@ import { requireAccount, titanDispatch } from '#accounts/titan-dispatch.ts'
 import type { EffectiveDispatch } from '#accounts/dispatch-config.ts'
 import { holdCardQueue, nextCardBatch, readyCardBatch } from '#messages/queue/message-queue.service.ts'
 
-// A harness picked without an account waits only while its first account does.
 const inputAccount = ({
   card,
   agent,
@@ -302,7 +301,6 @@ function agentChange({
   agent: AgentConfig
   effective: EffectiveDispatch
 }) {
-  // An account that was taken away and picked again needs a start that records the pick.
   if (!card.agent || accountTakenFrom({
     card,
     effective,

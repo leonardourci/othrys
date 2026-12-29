@@ -6,7 +6,6 @@ import type { Card } from '#tasks/model.ts'
 import { allowsAccount } from './allowed-account.ts'
 import type { TitanIdentity } from './model.ts'
 
-// Each command agent is a program of its own, so its model and effort mean nothing to another one.
 const sameProgram = ({
   left,
   right,
@@ -16,7 +15,6 @@ const sameProgram = ({
 }): boolean => left?.harness === right.harness
   && (left.harness !== 'agent' || !right.account || left.account === right.account)
 
-// A pick names what changes; the rest stays while the program does.
 export function withPick({
   present,
   pick,
@@ -38,7 +36,6 @@ export function withPick({
     } : named
 }
 
-// An account outside the list without `oneOff` was taken off it later, so its agent goes on with one that is left.
 function onAllowedAccount({
   agent,
   oneOff,
@@ -53,7 +50,7 @@ function onAllowedAccount({
     harness,
   } = agent
 
-  if (effective.limit?.unread) {
+  if (effective.limit?.settingsUnreadSinceStart) {
     return agent
   }
 
@@ -98,7 +95,6 @@ function onAllowedAccount({
   }
 }
 
-// The agent Titan's next turn runs on, for the server and the composer: the pick, else its rule, the defaults, then the harness it ran on.
 export function agentToRun({
   titan,
   used,
@@ -138,7 +134,6 @@ export const accountLeftText = ({
   left: string
 }) => `${who} goes on with ${account}, because ${left} was taken off its accounts`
 
-// The agent for a worker's message. A start without an account takes the one with the most room, an adopted session has none on record, and a running turn is never cut for the list.
 export function inputAgent({
   card,
   worker,
@@ -191,7 +186,6 @@ function attachedWorker({
   }
 }
 
-// The account a worker runs on that was taken off its Titan's list after its start.
 export function accountTakenFrom({
   card,
   effective,
@@ -208,7 +202,6 @@ export function accountTakenFrom({
   return account === allowed ? undefined : account
 }
 
-// What takes a worker's next message, for the server and the composer: the agent its waiting messages are for, else the attached one.
 export function nextWorker({
   card,
   effective,

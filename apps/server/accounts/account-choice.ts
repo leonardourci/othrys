@@ -80,7 +80,6 @@ export function harnessAccount({
   })[0]
 }
 
-// A harness without a registered account runs on its own login, which goes by its default account's name.
 export function runsAs({
   effective,
   harness,

@@ -75,7 +75,6 @@ export function useCardAgent({
   })?.agent
   const pickArrived = chosen !== undefined && present !== undefined && PICK_FIELDS.every(field =>
     chosen[field] === undefined || chosen[field] === present[field])
-  // From here on the worker itself says what runs, also after someone else moves it.
   useEffect(
     () => {
       if (pickArrived) {

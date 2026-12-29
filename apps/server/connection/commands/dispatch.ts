@@ -31,7 +31,6 @@ import { threadCommand } from './thread.ts'
 
 type ThreadSubscriptions = ReturnType<typeof createThreadSubscriptions>
 
-// The page repeats a send until it knows the outcome, so a refusal that saved nothing has to say so.
 const REFUSED_BEFORE_SAVING = new Set([
   'VALIDATION_ERROR',
   'NO_ROUTE',
