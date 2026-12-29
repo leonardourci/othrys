@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs'
 import { loadTitan, titanExists } from '#store/store.ts'
 import { withWriter } from '#store/writer.ts'
 import { applyDecision } from '#store/decision.ts'
@@ -6,7 +5,6 @@ import { TITAN_CARD } from '#titan/identity.ts'
 import { queueUpdates } from '#titan/queue-updates.ts'
 import { UPDATE_VERSION_MARK } from '#titan/wake-items.ts'
 import type { HypnosPeriod } from './model.ts'
-import { recordsPath } from './records.ts'
 import type { PeriodLocation } from './paths.ts'
 
 export type SummaryRequest = PeriodLocation & { reportsSince?: string }
@@ -62,7 +60,7 @@ export function recoverSteering({
 
     if (started && !ended) {
       finalNotice(location)
-    } else if (existsSync(recordsPath(location))) {
+    } else {
       requestSummary({
         ...location,
         reportsSince: ended ? period.endedAt : period.startedAt,

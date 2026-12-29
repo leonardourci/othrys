@@ -107,7 +107,7 @@ const gapsOf = ({ record }: { record: Report }) => {
   return gaps
 }
 
-export const recordsPath = ({ ...location }: PeriodLocation) => join(
+const recordsPath = ({ ...location }: PeriodLocation) => join(
   periodDir(location),
   'records.log',
 )
