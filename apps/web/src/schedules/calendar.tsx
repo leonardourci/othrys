@@ -41,6 +41,14 @@ const HOURS = 24
 const SHOWN_IN_MONTH = 3
 const DOTS = 4
 
+type OpenTask = ({
+  id,
+  titan,
+}: {
+  id: string
+  titan: string
+}) => void
+
 interface Item extends CalendarRun {
   entry: ScheduleView
   deleted: boolean
@@ -206,7 +214,7 @@ function CalendarItem({
   timezone: string
   span: CalendarSpan
   open({ id }: { id: string }): void
-  openTask({ id }: { id: string }): void
+  openTask: OpenTask
 }) {
   const {
     entry,
@@ -246,7 +254,10 @@ function CalendarItem({
           event.stopPropagation()
 
           if (taskId) {
-            openTask({ id: taskId })
+            openTask({
+              id: taskId,
+              titan: schedule.titanId,
+            })
           } else {
             open({ id: entry.id })
           }
@@ -278,7 +289,7 @@ export function ScheduleCalendar({
   // Read again when a schedule or its latest run changes.
   changes: ScheduleView[]
   open({ id }: { id: string }): void
-  openTask({ id }: { id: string }): void
+  openTask: OpenTask
 }) {
   const today = localFields({
     at: new Date().toISOString(),
@@ -295,7 +306,7 @@ export function ScheduleCalendar({
   const [
     entries,
     setEntries,
-  ] = useState<CalendarEntries>()
+  ] = useState<Record<string, CalendarEntries>>({})
   const [
     error,
     setError,
@@ -305,7 +316,7 @@ export function ScheduleCalendar({
     date,
   })
   const [from] = days
-  const titanIds = titans.map(titan => titan.id).join(' ')
+  const titanIds = titans.map(titan => titan.id)
 
   useEffect(
     () => {
@@ -315,9 +326,9 @@ export function ScheduleCalendar({
 
       let current = true
 
-      const read = async () => {
+      const read = async ({ id }: { id: string }) => {
         try {
-          const receipts = await Promise.all(titanIds.split(' ').map(id => commandFor({ id })({
+          const receipt = await commandFor({ id })({
             name: 'schedule',
             args: [
               '--from',
@@ -325,17 +336,13 @@ export function ScheduleCalendar({
               '--days',
               String(days.length),
             ],
-          })))
+          })
 
           if (current) {
-            const read = receipts.flatMap(receipt => receipt.calendar as CalendarEntries)
-            setEntries([
-              ...new Map(read.map(item => [
-                item.entry.id,
-                item,
-              ])).values(),
-            ])
-            setError('')
+            setEntries(shown => ({
+              ...shown,
+              [id]: receipt.calendar as CalendarEntries,
+            }))
           }
         } catch (failure) {
           if (current) {
@@ -344,7 +351,11 @@ export function ScheduleCalendar({
         }
       }
 
-      void read()
+      setError('')
+
+      for (const id of titanIds) {
+        void read({ id })
+      }
 
       return () => {
         current = false
@@ -353,14 +364,19 @@ export function ScheduleCalendar({
     [
       from,
       days.length,
-      titanIds,
+      titanIds.join(' '),
       connected,
       changes,
     ],
   )
 
   const byDay = new Map<string, Item[]>()
-  const items = (entries ?? []).filter(({
+  // An entry whose Titan was removed comes with each Titan.
+  const listed = new Map(titanIds.flatMap(id => entries[id] ?? []).map(item => [
+    item.entry.id,
+    item,
+  ]))
+  const items = [...listed.values()].filter(({
     entry,
     deleted,
   }) => (!deleted || filters.includes(PAST)) && passes({

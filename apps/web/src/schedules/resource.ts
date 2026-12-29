@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import type { Schedule } from '#schedules/model.ts'
 import type { SchedulePage } from '#schedules/schedules.service.ts'
 import type { Command } from '#web-connection/connection.ts'
@@ -211,15 +211,23 @@ export function useSchedules({
     targets: [patch.id],
     serial: patch.id,
   })
-  const entries = new Map(snapshots.flatMap(({ view }) => view?.schedules ?? []).map(entry => [
-    entry.id,
-    entry,
-  ]))
+  const entries = useMemo(
+    () => {
+      const listed = snapshots.flatMap(({ view }) => view?.schedules ?? [])
+      const byId = new Map(listed.map(entry => [
+        entry.id,
+        entry,
+      ]))
+
+      return [...byId.values()]
+    },
+    [snapshots],
+  )
 
   return {
     loaded: snapshots.some(({ view }) => view),
     timezone: snapshots.find(({ view }) => view)?.view?.timezone,
-    entries: [...entries.values()],
+    entries,
     intents: snapshots.flatMap(({ intents }) => intents),
     error: snapshots.find(({ error }) => error)?.error ?? '',
     mutate,
