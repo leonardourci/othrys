@@ -21,6 +21,7 @@ export function plainEscape({ event }: { event: KeyboardEvent }): boolean {
 }
 
 const Layer = createContext<HTMLElement | null>(null)
+const CardInUse = createContext<string | null>(null)
 const ShowDraggedWidth = createContext<Dispatch<number | null>>(() => {})
 
 const placesInWindow = ({ width }: { width: number }) => {
@@ -80,6 +81,7 @@ const floatingCardOf = ({ target }: { target: EventTarget | null }) =>
 export function FloatingCards({
   shown,
   active,
+  lastUsed,
   closeLast,
   used,
   typed,
@@ -87,6 +89,7 @@ export function FloatingCards({
 }: {
   shown: boolean
   active: boolean
+  lastUsed: string | null
   closeLast(): void
   used({ id }: { id: string }): void
   typed({ id }: { id: string }): void
@@ -208,13 +211,17 @@ export function FloatingCards({
         className="floating-cards pointer-events-none absolute inset-0 z-5 flex justify-end gap-3 overflow-hidden p-2 max-phone:fixed max-phone:z-75 max-phone:p-0 [&[hidden]]:hidden"
       />
       <ShowDraggedWidth value={setDragged}>
-        <Layer value={shown ? layer : null}>{children}</Layer>
+        <CardInUse value={active ? lastUsed : null}>
+          <Layer value={shown ? layer : null}>{children}</Layer>
+        </CardInUse>
       </ShowDraggedWidth>
     </>
   )
 }
 
 const DRAWING_SHELL = 'fixed inset-x-0 top-topbar-height bottom-0 max-phone:top-0'
+// KEEP: Every Titan floats its cards in a layer of its own at the same height, so a card of a later Titan would cover the drawing.
+const HIDDEN_BY_DRAWING_IN_USE = '[.workspace-track:has([data-drawing-in-use])_&:not([data-drawing-in-use])]:invisible'
 const CARD_BESIDE_DRAWING = 'relative flex h-full w-floating-card flex-none border-l border-line [&>.card]:rounded-none [&>.card]:border-0'
 const CHAT_OVER_DRAWING = 'max-phone:absolute max-phone:inset-x-0 max-phone:bottom-0 max-phone:h-2/3 max-phone:w-full max-phone:border-t max-phone:border-l-0 max-phone:bg-surface max-phone:shadow-dialog max-phone:[&>.card]:pt-2.25'
 
@@ -279,6 +286,7 @@ export function FloatingCard({
   children: ReactNode
 }) {
   const layer = useContext(Layer)
+  const inUse = useContext(CardInUse) === id
 
   if (!layer) {
     return null
@@ -289,7 +297,8 @@ export function FloatingCard({
       role="dialog"
       aria-label={title}
       data-floating-card={id}
-      className={`pointer-events-auto flex min-w-0 flex-none bg-surface ${drawing ? DRAWING_SHELL : 'relative h-full w-floating-card max-w-full rounded-card shadow-dialog max-phone:w-full max-phone:rounded-none'}`}
+      data-drawing-in-use={(drawing && inUse) || undefined}
+      className={`pointer-events-auto flex min-w-0 flex-none bg-surface ${HIDDEN_BY_DRAWING_IN_USE} ${drawing ? DRAWING_SHELL : 'relative h-full w-floating-card max-w-full rounded-card shadow-dialog max-phone:w-full max-phone:rounded-none'}`}
     >
       {drawing}
       <div className={drawing ? `${CARD_BESIDE_DRAWING} ${CHAT_OVER_DRAWING} ${chatShown ? '' : 'max-phone:hidden'}` : 'contents'}>

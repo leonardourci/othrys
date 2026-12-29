@@ -191,7 +191,7 @@ export function DrawingView({
   }
 
   const press = useEffectEvent(({ event }: { event: KeyboardEvent }) => {
-    if (!section.current?.checkVisibility()) {
+    if (!section.current?.checkVisibility({ visibilityProperty: true })) {
       return
     }
 

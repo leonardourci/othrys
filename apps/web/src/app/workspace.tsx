@@ -1403,6 +1403,7 @@ export function TitanView({
                     <FloatingCards
                       shown={active || !phone}
                       active={active}
+                      lastUsed={selected}
                       closeLast={floatActions.closeLast}
                       used={floatActions.used}
                       typed={floatActions.typed}
