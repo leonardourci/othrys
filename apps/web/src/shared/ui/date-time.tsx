@@ -171,7 +171,6 @@ export function TimeList({
 }: {
   value: string
   timezone: string
-  // done: picked from the list, not still being typed.
   change({
     value,
     done,

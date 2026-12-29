@@ -58,7 +58,6 @@ export function projectName({
   return known?.name ?? project
 }
 
-// Filters of one group widen each other, filters of two groups narrow.
 export function passes({
   entry,
   filters,

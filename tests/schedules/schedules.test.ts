@@ -2492,7 +2492,9 @@ test(
     })
     const moves = change({ fields: { titanId: other.id } })
     await titan.owner({ args: moves })
+    const { position } = saved({ id })
     await titan.owner({ args: moves })
+    expect(saved({ id }).position).toEqual(position)
     expect(saved({ id }).schedule?.titanId).toBe(other.id)
     expect(await titan.ownerRefused({
       args: change({

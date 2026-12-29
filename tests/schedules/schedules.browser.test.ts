@@ -172,7 +172,6 @@ const chipText = async ({
 const nameOf = ({ id }: { id: string }) =>
   app.home().titans.find(titan => titan.id === id)!.name
 
-// How often the page sent a schedule command with this flag; its answers wait for `answered`.
 async function countSent({
   page,
   flag,
@@ -1221,7 +1220,11 @@ test(
     })
     expect(saves()).toBe(1)
     await title.fill('Moved look')
-    await page.keyboard.press('Tab')
+    await page.keyboard.press('Enter')
+    expect(await field({
+      within: open,
+      name: /^Message /,
+    }).evaluate(text => text === document.activeElement)).toBe(true)
     await until({
       what: 'the open editor saving with the other Titan',
       check: () => titled({ title: 'Moved look' })?.titanId === other.id,

@@ -13,7 +13,6 @@ export interface ChipOption {
   icon?: string
   mark?: ReactNode
   detail?: ReactNode
-  // Consecutive options of one group sit under its heading.
   group?: string
 }
 
@@ -63,7 +62,6 @@ function PanelClosed({ run }: { run(): void }) {
   return null
 }
 
-// A chip that shows its value and opens what changes it.
 export function ChipPicker({
   label,
   icon,
