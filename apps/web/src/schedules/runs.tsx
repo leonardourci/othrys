@@ -10,8 +10,9 @@ import { ErrorBanner } from '#web-shared/ui/status-message.tsx'
 import { scheduleMoment } from './format.ts'
 
 const LATEST_RUNS = 5
+type RunOutcome = Pick<ScheduleRunSummary, 'status' | 'late' | 'detail' | 'notification'>
 
-export function runLabel({ run }: { run: ScheduleRunSummary }) {
+export function runLabel({ run }: { run: RunOutcome }) {
   if (run.status === 'failed' || run.status === 'skipped') {
     const outcome = run.status === 'failed' ? 'Failed' : 'Skipped'
 
@@ -34,7 +35,7 @@ export function runLabel({ run }: { run: ScheduleRunSummary }) {
   return run.late ? 'Started late' : 'Started'
 }
 
-export function runTone({ run }: { run?: ScheduleRunSummary }) {
+export function runTone({ run }: { run?: RunOutcome }) {
   if (run?.status === 'failed') {
     return 'text-red'
   }

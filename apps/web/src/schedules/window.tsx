@@ -15,12 +15,34 @@ import { ConfirmDialog } from '#web-shared/ui/confirm-dialog.tsx'
 import { ErrorBanner } from '#web-shared/ui/status-message.tsx'
 import { PendingStatus } from '#web-shared/ui/pending-status.tsx'
 import { SearchedList, useListSearch } from '#web-shared/ui/searched-list.tsx'
+import { Segmented } from '#web-shared/ui/segmented.tsx'
 import { AgentName } from './agent-chip.tsx'
 import { BackToSchedules, ScheduleEditor, type ScheduleTitan } from './editor.tsx'
+import { ScheduleCalendar, type CalendarSpan } from './calendar.tsx'
 import { FilterChips, filterOptions, passes, PAST, projectName } from './filters.tsx'
 import { repeatText, scheduleMoment } from './format.ts'
 import { useSchedules } from './resource.ts'
 import { runLabel, RunHistory, runTone } from './runs.tsx'
+
+const VIEWS = [
+  {
+    value: 'list',
+    label: 'List',
+  },
+  {
+    value: 'day',
+    label: 'Day',
+  },
+  {
+    value: 'week',
+    label: 'Week',
+  },
+  {
+    value: 'month',
+    label: 'Month',
+  },
+]
+type View = 'list' | CalendarSpan
 
 function refusalShown() {}
 
@@ -195,6 +217,10 @@ export function Schedules({
     deleted,
     setDeleted,
   ] = useState<ScheduleView[]>([])
+  const [
+    view,
+    setView,
+  ] = useState<View>('list')
   const past = filters.includes(PAST)
   const search = useListSearch()
   const entry = entries.find(row => row.id === selected)
@@ -378,6 +404,23 @@ export function Schedules({
     query: search.query,
   }).map(match => match.row.item)
 
+  const tools = (
+    <ChipList className="border-b border-line px-4 pt-2 pb-2.5">
+      <FilterChips
+        options={filterOptions({ titans })}
+        filters={filters}
+        change={({ filters }) => setFilters(filters)}
+      />
+      <span className="ml-auto">
+        <Segmented
+          label="View"
+          value={view}
+          options={VIEWS}
+          onChange={({ value }) => setView(value as View)}
+        />
+      </span>
+    </ChipList>
+  )
   let body: ReactNode
 
   if (draftId && timezone) {
@@ -430,6 +473,24 @@ export function Schedules({
         )}
       </div>
     )
+  } else if (view !== 'list' && timezone) {
+    body = (
+      <>
+        {tools}
+        <ScheduleCalendar
+          span={view}
+          titans={titans}
+          filters={filters}
+          timezone={timezone}
+          commandFor={commandFor}
+          connected={connected}
+          changes={entries}
+          showDay={() => setView('day')}
+          open={select}
+          openTask={task}
+        />
+      </>
+    )
   } else {
     body = (
       <SearchedList
@@ -444,13 +505,7 @@ export function Schedules({
           }
         }}
       >
-        <ChipList className="border-b border-line px-4 pt-1 pb-2.5">
-          <FilterChips
-            options={filterOptions({ titans })}
-            filters={filters}
-            change={({ filters }) => setFilters(filters)}
-          />
-        </ChipList>
+        {tools}
         <div className="min-h-0 flex-1 overflow-y-auto">
           {missing && <p className="px-4 pt-3 text-muted">{missing}</p>}
           {!loaded && <p className="p-4 text-muted">Loading…</p>}
