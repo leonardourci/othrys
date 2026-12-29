@@ -19,7 +19,6 @@ type MicrophoneTestWindow = Window & {
     hide(): Promise<void>
     show(): void
   }
-  recorder?: MediaRecorder
   microphone?: MediaStream
   voiceGain?: GainNode
   voiceCloses?: number
@@ -107,7 +106,6 @@ const stubMicrophone = ({
       const startRecorder = MediaRecorder.prototype.start
 
       MediaRecorder.prototype.start = function () {
-        state.recorder = this
         this.addEventListener(
           'dataavailable',
           event => {
@@ -399,7 +397,6 @@ test(
 test.each([
   'cancel',
   'silence',
-  'recorder error',
   'transcription error',
 ])(
   'dictation releases the screen wake lock on %s',
@@ -427,8 +424,6 @@ test.each([
           exact: true,
         },
       ).click()
-    } else if (exit === 'recorder error') {
-      await page.evaluate(() => (window as MicrophoneTestWindow).recorder!.dispatchEvent(new Event('error')))
     } else {
       if (exit === 'silence') {
         await page.evaluate(() => {
@@ -1298,6 +1293,7 @@ test(
       composer,
       stop,
     } = await openChat({})
+    await stubWakeLock({ page })
     await page.evaluate(() => {
       const start = MediaRecorder.prototype.start
 
@@ -1316,10 +1312,13 @@ test(
     await composer.fill('keep this')
     await composer.press('Alt+KeyT')
     await stop.waitFor()
+    await expect.poll(() => heldWakeLocks({ page })).toBe(1)
     await page.evaluate(() => {
       window.dispatchEvent(new Event('test-recorder-error'))
     })
     await expect.poll(() => composer.textContent()).toBe(`keep this ${MOCKED}`)
+    await expect.poll(() => heldWakeLocks({ page })).toBe(0)
+    expect(await microphoneOn({ page })).toBe(false)
   },
 )
 
