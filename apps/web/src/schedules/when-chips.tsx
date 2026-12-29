@@ -13,7 +13,7 @@ const EVERY_DAY = WEEKDAYS.map((
 ) => day)
 const ADDED_TIME = '11:00'
 
-export interface Slot {
+interface Slot {
   days: number[]
   time: string
 }
