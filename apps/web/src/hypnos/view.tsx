@@ -51,6 +51,16 @@ export function useHypnosPresentation({
     }) : NO_TASKS,
   })
 
+  const message = clock.error || (view && !view.available ? view.error : '')
+  const [
+    dismissedError,
+    setDismissedError,
+  ] = useState('')
+  useEffect(
+    () => setDismissedError(''),
+    [message],
+  )
+
   const titanId = connection.navigation.titanId
   const onTitanPage = connection.navigation.page === 'titan'
 
@@ -66,6 +76,7 @@ export function useHypnosPresentation({
   const actions = useStableActions({
     actions: {
       open,
+      dismissError: () => setDismissedError(message),
       switchMode: ({ enabled }: { enabled: boolean }) => {
         if (enabled) {
           open()
@@ -90,7 +101,7 @@ export function useHypnosPresentation({
     },
   })
   const since = view?.available ? view.period?.startedAt ?? '' : ''
-  const message = clock.error || (view && !view.available ? view.error : '')
+  const error = message === dismissedError ? '' : message
   const supported = view !== null
   const returning = intents.some(intent => ![
     'accepted',
@@ -108,7 +119,7 @@ export function useHypnosPresentation({
       since,
       timeZone,
       tasks: running,
-      error: message,
+      error,
       returning,
       close,
       ...actions,
@@ -123,7 +134,7 @@ export function useHypnosPresentation({
       since,
       timeZone,
       running,
-      message,
+      error,
       returning,
       close,
       actions,

@@ -337,6 +337,35 @@ test(
       check: async () => await body.getAttribute('style') !== synced,
     })
     expect(await sky.getAttribute('data-sky')).toBe('day')
+    const clockNotice = page.getByRole('alert').filter({ hasText: 'The computer clock could not be read' })
+    await clockNotice.getByRole(
+      'button',
+      {
+        name: 'Dismiss',
+        exact: true,
+      },
+    ).click()
+    await clockNotice.waitFor({ state: 'detached' })
+    const dismissed = await body.getAttribute('style')
+    await page.clock.fastForward(60_000)
+    await until({
+      what: 'another failed clock read after the notice was dismissed',
+      check: async () => await body.getAttribute('style') !== dismissed,
+    })
+    expect(await clockNotice.count()).toBe(0)
+    expect(await sky.getAttribute('data-sky')).toBe('day')
+    expect(await page.locator('[data-hypnos-composer] .hypnos-composer-trigger').isVisible()).toBe(true)
+    const failed = await body.getAttribute('style')
+    clockFails = false
+    serverClock.set({ at: new Date(Date.parse(noon) + 60 * 60_000).toISOString() })
+    await page.clock.fastForward(60_000)
+    await until({
+      what: 'a good clock read to clear the error',
+      check: async () => await body.getAttribute('style') !== failed,
+    })
+    clockFails = true
+    await page.clock.fastForward(60_000)
+    await clockNotice.waitFor()
     clockFails = false
     serverClock.set({ at: new Date(Date.parse(noon) + 12 * 60 * 60_000).toISOString() })
     await page.emulateMedia({ reducedMotion: 'reduce' })
