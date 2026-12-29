@@ -21,6 +21,7 @@
 }
 .hypnos-scene[data-sky="sunrise"], .hypnos-appearance[data-sky="sunrise"] {
   --hypnos-sky: var(--color-hypnos-sunrise-sky);
+  --hypnos-muted: var(--color-hypnos-sunrise-muted);
   --hypnos-water-back: var(--color-hypnos-sunrise-water-back);
   --hypnos-water-middle: var(--color-hypnos-sunrise-water-middle);
   --hypnos-water-front: var(--color-hypnos-sunrise-water-front);
