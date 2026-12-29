@@ -284,7 +284,7 @@ test(
       return {
         clearOfChat: box.left >= chat.right,
         atTheRight: innerWidth - box.right < 40,
-        modal: element.closest('dialog') !== null,
+        modal: element.matches(':modal'),
       }
     })
     expect(layout).toEqual({
