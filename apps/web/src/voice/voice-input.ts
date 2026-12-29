@@ -381,13 +381,6 @@ export function useVoiceInput<Saved>({
       recording.current = recorder
       recorder.ondataavailable = ({ data }) => chunks.push(data)
 
-      recorder.onerror = () => {
-        if (id === attempt.current) {
-          discard()
-          move({ to: 'failed' })
-        }
-      }
-
       recorder.onstop = () => {
         if (id !== attempt.current) {
           return
