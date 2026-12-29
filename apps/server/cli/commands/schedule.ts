@@ -34,12 +34,12 @@ function jsonObject({ text }: { text: string }): object {
 
 export const scheduleCommand = defineCommand({
   name: SCHEDULE_NAME,
-  summary: 'Lists schedule summaries and the five newest runs, saves definitions, switches them on or off and deletes them. --id loads 50 runs; --before pages older history. Run summaries omit saved requests. Intervals use whole hours from 1.',
+  summary: 'Lists schedule summaries and the five newest runs, saves definitions, switches them on or off and deletes them. --id loads 50 runs; --before pages older history. Run summaries omit saved requests. Intervals use whole hours from 1 to 24. --change saves only the fields it names; --deleted lists deleted schedules.',
   example: 'othrys schedule --id <uuid> --enabled off',
   flags: {
     preview: {
       type: 'string',
-      description: 'Preview a local date and time in the computer timezone: JSON kind, date, time, hours or days. Saves nothing.',
+      description: 'Preview a local date and time in the computer timezone: JSON kind, date, time, hours, days or also. Saves nothing.',
     },
     id: {
       type: 'string',

@@ -245,11 +245,11 @@ export function Schedules({
         return
       }
 
-      const known = entries.some(row => row.id === id)
+      const listed = entries.some(row => row.id === id)
       show()
       setDraftId(undefined)
-      setSelected(known ? id : undefined)
-      setMissing(known ? '' : 'This schedule is no longer available.')
+      setSelected(listed ? id : undefined)
+      setMissing(listed ? '' : 'This schedule is no longer available.')
       url.searchParams.delete('schedule')
       history.replaceState(
         history.state,
