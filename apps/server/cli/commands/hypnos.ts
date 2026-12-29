@@ -1,5 +1,6 @@
 import { defineCommand, UsageError } from '#cli/define-command.ts'
-import { meta } from '#cli/cli-support.ts'
+import { integer, meta } from '#cli/cli-support.ts'
+import { TITAN_ACTOR } from '#titan/actors.ts'
 import { workerIdentity } from '#workers/worker-identity.ts'
 import { hypnos } from '#hypnos/hypnos.service.ts'
 
@@ -31,6 +32,26 @@ export const hypnosCommand = defineCommand({
     'expected-rules': {
       type: 'string',
       description: 'Only replace preferences if rules.md still contains this text. Repeating the same saved text is safe.',
+    },
+    summary: {
+      type: 'boolean',
+      description: 'Read this Titan’s saved summary, current facts and source cursor without waking it.',
+    },
+    history: {
+      type: 'boolean',
+      description: 'List global periods with this Titan’s saved revision and last write, newest first.',
+    },
+    'write-summary': {
+      type: 'string',
+      description: 'Save Markdown as the Titan using --period, --source, --expected-revision and --event-id.',
+    },
+    source: {
+      type: 'string',
+      description: 'Source cursor returned by --summary.',
+    },
+    'expected-revision': {
+      type: 'string',
+      description: 'The revision read before writing, or 0 if there is no summary.',
     },
     decision: {
       type: 'string',
@@ -82,14 +103,19 @@ export const hypnosCommand = defineCommand({
     },
     'event-id': {
       type: 'string',
-      description: 'A stable switch or report ID, reused on retries.',
+      description: 'A stable switch, report or summary ID, reused on retries.',
     },
   },
   check: ({ input }) => {
     const decision = input.decision !== undefined
     const result = input.result !== undefined
 
+    const writing = input['write-summary'] !== undefined
+
     if ([
+      input.summary,
+      input.history,
+      writing,
       decision,
       result,
       input.clock,
@@ -122,7 +148,29 @@ export const hypnosCommand = defineCommand({
       })
     }
 
-    if (!decision && !result && (input.task !== undefined || input.period !== undefined)) {
+    if (writing && (!input['write-summary']?.trim() || !input.source || !input.period
+      || !input['event-id'] || input['expected-revision'] === undefined)) {
+      throw new UsageError({
+        message: 'A summary save needs Markdown, a period, a source, an expected revision and an event ID',
+        fix: 'read --summary, then provide --write-summary, --period, --source, --expected-revision and --event-id',
+      })
+    }
+
+    if (!writing && (input.source !== undefined || input['expected-revision'] !== undefined)) {
+      throw new UsageError({
+        message: 'Only a summary save takes a source or revision',
+        fix: 'add --write-summary or omit these flags',
+      })
+    }
+
+    if (!decision && !result && !writing && !input.summary && input.period !== undefined) {
+      throw new UsageError({
+        message: 'Choose what to do with this period',
+        fix: 'use --decision, --result, --summary or --write-summary',
+      })
+    }
+
+    if (!decision && !result && input.task !== undefined) {
       throw new UsageError({
         message: 'A report target needs a report',
         fix: 'add --decision or --result',
@@ -150,10 +198,10 @@ export const hypnosCommand = defineCommand({
       })
     }
 
-    if ((input.rules !== undefined || input.clock) && input['event-id'] !== undefined) {
+    if (!decision && !result && !writing && !input.start && !input.end && input['event-id'] !== undefined) {
       throw new UsageError({
         message: 'Reads and plain file edits take no event ID',
-        fix: 'omit --event-id with --clock or --rules',
+        fix: 'omit --event-id with a read or --rules',
       })
     }
   },
@@ -167,7 +215,40 @@ export const hypnosCommand = defineCommand({
       return { ...service.clock() }
     }
 
+    if (input.summary) {
+      return service.summary({
+        titanId,
+        periodId: input.period,
+      })
+    }
+
+    if (input.history) {
+      return service.history({ titanId })
+    }
+
     const author = meta({ values: input })
+
+    if (input['write-summary'] !== undefined) {
+      if (author.actor !== TITAN_ACTOR || workerIdentity()) {
+        throw new UsageError({
+          message: 'Only the Titan writes its summary',
+          fix: 'report decisions and results for the Titan to summarize',
+        })
+      }
+
+      return service.writeSummary({
+        titanId,
+        periodId: input.period!,
+        actor: author.actor,
+        id: author.id!,
+        body: input['write-summary'],
+        source: input.source!,
+        expectedRevision: integer({
+          value: input['expected-revision'],
+          flag: '--expected-revision',
+        })!,
+      })
+    }
 
     if (input.decision !== undefined || input.result !== undefined) {
       return service.report({
