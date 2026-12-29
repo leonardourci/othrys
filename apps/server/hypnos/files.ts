@@ -24,10 +24,24 @@ export function readMode(): ModeEvent[] {
 }
 
 export function appendMode({ event }: { event: ModeEvent }): void {
+  privateDir({
+    dir: hypnosDir(),
+    durable: true,
+  })
   appendJournal({
     path: modeFile(),
     entry: event,
   })
+  syncDirectory({ dir: hypnosDir() })
+}
+
+export function syncMode(): void {
+  writeDurably({
+    path: modeFile(),
+    data: '',
+    flag: 'a',
+  })
+  syncDirectory({ dir: hypnosDir() })
 }
 
 export const rulesFile = ({ titanId }: { titanId: string }) => join(

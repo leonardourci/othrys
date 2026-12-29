@@ -6,7 +6,7 @@ import { UsageError } from '#cli/define-command.ts'
 import { background } from '#app/background.ts'
 import { readSettingsFile } from '#settings/file.ts'
 import { createKeepAwake, type KeepAwakeHost } from './keep-awake.ts'
-import { appendMode, modeFile, readMode, readRules, rulesFile, saveRules, replaceDamagedMode } from './files.ts'
+import { appendMode, modeFile, readMode, readRules, rulesFile, saveRules, replaceDamagedMode, syncMode } from './files.ts'
 import { foldMode } from './reduce.ts'
 import { queueModeNotice } from './steering.ts'
 import { HYPNOS_FIXED_RULES } from './rules.ts'
@@ -89,6 +89,7 @@ export async function createHypnos({
     period: null,
   }
   let unreadable = false
+  let needsSync = false
 
   try {
     events = readMode()
@@ -127,7 +128,7 @@ export async function createHypnos({
   }
 
   const reconcileProtection = async () => {
-    const activeId = !unreadable && mode.active ? mode.period.id : undefined
+    const activeId = !unreadable && !needsSync && mode.active ? mode.period.id : undefined
 
     if (leased && leased !== activeId) {
       await protection.release({ periodId: leased })
@@ -143,7 +144,7 @@ export async function createHypnos({
   const flushNotices = () => {
     const period = mode.period
 
-    if (closed || unreadable || !period) {
+    if (closed || unreadable || needsSync || !period) {
       return
     }
 
@@ -223,12 +224,37 @@ export async function createHypnos({
     }
   }
 
-  const page = (): HypnosPageState => unreadable
+  const reconcileJournal = () => {
+    if (!needsSync) {
+      return
+    }
+
+    let saved: ModeEvent[]
+
+    try {
+      saved = readMode()
+    } catch {
+      unreadable = true
+      needsSync = false
+      changed()
+
+      return
+    }
+
+    syncMode()
+    events = saved
+    mode = foldMode({ events })
+    unreadable = false
+    needsSync = false
+    changed()
+  }
+
+  const page = (): HypnosPageState => unreadable || needsSync
     ? {
       available: false,
       epoch,
       revision,
-      error: 'The saved Hypnos switch is unreadable. Turn Hypnos on or off to set it again; its damaged log will be kept.',
+      error: needsSync ? 'The Hypnos switch could not be confirmed on disk. Retry the same action.' : 'The saved Hypnos switch is unreadable. Turn Hypnos on or off to set it again; its damaged log will be kept.',
     }
     : {
       available: true,
@@ -262,7 +288,7 @@ export async function createHypnos({
       return () => listeners.delete(changed)
     },
     context: ({ titanId }: { titanId: string }): string => {
-      if (unreadable) {
+      if (unreadable || needsSync) {
         return '<othrys-hypnos>The saved Hypnos switch is unreadable. Do not assume its mode or invent preferences; report the saved-switch error.</othrys-hypnos>'
       }
 
@@ -307,6 +333,7 @@ export async function createHypnos({
           return service.read({ titanId })
         }
 
+        reconcileJournal()
         const repeated = meta.id && events.find(event => event.id === meta.id)
 
         if (repeated && repeated.on !== enabled) {
@@ -314,6 +341,16 @@ export async function createHypnos({
             message: 'This action ID has different Hypnos content',
             fix: 'use its original action, or a new action ID',
           })
+        }
+
+        if (repeated) {
+          try {
+            syncMode()
+          } catch (error) {
+            needsSync = true
+            changed()
+            throw error
+          }
         }
 
         let recoveredFile: string | undefined
@@ -358,14 +395,20 @@ export async function createHypnos({
             ],
           })
 
-          if (unreadable) {
-            recoveredFile = `${modeFile()}.unreadable-${randomUUID()}`
-            replaceDamagedMode({
-              event,
-              backup: recoveredFile,
-            })
-          } else {
-            appendMode({ event })
+          try {
+            if (unreadable) {
+              recoveredFile = `${modeFile()}.unreadable-${randomUUID()}`
+              replaceDamagedMode({
+                event,
+                backup: recoveredFile,
+              })
+            } else {
+              appendMode({ event })
+            }
+          } catch (error) {
+            needsSync = true
+            changed()
+            throw error
           }
 
           const modeChanged = next.active !== mode.active
@@ -395,6 +438,7 @@ export async function createHypnos({
     }),
     checkDue: () => serialize({
       run: async () => {
+        reconcileJournal()
         await reconcileProtection()
         await protection.retry()
         flushNotices()
