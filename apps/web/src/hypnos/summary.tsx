@@ -1,0 +1,248 @@
+import { knownCards } from '#tasks/select.ts'
+import { revealComment } from '#web-chat/comment-reveal.ts'
+import { useLayoutEffect, useMemo, useState, type ComponentProps } from 'react'
+import type { HypnosSummaryReceipt } from '#hypnos/page.ts'
+import { ChatConversation } from '#web-chat/conversation-view.tsx'
+import { useChatScroll } from '#web-chat/chat-scroll.ts'
+import { TaskReferencesProvider } from '#web-tasks/task-reference.tsx'
+import { taskReferences } from '#web-tasks/task-references.ts'
+import { useSharedSettings } from '#web-settings/shared-settings.ts'
+import { Icon, ICON_SIZE } from '#web-shared/icons.tsx'
+import { Button } from '#web-shared/ui/controls.tsx'
+import { ErrorBanner } from '#web-shared/ui/status-message.tsx'
+import { clock } from '#web-shared/time.ts'
+import { periodLabel, SummaryHistory } from './history.tsx'
+import { useHypnos } from './resource.ts'
+import { SummaryDrawing } from './summary-drawing.tsx'
+import { SummaryFacts } from './summary-facts.tsx'
+import { usePeriodRead } from './summary-read.ts'
+import { summaryReference } from './summary-reference.ts'
+import { useHypnosView } from './view.tsx'
+
+type Conversation = ComponentProps<typeof ChatConversation>
+type SummaryProps = Pick<Conversation, 'place' | 'command' | 'connected' | 'readTraces'> & {
+  focusComment?: string
+  clearFocus(): void
+  messages: Pick<Conversation['messages'], 'drafts' | 'comments' | 'lookup' | 'notify' | 'quote' | 'taskReferences' | 'assistantLabel'>
+}
+
+function SummaryHeading({ receipt }: { receipt: HypnosSummaryReceipt }) {
+  const {
+    summary,
+    period,
+    behind,
+  } = receipt
+  const heading = period.endedAt ? 'While you were away' : 'While you’re away'
+  const status = summary ? `Updated ${clock({ at: summary.at })}` : 'No saved summary yet.'
+
+  return (
+    <header className="mb-4 flex flex-col gap-1.5">
+      <h1 className="text-workspace font-medium">{heading}</h1>
+      <p className="text-ui text-muted">{periodLabel({ period })}</p>
+      <div role="status" className="flex flex-wrap items-baseline gap-x-2 text-meta text-muted">
+        <span>{status}</span>
+        {behind && <span className="text-gold">Activity is ahead of the summary.</span>}
+      </div>
+      {receipt.warnings.map(warning => <ErrorBanner key={warning} role="alert">{warning}</ErrorBanner>)}
+    </header>
+  )
+}
+
+function PeriodConversation({
+  period,
+  messages,
+  focusComment,
+  clearFocus,
+  ...conversation
+}: SummaryProps & { period: string }) {
+  const view = useHypnosView()
+  const {
+    command,
+    connected,
+  } = conversation
+  const {
+    value,
+    error,
+  } = usePeriodRead<HypnosSummaryReceipt>({
+    command,
+    connected,
+    period,
+  })
+  const scroll = useChatScroll({ followLatest: false })
+  useLayoutEffect(
+    () => {
+      if (!focusComment || !value && !error) {
+        return
+      }
+
+      const host = scroll.content.current?.querySelector<HTMLElement>('.messages')
+      const comment = messages.comments.find(item => item.id === focusComment)
+
+      if (comment && host && !revealComment({
+        host,
+        comment,
+      })) {
+        messages.notify({ text: 'The summary has changed. Your original quote is saved in Comments.' })
+      }
+
+      clearFocus()
+    },
+    [
+      focusComment,
+      value,
+      error,
+      messages.comments,
+      clearFocus,
+      scroll.content,
+    ],
+  )
+
+  const hours = useSharedSettings()?.doneAfterHours
+  const {
+    owners,
+    references,
+  } = useMemo(
+    () => {
+      const references = { ...messages.taskReferences }
+      const owners = new Map<string, string>()
+      const now = Date.now()
+
+      for (const workspace of view.workspaces ?? []) {
+        const id = workspace.navigation.titanId
+
+        if (id !== view.titanId) {
+          Object.assign(
+            references,
+            taskReferences({
+              state: workspace.state,
+              actions: workspace.actions,
+              connected: workspace.connected,
+              hours,
+              now,
+            }),
+          )
+        }
+
+        for (const task of Object.keys(knownCards({ state: workspace.state }))) {
+          owners.set(
+            task,
+            id,
+          )
+        }
+      }
+
+      return {
+        owners,
+        references,
+      }
+    },
+    [
+      messages.taskReferences,
+      view.workspaces,
+      view.titanId,
+      hours,
+    ],
+  )
+
+  const openTask = ({ id }: { id: string }) => {
+    const titanId = owners.get(id)
+
+    if (titanId) {
+      view.openTask({
+        task: {
+          id,
+          titanId,
+        },
+      })
+    } else {
+      messages.notify({ text: 'This task is unavailable.' })
+    }
+  }
+
+  const summary = value?.summary
+  const revision = summary?.revision ?? 0
+  const reference = summaryReference({
+    period,
+    revision,
+  })
+  const entries: Conversation['messages']['entries'] = summary ? [
+    {
+      id: reference,
+      renderKey: period,
+      reference,
+      role: 'assistant',
+      kind: 'message',
+      text: summary.body,
+      at: summary.at,
+    },
+  ] : []
+  const drawings = summary?.drawings ?? value?.drawings ?? []
+
+  return (
+    <ChatConversation
+      {...conversation}
+      title="Hypnos summary"
+      loadingEarlier={false}
+      scroll={scroll}
+      error={error}
+      notice={value ? <SummaryHeading receipt={value} /> : !error && <p role="status">Reading summary…</p>}
+      messages={{
+        ...messages,
+        entries,
+        timings: new Map(),
+        taskReferences: references,
+        openTask,
+      }}
+    >
+      <TaskReferencesProvider references={references} openTask={openTask}>
+        {drawings.map(pin => (
+          <SummaryDrawing
+            key={`${pin.taskId}:${pin.name}:${pin.number}`}
+            pin={pin}
+            drafts={messages.drafts}
+            reference={summaryReference({
+              period,
+              revision,
+              task: pin.taskId,
+            })}
+          />
+        ))}
+        {value && <SummaryFacts receipt={value} />}
+      </TaskReferencesProvider>
+    </ChatConversation>
+  )
+}
+
+export function HypnosSummary({ ...props }: SummaryProps) {
+  const view = useHypnosView()
+  const { confirmed } = useHypnos()
+  const [
+    history,
+    setHistory,
+  ] = useState(false)
+  const latest = confirmed?.available && confirmed.period?.id
+  const period = view.summary === 'latest' ? latest : view.summary
+  const empty = confirmed ? 'No Away periods yet.' : 'Reading summary…'
+  const error = confirmed && !confirmed.available ? confirmed.error : undefined
+
+  return (
+    <>
+      <div className="mx-(--chat-inset) flex flex-wrap items-center justify-between pt-3">
+        <Button className="-ml-2" onClick={view.close}><Icon name="chevron_left" size={ICON_SIZE.inline} />Titan chat</Button>
+        <Button className="-mr-2" onClick={() => setHistory(true)}><Icon name="reminder" size={ICON_SIZE.inline} />Earlier</Button>
+      </div>
+      {period ? <PeriodConversation key={period} {...props} period={period} /> : (
+        <div className="mx-(--chat-inset) flex-1 pt-6">
+          {error ? <ErrorBanner role="alert">{error}</ErrorBanner> : <p role="status">{empty}</p>}
+        </div>
+      )}
+      {history && (
+        <SummaryHistory
+          command={props.command}
+          connected={props.connected}
+          close={() => setHistory(false)}
+        />
+      )}
+    </>
+  )
+}
