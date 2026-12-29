@@ -807,10 +807,7 @@ export function TitanView({
   }
 
   const showChat = () => {
-    if (!phone) {
-      unfoldChat()
-    }
-
+    unfoldChat()
     setPage({ page: 'titan' })
     requestAnimationFrame(() => layer?.querySelector('.workspace-chat')?.scrollIntoView({
       inline: 'start',
