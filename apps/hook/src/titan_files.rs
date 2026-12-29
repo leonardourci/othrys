@@ -213,7 +213,7 @@ fn foreign_memories<'a>(settings: &'a Settings, agent: &Agent) -> Vec<(&'a Strin
     let of_titans = settings.titans.keys().flat_map(|id| {
         [
             titan_memory(id),
-            format!("titans/{id}/hypnos.md"),
+            format!("hypnos/{id}/rules.md"),
             format!("memory/archive/titans/{id}.md"),
             "backups/before-titans.json".to_owned(),
         ]
@@ -812,7 +812,7 @@ mod tests {
         .unwrap();
         let theirs = [
             "titans/home/memory.md",
-            "titans/home/hypnos.md",
+            "hypnos/home/rules.md",
             "titans/side/memory.md",
             "titans/free/memory.md",
             "memory/archive/titans/home.md",
@@ -829,6 +829,9 @@ mod tests {
             "memory/poleis/office.md",
             "memory/archive/office.md",
             "titans/work/memory.md",
+            "hypnos/work/rules.md",
+            "hypnos/home/records.log",
+            "hypnos/home/rules.md.backup",
             "projects/api/memory.md",
             "projects/both/memory.md",
             "projects/nobody/memory.md",
