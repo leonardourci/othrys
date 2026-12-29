@@ -53,7 +53,7 @@ function CommentTopLine({
 
   return (
     <InlineButton
-      className="comment-top-line group/line flex min-w-0 flex-1 cursor-pointer items-start gap-1.5 touch:-mt-1.5 touch:-mb-0.75 touch:min-h-11 touch:items-center"
+      className="comment-top-line group/line flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 aria-expanded:items-start touch:-my-0.75 touch:min-h-11"
       aria-expanded={show ? undefined : open}
       aria-label={show && `Show ${comment.quote} in ${showIn}`}
       data-shows-place={show ? true : undefined}
@@ -173,7 +173,7 @@ export function MessageComment({
       role="group"
       aria-label={`Comment ${number}`}
     >
-      <div className="comment-heading flex min-w-0 items-start gap-1.5 touch:items-center">
+      <div className="comment-heading flex min-w-0 items-center gap-1.5 has-aria-expanded:items-start">
         <CommentTopLine
           comment={comment}
           number={number}
