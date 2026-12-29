@@ -462,3 +462,82 @@ test(
     })
   },
 )
+
+test(
+  'workers get the whole current preference list only in active inputs and one removal after returning',
+  async () => {
+    const titan = await app.titan()
+    const { folder } = await titan.startTask({ key: 'active-rules' })
+    const received = () => app.claude.sessions
+      .filter(session => session.cwd === folder)
+      .flatMap(session => session.received)
+    expect(received().join('\n')).not.toContain('<othrys-hypnos')
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--rules',
+        'Merge when checks pass\nOther project: ask before a release',
+      ],
+    })
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--start',
+      ],
+    })
+    let before = received().length
+    await titan.owner({
+      args: [
+        'reply',
+        'active-rules',
+        '--text',
+        'Continue the approved work',
+      ],
+    })
+    await until({
+      what: 'active rules on the worker input',
+      check: () => received().slice(before)
+        .some(text => text.includes('<othrys-hypnos period=')),
+    })
+    expect(received().slice(before)
+      .join('\n')).toContain('Other project: ask before a release')
+    expect(received().slice(before)
+      .join('\n')).toContain('Never spend real money')
+    await titan.owner({
+      args: [
+        'hypnos',
+        '--end',
+      ],
+    })
+    before = received().length
+    await titan.owner({
+      args: [
+        'reply',
+        'active-rules',
+        '--text',
+        'Continue with the ordinary instructions',
+      ],
+    })
+    await until({
+      what: 'one active-context removal',
+      check: () => received().slice(before)
+        .some(text => text.includes('Hypnos is off. Ordinary instructions apply.')),
+    })
+    before = received().length
+    await titan.owner({
+      args: [
+        'reply',
+        'active-rules',
+        '--text',
+        'One more ordinary input',
+      ],
+    })
+    await until({
+      what: 'the next ordinary input',
+      check: () => received().slice(before)
+        .some(text => text.includes('One more ordinary input')),
+    })
+    expect(received().slice(before)
+      .join('\n')).not.toContain('<othrys-hypnos')
+  },
+)

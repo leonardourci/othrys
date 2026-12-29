@@ -120,6 +120,10 @@ export const placeWindow = ({
           configurable: true,
           value: !place.visible,
         },
+        visibilityState: {
+          configurable: true,
+          value: place.visible ? 'visible' : 'hidden',
+        },
       },
     )
     window.dispatchEvent(new Event(place.front ? 'focus' : 'blur'))
