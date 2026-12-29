@@ -53,19 +53,6 @@ const keepDraft = ({
 
 const memoryTextKey = ({ file }: { file: string }) => `memory-text:${file}`
 
-export function receiveMemoryText({
-  file,
-  text,
-}: {
-  file: string
-  text: string
-}) {
-  receiveValue({
-    key: memoryTextKey({ file }),
-    value: text,
-  })
-}
-
 export function useMemoryText({
   file,
   entry,
