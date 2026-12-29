@@ -18,8 +18,17 @@ export function SkyComposer({
   const content = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
 
+  const wasExpanded = useRef(false)
+
   useLayoutEffect(
     () => {
+      const collapsed = wasExpanded.current && !expanded
+      wasExpanded.current = expanded
+
+      if (collapsed) {
+        trigger.current?.focus({ preventScroll: true })
+      }
+
       if (!expanded) {
         return
       }
@@ -36,10 +45,7 @@ export function SkyComposer({
     [expanded],
   )
 
-  const close = () => {
-    setExpanded(false)
-    trigger.current?.focus({ preventScroll: true })
-  }
+  const close = () => setExpanded(false)
 
   return (
     <div
