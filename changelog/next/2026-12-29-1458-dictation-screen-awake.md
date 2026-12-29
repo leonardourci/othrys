@@ -8,7 +8,7 @@ Nothing.
 
 ## Fixed
 
-- **Recording errors let go.** A failed recorder releases the microphone so you can start again.
+Nothing.
 
 ## Upgrade notes
 
