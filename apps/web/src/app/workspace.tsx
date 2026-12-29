@@ -642,6 +642,11 @@ export function TitanView({
     revealProject({ id })
   }
 
+  const stopUsingCard = () => setPageView(view => ({
+    ...view,
+    selected: null,
+  }))
+
   useEffect(() => onWorkspaceTarget({
     receive: ({ target }) => {
       if (target.titan !== navigation.titanId) {
@@ -659,11 +664,7 @@ export function TitanView({
       }
 
       if (target.chat) {
-        // A card that is no longer in use stops being the modal over the chat.
-        setPageView(view => ({
-          ...view,
-          selected: null,
-        }))
+        stopUsingCard()
         showChat()
       }
 

@@ -1,6 +1,6 @@
 import { useRef, type MouseEvent } from 'react'
 
-// A text selection dragged out of the panel ends on the backdrop; only a press there closes.
+// KEEP: A text selection dragged out of the panel ends on the backdrop; only a press there closes.
 export function useBackdropPress({ close }: { close(): void }) {
   const pressed = useRef<EventTarget | null>(null)
 
