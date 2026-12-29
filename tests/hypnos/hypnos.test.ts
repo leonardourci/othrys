@@ -422,6 +422,15 @@ test(
     })
     await app.restart({ restored: titan })
     expect((await titan.owner({ args: ['hypnos'] })).active).toBe(false)
+    await hypnos().checkDue()
+    await backgroundStarted()
+    expect(Object.keys(loadTitan({ titanId: titan.id }).state.eventIds)
+      .some(id => id.startsWith(`hypnos:${started.period.id}:summary:`))).toBe(false)
+    expect(existsSync(join(
+      othrysHome(),
+      'hypnos',
+      titan.id,
+    ))).toBe(false)
     expect(readFileSync(
       oldFile,
       'utf8',
@@ -2455,9 +2464,12 @@ test(
   },
 )
 
-test(
-  'an inaccessible earlier report cannot prevent recovery of a missed end or late and active updates',
-  async () => {
+test.each([
+  { failureAt: 'file read' },
+  { failureAt: 'directory lookup' },
+])(
+  'an inaccessible late report recovers once after access returns and leaves other periods independent ($failureAt)',
+  async ({ failureAt }) => {
     const titan = await app.titan()
     await titan.owner({ args: ['pause'] })
     const ids = () => loadTitan({ titanId: titan.id }).state.eventIds
@@ -2465,20 +2477,6 @@ test(
       titan,
       active: true,
     })).period.id
-    await titan.owner({
-      args: [
-        'hypnos',
-        '--result',
-        'Earlier work',
-      ],
-    })
-    const path = join(
-      periodFolder({
-        titanId: titan.id,
-        periodId: damaged,
-      }),
-      'records.log',
-    )
     await until({
       what: 'the first start before damaging the report file',
       check: () => Object.hasOwn(
@@ -2546,6 +2544,7 @@ test(
         }
 
         for (const period of [
+          damaged,
           earlier,
           current,
           lost,
@@ -2588,6 +2587,7 @@ test(
     })
 
     for (const period of [
+      damaged,
       earlier,
       current,
     ]) {
@@ -2603,20 +2603,23 @@ test(
     }
 
     await until({
-      what: 'both ordinary queue submissions to fail after the record was saved',
-      check: () => rejected.size === 3,
+      what: 'the end notice and all three report queue submissions to fail',
+      check: () => rejected.size === 4,
     })
-    await app.restart({
-      restored: titan,
-      whileStopped: () => {
-        failure.mockRestore()
-        fs.renameSync(
-          path,
-          `${path}.held`,
-        )
-        mkdirSync(path)
-      },
+    const { source } = await readAway({
+      titan,
+      period: damaged,
     })
+    const folder = periodFolder({
+      titanId: titan.id,
+      periodId: damaged,
+    })
+    const records = join(
+      folder,
+      'records.log',
+    )
+    const lookup = failureAt === 'directory lookup'
+    const path = lookup ? folder : records
 
     const restoreReport = () => {
       if (existsSync(`${path}.held`)) {
@@ -2629,6 +2632,27 @@ test(
     }
 
     onTestFinished(restoreReport)
+    await app.restart({
+      restored: titan,
+      whileStopped: () => {
+        failure.mockRestore()
+        fs.renameSync(
+          path,
+          `${path}.held`,
+        )
+
+        if (lookup) {
+          writeFileSync(
+            path,
+            'The period directory is unavailable',
+          )
+        } else {
+          mkdirSync(path)
+        }
+
+        expect(existsSync(records)).toBe(!lookup)
+      },
+    })
     await titan.ownerRefused({
       args: [
         'hypnos',
@@ -2673,9 +2697,21 @@ test(
       id.startsWith(`hypnos:${earlier}:summary:`) || id.startsWith(`hypnos:${lost}:off:`))
     const recovered = recoveredIds()
     expect(recovered).toHaveLength(2)
+    const updates = () => Object.keys(ids()).filter(id => id.startsWith(`hypnos:${damaged}:summary:`))
+    expect(updates()).toHaveLength(0)
     restoreReport()
     await hypnos().checkDue()
+    await until({
+      what: 'the formerly inaccessible report to receive its own update without a restart',
+      check: () => pendingSummaries({
+        titan,
+        period: damaged,
+      })
+        .some(note => note.episode?.includes(source)),
+    })
+    await hypnos().checkDue()
     await backgroundStarted()
+    expect(updates()).toHaveLength(1)
     expect(recoveredIds()).toEqual(recovered)
     await switchAway({
       titan,
