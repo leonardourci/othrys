@@ -2,7 +2,8 @@ import { useLayoutEffect, useRef, useState, type ReactNode, type TouchEvent } fr
 import type { TitanSummary } from '#connection/server-titans.ts'
 import { TITAN_MARK } from '#titan/titan-names.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
-import { Button, HOLD_MS } from '#web-shared/ui/controls.tsx'
+import { Chip, ChipButton, ChipTrigger } from '#web-shared/ui/chip.tsx'
+import { HOLD_MS } from '#web-shared/ui/controls.tsx'
 import { menuPoint, opensMenu } from '#web-shared/ui/menu.tsx'
 import { SortGroup } from '#web-shared/ui/sortable.tsx'
 import { useSortableProps } from '#web-shared/ui/sortable-chip.tsx'
@@ -13,7 +14,7 @@ import { titanTitle } from '#web-app/view.ts'
 
 const OTHERS_NAMELESS = 1
 const FEWEST_HIDDEN = 2
-const SEGMENT_BUTTON = 'min-h-0 touch-none gap-1.5 rounded-none px-2 py-0 font-bold any-pointer-coarse:touch-auto'
+const SEGMENT_BUTTON = 'touch-none gap-1.5 font-bold any-pointer-coarse:touch-auto'
 const EXPANDED_TOUCH_TARGET = '-my-2.25 h-11 min-w-11 enabled:hover:bg-transparent'
 const EDITED_SEGMENT = '[&_.input]:h-6 [&_.input]:w-auto! [&_.input]:min-w-24 [&_.input]:py-0! [&_.input]:whitespace-nowrap [&_.titan-name-note]:hidden'
 const CORNER = 'absolute -top-1.5 -right-1.5'
@@ -231,7 +232,6 @@ function TitanSegment({
   sheet?: NavigationSheet
 }) {
   const editing = actions.editing?.titan === titan.id ? actions.editing : undefined
-  const fill = current ? 'bg-slate/18' : ''
   const navigation = current ? sheet : undefined
   const stopped = current && actions.stopped
   const name = stopped ? `${titanTitle(titan)}, stopped` : titanTitle(titan)
@@ -258,11 +258,12 @@ function TitanSegment({
     disabledSort: !!editing,
     className: `${height} ${SEGMENT_BUTTON} ${DRAGGED_SEGMENT}`,
   })
-  const segment = `titan-segment flex h-6.5 items-center border-l border-slate/30 first:rounded-l-full first:border-l-0 last:rounded-r-full ${fill}`
+  const look = current ? 'selected' : 'plain'
+  const segment = 'titan-segment flex-none'
 
   if (editing) {
     return (
-      <span className={`${segment} px-1 ${EDITED_SEGMENT}`}>
+      <Chip look={look} className={`${segment} ${EDITED_SEGMENT}`}>
         <TitanNameEditor
           saved={{
             name: titan.name,
@@ -284,13 +285,13 @@ function TitanSegment({
           }}
           cancel={actions.stopEditing}
         />
-      </span>
+      </Chip>
     )
   }
 
   return (
-    <span className={segment}>
-      <Button
+    <Chip look={look} className={segment}>
+      <ChipTrigger
         {...sortable}
         aria-current={current ? 'page' : undefined}
         aria-label={label}
@@ -339,9 +340,9 @@ function TitanSegment({
         {named && <span className={`titan-label whitespace-nowrap ${current ? 'text-ink' : 'text-muted'}`}>{titanTitle(titan)}</span>}
         {stopped && <span className="titan-stopped inline-flex text-gold"><Icon name="pause" size={ICON_SIZE.control} /></span>}
         <WaitingCount count={titanWaiting({ titan })} tone="slate" />
-      </Button>
-      {current && actions.stop && <span className="flex items-center pr-1 [&_.button]:size-5 [&_.button]:min-h-0 [&_.button]:rounded-full [&_.button]:p-0.5">{actions.stop}</span>}
-    </span>
+      </ChipTrigger>
+      {current && actions.stop && <span className="-mr-1.5 flex items-center [&_.button]:size-4.5 [&_.button]:min-h-0 [&_.button]:rounded-full [&_.button]:p-0">{actions.stop}</span>}
+    </Chip>
   )
 }
 
@@ -356,9 +357,8 @@ function MoreTitans({
   const waitingWords = waiting > 0 ? `, ${waiting} waiting for you` : ''
 
   return (
-    <Button
-      // eslint-disable-next-line no-restricted-syntax -- As high as the Titans it stands beside in the bar.
-      className="relative h-7.5 min-h-0 flex-none rounded-full border border-line bg-surface px-2 py-0 text-meta font-bold text-muted"
+    <ChipButton
+      className="flex-none font-bold text-muted"
       aria-label={`${titans.length} more Titans${waitingWords}`}
       aria-haspopup="dialog"
       aria-expanded={navigation.expanded}
@@ -368,7 +368,7 @@ function MoreTitans({
       }}
     >+{titans.length}
       <span className={CORNER}><WaitingCount count={waiting} /></span>
-    </Button>
+    </ChipButton>
   )
 }
 
@@ -448,7 +448,6 @@ export function TitanBar({
   const hidden = others.slice(others.length - hiddenCount)
   const shown = titans.filter(titan => !hidden.includes(titan))
   const sheet = hidden.length > 0 || !navigation.onlyWhenTitansHidden ? navigation : undefined
-  const clip = sheet ? '' : 'overflow-hidden'
 
   return (
     <nav
@@ -459,7 +458,7 @@ export function TitanBar({
       aria-label="Titan navigation"
     >
       {shown.length > 0 && (
-        <div role="group" aria-label="Titans" className={`flex flex-none items-center rounded-full border border-slate bg-slate/7 p-px ${clip}`}>
+        <div role="group" aria-label="Titans" className="flex flex-none items-center gap-1.5">
           <SortGroup id={`titan-bar:${surface}`} items={shown.map(titan => titan.id)}>
             {shown.map(titan => (
               <TitanSegment
