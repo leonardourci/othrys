@@ -1,5 +1,6 @@
 import { Fragment, type ComponentProps, type ReactNode } from 'react'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
+import { useLeave } from '#web-shared/use-leave.ts'
 import { Chip, ChipButton, ChipTrigger } from './chip.tsx'
 import { Button } from './controls.tsx'
 import { Popover } from './popover.tsx'
@@ -56,6 +57,12 @@ export function ChipOptions({
 
 const EmptyChip = ({ ...props }: ComponentProps<typeof ChipButton>) => <ChipButton {...props} look="empty" />
 
+function PanelClosed({ run }: { run(): void }) {
+  useLeave({ run })
+
+  return null
+}
+
 // A chip that shows its value and opens what changes it.
 export function ChipPicker({
   label,
@@ -65,6 +72,7 @@ export function ChipPicker({
   detail,
   look = 'plain',
   remove,
+  closed,
   children,
 }: {
   label: string
@@ -74,6 +82,7 @@ export function ChipPicker({
   detail?: ReactNode
   look?: 'plain' | 'empty'
   remove?(): void
+  closed?(): void
   children({ close }: { close(): void }): ReactNode
 }) {
   const name = label === text ? label : `${label}: ${text}`
@@ -86,6 +95,13 @@ export function ChipPicker({
     </>
   )
 
+  const panel = ({ close }: { close(): void }) => (
+    <>
+      {children({ close })}
+      {closed && <PanelClosed run={closed} />}
+    </>
+  )
+
   if (!remove) {
     return (
       <Popover
@@ -94,7 +110,7 @@ export function ChipPicker({
         trigger={trigger}
         className={PANEL}
         below
-      >{children}
+      >{panel}
       </Popover>
     )
   }
@@ -112,7 +128,7 @@ export function ChipPicker({
         trigger={trigger}
         className={`flex self-stretch ${PANEL}`}
         below
-      >{children}
+      >{panel}
       </Popover>
     </Chip>
   )
