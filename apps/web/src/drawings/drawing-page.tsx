@@ -27,7 +27,7 @@ export interface Choice {
   place: Place
 }
 
-interface Revealed extends Pick<ShownPlace, 'pressedAt'> {
+interface Revealed extends Partial<Pick<ShownPlace, 'pressedAt'>> {
   shown: boolean
 }
 
@@ -66,6 +66,23 @@ function placeFrom({ value }: { value: unknown }): Place | undefined {
   } : undefined
 }
 
+// KEEP: A browser keeps a drawing for a year with the script it had, and older ones answer only yes or no.
+function revealedFrom({ value }: { value: unknown }): Revealed | undefined {
+  if (typeof value === 'boolean') {
+    return { shown: value }
+  }
+
+  const {
+    pressedAt,
+    shown,
+  } = (value ?? {}) as Partial<Record<keyof Revealed, unknown>>
+
+  return typeof pressedAt === 'number' && typeof shown === 'boolean' ? {
+    pressedAt,
+    shown,
+  } : undefined
+}
+
 // The page is an agent's: whatever it says is checked, and only ever becomes a place or words the owner sees before they send.
 function saidByPage({ data }: { data: unknown }): {
   scroll?: Scroll
@@ -95,7 +112,7 @@ function saidByPage({ data }: { data: unknown }): {
     othrysEscape?: unknown
     othrysToggle?: unknown
     othrysPlaced?: unknown
-    othrysRevealed?: Partial<Record<keyof Revealed, unknown>>
+    othrysRevealed?: unknown
   }
   const chosenAt = placeFrom({ value: choice?.place })
 
@@ -120,10 +137,7 @@ function saidByPage({ data }: { data: unknown }): {
     escape: escape === true,
     toggle: toggle === true,
     placed: placed === true,
-    revealed: typeof revealed?.pressedAt === 'number' && typeof revealed.shown === 'boolean' ? {
-      pressedAt: revealed.pressedAt,
-      shown: revealed.shown,
-    } : undefined,
+    revealed: revealedFrom({ value: revealed }),
   }
 }
 
@@ -230,13 +244,14 @@ export function DrawingPage({
     }
 
     // An earlier press can still be answered after a later one asked for another place.
-    const answersLastPress = said.revealed !== undefined
-      && said.revealed.pressedAt === unansweredReveal.current?.pressedAt
+    const lastPress = unansweredReveal.current?.pressedAt
+    const answersLastPress = lastPress !== undefined
+      && (said.revealed?.pressedAt ?? lastPress) === lastPress
 
-    if (answersLastPress && loaded.current === address) {
+    if (said.revealed && answersLastPress && loaded.current === address) {
       unansweredReveal.current = undefined
 
-      if (!said.revealed?.shown) {
+      if (!said.revealed.shown) {
         onLost?.()
       }
     }

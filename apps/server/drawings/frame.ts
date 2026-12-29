@@ -1,6 +1,6 @@
 import { LONGEST_SELECTOR, MOST_STEPS } from './steps.ts'
 
-// KEEP: Added to each page as it is served. Othrys cannot reach into a page without an origin, so this is its hand inside:
+// KEEP: Added to the start of each page as it is served, so a press counts from the moment its button shows. Othrys cannot reach into a page without an origin, so this is its hand inside:
 // it keeps the scroll position, sets light or dark, in Comment turns a press into a place, shows a mark only while its
 // place is on screen, and repeats the owner's presses to bring a place back.
 export const IN_THE_PAGE = `<script>

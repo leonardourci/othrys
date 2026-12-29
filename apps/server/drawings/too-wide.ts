@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { findProgram } from '#app/find-program.ts'
 import { runProcess } from '#app/run-process.ts'
+import { doctypeOf } from './page-html.ts'
 import { NO_NETWORK } from './serve.ts'
 
 const PHONE_WIDTH = 390
@@ -16,7 +17,6 @@ const PLAYWRIGHT_BROWSERS = [
 ]
 const HEADLESS_SHELL = 'chromium_headless_shell-'
 const PROGRAM = 'chrome-headless-shell'
-const DOCTYPE = /^(?:\s|<!--[\s\S]*?-->)*<!doctype[^>]*>/i
 
 const MEASURE = `<script>addEventListener('load', () => setTimeout(() => {
   const out = [...document.body.querySelectorAll('*')].filter(element => {
@@ -66,7 +66,7 @@ function headlessShell(): string | undefined {
 }
 
 const withoutNetwork = ({ html }: { html: string }) => {
-  const doctype = DOCTYPE.exec(html)?.[0] ?? ''
+  const doctype = doctypeOf({ html })
 
   return `${doctype}<meta http-equiv="Content-Security-Policy" content="${NO_NETWORK}">${html.slice(doctype.length)}`
 }

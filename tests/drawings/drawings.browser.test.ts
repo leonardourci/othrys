@@ -28,10 +28,19 @@ const PHONE = {
   height: 844,
 }
 const PRESS = 'What is waiting for me?'
-const OPEN_SHADOWS = `<script>{
-  const attach = Element.prototype.attachShadow
-  Element.prototype.attachShadow = function () { return attach.call(this, { mode: 'open' }) }
-}</script>`
+
+async function openShadows({ page }: { page: Page }) {
+  await page.addInitScript(() => {
+    const attach = Element.prototype.attachShadow
+
+    Element.prototype.attachShadow = function () {
+      return attach.call(
+        this,
+        { mode: 'open' },
+      )
+    }
+  })
+}
 
 async function taskWithDrawing({
   body,
@@ -136,15 +145,11 @@ const drawingOf = ({ page }: { page: Page }) => {
   }
 }
 
-const openDrawing = async ({ page }: { page: Page }) => {
-  const {
-    view,
-    inside,
-  } = drawingOf({ page })
+// For a moment after a frame loads, Chrome still gives a press on it to the page outside.
+const takesPresses = ({ inside }: { inside: FrameLocator }) => {
   const root = inside.locator('html')
 
-  // For a moment after a frame loads, Chrome still gives a press on it to the page outside.
-  await expect.poll(async () => {
+  return expect.poll(async () => {
     await root.hover({
       position: {
         x: 1,
@@ -154,11 +159,13 @@ const openDrawing = async ({ page }: { page: Page }) => {
 
     return root.evaluate(element => element.matches(':hover'))
   }).toBe(true)
+}
 
-  return {
-    view,
-    inside,
-  }
+const openDrawing = async ({ page }: { page: Page }) => {
+  const drawing = drawingOf({ page })
+  await takesPresses(drawing)
+
+  return drawing
 }
 
 test.for([
@@ -719,7 +726,7 @@ test.for([
       id,
       worker,
     } = await taskWithDrawing({
-      body: `${OPEN_SHADOWS}<button id="schedules" data-line="Runs at noon">Schedules</button><button id="hypnos" data-line="Away since noon">Hypnos</button> <a href="mailto:nobody@example.test" onclick="event.preventDefault()">Write to us</a>
+      body: `<button id="schedules" data-line="Runs at noon">Schedules</button><button id="hypnos" data-line="Away since noon">Hypnos</button> <a href="mailto:nobody@example.test" onclick="event.preventDefault()">Write to us</a>
 <main></main><button id="new" onclick="document.querySelector('dialog').showModal()">New schedule</button>
 <dialog><h2>A schedule</h2><label>Name <input id="name"></label><p>Every day</p><button onclick="this.closest('dialog').close()">Cancel</button></dialog>
 <script>for (const tab of document.querySelectorAll('[data-line]')) tab.onclick = () => {
@@ -729,6 +736,7 @@ test.for([
     const page = await openTitan({
       port: othrys.port(),
       titanId: titan.id,
+      beforeLoad: openShadows,
       viewport,
       touch,
     })
@@ -1188,6 +1196,7 @@ test.for([
     ).first()
       .click()
     await inside.getByText('Second revision').waitFor()
+    await takesPresses({ inside })
     await choose({ name: 'Blue' })
     await choose({ name: 'No floor' })
     await expect.poll(answers).toEqual([
@@ -1229,6 +1238,29 @@ test.for([
         && !text.includes('forged')),
     })
     await expect.poll(() => comments.count()).toBe(0)
+  },
+)
+
+test(
+  'a choice pressed while the rest of its page is still on the way becomes a comment',
+  async () => {
+    const {
+      titan,
+      id,
+    } = await taskWithDrawing({
+      body: `<p>Which paint?</p><button onclick="window.othrys.queueChoice({ key: 'paint', text: 'Blue' })">Blue</button>
+<script>document.querySelector('button').click()</script><p>The rest</p>`,
+    })
+    const page = await openTitan({
+      port: othrys.port(),
+      titanId: titan.id,
+    })
+    await pressInChat({
+      page,
+      id,
+    })
+    const words = page.locator(`[data-floating-card="${id}"] .comment-card .composer-text`)
+    await expect.poll(() => words.allTextContents()).toEqual(['Blue'])
   },
 )
 
