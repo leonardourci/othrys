@@ -2,8 +2,8 @@ import { useLayoutEffect, useRef, useState, type ReactNode, type TouchEvent } fr
 import type { TitanSummary } from '#connection/server-titans.ts'
 import { TITAN_MARK } from '#titan/titan-names.ts'
 import { ICON_SIZE, Icon } from '#web-shared/icons.tsx'
-import { Chip, ChipButton, ChipTrigger } from '#web-shared/ui/chip.tsx'
-import { HOLD_MS } from '#web-shared/ui/controls.tsx'
+import { Chip, ChipButton } from '#web-shared/ui/chip.tsx'
+import { Button, HOLD_MS } from '#web-shared/ui/controls.tsx'
 import { menuPoint, opensMenu } from '#web-shared/ui/menu.tsx'
 import { SortGroup } from '#web-shared/ui/sortable.tsx'
 import { useSortableProps } from '#web-shared/ui/sortable-chip.tsx'
@@ -14,11 +14,11 @@ import { titanTitle } from '#web-app/view.ts'
 
 const OTHERS_NAMELESS = 1
 const FEWEST_HIDDEN = 2
-const SEGMENT_BUTTON = 'touch-none gap-1.5 font-bold any-pointer-coarse:touch-auto'
+const SEGMENT_BUTTON = 'min-h-0 min-w-0 touch-none gap-1 rounded-full border-0 p-0 text-meta font-bold any-pointer-coarse:touch-auto'
 const EXPANDED_TOUCH_TARGET = '-my-2.25 h-11 min-w-11 enabled:hover:bg-transparent'
 const EDITED_SEGMENT = '[&_.input]:h-6 [&_.input]:w-auto! [&_.input]:min-w-24 [&_.input]:py-0! [&_.input]:whitespace-nowrap [&_.titan-name-note]:hidden'
 const CORNER = 'absolute -top-2 -right-2.5'
-const DRAGGED_SEGMENT = '[[data-drag-preview]_&]:rounded-full [[data-drag-preview]_&]:border [[data-drag-preview]_&]:border-line [[data-drag-preview]_&]:bg-surface'
+const DRAGGED_SEGMENT = '[[data-drag-preview]_&]:rounded-full [[data-drag-preview]_&]:border [[data-drag-preview]_&]:border-line [[data-drag-preview]_&]:bg-surface [[data-drag-preview]_&]:px-2'
 
 export interface NavigationSheet {
   open(): void
@@ -291,7 +291,7 @@ function TitanSegment({
 
   return (
     <Chip look={look} className={segment}>
-      <ChipTrigger
+      <Button
         {...sortable}
         aria-current={current ? 'page' : undefined}
         aria-label={label}
@@ -340,7 +340,7 @@ function TitanSegment({
         {named && <span className={`titan-label whitespace-nowrap ${current ? 'text-ink' : 'text-muted'}`}>{titanTitle(titan)}</span>}
         {stopped && <span className="titan-stopped inline-flex text-gold"><Icon name="pause" size={ICON_SIZE.control} /></span>}
         <WaitingCount count={titanWaiting({ titan })} tone="slate" />
-      </ChipTrigger>
+      </Button>
       {current && actions.stop && <span className="-mr-1.5 flex items-center [&_.button]:size-4.5 [&_.button]:min-h-0 [&_.button]:rounded-full [&_.button]:p-0">{actions.stop}</span>}
     </Chip>
   )

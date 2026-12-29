@@ -243,7 +243,6 @@ const boundary = ({
       || [
         'Button',
         'Chip',
-        'ChipTrigger',
         'Input',
         'Textarea',
         'DraftChip',

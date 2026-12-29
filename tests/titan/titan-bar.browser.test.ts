@@ -19,6 +19,7 @@ const NARROW_DESKTOP = {
   width: 900,
   height: 800,
 }
+const TOUCH_TARGET = 44
 const NAME_OUTSIDE_RANDOM_TITAN_NAMES = 'Agrotera'
 const FIRST_TITAN = 'default'
 let othrys: Othrys
@@ -264,6 +265,7 @@ test.each([
       name: 'New Titan',
     }).waitFor()
     expect(await opener.getAttribute('aria-expanded')).toBe('false')
+    expect((await opener.boundingBox())!.height).toBeGreaterThanOrEqual(TOUCH_TARGET)
     await opener.click()
     await sheet.waitFor()
     expect(await opener.getAttribute('aria-expanded')).toBe('true')
