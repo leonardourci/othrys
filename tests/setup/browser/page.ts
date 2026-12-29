@@ -210,7 +210,7 @@ export const nextFrames = ({
   count,
 )
 
-// For a moment after a frame loads or moves, a scroll included, Chrome still gives a press on it to the page outside.
+// KEEP: for a moment after a frame loads or moves, Chrome still gives a press on it to the page outside.
 export const takesPresses = ({
   target,
   position,

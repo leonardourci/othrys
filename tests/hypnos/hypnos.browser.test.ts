@@ -3639,11 +3639,11 @@ test(
     await page.keyboard.type(' exactly')
     const note = 'Keep this headline exactly.'
     await choose({ text: 'Grid' })
-    // The new note takes room from the summary, which moves the drawings.
-    await expect.poll(written).toEqual([
+    const drawingsMovedForGridNote = () => expect.poll(written).toEqual([
       note,
       'Grid',
     ])
+    await drawingsMovedForGridNote()
     await choose({
       text: 'Compact',
       from: other,
