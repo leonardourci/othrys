@@ -101,6 +101,7 @@ export function useCardAgent({
         defaultAction="none"
         fields={['effort']}
         foldable
+        notStarted={!card?.agent}
         onChange={({ next }) => choose(next)}
       />
     </ComposerSettings>

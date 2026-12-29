@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { beforeAll, beforeEach, expect, onTestFinished, test } from 'vitest'
 import type { Locator, Page } from 'playwright-core'
 import { startOthrys, until, type Othrys, type Titan } from '../setup/othrys.ts'
+import { answerQuota } from '../setup/quota.ts'
 import { editSettings } from '../setup/settings-file.ts'
 import { openTitan } from '../setup/browser/page.ts'
 
@@ -257,6 +258,59 @@ test(
     await picker({
       within: chat,
       account: 'codex:test',
+    }).waitFor()
+  },
+)
+
+test(
+  'a task that has not started names no account while its start may take several, and names the one it took afterwards',
+  async () => {
+    answerQuota({
+      login: outsideLogin,
+      answer: 'week-only',
+    })
+    const folder = titan.folder({ name: 'not-started' })
+    const { card } = await titan.owner({
+      args: [
+        'task',
+        'create',
+        '--no-start',
+        '--title',
+        'Not started',
+        '--key',
+        'not-started',
+        '--folder',
+        folder,
+      ],
+    })
+    const id = card.id as string
+    const page = await open()
+    await page.locator(`[data-column] [data-card="${id}"]`).click()
+    const chat = page.locator(`[data-floating-card="${id}"]`)
+    await picker({
+      within: chat,
+      account: 'claude:test',
+    }).waitFor()
+
+    onTestFinished(() => setAccounts({ accounts: ['claude:test'] }))
+    setAccounts({
+      accounts: [
+        'claude:test',
+        OUTSIDE,
+      ],
+    })
+    await picker({
+      within: chat,
+      account: 'Chosen at start',
+    }).waitFor()
+
+    const field = chat.locator('.composer .composer-text')
+    await field.fill('Begin where there is room')
+    await field.press('Enter')
+    expect((await titan.agent({ cwd: folder })).env.CLAUDE_CONFIG_DIR).toBe(outsideLogin)
+    await picker({
+      within: chat,
+      account: OUTSIDE,
     }).waitFor()
   },
 )

@@ -37,10 +37,10 @@ export const accountName = ({
   effective,
 }: {
   account?: string
-  effective: EffectiveDispatch
+  effective?: EffectiveDispatch
 }) => account ? accountLabel({
   name: account,
-  account: effective.accounts[account],
+  account: effective?.accounts[account],
 }) : 'No account'
 
 // A menu's title row, with a back arrow when it has somewhere to return to.
@@ -531,6 +531,7 @@ export const AccountModelLabel = ({
 export function AccountModelPicker({
   label,
   modelLabel,
+  accountText,
   disabled,
   invalid,
   describedBy,
@@ -538,19 +539,16 @@ export function AccountModelPicker({
 }: Selection & {
   label: string
   modelLabel: string
+  accountText: string
   disabled?: boolean
   invalid?: boolean
   describedBy?: string
 }) {
   const provider = providerFor({ harness: selection.agent.harness })
-  const name = accountName({
-    account: selection.account,
-    effective: selection.effective,
-  })
 
   return (
     <ModelPicker
-      label={`${label}: ${provider.label} · ${name} · ${modelLabel}`}
+      label={`${label}: ${provider.label} · ${accountText} · ${modelLabel}`}
       chevronSize={ICON_SIZE.inline}
       disabled={disabled}
       invalid={invalid}
@@ -558,7 +556,7 @@ export function AccountModelPicker({
       trigger={(
         <>
           <Icon name={provider.icon} size={ICON_SIZE.heading} />
-          <AccountModelLabel model={modelLabel} account={name} />
+          <AccountModelLabel model={modelLabel} account={accountText} />
         </>
       )}
     >
