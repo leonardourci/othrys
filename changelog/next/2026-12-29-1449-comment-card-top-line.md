@@ -4,7 +4,7 @@ Nothing.
 
 ## Improved
 
-- **A comment leads back to its place.** Press a comment's number or words to go to its place in the drawing or chat. The arrow button has left the building.
+- **A comment leads back to its place.** Press a comment's number or words to go to its place in the drawing or chat. The arrow button is gone.
 
 ## Fixed
 

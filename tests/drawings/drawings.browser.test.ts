@@ -956,7 +956,6 @@ test.for([
     const comment = page.locator(`[data-floating-card="${id}"] .comment-card`)
     await comment.locator('.composer-text').fill('Later')
 
-    // The drawing hears where to go in a message from the page around it.
     await inside.locator('html').evaluate(() => {
       const heard = window as unknown as { timesSentToPlace: number }
       heard.timesSentToPlace = 0
@@ -984,12 +983,8 @@ test.for([
       { name: 'Dictate comment' },
     )
 
-    // A mouse press swaps the button before its click arrives; the click of a key reaches the card around it.
-    if (touch) {
-      await microphone.click()
-    } else {
-      await microphone.press('Enter')
-    }
+    const startDictation = () => (touch ? microphone.click() : microphone.press('Enter'))
+    await startDictation()
 
     expect(await timesSentToPlace()).toBe(0)
 
