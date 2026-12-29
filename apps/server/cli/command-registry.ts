@@ -110,7 +110,6 @@ const COMMAND_REGISTRY = {
         'messages',
         'chat',
         'sessions',
-        'reminders',
         'tools',
         'move',
         'stop',

@@ -374,6 +374,27 @@ const loanDue = ({
   return until !== undefined && Date.parse(until) <= Date.parse(at)
 }
 
+const LOAN_RETRY_MS = 15_000
+
+// A loan that is over but whose earlier agent cannot work yet is tried again after a while.
+export function loanDeadline({
+  state,
+  now,
+}: {
+  state: TitanState
+  now: number
+}): number | undefined {
+  const until = titanConfig({ state }).titan.loan?.until
+
+  if (until === undefined) {
+    return undefined
+  }
+
+  const at = Date.parse(until)
+
+  return at > now ? at : now + LOAN_RETRY_MS
+}
+
 export async function endDueLoan({
   titanId,
   state,
